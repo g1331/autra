@@ -17,7 +17,7 @@ C/S 表内的写入、条件检查、缩放及异步操作逐项受配置约束�
 | 复合／嵌套 DID 数据 | 不适用（配置：ECUC_Dcm_01231）：SWS_Dcm_91118 |
 | Sender/Receiver、NvData 与 ECU signal 数据访问 | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_00687、91057–91061 |
 | OpStatus／pending 异步处理 | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_91015 |
-| Bootloader 与重启恢复交互 | 不适用（配置：ECUC_Dcm_00815）：SWS_Dcm_00543–00544、00987–00988 |
+| Bootloader 与重启恢复交互 | 已核对（Dcm_Externals.h 同步实现和 Dcm_DspTypes.h）：SWS_Dcm_00543–00544、00987–00988 |
 | 可选 VIN 预读与 GetVin | 不适用（配置：ECUC_Dcm_00984）：SWS_Dcm_00950 |
 | DID range | 不适用（配置：ECUC_Dcm_00937）：SWS_Dcm_00769、00803–00805、01012、01034、01138、01271 |
 | VersionInfo API | 不适用（配置：ECUC_Dcm_00821）：SWS_Dcm_00065 |
@@ -33,7 +33,7 @@ C/S 表内的写入、条件检查、缩放及异步操作逐项受配置约束�
 | OBD RequestControl | 不适用（配置：ECUC_Dcm_00637）：SWS_Dcm_00691、01014–01015、01038、01338 |
 | 请求 Indication／Confirmation 回调 | 不适用（配置：ECUC_Dcm_00681、ECUC_Dcm_00816）：SWS_Dcm_00694、01341–01342 |
 | DTC 服务、内存选择与 ControlDTCSetting | 其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_01270 |
-| CommunicationControl | 不适用（配置：ECUC_Dcm_00900）：SWS_Dcm_91025–91026、91036 |
+| CommunicationControl | （每网络端口展开）差距 #871：SWS_Dcm_91025–91026、91036 |
 | 外置诊断服务函数 | 不适用（配置：ECUC_Dcm_00777）：SWS_Dcm_00763–00764 |
 | ReadData 异步／FNC proxy | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_91005–91006、91090–91091 |
 | PID DataServices port | 不适用（配置：ECUC_Dcm_00626）：SWS_Dcm_01035 |
@@ -72,7 +72,7 @@ C/S 表内的写入、条件检查、缩放及异步操作逐项受配置约束�
 | DcmAuthenticationState | 已核对（Rte_Dcm_Type.h：每连接两态与转换值 255；diagnostics.rs 变异拒绝）：SWS_Dcm_91067 |
 | Dcm_AuthenticationStateModeSwitchInterface | 已核对（composition.rs 按连接名生成接口；diagnostics.rs 校验）：SWS_Dcm_91074 |
 | 周期／RoE status | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00976 |
-| CommunicationControl 类型 | 不适用（配置：ECUC_Dcm_00900）：SWS_Dcm_00981 |
+| CommunicationControl 类型 | 已核对（控制类型与通信类型映射为 0 到 11）：SWS_Dcm_00981 |
 | ReadMemory 类型 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00985 |
 | WriteMemory 类型 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00986 |
 | primitive DID 类型 | 不适用（配置：ECUC_Dcm_00985）：SWS_Dcm_91062 |

@@ -35,6 +35,8 @@ ComIPduDirection ComTxModeMode ComTxModeTimePeriod ComBitPosition ComBitSize Com
 ComRxDataTimeoutAction ComSignalEndianness ComSignalInitValue ComSignalLength ComSignalType ComTimeout ComTransferProperty
 DcmDsdServiceUsed DcmDsdSidTabServiceId DcmDsdSidTabSubfuncAvail DcmDsdSubServiceId
 DcmDsdSubServiceUsed DcmDsdSidTabId DcmDslBufferSize DcmDslProtocolRxAddrType DcmDslProtocolRxPduId
+DcmDspComControlAllChannelUsed DcmDspComControlSpecificChannelUsed DcmDspSubnetNumber
+DcmDspEcuResetId DcmResponseToEcuReset DcmDslProtocolRxTesterSourceAddr CanNmComControlEnabled NmComControlEnabled
 DcmDslProtocolRxConnectionId DcmDslTxConfirmationPduId DcmDslProtocolPriority DcmDslProtocolRowUsed
 DcmDslProtocolType DcmSendRespPendOnRestart DcmTimStrP2ServerAdjust DcmTimStrP2StarServerAdjust
 DcmDspDataByteSize DcmDspDataConditionCheckReadFncUsed DcmDspDataEndianness DcmDspDataType
@@ -72,6 +74,8 @@ AutraComTimeoutEventRef ComIPduSignalRef ComIPduSignalGroupRef ComPduIdRef ComSy
 DcmDslProtocolRxBufferRef DcmDslProtocolRxPduRef DcmDslProtocolSIDTable
 DcmDslProtocolTxBufferRef DcmDslProtocolTxPduRef DcmDspDataInfoRef DcmDspDidDataRef
 DcmDspDidInfoRef DcmDspDidReadSessionRef OsAlarmAppModeRef OsAlarmCounterRef
+DcmDsdSubServiceSessionLevelRef DcmDsdSubServiceSecurityLevelRef
+BswMDcmComMChannelRef DcmDspAllComMChannelRef DcmDspSpecificComMChannelRef
 DcmDsdSidTabSessionLevelRef DcmDsdSidTabSecurityLevelRef DcmDemClientRef
 DcmDspDidWriteSessionRef DcmDspDidWriteSecurityLevelRef DcmDspCommonAuthorizationSessionRef
 DcmDspCommonAuthorizationSecurityLevelRef DcmDspStartRoutineCommonAuthorizationRef
@@ -752,7 +756,6 @@ fn inspect_with_catalog(
         ("OsScalabilityClass", "SC1"),
         ("OsScheduleTblSyncStrategy", "NONE"),
         ("PduRDestPduDataProvision", "PDUR_DIRECT"),
-        ("DcmDspSessionForBoot", "DCM_NO_BOOT"),
         ("DcmDspDataScalingInfoSize", "0"),
         ("DcmDspMaxDidToRead", "2"),
     ];

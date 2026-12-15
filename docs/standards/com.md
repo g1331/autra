@@ -6,7 +6,7 @@
 
 ## 所选配置
 
-主线只接受 `VARIANT-PRE-COMPILE` 的 Com 配置。`ComGeneral` 的三个开关（安全事件、信号组数组 API、版本信息 API）均为 `false`，`ComSupportedIPduGroups` 为 1；其余 `ComGeneral` 参数不在所选目录中。
+主线只接受 `VARIANT-PRE-COMPILE` 的 Com 配置。`ComGeneral` 的三个开关（安全事件、信号组数组 API、版本信息 API）均为 `false`，`ComSupportedIPduGroups` 默认为 1，启用 Dcm 0x28 时为 2（接收组 0、发送组 1）；其余 `ComGeneral` 参数不在所选目录中。
 
 - S/R 支持 Intel／Motorola 整数、单比特 `BOOLEAN` 和 32 位 `FLOAT32`，浮点保留 IEEE 754 位模式。定长 `UINT8_N` 由 `ComSignalLength` 指定，要求字节对齐和 `OPAQUE` 端序，随逻辑 I-PDU 限于 64 字节。生成器按配置分配句柄和容量。仅接受恒等映射，越界整数发送返回 `E_NOT_OK` 并保留旧值。
 - 按实际位集合验证两级映射。LE 起点 8、BE 起点 15 均从 Frame 第 1 字节开始（图 6.11／6.12）。PDU 未用位取 `ComTxIPduUnusedAreasDefault`。
@@ -98,7 +98,7 @@ R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COM
 
 | 分组 | 处置与条目 |
 | --- | --- |
-| 模块与通用参数 | 已核对（配置模型：模块只接受 `VARIANT-PRE-COMPILE`，三个开关只接受 `false`，`ComSupportedIPduGroups` 只接受 1）：ECUC_Com_00540、00541、10042、10002、00438、00710 |
+| 模块与通用参数 | 已核对（配置模型：模块只接受 `VARIANT-PRE-COMPILE`，三个开关只接受 `false`，`ComSupportedIPduGroups` 按诊断配置接受 1 或 2）：ECUC_Com_00540、00541、10042、10002、00438、00710 |
 | I-PDU、信号与 group | 已核对（配置模型与生成样本：`Ecu_RuntimeConfig.c` 的 Com 行取自这些容器与参数，取值超出所选配置时在生成前拒绝）：ECUC_Com_00337、00340、00493、00119、00761、00206、10012、00518、00711、00341、00184、00185、00344、00183、00412、00263、00259、00158、00157、00170、00127、00560、00002 |
 | 句柄号 | 已核对（配置模型：省略时由生成器分配，显式值在生成前拒绝）：ECUC_Com_00165、00175 |
 | 主函数 | 已核对（配置模型与生成样本：时基须等于 OS 中该主函数的调度周期，分区引用指向唯一的 `EcucPartition`）：ECUC_Com_10011、10018、10017、10014、10010、10019 |

@@ -26,12 +26,12 @@
 | RoutineControl | 已核对（编号、启用状态、端口、定长信号和逐操作授权引用）：ECUC_Dcm_00640、ECUC_Dcm_00641、ECUC_Dcm_00724、ECUC_Dcm_00807、ECUC_Dcm_00881、ECUC_Dcm_00882、ECUC_Dcm_00883、ECUC_Dcm_00884、ECUC_Dcm_00885、ECUC_Dcm_01021、ECUC_Dcm_01022、ECUC_Dcm_01023、ECUC_Dcm_01052、ECUC_Dcm_01053、ECUC_Dcm_01054；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：ECUC_Dcm_00664、ECUC_Dcm_00752、ECUC_Dcm_00753、ECUC_Dcm_00831、ECUC_Dcm_00832、ECUC_Dcm_00833、ECUC_Dcm_00834、ECUC_Dcm_00835、ECUC_Dcm_00836、ECUC_Dcm_00837、ECUC_Dcm_00838、ECUC_Dcm_00839、ECUC_Dcm_00840、ECUC_Dcm_00841、ECUC_Dcm_00842、ECUC_Dcm_00843、ECUC_Dcm_00844、ECUC_Dcm_00845、ECUC_Dcm_00846、ECUC_Dcm_00847、ECUC_Dcm_00848、ECUC_Dcm_00850、ECUC_Dcm_00867、ECUC_Dcm_01013、ECUC_Dcm_01014、ECUC_Dcm_01015、ECUC_Dcm_01016、ECUC_Dcm_01017、ECUC_Dcm_01063、ECUC_Dcm_01090、ECUC_Dcm_01091、ECUC_Dcm_01093、ECUC_Dcm_01094、ECUC_Dcm_01095、ECUC_Dcm_01096、ECUC_Dcm_01116、ECUC_Dcm_01117、ECUC_Dcm_01118、ECUC_Dcm_01119、ECUC_Dcm_01120、ECUC_Dcm_01121、ECUC_Dcm_01144、ECUC_Dcm_01145、ECUC_Dcm_01146、ECUC_Dcm_01215、ECUC_Dcm_01216、ECUC_Dcm_01219、ECUC_Dcm_01220、ECUC_Dcm_01221、ECUC_Dcm_01222、ECUC_Dcm_01223、ECUC_Dcm_01224、ECUC_Dcm_01225、ECUC_Dcm_01226、ECUC_Dcm_01227、ECUC_Dcm_01228、ECUC_Dcm_01229、ECUC_Dcm_01230 |
 | OBD RequestControl | 不适用（配置：ECUC_Dcm_00637）：ECUC_Dcm_00637、00656、00722–00723、01078 |
 | DTC 服务、内存选择与 ControlDTCSetting | 已核对（启用主存储 DTC 服务，解析 Dem 客户端与 ControlDTCSetting 选项）：ECUC_Dcm_00935、ECUC_Dcm_00936、ECUC_Dcm_01214；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：ECUC_Dcm_00965、ECUC_Dcm_01064、ECUC_Dcm_01065、ECUC_Dcm_01066、ECUC_Dcm_01147、ECUC_Dcm_01148、ECUC_Dcm_01149、ECUC_Dcm_01150 |
-| CommunicationControl | 不适用（配置：ECUC_Dcm_00900）：ECUC_Dcm_00900–00905、00943–00944、01030–01033、01045–01046 |
+| CommunicationControl | 已核对（All 与 Specific 引用和子网范围）：ECUC_Dcm_00900–00905、01045–01046。差距 #871：ECUC_Dcm_00943–00944、01030–01033 |
 | CommonAuthorization | 已核对（逐操作的会话与安全等级引用）：ECUC_Dcm_01025–01027；mode rule 差距 #773：ECUC_Dcm_01028 |
 | OBD DID support info | 不适用（配置：ECUC_Dcm_01102、ECUC_Dcm_01104）：ECUC_Dcm_01097–01098、01100、01102–01104 |
 | 替代／scaling 数据接口 | 不适用（配置：ECUC_Dcm_00713）：ECUC_Dcm_00994–01001、01055–01056、01062、01084–01085、01233 |
 | OBD PID 数据 | 不适用（配置：ECUC_Dcm_00626）：ECUC_Dcm_00626–00627、00629、00720、00806、00865、00870–00876、00887、00893–00895、01012、01018、01080、01107–01108 |
-| ECU Reset 配置 | 不适用（配置：ECUC_Dcm_01111）：ECUC_Dcm_01039、01111–01113 |
+| ECU Reset 配置 | 已核对（硬复位与软复位按行选择应答时机）：ECUC_Dcm_01039、01111–01113 |
 | ResponseOnEvent 配置 | 不适用（配置：ECUC_Dcm_00735）：ECUC_Dcm_00858、01234–01239 |
 | 周期数据配置 | 不适用（配置：ECUC_Dcm_00735）：ECUC_Dcm_00741–00742、00862、00897、00957–00960、00962、01180–01183 |
 | DcmDspDid | 已核对（内置 ECUC metadata、configuration 参数／引用白名单和 diagnostic 选择约束；未列入主线的字段拒绝而非忽略）：ECUC_Dcm_00601–00602、00604、00805、01099、01122 |
@@ -50,8 +50,8 @@
 | 外置 subservice 函数 | 不适用（配置：ECUC_Dcm_00777）：ECUC_Dcm_00942 |
 | subservice mode rule | 不适用（配置：ECUC_Dcm_00924）：ECUC_Dcm_00924 |
 | subservice role | 不适用（配置：ECUC_Dcm_01151）：ECUC_Dcm_01140 |
-| subservice security filter | 不适用（配置：ECUC_Dcm_00812）：ECUC_Dcm_00812 |
-| subservice session filter | 不适用（配置：ECUC_Dcm_00804）：ECUC_Dcm_00804 |
+| subservice security filter | 已核对（控制服务子功能授权）：ECUC_Dcm_00812 |
+| subservice session filter | 已核对（控制服务子功能授权）：ECUC_Dcm_00804 |
 | DcmDsl | 已核对（内置 ECUC metadata、configuration 参数／引用白名单和 diagnostic 选择约束；未列入主线的字段拒绝而非忽略）：ECUC_Dcm_00690 |
 | DcmDslBuffer | 已核对（内置 ECUC metadata、configuration 参数／引用白名单和 diagnostic 的线性容量与两个 N-SDU 长度一致性约束；Dcm_Init 校验生成容量及通信长度可表示性，dcm_lengths.c 验证255／256边界和拒绝保留状态）：ECUC_Dcm_00738–00739 |
 | DcmDslDiagResp | 已核对（内置 ECUC metadata、configuration 参数／引用白名单和 diagnostic 选择约束；未列入主线的字段拒绝而非忽略）：ECUC_Dcm_00691、00693、00914 |

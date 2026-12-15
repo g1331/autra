@@ -362,6 +362,9 @@ fn mode_management(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedTe
     let indication = format!("{source}/BswMComMIndication");
     a.container(&indication, 0, Some(1))?;
     a.reference(&indication, "BswMComMChannelRef", channel, 1, Some(1))?;
+    let dcm_input = format!("{source}/BswMDcmComModeRequest");
+    a.container(&dcm_input, 0, Some(1))?;
+    a.reference(&dcm_input, "BswMDcmComMChannelRef", channel, 1, Some(1))?;
     let sm_indication = format!("{source}/BswMCanSMIndication");
     a.container(&sm_indication, 0, Some(1))?;
     a.reference(&sm_indication, "BswMCanSMChannelRef", channel, 1, Some(1))?;
@@ -979,6 +982,20 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     a.container(&subservice, 0, None)?;
     a.integers(&subservice, "DcmDsdSubServiceId", "0", "127", 1)?;
     a.booleans(&subservice, "DcmDsdSubServiceUsed", 1)?;
+    a.reference(
+        &subservice,
+        "DcmDsdSubServiceSessionLevelRef",
+        &session,
+        0,
+        None,
+    )?;
+    a.reference(
+        &subservice,
+        "DcmDsdSubServiceSecurityLevelRef",
+        &security,
+        0,
+        None,
+    )?;
     let dsl = format!("{base}/DcmDsl");
     a.container(&dsl, 1, Some(1))?;
     let buffer = format!("{dsl}/DcmDslBuffer");
@@ -1011,6 +1028,7 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     let main = format!("{connection}/DcmDslMainConnection");
     a.container(&main, 0, Some(1))?;
     a.integers(&main, "DcmDslProtocolRxConnectionId", "0", U16, 1)?;
+    a.integers(&main, "DcmDslProtocolRxTesterSourceAddr", "0", U16, 0)?;
     let rx = format!("{main}/DcmDslProtocolRx");
     a.container(&rx, 1, None)?;
     a.enumeration(
@@ -1027,6 +1045,34 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     a.reference(&tx, "DcmDslProtocolTxPduRef", PDU, 1, Some(1))?;
     let dsp = format!("{base}/DcmDsp");
     a.container(&dsp, 0, Some(1))?;
+    let control = format!("{dsp}/DcmDspComControl");
+    a.container(&control, 0, Some(1))?;
+    for kind in ["All", "Specific"] {
+        let row = format!("{control}/DcmDspComControl{kind}Channel");
+        a.container(&row, 0, None)?;
+        a.booleans(&row, &format!("DcmDspComControl{kind}ChannelUsed"), 1)?;
+        a.reference(
+            &row,
+            &format!("DcmDsp{kind}ComMChannelRef"),
+            "ComM/ComMConfigSet/ComMChannel",
+            1,
+            Some(1),
+        )?;
+        if kind == "Specific" {
+            a.integers(&row, "DcmDspSubnetNumber", "1", "14", 1)?;
+        }
+    }
+    let reset = format!("{dsp}/DcmDspEcuReset");
+    a.container(&reset, 0, Some(1))?;
+    let reset_row = format!("{reset}/DcmDspEcuResetRow");
+    a.container(&reset_row, 1, None)?;
+    a.integers(&reset_row, "DcmDspEcuResetId", "0", "127", 1)?;
+    a.enumeration(
+        &reset_row,
+        "DcmResponseToEcuReset",
+        "BEFORE_RESET AFTER_RESET",
+        1,
+    )?;
     a.enumeration(
         &dsp,
         "DcmDspDataDefaultEndianness",

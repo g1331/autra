@@ -727,7 +727,7 @@ pub(in crate::integration) fn inspect_transport(
                 ),
             ));
         }
-        if !matches!(level, 1 | 3)
+        if !matches!(level, 1..=3)
             || !sessions.insert(level)
             || timing.is_some_and(|expected| expected != pair)
         {
@@ -742,7 +742,7 @@ pub(in crate::integration) fn inspect_transport(
         }
         timing = Some(pair);
     }
-    if sessions != BTreeSet::from([1u16, 3u16]) {
+    if !sessions.is_superset(&BTreeSet::from([1u16, 3u16])) {
         return Err(reject(
             graph,
             context,
@@ -796,7 +796,11 @@ pub(in crate::integration) fn inspect_transport(
                 )
             })?;
         let expected_subfunctions = match id {
-            0x10 => BTreeSet::from([1u8, 3u8]),
+            0x10 => sessions.iter().map(|s| *s as u8).collect(),
+            0x11 if !uds::containers(graph, "DcmDspEcuReset").is_empty() => BTreeSet::from([1, 3]),
+            0x28 if !uds::containers(graph, "DcmDspComControl").is_empty() => {
+                BTreeSet::from([0, 1, 2, 3])
+            }
             0x14 | 0x22 | 0x2e => BTreeSet::new(),
             0x19 | 0x85 => BTreeSet::from([1u8, 2u8]),
             0x27 => security_subfunctions(),
@@ -850,6 +854,8 @@ pub(in crate::integration) fn inspect_transport(
         }
         let subfunctions_valid = if id == 0x19 && actual_subfunctions.contains(&4) {
             actual_subfunctions == BTreeSet::from([1, 2, 4])
+        } else if matches!(id, 0x11 | 0x28) {
+            !actual_subfunctions.is_empty() && actual_subfunctions.is_subset(&expected_subfunctions)
         } else if id == 0x31 {
             actual_subfunctions.contains(&1)
                 && actual_subfunctions.is_subset(&expected_subfunctions)

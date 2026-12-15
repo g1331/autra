@@ -167,6 +167,7 @@ fn generated_c_analysis_samples() {
         ("host-persistence", "UINT16", "UINT16", 20),
         ("host-dem", "UINT16", "UINT16", 22),
         ("host-uds", "UINT16", "UINT16", 22),
+        ("host-control", "UINT16", "UINT16", 25),
         ("host-nm", "UINT16", "UINT16", 25),
     ] {
         let include = output.join(sample).join("generated/include");

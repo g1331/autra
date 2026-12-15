@@ -260,8 +260,16 @@ pub(in crate::integration) fn inspect(
     disabled(
         graph,
         bswm_general,
-        "BswMDcmEnabled BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinSMEnabled BswMLinTPEnabled BswMNmEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
+        "BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinSMEnabled BswMLinTPEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
     )?;
+    let diagnostic_control = !containers(graph, "DcmDspComControl").is_empty();
+    for flag in ["BswMDcmEnabled", "BswMNmEnabled"] {
+        if matches!(value(graph, bswm_general, flag, false), Some("true" | "1"))
+            != diagnostic_control
+        {
+            return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
+        }
+    }
     if !matches!(
         value(graph, bswm_general, "BswMComMEnabled", false),
         Some("true" | "1")
@@ -295,6 +303,20 @@ pub(in crate::integration) fn inspect(
             || value(graph, input, "BswMRequestProcessing", false) != Some("BSWM_IMMEDIATE")
         {
             return Err(fail(graph, input, "MODE_PROCESSING"));
+        }
+        if let Ok(indication) = child(graph, input, "BswMDcmComModeRequest") {
+            if !diagnostic_control
+                || channels.len() != 1
+                || !channels.contains_key(&reference(
+                    graph,
+                    indication,
+                    "BswMDcmComMChannelRef",
+                    "ComMChannel",
+                )?)
+            {
+                return Err(fail(graph, indication, "MODE_REFERENCE"));
+            }
+            continue;
         }
         if let Ok(indication) = child(graph, input, "BswMCanSMIndication") {
             let channel = reference(graph, indication, "BswMCanSMChannelRef", "ComMChannel")?;

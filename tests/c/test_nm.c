@@ -11,6 +11,8 @@ typedef enum {
     PASSIVE_START,
     REQUEST,
     RELEASE,
+    DISABLE_COMMUNICATION,
+    ENABLE_COMMUNICATION,
     GET_STATE,
     NETWORK_START,
     NETWORK_MODE,
@@ -40,6 +42,18 @@ static void record(CallType call, NetworkHandleType channel)
 Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType channel)
 {
     record(PASSIVE_START, channel);
+    return observed.result;
+}
+
+Std_ReturnType CanNm_DisableCommunication(NetworkHandleType channel)
+{
+    record(DISABLE_COMMUNICATION, channel);
+    return observed.result;
+}
+
+Std_ReturnType CanNm_EnableCommunication(NetworkHandleType channel)
+{
+    record(ENABLE_COMMUNICATION, channel);
     return observed.result;
 }
 
@@ -136,6 +150,8 @@ static void test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
         {Nm_PassiveStartUp, PASSIVE_START, 0x01u},
         {Nm_NetworkRequest, REQUEST, 0x02u},
         {Nm_NetworkRelease, RELEASE, 0x03u},
+        {Nm_DisableCommunication, DISABLE_COMMUNICATION, 0x04u},
+        {Nm_EnableCommunication, ENABLE_COMMUNICATION, 0x05u},
     };
 
     for (size_t i = 0u; i < sizeof(operations) / sizeof(operations[0]); ++i) {

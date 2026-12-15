@@ -8,6 +8,14 @@
 
 主线默认启用 DiagnosticSessionControl（0x10）、ReadDataByIdentifier（0x22）和 TesterPresent（0x3E）。默认／扩展会话使用物理 UDS-on-CAN 连接。0x10 在正响应成功确认后发布会话，抑制正响应时在本地完成。F186 返回当前会话。应用数据经同步 DataServices ReadData 读取。
 
+### 通信控制与重启
+
+可选 0x28 要求一个物理连接和一个主动 CAN 网络。DcmDspComControlAllChannel 指向该网络，子网 0 选择全部，F 选择接收网络，1 到 E 按 DcmDspComControlSpecificChannel 映射。未映射的子网、低半字节不在 1 到 3 的请求返回 0x31。服务和子功能分别按 DSD 引用检查会话（0x7F、0x7E）和安全等级（0x33）。只有正响应确认成功或本地抑制正响应后才发布 SchM 模式并调用 BswM。默认会话、S3 超时或转入不支持服务的会话会恢复通信。ComM 诊断请求不受应用组开关影响。参见 [CanNm 禁收策略](../cannm.md)。
+
+编程会话使用 DcmDspSessionForBoot 选择 OEM 或供应商引导模式。RESPAPP 变体先答复，再提交交接记录。其他引导变体在重启后应答。硬复位和软复位按 DcmResponseToEcuReset 选择 BEFORE_RESET 或 AFTER_RESET。仅接受 DcmSendRespPendOnRestart 为 false 的同步存储配置。写入失败不发布 EXECUTE，尚未答复时返回 0x22。实际复位与引导程序由集成方执行。
+
+Dcm_Externals.h 的 Set/Get 由集成方提供。共享保留 RAM 需在 Dcm_Init 之前有效，主机无目录时用进程内邮箱模拟。启用宿主持久化后，传入 `--nv-store <目录>`，独立的 `dcm_prog.bin` 经临时文件替换提交。版本 1 后依次是大端连接号、测试仪地址（各两字节）、SID、去除抑制位的子功能、ReprogrammingRequest、ApplUpdated、ResponseRequired 和校验字节（前十字节与 0xA5 异或）。仅 10 02 表示编程请求。启动查询不消费记录，匹配连接、测试仪和所选服务后请求 FullCom，待应答的记录在成功确认后清除。无待应答时直接清除。清除用全零记录。此宿主测试不模拟实际刷写、硬件保留段或 NvM 块布局。
+
 ReadDTCInformation 可保留子功能 01、02，或同时启用 04。内部处理器接收 6 字节请求，按三字节 DTC 和记录号读取 Dem 主存储。0xFF 返回全部已存记录。已配置但为空时仅返回 59 04、DTC 和状态。长度错误返回 NRC 0x13，未知 DTC 或记录号返回 0x31，线性响应超容量返回 0x14。状态与记录通过一次 Dem_ReadSnapshot 调用读取。标准的多步选择、锁定与迭代接口仍列在 [Dem 差距](../dem.md#条款差距)中。
 
 Dcm 按生成配置分配线性 Rx／Tx 和工作缓冲区。P2 约束等待 FullCom 的时间，P2* 约束 0x14 等待 Dem 确认 NvM 写入时的后续 pending 间隔。S3 使空闲扩展会话回到默认会话，并释放安全等级、使能 DTC 更新。传输失败后，已开始的 Dem 清除仍轮询到结束，释放 Dem 客户端供下一次请求使用。

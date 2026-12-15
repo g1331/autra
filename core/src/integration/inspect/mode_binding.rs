@@ -841,12 +841,20 @@ pub(in crate::integration) fn storage(
     plan: &CompositionContract,
     scope: &str,
     authentication: &str,
+    control: Option<&super::diagnostic::uds::Control>,
 ) -> (String, String) {
     let fixed: Vec<_> = [
         ("DcmDiagnosticSessionControl", "diagnostic_session_mode"),
+        ("DcmEcuReset", "schm_reset_mode"),
+        ("DcmCommunicationControl", "schm_communication_mode"),
         (authentication, "schm_authentication_mode"),
     ]
     .into_iter()
+    .filter(|(group, _)| match *group {
+        "DcmEcuReset" => control.is_some_and(|c| c.sub.iter().any(|(sid, _, _)| *sid != 0x28)),
+        "DcmCommunicationControl" => control.is_some_and(|c| c.subnets != 0),
+        _ => true,
+    })
     .map(|(group, variable)| {
         plan.mode_machines
             .iter()
@@ -962,7 +970,10 @@ fn storage_functions(machine: &Storage, placement: &str, diagnostic: bool) -> St
     let retained_mode = if diagnostic
         && matches!(
             machine.group.as_str(),
-            "DcmAuthenticationState_Physical" | "DcmDiagnosticSessionControl"
+            "DcmAuthenticationState_Physical"
+                | "DcmDiagnosticSessionControl"
+                | "DcmEcuReset"
+                | "DcmCommunicationControl"
         ) {
         "/* MR12 RULE 8.7 VIOLATION: retain this public mode observer's C linkage. */\n"
     } else {

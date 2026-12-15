@@ -549,3 +549,139 @@ fn snapshot_records_age_after_one_complete_passing_cycle_at_threshold_one() {
         ["0659041234566000", "0359027F00000000"]
     );
 }
+
+#[test]
+fn communication_control_bus_and_programming_restart() {
+    let scratch = Scratch::new();
+    let plan = build(&crate::support::uds::control_sources()).unwrap();
+    let mut app = crate::support::uds::application();
+    let original = fs::read_to_string(&app.path).unwrap();
+    app.path = scratch.0.join("Control.c");
+    fs::write(
+        &app.path,
+        original.replace(
+            "(void)Rte_Read_RxValue_Value(&command);",
+            "(void)Rte_Read_RxValue_Value(&command);\n    (void)Rte_Write_TxValue_Value(command);",
+        ),
+    )
+    .unwrap();
+    let binary = build_with_application(&scratch.0, &plan, app);
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    let execute = |name: &str, batches: &[(u64, &str)]| {
+        let (trace, log) = super::nm::run(
+            &binary,
+            &scratch.0.join(name),
+            "HostBatchV3",
+            batches,
+            Some(&store),
+        );
+        assert!(
+            !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
+            "{trace} {log}"
+        );
+        trace
+    };
+    let trace = execute(
+        "communication",
+        &[
+            (1, "COMM 0 FULL\n"),
+            (16, "RX 0 STANDARD 0 1792 8 0210030000000000\n"),
+            (21, "RX 0 STANDARD 0 1792 8 0328010100000000\n"),
+            (26, "RX 0 STANDARD 0 1792 8 0328020100000000\n"),
+            (35, "RX 0 STANDARD 0 1792 8 0328032300000000\n"),
+            (
+                50,
+                "RX 0 STANDARD 0 800 4 01000000\nRX 0 STANDARD 0 1296 4 0901ffff\n",
+            ),
+            (70, "RX 0 STANDARD 0 1792 8 032800f300000000\n"),
+            (
+                82,
+                "RX 0 STANDARD 0 800 4 02000000\nRX 0 STANDARD 0 1296 4 0901ffff\n",
+            ),
+            (100, ""),
+        ],
+    );
+    let sent = |id: u32, from: u64, to: u64| {
+        trace.lines().any(|line| {
+            line.starts_with("OUT ")
+                && line
+                    .split_whitespace()
+                    .any(|field| field == format!("id={id}"))
+                && line
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|t| t.strip_prefix("epoch="))
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .is_some_and(|n| (from..=to).contains(&n))
+        })
+    };
+    for id in [801, 1297] {
+        assert!(
+            sent(id, 5, 34) && !sent(id, 42, 69) && sent(id, 78, 100),
+            "{id} {trace}"
+        );
+    }
+    assert!(
+        trace.contains("data=026803")
+            && trace.contains("data=026800")
+            && trace.contains("data=037f2833")
+            && trace.contains("data=037f287e"),
+        "{trace}"
+    );
+    assert_eq!(super::nm::state(&trace, 50, 0, "cannm"), 4, "{trace}");
+    assert_eq!(super::nm::state(&trace, 82, 0, "cannm"), 5, "{trace}");
+    let app_data = |value: &str| {
+        trace.lines().any(|line| {
+            line.starts_with("OUT ") && line.contains(" id=801 ") && line.ends_with(value)
+        })
+    };
+    assert!(
+        !app_data("data=01000000") && app_data("data=02000000"),
+        "{trace}"
+    );
+    let record = store.join("dcm_prog.bin");
+    for (sid, sub, req, reply) in [
+        (
+            16,
+            2,
+            "RX 0 STANDARD 0 1792 8 0210020000000000\n",
+            "065002003201f4",
+        ),
+        (17, 1, "RX 0 STANDARD 0 1792 8 0211010000000000\n", "025101"),
+        (17, 3, "RX 0 STANDARD 0 1792 8 0211030000000000\n", "025103"),
+    ] {
+        let before = execute(
+            &format!("before{sid}{sub}"),
+            &[(1, "COMM 0 FULL\n"), (15, req), (32, "")],
+        );
+        assert_eq!(
+            before.to_ascii_lowercase().contains(reply),
+            sub == 3,
+            "{before}"
+        );
+        let data = fs::read(&record).unwrap();
+        assert_eq!(
+            &data[..10],
+            &[
+                1,
+                0,
+                0,
+                0,
+                241,
+                sid,
+                sub,
+                u8::from(sid == 16),
+                0,
+                u8::from(sub != 3)
+            ]
+        );
+        let after = execute(&format!("after{sid}{sub}"), &[(1, ""), (40, "")]);
+        assert_eq!(
+            after.to_ascii_lowercase().contains(reply),
+            sub != 3,
+            "{after}"
+        );
+        assert!(!record.exists());
+    }
+}

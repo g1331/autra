@@ -14,6 +14,10 @@
 /* === Includes =========================================================== */
 #include "Fls_HostStoreControl.h"
 #include "Fls_HostSector.h"
+#include "Ecu_ProfileConfig.h"
+#if defined(DCM_RESTART_SUPPORT) && (DCM_RESTART_SUPPORT == STD_ON)
+#include "Dcm_Externals.h"
+#endif
 
 #include <errno.h>
 #include <stdio.h>
@@ -81,16 +85,16 @@ static int sync_file(FILE *file)
 #endif
 }
 
-static int publish(const char *temp)
+static int publish(const char *temp, const char *destination)
 {
 #ifdef _WIN32
-    return MoveFileExA(temp, store_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    return MoveFileExA(temp, destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 #else
     const int dir = open(store_directory, O_RDONLY);
     if (dir < 0) {
         return 0;
     }
-    const int saved = (rename(temp, store_path) == 0) && (fsync(dir) == 0);
+    const int saved = (rename(temp, destination) == 0) && (fsync(dir) == 0);
     const int closed = close(dir);
     return saved && (closed == 0);
 #endif
@@ -145,7 +149,7 @@ Std_ReturnType Fls_HostStoreCommit(void)
         const int written = (fwrite(store_image, 1u, store_size, file) == store_size) &&
             (fflush(file) == 0) && sync_file(file);
         const int closed = fclose(file);
-        if (written && (closed == 0) && publish(store_temp)) {
+        if (written && (closed == 0) && publish(store_temp, store_path)) {
             store_temp[0] = '\0';
             return E_OK;
         }
@@ -157,3 +161,109 @@ Std_ReturnType Fls_HostStoreCommit(void)
     report("image commit failed");
     return E_NOT_OK;
 }
+
+#if defined(DCM_RESTART_SUPPORT) && (DCM_RESTART_SUPPORT == STD_ON)
+/* Independent retained RAM mailbox. Host instances exchange a versioned,
+ * big-endian record, never an ABI-dependent dump of the native structure. */
+static Dcm_ProgConditionsType mailbox; /**< Volatile profile, survives Dcm_Init. */
+static int mailbox_path(char *path, size_t capacity)
+{
+    const int n = snprintf(path, capacity, "%s/dcm_prog.bin", store_directory);
+    return (n > 0) && ((size_t)n < capacity);
+}
+static uint8 mailbox_check(const uint8 *data)
+{
+    uint8 check = 0xa5u;
+    for (size_t i = 0u; i < 10u; ++i) {
+        check ^= data[i];
+    }
+    return check;
+}
+Std_ReturnType Dcm_SetProgConditions(
+    Dcm_OpStatusType OpStatus,
+    const Dcm_ProgConditionsType *ProgConditions)
+{
+    if ((ProgConditions == NULL_PTR) || (OpStatus != DCM_INITIAL)) {
+        return E_NOT_OK;
+    }
+    if (store_directory == NULL_PTR) {
+        mailbox = *ProgConditions;
+        return E_OK;
+    }
+    char path[sizeof(store_path)];
+    if (!mailbox_path(path, sizeof(path))) {
+        return E_NOT_OK;
+    }
+    if (ProgConditions->Sid == 0u) {
+        return ((remove(path) == 0) || (errno == ENOENT)) ? E_OK : E_NOT_OK;
+    }
+    uint8 data[11] = {
+        1u,
+        (uint8)(ProgConditions->ConnectionId >> 8u),
+        (uint8)ProgConditions->ConnectionId,
+        (uint8)(ProgConditions->TesterAddress >> 8u),
+        (uint8)ProgConditions->TesterAddress,
+        ProgConditions->Sid,
+        ProgConditions->SubFncId,
+        ProgConditions->ReprogrammingRequest,
+        ProgConditions->ApplUpdated,
+        ProgConditions->ResponseRequired,
+        0u};
+    data[10] = mailbox_check(data);
+    char temp[sizeof(store_path)] = {0};
+    FILE *file = open_temp(temp, sizeof(temp));
+    if (file != NULL_PTR) {
+        const int written = (fwrite(data, 1u, sizeof(data), file) == sizeof(data)) &&
+            (fflush(file) == 0) && sync_file(file);
+        const int closed = fclose(file);
+        if (written && (closed == 0) && publish(temp, path)) {
+            return E_OK;
+        }
+    }
+    if (temp[0] != 0) {
+        (void)remove(temp);
+    }
+    report("programming handoff commit failed");
+    return E_NOT_OK;
+}
+
+Dcm_EcuStartModeType Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgConditions)
+{
+    if (ProgConditions == NULL_PTR) {
+        return DCM_COLD_START;
+    }
+    if (store_directory == NULL_PTR) {
+        *ProgConditions = mailbox;
+        return mailbox.Sid == 0u ? DCM_COLD_START : DCM_WARM_START;
+    }
+    char path[sizeof(store_path)];
+    if (!mailbox_path(path, sizeof(path))) {
+        return DCM_COLD_START;
+    }
+    FILE *file = fopen(path, "rb");
+    if (file == NULL_PTR) {
+        if (errno != ENOENT) {
+            report("programming handoff open failed");
+        }
+        return DCM_COLD_START;
+    }
+    uint8 data[11];
+    const int complete = (fread(data, 1u, sizeof(data), file) == sizeof(data)) &&
+        (fgetc(file) == EOF) && !ferror(file);
+    const int closed = fclose(file);
+    if (!complete || (closed != 0) || (data[0] != 1u) || (data[7] > 1u) || (data[8] > 1u) ||
+        (data[9] > 1u) || (mailbox_check(data) != data[10])) {
+        report("invalid programming handoff");
+        return DCM_COLD_START;
+    }
+    *ProgConditions = (Dcm_ProgConditionsType){
+        (uint16)((data[1] * 256u) + data[2]),
+        (uint16)((data[3] * 256u) + data[4]),
+        data[5],
+        data[6],
+        data[7] != 0u,
+        data[8] != 0u,
+        data[9] != 0u};
+    return DCM_WARM_START;
+}
+#endif

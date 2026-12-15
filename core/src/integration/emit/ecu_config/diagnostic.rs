@@ -191,6 +191,12 @@ pub(super) fn append_diagnostic_transport_config(
             "static const Dcm_ConnectionConfigType dcm_connections[]",
             &dcm_connections,
         );
+        if tp.uds.control.subnets != 0 {
+            source.includes.push_str("#include \"BswM_Dcm.h\"\n");
+        }
+        if tp.uds.control.boot != 0 || tp.uds.services.iter().any(|s| s.sid == 0x11) {
+            source.includes.push_str("#include \"Dcm_Externals.h\"\n");
+        }
         let uds = append_uds(
             config,
             &mut source.private_functions,
@@ -234,6 +240,44 @@ fn append_uds(
     );
     if uds.services.is_empty() && !table_reads {
         return "NULL_PTR";
+    }
+    let control = &uds.control;
+    if !control.sub.is_empty() {
+        let comm = if control.subnets != 0 {
+            "&SchM_Switch_Dcm_DcmCommunicationControl, &BswM_Dcm_CommunicationMode_CurrentState"
+        } else {
+            "NULL_PTR, NULL_PTR"
+        };
+        let restart = if control.boot != 0 || uds.services.iter().any(|s| s.sid == 0x11) {
+            "&SchM_Switch_Dcm_DcmEcuReset, &Dcm_SetProgConditions, &Dcm_GetProgConditions"
+        } else {
+            "NULL_PTR, NULL_PTR, NULL_PTR"
+        };
+        let rules = control
+            .sub
+            .iter()
+            .map(|(sid, sub, rights)| row(&format!("{sid}u, {sub}u, {}", access(*rights))))
+            .collect::<Vec<_>>();
+        config_data(
+            config,
+            "Dcm",
+            "static const Dcm_SubAccessType dcm_sub_access[]",
+            &rules,
+        );
+        config_data(
+            config,
+            "Dcm",
+            "static const Dcm_ControlConfigType dcm_control",
+            &values(&format!(
+                "dcm_sub_access, {}u, {}u, {}u, {}u, {}u, {}u, {comm}, {restart}",
+                rules.len(),
+                control.boot,
+                control.after,
+                control.connection,
+                control.tester,
+                control.subnets
+            )),
+        );
     }
     let mut routine_rows = Vec::new();
     let mut adapters = String::new();
@@ -375,6 +419,11 @@ fn append_uds(
         uds.dem_client.unwrap_or(0)
     )));
     fields.push(c_layout::Item::Value(format!("{p2_star_ticks}u")));
+    fields.push(c_layout::Item::Value(if control.sub.is_empty() {
+        "NULL_PTR".into()
+    } else {
+        "&dcm_control".into()
+    }));
     config_data(
         config,
         "Dcm",

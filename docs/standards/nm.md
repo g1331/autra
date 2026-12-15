@@ -10,6 +10,12 @@
 - 差距 #876：ECUC_Nm_00196、00198、00199、00201、00203、00243、00245。补齐全局配置、计数、DET、链接期变体及分区引用。
 - 差距 #876：SWS_Nm_00055、00243、00484–00486。补齐可配置的协调器和 DET 开关，以及真实分区绑定与跨分区调用。
 
+## 诊断通信控制
+
+- 已核对（communication_control_and_restart_plan）：ECUC_Nm_00200、00210、SWS_Nm_00134、00136。选用 0x28 时，同时要求 NmGlobalFeatures 下的 NmComControlEnabled 和 CanNmComControlEnabled，关闭任一开关均拒绝生成。
+- 已核对（test_SWS_Nm_00282_dispatch_uses_the_configured_handle、communication_control_bus_and_programming_restart）：SWS_Nm_00033、00034、00491–00492。BswM 传入已校验的网络句柄，Nm 校验句柄后转发给 CanNm，错误句柄走 Nm_Check。
+- 只允许 ComM FULL 主动网络启用 0x28，被动网络不能生成此接口。
+
 ## MISRA 源码记录
 
 | 规则 | 位置 | 机制 | 工程依据 |

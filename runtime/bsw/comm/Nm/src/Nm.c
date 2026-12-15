@@ -4,6 +4,7 @@
 
 /* === Includes =========================================================== */
 #include "Nm.h"
+#include "Ecu_ProfileConfig.h"
 #include "CanNm.h"
 #include "ComM_Nm.h"
 #include "Det.h"
@@ -166,3 +167,18 @@ NM_CODE void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle)
 }
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+NM_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHandle)
+{
+    return Nm_Check(NetworkHandle, 0x04u) ? CanNm_DisableCommunication(NetworkHandle) : E_NOT_OK;
+}
+
+NM_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle)
+{
+    return Nm_Check(NetworkHandle, 0x05u) ? CanNm_EnableCommunication(NetworkHandle) : E_NOT_OK;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif

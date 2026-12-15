@@ -1,6 +1,8 @@
 /** @file Diagnostic validation and recovery over the real Dcm, Dem and NvM modules. */
 #include "ComM_Dcm.h"
 #include "Dcm.h"
+#include "Dcm_Externals.h"
+#include "BswM_Dcm.h"
 #include "Dcm_ComM.h"
 #include "Dem_Cfg.h"
 #include "Dem_Dcm.h"
@@ -64,6 +66,78 @@ static struct {
     Std_ReturnType commit_result;
     uint8 commits;
 } observed;
+
+static Dcm_ProgConditionsType mailbox;
+static uint8 mode_seen;
+static uint8 reset_seen;
+static boolean store_failure;
+static Std_ReturnType confirmation = E_OK;
+static const Dcm_SubAccessType rules[] = {
+    {0x10u, 1u, {0u, 0u}},
+    {0x10u, 2u, {0u, 0u}},
+    {0x10u, 3u, {0u, 0u}},
+    {0x11u, 1u, {0u, 0u}},
+    {0x11u, 3u, {0u, 0u}},
+    {0x28u, 0u, {0u, 0u}},
+    {0x28u, 1u, {0u, 0u}},
+    {0x28u, 2u, {0u, 0u}},
+    {0x28u, 3u, {0u, 0u}}};
+static const Dcm_ControlConfigType control_config = {
+    rules,
+    9u,
+    4u,
+    6u,
+    21u,
+    241u,
+    0x8005u,
+    &SchM_Switch_Dcm_DcmCommunicationControl,
+    &BswM_Dcm_CommunicationMode_CurrentState,
+    &SchM_Switch_Dcm_DcmEcuReset,
+    &Dcm_SetProgConditions,
+    &Dcm_GetProgConditions};
+
+Std_ReturnType Dcm_SetProgConditions(
+    Dcm_OpStatusType OpStatus,
+    const Dcm_ProgConditionsType *ProgConditions)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    TEST_ASSERT_EQUAL_UINT(DCM_INITIAL, OpStatus);
+    if (store_failure) {
+        return E_NOT_OK;
+    }
+    mailbox = *ProgConditions;
+    return E_OK;
+}
+
+Dcm_EcuStartModeType Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgConditions)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    *ProgConditions = mailbox;
+    return mailbox.Sid == 0u ? DCM_COLD_START : DCM_WARM_START;
+}
+
+Std_ReturnType SchM_Switch_Dcm_DcmEcuReset(Rte_ModeType_DcmEcuReset mode)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    reset_seen = mode;
+    return SCHM_E_OK;
+}
+
+Std_ReturnType SchM_Switch_Dcm_DcmCommunicationControl(Rte_ModeType_DcmCommunicationControl mode)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    mode_seen = mode;
+    return SCHM_E_OK;
+}
+
+void BswM_Dcm_CommunicationMode_CurrentState(
+    NetworkHandleType Network,
+    Dcm_CommunicationModeType RequestedMode)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    TEST_ASSERT_EQUAL_UINT(NETWORK, Network);
+    TEST_ASSERT_EQUAL_UINT(mode_seen, RequestedMode);
+}
 
 static uint8 environment;
 static boolean read_failed;
@@ -183,7 +257,7 @@ Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
     PduLengthType remaining;
     TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_CopyTxData(0u, &output, NULL_PTR, &remaining));
     TEST_ASSERT_EQUAL_UINT(0u, remaining);
-    Dcm_TpTxConfirmation(0u, E_OK);
+    Dcm_TpTxConfirmation(0u, confirmation);
     return E_OK;
 }
 
@@ -191,6 +265,9 @@ Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
     Rte_ModeType_DcmDiagnosticSessionControl mode)
 {
     TEST_ASSERT_FALSE(observed.held);
+    if (serving && (mode == RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION)) {
+        return SCHM_E_OK;
+    }
     TEST_ASSERT_EQUAL_UINT(RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION, mode);
     return SCHM_E_OK;
 }
@@ -586,6 +663,126 @@ static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
     serving = FALSE;
 }
 
+static void test_SWS_Dcm_00512_control_and_restart(void)
+{
+    static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};
+    static const Dcm_ServiceConfigType services[] = {
+        {.sid = 0x10u, .subfunctions = 14u},
+        {.sid = 0x11u, .subfunctions = 10u},
+        {.sid = 0x28u, .access = {8u, 0u}, .subfunctions = 15u}};
+    static const Dcm_UdsConfigType uds = {
+        .services = services,
+        .service_count = 3u,
+        .control = &control_config,
+        .p2_star_ticks = 100u};
+    static const Dcm_ConfigType config = {
+        .connections = &connection,
+        .connection_count = 1u,
+        .p2_ticks = 50u,
+        .s3_ticks = 3u,
+        .buffer_length = DCM_CAPACITY,
+        .authentication_mode = authentication_mode,
+        .uds = &uds};
+    uint8 control[] = {0x28u, 0u, 1u};
+    uint8 session[] = {0x10u, 3u};
+    serving = TRUE;
+    Dcm_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(8u, mode_seen);
+    Dcm_ComM_FullComModeEntered(NETWORK);
+    request(control, 3u);
+    expect_reply((uint8[]){0x7fu, 0x28u, 0x7fu}, 3u);
+    request(session, 2u);
+    for (uint8 kind = 1u; kind <= 3u; ++kind) {
+        for (uint8 op = 0u; op < 4u; ++op) {
+            control[1] = op;
+            control[2] = kind;
+            request(control, 3u);
+            expect_reply((uint8[]){0x68u, op}, 2u);
+            TEST_ASSERT_EQUAL_UINT(((kind - 1u) * 4u) + op, mode_seen);
+        }
+    }
+    request(control, 2u);
+    expect_reply((uint8[]){0x7fu, 0x28u, 0x13u}, 3u);
+    control[1] = 4u;
+    request(control, 3u);
+    expect_reply((uint8[]){0x7fu, 0x28u, 0x12u}, 3u);
+    control[1] = 0u;
+    control[2] = 0x13u;
+    request(control, 3u);
+    expect_reply((uint8[]){0x7fu, 0x28u, 0x31u}, 3u);
+    control[2] = 4u;
+    request(control, 3u);
+    expect_reply((uint8[]){0x7fu, 0x28u, 0x31u}, 3u);
+    control[2] = 0xf3u;
+    confirmation = E_NOT_OK;
+    request(control, 3u);
+    TEST_ASSERT_EQUAL_UINT(11u, mode_seen);
+    confirmation = E_OK;
+    Dcm_MainFunction();
+    Dcm_MainFunction();
+    Dcm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(8u, mode_seen);
+    request(session, 2u);
+    request((uint8[]){0x28u, 0x83u, 1u}, 3u);
+    TEST_ASSERT_EQUAL_UINT(0u, received);
+    TEST_ASSERT_EQUAL_UINT(3u, mode_seen);
+    request((uint8[]){0x10u, 1u}, 2u);
+    TEST_ASSERT_EQUAL_UINT(8u, mode_seen);
+    session[1] = 2u;
+    store_failure = TRUE;
+    request(session, 2u);
+    expect_reply((uint8[]){0x7fu, 0x10u, 0x22u}, 3u);
+    TEST_ASSERT_EQUAL_UINT(0u, reset_seen);
+    TEST_ASSERT_EQUAL_UINT(9u, observed.error);
+    store_failure = FALSE;
+    for (uint8 sid = 0x10u; sid <= 0x11u; ++sid) {
+        const uint8 sub = sid == 0x10u ? 2u : 1u;
+        request((uint8[]){sid, sub}, 2u);
+        TEST_ASSERT_EQUAL_UINT(0u, received);
+        TEST_ASSERT_EQUAL_UINT(6u, reset_seen);
+        TEST_ASSERT_EQUAL_UINT(21u, mailbox.ConnectionId);
+        TEST_ASSERT_EQUAL_UINT(241u, mailbox.TesterAddress);
+        TEST_ASSERT_EQUAL_UINT(sid == 0x10u, mailbox.ReprogrammingRequest);
+        TEST_ASSERT_TRUE(mailbox.ResponseRequired);
+        Dcm_Init(&config);
+        Dcm_MainFunction();
+        TEST_ASSERT_EQUAL_UINT(0u, received);
+        Dcm_ComM_FullComModeEntered(NETWORK);
+        Dcm_MainFunction();
+        TEST_ASSERT_EQUAL_UINT(sid + 0x40u, response[0]);
+        TEST_ASSERT_EQUAL_UINT(sub, response[1]);
+        TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);
+    }
+    confirmation = E_NOT_OK;
+    request((uint8[]){0x11u, 3u}, 2u);
+    TEST_ASSERT_EQUAL_UINT(0u, reset_seen);
+    TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);
+    confirmation = E_OK;
+    store_failure = TRUE;
+    request((uint8[]){0x11u, 3u}, 2u);
+    TEST_ASSERT_EQUAL_UINT(0u, reset_seen);
+    TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);
+    store_failure = FALSE;
+    request((uint8[]){0x11u, 3u}, 2u);
+    expect_reply((uint8[]){0x51u, 3u}, 2u);
+    TEST_ASSERT_FALSE(mailbox.ResponseRequired);
+    TEST_ASSERT_EQUAL_UINT(6u, reset_seen);
+    const PduInfoType info = {.SduDataPtr = session, .SduLength = sizeof(session)};
+    PduLengthType available = 0u;
+    TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK, Dcm_StartOfReception(RX_ID, &info, 2u, &available));
+    Dcm_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);
+    Dcm_ComM_FullComModeEntered(NETWORK);
+    request((uint8[]){0x10u, 0x82u}, 2u);
+    TEST_ASSERT_TRUE(mailbox.ReprogrammingRequest);
+    TEST_ASSERT_FALSE(mailbox.ResponseRequired);
+    TEST_ASSERT_EQUAL_UINT(2u, mailbox.SubFncId);
+    TEST_ASSERT_EQUAL_UINT(0u, received);
+    Dcm_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);
+    serving = FALSE;
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -599,5 +796,6 @@ int main(void)
     RUN_TEST(test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry);
     RUN_TEST(dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests);
     RUN_TEST(test_SWS_Dcm_01623_snapshot_records_and_aging);
+    RUN_TEST(test_SWS_Dcm_00512_control_and_restart);
     return UNITY_END();
 }

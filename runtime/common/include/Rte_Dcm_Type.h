@@ -452,6 +452,8 @@
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
 #define RTE_TRANSITION_DcmEcuReset 255u
+/** SWS_Dcm_91025: Initial communication mode for normal and NM traffic. */
+#define RTE_MODE_DcmCommunicationControl_DCM_ENABLE_RX_TX_NORM_NM 8u
 /** SWS_Dcm_91023: Mode declaration value; distinct from the UDS service
  * encoding.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
@@ -519,6 +521,8 @@ typedef uint8 Rte_ModeType_DcmDiagnosticSessionControl;
  * MR12 RULE 2.3 VIOLATION: retain this public type when unused.
  */
 typedef uint8 Rte_ModeType_DcmEcuReset;
+/** Immediate mode for the selected CommunicationControl network. */
+typedef uint8 Rte_ModeType_DcmCommunicationControl;
 
 /** SWS_Dcm_91023: declaration-only mode; its service is not selected.
  * MR12 RULE 2.3 VIOLATION: retain this public type when unused.

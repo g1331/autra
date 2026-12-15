@@ -42,14 +42,13 @@ fn nm_selected_bus_and_comm_reference_survive_planning() {
 }
 
 #[test]
-fn nm_rejects_global_features_at_their_unsupported_container() {
+fn nm_rejects_unsupported_global_features() {
     let sources = crate::support::nm::sources(1, 1, false, false);
     assert!(build(&sources).is_ok());
 
-    // Each selection reaches the same unknown-container boundary. Test the requested
-    // switch itself in its official location so a newly accepted container is visible.
+    // Exercise each unsupported switch at its official location.
     for feature in [
-        // Rejects: ECUC_Nm_00200, ECUC_Nm_00206 => ECUC_Nm_00200, 00205, 00206, 00221, 00223,
+        // Rejects: ECUC_Nm_00206 => ECUC_Nm_00205, 00206, 00221, 00223,
         // 00236, 00237,
         // SWS_Nm_00001–00003, 00020, 00051, 00118, 00121, 00167–00177, 00181–00185,
         // 00194, 00235, 00236, 00245, 00256, 00279, 00281, 00284, 00292, 00293, 91002
@@ -59,8 +58,6 @@ fn nm_rejects_global_features_at_their_unsupported_container() {
         // Rejects: ECUC_Nm_00240 => ECUC_Nm_00240, SWS_Nm_00254, 00255, 00257, 00259, 00261, 00262,
         // 00267, 00271, 00272, 00273, 00280
         "NmCoordinatorSyncSupport",
-        // Rejects: ECUC_Nm_00210 => ECUC_Nm_00210, SWS_Nm_00033, 00034, 00134, 00136, 00286, 00287, 00491, 00492
-        "NmComControlEnabled",
         // Rejects: ECUC_Nm_00211 => ECUC_Nm_00211, 00241, SWS_Nm_00035, 00036, 00138, 00140, 00241, 00288, 00493, 00494
         "NmUserDataEnabled",
         // Rejects: ECUC_Nm_00207 => ECUC_Nm_00207, SWS_Nm_00042, 00150, 00192, 00193, 00277, 00278, 00290, 00499

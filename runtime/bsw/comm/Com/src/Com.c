@@ -6,6 +6,7 @@
 
 /* === Includes =========================================================== */
 #include "Com.h"
+#include "Ecu_ProfileConfig.h"
 #include "Com_Cfg.h"
 #if (COM_EXTENDED == STD_ON)
 #include "Crc.h"
@@ -167,7 +168,8 @@ static boolean timeout_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 static boolean timeout_last[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 static boolean
     signal_receives[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Rx direction; Init sets. */
-static boolean receive_started COM_VAR_CLEARED;           /**< Rx group is started; Init resets. */
+static boolean transmit_stopped COM_VAR_CLEARED; /**< Optional Tx group, active at startup. */
+static boolean receive_started COM_VAR_CLEARED;  /**< Rx group is started; Init resets. */
 /* Tx mode FALSE selects the absent ComTxModeFalse, i.e. NONE (ECUC_Com_00496); Init
  * evaluates the TMS of the filterless PDUs to TRUE again (SWS_Com_00677, 00877). */
 /** Tx mode NONE instead of the selected mode; Init resets. */
@@ -191,6 +193,28 @@ static boolean publishing COM_VAR_CLEARED; /**< Callback in flight; Init preserv
 #endif
 
 /* === Private Functions ================================================== */
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE void Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
+{
+    if ((com_configuration != NULL_PTR) && (id == 1u)) {
+        transmit_stopped = stopped;
+    }
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static COM_CODE void Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
+{
+    (void)id;
+    (void)stopped;
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /* The helpers below run inside COM_STATE with an initialized configuration. */
@@ -869,6 +893,7 @@ static COM_CODE void Com_Reset(void)
     uint16 index;
     Com_ResetSchedule();
     com_configuration = NULL_PTR;
+    transmit_stopped = FALSE;
     receive_started = FALSE;
     monitoring = FALSE;
     reception_before_main = FALSE;
@@ -1510,7 +1535,7 @@ static COM_CODE Std_ReturnType Com_Dispatch(PduIdType requested, uint16 position
     Std_ReturnType status = E_NOT_OK;
     Com_SendContextType context = {0};
     SchM_Enter_Com_COM_STATE();
-    if (com_configuration != NULL_PTR) {
+    if ((com_configuration != NULL_PTR) && !transmit_stopped) {
         if (manual) {
             row = Com_FindPdu(id, FALSE);
         }
@@ -1935,6 +1960,7 @@ COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initia
         receive_started = TRUE;
         Com_RestartRx(Initialize);
     }
+    Com_UpdateTxGroup(IpduGroupId, FALSE);
     SchM_Exit_Com_COM_STATE();
 }
 
@@ -1953,6 +1979,7 @@ COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
         }
         Com_RestartRx(FALSE);
     }
+    Com_UpdateTxGroup(IpduGroupId, TRUE);
     SchM_Exit_Com_COM_STATE();
 }
 
@@ -2032,7 +2059,7 @@ COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduI
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_Com_COM_STATE();
-    if ((com_configuration != NULL_PTR) && (PduInfoPtr != NULL_PTR) &&
+    if (!transmit_stopped && (com_configuration != NULL_PTR) && (PduInfoPtr != NULL_PTR) &&
         (PduInfoPtr->SduDataPtr != NULL_PTR)) {
         const uint16 index = Com_FindPdu(TxPduId, FALSE);
         if ((index < com_configuration->pdu_count) && (!com_configuration->pdus[index].receive) &&
@@ -2120,7 +2147,7 @@ static inline COM_CODE Std_ReturnType Com_SendManual(PduIdType PduId)
     Com_TransmitType transmit = NULL_PTR;
     Com_TxRejectionType observer = NULL_PTR;
     SchM_Enter_Com_COM_STATE();
-    if (com_configuration != NULL_PTR) {
+    if ((com_configuration != NULL_PTR) && !transmit_stopped) {
         const uint16 index = Com_FindPdu(PduId, FALSE);
         if ((index < com_configuration->pdu_count) && (!com_configuration->pdus[index].receive)) {
             transmit = com_configuration->transmit;
@@ -2204,7 +2231,8 @@ COM_CODE void Ecu_ComMainFunctionTx(void)
         more =
             ((index < COM_PDU_CAPACITY) && (com_configuration != NULL_PTR) &&
              (index < com_configuration->pdu_count));
-        if (more && !com_configuration->pdus[index].receive && !tx_mode_false[index]) {
+        if (more && !transmit_stopped && !com_configuration->pdus[index].receive &&
+            !tx_mode_false[index]) {
             id = com_configuration->pdus[index].pdu;
             transmit = com_configuration->transmit;
             observer = com_configuration->tx_rejection;

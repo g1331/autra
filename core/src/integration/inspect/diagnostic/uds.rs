@@ -15,6 +15,7 @@ const ROUTINE_OPERATIONS: [(&str, &str, &str); 3] = [
 
 #[derive(Clone, Debug, Default)]
 pub(in crate::integration) struct UdsContract {
+    pub control: Control,
     pub services: Vec<Service>,
     pub reads: Vec<ReadDid>,
     pub writes: Vec<WriteDid>,
@@ -449,6 +450,150 @@ fn routines(graph: &Graph, capacity: u32) -> Result<Vec<Routine>, Vec<PlanDiagno
     Ok(result)
 }
 
+#[derive(Clone, Debug, Default)]
+pub(in crate::integration) struct Control {
+    pub sub: Vec<(u8, u16, Access)>,
+    pub boot: u8,
+    pub after: u8,
+    pub connection: u16,
+    pub tester: u16,
+    pub subnets: u16,
+}
+
+fn control(
+    graph: &Graph,
+    protocol: usize,
+    rows: &BTreeMap<u8, (usize, BTreeSet<u8>)>,
+) -> Result<Control, Vec<PlanDiagnostic>> {
+    let mut result = Control::default();
+    let error = || invalid(graph, protocol, "DIAGNOSTIC_SERVICE_CONFIGURATION");
+    for row in containers(graph, "DcmDspSessionRow") {
+        let boot = value(graph, row, "DcmDspSessionForBoot", false);
+        if number(graph, row, "DcmDspSessionLevel")? == 2 {
+            result.boot = match boot {
+                Some("DCM_OEM_BOOT" | "DCM_OEM_BOOT_RESPAPP") => 4,
+                Some("DCM_SYS_BOOT" | "DCM_SYS_BOOT_RESPAPP") => 5,
+                _ => return Err(error()),
+            };
+            if matches!(boot, Some("DCM_OEM_BOOT" | "DCM_SYS_BOOT")) {
+                result.after |= 1 << 2;
+            }
+        } else if boot != Some("DCM_NO_BOOT") {
+            return Err(invalid(graph, row, "TARGET_PARAMETER_UNSUPPORTED"));
+        }
+    }
+    let mut resets = BTreeSet::new();
+    for row in containers(graph, "DcmDspEcuResetRow") {
+        let id = number(graph, row, "DcmDspEcuResetId")?;
+        if !matches!(id, 1 | 3) || !resets.insert(id as u8) {
+            return Err(error());
+        }
+        match value(graph, row, "DcmResponseToEcuReset", false) {
+            Some("AFTER_RESET") => result.after |= 1 << id,
+            Some("BEFORE_RESET") => {}
+            _ => return Err(error()),
+        }
+    }
+    if rows.get(&0x11).map(|(_, s)| s) != (!resets.is_empty()).then_some(&resets)
+        || rows.contains_key(&0x11) != (!containers(graph, "DcmDspEcuReset").is_empty())
+    {
+        return Err(error());
+    }
+    let comm = rows.contains_key(&0x28);
+    if comm != (!containers(graph, "DcmDspComControl").is_empty())
+        || comm
+            != containers(graph, "NmGlobalFeatures")
+                .into_iter()
+                .any(|row| enabled(graph, row, "NmComControlEnabled"))
+        || comm
+            != containers(graph, "CanNmGlobalConfig")
+                .into_iter()
+                .any(|row| enabled(graph, row, "CanNmComControlEnabled"))
+    {
+        return Err(error());
+    }
+    if result.boot != 0 || !resets.is_empty() || comm {
+        let [main] = containers(graph, "DcmDslMainConnection")[..] else {
+            return Err(error());
+        };
+        if result.boot != 0 || !resets.is_empty() {
+            result.connection = number(graph, main, "DcmDslProtocolRxConnectionId")?;
+            result.tester = number(graph, main, "DcmDslProtocolRxTesterSourceAddr")?;
+        }
+        if comm {
+            let [channel] = containers(graph, "ComMChannel")[..] else {
+                return Err(error());
+            };
+            let [port] = containers(graph, "BswMDcmComModeRequest")[..] else {
+                return Err(error());
+            };
+            let [nm] = containers(graph, "CanNmChannelConfig")[..] else {
+                return Err(error());
+            };
+            if reference(graph, main, "DcmDslProtocolComMChannelRef")? != channel
+                || reference(graph, port, "BswMDcmComMChannelRef")? != channel
+                || reference(graph, nm, "CanNmComMNetworkHandleRef")? != channel
+                || value(
+                    graph,
+                    child(graph, channel, "ComMNetworkManagement")?.ok_or_else(error)?,
+                    "ComMNmVariant",
+                    false,
+                ) != Some("FULL")
+            {
+                return Err(error());
+            }
+            result.subnets = 1 << 15;
+            for kind in ["All", "Specific"] {
+                for row in containers(graph, &format!("DcmDspComControl{kind}Channel")) {
+                    if !enabled(graph, row, &format!("DcmDspComControl{kind}ChannelUsed"))
+                        || reference(graph, row, &format!("DcmDsp{kind}ComMChannelRef"))? != channel
+                    {
+                        return Err(error());
+                    }
+                    let n = if kind == "All" {
+                        0
+                    } else {
+                        let subnet = number(graph, row, "DcmDspSubnetNumber")?;
+                        if !(1..=14).contains(&subnet) {
+                            return Err(error());
+                        }
+                        subnet
+                    };
+                    if result.subnets & (1 << n) != 0 {
+                        return Err(error());
+                    }
+                    result.subnets |= 1 << n;
+                }
+            }
+            if result.subnets & 1 == 0 {
+                return Err(error());
+            }
+        }
+    }
+    for (&sid, (service, _)) in rows {
+        for row in graph
+            .descendants(*service, "ECUC-CONTAINER-VALUE")
+            .into_iter()
+            .filter(|r| definition_is(graph, *r, "DcmDsdSubService"))
+        {
+            let rights = access(
+                graph,
+                row,
+                "DcmDsdSubServiceSessionLevelRef",
+                "DcmDsdSubServiceSecurityLevelRef",
+            )?;
+            if matches!(sid, 0x11 | 0x28) || (sid == 0x10 && result.boot != 0) {
+                result
+                    .sub
+                    .push((sid, number(graph, row, "DcmDsdSubServiceId")?, rights));
+            } else if rights.sessions != 0 || rights.security != 0 {
+                return Err(invalid(graph, row, "DIAGNOSTIC_SERVICE_CONFIGURATION"));
+            }
+        }
+    }
+    Ok(result)
+}
+
 pub(super) fn inspect(
     graph: &Graph,
     protocol: usize,
@@ -520,6 +665,7 @@ pub(super) fn inspect(
     } else {
         None
     };
+    let control = control(graph, protocol, &rows)?;
     let mut services = Vec::new();
     for (sid, (row, subfunctions)) in rows {
         let access = access(
@@ -528,7 +674,7 @@ pub(super) fn inspect(
             "DcmDsdSidTabSessionLevelRef",
             "DcmDsdSidTabSecurityLevelRef",
         )?;
-        if matches!(sid, 0x10 | 0x22 | 0x3e) {
+        if matches!(sid, 0x22 | 0x3e) || (sid == 0x10 && control.boot == 0) {
             // Older samples declare both session references and no security restriction.
             if !matches!(access.sessions, 0 | 10) || access.security != 0 {
                 return Err(invalid(graph, row, "DIAGNOSTIC_SERVICE_CONFIGURATION"));
@@ -552,6 +698,7 @@ pub(super) fn inspect(
         .into_iter()
         .any(|row| enabled(graph, row, "DcmDevErrorDetect"));
     Ok(UdsContract {
+        control,
         reads: Vec::new(),
         services,
         writes,

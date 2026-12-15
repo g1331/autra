@@ -145,6 +145,15 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .unwrap()
     .generate(&output.join("host-uds"))
     .unwrap();
+    let plan = super::mainline::build(&super::uds::control_sources()).unwrap();
+    autosar_config_core::prepare_ecu_project_with_applications(
+        &plan,
+        target,
+        &[super::uds::application()],
+    )
+    .unwrap()
+    .generate(&output.join("host-control"))
+    .unwrap();
     let plan = super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap();
     super::mainline::single_component_project_into(
         &scratch.0,
@@ -168,7 +177,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         super::com_protection::PROFILES[1],
     );
-    assert_eq!(fs::read_dir(output).unwrap().count(), 14);
+    assert_eq!(fs::read_dir(output).unwrap().count(), 15);
 }
 
 /// The fixture application sources for each component slot of `plan`.
