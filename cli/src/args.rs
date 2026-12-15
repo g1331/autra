@@ -68,6 +68,10 @@ pub(crate) enum Command {
         project: PathBuf,
         out: PathBuf,
     },
+    ExportOdx {
+        project: PathBuf,
+        out: PathBuf,
+    },
     Inspect {
         project: PathBuf,
         json: bool,
@@ -134,6 +138,7 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
                 Some("validate") => Some("validate"),
                 Some("generate") => Some("generate"),
                 Some("export-dbc") => Some("export-dbc"),
+                Some("export-odx") => Some("export-odx"),
                 Some("inspect") => Some("inspect"),
                 Some(unknown) => {
                     return Err(format!("unknown subcommand '{unknown}'"));
@@ -154,10 +159,11 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
         "validate" => parse_validate(&raw_args[1..]),
         "generate" => parse_generate(&raw_args[1..]),
         "export-dbc" => parse_export_dbc(&raw_args[1..]),
+        "export-odx" => parse_export_odx(&raw_args[1..]),
         "inspect" => parse_inspect(&raw_args[1..]),
         other if other.starts_with('-') => Err(format!("unknown option '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}' (expected validate, generate, export-dbc, or inspect)"
+            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, or inspect)"
         )),
     }
 }
@@ -336,6 +342,49 @@ fn parse_export_dbc(args: &[String]) -> Result<Command, String> {
     Ok(Command::ExportDbc { project, out })
 }
 
+fn parse_export_odx(args: &[String]) -> Result<Command, String> {
+    let mut project: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut positional_only = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let token = &args[index];
+        if !positional_only && token == "--" {
+            positional_only = true;
+            index += 1;
+            continue;
+        }
+        if !positional_only && (token == "-h" || token == "--help") {
+            return Ok(Command::Help(Some("export-odx")));
+        }
+        if !positional_only && token.starts_with('-') {
+            let (flag, inline) = split_long_flag(token);
+            match flag {
+                "--out" | "-o" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    out = Some(PathBuf::from(raw));
+                }
+                _ => return Err(format!("unknown option '{flag}' for export-odx")),
+            }
+        } else if project.is_none() {
+            project = Some(PathBuf::from(token));
+        } else {
+            return Err(format!("unexpected positional argument '{token}'"));
+        }
+        index += 1;
+    }
+
+    let project = project.ok_or_else(|| {
+        "missing required <project> path (usage: autra export-odx <project> --out <path>)"
+            .to_owned()
+    })?;
+    let out =
+        out.ok_or_else(|| "missing required --out <path> option for export-odx".to_owned())?;
+
+    Ok(Command::ExportOdx { project, out })
+}
+
 fn parse_inspect(args: &[String]) -> Result<Command, String> {
     let mut project: Option<PathBuf> = None;
     let mut json = false;
@@ -410,6 +459,13 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                -o, --out <dir>       Destination directory for exported .dbc files\n  \
                -h, --help            Print help\n"
         }
+        Some("export-odx") => {
+            "Usage: autra export-odx <project> --out <path>\n\n\
+             Export configured AUTOSAR diagnostics (Dcm/CanTp/Dem) to an ISO 22901-1 (ODX 2.2.0) .odx-d file.\n\n\
+             Options:\n  \
+               -o, --out <path>      Destination .odx-d file path\n  \
+               -h, --help            Print help\n"
+        }
         Some("inspect") => {
             "Usage: autra inspect <project> [--json]\n\n\
              Inspect project modules, CAN channels, frames/signals, diagnostics, and input SHA-256 fingerprints.\n\n\
@@ -424,6 +480,7 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                validate     Validate a project and emit text/JSON/SARIF 2.1.0/HTML reports\n  \
                generate     Generate an offline C99 ECU delivery package\n  \
                export-dbc   Export per-channel .dbc files from a project\n  \
+               export-odx   Export an ISO 22901-1 (ODX 2.2.0) .odx-d diagnostic database\n  \
                inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n\n\
              Global options:\n  \
                -h, --help     Print help\n  \
@@ -491,6 +548,13 @@ mod tests {
             }
         );
         assert_eq!(
+            parse_args(&vec_s(&["export-odx", "demo.autra", "--out", "ecu.odx-d"])).unwrap(),
+            Command::ExportOdx {
+                project: PathBuf::from("demo.autra"),
+                out: PathBuf::from("ecu.odx-d"),
+            }
+        );
+        assert_eq!(
             parse_args(&vec_s(&["inspect", "demo.autra", "--json"])).unwrap(),
             Command::Inspect {
                 project: PathBuf::from("demo.autra"),
@@ -506,6 +570,7 @@ mod tests {
         assert!(parse_args(&vec_s(&["validate", "demo.autra", "--format", "xml"])).is_err());
         assert!(parse_args(&vec_s(&["generate", "demo.autra"])).is_err());
         assert!(parse_args(&vec_s(&["export-dbc", "demo.autra"])).is_err());
+        assert!(parse_args(&vec_s(&["export-odx", "demo.autra"])).is_err());
         assert!(parse_args(&vec_s(&["inspect"])).is_err());
         assert!(parse_args(&vec_s(&["unknown-cmd"])).is_err());
     }

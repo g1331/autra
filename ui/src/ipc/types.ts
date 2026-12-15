@@ -194,4 +194,6 @@ export type {
   ReportFormat,
   ReportExportOutcome,
   ReportGateVerdict,
+  OdxExportOutcome,
+  OdxSummary,
 } from './bindings';

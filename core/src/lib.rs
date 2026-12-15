@@ -7,6 +7,7 @@ pub mod generator;
 pub mod integration;
 pub mod message;
 pub mod model;
+pub mod odx;
 pub mod prepared;
 pub mod project_model;
 pub mod report;

@@ -26,6 +26,7 @@ macro_rules! ipc_commands {
             diagnostics::diagnostic_defaults,
             diagnostics::preview_diagnostic_change,
             diagnostics::apply_diagnostic_change,
+            diagnostics::export_odx_d,
             gateway::gateway_projection,
             gateway::preview_gateway_change,
             gateway::apply_gateway_change,

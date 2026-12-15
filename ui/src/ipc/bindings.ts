@@ -122,6 +122,8 @@ export const commands = {
       request,
       revision,
     }),
+  exportOdxD: (fingerprint: string, outputPath: string) =>
+    __TAURI_INVOKE<Reply<OdxExportOutcome>>('export_odx_d', { fingerprint, outputPath }),
   gatewayProjection: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<GatewayProjection>>('gateway_projection', { fingerprint }),
   previewGatewayChange: (fingerprint: string, request: GatewayChange) =>
@@ -1976,6 +1978,27 @@ export type ObjectProjection = {
 export type ObjectRef =
   { kind: 'existing'; objectId: string } | { kind: 'created'; changeId: string };
 
+/**  File export result returned by both CLI and desktop workbench ODX-D export flows. */
+export type OdxExportOutcome = {
+  ecuName: string;
+  outputPath: string;
+  bytesWritten: number;
+  summary: OdxSummary;
+};
+
+/**  Summary counts describing the exported ODX-D diagnostic database. */
+export type OdxSummary = {
+  ecuName: string;
+  sessionCount: number;
+  didCount: number;
+  writableDidCount: number;
+  securityLevelCount: number;
+  routineCount: number;
+  dtcCount: number;
+  freezeFrameCount: number;
+  serviceCount: number;
+};
+
 export type Operation = {
   port: string;
   interface: string;
@@ -3356,6 +3379,13 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyDiagnosticChange>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyDiagnosticChange>>;
+  };
+  export_odx_d: {
+    args: {
+      fingerprint: Parameters<typeof commands.exportOdxD>[0];
+      outputPath: Parameters<typeof commands.exportOdxD>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.exportOdxD>>;
   };
   gateway_projection: {
     args: { fingerprint: Parameters<typeof commands.gatewayProjection>[0] };

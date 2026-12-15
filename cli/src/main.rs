@@ -305,6 +305,37 @@ fn run_export_dbc(project: &Path, out: &Path) -> ExitCode {
     }
 }
 
+fn run_export_odx(project: &Path, out: &Path) -> ExitCode {
+    let workspace = match open_project(project) {
+        Ok(ws) => ws,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    match workspace.export_odx_d_to_file(out) {
+        Ok(outcome) => {
+            let _ = writeln!(
+                io::stdout(),
+                "Exported ODX-D ({}) for {} to {} ({} bytes, {} DIDs, {} DTCs, {} services)",
+                autosar_config_core::odx::ODX_MODEL_VERSION,
+                outcome.ecu_name,
+                outcome.output_path,
+                outcome.bytes_written,
+                outcome.summary.did_count,
+                outcome.summary.dtc_count,
+                outcome.summary.service_count
+            );
+            ExitCode::from(EXIT_OK)
+        }
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: ODX-D export failed: {err}");
+            ExitCode::from(EXIT_RUNTIME_ERROR)
+        }
+    }
+}
+
 fn format_inspect_text(summary: &ProjectInspectSummary) -> String {
     let mut out = String::new();
     out.push_str(&format!(
@@ -430,6 +461,7 @@ fn main() -> ExitCode {
             handoff,
         }) => run_generate(&project, &out, mode, target, handoff),
         Ok(Command::ExportDbc { project, out }) => run_export_dbc(&project, &out),
+        Ok(Command::ExportOdx { project, out }) => run_export_odx(&project, &out),
         Ok(Command::Inspect { project, json }) => run_inspect(&project, json),
         Err(err) => {
             let _ = writeln!(io::stderr(), "error: {err}");

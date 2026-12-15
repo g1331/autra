@@ -88,9 +88,12 @@ fn ipc_bindings_export_succeeds() {
         "diagnostic_defaults:",
         "preview_diagnostic_change:",
         "apply_diagnostic_change:",
+        "export_odx_d:",
         "DiagnosticChange",
         "DiagnosticPreview",
         "DiagnosticApplyResult",
+        "OdxExportOutcome",
+        "OdxSummary",
     ] {
         assert!(generated.contains(key), "{key}");
     }
