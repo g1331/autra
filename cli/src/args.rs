@@ -1,4 +1,5 @@
 use autosar_config_core::DeliveryMode;
+use autosar_config_core::integration::testbench::{TestbenchBridgeTransport, TestbenchTraceFormat};
 use autosar_config_core::report::ReportFormat;
 use autosar_config_core::target::BuildTarget;
 use std::path::PathBuf;
@@ -72,6 +73,25 @@ pub(crate) enum Command {
         project: PathBuf,
         json: bool,
     },
+    Bridge {
+        project: PathBuf,
+        transport: TestbenchBridgeTransport,
+        endpoint: String,
+        channel_id: u8,
+        tick_ms: u32,
+        binary: Option<PathBuf>,
+        duration_ms: Option<u64>,
+    },
+    Replay {
+        project: PathBuf,
+        trace: PathBuf,
+        format: TestbenchTraceFormat,
+        out: Option<PathBuf>,
+        chunk_ms: Option<u32>,
+        max_batch: Option<u16>,
+        binary: Option<PathBuf>,
+        json: bool,
+    },
 }
 
 fn default_host_target() -> BuildTarget {
@@ -136,6 +156,8 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
                 Some("export-dbc") => Some("export-dbc"),
                 Some("export-odx") => Some("export-odx"),
                 Some("inspect") => Some("inspect"),
+                Some("bridge") => Some("bridge"),
+                Some("replay") => Some("replay"),
                 Some(unknown) => {
                     return Err(format!("unknown subcommand '{unknown}'"));
                 }
@@ -157,9 +179,11 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
         "export-dbc" => parse_export_dbc(&raw_args[1..]),
         "export-odx" => parse_export_odx(&raw_args[1..]),
         "inspect" => parse_inspect(&raw_args[1..]),
+        "bridge" => parse_bridge(&raw_args[1..]),
+        "replay" => parse_replay(&raw_args[1..]),
         other if other.starts_with('-') => Err(format!("unknown option '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, or inspect)"
+            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, or replay)"
         )),
     }
 }
@@ -439,6 +463,215 @@ fn parse_inspect(args: &[String]) -> Result<Command, String> {
     Ok(Command::Inspect { project, json })
 }
 
+fn parse_bridge(args: &[String]) -> Result<Command, String> {
+    let mut project: Option<PathBuf> = None;
+    let mut socketcan: Option<String> = None;
+    let mut tcp: Option<String> = None;
+    let mut channel_id: u8 = 0;
+    let mut tick_ms: u32 = 10;
+    let mut binary: Option<PathBuf> = None;
+    let mut duration_ms: Option<u64> = None;
+    let mut positional_only = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let token = &args[index];
+        if !positional_only && token == "--" {
+            positional_only = true;
+            index += 1;
+            continue;
+        }
+        if !positional_only && (token == "-h" || token == "--help") {
+            return Ok(Command::Help(Some("bridge")));
+        }
+        if !positional_only && token.starts_with('-') {
+            let (flag, inline) = split_long_flag(token);
+            match flag {
+                "--socketcan" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    socketcan = Some(raw);
+                }
+                "--tcp" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    tcp = Some(raw);
+                }
+                "--channel" | "-c" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    channel_id = raw.parse::<u8>().map_err(|_| {
+                        format!("invalid --channel value '{raw}' (expected 0..=255)")
+                    })?;
+                }
+                "--tick-ms" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    let parsed = raw
+                        .parse::<u32>()
+                        .map_err(|_| format!("invalid --tick-ms value '{raw}'"))?;
+                    if !(1..=200).contains(&parsed) {
+                        return Err(format!(
+                            "invalid --tick-ms value '{raw}' (expected 1..=200)"
+                        ));
+                    }
+                    tick_ms = parsed;
+                }
+                "--binary" | "-b" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    binary = Some(PathBuf::from(raw));
+                }
+                "--duration-ms" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    let parsed = raw
+                        .parse::<u64>()
+                        .map_err(|_| format!("invalid --duration-ms value '{raw}'"))?;
+                    duration_ms = Some(parsed);
+                }
+                _ => return Err(format!("unknown option '{flag}' for bridge")),
+            }
+        } else if project.is_none() {
+            project = Some(PathBuf::from(token));
+        } else {
+            return Err(format!("unexpected positional argument '{token}'"));
+        }
+        index += 1;
+    }
+
+    let project = project.ok_or_else(|| {
+        "missing required <project> path (usage: autra bridge <project> [--socketcan <iface> | --tcp <addr>])".to_owned()
+    })?;
+    let (transport, endpoint) = match (socketcan, tcp) {
+        (Some(_), Some(_)) => {
+            return Err(
+                "conflicting options: specify either --socketcan or --tcp, not both".to_owned(),
+            );
+        }
+        (Some(iface), None) => (TestbenchBridgeTransport::SocketCan, iface),
+        (None, Some(addr)) => (TestbenchBridgeTransport::TcpJsonl, addr),
+        (None, None) => {
+            return Err(
+                "missing bridge transport: specify --socketcan <iface> or --tcp <host:port>"
+                    .to_owned(),
+            );
+        }
+    };
+
+    Ok(Command::Bridge {
+        project,
+        transport,
+        endpoint,
+        channel_id,
+        tick_ms,
+        binary,
+        duration_ms,
+    })
+}
+
+fn parse_replay(args: &[String]) -> Result<Command, String> {
+    let mut project: Option<PathBuf> = None;
+    let mut trace: Option<PathBuf> = None;
+    let mut format = TestbenchTraceFormat::Auto;
+    let mut out: Option<PathBuf> = None;
+    let mut chunk_ms: Option<u32> = None;
+    let mut max_batch: Option<u16> = None;
+    let mut binary: Option<PathBuf> = None;
+    let mut json = false;
+    let mut positional_only = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let token = &args[index];
+        if !positional_only && token == "--" {
+            positional_only = true;
+            index += 1;
+            continue;
+        }
+        if !positional_only && (token == "-h" || token == "--help") {
+            return Ok(Command::Help(Some("replay")));
+        }
+        if !positional_only && token.starts_with('-') {
+            let (flag, inline) = split_long_flag(token);
+            match flag {
+                "--trace" | "-t" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    trace = Some(PathBuf::from(raw));
+                }
+                "--format" | "-f" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    format = match raw.trim().to_ascii_lowercase().as_str() {
+                        "auto" => TestbenchTraceFormat::Auto,
+                        "asc" => TestbenchTraceFormat::Asc,
+                        "jsonl" | "json" => TestbenchTraceFormat::Jsonl,
+                        other => {
+                            return Err(format!(
+                                "invalid --format value '{other}' (expected auto, asc, or jsonl)"
+                            ));
+                        }
+                    };
+                }
+                "--out" | "-o" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    out = Some(PathBuf::from(raw));
+                }
+                "--chunk-ms" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    let parsed = raw
+                        .parse::<u32>()
+                        .map_err(|_| format!("invalid --chunk-ms value '{raw}'"))?;
+                    if !(1..=900).contains(&parsed) {
+                        return Err(format!(
+                            "invalid --chunk-ms value '{raw}' (expected 1..=900)"
+                        ));
+                    }
+                    chunk_ms = Some(parsed);
+                }
+                "--max-batch" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    let parsed = raw
+                        .parse::<u16>()
+                        .map_err(|_| format!("invalid --max-batch value '{raw}'"))?;
+                    if !(1..=200).contains(&parsed) {
+                        return Err(format!(
+                            "invalid --max-batch value '{raw}' (expected 1..=200)"
+                        ));
+                    }
+                    max_batch = Some(parsed);
+                }
+                "--binary" | "-b" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    binary = Some(PathBuf::from(raw));
+                }
+                "--json" => {
+                    if inline.is_some() {
+                        return Err("option '--json' does not accept a value".to_owned());
+                    }
+                    json = true;
+                }
+                _ => return Err(format!("unknown option '{flag}' for replay")),
+            }
+        } else if project.is_none() {
+            project = Some(PathBuf::from(token));
+        } else {
+            return Err(format!("unexpected positional argument '{token}'"));
+        }
+        index += 1;
+    }
+
+    let project = project.ok_or_else(|| {
+        "missing required <project> path (usage: autra replay <project> --trace <path>)".to_owned()
+    })?;
+    let trace =
+        trace.ok_or_else(|| "missing required --trace <path> option for replay".to_owned())?;
+
+    Ok(Command::Replay {
+        project,
+        trace,
+        format,
+        out,
+        chunk_ms,
+        max_batch,
+        binary,
+        json,
+    })
+}
+
 pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
     match topic {
         Some("validate") => {
@@ -486,15 +719,42 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                    --json            Emit machine-readable JSON summary\n  \
                -h, --help            Print help\n"
         }
+        Some("bridge") => {
+            "Usage: autra bridge <project> (--socketcan <iface> | --tcp <addr>) [--channel <id>] [--tick-ms <ms>] [--binary <path>] [--duration-ms <ms>]\n\n\
+             Run a virtual ECU in free-running real-time bridge mode over Linux SocketCAN or cross-platform TCP/JSONL (autra-vbus-v1).\n\n\
+             Options:\n  \
+                   --socketcan <if>  Bind native Linux SocketCAN interface (e.g. vcan0 or can0)\n  \
+                   --tcp <addr>      Listen on cross-platform TCP/JSONL address (e.g. 127.0.0.1:19520)\n  \
+               -c, --channel <id>    Default ECU CAN controller ID (default: 0)\n  \
+                   --tick-ms <ms>    Real-time bridge tick cadence in ms (1..=200, default: 10)\n  \
+               -b, --binary <path>   Reuse a pre-built ecu_host_batch executable instead of building\n  \
+                   --duration-ms <n> Optional bounded run duration in ms before clean shutdown\n  \
+               -h, --help            Print help\n"
+        }
+        Some("replay") => {
+            "Usage: autra replay <project> --trace <path> [--format auto|asc|jsonl] [--out <path>] [--chunk-ms <ms>] [--max-batch <n>] [--binary <path>] [--json]\n\n\
+             Replay a Vector .asc or JSONL CAN frame trace through a virtual ECU using safe segmented HostBatchV2/V3 streaming.\n\n\
+             Options:\n  \
+               -t, --trace <path>    Input .asc or .jsonl CAN frame log path\n  \
+               -f, --format <fmt>    Trace format: auto (default), asc, or jsonl\n  \
+               -o, --out <path>      Optional output JSONL path to record all ECU Tx frames\n  \
+                   --chunk-ms <ms>   Max logical time span per HostBatch segment (1..=900, default: 500)\n  \
+                   --max-batch <n>   Max Rx frames per HostBatch segment (1..=200, default: 128)\n  \
+               -b, --binary <path>   Reuse a pre-built ecu_host_batch executable instead of building\n  \
+                   --json            Emit machine-readable JSON replay summary\n  \
+               -h, --help            Print help\n"
+        }
         _ => {
-            "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC export, and offline generation\n\n\
+            "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC/ODX export, virtual bus bridge, and offline generation\n\n\
              Usage: autra <command> [options]\n\n\
              Commands:\n  \
                validate     Validate a project and emit text/JSON/SARIF 2.1.0/HTML reports\n  \
                generate     Generate an offline C99 ECU delivery package\n  \
                export-dbc   Export per-channel .dbc files from a project\n  \
                export-odx   Export an ISO 22901-1 (ODX 2.2.0) .odx-d diagnostic database\n  \
-               inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n\n\
+               inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n  \
+               bridge       Bridge a virtual ECU to Linux SocketCAN or cross-platform TCP/JSONL\n  \
+               replay       Stream-replay a .asc or .jsonl CAN trace in safe HostBatch segments\n\n\
              Global options:\n  \
                -h, --help     Print help\n  \
                -V, --version  Print version\n\n\
@@ -605,6 +865,72 @@ mod tests {
                 json: true,
             }
         );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "bridge",
+                "demo.autra",
+                "--tcp",
+                "127.0.0.1:19520",
+                "--channel",
+                "1",
+                "--tick-ms=20"
+            ]))
+            .unwrap(),
+            Command::Bridge {
+                project: PathBuf::from("demo.autra"),
+                transport: TestbenchBridgeTransport::TcpJsonl,
+                endpoint: "127.0.0.1:19520".into(),
+                channel_id: 1,
+                tick_ms: 20,
+                binary: None,
+                duration_ms: None,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "bridge",
+                "demo.autra",
+                "--socketcan=vcan0",
+                "--duration-ms",
+                "500"
+            ]))
+            .unwrap(),
+            Command::Bridge {
+                project: PathBuf::from("demo.autra"),
+                transport: TestbenchBridgeTransport::SocketCan,
+                endpoint: "vcan0".into(),
+                channel_id: 0,
+                tick_ms: 10,
+                binary: None,
+                duration_ms: Some(500),
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "replay",
+                "demo.autra",
+                "--trace",
+                "bus.asc",
+                "--out",
+                "tx.jsonl",
+                "--chunk-ms",
+                "400",
+                "--max-batch",
+                "64",
+                "--json"
+            ]))
+            .unwrap(),
+            Command::Replay {
+                project: PathBuf::from("demo.autra"),
+                trace: PathBuf::from("bus.asc"),
+                format: TestbenchTraceFormat::Auto,
+                out: Some(PathBuf::from("tx.jsonl")),
+                chunk_ms: Some(400),
+                max_batch: Some(64),
+                binary: None,
+                json: true,
+            }
+        );
     }
 
     #[test]
@@ -616,6 +942,41 @@ mod tests {
         assert!(parse_args(&vec_s(&["export-dbc", "demo.autra"])).is_err());
         assert!(parse_args(&vec_s(&["export-odx", "demo.autra"])).is_err());
         assert!(parse_args(&vec_s(&["inspect"])).is_err());
+        assert!(parse_args(&vec_s(&["bridge", "demo.autra"])).is_err());
+        assert!(
+            parse_args(&vec_s(&[
+                "bridge",
+                "demo.autra",
+                "--tcp",
+                "127.0.0.1:19520",
+                "--socketcan",
+                "vcan0"
+            ]))
+            .is_err()
+        );
+        assert!(
+            parse_args(&vec_s(&[
+                "bridge",
+                "demo.autra",
+                "--tcp",
+                "127.0.0.1:0",
+                "--tick-ms",
+                "0"
+            ]))
+            .is_err()
+        );
+        assert!(parse_args(&vec_s(&["replay", "demo.autra"])).is_err());
+        assert!(
+            parse_args(&vec_s(&[
+                "replay",
+                "demo.autra",
+                "--trace",
+                "a.asc",
+                "--chunk-ms",
+                "1500"
+            ]))
+            .is_err()
+        );
         assert!(parse_args(&vec_s(&["unknown-cmd"])).is_err());
     }
 }

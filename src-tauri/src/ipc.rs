@@ -117,6 +117,14 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("virtual_ecu_set_comm_request:"));
     assert!(generated.contains("virtual_ecu_inject_nm_frame:"));
     assert!(generated.contains("virtual_ecu_inject_bus_off:"));
+    assert!(generated.contains("virtual_ecu_set_rx_mute:"));
+    assert!(generated.contains("virtual_ecu_refresh_dtcs:"));
+    assert!(generated.contains("virtual_ecu_replay_trace:"));
+    assert!(generated.contains("virtual_ecu_start_bridge:"));
+    assert!(generated.contains("virtual_ecu_stop_bridge:"));
+    assert!(generated.contains("export type TestbenchBridgeStatus ="));
+    assert!(generated.contains("export type TestbenchRuntimeObservation ="));
+    assert!(generated.contains("export type TestbenchTraceReplaySummary ="));
     assert!(generated.contains("export type TestbenchSignalKind ="));
     assert!(generated.contains("export type TestbenchSignalValue ="));
     assert!(generated.contains("open_releases_page:"));

@@ -6,15 +6,26 @@
 mod args;
 
 use args::{Command, ValidateOutputFormat, parse_args, usage_text};
+use autosar_config_core::execution::ProcessOwner;
+use autosar_config_core::generator::remove_dir_all_best_effort;
+use autosar_config_core::integration::build_ecu_project;
+use autosar_config_core::integration::testbench::{
+    TestbenchBridgeTransport, TestbenchCatalog, TestbenchFreshness, TestbenchTraceFormat,
+    VirtualBusBridgeHandle, VirtualEcuBridgeStartRequest, VirtualEcuSession,
+    VirtualEcuStartOptions, VirtualEcuTraceReplayRequest, format_hex_lower, plan_build_fingerprint,
+    reserve_testbench_work_directory,
+};
 use autosar_config_core::prepared::{
     DeliveryOptions, prepare_ecu_project_for_workspace_with_options,
 };
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
+use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use autosar_config_core::{DeliveryMode, Workspace};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 const EXIT_OK: u8 = 0;
 const EXIT_VALIDATION_ERRORS: u8 = 1;
@@ -463,6 +474,341 @@ fn run_inspect(project: &Path, json: bool) -> ExitCode {
     ExitCode::from(EXIT_OK)
 }
 
+struct CliEcuLaunch {
+    session: Option<VirtualEcuSession>,
+    managed_root: Option<PathBuf>,
+}
+
+impl CliEcuLaunch {
+    fn take_parts(&mut self) -> Option<(VirtualEcuSession, Option<PathBuf>)> {
+        let session = self.session.take()?;
+        let root = self.managed_root.take();
+        Some((session, root))
+    }
+}
+
+impl Drop for CliEcuLaunch {
+    fn drop(&mut self) {
+        if let Some(mut session) = self.session.take() {
+            let _ = session.stop();
+        }
+        if let Some(root) = self.managed_root.take() {
+            remove_dir_all_best_effort(&root);
+        }
+    }
+}
+
+fn default_native_target() -> BuildTarget {
+    if cfg!(windows) {
+        BuildTarget::WindowsX64ControlledV1
+    } else {
+        BuildTarget::LinuxX64ControlledV1
+    }
+}
+
+fn launch_cli_virtual_ecu(
+    project: &Path,
+    binary_override: Option<&Path>,
+) -> Result<CliEcuLaunch, String> {
+    let workspace = open_project(project)?;
+    let plan = workspace.saved_integration_plan().map_err(|diags| {
+        let list: Vec<String> = diags
+            .into_iter()
+            .map(|d| format!("[{}] {}", d.code, d.message))
+            .collect();
+        format!("integration validation failed:\n  {}", list.join("\n  "))
+    })?;
+    let target = default_native_target();
+    let ws_fp = workspace
+        .input_fingerprint()
+        .map_err(|err| err.to_string())?;
+    let plan_fp = plan_build_fingerprint(plan.description(), &ws_fp, target.spec().id)
+        .map_err(|err| err.to_string())?;
+    let catalog = TestbenchCatalog::from_plan(plan.description());
+
+    let (binary_path, source_dir, build_dir, managed_root, python_path): (
+        PathBuf,
+        PathBuf,
+        PathBuf,
+        Option<PathBuf>,
+        Option<PathBuf>,
+    ) = if let Some(bin) = binary_override {
+        if !bin.is_file() {
+            return Err(format!(
+                "specified --binary does not exist: {}",
+                bin.display()
+            ));
+        }
+        let parent = bin.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+        (bin.to_path_buf(), parent.clone(), parent, None, None)
+    } else {
+        let tools = ExecutionSettings::from_environment().map_err(|err| err.to_string())?;
+        let root = reserve_testbench_work_directory().map_err(|err| err.to_string())?;
+        let src = root.join("source");
+        let bld = root.join("build");
+        fs::create_dir_all(&src).map_err(|err| err.to_string())?;
+
+        let prepared = prepare_ecu_project_for_workspace_with_options(
+            &workspace,
+            &plan,
+            target,
+            DeliveryOptions {
+                delivery_mode: DeliveryMode::StandaloneVirtualEcu,
+                handoff: false,
+                with_app_tests: false,
+            },
+        )
+        .map_err(|diags| {
+            let list: Vec<String> = diags
+                .into_iter()
+                .map(|d| format!("[{}] {}", d.code, d.message))
+                .collect();
+            format!("ECU generation failed:\n  {}", list.join("\n  "))
+        })?;
+        prepared.generate(&src).map_err(|err| err.to_string())?;
+        let expected = prepare_ecu_project_for_workspace_with_options(
+            &workspace,
+            &plan,
+            target,
+            DeliveryOptions {
+                delivery_mode: DeliveryMode::StandaloneVirtualEcu,
+                handoff: false,
+                with_app_tests: false,
+            },
+        )
+        .map_err(|_| "failed to prepare expected file inventory".to_owned())?
+        .into_files();
+
+        let owner = ProcessOwner::with_python(&tools.python).map_err(|err| err.to_string())?;
+        let build_res = build_ecu_project(&expected, &src, &bld, &tools, &owner);
+        let report = match build_res {
+            Ok(r) => r,
+            Err(err) => {
+                remove_dir_all_best_effort(&root);
+                return Err(format!("virtual ECU build failed: {err}"));
+            }
+        };
+        (
+            PathBuf::from(report.binary_path),
+            src,
+            bld,
+            Some(root),
+            Some(tools.python),
+        )
+    };
+
+    let session = VirtualEcuSession::start_with_options(
+        binary_path,
+        source_dir,
+        build_dir,
+        plan_fp,
+        catalog,
+        python_path.as_deref(),
+        VirtualEcuStartOptions::default(),
+    )
+    .map_err(|err| {
+        if let Some(root) = &managed_root {
+            remove_dir_all_best_effort(root);
+        }
+        err.to_string()
+    })?;
+
+    Ok(CliEcuLaunch {
+        session: Some(session),
+        managed_root,
+    })
+}
+
+fn run_bridge(
+    project: &Path,
+    transport: TestbenchBridgeTransport,
+    endpoint: &str,
+    channel_id: u8,
+    tick_ms: u32,
+    binary: Option<&Path>,
+    duration_ms: Option<u64>,
+) -> ExitCode {
+    let mut launch = match launch_cli_virtual_ecu(project, binary) {
+        Ok(l) => l,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+    let Some((session, managed_root)) = launch.take_parts() else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
+    };
+    let req = VirtualEcuBridgeStartRequest {
+        transport,
+        endpoint: endpoint.to_owned(),
+        channel_id,
+        tick_ms: Some(tick_ms),
+    };
+    let mut handle = match VirtualBusBridgeHandle::start_owned(session, &req) {
+        Ok(h) => h,
+        Err(err) => {
+            if let Some(root) = managed_root {
+                remove_dir_all_best_effort(&root);
+            }
+            let _ = writeln!(io::stderr(), "error: failed to start bridge: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    let transport_name = match transport {
+        TestbenchBridgeTransport::TcpJsonl => "tcp-jsonl",
+        TestbenchBridgeTransport::SocketCan => "socketcan",
+    };
+    let resolved = handle.endpoint().unwrap_or_else(|| endpoint.to_owned());
+    let _ = writeln!(
+        io::stdout(),
+        "Virtual bus bridge running ({transport_name}) on {resolved} (CAN{channel_id}, tick={tick_ms} ms)"
+    );
+    let _ = io::stdout().flush();
+
+    let started = Instant::now();
+    while handle.is_running() {
+        if let Some(limit) = duration_ms
+            && started.elapsed() >= Duration::from_millis(limit)
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+
+    let final_status = handle.stop();
+    if let Some(root) = managed_root {
+        remove_dir_all_best_effort(&root);
+    }
+    let _ = writeln!(
+        io::stdout(),
+        "Bridge stopped: rx={}, tx={}, dropped={}",
+        final_status.rx_frames,
+        final_status.tx_frames,
+        final_status.dropped_frames
+    );
+    if let Some(err) = final_status.last_error {
+        let _ = writeln!(io::stderr(), "warning: bridge reported error: {err}");
+    }
+    ExitCode::from(EXIT_OK)
+}
+
+struct ReplayOptions<'a> {
+    project: &'a Path,
+    trace_path: &'a Path,
+    format: TestbenchTraceFormat,
+    out_path: Option<&'a Path>,
+    chunk_ms: Option<u32>,
+    max_batch: Option<u16>,
+    binary: Option<&'a Path>,
+    json: bool,
+}
+
+fn run_replay(opts: ReplayOptions<'_>) -> ExitCode {
+    let ReplayOptions {
+        project,
+        trace_path,
+        format,
+        out_path,
+        chunk_ms,
+        max_batch,
+        binary,
+        json,
+    } = opts;
+    let trace_content = match fs::read_to_string(trace_path) {
+        Ok(text) => text,
+        Err(err) => {
+            let _ = writeln!(
+                io::stderr(),
+                "error: failed to read trace {}: {err}",
+                trace_path.display()
+            );
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    let mut launch = match launch_cli_virtual_ecu(project, binary) {
+        Ok(l) => l,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    let source_label = trace_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .map(str::to_owned);
+    let req = VirtualEcuTraceReplayRequest {
+        content: trace_content,
+        source_label,
+        format: Some(format),
+        chunk_span_ms: chunk_ms,
+        max_frames_per_chunk: max_batch,
+    };
+
+    let Some(session) = launch.session.as_mut() else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
+    };
+    let (_turn, output) = match session.replay_trace(&req, TestbenchFreshness::Fresh, None) {
+        Ok(res) => res,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: trace replay failed: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    if let Some(path) = out_path {
+        let mut lines = String::new();
+        for rec in &output.tx_records {
+            let row = serde_json::json!({
+                "timestamp_ms": rec.epoch,
+                "channel": rec.channel,
+                "can_id": rec.id,
+                "extended": rec.extended,
+                "fd": rec.fd,
+                "direction": "tx",
+                "dlc": rec.data.len(),
+                "data": format_hex_lower(&rec.data),
+            });
+            lines.push_str(&row.to_string());
+            lines.push('\n');
+        }
+        if let Err(err) = write_text_report_file(path, &lines) {
+            let _ = writeln!(io::stderr(), "error: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    }
+
+    if json {
+        match serde_json::to_string_pretty(&output.summary) {
+            Ok(rendered) => {
+                let _ = writeln!(io::stdout(), "{rendered}");
+            }
+            Err(err) => {
+                let _ = writeln!(io::stderr(), "error: failed to serialize summary: {err}");
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        }
+    } else {
+        let s = &output.summary;
+        let _ = writeln!(
+            io::stdout(),
+            "Replayed {} ({}): {}/{} Rx frames across {} segment(s), duration {} ms, {} Tx frame(s) captured (muted={}, rejected={})",
+            s.source_label,
+            s.format,
+            s.dispatched_frames,
+            s.total_frames,
+            s.segments_executed,
+            s.duration_ms,
+            s.tx_frames,
+            s.muted_frames,
+            s.rejected_frames
+        );
+    }
+    ExitCode::from(EXIT_OK)
+}
+
 fn main() -> ExitCode {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     match parse_args(&raw_args) {
@@ -490,6 +836,42 @@ fn main() -> ExitCode {
         Ok(Command::ExportDbc { project, out }) => run_export_dbc(&project, &out),
         Ok(Command::ExportOdx { project, out }) => run_export_odx(&project, &out),
         Ok(Command::Inspect { project, json }) => run_inspect(&project, json),
+        Ok(Command::Bridge {
+            project,
+            transport,
+            endpoint,
+            channel_id,
+            tick_ms,
+            binary,
+            duration_ms,
+        }) => run_bridge(
+            &project,
+            transport,
+            &endpoint,
+            channel_id,
+            tick_ms,
+            binary.as_deref(),
+            duration_ms,
+        ),
+        Ok(Command::Replay {
+            project,
+            trace,
+            format,
+            out,
+            chunk_ms,
+            max_batch,
+            binary,
+            json,
+        }) => run_replay(ReplayOptions {
+            project: &project,
+            trace_path: &trace,
+            format,
+            out_path: out.as_deref(),
+            chunk_ms,
+            max_batch,
+            binary: binary.as_deref(),
+            json,
+        }),
         Err(err) => {
             let _ = writeln!(io::stderr(), "error: {err}");
             let _ = writeln!(io::stderr(), "Run `autra --help` for usage.");

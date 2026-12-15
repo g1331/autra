@@ -339,6 +339,22 @@ export const commands = {
       fingerprint,
       request,
     }),
+  virtualEcuSetRxMute: (fingerprint: string, request: VirtualEcuRxMuteRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_set_rx_mute', { fingerprint, request }),
+  virtualEcuRefreshDtcs: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_refresh_dtcs', { fingerprint }),
+  virtualEcuReplayTrace: (fingerprint: string, request: VirtualEcuTraceReplayRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_replay_trace', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuStartBridge: (fingerprint: string, request: VirtualEcuBridgeStartRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('virtual_ecu_start_bridge', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuStopBridge: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('virtual_ecu_stop_bridge', { fingerprint }),
   previewSaveProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<SavePreview>>('preview_save_project', { fingerprint }),
   saveProject: (fingerprint: string, revision: string) =>
@@ -2605,6 +2621,21 @@ export type Task = {
   internalResource: number;
 };
 
+export type TestbenchBridgeStatus = {
+  running: boolean;
+  transport: TestbenchBridgeTransport | null;
+  endpoint: string | null;
+  channelId: number;
+  tickMs: number;
+  connectedClients: number;
+  rxFrames: number;
+  txFrames: number;
+  droppedFrames: number;
+  lastError: string | null;
+};
+
+export type TestbenchBridgeTransport = 'tcp_jsonl' | 'socket_can';
+
 export type TestbenchBuildReport = {
   binaryPath: string;
   sourceDirectory: string;
@@ -2626,6 +2657,8 @@ export type TestbenchCatalog = {
   frames: TestbenchFrame[];
   diagnostic: TestbenchDiagnosticInfo | null;
   networkManagement: TestbenchNmCatalog | null;
+  osTasks?: TestbenchOsTaskCatalog[];
+  counterTickMs?: number;
 };
 
 export type TestbenchChannel = {
@@ -2725,6 +2758,15 @@ export type TestbenchDtcSnapshotView = {
   parseError: string | null;
 };
 
+export type TestbenchDtcSummary = {
+  available: boolean;
+  queriedEpochMs: number | null;
+  confirmedCount: number;
+  pendingCount: number;
+  totalConfigured: number;
+  activeDtcs: TestbenchDtcRecord[];
+};
+
 export type TestbenchFrame = {
   id: string;
   name: string;
@@ -2742,6 +2784,8 @@ export type TestbenchFrame = {
   frameOffset: number;
   unusedByte: number;
   periodMs: number | null;
+  timeoutMs?: number | null;
+  firstTimeoutMs?: number | null;
   gatewayTargetChannel: number | null;
   gatewayTargetCanId: number | null;
   signals: TestbenchSignal[];
@@ -2823,6 +2867,25 @@ export type TestbenchNmState =
   | 'SYNCHRONIZE'
   | 'OFFLINE';
 
+export type TestbenchOsTaskCatalog = {
+  name: string;
+  priority: number;
+  kind: string;
+  periodMs: number | null;
+  entityCount: number;
+  entities: string[];
+};
+
+export type TestbenchOsTaskObservation = {
+  name: string;
+  priority: number;
+  kind: string;
+  periodMs: number | null;
+  entityCount: number;
+  estimatedCycles: number;
+  entities: string[];
+};
+
 export type TestbenchRoutine = {
   routineId: number;
   hex: string;
@@ -2844,6 +2907,30 @@ export type TestbenchRoutineSubfunction = {
   outBytes: number;
   sessions: number[];
   securityLevels: number[];
+};
+
+export type TestbenchRuntimeObservation = {
+  epochMs: number;
+  tickCount: number;
+  osTasks: TestbenchOsTaskObservation[];
+  rxTimeouts: TestbenchRxTimeoutState[];
+  dtcSummary: TestbenchDtcSummary;
+  mutedRxFrames: string[];
+};
+
+export type TestbenchRxTimeoutState = {
+  frameId: string;
+  frameName: string;
+  channelId: number;
+  channelName: string;
+  canId: number;
+  extended: boolean;
+  timeoutMs: number;
+  firstTimeoutMs: number;
+  muted: boolean;
+  lastRxEpochMs: number | null;
+  elapsedSinceRxMs: number;
+  timedOut: boolean;
 };
 
 export type TestbenchSecurityLevel = {
@@ -2891,6 +2978,9 @@ export type TestbenchSessionSnapshot = {
   traces: TestbenchTraceEntry[];
   lastUds: UdsResponseView | null;
   rawLogTail: string[];
+  runtimeObservation?: TestbenchRuntimeObservation | null;
+  bridgeStatus?: TestbenchBridgeStatus | null;
+  lastReplaySummary?: TestbenchTraceReplaySummary | null;
 };
 
 export type TestbenchSessionState = 'stopped' | 'running';
@@ -2960,8 +3050,24 @@ export type TestbenchTraceEntry = {
   signals: DecodedSignalValue[];
 };
 
+export type TestbenchTraceFormat = 'auto' | 'asc' | 'jsonl';
+
 export type TestbenchTraceKind =
   'can' | 'gateway' | 'nm' | 'uds_request' | 'uds_positive' | 'uds_negative' | 'system' | 'reject';
+
+export type TestbenchTraceReplaySummary = {
+  format: string;
+  sourceLabel: string;
+  totalFrames: number;
+  dispatchedFrames: number;
+  mutedFrames: number;
+  rejectedFrames: number;
+  txFrames: number;
+  segmentsExecuted: number;
+  startEpochMs: number;
+  endEpochMs: number;
+  durationMs: number;
+};
 
 export type TestbenchTurnResult = {
   snapshot: TestbenchSessionSnapshot;
@@ -3144,6 +3250,13 @@ export type VariantEditor = {
   differences: VariantDifference[];
 };
 
+export type VirtualEcuBridgeStartRequest = {
+  transport: TestbenchBridgeTransport;
+  endpoint: string;
+  channelId: number;
+  tickMs: number | null;
+};
+
 export type VirtualEcuBusOffRequest = {
   channelId: number;
   mode: TestbenchNmBusOffMode;
@@ -3174,6 +3287,20 @@ export type VirtualEcuNmFrameRequest = {
   repeatMsgRequest: boolean;
   userDataHex: string | null;
   advanceMs: number | null;
+};
+
+export type VirtualEcuRxMuteRequest = {
+  frameId: string;
+  muted: boolean;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuTraceReplayRequest = {
+  content: string;
+  sourceLabel: string | null;
+  format: TestbenchTraceFormat | null;
+  chunkSpanMs: number | null;
+  maxFramesPerChunk: number | null;
 };
 
 export type VirtualEcuUdsRequest = {
@@ -3749,6 +3876,35 @@ export type CommandMap = {
       request: Parameters<typeof commands.virtualEcuInjectBusOff>[1];
     };
     result: Awaited<ReturnType<typeof commands.virtualEcuInjectBusOff>>;
+  };
+  virtual_ecu_set_rx_mute: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuSetRxMute>[0];
+      request: Parameters<typeof commands.virtualEcuSetRxMute>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuSetRxMute>>;
+  };
+  virtual_ecu_refresh_dtcs: {
+    args: { fingerprint: Parameters<typeof commands.virtualEcuRefreshDtcs>[0] };
+    result: Awaited<ReturnType<typeof commands.virtualEcuRefreshDtcs>>;
+  };
+  virtual_ecu_replay_trace: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuReplayTrace>[0];
+      request: Parameters<typeof commands.virtualEcuReplayTrace>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuReplayTrace>>;
+  };
+  virtual_ecu_start_bridge: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuStartBridge>[0];
+      request: Parameters<typeof commands.virtualEcuStartBridge>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuStartBridge>>;
+  };
+  virtual_ecu_stop_bridge: {
+    args: { fingerprint: Parameters<typeof commands.virtualEcuStopBridge>[0] };
+    result: Awaited<ReturnType<typeof commands.virtualEcuStopBridge>>;
   };
   preview_save_project: {
     args: { fingerprint: Parameters<typeof commands.previewSaveProject>[0] };

@@ -20,7 +20,7 @@ use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::generator::remove_dir_all_best_effort;
 use autosar_config_core::integration::testbench::{
     TestbenchCatalog, TestbenchFreshness, TestbenchSessionSnapshot, TestbenchSessionState,
-    TestbenchStaleReason, VirtualEcuSession,
+    TestbenchStaleReason, VirtualBusBridgeHandle, VirtualEcuSession,
 };
 use autosar_config_core::project_model::{ActionCapability, RuleCoverage, RuleSetIdentity};
 use autosar_config_core::target::{
@@ -59,16 +59,24 @@ impl Drop for TestbenchArtifact {
 
 #[derive(Default)]
 pub(crate) struct TestbenchRuntime {
-    pub session: Option<VirtualEcuSession>,
+    pub session: Option<Arc<Mutex<VirtualEcuSession>>>,
+    pub bridge: Option<VirtualBusBridgeHandle>,
     pub artifact: Option<TestbenchArtifact>,
     pub last_stopped: Option<TestbenchSessionSnapshot>,
     pub nv_store_dir: Option<PathBuf>,
 }
 
 impl TestbenchRuntime {
+    pub fn stop_bridge(&mut self) {
+        if let Some(mut bridge) = self.bridge.take() {
+            let _ = bridge.stop();
+        }
+    }
+
     pub fn stop_session(&mut self) {
-        if let Some(mut session) = self.session.take() {
-            let _ = session.stop();
+        self.stop_bridge();
+        if let Some(session) = self.session.take() {
+            let _ = session.lock().stop();
         }
     }
 
@@ -77,9 +85,11 @@ impl TestbenchRuntime {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) {
-        if let Some(mut session) = self.session.take() {
-            let _ = session.stop();
-            let mut snapshot = session.snapshot(freshness, stale_reason);
+        self.stop_bridge();
+        if let Some(session) = self.session.take() {
+            let mut guard = session.lock();
+            let _ = guard.stop();
+            let mut snapshot = guard.snapshot(freshness, stale_reason);
             snapshot.state = TestbenchSessionState::Stopped;
             self.last_stopped = Some(snapshot);
         }

@@ -1224,4 +1224,162 @@ describe('Virtual ECU Testbench', () => {
     expect(table.textContent).toContain('01 A2 FF 3C 10 20');
     expect(table.querySelectorAll('[data-signal-group-badge="SensorGroup"]')).toHaveLength(3);
   });
+
+  test('renders runtime snapshot, fault injection, trace replay, and virtual bus bridge controls without native selects', () => {
+    const controller = mockController({
+      workspace: mockWorkspace({ name: 'BridgeBenchEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      testbenchSnapshot: runningSnapshot({
+        epochMs: 420,
+        catalog: {
+          ...sampleCatalog,
+          frames: [
+            {
+              ...sampleCatalog.frames[0],
+              timeoutMs: 100,
+              firstTimeoutMs: 150,
+            },
+            sampleCatalog.frames[1],
+          ],
+          osTasks: [
+            {
+              name: 'EcuOwnerTask',
+              priority: 10,
+              kind: 'EXTENDED',
+              periodMs: 10,
+              entityCount: 3,
+              entities: ['Com_MainFunctionRx', 'Com_MainFunctionTx', 'Dcm_MainFunction'],
+            },
+          ],
+          counterTickMs: 1,
+        },
+        runtimeObservation: {
+          epochMs: 420,
+          tickCount: 420,
+          osTasks: [
+            {
+              name: 'EcuOwnerTask',
+              priority: 10,
+              kind: 'EXTENDED',
+              periodMs: 10,
+              entityCount: 3,
+              estimatedCycles: 42,
+              entities: ['Com_MainFunctionRx', 'Com_MainFunctionTx', 'Dcm_MainFunction'],
+            },
+          ],
+          rxTimeouts: [
+            {
+              frameId: '/CanIf/RxPdu',
+              frameName: 'IngressRxFrame',
+              channelId: 0,
+              channelName: 'CAN0',
+              canId: 0x320,
+              extended: false,
+              timeoutMs: 100,
+              firstTimeoutMs: 150,
+              muted: false,
+              lastRxEpochMs: 300,
+              elapsedSinceRxMs: 120,
+              timedOut: true,
+            },
+          ],
+          dtcSummary: {
+            available: true,
+            queriedEpochMs: 420,
+            confirmedCount: 1,
+            pendingCount: 0,
+            totalConfigured: 1,
+            activeDtcs: [
+              {
+                dtc: 0xd10000,
+                dtcHex: '0xD10000',
+                statusByte: 0x09,
+                eventName: 'COM_E_TIMEOUT',
+              },
+            ],
+          },
+          mutedRxFrames: [],
+        },
+        bridgeStatus: {
+          running: false,
+          transport: null,
+          endpoint: null,
+          channelId: 0,
+          tickMs: 10,
+          connectedClients: 0,
+          rxFrames: 0,
+          txFrames: 0,
+          droppedFrames: 0,
+          lastError: null,
+        },
+        lastReplaySummary: {
+          format: 'asc',
+          sourceLabel: 'sample.asc',
+          totalFrames: 64,
+          dispatchedFrames: 60,
+          mutedFrames: 4,
+          rejectedFrames: 0,
+          txFrames: 58,
+          segmentsExecuted: 2,
+          startEpochMs: 0,
+          endEpochMs: 420,
+          durationMs: 420,
+        },
+      }),
+    });
+
+    const { container, getByTestId } = render(React.createElement(TestbenchView, { controller }));
+    expect(container.querySelectorAll('select')).toHaveLength(0);
+
+    // 1. Runtime status snapshot shows OS task schedule, DTC summary, and Rx timeout watch
+    expect(getByTestId('tb-rt-os-card').textContent).toContain('EcuOwnerTask');
+    expect(getByTestId('tb-rt-os-card').textContent).toContain('42');
+    expect(getByTestId('tb-rt-dtc-summary').textContent).toContain('0xD10000');
+    expect(getByTestId('tb-rt-timeout-IngressRxFrame').textContent).toContain('120/100 ms');
+
+    fireEvent.click(getByTestId('tb-rt-refresh-dtc-btn'));
+    expect(controller.refreshVirtualEcuDtcs).toHaveBeenCalledTimes(1);
+
+    // 2. Fault injection: Rx silence mute & Bus-Off inject
+    fireEvent.click(getByTestId('tb-fault-mute-btn-IngressRxFrame'));
+    expect(controller.setVirtualEcuRxMute).toHaveBeenCalledWith({
+      frameId: '/CanIf/RxPdu',
+      muted: true,
+      advanceMs: null,
+    });
+
+    fireEvent.click(getByTestId('tb-fault-timeout-btn-IngressRxFrame'));
+    expect(controller.setVirtualEcuRxMute).toHaveBeenCalledWith({
+      frameId: '/CanIf/RxPdu',
+      muted: true,
+      advanceMs: 120,
+    });
+
+    fireEvent.click(getByTestId('tb-fault-busoff-btn-CAN0'));
+    expect(controller.setVirtualEcuChannelMode).toHaveBeenCalledWith(0, 'BUS_OFF');
+
+    // 3. Segmented trace replay & real-time bridge start
+    expect(getByTestId('tb-replay-summary').textContent).toContain('sample.asc');
+    fireEvent.change(getByTestId('tb-replay-textarea'), {
+      target: {
+        value: '{"timestamp_ms":0,"channel":0,"can_id":"0x320","data":"01 02 03 04"}',
+      },
+    });
+    fireEvent.click(getByTestId('tb-replay-run-btn'));
+    expect(controller.replayVirtualEcuTrace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        format: 'auto',
+        chunkSpanMs: 500,
+        maxFramesPerChunk: 128,
+      }),
+    );
+
+    fireEvent.click(getByTestId('tb-bridge-start-btn'));
+    expect(controller.startVirtualEcuBridge).toHaveBeenCalledWith({
+      transport: 'tcp_jsonl',
+      endpoint: '127.0.0.1:19520',
+      channelId: 0,
+      tickMs: 10,
+    });
+  });
 });

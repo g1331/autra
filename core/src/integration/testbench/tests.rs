@@ -43,6 +43,8 @@ fn sample_frame(
         frame_offset: 0,
         unused_byte: 0x00,
         period_ms: Some(10),
+        timeout_ms: None,
+        first_timeout_ms: None,
         gateway_target_channel: None,
         gateway_target_can_id: None,
         signals: vec![TestbenchSignal {
@@ -444,6 +446,8 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
         frames: vec![rx_frame, tx_frame],
         diagnostic: None,
         network_management: None,
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
     };
     let reject = HostBatchReject {
         status: 8,
@@ -678,6 +682,8 @@ for raw in sys.stdin:
         }),
         persistence_enabled,
         network_management: None,
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
     };
 
     // Counterexample #1: persistence_enabled=false MUST NOT pass --nv-store even when nv_store_dir is Some
@@ -1019,6 +1025,8 @@ for raw in sys.stdin:
         }),
         persistence_enabled: true,
         network_management: None,
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
     };
 
     let mut session = VirtualEcuSession::start_with_options(
@@ -1280,6 +1288,8 @@ exit 0
                 dem_busoff_dtc_hex: None,
             }],
         }),
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
     };
 
     let mut session = VirtualEcuSession::start_with_options(
@@ -1393,6 +1403,8 @@ fn float32_little_and_big_endian_roundtrip_and_non_finite_rejection() {
         frame_offset: 0,
         unused_byte: 0x00,
         period_ms: Some(10),
+        timeout_ms: None,
+        first_timeout_ms: None,
         gateway_target_channel: None,
         gateway_target_can_id: None,
         signals: vec![TestbenchSignal {
@@ -1948,4 +1960,506 @@ fn parses_uds_0x19_04_freeze_frame_snapshots_and_edge_cases() {
         trunc_snap.parse_error.as_deref(),
         Some("truncated_did_data:0x1234")
     );
+}
+
+#[test]
+fn asc_and_jsonl_parsers_handle_classical_fd_and_errors() {
+    use super::TestbenchTraceFormat;
+    use super::replay::{detect_trace_format, parse_asc_trace, parse_jsonl_trace, parse_trace};
+
+    let asc = "\
+date Tue Dec 16 00:00:00 2026
+base hex timestamps absolute
+internal events logged
+Begin Triggerblock Tue Dec 16 00:00:00 2026
+  0.010000 1 120 Rx d 4 11 22 33 44
+  0.025000 1 321 Tx d 4 AA BB CC DD
+  0.050000 2 18DAF110x Rx d 8 02 10 03 55 55 55 55 55
+  0.120000 CANFD 1 Rx 300 1 0 c 12 00 01 02 03 04 05 06 07 08 09 0A 0B
+End Triggerblock
+";
+    assert_eq!(detect_trace_format(asc), TestbenchTraceFormat::Asc);
+    let parsed_asc = parse_asc_trace(asc).expect("valid .asc trace");
+    assert_eq!(parsed_asc.format, TestbenchTraceFormat::Asc);
+    assert_eq!(parsed_asc.skipped_tx_frames, 1);
+    assert_eq!(parsed_asc.frames.len(), 3);
+    assert_eq!(parsed_asc.frames[0].timestamp_ms, 0);
+    assert_eq!(parsed_asc.frames[0].channel_id, 0);
+    assert_eq!(parsed_asc.frames[0].can_id, 0x120);
+    assert!(!parsed_asc.frames[0].extended);
+    assert!(!parsed_asc.frames[0].fd);
+    assert_eq!(parsed_asc.frames[0].data, vec![0x11, 0x22, 0x33, 0x44]);
+
+    assert_eq!(parsed_asc.frames[1].timestamp_ms, 40);
+    assert_eq!(parsed_asc.frames[1].channel_id, 1);
+    assert_eq!(parsed_asc.frames[1].can_id, 0x18DA_F110);
+    assert!(parsed_asc.frames[1].extended);
+
+    assert_eq!(parsed_asc.frames[2].timestamp_ms, 110);
+    assert!(parsed_asc.frames[2].fd);
+    assert!(parsed_asc.frames[2].brs);
+    assert_eq!(parsed_asc.frames[2].data.len(), 12);
+
+    let jsonl = "\
+# comment line
+{\"timestamp_ms\": 100, \"channel\": 0, \"can_id\": \"0x120\", \"data\": \"01 02 03 04\"}
+{\"timestamp\": 1.600, \"channel\": 0, \"can_id\": 768, \"fd\": true, \"brs\": true, \"data\": [1,2,3,4,5,6,7,8,9,10,11,12]}
+{\"timestamp_ms\": 1700, \"channel\": 0, \"can_id\": \"0x321\", \"direction\": \"tx\", \"data\": \"FF\"}
+";
+    assert_eq!(detect_trace_format(jsonl), TestbenchTraceFormat::Jsonl);
+    let parsed_jsonl = parse_trace(jsonl, Some(TestbenchTraceFormat::Auto)).expect("valid jsonl");
+    assert_eq!(parsed_jsonl.format, TestbenchTraceFormat::Jsonl);
+    assert_eq!(parsed_jsonl.skipped_tx_frames, 1);
+    assert_eq!(parsed_jsonl.frames.len(), 2);
+    assert_eq!(parsed_jsonl.frames[0].timestamp_ms, 0);
+    assert_eq!(parsed_jsonl.frames[1].timestamp_ms, 1500);
+    assert!(parsed_jsonl.frames[1].fd);
+    assert_eq!(parsed_jsonl.frames[1].data.len(), 12);
+
+    // Invalid wire length in JSONL fails cleanly with line number.
+    let bad = "{\"timestamp_ms\": 0, \"can_id\": \"0x120\", \"fd\": false, \"data\": \"01 02 03 04 05 06 07 08 09\"}";
+    assert!(parse_jsonl_trace(bad).is_err());
+}
+
+#[test]
+fn segmented_replay_planner_enforces_safe_span_and_batch_limits() {
+    use super::replay::{ReplayPlanOptions, TraceCanFrame, plan_replay_segments};
+
+    // 320 frames at t=0 followed by a single frame at t=2600 ms (exceeds both 256-frame and 1000-ms limits).
+    let mut frames = Vec::new();
+    for i in 0..320u32 {
+        frames.push(TraceCanFrame {
+            timestamp_ms: 0,
+            channel_id: 0,
+            can_id: 0x120,
+            extended: false,
+            fd: false,
+            brs: false,
+            direction: TestbenchDirection::Rx,
+            data: vec![(i & 0xFF) as u8, 0, 0, 0],
+        });
+    }
+    frames.push(TraceCanFrame {
+        timestamp_ms: 2600,
+        channel_id: 0,
+        can_id: 0x120,
+        extended: false,
+        fd: false,
+        brs: false,
+        direction: TestbenchDirection::Rx,
+        data: vec![0xDE, 0xAD, 0xBE, 0xEF],
+    });
+
+    let segments = plan_replay_segments(&frames, ReplayPlanOptions::default());
+    // 320 frames at t=0 -> 128 + 128 + 64 (3 segments)
+    // gap 0..2600 with 500 ms chunks -> 500, 1000, 1500, 2000, 2500 (5 empty) + 2600 (1 frame)
+    assert_eq!(segments.len(), 9);
+    let mut prev_offset = 0u64;
+    let mut total = 0usize;
+    for seg in &segments {
+        assert!(
+            seg.target_offset_ms.saturating_sub(prev_offset) <= 500,
+            "every segment span must stay <= 500 ms (below 1000 ms HostBatch limit)"
+        );
+        assert!(
+            seg.frames.len() <= 128,
+            "every segment batch must stay <= 128 frames (below 256 HostBatch limit)"
+        );
+        prev_offset = seg.target_offset_ms;
+        total += seg.frames.len();
+    }
+    assert_eq!(total, 321);
+    assert_eq!(segments.last().unwrap().target_offset_ms, 2600);
+}
+
+#[test]
+fn socketcan_wire_codec_roundtrips_classical_and_canfd_and_ignores_err_rtr() {
+    use super::socketcan::{
+        CAN_ERR_FLAG, CAN_MTU, CAN_RTR_FLAG, CANFD_MTU, CanBusFrame, decode_socketcan_packet,
+        encode_can_frame_bytes, encode_canfd_frame_bytes,
+    };
+
+    let classic = CanBusFrame {
+        channel_id: 0,
+        can_id: 0x320,
+        extended: false,
+        fd: false,
+        brs: false,
+        data: vec![0x11, 0x22, 0x33, 0x44],
+    };
+    let wire_classic = encode_can_frame_bytes(&classic).expect("encode classical");
+    assert_eq!(wire_classic.len(), CAN_MTU);
+    let decoded_classic = decode_socketcan_packet(&wire_classic, 0)
+        .expect("decode classical")
+        .expect("data frame");
+    assert_eq!(decoded_classic, classic);
+
+    let fd_ext = CanBusFrame {
+        channel_id: 1,
+        can_id: 0x18DA_F110,
+        extended: true,
+        fd: true,
+        brs: true,
+        data: (0u8..24u8).collect(),
+    };
+    let wire_fd = encode_canfd_frame_bytes(&fd_ext).expect("encode canfd");
+    assert_eq!(wire_fd.len(), CANFD_MTU);
+    let decoded_fd = decode_socketcan_packet(&wire_fd, 1)
+        .expect("decode canfd")
+        .expect("fd data frame");
+    assert_eq!(decoded_fd, fd_ext);
+
+    // RTR and ERR frames are skipped cleanly without error.
+    let mut rtr = [0u8; CAN_MTU];
+    rtr[0..4].copy_from_slice(&(0x123u32 | CAN_RTR_FLAG).to_ne_bytes());
+    assert_eq!(decode_socketcan_packet(&rtr, 0).unwrap(), None);
+
+    let mut err_pkt = [0u8; CAN_MTU];
+    err_pkt[0..4].copy_from_slice(&(0x004u32 | CAN_ERR_FLAG).to_ne_bytes());
+    assert_eq!(decode_socketcan_packet(&err_pkt, 0).unwrap(), None);
+
+    // Invalid size fails cleanly.
+    assert!(decode_socketcan_packet(&[0u8; 7], 0).is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_socketcan_nonblocking_transport_roundtrips_over_socketpair() {
+    use super::socketcan::{CanBusFrame, CanBusTransport, LinuxSocketCan};
+
+    let mut fds = [-1 as libc::c_int; 2];
+    // SAFETY: valid 2-element array for `socketpair`.
+    let rc = unsafe {
+        libc::socketpair(
+            libc::AF_UNIX,
+            libc::SOCK_DGRAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
+            0,
+            fds.as_mut_ptr(),
+        )
+    };
+    assert_eq!(rc, 0, "socketpair must succeed in headless CI");
+
+    let mut a = LinuxSocketCan::from_raw_fd_for_test(fds[0], "vcan0-mock-a", 0, true);
+    let mut b = LinuxSocketCan::from_raw_fd_for_test(fds[1], "vcan0-mock-b", 0, true);
+
+    assert!(a.fd_enabled());
+    assert!(b.poll_rx(8).unwrap().is_empty());
+
+    let classic = CanBusFrame {
+        channel_id: 0,
+        can_id: 0x120,
+        extended: false,
+        fd: false,
+        brs: false,
+        data: vec![0xDE, 0xAD, 0xBE, 0xEF],
+    };
+    let fd_frame = CanBusFrame {
+        channel_id: 0,
+        can_id: 0x18FF_1001,
+        extended: true,
+        fd: true,
+        brs: true,
+        data: vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    };
+    a.send_tx(&classic).unwrap();
+    a.send_tx(&fd_frame).unwrap();
+
+    let rx = b.poll_rx(8).unwrap();
+    assert_eq!(rx.len(), 2);
+    assert_eq!(rx[0], classic);
+    assert_eq!(rx[1], fd_frame);
+}
+
+#[test]
+fn bridge_wire_protocol_parses_frames_and_control_commands() {
+    use super::bridge::{
+        BridgeWireInbound, BridgeWireOutbound, format_bridge_outbound_line,
+        parse_bridge_inbound_line,
+    };
+
+    let frame = parse_bridge_inbound_line(
+        r#"{"type":"frame","channel":0,"can_id":"0x7DF","data":"02 10 03 55 55 55 55 55"}"#,
+        0,
+    )
+    .expect("parse uds frame");
+    match frame {
+        BridgeWireInbound::Frame(f) => {
+            assert_eq!(f.can_id, 0x7DF);
+            assert!(!f.extended);
+            assert_eq!(f.data.len(), 8);
+        }
+        other => panic!("unexpected variant: {other:?}"),
+    }
+
+    assert_eq!(
+        parse_bridge_inbound_line(r#"{"type":"ping"}"#, 0).unwrap(),
+        BridgeWireInbound::Ping
+    );
+    assert_eq!(
+        parse_bridge_inbound_line(r#"{"type":"mode","channel":1,"mode":"BUS_OFF"}"#, 0).unwrap(),
+        BridgeWireInbound::Mode {
+            channel: 1,
+            mode: TestbenchChannelMode::BusOff,
+        }
+    );
+
+    let line = format_bridge_outbound_line(&BridgeWireOutbound::Pong { ecu_epoch_ms: 42 }).unwrap();
+    assert!(line.ends_with('\n'));
+    assert!(line.contains("\"pong\""));
+}
+
+#[cfg(unix)]
+#[test]
+fn free_running_tcp_bridge_handles_bidirectional_frames_mute_replay_and_reconnect() {
+    use super::bridge::VirtualBusBridgeHandle;
+    use super::{
+        TestbenchBridgeTransport, TestbenchFreshness, TestbenchTraceFormat,
+        VirtualEcuBridgeStartRequest, VirtualEcuRxMuteRequest, VirtualEcuSession,
+        VirtualEcuStartOptions, VirtualEcuTraceReplayRequest,
+    };
+    use parking_lot::Mutex;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpStream;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let temp = std::env::temp_dir().join(format!(
+        "autra-bridge-test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&temp).unwrap();
+    let script_path = temp.join("mock_ecu_bridge.py");
+    let script = r#"#!/usr/bin/env python3
+import sys
+
+print("READY HostBatchV2", flush=True)
+batch = 0
+seq = 0
+epoch = 0
+pending_rx = []
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    parts = line.split()
+    cmd = parts[0]
+    if cmd == "PROTOCOL":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif cmd == "BEGIN":
+        epoch = int(parts[1])
+        pending_rx = []
+    elif cmd == "RX":
+        pending_rx.append(parts)
+    elif cmd == "MODE":
+        pass
+    elif cmd == "COMMIT":
+        batch += 1
+        for rx in pending_rx:
+            ch = int(rx[1])
+            fmt = rx[2]
+            fd = int(rx[3])
+            cid = int(rx[4])
+            dlc = int(rx[5])
+            data = rx[6]
+            seq += 1
+            # Echo Rx 0x120 -> Tx 0x321; echo UDS 0x700 -> 0x708
+            out_id = 0x321 if cid == 0x120 else (0x708 if cid == 0x700 else cid + 1)
+            print(f"OUT epoch={epoch} sequence={seq} ticket={seq} pdu=0 channel={ch} format={fmt} fd={fd} id={out_id} length={dlc} data={data}", flush=True)
+        seq += 1
+        print(f"COMMIT_OK batch={batch} epoch={epoch} sequence={seq} input_first=1 inputs={len(pending_rx)} status=0 input_status=0 transport_status=0 transport_epoch=0 transport_count=0", flush=True)
+"#;
+    std::fs::write(&script_path, script).unwrap();
+    let mut perms = std::fs::metadata(&script_path).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script_path, perms).unwrap();
+
+    let mut rx_frame = sample_frame(false, false, 0, 32, 4);
+    rx_frame.id = "/CanIf/RxVeh".into();
+    rx_frame.name = "VehRx".into();
+    rx_frame.can_id = 0x120;
+    rx_frame.timeout_ms = Some(100);
+    rx_frame.first_timeout_ms = Some(150);
+
+    let mut tx_frame = sample_frame(false, false, 0, 32, 4);
+    tx_frame.id = "/CanIf/TxVeh".into();
+    tx_frame.name = "VehTx".into();
+    tx_frame.direction = TestbenchDirection::Tx;
+    tx_frame.can_id = 0x321;
+
+    let catalog = TestbenchCatalog {
+        profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV2".into(),
+        default_step_ms: 10,
+        persistence_enabled: false,
+        channels: vec![TestbenchChannel {
+            controller_id: 0,
+            name: "CAN0".into(),
+            physical_channel: "/Cluster/CAN0".into(),
+            fd_enabled: false,
+            nominal_bitrate: 500_000,
+            data_bitrate: None,
+            brs: false,
+        }],
+        frames: vec![rx_frame, tx_frame],
+        diagnostic: None,
+        network_management: None,
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
+    };
+
+    let session = Arc::new(Mutex::new(
+        VirtualEcuSession::start_with_options(
+            script_path,
+            temp.clone(),
+            temp.clone(),
+            "fp-bridge".into(),
+            catalog,
+            None,
+            VirtualEcuStartOptions::default(),
+        )
+        .expect("start mock ecu"),
+    ));
+
+    // 1. Segmented replay across > 1000 ms gap succeeds cleanly.
+    {
+        let mut guard = session.lock();
+        let trace = "\
+{\"timestamp_ms\": 0, \"channel\": 0, \"can_id\": \"0x120\", \"data\": \"01 02 03 04\"}
+{\"timestamp_ms\": 1300, \"channel\": 0, \"can_id\": \"0x120\", \"data\": \"05 06 07 08\"}
+";
+        let (turn, out) = guard
+            .replay_trace(
+                &VirtualEcuTraceReplayRequest {
+                    content: trace.into(),
+                    source_label: Some("demo.jsonl".into()),
+                    format: Some(TestbenchTraceFormat::Jsonl),
+                    chunk_span_ms: Some(500),
+                    max_frames_per_chunk: Some(128),
+                },
+                TestbenchFreshness::Fresh,
+                None,
+            )
+            .expect("segmented replay should succeed");
+        assert_eq!(turn.rejection, None);
+        assert_eq!(out.summary.dispatched_frames, 2);
+        assert_eq!(out.summary.tx_frames, 2);
+        assert!(out.summary.segments_executed >= 4);
+    }
+
+    // 2. Rx mute fault injection blocks frame delivery and marks Rx timeout after advancing > 100 ms.
+    {
+        let mut guard = session.lock();
+        let muted = guard
+            .set_rx_frame_muted(
+                &VirtualEcuRxMuteRequest {
+                    frame_id: "/CanIf/RxVeh".into(),
+                    muted: true,
+                    advance_ms: Some(120),
+                },
+                TestbenchFreshness::Fresh,
+                None,
+            )
+            .expect("mute frame");
+        let obs = muted
+            .snapshot
+            .runtime_observation
+            .expect("runtime observation");
+        assert_eq!(obs.muted_rx_frames, vec!["/CanIf/RxVeh".to_owned()]);
+        assert!(obs.rx_timeouts[0].muted);
+        assert!(obs.rx_timeouts[0].timed_out);
+        // Unmute before bridge loopback test.
+        guard
+            .set_rx_frame_muted(
+                &VirtualEcuRxMuteRequest {
+                    frame_id: "/CanIf/RxVeh".into(),
+                    muted: false,
+                    advance_ms: None,
+                },
+                TestbenchFreshness::Fresh,
+                None,
+            )
+            .unwrap();
+    }
+
+    // 3. Free-running TCP/JSONL bridge: connect -> hello -> bidirectional frame -> disconnect -> reconnect.
+    let mut bridge = VirtualBusBridgeHandle::start(
+        Arc::clone(&session),
+        &VirtualEcuBridgeStartRequest {
+            transport: TestbenchBridgeTransport::TcpJsonl,
+            endpoint: "127.0.0.1:0".into(),
+            channel_id: 0,
+            tick_ms: Some(10),
+        },
+    )
+    .expect("start tcp bridge");
+    let addr = bridge.endpoint().expect("bound addr");
+
+    // Client #1: hello, ping/pong, send Rx 0x120 -> receive echoed Tx 0x321, then drop.
+    {
+        let mut stream = TcpStream::connect(&addr).expect("connect client 1");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+
+        let mut hello = String::new();
+        reader.read_line(&mut hello).unwrap();
+        assert!(hello.contains("\"autra-vbus-v1\""), "hello={hello}");
+
+        stream.write_all(b"{\"type\":\"ping\"}\n").unwrap();
+        let mut pong = String::new();
+        reader.read_line(&mut pong).unwrap();
+        assert!(pong.contains("\"pong\""), "pong={pong}");
+
+        stream
+            .write_all(
+                b"{\"type\":\"frame\",\"channel\":0,\"can_id\":\"0x120\",\"data\":\"11223344\"}\n",
+            )
+            .unwrap();
+        let mut echoed = String::new();
+        reader.read_line(&mut echoed).unwrap();
+        assert!(echoed.contains("\"can_id\":801"), "echoed={echoed}");
+        assert!(echoed.contains("11223344"), "echoed={echoed}");
+    }
+
+    // Wait briefly for disconnect cleanup, then reconnect Client #2 and verify multi-frame UDS passthrough.
+    std::thread::sleep(Duration::from_millis(60));
+    {
+        let mut stream2 = TcpStream::connect(&addr).expect("reconnect client 2");
+        stream2
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut reader2 = BufReader::new(stream2.try_clone().unwrap());
+
+        let mut hello2 = String::new();
+        reader2.read_line(&mut hello2).unwrap();
+        assert!(hello2.contains("\"hello\""), "hello2={hello2}");
+
+        // Send 2 consecutive ISO-TP frames on 0x700 (FF + CF) and verify both echo back cleanly on 0x708.
+        stream2
+            .write_all(
+                b"{\"type\":\"frame\",\"channel\":0,\"can_id\":\"0x700\",\"data\":\"100a2e0102030405\"}\n\
+                  {\"type\":\"frame\",\"channel\":0,\"can_id\":\"0x700\",\"data\":\"21060708090a5555\"}\n",
+            )
+            .unwrap();
+        let mut r1 = String::new();
+        let mut r2 = String::new();
+        reader2.read_line(&mut r1).unwrap();
+        reader2.read_line(&mut r2).unwrap();
+        assert!(r1.contains("\"can_id\":1800"), "r1={r1}");
+        assert!(r2.contains("\"can_id\":1800"), "r2={r2}");
+    }
+
+    let final_status = bridge.stop();
+    assert!(!final_status.running);
+    assert!(final_status.rx_frames >= 3);
+    assert!(final_status.tx_frames >= 3);
+    let _ = session.lock().stop();
+    let _ = std::fs::remove_dir_all(&temp);
 }

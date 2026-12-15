@@ -40,6 +40,9 @@ import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
 import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
 import { TestbenchNmConsole } from './TestbenchNmConsole';
+import { TestbenchRuntimePanel } from './TestbenchRuntimePanel';
+import { TestbenchFaultPanel } from './TestbenchFaultPanel';
+import { TestbenchBridgeReplayPanel } from './TestbenchBridgeReplayPanel';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
 
@@ -77,6 +80,14 @@ const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
   'backend.testbench.frame_not_found',
   'backend.testbench.process_exited',
   'backend.testbench.response_timeout',
+  'backend.testbench.replay_empty',
+  'backend.testbench.replay_parse_failed',
+  'backend.testbench.bridge_already_running',
+  'backend.testbench.bridge_not_running',
+  'backend.testbench.bridge_bind_failed',
+  'backend.testbench.socketcan_linux_only',
+  'backend.testbench.invalid_endpoint',
+  'backend.testbench.channel_not_found',
 ]);
 
 export type ParsedHexPayload =
@@ -1183,6 +1194,16 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       ) : null}
 
+      {/* Lightweight Full-Width Runtime Status Snapshot */}
+      <TestbenchRuntimePanel
+        observation={snapshot?.runtimeObservation ?? null}
+        channels={channels}
+        channelModes={snapshot?.channelModes ?? {}}
+        nmChannels={nmChannelStates}
+        canInteract={canInteract}
+        onRefreshDtcs={() => c.refreshVirtualEcuDtcs()}
+      />
+
       {/* Balanced Left / Right Dual-Column Testbench */}
       <div className="tb-split">
         {/* LEFT: CAN Stimulus + UDS Quick Panel */}
@@ -1846,8 +1867,28 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           />
         </div>
 
-        {/* RIGHT: Live Traces, Decoded Signals, UDS Detail, Raw Logs */}
+        {/* RIGHT: Fault Injection, Replay/Bridge & Live Bus Monitor */}
         <div className="tb-col">
+          <TestbenchFaultPanel
+            channels={channels}
+            channelModes={snapshot?.channelModes ?? {}}
+            rxFrames={rxFrames}
+            mutedRxFrames={snapshot?.runtimeObservation?.mutedRxFrames ?? []}
+            canInteract={canInteract}
+            onSetRxMute={(req) => c.setVirtualEcuRxMute(req)}
+            onSetChannelMode={(chId, mode) => c.setVirtualEcuChannelMode(chId, mode)}
+          />
+
+          <TestbenchBridgeReplayPanel
+            channels={channels}
+            bridgeStatus={snapshot?.bridgeStatus ?? null}
+            lastReplaySummary={snapshot?.lastReplaySummary ?? null}
+            canInteract={canInteract}
+            onReplayTrace={(req) => c.replayVirtualEcuTrace(req)}
+            onStartBridge={(req) => c.startVirtualEcuBridge(req)}
+            onStopBridge={() => c.stopVirtualEcuBridge()}
+          />
+
           <section className="tb-pane" aria-label={t('editor.testbench.monitorTitle')}>
             <div className="tb-pane-head tb-monitor-head">
               <span className="tb-pane-title">{t('editor.testbench.monitorTitle')}</span>
