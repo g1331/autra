@@ -9,6 +9,7 @@ import type {
   DbcExportBundle,
   DbcInspectionReport,
   DbcProjectCreationPreview,
+  GatewayProjection,
   ProjectCreationPreview,
   ProjectProjection,
   WorkspaceDbcChannelInfo,
@@ -25,6 +26,7 @@ export type CanChannelRemovalTarget = {
 export type ProjectState = {
   workspace: WorkspaceView | null;
   projection: ProjectProjection | null;
+  gatewayProjection: GatewayProjection | null;
   /** An acknowledged integration edit whose save state has not been read yet. */
   integrationSavePending: boolean;
   memberProjectPath: string | null;
@@ -85,6 +87,7 @@ export function initialProjectState(): ProjectState {
   return {
     workspace: null,
     projection: null,
+    gatewayProjection: null,
     integrationSavePending: false,
     memberProjectPath: null,
     savedValues: null,

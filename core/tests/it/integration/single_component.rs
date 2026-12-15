@@ -2987,7 +2987,12 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         // Rejects: ECUC_Com_10013
         ("Config", "ComMainFunctionRouteSignals", "", unknown),
         // Rejects: ECUC_Com_00544
-        ("Config", "ComGwMapping", "", unknown),
+        (
+            "Config",
+            "ComGwMapping",
+            "",
+            ("COM_GW_UNSUPPORTED", "COM_GW_UNSUPPORTED"),
+        ),
         // Rejects: ECUC_Com_10031
         ("Config", "ComUserModule", "", unknown),
         // Rejects: ECUC_Com_10020
@@ -3113,10 +3118,15 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         ),
     ] {
         let (_, path, object) = owners.iter().find(|row| row.0 == owner).unwrap();
-        // ComTxModeFalse is complete with the mode the runtime assumes when absent.
+        // ComTxModeFalse and ComGwMapping are complete with required sub-containers so
+        // definition validation succeeds and target-generation explicitly refuses them.
         let content = if name == "ComTxModeFalse" {
             format!(
                 "<SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>None</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{path}/{name}/ComTxMode</DEFINITION-REF><PARAMETER-VALUES><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">{path}/{name}/ComTxMode/ComTxModeMode</DEFINITION-REF><VALUE>NONE</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES></ECUC-CONTAINER-VALUE></SUB-CONTAINERS>"
+            )
+        } else if name == "ComGwMapping" {
+            format!(
+                "<SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>Source</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">{path}/{name}/ComGwSource</DEFINITION-REF><SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>Signal</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{path}/{name}/ComGwSource/ComGwSignal</DEFINITION-REF><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST=\"ECUC-CHOICE-REFERENCE-DEF\">{path}/{name}/ComGwSource/ComGwSignal/ComGwSignalRef</DEFINITION-REF><VALUE-REF DEST=\"ECUC-CONTAINER-VALUE\">/Configuration/Com/Config/RxValue</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE></SUB-CONTAINERS></ECUC-CONTAINER-VALUE><ECUC-CONTAINER-VALUE><SHORT-NAME>Destination</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">{path}/{name}/ComGwDestination</DEFINITION-REF><SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>Signal</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{path}/{name}/ComGwDestination/ComGwSignal</DEFINITION-REF><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST=\"ECUC-CHOICE-REFERENCE-DEF\">{path}/{name}/ComGwDestination/ComGwSignal/ComGwSignalRef</DEFINITION-REF><VALUE-REF DEST=\"ECUC-CONTAINER-VALUE\">/Configuration/Com/Config/TxValue</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE></SUB-CONTAINERS></ECUC-CONTAINER-VALUE></SUB-CONTAINERS>"
             )
         } else {
             String::new()

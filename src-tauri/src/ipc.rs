@@ -1,7 +1,7 @@
 //! Test-only generation from the same command list used by the native handler.
 use crate::{
-    configuration, dbc, delivery, desktop, diagnostics, editing, project, settings, testbench,
-    updater, verification,
+    configuration, dbc, delivery, desktop, diagnostics, editing, gateway, project, settings,
+    testbench, updater, verification,
 };
 use heck::ToLowerCamelCase;
 use std::path::Path;
@@ -91,6 +91,17 @@ fn ipc_bindings_export_succeeds() {
         "DiagnosticChange",
         "DiagnosticPreview",
         "DiagnosticApplyResult",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
+    for key in [
+        "gateway_projection:",
+        "preview_gateway_change:",
+        "apply_gateway_change:",
+        "GatewayProjection",
+        "GatewayChange",
+        "GatewayPreview",
+        "GatewayApplyResult",
     ] {
         assert!(generated.contains(key), "{key}");
     }

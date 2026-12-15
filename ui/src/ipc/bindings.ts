@@ -122,6 +122,16 @@ export const commands = {
       request,
       revision,
     }),
+  gatewayProjection: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<GatewayProjection>>('gateway_projection', { fingerprint }),
+  previewGatewayChange: (fingerprint: string, request: GatewayChange) =>
+    __TAURI_INVOKE<Reply<GatewayPreview>>('preview_gateway_change', { fingerprint, request }),
+  applyGatewayChange: (fingerprint: string, request: GatewayChange, revision: string | null) =>
+    __TAURI_INVOKE<Reply<GatewayApplyResult_Serialize>>('apply_gateway_change', {
+      fingerprint,
+      request,
+      revision,
+    }),
   previewSaveAsProject: (fingerprint: string, directory: string) =>
     __TAURI_INVOKE<Reply<ProjectCreationPreview>>('preview_save_as_project', {
       fingerprint,
@@ -565,6 +575,42 @@ export type ChangeSet = {
   inputFingerprint: string;
   definitionFingerprint: string;
   changes: ConfigurationChange[];
+};
+
+export type ComGwDeleteRequest = {
+  mappingPath: string;
+  destinationPath: string | null;
+};
+
+export type ComGwDestinationAddRequest = {
+  mappingPath: string;
+  destSignal: string;
+};
+
+export type ComGwDestinationProjection = {
+  containerPath: string;
+  containerName: string;
+  objectId: string | null;
+  signalPath: string | null;
+  signal: GatewaySignalEndpoint | null;
+  issues: GatewayValidationIssue[];
+};
+
+export type ComGwMappingCreateRequest = {
+  name: string;
+  sourceSignal: string;
+  destSignals: string[];
+};
+
+export type ComGwMappingProjection = {
+  path: string;
+  shortName: string;
+  objectId: string | null;
+  sourceSignalPath: string | null;
+  sourceSignal: GatewaySignalEndpoint | null;
+  destinations: ComGwDestinationProjection[];
+  generationSupported: boolean;
+  issues: GatewayValidationIssue[];
 };
 
 export type ComMainFunction = {
@@ -1442,6 +1488,79 @@ export type FileView = {
   retainedCount: number;
 };
 
+export type GatewayApplyResult = GatewayApplyResult_Serialize | GatewayApplyResult_Deserialize;
+
+export type GatewayApplyResult_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type GatewayApplyResult_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type GatewayChange =
+  | ({ createPduR: PduRGatewayCreateRequest } & {
+      addComGwDestination?: never;
+      createComGw?: never;
+      deleteComGw?: never;
+      deletePduR?: never;
+    })
+  | ({
+      deletePduR: {
+        path: string;
+      };
+    } & {
+      addComGwDestination?: never;
+      createComGw?: never;
+      createPduR?: never;
+      deleteComGw?: never;
+    })
+  | ({ createComGw: ComGwMappingCreateRequest } & {
+      addComGwDestination?: never;
+      createPduR?: never;
+      deleteComGw?: never;
+      deletePduR?: never;
+    })
+  | ({ addComGwDestination: ComGwDestinationAddRequest } & {
+      createComGw?: never;
+      createPduR?: never;
+      deleteComGw?: never;
+      deletePduR?: never;
+    })
+  | ({ deleteComGw: ComGwDeleteRequest } & {
+      addComGwDestination?: never;
+      createComGw?: never;
+      createPduR?: never;
+      deletePduR?: never;
+    });
+
+export type GatewayChannelSummary = {
+  id: string;
+  name: string;
+  physicalChannelPath: string | null;
+  clusterPath: string | null;
+  controllerPath: string | null;
+  controllerObjectId: string | null;
+  fdEnabled: boolean;
+  nominalBitrate: number | null;
+  dataBitrate: number | null;
+  maxDlc: number;
+};
+
+export type GatewayCycleFinding = {
+  severity: GatewayIssueSeverity;
+  kind: string;
+  chain: string[];
+  routePaths: string[];
+  message: LocalizedText;
+};
+
+export type GatewayDirection = 'rx' | 'tx';
+
 export type GatewayEndpoint = {
   canIfPdu: string;
   channel: string;
@@ -1452,9 +1571,121 @@ export type GatewayEndpoint = {
   length: number;
 };
 
+export type GatewayIdFormat = 'standard' | 'extended' | 'unknown';
+
+export type GatewayIssueSeverity = 'error' | 'warning';
+
+export type GatewayPduEndpoint = {
+  canIfPduPath: string;
+  canIfPduName: string;
+  canIfPduObjectId: string | null;
+  globalPduPath: string | null;
+  globalPduName: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  physicalChannelPath: string | null;
+  direction: GatewayDirection;
+  canId: number | null;
+  idFormat: GatewayIdFormat;
+  isFd: boolean;
+  acceptsFd: boolean;
+  length: number | null;
+  rxLengthCheck: boolean | null;
+  ownerKind: GatewayPduOwnerKind;
+  ownerPath: string | null;
+  comIpduPath: string | null;
+  txMode: string | null;
+  txPeriodMs: number | null;
+  rxTimeoutMs: number | null;
+  framePath: string | null;
+  frameName: string | null;
+};
+
+export type GatewayPduOwnerKind =
+  'dedicated' | 'com' | 'dcm' | 'canTp' | 'canNm' | 'cdd' | 'gateway' | 'unknown';
+
+export type GatewayPreview = {
+  revision: string;
+  path: string;
+  removed: string[];
+  references: string[];
+  issues: GatewayValidationIssue[];
+  files: SavePreviewFile[];
+};
+
+export type GatewayProjection = {
+  revision: string;
+  channels: GatewayChannelSummary[];
+  pdurEndpoints: GatewayPduEndpoint[];
+  comSignals: GatewaySignalEndpoint[];
+  pdurRoutes: PduRGatewayRouteProjection[];
+  comMappings: ComGwMappingProjection[];
+  otherRoutes: OtherPduRouteProjection[];
+  cycles: GatewayCycleFinding[];
+  canAuthorPdur: boolean;
+  pdurAuthorBlockedReason: LocalizedText | null;
+  canAuthorComGw: boolean;
+  comGwAuthorBlockedReason: LocalizedText | null;
+  comGwGenerationSupported: boolean;
+  comGwGenerationNotice: LocalizedText;
+};
+
 export type GatewayRoute = {
   receive: GatewayEndpoint;
   transmit: GatewayEndpoint;
+};
+
+export type GatewaySignalEndpoint = {
+  signalPath: string;
+  signalName: string;
+  signalObjectId: string | null;
+  isGroupSignal: boolean;
+  signalGroupPath: string | null;
+  signalGroupName: string | null;
+  comIpduPath: string | null;
+  comIpduName: string | null;
+  comIpduObjectId: string | null;
+  globalPduPath: string | null;
+  canIfPduPath: string | null;
+  canIfPduName: string | null;
+  canIfPduObjectId: string | null;
+  channelId: string | null;
+  channelName: string | null;
+  physicalChannelPath: string | null;
+  direction: GatewayDirection | null;
+  canId: number | null;
+  idFormat: GatewayIdFormat;
+  isFd: boolean;
+  dlc: number | null;
+  startBit: number | null;
+  bitLength: number | null;
+  byteLength: number | null;
+  endianness: string | null;
+  signalType: string | null;
+  unit: string | null;
+  scaleFactor: number | null;
+  scaleOffset: number | null;
+  rxProcessing: string | null;
+  rxTimeoutMs: number | null;
+  txMode: string | null;
+  txPeriodMs: number | null;
+  transferProperty: string | null;
+  existingWriters: GatewaySignalWriter[];
+};
+
+export type GatewaySignalWriter = {
+  kind: string;
+  path: string;
+  label: string;
+};
+
+export type GatewayValidationIssue = {
+  code: string;
+  severity: GatewayIssueSeverity;
+  field: string | null;
+  objectPath: string | null;
+  relatedPath: string | null;
+  message: LocalizedText;
 };
 
 export type GenerationPreview = GenerationPreview_Serialize | GenerationPreview_Deserialize;
@@ -1775,6 +2006,23 @@ export type OsTimingConfiguration = {
   tables: ScheduleTable[];
 };
 
+export type OtherPduRouteProjection = {
+  path: string;
+  shortName: string;
+  objectId: string | null;
+  pduName: string;
+  globalPduPath: string | null;
+  sourceModule: string;
+  destinationModule: string;
+  channelId: string | null;
+  channelName: string | null;
+  canId: number | null;
+  idFormat: GatewayIdFormat;
+  direction: GatewayDirection | null;
+  canIfPduPath: string | null;
+  canIfPduObjectId: string | null;
+};
+
 export type OwnedFailure = {
   exitCode: number | null;
   status: string;
@@ -1792,6 +2040,29 @@ export type PartitionRuntimeContract = {
   core: string;
   rootComposition: string;
   instances: string[];
+};
+
+export type PduRGatewayCreateRequest = {
+  name: string;
+  sourceCanIfPdu: string;
+  destCanIfPdu: string;
+  dataProvision: string | null;
+};
+
+export type PduRGatewayRouteProjection = {
+  path: string;
+  shortName: string;
+  objectId: string | null;
+  sourcePduPath: string | null;
+  destPduPath: string | null;
+  sourceHandle: number | null;
+  destHandle: number | null;
+  dataProvision: string | null;
+  strategy: string;
+  sourceEndpoint: GatewayPduEndpoint | null;
+  destEndpoint: GatewayPduEndpoint | null;
+  generationSupported: boolean;
+  issues: GatewayValidationIssue[];
 };
 
 export type PduRoute = PduRoute_Serialize | PduRoute_Deserialize;
@@ -3060,6 +3331,25 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyDiagnosticChange>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyDiagnosticChange>>;
+  };
+  gateway_projection: {
+    args: { fingerprint: Parameters<typeof commands.gatewayProjection>[0] };
+    result: Awaited<ReturnType<typeof commands.gatewayProjection>>;
+  };
+  preview_gateway_change: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewGatewayChange>[0];
+      request: Parameters<typeof commands.previewGatewayChange>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewGatewayChange>>;
+  };
+  apply_gateway_change: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyGatewayChange>[0];
+      request: Parameters<typeof commands.applyGatewayChange>[1];
+      revision: Parameters<typeof commands.applyGatewayChange>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyGatewayChange>>;
   };
   preview_save_as_project: {
     args: {

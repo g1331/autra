@@ -1,0 +1,998 @@
+// @vitest-environment jsdom
+import React from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { CommunicationView } from '../src/features/views/CommunicationView';
+import { useWorkbench } from '../src/app/useWorkbench';
+import {
+  buildGatewayViewModel,
+  evaluateComGwCandidate,
+  evaluatePduRCandidate,
+} from '../src/features/views/model';
+import { previewLanguage } from '../src/i18n';
+import {
+  mockCapabilities,
+  mockController,
+  mockProjection,
+  mockWorkspace,
+} from './support/workbench-state.mjs';
+
+const native = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  open: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+    minimize: vi.fn().mockResolvedValue(undefined),
+    toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    destroy: vi.fn().mockResolvedValue(undefined),
+  }),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: native.open, confirm: vi.fn() }));
+
+beforeEach(() => {
+  localStorage.clear();
+  previewLanguage('zh-CN');
+  native.invoke.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+function makeThreeChannelProjection() {
+  const mkObj = (objectId, shortName, path, definitionId, parentId = null) => ({
+    objectId,
+    shortName,
+    path,
+    kind: 'ECUC-CONTAINER-VALUE',
+    definitionId,
+    parentId,
+    sourceId: 'src-ecuc',
+    writable: true,
+    order: 0,
+  });
+
+  const objects = [
+    mkObj(
+      'ctrl-a',
+      'CAN_A',
+      '/Configuration/Can/ConfigSet/CAN_A',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+    ),
+    mkObj(
+      'ctrl-b',
+      'CAN_B',
+      '/Configuration/Can/ConfigSet/CAN_B',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+    ),
+    mkObj(
+      'ctrl-c',
+      'CAN_C',
+      '/Configuration/Can/ConfigSet/CAN_C',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+    ),
+    mkObj(
+      'rx-a-123',
+      'CanIfRx_A_123',
+      '/Configuration/CanIf/Init/CanIfRx_A_123',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+    ),
+    mkObj(
+      'tx-b-321',
+      'CanIfTx_B_321',
+      '/Configuration/CanIf/Init/CanIfTx_B_321',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg',
+    ),
+    mkObj(
+      'tx-c-123',
+      'CanIfTx_C_123',
+      '/Configuration/CanIf/Init/CanIfTx_C_123',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg',
+    ),
+    mkObj(
+      'rx-b-456',
+      'CanIfRx_B_456',
+      '/Configuration/CanIf/Init/CanIfRx_B_456',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+    ),
+    mkObj(
+      'com-rx-a',
+      'SpeedRxPdu',
+      '/Configuration/Com/Config/SpeedRxPdu',
+      '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+    ),
+    mkObj(
+      'com-tx-b',
+      'SpeedTxPdu',
+      '/Configuration/Com/Config/SpeedTxPdu',
+      '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+    ),
+    mkObj(
+      'sig-rx-a',
+      'SpeedRaw',
+      '/Configuration/Com/Config/SpeedRaw',
+      '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
+    ),
+    mkObj(
+      'sig-tx-b',
+      'VehicleSpeed',
+      '/Configuration/Com/Config/VehicleSpeed',
+      '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
+    ),
+    mkObj(
+      'gw-rt-1',
+      'Gw_A_to_B',
+      '/Configuration/PduR/Routes/Gw_A_to_B',
+      '/AUTOSAR/EcucDefs/PduR/PduRRoutingPaths/PduRRoutingPath',
+    ),
+    mkObj(
+      'gw-com-1',
+      'GwSig_Speed',
+      '/Configuration/Com/Config/GwSig_Speed',
+      '/AUTOSAR/EcucDefs/Com/ComConfig/ComGwMapping',
+    ),
+  ];
+
+  const field = (fieldId, objectId, defName, lexeme, kind = 'integer') => ({
+    fieldId,
+    objectId,
+    definitionId: `/AUTOSAR/EcucDefs/Test/${defName}`,
+    shortName: defName,
+    elementKind: 'ECUC-INTEGER-PARAM-DEF',
+    kind,
+    lowerMultiplicity: 0,
+    upperMultiplicity: 1,
+    writable: true,
+    current: { state: 'explicit', value: { kind, lexeme } },
+    reference: null,
+    linkedEdit: null,
+    enumeration: [],
+    referenceTargets: [],
+  });
+
+  const fields = [
+    field('f-rx-a-id', 'rx-a-123', 'CanIfRxPduCanId', '291'), // 0x123
+    field('f-rx-a-type', 'rx-a-123', 'CanIfRxPduCanIdType', 'STANDARD_NO_FD_CAN', 'enumeration'),
+    field('f-rx-a-dlc', 'rx-a-123', 'CanIfRxPduDataLength', '8'),
+    field('f-tx-b-id', 'tx-b-321', 'CanIfTxPduCanId', '801'), // 0x321
+    field('f-tx-b-type', 'tx-b-321', 'CanIfTxPduCanIdType', 'STANDARD_CAN', 'enumeration'),
+    field('f-tx-b-dlc', 'tx-b-321', 'CanIfTxPduDataLength', '8'),
+    field('f-tx-c-id', 'tx-c-123', 'CanIfTxPduCanId', '291'), // 0x123 same ID on CAN_C!
+    field('f-tx-c-type', 'tx-c-123', 'CanIfTxPduCanIdType', 'STANDARD_CAN', 'enumeration'),
+    field('f-tx-c-dlc', 'tx-c-123', 'CanIfTxPduDataLength', '8'),
+    field('f-sig-rx-bit', 'sig-rx-a', 'ComBitPosition', '0'),
+    field('f-sig-rx-len', 'sig-rx-a', 'ComBitSize', '16'),
+    field('f-sig-rx-type', 'sig-rx-a', 'ComSignalType', 'UINT16', 'enumeration'),
+    field('f-sig-tx-bit', 'sig-tx-b', 'ComBitPosition', '16'),
+    field('f-sig-tx-len', 'sig-tx-b', 'ComBitSize', '16'),
+    field('f-sig-tx-type', 'sig-tx-b', 'ComSignalType', 'UINT16', 'enumeration'),
+  ];
+
+  const references = [
+    {
+      sourceId: 'com-rx-a',
+      definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef',
+      targetId: 'sig-rx-a',
+    },
+    {
+      sourceId: 'com-tx-b',
+      definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef',
+      targetId: 'sig-tx-b',
+    },
+  ];
+
+  return mockProjection({
+    inputFingerprint: 'epoch-gw:1',
+    objects,
+    fields,
+    references,
+  });
+}
+
+function makeThreeChannelGatewayProjection(overrides = {}) {
+  const channels = [
+    {
+      id: 'CAN_A',
+      name: 'CAN_A',
+      physicalChannelPath: '/Extract/CAN_A/Channel',
+      clusterPath: '/Extract/CAN_A',
+      controllerPath: '/Configuration/Can/ConfigSet/CAN_A',
+      controllerObjectId: 'ctrl-a',
+      fdEnabled: false,
+      nominalBitrate: 500000,
+      dataBitrate: null,
+      maxDlc: 8,
+    },
+    {
+      id: 'CAN_B',
+      name: 'CAN_B',
+      physicalChannelPath: '/Extract/CAN_B/Channel',
+      clusterPath: '/Extract/CAN_B',
+      controllerPath: '/Configuration/Can/ConfigSet/CAN_B',
+      controllerObjectId: 'ctrl-b',
+      fdEnabled: true,
+      nominalBitrate: 500000,
+      dataBitrate: 2000000,
+      maxDlc: 64,
+    },
+    {
+      id: 'CAN_C',
+      name: 'CAN_C',
+      physicalChannelPath: '/Extract/CAN_C/Channel',
+      clusterPath: '/Extract/CAN_C',
+      controllerPath: '/Configuration/Can/ConfigSet/CAN_C',
+      controllerObjectId: 'ctrl-c',
+      fdEnabled: false,
+      nominalBitrate: 500000,
+      dataBitrate: null,
+      maxDlc: 8,
+    },
+  ];
+
+  const epRxA = {
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_A_123',
+    canIfPduName: 'CanIfRx_A_123',
+    canIfPduObjectId: 'rx-a-123',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_A_123',
+    globalPduName: 'Pdu_A_123',
+    channelId: 'CAN_A',
+    channelName: 'CAN_A',
+    physicalChannelPath: '/Extract/CAN_A/Channel',
+    direction: 'rx',
+    canId: 0x123,
+    idFormat: 'standard',
+    isFd: false,
+    acceptsFd: false,
+    length: 8,
+    rxLengthCheck: true,
+    ownerKind: 'gateway',
+    ownerPath: '/Configuration/PduR/Routes/Gw_A_to_B',
+    comIpduPath: null,
+    txMode: null,
+    txPeriodMs: null,
+    rxTimeoutMs: null,
+    framePath: '/Extract/CAN_A/Frame_123',
+    frameName: 'Frame_123',
+  };
+
+  const epRxAFree = {
+    ...epRxA,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_A_Free',
+    canIfPduName: 'CanIfRx_A_Free',
+    canIfPduObjectId: 'rx-a-free',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_A_Free',
+    globalPduName: 'Pdu_A_Free',
+    canId: 0x123, // Same CAN ID on CAN_A
+    ownerKind: 'dedicated',
+    ownerPath: null,
+  };
+
+  const epRxAFd12 = {
+    ...epRxAFree,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_B_Fd12',
+    canIfPduName: 'CanIfRx_B_Fd12',
+    canIfPduObjectId: 'rx-b-fd12',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_B_Fd12',
+    globalPduName: 'Pdu_B_Fd12',
+    channelId: 'CAN_B',
+    channelName: 'CAN_B',
+    physicalChannelPath: '/Extract/CAN_B/Channel',
+    canId: 0x200,
+    isFd: true,
+    length: 12,
+  };
+
+  const epTxB = {
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_B_321',
+    canIfPduName: 'CanIfTx_B_321',
+    canIfPduObjectId: 'tx-b-321',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_B_321',
+    globalPduName: 'Pdu_B_321',
+    channelId: 'CAN_B',
+    channelName: 'CAN_B',
+    physicalChannelPath: '/Extract/CAN_B/Channel',
+    direction: 'tx',
+    canId: 0x321,
+    idFormat: 'standard',
+    isFd: false,
+    acceptsFd: false,
+    length: 8,
+    rxLengthCheck: null,
+    ownerKind: 'gateway',
+    ownerPath: '/Configuration/PduR/Routes/Gw_A_to_B',
+    comIpduPath: null,
+    txMode: null,
+    txPeriodMs: null,
+    rxTimeoutMs: null,
+    framePath: '/Extract/CAN_B/Frame_321',
+    frameName: 'Frame_321',
+  };
+
+  const epTxCSameId = {
+    ...epTxB,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_C_123',
+    canIfPduName: 'CanIfTx_C_123',
+    canIfPduObjectId: 'tx-c-123',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_C_123',
+    globalPduName: 'Pdu_C_123',
+    channelId: 'CAN_C',
+    channelName: 'CAN_C',
+    physicalChannelPath: '/Extract/CAN_C/Channel',
+    canId: 0x123, // Same CAN ID 0x123 on a different bus CAN_C -> 100% legal!
+    ownerKind: 'dedicated',
+    ownerPath: null,
+  };
+
+  const epTxCShort4B = {
+    ...epTxCSameId,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_C_Short4B',
+    canIfPduName: 'CanIfTx_C_Short4B',
+    canIfPduObjectId: 'tx-c-4b',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_C_Short4B',
+    globalPduName: 'Pdu_C_Short4B',
+    canId: 0x222,
+    length: 4, // 8 B -> 4 B truncation conflict!
+  };
+
+  const epTxCComOwned = {
+    ...epTxCSameId,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_C_ComOwned',
+    canIfPduName: 'CanIfTx_C_ComOwned',
+    canIfPduObjectId: 'tx-c-com',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_C_ComOwned',
+    globalPduName: 'Pdu_C_ComOwned',
+    canId: 0x223,
+    ownerKind: 'com',
+    ownerPath: '/Configuration/Com/Config/TxCComPdu',
+    comIpduPath: '/Configuration/Com/Config/TxCComPdu',
+  };
+
+  const epRxB321 = {
+    ...epRxAFree,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_B_321',
+    canIfPduName: 'CanIfRx_B_321',
+    canIfPduObjectId: 'rx-b-321',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_B_321_Rx',
+    globalPduName: 'Pdu_B_321_Rx',
+    channelId: 'CAN_B',
+    channelName: 'CAN_B',
+    physicalChannelPath: '/Extract/CAN_B/Channel',
+    canId: 0x321,
+  };
+
+  const epTxA123 = {
+    ...epTxCSameId,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_A_123',
+    canIfPduName: 'CanIfTx_A_123',
+    canIfPduObjectId: 'tx-a-123',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_A_123_Tx',
+    globalPduName: 'Pdu_A_123_Tx',
+    channelId: 'CAN_A',
+    channelName: 'CAN_A',
+    physicalChannelPath: '/Extract/CAN_A/Channel',
+    canId: 0x123,
+  };
+
+  const epTxA555 = {
+    ...epTxA123,
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_A_555',
+    canIfPduName: 'CanIfTx_A_555',
+    canIfPduObjectId: 'tx-a-555',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_A_555_Tx',
+    globalPduName: 'Pdu_A_555_Tx',
+    canId: 0x555,
+  };
+
+  const sigRxA = {
+    signalPath: '/Configuration/Com/Config/SpeedRaw',
+    signalName: 'SpeedRaw',
+    signalObjectId: 'sig-rx-a',
+    isGroupSignal: false,
+    signalGroupPath: null,
+    signalGroupName: null,
+    comIpduPath: '/Configuration/Com/Config/SpeedRxPdu',
+    comIpduName: 'SpeedRxPdu',
+    comIpduObjectId: 'com-rx-a',
+    globalPduPath: '/Configuration/EcuC/Pdus/ComSpeedRx',
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_A_123',
+    canIfPduName: 'CanIfRx_A_123',
+    canIfPduObjectId: 'rx-a-123',
+    channelId: 'CAN_A',
+    channelName: 'CAN_A',
+    physicalChannelPath: '/Extract/CAN_A/Channel',
+    direction: 'rx',
+    canId: 0x123,
+    idFormat: 'standard',
+    isFd: false,
+    dlc: 8,
+    startBit: 0,
+    bitLength: 16,
+    byteLength: null,
+    endianness: 'LITTLE_ENDIAN',
+    signalType: 'UINT16',
+    unit: 'km/h',
+    scaleFactor: 0.1,
+    scaleOffset: 0,
+    rxProcessing: 'IMMEDIATE',
+    rxTimeoutMs: 100,
+    txMode: null,
+    txPeriodMs: null,
+    transferProperty: null,
+    existingWriters: [],
+  };
+
+  const sigTxB = {
+    ...sigRxA,
+    signalPath: '/Configuration/Com/Config/VehicleSpeed',
+    signalName: 'VehicleSpeed',
+    signalObjectId: 'sig-tx-b',
+    comIpduPath: '/Configuration/Com/Config/SpeedTxPdu',
+    comIpduName: 'SpeedTxPdu',
+    comIpduObjectId: 'com-tx-b',
+    globalPduPath: '/Configuration/EcuC/Pdus/ComSpeedTx',
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_B_321',
+    canIfPduName: 'CanIfTx_B_321',
+    canIfPduObjectId: 'tx-b-321',
+    channelId: 'CAN_B',
+    channelName: 'CAN_B',
+    physicalChannelPath: '/Extract/CAN_B/Channel',
+    direction: 'tx',
+    canId: 0x456,
+    startBit: 16,
+    rxProcessing: null,
+    rxTimeoutMs: null,
+    txMode: 'PERIODIC',
+    txPeriodMs: 20,
+    transferProperty: 'PENDING',
+    existingWriters: [],
+  };
+
+  const sigTxCDirect = {
+    ...sigTxB,
+    signalPath: '/Configuration/Com/Config/ClusterSpeed',
+    signalName: 'ClusterSpeed',
+    signalObjectId: 'sig-tx-c',
+    comIpduPath: '/Configuration/Com/Config/ClusterTxPdu',
+    comIpduName: 'ClusterTxPdu',
+    comIpduObjectId: 'com-tx-c',
+    globalPduPath: '/Configuration/EcuC/Pdus/ComClusterTx',
+    canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_C_123',
+    canIfPduName: 'CanIfTx_C_123',
+    canIfPduObjectId: 'tx-c-123',
+    channelId: 'CAN_C',
+    channelName: 'CAN_C',
+    physicalChannelPath: '/Extract/CAN_C/Channel',
+    canId: 0x123,
+    txMode: 'DIRECT',
+    txPeriodMs: null,
+  };
+
+  const sigTxBTypeConflict = {
+    ...sigTxB,
+    signalPath: '/Configuration/Com/Config/SignedTorque',
+    signalName: 'SignedTorque',
+    signalType: 'SINT16',
+    bitLength: 16,
+  };
+
+  const sigTxBWidthConflict = {
+    ...sigTxB,
+    signalPath: '/Configuration/Com/Config/ByteSpeed',
+    signalName: 'ByteSpeed',
+    signalType: 'UINT8',
+    bitLength: 8,
+  };
+
+  const sigTxBUnitConflict = {
+    ...sigTxB,
+    signalPath: '/Configuration/Com/Config/SpeedMps',
+    signalName: 'SpeedMps',
+    unit: 'm/s',
+    scaleFactor: 1.0,
+  };
+
+  const sigTxBWriterConflict = {
+    ...sigTxB,
+    signalPath: '/Configuration/Com/Config/SwcOwnedSpeed',
+    signalName: 'SwcOwnedSpeed',
+    existingWriters: [
+      { kind: 'swcPort', path: '/Application/SpeedSwc/SpeedOut', label: 'SpeedSwc.SpeedOut' },
+    ],
+  };
+
+  const sigTxBOverlapPduR = {
+    ...sigTxB,
+    signalPath: '/Configuration/Com/Config/OverlappedSignal',
+    signalName: 'OverlappedSignal',
+    globalPduPath: '/Configuration/EcuC/Pdus/Pdu_B_321', // Covered by Gw_A_to_B PduR route!
+  };
+
+  return {
+    revision: 'rev-gw-1',
+    channels,
+    pdurEndpoints: [
+      epRxA,
+      epRxAFree,
+      epRxAFd12,
+      epRxB321,
+      epTxB,
+      epTxCSameId,
+      epTxCShort4B,
+      epTxCComOwned,
+      epTxA123,
+      epTxA555,
+    ],
+    comSignals: [
+      sigRxA,
+      sigTxB,
+      sigTxCDirect,
+      sigTxBTypeConflict,
+      sigTxBWidthConflict,
+      sigTxBUnitConflict,
+      sigTxBWriterConflict,
+      sigTxBOverlapPduR,
+    ],
+    pdurRoutes: [
+      {
+        path: '/Configuration/PduR/Routes/Gw_A_to_B',
+        shortName: 'Gw_A_to_B',
+        objectId: 'gw-rt-1',
+        sourcePduPath: '/Configuration/PduR/Routes/Gw_A_to_BSource',
+        destPduPath: '/Configuration/PduR/Routes/Gw_A_to_BDestination',
+        sourceHandle: 10,
+        destHandle: 10,
+        dataProvision: 'PDUR_DIRECT',
+        strategy: 'receive_trigger',
+        sourceEndpoint: epRxA,
+        destEndpoint: epTxB,
+        generationSupported: true,
+        issues: [],
+      },
+    ],
+    comMappings: [
+      {
+        path: '/Configuration/Com/Config/GwSig_Speed',
+        shortName: 'GwSig_Speed',
+        objectId: 'gw-com-1',
+        sourceSignalPath: sigRxA.signalPath,
+        sourceSignal: sigRxA,
+        destinations: [
+          {
+            containerPath: '/Configuration/Com/Config/GwSig_Speed/Destination',
+            containerName: 'Destination',
+            objectId: 'gw-com-1-d1',
+            signalPath: sigTxB.signalPath,
+            signal: sigTxB,
+            issues: [],
+          },
+        ],
+        generationSupported: false,
+        issues: [],
+      },
+    ],
+    otherRoutes: [
+      {
+        path: '/Configuration/PduR/Routes/LocalSpeedRx',
+        shortName: 'LocalSpeedRx',
+        objectId: 'local-1',
+        pduName: 'ComSpeedRx',
+        globalPduPath: '/Configuration/EcuC/Pdus/ComSpeedRx',
+        sourceModule: 'CanIf',
+        destinationModule: 'Com',
+        channelId: 'CAN_A',
+        channelName: 'CAN_A',
+        canId: 0x123,
+        idFormat: 'standard',
+        direction: 'rx',
+        canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_A_123',
+        canIfPduObjectId: 'rx-a-123',
+      },
+    ],
+    cycles: [],
+    canAuthorPdur: true,
+    pdurAuthorBlockedReason: null,
+    canAuthorComGw: true,
+    comGwAuthorBlockedReason: null,
+    comGwGenerationSupported: false,
+    comGwGenerationNotice: 'ARXML 配置已写 · 运行时代码生成暂未开放',
+    ...overrides,
+  };
+}
+
+describe('Cross-channel CAN gateway model & conflict rules (Issue #872 Slice B)', () => {
+  test('allows identical CAN ID across distinct buses and blocks length truncation, FD mismatch, Com owner, and real loops (while permitting bidirectional pairs)', () => {
+    const gwProj = makeThreeChannelGatewayProjection();
+    const model = buildGatewayViewModel(gwProj, null, null, [], []);
+
+    const epRxAFree = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfRx_A_Free');
+    const epTxCSameId = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfTx_C_123');
+    const epTxCShort4B = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfTx_C_Short4B');
+    const epTxCComOwned = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfTx_C_ComOwned');
+    const epRxBFd12 = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfRx_B_Fd12');
+    const epRxB321 = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfRx_B_321');
+    const epTxA123 = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfTx_A_123');
+    const epTxA555 = model.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfTx_A_555');
+
+    // 1. Different buses with same CAN ID (CAN_A 0x123 -> CAN_C 0x123) is 100% legal!
+    const sameIdCrossBus = evaluatePduRCandidate(model, epRxAFree, epTxCSameId);
+    expect(sameIdCrossBus.status).toBe('connectable');
+    expect(sameIdCrossBus.issues).toHaveLength(0);
+
+    // 2. 8 B -> 4 B length truncation blocked
+    const truncation = evaluatePduRCandidate(model, epRxAFree, epTxCShort4B);
+    expect(truncation.status).toBe('blocked');
+    expect(truncation.issues.some((i) => i.code === 'PAYLOAD_LENGTH_MISMATCH')).toBe(true);
+
+    // 3. FD 12 B -> Classic 8 B blocked with both length & FD mismatch
+    const fdMismatch = evaluatePduRCandidate(model, epRxBFd12, epTxCSameId);
+    expect(fdMismatch.status).toBe('blocked');
+    expect(fdMismatch.issues.some((i) => i.code === 'FD_CAPABILITY_MISMATCH')).toBe(true);
+
+    // 4. Com-owned PDU blocked and suggests Com Signal mode
+    const comOwned = evaluatePduRCandidate(model, epRxAFree, epTxCComOwned);
+    expect(comOwned.status).toBe('blocked');
+    expect(comOwned.suggestComMode).toBe(true);
+    expect(comOwned.issues.some((i) => i.code === 'PDU_OWNED_BY_OTHER_MODULE')).toBe(true);
+
+    // 5. Real forwarding loop (CAN_A 0x123 -> CAN_B 0x321 exists; proposing CAN_B 0x321 -> CAN_A 0x123) blocked!
+    const loopEval = evaluatePduRCandidate(model, epRxB321, epTxA123);
+    expect(loopEval.status).toBe('blocked');
+    expect(loopEval.issues.some((i) => i.code === 'FORWARDING_LOOP')).toBe(true);
+
+    // 6. Legal bidirectional channel pair (CAN_B 0x321 -> CAN_A 0x555) is NOT a loop!
+    const legalBidi = evaluatePduRCandidate(model, epRxB321, epTxA555);
+    expect(legalBidi.status).toBe('connectable');
+    expect(legalBidi.issues.some((i) => i.code === 'FORWARDING_LOOP')).toBe(false);
+  });
+
+  test('blocks Com signal type, width, unit/scaling, existing writer, and PduR passthrough payload overlap', () => {
+    const gwProj = makeThreeChannelGatewayProjection();
+    const model = buildGatewayViewModel(gwProj, null, null, [], []);
+
+    const src = model.comSignals.find((s) => s.signalName === 'SpeedRaw');
+    const dstOk = model.comSignals.find((s) => s.signalName === 'ClusterSpeed');
+    const dstDup = model.comSignals.find((s) => s.signalName === 'VehicleSpeed');
+    const dstType = model.comSignals.find((s) => s.signalName === 'SignedTorque');
+    const dstWidth = model.comSignals.find((s) => s.signalName === 'ByteSpeed');
+    const dstUnit = model.comSignals.find((s) => s.signalName === 'SpeedMps');
+    const dstWriter = model.comSignals.find((s) => s.signalName === 'SwcOwnedSpeed');
+    const dstOverlap = model.comSignals.find((s) => s.signalName === 'OverlappedSignal');
+
+    expect(evaluateComGwCandidate(model, src, dstOk).status).toBe('connectable');
+
+    const dup = evaluateComGwCandidate(model, src, dstDup);
+    expect(dup.status).toBe('connected');
+    expect(dup.existingRoutePath).toBe('/Configuration/Com/Config/GwSig_Speed');
+
+    expect(
+      evaluateComGwCandidate(model, src, dstType).issues.some(
+        (i) => i.code === 'SIGNAL_TYPE_MISMATCH',
+      ),
+    ).toBe(true);
+    expect(
+      evaluateComGwCandidate(model, src, dstWidth).issues.some(
+        (i) => i.code === 'SIGNAL_LENGTH_MISMATCH',
+      ),
+    ).toBe(true);
+    expect(
+      evaluateComGwCandidate(model, src, dstUnit).issues.some(
+        (i) => i.code === 'SIGNAL_UNIT_SCALING_MISMATCH',
+      ),
+    ).toBe(true);
+    expect(
+      evaluateComGwCandidate(model, src, dstWriter).issues.some(
+        (i) => i.code === 'DESTINATION_ALREADY_WRITTEN',
+      ),
+    ).toBe(true);
+    expect(
+      evaluateComGwCandidate(model, src, dstOverlap).issues.some(
+        (i) => i.code === 'PASSTHROUGH_PAYLOAD_OVERLAP',
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('CommunicationView GW dual-pane UI, round-trip navigation, and authoring lifecycle', () => {
+  test('highlights only selected route channels across 3 channels, renders Com generation boundary without 0ms, supports Matrix <-> GW round-trip, and renders zero native selects', () => {
+    const projection = makeThreeChannelProjection();
+    const gatewayProjection = makeThreeChannelGatewayProjection();
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection,
+      gatewayProjection,
+    });
+
+    const view = render(React.createElement(CommunicationView, { controller }));
+
+    // Zero native <select> across entire CommunicationView
+    expect(view.container.querySelectorAll('select')).toHaveLength(0);
+
+    // Click GW tab
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+    expect(view.getByTestId('comm-gateway-panel')).toBeTruthy();
+
+    // Selecting Gw_A_to_B highlights ONLY CAN_A (source) and CAN_B (target), NOT CAN_C!
+    expect(view.getByTestId('gw-src-channel-CAN_A').getAttribute('data-linked')).toBe('true');
+    expect(view.getByTestId('gw-dst-channel-CAN_B').getAttribute('data-linked')).toBe('true');
+    expect(view.getByTestId('gw-src-channel-CAN_C').getAttribute('data-linked')).toBe('false');
+    expect(view.getByTestId('gw-dst-channel-CAN_C').getAttribute('data-linked')).toBe('false');
+
+    // Locate Matrix from GW source -> jumps to CAN_A matrix and shows Return to GW button
+    fireEvent.click(view.getByTestId('gw-locate-matrix-source-Gw_A_to_B'));
+    expect(view.getByTestId('comm-matrix-return-gw-btn')).toBeTruthy();
+
+    // Return to GW restores mode & context
+    fireEvent.click(view.getByTestId('comm-matrix-return-gw-btn'));
+    expect(view.getByTestId('comm-gateway-panel')).toBeTruthy();
+
+    // Switch to Com Signal mode -> explicit "ARXML 配置已写 · 运行时代码生成暂未开放" banner visible!
+    fireEvent.click(view.getByTestId('gw-mode-com'));
+    expect(view.getByTestId('gw-com-generation-notice').textContent).toContain(
+      'ARXML 配置已写 · 运行时代码生成暂未开放',
+    );
+    expect(view.getByTestId('gw-com-strategy-bridge').textContent).toContain('20 ms');
+
+    // Open Create Com Dialog -> verify zero native <select> and always-visible rejection reasons
+    fireEvent.click(view.getByTestId('gw-add-com-btn'));
+    expect(document.querySelectorAll('select')).toHaveLength(0);
+    expect(
+      within(document.body).getByTestId('gw-com-candidate-SignedTorque').textContent,
+    ).toContain('信号类型不兼容');
+    expect(
+      within(document.body).getByTestId('gw-com-candidate-SwcOwnedSpeed').textContent,
+    ).toContain('目标已有写入方');
+  });
+
+  test('renders read-only single-channel notice when fewer than two CAN channels exist', () => {
+    const singleGw = makeThreeChannelGatewayProjection({
+      channels: [makeThreeChannelGatewayProjection().channels[0]],
+      pdurRoutes: [],
+      comMappings: [],
+      canAuthorPdur: false,
+      pdurAuthorBlockedReason: '当前工程少于两路 CAN 物理通道',
+      canAuthorComGw: false,
+      comGwAuthorBlockedReason: '当前工程少于两路 CAN 物理通道',
+    });
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection: makeThreeChannelProjection(),
+      gatewayProjection: singleGw,
+    });
+
+    const view = render(React.createElement(CommunicationView, { controller }));
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+    expect(view.getByTestId('gw-single-channel-notice')).toBeTruthy();
+    expect(view.getByTestId('gw-add-pdur-btn').disabled).toBe(true);
+  });
+
+  test('end-to-end Preview Diff -> Apply -> Switch View -> Undo -> Redo -> Save/Reopen chain via useWorkbench', async () => {
+    const projV1 = makeThreeChannelProjection();
+    const gwV1 = makeThreeChannelGatewayProjection();
+    const gwV2 = makeThreeChannelGatewayProjection({
+      revision: 'rev-gw-2',
+      pdurRoutes: [
+        ...gwV1.pdurRoutes,
+        {
+          path: '/Configuration/PduR/Routes/Gw_A_to_C',
+          shortName: 'Gw_A_to_C',
+          objectId: 'gw-rt-2',
+          sourcePduPath: '/Configuration/PduR/Routes/Gw_A_to_CSource',
+          destPduPath: '/Configuration/PduR/Routes/Gw_A_to_CDestination',
+          sourceHandle: 11,
+          destHandle: 11,
+          dataProvision: 'PDUR_DIRECT',
+          strategy: 'receive_trigger',
+          sourceEndpoint: gwV1.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfRx_A_Free'),
+          destEndpoint: gwV1.pdurEndpoints.find((e) => e.canIfPduName === 'CanIfTx_C_123'),
+          generationSupported: true,
+          issues: [],
+        },
+      ],
+    });
+
+    let currentStep = 0; // 0 = v1, 1 = v2
+    let revision = 0;
+    let undoHappened = false;
+    let saved = false;
+    const fp = () => `epoch-gw:${revision}`;
+    const caps = () =>
+      mockCapabilities({
+        hasWorkspace: true,
+        fingerprint: fp(),
+        canUndo: currentStep > 0,
+        canRedo: currentStep === 0 && undoHappened,
+      });
+    const reply = (value, requestedFp) => ({
+      value,
+      capabilities: caps(),
+      inputFingerprint: requestedFp ?? fp(),
+    });
+
+    native.invoke.mockImplementation(async (command, args) => {
+      const reqFp = args?.fingerprint;
+      if (command === 'workbench_capabilities') return caps();
+      if (command === 'take_pending_external_open') return null;
+      if (command === 'open_project' || command === 'workspace_view') {
+        return reply(mockWorkspace({ dirty: currentStep > 0 && !saved }), reqFp);
+      }
+      if (command === 'project_projection') {
+        return reply({ ...projV1, inputFingerprint: fp() }, reqFp);
+      }
+      if (command === 'gateway_projection') {
+        return reply(currentStep === 0 ? gwV1 : gwV2, reqFp);
+      }
+      if (command === 'inspect_integration') {
+        return reply(
+          { profile: 'singlecore-ecu-v1', description: null, diagnostics: [], connections: [] },
+          reqFp,
+        );
+      }
+      if (command === 'preview_gateway_change') {
+        return reply(
+          {
+            revision: 'preview-rev-1',
+            path: '/Configuration/PduR/Routes/Gw_A_to_C',
+            removed: [],
+            references: [],
+            issues: [],
+            files: [
+              {
+                path: 'ecuc.arxml',
+                changed: true,
+                before: '<SUB-CONTAINERS></SUB-CONTAINERS>',
+                after: '<SUB-CONTAINERS><SHORT-NAME>Gw_A_to_C</SHORT-NAME></SUB-CONTAINERS>',
+              },
+            ],
+          },
+          reqFp,
+        );
+      }
+      if (command === 'apply_gateway_change') {
+        currentStep = 1;
+        revision += 1;
+        saved = false;
+        return reply(
+          {
+            workspace: mockWorkspace({ dirty: true }),
+            path: '/Configuration/PduR/Routes/Gw_A_to_C',
+            historyDepth: 1,
+          },
+          reqFp,
+        );
+      }
+      if (command === 'undo_workspace') {
+        currentStep = 0;
+        revision += 1;
+        undoHappened = true;
+        return reply(
+          {
+            workspace: mockWorkspace({ dirty: false }),
+            projection: { ...projV1, inputFingerprint: fp() },
+            label: '更新跨通道网关配置',
+          },
+          reqFp,
+        );
+      }
+      if (command === 'redo_workspace') {
+        currentStep = 1;
+        revision += 1;
+        return reply(
+          {
+            workspace: mockWorkspace({ dirty: true }),
+            projection: { ...projV1, inputFingerprint: fp() },
+            label: '更新跨通道网关配置',
+          },
+          reqFp,
+        );
+      }
+      if (command === 'preview_save_project') {
+        return reply(
+          {
+            revision: 'save-rev-1',
+            files: [
+              {
+                path: 'ecuc.arxml',
+                changed: true,
+                before: '<SUB-CONTAINERS></SUB-CONTAINERS>',
+                after: '<SUB-CONTAINERS><SHORT-NAME>Gw_A_to_C</SHORT-NAME></SUB-CONTAINERS>',
+              },
+            ],
+          },
+          reqFp,
+        );
+      }
+      if (command === 'save_project') {
+        saved = true;
+        return reply(
+          { workspace: mockWorkspace({ dirty: false }), savedFiles: ['ecuc.arxml'] },
+          reqFp,
+        );
+      }
+      return reply(null, reqFp);
+    });
+
+    const { result } = renderHook(() => useWorkbench());
+    await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+    act(() => result.current.setImportPaths(['/proj/ecuc.arxml']));
+    await act(async () => {
+      result.current.importProject();
+    });
+    act(() => {
+      result.current.openDocument({ kind: 'communication' });
+    });
+
+    await waitFor(() => {
+      expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(1);
+    });
+
+    // 1. Preview Diff
+    const req = {
+      createPduR: {
+        name: 'Gw_A_to_C',
+        sourceCanIfPdu: '/Configuration/CanIf/Init/CanIfRx_A_Free',
+        destCanIfPdu: '/Configuration/CanIf/Init/CanIfTx_C_123',
+        dataProvision: 'PDUR_DIRECT',
+      },
+    };
+    const preview = await result.current.previewGatewayChange(req);
+    expect(preview.revision).toBe('preview-rev-1');
+    expect(preview.files).toHaveLength(1);
+
+    // 2. Apply atomically
+    await act(async () => {
+      await result.current.applyGatewayChange(req, {
+        revision: preview.revision,
+        label: 'Gw_A_to_C',
+      });
+    });
+    expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(2);
+
+    // 3. Switch view (open configuration document then back to communication)
+    act(() => {
+      result.current.openDocument({ kind: 'configuration' });
+      result.current.openDocument({ kind: 'communication' });
+    });
+    expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(2);
+
+    // 4. Undo -> restores 1 route
+    await act(async () => {
+      await result.current.undoWorkspace();
+    });
+    await waitFor(() => {
+      expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(1);
+    });
+
+    // 5. Redo -> restores 2 routes
+    await act(async () => {
+      await result.current.redoWorkspace();
+    });
+    await waitFor(() => {
+      expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(2);
+    });
+
+    // 6. Save & reopen preserves 2 routes
+    await act(async () => {
+      result.current.importProject();
+    });
+    await waitFor(() => {
+      expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(2);
+    });
+  });
+});

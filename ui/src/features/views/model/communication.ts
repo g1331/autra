@@ -102,6 +102,7 @@ export type GatewayRouteView = {
   targetChannel: string;
   targetCanId: string;
   length: number | null;
+  targetLength: number | null;
   mode: 'gateway' | 'local';
   sourceModule: string;
   destinationModule: string;
@@ -745,6 +746,10 @@ function computeCommunicationModel(
     for (const route of plan.routes) {
       const routeObj = lookup.objectByPath.get(route.path);
       if (route.gateway) {
+        const rxRaw = (route.gateway.receive.canId >>> 0) & 0x1fff_ffff;
+        const rxExt = ((route.gateway.receive.canId >>> 0) & 0x8000_0000) !== 0;
+        const txRaw = (route.gateway.transmit.canId >>> 0) & 0x1fff_ffff;
+        const txExt = ((route.gateway.transmit.canId >>> 0) & 0x8000_0000) !== 0;
         routes.push({
           id: route.path,
           path: route.path,
@@ -756,7 +761,7 @@ function computeCommunicationModel(
               null,
               route.gateway.receive.channel,
             ),
-          sourceCanId: formatHexIdentifier(route.gateway.receive.canId),
+          sourceCanId: formatHexIdentifier(rxRaw, rxExt ? 8 : 3),
           targetChannel:
             channelNameByPhysicalPath.get(route.gateway.transmit.channel) ??
             physicalChannelDisplayName(
@@ -764,8 +769,9 @@ function computeCommunicationModel(
               null,
               route.gateway.transmit.channel,
             ),
-          targetCanId: formatHexIdentifier(route.gateway.transmit.canId),
+          targetCanId: formatHexIdentifier(txRaw, txExt ? 8 : 3),
           length: route.gateway.receive.length,
+          targetLength: route.gateway.transmit.length,
           mode: 'gateway',
           sourceModule: route.source,
           destinationModule: route.destination,
@@ -781,6 +787,7 @@ function computeCommunicationModel(
           targetChannel: route.destination,
           targetCanId: '—',
           length: null,
+          targetLength: null,
           mode: 'local',
           sourceModule: route.source,
           destinationModule: route.destination,
@@ -800,6 +807,7 @@ function computeCommunicationModel(
         targetChannel: 'PduR',
         targetCanId: '—',
         length: null,
+        targetLength: null,
         mode: 'local',
         sourceModule: 'PduR',
         destinationModule: 'PduR',

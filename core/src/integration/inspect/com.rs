@@ -314,6 +314,9 @@ pub(in crate::integration) fn inspect(
         .filter_map(|signal| signal.group_member.as_ref())
         .map(|member| member.group.as_str())
         .collect();
+    if let Some(gw) = containers(graph, "ComGwMapping").first().copied() {
+        return Err(fail(graph, gw, "COM_GW_UNSUPPORTED"));
+    }
     for group in containers(graph, "ComSignalGroup") {
         if !graph.within(group, config)
             || !selected_groups.contains(graph.elements[group].object.as_str())

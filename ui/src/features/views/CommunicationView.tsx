@@ -2,15 +2,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronUp,
   CircleCheck,
+  GitFork,
   Grid3x3,
   Info,
   Layers,
+  MapPin,
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { composedMessage, message, useLocale } from '../../i18n';
 import { invoke } from '../../ipc';
@@ -32,6 +36,7 @@ import type { IdentifierRadix } from './bitLayout';
 import {
   buildCommunicationModel,
   buildDiagnosticsModel,
+  buildGatewayViewModel,
   buildNetworkManagementModel,
   channelBitrateSummary,
   clearFieldToAbsent,
@@ -40,9 +45,16 @@ import {
   parseDbcSignalMetadataFromArxml,
   stageFieldLexeme,
 } from './model';
+import { CommunicationGatewayPanel, type GatewayLocateContext } from './CommunicationGatewayPanel';
 import { CommunicationNmPanel } from './CommunicationNmPanel';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
-import type { CommChannelInfo, CommFrameView, CommSignalView, SignalScalingMeta } from './model';
+import type {
+  CommChannelInfo,
+  CommFrameView,
+  CommSignalView,
+  GatewaySubMode,
+  SignalScalingMeta,
+} from './model';
 
 const dbcScalingCache = new Map<string, Map<string, SignalScalingMeta>>();
 
@@ -98,6 +110,21 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const [compactEmptyBytes, setCompactEmptyBytes] = useState(true);
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
+  const [gwMode, setGwMode] = useState<GatewaySubMode>('pdur');
+  const [gwSourceChannel, setGwSourceChannel] = useState<string>('ALL');
+  const [gwTargetChannel, setGwTargetChannel] = useState<string>('ALL');
+  const [gwSourcePduFilter, setGwSourcePduFilter] = useState<{
+    canIfPduPath: string;
+    frameName: string;
+    channelId: string;
+  } | null>(null);
+  const [gwSelectedRouteId, setGwSelectedRouteId] = useState<string | null>(null);
+  const [gwReturnContext, setGwReturnContext] = useState<GatewayLocateContext | null>(null);
+  const [matrixSavedFilters, setMatrixSavedFilters] = useState<{
+    search: string;
+    dirFilter: 'ALL' | 'TX' | 'RX';
+    targetLabel: string;
+  } | null>(null);
   const equivDrafts = useEquivalentFieldDrafts();
   const [loadedScaling, setLoadedScaling] = useState<
     Record<string, ReadonlyMap<string, SignalScalingMeta>>
@@ -181,6 +208,24 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     () => buildNetworkManagementModel(c.projection, c.integrationInspection, c.changes, comm, diag),
     [c.projection, c.integrationInspection, c.changes, comm, diag],
   );
+  const gatewayModel = useMemo(
+    () =>
+      buildGatewayViewModel(
+        c.gatewayProjection,
+        c.projection,
+        c.integrationInspection,
+        comm.channels,
+        comm.frames,
+      ),
+    [c.gatewayProjection, c.projection, c.integrationInspection, comm.channels, comm.frames],
+  );
+  const objectPathById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const obj of c.projection?.objects ?? []) {
+      map.set(obj.objectId, obj.path);
+    }
+    return map;
+  }, [c.projection]);
 
   if (c.commFocus !== appliedCommFocus) {
     setAppliedCommFocus(c.commFocus);
@@ -188,6 +233,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       setChannelSubTab(c.commFocus.subTab);
     } else if (c.commFocus?.frameId || c.commFocus?.signalId) {
       setChannelSubTab('matrix');
+    }
+    if (c.commFocus?.gwMode) {
+      setGwMode(c.commFocus.gwMode);
+    }
+    if (c.commFocus?.gwSourceChannel) {
+      setGwSourceChannel(c.commFocus.gwSourceChannel);
+    }
+    if (c.commFocus?.gwTargetChannel) {
+      setGwTargetChannel(c.commFocus.gwTargetChannel);
+    }
+    if (c.commFocus?.gwRouteId) {
+      setGwSelectedRouteId(c.commFocus.gwRouteId);
     }
     if (c.commFocus?.channel && !c.commFocus.frameId) {
       setSearch('');
@@ -298,6 +355,95 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const chooseChannelTab = (tab: string) => {
     if (c.commFocus) c.setCommFocus(null);
     setChannelTab(tab);
+    if (tab === 'GW') {
+      setMatrixSavedFilters(null);
+    }
+  };
+
+  const openGatewayForRxFrame = (frame: CommFrameView) => {
+    if (c.commFocus) c.setCommFocus(null);
+    const canIfPath = (frame.objectId ? objectPathById.get(frame.objectId) : null) ?? frame.id;
+    const hasPduR = gatewayModel.pdurRoutes.some(
+      (r) => r.sourceEndpoint?.canIfPduPath === canIfPath,
+    );
+    const hasCom = gatewayModel.comMappings.some((m) => m.sourceSignal?.canIfPduPath === canIfPath);
+    const preferredMode: GatewaySubMode = hasPduR
+      ? 'pdur'
+      : hasCom || frame.signals.length > 0
+        ? 'com'
+        : 'pdur';
+    setGwMode(preferredMode);
+    setGwSourceChannel(frame.channelId);
+    setGwTargetChannel('ALL');
+    setGwSourcePduFilter({
+      canIfPduPath: canIfPath,
+      frameName: frame.name,
+      channelId: frame.channelId,
+    });
+    setGwSelectedRouteId(null);
+    setGwReturnContext(null);
+    setChannelTab('GW');
+  };
+
+  const locateMatrixFromGateway = (
+    target: { channelId: string; canIfPduPath?: string | null; signalPath?: string | null },
+    returnCtx: GatewayLocateContext,
+  ) => {
+    if (c.commFocus) c.setCommFocus(null);
+    const matchedFrame = comm.frames.find((frame) => {
+      if (frame.channelId !== target.channelId) return false;
+      const framePath = frame.objectId ? objectPathById.get(frame.objectId) : null;
+      if (
+        target.canIfPduPath &&
+        (framePath === target.canIfPduPath || frame.id === target.canIfPduPath)
+      ) {
+        return true;
+      }
+      if (target.signalPath && frame.signals.some((s) => s.comSignalPath === target.signalPath)) {
+        return true;
+      }
+      return false;
+    });
+
+    const hadFilters = Boolean(search.trim()) || dirFilter !== 'ALL';
+    if (matchedFrame && hadFilters) {
+      setMatrixSavedFilters({
+        search,
+        dirFilter,
+        targetLabel: matchedFrame.name,
+      });
+      setSearch('');
+      setDirFilter('ALL');
+    } else {
+      setMatrixSavedFilters(null);
+    }
+
+    setGwReturnContext(returnCtx);
+    setChannelTab(target.channelId);
+    setChannelSubTab('matrix');
+    setFramesCollapsed(false);
+    if (matchedFrame) {
+      setSelectedFrameId(matchedFrame.id);
+      if (target.signalPath) {
+        const matchedSig = matchedFrame.signals.find((s) => s.comSignalPath === target.signalPath);
+        if (matchedSig) setSelectedSignalId(matchedSig.id);
+      }
+    }
+  };
+
+  const returnToGatewayFromMatrix = () => {
+    if (!gwReturnContext) return;
+    if (matrixSavedFilters) {
+      setSearch(matrixSavedFilters.search);
+      setDirFilter(matrixSavedFilters.dirFilter);
+      setMatrixSavedFilters(null);
+    }
+    setGwMode(gwReturnContext.gwMode);
+    setGwSourceChannel(gwReturnContext.sourceChannel);
+    setGwTargetChannel(gwReturnContext.targetChannel);
+    setGwSelectedRouteId(gwReturnContext.selectedId);
+    setGwReturnContext(null);
+    setChannelTab('GW');
   };
 
   const chooseChannelSubTab = (subTab: 'matrix' | 'nm') => {
@@ -520,14 +666,20 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             type="button"
             role="tab"
             aria-selected={activeChannelTab === 'GW'}
+            data-testid="comm-channel-tab-GW"
             className={`comm-tab-btn${activeChannelTab === 'GW' ? ' active' : ''}`}
             onClick={() => chooseChannelTab('GW')}
           >
             <span className="comm-tab-name">{t('editor.comm.gatewayTab')}</span>
             <span className="comm-tab-meta mono">
-              {comm.gatewayCount > 0
-                ? t('editor.comm.gatewayCount', { count: comm.gatewayCount })
-                : t('editor.comm.routeCount', { count: comm.routes.length })}
+              {!gatewayModel.projected
+                ? t('editor.comm.gatewayUnprojected')
+                : gatewayModel.pdurCount > 0 || gatewayModel.comMappingCount > 0
+                  ? t('editor.comm.gatewaySplitCount', {
+                      pdur: gatewayModel.pdurCount,
+                      com: gatewayModel.comMappingCount,
+                    })
+                  : t('editor.comm.routeCount', { count: gatewayModel.otherCount })}
             </span>
           </button>
         </div>
@@ -539,67 +691,33 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       </div>
 
       {activeChannelTab === 'GW' ? (
-        <section className="comm-gateway-section" aria-label={t('editor.comm.gatewayTab')}>
-          <p className="stage-subtitle comm-gw-intro">{t('editor.comm.gatewayHint')}</p>
-          {comm.routes.length ? (
-            <div className="eng-table-wrap">
-              <table className="eng-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('editor.comm.routePdu')}</th>
-                    <th scope="col">{t('editor.comm.routeSource')}</th>
-                    <th scope="col">{t('editor.comm.routeTarget')}</th>
-                    <th scope="col">{t('editor.comm.routeCanIds')}</th>
-                    <th scope="col">{t('editor.comm.routeMode')}</th>
-                    <th scope="col">{t('editor.comm.routeAction')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {comm.routes.map((route) => (
-                    <tr key={route.id}>
-                      <td className="mono cell-strong" title={route.path}>
-                        {route.pduName}
-                      </td>
-                      <td>
-                        <span className="role-tag role-blue">{route.sourceChannel}</span>
-                      </td>
-                      <td>
-                        <span className="role-tag role-teal">{route.targetChannel}</span>
-                      </td>
-                      <td className="mono secondary">
-                        {route.mode === 'gateway'
-                          ? `${route.sourceCanId} → ${route.targetCanId}${route.length ? ` (${route.length} B)` : ''}`
-                          : '—'}
-                      </td>
-                      <td>
-                        <span className="role-tag">
-                          {route.mode === 'gateway'
-                            ? t('editor.comm.modeGateway')
-                            : `${route.sourceModule} → ${route.destinationModule}`}
-                        </span>
-                      </td>
-                      <td>
-                        {route.objectId ? (
-                          <button
-                            type="button"
-                            className="ghost-button comm-locate-btn"
-                            onClick={() => void c.selectObject(route.objectId!)}
-                          >
-                            {t('action.locate')}
-                          </button>
-                        ) : (
-                          <span className="secondary">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="empty-state">{t('editor.comm.noRoutes')}</p>
-          )}
-        </section>
+        <CommunicationGatewayPanel
+          controller={c}
+          model={gatewayModel}
+          idRadix={idRadix}
+          gwMode={gwMode}
+          onChangeGwMode={(next) => {
+            setGwMode(next);
+            setGwSelectedRouteId(null);
+          }}
+          sourceChannelFilter={gwSourceChannel}
+          onChangeSourceChannel={(ch) => {
+            setGwSourceChannel(ch);
+            setGwSelectedRouteId(null);
+          }}
+          targetChannelFilter={gwTargetChannel}
+          onChangeTargetChannel={(ch) => {
+            setGwTargetChannel(ch);
+            setGwSelectedRouteId(null);
+          }}
+          sourcePduFilter={gwSourcePduFilter}
+          onClearSourcePduFilter={() => setGwSourcePduFilter(null)}
+          selectedRouteId={gwSelectedRouteId}
+          onSelectRouteId={setGwSelectedRouteId}
+          onLocateMatrix={locateMatrixFromGateway}
+          onOpenAddChannel={openAddChannelDialog}
+          dbcActionReasonText={dbcActionReasonText}
+        />
       ) : !activeChannel ? (
         <section className="comm-zero-channels" data-testid="comm-zero-channels">
           <h2 className="comm-zero-channels-title">{t('editor.comm.zeroChannelsTitle')}</h2>
@@ -697,6 +815,53 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             />
           ) : (
             <>
+              {/* Temporary Locate Banner / Return to GW Context */}
+              {gwReturnContext || matrixSavedFilters ? (
+                <div className="gw-notice-strip is-info" data-testid="comm-matrix-locate-banner">
+                  <div className="gw-notice-main">
+                    <MapPin size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
+                    <div className="gw-notice-copy">
+                      <span className="gw-notice-title">
+                        {matrixSavedFilters
+                          ? t('editor.comm.gw.tempFilterBanner')
+                          : t('editor.comm.gatewayTab')}
+                      </span>
+                      {activeFrame ? (
+                        <span className="gw-notice-desc mono">{activeFrame.name}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="gw-notice-actions">
+                    {matrixSavedFilters ? (
+                      <button
+                        type="button"
+                        className="ghost-button gw-mini-btn"
+                        data-testid="comm-matrix-restore-filter-btn"
+                        onClick={() => {
+                          setSearch(matrixSavedFilters.search);
+                          setDirFilter(matrixSavedFilters.dirFilter);
+                          setMatrixSavedFilters(null);
+                        }}
+                      >
+                        <X size={iconSize.inline - 2} aria-hidden="true" />
+                        <span>{t('editor.comm.gw.clearTempFilter')}</span>
+                      </button>
+                    ) : null}
+                    {gwReturnContext ? (
+                      <button
+                        type="button"
+                        className="ghost-button gw-mini-btn"
+                        data-testid="comm-matrix-return-gw-btn"
+                        onClick={returnToGatewayFromMatrix}
+                      >
+                        <ArrowLeft size={iconSize.inline - 2} aria-hidden="true" />
+                        <span>{t('editor.comm.gw.returnToGw')}</span>
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+
               {/* Filter & Collapse Toolbar */}
               <div className="comm-filter-bar">
                 <label className="comm-search-wrap">
@@ -975,24 +1140,40 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                               <td className="mono secondary">{frame.periodText}</td>
                               <td className="mono">{frame.signals.length}</td>
                               <td>
-                                {hasOverlap ? (
-                                  <span className="status-pill-err">
-                                    {t('editor.comm.statusOverlap')}
-                                  </span>
-                                ) : hasOverflow ? (
-                                  <span className="status-pill-err">
-                                    {t('editor.comm.statusOverflow')}
-                                  </span>
-                                ) : frame.ecucErrors > 0 ? (
-                                  <span className="status-pill-err">
-                                    {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
-                                  </span>
-                                ) : (
-                                  <span className="status-ok-inline">
-                                    <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
-                                    <span>{t('editor.comm.statusNormal')}</span>
-                                  </span>
-                                )}
+                                <div className="comm-status-cell-wrap">
+                                  {hasOverlap ? (
+                                    <span className="status-pill-err">
+                                      {t('editor.comm.statusOverlap')}
+                                    </span>
+                                  ) : hasOverflow ? (
+                                    <span className="status-pill-err">
+                                      {t('editor.comm.statusOverflow')}
+                                    </span>
+                                  ) : frame.ecucErrors > 0 ? (
+                                    <span className="status-pill-err">
+                                      {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
+                                    </span>
+                                  ) : (
+                                    <span className="status-ok-inline">
+                                      <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
+                                      <span>{t('editor.comm.statusNormal')}</span>
+                                    </span>
+                                  )}
+                                  {frame.direction === 'RX' ? (
+                                    <button
+                                      type="button"
+                                      className="ghost-button comm-rx-gw-btn"
+                                      data-testid={`comm-rx-view-gw-${frame.name}`}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        openGatewayForRxFrame(frame);
+                                      }}
+                                    >
+                                      <GitFork size={iconSize.inline - 2} aria-hidden="true" />
+                                      <span>{t('editor.comm.viewGateway')}</span>
+                                    </button>
+                                  ) : null}
+                                </div>
                               </td>
                             </tr>
                           );

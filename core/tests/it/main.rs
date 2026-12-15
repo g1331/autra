@@ -16,6 +16,7 @@ mod dbc_channel_removal;
 mod definitions;
 mod delivery;
 mod diagnostic_changes;
+mod gateway;
 mod integration;
 mod messages;
 mod protocol_oracles;

@@ -24,8 +24,14 @@ function normalizeCommFocus(focus: CommFocusRequest | null | undefined): CommFoc
   if (!focus) return null;
   const normalized: CommFocusRequest = {};
   if (focus.channel !== undefined) normalized.channel = focus.channel;
+  if (focus.subTab !== undefined) normalized.subTab = focus.subTab;
   if (focus.frameId !== undefined) normalized.frameId = focus.frameId;
   if (focus.signalId !== undefined) normalized.signalId = focus.signalId;
+  if (focus.gwMode !== undefined) normalized.gwMode = focus.gwMode;
+  if (focus.gwSourceChannel !== undefined) normalized.gwSourceChannel = focus.gwSourceChannel;
+  if (focus.gwTargetChannel !== undefined) normalized.gwTargetChannel = focus.gwTargetChannel;
+  if (focus.gwSourceCanIfPath !== undefined) normalized.gwSourceCanIfPath = focus.gwSourceCanIfPath;
+  if (focus.gwRouteId !== undefined) normalized.gwRouteId = focus.gwRouteId;
   return Object.keys(normalized).length ? normalized : null;
 }
 
@@ -68,8 +74,14 @@ export function sameNavigationEntry(a: NavigationEntry, b: NavigationEntry): boo
     fa &&
     fb &&
     ((fa.channel ?? null) !== (fb.channel ?? null) ||
+      (fa.subTab ?? null) !== (fb.subTab ?? null) ||
       (fa.frameId ?? null) !== (fb.frameId ?? null) ||
-      (fa.signalId ?? null) !== (fb.signalId ?? null))
+      (fa.signalId ?? null) !== (fb.signalId ?? null) ||
+      (fa.gwMode ?? null) !== (fb.gwMode ?? null) ||
+      (fa.gwSourceChannel ?? null) !== (fb.gwSourceChannel ?? null) ||
+      (fa.gwTargetChannel ?? null) !== (fb.gwTargetChannel ?? null) ||
+      (fa.gwSourceCanIfPath ?? null) !== (fb.gwSourceCanIfPath ?? null) ||
+      (fa.gwRouteId ?? null) !== (fb.gwRouteId ?? null))
   ) {
     return false;
   }
