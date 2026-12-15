@@ -1160,3 +1160,134 @@ fn derived_lsdur_configuration_macro_cannot_be_shadowed() {
         rejected_at(&sources, code, file, object);
     }
 }
+
+#[test]
+fn multi_instance_contract_is_shared_and_mappings_are_instance_local() {
+    // Verifies: SWS_Rte_02008, SWS_Rte_02009, SWS_Rte_03711, SWS_Rte_03712, SWS_Rte_03715
+    // Verifies: SWS_Rte_07838, SWS_Rte_07839, SWS_Rte_03731, SWS_Rte_07137
+    use autosar_config_core::{
+        arxml::DeliveryMode, prepared::prepare_ecu_project_for_mode, target::BuildTarget,
+    };
+    let sources = crate::support::rte_tasks::multi_sources(false);
+    assert!(normal_validation(&sources).diagnostics.is_empty());
+    let plan = build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
+    assert_eq!(plan.application_slot_descriptors().unwrap().len(), 3);
+    let contracts = plan.component_contract_files().unwrap();
+    let mut headers = contracts
+        .files()
+        .iter()
+        .filter(|(path, _)| path == "include/Rte_Observe.h");
+    let header = std::str::from_utf8(&headers.next().unwrap().1).unwrap();
+    assert!(headers.next().is_none());
+    assert!(header.contains("typedef const Rte_CDS_Observe *Rte_Instance;"));
+    assert!(header.contains("uint8 Instance_Id;"));
+    assert!(header.contains("struct Rte_PDS_Observe_ValueInterface_R Result;"));
+    assert!(!header.contains("#define Rte_Inst_Observe"));
+    let config = prepare_ecu_project_for_mode(
+        &plan,
+        BuildTarget::LinuxX64ControlledV1,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap();
+    let file = |name: &str| {
+        std::str::from_utf8(
+            &config
+                .files()
+                .iter()
+                .find(|f| f.path.ends_with(name))
+                .unwrap()
+                .bytes,
+        )
+        .unwrap()
+    };
+    assert_eq!(file("include/Rte_Observe.h"), header);
+    let rte = file("src/Rte.c");
+    for (name, id) in [("Right", 1), ("Left", 0)] {
+        let object = rte
+            .split_once(&format!(
+                "const Rte_CDS_Observe Rte_Instance_Observe_{name}"
+            ))
+            .unwrap()
+            .1
+            .split_once("};")
+            .unwrap()
+            .0;
+        assert!(object.trim_end().ends_with(&format!("{id}u,")), "{object}");
+        assert!(object.contains(&format!("Rte_Read_Observe_{name}_Value_Value")));
+    }
+    let diagnostics = autosar_config_core::prepared::prepare_ecu_project_with_options(
+        &plan,
+        BuildTarget::LinuxX64ControlledV1,
+        autosar_config_core::prepared::DeliveryOptions {
+            delivery_mode: DeliveryMode::StandaloneVirtualEcu,
+            handoff: false,
+            with_app_tests: true,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        serde_json::to_value(&diagnostics[0].message).unwrap()["key"],
+        "backend.delivery.multi_instance_app_tests_conflict"
+    );
+    let mut alternate = sources.clone();
+    xml_edit(
+        &mut alternate,
+        "composition.arxml",
+        |n| named(n, "ASSEMBLY-SW-CONNECTOR", "Scalar"),
+        |xml| xml.replace("ServerLeft", "ServerRight"),
+    );
+    let alternate = build(&alternate).unwrap();
+    let server = alternate
+        .description()
+        .symbols
+        .iter()
+        .find(|s| s.symbol == "Process_Transform")
+        .unwrap();
+    assert_eq!(server.consumers, ["/Application/Observe/ResultService"]);
+    let mut network = inputs();
+    change(
+        &mut network,
+        "ingress.arxml",
+        "<SUPPORTS-MULTIPLE-INSTANTIATION>false",
+        "<SUPPORTS-MULTIPLE-INSTANTIATION>true",
+    );
+    assert!(
+        build(&network)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "UNSUPPORTED_COMPONENT_FEATURE")
+    );
+    let mut missing = sources.clone();
+    xml_edit(
+        &mut missing,
+        "ecuc.arxml",
+        |n| {
+            named(n, "ECUC-CONTAINER-VALUE", "ReadApplicationValue")
+                && n.ancestors()
+                    .any(|a| named(a, "ECUC-CONTAINER-VALUE", "ProcessRight"))
+        },
+        |_| String::new(),
+    );
+    assert!(
+        build(&missing)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "SCHEDULE_NOT_UNIQUE")
+    );
+    let mut single = sources;
+    change(
+        &mut single,
+        "observe.arxml",
+        "<SUPPORTS-MULTIPLE-INSTANTIATION>true",
+        "<SUPPORTS-MULTIPLE-INSTANTIATION>false",
+    );
+    rejected_at(
+        &single,
+        "MULTIPLE_INSTANCES",
+        "composition.arxml",
+        "/Application/Pipeline/Left",
+    );
+}

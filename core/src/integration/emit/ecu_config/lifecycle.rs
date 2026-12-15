@@ -137,13 +137,21 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     if cdd {
         config.push_str("    Ecu_HostBusSM_PublishPendingMode();\n");
     }
+    let composition = description.ecu_composition()?;
     let mut active_mask = None;
     let mut calls = description
         .schedule
         .entities
         .iter()
         .filter(|e| e.task == description.schedule.task)
-        .map(|e| (e.position, e.os_event.as_str(), e.symbol.as_str(), Some(e)))
+        .map(|e| {
+            (
+                e.position,
+                e.os_event.as_str(),
+                composition.invocation(&e.instance, &e.symbol),
+                Some(e),
+            )
+        })
         .chain(
             description
                 .schedule
@@ -154,7 +162,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
                     (
                         a.position,
                         a.os_event.as_deref().unwrap_or(""),
-                        a.symbol.as_str(),
+                        composition.invocation(&a.instance, &a.symbol),
                         None,
                     )
                 }),
@@ -170,7 +178,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
             config.push_str(&format!("    if ((events & {mask}u) != 0u) {{\n"));
             active_mask = Some(mask);
         }
-        config.push_str(&format!("        {symbol}();\n"));
+        config.push_str(&format!("        {symbol}\n"));
         let Some(entity) = entity else { continue };
         if let Some(companion) = entity.companion() {
             config.push_str(&format!("        {companion}();\n"));
@@ -211,8 +219,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
                 .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.event))?;
             let mask = description.event_mask(event)?;
             config.push_str(&format!(
-                "    if ((events & {mask}u) != 0u) {{\n        {}();\n    }}\n",
-                activation.symbol
+                "    if ((events & {mask}u) != 0u) {{\n        {}\n    }}\n",
+                composition.invocation(&activation.instance, &activation.symbol)
             ));
         }
         config.push_str("}\n");

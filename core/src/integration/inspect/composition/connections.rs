@@ -289,10 +289,11 @@ pub(super) fn inspect_network_endpoints(
                 return Err(fail(graph, graph.index(&port.path)?, "ENDPOINT_BINDING"));
             }
             let queued = port.queued_sender || port.queue_length.is_some();
-            if (port.queued_sender && !local)
+            if (component.instance_id.is_some() && !mappings.is_empty())
+                || (port.queued_sender && !local && component.instance_id.is_none())
                 || (mappings.is_empty()
                     && (queued || !port.record_members.is_empty())
-                    && !(local && queued))
+                    && !(queued && (local || component.instance_id.is_some())))
             {
                 return Err(fail(
                     graph,
@@ -454,7 +455,7 @@ pub(super) fn check_synchronous_call_cycles(
     connections: &[Connection],
 ) -> Result<(), Vec<PlanDiagnostic>> {
     // Traverse actual runnable call edges, including every synchronous call point.
-    let mut calls: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut calls: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for connection in connections.iter().filter(|connection| connection.service) {
         let provider = components
             .iter()
@@ -482,13 +483,13 @@ pub(super) fn check_synchronous_call_cycles(
             .ok_or_else(|| PlanDiagnostic::plan_premise(&connection.requester.member))?;
         for caller in &client.callers {
             calls
-                .entry(caller.clone())
+                .entry((&requester.instance, caller))
                 .or_default()
-                .push(server.runnable.clone());
+                .push((&provider.instance, &server.runnable));
         }
     }
     for origin in calls.keys() {
-        let mut pending = vec![origin.as_str()];
+        let mut pending = vec![origin];
         let mut visited = BTreeSet::new();
         while let Some(runnable) = pending.pop() {
             if !visited.insert(runnable) {
@@ -496,7 +497,7 @@ pub(super) fn check_synchronous_call_cycles(
             }
             for target in calls.get(runnable).into_iter().flatten() {
                 if target == origin {
-                    return Err(fail(graph, graph.index(origin)?, "SERVICE_RECURSION"));
+                    return Err(fail(graph, graph.index(origin.1)?, "SERVICE_RECURSION"));
                 }
                 pending.push(target);
             }

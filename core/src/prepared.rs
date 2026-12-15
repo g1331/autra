@@ -1202,6 +1202,22 @@ fn prepare_ecu_sources(
             "backend.delivery.config_only_app_tests_conflict"
         )));
     }
+    if with_app_tests
+        && plan
+            .description()
+            .composition
+            .as_ref()
+            .is_some_and(|composition| {
+                composition
+                    .components
+                    .iter()
+                    .any(|c| c.instance_id.is_some())
+            })
+    {
+        return Err(PlanDiagnostic::source_closure(crate::product_message!(
+            "backend.delivery.multi_instance_app_tests_conflict"
+        )));
+    }
     if !delivery_mode.is_config_only() && native.application.is_empty() {
         return Err(PlanDiagnostic::application_uninitialized(plan));
     }

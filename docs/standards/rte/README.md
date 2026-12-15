@@ -2,7 +2,7 @@
 
 本篇属于[标准与规范基线](../README.md)，按[ADR 0017](../../adr/0017-requirement-disposition-in-tests-and-standards.md)处置固定 R24-11 `SWS_RTE` 的条目。原文为 `AUTOSAR_CP_SWS_RTE.pdf`（SHA-256 `d9b95dfa8ae5c94418382835b7f5da9fd53e0c76c07b5d14f139c8a58dd39769`）与固定 SpecificationsARXML；编号目录包含 2884 条，含 draft／obsolete 状态。
 
-主线选择单核、BSW 与输入邮箱由 ECU owner 执行、应用事件按任务排序、源码 SWC 每类型单实例、显式 S/R、本地队列发送与本地或网络队列接收、[类型化同步 C/S](client-server.md)、固定四字节 OUT 数组、TimingEvent、DataReceivedEvent、OperationInvokedEvent 与预编译配置。契约阶段与 ECU 阶段消费同一个已验证 `CompositionContract`；普通生成不需要编译器或官方档案。原文的工具能力要求与某次配置的运行义务分开：未支持的其他机制保留在 [#212](https://github.com/g1331/autra/issues/212)，不把拒绝某个可选配置等同于实现该机制。
+主线选择单核、BSW 与输入邮箱由 ECU owner 执行、应用事件按任务排序、单实例源码 SWC 和[本地多实例 Application SWC](../../adr/0037-rte-multiple-instantiation.md)、显式 S/R、本地队列发送与本地或网络队列接收、[类型化同步 C/S](client-server.md)、固定四字节 OUT 数组、TimingEvent、DataReceivedEvent、OperationInvokedEvent 与预编译配置。契约阶段与 ECU 阶段消费同一个已验证 `CompositionContract`；普通生成不需要编译器或官方档案。原文的工具能力要求与某次配置的运行义务分开：未支持的其他机制保留在 [#212](https://github.com/g1331/autra/issues/212)，不把拒绝某个可选配置等同于实现该机制。
 
 - [接口、状态与输入](contracts.md)：当前主线的接口、类型、初始化与生成阶段。
 - [生成 C 诊断](generated-diagnostics.md)：producer、分类依据与未决边界。
@@ -17,7 +17,7 @@
 
 R2.8 为 Advisory、System（AMD4.3，印刷 7／PDF 14）：对象定义及其声明可删除而程序仍能编译时，属于未使用对象。当前生成器保留逐组件唯一 const CDS，句柄以取址宏访问它；没有独立 Rte_Inst_* 指针对象。普通 ECU 尚无句柄消费者的配置，按 CDS 及宏的实际使用记录分析结果，不借公开合同推定每个对象均被使用。
 
-固定 SWS_RTE 的 SWS_Rte_03711 要求每个 SWC 实例的 CDS，03712 规定 Rte_Instance_* 名字，03715 要求 const，03793 规定单实例句柄的 Rte_Inst_<cts> 名字。生成器为全部组件定义唯一只读 CDS，在应用头声明该共享对象，以同名取址宏提供 const CDS 指针句柄；不再分配独立外部指针对象。跨 TU 消费者与符号表验证同一地址及实际对象，BSWMD 仅描述 CDS 存储。其他对象及未选配置仍按实际引用、存储期和工具消费者分别判断。
+固定 SWS_RTE 的 SWS_Rte_03711 要求每个 SWC 实例的 CDS，03712 规定 Rte_Instance_* 名字，03715 要求 const，03793 规定单实例句柄的 Rte_Inst_<cts> 名字。生成器为每个单实例组件定义唯一只读 CDS，在应用头声明该共享对象，以同名取址宏提供 const CDS 指针句柄；不再分配独立外部指针对象。跨 TU 消费者与符号表验证同一地址及实际对象，BSWMD 仅描述 CDS 存储。其他对象及未选配置仍按实际引用、存储期和工具消费者分别判断。
 
 ## 组件实例类型的同名冲突
 

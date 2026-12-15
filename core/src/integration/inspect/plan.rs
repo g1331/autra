@@ -218,10 +218,9 @@ pub(in crate::integration) fn inspect_composition(
                 if graph.elements[index].tag != "DATA-RECEIVED-EVENT" {
                     continue;
                 }
-                let activation = schedule
-                    .data_received
-                    .iter()
-                    .find(|activation| activation.event == *event);
+                let activation = schedule.data_received.iter().find(|activation| {
+                    activation.instance == component.instance && activation.event == *event
+                });
                 if !activation.is_some_and(|activation| {
                     activation.runnable == runnable.path
                         && component.data_ports.iter().any(|port| {
@@ -229,11 +228,12 @@ pub(in crate::integration) fn inspect_composition(
                                 && port.element == activation.element
                                 && port.read
                                 && (port.queue_length.is_some() || activation.task == schedule.task)
-                                && composition.data_connected(&super::composition::Endpoint {
-                                    instance: component.instance.clone(),
-                                    port: port.path.clone(),
-                                    member: port.element.clone(),
-                                })
+                                && (component.instance_id.is_some()
+                                    || composition.data_connected(&super::composition::Endpoint {
+                                        instance: component.instance.clone(),
+                                        port: port.path.clone(),
+                                        member: port.element.clone(),
+                                    }))
                         })
                 }) {
                     return Err(super::composition::fail(

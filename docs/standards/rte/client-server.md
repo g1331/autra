@@ -34,6 +34,8 @@ Counter 的描述与既有 `Rte_Os.h`／`Rte_OsService.c` 绑定消费同一组 
 
 ## 普通同步调用
 
+客户端以自身 CDS 选择调用函数，函数沿连接取服务端原型。直接调用及高优先级任务都向服务 Runnable 传递服务端句柄，递归检查区分同一 Runnable 的不同实例。合法未连接客户端返回 RTE_E_UNCONNECTED，保持 OUT 与 INOUT 原值。
+
 主线同步 C/S 复用 `rte_types` 的标量身份与既有四字节 OUT 数组；显式参数仍属于
 operation，端口常量属于提供端的 `PortAPIOption`。`PortDefinedArgumentValue` 按输入顺序
 进入 server 参数列表，client 的参数列表只含 operation 参数。多个 P-port/event 可以共用

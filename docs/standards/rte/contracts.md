@@ -13,7 +13,16 @@
 | 启动与停止 | Rte_Start/Stop 始终声明并定义，只做有界条件判断。StartupHook 中先 SchM_Init/Start、后 Rte_Start、最后 SchM_StartTiming；ShutdownHook 中先 Rte_Stop，最后 SchM_Deinit。`rte_lifecycle` 区分未分配、运行与停止；停止后拒绝再次分配及 runnable 分派。已核对（源码：Rte.c、SchM_Main.c、Ecu_StackBootstrap/Retire 的真实调用闭包）：SWS_Rte_91137、91138、02569、01309、02585、01261、02570、01310、02584、01259、07574、07575、07580、07615、07616、02538、02535、02536、07586、04552、SWS_Rte_CONSTR_09035–09038 |
 | 事件映射 | 任务映射的应用服务见[同步服务](client-server.md)，直接 server 仍显式配置 EventToTaskMapping，但不带 TaskRef/Position；TimingEvent 的时间源、task、position 与 event 关系由 schedule 校验。同一 event 只能映射一次，同一 task 的周期、数据和服务 position 唯一；同 OS event bit 的实体具有相同周期与相位。已核对（源码：schedule::inspect 及 Ecu_StackRunCycle 的 source-derived 排序）：SWS_Rte_06798、06799、07843、04641、08939、07801、07806–07809、06728、06729、80076、SWS_Rte_CONSTR_08935–08938、SWS_Rte_CONSTR_09082、ECUC_Rte_09018、09019、09020、09021、09023、09024、09025、09026、09221 |
 | 单实例源码组件 | 不支持多实例的输入必须显式声明 false；instance 参数从 API 和 runnable 签名省略。空 CDS 保留标准 dummy 成员，实例和 handle 为 const；兼容模式不要求为无 indirect API 的源码组件额外分配全部 PDS。已核对（源码：composition、contracts、Rte.c；PDF p551 的源码组件优化条件）：SWS_Rte_02008、02009、03806、01016、02310、02311、01007、01148、01150、06810、03724、03711、03712、03715、03793、03799、07138、06213、03723、08785 |
+| 多实例源码应用 | 已核对（源码：composition、contracts、rte_memory、Rte.c，图 4.4–4.7、例 4.2、5.5、5.27、5.28）：SWS_Rte_02015、01013、03706、02616–02618、02620–02621、03726、03730–03731、01055、07137、07837–07839。见[多实例合同](#多实例合同)。 |
 | 模型约束 | 每个 atomic SWC 必须有唯一 InternalBehavior；entry producer 与跨包组件名统一检查，PPort 的服务必须有 OperationInvokedEvent，调用点归属于实际 runnable。当前只接受同步 client、非并发 runnable、minimumStartInterval=0。已核对（源码：composition 的 runnable、operation、namespace 与 source object 检查）：SWS_Rte_07686、03527、07190、07191、07845、05083、08612、02733、03014 |
+
+## 多实例合同
+
+声明 true 的 Application SWC 使用 `typedef const Rte_CDS_<cts> *Rte_Instance`。Runnable 的首参和直接 API 宏的首个实参为当前 RTE 下发的句柄。应用不得传入空指针、伪造句柄或借用其他实例的句柄。契约阶段、完整 ECU 与 config-only 共用应用头。每个原型有一个内部只读 `Rte_Instance_<cts>_<prototype>`，通过组件的 CONST_UNSPECIFIED 段放置。应用不依赖内部符号，也不使用单实例的 `Rte_Inst_<cts>`。
+
+CDS 按 PDS 类型、端口名排序，每个端口按成员名排列函数指针。相同接口与方向共享 `struct Rte_PDS_<cts>_<i>_<P/R>`。每个已接纳端口具备完整的接口成员，内部函数不再接收句柄。末尾 `uint8 Instance_Id` 按同类型原型短名的 ASCII 顺序从零编号，超出 256 个拒绝。应用逻辑应只使用端口 API。BSWMD 按实际分配列出 CDS、函数指针成员和接收存储。
+
+范围限单核 ECU 内显式和队列 S/R、同步 C/S。多实例网络映射、BSW 服务、模式端口、PIM、标定、间接端口 API、取址和跨核不接纳。多实例应用不提供 Mock_Rte，选择 `--with-app-tests` 时拒绝交付。依据见 [ADR 0037](../../adr/0037-rte-multiple-instantiation.md)。
 
 ## 头文件、类型和名字
 
@@ -138,7 +147,7 @@ R5.6的真实TU、六处定义、02311固定CDS类型、替代排除及风险控
 
 已核对（源码：RTE-owned Rte.c/Rte_*.h 的文件名；Ecu_* 配置与目标胶水是集成依赖而非 RTE 模块文件）：SWS_Rte_07139。
 
-CDS 本体按 SWS_Rte_03711／03712／03715 保留唯一 const 存储，应用头声明共享的 Rte_Instance_<component>，以 SWS_Rte_03793 的 Rte_Inst_<component> 取址宏提供句柄。真实消费者核对两个 TU 的句柄身份；符号表检查共享 CDS 和独立指针对象的移除，BSWMD 仅描述 CDS 存储。独立外部指针对象的原 R8.7 必需性登记已撤回。
+单实例 CDS 本体按 SWS_Rte_03711／03712／03715 保留唯一 const 存储，应用头声明共享的 Rte_Instance_<component>，以 SWS_Rte_03793 的 Rte_Inst_<component> 取址宏提供句柄。真实消费者核对两个 TU 的句柄身份；符号表检查共享 CDS 和独立指针对象的移除，BSWMD 仅描述 CDS 存储。独立外部指针对象的原 R8.7 必需性登记已撤回。
 
 
 ## 网络接收首次超时

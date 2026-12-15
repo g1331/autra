@@ -2661,3 +2661,52 @@ fn queue_api_rejects_reversed_argument_directions() {
         }
     }
 }
+
+#[test]
+fn multi_instance_application_routes_only_the_connected_prototype() {
+    // Verifies: SWS_Rte_02015, SWS_Rte_03706, SWS_Rte_01013, SWS_Rte_01016
+    // Verifies: SWS_Rte_01330, SWS_Rte_01331, SWS_Rte_01332, SWS_Rte_01334
+    use super::protocol::{field, run, script};
+    for queued in [false, true] {
+        let scratch = Scratch::new();
+        let project = scratch.0.join("project");
+        crate::support::rte_tasks::generate_multi(&project, tooling::native_target(), queued);
+        let batches = script(&[(10, &[]), (20, &[]), (30, &[])]);
+        let execute = |label: &str| {
+            let binary =
+                sealed_builds::host_batch(&project, &scratch.0.join(format!("build-{label}")));
+            let output = run(
+                &binary,
+                &scratch.0.join(format!("wire-{label}")),
+                batches.as_bytes(),
+            );
+            output
+                .lines()
+                .filter(|line| line.starts_with("OUT ") && field(line, "id=") == "801")
+                .map(|line| field(line, "data=").to_owned())
+                .collect::<Vec<_>>()
+        };
+        let expected = ["00000000", "2a000000", "2a000000"];
+        assert_eq!(execute("normal"), expected, "queued={queued}");
+        let (file, from, to) = if queued {
+            (
+                "Rte.c",
+                "Observe_Arrival(&Rte_Instance_Observe_Left)",
+                "Observe_Arrival(&Rte_Instance_Observe_Right)",
+            )
+        } else {
+            (
+                "Ecu_RuntimeConfig.c",
+                "Observe_Periodic(&Rte_Instance_Observe_Right)",
+                "Observe_Periodic(&Rte_Instance_Observe_Left)",
+            )
+        };
+        let path = project.join("generated/src").join(file);
+        let original = std::fs::read_to_string(&path).unwrap();
+        assert!(original.contains(from));
+        std::fs::write(&path, original.replace(from, to)).unwrap();
+        let mutated = execute("wrong-instance");
+        assert_eq!(mutated.len(), expected.len());
+        assert_ne!(mutated, expected, "queued={queued}");
+    }
+}

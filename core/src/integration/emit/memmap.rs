@@ -32,7 +32,7 @@ pub(in crate::integration) fn rte_sections_for_mode(
         ("Rte".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"),
     ];
     let receivers = super::rte_memory::receivers(composition);
-    for component in &composition.components {
+    for component in composition.component_types() {
         let scope = super::short_name(&component.component);
         if !component.data_ports.is_empty()
             || composition

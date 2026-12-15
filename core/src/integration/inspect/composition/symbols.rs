@@ -45,7 +45,7 @@ pub(in crate::integration) fn data_symbol(component: &Component, port: &DataPort
     format!(
         "Rte_{}_{}_{}_{}",
         port.api_verb(),
-        c_name(short_name(&component.component)),
+        c_name(&component.storage_scope()),
         c_name(&port.name),
         c_name(&port.element_name),
     )
@@ -488,12 +488,19 @@ fn register_plan_and_component_symbols(
             .trim_start_matches("include/Rte_")
             .trim_end_matches(".h");
         let guard = format!("RTE_{}_H", type_name.to_uppercase());
-        if contracts::reserved_identifier(type_name)
-            || reserved_memory_scope(type_name)
-            || !filenames.insert(component.header.to_uppercase())
-            || !filenames.insert(format!("INCLUDE/RTE_{}_TYPE.H", type_name.to_uppercase()))
-            || !filenames.insert(format!("INCLUDE/{}_MEMMAP.H", type_name.to_uppercase()))
-            || !names.insert(guard.clone())
+        let first = component.instance_id.is_none_or(|id| id == 0);
+        if component.instance_id.is_some()
+            && !names.insert(format!("Rte_Instance_{}", component.storage_scope()))
+        {
+            return Err(fail(graph, index, "CONTRACT_NAME_COLLISION"));
+        }
+        if first
+            && (contracts::reserved_identifier(type_name)
+                || reserved_memory_scope(type_name)
+                || !filenames.insert(component.header.to_uppercase())
+                || !filenames.insert(format!("INCLUDE/RTE_{}_TYPE.H", type_name.to_uppercase()))
+                || !filenames.insert(format!("INCLUDE/{}_MEMMAP.H", type_name.to_uppercase()))
+                || !names.insert(guard.clone()))
         {
             return Err(fail(graph, index, "CONTRACT_NAME_COLLISION"));
         }
@@ -515,6 +522,9 @@ fn register_plan_and_component_symbols(
             {
                 return Err(fail(graph, index, "SYMBOL_NORMALIZATION_COLLISION"));
             }
+        }
+        if !first {
+            continue;
         }
         let mut mode_symbols = BTreeSet::new();
         for api in plan
@@ -597,6 +607,9 @@ fn check_component_aliases_and_parameters(
         local_names.extend(aliases);
         for operation in &component.operations {
             let mut arguments = BTreeSet::new();
+            if component.instance_id.is_some() {
+                arguments.insert("self".into());
+            }
             if operation
                 .server_arguments(component)
                 .iter()
@@ -667,6 +680,9 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
             if runnable.bsw_target.is_some() {
                 continue;
             }
+            if component.instance_id.is_some_and(|id| id != 0) {
+                continue;
+            }
             let operation = component.operations.iter().find(|operation| {
                 operation.runnable == runnable.path && (!operation.read || runnable.event.is_none())
             });
@@ -680,9 +696,20 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
                     "void"
                 }
                 .into(),
-                arguments: operation
-                    .map(|operation| operation.server_arguments(component))
-                    .unwrap_or_default(),
+                arguments: component
+                    .instance_id
+                    .map(|_| ContractArgument {
+                        name: "self".into(),
+                        native_type: "Rte_Instance".into(),
+                        direction: "IN".into(),
+                    })
+                    .into_iter()
+                    .chain(
+                        operation
+                            .map(|op| op.server_arguments(component))
+                            .unwrap_or_default(),
+                    )
+                    .collect(),
                 declaration_owner: component.header.clone(),
                 definition_owner: if runnable.event.is_none() {
                     "src/Rte.c".into()
@@ -695,13 +722,13 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
                     plan.connections
                         .iter()
                         .filter(|connection| {
-                            connection.provider.instance == component.instance
-                                && component.operations.iter().any(|server| {
-                                    !server.read
-                                        && server.runnable == operation.runnable
-                                        && connection.provider.port == server.port
-                                        && connection.provider.member == server.operation
-                                })
+                            // One server symbol owns calls to every prototype of its type.
+                            component.operations.iter().any(|server| {
+                                !server.read
+                                    && server.runnable == operation.runnable
+                                    && connection.provider.port == server.port
+                                    && connection.provider.member == server.operation
+                            })
                         })
                         .map(|connection| connection.requester.port.clone())
                         .collect()
