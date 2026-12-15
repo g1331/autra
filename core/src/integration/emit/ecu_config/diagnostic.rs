@@ -61,7 +61,7 @@ pub(super) fn append_diagnostic_transport_config(
     let mut emitted_tx = std::collections::BTreeSet::new();
     let period = description.schedule.counter_tick_ms;
     let ticks = |value| periods(value, period, &description.schedule.counter);
-    for tp in transport.iter().flat_map(|tp| tp.connections()) {
+    for tp in description.transports() {
         let rx_route = description
             .routes
             .iter()
@@ -77,8 +77,6 @@ pub(super) fn append_diagnostic_transport_config(
         let tp_rx = name("CanTp", "CanTpRxNPdu", &tp.rx_npdu_container);
         let tp_rx_sdu = name("CanTp", "CanTpRxNSdu", &tp.rx_transport);
         let tp_tx_sdu = name("CanTp", "CanTpTxNSdu", &tp.tx_transport);
-        let dcm_rx = name("Dcm", "DcmDslProtocolRx", &tp.dcm_rx);
-        let dcm_tx = name("Dcm", "DcmDslProtocolTx", &tp.dcm_tx);
         let pd_rx_source = name("PduR", "PduRSrcPdu", &rx_route.source);
         let pd_tx_source = name("PduR", "PduRSrcPdu", &tx_route.source);
         let pd_tx_destination = name("PduR", "PduRDestPdu", &tx_route.destination);
@@ -109,18 +107,8 @@ pub(super) fn append_diagnostic_transport_config(
         routing.ls_rx.push(row(&format!(
             "{ls_rx_source}, {tp_rx}, &CanTp_RxIndication"
         )));
-        // CanTp confirms through tp_routes, under its own N-SDU namespace.
-        routing.pd_tx.push(row(&format!("PDUR_UP_DCM, {pd_tx_source}, PDUR_LO_CANTP, {tp_tx_sdu}, &CanTp_Transmit, NULL_PTR, NULL_PTR")));
-        routing.tp_routes.push(row(&format!(
-            "{pd_rx_source}, {dcm_rx}, {pd_tx_destination}, {dcm_tx}, &Dcm_StartOfReception, &Dcm_CopyRxData, &Dcm_TpRxIndication, &Dcm_CopyTxData, &Dcm_TpTxConfirmation, FALSE"
-        )));
-        let diagnostic_channel = mode
-            .dcm_connections
-            .get(&tp.dcm_connection)
-            .ok_or_else(|| PlanDiagnostic::plan_premise(&tp.dcm_connection))?;
-        let channel = name("ComM", "ComMChannel", diagnostic_channel);
         tp_connections.push(row(&format!(
-            "{tp_rx_sdu}, {tp_tx_sdu}, {tp_rx}, {ls_tx_source}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {period}u, 0u, {}u, {pd_rx_source}, {pd_tx_destination}, {}u, {}u, {}u, FALSE",
+            "{tp_rx_sdu}, {tp_tx_sdu}, {tp_rx}, {ls_tx_source}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {period}u, 0u, {}u, {pd_rx_source}, {pd_tx_destination}, {}u, {}u, {}u, FALSE, {}",
             tp.buffer_bytes,
             ticks(tp.n_as_ms)?,
             ticks(tp.n_ar_ms)?,
@@ -131,8 +119,30 @@ pub(super) fn append_diagnostic_transport_config(
             tp.padding,
             tp.tx_dl,
             tp.rx_max_dl,
-            tp.rx_block_size
+            tp.rx_block_size,
+            if tp.cancel_tx {"TRUE"} else {"FALSE"}
         )));
+        if let Some(client) = &tp.client {
+            let prefix = &client.prefix;
+            let pd_rx_destination = name("PduR", "PduRDestPdu", &rx_route.destination);
+            routing.pd_tx.push(row(&format!("PDUR_UP_CDD, {pd_tx_source}, PDUR_LO_CANTP, {tp_tx_sdu}, &CanTp_Transmit, NULL_PTR, NULL_PTR")));
+            routing.tp_routes.push(row(&format!(
+                "{pd_rx_source}, {pd_rx_destination}, {pd_tx_destination}, {pd_tx_source}, &{prefix}_StartOfReception, &{prefix}_CopyRxData, &{prefix}_TpRxIndication, &{prefix}_CopyTxData, &{prefix}_TpTxConfirmation, FALSE"
+            )));
+            continue;
+        }
+        let dcm_rx = name("Dcm", "DcmDslProtocolRx", &tp.dcm_rx);
+        let dcm_tx = name("Dcm", "DcmDslProtocolTx", &tp.dcm_tx);
+        // CanTp confirms through tp_routes, under its own N-SDU namespace.
+        routing.pd_tx.push(row(&format!("PDUR_UP_DCM, {pd_tx_source}, PDUR_LO_CANTP, {tp_tx_sdu}, &CanTp_Transmit, NULL_PTR, NULL_PTR")));
+        routing.tp_routes.push(row(&format!(
+            "{pd_rx_source}, {dcm_rx}, {pd_tx_destination}, {dcm_tx}, &Dcm_StartOfReception, &Dcm_CopyRxData, &Dcm_TpRxIndication, &Dcm_CopyTxData, &Dcm_TpTxConfirmation, FALSE"
+        )));
+        let diagnostic_channel = mode
+            .dcm_connections
+            .get(&tp.dcm_connection)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&tp.dcm_connection))?;
+        let channel = name("ComM", "ComMChannel", diagnostic_channel);
         let functional_handles = tp
             .functional_receives
             .iter()
@@ -157,7 +167,7 @@ pub(super) fn append_diagnostic_transport_config(
             functional_handles.len()
         )));
     }
-    if let Some(tp) = transport {
+    if description.has_transport() {
         config_data(
             &mut routing.pd_configuration,
             "PduR",
@@ -176,6 +186,8 @@ pub(super) fn append_diagnostic_transport_config(
             "static const CanTp_ConfigType tp_config",
             &values(&format!("tp_connections, {}u", tp_connections.len())),
         );
+    }
+    if let Some(tp) = transport {
         let (did, read) = match tp.uds.reads.as_slice() {
             [legacy] if legacy.length == 4 => (legacy.id, format!("&{}", legacy.symbol)),
             _ => (0, "NULL_PTR".to_string()),
@@ -431,4 +443,182 @@ fn append_uds(
         &fields,
     );
     "&dcm_uds"
+}
+
+pub(super) fn client_api(
+    description: &PlanDescription,
+    source: &mut String,
+) -> Result<String, Vec<PlanDiagnostic>> {
+    let Some(client) = description
+        .tp_clients
+        .first()
+        .and_then(|tp| tp.client.as_ref())
+    else {
+        return Ok(String::new());
+    };
+    let prefix = &client.prefix;
+    let mut api = format!(
+        r#"/** Admit an incoming N-SDU and report available buffer space.
+ * @param[in] id Response destination handle.
+ * @param[in] info First segment descriptor.
+ * @param[in] length Total response length.
+ * @param[out] available Free bytes in the response buffer.
+ * @return BUFREQ_OK on admission, BUFREQ_E_OVFL or BUFREQ_E_NOT_OK on refusal.
+ * Preconditions: A configured response route.
+ * Context: Reception outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: Reserve storage until the final indication. The descriptor is borrowed.
+ */
+BufReq_ReturnType {prefix}_StartOfReception(
+    PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available);
+/** Consume a response segment or report remaining space on a zero-length query.
+ * @param[in] id Response destination handle.
+ * @param[in] info Borrowed segment descriptor.
+ * @param[out] available Free bytes after the copy.
+ * @return BUFREQ_OK on success, BUFREQ_E_NOT_OK on failure.
+ * Preconditions: Reception was admitted.
+ * Context: Transport callback outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: Copy borrowed data before returning.
+ */
+BufReq_ReturnType {prefix}_CopyRxData(
+    PduIdType id, const PduInfoType *info, PduLengthType *available);
+/** Complete or discard the response identified by its destination handle.
+ * @param[in] id Response destination handle.
+ * @param[in] result E_OK for a complete response, E_NOT_OK on failure.
+ * @par Return
+ * None.
+ * Preconditions: Reception was admitted.
+ * Context: Transport callback outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: The CDD owns the assembled response.
+ */
+void {prefix}_TpRxIndication(PduIdType id, Std_ReturnType result);
+/** Supply the next request segment for this source handle.
+ * @param[in] id Request source handle.
+ * @param[in] info Descriptor with a writable segment buffer.
+ * @param[in] retry Retry information, NULL for this profile.
+ * @param[out] available Remaining request bytes.
+ * @return BUFREQ_OK on success, BUFREQ_E_BUSY to defer, BUFREQ_E_NOT_OK to abort.
+ * Preconditions: Request storage is available.
+ * Context: Transport callback outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: The segment buffer is borrowed until return.
+ */
+BufReq_ReturnType {prefix}_CopyTxData(
+    PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available);
+/** Release request storage on success, failure or cancellation.
+ * @param[in] id Request source handle.
+ * @param[in] result E_OK for success, E_NOT_OK on failure or cancellation.
+ * @par Return
+ * None.
+ * Preconditions: The request was accepted.
+ * Context: Transport callback outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: The CDD may reuse request storage.
+ */
+void {prefix}_TpTxConfirmation(PduIdType id, Std_ReturnType result);
+"#
+    );
+    let mut tables = String::new();
+    if client.cancel_tx || client.cancel_rx {
+        api.push_str(&c_layout::commented_defines(
+            &[(
+                "PDUR_CDD_CHANNEL_COUNT",
+                format!("{}u", description.tp_clients.len()),
+            )],
+            "Number of CDD TP channel pairs.",
+        ));
+    }
+    let mut functions = c_layout::section("PDUR", "PduR", "CODE", true);
+    functions.push_str(&format!(
+        r#"/** Start a request. The client supplies its bytes through CopyTxData.
+ * @param[in] TxPduId Request source handle selecting a target.
+ * @param[in] PduInfoPtr Descriptor carrying the total request length.
+ * @return E_OK if accepted, otherwise E_NOT_OK.
+ * Preconditions: The CDD has prepared the request.
+ * Context: Application outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: Keep bytes available until confirmation or refusal.
+ */
+PDUR_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+"#
+    ));
+    for (direction, enabled) in [
+        ("Transmit", client.cancel_tx),
+        ("Receive", client.cancel_rx),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let tx = direction == "Transmit";
+        let symbol = format!("PduR_{prefix}Cancel{direction}");
+        let pdu = if tx { "Tx" } else { "Rx" };
+        let table = format!("PduR_Cancel{pdu}Routes");
+        let mut entries = Vec::new();
+        for tp in &description.tp_clients {
+            let sdu = if tx { &tp.tx_sdu } else { &tp.rx_sdu };
+            let route = description
+                .routes
+                .iter()
+                .find(|route| route.pdu == *sdu)
+                .ok_or_else(|| PlanDiagnostic::plan_premise(sdu))?;
+            let (upper, lower) = if tx {
+                (
+                    name("PduR", "PduRSrcPdu", &route.source),
+                    name("CanTp", "CanTpTxNSdu", &tp.tx_transport),
+                )
+            } else {
+                (
+                    name("PduR", "PduRDestPdu", &route.destination),
+                    name("CanTp", "CanTpRxNSdu", &tp.rx_transport),
+                )
+            };
+            entries.push(row(&format!("{upper}, {lower}, &CanTp_Cancel{direction}")));
+        }
+        config_data(
+            source,
+            "PduR",
+            &format!("const PduR_CancelRouteType {table}[PDUR_CDD_CHANNEL_COUNT]"),
+            &entries,
+        );
+        api.push_str(&c_layout::commented_defines(
+            &[(
+                format!("PDUR_CDD_CANCEL_{}", direction.to_uppercase()),
+                symbol.clone(),
+            )],
+            "Configured upper CDD cancellation service.",
+        ));
+        functions.push_str(&format!(
+            r#"/** Cancel a transfer by its upper PDU handle.
+ * @param[in] {pdu}PduId Upper PDU handle of the transfer.
+ * @return E_OK on cancellation, otherwise E_NOT_OK.
+ * Preconditions: A configured CDD transport route.
+ * Context: Application outside exclusive areas.
+ * Reentrancy: Reentrant for different PDUs.
+ * Ownership: Release the transfer buffer on the final callback.
+ */
+PDUR_CODE Std_ReturnType {symbol}(PduIdType {pdu}PduId);
+"#
+        ));
+        tables.push_str(&format!("extern const PduR_CancelRouteType {table}[PDUR_CDD_CHANNEL_COUNT] RTE_PduR_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n"));
+    }
+    functions.push_str(&c_layout::section("PDUR", "PduR", "CODE", false));
+    if !tables.is_empty() {
+        api.push_str(&c_layout::section(
+            "RTE_PduR",
+            "Rte",
+            "CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            true,
+        ));
+        api.push_str(&tables);
+        api.push_str(&c_layout::section(
+            "RTE_PduR",
+            "Rte",
+            "CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            false,
+        ));
+    }
+    api.push_str(&functions);
+    Ok(api)
 }

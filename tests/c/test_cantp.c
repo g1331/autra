@@ -44,6 +44,7 @@ static const CanTp_ConfigType config = {.connections = &connection, .connection_
 static const uint8 payload[20] = {0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u, 0xA7u, 0xA8u};
 
 static struct {
+    PduIdType target;
     uint8 last_frame[FRAME_BYTES];
     PduLengthType payload_offset;
     uint8 frame_count;
@@ -76,7 +77,7 @@ void SchM_Exit_CanTp_CANTP_STATE(void)
 Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(observed.area_held);
-    TEST_ASSERT_EQUAL_UINT(TX_NPDU, id);
+    TEST_ASSERT_EQUAL_UINT(TX_NPDU + observed.target, id);
     TEST_ASSERT_EQUAL_UINT(FRAME_BYTES, info->SduLength);
     TEST_ASSERT_NULL(info->MetaDataPtr);
     for (PduLengthType i = 0u; i < info->SduLength; ++i) {
@@ -93,7 +94,7 @@ BufReq_ReturnType PduR_CanTpCopyTxData(
     PduLengthType *available)
 {
     TEST_ASSERT_FALSE(observed.area_held);
-    TEST_ASSERT_EQUAL_UINT(UPPER_TX, id);
+    TEST_ASSERT_EQUAL_UINT(UPPER_TX + observed.target, id);
     TEST_ASSERT_NULL(retry);
     TEST_ASSERT_UINT_WITHIN(sizeof(payload), 0u, observed.payload_offset + info->SduLength);
     for (PduLengthType i = 0u; i < info->SduLength; ++i) {
@@ -107,7 +108,7 @@ BufReq_ReturnType PduR_CanTpCopyTxData(
 void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_FALSE(observed.area_held);
-    TEST_ASSERT_EQUAL_UINT(UPPER_TX, id);
+    TEST_ASSERT_EQUAL_UINT(UPPER_TX + observed.target, id);
     ++observed.confirmation_count;
     observed.confirmation_result = result;
 }
@@ -120,7 +121,7 @@ BufReq_ReturnType PduR_CanTpStartOfReception(
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_TRUE(observed.allow_rx);
-    TEST_ASSERT_EQUAL_UINT(UPPER_RX, id);
+    TEST_ASSERT_EQUAL_UINT(UPPER_RX + observed.target, id);
     TEST_ASSERT_NULL(info->MetaDataPtr);
     observed.rx_total = length;
     observed.rx_count = 0u;
@@ -135,7 +136,7 @@ BufReq_ReturnType PduR_CanTpCopyRxData(
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_TRUE(observed.allow_rx);
-    TEST_ASSERT_EQUAL_UINT(UPPER_RX, id);
+    TEST_ASSERT_EQUAL_UINT(UPPER_RX + observed.target, id);
     if (info->SduLength != 0u) {
         TEST_ASSERT_NOT_NULL(info->SduDataPtr);
     }
@@ -150,7 +151,7 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_TRUE(observed.allow_rx);
-    TEST_ASSERT_EQUAL_UINT(UPPER_RX, id);
+    TEST_ASSERT_EQUAL_UINT(UPPER_RX + observed.target, id);
     ++observed.rx_indications;
     observed.rx_result = result;
 }
@@ -170,6 +171,7 @@ void setUp(void)
 {
     /* The previous test can abort at any assertion, including inside the area double. */
     observed.area_held = FALSE;
+    observed.target = 0u;
     observed.payload_offset = 0u;
     observed.frame_count = 0u;
     observed.confirmation_count = 0u;
@@ -382,6 +384,77 @@ static void wait_reloads_n_bs_between_transmit_blocks(void)
     CanTp_Shutdown();
 }
 
+static void cancel_preserves_the_lower_owner_and_rejects_idle(void)
+{
+    CanTp_ConnectionConfigType client = connection;
+    client.cancel_tx = TRUE;
+    const CanTp_ConfigType routes = {&client, 1u};
+    const PduInfoType request = {.SduLength = FRAME_BYTES};
+    CanTp_Init(&routes);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_Transmit(TX_NSDU, &request));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_CancelTransmit(TX_NSDU));
+    TEST_ASSERT_EQUAL_UINT(1u, observed.confirmation_count);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.confirmation_result);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_CancelTransmit(TX_NSDU));
+    observed.payload_offset = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_Transmit(TX_NSDU, &request));
+    TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.confirmation_count);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x32u, 0u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.confirmation_count);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.confirmation_result);
+    CanTp_Shutdown();
+}
+
+static void client_routes_isolate_target_flow_and_timeouts(void)
+{
+    CanTp_ConnectionConfigType clients[] = {connection, connection};
+    ++clients[1].receive;
+    ++clients[1].transmit;
+    ++clients[1].lower_receive;
+    ++clients[1].lower_transmit;
+    ++clients[1].upper_receive;
+    ++clients[1].upper_transmit;
+    const CanTp_ConfigType routes = {clients, 2u};
+    const PduInfoType request = {.SduLength = 3u};
+    CanTp_Init(&routes);
+    start_segmented_transmission();
+    observed.target = 1u;
+    observed.payload_offset = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_Transmit(TX_NSDU + 1u, &request));
+    TEST_ASSERT_EQUAL_HEX8(3u, observed.last_frame[0]);
+    CanTp_TxConfirmation(TX_NPDU + 1u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.confirmation_result);
+    uint8 cts[FRAME_BYTES] = {0x30u};
+    const PduInfoType frame = {.SduDataPtr = cts, .SduLength = FRAME_BYTES};
+    CanTp_RxIndication(RX_NPDU + 1u, &frame);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    observed.target = 0u;
+    observed.payload_offset = 6u;
+    receive_frame(0x30u, 0u);
+    TEST_ASSERT_EQUAL_HEX8(0x21u, observed.last_frame[0]);
+    for (uint8 i = 0u; i < connection.n_as; ++i) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT(2u, observed.confirmation_count);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.confirmation_result);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    for (uint8 i = 0u; i < connection.n_cr; ++i) {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.rx_result);
+    CanTp_Shutdown();
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -393,5 +466,7 @@ int main(void)
     RUN_TEST(receive_block_sizes_apply_at_each_flow_control);
     RUN_TEST(temporarily_unavailable_block_uses_n_br_before_wait);
     RUN_TEST(wait_reloads_n_bs_between_transmit_blocks);
+    RUN_TEST(cancel_preserves_the_lower_owner_and_rejects_idle);
+    RUN_TEST(client_routes_isolate_target_flow_and_timeouts);
     return UNITY_END();
 }

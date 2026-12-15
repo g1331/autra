@@ -51,7 +51,7 @@ typedef enum {
 typedef enum {
     PDUR_UP_COM = 0, /**< Source or destination is COM. */
     PDUR_UP_DCM = 1, /**< Source or destination is DCM. */
-    PDUR_UP_CDD = 2  /**< The configured upper communication-interface CDD. */
+    PDUR_UP_CDD = 2  /**< The configured upper IF or TP CDD. */
 } PduR_UpperType;
 
 /** Implementation lower-module identity; selects a separate handle namespace.
@@ -96,20 +96,27 @@ typedef BufReq_ReturnType (*PduR_CopyTxType)(
     const RetryInfoType *retry,
     PduLengthType *available);
 
-/** Implementation unbuffered CanTp/Dcm route, derived from PduR source/destination PDU references.
+/** Implementation unbuffered CanTp route, derived from PduR source/destination PDU references.
  * The two directions have independent handle namespaces; each callback is required. */
 typedef struct {
     PduIdType lower_rx;                 /**< CanTp source Rx N-SDU handle. */
-    PduIdType upper_rx;                 /**< Dcm destination Rx N-SDU handle. */
+    PduIdType upper_rx;                 /**< Upper destination Rx N-SDU handle. */
     PduIdType lower_tx;                 /**< CanTp destination Tx N-SDU handle. */
-    PduIdType upper_tx;                 /**< Dcm source Tx N-SDU handle. */
-    PduR_StartType start;               /**< Dcm reception-admission callback. */
-    PduR_CopyRxType copy_rx;            /**< Dcm segment-consumption callback. */
-    PduR_ConfirmationType receive;      /**< Dcm reception-result callback. */
-    PduR_CopyTxType copy_tx;            /**< Dcm transmit-buffer callback. */
-    PduR_ConfirmationType confirmation; /**< Dcm transmission-result callback. */
+    PduIdType upper_tx;                 /**< Upper source Tx N-SDU handle. */
+    PduR_StartType start;               /**< Upper reception-admission callback. */
+    PduR_CopyRxType copy_rx;            /**< Upper segment-consumption callback. */
+    PduR_ConfirmationType receive;      /**< Upper reception-result callback. */
+    PduR_CopyTxType copy_tx;            /**< Upper transmit-buffer callback. */
+    PduR_ConfirmationType confirmation; /**< Upper transmission-result callback. */
     boolean receive_only;               /**< Functional Rx route with no Tx callbacks. */
 } PduR_TpRouteType;
+
+/** One statically configured cancellation path for an upper TP CDD. */
+typedef struct {
+    PduIdType upper;                        /**< CDD request source or response destination. */
+    PduIdType lower;                        /**< Corresponding Tx or Rx N-SDU. */
+    Std_ReturnType (*cancel)(PduIdType id); /**< Lower cancellation service. */
+} PduR_CancelRouteType;
 
 /** Generated one-to-one receive route. Exactly one destination callback is configured. */
 typedef struct {

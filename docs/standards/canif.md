@@ -10,6 +10,12 @@
 
 COM 路由的 Frame 映射由生成配置给出。CanIf 以 Frame 长度检查接收，在交给 LSduR 前取出逻辑 PDU。发送时先验证逻辑 PDU 长度，再按生成的字节偏移填入 Frame，交给 Can driver。诊断路由使用恒等映射。
 
+## 主动诊断目标选择
+
+客户端运行时在**已配置的目标通道对**之间切换。每个目标的 Tx 和 Rx 都由精确的 CanIf PDU 绑定，按控制器、帧格式和 ID 匹配，数据帧与 FC 经 LSduR 到达同一目标的 CanTp 连接。相同通道同方向的冲突 ID、重复句柄、TP 范围或掩码过滤在生成前拒绝。
+
+当前实现不支持运行时任填未配置的 CAN ID，也不增加客户端 `CANTP_NORMALFIXED` 连接。`CanIf_SetDynamicTxId` 仅作用于发送方向，不能同时切换接收过滤。原始 CAN 接收的 `CAN_ID_32` 元数据仅供 IF CDD 使用。普通寻址的 CanTp 不以该字段传递目标，扩展或混合寻址的地址字节也不表示任意 CAN ID。
+
 ## 主机帧格式
 
 CanIf Rx 在匹配后检查配置的最小字节数，并向 LSduR 传递收到的线帧长度。Tx 从配置的标识符取格式，驱动负责将 FD 请求补到可编码的线帧长度。FD controller 上连接 CanTp 的 Rx 配置须选择 Classical-only，生成路由继续使用 Classical N-PDU。

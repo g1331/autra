@@ -6,10 +6,10 @@
 
 ## 所选配置
 
-主线只接受 `VARIANT-PRE-COMPILE` 的 PduR 配置。`PduRGeneral` 的四个开关均为 `false`，`PduRRoutingPaths.PduRConfigurationId` 必填并生成到 `PduR_Config` 的标识。本地路由的源与目的引用同一个 EcuC Pdu，并要求转发发送确认：
+主线只接受 `VARIANT-PRE-COMPILE` 的 PduR 配置。`PduRGeneral` 仅在原始 CAN 接收配置中启用元数据支持，`PduRRoutingPaths.PduRConfigurationId` 必填并生成到 `PduR_Config` 的标识。本地路由的源与目的引用同一个 EcuC Pdu，并要求转发发送确认：
 
-- 上层为 Com（IF）与 Dcm（TP），下层为 LSduR（转往 CanIf）与 CanTp；
-- 路由一对一、同一分区，不带 metadata；
+- 上层为 Com（IF）、可选的 Dcm（TP）及一个可选的 CDD（IF 或 TP），下层为 LSduR（转往 CanIf）与 CanTp；
+- 路由一对一、同一分区，仅原始 CAN 的 IF CDD 接收带 ID 元数据；
 - 支持跨 CAN 通道的一对一 IF 网关。源和目的分别引用各自的 EcuC Pdu 及系统触发，绑定独立的 CanIf Rx／Tx 句柄，使用 `PDUR_DIRECT`；
 - 缓冲、FIFO、默认值、路由组、Dem 事件 均在所选配置之外；
 - 不做开发错误检测，不提供版本信息 API，不支持 zero cost operation。
@@ -20,6 +20,14 @@ Com 的发送路由下层为 LSduR，句柄是 `PduRDestPduHandleId`；Dcm 的�
 
 PduR 只在自己的 `PDUR_STATE` 区内读取已发布的配置指针，离开该区后再查表和调用其他模块（[ADR 0018](../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md)）。`PduR_Init` 只在 `PDUR_UNINIT` 时接受有效配置，状态机没有 `PDUR_ONLINE` 到 `PDUR_ONLINE` 的转换。
 
+## 主动诊断客户端
+
+按 §7.8 从 `PduRBswModuleRef` 所指的供应商模块定义读取 `API-SERVICE-PREFIX`。项目集成约定是引用 EcuC Pdu 选择上层拥有的 N-SDU，按 CanTpChannel 配对，不增加 ECUC 参数。每个工程选一个上层 CDD，TP 模式需启用 `PduRUpperModule`、`PduRTransportProtocol`、`PduRTpTransmit`、五个 TP 回调能力，并关闭 IF 能力。服务声明见生成的 `PduR_Cfg.h`。
+
+- 请求使用 `PduR_<Cdd>Transmit` 和源句柄，入参给出总长度。CDD 保持请求数据有效，通过 `<Cdd>_CopyTxData` 分段提供数据，直到 `<Cdd>_TpTxConfirmation`。请求拒绝时调用方保留所有权。
+- 响应按目的句柄依次调用 `<Cdd>_StartOfReception`、`<Cdd>_CopyRxData`、`<Cdd>_TpRxIndication`。CDD 只在最终成功时提交重组后的响应，并按句柄隔离各目标的缓冲区。回调可在请求函数返回前发生。
+- `PduRCancelTransmit`、`PduRCancelReceive` 分别控制取消入口的生成。发送用源句柄，接收用目的句柄。PduR 校验已发布配置，在独占区外按单目标路由调用 CanTp，原样返回结果。未匹配句柄返回 `E_NOT_OK`。
+
 ## 条款处置
 
 由测试验证的条目见 `core/tests/fixtures/bsw-contracts/routing_contract.c`、`routing_parallel.c` 与 `core/tests/it/integration/single_component.rs` 中的 `Verifies:`。下表处置其余条目。“配置”类写明控制该义务的 ECUC 参数及主线不提供的取值（未写取值的参数整项不提供），这些配置在生成前被拒绝，每个参数都有带 `Rejects:` 标记的测试。网关指目的 Pdu 不同于源 Pdu 的路由，一对多与多对一指同一 Pdu 有多条路由或多个目的。
@@ -29,7 +37,7 @@ PduR 只在自己的 `PDUR_STATE` 区内读取已发布的配置指针，离开�
 | 头文件与依赖 | 已核对（源码：`PduR_Com.h`、`PduR_Dcm.h`、`PduR_CanIf.h`、`PduR_CanTp.h` 按调用方分开声明）：SWS_PduR_00216；已核对（源码：`PduR.c` 包含 `Det.h`）：SWS_PduR_00802；已核对（源码：`PduR.h` 经 `ComStack_Types.h` 取得导入类型）：SWS_PduR_00333；已核对（源码：`Det_ReportRuntimeError` 经 `Det.h` 可用，所选配置没有需要报告的运行时错误）：SWS_PduR_91001；已核对（源码：所用的下层与上层接口按标准签名调用，取消、释放缓冲等可选接口不在所选配置中）：SWS_PduR_00424 |
 | 状态与配置类型 | 已核对（源码：单一静态配置指针即唯一状态机实例）：SWS_PduR_00644；已核对（源码：`PduR_StateType` 的两个取值，配置指针为空即 `PDUR_UNINIT`）：SWS_PduR_00324、SWS_PduR_00742 |
 | 接口命名与生成 | 已核对（源码：CanIf 只提供 IF、CanTp 只提供 TP，接口名不需要 `If`／`Tp` 中缀）：SWS_PduR_00800；已核对（生成样本：TP 与 IF 接口由主线固定交付的 CanTp 与 CanIf 链路调用，生成器只输出实际配置的本地路由和直通 IF 网关行）：SWS_PduR_00764 |
-| 同一 Pdu 的路由 | 已核对（配置模型：CDD Rx 源与目标引用同一带 CAN_ID_32 的 Pdu；其余本地和网关 Pdu 不配置 MetaDataType）：SWS_PduR_00828；已核对（配置模型：本地路由的 `KeepLocalBuffer` 归属同一 Pdu，直通网关两端均不配置本地缓冲）：SWS_PduR_CONSTR_00931；已核对（配置模型：主线的 Com、Dcm、CanIf、CanTp 和上层 IF CDD 路由均无 Dds 端点）：SWS_PduR_CONSTR_00920 |
+| 同一 Pdu 的路由 | 已核对（配置模型：IF CDD Rx 源与目标引用同一带 CAN_ID_32 的 Pdu；其余本地和网关 Pdu 不配置 MetaDataType）：SWS_PduR_00828；已核对（配置模型：本地路由的 `KeepLocalBuffer` 归属同一 Pdu，直通网关两端均不配置本地缓冲）：SWS_PduR_CONSTR_00931；已核对（配置模型：主线的 Com、Dcm、CanIf、CanTp 和上层 IF CDD 路由均无 Dds 端点）：SWS_PduR_CONSTR_00920 |
 | 多分区 | 已核对（配置模型：主线只有一个 `EcucPartition`，Pdu 不带分区引用，所有路由都是分区内路由）：SWS_PduR_00836、00837、00838、00839、00840、00841、00843、00844、00845、00846、00847、00848、00849、00850、00851、00852、00853、00854、00855、00856、00857、00858、00859、00860、00881、00882、00883、SWS_PduR_CONSTR_00842、SWS_PduR_CONSTR_00861 |
 | 规范标记的不适用 SRS | 已核对（规范原文：规范自身列出的不适用 SRS，没有实现义务）：SWS_PduR_NA_00777 |
 | 开发错误 | 不适用（配置：ECUC_PduR_00302=true）：SWS_PduR_00100、00119、00221、00648、00649 |
@@ -45,8 +53,8 @@ PduR 只在自己的 `PDUR_STATE` 区内读取已发布的配置指针，离开�
 | 直通 IF 网关 | 已核对（配置模型：源和目标均为 CanIf）：SWS_PduR_00638 |
 | 缓冲、TP 与多路网关 | 不适用（配置：ECUC_PduR_00289、00291、00354、00356）：SWS_PduR_00825、00826、00829、00436、00306、00746、00784、00793、00665、00667、00786、00662、00819、00666、00809、00794、00830、00831、00832、00833、00835、00696、00637、00740、00818、00551、00697、00705、00813、00814、00815、00708、00317、00811、00808、00707、00823、00789、00790、00791、00792、00788、00807、00255、00669、00670、00806、00799、00687、00689、00803、00804 |
 | 路由组 | 不适用（配置：ECUC_PduR_00308）：SWS_PduR_00892、00894、00895、00897、00898、00717、00715、00805、00810、00663、00709、00899、00896 |
-| 取消发送、取消接收与释放接收缓冲 | 不适用（配置：ECUC_PduR_00340=true、ECUC_PduR_00297=true、ECUC_PduR_00368=true）：SWS_PduR_00710、00721、00723、00722、00724、00700、00701、00726、00736、00727、00732、00769、00767、91002 |
-| CDD 接口 | 已核对（EcuC Pdu 引用决定方向，已接受的供应商模块定义的 `API-SERVICE-PREFIX` 决定生成符号。一个上层 IF CDD 可配置直接发送、发送确认与接收，LSduR 和 PduR 同步转交实际 ID 元数据）：SWS_PduR_00504 |
+| 取消发送、取消接收与释放接收缓冲 | 已核对（TP 单目的取消映射与返回值见 `client_api` 和 `PduR.c`）：SWS_PduR_00722、00700、00736、00727、00732、00769、00767。不适用（配置：ECUC_PduR_00308）：SWS_PduR_00710、00726。不适用（配置：ECUC_PduR_00354）：SWS_PduR_00723、00724、00701。不适用（配置：ECUC_PduR_00297=true 且使用 IF）：SWS_PduR_00721。不适用（配置：ECUC_PduR_00368=true）：SWS_PduR_91002。 |
+| CDD 接口 | 已核对（EcuC Pdu 引用决定方向，已接受的供应商模块定义的 `API-SERVICE-PREFIX` 决定生成符号。上层 CDD 可选择 TP 或 IF 接口，IF 支持直接发送、发送确认与接收，LSduR 和 PduR 同步转交实际 ID 元数据）：SWS_PduR_00504 |
 | 头文件版本号 | 差距 #59：SWS_PduR_00762 |
 
 ### ECUC 参数
@@ -55,7 +63,7 @@ PduR 只在自己的 `PDUR_STATE` 区内读取已发布的配置指针，离开�
 | --- | --- |
 | 模块与路由表 | 已核对（配置模型与生成样本：模块只接受 `VARIANT-PRE-COMPILE`；`PduR_PBcfg.c` 的路由行取自这些容器与参数，源与目的句柄分别是 `PduRSourcePduHandleId` 与 `PduRDestPduHandleId`，引用缺失、重复或不唯一时在生成前拒绝）：ECUC_PduR_00293、00310、00248、00353、00354、00249、00322、00291、00288、00311、00318 |
 | 发送确认 | 已核对（配置模型：本地路由要求两端启用确认。直通网关的 `PduRSrcPduUpTxConf=false`、`PduRTransmissionConfirmation=true`，由 LSduR 将目标确认送回 PduR）：ECUC_PduR_00351、00339 |
-| `PduRBswModules` | 已核对（生成前校验单个上层 IF CDD 模块引用与服务能力；拒绝下层模块、TP 与取消等服务）：ECUC_PduR_00295、00340、00297、00298、00360、00362、00307、00368、00332、00358、00359、00364、00361、00363、00357、00312、00313、00314、00338、00294；已核对（CDD 接收元数据要求全局开关启用）：ECUC_PduR_00347 |
+| `PduRBswModules` | 已核对（生成前校验单个上层 CDD 模块引用与 IF 或 TP 服务能力，拒绝下层模块、混用两种接口及 IF 取消）：ECUC_PduR_00295、00340、00297、00298、00360、00362、00307、00368、00332、00358、00359、00364、00361、00363、00357、00312、00313、00314、00338、00294；已核对（CDD 接收元数据要求全局开关启用）：ECUC_PduR_00347 |
 | Dem 事件 | 不适用（配置：ECUC_PduR_00365）：ECUC_PduR_00365、00366 |
 | 路由组 | 不适用（配置：ECUC_PduR_00308）：ECUC_PduR_00308、00329、00309、00352 |
 | 路由容量 | 不适用（配置：ECUC_PduR_00350、ECUC_PduR_00348）：ECUC_PduR_00350、00348 |

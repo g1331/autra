@@ -379,7 +379,7 @@ pub(super) fn emit_os_and_cfg_headers(
         mode.channels.len(),
         mode.users.len(),
         can_if_counts,
-        description.diagnostic_transport.as_ref(),
+        description,
         [
             !mode.network.can_sm.is_empty(),
             !mode.network.can_nm.is_empty(),

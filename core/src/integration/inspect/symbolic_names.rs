@@ -154,9 +154,7 @@ impl Names {
                     route.destination_handle
                 }
             } else if route.transport {
-                plan.diagnostic_transport
-                    .iter()
-                    .flat_map(|tp| tp.connections())
+                plan.transports()
                     .find_map(|tp| {
                         if !route.receive {
                             (tp.tx_sdu == route.pdu).then_some(tp.transmit_npdu)

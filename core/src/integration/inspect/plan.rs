@@ -53,6 +53,8 @@ pub struct PlanDescription {
     pub diagnostic: Option<DiagnosticContract>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostic_transport: Option<super::diagnostic::DiagnosticTransportContract>,
+    #[serde(skip)]
+    pub(in crate::integration) tp_clients: Vec<diagnostic::DiagnosticTransportContract>,
     pub routes: Vec<PduRoute>,
     pub configuration: Vec<ConfigurationRecord>,
     pub events: Vec<EventAssignment>,
@@ -68,6 +70,18 @@ pub struct PlanDescription {
 /// ECU generation needs the component composition and its runtime contracts;
 /// a plan without them only supports component contracts.
 impl PlanDescription {
+    pub(in crate::integration) fn transports(
+        &self,
+    ) -> impl Iterator<Item = &diagnostic::DiagnosticTransportContract> {
+        self.diagnostic_transport
+            .iter()
+            .flat_map(|tp| tp.connections())
+            .chain(&self.tp_clients)
+    }
+    pub(in crate::integration) fn has_transport(&self) -> bool {
+        self.diagnostic_transport.is_some() || !self.tp_clients.is_empty()
+    }
+
     pub(in crate::integration) fn counter_services(
         &self,
     ) -> impl Iterator<Item = &super::composition::Component> {
@@ -154,6 +168,7 @@ pub(in crate::integration) struct CompositionInputs {
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
     diagnostic_transport: Option<super::diagnostic::DiagnosticTransportContract>,
+    tp_clients: Vec<diagnostic::DiagnosticTransportContract>,
     routes: Vec<PduRoute>,
     configuration: configuration::Configuration,
     events: Vec<EventAssignment>,
@@ -235,11 +250,34 @@ pub(in crate::integration) fn inspect_composition(
         .map(|endpoint| endpoint.transport.clone())
         .collect();
     super::signals::validate_layouts(graph, &signals)?;
-    let mut diagnostic_transport =
-        diagnostic::inspect_transport(graph, graph.index(&composition.composition)?)?;
+    let cdd = super::cdd::Cdd::inspect(graph, definition_catalog)?;
+    let tp_clients = diagnostic::inspect_clients(graph, cdd.as_ref())?;
+    let mut diagnostic_transport = if !tp_clients.is_empty()
+        && !graph
+            .of_kind("ECUC-CONTAINER-VALUE")
+            .into_iter()
+            .any(|index| schedule::definition_is(graph, index, "DcmDslProtocolRow"))
+    {
+        None
+    } else {
+        Some(diagnostic::inspect_transport(
+            graph,
+            graph.index(&composition.composition)?,
+        )?)
+    };
+    diagnostic::validate_connections(
+        graph,
+        &diagnostic_transport
+            .iter()
+            .flat_map(|tp| tp.connections())
+            .chain(&tp_clients)
+            .collect::<Vec<_>>(),
+    )?;
     let mut uds_clients = diagnostic_transport
-        .uds
-        .bind(graph, &composition, dem.as_ref())?;
+        .as_mut()
+        .map(|tp| tp.uds.bind(graph, &composition, dem.as_ref()))
+        .transpose()?
+        .unwrap_or_default();
     let mut diagnostic = None;
     for (data, did) in diagnostic::uds::read_pairs(graph)? {
         let service_name = graph.text(data, "SHORT-NAME").unwrap_or("");
@@ -295,13 +333,11 @@ pub(in crate::integration) fn inspect_composition(
                     && operation.operation == client.provider.member
             })
             .ok_or_else(|| PlanDiagnostic::plan_premise(&client.provider.member))?;
-        let (checked, length) = diagnostic::inspect_service(
-            graph,
-            data,
-            did,
-            &client.requester.port,
-            &diagnostic_transport,
-        )?;
+        let server = diagnostic_transport
+            .as_mut()
+            .ok_or_else(|| PlanDiagnostic::plan_premise(&composition.composition))?;
+        let (checked, length) =
+            diagnostic::inspect_service(graph, data, did, &client.requester.port, server)?;
         if operation.arguments.len() != 1
             || operation.arguments[0].direction != "OUT"
             || !composition.types.iter().any(|kind| {
@@ -330,21 +366,23 @@ pub(in crate::integration) fn inspect_composition(
             })
             .ok_or_else(|| PlanDiagnostic::plan_premise(&client.requester.port))?;
         uds_clients.insert(runnable.path.clone());
-        diagnostic_transport
-            .uds
-            .reads
-            .push(diagnostic::uds::ReadDid {
-                id: checked.did,
-                name: super::short_name(&checked.did_object).to_owned(),
-                length,
-                symbol: runnable.symbol.clone(),
-            });
+        server.uds.reads.push(diagnostic::uds::ReadDid {
+            id: checked.did,
+            name: super::short_name(&checked.did_object).to_owned(),
+            length,
+            symbol: runnable.symbol.clone(),
+        });
         if diagnostic.is_none() {
             diagnostic = Some(checked);
         }
     }
     if let Some(config) = &dem {
-        config.validate_readers(graph, &diagnostic_transport.uds.reads)?;
+        config.validate_readers(
+            graph,
+            diagnostic_transport
+                .as_ref()
+                .map_or(&[], |tp| tp.uds.reads.as_slice()),
+        )?;
     }
     // Only checked Dcm requesters may be called from BSW without an event.
     for component in &composition.components {
@@ -406,33 +444,36 @@ pub(in crate::integration) fn inspect_composition(
             .any(|(kind, reference)| {
                 schedule::definition_is(graph, index, kind)
                     && schedule::value(graph, index, reference, true).is_some_and(|pdu| {
-                        diagnostic_transport.connections().any(|tp| {
-                            pdu == tp.rx_sdu
-                                || pdu == tp.tx_sdu
-                                || tp.functional_receives.iter().any(|rx| pdu == rx.rx_sdu)
-                        })
+                        diagnostic_transport
+                            .iter()
+                            .flat_map(|tp| tp.connections())
+                            .any(|tp| {
+                                pdu == tp.rx_sdu
+                                    || pdu == tp.tx_sdu
+                                    || tp.functional_receives.iter().any(|rx| pdu == rx.rx_sdu)
+                            })
                     })
             })
         });
-    if !routed_transport && !diagnostic_transport.uds.services.is_empty() {
+    if !routed_transport
+        && diagnostic_transport
+            .as_ref()
+            .is_some_and(|tp| !tp.uds.services.is_empty())
+    {
         return Err(PlanDiagnostic::plan_premise(&composition.composition));
     }
     let diagnostic_transport =
-        (routed_transport || diagnostic.is_some()).then_some(diagnostic_transport);
-    let routes = match &diagnostic_transport {
-        Some(transport) => {
-            routing::inspect_transport(graph, definition_catalog, &signals, transport)?
-        }
-        None => routing::inspect_optional(graph, definition_catalog, &signals, None)?,
+        diagnostic_transport.filter(|_| routed_transport || diagnostic.is_some());
+    let transports = || {
+        diagnostic_transport
+            .iter()
+            .flat_map(|tp| tp.connections())
+            .chain(&tp_clients)
     };
-    let mut communication_runtime = super::can_runtime::inspect(
-        graph,
-        &schedule,
-        &composition,
-        diagnostic_transport.as_ref(),
-        &routes,
-    )?;
-    for tp in diagnostic_transport.iter().flat_map(|tp| tp.connections()) {
+    let routes = routing::inspect_transport(graph, cdd.as_ref(), &signals, transports())?;
+    let mut communication_runtime =
+        super::can_runtime::inspect(graph, &schedule, &composition, transports(), &routes)?;
+    for tp in transports() {
         if tp.request_accepts_fd
             && communication_runtime.channels.iter().any(|channel| {
                 channel.physical_channel == tp.physical_channel && channel.data_bitrate.is_some()
@@ -507,23 +548,17 @@ pub(in crate::integration) fn inspect_composition(
     if diagnostic_transport.is_none() {
         // Preserve the raw source descriptors, but the effective selected plan
         // schedules only initialized producers with an actual routing path.
+        let unbound = |symbol: &str| {
+            symbol == "Dcm_MainFunction"
+                || (symbol == "CanTp_MainFunction" && tp_clients.is_empty())
+        };
         let removed: BTreeSet<_> = schedule
             .entities
             .iter()
-            .filter(|entity| {
-                matches!(
-                    entity.symbol.as_str(),
-                    "CanTp_MainFunction" | "Dcm_MainFunction"
-                )
-            })
+            .filter(|entity| unbound(&entity.symbol))
             .map(|entity| (entity.trigger().to_owned(), entity.os_event.clone()))
             .collect();
-        schedule.entities.retain(|entity| {
-            !matches!(
-                entity.symbol.as_str(),
-                "CanTp_MainFunction" | "Dcm_MainFunction"
-            )
-        });
+        schedule.entities.retain(|entity| !unbound(&entity.symbol));
         let retained: BTreeSet<_> = schedule
             .entities
             .iter()
@@ -711,9 +746,7 @@ pub(in crate::integration) fn inspect_composition(
         })
         .collect::<Result<Vec<_>, Vec<PlanDiagnostic>>>()?;
     let mut shared_tx = BTreeSet::new();
-    let diagnostic_endpoints = diagnostic_transport
-        .iter()
-        .flat_map(|tp| tp.connections())
+    let diagnostic_endpoints = transports()
         .flat_map(|diagnostic| {
             [
                 (
@@ -847,13 +880,8 @@ pub(in crate::integration) fn inspect_composition(
             )]);
         }
     }
-    communication_runtime.tx_buffer_routes = can_if_buffer_routes(
-        graph,
-        &signals,
-        diagnostic_transport.as_ref(),
-        &routes,
-        &mode_runtime,
-    )?;
+    communication_runtime.tx_buffer_routes =
+        can_if_buffer_routes(graph, &signals, transports(), &routes, &mode_runtime)?;
     symbols.sort_by(|left, right| left.symbol.cmp(&right.symbol));
     Ok(CompositionInputs {
         com_runtime,
@@ -866,6 +894,7 @@ pub(in crate::integration) fn inspect_composition(
         signals,
         diagnostic,
         diagnostic_transport,
+        tp_clients,
         routes,
         configuration,
         events,
@@ -875,10 +904,10 @@ pub(in crate::integration) fn inspect_composition(
 }
 
 /// Check selected Rx and Tx handles (SWS_Comtype_00007) and allocate the selected Tx buffers.
-fn can_if_buffer_routes(
+fn can_if_buffer_routes<'a>(
     graph: &super::graph::Graph,
     signals: &[SignalChannel],
-    transport: Option<&super::diagnostic::DiagnosticTransportContract>,
+    transport: impl Iterator<Item = &'a diagnostic::DiagnosticTransportContract> + Clone,
     routes: &[PduRoute],
     mode: &super::mode::ModeRuntimeContract,
 ) -> Result<Vec<super::can_runtime::TxBufferRoute>, Vec<PlanDiagnostic>> {
@@ -888,7 +917,7 @@ fn can_if_buffer_routes(
             .filter(|signal| signal.receive == receive)
             .map(|signal| (signal.can_if_handle, signal.can_if_pdu.as_str()))
             .collect();
-        for tp in transport.into_iter().flat_map(|tp| tp.connections()) {
+        for tp in transport.clone() {
             handles.push(if receive {
                 (tp.request_can_if_handle, tp.can_if_rx_pdu.as_str())
             } else {
@@ -987,6 +1016,7 @@ fn assemble_composition(
         signals,
         diagnostic,
         diagnostic_transport,
+        tp_clients,
         routes,
         configuration,
         events,
@@ -1018,6 +1048,7 @@ fn assemble_composition(
             signals,
             diagnostic,
             diagnostic_transport,
+            tp_clients,
             routes,
             configuration: configuration.records,
             events,

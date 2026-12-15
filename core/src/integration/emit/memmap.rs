@@ -96,10 +96,11 @@ pub(in crate::integration) fn rte_sections(
         sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
     }
     sections.push(("ECUM".into(), "CODE"));
+    if plan.has_transport() {
+        sections.push(("CanTp".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+    }
     if plan.diagnostic_transport.is_some() {
-        for scope in ["CanTp", "Dcm"] {
-            sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
-        }
+        sections.push(("Dcm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
         sections.push(("Dcm".into(), "CODE"));
     }
     sections.sort();

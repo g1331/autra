@@ -315,6 +315,10 @@ fn raw_can(sources: &mut [InputSource], scratch: &Path) -> DefinitionCatalog {
         route(sources, name, "DiagResponse", name, pdur);
     }
     add_unselected_buffered_tx(sources, 4);
+    cdd(sources, scratch, &["RawRx", "RawTxA", "RawTxB"], false)
+}
+
+fn cdd(sources: &mut [InputSource], scratch: &Path, pdus: &[&str], tp: bool) -> DefinitionCatalog {
     let module = "/AUTOSAR/EcucDefs/PduR/PduRBswModules";
     let fields: String = [
         "PduRUpperModule",
@@ -338,7 +342,17 @@ fn raw_can(sources: &mut [InputSource], scratch: &Path) -> DefinitionCatalog {
     ]
     .into_iter()
     .enumerate()
-    .map(|(index, name)| boolean(module, name, index < 5))
+    .map(|(index, name)| {
+        boolean(
+            module,
+            name,
+            if tp {
+                matches!(index, 0 | 6 | 8..=11 | 14..=17)
+            } else {
+                index < 5
+            },
+        )
+    })
     .collect();
     let module_ref = reference(
         module,
@@ -365,8 +379,8 @@ fn raw_can(sources: &mut [InputSource], scratch: &Path) -> DefinitionCatalog {
         },
         |node| format!("{node}{binding}"),
     );
-    let references: String = ["RawRx", "RawTxA", "RawTxB"]
-        .into_iter()
+    let references: String = pdus
+        .iter()
         .map(|name| {
             reference(
                 "/Vendor/RawCan/Config",
@@ -449,9 +463,19 @@ pub(crate) fn inputs(scratch: &Path) -> (Vec<InputSource>, DefinitionCatalog) {
 
 pub(crate) fn generate(project: &Path, scratch: &Path, target: BuildTarget) {
     let (sources, _) = inputs(scratch);
+    generate_with_app(project, scratch, target, &sources, None);
+}
+
+fn generate_with_app(
+    project: &Path,
+    scratch: &Path,
+    target: BuildTarget,
+    sources: &[InputSource],
+    client: Option<&str>,
+) {
     let live = scratch.join("live");
     let cache = scratch.join("catalog-cache");
-    let mut workspace = live_pipeline_workspace(&live, &sources);
+    let mut workspace = live_pipeline_workspace(&live, sources);
     workspace
         .accept_definition_catalog(&scratch.join("vendor/catalog.json"), &cache)
         .unwrap();
@@ -469,30 +493,13 @@ pub(crate) fn generate(project: &Path, scratch: &Path, target: BuildTarget) {
     let app = live.join(&source.path);
     let application = include_str!("../fixtures/component-pipeline/applications/Ingress.c")
         .replace("        (void)Rte_Write_Value_Value(value);\n", "");
-    fs::write(&app, format!(r#"{application}
-#include "PduR_Cfg.h"
-static uint8 confirmations;
-void Cdd_TxConfirmation(PduIdType id, Std_ReturnType result)
-{{
-    if (((id == 12u) || (id == 13u)) && (result == E_OK)) {{
-        ++confirmations;
-    }}
-}}
-void Cdd_RxIndication(PduIdType id, const PduInfoType *info)
-{{
-    if ((id == 11u) && (info->SduLength == 3u) && (info->MetaDataPtr != NULL_PTR)) {{
-        uint8 payload[] = {{info->MetaDataPtr[0], info->MetaDataPtr[1], info->SduDataPtr[0], confirmations}};
-        const PduInfoType reply = {{payload, NULL_PTR, sizeof(payload)}};
-        if (PduR_CddTransmit(12u, &reply) == E_OK) {{
-            uint8 followup[] = {{info->MetaDataPtr[0], info->MetaDataPtr[1], info->SduDataPtr[2], confirmations}};
-            const PduInfoType next = {{followup, NULL_PTR, sizeof(followup)}};
-            if (PduR_CddTransmit(13u, &next) != E_OK) {{
-                confirmations = 0u;
-            }}
-        }}
-    }}
-}}
-"#)).unwrap();
+    let (application, callbacks) = if let Some(client) = client {
+        (application.replace("        (void)Rte_Write_TxValue_Value(value);", "        Client_Command(value);")
+            .replace("Ingress_CODE void Ingress_Periodic(void)", "static void Client_Command(uint32 value);\nIngress_CODE void Ingress_Periodic(void)"), client)
+    } else {
+        (application, RAW_APP)
+    };
+    fs::write(&app, format!("{application}\n{callbacks}")).unwrap();
     let workspace = autosar_config_core::Workspace::open_project_manifest(
         &live.join("workbench-project.json"),
         &cache,
@@ -507,4 +514,181 @@ void Cdd_RxIndication(PduIdType id, const PduInfoType *info)
     .unwrap()
     .generate(project)
     .unwrap();
+}
+
+const RAW_APP: &str = r#"#include "PduR_Cfg.h"
+static uint8 confirmations;
+void Cdd_TxConfirmation(PduIdType id, Std_ReturnType result)
+{
+    if (((id == 12u) || (id == 13u)) && (result == E_OK)) {
+        ++confirmations;
+    }
+}
+void Cdd_RxIndication(PduIdType id, const PduInfoType *info)
+{
+    if ((id == 11u) && (info->SduLength == 3u) && (info->MetaDataPtr != NULL_PTR)) {
+        uint8 payload[] = {info->MetaDataPtr[0], info->MetaDataPtr[1], info->SduDataPtr[0], confirmations};
+        const PduInfoType reply = {payload, NULL_PTR, sizeof(payload)};
+        if (PduR_CddTransmit(12u, &reply) == E_OK) {
+            uint8 followup[] = {info->MetaDataPtr[0], info->MetaDataPtr[1], info->SduDataPtr[2], confirmations};
+            const PduInfoType next = {followup, NULL_PTR, sizeof(followup)};
+            if (PduR_CddTransmit(13u, &next) != E_OK) {
+                confirmations = 0u;
+            }
+        }
+    }
+}
+"#;
+
+pub(crate) fn client_inputs(scratch: &Path, server: bool) -> (Vec<InputSource>, DefinitionCatalog) {
+    let mut sources = single_component_sources();
+    for (target, handle) in [("A", 2u16), ("B", 3)] {
+        for (direction, template, base, offset) in [
+            ("Rx", "DiagRequest", 1792, 8),
+            ("Tx", "DiagResponse", 1800, 0),
+        ] {
+            let name = format!("Client{target}{direction}");
+            let id = (0x700 + 16 * handle + offset).to_string();
+            for (tag, suffix) in [
+                ("FRAME-PORT", "FramePort"),
+                ("I-PDU-PORT", "PduPort"),
+                ("CAN-FRAME-TRIGGERING", "Trigger"),
+                ("PDU-TRIGGERING", "PduTrigger"),
+                ("CAN-FRAME", "Frame"),
+                ("N-PDU", "Pdu"),
+            ] {
+                clone_node(
+                    &mut sources,
+                    "extract.arxml",
+                    tag,
+                    &format!("{template}{suffix}"),
+                    "",
+                    |node| {
+                        node.replace(template, &name)
+                            .replace(&format!(">{base}<"), &format!(">{id}<"))
+                    },
+                );
+            }
+            for suffix in ["Pdu", "Sdu"] {
+                ecuc_clone(
+                    &mut sources,
+                    &format!("{template}{suffix}"),
+                    "/Pdu",
+                    |node| node.replace(template, &name),
+                );
+            }
+            let kind = format!("CanIf{direction}Pdu");
+            ecuc_clone(&mut sources, template, &format!("/{kind}Cfg"), |node| {
+                let renamed = node.replace(template, &name);
+                let selected_handle = if server { handle } else { handle - 1 };
+                let renamed =
+                    exact_value(&renamed, &format!("{kind}Id"), &selected_handle.to_string());
+                exact_value(&renamed, &format!("{kind}CanId"), &id)
+            });
+            route(
+                &mut sources,
+                &name,
+                template,
+                &format!("{name}Sdu"),
+                if direction == "Rx" {
+                    10 + handle
+                } else {
+                    20 + handle
+                },
+            );
+        }
+        ecuc_clone(&mut sources, "PhysicalChannel", "/CanTpChannel", |node| {
+            let mut renamed = node
+                .replace("PhysicalChannel", &format!("Client{target}"))
+                .replace(">Frame<", &format!(">Frame{target}<"))
+                .replace(">FlowControl<", &format!(">FlowControl{target}<"))
+                .replace("DiagRequest", &format!("Client{target}Rx"))
+                .replace("DiagResponse", &format!("Client{target}Tx"));
+            for field in [
+                "CanTpRxNSduId",
+                "CanTpRxNPduId",
+                "CanTpTxFcNPduConfirmationPduId",
+                "CanTpTxNSduId",
+                "CanTpTxNPduConfirmationPduId",
+                "CanTpRxFcNPduId",
+            ] {
+                renamed = exact_value(&renamed, field, &handle.to_string());
+            }
+            exact_value(&renamed, "CanTpTc", "true")
+        });
+    }
+    if !server {
+        super::mainline::remove_application_did(&mut sources, false);
+        parameter(&mut sources, "DiagRequest", "CanIfRxPduId", "3");
+        parameter(&mut sources, "DiagResponse", "CanIfTxPduId", "3");
+        xml_edit(
+            &mut sources,
+            "composition.arxml",
+            |node| node.has_tag_name("CONNECTORS"),
+            |_| String::new(),
+        );
+    }
+    let catalog = cdd(
+        &mut sources,
+        scratch,
+        &[
+            "ClientARxSdu",
+            "ClientATxSdu",
+            "ClientBRxSdu",
+            "ClientBTxSdu",
+        ],
+        true,
+    );
+    (sources, catalog)
+}
+
+pub(crate) fn generate_client(
+    project: &Path,
+    scratch: &Path,
+    target: BuildTarget,
+    server: bool,
+    fd: bool,
+) {
+    let (mut sources, _) = client_inputs(scratch, server);
+    if fd {
+        super::mainline::enable_can_fd(&mut sources, "");
+        for (name, direction) in [("ClientARx", "Rx"), ("ClientATx", "Tx")] {
+            parameter(&mut sources, &format!("{name}Pdu"), "PduLength", "12");
+            parameter(
+                &mut sources,
+                name,
+                &format!("CanIf{direction}PduCanIdType"),
+                "STANDARD_FD_CAN",
+            );
+            for (tag, suffix) in [
+                ("CAN-FRAME-TRIGGERING", "Trigger"),
+                ("CAN-FRAME", "Frame"),
+                ("N-PDU", "Pdu"),
+            ] {
+                xml_edit(
+                    &mut sources,
+                    "extract.arxml",
+                    |node| named(node, tag, &format!("{name}{suffix}")),
+                    |xml| {
+                        xml.replace("<CAN-FD-FRAME-SUPPORT>false", "<CAN-FD-FRAME-SUPPORT>true")
+                            .replace("<FRAME-LENGTH>8", "<FRAME-LENGTH>12")
+                            .replace("<LENGTH>8", "<LENGTH>12")
+                    },
+                );
+            }
+        }
+        parameter(
+            &mut sources,
+            "ClientARx",
+            "CanIfRxPduDataLengthCheck",
+            "false",
+        );
+    }
+    generate_with_app(
+        project,
+        scratch,
+        target,
+        &sources,
+        Some(include_str!("../fixtures/bsw-contracts/uds_client.c")),
+    );
 }

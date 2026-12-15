@@ -21,6 +21,13 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         &scratch.0.join("production-can-source"),
         target,
     );
+    super::production_can::generate_client(
+        &output.join("host-cantp"),
+        &scratch.0.join("host-cantp-source"),
+        target,
+        true,
+        true,
+    );
     for user in [false, true] {
         let case = if user {
             "user-application"
@@ -177,7 +184,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         super::com_protection::PROFILES[1],
     );
-    assert_eq!(fs::read_dir(output).unwrap().count(), 15);
+    assert_eq!(fs::read_dir(output).unwrap().count(), 16);
 }
 
 /// The fixture application sources for each component slot of `plan`.

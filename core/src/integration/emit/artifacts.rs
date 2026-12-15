@@ -495,7 +495,45 @@ fn register_imported_routing_and_tp_contracts(
     plan: &PlanDescription,
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
 ) -> Result<(), Vec<PlanDiagnostic>> {
-    if plan.diagnostic_transport.is_some() {
+    if plan.has_transport() {
+        if let Some(client) = plan.tp_clients.first().and_then(|tp| tp.client.as_ref()) {
+            let header = "include/PduR_Cfg.h";
+            register_imported_symbol(
+                entries,
+                "PduR",
+                &format!("PduR_{}Transmit", client.prefix),
+                "Std_ReturnType",
+                &[
+                    ("TxPduId", "PduIdType", "IN"),
+                    ("PduInfoPtr", "const PduInfoType *", "IN"),
+                ],
+                header,
+            )?;
+            for (enabled, service, id) in [
+                (client.cancel_tx, "CancelTransmit", "TxPduId"),
+                (client.cancel_rx, "CancelReceive", "RxPduId"),
+            ] {
+                if enabled {
+                    let args = [(id, "PduIdType", "IN")];
+                    register_imported_symbol(
+                        entries,
+                        "PduR",
+                        &format!("PduR_{}{service}", client.prefix),
+                        "Std_ReturnType",
+                        &args,
+                        header,
+                    )?;
+                    register_imported_symbol(
+                        entries,
+                        "CanTp",
+                        &format!("CanTp_{service}"),
+                        "Std_ReturnType",
+                        &args,
+                        "runtime/bsw/comm/CanTp/include/CanTp.h",
+                    )?;
+                }
+            }
+        }
         for &(module, name, result, args, header) in &[
             (
                 "CanTp",
@@ -542,6 +580,9 @@ fn register_imported_routing_and_tp_contracts(
                 "runtime/bsw/comm/PduR/include/PduR_Dcm.h",
             ),
         ] {
+            if name == "PduR_DcmTransmit" && plan.diagnostic_transport.is_none() {
+                continue;
+            }
             register_imported_symbol(entries, module, name, result, args, header)?;
         }
         for (owner, prefix, header) in [
@@ -552,6 +593,9 @@ fn register_imported_routing_and_tp_contracts(
             ),
             ("Dcm", "Dcm_", "runtime/bsw/diag/Dcm/include/Dcm.h"),
         ] {
+            if owner == "Dcm" && plan.diagnostic_transport.is_none() {
+                continue;
+            }
             for (suffix, result, args) in [
                 (
                     "StartOfReception",
@@ -656,7 +700,7 @@ fn register_imported_routing_and_tp_contracts(
         }
     }
     for upper in ["PduR", "CanTp"] {
-        if upper == "CanTp" && plan.diagnostic_transport.is_none() {
+        if upper == "CanTp" && !plan.has_transport() {
             continue;
         }
         register_imported_symbol(
@@ -1434,12 +1478,13 @@ fn render_module_dependencies(
         ],
         _ => vec![],
     };
-    if plan.diagnostic_transport.is_some() {
+    if plan.has_transport() {
         imported_entries.extend(match module {
             "LSduR" => vec![
                 ("CanTp", "CanTp_RxIndication"),
                 ("CanTp", "CanTp_TxConfirmation"),
             ],
+            "PduR" if plan.diagnostic_transport.is_none() => vec![("CanTp", "CanTp_Transmit")],
             "PduR" => vec![
                 ("CanTp", "CanTp_Transmit"),
                 ("Dcm", "Dcm_StartOfReception"),
@@ -1456,19 +1501,29 @@ fn render_module_dependencies(
                 ("PduR", "PduR_CanTpCopyTxData"),
                 ("PduR", "PduR_CanTpTxConfirmation"),
             ],
-            "Dcm" => vec![
+            "Dcm" if plan.diagnostic_transport.is_some() => vec![
                 ("ComM", "ComM_DCM_ActiveDiagnostic"),
                 ("ComM", "ComM_DCM_InactiveDiagnostic"),
                 ("PduR", "PduR_DcmTransmit"),
                 ("Rte", "SchM_Switch_Dcm_DcmDiagnosticSessionControl"),
             ],
-            "ComM" => vec![
+            "ComM" if plan.diagnostic_transport.is_some() => vec![
                 ("Dcm", "Dcm_ComM_NoComModeEntered"),
                 ("Dcm", "Dcm_ComM_SilentComModeEntered"),
                 ("Dcm", "Dcm_ComM_FullComModeEntered"),
             ],
             _ => vec![],
         });
+    }
+    if module == "PduR"
+        && let Some(client) = plan.tp_clients.first().and_then(|tp| tp.client.as_ref())
+    {
+        if client.cancel_tx {
+            imported_entries.push(("CanTp", "CanTp_CancelTransmit"));
+        }
+        if client.cancel_rx {
+            imported_entries.push(("CanTp", "CanTp_CancelReceive"));
+        }
     }
     let tx_ack = !plan.ecu_com()?.acknowledgements.is_empty();
     if module == "Com" && tx_ack {

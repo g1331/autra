@@ -1,6 +1,6 @@
 use super::can_id;
 use super::cdd::{self, Cdd, CddRoute};
-use super::diagnostic::DiagnosticContract;
+use super::diagnostic::DiagnosticTransportContract;
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
 use super::signals::SignalChannel;
@@ -62,59 +62,27 @@ fn reject(
     )]
 }
 
-pub(in crate::integration) fn inspect_optional(
+pub(super) fn inspect_transport<'a>(
     graph: &Graph,
-    catalog: &crate::definitions::DefinitionCatalog,
+    cdd: Option<&Cdd>,
     signals: &[SignalChannel],
-    diagnostic: Option<&DiagnosticContract>,
+    transport: impl Iterator<Item = &'a DiagnosticTransportContract>,
 ) -> Result<Vec<PduRoute>, Vec<PlanDiagnostic>> {
-    inspect_endpoints(
-        graph,
-        catalog,
-        signals,
-        diagnostic.into_iter().flat_map(|diagnostic| {
-            [
-                (diagnostic.rx_sdu.as_str(), true),
-                (diagnostic.tx_sdu.as_str(), false),
-            ]
-        }),
-    )
-}
-
-pub(in crate::integration) fn inspect_transport(
-    graph: &Graph,
-    catalog: &crate::definitions::DefinitionCatalog,
-    signals: &[SignalChannel],
-    transport: &super::diagnostic::DiagnosticTransportContract,
-) -> Result<Vec<PduRoute>, Vec<PlanDiagnostic>> {
-    inspect_endpoints(
-        graph,
-        catalog,
-        signals,
-        transport.connections().flat_map(|tp| {
-            [(tp.rx_sdu.as_str(), true), (tp.tx_sdu.as_str(), false)]
-                .into_iter()
-                .chain(
-                    tp.functional_receives
-                        .iter()
-                        .map(|rx| (rx.rx_sdu.as_str(), true)),
-                )
-        }),
-    )
-}
-
-fn inspect_endpoints<'a>(
-    graph: &Graph,
-    catalog: &crate::definitions::DefinitionCatalog,
-    signals: &[SignalChannel],
-    diagnostic: impl Iterator<Item = (&'a str, bool)>,
-) -> Result<Vec<PduRoute>, Vec<PlanDiagnostic>> {
+    let diagnostic = transport.flat_map(|tp| {
+        [(tp.rx_sdu.as_str(), true), (tp.tx_sdu.as_str(), false)]
+            .into_iter()
+            .chain(
+                tp.functional_receives
+                    .iter()
+                    .map(|rx| (rx.rx_sdu.as_str(), true)),
+            )
+    });
     let mut selected: Vec<_> = super::signals::pdus(signals)
         .map(|signal| (signal.global_pdu.as_str(), signal.receive, false))
         .collect();
     selected.extend(diagnostic.map(|(pdu, receive)| (pdu, receive, true)));
     let mut cdd_endpoints = BTreeMap::new();
-    if let Some(cdd) = Cdd::inspect(graph, catalog)? {
+    if let Some(cdd) = cdd.filter(|c| c.client.is_none()) {
         for index in graph.of_kind("ECUC-CONTAINER-VALUE") {
             if definition_is(graph, index, "Pdu")
                 && let Some((receive, endpoint)) = cdd.endpoint(graph, index)?

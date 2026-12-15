@@ -6,6 +6,14 @@
 
 物理 Rx 使用配置的 `CanTpBs`。非零时，每收满一块就按下一块的大小检查上层可用空间并重新发送流控，最后一块收齐后直接通知上层。功能 Rx 使用独立 N-PDU 和 N-SDU 句柄，仅接受带填充的 11-bit `0x7DF` 或固定 29-bit 功能 ID 的 Classical CAN 单帧。首帧报告无效寻址类型，未等待的 CF 和 FC 忽略。Dcm 主连接的物理响应及 FC 路由保持独立。动态 29-bit 源地址、额外地址字节和功能发送仍在当前配置之外。
 
+## 主动诊断客户端
+
+上层 CDD 通过 [PduR 的 TP 接口](pdur.md#主动诊断客户端) 发起请求。每个目标各占一个物理 `CanTpChannel`，内含一对 `CANTP_STANDARD` Rx／Tx N-SDU，二者采用相同的配置容量。客户端发送请求数据和响应 FC 时共用 Tx N-PDU，接收响应数据和请求 FC 时共用 Rx N-PDU。生成前校验两个 FC 引用、对应句柄、实际 CAN 通道、帧方向、填充和长度。每个目标独占数据和流控路由，Dcm 继续使用自己的物理和功能接收路由。
+
+例如在 `active_client_switches_targets_and_isolates_inflight_transfers` 中，CDD 以发送句柄 22、23 分别选择目标 A、B。A 使用请求／响应 ID `0x720/0x728` 和接收句柄 12，B 使用 `0x730/0x738` 和接收句柄 13。两条通道分别维护序号、BS、STmin 和超时，允许交错传输。轮询策略、同一目标的请求与响应关联、P2/P2* 及迟到响应的业务判定由 CDD 负责。仅凭相同 CAN ID 无法辨别同一目标的新旧事务。
+
+`CanTpTc` 按 Tx N-SDU 配置。启用时取消活动发送会终止本次传输并向上层报告一次 `E_NOT_OK`。已提交的 N-PDU 保留至下层确认，迟到确认只释放该资源。关闭、空闲或未知句柄返回 `E_NOT_OK`。Dcm 路径仍要求关闭发送取消。接收取消沿用已有的末帧等待限制。
+
 - 不适用（归属：AUTOSAR CanTp 规范的上游需求映射）：SWS_CanTp_NA_00327。
 - 差距 #821：SWS_CanTp_00288。共享连接资源耗尽时的多 N-SDU 仲裁仍需覆盖。
 - 差距 #871：SWS_CanTp_00033。补齐诊断目标剖面对所引 ISO 15765-2 版次未被 SWS 展开条款的核对。
@@ -15,7 +23,7 @@
 
 | 规则 | 范围 | 依据与风险控制 | 批准 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/CanTp/src/CanTp.c` 中 `CanTp_CancelTransmit` 与 `CanTp_CancelReceive` 的定义 | `SWS_CanTp_00246／00257` 规定这两个 API 经 `CanTp.h` 以外部链接提供；所选程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `CANTP_STATE` 区内读写本模块数据，在区外报告 Det 与通知 PduR，行为由 `cantp_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#43） |
+| MISRA C:2012 Rule 8.7（advisory） | `runtime/bsw/comm/CanTp/src/CanTp.c` 中 `CanTp_CancelTransmit` 与 `CanTp_CancelReceive` 的定义 | `SWS_CanTp_00246／00257` 规定这两个 API 经 `CanTp.h` 以外部链接提供；未配置取消服务的程序没有模块调用它们，Cppcheck 因此报告只在一个翻译单元中引用。偏离只影响符号可见性：两个函数只在 `CANTP_STATE` 区内读写本模块数据，在区外报告 Det 与通知 PduR，行为由 `cantp_contract.c` 验证；原始诊断保留，不加 suppression | 维护者 Umaru，2026-10-15（#43） |
 
 ## MemMap 的具体责任
 
