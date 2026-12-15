@@ -27,6 +27,11 @@ export type CommFocusRequest = {
   subTab?: 'matrix' | 'nm';
   frameId?: string;
   signalId?: string;
+  gwMode?: 'pdur' | 'com' | 'other';
+  gwSourceChannel?: string;
+  gwTargetChannel?: string;
+  gwSourceCanIfPath?: string;
+  gwRouteId?: string;
 };
 
 export type DiagFocusTab = 'did' | 'security' | 'dem' | 'nvm';

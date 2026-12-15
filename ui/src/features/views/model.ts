@@ -12,6 +12,22 @@ export {
   type GatewayRouteView,
   type CommunicationModel,
 } from './model/communication';
+export {
+  buildGatewayViewModel,
+  decodeEncodedGatewayCanId,
+  detectProposedCycle,
+  evaluateComGwCandidate,
+  evaluatePduRCandidate,
+  formatBitRange,
+  formatGatewayCanId,
+  formatIdFormatShort,
+  formatSignalScalingText,
+  type GatewayCandidateEvaluation,
+  type GatewayCandidateStatus,
+  type GatewayClientIssue,
+  type GatewaySubMode,
+  type GatewayViewModel,
+} from './model/gateway';
 export type {
   DiagnosticDemCycleOption,
   DiagnosticDemEnableGroupOption,

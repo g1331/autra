@@ -3,6 +3,7 @@ import { composedMessage, message } from '../i18n';
 import { native } from '../ipc/native';
 import { createBatchEditing } from '../features/editing/batchEditing';
 import { createDiagnosticActions } from '../features/editing/diagnosticActions';
+import { createGatewayActions, useSyncGatewayProjection } from '../features/editing/gatewayActions';
 import {
   createIntegrationActions,
   useInspectIntegration,
@@ -57,6 +58,7 @@ function useWorkbenchController() {
   });
   const batch = createBatchEditing(session, { invalidateAfterEdit, markStage, acceptIntegration });
   const diagnostic = createDiagnosticActions(session, { invalidateAfterEdit, acceptIntegration });
+  const gateway = createGatewayActions(session, { invalidateAfterEdit, acceptIntegration });
   const { applyDrafts, discardDrafts, continueReplacement, applyProject, ...project } =
     createProjectActions(session, {
       invalidateOperation,
@@ -88,6 +90,7 @@ function useWorkbenchController() {
   const testbench = createTestbenchActions(session, { run });
 
   useInspectIntegration(session, integration.inspectIntegration);
+  useSyncGatewayProjection(session, gateway.loadGatewayProjection);
   useSyncTestbenchStatus(session, testbench.refreshTestbenchStatus);
 
   function actionReason(action: string) {
@@ -172,6 +175,7 @@ function useWorkbenchController() {
     ...project,
     ...batch,
     ...diagnostic,
+    ...gateway,
     ...integration,
     ...delivery,
     ...testbench,

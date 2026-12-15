@@ -951,6 +951,23 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         a.floats(&mode, "ComTxModeRepetitionPeriod", Some("3600"), 0)?;
         a.floats(&mode, "ComTxModeTimePeriod", Some("3600"), 0)?;
     }
+    let gw_mapping = "Com/ComConfig/ComGwMapping";
+    a.container(gw_mapping, 0, None)?;
+    for (branch, upper) in [("ComGwSource", Some(1)), ("ComGwDestination", None)] {
+        let choice_path = format!("{gw_mapping}/{branch}");
+        a.choice(&choice_path, 1, upper)?;
+        let gw_signal = format!("{choice_path}/ComGwSignal");
+        a.container(&gw_signal, 0, Some(1))?;
+        a.reference(
+            &gw_signal,
+            "ComGwSignalRef",
+            "Com/ComConfig/ComSignal Com/ComConfig/ComSignalGroup/ComGroupSignal",
+            1,
+            Some(1),
+        )?;
+        a.entry_mut(&format!("{ROOT}{gw_signal}/ComGwSignalRef"))?
+            .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
+    }
     let general = "Com/ComGeneral";
     a.container(general, 1, Some(1))?;
     a.booleans(

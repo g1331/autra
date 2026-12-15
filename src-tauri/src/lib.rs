@@ -26,6 +26,9 @@ macro_rules! ipc_commands {
             diagnostics::diagnostic_defaults,
             diagnostics::preview_diagnostic_change,
             diagnostics::apply_diagnostic_change,
+            gateway::gateway_projection,
+            gateway::preview_gateway_change,
+            gateway::apply_gateway_change,
             configuration::preview_save_as_project,
             configuration::save_as_project_previewed,
             configuration::preview_application_initialization,
@@ -93,6 +96,7 @@ mod delivery;
 mod desktop;
 mod diagnostics;
 mod editing;
+mod gateway;
 mod project;
 mod settings;
 mod testbench;

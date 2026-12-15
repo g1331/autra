@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 mod application;
 mod changes;
 pub mod diagnostics;
+pub mod gateway;
 mod history;
 mod integration_editor;
 mod persistence;
