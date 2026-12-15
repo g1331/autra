@@ -443,6 +443,7 @@ function sessionLabel(
   t: (key: string, params?: Record<string, unknown>) => string,
 ) {
   if (sessionId === 0x01) return t('editor.testbench.sessionDefault');
+  if (sessionId === 0x02) return t('editor.testbench.sessionProgramming');
   if (sessionId === 0x03) return t('editor.testbench.sessionExtended');
   return t('editor.testbench.sessionOther', {
     code: `0x${sessionId.toString(16).toUpperCase().padStart(2, '0')}`,

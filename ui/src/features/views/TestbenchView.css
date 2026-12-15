@@ -459,6 +459,88 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+}
+.tb-uds-ctrl-grid {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.tb-uds-ctrl-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-uds-ctrl-badge.is-ok {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: 600;
+}
+.tb-uds-ctrl-badge.is-err {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+  font-weight: 600;
+}
+.tb-uds-boot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.tb-uds-boot-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.tb-uds-status-echo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: var(--input);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  min-width: 0;
+}
+.tb-uds-status-echo-copy {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-uds-status-echo button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-uds-disabled-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--secondary);
 }
 .tb-uds-row-between {
   display: flex;

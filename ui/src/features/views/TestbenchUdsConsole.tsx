@@ -26,8 +26,88 @@ function formatCanIdLabel(canId: number, extended: boolean): string {
 
 function sessionShortLabel(sessionId: number): string {
   if (sessionId === 0x01) return 'Default (0x01)';
+  if (sessionId === 0x02) return 'Programming (0x02)';
   if (sessionId === 0x03) return 'Extended (0x03)';
   return `0x${sessionId.toString(16).toUpperCase().padStart(2, '0')}`;
+}
+
+function toHexByte(val: number): string {
+  return val.toString(16).toUpperCase().padStart(2, '0');
+}
+
+export function formatCommControlModeLabel(
+  controlType: number,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (controlType === 0x00) return t('editor.testbench.ccCtrl00');
+  if (controlType === 0x01) return t('editor.testbench.ccCtrl01');
+  if (controlType === 0x02) return t('editor.testbench.ccCtrl02');
+  if (controlType === 0x03) return t('editor.testbench.ccCtrl03');
+  return `0x${toHexByte(controlType)}`;
+}
+
+export function formatCommControlModeShort(controlType: number): string {
+  if (controlType === 0x00) return '0x00 EnableRxAndTx';
+  if (controlType === 0x01) return '0x01 EnableRxAndDisableTx';
+  if (controlType === 0x02) return '0x02 DisableRxAndEnableTx';
+  if (controlType === 0x03) return '0x03 DisableRxAndTx';
+  return `0x${toHexByte(controlType)}`;
+}
+
+export function formatCommControlTypeLabel(
+  commType: number,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (commType === 0x01) return t('editor.testbench.ccType01');
+  if (commType === 0x02) return t('editor.testbench.ccType02');
+  if (commType === 0x03) return t('editor.testbench.ccType03');
+  return `0x${toHexByte(commType)}`;
+}
+
+export function formatCommControlTypeShort(commType: number): string {
+  if (commType === 0x01) return 'Normal (0x01)';
+  if (commType === 0x02) return 'NM (0x02)';
+  if (commType === 0x03) return 'Normal+NM (0x03)';
+  return `0x${toHexByte(commType)}`;
+}
+
+export function formatCommControlSubnetLabel(
+  subnet: number,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (subnet === 0x00) return t('editor.testbench.ccSubnetAll');
+  if (subnet === 0x0f) return t('editor.testbench.ccSubnetReceiving');
+  return t('editor.testbench.ccSubnetSpecific', {
+    hex: `0x${toHexByte(subnet)}`,
+    num: subnet,
+  });
+}
+
+export function formatCommControlSubnetShort(subnet: number): string {
+  if (subnet === 0x00) return 'All (0x00)';
+  if (subnet === 0x0f) return 'Receiving (0x0F)';
+  return `Subnet #${subnet} (0x${toHexByte(subnet)})`;
+}
+
+export function formatEcuResetName(resetType: number, configuredName?: string | null): string {
+  if (configuredName) return configuredName;
+  if (resetType === 0x01) return 'HardReset';
+  if (resetType === 0x02) return 'KeyOffOnReset';
+  if (resetType === 0x03) return 'SoftReset';
+  if (resetType === 0x04) return 'EnableRapidPowerShutDown';
+  if (resetType === 0x05) return 'DisableRapidPowerShutDown';
+  return `Reset_0x${toHexByte(resetType)}`;
+}
+
+export function formatPowerDownTimeLabel(
+  powerDownTime: number,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (powerDownTime === 0xff) return t('editor.testbench.udsPowerDownTimeNa');
+  return t('editor.testbench.udsPowerDownTime', {
+    sec: powerDownTime,
+    hex: `0x${toHexByte(powerDownTime)}`,
+  });
 }
 
 function formatDidOptionLabel(did: TestbenchDiagnosticInfo['dids'][number]): string {
@@ -65,6 +145,11 @@ export function TestbenchUdsConsole({
   const [keyHexInput, setKeyHexInput] = useState<string>('');
   const [lastSentKeyHex, setLastSentKeyHex] = useState<string>('');
   const [seedCopied, setSeedCopied] = useState(false);
+
+  const [selectedCcMode, setSelectedCcMode] = useState<string>('');
+  const [selectedCcType, setSelectedCcType] = useState<string>('');
+  const [selectedCcSubnet, setSelectedCcSubnet] = useState<string>('');
+  const [selectedResetType, setSelectedResetType] = useState<string>('');
 
   const [selectedDidHex, setSelectedDidHex] = useState<string>('');
   const [didWriteHex, setDidWriteHex] = useState<string>('');
@@ -109,6 +194,136 @@ export function TestbenchUdsConsole({
     if (!routines.length) return null;
     return routines.find((r) => r.hex === selectedRoutineHex) ?? routines[0]!;
   }, [routines, selectedRoutineHex]);
+
+  // 0x28 CommunicationControl derived configuration & selections
+  const commControl = diag?.communicationControl ?? null;
+  const commControlEnabled = Boolean(
+    commControl?.enabled &&
+    commControl.controlTypes.length > 0 &&
+    commControl.communicationTypes.length > 0 &&
+    commControl.subnets.length > 0,
+  );
+  const activeCcMode = useMemo(() => {
+    const modes = commControl?.controlTypes ?? [];
+    if (!modes.length) return null;
+    const picked = modes.find((m) => String(m) === selectedCcMode);
+    if (picked != null) return picked;
+    return modes.includes(0x03) ? 0x03 : modes[0]!;
+  }, [commControl, selectedCcMode]);
+  const activeCcType = useMemo(() => {
+    const types = commControl?.communicationTypes ?? [];
+    if (!types.length) return null;
+    const picked = types.find((ty) => String(ty) === selectedCcType);
+    if (picked != null) return picked;
+    return types.includes(0x03) ? 0x03 : types[0]!;
+  }, [commControl, selectedCcType]);
+  const activeCcSubnet = useMemo(() => {
+    const subnets = commControl?.subnets ?? [];
+    if (!subnets.length) return null;
+    const picked = subnets.find((s) => String(s) === selectedCcSubnet);
+    if (picked != null) return picked;
+    return subnets.includes(0x00) ? 0x00 : subnets[0]!;
+  }, [commControl, selectedCcSubnet]);
+
+  const commControlReqHex = useMemo(() => {
+    if (
+      !commControlEnabled ||
+      activeCcMode == null ||
+      activeCcType == null ||
+      activeCcSubnet == null
+    ) {
+      return null;
+    }
+    const sub = sprmib ? activeCcMode | 0x80 : activeCcMode;
+    const commByte = ((activeCcSubnet & 0x0f) << 4) | (activeCcType & 0x0f);
+    return `28 ${toHexByte(sub)} ${toHexByte(commByte)}`;
+  }, [commControlEnabled, activeCcMode, activeCcType, activeCcSubnet, sprmib]);
+
+  const ccPrecondUnmet = useMemo(() => {
+    if (!commControlEnabled || !commControl || activeCcMode == null) return false;
+    const svcSesUnmet =
+      commControl.sessions.length > 0 && !commControl.sessions.includes(activeSession);
+    const svcSecUnmet =
+      commControl.securityLevels.length > 0 &&
+      !commControl.securityLevels.includes(activeSecurityLevel);
+    const subRule = commControl.subfunctionAccess.find((a) => a.subfunction === activeCcMode);
+    const subSesUnmet = Boolean(
+      subRule && subRule.sessions.length > 0 && !subRule.sessions.includes(activeSession),
+    );
+    const subSecUnmet = Boolean(
+      subRule &&
+      subRule.securityLevels.length > 0 &&
+      !subRule.securityLevels.includes(activeSecurityLevel),
+    );
+    return svcSesUnmet || svcSecUnmet || subSesUnmet || subSecUnmet;
+  }, [commControlEnabled, commControl, activeCcMode, activeSession, activeSecurityLevel]);
+
+  const latestCommControlResult = useMemo(() => {
+    return udsHistory.find((item) => item.serviceId === 0x28) ?? null;
+  }, [udsHistory]);
+
+  // 0x11 ECUReset & 0x10 02 ProgrammingSession derived configuration & selections
+  const ecuReset = diag?.ecuReset ?? null;
+  const ecuResetEnabled = Boolean(ecuReset?.enabled && ecuReset.resetTypes.length > 0);
+  const activeResetCfg = useMemo(() => {
+    const types = ecuReset?.resetTypes ?? [];
+    if (!types.length) return null;
+    return types.find((r) => String(r.resetType) === selectedResetType) ?? types[0]!;
+  }, [ecuReset, selectedResetType]);
+  const ecuResetReqHex = useMemo(() => {
+    if (!ecuResetEnabled || !activeResetCfg) return null;
+    const sub = sprmib ? activeResetCfg.resetType | 0x80 : activeResetCfg.resetType;
+    return `11 ${toHexByte(sub)}`;
+  }, [ecuResetEnabled, activeResetCfg, sprmib]);
+
+  const programmingSession = diag?.programmingSession ?? null;
+  const programmingEnabled = Boolean(programmingSession?.enabled);
+  const progReqHex = sprmib ? '10 82' : '10 02';
+
+  const bootResetPrecondUnmet = useMemo(() => {
+    const resetUnmet = Boolean(
+      ecuResetEnabled &&
+      ecuReset &&
+      activeResetCfg &&
+      ((ecuReset.sessions.length > 0 && !ecuReset.sessions.includes(activeSession)) ||
+        (ecuReset.securityLevels.length > 0 &&
+          !ecuReset.securityLevels.includes(activeSecurityLevel)) ||
+        (activeResetCfg.sessions.length > 0 && !activeResetCfg.sessions.includes(activeSession)) ||
+        (activeResetCfg.securityLevels.length > 0 &&
+          !activeResetCfg.securityLevels.includes(activeSecurityLevel))),
+    );
+    const progUnmet = Boolean(
+      programmingEnabled &&
+      programmingSession &&
+      ((programmingSession.sessions.length > 0 &&
+        !programmingSession.sessions.includes(activeSession)) ||
+        (programmingSession.securityLevels.length > 0 &&
+          !programmingSession.securityLevels.includes(activeSecurityLevel))),
+    );
+    return resetUnmet || progUnmet;
+  }, [
+    ecuResetEnabled,
+    ecuReset,
+    activeResetCfg,
+    programmingEnabled,
+    programmingSession,
+    activeSession,
+    activeSecurityLevel,
+  ]);
+
+  const latestBootOrResetResult = useMemo(() => {
+    return (
+      udsHistory.find((item) => {
+        if (item.serviceId === 0x11) return true;
+        if (item.serviceId === 0x10) {
+          if (item.sessionId === 0x02 || item.bootloaderHandoffReady) return true;
+          const req = parseHexPayload(item.requestHex);
+          return req.ok && req.bytes.length >= 2 && (req.bytes[1]! & 0x7f) === 0x02;
+        }
+        return false;
+      }) ?? null
+    );
+  }, [udsHistory]);
 
   // Per-level security state (avoid bleeding L1 attempts/cooldown/seed into L2)
   const activeSecState = useMemo(() => {
@@ -383,10 +598,10 @@ export function TestbenchUdsConsole({
               </div>
             </div>
 
-            {/* TAB 1: Session (0x10/0x3E) & Security (0x27) */}
+            {/* TAB 1: Session (0x10/0x3E), CommunicationControl (0x28), ECUReset/Boot (0x11/0x10 02) & Security (0x27) */}
             {activeTab === 'session' ? (
               <div className="tb-col" data-testid="tb-uds-panel-session">
-                <div className="tb-uds-btn-row-3">
+                <div className="tb-uds-grid">
                   <button
                     type="button"
                     className={`tb-uds-btn${activeSession === 0x01 ? ' is-active' : ''}`}
@@ -409,6 +624,20 @@ export function TestbenchUdsConsole({
                     <span className="tb-uds-btn-hex mono">{sprmib ? '10 83' : '10 03'}</span>
                     <span className="tb-uds-btn-desc">
                       {t('editor.testbench.udsExtendedSession')}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`tb-uds-btn${activeSession === 0x02 ? ' is-active' : ''}`}
+                    disabled={!canInteract || !programmingEnabled}
+                    onClick={() => sendSessionCmd('10', 0x02, 'Programming Session')}
+                    data-testid="tb-uds-10-02"
+                  >
+                    <span className="tb-uds-btn-hex mono">{progReqHex}</span>
+                    <span className="tb-uds-btn-desc">
+                      {programmingEnabled
+                        ? t('editor.testbench.udsProgrammingSession')
+                        : t('editor.testbench.udsProgrammingSessionDisabled')}
                     </span>
                   </button>
                   <button
@@ -463,6 +692,337 @@ export function TestbenchUdsConsole({
                       +5000 ms
                     </button>
                   </div>
+                </div>
+
+                {/* UDS 0x28 CommunicationControl Card */}
+                <div className="tb-uds-subbox" data-testid="tb-uds-comm-control-card">
+                  <div className="tb-uds-row-between">
+                    <span className="tb-pane-title">{t('editor.testbench.ccTitle')}</span>
+                    <span
+                      className={`tb-uds-ctrl-badge mono${
+                        !commControlEnabled
+                          ? ''
+                          : latestCommControlResult?.status === 'positive' ||
+                              latestCommControlResult?.status === 'suppressed'
+                            ? ' is-ok'
+                            : latestCommControlResult?.status === 'negative'
+                              ? ' is-err'
+                              : ''
+                      }`}
+                      data-testid="tb-cc-status-text"
+                    >
+                      {!commControlEnabled
+                        ? t('editor.testbench.ccDisabledBadge')
+                        : latestCommControlResult?.status === 'positive' &&
+                            latestCommControlResult.commControlType != null
+                          ? `0x68 · ${formatCommControlModeShort(latestCommControlResult.commControlType)}`
+                          : latestCommControlResult?.status === 'suppressed' &&
+                              latestCommControlResult.commControlType != null
+                            ? `SPRMIB · ${formatCommControlModeShort(latestCommControlResult.commControlType)}`
+                            : latestCommControlResult?.status === 'negative' &&
+                                latestCommControlResult.nrcCode != null
+                              ? `NRC 0x${toHexByte(latestCommControlResult.nrcCode)}`
+                              : t('editor.testbench.ccIdleBadge')}
+                    </span>
+                  </div>
+
+                  {commControlEnabled &&
+                  commControl &&
+                  activeCcMode != null &&
+                  activeCcType != null &&
+                  activeCcSubnet != null ? (
+                    <>
+                      <div className="tb-uds-ctrl-grid">
+                        <span className="tb-field-label">{t('editor.testbench.ccModeLabel')}</span>
+                        <SelectField
+                          className="tb-uds-select-flex"
+                          ariaLabel={t('editor.testbench.ccModeLabel')}
+                          value={String(activeCcMode)}
+                          onValueChange={setSelectedCcMode}
+                          options={commControl.controlTypes.map((code) => ({
+                            value: String(code),
+                            label: formatCommControlModeLabel(code, t),
+                          }))}
+                        />
+
+                        <span className="tb-field-label">
+                          {t('editor.testbench.ccCommTypeLabel')}
+                        </span>
+                        <SelectField
+                          className="tb-uds-select-flex"
+                          ariaLabel={t('editor.testbench.ccCommTypeLabel')}
+                          value={String(activeCcType)}
+                          onValueChange={setSelectedCcType}
+                          options={commControl.communicationTypes.map((code) => ({
+                            value: String(code),
+                            label: formatCommControlTypeLabel(code, t),
+                          }))}
+                        />
+
+                        <span className="tb-field-label">
+                          {t('editor.testbench.ccSubnetLabel')}
+                        </span>
+                        <SelectField
+                          className="tb-uds-select-flex"
+                          ariaLabel={t('editor.testbench.ccSubnetLabel')}
+                          value={String(activeCcSubnet)}
+                          onValueChange={setSelectedCcSubnet}
+                          options={commControl.subnets.map((subnet) => ({
+                            value: String(subnet),
+                            label: formatCommControlSubnetLabel(subnet, t),
+                          }))}
+                        />
+                      </div>
+
+                      <div className="tb-uds-status-echo mono">
+                        <span
+                          className="tb-uds-status-echo-copy"
+                          data-testid="tb-cc-last-result"
+                          title={
+                            latestCommControlResult?.responseHex ??
+                            latestCommControlResult?.requestHex ??
+                            undefined
+                          }
+                        >
+                          {t('editor.testbench.ccLastLabel')}{' '}
+                          <strong>
+                            {latestCommControlResult
+                              ? latestCommControlResult.status === 'negative' &&
+                                latestCommControlResult.nrcCode != null
+                                ? `NRC 0x${toHexByte(latestCommControlResult.nrcCode)} · ${latestCommControlResult.nrcName ?? ''}`
+                                : latestCommControlResult.commControlType != null
+                                  ? `${latestCommControlResult.status === 'suppressed' ? 'SPRMIB' : '0x68'} · ${formatCommControlModeShort(latestCommControlResult.commControlType)}${
+                                      latestCommControlResult.commControlCommType != null
+                                        ? ` · ${formatCommControlTypeShort(latestCommControlResult.commControlCommType)}`
+                                        : ''
+                                    }${
+                                      latestCommControlResult.commControlSubnet != null
+                                        ? ` · ${formatCommControlSubnetShort(latestCommControlResult.commControlSubnet)}`
+                                        : ''
+                                    }`
+                                  : (latestCommControlResult.responseHex ?? '—')
+                              : t('editor.testbench.ccNoResultYet')}
+                          </strong>
+                        </span>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={!canInteract || !commControlReqHex}
+                          onClick={() => {
+                            if (!commControlReqHex) return;
+                            onSendUds(
+                              commControlReqHex,
+                              `CommunicationControl ${formatCommControlModeShort(activeCcMode)}`,
+                            );
+                          }}
+                          data-testid="tb-uds-28-send"
+                        >
+                          <Send size={iconSize.inline} aria-hidden="true" />
+                          {t('editor.testbench.ccSendBtn', { hex: commControlReqHex ?? '28 ??' })}
+                        </button>
+                      </div>
+
+                      {ccPrecondUnmet ? (
+                        <p className="tb-precond-hint" data-testid="tb-cc-precond-hint">
+                          {t('editor.testbench.ccPrecondHint', {
+                            session: sessionShortLabel(activeSession),
+                            security: secStateSummary,
+                          })}
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="tb-uds-row-between">
+                      <p className="tb-uds-disabled-note" data-testid="tb-cc-not-configured">
+                        {t('editor.testbench.ccNotConfigured')}
+                      </p>
+                      <button type="button" disabled data-testid="tb-uds-28-send">
+                        <Send size={iconSize.inline} aria-hidden="true" />
+                        {t('editor.testbench.ccSendBtn', { hex: '28' })}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* UDS 0x11 ECUReset & 0x10 02 Bootloader Handoff Card */}
+                <div className="tb-uds-subbox" data-testid="tb-uds-boot-reset-card">
+                  <div className="tb-uds-row-between">
+                    <span className="tb-pane-title">{t('editor.testbench.bootResetTitle')}</span>
+                    <span
+                      className={`tb-uds-ctrl-badge mono${
+                        !programmingEnabled && !ecuResetEnabled
+                          ? ''
+                          : latestBootOrResetResult?.status === 'negative'
+                            ? ' is-err'
+                            : latestBootOrResetResult?.bootloaderHandoffReady ||
+                                activeSession === 0x02 ||
+                                latestBootOrResetResult?.status === 'positive'
+                              ? ' is-ok'
+                              : ''
+                      }`}
+                      data-testid="tb-boot-status-text"
+                    >
+                      {!programmingEnabled && !ecuResetEnabled
+                        ? t('editor.testbench.bootDisabledBadge')
+                        : latestBootOrResetResult?.status === 'negative' &&
+                            latestBootOrResetResult.nrcCode != null
+                          ? `NRC 0x${toHexByte(latestBootOrResetResult.nrcCode)}`
+                          : latestBootOrResetResult?.bootloaderHandoffReady ||
+                              activeSession === 0x02
+                            ? t('editor.testbench.bootReadyBadge')
+                            : latestBootOrResetResult?.ecuResetType != null
+                              ? `0x51 · ${formatEcuResetName(latestBootOrResetResult.ecuResetType)}`
+                              : programmingEnabled && programmingSession?.bootType
+                                ? `${
+                                    programmingSession.bootType === 'oem_boot'
+                                      ? 'OEM Boot'
+                                      : 'Sys Boot'
+                                  }`
+                                : t('editor.testbench.ccIdleBadge')}
+                    </span>
+                  </div>
+
+                  {/* 0x10 02 Programming Session / Bootloader Handoff Strip */}
+                  {programmingEnabled && programmingSession ? (
+                    <div className="tb-uds-boot-row" data-testid="tb-prog-handoff-row">
+                      <div className="tb-uds-boot-meta">
+                        <span className="tb-field-label">
+                          {t('editor.testbench.bootModeLabel')}
+                        </span>
+                        <span className="role-tag mono">
+                          {programmingSession.bootType === 'sys_boot'
+                            ? t('editor.testbench.bootTypeSys')
+                            : t('editor.testbench.bootTypeOem')}
+                        </span>
+                        {programmingSession.responseTiming ? (
+                          <span className="role-tag mono">
+                            {programmingSession.responseTiming === 'after_reset'
+                              ? t('editor.testbench.restartTimingAfter')
+                              : t('editor.testbench.restartTimingBefore')}
+                          </span>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canInteract}
+                        onClick={() => sendSessionCmd('10', 0x02, 'Programming Session')}
+                        data-testid="tb-uds-boot-10-02"
+                      >
+                        {t('editor.testbench.bootEnterProgBtn', { hex: progReqHex })}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="tb-uds-row-between">
+                      <p className="tb-uds-disabled-note" data-testid="tb-prog-not-configured">
+                        {t('editor.testbench.progNotConfigured')}
+                      </p>
+                      <button type="button" disabled data-testid="tb-uds-boot-10-02">
+                        {t('editor.testbench.bootEnterProgBtn', { hex: '10 02' })}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* 0x11 ECUReset Controls */}
+                  {ecuResetEnabled && ecuReset && activeResetCfg ? (
+                    <div className="tb-uds-ctrl-grid">
+                      <span className="tb-field-label">{t('editor.testbench.resetTypeLabel')}</span>
+                      <div className="tb-uds-inline">
+                        <SelectField
+                          className="tb-uds-select-flex"
+                          ariaLabel={t('editor.testbench.resetTypeLabel')}
+                          value={String(activeResetCfg.resetType)}
+                          onValueChange={setSelectedResetType}
+                          options={ecuReset.resetTypes.map((rst) => {
+                            const timingShort =
+                              rst.responseTiming === 'after_reset' ? 'AFTER_RESET' : 'BEFORE_RESET';
+                            return {
+                              value: String(rst.resetType),
+                              label: `0x${toHexByte(rst.resetType)} · ${rst.name} (${timingShort})`,
+                            };
+                          })}
+                        />
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={!canInteract || !ecuResetReqHex}
+                          onClick={() => {
+                            if (!ecuResetReqHex) return;
+                            onSendUds(ecuResetReqHex, `ECUReset ${activeResetCfg.name}`);
+                          }}
+                          data-testid="tb-uds-11-send"
+                        >
+                          <Send size={iconSize.inline} aria-hidden="true" />
+                          {t('editor.testbench.resetSendBtn', { hex: ecuResetReqHex ?? '11 ??' })}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="tb-uds-row-between">
+                      <p className="tb-uds-disabled-note" data-testid="tb-reset-not-configured">
+                        {t('editor.testbench.resetNotConfigured')}
+                      </p>
+                      <button type="button" disabled data-testid="tb-uds-11-send">
+                        <Send size={iconSize.inline} aria-hidden="true" />
+                        {t('editor.testbench.resetSendBtn', { hex: '11' })}
+                      </button>
+                    </div>
+                  )}
+
+                  {programmingEnabled || ecuResetEnabled ? (
+                    <div className="tb-uds-status-echo mono">
+                      <span
+                        className="tb-uds-status-echo-copy"
+                        data-testid="tb-boot-last-result"
+                        title={
+                          latestBootOrResetResult?.responseHex ??
+                          latestBootOrResetResult?.requestHex ??
+                          undefined
+                        }
+                      >
+                        {t('editor.testbench.bootLastLabel')}{' '}
+                        <strong>
+                          {latestBootOrResetResult
+                            ? latestBootOrResetResult.status === 'negative' &&
+                              latestBootOrResetResult.nrcCode != null
+                              ? `NRC 0x${toHexByte(latestBootOrResetResult.nrcCode)} · ${latestBootOrResetResult.nrcName ?? ''}`
+                              : latestBootOrResetResult.serviceId === 0x10 &&
+                                  (latestBootOrResetResult.sessionId === 0x02 ||
+                                    latestBootOrResetResult.bootloaderHandoffReady)
+                                ? `${latestBootOrResetResult.status === 'suppressed' ? 'SPRMIB' : '0x50 02'} · Programming${
+                                    latestBootOrResetResult.p2Ms != null
+                                      ? ` (P2=${latestBootOrResetResult.p2Ms} ms / P2*=${latestBootOrResetResult.p2StarMs ?? 0} ms)`
+                                      : ''
+                                  } · ${t('editor.testbench.bootReadyBadge')}`
+                                : latestBootOrResetResult.ecuResetType != null
+                                  ? `${latestBootOrResetResult.status === 'suppressed' ? 'SPRMIB' : '0x51'} · 0x${toHexByte(latestBootOrResetResult.ecuResetType)} ${formatEcuResetName(latestBootOrResetResult.ecuResetType)}${
+                                      latestBootOrResetResult.powerDownTime != null
+                                        ? ` · ${formatPowerDownTimeLabel(latestBootOrResetResult.powerDownTime, t)}`
+                                        : ''
+                                    }`
+                                  : (latestBootOrResetResult.responseHex ??
+                                    t('editor.testbench.udsStatusNoResponse'))
+                            : t('editor.testbench.bootNoResultYet')}
+                        </strong>
+                      </span>
+                    </div>
+                  ) : null}
+
+                  {(activeResetCfg?.responseTiming === 'after_reset' ||
+                    programmingSession?.responseTiming === 'after_reset') &&
+                  (programmingEnabled || ecuResetEnabled) ? (
+                    <p className="tb-precond-hint" data-testid="tb-boot-after-reset-hint">
+                      {t('editor.testbench.resetAfterHint')}
+                    </p>
+                  ) : null}
+
+                  {bootResetPrecondUnmet ? (
+                    <p className="tb-precond-hint" data-testid="tb-boot-precond-hint">
+                      {t('editor.testbench.bootPrecondHint', {
+                        session: sessionShortLabel(activeSession),
+                        security: secStateSummary,
+                      })}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="tb-uds-subbox">

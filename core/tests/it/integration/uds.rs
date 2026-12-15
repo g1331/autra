@@ -104,3 +104,111 @@ fn communication_control_and_restart_plan() {
         assert!(build(&invalid).is_err(), "{key}={value}");
     }
 }
+
+#[test]
+fn testbench_catalog_exposes_comm_control_ecu_reset_and_programming_session() {
+    use autosar_config_core::integration::testbench::{
+        TestbenchBootloaderType, TestbenchCatalog, TestbenchRestartResponseTiming,
+    };
+
+    // Baseline UDS project without 0x28 / 0x11 / 0x10 02 must honestly report all three disabled.
+    let baseline_plan = build(&crate::support::uds::sources()).unwrap();
+    let baseline_catalog = TestbenchCatalog::from_plan(baseline_plan.description());
+    let baseline_diag = baseline_catalog
+        .diagnostic
+        .as_ref()
+        .expect("baseline diagnostic catalog");
+    assert!(!baseline_diag.supported_services.contains(&0x11));
+    assert!(!baseline_diag.supported_services.contains(&0x28));
+    assert!(!baseline_diag.communication_control.enabled);
+    assert!(baseline_diag.communication_control.control_types.is_empty());
+    assert!(
+        baseline_diag
+            .communication_control
+            .communication_types
+            .is_empty()
+    );
+    assert!(baseline_diag.communication_control.subnets.is_empty());
+    assert!(!baseline_diag.ecu_reset.enabled);
+    assert!(baseline_diag.ecu_reset.reset_types.is_empty());
+    assert!(!baseline_diag.programming_session.enabled);
+    assert_eq!(baseline_diag.programming_session.boot_type, None);
+    assert_eq!(baseline_diag.programming_session.response_timing, None);
+
+    // Full control/boot project must expose exact configured subnets, control types, reset types, and boot handoff.
+    let control_sources = crate::support::uds::control_sources();
+    let control_plan = build(&control_sources).unwrap();
+    let control_catalog = TestbenchCatalog::from_plan(control_plan.description());
+    let control_diag = control_catalog
+        .diagnostic
+        .as_ref()
+        .expect("control diagnostic catalog");
+    assert!(control_diag.supported_services.contains(&0x11));
+    assert!(control_diag.supported_services.contains(&0x28));
+
+    let cc = &control_diag.communication_control;
+    assert!(cc.enabled);
+    assert_eq!(cc.control_types, vec![0x00, 0x01, 0x02, 0x03]);
+    assert_eq!(cc.communication_types, vec![0x01, 0x02, 0x03]);
+    assert_eq!(cc.subnets, vec![0x00, 0x02, 0x0F]);
+    assert_eq!(cc.sessions, vec![0x03]);
+    assert!(cc.security_levels.is_empty());
+    let sub1 = cc
+        .subfunction_access
+        .iter()
+        .find(|a| a.subfunction == 0x01)
+        .expect("subfunction 0x01 access");
+    assert_eq!(sub1.security_levels, vec![1]);
+    let sub2 = cc
+        .subfunction_access
+        .iter()
+        .find(|a| a.subfunction == 0x02)
+        .expect("subfunction 0x02 access");
+    assert_eq!(sub2.sessions, vec![0x01]);
+
+    let rst = &control_diag.ecu_reset;
+    assert!(rst.enabled);
+    assert_eq!(rst.reset_types.len(), 2);
+    assert_eq!(rst.reset_types[0].reset_type, 0x01);
+    assert_eq!(rst.reset_types[0].name, "HardReset");
+    assert_eq!(
+        rst.reset_types[0].response_timing,
+        TestbenchRestartResponseTiming::AfterReset
+    );
+    assert_eq!(rst.reset_types[1].reset_type, 0x03);
+    assert_eq!(rst.reset_types[1].name, "SoftReset");
+    assert_eq!(
+        rst.reset_types[1].response_timing,
+        TestbenchRestartResponseTiming::BeforeReset
+    );
+
+    let prog = &control_diag.programming_session;
+    assert!(prog.enabled);
+    assert_eq!(prog.boot_type, Some(TestbenchBootloaderType::OemBoot));
+    assert_eq!(
+        prog.response_timing,
+        Some(TestbenchRestartResponseTiming::AfterReset)
+    );
+
+    // Verify SysBoot + BeforeReset variant is reflected accurately.
+    let mut sys_respapp = control_sources;
+    crate::support::mainline::parameter(
+        &mut sys_respapp,
+        "DCM_PROGRAMMING_SESSION",
+        "DcmDspSessionForBoot",
+        "DCM_SYS_BOOT_RESPAPP",
+    );
+    let sys_plan = build(&sys_respapp).unwrap();
+    let sys_catalog = TestbenchCatalog::from_plan(sys_plan.description());
+    let sys_prog = &sys_catalog
+        .diagnostic
+        .as_ref()
+        .expect("sys boot diagnostic catalog")
+        .programming_session;
+    assert!(sys_prog.enabled);
+    assert_eq!(sys_prog.boot_type, Some(TestbenchBootloaderType::SysBoot));
+    assert_eq!(
+        sys_prog.response_timing,
+        Some(TestbenchRestartResponseTiming::BeforeReset)
+    );
+}

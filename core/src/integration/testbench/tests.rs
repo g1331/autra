@@ -136,6 +136,9 @@ fn isotp_and_uds_positive_and_negative_parsing() {
         persistence_enabled: false,
         supported_services: vec![0x10, 0x3E, 0x22],
         planned_services: Vec::new(),
+        communication_control: Default::default(),
+        ecu_reset: Default::default(),
+        programming_session: Default::default(),
     };
     let sf = encode_uds_isotp_frames(&[0x22, 0x12, 0x34], &diag).unwrap();
     assert_eq!(
@@ -297,6 +300,77 @@ fn isotp_and_uds_positive_and_negative_parsing() {
     assert_eq!(dtc_off.dtc_setting_on, Some(false));
     let dtc_on = parse_uds_response(&[0x85, 0x01], Some(&[0xC5, 0x01]), 1);
     assert_eq!(dtc_on.dtc_setting_on, Some(true));
+
+    // Decode 0x68 CommunicationControl positive + SPRMIB + NRC
+    let cc_pos = parse_uds_response(&[0x28, 0x03, 0x23], Some(&[0x68, 0x03]), 1);
+    assert_eq!(cc_pos.status, UdsResponseStatus::Positive);
+    assert_eq!(cc_pos.comm_control_type, Some(0x03));
+    assert_eq!(cc_pos.comm_control_comm_type, Some(0x03));
+    assert_eq!(cc_pos.comm_control_subnet, Some(0x02));
+
+    let cc_recv = parse_uds_response(&[0x28, 0x00, 0xF1], Some(&[0x68, 0x00]), 1);
+    assert_eq!(cc_recv.comm_control_type, Some(0x00));
+    assert_eq!(cc_recv.comm_control_comm_type, Some(0x01));
+    assert_eq!(cc_recv.comm_control_subnet, Some(0x0F));
+
+    let cc_sprmib = parse_uds_response(&[0x28, 0x83, 0x03], None, 0);
+    assert_eq!(cc_sprmib.status, UdsResponseStatus::Suppressed);
+    assert_eq!(cc_sprmib.comm_control_type, Some(0x03));
+    assert_eq!(cc_sprmib.comm_control_comm_type, Some(0x03));
+    assert_eq!(cc_sprmib.comm_control_subnet, Some(0x00));
+
+    // Decode 0x51 ECUReset (with and without powerDownTime + SPRMIB)
+    let reset_hard = parse_uds_response(&[0x11, 0x01], Some(&[0x51, 0x01]), 1);
+    assert_eq!(reset_hard.status, UdsResponseStatus::Positive);
+    assert_eq!(reset_hard.ecu_reset_type, Some(0x01));
+    assert_eq!(reset_hard.power_down_time, None);
+
+    let reset_pdt = parse_uds_response(&[0x11, 0x04], Some(&[0x51, 0x04, 0x1E]), 1);
+    assert_eq!(reset_pdt.ecu_reset_type, Some(0x04));
+    assert_eq!(reset_pdt.power_down_time, Some(0x1E));
+
+    let reset_sprmib = parse_uds_response(&[0x11, 0x83], None, 0);
+    assert_eq!(reset_sprmib.status, UdsResponseStatus::Suppressed);
+    assert_eq!(reset_sprmib.ecu_reset_type, Some(0x03));
+
+    // Decode 0x50 02 ProgrammingSession + Bootloader handoff readiness
+    assert_eq!(ses.bootloader_handoff_ready, None);
+    let prog = parse_uds_response(
+        &[0x10, 0x02],
+        Some(&[0x50, 0x02, 0x00, 0x32, 0x01, 0xF4]),
+        1,
+    );
+    assert_eq!(prog.status, UdsResponseStatus::Positive);
+    assert_eq!(prog.session_id, Some(0x02));
+    assert_eq!(prog.p2_ms, Some(50));
+    assert_eq!(prog.p2_star_ms, Some(5000));
+    assert_eq!(prog.bootloader_handoff_ready, Some(true));
+
+    let prog_sprmib = parse_uds_response(&[0x10, 0x82], None, 0);
+    assert_eq!(prog_sprmib.status, UdsResponseStatus::Suppressed);
+    assert_eq!(prog_sprmib.session_id, Some(0x02));
+    assert_eq!(prog_sprmib.bootloader_handoff_ready, Some(true));
+
+    // Negative responses for 0x28 / 0x11 / 0x10 preserve readable NRC details
+    for (req, nrc, expected_name) in [
+        (
+            &[0x28u8, 0x03, 0x03][..],
+            0x7Eu8,
+            "subFunctionNotSupportedInActiveSession",
+        ),
+        (&[0x28u8, 0x01, 0x01][..], 0x33u8, "securityAccessDenied"),
+        (&[0x28u8, 0x03, 0x53][..], 0x31u8, "requestOutOfRange"),
+        (&[0x11u8, 0x01][..], 0x22u8, "conditionsNotCorrect"),
+        (&[0x10u8, 0x02][..], 0x12u8, "subFunctionNotSupported"),
+    ] {
+        let neg_resp = parse_uds_response(req, Some(&[0x7F, req[0], nrc]), 1);
+        assert_eq!(neg_resp.status, UdsResponseStatus::Negative);
+        assert_eq!(neg_resp.nrc_code, Some(nrc));
+        assert_eq!(neg_resp.nrc_name.as_deref(), Some(expected_name));
+        assert_eq!(neg_resp.comm_control_type, None);
+        assert_eq!(neg_resp.ecu_reset_type, None);
+        assert_eq!(neg_resp.bootloader_handoff_ready, None);
+    }
 }
 
 #[test]
@@ -679,6 +753,9 @@ for raw in sys.stdin:
             persistence_enabled,
             supported_services: vec![0x10, 0x3E, 0x27, 0x14, 0x85],
             planned_services: Vec::new(),
+            communication_control: Default::default(),
+            ecu_reset: Default::default(),
+            programming_session: Default::default(),
         }),
         persistence_enabled,
         network_management: None,
@@ -1022,6 +1099,9 @@ for raw in sys.stdin:
             persistence_enabled: true,
             supported_services: vec![0x10, 0x22, 0x27, 0x14, 0x85],
             planned_services: Vec::new(),
+            communication_control: Default::default(),
+            ecu_reset: Default::default(),
+            programming_session: Default::default(),
         }),
         persistence_enabled: true,
         network_management: None,

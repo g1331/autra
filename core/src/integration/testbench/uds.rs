@@ -299,11 +299,34 @@ pub fn parse_uds_response_with_context(
 ) -> UdsResponseView {
     let service_id = request_bytes.first().copied().unwrap_or(0);
     let request_hex = format_hex_spaced(request_bytes);
-    let sprmib = matches!(service_id, 0x10 | 0x19 | 0x27 | 0x31 | 0x3E | 0x85)
-        && request_bytes.get(1).is_some_and(|sub| (sub & 0x80) != 0);
+    let sprmib = matches!(
+        service_id,
+        0x10 | 0x11 | 0x19 | 0x27 | 0x28 | 0x31 | 0x3E | 0x85
+    ) && request_bytes.get(1).is_some_and(|sub| (sub & 0x80) != 0);
 
     let Some(resp) = response_bytes else {
         let suppressed_session = if sprmib && service_id == 0x10 {
+            request_bytes.get(1).map(|sub| sub & 0x7F)
+        } else {
+            None
+        };
+        let suppressed_bootloader_ready = (suppressed_session == Some(0x02)).then_some(true);
+        let suppressed_comm_control_type = if sprmib && service_id == 0x28 {
+            request_bytes.get(1).map(|sub| sub & 0x7F)
+        } else {
+            None
+        };
+        let suppressed_comm_control_comm_type = if sprmib && service_id == 0x28 {
+            request_bytes.get(2).map(|b| b & 0x0F)
+        } else {
+            None
+        };
+        let suppressed_comm_control_subnet = if sprmib && service_id == 0x28 {
+            request_bytes.get(2).map(|b| b >> 4)
+        } else {
+            None
+        };
+        let suppressed_ecu_reset_type = if sprmib && service_id == 0x11 {
             request_bytes.get(1).map(|sub| sub & 0x7F)
         } else {
             None
@@ -359,6 +382,12 @@ pub fn parse_uds_response_with_context(
             dtc_records: Vec::new(),
             dtc_snapshot: None,
             dtc_setting_on: suppressed_dtc_setting,
+            comm_control_type: suppressed_comm_control_type,
+            comm_control_comm_type: suppressed_comm_control_comm_type,
+            comm_control_subnet: suppressed_comm_control_subnet,
+            ecu_reset_type: suppressed_ecu_reset_type,
+            power_down_time: None,
+            bootloader_handoff_ready: suppressed_bootloader_ready,
             rcrrp_count,
             nrc_code: None,
             nrc_name: None,
@@ -400,6 +429,12 @@ pub fn parse_uds_response_with_context(
             dtc_records: Vec::new(),
             dtc_snapshot: None,
             dtc_setting_on: None,
+            comm_control_type: None,
+            comm_control_comm_type: None,
+            comm_control_subnet: None,
+            ecu_reset_type: None,
+            power_down_time: None,
+            bootloader_handoff_ready: None,
             rcrrp_count,
             nrc_code: Some(nrc),
             nrc_name: Some(name.into()),
@@ -428,13 +463,33 @@ pub fn parse_uds_response_with_context(
     let mut dtc_records = Vec::new();
     let mut dtc_snapshot = None;
     let mut dtc_setting_on = None;
+    let mut comm_control_type = None;
+    let mut comm_control_comm_type = None;
+    let mut comm_control_subnet = None;
+    let mut ecu_reset_type = None;
+    let mut power_down_time = None;
+    let mut bootloader_handoff_ready = None;
 
     match response_sid {
         Some(0x50) if resp.len() >= 2 => {
             session_id = Some(resp[1]);
+            if resp[1] == 0x02 {
+                bootloader_handoff_ready = Some(true);
+            }
             if resp.len() >= 6 {
                 p2_ms = Some(u16::from_be_bytes([resp[2], resp[3]]));
                 p2_star_ms = Some(u32::from(u16::from_be_bytes([resp[4], resp[5]])) * 10);
+            }
+        }
+        Some(0x51) if resp.len() >= 2 => {
+            ecu_reset_type = Some(resp[1]);
+            power_down_time = resp.get(2).copied();
+        }
+        Some(0x68) if resp.len() >= 2 => {
+            comm_control_type = Some(resp[1]);
+            if request_bytes.first() == Some(&0x28) && request_bytes.len() >= 3 {
+                comm_control_comm_type = Some(request_bytes[2] & 0x0F);
+                comm_control_subnet = Some(request_bytes[2] >> 4);
             }
         }
         Some(0x62) if resp.len() >= 3 => {
@@ -544,6 +599,12 @@ pub fn parse_uds_response_with_context(
         dtc_records,
         dtc_snapshot,
         dtc_setting_on,
+        comm_control_type,
+        comm_control_comm_type,
+        comm_control_subnet,
+        ecu_reset_type,
+        power_down_time,
+        bootloader_handoff_ready,
         rcrrp_count,
         nrc_code: None,
         nrc_name: None,

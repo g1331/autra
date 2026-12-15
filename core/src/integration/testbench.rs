@@ -517,6 +517,76 @@ pub struct TestbenchDemInfo {
     pub events: Vec<TestbenchDemEvent>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchRestartResponseTiming {
+    BeforeReset,
+    AfterReset,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchBootloaderType {
+    OemBoot,
+    SysBoot,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchSubfunctionAccess {
+    pub subfunction: u8,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchCommunicationControlInfo {
+    pub enabled: bool,
+    pub control_types: Vec<u8>,
+    pub communication_types: Vec<u8>,
+    pub subnets: Vec<u8>,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+    pub subfunction_access: Vec<TestbenchSubfunctionAccess>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchEcuResetTypeInfo {
+    pub reset_type: u8,
+    pub name: String,
+    pub response_timing: TestbenchRestartResponseTiming,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchEcuResetInfo {
+    pub enabled: bool,
+    pub reset_types: Vec<TestbenchEcuResetTypeInfo>,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchProgrammingSessionInfo {
+    pub enabled: bool,
+    pub boot_type: Option<TestbenchBootloaderType>,
+    pub response_timing: Option<TestbenchRestartResponseTiming>,
+    pub sessions: Vec<u8>,
+    pub security_levels: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -544,6 +614,12 @@ pub struct TestbenchDiagnosticInfo {
     pub persistence_enabled: bool,
     pub supported_services: Vec<u8>,
     pub planned_services: Vec<u8>,
+    #[serde(default)]
+    pub communication_control: TestbenchCommunicationControlInfo,
+    #[serde(default)]
+    pub ecu_reset: TestbenchEcuResetInfo,
+    #[serde(default)]
+    pub programming_session: TestbenchProgrammingSessionInfo,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -715,6 +791,18 @@ pub struct UdsResponseView {
     #[serde(default)]
     pub dtc_snapshot: Option<TestbenchDtcSnapshotView>,
     pub dtc_setting_on: Option<bool>,
+    #[serde(default)]
+    pub comm_control_type: Option<u8>,
+    #[serde(default)]
+    pub comm_control_comm_type: Option<u8>,
+    #[serde(default)]
+    pub comm_control_subnet: Option<u8>,
+    #[serde(default)]
+    pub ecu_reset_type: Option<u8>,
+    #[serde(default)]
+    pub power_down_time: Option<u8>,
+    #[serde(default)]
+    pub bootloader_handoff_ready: Option<bool>,
     pub rcrrp_count: u32,
     pub nrc_code: Option<u8>,
     pub nrc_name: Option<String>,
