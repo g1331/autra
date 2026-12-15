@@ -132,7 +132,11 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         &plan,
     );
-    let plan = super::mainline::build(&super::uds::deadline_sources("1")).unwrap();
+    let plan = super::mainline::build(&super::uds::snapshot_records(
+        super::uds::deadline_sources("1"),
+        "2",
+    ))
+    .unwrap();
     autosar_config_core::prepare_ecu_project_with_applications(
         &plan,
         target,

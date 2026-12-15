@@ -65,6 +65,24 @@ static struct {
     uint8 commits;
 } observed;
 
+static uint8 environment;
+static boolean read_failed;
+static boolean serving;
+static uint8 response[DCM_CAPACITY];
+static PduLengthType received;
+
+static Std_ReturnType read_environment(uint8 *data)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    data[0] = environment;
+    return read_failed ? E_NOT_OK : E_OK;
+}
+
+static const uint8 numbers[] = {3u, 7u};
+static const Dem_DidType dids[] = {{0x1234u, 1u, read_environment}};
+const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {
+    {0u, 5u, 2u, 2u, 1u, numbers, dids, TRUE, TRUE}};
+
 static void enter_area(void)
 {
     TEST_ASSERT_FALSE(observed.held);
@@ -143,8 +161,9 @@ Std_ReturnType Dem_CommitNvStore(void)
 
 void ComM_DCM_ActiveDiagnostic(NetworkHandleType channel)
 {
-    (void)channel;
-    TEST_FAIL_MESSAGE("a rejected Rx request cannot activate diagnostics");
+    TEST_ASSERT_TRUE(serving);
+    TEST_ASSERT_EQUAL_UINT(NETWORK, channel);
+    TEST_ASSERT_FALSE(observed.held);
 }
 
 void ComM_DCM_InactiveDiagnostic(NetworkHandleType channel)
@@ -156,9 +175,16 @@ void ComM_DCM_InactiveDiagnostic(NetworkHandleType channel)
 Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
 {
     (void)id;
-    (void)info;
-    TEST_FAIL_MESSAGE("unexpected diagnostic response");
-    return E_NOT_OK;
+    TEST_ASSERT_TRUE(serving);
+    TEST_ASSERT_FALSE(observed.held);
+    TEST_ASSERT_TRUE(info->SduLength <= sizeof(response));
+    received = info->SduLength;
+    PduInfoType output = {.SduDataPtr = response, .SduLength = received};
+    PduLengthType remaining;
+    TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_CopyTxData(0u, &output, NULL_PTR, &remaining));
+    TEST_ASSERT_EQUAL_UINT(0u, remaining);
+    Dcm_TpTxConfirmation(0u, E_OK);
+    return E_OK;
 }
 
 Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
@@ -423,6 +449,143 @@ static void dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests(void)
     TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
 }
 
+static void request(uint8 *data, PduLengthType len)
+{
+    const PduInfoType input = {.SduDataPtr = data, .SduLength = len};
+    PduLengthType available;
+    received = 0u;
+    TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_StartOfReception(RX_ID, &input, len, &available));
+    TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_CopyRxData(RX_ID, &input, &available));
+    Dcm_TpRxIndication(RX_ID, E_OK);
+    Dcm_MainFunction();
+}
+
+static void passed_cycle(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PASSED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetOperationCycleState(0u, DEM_CYCLE_STATE_END));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetOperationCycleState(0u, DEM_CYCLE_STATE_START));
+}
+
+static void expect_reply(const uint8 *expected, uint32 length)
+{
+    TEST_ASSERT_EQUAL_UINT(length, received);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, response, length);
+}
+
+/* Verifies: SWS_Dem_00019, 00489, 00493, 00494, 00498, 00802, 00803, 00826, 00985, 01214 */
+static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
+{
+    static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};
+    static const Dcm_ServiceConfigType services[] = {
+        {.sid = 0x19u, .subfunctions = 22u},
+        {.sid = 0x14u}};
+    static const Dcm_UdsConfigType uds = {
+        .services = services,
+        .service_count = 2u,
+        .p2_star_ticks = 100u};
+    Dcm_ConfigType config = {
+        .connections = &connection,
+        .connection_count = 1u,
+        .p2_ticks = 50u,
+        .s3_ticks = 100u,
+        .buffer_length = DCM_CAPACITY,
+        .authentication_mode = authentication_mode,
+        .uds = &uds};
+    uint8 read[] = {0x19u, 4u, 0x12u, 0x34u, 0x56u, 3u};
+    uint8 clear[] = {0x14u, 0x12u, 0x34u, 0x56u};
+    const uint8 all[] = {
+        0x59u,
+        4u,
+        0x12u,
+        0x34u,
+        0x56u,
+        0x2fu,
+        3u,
+        1u,
+        0x12u,
+        0x34u,
+        42u,
+        7u,
+        1u,
+        0x12u,
+        0x34u,
+        42u};
+    const uint8 empty[] = {0x59u, 4u, 0x12u, 0x34u, 0x56u, 0x50u};
+    const uint8 invalid[] = {0x7fu, 0x19u, 0x31u};
+    const uint8 length[] = {0x7fu, 0x19u, 0x13u};
+    const uint8 overflow[] = {0x7fu, 0x19u, 0x14u};
+    serving = TRUE;
+    NvM_Init(NULL_PTR);
+    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i) {
+        Dem_NvRam[i] = 0u;
+    }
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    Dcm_Init(&config);
+    Dcm_ComM_FullComModeEntered(NETWORK);
+    request(read, 6u);
+    expect_reply(empty, 6u);
+    request(read, 5u);
+    expect_reply(length, 3u);
+    read[4] = 0u;
+    request(read, 6u);
+    expect_reply(invalid, 3u);
+    read[4] = 0x56u;
+    read[5] = 4u;
+    request(read, 6u);
+    expect_reply(invalid, 3u);
+    environment = 42u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    environment = 77u;
+    read[5] = 3u;
+    request(read, 6u);
+    expect_reply(all, 11u);
+    read[5] = 0xffu;
+    request(read, 6u);
+    expect_reply(all, 16u);
+    config.buffer_length = 15u;
+    request(read, 6u);
+    expect_reply(overflow, 3u);
+    config.buffer_length = 16u;
+    Dem_Shutdown();
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    request(read, 6u);
+    TEST_ASSERT_EQUAL_UINT(16u, received);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&all[6], &response[6], 10u);
+    passed_cycle();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    passed_cycle();
+    passed_cycle();
+    request(read, 6u);
+    TEST_ASSERT_EQUAL_UINT(16u, received);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&all[6], &response[6], 10u);
+    passed_cycle();
+    request(read, 6u);
+    TEST_ASSERT_EQUAL_UINT(6u, received);
+    expect_event_status(0x60u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    request(read, 6u);
+    TEST_ASSERT_EQUAL_UINT(16u, received);
+    TEST_ASSERT_EQUAL_UINT(77u, response[10]);
+    request(clear, 4u);
+    finish_clear_write();
+    Dcm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, received);
+    TEST_ASSERT_EQUAL_HEX8(0x54u, response[0]);
+    request(read, 6u);
+    expect_reply(empty, 6u);
+    read_failed = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    request(read, 6u);
+    TEST_ASSERT_EQUAL_UINT(6u, received);
+    TEST_ASSERT_EQUAL_HEX8(0x2fu, response[5]);
+    read_failed = FALSE;
+    serving = FALSE;
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -435,5 +598,6 @@ int main(void)
     RUN_TEST(test_SWS_Dem_00418_counter_qualifies_at_both_configured_limits);
     RUN_TEST(test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry);
     RUN_TEST(dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests);
+    RUN_TEST(test_SWS_Dcm_01623_snapshot_records_and_aging);
     return UNITY_END();
 }

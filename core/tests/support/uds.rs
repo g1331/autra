@@ -712,3 +712,164 @@ pub(crate) fn deadline_sources(first: &str) -> Vec<InputSource> {
     );
     sources
 }
+
+pub(crate) fn snapshot_records(mut sources: Vec<InputSource>, threshold: &str) -> Vec<InputSource> {
+    let sub = format!("{SERVICE}/DcmDsdSubService");
+    append(
+        &mut sources,
+        "ecuc.arxml",
+        "ECUC-CONTAINER-VALUE",
+        "Sid19",
+        "</SUB-CONTAINERS>",
+        &config(
+            "Sub4",
+            &sub,
+            &fields(
+                &sub,
+                &[
+                    ("DcmDsdSubServiceId", "INTEGER", "4"),
+                    ("DcmDsdSubServiceUsed", "BOOLEAN", "true"),
+                ],
+            ),
+            "",
+            "",
+        ),
+    );
+    let element = "Dem/DemGeneral/DemDataElementClass/DemExternalCSDataElementClass";
+    let did = "Dem/DemGeneral/DemDidClass";
+    let frame = "Dem/DemGeneral/DemFreezeFrameClass";
+    let record = "Dem/DemGeneral/DemFreezeFrameRecordClass";
+    let list = "Dem/DemGeneral/DemFreezeFrameRecNumClass";
+    let data = config(
+        "Environment",
+        element,
+        &fields(
+            element,
+            &[
+                ("DemDataElementArraySize", "INTEGER", "4"),
+                ("DemDataElementDataType", "ENUMERATION", "UINT8_N"),
+                ("DemDataElementProvideMonitorData", "BOOLEAN", "false"),
+                ("DemDataElementUsePort", "BOOLEAN", "false"),
+            ],
+        ),
+        "",
+        "",
+    );
+    let data=data.replace("</PARAMETER-VALUES>",&format!(r#"<ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-FUNCTION-NAME-DEF">/AUTOSAR/EcucDefs/{element}/DemDataElementReadFnc</DEFINITION-REF><VALUE>DcmService_ReadData</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES>"#));
+    let definitions = [
+        data,
+        config(
+            "ValueDid",
+            did,
+            &field(did, "DemDidIdentifier", "INTEGER", "4660"),
+            &reference(did, "DemDidDataElementClassRef", "Dem/General/Environment")
+                .replace("ECUC-REFERENCE-DEF", "ECUC-CHOICE-REFERENCE-DEF"),
+            "",
+        ),
+        config(
+            "Frame",
+            frame,
+            "",
+            &reference(frame, "DemDidClassRef", "Dem/General/ValueDid"),
+            "",
+        ),
+        config(
+            "Record",
+            record,
+            &fields(
+                record,
+                &[
+                    ("DemFreezeFrameRecordNumber", "INTEGER", "3"),
+                    (
+                        "DemFreezeFrameRecordTrigger",
+                        "ENUMERATION",
+                        "DEM_TRIGGER_ON_CONFIRMED",
+                    ),
+                    (
+                        "DemFreezeFrameRecordUpdate",
+                        "ENUMERATION",
+                        "DEM_UPDATE_RECORD_NO",
+                    ),
+                ],
+            ),
+            "",
+            "",
+        ),
+        config(
+            "Numbers",
+            list,
+            "",
+            &reference(list, "DemFreezeFrameRecordClassRef", "Dem/General/Record"),
+            "",
+        ),
+    ]
+    .concat();
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| {
+            named(n, "ECUC-CONTAINER-VALUE", "General")
+                && n.children()
+                    .any(|c| c.text() == Some("/AUTOSAR/EcucDefs/Dem/DemGeneral"))
+        },
+        |xml| {
+            let pos = xml.rfind("</SUB-CONTAINERS>").unwrap();
+            format!("{}{definitions}{}", &xml[..pos], &xml[pos..])
+        },
+    );
+    parameter(
+        &mut sources,
+        "General",
+        "DemAgingRequiresNotFailedCycle",
+        "true",
+    );
+    let attrs = "Dem/DemConfigSet/DemDTCAttributes";
+    let a = config(
+        "SnapshotAttributes",
+        attrs,
+        &fields(
+            attrs,
+            &[
+                ("DemDTCPriority", "INTEGER", "1"),
+                ("DemAgingCycleCounterThreshold", "INTEGER", threshold),
+            ],
+        ),
+        &[
+            reference(
+                attrs,
+                "DemMemoryDestinationRef",
+                "Dem/General/MemorySet/Primary",
+            )
+            .replace("ECUC-REFERENCE-DEF", "ECUC-CHOICE-REFERENCE-DEF"),
+            reference(attrs, "DemAgingCycleRef", "Dem/General/OperationCycle"),
+            reference(attrs, "DemFreezeFrameClassRef", "Dem/General/Frame"),
+            reference(attrs, "DemFreezeFrameRecNumClassRef", "Dem/General/Numbers"),
+        ]
+        .concat(),
+        "",
+    );
+    let old = subtree(&sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "Immediate");
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        &old,
+        &format!(
+            "{a}{}",
+            old.replace("Dem/Config/Attributes", "Dem/Config/SnapshotAttributes")
+        ),
+    );
+    parameter(
+        &mut sources,
+        "General",
+        "DemAgingRequiresTestedCycle",
+        "true",
+    );
+    parameter(&mut sources, "Redundant", "NvMNvBlockLength", "13");
+    parameter(
+        &mut sources,
+        "Redundant",
+        "AutraNvMRomDefaultHex",
+        &"00".repeat(13),
+    );
+    sources
+}

@@ -6,14 +6,18 @@ use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const PARAMETERS: &str = "DemAgingRequiresNotFailedCycle DemAgingRequiresTestedCycle DemAvailabilitySupport DemClearDTCBehavior DemClearDTCLimitation DemDataElementDefaultEndianness DemDebounceCounterBasedSupport DemDebounceTimeBasedSupport DemDevErrorDetect DemEventCombinationSupport DemGeneralInterfaceSupport DemMaxNumberPrestoredFF DemOBDSupport DemPTOSupport DemResetConfirmedBitOnOverflow DemResetPendingBitOnOverflow DemStatusBitHandlingTestFailedSinceLastClear DemStatusBitStorageTestFailed DemSuppressionSupport DemTaskTime DemTriggerFiMReports DemTriggerMonitorInitBeforeClearOk DemVersionInfoApi DemClientFunctionality DemClientId DemClientUsesRte DemMaxNumberEventEntryPermanent DemTypeOfDTCSupported DemDtcStatusAvailabilityMask DemEventDisplacementStrategy DemEventMemoryEntryStorageTrigger DemMaxNumberEventEntryPrimary DemOccurrenceCounterProcessing DemTypeOfFreezeFrameRecordNumeration DemOperationCycleId DemEnableConditionId DemEnableConditionStatus DemDebounceCounterFailedThreshold DemDebounceCounterPassedThreshold DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage DemDebounceBehavior DemDTCPriority DemDtcValue DemNvStorageStrategy DemEventAvailable DemEventConfirmationThreshold DemEventId DemEventKind DemEventReportingType DemFFPrestorageSupported";
-pub(super) const REFERENCES: &str = "DemClientUsesRte DemEventMemorySetRef DemNvRamBlockIdRef DemMemoryDestinationRef DemDTCAttributesRef DemDTCRef DemOperationCycleRef DemEnableConditionGroupRef DemEnableConditionRef DemDebounceCounterBasedClassRef";
+pub(super) const PARAMETERS: &str = "DemAgingRequiresNotFailedCycle DemAgingRequiresTestedCycle DemAvailabilitySupport DemClearDTCBehavior DemClearDTCLimitation DemDataElementDefaultEndianness DemDebounceCounterBasedSupport DemDebounceTimeBasedSupport DemDevErrorDetect DemEventCombinationSupport DemGeneralInterfaceSupport DemMaxNumberPrestoredFF DemOBDSupport DemPTOSupport DemResetConfirmedBitOnOverflow DemResetPendingBitOnOverflow DemStatusBitHandlingTestFailedSinceLastClear DemStatusBitStorageTestFailed DemSuppressionSupport DemTaskTime DemTriggerFiMReports DemTriggerMonitorInitBeforeClearOk DemVersionInfoApi DemClientFunctionality DemClientId DemClientUsesRte DemMaxNumberEventEntryPermanent DemTypeOfDTCSupported DemDtcStatusAvailabilityMask DemEventDisplacementStrategy DemEventMemoryEntryStorageTrigger DemMaxNumberEventEntryPrimary DemOccurrenceCounterProcessing DemTypeOfFreezeFrameRecordNumeration DemOperationCycleId DemEnableConditionId DemEnableConditionStatus DemDebounceCounterFailedThreshold DemDebounceCounterPassedThreshold DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage DemDebounceBehavior DemDTCPriority DemDtcValue DemNvStorageStrategy DemEventAvailable DemEventConfirmationThreshold DemEventId DemEventKind DemEventReportingType DemFFPrestorageSupported DemAgingCycleCounterThreshold DemDataElementArraySize DemDataElementDataType DemDataElementUsePort DemDataElementProvideMonitorData DemDataElementReadFnc DemDidIdentifier DemFreezeFrameRecordNumber DemFreezeFrameRecordTrigger DemFreezeFrameRecordUpdate";
+pub(super) const REFERENCES: &str = "DemClientUsesRte DemEventMemorySetRef DemNvRamBlockIdRef DemMemoryDestinationRef DemDTCAttributesRef DemDTCRef DemOperationCycleRef DemEnableConditionGroupRef DemEnableConditionRef DemDebounceCounterBasedClassRef DemAgingCycleRef DemDidDataElementClassRef DemDidClassRef DemFreezeFrameRecordClassRef DemFreezeFrameClassRef DemFreezeFrameRecNumClassRef";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DemContract {
     pub block_id: u16,
+    #[serde(skip)]
+    pub aging_requires_test: bool,
+    #[serde(skip)]
+    pub aging_requires_clean: bool,
     pub client_id: u8,
     pub status_mask: u8,
     pub cycles: Vec<u8>,
@@ -42,6 +46,19 @@ pub struct DemEvent {
     pub cycle: u16,
     pub conditions: Vec<u16>,
     pub debounce: DemDebounce,
+    #[serde(skip)]
+    pub aging_threshold: Option<u8>,
+    #[serde(skip)]
+    pub records: Vec<u8>,
+    #[serde(skip)]
+    pub dids: Vec<DemDid>,
+}
+
+#[derive(Clone, Debug)]
+pub struct DemDid {
+    pub id: u16,
+    pub length: u16,
+    pub symbol: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -342,11 +359,18 @@ pub(super) fn inspect(
     let ram = persistence
         .and_then(|config| config.blocks.iter().find(|item| item.id == block_id))
         .ok_or_else(|| reject(graph, block, "DEM_NVM_BLOCK_REFERENCE"))?;
-    if ram.rom.len() != events.len() * 2 || ram.rom.iter().any(|byte| *byte != 0) {
+    if ram.rom.len() != events.iter().map(DemEvent::image_size).sum::<usize>()
+        || ram.rom.iter().any(|byte| *byte != 0)
+    {
         return Err(reject(graph, block, "DEM_NVM_BLOCK_LAYOUT"));
     }
     Ok(Some(DemContract {
         block_id,
+        aging_requires_test: matches!(profile("DemAgingRequiresTestedCycle"), Some("true" | "1")),
+        aging_requires_clean: matches!(
+            profile("DemAgingRequiresNotFailedCycle"),
+            Some("true" | "1")
+        ),
         client_id,
         status_mask,
         cycles,
@@ -441,7 +465,7 @@ fn events(
             .and_then(|n| u8::try_from(n).ok())
             .filter(|n| *n > 0)
             .ok_or_else(|| reject(graph, index, "DEM_CONFIRMATION_THRESHOLD"))?;
-        events.push(DemEvent {
+        let mut event = DemEvent {
             id,
             name: graph.text(index, "SHORT-NAME").unwrap_or("").to_owned(),
             dtc,
@@ -450,11 +474,187 @@ fn events(
             cycle,
             conditions: condition_refs(graph, index, &groups, conditions)?,
             debounce: debounce(graph, index, &classes)?,
-        });
+            aging_threshold: None,
+            records: Vec::new(),
+            dids: Vec::new(),
+        };
+        if let Some(attrs) = target(graph, index, "DemDTCRef")
+            .and_then(|dtc| target(graph, dtc, "DemDTCAttributesRef"))
+        {
+            event.configure_memory(graph, attrs, primary, cycles)?;
+        }
+        events.push(event);
     }
     if let Some((&index, _)) = codes.first_key_value() {
         return Err(reject(graph, index, "DEM_DTC_WITHOUT_EVENT"));
     }
     events.sort_by_key(|event| event.id);
     Ok(events)
+}
+
+impl DemContract {
+    pub(super) fn validate_readers(
+        &self,
+        graph: &Graph,
+        reads: &[super::diagnostic::uds::ReadDid],
+    ) -> Result<(), Vec<PlanDiagnostic>> {
+        for event in &self.events {
+            for did in &event.dids {
+                if !reads
+                    .iter()
+                    .any(|r| r.id == did.id && r.length == did.length && r.symbol == did.symbol)
+                {
+                    return Err(reject(graph, graph.context()?, "DEM_FREEZE_FRAME_READER"));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn linked(
+    graph: &Graph,
+    node: usize,
+    field: &str,
+    kind: &str,
+) -> Result<Vec<usize>, Vec<PlanDiagnostic>> {
+    values(graph, node, field, true)
+        .into_iter()
+        .map(|path| {
+            graph
+                .objects
+                .get(path)
+                .copied()
+                .filter(|i| definition_is(graph, *i, kind))
+                .ok_or_else(|| reject(graph, node, "DEM_FREEZE_FRAME_REFERENCE"))
+        })
+        .collect()
+}
+
+impl DemEvent {
+    pub(in crate::integration) fn frame_size(&self) -> usize {
+        if self.dids.is_empty() {
+            0
+        } else {
+            2 + self
+                .dids
+                .iter()
+                .map(|did| 2 + usize::from(did.length))
+                .sum::<usize>()
+        }
+    }
+    pub(in crate::integration) fn image_size(&self) -> usize {
+        2 + usize::from(self.aging_threshold.is_some()) + self.records.len() * self.frame_size()
+    }
+    fn configure_memory(
+        &mut self,
+        graph: &Graph,
+        attrs: usize,
+        primary: usize,
+        cycles: &HandleIndices,
+    ) -> Result<(), Vec<PlanDiagnostic>> {
+        let invalid = || reject(graph, attrs, "DEM_AGING_CONFIGURATION");
+        if value(graph, attrs, "DemAgingCycleCounterThreshold", false).is_some() {
+            self.aging_threshold = Some(
+                number(graph, attrs, "DemAgingCycleCounterThreshold")
+                    .and_then(|v| u8::try_from(v).ok())
+                    .filter(|v| *v > 0)
+                    .ok_or_else(invalid)?,
+            );
+            if target(graph, attrs, "DemAgingCycleRef").and_then(|n| cycles.get(&n))
+                != Some(&self.cycle)
+            {
+                return Err(invalid());
+            }
+        } else if value(graph, attrs, "DemAgingCycleRef", true).is_some() {
+            return Err(invalid());
+        }
+        let frames = linked(
+            graph,
+            attrs,
+            "DemFreezeFrameClassRef",
+            "DemFreezeFrameClass",
+        )?;
+        let numbers = linked(
+            graph,
+            attrs,
+            "DemFreezeFrameRecNumClassRef",
+            "DemFreezeFrameRecNumClass",
+        )?;
+        if frames.is_empty() && numbers.is_empty() {
+            return Ok(());
+        }
+        let invalid = || reject(graph, attrs, "DEM_FREEZE_FRAME_CONFIGURATION");
+        let ([frame], [list]) = (frames.as_slice(), numbers.as_slice()) else {
+            return Err(invalid());
+        };
+        if value(
+            graph,
+            primary,
+            "DemTypeOfFreezeFrameRecordNumeration",
+            false,
+        ) != Some("DEM_FF_RECNUM_CONFIGURED")
+        {
+            return Err(invalid());
+        }
+        for record in linked(
+            graph,
+            *list,
+            "DemFreezeFrameRecordClassRef",
+            "DemFreezeFrameRecordClass",
+        )? {
+            let id = number(graph, record, "DemFreezeFrameRecordNumber")
+                .filter(|id| (1..=254).contains(id))
+                .ok_or_else(invalid)? as u8;
+            if self.records.contains(&id)
+                || value(graph, record, "DemFreezeFrameRecordTrigger", false)
+                    != Some("DEM_TRIGGER_ON_CONFIRMED")
+                || value(graph, record, "DemFreezeFrameRecordUpdate", false)
+                    != Some("DEM_UPDATE_RECORD_NO")
+            {
+                return Err(invalid());
+            }
+            self.records.push(id);
+        }
+        for did in linked(graph, *frame, "DemDidClassRef", "DemDidClass")? {
+            let id = number(graph, did, "DemDidIdentifier")
+                .and_then(|v| u16::try_from(v).ok())
+                .ok_or_else(invalid)?;
+            let elements = linked(
+                graph,
+                did,
+                "DemDidDataElementClassRef",
+                "DemExternalCSDataElementClass",
+            )?;
+            let [data] = elements.as_slice() else {
+                return Err(invalid());
+            };
+            let field = |name| value(graph, *data, name, false);
+            if self.dids.iter().any(|d| d.id == id)
+                || field("DemDataElementDataType") != Some("UINT8_N")
+                || !matches!(field("DemDataElementUsePort"), Some("false" | "0"))
+                || !matches!(
+                    field("DemDataElementProvideMonitorData"),
+                    Some("false" | "0")
+                )
+            {
+                return Err(invalid());
+            }
+            let length = number(graph, *data, "DemDataElementArraySize")
+                .and_then(|v| u16::try_from(v).ok())
+                .filter(|v| *v != 0)
+                .ok_or_else(invalid)?;
+            self.dids.push(DemDid {
+                id,
+                length,
+                symbol: field("DemDataElementReadFnc")
+                    .ok_or_else(invalid)?
+                    .to_owned(),
+            });
+        }
+        if self.records.is_empty() || !(1..=255).contains(&self.dids.len()) {
+            return Err(invalid());
+        }
+        Ok(())
+    }
 }

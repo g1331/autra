@@ -4,15 +4,39 @@
 
 #include "Dem.h"
 
-#define DEM_EVENT_COUNT            1u    /**< Number of configured monitors. */
-#define DEM_CYCLE_COUNT            1u    /**< Number of configured operation cycles. */
-#define DEM_CONDITION_COUNT        1u    /**< Number of configured enable conditions. */
-#define DEM_CONDITION_CAPACITY     1u    /**< Allocated condition slots. */
-#define DEM_CONDITION_REF_CAPACITY 1u    /**< Allocated event-to-condition references. */
-#define DEM_IMAGE_SIZE             2u    /**< Two persistent bytes per event. */
+#define DEM_EVENT_COUNT            1u /**< Number of configured monitors. */
+#define DEM_CYCLE_COUNT            1u /**< Number of configured operation cycles. */
+#define DEM_CONDITION_COUNT        1u /**< Number of configured enable conditions. */
+#define DEM_CONDITION_CAPACITY     1u /**< Allocated condition slots. */
+#define DEM_CONDITION_REF_CAPACITY 1u /**< Allocated event-to-condition references. */
+#define DEM_HISTORY_SIZE           11u
+#define DEM_FRAME_SIZE             5u
+#define DEM_IMAGE_SIZE             13u
 #define DEM_NVM_BLOCK_ID           1u    /**< Permanent NvM block reserved for Dem. */
 #define DEM_CLIENT_ID              0u    /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK            0xffu /**< Supported primary memory UDS status bits. */
+
+/** A fixed-width diagnostic reader, called without holding DEM_STATE. */
+typedef struct {
+    uint16 id;                           /**< UDS data identifier. */
+    uint16 length;                       /**< Bytes written on success. */
+    Std_ReturnType (*read)(uint8 *data); /**< Synchronous application reader. */
+} Dem_DidType;
+
+/** Offsets are relative to the end of the status pairs. */
+typedef struct {
+    uint16 offset;           /**< First record, followed by the optional aging counter. */
+    uint16 size;             /**< Bytes per snapshot, including record number. */
+    uint8 threshold;         /**< Zero disables aging. */
+    uint8 count;             /**< Number of configured record numbers. */
+    uint8 did_count;         /**< Number of DIDs in each record. */
+    const uint8 *numbers;    /**< Record numbers in configuration order. */
+    const Dem_DidType *dids; /**< Data elements in wire order. */
+    boolean tested;          /**< Require a completed test in each aging cycle. */
+    boolean clean;           /**< Exclude cycles with a failed report. */
+} Dem_HistoryConfigType;
+
+extern const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT];
 
 /** Select the NvM write trigger for a diagnostic event. */
 typedef enum {

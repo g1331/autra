@@ -115,3 +115,36 @@ fn dem_configuration_is_resolved_before_emission() {
         "{issues:?}"
     );
 }
+
+// Verifies: ECUC_Dem_00623, 00624, 00650, 00673, 00674, 00707, 00775, 00776, 00777, 00800, 00801, 00802, 00803
+#[test]
+fn snapshot_records_require_an_exact_nvm_image_and_matching_reader() {
+    let sources = crate::support::uds::snapshot_records(crate::support::uds::sources(), "1");
+    let plan = build(&sources).unwrap();
+    let event = &plan.description().dem.as_ref().unwrap().events[0];
+    assert_eq!(event.aging_threshold, Some(1));
+    assert_eq!(event.records, [3]);
+    assert_eq!(event.dids[0].id, 0x1234);
+    assert_eq!(event.dids[0].length, 4);
+    assert_eq!(event.dids[0].symbol, "DcmService_ReadData");
+    let mut short = sources.clone();
+    parameter(&mut short, "Redundant", "NvMNvBlockLength", "12");
+    parameter(
+        &mut short,
+        "Redundant",
+        "AutraNvMRomDefaultHex",
+        &"00".repeat(12),
+    );
+    let issues = build(&short).err().unwrap();
+    assert!(
+        issues.iter().any(|i| i.code == "DEM_NVM_BLOCK_LAYOUT"),
+        "{issues:?}"
+    );
+    let mut wrong = sources;
+    parameter(&mut wrong, "ValueDid", "DemDidIdentifier", "4661");
+    let issues = build(&wrong).err().unwrap();
+    assert!(
+        issues.iter().any(|i| i.code == "DEM_FREEZE_FRAME_READER"),
+        "{issues:?}"
+    );
+}

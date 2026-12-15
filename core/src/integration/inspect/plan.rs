@@ -343,6 +343,9 @@ pub(in crate::integration) fn inspect_composition(
             diagnostic = Some(checked);
         }
     }
+    if let Some(config) = &dem {
+        config.validate_readers(graph, &diagnostic_transport.uds.reads)?;
+    }
     // Only checked Dcm requesters may be called from BSW without an event.
     for component in &composition.components {
         for runnable in component

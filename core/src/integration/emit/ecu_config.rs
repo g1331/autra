@@ -51,7 +51,7 @@ pub(in crate::integration) fn files(
     emit_schm_and_target_headers(description, composition, com, mode, &os, &mut outputs)?;
 
     if let Some(config) = &description.dem {
-        dem::emit(config, &mut outputs)?;
+        dem::emit(config, composition, &mut outputs)?;
     }
     persistence::emit(
         description.persistence.as_ref(),

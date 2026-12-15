@@ -8,6 +8,8 @@
 
 主线默认启用 DiagnosticSessionControl（0x10）、ReadDataByIdentifier（0x22）和 TesterPresent（0x3E）。默认／扩展会话使用物理 UDS-on-CAN 连接。0x10 在正响应成功确认后发布会话，抑制正响应时在本地完成。F186 返回当前会话。应用数据经同步 DataServices ReadData 读取。
 
+ReadDTCInformation 可保留子功能 01、02，或同时启用 04。内部处理器接收 6 字节请求，按三字节 DTC 和记录号读取 Dem 主存储。0xFF 返回全部已存记录。已配置但为空时仅返回 59 04、DTC 和状态。长度错误返回 NRC 0x13，未知 DTC 或记录号返回 0x31，线性响应超容量返回 0x14。状态与记录通过一次 Dem_ReadSnapshot 调用读取。标准的多步选择、锁定与迭代接口仍列在 [Dem 差距](../dem.md#条款差距)中。
+
 Dcm 按生成配置分配线性 Rx／Tx 和工作缓冲区。P2 约束等待 FullCom 的时间，P2* 约束 0x14 等待 Dem 确认 NvM 写入时的后续 pending 间隔。S3 使空闲扩展会话回到默认会话，并释放安全等级、使能 DTC 更新。传输失败后，已开始的 Dem 清除仍轮询到结束，释放 Dem 客户端供下一次请求使用。
 
 | 可选 SID | 当前实现 |
