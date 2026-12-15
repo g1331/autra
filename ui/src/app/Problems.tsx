@@ -1,6 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowUp, CircleX, Info, ListChecks, TriangleAlert } from 'lucide-react';
+import { Popover } from 'radix-ui';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  CircleCheck,
+  CircleX,
+  FileCode2,
+  FileDown,
+  FileJson,
+  FileText,
+  Info,
+  ListChecks,
+  TriangleAlert,
+} from 'lucide-react';
 import { message, useLocale } from '../i18n';
 import { editorCategoryKeys, editorSeverityKeys } from '../i18n/editors';
 import { displayPath } from '../pathDisplay';
@@ -16,7 +30,7 @@ import { moduleName } from '../features/project/projectGroups';
 import { tabId } from '../features/project/Tabs';
 import { CommandButton } from './CommandActions';
 import { deriveProblemGuidance } from './problemGuidance';
-import type { FieldDescriptor } from '../ipc/types';
+import type { FieldDescriptor, ReportFormat } from '../ipc/types';
 
 type ProblemsView = Workbench;
 
@@ -554,6 +568,164 @@ export function ProblemsValidateAction({ controller: c }: { controller: Problems
           <span>{text(validateCommand.label)}</span>
         </CommandButton>
       </Tooltip>
+      {reason ? (
+        <span id={reasonId} className="visually-hidden">
+          {reason}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+const REPORT_FORMAT_OPTIONS: ReadonlyArray<{
+  format: ReportFormat;
+  ext: string;
+  titleKey: string;
+  descKey: string;
+  Icon: typeof FileText;
+}> = [
+  {
+    format: 'html',
+    ext: '.html',
+    titleKey: 'editor.problems.exportFormatHtml',
+    descKey: 'editor.problems.exportFormatHtmlDesc',
+    Icon: FileText,
+  },
+  {
+    format: 'sarif',
+    ext: '.sarif',
+    titleKey: 'editor.problems.exportFormatSarif',
+    descKey: 'editor.problems.exportFormatSarifDesc',
+    Icon: FileCode2,
+  },
+  {
+    format: 'json',
+    ext: '.json',
+    titleKey: 'editor.problems.exportFormatJson',
+    descKey: 'editor.problems.exportFormatJsonDesc',
+    Icon: FileJson,
+  },
+];
+
+/** Compact validation-report export popover (HTML / SARIF 2.1.0 / JSON) in the Problems drawer header. */
+export function ProblemsExportReportAction({ controller: c }: { controller: ProblemsView }) {
+  const { t, text } = useLocale();
+  const [open, setOpen] = useState(false);
+  const reasonId = useId();
+  const exportCommand = c.commands?.find((entry) => entry.id === 'export-validation-report');
+  if (!exportCommand) return null;
+
+  const reason = text(exportCommand.reason);
+  const disabled = Boolean(reason);
+  const tooltipLabel = reason
+    ? `${text(exportCommand.label)} · ${reason}`
+    : text(exportCommand.label);
+
+  const errorCount =
+    c.diagnostics.filter((item) => item.severity === 'error').length +
+    c.issues.filter((item) => item.severity === 'error').length +
+    distinct(c.integrationIssues).length;
+  const warningCount =
+    c.diagnostics.filter((item) => item.severity === 'warning').length +
+    c.issues.filter((item) => item.severity === 'warning').length;
+  const passed = errorCount === 0;
+
+  const handleSelectFormat = (format: ReportFormat) => {
+    setOpen(false);
+    void c.exportValidationReport?.(format);
+  };
+
+  return (
+    <>
+      <Popover.Root
+        open={disabled ? false : open}
+        onOpenChange={(next) => {
+          if (!disabled) setOpen(next);
+        }}
+      >
+        <Tooltip label={tooltipLabel}>
+          <Popover.Trigger asChild>
+            <button
+              type="button"
+              className="ghost-button tool-header-validate tool-header-export-report"
+              data-testid="problems-export-report-btn"
+              aria-disabled={disabled ? 'true' : undefined}
+              aria-describedby={reason ? reasonId : undefined}
+              aria-haspopup="dialog"
+              aria-expanded={disabled ? false : open}
+              onClick={(event) => {
+                if (disabled) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <FileDown size={iconSize.inline} aria-hidden="true" />
+              <span>{text(exportCommand.label)}</span>
+              <ChevronDown size={12} aria-hidden="true" />
+            </button>
+          </Popover.Trigger>
+        </Tooltip>
+        <Popover.Portal>
+          <Popover.Content
+            className="problems-export-popover"
+            data-testid="problems-export-report-popover"
+            role="dialog"
+            aria-label={text(exportCommand.label)}
+            side="top"
+            align="end"
+            sideOffset={6}
+            collisionPadding={12}
+          >
+            <header className="problems-export-head">
+              <strong className="problems-export-title">{text(exportCommand.label)}</strong>
+              <span
+                className={`problems-export-verdict ${passed ? 'is-pass' : 'is-fail'}`}
+                data-testid="problems-export-verdict"
+              >
+                {passed ? (
+                  <CircleCheck size={12} aria-hidden="true" />
+                ) : (
+                  <CircleX size={12} aria-hidden="true" />
+                )}
+                <span>
+                  {passed
+                    ? t('editor.problems.exportSummaryPass', { warnings: warningCount })
+                    : t('editor.problems.exportSummaryFail', {
+                        errors: errorCount,
+                        warnings: warningCount,
+                      })}
+                </span>
+              </span>
+            </header>
+            <div
+              className="problems-export-options"
+              role="group"
+              aria-label={text(exportCommand.label)}
+            >
+              {REPORT_FORMAT_OPTIONS.map(({ format, ext, titleKey, descKey, Icon }) => (
+                <button
+                  key={format}
+                  type="button"
+                  className="problems-export-option"
+                  data-testid={`problems-export-option-${format}`}
+                  onClick={() => handleSelectFormat(format)}
+                >
+                  <span className="problems-export-option-icon" aria-hidden="true">
+                    <Icon size={15} />
+                  </span>
+                  <span className="problems-export-option-copy">
+                    <span className="problems-export-option-head">
+                      <span className="problems-export-option-title">{t(titleKey)}</span>
+                      <span className="problems-export-option-ext mono">{ext}</span>
+                    </span>
+                    <span className="problems-export-option-desc">{t(descKey)}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
       {reason ? (
         <span id={reasonId} className="visually-hidden">
           {reason}

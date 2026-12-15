@@ -8,6 +8,9 @@ default:
 test-core:
     cargo test --locked -p autosar-config-core
 
+test-cli:
+    cargo test --locked -p autra-cli
+
 test-native:
     uv run --locked python -X utf8 -m autosar_tooling test-native
 
@@ -42,6 +45,7 @@ ipc-check:
 
 lint:
     cargo clippy --locked -p autosar-config-core --all-targets --features ipc-types,native-tests,verification-metrics -- -D warnings
+    cargo clippy --locked -p autra-cli --all-targets -- -D warnings
     cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
     npm run lint --prefix ui
     uv run --locked ruff check tools tests/python scripts
@@ -55,6 +59,7 @@ dev:
 
 build:
     npm run build --prefix ui
+    cargo build --locked -p autra-cli
     cargo build --locked -p autosar-config-desktop
 
-check: test-core test-desktop test-ui test-py ipc-check lint
+check: test-core test-cli test-desktop test-ui test-py ipc-check lint

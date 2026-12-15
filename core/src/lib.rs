@@ -9,6 +9,7 @@ pub mod message;
 pub mod model;
 pub mod prepared;
 pub mod project_model;
+pub mod report;
 pub mod resources;
 pub mod rules;
 #[cfg(feature = "official-oracles")]

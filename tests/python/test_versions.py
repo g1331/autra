@@ -9,13 +9,14 @@ from autosar_tooling import ROOT
 class VersionTests(unittest.TestCase):
     def test_release_version_is_consistent(self):
         versions = []
-        for relative in ("core/Cargo.toml", "src-tauri/Cargo.toml", "pyproject.toml"):
+        for relative in ("core/Cargo.toml", "cli/Cargo.toml", "src-tauri/Cargo.toml", "pyproject.toml"):
             metadata = tomllib.loads((ROOT / relative).read_text(encoding="utf-8"))
             versions.append(metadata.get("package", metadata.get("project"))["version"])
         for relative in ("ui/package.json", "src-tauri/tauri.conf.json"):
             versions.append(json.loads((ROOT / relative).read_text(encoding="utf-8"))["version"])
         for relative, name in (
             ('Cargo.lock', 'autosar-config-core'),
+            ('Cargo.lock', 'autra-cli'),
             ('Cargo.lock', 'autosar-config-desktop'),
             ('uv.lock', 'autosar-tooling'),
         ):

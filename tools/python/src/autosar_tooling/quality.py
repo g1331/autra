@@ -22,7 +22,7 @@ from autosar_tooling.process import ProcessSpec, run_bounded
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
 FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
-SOURCE_ROOTS = ("core/", "core-assets/", "src-tauri/", "runtime/", "fuzz/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
+SOURCE_ROOTS = ("core/", "core-assets/", "cli/", "src-tauri/", "runtime/", "fuzz/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
 RUST_ARGUMENT_COUNT_LINT = re.compile(rb"\btoo_many_arguments\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 # ADR 0034 / #862: keep AGENTS.md and active ADRs concise (<= 8 KiB) so agents do not
@@ -648,6 +648,7 @@ def bsw_version_sync_errors(root: Path | None = None) -> list[str]:
 
     manifest_specs: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         ("core/Cargo.toml", "toml", ("package", "version")),
+        ("cli/Cargo.toml", "toml", ("package", "version")),
         ("src-tauri/Cargo.toml", "toml", ("package", "version")),
         ("ui/package.json", "json", ("version",)),
         ("pyproject.toml", "toml", ("project", "version")),
@@ -1109,8 +1110,8 @@ def scoped_paths(scope: str) -> list[Path]:
     prefixes = {
         "ui": ("ui/",),
         "tooling": ("tools/", "tests/python/", "tests/desktop/", "scripts/"),
-        "core": ("core/", "core-assets/"),
-        "desktop": ("src-tauri/", "core/", "core-assets/"),
+        "core": ("core/", "core-assets/", "cli/"),
+        "desktop": ("src-tauri/", "core/", "core-assets/", "cli/"),
         "runtime": ("runtime/", "fuzz/c/"),
         "all": (*SOURCE_ROOTS, "ui/vite.config.ts", "ui/vitest.config.ts"),
     }[scope]

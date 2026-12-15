@@ -24,7 +24,7 @@ PYTHON_PREFIXES = (
     ".github/workflows/",
 )
 PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
-CORE_PREFIXES = ("core/", "core-assets/", "runtime/", "third_party/freertos/", "fuzz/")
+CORE_PREFIXES = ("core/", "core-assets/", "cli/", "runtime/", "third_party/freertos/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
 C_UNIT_PREFIXES = ("tests/c/", "runtime/", "fuzz/c/", "third_party/unity/", "third_party/freertos/")
 C_UNIT_FILES = {
@@ -92,6 +92,7 @@ DESKTOP_FILES = {
 }
 DESKTOP_WINDOWS_PREFIXES = (
     "core/",
+    "cli/",
     "tools/python/",
     "tests/python/",
     ".github/actions/core-build-dependencies/",

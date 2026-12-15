@@ -280,6 +280,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "autra-cli"
+version = "0.2.0"
+dependencies = [
+ "autosar-config-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

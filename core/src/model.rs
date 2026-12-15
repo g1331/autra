@@ -13,7 +13,7 @@ pub struct Issue {
     pub file: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum Severity {

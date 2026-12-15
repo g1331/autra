@@ -230,17 +230,18 @@ jobs:
               win_conf_path.write_text(json.dumps(win_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
           tauri_conf_path.write_text(json.dumps(tauri_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
-          cargo_toml_path = Path('src-tauri/Cargo.toml')
-          cargo_toml = cargo_toml_path.read_text(encoding='utf-8')
-          updated_cargo, count = re.subn(
-              r'(?m)^version = "[^"]+"$',
-              f'version = "{version}"',
-              cargo_toml,
-              count=1,
-          )
-          if count != 1:
-              raise SystemExit('Failed to update version in src-tauri/Cargo.toml')
-          cargo_toml_path.write_text(updated_cargo, encoding='utf-8')
+          for manifest_rel in ('src-tauri/Cargo.toml', 'cli/Cargo.toml'):
+              cargo_toml_path = Path(manifest_rel)
+              cargo_toml = cargo_toml_path.read_text(encoding='utf-8')
+              updated_cargo, count = re.subn(
+                  r'(?m)^version = "[^"]+"$',
+                  f'version = "{version}"',
+                  cargo_toml,
+                  count=1,
+              )
+              if count != 1:
+                  raise SystemExit(f'Failed to update version in {manifest_rel}')
+              cargo_toml_path.write_text(updated_cargo, encoding='utf-8')
 
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
               out.write(f"signed={'true' if has_signing_key else 'false'}\n")
@@ -260,6 +261,81 @@ jobs:
           # workflow artifacts would collide on the shared `windows-x64-msi` name (HTTP 409).
           uploadWorkflowArtifacts: false
           retryAttempts: 3
+      - name: Build, verify, package and upload headless autra-cli
+        shell: python
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RUNNER_OS: ${{ runner.os }}
+        run: |
+          import json
+          import os
+          import subprocess
+          import tarfile
+          import urllib.parse
+          import zipfile
+          from pathlib import Path
+
+          is_windows = os.environ['RUNNER_OS'] == 'Windows'
+          subprocess.run(['cargo', 'build', '--release', '--offline', '-p', 'autra-cli'], check=True)
+          binary_name = 'autra.exe' if is_windows else 'autra'
+          binary_path = Path('target') / 'release' / binary_name
+          if not binary_path.is_file():
+              raise SystemExit(f'Missing built CLI binary: {binary_path}')
+          version_out = subprocess.run(
+              [str(binary_path), '--version'],
+              check=True,
+              capture_output=True,
+              text=True,
+          ).stdout.strip()
+          print(f'Verified headless CLI binary: {version_out}')
+
+          version = os.environ['RELEASE_VERSION']
+          stage_dir = Path('target') / 'cli-release'
+          stage_dir.mkdir(parents=True, exist_ok=True)
+          if is_windows:
+              archive_name = f'autra-cli-{version}-x86_64-pc-windows-msvc.zip'
+              archive_path = stage_dir / archive_name
+              with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+                  zf.write(binary_path, arcname=binary_name)
+                  zf.write(Path('LICENSE'), arcname='LICENSE')
+                  zf.write(Path('NOTICE'), arcname='NOTICE')
+              content_type = 'application/zip'
+          else:
+              archive_name = f'autra-cli-{version}-x86_64-unknown-linux-gnu.tar.gz'
+              archive_path = stage_dir / archive_name
+              with tarfile.open(archive_path, 'w:gz') as tf:
+                  tf.add(binary_path, arcname=binary_name)
+                  tf.add(Path('LICENSE'), arcname='LICENSE')
+                  tf.add(Path('NOTICE'), arcname='NOTICE')
+              content_type = 'application/gzip'
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          release_id = os.environ['RELEASE_ID']
+          existing_raw = subprocess.run(
+              ['gh', 'api', '--paginate', '--slurp', f'repos/{repo}/releases/{release_id}/assets?per_page=100'],
+              check=True,
+              capture_output=True,
+              text=True,
+          ).stdout
+          pages = json.loads(existing_raw) if existing_raw.strip() else []
+          for page in pages:
+              items = page if isinstance(page, list) else [page]
+              for asset in items:
+                  if isinstance(asset, dict) and asset.get('name') == archive_name and asset.get('id'):
+                      subprocess.run(
+                          ['gh', 'api', '--method', 'DELETE', f"repos/{repo}/releases/assets/{asset['id']}"],
+                          check=True,
+                      )
+
+          encoded_name = urllib.parse.quote(archive_name, safe='')
+          upload_url = f'https://uploads.github.com/repos/{repo}/releases/{release_id}/assets?name={encoded_name}'
+          subprocess.run(
+              ['gh', 'api', '--method', 'POST', '-H', f'Content-Type: {content_type}', upload_url, '--input', str(archive_path)],
+              check=True,
+          )
   publish:
     name: Publish release
     needs: [prepare, build]

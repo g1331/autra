@@ -137,6 +137,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.exported': '已导出 {{count}} 份 DBC 文件至 {{directory}}',
     'workflow.dbc.exported_one': '已导出 {{count}} 份 DBC 文件至 {{directory}}',
     'workflow.dbc.exported_other': '已导出 {{count}} 份 DBC 文件至 {{directory}}',
+    'workflow.report.saveDialogTitle': '保存 {{format}} 校验报告',
+    'workflow.report.exportedPass':
+      '已导出 {{format}} 校验报告至 {{path}}（0 错误，{{warnings}} 警告）',
+    'workflow.report.exportedFail':
+      '已导出 {{format}} 校验报告至 {{path}}（{{errors}} 错误，{{warnings}} 警告）',
     'workflow.dbc.deltaTitle': 'DBC 导入与差量更新',
     'workflow.dbc.modeSwitchAria': '选择 DBC 操作模式',
     'workflow.dbc.modeDelta': '差量更新既有通道',
@@ -535,6 +540,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.exported': 'Exported {{count}} DBC files to {{directory}}',
     'workflow.dbc.exported_one': 'Exported {{count}} DBC file to {{directory}}',
     'workflow.dbc.exported_other': 'Exported {{count}} DBC files to {{directory}}',
+    'workflow.report.saveDialogTitle': 'Save {{format}} validation report',
+    'workflow.report.exportedPass':
+      'Exported {{format}} validation report to {{path}} (0 errors, {{warnings}} warnings)',
+    'workflow.report.exportedFail':
+      'Exported {{format}} validation report to {{path}} ({{errors}} errors, {{warnings}} warnings)',
     'workflow.dbc.deltaTitle': 'DBC Import & Delta Update',
     'workflow.dbc.modeSwitchAria': 'Choose DBC workflow mode',
     'workflow.dbc.modeDelta': 'Delta update channel',

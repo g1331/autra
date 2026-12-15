@@ -2,13 +2,15 @@ import { integrationPayload } from '../editing/signalSettings';
 import { composedMessage, message, ProductError, translate } from '../../i18n';
 import type { Text } from '../../i18n';
 import { invoke } from '../../ipc';
-import { openNativeDialog } from '../../ipc/dialog';
+import { openNativeDialog, saveNativeDialog } from '../../ipc/dialog';
 import type {
   DbcChannelInput,
   ExternalOpenRequest,
   IntegrationInspection,
   ProjectProjection,
   RecentProject,
+  ReportExportOutcome,
+  ReportFormat,
   WorkspaceView,
 } from '../../ipc/types';
 import {
@@ -364,6 +366,65 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         });
       },
     );
+  }
+
+  async function exportValidationReport(format: ReportFormat): Promise<ReportExportOutcome | null> {
+    const current = stateRef.current;
+    if (!current.workspace) return null;
+    const formatMeta: Record<ReportFormat, { label: string; ext: string; filterName: string }> = {
+      html: { label: 'HTML', ext: 'html', filterName: 'HTML Report' },
+      sarif: { label: 'SARIF 2.1.0', ext: 'sarif', filterName: 'SARIF 2.1.0 Report' },
+      json: { label: 'JSON', ext: 'json', filterName: 'JSON Report' },
+    };
+    const meta = formatMeta[format];
+    const safeStem =
+      current.workspace.name
+        .trim()
+        .replace(/[^A-Za-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'autra-project';
+    const fileName = `${safeStem}-validation-report.${meta.ext}`;
+    const anchorPath = current.memberProjectPath ?? current.workspace.files[0]?.path ?? '';
+    const lastSep = Math.max(anchorPath.lastIndexOf('/'), anchorPath.lastIndexOf('\\'));
+    const defaultPath = lastSep >= 0 ? `${anchorPath.slice(0, lastSep + 1)}${fileName}` : fileName;
+
+    const selectedPath = await saveNativeDialog(
+      {
+        title: translate('workflow.report.saveDialogTitle', { format: meta.label }),
+        defaultPath,
+        filters: [{ name: meta.filterName, extensions: [meta.ext] }],
+      },
+      Boolean(current.capabilities?.verificationMode),
+    );
+    if (!selectedPath || !selectedPath.trim()) return null;
+
+    let exported: ReportExportOutcome | null = null;
+    await run(
+      { kind: 'action', label: message('activity.exportValidationReport') },
+      () =>
+        call('export_validation_report', {
+          format,
+          outputPath: selectedPath,
+        }),
+      (outcome) => {
+        exported = outcome;
+        setNotice({
+          tone: outcome.passed ? 'success' : 'warning',
+          text: outcome.passed
+            ? message('workflow.report.exportedPass', {
+                format: meta.label,
+                path: outcome.outputPath,
+                warnings: outcome.warningCount,
+              })
+            : message('workflow.report.exportedFail', {
+                format: meta.label,
+                path: outcome.outputPath,
+                errors: outcome.errorCount,
+                warnings: outcome.warningCount,
+              }),
+        });
+      },
+    );
+    return exported;
   }
 
   async function openDbcDeltaUpdate(preferredChannel?: string, preferredMode?: DbcDialogMode) {
@@ -2163,6 +2224,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     previewDbcProject,
     previewExportDbc,
     confirmExportDbc,
+    exportValidationReport,
     openDbcDeltaUpdate,
     closeDbcDeltaUpdate,
     chooseDbcDeltaFile,

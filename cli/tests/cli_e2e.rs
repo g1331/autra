@@ -1,0 +1,366 @@
+use autosar_config_core::Workspace;
+use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
+use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static E2E_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn autra_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_autra")
+}
+
+fn temp_dir(label: &str) -> PathBuf {
+    let seq = E2E_SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "autra-cli-e2e-{label}-{}-{seq}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn create_dbc_project(dir: &Path, name: &str, init_app: bool) -> (PathBuf, Workspace) {
+    let dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Sensor
+BO_ 256 SpeedMsg: 8 Sensor
+ SG_ SpeedKph : 0|16@1+ (0.1,0) [0|300] "km/h" BodyEcu
+BO_ 512 StatusMsg: 8 BodyEcu
+ SG_ State : 0|8@1+ (1,0) [0|255] "" Sensor
+"#;
+    let dbc_path = dir.join("body.dbc");
+    fs::write(&dbc_path, dbc).unwrap();
+
+    let project_dir = dir.join("project");
+    let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: project_dir.to_string_lossy().into_owned(),
+        name: name.to_owned(),
+        ecu_node: "BodyEcu".to_owned(),
+        channels: vec![DbcChannelInput {
+            channel_name: "MainCan".to_owned(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+    })
+    .unwrap();
+    let mut workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    if init_app {
+        let app_preview = workspace.preview_application_initialization().unwrap();
+        workspace
+            .initialize_application_previewed(&app_preview)
+            .unwrap();
+    }
+    let manifest = workspace.project_manifest_path().unwrap().to_path_buf();
+    (manifest, workspace)
+}
+
+#[test]
+fn cli_validate_matches_core_api_across_text_json_sarif_and_html() {
+    let dir = temp_dir("validate-clean");
+    let (manifest, workspace) = create_dbc_project(&dir, "CliCleanEcu", false);
+    let expected = workspace.validation_report().unwrap();
+
+    // 1. JSON to stdout matches core API exactly.
+    let json_out = Command::new(autra_bin())
+        .args(["validate", manifest.to_str().unwrap(), "--format", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        json_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&json_out.stderr)
+    );
+    let cli_report: ValidationReport = serde_json::from_slice(&json_out.stdout).unwrap();
+    assert_eq!(cli_report, expected);
+
+    // 2. SARIF 2.1.0 written to file via --report.
+    let sarif_path = dir.join("out/validation.sarif");
+    let sarif_out = Command::new(autra_bin())
+        .args([
+            "validate",
+            manifest.to_str().unwrap(),
+            "--format",
+            "sarif",
+            "--report",
+            sarif_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(sarif_out.status.code(), Some(0));
+    let sarif_val: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&sarif_path).unwrap()).unwrap();
+    assert_eq!(sarif_val["version"], "2.1.0");
+    assert_eq!(
+        sarif_val["$schema"],
+        "https://json.schemastore.org/sarif-2.1.0.json"
+    );
+    assert_eq!(sarif_val["runs"][0]["tool"]["driver"]["name"], "Autra");
+    assert_eq!(
+        sarif_val["runs"][0]["tool"]["driver"]["version"],
+        AUTRA_VERSION
+    );
+    assert_eq!(
+        sarif_val["runs"][0]["artifacts"].as_array().unwrap().len(),
+        expected.inputs.len()
+    );
+
+    // 3. Self-contained HTML written to file via --report (format inferred from .html).
+    let html_path = dir.join("out/validation.html");
+    let html_out = Command::new(autra_bin())
+        .args([
+            "validate",
+            manifest.to_str().unwrap(),
+            "--report",
+            html_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(html_out.status.code(), Some(0));
+    let html_text = fs::read_to_string(&html_path).unwrap();
+    assert!(html_text.starts_with("<!DOCTYPE html>"));
+    assert!(html_text.contains("CliCleanEcu"));
+    assert!(html_text.contains("PASS"));
+    assert!(!html_text.contains("<script"));
+    assert!(!html_text.contains("http://"));
+    assert!(!html_text.contains("https://"));
+
+    // 4. Default text format exits 0.
+    let text_out = Command::new(autra_bin())
+        .args(["validate", manifest.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(text_out.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&text_out.stdout);
+    assert!(stdout.contains("Verdict: PASS"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_validate_returns_deterministic_nonzero_on_errors_and_escapes_html_xss() {
+    let dir = temp_dir("validate-broken");
+    let broken_arxml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Ecuc</SHORT-NAME>
+      <ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>Com</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Com</DEFINITION-REF>
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>ComConfig</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig</DEFINITION-REF>
+              <REFERENCE-VALUES>
+                <ECUC-REFERENCE-VALUE>
+                  <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu</DEFINITION-REF>
+                  <VALUE-REF DEST="I-SIGNAL-I-PDU">/Missing/&lt;img src=x onerror=alert(1)&gt;</VALUE-REF>
+                </ECUC-REFERENCE-VALUE>
+              </REFERENCE-VALUES>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>
+"#;
+    let arxml_path = dir.join("Broken.arxml");
+    fs::write(&arxml_path, broken_arxml).unwrap();
+
+    let sarif_path = dir.join("broken.sarif");
+    let sarif_out = Command::new(autra_bin())
+        .args([
+            "validate",
+            arxml_path.to_str().unwrap(),
+            "--format",
+            "sarif",
+            "--report",
+            sarif_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(sarif_out.status.code(), Some(1));
+    let sarif_val: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&sarif_path).unwrap()).unwrap();
+    let results = sarif_val["runs"][0]["results"].as_array().unwrap();
+    assert!(!results.is_empty());
+    assert!(results.iter().any(|r| {
+        r["level"] == "error"
+            && r["ruleId"].as_str().is_some_and(|s| !s.is_empty())
+            && r["message"]["text"].as_str().is_some_and(|s| !s.is_empty())
+            && !r["locations"].as_array().unwrap().is_empty()
+    }));
+
+    let html_path = dir.join("broken.html");
+    let html_out = Command::new(autra_bin())
+        .args([
+            "validate",
+            arxml_path.to_str().unwrap(),
+            "--format",
+            "html",
+            "--report",
+            html_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(html_out.status.code(), Some(1));
+    let html_text = fs::read_to_string(&html_path).unwrap();
+    assert!(html_text.contains("FAIL"));
+    assert!(!html_text.contains("<img src=x"));
+    assert!(html_text.contains("&lt;img src=x onerror=alert(1)&gt;"));
+
+    // Missing project file returns deterministic load failure exit code 3.
+    let missing_out = Command::new(autra_bin())
+        .args(["validate", dir.join("nonexistent.autra").to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(missing_out.status.code(), Some(3));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_generate_standalone_succeeds_and_config_only_fails_honestly() {
+    let dir = temp_dir("generate");
+    let (manifest, _workspace) = create_dbc_project(&dir, "CliGenEcu", true);
+
+    // 1. --mode config-only must fail honestly with non-zero code and no fake output.
+    let config_only_dir = dir.join("out-config-only");
+    let unsupported = Command::new(autra_bin())
+        .args([
+            "generate",
+            manifest.to_str().unwrap(),
+            "--out",
+            config_only_dir.to_str().unwrap(),
+            "--mode",
+            "config-only",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(unsupported.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&unsupported.stderr);
+    assert!(
+        stderr.contains("config-only") && stderr.contains("not yet supported"),
+        "unexpected stderr: {stderr}"
+    );
+    assert!(!config_only_dir.exists());
+
+    // 2. --mode standalone generates full offline C99 delivery matching core API.
+    let standalone_dir = dir.join("out-standalone");
+    let generated = Command::new(autra_bin())
+        .args([
+            "generate",
+            manifest.to_str().unwrap(),
+            "--out",
+            standalone_dir.to_str().unwrap(),
+            "--mode",
+            "standalone",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        generated.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&generated.stderr)
+    );
+    assert!(standalone_dir.join("CMakeLists.txt").is_file());
+    assert!(standalone_dir.join("target.json").is_file());
+    assert!(
+        standalone_dir
+            .join(autosar_config_core::integration::INTEGRATION_PATH)
+            .is_file()
+    );
+    assert!(standalone_dir.join("generated/include").is_dir());
+    assert!(standalone_dir.join("generated/src").is_dir());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_export_dbc_and_inspect_json_match_core_api() {
+    let dir = temp_dir("dbc-inspect");
+    let (manifest, workspace) = create_dbc_project(&dir, "CliInspectEcu", false);
+
+    // 1. export-dbc matches core export_dbc_to_directory.
+    let cli_dbc_dir = dir.join("cli-dbc");
+    let core_dbc_dir = dir.join("core-dbc");
+    let export_out = Command::new(autra_bin())
+        .args([
+            "export-dbc",
+            manifest.to_str().unwrap(),
+            "--out",
+            cli_dbc_dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        export_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&export_out.stderr)
+    );
+    let core_report = workspace.export_dbc_to_directory(&core_dbc_dir).unwrap();
+    assert_eq!(core_report.files.len(), 1);
+    let file_name = Path::new(&core_report.files[0].path)
+        .file_name()
+        .unwrap()
+        .to_os_string();
+    assert_eq!(
+        fs::read_to_string(cli_dbc_dir.join(&file_name)).unwrap(),
+        fs::read_to_string(core_dbc_dir.join(&file_name)).unwrap()
+    );
+
+    // 2. inspect --json matches core inspect_summary exactly.
+    let inspect_out = Command::new(autra_bin())
+        .args(["inspect", manifest.to_str().unwrap(), "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        inspect_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&inspect_out.stderr)
+    );
+    let cli_summary: ProjectInspectSummary = serde_json::from_slice(&inspect_out.stdout).unwrap();
+    let core_summary = workspace.inspect_summary().unwrap();
+    assert_eq!(cli_summary, core_summary);
+    assert_eq!(cli_summary.autra_version, AUTRA_VERSION);
+    assert_eq!(cli_summary.communication.channel_count, 1);
+    assert_eq!(cli_summary.communication.frame_count, 2);
+    assert_eq!(cli_summary.communication.signal_count, 2);
+    assert!(cli_summary.diagnostics.passed);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_help_version_and_argument_errors() {
+    let version = Command::new(autra_bin()).arg("--version").output().unwrap();
+    assert_eq!(version.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&version.stdout).trim(),
+        format!("autra {AUTRA_VERSION}")
+    );
+
+    let help = Command::new(autra_bin()).arg("--help").output().unwrap();
+    assert_eq!(help.status.code(), Some(0));
+    let help_text = String::from_utf8_lossy(&help.stdout);
+    assert!(help_text.contains("validate"));
+    assert!(help_text.contains("generate"));
+    assert!(help_text.contains("export-dbc"));
+    assert!(help_text.contains("inspect"));
+
+    let bad_flag = Command::new(autra_bin())
+        .args(["validate", "demo.autra", "--unknown-flag"])
+        .output()
+        .unwrap();
+    assert_eq!(bad_flag.status.code(), Some(2));
+}

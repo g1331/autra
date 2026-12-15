@@ -478,6 +478,25 @@ impl Workspace {
             .collect()
     }
 
+    pub(crate) fn source_files_for_report(&self) -> Vec<(&Path, &str)> {
+        self.files
+            .iter()
+            .map(|file| (file.path.as_path(), file.text.as_str()))
+            .collect()
+    }
+
+    pub(crate) fn manifest_contents(&self) -> Option<(&Path, &str)> {
+        self.project
+            .as_ref()
+            .map(|project| (project.path.as_path(), project.current.as_str()))
+    }
+
+    pub(crate) fn application_input_bytes(&self) -> Option<&BTreeMap<String, Vec<u8>>> {
+        self.project
+            .as_ref()
+            .map(|project| &project.application_bytes)
+    }
+
     pub(crate) fn save_revision_digest(&self) -> String {
         self.save_revision()
     }
