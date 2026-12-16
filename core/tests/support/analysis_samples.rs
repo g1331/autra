@@ -64,6 +64,19 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
             .unwrap();
     }
     let mut sources = super::mainline::inputs();
+    super::mainline::configure_crc(
+        &mut sources,
+        &[
+            ("Crc8Mode", "CRC_8_RUNTIME"),
+            ("Crc8H2FMode", "CRC_8H2F_RUNTIME"),
+            ("Crc16Mode", "CRC_16_RUNTIME"),
+            ("Crc16ARCMode", "CRC_16_ARC_RUNTIME"),
+            ("Crc32Mode", "CRC_32_RUNTIME"),
+            ("Crc32P4Mode", "CRC_32P4_RUNTIME"),
+            ("Crc32P76Mode", "CRC_32P76_RUNTIME"),
+            ("Crc64Mode", "CRC_64_RUNTIME"),
+        ],
+    );
     // Exercise the supported non-default communication widths through the same
     // delivered programs and imported application sources as the normal pipeline.
     super::mainline::parameter(&mut sources, "Pdus", "PduIdTypeEnum", "UINT8");

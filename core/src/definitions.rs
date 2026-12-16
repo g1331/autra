@@ -6,6 +6,18 @@
 //! Configuration bytes remain the authority; this catalog is a rebuildable projection.
 
 mod builtin;
+
+/// R24-11 mode parameters and their enumeration prefixes (note the ARC spelling).
+pub(crate) const CRC_MODES: [(&str, &str); 8] = [
+    ("Crc8Mode", "CRC_8"),
+    ("Crc8H2FMode", "CRC_8H2F"),
+    ("Crc16Mode", "CRC_16"),
+    ("Crc16ARCMode", "CRC_16_ARC"),
+    ("Crc32Mode", "CRC_32"),
+    ("Crc32P4Mode", "CRC_32P4"),
+    ("Crc32P76Mode", "CRC_32P76"),
+    ("Crc64Mode", "CRC_64"),
+];
 mod descriptions;
 mod extension;
 pub(crate) mod standard;

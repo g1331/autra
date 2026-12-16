@@ -401,6 +401,48 @@ fn det(graph: &Graph, module: usize) -> Result<(), Vec<PlanDiagnostic>> {
     Ok(())
 }
 
+/// The library is available to Com and NvM even without a dedicated ECUC module.
+/// SWS Crc section 10 selects TABLE for omitted modes.
+pub(super) fn crc_runtime_modes(
+    graph: &Graph,
+) -> Result<BTreeSet<&'static str>, Vec<PlanDiagnostic>> {
+    let invalid = |index| {
+        reject(
+            graph,
+            index,
+            "CRC_CONFIGURATION",
+            crate::product_message!("backend.integration.crc.unsupported"),
+        )
+    };
+    let mut runtime = BTreeSet::new();
+    let mut modules = graph
+        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
+        .into_iter()
+        .filter(|index| graph.text(*index, "DEFINITION-REF") == Some("/AUTOSAR/EcucDefs/Crc"));
+    let Some(module) = modules.next() else {
+        return Ok(runtime);
+    };
+    let containers = graph.descendants(module, "ECUC-CONTAINER-VALUE");
+    let [general] = containers.as_slice() else {
+        return Err(invalid(module));
+    };
+    if modules.next().is_some()
+        || graph.text(*general, "DEFINITION-REF") != Some("/AUTOSAR/EcucDefs/Crc/CrcGeneral")
+    {
+        return Err(invalid(module));
+    }
+    for (parameter, prefix) in crate::definitions::CRC_MODES {
+        if let Some(mode) = value(graph, *general, parameter, false) {
+            if mode == format!("{prefix}_RUNTIME") {
+                runtime.insert(prefix);
+            } else if mode != format!("{prefix}_TABLE") {
+                return Err(invalid(*general));
+            }
+        }
+    }
+    Ok(runtime)
+}
+
 pub(in crate::integration) fn inspect_native(
     graph: &Graph,
     catalog: &crate::definitions::DefinitionCatalog,
@@ -415,6 +457,7 @@ fn inspect_with_catalog(
     owner_task: &str,
 ) -> Result<Configuration, Vec<PlanDiagnostic>> {
     let mut allowed: BTreeSet<_> = SUPPORTED_PARAMETERS.split_whitespace().collect();
+    allowed.extend(crate::definitions::CRC_MODES.map(|(name, _)| name));
     allowed.extend(RUNTIME_PARAMETERS.split_ascii_whitespace());
     allowed.extend("NvMCompiledConfigId NvMDatasetSelectionBits NvMNvramBlockIdentifier NvMNvBlockBaseNumber NvMNvBlockLength NvMNvBlockNum NvMNvramDeviceId NvMRomBlockNum NvMBlockUseCrc NvMBlockCrcType NvMBlockManagementType AutraNvMRomDefaultHex".split_ascii_whitespace());
     let mut allowed_references: BTreeSet<_> = SUPPORTED_REFERENCES.split_whitespace().collect();
@@ -520,7 +563,8 @@ fn inspect_with_catalog(
         selected.push(found[0]);
     }
     selected.extend(modules.iter().copied().filter(|index| {
-        definition_is(graph, *index, "NvM")
+        definition_is(graph, *index, "Crc")
+            || definition_is(graph, *index, "NvM")
             || definition_is(graph, *index, "Fee")
             || ["CanSM", "CanNm", "Nm"]
                 .iter()

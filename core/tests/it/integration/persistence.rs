@@ -33,3 +33,38 @@ fn persistence_rejects_dataset_blocks_and_a_second_device() {
         );
     }
 }
+
+#[test]
+fn crc_modes_are_independent_and_hardware_is_rejected_at_the_selected_container() {
+    let mut sources = inputs();
+    configure_crc(
+        &mut sources,
+        &[
+            ("Crc16ARCMode", "CRC_16_ARC_RUNTIME"),
+            ("Crc32P4Mode", "CRC_32P4_TABLE"),
+        ],
+    );
+    let plan = build(&sources).unwrap();
+    let files = prepared_pipeline_files(&plan);
+    let (_, bytes) = files
+        .iter()
+        .find(|(path, _)| path == "generated/include/Crc_Cfg.h")
+        .unwrap();
+    let header = std::str::from_utf8(bytes).unwrap();
+    assert!(header.contains("#define CRC_16_ARC_MODE CRC_RUNTIME"));
+    for id in ["8", "8H2F", "16", "32", "32P4", "32P76", "64"] {
+        assert!(header.contains(&format!("#define CRC_{id}_MODE CRC_TABLE")));
+    }
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        "CRC_16_ARC_RUNTIME",
+        "CRC_16_ARC_HARDWARE",
+    );
+    let errors = build(&sources).err().unwrap();
+    assert!(
+        errors.iter().any(|d| d.code == "CRC_CONFIGURATION"
+            && d.object.as_deref() == Some("/Configuration/Crc/General")),
+        "{errors:?}"
+    );
+}

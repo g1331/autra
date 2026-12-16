@@ -141,7 +141,9 @@ class CoverageSourceTests(unittest.TestCase):
             source.relative_to(ROOT).as_posix()
             for source in module_sources(ROOT / "runtime")
         }
-        self.assertEqual(len(modules), 18)
+        self.assertEqual(len(modules), 26)
+        for routine in ("8", "8H2F", "16", "16ARC", "32", "32P4", "32P76", "64"):
+            self.assertIn(f"runtime/bsw/mem/Crc/src/Crc_CalculateCRC{routine}.c", modules)
         self.assertIn("runtime/bsw/diag/Dem/src/Dem.c", modules)
         self.assertIn("runtime/mcal/Fls/src/Fls.c", modules)
         c_coverage.require_runtime_module_coverage(modules)

@@ -1,6 +1,7 @@
 //! Generated mainline projects built and run natively.
 use super::*;
 
+mod crc;
 mod dem;
 mod dispatch;
 mod generated_c;

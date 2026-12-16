@@ -71,6 +71,7 @@ pub(in crate::integration) fn files(
     if let Some(config) = &description.dem {
         dem::emit(config, composition, &mut outputs)?;
     }
+    emit_crc_config(plan, &mut outputs)?;
     persistence::emit(
         description.persistence.as_ref(),
         description.dem.as_ref(),
@@ -113,4 +114,37 @@ fn failure() -> Vec<PlanDiagnostic> {
         crate::product_message!("backend.integration.composition.consumer_unsupported"),
         crate::product_message!("backend.integration.composition.repair_contract"),
     )]
+}
+
+fn emit_crc_config(
+    plan: &ValidatedIntegrationPlan,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    use super::c_layout;
+    let mut header = c_layout::banner("Includes");
+    header.push_str("#include \"Crc_Version.h\"\n");
+    header.push_str(&c_layout::banner("Version Checks"));
+    header.push_str(&c_layout::release_check(
+        "Crc_Cfg.h",
+        "Crc_Version.h",
+        "CRC",
+    ));
+    header.push_str(&c_layout::banner("Public Macros"));
+    header.push_str("#define CRC_TABLE 1u /**< Two four-bit table lookups per byte. */\n");
+    header.push_str("#define CRC_RUNTIME 2u /**< Eight polynomial steps per byte. */\n");
+    for (parameter, prefix) in crate::definitions::CRC_MODES {
+        let mode = if plan.crc_runtime_modes.contains(prefix) {
+            "CRC_RUNTIME"
+        } else {
+            "CRC_TABLE"
+        };
+        header.push_str(&format!(
+            "#define {prefix}_MODE {mode} /**< Pre-compile selection for {parameter}. */\n"
+        ));
+    }
+    outputs.emit(
+        outputs::ECU,
+        "include/Crc_Cfg.h",
+        c_layout::header("CRC_CFG_H", &header),
+    )
 }

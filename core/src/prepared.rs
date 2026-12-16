@@ -500,9 +500,18 @@ fn cmake_lists(
             .iter()
             .map(|path| format!("${{CMAKE_SOURCE_DIR}}/{path}")),
     );
+    // SWS_Crc_00013: archive each algorithm separately, even without linker GC.
+    let crc_dir = "bsw/mem/Crc/src/";
+    let crc_units = quoted(
+        &mut sources
+            .iter()
+            .filter(|path| path.starts_with(crc_dir))
+            .map(|path| format!("${{CMAKE_SOURCE_DIR}}/{path}")),
+    );
     let units = quoted(
         &mut sources
             .iter()
+            .filter(|path| !path.starts_with(crc_dir))
             .map(|path| format!("${{CMAKE_SOURCE_DIR}}/{path}"))
             .chain(
                 kernel_sources
@@ -611,11 +620,16 @@ else()
   add_compile_options(${{AUTRA_FLAGS}})
   add_link_options(${{AUTRA_FLAGS}})
 endif()
+add_library(autra_crc STATIC{crc_units}
+)
 add_library(autra_ecu OBJECT{units}
 )
-target_include_directories(autra_ecu PUBLIC{includes}
-  ${{AUTRA_EXTRA_INCLUDES}}
-)
+target_link_libraries(autra_ecu PUBLIC autra_crc)
+foreach(target IN ITEMS autra_crc autra_ecu)
+  target_include_directories(${{target}} PUBLIC{includes}
+    ${{AUTRA_EXTRA_INCLUDES}}
+  )
+endforeach()
 add_executable(ecu_host_batch "${{CMAKE_SOURCE_DIR}}/integration/src/ecu_host_batch.c")
 target_link_libraries(ecu_host_batch PRIVATE autra_ecu ${{AUTRA_LINK_LIBRARIES}})
 if(AUTRA_CONTROL_SOURCE)
