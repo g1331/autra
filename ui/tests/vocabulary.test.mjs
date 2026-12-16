@@ -285,20 +285,25 @@ function expectLabelsMatchNames(container, where) {
   }
 }
 
+async function importWorkbench(language) {
+  const view = await openWorkbench(language);
+  expectLabelsMatchNames(view.container, 'new project');
+  fireEvent.click(view.getByRole('button', { name: translate('action.importArxml') }));
+  expectLabelsMatchNames(view.container, 'import');
+  await act(async () => {
+    fireEvent.click(view.getByRole('button', { name: translate('action.chooseArxml') }));
+  });
+  await act(async () => {
+    fireEvent.click(view.getByRole('button', { name: translate('action.import') }));
+  });
+  await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
+  return view;
+}
+
 test.each(languages)(
-  '%s: menus, toolbar and palette share one label per action; visible labels are the accessible names',
+  '%s: menus, toolbar and palette share one label per action',
   async (language) => {
-    const view = await openWorkbench(language);
-    expectLabelsMatchNames(view.container, 'new project');
-    fireEvent.click(view.getByRole('button', { name: translate('action.importArxml') }));
-    expectLabelsMatchNames(view.container, 'import');
-    await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: translate('action.chooseArxml') }));
-    });
-    await act(async () => {
-      fireEvent.click(view.getByRole('button', { name: translate('action.import') }));
-    });
-    await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
+    const view = await importWorkbench(language);
     expect(
       within(view.getByTestId('stage-pipeline')).getByRole('button', {
         name: translate('action.validate'),
@@ -374,6 +379,15 @@ test.each(languages)(
     for (const command of commands) expect([...menuItems, ...actionLabels]).toContain(command);
     expectLabelsMatchNames(palette, 'palette');
     fireEvent.keyDown(palette, { key: 'Escape' });
+    await waitFor(() => expect(palette.isConnected).toBe(false));
+  },
+  10_000,
+);
+
+test.each(languages)(
+  '%s: settings, integration and delivery controls expose their visible labels as accessible names',
+  async (language) => {
+    const view = await importWorkbench(language);
 
     await act(async () => {
       fireEvent.click(view.getByRole('button', { name: translate('shell.settings.title') }));
@@ -441,6 +455,5 @@ test.each(languages)(
     for (const key of ['shell.delivery.output', 'shell.delivery.buildDirectory'])
       expect(view.getByRole('textbox', { name: translate(key) })).toBeTruthy();
   },
-  // The full jsdom workbench walkthrough takes about five seconds on the shared Linux host.
   10_000,
 );
