@@ -3,6 +3,7 @@
 mod communication;
 mod configuration_data;
 mod dem;
+mod det;
 mod diagnostic;
 mod headers;
 mod lifecycle;
@@ -41,6 +42,11 @@ pub(in crate::integration) fn files(
         !mode.network.can_nm.is_empty(),
     )?;
 
+    det::emit(
+        description.det_notifications()?,
+        delivery_mode,
+        &mut outputs,
+    )?;
     emit_rte_and_dcm_headers(
         plan,
         composition,

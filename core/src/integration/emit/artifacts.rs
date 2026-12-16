@@ -965,8 +965,8 @@ fn merge_delivered_header_contracts(
                     format!("bsw/mem/Crc/src/{name}.c")
                 } else if name == "EcuM_StartupTwo" {
                     "generated/src/NvM_PBcfg.c".into()
-                } else if name == "Ecu_DetRuntimeCallout" {
-                    "integration/src/Det_Callouts.c".into()
+                } else if path == "generated/include/Det_Externals.h" {
+                    "generated/src/Det_Callouts.c".into()
                 } else if module == "Ecu_HostBusSM" {
                     "integration/src/Ecu_HostBusSM.c".into()
                 } else if module == "Arti" {
@@ -1309,10 +1309,8 @@ fn render_module_entries_and_entities(
             );
         let hook = os_hook(name);
         let callout = hook
-            || matches!(
-                name.as_str(),
-                "Ecu_DetRuntimeCallout" | "Ecu_HostBusSM_ConfirmMode"
-            );
+            || entry.declaration_owner == "generated/include/Det_Externals.h"
+            || name == "Ecu_HostBusSM_ConfirmMode";
         let main = scheduled.is_some() || name.contains("_MainFunction");
         let call_type = if callout {
             "CALLOUT"
@@ -1421,7 +1419,11 @@ fn render_module_dependencies(
     let mut expected = String::new();
     let mut dependencies = String::new();
     let mut imported_entries: Vec<(&str, &str)> = match module {
-        "Det" => vec![("Rte", "Ecu_DetRuntimeCallout")],
+        "Det" => plan
+            .det_notifications()?
+            .names()
+            .map(|name| ("Rte", name))
+            .collect(),
         "Os" => vec![
             ("Rte", "ErrorHook"),
             ("Rte", "PreTaskHook"),
@@ -1558,8 +1560,7 @@ fn render_module_dependencies(
         } else {
             owners.insert(owner);
         }
-        let entry_package = if owner == "Rte" && (name == "Ecu_DetRuntimeCallout" || os_hook(name))
-        {
+        let entry_package = if owner == "Rte" && (module == "Det" || os_hook(name)) {
             "Autsaro_Rte".to_owned()
         } else {
             format!("AUTOSAR_{owner}")
@@ -1624,9 +1625,9 @@ fn render_module_resource_consumption(
             "CODE",
             "VAR_CLEARED_UNSPECIFIED",
             "VAR_CLEARED_8",
-            "ECU_DETRUNTIMECALLOUT_CODE",
         ]
-        .iter()
+        .into_iter().map(str::to_owned)
+        .chain(plan.det_notifications()?.names().map(super::configuration::DetNotifications::section))
         .map(|section| format!("<MEMORY-SECTION><SHORT-NAME>Det_{section}</SHORT-NAME><PREFIX-REF DEST=\"SECTION-NAME-PREFIX\">/{package}/DetHostImplementation/CodeMapping/DET</PREFIX-REF><SYMBOL>{section}</SYMBOL></MEMORY-SECTION>"))
         .collect();
         Ok(format!(

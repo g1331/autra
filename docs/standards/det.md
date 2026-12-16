@@ -9,7 +9,11 @@
 
 ## 集成边界
 
-每个 callout 的 MemMap 段须随实际通知配置生成。当前支持固定的 Ecu_DetRuntimeCallout，放开集成方 callout 和开发 hook 的段生成由 [#206](https://github.com/g1331/autra/issues/206) 跟踪。
+R24-11 的 DetNotification 可配置两类有序列表，DetErrorHook 与 DetReportRuntimeErrorCallout 均为 0..*。公开 ECU 仍只接纳一个 Ecu_DetRuntimeCallout，不接纳开发 hook、其他名称或重复选择。该提供者将选定的 CanTp 超时交给 ECU 回执。transient-fault 接口已废弃。
+
+计划按配置记录中的顺序取出名称，检查 C 标识符、生产者冲突、跨列表大写段名冲突及 uint16 计数边界。两种交付都将 Det 模块的通用段模板与所选通知合成为唯一的 `generated/include/Det_MemMap.h`。START 开启独立的 `.text.det.<Cn>`，STOP 核对活动通知的序号后撤销属性。standalone-virtual-ecu 还从同一选择生成 Det_Externals.h、Det_Callouts.c、Ecu_RuntimeConfig.c 的两类表及 BSWMD 引用。config-only 的清单只纳入映射头，不引入这些主机文件。
+
+内部测试将同一受控回执实现绑定到多个测试名称，检查两类通知的指针顺序、实际 C 调用、ELF 目标文件的独立段，以及跨名错配和嵌套拒绝。此证据仅覆盖生成机制，未提供可由用户注入的函数体，也不保证最终链接脚本保留输入段名。
 
 ## MISRA 源码记录
 
@@ -35,8 +39,8 @@ MISRA C:2012 Rule 8.2 的 `Det_ValidHooks` 诊断是误报。定义的参数 `ho
 | `runtime/bsw/diag/Det/src/Det.c`，同一指令第2–4次，行12／15／104 | 已发布配置指针的 cleared 段关闭，以及 hooks 校验、初始化与报告函数的 CODE 开闭。第一处 include 在本文件对象声明前，不列为 R20.1 违反。 |
 | `runtime/bsw/diag/Det/src/Det_Platform.h`，同一指令第2次 | 私有首次／重复报告入口与不可返回的停止函数原型；开始处在本文件声明前，只有关闭处列为 R20.1。Det 在编译期采用这个平台接缝，主机实现由构建提供。 |
 | `runtime/host/src/Det_Host.c`，同一指令第2–8次，行21／24／35／39／48／51／58 | 同一线程标记的 VAR_CLEARED_8 关闭、报告入口 CODE 对及分别受 Windows／非 Windows 条件围住的完整停止函数 CODE 对。R20.1 按预处理前布局判断，未选平台分支的物理 include 也不能销项；TLS 开始处在本文件声明之前。 |
-| `runtime/ecu/include/Det_Externals.h` → `generated/include/Det_Externals.h`，同一指令第2次，行24；`runtime/ecu/src/Ecu_DetCallout.c` → `generated/src/Det_Callouts.c`，第2次，行18 | `Ecu_DetRuntimeCallout` 的原型和定义分别关闭其独立 `DET_*_ECU_DETRUNTIMECALLOUT_CODE`。定义经 Det 的 runtime hook 到 `Ecu_TargetReportTransportTimeout`，参数筛选无状态；00023 的 callout 说明及 BSW00135 要求独立 callout 类，不改成模块通用函数类。映射来自既有 outputs 资产／交付关联，不能把交付文件名当成 Rust emitter。 |
+| `generated/include/Det_Externals.h` 和 `generated/src/Det_Callouts.c` 各自第 2 次包含 | `Ecu_DetRuntimeCallout` 的原型和定义分别关闭其独立 `DET_*_ECU_DETRUNTIMECALLOUT_CODE`。定义经 Det 的 runtime hook 到 `Ecu_TargetReportTransportTimeout`，参数筛选无状态；00023 的 callout 说明及 BSW00135 要求独立 callout 类，不改成模块通用函数类。当前由 `integration/emit/ecu_config/det.rs` 生成，旧资产的行号不适用于新交付。 |
 
-上述共15个 R20.1 物理报告位置，在已完成 standard-ecu 中均归属 host-batch／probe。`Det_MemMap.h` 第7／15、22／34、41／49、56／64行的八个 START／STOP `#undef` 分别消费普通 cleared、线程 cleared、CODE、指定 callout 请求，直接连接00011；第19／20、38／39、53／54、68／69行的活动状态与属性撤销另按实现控制评估，不把这些内部名字说成 SWS 强制。
+原样本共15个 R20.1 物理报告位置，在已完成 standard-ecu 中均归属 host-batch／probe。`Det_MemMap.h` 第7／15、22／34、41／49、56／64行的八个 START／STOP `#undef` 分别消费普通 cleared、线程 cleared、CODE、指定 callout 请求，直接连接00011；第19／20、38／39、53／54、68／69行的活动状态与属性撤销另按实现控制评估，不把这些内部名字说成 SWS 强制。
 
 D4.10 的具体对象是该头首个 `@file` 及上述请求调用方：只包含一次会吞掉后续 STOP 和新段，失去00003的完整协议；移到函数体又违反00023。非法、多请求、嵌套及错配拒绝、STOP 后属性消失、目标文件 TLS 符号与独立线程首入／重入观察分别控制误配与共享状态风险。`reporting_development` 的 R8.9 保留理由仅限上节的数据映射与函数体限制。原授权来源、完整独立复核及最终注释对应仍须按 ADR0023 连接，此处没有新增 Approved 或 MR12，也不证明所有 provider、平台和配置符合。

@@ -962,7 +962,16 @@ def bsw_module_header_errors(
             else set()
         )
         reasons: list[str] = []
-        if not (include_dir / expected_memmap).is_file():
+        if relative == "runtime/bsw/diag/Det/src/Det.c":
+            # Det's installed header is rendered once from its module template.
+            template = include_dir / "Det_MemMap.h.in"
+            if (include_dir / expected_memmap).exists():
+                reasons.append("static Det_MemMap.h shadows the generated header")
+            text = template.read_text(encoding="utf-8") if template.is_file() else ""
+            for anchor in ("/* @NOTIFICATIONS@ */", "/* @PENDING_REQUESTS@ */"):
+                if text.count(anchor) != 1:
+                    reasons.append(f"Det_MemMap.h.in requires exactly one {anchor}")
+        elif not (include_dir / expected_memmap).is_file():
             reasons.append(f"missing {(include_dir / expected_memmap).relative_to(root).as_posix()}")
         if not (include_dir / expected_version).is_file():
             reasons.append(f"missing {(include_dir / expected_version).relative_to(root).as_posix()}")

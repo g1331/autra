@@ -905,6 +905,26 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             self.assertIn("Det_Host.h", stale[0])
             self.assertIn("#799", stale[0])
 
+    def test_det_requires_a_single_renderable_mapping_template(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            module = root / "runtime/bsw/diag/Det"
+            include = module / "include"
+            include.mkdir(parents=True)
+            (module / "src").mkdir()
+            (module / "src/Det.c").write_text(
+                '#include "Det_MemMap.h"\n#include "Det_Version.h"\n', encoding="utf-8",
+            )
+            (include / "Det_Version.h").touch()
+            template = include / "Det_MemMap.h.in"
+            for content in ("", "/* @NOTIFICATIONS@ */", "/* @PENDING_REQUESTS@ */"):
+                template.write_text(content, encoding="utf-8")
+                self.assertIn("Det_MemMap.h.in", c_standard.bsw_module_header_errors(root, allowlist={})[0])
+            template.write_text("/* @NOTIFICATIONS@ */\n/* @PENDING_REQUESTS@ */\n", encoding="utf-8")
+            self.assertEqual(c_standard.bsw_module_header_errors(root, allowlist={}), [])
+            (include / "Det_MemMap.h").touch()
+            self.assertIn("shadows", c_standard.bsw_module_header_errors(root, allowlist={})[0])
+
     def test_bsw_module_header_gate_allows_repository_and_enforces_ratchet(self):
         self.assertEqual(c_standard.bsw_module_header_errors(), [])
         with tempfile.TemporaryDirectory() as temporary:

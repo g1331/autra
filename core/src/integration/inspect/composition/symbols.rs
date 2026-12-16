@@ -634,10 +634,11 @@ fn check_component_aliases_and_parameters(
 pub(super) fn check_names(
     graph: &Graph,
     plan: &CompositionContract,
-) -> Result<(), Vec<PlanDiagnostic>> {
+) -> Result<BTreeSet<String>, Vec<PlanDiagnostic>> {
     let (mut filenames, mut names) = seed_reserved_namespace(graph, plan)?;
     register_plan_and_component_symbols(graph, plan, &mut filenames, &mut names)?;
-    check_component_aliases_and_parameters(graph, plan, &names)
+    check_component_aliases_and_parameters(graph, plan, &names)?;
+    Ok(names)
 }
 
 pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolContract> {

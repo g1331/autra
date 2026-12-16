@@ -6,7 +6,7 @@ use super::super::{
 };
 use super::symbols::check_names;
 use super::{BswTarget, Component, CompositionContract, fail, path};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl Component {
     pub(in crate::integration) fn bsw_mapping_xml(&self) -> Result<String, Vec<PlanDiagnostic>> {
@@ -68,7 +68,7 @@ impl CompositionContract {
         graph: &Graph,
         symbols: &[SymbolContract],
         catalog: &catalog::RuntimeCatalog,
-    ) -> Result<(), Vec<PlanDiagnostic>> {
+    ) -> Result<BTreeSet<String>, Vec<PlanDiagnostic>> {
         mode_binding::validate_owners(graph, self, symbols, catalog)?;
         comm_service::inspect_bindings(graph, self)?;
         let inventory = crate::resources::AssetInventory::embedded();

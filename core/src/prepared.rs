@@ -1352,8 +1352,8 @@ mod delivery_path_tests {
         // These assets are placed by their emitters rather than delivered as original sources.
         let generated = std::collections::BTreeMap::from([
             (
-                "runtime/ecu/include/Det_Externals.h",
-                ("ecu-config", "include/Det_Externals.h"),
+                "runtime/bsw/diag/Det/include/Det_MemMap.h.in",
+                ("memmap", "include/Det_MemMap.h"),
             ),
             (
                 "runtime/ecu/include/Ecu_Config.h",
@@ -1378,10 +1378,6 @@ mod delivery_path_tests {
             (
                 "runtime/ecu/include/Rte_Main.h",
                 ("rte", "include/Rte_Main.h"),
-            ),
-            (
-                "runtime/ecu/src/Ecu_DetCallout.c",
-                ("ecu-config", "src/Det_Callouts.c"),
             ),
             (
                 "runtime/ecu/src/Ecu_Execution.c",

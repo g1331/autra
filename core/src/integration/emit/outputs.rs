@@ -27,7 +27,12 @@ pub(in crate::integration) const RTE: &str = "rte";
 pub(in crate::integration) const ECU: &str = "ecu-config";
 
 /// Trusted inputs reserved at their existing generated output paths.
-const TEMPLATES: [(&str, &str, &str); 22] = [
+const TEMPLATES: [(&str, &str, &str); 21] = [
+    (
+        "runtime/bsw/diag/Det/include/Det_MemMap.h.in",
+        MEMMAP,
+        "include/Det_MemMap.h",
+    ),
     ("runtime/ecu/templates/Rte.h.in", RTE, "include/Rte.h"),
     ("runtime/os/include/Rte_Type.h", RTE, "include/Rte_Type.h"),
     ("runtime/ecu/include/Rte_Cfg.h", RTE, "include/Rte_Cfg.h"),
@@ -55,16 +60,6 @@ const TEMPLATES: [(&str, &str, &str); 22] = [
         "runtime/ecu/src/Ecu_Execution.h",
         ECU,
         "src/Ecu_Execution.h",
-    ),
-    (
-        "runtime/ecu/src/Ecu_DetCallout.c",
-        ECU,
-        "src/Det_Callouts.c",
-    ),
-    (
-        "runtime/ecu/include/Det_Externals.h",
-        ECU,
-        "include/Det_Externals.h",
     ),
     ("runtime/ecu/include/Rte_Main.h", RTE, "include/Rte_Main.h"),
     ("runtime/ecu/include/Rte_Com.h", RTE, "include/Rte_Com.h"),
@@ -168,8 +163,6 @@ fn is_host_only_template(asset_path: &str) -> bool {
             | "runtime/ecu/templates/Ecu_TargetConfig.h.in"
             | "runtime/ecu/src/Ecu_Execution.c"
             | "runtime/ecu/src/Ecu_Execution.h"
-            | "runtime/ecu/src/Ecu_DetCallout.c"
-            | "runtime/ecu/include/Det_Externals.h"
             | "runtime/ecu/templates/Ecu_Config.c.in"
             | "runtime/os/src/Os_Arti.c"
             | "runtime/ecu/include/Ecu_HostBridge_MemMap.h"

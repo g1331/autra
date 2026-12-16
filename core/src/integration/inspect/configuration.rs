@@ -106,6 +106,89 @@ pub struct EventAssignment {
     pub mask: u32,
 }
 
+/// Ordered projection of the immutable ECUC record. The public target policy
+/// in det() independently selects which providers are available on this ECU.
+pub(in crate::integration) struct DetNotifications<'a> {
+    pub runtime: &'a [String],
+    pub development: &'a [String],
+}
+
+impl<'a> DetNotifications<'a> {
+    pub(in crate::integration) fn from_records(
+        records: &'a [ConfigurationRecord],
+    ) -> Result<Self, Vec<PlanDiagnostic>> {
+        const PATH: &str = "/AUTOSAR/EcucDefs/Det/DetNotification";
+        let record = records
+            .iter()
+            .find(|record| record.definition == PATH)
+            .ok_or_else(|| PlanDiagnostic::plan_premise(PATH))?;
+        let list = |name: &str| {
+            record
+                .parameters
+                .get(&format!("{PATH}/{name}"))
+                .map_or(&[][..], Vec::as_slice)
+        };
+        Ok(Self {
+            runtime: list("DetReportRuntimeErrorCallout"),
+            development: list("DetErrorHook"),
+        })
+    }
+
+    pub(in crate::integration) fn names(&self) -> impl Iterator<Item = &'a str> {
+        self.runtime
+            .iter()
+            .chain(self.development)
+            .map(String::as_str)
+    }
+
+    pub(in crate::integration) fn section(name: &str) -> String {
+        format!("{}_CODE", name.to_ascii_uppercase())
+    }
+
+    pub(super) fn reserve(
+        &self,
+        names: &mut BTreeSet<String>,
+        reserved: &BTreeSet<String>,
+    ) -> Result<(), Vec<PlanDiagnostic>> {
+        if self.runtime.len() > usize::from(u16::MAX)
+            || self.development.len() > usize::from(u16::MAX)
+        {
+            return Err(PlanDiagnostic::plan_premise("DetNotification"));
+        }
+        let mut sections = BTreeSet::new();
+        for name in self.names() {
+            if !super::catalog::c_identifier(name)
+                || super::contracts::reserved_identifier(name)
+                || name.starts_with("Rte_")
+                || name.starts_with("SchM_")
+                || matches!(
+                    name,
+                    "Det_Init"
+                        | "Det_Start"
+                        | "Det_ReportError"
+                        | "Det_ReportRuntimeError"
+                        | "Ecu_TargetReportTransportTimeout"
+                        | "det_config"
+                        | "det_runtime_callouts"
+                        | "det_error_hooks"
+                )
+                || reserved.contains(name)
+                || !names.insert(name.to_owned())
+                || !sections.insert(Self::section(name))
+            {
+                return Err(vec![PlanDiagnostic::dependency(
+                    "SYMBOL_PRODUCER_DUPLICATE",
+                    crate::product_message!("backend.integration.plan.external_c_symbol_invalid_or_multiple_producers", "value0" => name),
+                    crate::product_message!(
+                        "backend.integration.plan.resolve_c_symbol_and_producer_conflicts"
+                    ),
+                )]);
+            }
+        }
+        Ok(())
+    }
+}
+
 pub(in crate::integration) struct Configuration {
     pub records: Vec<ConfigurationRecord>,
 }

@@ -70,6 +70,12 @@ pub struct PlanDescription {
 /// ECU generation needs the component composition and its runtime contracts;
 /// a plan without them only supports component contracts.
 impl PlanDescription {
+    pub(in crate::integration) fn det_notifications(
+        &self,
+    ) -> Result<configuration::DetNotifications<'_>, Vec<PlanDiagnostic>> {
+        configuration::DetNotifications::from_records(&self.configuration)
+    }
+
     pub(in crate::integration) fn transports(
         &self,
     ) -> impl Iterator<Item = &diagnostic::DiagnosticTransportContract> {
@@ -503,7 +509,7 @@ pub(in crate::integration) fn inspect_composition(
     let events = super::os_tasks::events(graph, &schedule.os.tasks)?;
     let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime)?;
     let mut symbols = catalog::inspect(graph, &selected_runtime)?;
-    composition.bind_bsw(graph, &symbols, &selected_runtime)?;
+    let reserved = composition.bind_bsw(graph, &symbols, &selected_runtime)?;
     if let Some(config) = &dem {
         config.validate_bindings(graph, &composition)?;
     }
@@ -598,6 +604,9 @@ pub(in crate::integration) fn inspect_composition(
             return Err(vec![graph.diagnostic(graph.index(&composition.composition)?, DiagnosticCategory::Input, "SYMBOL_PRODUCER_DUPLICATE", crate::product_message!("backend.integration.plan.external_c_symbol_invalid_or_multiple_producers", "value0" => symbol.symbol), crate::product_message!("backend.integration.plan.resolve_c_symbol_and_producer_conflicts"))]);
         }
     }
+    // Keep reserved macros separate: handle allocation below registers their producers.
+    configuration::DetNotifications::from_records(&configuration.records)?
+        .reserve(&mut names, &reserved)?;
     schedule
         .timing
         .validate_names(graph, &schedule.os, &composition, &names)?;
@@ -1073,3 +1082,6 @@ pub fn build_plan_native(
 ) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
     assemble_composition(super::inspect_inputs_native(sources, catalog)?)
 }
+
+#[cfg(test)]
+mod det_tests;

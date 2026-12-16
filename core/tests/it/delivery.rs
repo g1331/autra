@@ -1369,6 +1369,18 @@ fn embedded_assets_are_sorted_and_bind_source_bytes() {
             .windows(2)
             .all(|pair| pair[0].relative_path < pair[1].relative_path)
     );
+    assert!(
+        inventory
+            .get("runtime/bsw/diag/Det/include/Det_MemMap.h.in")
+            .is_some()
+    );
+    for retired in [
+        "runtime/bsw/diag/Det/include/Det_MemMap.h",
+        "runtime/ecu/include/Det_Externals.h",
+        "runtime/ecu/src/Ecu_DetCallout.c",
+    ] {
+        assert!(inventory.get(retired).is_none(), "{retired}");
+    }
     for asset in inventory.entries() {
         let bytes = fs::read(root.join(asset.relative_path)).unwrap();
         assert_eq!(
