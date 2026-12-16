@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from autosar_tooling import c_addon, c_check
 
@@ -105,6 +108,78 @@ class CAnalysisUnitTests(unittest.TestCase):
                 ("dynamicAllocation", "bsw/diag/Det/src/Det.c"),
                 ("hostThreadInBsw", "bsw/comm/Com/src/Com.c"),
             ])
+
+    def test_check_parallelizes_projects_within_job_budget_and_preserves_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            projects = []
+            for name, payload_size in (("alpha", 10), ("beta", 200), ("gamma", 80)):
+                proj = root / name
+                proj.mkdir()
+                (proj / "unit.c").write_text("x" * payload_size, encoding="utf-8")
+                projects.append(proj)
+
+            seen_jobs: dict[str, int | None] = {}
+
+            def fake_analyze(project: Path, *, jobs: int | None = None):
+                seen_jobs[project.name] = jobs
+                if project.name == "beta":
+                    return []
+                return [{
+                    "sample": project.name,
+                    "rule": "misra-c2012-15.1",
+                    "severity": "style",
+                    "file": f"{project.name}.c",
+                    "line": 1,
+                    "column": 1,
+                    "message": f"finding in {project.name}",
+                }]
+
+            sarif_path = root / "out" / "cppcheck.sarif"
+            stdout_buf, stderr_buf = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.object(c_check, "analyze_project", side_effect=fake_analyze),
+                redirect_stdout(stdout_buf),
+                redirect_stderr(stderr_buf),
+            ):
+                rc = c_check.check(projects, sarif_path=sarif_path, jobs=4)
+
+            self.assertEqual(rc, 1)
+            self.assertEqual(seen_jobs, {"alpha": 1, "beta": 1, "gamma": 1})
+            self.assertEqual(
+                stdout_buf.getvalue().splitlines(),
+                [
+                    "c-check alpha: 1 finding(s)",
+                    "c-check beta: 0 finding(s)",
+                    "c-check gamma: 1 finding(s)",
+                ],
+            )
+            self.assertEqual(
+                stderr_buf.getvalue().splitlines(),
+                [
+                    "[alpha] alpha.c:1: misra-c2012-15.1: finding in alpha",
+                    "[gamma] gamma.c:1: misra-c2012-15.1: finding in gamma",
+                ],
+            )
+            sarif = json.loads(sarif_path.read_text(encoding="utf-8"))
+            uris = [
+                row["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+                for row in sarif["runs"][0]["results"]
+            ]
+            self.assertEqual(uris, ["alpha.c", "gamma.c"])
+
+    def test_check_single_project_preserves_explicit_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proj = Path(tmp) / "solo"
+            proj.mkdir()
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(c_check, "analyze_project", return_value=[]) as mocked,
+                redirect_stdout(stdout_buf),
+            ):
+                rc = c_check.check([proj], jobs=3)
+            self.assertEqual(rc, 0)
+            mocked.assert_called_once_with(proj, jobs=3)
 
 
 if __name__ == "__main__":
