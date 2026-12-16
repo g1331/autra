@@ -18,7 +18,7 @@
 
 ## 多实例合同
 
-声明 true 的 Application SWC 使用 `typedef const Rte_CDS_<cts> *Rte_Instance`。Runnable 的首参和直接 API 宏的首个实参为当前 RTE 下发的句柄。应用不得传入空指针、伪造句柄或借用其他实例的句柄。契约阶段、完整 ECU 与 config-only 共用应用头。每个原型有一个内部只读 `Rte_Instance_<cts>_<prototype>`，通过组件的 CONST_UNSPECIFIED 段放置。应用不依赖内部符号，也不使用单实例的 `Rte_Inst_<cts>`。
+声明 true 的 Application SWC 使用 `typedef const Rte_CDS_<cts> *Rte_Instance`。Runnable 的首参和直接 API 宏的首个实参为当前 RTE 下发的句柄。应用不得传入空指针、伪造句柄或借用其他实例的句柄。契约阶段、完整 ECU 与 config-only 共用应用头。按 [ADR 0038](../../adr/0038-rte-delegation.md)，嵌套原型的内部符号包含分段编码的实例路径，同名叶按上下文路径区分和排序。每个原型有一个内部只读 `Rte_Instance_<cts>_<prototype>`，通过组件的 CONST_UNSPECIFIED 段放置。应用不依赖内部符号，也不使用单实例的 `Rte_Inst_<cts>`。
 
 CDS 按 PDS 类型、端口名排序，每个端口按成员名排列函数指针。相同接口与方向共享 `struct Rte_PDS_<cts>_<i>_<P/R>`。每个已接纳端口具备完整的接口成员，内部函数不再接收句柄。末尾 `uint8 Instance_Id` 按同类型原型短名的 ASCII 顺序从零编号，超出 256 个拒绝。应用逻辑应只使用端口 API。BSWMD 按实际分配列出 CDS、函数指针成员和接收存储。
 

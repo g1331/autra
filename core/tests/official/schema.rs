@@ -212,3 +212,13 @@ fn task_bound_local_queues_pass_the_official_schema() {
         build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
     }
 }
+
+#[cfg(feature = "official-oracles")]
+#[test]
+fn delegation_paths_pass_the_official_schema_and_plan() {
+    for queued in [false, true] {
+        let sources = crate::support::rte_tasks::delegated_sources(queued);
+        assert_official_schema_accepts(&sources);
+        build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    }
+}

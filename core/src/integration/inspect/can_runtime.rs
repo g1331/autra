@@ -273,12 +273,26 @@ fn partition(
     let mut expected = composition
         .components
         .iter()
-        .map(|component| component.instance.clone())
+        .map(|component| {
+            component
+                .context
+                .first()
+                .unwrap_or(&component.instance)
+                .clone()
+        })
         .collect::<Vec<_>>();
     expected.sort();
+    expected.dedup();
     if instances != expected {
         return Err(fail(graph, index, "RTE_PARTITION_CONFIGURATION"));
     }
+    // ECUC_EcuC_00036 names direct children of the root. Resolve partition ownership to atomic instances.
+    instances = composition
+        .components
+        .iter()
+        .map(|c| c.instance.clone())
+        .collect();
+    instances.sort();
     for (kind, reference) in [
         ("RteComUser", "RteComUserEcucPartitionRef"),
         ("ComMainFunctionRx", "ComMainRxPartitionRef"),

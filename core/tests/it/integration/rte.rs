@@ -1291,3 +1291,177 @@ fn multi_instance_contract_is_shared_and_mappings_are_instance_local() {
         "/Application/Pipeline/Left",
     );
 }
+
+#[test]
+fn delegation_paths_resolve_to_the_atomic_applications() {
+    for queued in [false, true] {
+        let sources = crate::support::rte_tasks::delegated_sources(queued);
+        let diagnostics = normal_validation(&sources).diagnostics;
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let plan = build(&sources).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(plan.application_slot_descriptors().unwrap().len(), 3);
+        let composition = plan.description().composition.as_ref().unwrap();
+        let service = composition
+            .connections
+            .iter()
+            .find(|c| c.path == "/Application/Pipeline/Scalar")
+            .unwrap();
+        assert_eq!(
+            service.provider.instance,
+            if queued {
+                "/Application/C/ProcessInstance"
+            } else {
+                "/Application/C/ServerLeft"
+            }
+        );
+        assert_eq!(service.requester.instance, "/Application/View/Left");
+        assert_eq!(service.requester.port, "/Application/Observe/ResultService");
+        let scratch = Scratch::new();
+        let workspace = live_pipeline_workspace(&scratch.0.join("live"), &sources);
+        let projection = workspace
+            .project_projection(&workspace.input_fingerprint().unwrap())
+            .unwrap();
+        for (path, side) in [
+            ("/Application/View/ExposeValue", "R"),
+            ("/Application/C/ExposeResult", "P"),
+        ] {
+            let connector = projection.objects.iter().find(|o| o.path == path).unwrap();
+            let fields: Vec<_> = projection
+                .fields
+                .iter()
+                .filter(|f| f.object_id == connector.object_id)
+                .collect();
+            assert_eq!(fields.len(), 3);
+            assert!(
+                fields
+                    .iter()
+                    .all(|field| field.definition.element_kind == "OUTER-PORT-REF"
+                        || field.definition.element_kind.starts_with(&format!(
+                            "INNER-PORT-IREF/{side}-PORT-IN-COMPOSITION-INSTANCE-REF/"
+                        )))
+            );
+        }
+    }
+}
+
+#[test]
+fn delegation_rejects_invalid_chains_and_ambiguous_producers() {
+    let sources = crate::support::rte_tasks::delegated_sources(true);
+    let file = "composition.arxml";
+    for (before, after, code) in [
+        (
+            r#"DEST="COMPOSITION-SW-COMPONENT-TYPE">/Application/View<"#,
+            r#"DEST="COMPOSITION-SW-COMPONENT-TYPE">/Application/Pipeline<"#,
+            "COMPOSITION_CYCLE",
+        ),
+        (
+            r#"DEST="COMPOSITION-SW-COMPONENT-TYPE">/Application/B<"#,
+            r#"DEST="COMPOSITION-SW-COMPONENT-TYPE">/Application/A<"#,
+            "INSTANCE_MAPPING",
+        ),
+        (
+            "/Application/View/Left</CONTEXT-COMPONENT-REF>",
+            "/Application/B/Left</CONTEXT-COMPONENT-REF>",
+            "CONNECTOR_OWNERSHIP",
+        ),
+        (
+            "/Application/Observe/Value</TARGET-R-PORT-REF>",
+            "/Application/Observe/Absent</TARGET-R-PORT-REF>",
+            "REFERENCE_UNRESOLVED",
+        ),
+        (
+            "/Application/Observe/Value</TARGET-R-PORT-REF>",
+            "/Application/Observe/Result</TARGET-R-PORT-REF>",
+            "DELEGATION_AMBIGUOUS",
+        ),
+        (
+            "/Types/QueueInterface</REQUIRED-INTERFACE-TREF>",
+            "/Types/ValueInterface</REQUIRED-INTERFACE-TREF>",
+            "TYPE_CONFLICT",
+        ),
+        (
+            r#"DEST="R-PORT-PROTOTYPE">/Application/C/Value</OUTER-PORT-REF>"#,
+            r#"DEST="P-PORT-PROTOTYPE">/Application/C/Result</OUTER-PORT-REF>"#,
+            "CONNECTOR_DIRECTION",
+        ),
+    ] {
+        let mut bad = sources.clone();
+        change(&mut bad, file, before, after);
+        rejects_in_both(&bad, code);
+    }
+    let mut bad = sources.clone();
+    change(
+        &mut bad,
+        "extract.arxml",
+        "/Application/A/View</CONTEXT-COMPONENT-REF>",
+        "/Application/Pipeline/B</CONTEXT-COMPONENT-REF>",
+    );
+    rejects_in_both(&bad, "ECU_MAPPING");
+    let mut bad = sources.clone();
+    xml_edit(
+        &mut bad,
+        file,
+        |n| named(n, "DELEGATION-SW-CONNECTOR", "ExposeValue"),
+        |_| String::new(),
+    );
+    rejects_in_both(&bad, "DELEGATION_MISSING");
+    for (tag, name, code) in [
+        (
+            "DELEGATION-SW-CONNECTOR",
+            "ExposeValue",
+            "DELEGATION_AMBIGUOUS",
+        ),
+        (
+            "ASSEMBLY-SW-CONNECTOR",
+            "ProcessObserve",
+            "MULTIPLE_PRODUCERS",
+        ),
+    ] {
+        let mut bad = sources.clone();
+        xml_edit(
+            &mut bad,
+            file,
+            |n| named(n, tag, name),
+            |xml| format!("{xml}{}", xml.replace(name, "Duplicate")),
+        );
+        rejects_in_both(&bad, code);
+    }
+}
+
+#[test]
+fn root_delegation_without_data_mapping_is_unconnected() {
+    // Verifies: SWS_Rte_06605
+    let mut sources = inputs();
+    disconnect(&mut sources, "IngressProcess");
+    let file = "composition.arxml";
+    change(
+        &mut sources,
+        file,
+        "<COMPONENTS>",
+        r#"<PORTS><R-PORT-PROTOTYPE><SHORT-NAME>External</SHORT-NAME>
+<REQUIRED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/ValueInterface</REQUIRED-INTERFACE-TREF>
+</R-PORT-PROTOTYPE></PORTS><COMPONENTS>"#,
+    );
+    change(
+        &mut sources,
+        file,
+        "</CONNECTORS>",
+        r#"<DELEGATION-SW-CONNECTOR><SHORT-NAME>ExternalInput</SHORT-NAME>
+<INNER-PORT-IREF><R-PORT-IN-COMPOSITION-INSTANCE-REF>
+<CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/Pipeline/ProcessInstance</CONTEXT-COMPONENT-REF>
+<TARGET-R-PORT-REF DEST="R-PORT-PROTOTYPE">/Application/Process/Value</TARGET-R-PORT-REF>
+</R-PORT-IN-COMPOSITION-INSTANCE-REF></INNER-PORT-IREF>
+<OUTER-PORT-REF DEST="R-PORT-PROTOTYPE">/Application/Pipeline/External</OUTER-PORT-REF>
+</DELEGATION-SW-CONNECTOR></CONNECTORS>"#,
+    );
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    let composition = plan.description().composition.as_ref().unwrap();
+    assert!(
+        !composition
+            .connections
+            .iter()
+            .any(|c| c.requester.port == "/Application/Process/Value")
+    );
+    generation_option(&mut sources, "true");
+    rejects_in_both(&sources, "UNCONNECTED_R_PORT");
+}

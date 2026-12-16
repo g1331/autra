@@ -414,7 +414,7 @@ fn destination_allowed(node: Node<'_, '_>, dest: &str) -> bool {
             dest,
             "ROOT-SW-COMPOSITION-PROTOTYPE" | "SW-COMPONENT-PROTOTYPE"
         ),
-        "CONTEXT-PORT-REF" | "PORT-PROTOTYPE-REF" | "PORT-REF" => {
+        "OUTER-PORT-REF" | "CONTEXT-PORT-REF" | "PORT-PROTOTYPE-REF" | "PORT-REF" => {
             matches!(dest, "P-PORT-PROTOTYPE" | "R-PORT-PROTOTYPE")
         }
         "TARGET-DATA-PROTOTYPE-REF" | "TARGET-DATA-ELEMENT-REF" | "DATA-ELEMENT-REF" => {
@@ -518,7 +518,9 @@ fn context_accepts(container: &str, owner: &str, child: &str) -> bool {
                 | "ARRAY-VALUE-SPECIFICATION"
         ),
         ("CONNECTORS", "ECU-INSTANCE") => child == "CAN-COMMUNICATION-CONNECTOR",
-        ("CONNECTORS", "COMPOSITION-SW-COMPONENT-TYPE") => child == "ASSEMBLY-SW-CONNECTOR",
+        ("CONNECTORS", "COMPOSITION-SW-COMPONENT-TYPE") => {
+            matches!(child, "ASSEMBLY-SW-CONNECTOR" | "DELEGATION-SW-CONNECTOR")
+        }
         ("ARGUMENTS", "BSW-MODULE-ENTRY") => child == "SW-SERVICE-ARG",
         ("ARGUMENTS", "CLIENT-SERVER-OPERATION") => child == "ARGUMENT-DATA-PROTOTYPE",
         ("INTERNAL-BEHAVIORS", "BSW-MODULE-DESCRIPTION") => child == "BSW-INTERNAL-BEHAVIOR",

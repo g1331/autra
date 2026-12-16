@@ -2667,10 +2667,15 @@ fn multi_instance_application_routes_only_the_connected_prototype() {
     // Verifies: SWS_Rte_02015, SWS_Rte_03706, SWS_Rte_01013, SWS_Rte_01016
     // Verifies: SWS_Rte_01330, SWS_Rte_01331, SWS_Rte_01332, SWS_Rte_01334
     use super::protocol::{field, run, script};
-    for queued in [false, true] {
+    for (queued, delegated) in [(false, false), (true, false), (false, true), (true, true)] {
         let scratch = Scratch::new();
         let project = scratch.0.join("project");
-        crate::support::rte_tasks::generate_multi(&project, tooling::native_target(), queued);
+        crate::support::rte_tasks::generate_multi(
+            &project,
+            tooling::native_target(),
+            queued,
+            delegated,
+        );
         let batches = script(&[(10, &[]), (20, &[]), (30, &[])]);
         let execute = |label: &str| {
             let binary =
@@ -2703,8 +2708,17 @@ fn multi_instance_application_routes_only_the_connected_prototype() {
         };
         let path = project.join("generated/src").join(file);
         let original = std::fs::read_to_string(&path).unwrap();
-        assert!(original.contains(from));
-        std::fs::write(&path, original.replace(from, to)).unwrap();
+        let symbol = |call: &str| {
+            if delegated {
+                call.replace("Observe_Left", "Observe_1_A4_View4_Left")
+                    .replace("Observe_Right", "Observe_1_B4_Left")
+            } else {
+                call.to_owned()
+            }
+        };
+        let (from, to) = (symbol(from), symbol(to));
+        assert!(original.contains(&from));
+        std::fs::write(&path, original.replace(&from, &to)).unwrap();
         let mutated = execute("wrong-instance");
         assert_eq!(mutated.len(), expected.len());
         assert_ne!(mutated, expected, "queued={queued}");

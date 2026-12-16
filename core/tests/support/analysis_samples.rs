@@ -185,9 +185,11 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         super::com_protection::PROFILES[1],
     );
     super::rte_tasks::generate(&output.join("rte-tasks"), target, true);
-    super::rte_tasks::generate_multi(&output.join("rte-instances"), target, true);
-    super::rte_tasks::generate_multi(&output.join("rte-instances-direct"), target, false);
-    assert_eq!(fs::read_dir(output).unwrap().count(), 19);
+    super::rte_tasks::generate_multi(&output.join("rte-instances"), target, true, false);
+    super::rte_tasks::generate_multi(&output.join("rte-instances-direct"), target, false, false);
+    super::rte_tasks::generate_multi(&output.join("rte-delegation"), target, true, true);
+    super::rte_tasks::generate_multi(&output.join("rte-delegation-direct"), target, false, true);
+    assert_eq!(fs::read_dir(output).unwrap().count(), 21);
 }
 
 /// The fixture application sources for each component slot of `plan`.

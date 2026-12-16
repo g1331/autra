@@ -1038,6 +1038,7 @@ impl<'a> ComponentInspector<'a> {
     pub(super) fn inspect_instance(
         &mut self,
         instance: usize,
+        context: Vec<String>,
     ) -> Result<Component, Vec<PlanDiagnostic>> {
         let super::EcuComposition {
             graph, system, ecu, ..
@@ -1211,14 +1212,16 @@ impl<'a> ComponentInspector<'a> {
             }
             for operation in &mut ports.operations {
                 if operation.read {
-                    operation
-                        .implementation_symbol
-                        .push_str(&format!("_{}", name(graph, instance)));
+                    operation.implementation_symbol.push_str(&format!(
+                        "_{}",
+                        super::instance_suffix(&context, &path(graph, instance))
+                    ));
                 }
             }
         }
         Ok(Component {
             instance_id: multiple.then_some(0),
+            context,
             component: path(graph, component),
             instance: path(graph, instance),
             ecu: path(graph, ecu),

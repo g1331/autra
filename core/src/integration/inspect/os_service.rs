@@ -85,6 +85,7 @@ pub(in crate::integration) fn contract(counter: &str, id: u8) -> Component {
         ecu: String::new(),
         ecu_mapping: String::new(),
         instance_id: None,
+        context: Vec::new(),
         rte_instance: String::new(),
         behavior,
         header: format!("include/{HEADER}"),

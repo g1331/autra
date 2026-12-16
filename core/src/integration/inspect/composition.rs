@@ -1,8 +1,9 @@
-//! Source-derived component composition contract for the bounded flat, single-owner profile.
+//! Source-derived component composition contract for the bounded single-owner profile.
 
 mod bsw_targets;
 mod connections;
 mod dcm_services;
+mod hierarchy;
 mod ports;
 mod symbols;
 
@@ -136,6 +137,8 @@ pub struct DiagnosticSessionPort {
 pub struct Component {
     #[serde(skip)]
     pub(crate) instance_id: Option<u8>,
+    #[serde(skip)]
+    pub(crate) context: Vec<String>,
     pub component: String,
     pub instance: String,
     pub ecu: String,
@@ -188,7 +191,19 @@ pub(super) fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnosti
         DiagnosticCategory::Input,
         code,
         crate::product_message!("backend.integration.composition.contract_invalid", "code" => code),
-        crate::product_message!("backend.integration.composition.repair_contract"),
+        match code {
+            "COMPOSITION_CYCLE"
+            | "DELEGATION_AMBIGUOUS"
+            | "DELEGATION_MISSING"
+            | "CONNECTOR_DIRECTION"
+            | "CONNECTOR_OWNERSHIP" => {
+                crate::product_message!("backend.integration.composition.repair_delegation")
+            }
+            "INSTANCE_MAPPING" | "ECU_MAPPING" => {
+                crate::product_message!("backend.integration.composition.repair_instance")
+            }
+            _ => crate::product_message!("backend.integration.composition.repair_contract"),
+        },
     )]
 }
 
@@ -252,24 +267,14 @@ fn inspect_with_transport(
         "SOFTWARE-COMPOSITION-TREF",
         "MULTIPLE_INSTANCES",
     )?;
-    if graph.elements[composition].tag != "COMPOSITION-SW-COMPONENT-TYPE"
-        || !graph
-            .descendants(composition, "DELEGATION-SW-CONNECTOR")
-            .is_empty()
-    {
-        return Err(fail(graph, composition, "NESTED_COMPOSITION_UNSUPPORTED"));
-    }
-    // N >= 1: service components alone own no periodic schedule. Unresolved
-    // types are left to the per-instance reference diagnostics below.
-    if !graph
-        .descendants(composition, "SW-COMPONENT-PROTOTYPE")
-        .into_iter()
-        .any(|instance| {
-            graph.target(instance, "TYPE-TREF").is_none_or(|component| {
+    let mut hierarchy = hierarchy::Hierarchy::inspect(graph, composition)?;
+    if !hierarchy.leaves.iter().any(|(instance, _)| {
+        graph
+            .target(*instance, "TYPE-TREF")
+            .is_some_and(|component| {
                 graph.elements[component].tag == "APPLICATION-SW-COMPONENT-TYPE"
             })
-        })
-    {
+    }) {
         return Err(fail(graph, composition, "APPLICATION_COMPONENT_MISSING"));
     }
     let mut components = Vec::new();
@@ -282,8 +287,8 @@ fn inspect_with_transport(
     };
     let rte_types = super::rte_types::inspect(graph)?;
     let mut inspector = ComponentInspector::new(scope, &targets, &dcm_modes, &rte_types);
-    for instance in graph.descendants(composition, "SW-COMPONENT-PROTOTYPE") {
-        components.push(inspector.inspect_instance(instance)?);
+    for (instance, context) in hierarchy.leaves.drain(..) {
+        components.push(inspector.inspect_instance(instance, context)?);
     }
     // SWS_Rte_07839 orders prototypes within their type independently of XML order.
     let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
@@ -296,7 +301,11 @@ fn inspect_with_transport(
         }
     }
     for group in groups.values_mut() {
-        group.sort_by(|a, b| a.instance.cmp(&b.instance));
+        group.sort_by(|a, b| {
+            super::short_name(&a.instance)
+                .cmp(super::short_name(&b.instance))
+                .then_with(|| a.context.cmp(&b.context))
+        });
         for (id, component) in group.iter_mut().enumerate() {
             let index = graph.index(&component.instance)?;
             component.instance_id =
@@ -306,9 +315,10 @@ fn inspect_with_transport(
     let (types, arrays) = inspector.into_findings();
     validate_ecu_and_rte_mappings(graph, system, ecu, root, &components)?;
     let (connections, mode_connections) =
-        inspect_assembly_connectors(graph, composition, &components)?;
+        inspect_assembly_connectors(graph, &hierarchy, &components)?;
     let network_endpoints = inspect_network_endpoints(
         scope,
+        &hierarchy,
         &generation,
         &components,
         &connections,
@@ -340,11 +350,25 @@ fn inspect_with_transport(
     Ok(plan)
 }
 
+fn instance_suffix(context: &[String], instance: &str) -> String {
+    let leaf = super::short_name(instance);
+    if context.is_empty() {
+        return leaf.to_owned();
+    }
+    // Lengths separate segments even when short names contain underscores.
+    context
+        .iter()
+        .map(|p| super::short_name(p))
+        .chain([leaf])
+        .map(|name| format!("{}_{name}", name.len()))
+        .collect()
+}
+
 impl Component {
     pub(in crate::integration) fn storage_scope(&self) -> String {
         let scope = super::short_name(&self.component);
         if self.instance_id.is_some() {
-            format!("{scope}_{}", super::short_name(&self.instance))
+            format!("{scope}_{}", instance_suffix(&self.context, &self.instance))
         } else {
             scope.to_owned()
         }

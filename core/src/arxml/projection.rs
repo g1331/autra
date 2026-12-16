@@ -108,7 +108,37 @@ fn is_unsafe_descendant_element(node: Node<'_, '_>) -> bool {
 }
 
 fn supported_iref(node: Node<'_, '_>) -> bool {
+    let simple_reference = |n: Node<'_, '_>, tag: &str| {
+        n.has_tag_name((NS, tag)) && n.attribute("DEST").is_some() && simple_text_range(n).is_ok()
+    };
+    if node.has_tag_name("INNER-PORT-IREF") {
+        let mut children = node.children().filter(Node::is_element);
+        return children.next().is_some_and(|child| {
+            child.tag_name().namespace() == Some(NS)
+                && matches!(
+                    child.tag_name().name(),
+                    "P-PORT-IN-COMPOSITION-INSTANCE-REF" | "R-PORT-IN-COMPOSITION-INSTANCE-REF"
+                )
+                && supported_iref(child)
+        }) && children.next().is_none();
+    }
+    if node.has_tag_name("COMPONENT-IREF")
+        && node
+            .parent_element()
+            .is_some_and(|p| p.has_tag_name("COMPONENT-IREFS"))
+    {
+        let mut children = node.children().filter(Node::is_element);
+        return children
+            .next()
+            .is_some_and(|n| simple_reference(n, "CONTEXT-COMPOSITION-REF"))
+            && children
+                .next_back()
+                .is_some_and(|n| simple_reference(n, "TARGET-COMPONENT-REF"))
+            && children.all(|n| simple_reference(n, "CONTEXT-COMPONENT-REF"));
+    }
     let fields: &[&str] = match node.tag_name().name() {
+        "P-PORT-IN-COMPOSITION-INSTANCE-REF" => &["CONTEXT-COMPONENT-REF", "TARGET-P-PORT-REF"],
+        "R-PORT-IN-COMPOSITION-INSTANCE-REF" => &["CONTEXT-COMPONENT-REF", "TARGET-R-PORT-REF"],
         "PROVIDER-IREF" if node.parent_element().is_some_and(|parent| parent.tag_name().name() == "ASSEMBLY-SW-CONNECTOR") => &["CONTEXT-COMPONENT-REF", "TARGET-P-PORT-REF"],
         "REQUESTER-IREF" if node.parent_element().is_some_and(|parent| parent.tag_name().name() == "ASSEMBLY-SW-CONNECTOR") => &["CONTEXT-COMPONENT-REF", "TARGET-R-PORT-REF"],
         "OPERATION-IREF"
@@ -121,18 +151,15 @@ fn supported_iref(node: Node<'_, '_>) -> bool {
         "OPERATION-IREF" if node.parent_element().is_some_and(|parent| parent.tag_name().name() == "SYNCHRONOUS-SERVER-CALL-POINT") => &["CONTEXT-R-PORT-REF", "TARGET-REQUIRED-OPERATION-REF"],
         "AUTOSAR-VARIABLE-IREF" => &["PORT-PROTOTYPE-REF", "TARGET-DATA-PROTOTYPE-REF"],
         "VALUE-IREF" if node.parent_element().is_some_and(|parent| definition(parent).as_deref() == Some("/AUTOSAR/EcucDefs/EcuC/EcucPartitionCollection/EcucPartition/EcucPartitionSoftwareComponentInstanceRef")) => &["CONTEXT-ELEMENT-REF", "TARGET-REF"],
-        "COMPONENT-IREF" if node.parent_element().is_some_and(|parent| parent.tag_name().name() == "COMPONENT-IREFS") => &["CONTEXT-COMPOSITION-REF", "TARGET-COMPONENT-REF"],
         "DATA-ELEMENT-IREF" if node.parent_element().is_some_and(|parent| parent.tag_name().name() == "SENDER-RECEIVER-TO-SIGNAL-MAPPING") => &["CONTEXT-COMPONENT-REF", "CONTEXT-COMPOSITION-REF", "CONTEXT-PORT-REF", "TARGET-DATA-PROTOTYPE-REF"],
         _ => return false,
     };
     let children: Vec<_> = node.children().filter(|child| child.is_element()).collect();
     children.len() == fields.len()
-        && children.iter().zip(fields).all(|(child, tag)| {
-            child.tag_name().namespace() == Some(NS)
-                && child.tag_name().name() == *tag
-                && child.attribute("DEST").is_some()
-                && simple_text_range(*child).is_ok()
-        })
+        && children
+            .iter()
+            .zip(fields)
+            .all(|(child, tag)| simple_reference(*child, tag))
 }
 
 fn readonly_definition(
@@ -518,7 +545,13 @@ impl Workspace {
                 );
                 let product_reference = is_product_sd_reference(node);
                 let is_reference = ((element.ends_with("-REF") || element.ends_with("-TREF"))
-                    && !matches!(element, "DEFINITION-REF" | "VALUE-REF"))
+                    && !matches!(
+                        element,
+                        "DEFINITION-REF"
+                            | "VALUE-REF"
+                            | "P-PORT-IN-COMPOSITION-INSTANCE-REF"
+                            | "R-PORT-IN-COMPOSITION-INSTANCE-REF"
+                    ))
                     || product_reference;
                 let is_scalar = !matches!(element, "SHORT-NAME" | "DEFINITION-REF" | "VALUE-REF")
                     && node.text().is_some()
@@ -550,7 +583,15 @@ impl Workspace {
                     format!(
                         "{}#{}{element}{}",
                         object.view.kind,
-                        if object.view.kind == "ASSEMBLY-SW-CONNECTOR" {
+                        if object.view.kind == "DELEGATION-SW-CONNECTOR"
+                            && element != "OUTER-PORT-REF"
+                        {
+                            node.parent_element()
+                                .map(|parent| {
+                                    format!("INNER-PORT-IREF/{}/", parent.tag_name().name())
+                                })
+                                .unwrap_or_default()
+                        } else if object.view.kind == "ASSEMBLY-SW-CONNECTOR" {
                             node.parent_element()
                                 .map(|parent| format!("{}/", parent.tag_name().name()))
                                 .unwrap_or_default()
@@ -729,8 +770,24 @@ impl Workspace {
                         .filter(|item| item.kind.is_some())
                         .collect()
                 });
+            // INNER-PORT-IREF is an XSD choice. A selected branch excludes the other one.
+            let inner_branch = if definition_id == "DELEGATION-SW-CONNECTOR" {
+                field_defs.iter().find_map(|field| {
+                    let (branch, _) = field.element_kind.rsplit_once('/')?;
+                    present
+                        .contains(&(object_index, field.definition_id.as_str()))
+                        .then_some(branch)
+                })
+            } else {
+                None
+            };
             for descriptor in field_defs.iter().copied() {
-                if present.contains(&(object_index, descriptor.definition_id.as_str())) {
+                if present.contains(&(object_index, descriptor.definition_id.as_str()))
+                    || inner_branch.is_some_and(|branch| {
+                        descriptor.element_kind.contains('/')
+                            && !descriptor.element_kind.starts_with(branch)
+                    })
+                {
                     continue;
                 }
                 let mut descriptor = descriptor.clone();

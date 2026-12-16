@@ -378,8 +378,136 @@ pub(crate) fn multi_sources(queued: bool) -> Vec<InputSource> {
     s
 }
 
-pub(crate) fn generate_multi(output: &Path, target: BuildTarget, queued: bool) {
-    let sources = multi_sources(queued);
+// Wrap a pipeline prototype, keeping the application and its event mappings intact.
+fn wrap(
+    s: &mut Vec<InputSource>,
+    child: &str,
+    ty: &str,
+    outer: &str,
+    ports: &[(&str, &str)],
+    queued: bool,
+) {
+    let file = "composition.arxml";
+    let original = subtree(s, file, "SW-COMPONENT-PROTOTYPE", child);
+    let prototype = format!(
+        r#"<SW-COMPONENT-PROTOTYPE><SHORT-NAME>{outer}</SHORT-NAME><TYPE-TREF DEST="COMPOSITION-SW-COMPONENT-TYPE">/Application/{outer}</TYPE-TREF></SW-COMPONENT-PROTOTYPE>"#
+    );
+    change(s, file, &original, &prototype);
+    let before = format!("/Application/Pipeline/{child}");
+    let after = format!("/Application/Pipeline/{outer}");
+    let inner = format!("/Application/{outer}/{child}");
+    change(
+        s,
+        "ecuc.arxml",
+        &format!("{before}</TARGET-REF>"),
+        &format!("{after}</TARGET-REF>"),
+    );
+    let tag = if ty == "View" {
+        "CONTEXT-COMPONENT-REF"
+    } else {
+        "TARGET-COMPONENT-REF"
+    };
+    change(
+        s,
+        "extract.arxml",
+        &format!(r#"<{tag} DEST="SW-COMPONENT-PROTOTYPE">{before}"#),
+        &format!(
+            r#"<CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">{after}</CONTEXT-COMPONENT-REF><{tag} DEST="SW-COMPONENT-PROTOTYPE">{inner}"#
+        ),
+    );
+    if !ports.is_empty() {
+        xml_edit(
+            s,
+            file,
+            |n| named(n, "COMPOSITION-SW-COMPONENT-TYPE", "Pipeline"),
+            |xml| {
+                xml.replace(&before, &after).replace(
+                    &format!("/Application/{ty}/"),
+                    &format!("/Application/{outer}/"),
+                )
+            },
+        );
+    }
+    if ty != "View" {
+        *s = replaced(s, &before, &inner);
+    }
+    let mut boundary = String::new();
+    let mut connectors = String::new();
+    for &(side, port) in ports {
+        let role = if side == "P" { "PROVIDED" } else { "REQUIRED" };
+        let (kind, interface) = if port == "ResultService" {
+            ("CLIENT-SERVER", "ScalarService")
+        } else {
+            (
+                "SENDER-RECEIVER",
+                if queued {
+                    "QueueInterface"
+                } else {
+                    "ValueInterface"
+                },
+            )
+        };
+        boundary.push_str(&format!(r#"<{side}-PORT-PROTOTYPE><SHORT-NAME>{port}</SHORT-NAME><{role}-INTERFACE-TREF DEST="{kind}-INTERFACE">/Types/{interface}</{role}-INTERFACE-TREF></{side}-PORT-PROTOTYPE>"#));
+        connectors.push_str(&format!(r#"<DELEGATION-SW-CONNECTOR><SHORT-NAME>Expose{port}</SHORT-NAME>
+<INNER-PORT-IREF><{side}-PORT-IN-COMPOSITION-INSTANCE-REF>
+<CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">{inner}</CONTEXT-COMPONENT-REF>
+<TARGET-{side}-PORT-REF DEST="{side}-PORT-PROTOTYPE">/Application/{ty}/{port}</TARGET-{side}-PORT-REF>
+</{side}-PORT-IN-COMPOSITION-INSTANCE-REF></INNER-PORT-IREF>
+<OUTER-PORT-REF DEST="{side}-PORT-PROTOTYPE">/Application/{outer}/{port}</OUTER-PORT-REF></DELEGATION-SW-CONNECTOR>"#));
+    }
+    let group = |tag: &str, content: String| {
+        if content.is_empty() {
+            String::new()
+        } else {
+            format!("<{tag}>{content}</{tag}>")
+        }
+    };
+    change(
+        s,
+        file,
+        "</ELEMENTS>",
+        &format!(
+            "<COMPOSITION-SW-COMPONENT-TYPE><SHORT-NAME>{outer}</SHORT-NAME>{}<COMPONENTS>{original}</COMPONENTS>{}</COMPOSITION-SW-COMPONENT-TYPE></ELEMENTS>",
+            group("PORTS", boundary),
+            group("CONNECTORS", connectors)
+        ),
+    );
+}
+
+pub(crate) fn delegated_sources(queued: bool) -> Vec<InputSource> {
+    let mut s = multi_sources(queued);
+    let receivers = [("R", "Value"), ("R", "Result"), ("R", "ResultService")];
+    wrap(&mut s, "Left", "Observe", "View", &receivers, queued);
+    wrap(&mut s, "View", "View", "A", &receivers, queued);
+    wrap(&mut s, "Right", "Observe", "B", &[], queued);
+    xml_edit(
+        &mut s,
+        "composition.arxml",
+        |n| named(n, "SW-COMPONENT-PROTOTYPE", "Right"),
+        |xml| xml.replace("Right", "Left"),
+    );
+    s = replaced(&s, "/Application/B/Right", "/Application/B/Left");
+    wrap(
+        &mut s,
+        if queued {
+            "ProcessInstance"
+        } else {
+            "ServerLeft"
+        },
+        "Process",
+        "C",
+        &[("R", "Value"), ("P", "Result"), ("P", "ResultService")],
+        queued,
+    );
+    s
+}
+
+pub(crate) fn generate_multi(output: &Path, target: BuildTarget, queued: bool, delegated: bool) {
+    let sources = if delegated {
+        delegated_sources(queued)
+    } else {
+        multi_sources(queued)
+    };
     let plan = build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
     let apps = [
         ("Ingress", "IngressInstance"),
@@ -394,7 +522,14 @@ pub(crate) fn generate_multi(output: &Path, target: BuildTarget, queued: bool) {
         ),
     ]
     .map(|(name, instance)| ApplicationSource {
-        component_instance: format!("/Application/Pipeline/{instance}"),
+        component_instance: format!(
+            "/Application/{}/{instance}",
+            match (delegated, name) {
+                (true, "Observe") => "View",
+                (true, "Process") => "C",
+                _ => "Pipeline",
+            }
+        ),
         path: fixture(&format!(
             "{}/{name}.c",
             if queued && name == "Ingress" {
