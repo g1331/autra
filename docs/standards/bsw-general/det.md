@@ -13,7 +13,7 @@
 | 实现头 | Det.h 自包含，包含 Std_Types 并只公开配置类型和四个标准 API；没有主函数或 BSW C/S runnable 原型，私有主机头不被公开头间接包含。已核对（Det.h）[Det]：SWS_BSW_00020、00024、00048、00110、00210、00249 |
 | RTE 服务类型 | DetConfigSet 的非空 DetModule 会在生成前拒绝，没有 SWC 服务类型和端口。 不适用（配置：ECUC_Det_00008）[Det]：SWS_BSW_00023、00147 |
 | RTE 调用 | Det 不调用 RTE，也不包含应用头或经 RTE 发布 callback；直接 hook 通过标准函数指针调用。已核对（Det.c 和生成的 Det_Callouts.c）[Det]：SWS_BSW_00025、00069、00180、00218 |
-| 已选 callout | Ecu_DetRuntimeCallout 的声明在 Det_Externals.h，定义在独立 Det_Callouts.c；二者使用 DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE，目标文件具有 .text.det.Ecu_DetRuntimeCallout。det_callout.c 通过实际头与 callout 源编译、链接、运行，原生测试检查目标段；条款由测试中的 Verifies[Det] 核算 |
+| 已选 callout | 按 R24-11 §7.1.13，计划中的每个名称 Cn 生成 `DET_START_SEC_<CN>_CODE` 和匹配的 STOP，CN 保留模块引用并整体转大写。Det_Externals.h 与 Det_Callouts.c 共用这对标记，Det_MemMap.h 分别映射到 `.text.det.<Cn>`。det_callout.c 覆盖公开配置，det_elf_sections_and_balanced_markers 另核对内部多名称选择的逐符号目标段及实际调用。条款由测试中的 Verifies[Det] 核算 |
 | 编码与类型 | Det.c／Det.h 使用 AUTOSAR uint16、uint8 和 boolean，boolean 只赋值、返回及与 TRUE／FALSE 比较；普通模块没有平台关键字或可选编译分支。平台属性只在 MemMap 映射中，guard 和段选择不属于功能开关。已核对（Det.c、Det.h、Det_MemMap.h）[Det]：SWS_BSW_00120、00121、00123–00125、00127、00142、00146 |
 | 指针与 C99 | Init 使用 const 配置指针，两个通知数组也不可修改；标准消费者以 C99／pedantic／Werror 独立编译、链接、执行。模块不调用其他 Main，也不直接调用 OS 服务。已核对（Det.h、Det.c 与 det_contract.c 的独立签名）[Det]：SWS_BSW_00133、00138、00186、00234、00257 |
 | 独占区 | 只保护自身配置与状态，hooks 在区外；真实线程 callout 再进入 DET_STATE，不会嵌套持区或丢失通知。条款由 det_parallel.c 中的 Verifies[Det] 核算 |
@@ -42,11 +42,11 @@
 
 Det实现的CODE由`bsw/diag/Det/src/Det_Platform.h、integration/src/Det_Host.c、bsw/diag/Det/include/Det.h、bsw/diag/Det/src/Det.c`消费；ECU_DETRUNTIMECALLOUT_CODE由`generated/include/Det_Externals.h、generated/src/Det_Callouts.c`消费；VAR_CLEARED_8由`integration/src/Det_Host.c`消费；VAR_CLEARED_UNSPECIFIED由`bsw/diag/Det/src/Det.c`消费。这些具体请求与声明／定义的归属沿本模块及对应标准篇核查；不是仅凭头名推定角色。固定MemoryMapping00003／00011／00023（PDF36、41、37）要求完整开闭、撤销请求且不在函数体内包含头。整头guard会吞掉STOP／后续class，保留已处理关键词也违反00011；固定属性仍单独保护，每次检查嵌套／错配及请求／属性撤销。
 
-D4.10为Required（主文32–33／PDF40–41，TC2.2无映射例外），R20.5为Advisory（158／166）；AMD2追加C11不改变当前C99适用性。记录绑定cf5d6fa1的字面指令；本次仅增注释，全部C／预处理token保持。原3ea747fe..9204ed30的请求／头闭包复核及后续对应模块声明映射复核为技术依据；C／C++实际配对、消费、属性撤销和无效／多请求拒绝收据按原head保留。改变类别、前缀、目标、实体或条件须重评。
+D4.10为Required（主文32–33／PDF40–41，TC2.2无映射例外），R20.5为Advisory（158／166）；AMD2追加C11不改变当前C99适用性。原记录绑定 cf5d6fa1 的字面指令。当前通用段来自 Det_MemMap.h.in，通知段由受检计划生成，活动序号拒绝跨名称 STOP。下表仅定位原公开选择的请求，不扩展到其他名称或新增授权。原3ea747fe..9204ed30的请求／头闭包复核及后续对应模块声明映射复核为技术依据；C／C++实际配对、消费、属性撤销和无效／多请求拒绝收据按原head保留。改变类别、前缀、目标、实体或条件须重评。
 
 | MISRA 条目 | 源码范围 | 必需性与风险控制 | 原授权与技术处置 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Directive 4.10 | `runtime/bsw/diag/Det/include/Det_MemMap.h` 中 `@file` | 00003／00011需逐次处理START／STOP；固定属性guard不遮蔽分派主体。 | 维护者 人类，2026-10-17条件授权；ADR0023；2026-10-27逐处评估，非MISRA符合性批准 |
-| MISRA C:2012 Rule 20.5 | `runtime/bsw/diag/Det/include/Det_MemMap.h` 中 `#undef DET_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DET_START_SEC_VAR_CLEARED_8`、`#undef DET_STOP_SEC_VAR_CLEARED_8`、`#undef DET_START_SEC_CODE`、`#undef DET_STOP_SEC_CODE`、`#undef DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE`、`#undef DET_STOP_SEC_ECU_DETRUNTIMECALLOUT_CODE` | 00011要求消费这些请求；保留class／active校验及STOP属性清理。 | 维护者 人类，2026-10-17条件授权；ADR0023；2026-10-27逐处评估，非MISRA符合性批准 |
+| MISRA C:2012 Directive 4.10 | `generated/include/Det_MemMap.h` 中 `@file` | 00003／00011需逐次处理START／STOP；固定属性guard不遮蔽分派主体。 | 维护者 人类，2026-10-17条件授权；ADR0023；2026-10-27逐处评估，非MISRA符合性批准 |
+| MISRA C:2012 Rule 20.5 | `generated/include/Det_MemMap.h` 中 `#undef DET_START_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED`、`#undef DET_START_SEC_VAR_CLEARED_8`、`#undef DET_STOP_SEC_VAR_CLEARED_8`、`#undef DET_START_SEC_CODE`、`#undef DET_STOP_SEC_CODE`、`#undef DET_START_SEC_ECU_DETRUNTIMECALLOUT_CODE`、`#undef DET_STOP_SEC_ECU_DETRUNTIMECALLOUT_CODE` | 00011要求消费这些请求；保留class／active校验及STOP属性清理。 | 维护者 人类，2026-10-17条件授权；ADR0023；2026-10-27逐处评估，非MISRA符合性批准 |
 
 原授权见[#58决定](https://github.com/g1331/autra/issues/58#issuecomment-6232975641)。SWS_BSW_00115就近技术注释与上列指令／文件主体对应；内部active／属性清理和R20.1不随之获准。共享源注释不声称新Windows执行、MISRA合法偏离或整体符合；原始诊断、not_assessed、strict refusal及其余00115差距保留。

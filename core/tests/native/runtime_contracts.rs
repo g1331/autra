@@ -249,6 +249,8 @@ fn det_reports_concurrently_without_changing_callout_results() {
         .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic"])
         .args(tooling::runtime_include_flags(root))
         .arg("-I")
+        .arg(root.join("core/tests/fixtures/bsw-contracts"))
+        .arg("-I")
         .arg(root.join("runtime/bsw/diag/Det/src"))
         .arg("-c")
         .arg(root.join("runtime/host/src/Det_Host.c"))
@@ -595,6 +597,7 @@ fn mainline_generated_headers(scratch: &Path) -> Vec<(String, Vec<u8>)> {
     .unwrap();
     [
         "generated/include/Ecu_Config.h",
+        "generated/include/Det_MemMap.h",
         "generated/include/Rte_Dcm_Type.h",
         "generated/include/Rte_Type.h",
         "generated/include/Rte.h",

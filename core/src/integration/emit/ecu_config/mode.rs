@@ -250,20 +250,7 @@ static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(
             stop_code = c_layout::section(&format!("RTE_{scope}"), "Rte", "CODE", false)
         ));
     }
-    // SWS_CanTp_00229 timeouts reach the HostBatch receipt through the
-    // standard runtime callout (DetReportRuntimeErrorCallout), not a CanTp hook.
-    config_data(
-        config,
-        "Det",
-        "static const Det_ErrorHookType det_runtime_callouts[1]",
-        &values("&Ecu_DetRuntimeCallout"),
-    );
-    init_data(
-        config,
-        "Det",
-        "static const Det_ConfigType det_config",
-        &values("NULL_PTR, 0u, det_runtime_callouts, 1u"),
-    );
+    super::det::tables(description.det_notifications()?, config);
     Ok(())
 }
 

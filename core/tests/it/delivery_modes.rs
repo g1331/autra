@@ -44,6 +44,7 @@ const FORBIDDEN_CONFIG_ONLY_PATHS: &[&str] = &[
     "generated/src/Ecu_RuntimeConfig.c",
     "generated/src/Ecu_Execution.c",
     "generated/src/Det_Callouts.c",
+    "generated/include/Det_Externals.h",
     "generated/src/Os_Arti.c",
     "generated/include/Ecu_Config.h",
     "generated/include/Ecu_Execution.h",
@@ -99,6 +100,20 @@ fn assert_config_only_tree_is_pure(dir: &Path) {
         .iter()
         .map(|v| v.as_str().unwrap())
         .collect();
+    let mapping = "generated/include/Det_MemMap.h";
+    assert!(!headers.contains(&mapping));
+    assert_eq!(
+        manifest["memmapHeaders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|path| *path == mapping)
+            .count(),
+        1
+    );
+    let text = fs::read_to_string(dir.join(mapping)).unwrap();
+    assert!(text.contains(".text.det.Ecu_DetRuntimeCallout"));
+    assert!(!text.contains("@NOTIFICATIONS@"));
     assert!(!headers.is_empty());
     assert!(!sources.is_empty());
     for rel in headers.iter().chain(sources.iter()) {
@@ -177,6 +192,32 @@ fn same_project_dual_mode_generation_and_bidirectional_switching_ownership() {
     assert!(standalone_dir.join("inputs").is_dir());
 
     assert_config_only_tree_is_pure(&config_only_dir);
+    let mapping = "generated/include/Det_MemMap.h";
+    assert_eq!(
+        fs::read(standalone_dir.join(mapping)).unwrap(),
+        fs::read(config_only_dir.join(mapping)).unwrap(),
+    );
+    let target_manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(standalone_dir.join("target.json")).unwrap()).unwrap();
+    assert_eq!(
+        target_manifest["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|path| *path == "generated/src/Det_Callouts.c")
+            .count(),
+        1
+    );
+    assert!(
+        !standalone_dir
+            .join("bsw/diag/Det/include/Det_MemMap.h")
+            .exists()
+    );
+    assert!(
+        !standalone_dir
+            .join("bsw/diag/Det/include/Det_MemMap.h.in")
+            .exists()
+    );
     assert!(config_only_dir.join("meta/handoff.json").is_file());
     assert!(config_only_dir.join("inputs").is_dir());
 

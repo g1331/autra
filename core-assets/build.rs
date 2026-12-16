@@ -54,6 +54,7 @@ fn runtime_targets(path: &str) -> &'static [&'static str] {
 fn runtime_asset(path: &str) -> bool {
     let name = path.rsplit('/').next().expect("runtime asset name");
     matches!(Path::new(name).extension().and_then(|ext| ext.to_str()), Some("c" | "h" | "cmake"))
+        || path == "runtime/bsw/diag/Det/include/Det_MemMap.h.in"
         || name == "CMakeLists.txt"
         || (path.starts_with("runtime/ecu/templates/")
             && (name.ends_with(".c.in") || name.ends_with(".h.in")))
