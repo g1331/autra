@@ -63,6 +63,27 @@ export {
   type ArchitectureModel,
 } from './model/overview';
 export {
+  adjacentReorderPosition,
+  buildAssemblyViewModel,
+  endpointKey,
+  eventKindLabelKey,
+  findReplaceableConnector,
+  firstFreeSlotFrom,
+  formatPeriodSeconds,
+  nextAvailableTaskPosition,
+  parentPathOf,
+  sameEndpoint,
+  sanitizeShortName,
+  shortPathName,
+  suggestUniqueShortName,
+  type AssemblyConnectorView,
+  type AssemblyInstanceGroup,
+  type AssemblyPortView,
+  type AssemblyViewModel,
+  type InterfaceKindShort,
+  type TaskScheduleGroup,
+} from './model/assembly';
+export {
   buildSchedulingModel,
   type ScheduledTaskRow,
   type SwcPortMappingRow,

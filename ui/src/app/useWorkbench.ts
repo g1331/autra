@@ -3,6 +3,10 @@ import { composedMessage, message } from '../i18n';
 import { native } from '../ipc/native';
 import { createBatchEditing } from '../features/editing/batchEditing';
 import { createDiagnosticActions } from '../features/editing/diagnosticActions';
+import {
+  createAssemblyActions,
+  useSyncAssemblyProjection,
+} from '../features/editing/assemblyActions';
 import { createGatewayActions, useSyncGatewayProjection } from '../features/editing/gatewayActions';
 import {
   createIntegrationActions,
@@ -58,6 +62,7 @@ function useWorkbenchController() {
   });
   const batch = createBatchEditing(session, { invalidateAfterEdit, markStage, acceptIntegration });
   const diagnostic = createDiagnosticActions(session, { invalidateAfterEdit, acceptIntegration });
+  const assembly = createAssemblyActions(session, { invalidateAfterEdit, acceptIntegration });
   const gateway = createGatewayActions(session, { invalidateAfterEdit, acceptIntegration });
   const { applyDrafts, discardDrafts, continueReplacement, applyProject, ...project } =
     createProjectActions(session, {
@@ -90,6 +95,7 @@ function useWorkbenchController() {
   const testbench = createTestbenchActions(session, { run });
 
   useInspectIntegration(session, integration.inspectIntegration);
+  useSyncAssemblyProjection(session, assembly.loadAssemblyProjection);
   useSyncGatewayProjection(session, gateway.loadGatewayProjection);
   useSyncTestbenchStatus(session, testbench.refreshTestbenchStatus);
 
@@ -175,6 +181,7 @@ function useWorkbenchController() {
     ...project,
     ...batch,
     ...diagnostic,
+    ...assembly,
     ...gateway,
     ...integration,
     ...delivery,
@@ -351,6 +358,7 @@ function useWorkbenchController() {
     setPlannedModuleHelp: field('plannedModuleHelp'),
     setCommFocus: field('commFocus'),
     setDiagFocus: field('diagFocus'),
+    setSchedFocus: field('schedFocus'),
     setActiveFieldId: field('activeFieldId'),
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),

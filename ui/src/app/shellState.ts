@@ -46,6 +46,32 @@ export type DiagFocusRequest = {
   securityRowId?: string;
 };
 
+export type SchedFocusTab = 'tasks' | 'assembly';
+
+export type SchedFocusReturnContext = {
+  tab: SchedFocusTab;
+  composition?: string;
+  instancePath?: string;
+  portEndpoint?: { context: string; port: string };
+  delegation?: boolean;
+};
+
+export type SchedFocusRequest = {
+  tab: SchedFocusTab;
+  revision?: string;
+  composition?: string;
+  instancePath?: string;
+  typePath?: string;
+  portPath?: string;
+  portEndpoint?: { context: string; port: string };
+  connectorPath?: string;
+  eventPath?: string;
+  taskPath?: string;
+  delegation?: boolean;
+  legacyPortId?: string;
+  returnContext?: SchedFocusReturnContext;
+};
+
 export type TreeRevealRequest = {
   kind: 'object' | 'source';
   id: string;
@@ -74,6 +100,7 @@ export type ShellState = {
   plannedModuleHelp: PlannedModuleHelp | null;
   commFocus: CommFocusRequest | null;
   diagFocus: DiagFocusRequest | null;
+  schedFocus: SchedFocusRequest | null;
   navigationHistory: NavigationHistory;
   treeMode: 'objects' | 'files';
   treeFilter: string;
@@ -116,6 +143,7 @@ export function initialShellState(): ShellState {
     plannedModuleHelp: null,
     commFocus: null,
     diagFocus: null,
+    schedFocus: null,
     navigationHistory: emptyNavigationHistory(),
     treeMode: 'objects',
     treeFilter: '',

@@ -1,10 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CircleCheck } from 'lucide-react';
+import { ArrowRight, CircleCheck, GitFork } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale } from '../../i18n';
+import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
 import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
+import { Dialog } from '../../shared/ui/Dialog';
 import { workspaceTitle, targetLabel } from '../../shared/ui/labels';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -14,14 +16,21 @@ import {
   buildDiagnosticsModel,
   buildNetworkManagementModel,
   buildSchedulingModel,
+  shortPathName,
 } from './model';
-import type { ArchModuleNode } from './model';
+import type { ArchModuleNode, ArchSwcCard } from './model';
 
 type SvgConnector = { id: string; d: string };
 
 export function ArchitectureCanvas({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
   const [hoveredMod, setHoveredMod] = useState<string | null>(null);
+  const [selectedSwcId, setSelectedSwcId] = useState<string | null>(null);
+  const [instancePicker, setInstancePicker] = useState<{
+    swc: ArchSwcCard;
+    targetTab: SchedFocusTab;
+    instances: { path: string; composition: string }[];
+  } | null>(null);
   const [connectors, setConnectors] = useState<SvgConnector[]>([]);
   const [svgSize, setSvgSize] = useState<{ width: number; height: number }>({
     width: 0,
@@ -67,8 +76,20 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         sched,
         c.changes,
         nm,
+        c.assemblyProjection,
       ),
-    [c.projection, tree, marks, c.integrationInspection, comm, diag, sched, c.changes, nm],
+    [
+      c.projection,
+      tree,
+      marks,
+      c.integrationInspection,
+      comm,
+      diag,
+      sched,
+      c.changes,
+      nm,
+      c.assemblyProjection,
+    ],
   );
 
   const activePath = hoveredMod ? (arch.paths[hoveredMod] ?? null) : null;
@@ -157,6 +178,81 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     c.setInspectorTab('help');
     c.setInspectorVisible(true);
   };
+
+  const navigateToScheduling = (focus: SchedFocusRequest) => {
+    c.setPlannedModuleHelp(null);
+    const enriched: SchedFocusRequest = {
+      ...focus,
+      revision: focus.revision ?? c.projection?.inputFingerprint,
+    };
+    if (typeof c.focusScheduling === 'function') {
+      c.focusScheduling(enriched);
+    } else {
+      c.setSchedFocus?.(enriched);
+      c.openDocument({ kind: 'scheduling' });
+    }
+  };
+
+  const resolveInstancesForSwc = (swc: ArchSwcCard): { path: string; composition: string }[] => {
+    if (swc.instancePath) {
+      const match = c.assemblyProjection?.instances.find((i) => i.path === swc.instancePath);
+      return [
+        {
+          path: swc.instancePath,
+          composition:
+            match?.composition ??
+            swc.compositionPath ??
+            (swc.instancePath.includes('/')
+              ? swc.instancePath.slice(0, swc.instancePath.lastIndexOf('/'))
+              : ''),
+        },
+      ];
+    }
+    if (swc.typePath && c.assemblyProjection) {
+      return c.assemblyProjection.instances
+        .filter((i) => i.typePath === swc.typePath)
+        .map((i) => ({ path: i.path, composition: i.composition }));
+    }
+    return (swc.instancePaths ?? []).map((p) => ({
+      path: p,
+      composition: p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '',
+    }));
+  };
+
+  const openSwcTarget = (swc: ArchSwcCard, targetTab: SchedFocusTab) => {
+    setSelectedSwcId(swc.id);
+    const instances = resolveInstancesForSwc(swc);
+    if (swc.instancePath) {
+      navigateToScheduling({
+        tab: targetTab,
+        instancePath: swc.instancePath,
+        composition: instances[0]?.composition || undefined,
+      });
+      return;
+    }
+    // Type-only card with multiple instances: never pick the first silently.
+    if (instances.length > 1) {
+      setInstancePicker({ swc, targetTab, instances });
+      return;
+    }
+    if (instances.length === 1) {
+      navigateToScheduling({
+        tab: targetTab,
+        instancePath: instances[0].path,
+        composition: instances[0].composition || undefined,
+      });
+      return;
+    }
+    navigateToScheduling({
+      tab: targetTab,
+      typePath: swc.typePath ?? undefined,
+    });
+  };
+
+  const selectedSwc = useMemo(
+    () => arch.swcs.find((s) => s.id === selectedSwcId) ?? null,
+    [arch.swcs, selectedSwcId],
+  );
 
   const activateModule = (mod: ArchModuleNode) => {
     if (mod.targetView === 'planned') {
@@ -484,76 +580,157 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <span className="layer-label-title">Application</span>
             <span className="layer-label-sub">{t('editor.arch.layer.application')}</span>
           </div>
-          <div
-            className="arch-row-cards"
-            style={{
-              gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, arch.swcs.length || 1))}, minmax(0, 1fr))`,
-            }}
-          >
-            {arch.swcs.length ? (
-              arch.swcs.map((swc) => (
-                <button
-                  key={swc.id}
-                  type="button"
-                  className={`mod-card${hoverClass(swc.id)}`}
-                  data-mod={swc.id}
-                  data-role="purple"
-                  onMouseEnter={() => setHoveredMod(swc.id)}
-                  onMouseLeave={() => setHoveredMod(null)}
-                  onFocus={() => setHoveredMod(swc.id)}
-                  onBlur={() => setHoveredMod(null)}
-                  onClick={() => {
-                    c.setPlannedModuleHelp(null);
-                    c.openDocument({ kind: 'scheduling' });
-                  }}
-                >
-                  <div className="mod-head">
-                    <span className="mod-name" title={swc.name}>
-                      {swc.name}
+          <div className="arch-app-body">
+            <div className="arch-app-head" data-testid="arch-app-head">
+              <div className="arch-app-head-left">
+                {selectedSwc ? (
+                  <>
+                    <span
+                      className="arch-swc-selection-label mono"
+                      title={selectedSwc.instancePath ?? selectedSwc.name}
+                    >
+                      {selectedSwc.name}
                     </span>
-                    {swc.errors > 0 ? (
-                      <span className="status-pill-err">
-                        {t('editor.arch.errorsShort', { count: swc.errors })}
-                      </span>
-                    ) : (
-                      <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
-                        <CircleCheck size={13} aria-hidden="true" />
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className="mod-metric mono"
-                    title={
-                      swc.periodMs
-                        ? t('editor.arch.swcMetricPeriodic', {
-                            count: swc.portCount,
-                            periodMs: swc.periodMs,
-                          })
-                        : t('editor.arch.swcMetricPorts', { count: swc.portCount })
-                    }
-                  >
-                    {swc.periodMs
-                      ? t('editor.arch.swcMetricPeriodic', {
-                          count: swc.portCount,
-                          periodMs: swc.periodMs,
-                        })
-                      : t('editor.arch.swcMetricPorts', { count: swc.portCount })}
-                  </div>
-                </button>
-              ))
-            ) : (
+                    <button
+                      type="button"
+                      className="ghost-button arch-swc-ctx-btn"
+                      data-testid="arch-swc-ctx-tasks"
+                      onClick={() => openSwcTarget(selectedSwc, 'tasks')}
+                    >
+                      <span>{t('editor.sched.tab.tasks')}</span>
+                    </button>
+                  </>
+                ) : (
+                  <span className="arch-app-head-summary mono">
+                    {t('editor.arch.appLayerSummary', {
+                      instances: c.assemblyProjection?.instances.length ?? arch.swcs.length,
+                      connectors: c.assemblyProjection?.connectors.length ?? 0,
+                    })}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
-                className="mod-card planned"
-                onClick={() => c.openDocument({ kind: 'configuration' })}
+                className="ghost-button arch-layer-assembly-btn"
+                data-testid="arch-app-assembly-btn"
+                onClick={() =>
+                  selectedSwc
+                    ? openSwcTarget(selectedSwc, 'assembly')
+                    : navigateToScheduling({ tab: 'assembly' })
+                }
+                title={
+                  selectedSwc
+                    ? t('editor.arch.portAssemblyForSwc', { name: selectedSwc.name })
+                    : t('editor.arch.portAssembly')
+                }
               >
-                <div className="mod-head">
-                  <span className="mod-name">{t('editor.arch.noSwc')}</span>
-                  <span className="m2-tag">{t('editor.common.readonly')}</span>
-                </div>
-                <div className="mod-metric">{t('editor.arch.noSwcHint')}</div>
+                <GitFork size={12} aria-hidden="true" />
+                <span>{t('editor.arch.portAssembly')}</span>
               </button>
-            )}
+            </div>
+            <div
+              className="arch-row-cards"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, arch.swcs.length || 1))}, minmax(0, 1fr))`,
+              }}
+            >
+              {arch.swcs.length ? (
+                arch.swcs.map((swc) => {
+                  const isSelected = selectedSwcId === swc.id;
+                  const cardBtn = (
+                    <button
+                      type="button"
+                      className={`mod-card${hoverClass(swc.id)}${isSelected ? ' is-selected' : ''}`}
+                      data-mod={swc.id}
+                      data-swc-instance={swc.instancePath ?? undefined}
+                      data-role="purple"
+                      onMouseEnter={() => setHoveredMod(swc.id)}
+                      onMouseLeave={() => setHoveredMod(null)}
+                      onFocus={() => {
+                        setHoveredMod(swc.id);
+                        setSelectedSwcId(swc.id);
+                      }}
+                      onBlur={() => setHoveredMod(null)}
+                      onClick={() => openSwcTarget(swc, 'tasks')}
+                    >
+                      <div className="mod-head">
+                        <span className="mod-name" title={swc.instancePath ?? swc.name}>
+                          {swc.name}
+                        </span>
+                        {swc.errors > 0 ? (
+                          <span className="status-pill-err">
+                            {t('editor.arch.errorsShort', { count: swc.errors })}
+                          </span>
+                        ) : (
+                          <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
+                            <CircleCheck size={13} aria-hidden="true" />
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="mod-metric mono"
+                        title={
+                          swc.periodMs
+                            ? t('editor.arch.swcMetricPeriodic', {
+                                count: swc.portCount,
+                                periodMs: swc.periodMs,
+                              })
+                            : t('editor.arch.swcMetricPorts', { count: swc.portCount })
+                        }
+                      >
+                        {swc.periodMs
+                          ? t('editor.arch.swcMetricPeriodic', {
+                              count: swc.portCount,
+                              periodMs: swc.periodMs,
+                            })
+                          : t('editor.arch.swcMetricPorts', { count: swc.portCount })}
+                      </div>
+                    </button>
+                  );
+                  return (
+                    <ContextMenu.Root key={swc.id}>
+                      <ContextMenu.Trigger asChild>{cardBtn}</ContextMenu.Trigger>
+                      <ContextMenu.Portal>
+                        <ContextMenu.Content className="menu-popup">
+                          <ContextMenu.Item
+                            className="menu-item"
+                            onSelect={() => openSwcTarget(swc, 'tasks')}
+                          >
+                            <span>{t('editor.sched.tab.tasks')}</span>
+                          </ContextMenu.Item>
+                          <ContextMenu.Item
+                            className="menu-item"
+                            onSelect={() => openSwcTarget(swc, 'assembly')}
+                          >
+                            <span>{t('editor.arch.portAssembly')}</span>
+                          </ContextMenu.Item>
+                          {swc.objectId ? (
+                            <ContextMenu.Item
+                              className="menu-item"
+                              onSelect={() => openModuleInTree(swc.objectId)}
+                            >
+                              <span>{t('editor.arch.openInEcucTree')}</span>
+                            </ContextMenu.Item>
+                          ) : null}
+                        </ContextMenu.Content>
+                      </ContextMenu.Portal>
+                    </ContextMenu.Root>
+                  );
+                })
+              ) : (
+                <button
+                  type="button"
+                  className="mod-card planned"
+                  onClick={() => navigateToScheduling({ tab: 'assembly' })}
+                >
+                  <div className="mod-head">
+                    <span className="mod-name">{t('editor.arch.noSwc')}</span>
+                    <span className="m2-tag">{t('editor.arch.portAssembly')}</span>
+                  </div>
+                  <div className="mod-metric">{t('editor.arch.noSwcHint')}</div>
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
@@ -833,6 +1010,45 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           </div>
         </section>
       </div>
+
+      {instancePicker ? (
+        <Dialog
+          title={t('editor.arch.pickInstanceTitle', { name: instancePicker.swc.name })}
+          size="confirm"
+          onClose={() => setInstancePicker(null)}
+          footer={
+            <button type="button" onClick={() => setInstancePicker(null)}>
+              {t('action.cancel')}
+            </button>
+          }
+        >
+          <p className="field-help">{t('editor.arch.pickInstanceHint')}</p>
+          <div className="arch-instance-picker-list" data-testid="arch-instance-picker-list">
+            {instancePicker.instances.map((inst) => (
+              <button
+                key={inst.path}
+                type="button"
+                className="arch-instance-picker-item"
+                data-instance-path={inst.path}
+                onClick={() => {
+                  const tab = instancePicker.targetTab;
+                  setInstancePicker(null);
+                  navigateToScheduling({
+                    tab,
+                    instancePath: inst.path,
+                    composition: inst.composition || undefined,
+                  });
+                }}
+              >
+                <span className="mono arch-instance-picker-name">{shortPathName(inst.path)}</span>
+                <span className="mono arch-instance-picker-path" title={inst.path}>
+                  {inst.path}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      ) : null}
 
       <BatchBar controller={c} />
     </div>

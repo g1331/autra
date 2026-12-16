@@ -1,6 +1,7 @@
 import type { WorkspaceView } from '../../ipc/types';
 import type { CatalogConfirmation, DocumentTab, DraftGuard } from './projectTypes';
 import type {
+  AssemblyProjection,
   CanChannelRemovalPreview,
   DbcChannelAdditionPreview,
   DbcChannelAdditionRequest,
@@ -26,6 +27,7 @@ export type CanChannelRemovalTarget = {
 export type ProjectState = {
   workspace: WorkspaceView | null;
   projection: ProjectProjection | null;
+  assemblyProjection: AssemblyProjection | null;
   gatewayProjection: GatewayProjection | null;
   /** An acknowledged integration edit whose save state has not been read yet. */
   integrationSavePending: boolean;
@@ -87,6 +89,7 @@ export function initialProjectState(): ProjectState {
   return {
     workspace: null,
     projection: null,
+    assemblyProjection: null,
     gatewayProjection: null,
     integrationSavePending: false,
     memberProjectPath: null,
