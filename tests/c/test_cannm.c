@@ -253,9 +253,39 @@ static void test_SWS_CanNm_00109_sleep_deadline_restarts_on_rx_and_successful_tx
     expect_notice(PREPARE);
 }
 
+static void test_last_accepted_frame(void)
+{
+    uint8 data[LENGTH] = {0x34u, 0u, 0xaau, 0xbbu};
+    uint8 output[LENGTH + 1u] = {0x55u, 0u, 0u, 0u, 0xccu};
+    PduInfoType pdu = {data, NULL_PTR, LENGTH};
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_GetPduData(NETWORK, output));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_GetNodeIdentifier(NETWORK, output));
+    TEST_ASSERT_EQUAL_HEX8(0x55u, output[0]);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_GetLocalNodeIdentifier(NETWORK, output));
+    TEST_ASSERT_EQUAL_HEX8(0x5au, output[0]);
+    CanNm_RxIndication(RX, &pdu);
+    data[0] = 0x78u;
+    pdu.SduLength = LENGTH - 1u;
+    CanNm_RxIndication(RX, &pdu);
+    pdu.SduLength = LENGTH;
+    CanNm_SetRxDisabled(NETWORK, TRUE);
+    CanNm_RxIndication(RX, &pdu);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_GetPduData(NETWORK, output));
+    const uint8 expected[] = {0x34u, 0u, 0xaau, 0xbbu, 0xccu};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, output, LENGTH + 1u);
+    CanNm_SetRxDisabled(NETWORK, FALSE);
+    CanNm_RxIndication(RX, &pdu);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_GetNodeIdentifier(NETWORK, output));
+    TEST_ASSERT_EQUAL_HEX8(0x78u, output[0]);
+    CanNm_Init(&active);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_GetPduData(NETWORK, output));
+    TEST_ASSERT_EQUAL_HEX8(0x78u, output[0]);
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
+    RUN_TEST(test_last_accepted_frame);
     RUN_TEST(test_SWS_CanNm_00248_passive_start_and_timed_sleep_deliver_notices);
     RUN_TEST(test_SWS_CanNm_00005_repeat_message_uses_offset_and_cycle);
     RUN_TEST(test_SWS_CanNm_00124_only_prepare_sleep_restarts_on_rx);

@@ -69,7 +69,20 @@ fn uds_configuration_rejects_inconsistent_lengths_access_and_bindings() {
 #[test]
 fn communication_control_and_restart_plan() {
     let sources = crate::support::uds::control_sources();
-    build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
+    let plan = build(&sources).unwrap_or_else(|e| panic!("{e:#?}"));
+    let files = prepared_pipeline_files(&plan);
+    let xml = &files
+        .iter()
+        .find(|(file, _)| file == "generated/descriptions/Host_Implementation.arxml")
+        .unwrap()
+        .1;
+    let doc = roxmltree::Document::parse(std::str::from_utf8(xml).unwrap()).unwrap();
+    for service in ["Nm_EnableCommunication", "Nm_DisableCommunication"] {
+        assert!(
+            doc.descendants()
+                .any(|n| named(n, "BSW-MODULE-ENTRY", service))
+        );
+    }
     for boot in [
         "DCM_SYS_BOOT",
         "DCM_OEM_BOOT_RESPAPP",

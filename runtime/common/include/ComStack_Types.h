@@ -36,6 +36,9 @@ typedef struct {
     PduLengthType TxTpDataCnt;   /**< Retry byte offset relative to current position. */
 } RetryInfoType;
 
+/** SWS_COMTYPE_00036: partial network cluster identifier. */
+typedef uint16 PNCHandleType;
+
 /** SWS_COMTYPE_00038: Communication channel identifier, zero-based 0..255. */
 typedef uint8 NetworkHandleType;
 

@@ -1,11 +1,13 @@
 /** @file Nm dispatch and DET contracts at the CanNm and ComM boundaries. */
-#include "Nm.h"
+#include "NmStack_types.h"
+#include "Nm_Cfg.h"
+#include "Com.h"
 #include "CanNm.h"
 #include "ComM_Nm.h"
 #include "Det.h"
 #include "unity.h"
 
-enum { NETWORK = 6u, OTHER_NETWORK = 9u, UNKNOWN_NETWORK = 7u };
+enum { NETWORK = 6u, OTHER_NETWORK = 9u, UNKNOWN_NETWORK = 7u, PASSIVE = 8u };
 typedef enum {
     NO_CALL,
     PASSIVE_START,
@@ -13,6 +15,10 @@ typedef enum {
     RELEASE,
     DISABLE_COMMUNICATION,
     ENABLE_COMMUNICATION,
+    REPEAT,
+    PDU,
+    NODE,
+    LOCAL_NODE,
     GET_STATE,
     NETWORK_START,
     NETWORK_MODE,
@@ -29,8 +35,11 @@ static struct {
     uint8 service;
 } observed;
 
-static const NetworkHandleType channels[] = {NETWORK, OTHER_NETWORK};
-static const Nm_ConfigType config = {.channels = channels, .channel_count = 2u};
+static const Nm_ChannelConfigType channels[] = {
+    {NETWORK, NM_BUSNM_CANNM, 3u, FALSE},
+    {OTHER_NETWORK, NM_BUSNM_CANNM, 3u, FALSE},
+    {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE}};
+const Nm_ConfigType Nm_Config = {channels, 3u, 3u, NULL_PTR};
 
 static void record(CallType call, NetworkHandleType channel)
 {
@@ -67,6 +76,34 @@ Std_ReturnType CanNm_NetworkRelease(NetworkHandleType channel)
 {
     record(RELEASE, channel);
     return observed.result;
+}
+
+Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType channel)
+{
+    record(REPEAT, channel);
+    return observed.result;
+}
+
+static Std_ReturnType read_data(CallType call, NetworkHandleType channel, uint8 *data)
+{
+    record(call, channel);
+    if (observed.result == E_OK) {
+        *data = 0xabu;
+    }
+    return observed.result;
+}
+
+Std_ReturnType CanNm_GetPduData(NetworkHandleType channel, uint8 *data)
+{
+    return read_data(PDU, channel, data);
+}
+Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType channel, uint8 *data)
+{
+    return read_data(NODE, channel, data);
+}
+Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType channel, uint8 *data)
+{
+    return read_data(LOCAL_NODE, channel, data);
 }
 
 Std_ReturnType CanNm_GetState(NetworkHandleType channel, Nm_StateType *state, Nm_ModeType *mode)
@@ -113,18 +150,37 @@ void setUp(void)
 
 void tearDown(void) {}
 
-/* Verifies: SWS_Nm_00500 */
+/* Verifies: SWS_Nm_00283, 00500 */
 static void test_SWS_Nm_00232_development_errors_have_standard_codes(void)
 {
     Nm_StateType state = NM_STATE_UNINIT;
     Nm_ModeType mode = NM_MODE_BUS_SLEEP;
 
+    uint8 sentinel = 0xa5u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetPduData(NETWORK, &sentinel));
+    TEST_ASSERT_EQUAL_HEX8(0x08u, observed.service);
+    TEST_ASSERT_EQUAL_HEX8(0u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetNodeIdentifier(NETWORK, &sentinel));
+    TEST_ASSERT_EQUAL_HEX8(0x0au, observed.service);
+    TEST_ASSERT_EQUAL_HEX8(0u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetLocalNodeIdentifier(NETWORK, &sentinel));
+    TEST_ASSERT_EQUAL_HEX8(0x0bu, observed.service);
+    TEST_ASSERT_EQUAL_HEX8(0u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_RepeatMessageRequest(NETWORK));
+    TEST_ASSERT_EQUAL_HEX8(0x09u, observed.service);
+    TEST_ASSERT_EQUAL_HEX8(0u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(4u, observed.errors);
+    TEST_ASSERT_EQUAL_HEX8(0xa5u, sentinel);
+    observed.errors = 0u;
+    const Nm_ConfigType foreign = {0};
+    Nm_Init(&foreign);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(NETWORK));
     TEST_ASSERT_EQUAL_UINT(1u, observed.errors);
     TEST_ASSERT_EQUAL_HEX8(0x00u, observed.error);
     TEST_ASSERT_EQUAL_HEX8(0x02u, observed.service);
 
-    Nm_Init(&config);
+    Nm_Init(NULL_PTR);
+    Nm_Init(&foreign);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetState(UNKNOWN_NETWORK, &state, &mode));
     TEST_ASSERT_EQUAL_UINT(2u, observed.errors);
     TEST_ASSERT_EQUAL_HEX8(0x01u, observed.error);
@@ -139,7 +195,7 @@ static void test_SWS_Nm_00232_development_errors_have_standard_codes(void)
     TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
 }
 
-/* Verifies: SWS_Nm_00006, 00030, 00031, 00032, 00046, 00119, 00488–00490 */
+/* Verifies: SWS_Nm_00038, 00496, 00006, 00030, 00031, 00032, 00046, 00119, 00488–00490 */
 static void test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
 {
     static const struct {
@@ -148,6 +204,7 @@ static void test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
         uint8 service;
     } operations[] = {
         {Nm_PassiveStartUp, PASSIVE_START, 0x01u},
+        {Nm_RepeatMessageRequest, REPEAT, 0x09u},
         {Nm_NetworkRequest, REQUEST, 0x02u},
         {Nm_NetworkRelease, RELEASE, 0x03u},
         {Nm_DisableCommunication, DISABLE_COMMUNICATION, 0x04u},
@@ -228,12 +285,109 @@ static void test_SWS_Nm_00234_reports_transmit_timeout(void)
     TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
 }
 
+/* Verifies: SWS_Nm_00117, 00274, 00275, 00276 */
+static void test_stack_types(void)
+{
+    const Nm_StateType states[] = {
+        NM_STATE_UNINIT,
+        NM_STATE_BUS_SLEEP,
+        NM_STATE_PREPARE_BUS_SLEEP,
+        NM_STATE_READY_SLEEP,
+        NM_STATE_NORMAL_OPERATION,
+        NM_STATE_REPEAT_MESSAGE,
+        NM_STATE_SYNCHRONIZE,
+        NM_STATE_OFFLINE};
+    const Nm_ModeType modes[] =
+        {NM_MODE_BUS_SLEEP, NM_MODE_PREPARE_BUS_SLEEP, NM_MODE_SYNCHRONIZE, NM_MODE_NETWORK};
+    const Nm_BusNmType buses[] = {
+        NM_BUSNM_CANNM,
+        NM_BUSNM_FRNM,
+        NM_BUSNM_UDPNM,
+        NM_BUSNM_GENERICNM,
+        NM_BUSNM_J1939NM,
+        NM_BUSNM_LOCALNM,
+        NM_BUSNM_UNDEF};
+    for (size_t i = 0; i < 8; ++i) {
+        TEST_ASSERT_EQUAL_UINT(i, states[i]);
+        for (size_t j = 0; j < i; ++j) {
+            if (i < 7) {
+                TEST_ASSERT_NOT_EQUAL(buses[i], buses[j]);
+            }
+            if (i < 4) {
+                TEST_ASSERT_NOT_EQUAL(modes[i], modes[j]);
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_HEX8(0xffu, NM_BUSNM_UNDEF);
+    TEST_ASSERT_EQUAL_UINT(2u, sizeof(PNCHandleType));
+    TEST_ASSERT_EQUAL_UINT(1u, sizeof(NetworkHandleType));
+    TEST_ASSERT_TRUE(sizeof(Com_SignalIdType) > 0u);
+    TEST_ASSERT_TRUE(sizeof(Std_VersionInfoType) > 0u);
+}
+
+/* Verifies: SWS_Nm_00037, 00039, 00040, 00166, 00495, 00497, 00498 */
+static void test_read_services(void)
+{
+    static const struct {
+        Std_ReturnType (*read)(NetworkHandleType handle, uint8 *data);
+        CallType call;
+        uint8 service;
+    } reads[] = {
+        {Nm_GetPduData, PDU, 0x08u},
+        {Nm_GetNodeIdentifier, NODE, 0x0au},
+        {Nm_GetLocalNodeIdentifier, LOCAL_NODE, 0x0bu}};
+    for (size_t i = 0u; i < 3u; ++i) {
+        uint8 data[8] = {0x55u};
+        observed.call = NO_CALL;
+        observed.errors = 0u;
+        TEST_ASSERT_EQUAL_UINT(E_NOT_OK, reads[i].read(UNKNOWN_NETWORK, data));
+        TEST_ASSERT_EQUAL_UINT(1u, observed.error);
+        TEST_ASSERT_EQUAL_UINT(reads[i].service, observed.service);
+        TEST_ASSERT_EQUAL_UINT(E_NOT_OK, reads[i].read(NETWORK, NULL_PTR));
+        TEST_ASSERT_EQUAL_UINT(2u, observed.error);
+        TEST_ASSERT_EQUAL_UINT(reads[i].service, observed.service);
+        TEST_ASSERT_EQUAL_UINT(2u, observed.errors);
+        TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
+        observed.result = E_NOT_OK;
+        TEST_ASSERT_EQUAL_UINT(E_NOT_OK, reads[i].read(OTHER_NETWORK, data));
+        TEST_ASSERT_EQUAL_HEX8(0x55u, data[0]);
+        TEST_ASSERT_EQUAL_UINT(OTHER_NETWORK, observed.channel);
+        observed.call = NO_CALL;
+        observed.result = E_OK;
+        TEST_ASSERT_EQUAL_UINT(E_OK, reads[i].read(PASSIVE, data));
+        TEST_ASSERT_EQUAL_UINT(reads[i].call, observed.call);
+        TEST_ASSERT_EQUAL_UINT(PASSIVE, observed.channel);
+        TEST_ASSERT_EQUAL_HEX8(0xabu, data[0]);
+    }
+}
+
+/* Verifies: SWS_Nm_00130, 00132, 00289 */
+static void test_passive_boundary(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(PASSIVE));
+    TEST_ASSERT_EQUAL_UINT(2u, observed.service);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRelease(PASSIVE));
+    TEST_ASSERT_EQUAL_UINT(3u, observed.service);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_RepeatMessageRequest(PASSIVE));
+    TEST_ASSERT_EQUAL_UINT(9u, observed.service);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error);
+    TEST_ASSERT_EQUAL_UINT(3u, observed.errors);
+    TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_PassiveStartUp(PASSIVE));
+    TEST_ASSERT_EQUAL_UINT(PASSIVE_START, observed.call);
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
     /* Only the first test observes the power-on state. */
     RUN_TEST(test_SWS_Nm_00232_development_errors_have_standard_codes);
-    Nm_Init(&config);
+    Nm_Init(NULL_PTR);
+    RUN_TEST(test_stack_types);
+    RUN_TEST(test_passive_boundary);
+    RUN_TEST(test_read_services);
     RUN_TEST(test_SWS_Nm_00282_dispatch_uses_the_configured_handle);
     RUN_TEST(test_SWS_Nm_00043_get_state_copies_mode_and_state);
     RUN_TEST(test_SWS_Nm_00012_forwards_bus_callbacks_to_comm);

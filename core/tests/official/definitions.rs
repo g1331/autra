@@ -76,6 +76,13 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
             ));
         }
     }
+    // Verifies: ECUC_Nm_00243
+    let variants = oracle["/AUTOSAR/EcucDefs/Nm"]
+        .descendants()
+        .filter(|node| node.has_tag_name("SUPPORTED-CONFIG-VARIANT"))
+        .filter_map(|node| node.text())
+        .collect::<Vec<_>>();
+    assert_eq!(variants, ["VARIANT-LINK-TIME", "VARIANT-PRE-COMPILE"]);
     let mut failures = Vec::new();
     let mut defaults = 0;
     let mut without_defaults = 0;

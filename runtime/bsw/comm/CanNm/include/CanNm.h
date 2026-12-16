@@ -120,6 +120,41 @@ CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle
  */
 CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle);
 
+/** Copy the last accepted NM PDU.
+ * @param[in] nmChannelHandle Configured ComM channel handle.
+ * @param[out] nmPduDataPtr Buffer for the configured PDU length.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: No pointer retained.
+ */
+CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr);
+
+/** Read the sender of the last accepted NM PDU.
+ * @param[in] nmChannelHandle Configured ComM channel handle.
+ * @param[out] nmNodeIdPtr One node identifier.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: No pointer retained.
+ */
+CANNM_CODE Std_ReturnType
+CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+
+/** Read the configured local node identifier.
+ * @param[in] nmChannelHandle Configured ComM channel handle.
+ * @param[out] nmNodeIdPtr One node identifier.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: No pointer retained.
+ */
+CANNM_CODE Std_ReturnType
+CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+
 /** Read the current network management state and mode.
  * @param[in] nmChannelHandle Configured ComM channel handle.
  * @param[out] nmStatePtr Current state on success.

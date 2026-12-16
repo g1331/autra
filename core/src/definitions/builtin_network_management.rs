@@ -99,6 +99,22 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
     a.container(features, 1, Some(1))?;
     a.booleans(features, "NmComControlEnabled", 1)?;
+    a.booleans(features, "NmCoordinatorSupportEnabled", 1)?;
+    a.default(features, "NmCoordinatorSupportEnabled", "false");
+    let constants = "Nm/NmGlobalConfig/NmGlobalConstants";
+    a.container(constants, 1, Some(1))?;
+    a.integers(constants, "NmNumberOfChannels", "1", U8, 1)?;
+    let properties = "Nm/NmGlobalConfig/NmGlobalProperties";
+    a.container(properties, 1, Some(1))?;
+    a.booleans(properties, "NmDevErrorDetect", 1)?;
+    a.default(properties, "NmDevErrorDetect", "false");
+    a.reference(
+        "Nm/NmGlobalConfig",
+        "NmEcucPartitionRef",
+        "EcuC/EcucPartitionCollection/EcucPartition",
+        0,
+        Some(1),
+    )?;
     let channel = "Nm/NmChannelConfig";
     let bus_type = "Nm/NmChannelConfig/NmBusType";
     let bus = "Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig";

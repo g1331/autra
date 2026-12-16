@@ -1280,7 +1280,8 @@ fn render_module_entries_and_entities(
             .entities
             .iter()
             .find(|entity| !entity.application && entity.symbol == *name);
-        let callback = name.starts_with("Rte_COMCbk")
+        let callback = super::catalog::nm_callback(name)
+            || name.starts_with("Rte_COMCbk")
             || name.starts_with("Dcm_ComM_")
             || name.starts_with("ComM_DCM_")
             || name.starts_with("PduR_CanTp")
@@ -1951,6 +1952,26 @@ pub(in crate::integration) fn files(
         entries.entry("EcuM".into()).or_default();
     }
     merge_delivered_header_contracts(delivered, &mut entries)?;
+    if plan
+        .diagnostic_transport
+        .as_ref()
+        .is_none_or(|tp| tp.uds.control.subnets == 0)
+    {
+        for module in ["Nm", "CanNm"] {
+            if let Some(contracts) = entries.get_mut(module) {
+                contracts.retain(|entry| {
+                    !matches!(
+                        entry.symbol.as_str(),
+                        "Nm_DisableCommunication"
+                            | "Nm_EnableCommunication"
+                            | "CanNm_DisableCommunication"
+                            | "CanNm_EnableCommunication"
+                            | "CanNm_SetRxDisabled"
+                    )
+                });
+            }
+        }
+    }
     let (types, elements) = render_native_base_types(plan, delivered, &entries)?;
     let modules: &[&str] = &[
         "Can",

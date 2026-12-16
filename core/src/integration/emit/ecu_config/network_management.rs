@@ -27,7 +27,11 @@ fn config_header(
         body.push_str(&c_layout::banner("Public Macros"));
         body.push_str(&c_layout::commented_defines(
             defines,
-            "Selected runtime configuration.",
+            if module == "Nm" {
+                "ECUC_Nm_00203: NmDevErrorDetect."
+            } else {
+                "Selected runtime configuration."
+            },
         ));
     }
     body.push_str(&c_layout::banner("Public Data"));
@@ -221,6 +225,12 @@ fn emit_nm(
     let mut receive = Vec::new();
     let mut channels = Vec::new();
     let mut dispatch = Vec::new();
+    let partition = description.ecu_communication()?.partition.id;
+    let passive = if mode.network.passive {
+        "TRUE"
+    } else {
+        "FALSE"
+    };
     for nm in &mode.network.can_nm {
         let network = channel(&nm.channel);
         for rx in &nm.receive {
@@ -259,7 +269,9 @@ fn emit_nm(
             nm.timeout,
             nm.wait_sleep,
         )));
-        dispatch.push(c_layout::Item::Value(network));
+        dispatch.push(row(&format!(
+            "{network}, NM_BUSNM_CANNM, {partition}u, {passive}"
+        )));
     }
     let count = channels.len();
     config_header(
@@ -267,7 +279,12 @@ fn emit_nm(
         &[("CANNM_CHANNEL_CAPACITY", format!("{count}u"))],
         outputs,
     )?;
-    config_header("Nm", &[], outputs)?;
+    let detect = if mode.network.dev_error_detect {
+        "STD_ON"
+    } else {
+        "STD_OFF"
+    };
+    config_header("Nm", &[("NM_DEV_ERROR_DETECT", detect.into())], outputs)?;
     sch_m("CanNm", outputs)?;
     let mut source = format!(
         "/** @file Selected CanNm channel and PDU tables. */\n{}",
@@ -287,11 +304,6 @@ fn emit_nm(
         "static const CanNm_RxPduType cannm_receive[]",
         &receive,
     );
-    let passive = if mode.network.passive {
-        "TRUE"
-    } else {
-        "FALSE"
-    };
     source.push_str(&c_layout::banner("Public Data"));
     config_data(
         &mut source,
@@ -311,7 +323,7 @@ fn emit_nm(
     config_data(
         &mut source,
         "Nm",
-        "static const NetworkHandleType nm_channels[]",
+        "static const Nm_ChannelConfigType nm_channels[]",
         &dispatch,
     );
     source.push_str(&c_layout::banner("Public Data"));
@@ -319,7 +331,7 @@ fn emit_nm(
         &mut source,
         "Nm",
         "const Nm_ConfigType Nm_Config",
-        &values(&format!("nm_channels, {count}u")),
+        &values(&format!("nm_channels, {count}u, {partition}u, NULL_PTR")),
     );
     outputs.emit(ECU, "src/Nm_PBcfg.c", source)?;
     config
