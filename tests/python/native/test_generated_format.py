@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,14 +25,16 @@ class GeneratedFormatTests(unittest.TestCase):
             self.fail("clang-format is missing; run uv sync --locked")
         projects = sorted(p for p in Path(samples).iterdir() if p.is_dir())
         self.assertTrue(projects, "No generated samples")
-        for project in projects:
+
+        def check_project(project: Path) -> tuple[Path, list[str], subprocess.CompletedProcess[str] | None]:
             files = sorted(
                 path.relative_to(project).as_posix()
                 for path in project.rglob("*")
                 if path.suffix in {".c", ".h"}
                 and path.relative_to(project).parts[0] not in FOREIGN
             )
-            self.assertTrue(files, project.name)
+            if not files:
+                return project, files, None
             result = subprocess.run(
                 [
                     formatter,
@@ -45,6 +48,13 @@ class GeneratedFormatTests(unittest.TestCase):
                 text=True,
                 check=False,
             )
+            return project, files, result
+
+        with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+            outcomes = list(pool.map(check_project, projects))
+        for project, files, result in outcomes:
+            self.assertTrue(files, project.name)
+            assert result is not None
             with self.subTest(project=project.name):
                 self.assertEqual(result.returncode, 0, result.stderr)
 

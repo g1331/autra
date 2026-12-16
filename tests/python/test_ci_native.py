@@ -167,6 +167,29 @@ class CiNativeTests(unittest.TestCase):
         self.assertIn("::group::[PASS] test_offline_delivery", output)
         self.assertIn("=== C analysis timing summary ===", output)
 
+    def test_run_c_analysis_marks_c_check_already_run_only_for_test_c_analysis(self):
+        seen_env: list[tuple[list[str], str | None]] = []
+
+        def fake_run(cmd, **kwargs):
+            env = kwargs.get("env", {})
+            seen_env.append((cmd, env.get("AUTOSAR_C_CHECK_ALREADY_RUN")))
+            return subprocess.CompletedProcess(cmd, 0, stdout="ok\n")
+
+        buf = io.StringIO()
+        with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
+            rc = ci_native.run_c_analysis("build/c-analysis-samples", "build/cppcheck.sarif")
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(seen_env), 7)
+        c_check_idx = next(i for i, (cmd, _) in enumerate(seen_env) if "c-check" in cmd)
+        test_c_idx = next(i for i, (cmd, _) in enumerate(seen_env) if "test_c_analysis.py" in cmd)
+        self.assertLess(c_check_idx, test_c_idx)
+        for idx, (_, flag) in enumerate(seen_env):
+            if idx == test_c_idx:
+                self.assertEqual(flag, "1")
+            else:
+                self.assertIsNone(flag)
+
 
 if __name__ == "__main__":
     unittest.main()

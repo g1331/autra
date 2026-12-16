@@ -202,16 +202,23 @@ def run_c_analysis(samples_dir: str, sarif_path: str) -> int:
     """Run all 7 C analysis checks with grouped logs and a per-check timing summary."""
     resolved_samples = str(Path(samples_dir).resolve())
     env = {**os.environ, "AUTOSAR_C_ANALYSIS_SAMPLES": resolved_samples}
+    env.pop("AUTOSAR_C_CHECK_ALREADY_RUN", None)
     checks = analysis_checks(resolved_samples, sarif_path)
     summary: list[tuple[str, int, float]] = []
     started_all = time.monotonic()
+    c_check_ran = False
 
     for name, command in checks:
+        check_env = (
+            {**env, "AUTOSAR_C_CHECK_ALREADY_RUN": "1"}
+            if name == "test_c_analysis" and c_check_ran
+            else env
+        )
         started = time.monotonic()
         completed = subprocess.run(
             command,
             cwd=ROOT,
-            env=env,
+            env=check_env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -219,6 +226,8 @@ def run_c_analysis(samples_dir: str, sarif_path: str) -> int:
             errors="replace",
             check=False,
         )
+        if name == "c-check:misra":
+            c_check_ran = True
         elapsed = time.monotonic() - started
         summary.append((name, completed.returncode, elapsed))
         if completed.returncode == 0:

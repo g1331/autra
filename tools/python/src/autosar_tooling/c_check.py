@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote
 
@@ -184,6 +185,20 @@ def to_sarif(findings: list[dict]) -> dict:
     }
 
 
+def _project_source_bytes(project: Path) -> int:
+    """Estimate project C source weight for largest-first scheduling."""
+    if not project.is_dir():
+        return 0
+    try:
+        return sum(
+            path.stat().st_size
+            for path in project.rglob("*.c")
+            if path.is_file()
+        )
+    except OSError:
+        return 0
+
+
 def check(
     projects: list[Path], *, sarif_path: Path | None = None, jobs: int | None = None,
     list_deviations: bool = False,
@@ -195,10 +210,30 @@ def check(
             print(f"| `{row['file']}` | {row['line']} | `{row['rule']}` | {row['rationale']} |")
         return 0
     all_findings: list[dict] = []
-    for project in projects:
-        items = analyze_project(project, jobs=jobs)
-        all_findings.extend(items)
-        print(f"c-check {project.name}: {len(items)} finding(s)")
+    total_jobs = max(1, jobs if jobs is not None else min(4, os.cpu_count() or 2))
+    project_workers = min(total_jobs, len(projects))
+    if project_workers > 1:
+        per_project_jobs = max(1, total_jobs // project_workers)
+        scheduled = sorted(
+            range(len(projects)),
+            key=lambda idx: (-_project_source_bytes(projects[idx]), idx),
+        )
+        results_by_index: list[list[dict]] = [[] for _ in projects]
+        with ThreadPoolExecutor(max_workers=project_workers) as pool:
+            futures = {
+                idx: pool.submit(analyze_project, projects[idx], jobs=per_project_jobs)
+                for idx in scheduled
+            }
+            for idx in range(len(projects)):
+                results_by_index[idx] = futures[idx].result()
+        for project, items in zip(projects, results_by_index):
+            all_findings.extend(items)
+            print(f"c-check {project.name}: {len(items)} finding(s)")
+    else:
+        for project in projects:
+            items = analyze_project(project, jobs=jobs)
+            all_findings.extend(items)
+            print(f"c-check {project.name}: {len(items)} finding(s)")
     if sarif_path is not None:
         sarif_path.parent.mkdir(parents=True, exist_ok=True)
         sarif_path.write_text(json.dumps(to_sarif(all_findings), indent=2) + "\n", encoding="utf-8")
