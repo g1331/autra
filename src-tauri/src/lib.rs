@@ -27,6 +27,10 @@ macro_rules! ipc_commands {
             diagnostics::preview_diagnostic_change,
             diagnostics::apply_diagnostic_change,
             diagnostics::export_odx_d,
+            assembly::assembly_projection,
+            assembly::assembly_candidates,
+            assembly::preview_assembly_change,
+            assembly::apply_assembly_change,
             gateway::gateway_projection,
             gateway::preview_gateway_change,
             gateway::apply_gateway_change,
@@ -99,6 +103,7 @@ macro_rules! ipc_commands {
     };
 }
 
+mod assembly;
 mod configuration;
 mod dbc;
 mod delivery;

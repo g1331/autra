@@ -500,6 +500,43 @@ impl Workspace {
         Ok(hex::encode(digest.finalize()))
     }
 
+    pub(super) fn rename_candidate(
+        &self,
+        path: &str,
+        name: &str,
+    ) -> Result<(Self, Vec<String>), LocalizedText> {
+        let object = self
+            .snapshot
+            .objects
+            .iter()
+            .find(|o| o.view.path == path)
+            .ok_or_else(|| {
+                crate::product_message!(
+                    "backend.arxml.changes.ambiguous_instance_path_cannot_rename"
+                )
+            })?;
+        let candidate = self.change_candidate(&ChangeSet {
+            workspace_epoch: self.epoch.clone(),
+            input_fingerprint: self.input_fingerprint()?,
+            definition_fingerprint: self.definition_fingerprint()?,
+            changes: vec![ConfigurationChange::RenameInstance {
+                change_id: "rename".into(),
+                object: ObjectRef::Existing {
+                    object_id: object.view.object_id.clone(),
+                },
+                expected_short_name: object.view.short_name.clone(),
+                short_name: name.into(),
+            }],
+        })?;
+        let incoming = candidate
+            .impacts
+            .into_iter()
+            .filter(|impact| impact.incoming)
+            .map(|impact| impact.path)
+            .collect();
+        Ok((candidate.workspace, incoming))
+    }
+
     fn change_candidate(
         &self,
         changes: &ChangeSet,
