@@ -52,9 +52,14 @@ pub(super) fn validate_ecu_and_rte_mappings(
                     .target(iref, "TARGET-COMPONENT-REF")
                     .is_some_and(|instance| {
                         mapped_instances.insert(instance)
-                            && components
-                                .iter()
-                                .any(|component| component.instance == path(graph, instance))
+                            && components.iter().any(|component| {
+                                component.instance == path(graph, instance)
+                                    && graph
+                                        .children(iref, "CONTEXT-COMPONENT-REF")
+                                        .iter()
+                                        .map(|&i| &graph.elements[i].text)
+                                        .eq(&component.context)
+                            })
                     })
             {
                 return Err(fail(graph, iref, "ECU_MAPPING"));
@@ -66,13 +71,13 @@ pub(super) fn validate_ecu_and_rte_mappings(
 
 pub(super) fn inspect_assembly_connectors(
     graph: &Graph,
-    composition: usize,
+    hierarchy: &super::hierarchy::Hierarchy,
     components: &[Component],
 ) -> Result<(Vec<Connection>, Vec<Connection>), Vec<PlanDiagnostic>> {
     let mut connections = Vec::new();
     let mut mode_connections = Vec::new();
     let mut receivers = BTreeSet::new();
-    for connector in graph.descendants(composition, "ASSEMBLY-SW-CONNECTOR") {
+    for &(owner, connector) in &hierarchy.assemblies {
         let provider = one(
             graph,
             connector,
@@ -85,20 +90,8 @@ pub(super) fn inspect_assembly_connectors(
             graph.children(connector, "REQUESTER-IREF"),
             "CONNECTOR_OWNERSHIP",
         )?;
-        let p_instance = referenced(
-            graph,
-            provider,
-            "CONTEXT-COMPONENT-REF",
-            "CONNECTOR_OWNERSHIP",
-        )?;
-        let r_instance = referenced(
-            graph,
-            requester,
-            "CONTEXT-COMPONENT-REF",
-            "CONNECTOR_OWNERSHIP",
-        )?;
-        let p_port = referenced(graph, provider, "TARGET-P-PORT-REF", "CONNECTOR_DIRECTION")?;
-        let r_port = referenced(graph, requester, "TARGET-R-PORT-REF", "CONNECTOR_DIRECTION")?;
+        let (p_instance, p_port) = hierarchy.endpoint(graph, owner, provider, true)?;
+        let (r_instance, r_port) = hierarchy.endpoint(graph, owner, requester, false)?;
         let p_component = components
             .iter()
             .find(|component| component.instance == path(graph, p_instance))
@@ -107,9 +100,7 @@ pub(super) fn inspect_assembly_connectors(
             .iter()
             .find(|component| component.instance == path(graph, r_instance))
             .ok_or_else(|| fail(graph, requester, "CONNECTOR_OWNERSHIP"))?;
-        if !graph.within(p_port, graph.index(&p_component.component)?)
-            || !graph.within(r_port, graph.index(&r_component.component)?)
-            || graph.elements[p_port].tag != "P-PORT-PROTOTYPE"
+        if graph.elements[p_port].tag != "P-PORT-PROTOTYPE"
             || graph.elements[r_port].tag != "R-PORT-PROTOTYPE"
             || graph.target(p_port, "PROVIDED-INTERFACE-TREF")
                 != graph.target(r_port, "REQUIRED-INTERFACE-TREF")
@@ -246,6 +237,7 @@ pub(super) fn inspect_assembly_connectors(
 
 pub(super) fn inspect_network_endpoints(
     scope: super::EcuComposition<'_>,
+    hierarchy: &super::hierarchy::Hierarchy,
     generation: &rte_configuration::RteGenerationContract,
     components: &[Component],
     connections: &[Connection],
@@ -285,6 +277,13 @@ pub(super) fn inspect_network_endpoints(
             let local = connections.iter().any(|connection| {
                 connection.provider == endpoint || connection.requester == endpoint
             });
+            if !mappings.is_empty()
+                && (!component.context.is_empty()
+                    || hierarchy
+                        .is_delegated(graph.index(&component.instance)?, graph.index(&port.path)?))
+            {
+                return Err(fail(graph, mappings[0], "SIGNAL_MAPPING"));
+            }
             if mappings.len() > 1 || (!mappings.is_empty() && local) {
                 return Err(fail(graph, graph.index(&port.path)?, "ENDPOINT_BINDING"));
             }

@@ -12,7 +12,9 @@ pub(crate) fn parent_kind(kind: &str) -> Option<&'static str> {
         | "IMPLEMENTATION-DATA-TYPE"
         | "DATA-TYPE-MAPPING-SET"
         | "SW-ADDR-METHOD" => Some("AR-PACKAGE"),
-        "SW-COMPONENT-PROTOTYPE" | "ASSEMBLY-SW-CONNECTOR" => Some("COMPOSITION-SW-COMPONENT-TYPE"),
+        "SW-COMPONENT-PROTOTYPE" | "ASSEMBLY-SW-CONNECTOR" | "DELEGATION-SW-CONNECTOR" => {
+            Some("COMPOSITION-SW-COMPONENT-TYPE")
+        }
         "SWC-INTERNAL-BEHAVIOR" => Some("APPLICATION-SW-COMPONENT-TYPE"),
         "RUNNABLE-ENTITY" | "TIMING-EVENT" | "OPERATION-INVOKED-EVENT" => {
             Some("SWC-INTERNAL-BEHAVIOR")
@@ -34,7 +36,7 @@ pub(crate) fn child_group(kind: &str) -> Option<&'static str> {
         | "DATA-TYPE-MAPPING-SET"
         | "SW-ADDR-METHOD" => Some("ELEMENTS"),
         "SW-COMPONENT-PROTOTYPE" => Some("COMPONENTS"),
-        "ASSEMBLY-SW-CONNECTOR" => Some("CONNECTORS"),
+        "ASSEMBLY-SW-CONNECTOR" | "DELEGATION-SW-CONNECTOR" => Some("CONNECTORS"),
         "SWC-INTERNAL-BEHAVIOR" => Some("INTERNAL-BEHAVIORS"),
         "RUNNABLE-ENTITY" => Some("RUNNABLES"),
         "TIMING-EVENT" | "OPERATION-INVOKED-EVENT" => Some("EVENTS"),
@@ -54,6 +56,7 @@ pub(crate) fn populate(
         "COMPOSITION-SW-COMPONENT-TYPE",
         "SW-COMPONENT-PROTOTYPE",
         "ASSEMBLY-SW-CONNECTOR",
+        "DELEGATION-SW-CONNECTOR",
         "P-PORT-PROTOTYPE",
         "R-PORT-PROTOTYPE",
         "SW-ADDR-METHOD",
@@ -78,10 +81,40 @@ pub(crate) fn populate(
     }
     for (owner, tag, kind, destinations) in [
         (
+            "DELEGATION-SW-CONNECTOR",
+            "OUTER-PORT-REF",
+            ValueKind::Reference,
+            "P-PORT-PROTOTYPE R-PORT-PROTOTYPE",
+        ),
+        (
+            "DELEGATION-SW-CONNECTOR",
+            "INNER-PORT-IREF/P-PORT-IN-COMPOSITION-INSTANCE-REF/CONTEXT-COMPONENT-REF",
+            ValueKind::Reference,
+            "SW-COMPONENT-PROTOTYPE",
+        ),
+        (
+            "DELEGATION-SW-CONNECTOR",
+            "INNER-PORT-IREF/P-PORT-IN-COMPOSITION-INSTANCE-REF/TARGET-P-PORT-REF",
+            ValueKind::Reference,
+            "P-PORT-PROTOTYPE",
+        ),
+        (
+            "DELEGATION-SW-CONNECTOR",
+            "INNER-PORT-IREF/R-PORT-IN-COMPOSITION-INSTANCE-REF/CONTEXT-COMPONENT-REF",
+            ValueKind::Reference,
+            "SW-COMPONENT-PROTOTYPE",
+        ),
+        (
+            "DELEGATION-SW-CONNECTOR",
+            "INNER-PORT-IREF/R-PORT-IN-COMPOSITION-INSTANCE-REF/TARGET-R-PORT-REF",
+            ValueKind::Reference,
+            "R-PORT-PROTOTYPE",
+        ),
+        (
             "SW-COMPONENT-PROTOTYPE",
             "TYPE-TREF",
             ValueKind::Reference,
-            "APPLICATION-SW-COMPONENT-TYPE SERVICE-SW-COMPONENT-TYPE",
+            "APPLICATION-SW-COMPONENT-TYPE SERVICE-SW-COMPONENT-TYPE COMPOSITION-SW-COMPONENT-TYPE",
         ),
         (
             "P-PORT-PROTOTYPE",
@@ -320,6 +353,7 @@ pub(crate) fn direct_field(owner: &str, tag: &str) -> bool {
         return true;
     }
     match owner {
+        "DELEGATION-SW-CONNECTOR" => tag == "OUTER-PORT-REF",
         "SW-COMPONENT-PROTOTYPE" => tag == "TYPE-TREF",
         "P-PORT-PROTOTYPE" => tag == "PROVIDED-INTERFACE-TREF",
         "R-PORT-PROTOTYPE" => tag == "REQUIRED-INTERFACE-TREF",

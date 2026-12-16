@@ -1845,6 +1845,7 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
             ecu: "/Ecu".into(),
             ecu_mapping: "/EcuMap".into(),
             instance_id: None,
+            context: Vec::new(),
             rte_instance: "Counter".into(),
             behavior: "/CounterBehavior".into(),
             header: "Rte_Counter.h".into(),
