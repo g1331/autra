@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { chooseSelectOption } from './support/select.mjs';
 import React from 'react';
 import {
   act,
@@ -994,5 +995,231 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
     await waitFor(() => {
       expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(2);
     });
+  });
+});
+
+describe('Gateway authoring from the communication matrix', () => {
+  const preview = {
+    revision: 'gw-v1',
+    removed: [],
+    references: [],
+    issues: [],
+    files: [{ path: 'ecuc.arxml', changed: true, before: '<OLD/>', after: '<NEW/>' }],
+  };
+
+  function openGateway(gatewayProjection = makeThreeChannelGatewayProjection()) {
+    const previewGatewayChange = vi.fn().mockResolvedValue(preview);
+    const applyGatewayChange = vi
+      .fn()
+      .mockResolvedValue({ result: { path: '/Configuration/Com/Config/GwSig_Speed' } });
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection: makeThreeChannelProjection(),
+      gatewayProjection,
+      previewGatewayChange,
+      applyGatewayChange,
+    });
+    const view = render(React.createElement(CommunicationView, { controller }));
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+    return { previewGatewayChange, applyGatewayChange };
+  }
+
+  const body = within(document.body);
+  const click = (id) => fireEvent.click(body.getByTestId(id));
+  const name = (value) =>
+    fireEvent.change(body.getByTestId('gw-create-name-input'), { target: { value } });
+
+  test('filters out the source bus and distinguishes truncation from a reverse forwarding loop', () => {
+    const { previewGatewayChange } = openGateway();
+    click('gw-add-pdur-btn');
+    expect(body.queryByTestId('gw-pdur-candidate-CanIfTx_A_123')).toBeNull();
+    const short = body.getByTestId('gw-pdur-candidate-CanIfTx_C_Short4B');
+    expect(short.textContent).toContain('长度不匹配');
+    expect(within(short).getByRole('radio').disabled).toBe(true);
+    chooseSelectOption(body.getByLabelText('来源物理通道 (Rx)'), 'CAN_B');
+    chooseSelectOption(
+      body.getByLabelText('来源 CanIf Rx PDU'),
+      '/Configuration/CanIf/Init/CanIfRx_B_321',
+    );
+    const loop = body.getByTestId('gw-pdur-candidate-CanIfTx_A_123');
+    expect(loop.textContent).toContain('疑似转发回路');
+    expect(within(loop).getByRole('radio').disabled).toBe(true);
+    fireEvent.click(body.getByRole('radio', { name: 'CanIfTx_A_555' }));
+    click('gw-create-cancel-btn');
+    expect(previewGatewayChange).not.toHaveBeenCalled();
+  });
+
+  test('PduR validates short name and destination, discards stale Diff and retries with a fresh revision', async () => {
+    const { previewGatewayChange, applyGatewayChange } = openGateway();
+    click('gw-add-pdur-btn');
+    name('9invalid');
+    click('gw-create-preview-btn');
+    expect(body.getByText(/请输入合法的 AUTOSAR 短名/)).toBeTruthy();
+    name('Route_AC');
+    click('gw-create-submit-btn');
+    expect(body.getByText(/请至少选择一个合法/)).toBeTruthy();
+    expect(applyGatewayChange).not.toHaveBeenCalled();
+    fireEvent.change(body.getByLabelText(/搜索目的端点/), { target: { value: 'tx_c_123' } });
+    fireEvent.click(body.getByRole('radio', { name: 'CanIfTx_C_123' }));
+    const request = {
+      createPduR: {
+        name: 'Route_AC',
+        sourceCanIfPdu: '/Configuration/CanIf/Init/CanIfRx_A_Free',
+        destCanIfPdu: '/Configuration/CanIf/Init/CanIfTx_C_123',
+        dataProvision: 'PDUR_DIRECT',
+      },
+    };
+    click('gw-create-preview-btn');
+    expect((await body.findByTestId('gw-create-diff-preview')).textContent).toContain('NEW');
+    expect(previewGatewayChange).toHaveBeenCalledWith(request);
+    applyGatewayChange.mockRejectedValueOnce(new Error('stale preview'));
+    click('gw-create-submit-btn');
+    await body.findByText(/已保留当前草稿/);
+    expect(body.queryByTestId('gw-create-diff-preview')).toBeNull();
+    expect(body.getByRole('radio', { name: 'CanIfTx_C_123' }).checked).toBe(true);
+    previewGatewayChange.mockResolvedValueOnce({ ...preview, revision: 'gw-v2' });
+    click('gw-create-preview-btn');
+    await body.findByTestId('gw-create-diff-preview');
+    click('gw-create-submit-btn');
+    await waitFor(() => expect(body.queryByTestId('gw-create-form-pdur')).toBeNull());
+    expect(applyGatewayChange).toHaveBeenLastCalledWith(request, {
+      revision: 'gw-v2',
+      label: 'Route_AC',
+    });
+  });
+
+  test('Com validates the selection and invalidates Diff when a destination is unchecked', async () => {
+    const { previewGatewayChange, applyGatewayChange } = openGateway();
+    click('gw-mode-com');
+    click('gw-add-com-btn');
+    expect(
+      within(body.getByTestId('gw-com-candidate-SignedTorque')).getByRole('checkbox').disabled,
+    ).toBe(true);
+    name('!bad');
+    click('gw-create-submit-btn');
+    expect(body.getByText(/请输入合法的 AUTOSAR 短名/)).toBeTruthy();
+    name('SpeedCopy');
+    fireEvent.change(body.getByLabelText(/搜索目的端点/), { target: { value: 'cluster' } });
+    const dest = body.getByRole('checkbox', { name: 'ClusterSpeed' });
+    fireEvent.click(dest);
+    previewGatewayChange.mockResolvedValueOnce({
+      ...preview,
+      issues: [{ severity: 'error', message: 'Destination in use' }],
+    });
+    click('gw-create-preview-btn');
+    await body.findByText('Destination in use');
+    expect(body.queryByTestId('gw-create-diff-preview')).toBeNull();
+    click('gw-create-preview-btn');
+    await body.findByTestId('gw-create-diff-preview');
+    fireEvent.click(dest);
+    expect(body.queryByTestId('gw-create-diff-preview')).toBeNull();
+    click('gw-create-submit-btn');
+    expect(body.getByText(/请至少选择一个合法/)).toBeTruthy();
+    fireEvent.click(dest);
+    click('gw-create-continue-checkbox');
+    click('gw-create-submit-btn');
+    await waitFor(() => expect(dest.checked).toBe(false));
+    expect(applyGatewayChange).toHaveBeenCalledWith(
+      {
+        createComGw: {
+          name: 'SpeedCopy',
+          sourceSignal: '/Configuration/Com/Config/SpeedRaw',
+          destSignals: ['/Configuration/Com/Config/ClusterSpeed'],
+        },
+      },
+      { revision: null, label: 'SpeedCopy' },
+    );
+  });
+
+  test('adding a branch keeps the mapping locked and preserves the radio selection on write failure', async () => {
+    const { applyGatewayChange } = openGateway();
+    click('gw-mode-com');
+    click('gw-add-com-branch-GwSig_Speed');
+    click('gw-create-submit-btn');
+    expect(body.getByText(/请至少选择一个合法/)).toBeTruthy();
+    const dest = body.getByRole('radio', { name: 'ClusterSpeed' });
+    fireEvent.click(dest);
+    applyGatewayChange.mockRejectedValueOnce(new Error('Read-only ARXML'));
+    click('gw-create-submit-btn');
+    await body.findByText('Read-only ARXML');
+    expect(dest.checked).toBe(true);
+    expect(applyGatewayChange).toHaveBeenCalledWith(
+      {
+        addComGwDestination: {
+          mappingPath: '/Configuration/Com/Config/GwSig_Speed',
+          destSignal: '/Configuration/Com/Config/ClusterSpeed',
+        },
+      },
+      expect.objectContaining({ revision: null }),
+    );
+  });
+
+  test('PduR deletion requires a clean reference scan and pins confirmation to the displayed Diff', async () => {
+    const { previewGatewayChange, applyGatewayChange } = openGateway();
+    previewGatewayChange.mockResolvedValueOnce({ ...preview, references: ['/Refs/Consumer'] });
+    click('gw-delete-pdur-Gw_A_to_B');
+    expect((await body.findByTestId('gw-delete-blocked')).textContent).toContain('/Refs/Consumer');
+    expect(body.getByTestId('gw-delete-confirm-btn').disabled).toBe(true);
+    click('gw-delete-cancel-btn');
+    click('gw-delete-pdur-Gw_A_to_B');
+    fireEvent.click(await body.findByTestId('gw-delete-diff-toggle'));
+    expect(body.getByTestId('gw-delete-diff-preview').textContent).toContain('OLD');
+    applyGatewayChange.mockRejectedValueOnce(new Error('Reference changed'));
+    click('gw-delete-confirm-btn');
+    await body.findByText('Reference changed');
+    click('gw-delete-confirm-btn');
+    await waitFor(() => expect(body.queryByTestId('gw-delete-dialog-body')).toBeNull());
+    expect(applyGatewayChange).toHaveBeenCalledWith(
+      { deletePduR: { path: '/Configuration/PduR/Routes/Gw_A_to_B' } },
+      { revision: 'gw-v1', label: 'Gw_A_to_B' },
+    );
+  });
+
+  test.each([1, 2])(
+    'deleting a Com destination with %i branches removes only the intended scope',
+    async (count) => {
+      const gw = makeThreeChannelGatewayProjection();
+      const mapping = gw.comMappings[0];
+      if (count === 2) {
+        const signal = gw.comSignals.find((s) => s.signalName === 'ClusterSpeed');
+        mapping.destinations.push({
+          containerPath: mapping.path + '/Cluster',
+          containerName: 'Cluster',
+          objectId: 'cluster',
+          signalPath: signal.signalPath,
+          signal,
+          issues: [],
+        });
+      }
+      const { applyGatewayChange } = openGateway(gw);
+      click('gw-mode-com');
+      click('gw-delete-com-branch-Destination');
+      await waitFor(() => expect(body.getByTestId('gw-delete-confirm-btn').disabled).toBe(false));
+      click('gw-delete-confirm-btn');
+      await waitFor(() => expect(body.queryByTestId('gw-delete-dialog-body')).toBeNull());
+      expect(applyGatewayChange).toHaveBeenCalledWith(
+        {
+          deleteComGw: {
+            mappingPath: mapping.path,
+            destinationPath: count === 1 ? null : mapping.destinations[0].containerPath,
+          },
+        },
+        { revision: 'gw-v1', label: 'GwSig_Speed' },
+      );
+    },
+  );
+
+  test('channel filters hide unrelated routes and the other routes tab exposes local delivery', () => {
+    openGateway();
+    click('gw-src-channel-CAN_C');
+    expect(body.getByTestId('gw-pdur-empty')).toBeTruthy();
+    click('gw-src-channel-ALL');
+    expect(body.getByTestId('gw-pdur-workspace')).toBeTruthy();
+    click('gw-mode-com');
+    click('gw-dst-channel-CAN_C');
+    expect(body.getByTestId('gw-com-empty')).toBeTruthy();
+    click('gw-dst-channel-ALL');
+    click('gw-mode-other');
+    expect(body.getByTestId('gw-other-routes-table').textContent).toContain('ComSpeedRx');
   });
 });
