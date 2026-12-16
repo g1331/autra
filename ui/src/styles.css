@@ -27,6 +27,7 @@
 @import './features/views/CommunicationView.css';
 @import './features/views/CommunicationGateway.css';
 @import './features/views/DomainViews.css';
+@import './features/views/AssemblyScheduling.css';
 @import './features/views/DiagnosticsAuthoring.css';
 @import './features/views/TestbenchView.css';
 @import './shared/ui/NoticeSummary.css';

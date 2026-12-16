@@ -1544,6 +1544,9 @@ test('SchedulingView renders SC1 boundary without internal issue numbers, stages
     }),
   );
 
+  // Switch to Port Assembly sub-tab (which hosts SWC Port & RTE mapping details)
+  fireEvent.click(view.getByTestId('sched-tab-assembly'));
+
   // Clicking locate on SWC port jumps to communication view with channel/frame/signal focused
   const portRow = view.container.querySelector(
     '[data-port-row="/Comp/BodyCtrlInst:R_VehicleSpeed"]',

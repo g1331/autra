@@ -30,7 +30,7 @@ import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner'
 import type { DocumentTab } from './projectTypes';
 import { projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
-import type { CommFocusRequest, DiagFocusRequest } from '../../app/shellState';
+import type { CommFocusRequest, DiagFocusRequest, SchedFocusRequest } from '../../app/shellState';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
 import { native } from '../../ipc/native';
@@ -1278,6 +1278,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcExportDirectory: resolvedPaths?.dbcExportDirectory ?? '',
       generationKind: view.integrationCandidate ? 'handoff' : 'project',
       projection: null,
+      assemblyProjection: null,
       gatewayProjection: null,
       applicationPreview: null,
       applicationWarnings: [],
@@ -1291,6 +1292,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       preparedChangeSet: null,
       plannedModuleHelp: null,
       commFocus: null,
+      diagFocus: null,
+      schedFocus: null,
       navigationHistory: pushNavigationHistory(emptyNavigationHistory(), {
         document: initialActiveDocument,
         activeObjectId: null,
@@ -1392,6 +1395,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         ecuImportDirectory: '',
         buildDirectory: '',
         projection: null,
+        assemblyProjection: null,
         gatewayProjection: null,
         applicationPreview: null,
         applicationWarnings: [],
@@ -1402,6 +1406,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         sourceText: null,
         activeSourceId: null,
         commFocus: null,
+        diagFocus: null,
+        schedFocus: null,
         navigationHistory: emptyNavigationHistory(),
         dbcChannels: [],
         dbcPathText: '',
@@ -1498,6 +1504,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
               commFocus: current.commFocus,
               ...(tab.kind === 'diagnostics'
                 ? { diagFocus: current.diagFocus ?? { tab: 'did' } }
+                : {}),
+              ...(tab.kind === 'scheduling'
+                ? { schedFocus: current.schedFocus ?? { tab: 'tasks' } }
                 : {}),
             }),
           }
@@ -1666,6 +1675,32 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  function focusScheduling(focus: SchedFocusRequest) {
+    const current = stateRef.current;
+    const tab: DocumentTab = { kind: 'scheduling' };
+    const enriched: SchedFocusRequest = {
+      ...focus,
+      revision: focus.revision ?? current.projection?.inputFingerprint,
+    };
+    patchState({
+      schedFocus: enriched,
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
+      activeDocument: tab,
+      ...(current.workspace
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: null,
+              schedFocus: enriched,
+            }),
+          }
+        : {}),
+    });
+  }
+
   async function cycleDocumentTab(direction: 1 | -1) {
     const current = stateRef.current;
     if (!current.workspace || current.tabs.length <= 1) return;
@@ -1737,6 +1772,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         ...(entry.document.kind === 'communication' ? { commFocus: entry.commFocus } : {}),
         ...(entry.document.kind === 'diagnostics'
           ? { diagFocus: entry.diagFocus ? { ...entry.diagFocus } : { tab: 'did' } }
+          : {}),
+        ...(entry.document.kind === 'scheduling'
+          ? { schedFocus: entry.schedFocus ? { ...entry.schedFocus } : { tab: 'tasks' } }
           : {}),
       });
     });
@@ -2298,6 +2336,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     closeAllDocuments,
     focusCommunication,
     focusDiagnostics,
+    focusScheduling,
     cycleDocumentTab,
     navigateBack,
     navigateForward,

@@ -1,4 +1,5 @@
 import type {
+  AssemblyProjection,
   ConfigurationChange,
   IntegrationInspection,
   ProjectProjection,
@@ -50,6 +51,10 @@ export type ArchSwcCard = {
   portCount: number;
   periodMs: number | null;
   errors: number;
+  instancePath?: string | null;
+  typePath?: string | null;
+  compositionPath?: string | null;
+  instancePaths?: string[];
 };
 
 export type ArchitectureModel = {
@@ -78,6 +83,7 @@ type ArchCacheEntry = {
   sched: SchedulingModel;
   changes: readonly ConfigurationChange[];
   nm: NetworkManagementModel | undefined;
+  assembly: AssemblyProjection | null | undefined;
   result: ArchitectureModel;
 };
 
@@ -93,6 +99,7 @@ export function buildArchitectureModel(
   sched: SchedulingModel,
   changes: readonly ConfigurationChange[] = [],
   nmOverride?: NetworkManagementModel,
+  assembly?: AssemblyProjection | null,
 ): ArchitectureModel {
   if (projection) {
     const cached = architectureModelCache.get(projection);
@@ -105,7 +112,8 @@ export function buildArchitectureModel(
       cached.diag === diag &&
       cached.sched === sched &&
       sameArrayOrBothEmpty(cached.changes, changes) &&
-      cached.nm === nmOverride
+      cached.nm === nmOverride &&
+      cached.assembly === assembly
     ) {
       return cached.result;
     }
@@ -120,6 +128,7 @@ export function buildArchitectureModel(
     sched,
     changes,
     nmOverride,
+    assembly,
   );
   if (projection) {
     architectureModelCache.set(projection, {
@@ -131,6 +140,7 @@ export function buildArchitectureModel(
       sched,
       changes,
       nm: nmOverride,
+      assembly,
       result,
     });
   }
@@ -147,6 +157,7 @@ function computeArchitectureModel(
   sched: SchedulingModel,
   changes: readonly ConfigurationChange[] = [],
   nmOverride?: NetworkManagementModel,
+  assembly?: AssemblyProjection | null,
 ): ArchitectureModel {
   const moduleNodes = new Map<
     string,
@@ -174,7 +185,47 @@ function computeArchitectureModel(
   const lookup = indexProjection(projection);
   let totalRunnables = 0;
 
-  if (plan?.composition?.components?.length) {
+  if (assembly && assembly.instances.length > 0) {
+    const typeCounts = new Map<string, number>();
+    for (const inst of assembly.instances) {
+      typeCounts.set(inst.typePath, (typeCounts.get(inst.typePath) ?? 0) + 1);
+    }
+    const seenRunnables = new Set<string>();
+    const usedIds = new Set<string>();
+    for (const inst of assembly.instances) {
+      const instShort = inst.path.split('/').at(-1) ?? inst.path;
+      const typeShort = inst.typePath.split('/').at(-1) ?? inst.typePath;
+      const shared = (typeCounts.get(inst.typePath) ?? 0) > 1;
+      const baseId = `SWC_${instShort}`;
+      const uniqueId = usedIds.has(baseId) ? `SWC_${inst.path.replace(/\W+/g, '_')}` : baseId;
+      usedIds.add(uniqueId);
+      const instObj = lookup.objectByPath.get(inst.path) ?? lookup.objectByPath.get(inst.typePath);
+      const ports = assembly.ports.filter((p) => p.endpoint.context === inst.path);
+      const instEvents = assembly.events.filter((e) => e.instance === inst.path);
+      for (const ev of instEvents) {
+        if (ev.runnable) seenRunnables.add(`${inst.path}:${ev.runnable}`);
+      }
+      const timing = instEvents.find((e) => e.kind === 'TIMING-EVENT' && e.periodSeconds);
+      const periodSec = timing?.periodSeconds
+        ? Number.parseFloat(timing.periodSeconds)
+        : Number.NaN;
+      const periodMs =
+        Number.isFinite(periodSec) && periodSec > 0 ? Math.round(periodSec * 1000) : null;
+      swcs.push({
+        id: uniqueId,
+        name: shared ? `${instShort} (${typeShort})` : instShort,
+        objectId: instObj?.objectId ?? null,
+        portCount: ports.length,
+        periodMs,
+        errors: instObj ? (marks.get(instObj.objectId)?.errors ?? 0) : 0,
+        instancePath: inst.path,
+        typePath: inst.typePath,
+        compositionPath: inst.composition,
+        instancePaths: [inst.path],
+      });
+    }
+    totalRunnables = seenRunnables.size;
+  } else if (plan?.composition?.components?.length) {
     for (const comp of plan.composition.components) {
       const name =
         comp.component?.split('/').at(-1) ??
@@ -189,6 +240,11 @@ function computeArchitectureModel(
       const portCount = dataPorts.length + operations.length + modePorts.length;
       const periodic = runnables.find((r) => r.periodMs !== null)?.periodMs ?? null;
       totalRunnables += runnables.length;
+      const matchingInstances = assembly
+        ? assembly.instances.filter((i) => i.typePath === comp.component).map((i) => i.path)
+        : comp.instance
+          ? [comp.instance]
+          : [];
       swcs.push({
         id: `SWC_${name}`,
         name,
@@ -196,6 +252,14 @@ function computeArchitectureModel(
         portCount,
         periodMs: periodic,
         errors: obj ? (marks.get(obj.objectId)?.errors ?? 0) : 0,
+        instancePath:
+          comp.instance ?? (matchingInstances.length === 1 ? matchingInstances[0] : null),
+        typePath: comp.component ?? null,
+        compositionPath:
+          comp.instance && comp.instance.includes('/')
+            ? comp.instance.slice(0, comp.instance.lastIndexOf('/'))
+            : null,
+        instancePaths: matchingInstances,
       });
     }
   } else if (projection) {
@@ -205,6 +269,15 @@ function computeArchitectureModel(
       const portCount = kids.filter(
         (k) => k.kind === 'P-PORT-PROTOTYPE' || k.kind === 'R-PORT-PROTOTYPE',
       ).length;
+      const matchingInstances = assembly
+        ? assembly.instances.filter((i) => i.typePath === obj.path).map((i) => i.path)
+        : projection.references
+            .filter((r) => r.targetId === obj.objectId)
+            .map((r) => lookup.objectById.get(r.objectId))
+            .filter((src): src is NonNullable<typeof src> =>
+              Boolean(src && src.kind === 'SW-COMPONENT-PROTOTYPE'),
+            )
+            .map((src) => src.path);
       swcs.push({
         id: `SWC_${obj.shortName}`,
         name: obj.shortName,
@@ -212,6 +285,10 @@ function computeArchitectureModel(
         portCount,
         periodMs: null,
         errors: marks.get(obj.objectId)?.errors ?? 0,
+        instancePath: matchingInstances.length === 1 ? matchingInstances[0] : null,
+        typePath: obj.path,
+        compositionPath: null,
+        instancePaths: matchingInstances,
       });
     }
   }

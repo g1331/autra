@@ -1,4 +1,4 @@
-import type { CommFocusRequest, DiagFocusRequest } from '../../app/shellState';
+import type { CommFocusRequest, DiagFocusRequest, SchedFocusRequest } from '../../app/shellState';
 import type { ProjectProjection } from '../../ipc/types';
 import type { DocumentTab } from './projectTypes';
 
@@ -9,6 +9,7 @@ export type NavigationEntry = {
   activeObjectId: string | null;
   commFocus: CommFocusRequest | null;
   diagFocus?: DiagFocusRequest | null;
+  schedFocus?: SchedFocusRequest | null;
 };
 
 export type NavigationHistory = {
@@ -47,6 +48,25 @@ function normalizeDiagFocus(focus: DiagFocusRequest | null | undefined): DiagFoc
   return normalized;
 }
 
+function normalizeSchedFocus(
+  focus: SchedFocusRequest | null | undefined,
+): SchedFocusRequest | null {
+  if (!focus) return null;
+  const normalized: SchedFocusRequest = { tab: focus.tab };
+  if (focus.revision !== undefined) normalized.revision = focus.revision;
+  if (focus.composition !== undefined) normalized.composition = focus.composition;
+  if (focus.instancePath !== undefined) normalized.instancePath = focus.instancePath;
+  if (focus.typePath !== undefined) normalized.typePath = focus.typePath;
+  if (focus.portPath !== undefined) normalized.portPath = focus.portPath;
+  if (focus.portEndpoint !== undefined) normalized.portEndpoint = { ...focus.portEndpoint };
+  if (focus.connectorPath !== undefined) normalized.connectorPath = focus.connectorPath;
+  if (focus.eventPath !== undefined) normalized.eventPath = focus.eventPath;
+  if (focus.taskPath !== undefined) normalized.taskPath = focus.taskPath;
+  if (focus.delegation !== undefined) normalized.delegation = focus.delegation;
+  if (focus.legacyPortId !== undefined) normalized.legacyPortId = focus.legacyPortId;
+  return normalized;
+}
+
 /** Normalizes a navigation snapshot so unrelated fields never create spurious duplicates. */
 export function normalizeNavigationEntry(entry: NavigationEntry): NavigationEntry {
   const document: DocumentTab =
@@ -59,6 +79,9 @@ export function normalizeNavigationEntry(entry: NavigationEntry): NavigationEntr
     commFocus: document.kind === 'communication' ? normalizeCommFocus(entry.commFocus) : null,
     ...(document.kind === 'diagnostics' && entry.diagFocus
       ? { diagFocus: normalizeDiagFocus(entry.diagFocus) }
+      : {}),
+    ...(document.kind === 'scheduling' && entry.schedFocus
+      ? { schedFocus: normalizeSchedFocus(entry.schedFocus) }
       : {}),
   };
 }
@@ -87,16 +110,37 @@ export function sameNavigationEntry(a: NavigationEntry, b: NavigationEntry): boo
   }
   const da = a.diagFocus ?? null;
   const db = b.diagFocus ?? null;
-  if (!da && !db) return true;
-  if (!da || !db) return false;
+  if (Boolean(da) !== Boolean(db)) return false;
+  if (
+    da &&
+    db &&
+    (da.tab !== db.tab ||
+      (da.highlightBlockId ?? null) !== (db.highlightBlockId ?? null) ||
+      (da.nvmBlockId ?? null) !== (db.nvmBlockId ?? null) ||
+      (da.didId ?? null) !== (db.didId ?? null) ||
+      (da.demEventId ?? null) !== (db.demEventId ?? null) ||
+      (da.routineId ?? null) !== (db.routineId ?? null) ||
+      (da.securityRowId ?? null) !== (db.securityRowId ?? null))
+  ) {
+    return false;
+  }
+  const sa = a.schedFocus ?? null;
+  const sb = b.schedFocus ?? null;
+  if (!sa && !sb) return true;
+  if (!sa || !sb) return false;
   return (
-    da.tab === db.tab &&
-    (da.highlightBlockId ?? null) === (db.highlightBlockId ?? null) &&
-    (da.nvmBlockId ?? null) === (db.nvmBlockId ?? null) &&
-    (da.didId ?? null) === (db.didId ?? null) &&
-    (da.demEventId ?? null) === (db.demEventId ?? null) &&
-    (da.routineId ?? null) === (db.routineId ?? null) &&
-    (da.securityRowId ?? null) === (db.securityRowId ?? null)
+    sa.tab === sb.tab &&
+    (sa.composition ?? null) === (sb.composition ?? null) &&
+    (sa.instancePath ?? null) === (sb.instancePath ?? null) &&
+    (sa.typePath ?? null) === (sb.typePath ?? null) &&
+    (sa.portPath ?? null) === (sb.portPath ?? null) &&
+    (sa.portEndpoint?.context ?? null) === (sb.portEndpoint?.context ?? null) &&
+    (sa.portEndpoint?.port ?? null) === (sb.portEndpoint?.port ?? null) &&
+    (sa.connectorPath ?? null) === (sb.connectorPath ?? null) &&
+    (sa.eventPath ?? null) === (sb.eventPath ?? null) &&
+    (sa.taskPath ?? null) === (sb.taskPath ?? null) &&
+    (sa.delegation ?? null) === (sb.delegation ?? null) &&
+    (sa.legacyPortId ?? null) === (sb.legacyPortId ?? null)
   );
 }
 
