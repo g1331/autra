@@ -139,6 +139,7 @@ pub(super) fn build_replacements(
     // this channel opened a gap below surviving IDs. When no gap exists (e.g. removing the
     // last-indexed channel), surviving channels remain untouched byte-for-byte.
     if remaining_channels > 0 {
+        sync_nm_count(docs, removed_paths, &mut patches_by_file);
         for (container_def, param_def) in [
             ("CanController", "CanControllerId"),
             ("CanIfCtrlCfg", "CanIfCtrlId"),
@@ -176,6 +177,48 @@ pub(super) fn build_replacements(
         }
     }
     Ok(replacements)
+}
+
+fn sync_nm_count(
+    docs: &[Document<'_>],
+    removed_paths: &BTreeSet<String>,
+    patches: &mut BTreeMap<usize, FilePatchSet>,
+) {
+    let mut total = 0;
+    let mut removed = 0;
+    for channel in docs
+        .iter()
+        .flat_map(|doc| doc.descendants())
+        .filter(|node| {
+            node.has_tag_name("ECUC-CONTAINER-VALUE")
+                && definition_short(*node) == Some("NmChannelConfig")
+        })
+    {
+        total += 1;
+        if removed_paths.contains(&named_path(channel)) {
+            removed += 1;
+        }
+    }
+    if removed == 0 || total == removed {
+        return;
+    }
+    for (index, doc) in docs.iter().enumerate() {
+        for value in doc
+            .descendants()
+            .filter(|node| {
+                node.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
+                    && definition_short(*node) == Some("NmNumberOfChannels")
+            })
+            .filter_map(|node| node.children().find(|child| child.has_tag_name("VALUE")))
+        {
+            if value.text().and_then(crate::definitions::unsigned_integer) == Some(total) {
+                patches
+                    .entry(index)
+                    .or_default()
+                    .replace_range(value.range(), format!("<VALUE>{}</VALUE>", total - removed));
+            }
+        }
+    }
 }
 
 fn compact_dense_driver_ids(

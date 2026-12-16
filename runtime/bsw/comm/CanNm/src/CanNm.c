@@ -47,6 +47,9 @@
 #define CANNM_SID_PASSIVE_START 0x01u
 #define CANNM_SID_REQUEST       0x02u
 #define CANNM_SID_RELEASE       0x03u
+#define CANNM_SID_NODE          0x06u
+#define CANNM_SID_LOCAL_NODE    0x07u
+#define CANNM_SID_PDU           0x0au
 #define CANNM_SID_REPEAT        0x08u
 #define CANNM_SID_GET_STATE     0x0bu
 #define CANNM_SID_MAIN          0x13u
@@ -75,7 +78,9 @@ typedef struct {
     boolean repeat_requested; /**< A local request sets the outgoing CBV bit. */
     boolean tx_confirmed;     /**< Successful confirmation renews the network timeout. */
     boolean rx_pending;       /**< A valid NM PDU arrived since the last main call. */
-    boolean received_repeat;  /**< OR of RMR bits since the last main call. */
+    uint8 last_pdu[CANNM_PDU_CAPACITY]; /**< Owned copy of the last accepted frame. */
+    boolean received;        /**< Snapshot valid until Init, independent of pending wakeup. */
+    boolean received_repeat; /**< OR of RMR bits since the last main call. */
 } CanNm_ChannelStateType;
 
 typedef enum {
@@ -131,6 +136,43 @@ static CANNM_CODE uint16 CanNm_Channel(NetworkHandleType channel, uint8 *error)
         }
     }
     return slot;
+}
+
+static CANNM_CODE Std_ReturnType CanNm_Read(NetworkHandleType network, uint8 service, uint8 *data)
+{
+    uint8 error = 0u;
+    Std_ReturnType status = E_NOT_OK;
+    SchM_Enter_CanNm_CANNM_STATE();
+    const uint16 slot = CanNm_Channel(network, &error);
+    if (slot < CANNM_CHANNEL_CAPACITY) {
+        const CanNm_ChannelConfigType *config = &cannm_config->channels[slot];
+        const CanNm_ChannelStateType *state = &cannm_state[slot];
+        if (data == NULL_PTR) {
+            error = CANNM_E_PARAM_POINTER;
+        } else if (config->nid != CANNM_PDU_OFF) {
+            /* Node ID is the selected PDU access feature. User data is unsupported. */
+            if (service == CANNM_SID_LOCAL_NODE) {
+                *data = config->node_id;
+                status = E_OK;
+            } else if (state->received) {
+                if (service == CANNM_SID_NODE) {
+                    *data = state->last_pdu[config->nid];
+                } else {
+                    for (uint8 i = 0u; i < config->length; ++i) {
+                        data[i] = state->last_pdu[i];
+                    }
+                }
+                status = E_OK;
+            } else {
+                /* No accepted frame since initialization. */
+            }
+        } else {
+            /* This channel has no node identifier. */
+        }
+    }
+    SchM_Exit_CanNm_CANNM_STATE();
+    CanNm_Report(service, error);
+    return status;
 }
 
 static CANNM_CODE boolean CanNm_ValidPosition(CanNm_PduPositionType position, uint8 length)
@@ -410,6 +452,23 @@ CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle
     return CanNm_Request(nmChannelHandle, CANNM_SID_RELEASE);
 }
 
+CANNM_CODE Std_ReturnType
+CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr)
+{
+    return CanNm_Read(nmChannelHandle, CANNM_SID_LOCAL_NODE, nmNodeIdPtr);
+}
+
+CANNM_CODE Std_ReturnType
+CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr)
+{
+    return CanNm_Read(nmChannelHandle, CANNM_SID_NODE, nmNodeIdPtr);
+}
+
+CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr)
+{
+    return CanNm_Read(nmChannelHandle, CANNM_SID_PDU, nmPduDataPtr);
+}
+
 CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Request(nmChannelHandle, CANNM_SID_REPEAT);
@@ -448,6 +507,10 @@ CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
             /* Project 0x28 policy: no wakeup, timer refresh or repeat from this frame. */
         } else if (PduInfoPtr->SduLength == config->length) {
             const uint8 cbv = (uint8)config->cbv;
+            for (uint8 i = 0u; i < config->length; ++i) {
+                state->last_pdu[i] = PduInfoPtr->SduDataPtr[i];
+            }
+            state->received = TRUE;
             state->rx_pending = TRUE;
             if (config->node_detection && (config->cbv != CANNM_PDU_OFF) &&
                 (cbv < config->length) &&

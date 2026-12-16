@@ -818,6 +818,10 @@ fn removing_channel_with_cansm_cannm_and_com_signal_group_leaves_zero_dangling_r
 "#
         );
         ecuc.insert_str(cannm_sub, &cannm_channel_xml);
+        *ecuc = ecuc.replace(
+            "/NmNumberOfChannels</DEFINITION-REF><VALUE>1</VALUE>",
+            "/NmNumberOfChannels</DEFINITION-REF><VALUE>2</VALUE>",
+        );
         let nm_mod = ecuc.find("/AUTOSAR/EcucDefs/Nm</DEFINITION-REF>").unwrap();
         let nm_con = ecuc[nm_mod..].find("</CONTAINERS>").unwrap() + nm_mod;
         ecuc.insert_str(

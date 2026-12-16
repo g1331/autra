@@ -10,8 +10,8 @@ use super::schedule::{ScheduleContract, definition_is, value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::integration) const PARAMETERS: &str = "CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType";
-pub(super) const REFERENCES: &str = "CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef NmComMChannelRef BswMCanSMChannelRef";
+pub(in crate::integration) const PARAMETERS: &str = "CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels";
+pub(super) const REFERENCES: &str = "CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::integration) enum NmVariant {
@@ -68,6 +68,8 @@ pub(in crate::integration) struct NetworkManagement {
     pub can_sm: Vec<CanSmNetwork>,
     pub can_nm: Vec<CanNmChannel>,
     pub passive: bool,
+    pub dev_error_detect: bool,
+    pub partition: Option<String>,
 }
 
 fn invalid(graph: &Graph, index: usize) -> Vec<PlanDiagnostic> {
@@ -366,6 +368,32 @@ fn nm_timing(
         return Err(fail(graph, index, "NM_TIMEBASE"));
     }
     Ok(())
+}
+
+pub(super) fn inspect_nm_globals(
+    graph: &Graph,
+    communication: &CommunicationRuntimeContract,
+    count: usize,
+) -> Result<bool, Vec<PlanDiagnostic>> {
+    if count == 0 {
+        return Ok(false);
+    }
+    let global = one(graph, "NmGlobalConfig")?;
+    let features = child(graph, global, "NmGlobalFeatures")?;
+    let constants = child(graph, global, "NmGlobalConstants")?;
+    let properties = child(graph, global, "NmGlobalProperties")?;
+    if value(graph, global, "NmEcucPartitionRef", true)
+        .is_some_and(|path| path != communication.partition.path)
+    {
+        return Err(invalid(graph, global));
+    }
+    if number::<usize>(graph, constants, "NmNumberOfChannels") != Some(count) {
+        return Err(invalid(graph, constants));
+    }
+    if flag(graph, features, "NmCoordinatorSupportEnabled") != Some(false) {
+        return Err(invalid(graph, features));
+    }
+    flag(graph, properties, "NmDevErrorDetect").ok_or_else(|| invalid(graph, properties))
 }
 
 pub(super) fn inspect_can_nm(

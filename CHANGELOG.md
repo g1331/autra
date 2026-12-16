@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate Nm packages and rebuild direct consumers. Add NmGlobalConstants/NmNumberOfChannels, NmGlobalProperties/NmDevErrorDetect and NmCoordinatorSupportEnabled to existing Nm configurations. Initialize CanNm before calling `Nm_Init(NULL_PTR)`. Nm now uses the linked channel and partition table and exposes shared types in `NmStack_types.h`. (#876)
+
 - Regenerate ECU packages and rebuild direct COM configuration consumers for the extended signal and PDU rows. Group, deferred receive and snapshot storage sizes are derived from the selected configuration. (#821)
 
 - Regenerate ECU packages and update build scripts that use explicit runtime paths. Shared headers now live in `common/include/`, BSW modules in `bsw/<group>/<module>/`, and MCAL drivers in `mcal/<module>/`. The generated CMake project registers the new paths, and C consumers continue to include headers by name. (#909)

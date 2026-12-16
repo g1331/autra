@@ -4,6 +4,8 @@
 
 /* === Includes =========================================================== */
 #include "Nm_Version.h"
+#include "NmStack_types.h"
+#include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
 
@@ -25,30 +27,42 @@
 #endif
 
 /* === Public Types ======================================================= */
-/** Shared network management modes (SWS_Nm_00274). */
-typedef enum {
-    NM_MODE_BUS_SLEEP,         /**< Physical network may sleep. */
-    NM_MODE_PREPARE_BUS_SLEEP, /**< Awaiting expiry of the sleep timer. */
-    NM_MODE_SYNCHRONIZE,       /**< Reserved for coordinated synchronization. */
-    NM_MODE_NETWORK            /**< Communicating or preparing to release communication. */
-} Nm_ModeType;
-
-/** Shared network management states (SWS_Nm_00275). */
-typedef enum {
-    NM_STATE_UNINIT = 0,            /**< Module has no selected configuration. */
-    NM_STATE_BUS_SLEEP = 1,         /**< Waiting for network start. */
-    NM_STATE_PREPARE_BUS_SLEEP = 2, /**< Awaiting the bus-sleep timer. */
-    NM_STATE_READY_SLEEP = 3,       /**< Communicating without cyclic NM transmission. */
-    NM_STATE_NORMAL_OPERATION = 4,  /**< Locally requested communication. */
-    NM_STATE_REPEAT_MESSAGE = 5,    /**< Announcing the network or answering repeat requests. */
-    NM_STATE_SYNCHRONIZE = 6,       /**< Reserved for coordinated synchronization. */
-    NM_STATE_OFFLINE = 7            /**< Reserved for a bus NM that supports offline. */
-} Nm_StateType;
-
-/** Selected CanNm-backed channels. Both layers use ComMChannelId as NetworkHandleType. */
+/** Immutable selection for one ComM channel. */
 typedef struct {
-    const NetworkHandleType *channels; /**< Immutable list of distinct configured handles. */
-    uint16 channel_count;              /**< Number of configured channels. */
+    NetworkHandleType network; /**< ComMChannelId. */
+    Nm_BusNmType bus;          /**< Selected provider. */
+    uint16 partition;          /**< Bus provider owner. */
+    boolean passive;           /**< Reject active requests before forwarding. */
+} Nm_ChannelConfigType;
+
+/** Synchronous invocation frame. Only the output selected by service is used. */
+typedef struct {
+    NetworkHandleType network; /**< Validated channel. */
+    uint8 service;             /**< Nm service ID. */
+    uint8 *data;               /**< Caller buffer for PDU or node ID reads. */
+    Nm_StateType *state;       /**< GetState output only. */
+    Nm_ModeType *mode;         /**< GetState output only. */
+} Nm_CallType;
+
+/** Execute once on the destination owner, returning the service result. */
+typedef Std_ReturnType (*Nm_ExecuteType)(const Nm_CallType *invocation);
+
+/** Integration transport for shared address spaces. Forward must join before
+ * returning and must not execute or retain the invocation on transport failure. */
+typedef struct {
+    uint16 (*current)(void); /**< Executing partition. */
+    /** Invoke execute synchronously in the target partition. */
+    Std_ReturnType (*forward)(uint16 target, Nm_ExecuteType execute, const Nm_CallType *invocation);
+    /** Recover a rejected void indication in the caller's context. */
+    void (*indication_failed)(NetworkHandleType network, uint8 service);
+} Nm_PartitionType;
+
+/** Linked pre-compile configuration. */
+typedef struct {
+    const Nm_ChannelConfigType *channels; /**< Distinct configured handles. */
+    uint16 channel_count;                 /**< Number of configured channels. */
+    uint16 kernel_partition;              /**< Shared owner of the Nm and ComM kernels. */
+    const Nm_PartitionType *transport;    /**< NULL only for single-partition execution. */
 } Nm_ConfigType;
 
 /* === Public Functions & Callbacks ======================================= */
@@ -56,13 +70,13 @@ typedef struct {
 #include "Nm_MemMap.h"
 
 /** Select the immutable CanNm dispatch configuration.
- * @param[in] ConfigPtr Generated configuration.
+ * @param[in] ConfigPtr Must be NULL_PTR. A non-null argument leaves the selection unchanged.
  * @par Return
  * None.
  * Preconditions: Static ECU startup.
  * Context: Outside exclusive areas.
  * Reentrancy: Non-reentrant.
- * Ownership: Retained for the initialized lifetime.
+ * Ownership: The linked Nm_Config has static lifetime.
  */
 NM_CODE void Nm_Init(const Nm_ConfigType *ConfigPtr);
 
@@ -95,6 +109,50 @@ NM_CODE Std_ReturnType Nm_NetworkRequest(NetworkHandleType NetworkHandle);
  * Ownership: No pointer retained.
  */
 NM_CODE Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle);
+
+/** Copy the last accepted NM PDU.
+ * @param[in] NetworkHandle Configured ComM channel handle.
+ * @param[out] nmPduData Buffer for the configured PDU length.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: No pointer retained.
+ */
+NM_CODE Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData);
+
+/** Read the sender of the last accepted NM PDU.
+ * @param[in] NetworkHandle Configured ComM channel handle.
+ * @param[out] nmNodeIdPtr One node identifier.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+NM_CODE Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
+
+/** Read the configured local node identifier.
+ * @param[in] NetworkHandle Configured ComM channel handle.
+ * @param[out] nmNodeIdPtr One node identifier.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+NM_CODE Std_ReturnType
+Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
+
+/** Request Repeat Message transmission on an active channel.
+ * @param[in] NetworkHandle Configured ComM channel handle.
+ * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No pointer retained.
+ */
+NM_CODE Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle);
 
 /** Forward received NM activity on a sleeping network to ComM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.

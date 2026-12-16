@@ -555,6 +555,12 @@ pub(in crate::integration) fn inspect(
         dcm_connections,
         network: NetworkManagement {
             can_sm,
+            dev_error_detect: network_management::inspect_nm_globals(
+                graph,
+                communication,
+                can_nm.len(),
+            )?,
+            partition: (!can_nm.is_empty()).then(|| communication.partition.path.clone()),
             can_nm,
             passive,
         },

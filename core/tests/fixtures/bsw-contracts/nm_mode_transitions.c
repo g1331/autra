@@ -2,6 +2,8 @@
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "CanNm.h"
+#include "Nm_Cfg.h"
+#include "CanNm_Cfg.h"
 #include "CanSM.h"
 #include "ComM.h"
 #include "ComM_Cfg.h"
@@ -87,8 +89,28 @@ Ingress_CODE void Ingress_Periodic(void)
 {
     if (!exercised) {
         exercised = TRUE;
+        /* Verifies: SWS_Nm_00485, 00486 */
+        const NetworkHandleType network = ComMConf_ComMChannel_Host;
+        assert(Nm_Config.channel_count == 1u && Nm_Config.kernel_partition == 0u);
+        assert(Nm_Config.channels[0].partition == Nm_Config.kernel_partition);
+        assert(
+            Nm_Config.channels[0].network == network &&
+            CanNm_Config.channels[0].network == network);
+        assert(Nm_Config.channels[0].bus == NM_BUSNM_CANNM && !Nm_Config.channels[0].passive);
+        uint8 node = 0u;
+        assert(Nm_GetLocalNodeIdentifier(network, &node) == E_OK && node == 7u);
         aborted_nm_start();
         reasserted_full_mode();
+        uint8 frame[CANNM_PDU_CAPACITY] = {0x45u, 0u, 0xaau};
+        uint8 copy[CANNM_PDU_CAPACITY] = {0u};
+        const PduInfoType pdu = {frame, NULL_PTR, CanNm_Config.channels[0].length};
+        assert(Nm_GetPduData(network, copy) == E_NOT_OK);
+        CanNm_RxIndication(CanNm_Config.receive[0].pdu, &pdu);
+        assert(Nm_GetPduData(network, copy) == E_OK);
+        for (uint8 i = 0u; i < pdu.SduLength; ++i) {
+            assert(frame[i] == copy[i]);
+        }
+        assert(Nm_GetNodeIdentifier(network, &node) == E_OK && node == frame[0]);
         (void)fputs("nm-mode-transitions=ok\n", stderr);
     }
 }

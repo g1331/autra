@@ -89,7 +89,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
         config.push_str("    CanSM_Init(&CanSM_Config);\n");
     }
     if !mode.network.can_nm.is_empty() {
-        config.push_str("    Nm_Init(&Nm_Config);\n    CanNm_Init(&CanNm_Config);\n");
+        config.push_str("    CanNm_Init(&CanNm_Config);\n    Nm_Init(NULL_PTR);\n");
     }
     config.push_str(&stage(5));
     config.push_str(

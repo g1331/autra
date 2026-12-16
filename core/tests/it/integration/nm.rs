@@ -46,13 +46,26 @@ fn nm_rejects_unsupported_global_features() {
     let sources = crate::support::nm::sources(1, 1, false, false);
     assert!(build(&sources).is_ok());
 
+    // Rejects: ECUC_Nm_00206 => ECUC_Nm_00205, 00206, 00221, 00223,
+    // 00236, 00237,
+    // SWS_Nm_00001–00003, 00020, 00051, 00118, 00121, 00167–00177, 00181–00185,
+    // 00194, 00235, 00236, 00245, 00256, 00279, 00281, 00284, 00292, 00293, 91002
+    let mut coordinated = sources.clone();
+    parameter(
+        &mut coordinated,
+        "Features",
+        "NmCoordinatorSupportEnabled",
+        "true",
+    );
+    rejected_at(
+        &coordinated,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/Nm/Global/Features",
+    );
+
     // Exercise each unsupported switch at its official location.
     for feature in [
-        // Rejects: ECUC_Nm_00206 => ECUC_Nm_00205, 00206, 00221, 00223,
-        // 00236, 00237,
-        // SWS_Nm_00001–00003, 00020, 00051, 00118, 00121, 00167–00177, 00181–00185,
-        // 00194, 00235, 00236, 00245, 00256, 00279, 00281, 00284, 00292, 00293, 91002
-        "NmCoordinatorSupportEnabled",
         // Rejects: ECUC_Nm_00208 => ECUC_Nm_00208
         "NmBusSynchronizationEnabled",
         // Rejects: ECUC_Nm_00240 => ECUC_Nm_00240, SWS_Nm_00254, 00255, 00257, 00259, 00261, 00262,
@@ -96,24 +109,19 @@ fn nm_rejects_unsupported_global_features() {
 
     // Rejects: ECUC_Nm_00204 => ECUC_Nm_00204, SWS_Nm_00044
     let mut unsupported = sources;
-    let version = format!(
-        "<PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE>\
-         <DEFINITION-REF DEST=\"ECUC-BOOLEAN-PARAM-DEF\">{GLOBAL}/NmGlobalProperties/NmVersionInfoApi</DEFINITION-REF>\
-         <VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>",
-    );
     add_to_container(
         &mut unsupported,
-        "Global",
-        GLOBAL,
-        "NmGlobalProperties",
+        "Properties",
+        &format!("{GLOBAL}/NmGlobalProperties"),
+        "NmVersionInfoApi",
+        "BOOLEAN:true",
         "",
-        &version,
     );
     rejected_with(
         &unsupported,
         ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
         "ecuc.arxml",
-        "/Configuration/Nm/Global/NmGlobalProperties",
+        "/Configuration/Nm/Global/Properties",
     );
 }
 
@@ -292,4 +300,147 @@ fn nm_requires_global_features_and_cannm_com_control_enabled() {
         "ecuc.arxml",
         "/Configuration/CanNm/Global",
     );
+}
+
+#[test]
+fn nm_global_selection_is_bound_to_the_communication_owner() {
+    // Verifies: ECUC_Nm_00196, 00198, 00199, 00201, 00203, 00245, SWS_Nm_00055, 00247
+    let sources = crate::support::nm::sources(1, 1, false, false);
+    let mut wrong = sources.clone();
+    parameter(&mut wrong, "Constants", "NmNumberOfChannels", "2");
+    rejected_at(
+        &wrong,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/Nm/Global/Constants",
+    );
+    let mut linked = sources.clone();
+    xml_edit(
+        &mut linked,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-MODULE-CONFIGURATION-VALUES", "Nm"),
+        |text| {
+            text.replacen("<CONTAINERS>", "<IMPLEMENTATION-CONFIG-VARIANT>VARIANT-LINK-TIME</IMPLEMENTATION-CONFIG-VARIANT><CONTAINERS>",1)
+        },
+    );
+    rejected_at(
+        &linked,
+        "TARGET_PARAMETER_UNSUPPORTED",
+        "ecuc.arxml",
+        "/Configuration/Nm",
+    );
+
+    for (detect, expected) in [("true", "STD_ON"), ("false", "STD_OFF")] {
+        let mut inputs = sources.clone();
+        parameter(&mut inputs, "Properties", "NmDevErrorDetect", detect);
+        if detect == "false" {
+            xml_edit(
+                &mut inputs,
+                "ecuc.arxml",
+                |n| {
+                    n.has_tag_name("REFERENCE-VALUES")
+                        && n.descendants().any(|child| {
+                            child.has_tag_name("DEFINITION-REF")
+                                && child
+                                    .text()
+                                    .is_some_and(|s| s.ends_with("/NmEcucPartitionRef"))
+                        })
+                },
+                |_| String::new(),
+            );
+        }
+        let files = prepared_pipeline_files(&build(&inputs).unwrap());
+        let text = |path: &str| {
+            std::str::from_utf8(
+                &files
+                    .iter()
+                    .find(|(file, _)| file == path)
+                    .unwrap_or_else(|| panic!("{path}"))
+                    .1,
+            )
+            .unwrap()
+        };
+        let metadata: serde_json::Value =
+            serde_json::from_str(text("meta/integration.json")).unwrap();
+        assert_eq!(
+            metadata["networkManagement"]["partition"],
+            "/Configuration/EcuC/Partitions/OwnerPartition"
+        );
+        assert!(
+            text("generated/include/Nm_Cfg.h")
+                .lines()
+                .any(|l| l.contains("NM_DEV_ERROR_DETECT") && l.contains(expected))
+        );
+        assert!(text("generated/src/Nm_PBcfg.c").contains("NM_BUSNM_CANNM"));
+        for path in [
+            "bsw/comm/Nm/src/Nm.c",
+            "bsw/comm/Nm/include/Nm.h",
+            "bsw/comm/Nm/include/NmStack_types.h",
+        ] {
+            assert!(!text(path).is_empty());
+        }
+        let doc =
+            roxmltree::Document::parse(text("generated/descriptions/Host_Implementation.arxml"))
+                .unwrap();
+        assert!(
+            !doc.descendants()
+                .any(|n| named(n, "BSW-MODULE-ENTRY", "Nm_EnableCommunication"))
+        );
+        for (service, sync, kind, output) in [
+            ("Nm_GetPduData", "true", "REGULAR", Some("nmPduData")),
+            (
+                "Nm_GetNodeIdentifier",
+                "true",
+                "REGULAR",
+                Some("nmNodeIdPtr"),
+            ),
+            (
+                "Nm_GetLocalNodeIdentifier",
+                "true",
+                "REGULAR",
+                Some("nmNodeIdPtr"),
+            ),
+            ("Nm_RepeatMessageRequest", "false", "REGULAR", None),
+            ("Nm_NetworkMode", "false", "CALLBACK", None),
+        ] {
+            let entry = doc
+                .descendants()
+                .find(|n| named(*n, "BSW-MODULE-ENTRY", service))
+                .unwrap();
+            for (field, value) in [
+                ("IS-REENTRANT", "true"),
+                ("IS-SYNCHRONOUS", sync),
+                ("CALL-TYPE", kind),
+            ] {
+                assert!(
+                    entry
+                        .children()
+                        .any(|n| n.has_tag_name(field) && n.text() == Some(value)),
+                    "{service} {field}"
+                );
+            }
+            if let Some(name) = output {
+                let arg = entry
+                    .descendants()
+                    .find(|n| named(*n, "SW-SERVICE-ARG", name))
+                    .unwrap();
+                assert!(
+                    arg.children()
+                        .any(|n| n.has_tag_name("DIRECTION") && n.text() == Some("OUT"))
+                );
+            }
+        }
+        for (module, id) in [("Nm", "29"), ("CanNm", "31"), ("ComM", "12")] {
+            let entry = doc
+                .descendants()
+                .find(|n| named(*n, "BSW-MODULE-DESCRIPTION", module))
+                .unwrap();
+            assert!(
+                entry
+                    .children()
+                    .any(|n| n.has_tag_name("MODULE-ID") && n.text() == Some(id)),
+                "{module}"
+            );
+        }
+    }
 }

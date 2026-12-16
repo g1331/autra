@@ -583,11 +583,43 @@ pub(crate) fn attach(
         let nm_features = container(
             features,
             "Features",
-            &param(features, "NmComControlEnabled", "BOOLEAN", "false"),
+            &(param(features, "NmComControlEnabled", "BOOLEAN", "false")
+                + &param(features, "NmCoordinatorSupportEnabled", "BOOLEAN", "false")),
             "",
             "",
         );
-        let nm_global = container("Nm/NmGlobalConfig", "Global", "", "", &nm_features);
+        let constants = "Nm/NmGlobalConfig/NmGlobalConstants";
+        let properties = "Nm/NmGlobalConfig/NmGlobalProperties";
+        let globals = container(
+            constants,
+            "Constants",
+            &param(
+                constants,
+                "NmNumberOfChannels",
+                "INTEGER",
+                &nm.len().to_string(),
+            ),
+            "",
+            "",
+        ) + &nm_features
+            + &container(
+                properties,
+                "Properties",
+                &param(properties, "NmDevErrorDetect", "BOOLEAN", "true"),
+                "",
+                "",
+            );
+        let nm_global = container(
+            "Nm/NmGlobalConfig",
+            "Global",
+            "",
+            &reference(
+                "Nm/NmGlobalConfig",
+                "NmEcucPartitionRef",
+                "/Configuration/EcuC/Partitions/OwnerPartition",
+            ),
+            &globals,
+        );
         modules.push_str(&module("Nm", &format!("{nm_global}{}", nm.concat())));
     }
     let original = subtree(
