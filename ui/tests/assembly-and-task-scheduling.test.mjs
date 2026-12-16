@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { chooseSelectOption } from './support/select.mjs';
 import React from 'react';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage } from '../src/i18n';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
@@ -1128,6 +1129,334 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
         }),
         expect.objectContaining({ revision: null }),
       ),
+    );
+  });
+});
+
+describe('Multi-instance authoring and task mapping', () => {
+  const revision = 'reviewed-change';
+  const observe = '/Application/Observe';
+  const taskA = '/Configuration/Os/Task_A';
+  const taskB = '/Configuration/Os/Task_B';
+  function open(tab = 'assembly', overrides = {}) {
+    const previewAssemblyChange = vi.fn().mockResolvedValue({
+      revision,
+      path: RIGHT,
+      affected: [],
+      removed: [],
+      blockers: [],
+      before: [],
+      after: [],
+      generationDiagnostics: [],
+      files: [{ path: 'composition.arxml', changed: true, before: '<OLD/>', after: '<NEW/>' }],
+    });
+    const applyAssemblyChange = vi
+      .fn()
+      .mockResolvedValue({ result: { path: RIGHT }, refreshFailed: false });
+    const controller = makeController({
+      schedFocus: { tab },
+      previewAssemblyChange,
+      applyAssemblyChange,
+      ...overrides,
+    });
+    render(React.createElement(SchedulingView, { controller }));
+    return controller;
+  }
+  const body = within(document.body);
+  const byId = (id) => body.getByTestId(id);
+  const click = (id) => fireEvent.click(byId(id));
+  const change = (input, value) => fireEvent.change(input, { target: { value } });
+  const select = (id, value) => chooseSelectOption(document.getElementById(id), value);
+  const previewDiff = () => fireEvent.click(body.getByRole('button', { name: /预览 ARXML 差异/ }));
+  const cancel = () => fireEvent.click(body.getByRole('button', { name: '取消' }));
+
+  test('adding an instance checks multiplicity and uniqueness, then invalidates preview on rename', async () => {
+    const c = open();
+    click('asm-add-instance-btn');
+    const type = within(byId('add-instance-dialog')).getByRole('combobox');
+    chooseSelectOption(type, '/Application/CalibType');
+    expect(byId('add-instance-multi-blocked').textContent).toContain('CalibType');
+    expect(byId('add-instance-apply-btn').disabled).toBe(true);
+    chooseSelectOption(type, observe);
+    const input = body.getByLabelText('实例短名（组合内唯一）');
+    change(input, 'Right');
+    expect(byId('add-instance-preview-btn').disabled).toBe(true);
+    change(input, 'Third');
+    click('add-instance-preview-btn');
+    await body.findByText(/NEW/);
+    change(input, 'Fourth');
+    expect(body.queryByText(/NEW/)).toBeNull();
+    click('add-instance-apply-btn');
+    await waitFor(() => expect(body.queryByTestId('add-instance-dialog')).toBeNull());
+    expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+      { addInstance: { composition: COMP, typePath: observe, name: 'Fourth' } },
+      expect.objectContaining({ revision: null }),
+    );
+  });
+
+  test('rename rejects a sibling name, keeps input on preview error and applies the reviewed change', async () => {
+    const c = open();
+    click('asm-rename-inst-Left');
+    const input = body.getByDisplayValue('Left');
+    change(input, 'Right');
+    expect(byId('rename-instance-apply-btn').disabled).toBe(true);
+    change(input, 'FrontLeft');
+    c.previewAssemblyChange.mockRejectedValueOnce(new Error('Preview unavailable'));
+    previewDiff();
+    await body.findByText('Preview unavailable');
+    expect(input.value).toBe('FrontLeft');
+    previewDiff();
+    await body.findByText(/NEW/);
+    click('rename-instance-apply-btn');
+    await waitFor(() => expect(body.queryByTestId('rename-instance-apply-btn')).toBeNull());
+    expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+      { renameInstance: { path: LEFT, name: 'FrontLeft' } },
+      expect.objectContaining({ revision }),
+    );
+  });
+
+  test('queued receiver length applies per member to the shared type and must be 1..65535', async () => {
+    const c = open();
+    click('asm-add-port-btn');
+    const dialog = within(byId('add-port-dialog'));
+    const [owner, iface] = dialog.getAllByRole('combobox');
+    chooseSelectOption(owner, observe);
+    expect(byId('add-port-shared-impact').textContent).toContain('2');
+    chooseSelectOption(iface, IF_QUEUED);
+    expect(dialog.queryByText('队列长度')).toBeNull();
+    fireEvent.click(dialog.getByText(/接收/));
+    change(dialog.getByPlaceholderText('R_SpeedIn'), 'R_Buffer');
+    const length = dialog.getByDisplayValue('4');
+    for (const value of ['0', '65536', '']) {
+      change(length, value);
+      expect(byId('add-port-apply-btn').disabled).toBe(true);
+    }
+    change(length, '65535');
+    click('add-port-preview-btn');
+    await body.findByText(/NEW/);
+    change(length, '1');
+    expect(body.queryByText(/NEW/)).toBeNull();
+    c.applyAssemblyChange.mockRejectedValueOnce(new Error('Type changed'));
+    click('add-port-apply-btn');
+    await body.findByText('Type changed');
+    expect(length.value).toBe('1');
+    click('add-port-apply-btn');
+    await waitFor(() => expect(body.queryByTestId('add-port-dialog')).toBeNull());
+    expect(c.applyAssemblyChange).toHaveBeenLastCalledWith(
+      {
+        addPort: {
+          name: 'R_Buffer',
+          provided: false,
+          typePath: observe,
+          interface: IF_QUEUED,
+          queueLengths: { [IF_QUEUED + '/Sample']: 1 },
+        },
+      },
+      expect.objectContaining({ revision: null }),
+    );
+  });
+
+  test.each([
+    ['asm-delete-inst-Right', { deleteInstance: { path: RIGHT } }],
+    ['asm-detail-disconnect-DelExtSpeed', { disconnect: { path: COMP + '/DelExtSpeed' } }],
+    ['asm-detail-disconnect-IngressToLeft', { disconnect: { path: COMP + '/IngressToLeft' } }],
+  ])(
+    '%s requires a successful impact scan, then allows cancellation or confirmation',
+    async (button, request) => {
+      const c = open();
+      c.previewAssemblyChange.mockRejectedValueOnce(new Error('Scan failed'));
+      click(button);
+      await body.findByText('Scan failed');
+      expect(byId('assembly-remove-confirm-btn').disabled).toBe(true);
+      cancel();
+      expect(c.applyAssemblyChange).not.toHaveBeenCalled();
+      click(button);
+      await waitFor(() => expect(byId('assembly-remove-confirm-btn').disabled).toBe(false));
+      previewDiff();
+      expect(body.getByText(/NEW/)).toBeTruthy();
+      click('assembly-remove-confirm-btn');
+      await waitFor(() => expect(body.queryByTestId('assembly-remove-dialog')).toBeNull());
+      expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({ revision }),
+      );
+    },
+  );
+
+  test.each([
+    ['assembly', 'Right-P_SpeedOut', 'Left-R_SpeedIn', 0],
+    ['delegation', 'Pipeline-P_ExtSpeed', 'Ingress-P_SpeedOut', 2],
+  ])(
+    '%s replacement is a single connect request with the occupied connector path',
+    async (mode, source, target, index) => {
+      const projection = buildMultiInstanceAssemblyProjection();
+      const old = projection.connectors[index];
+      const endpoint = mode === 'assembly' ? old.to : projection.connectors[0].from;
+      const from =
+        mode === 'assembly' ? { context: RIGHT, port: observe + '/P_SpeedOut' } : old.from;
+      if (mode === 'assembly') {
+        const provided = projection.ports.find((p) => p.endpoint.port === from.port);
+        projection.ports.push({ ...provided, endpoint: from, connections: [] });
+      }
+      const loadAssemblyCandidates = vi.fn().mockResolvedValue([
+        {
+          endpoint,
+          status: 'blocked',
+          objectPath: old.path,
+          reason: { key: 'backend.assembly.occupied', params: { path: old.path } },
+          generationDiagnostics: [],
+        },
+      ]);
+      const c = open('assembly', { loadAssemblyCandidates, assemblyProjection: projection });
+      if (mode === 'delegation') click('asm-mode-delegation');
+      click('asm-left-port-' + source);
+      fireEvent.click(await body.findByTestId('asm-replace-btn-' + target));
+      expect(byId('asm-replace-diff-summary').textContent).toContain('Speed');
+      change(byId('asm-connector-name-input'), 'Replacement');
+      click('asm-apply-connect-btn');
+      await waitFor(() => expect(body.queryByTestId('asm-connect-action-bar')).toBeNull());
+      expect(c.applyAssemblyChange).toHaveBeenCalledOnce();
+      expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+        {
+          connect: {
+            query: {
+              composition: COMP,
+              delegation: mode === 'delegation',
+              from,
+              replace: old.path,
+            },
+            to: endpoint,
+            name: 'Replacement',
+          },
+        },
+        expect.objectContaining({ revision: null }),
+      );
+    },
+  );
+
+  test('switching sources at the narrow breakpoint ignores a late response for the previous source', async () => {
+    const pending = Promise.withResolvers();
+    const loadAssemblyCandidates = vi
+      .fn()
+      .mockReturnValueOnce(pending.promise)
+      .mockRejectedValueOnce(new Error('Cannot load targets'));
+    open('assembly', { loadAssemblyCandidates });
+    const panel = byId('port-assembly-panel');
+    const bounds = vi.spyOn(panel, 'getBoundingClientRect');
+    bounds.mockReturnValue({ width: 759 });
+    fireEvent.resize(window);
+    click('asm-left-port-Ingress-P_SpeedOut');
+    expect(body.queryByTestId('asm-left-pane')).toBeNull();
+    click('asm-narrow-change-source-btn');
+    click('asm-left-port-Left-P_SpeedOut');
+    await body.findByText('Cannot load targets');
+    await act(async () => pending.resolve([]));
+    expect(byId('asm-narrow-source-summary').textContent).toContain('Left');
+    expect(body.getByText('Cannot load targets')).toBeTruthy();
+    bounds.mockReturnValue({ width: 760 });
+    fireEvent.resize(window);
+    expect(body.queryByTestId('asm-narrow-source-summary')).toBeNull();
+    expect(byId('asm-left-port-Left-P_SpeedOut').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('moving from extended to basic clears OS event and a rejected apply keeps the edited position', async () => {
+    const c = open('tasks');
+    click('event-move-to-Left-Ev_SpeedRx');
+    const position = document.getElementById('sched-bind-position-input');
+    for (const value of ['0', '-1', '65536']) {
+      change(position, value);
+      expect(byId('event-bind-apply-btn').disabled).toBe(true);
+      expect(body.getByText(/未被 BSW 占用/)).toBeTruthy();
+    }
+    change(position, '1');
+    click('event-bind-preview-diff-btn');
+    await body.findByTestId('event-bind-diff-viewer');
+    expect(c.previewAssemblyChange).toHaveBeenCalledWith({
+      bind: expect.objectContaining({
+        task: taskA,
+        position: 1,
+        osEvent: '/Configuration/Os/Ev_Rx',
+      }),
+    });
+    select('sched-bind-task', taskB);
+    expect(byId('os-event-cleared-reason').textContent).toContain('Task_B');
+    expect(body.queryByTestId('event-bind-diff-viewer')).toBeNull();
+    change(position, '2');
+    c.previewAssemblyChange.mockRejectedValueOnce(new Error('Sequence unavailable'));
+    click('event-bind-preview-seq-btn');
+    await body.findByText('Sequence unavailable');
+    expect(position.value).toBe('2');
+    c.applyAssemblyChange.mockRejectedValueOnce(new Error('Slot occupied'));
+    click('event-bind-apply-btn');
+    await body.findByText('Slot occupied');
+    expect(position.value).toBe('2');
+    expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+      {
+        bind: {
+          instance: LEFT,
+          event: observe + '/IB/Ev_SpeedRx',
+          task: taskB,
+          osEvent: null,
+          timingSource: null,
+          position: 2,
+        },
+      },
+      expect.objectContaining({ revision: null }),
+    );
+    cancel();
+    expect(body.queryByTestId('event-bind-dialog-body')).toBeNull();
+  });
+
+  test.each([
+    ['Left', 'Ev_Timing10ms', 0],
+    ['Left', 'Ev_SpeedRx', 1],
+    ['CalibServer', 'Ev_ReadOffset', 2],
+  ])('bind and unbind %s.%s by instance and event path', async (instance, name, index) => {
+    const projection = buildMultiInstanceAssemblyProjection();
+    const event = projection.events[index];
+    const c = open('tasks');
+    click('event-unbind-' + instance + '-' + name);
+    previewDiff();
+    await body.findByText(/NEW/);
+    click('event-unbind-confirm-btn');
+    await waitFor(() => expect(body.queryByTestId('event-unbind-confirm-btn')).toBeNull());
+    expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+      { unbind: { instance: event.instance, event: event.event } },
+      expect.objectContaining({ revision }),
+    );
+    cleanup();
+    const unbound = {
+      ...event,
+      state: 'unbound',
+      task: null,
+      osEvent: null,
+      position: null,
+      timingSource: null,
+      mapping: null,
+    };
+    projection.events[index] = unbound;
+    const reopened = open('tasks', { assemblyProjection: projection });
+    click('event-bind-' + instance + '-' + name);
+    if (event.kind === 'TIMING-EVENT')
+      select('sched-bind-timing-source', projection.timingSources[1]);
+    select('sched-bind-os-event', '/Configuration/Os/Ev_Rx');
+    change(document.getElementById('sched-bind-position-input'), '3');
+    click('event-bind-preview-diff-btn');
+    await waitFor(() => expect(byId('event-bind-apply-btn').disabled).toBe(false));
+    click('event-bind-apply-btn');
+    await waitFor(() => expect(body.queryByTestId('event-bind-dialog-body')).toBeNull());
+    expect(reopened.applyAssemblyChange).toHaveBeenCalledWith(
+      {
+        bind: {
+          instance: event.instance,
+          event: event.event,
+          task: taskA,
+          osEvent: '/Configuration/Os/Ev_Rx',
+          position: 3,
+          timingSource: index === 0 ? projection.timingSources[1] : null,
+        },
+      },
+      expect.objectContaining({ revision }),
     );
   });
 });
