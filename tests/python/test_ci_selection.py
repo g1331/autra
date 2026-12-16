@@ -3,6 +3,7 @@
 import unittest
 
 from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select_changes
+from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
 
 class CiSelectionTests(unittest.TestCase):
@@ -25,7 +26,7 @@ class CiSelectionTests(unittest.TestCase):
             {"filename": ".agents/skills/misra-c2012/SKILL.md", "status": "modified"},
             {"filename": "runtime/AGENTS.md", "status": "modified"},
             {"filename": "runtime/README.md", "status": "modified"},
-            {"filename": "ui/AGENTS.md", "status": "modified"},
+            {"filename": "ui/README.md", "status": "modified"},
         ])
         self.assertEqual(
             selected,
@@ -48,6 +49,22 @@ class CiSelectionTests(unittest.TestCase):
         self.assertTrue(is_documentation("runtime/AGENTS.md"))
         self.assertTrue(is_documentation("runtime/README.md"))
         self.assertTrue(is_documentation("ui/AGENTS.md"))
+
+    def test_ui_test_inputs_run_ui_without_screenshots(self):
+        for path in (
+            "core/src/messages.json",
+            "DESIGN.zh-CN.md",
+            "src-tauri/capabilities/default.json",
+            "ui/AGENTS.md",
+            ".node-version",
+        ):
+            with self.subTest(path=path):
+                rows = [{"filename": path, "status": "modified"}]
+                selected = select_changes(rows)
+                self.assertTrue(selected["ui"])
+                if path.endswith(".md"):
+                    self.assertFalse(selected["desktop"])
+                self.assertFalse(has_visual_ui_changes(rows))
 
     def test_third_party_markdown_asset_is_not_skipped_as_docs(self):
         selected = select_changes([{"filename": "third_party/freertos/LICENSE.md", "status": "modified"}])

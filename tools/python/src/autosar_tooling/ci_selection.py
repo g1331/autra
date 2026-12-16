@@ -79,7 +79,14 @@ C_NATIVE_WINDOWS_FILES = {
     "tools/python/src/autosar_tooling/c_runtime.py",
 }
 UI_PREFIXES = ("ui/",)
-UI_FILES = {".node-version"}
+# UI tests also read these inputs directly, including two Markdown files.
+UI_FILES = {
+    ".node-version",
+    "DESIGN.zh-CN.md",
+    "core/src/messages.json",
+    "src-tauri/capabilities/default.json",
+    "ui/AGENTS.md",
+}
 DESKTOP_PREFIXES = ("ui/", "src-tauri/", "tests/desktop/")
 DESKTOP_FILES = {
     "Cargo.toml",
@@ -179,11 +186,12 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
         }
 
     non_doc = [path for path in paths if not is_documentation(path)]
+    ui = any(path in UI_FILES for path in paths) or _matches(non_doc, UI_PREFIXES)
     if not non_doc:
         return {
             "python": False,
             "core": False,
-            "ui": False,
+            "ui": ui,
             "desktop": False,
             "desktop_windows": False,
             "c_native": False,
@@ -193,7 +201,6 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "dependencies": dependencies,
         }
 
-    ui = _matches(non_doc, UI_PREFIXES, UI_FILES)
     desktop = _matches(non_doc, DESKTOP_PREFIXES, DESKTOP_FILES)
     desktop_windows = desktop or _matches(non_doc, DESKTOP_WINDOWS_PREFIXES, DESKTOP_WINDOWS_FILES)
     core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
