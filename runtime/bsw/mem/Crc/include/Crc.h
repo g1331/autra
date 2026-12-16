@@ -92,6 +92,85 @@ Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 StartValue16, boo
 CRC_CODE uint32
 Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 StartValue32, boolean IsFirstCall);
 
+/** Calculate CRC-16/ARC.
+ * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
+ * @param[in] Crc_Length Byte count. Zero performs no reads.
+ * @param[in] Crc_StartValue16 Previous result on continuation.
+ * @param[in] Crc_IsFirstCall TRUE ignores the supplied start value.
+ * @return CRC after applying the final XOR.
+ * Preconditions: Nonempty data has a readable buffer.
+ * Context: Any caller context.
+ * Reentrancy: Reentrant.
+ * Ownership: No storage is retained.
+ */
+CRC_CODE uint16 Crc_CalculateCRC16ARC(
+    const uint8 *Crc_DataPtr,
+    uint32 Crc_Length,
+    uint16 Crc_StartValue16,
+    boolean Crc_IsFirstCall);
+
+/** Calculate CRC32P4.
+ * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
+ * @param[in] Crc_Length Byte count. Zero performs no reads.
+ * @param[in] Crc_StartValue32 Previous result on continuation.
+ * @param[in] Crc_IsFirstCall TRUE ignores the supplied start value.
+ * @return CRC after applying the final XOR.
+ * Preconditions: Nonempty data has a readable buffer.
+ * Context: Any caller context.
+ * Reentrancy: Reentrant.
+ * Ownership: No storage is retained.
+ */
+CRC_CODE uint32 Crc_CalculateCRC32P4(
+    const uint8 *Crc_DataPtr,
+    uint32 Crc_Length,
+    uint32 Crc_StartValue32,
+    boolean Crc_IsFirstCall);
+
+/** Calculate SAE J1939-76 CRC32P76 (R24-11 draft).
+ * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
+ * @param[in] Crc_Length Byte count. Zero performs no reads.
+ * @param[in] Crc_StartValue32 Previous result on continuation.
+ * @param[in] Crc_IsFirstCall TRUE ignores the supplied start value.
+ * @return CRC after applying the final XOR.
+ * Preconditions: Nonempty data has a readable buffer.
+ * Context: Any caller context.
+ * Reentrancy: Reentrant.
+ * Ownership: No storage is retained.
+ */
+CRC_CODE uint32 Crc_CalculateCRC32P76(
+    const uint8 *Crc_DataPtr,
+    uint32 Crc_Length,
+    uint32 Crc_StartValue32,
+    boolean Crc_IsFirstCall);
+
+/** Calculate CRC64.
+ * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
+ * @param[in] Crc_Length Byte count. Zero performs no reads.
+ * @param[in] Crc_StartValue64 Previous result on continuation.
+ * @param[in] Crc_IsFirstCall TRUE ignores the supplied start value.
+ * @return CRC after applying the final XOR.
+ * Preconditions: Nonempty data has a readable buffer.
+ * Context: Any caller context.
+ * Reentrancy: Reentrant.
+ * Ownership: No storage is retained.
+ */
+CRC_CODE uint64 Crc_CalculateCRC64(
+    const uint8 *Crc_DataPtr,
+    uint32 Crc_Length,
+    uint64 Crc_StartValue64,
+    boolean Crc_IsFirstCall);
+
+/** Read the library identity. No BSW service is called for a null pointer.
+ * @param[out] Versioninfo Caller-owned output or NULL_PTR.
+ * @par Return
+ * None.
+ * Preconditions: A non-null pointer designates writable storage.
+ * Context: Any caller context.
+ * Reentrancy: Reentrant with separate outputs.
+ * Ownership: The caller retains the output.
+ */
+CRC_CODE void Crc_GetVersionInfo(Std_VersionInfoType *Versioninfo);
+
 #define CRC_STOP_SEC_CODE
 #include "Crc_MemMap.h"
 

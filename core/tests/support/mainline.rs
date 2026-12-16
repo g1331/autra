@@ -2343,3 +2343,24 @@ pub(crate) fn integer_signal_sources() -> Vec<InputSource> {
     );
     sources
 }
+
+pub(crate) fn configure_crc(sources: &mut [InputSource], modes: &[(&str, &str)]) {
+    let parameters = modes.iter().map(|(name, literal)| format!(r#"<ECUC-TEXTUAL-PARAM-VALUE>
+<DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Crc/CrcGeneral/{name}</DEFINITION-REF>
+<VALUE>{literal}</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#)).collect::<String>();
+    change(
+        sources,
+        "ecuc.arxml",
+        "<ELEMENTS>",
+        &format!(
+            r#"<ELEMENTS>
+<ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Crc</SHORT-NAME>
+<DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Crc</DEFINITION-REF>
+<IMPLEMENTATION-CONFIG-VARIANT>VARIANT-PRE-COMPILE</IMPLEMENTATION-CONFIG-VARIANT>
+<CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>General</SHORT-NAME>
+<DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Crc/CrcGeneral</DEFINITION-REF>
+<PARAMETER-VALUES>{parameters}</PARAMETER-VALUES>
+</ECUC-CONTAINER-VALUE></CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES>"#
+        ),
+    );
+}

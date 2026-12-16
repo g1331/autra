@@ -245,6 +245,19 @@ pub(super) fn populate(
     operating_system(&mut a)?;
     rte(&mut a)?;
     persistence(&mut a)?;
+    a.container("Crc", 0, Some(1))?;
+    let general = "Crc/CrcGeneral";
+    a.container(general, 1, Some(1))?;
+    for (parameter, prefix) in super::CRC_MODES {
+        a.enumeration(
+            general,
+            parameter,
+            &format!("{prefix}_HARDWARE {prefix}_RUNTIME {prefix}_TABLE"),
+            0,
+        )?;
+    }
+    // Only the draft parameter carries an explicit DEFAULT-VALUE in the MOD.
+    a.default(general, "Crc32P76Mode", "CRC_32P76_TABLE");
     defaults(&mut a);
     Ok(())
 }

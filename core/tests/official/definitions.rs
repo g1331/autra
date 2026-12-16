@@ -17,6 +17,7 @@ fn is_ecuc(definition_id: &str) -> bool {
 #[cfg(feature = "official-oracles")]
 #[test]
 fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
+    // Verifies: ECUC_Crc_00006, 00025, 00026, 00030, 00031, 00032, 00033, 00034, 00035, 00036
     // Verifies: ECUC_Det_00005, 00006, 00008, 00009, 00012, 00013
     // Verifies: ECUC_CanTp_00306, 00278, 00290, 00240, 00299, 00239, 00318, 00300, 00283, 00298
     // Verifies: ECUC_CanTp_00288, 00137, 00138, 00241, 00261, 00301, 00268, 00281, 00262,

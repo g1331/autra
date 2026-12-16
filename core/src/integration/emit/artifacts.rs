@@ -961,6 +961,8 @@ fn merge_delivered_header_contracts(
                     } else {
                         "integration/src/Ecu_OsHooks.c".into()
                     }
+                } else if name.starts_with("Crc_CalculateCRC") {
+                    format!("bsw/mem/Crc/src/{name}.c")
                 } else if name == "EcuM_StartupTwo" {
                     "generated/src/NvM_PBcfg.c".into()
                 } else if name == "Ecu_DetRuntimeCallout" {
@@ -1206,6 +1208,7 @@ fn select_module_sources(
                     || (module == "Fls" && matches!(name, "Fls_HostSector.c" | "Fls_HostStore.c"))
                     || (module == "Det"
                         && matches!(name, "Det_Callouts.c" | "Det_Externals.h" | "Det_Host.c"))
+                    || (module == "Crc" && p.starts_with("bsw/mem/Crc/src/"))
                     || *name == format!("{module}.c")
                     || *name == format!("{module}_PBcfg.c")
                     || *name == format!("{module}_Cfg.h")

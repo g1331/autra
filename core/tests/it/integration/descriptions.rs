@@ -35,6 +35,52 @@ fn software_versions_are_published_by_the_selected_description() {
     let document =
         roxmltree::Document::parse(text("generated/descriptions/Host_Implementation.arxml"))
             .unwrap();
+    let crc = document
+        .descendants()
+        .find(|n| named(*n, "BSW-MODULE-DESCRIPTION", "Crc"))
+        .unwrap();
+    assert!(
+        crc.children()
+            .any(|n| n.has_tag_name("MODULE-ID") && n.text() == Some("201"))
+    );
+    let implementation = document
+        .descendants()
+        .find(|n| named(*n, "BSW-IMPLEMENTATION", "CrcHostImplementation"))
+        .unwrap();
+    for api in [
+        "GetVersionInfo",
+        "CalculateCRC8",
+        "CalculateCRC8H2F",
+        "CalculateCRC16",
+        "CalculateCRC16ARC",
+        "CalculateCRC32",
+        "CalculateCRC32P4",
+        "CalculateCRC32P76",
+        "CalculateCRC64",
+    ] {
+        let symbol = format!("Crc_{api}");
+        let entry = document
+            .descendants()
+            .find(|n| named(*n, "BSW-MODULE-ENTRY", &symbol))
+            .unwrap_or_else(|| panic!("missing {symbol}"));
+        for field in ["IS-REENTRANT", "IS-SYNCHRONOUS"] {
+            assert!(
+                entry
+                    .children()
+                    .any(|n| n.has_tag_name(field) && n.text() == Some("true")),
+                "{symbol} {field}"
+            );
+        }
+        if api != "GetVersionInfo" {
+            let file = format!("{symbol}.c");
+            assert!(
+                implementation
+                    .descendants()
+                    .any(|n| n.has_tag_name("SHORT-LABEL") && n.text() == Some(&file)),
+                "{file}"
+            );
+        }
+    }
     for implementation in document
         .descendants()
         .filter(|node| node.has_tag_name("BSW-IMPLEMENTATION"))
@@ -71,6 +117,23 @@ fn software_versions_are_published_by_the_selected_description() {
                 .any(|node| node.has_tag_name("SHORT-LABEL") && node.text() == Some(owner)),
             "{module}: missing {owner}"
         );
+        // Verifies: SWS_Crc_00048, 00050
+        if module == "Crc" {
+            for (tag, expected) in [("VENDOR-ID", "0"), ("AR-RELEASE-VERSION", "4.10.0")] {
+                assert!(
+                    implementation
+                        .children()
+                        .any(|n| n.has_tag_name(tag) && n.text() == Some(expected))
+                );
+            }
+            for path in ["Crc_Cfg.h", "Crc_Version.h", "Crc.c"] {
+                assert!(
+                    implementation
+                        .descendants()
+                        .any(|n| n.has_tag_name("SHORT-LABEL") && n.text() == Some(path))
+                );
+            }
+        }
         if matches!(module, "Arti" | "Os") {
             let owns_arti_types = implementation.descendants().any(|node| {
                 node.has_tag_name("SHORT-LABEL") && node.text() == Some("Arti_Types.h")

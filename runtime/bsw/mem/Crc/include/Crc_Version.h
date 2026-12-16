@@ -2,6 +2,7 @@
 #ifndef CRC_VERSION_H
 #define CRC_VERSION_H
 #include "Autra_Version.h"
+#define CRC_VENDOR_ID 0u /**< Unassigned vendor placeholder, not a registered identity. */
 /* Module identity (SWS_BSW_00059/00256, Appendix A.2).
  * MR12 RULE 2.5 VIOLATION: SWS_BSW_00059/00256 requires these immutable published identity fields.
  */

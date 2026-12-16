@@ -421,6 +421,9 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
 }
 
 pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
+    if symbol.starts_with("Crc_CalculateCRC") || symbol == "Crc_GetVersionInfo" {
+        return (true, true);
+    }
     (
         matches!(
             symbol,

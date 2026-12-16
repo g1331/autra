@@ -138,6 +138,7 @@ fn ecu_part<T>(part: Option<&T>) -> Result<&T, Vec<PlanDiagnostic>> {
 /// mutable accessor, unchecked constructor or Deserialize implementation.
 pub struct ValidatedIntegrationPlan {
     description: PlanDescription,
+    pub(in crate::integration) crc_runtime_modes: BTreeSet<&'static str>,
     inputs: Vec<InputSource>,
 }
 
@@ -1026,6 +1027,7 @@ fn assemble_composition(
     } = inspect_composition(&inspection.graph, &inspection.definition_catalog)?;
     let objects = inspection.objects();
     Ok(ValidatedIntegrationPlan {
+        crc_runtime_modes: configuration::crc_runtime_modes(&inspection.graph)?,
         description: PlanDescription {
             format_version: FORMAT_VERSION,
             profile: super::composition::PROFILE.into(),
