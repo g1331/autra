@@ -9,6 +9,7 @@ use support::*;
 use support::{mainline::*, os_variants::*, workspace::Scratch};
 
 mod app_unit_tests;
+mod assembly;
 mod autra_project;
 mod c_analysis;
 mod dbc;

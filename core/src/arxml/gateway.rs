@@ -5,7 +5,7 @@ mod project;
 
 use super::{
     BTreeMap, BTreeSet, Document, Node, Patch, SavePreviewFile, Sha256, Workspace, apply_patches,
-    child_text, definition, path_of, valid_name,
+    child_text, path_of, valid_name,
 };
 use crate::LocalizedText;
 use serde::{Deserialize, Serialize};

@@ -12,10 +12,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod application;
+pub mod assembly;
 mod changes;
 pub mod diagnostics;
 pub mod gateway;
 mod history;
+mod index;
 mod integration_editor;
 mod persistence;
 mod project;
@@ -640,18 +642,26 @@ impl Workspace {
         replacements: &BTreeMap<usize, String>,
         history_label: crate::message::LocalizedText,
     ) -> Result<u32, crate::message::LocalizedText> {
-        let Some((mut candidate, changed_count)) =
-            self.validate_source_replacements(replacements)?
+        let Some((candidate, changed_count)) = self.validate_source_replacements(replacements)?
         else {
             return Ok(0);
         };
 
+        self.publish_replacements(candidate, history_label)?;
+        Ok(changed_count)
+    }
+
+    fn publish_replacements(
+        &mut self,
+        mut candidate: Workspace,
+        history_label: LocalizedText,
+    ) -> Result<(), LocalizedText> {
         candidate.revision = self.revision.checked_add(1).ok_or_else(|| {
             crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
         })?;
         candidate.record_history_step(self, history_label);
         *self = candidate;
-        Ok(changed_count)
+        Ok(())
     }
 
     fn unresolved_reference_counts(

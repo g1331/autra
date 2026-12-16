@@ -124,6 +124,18 @@ export const commands = {
     }),
   exportOdxD: (fingerprint: string, outputPath: string) =>
     __TAURI_INVOKE<Reply<OdxExportOutcome>>('export_odx_d', { fingerprint, outputPath }),
+  assemblyProjection: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<AssemblyProjection>>('assembly_projection', { fingerprint }),
+  assemblyCandidates: (fingerprint: string, query: ConnectionQuery) =>
+    __TAURI_INVOKE<Reply<AssemblyCandidate[]>>('assembly_candidates', { fingerprint, query }),
+  previewAssemblyChange: (fingerprint: string, request: AssemblyChange) =>
+    __TAURI_INVOKE<Reply<AssemblyPreview>>('preview_assembly_change', { fingerprint, request }),
+  applyAssemblyChange: (fingerprint: string, request: AssemblyChange, revision: string | null) =>
+    __TAURI_INVOKE<Reply<AssemblyApplyResult_Serialize>>('apply_assembly_change', {
+      fingerprint,
+      request,
+      revision,
+    }),
   gatewayProjection: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<GatewayProjection>>('gateway_projection', { fingerprint }),
   previewGatewayChange: (fingerprint: string, request: GatewayChange) =>
@@ -419,11 +431,167 @@ export type ApplicationSlotDescriptor = {
   entrySymbols: string[];
 };
 
+export type AssemblyApplyResult = AssemblyApplyResult_Serialize | AssemblyApplyResult_Deserialize;
+
+export type AssemblyApplyResult_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type AssemblyApplyResult_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type AssemblyCandidate = {
+  generationDiagnostics: PlanDiagnostic[] | null;
+  endpoint: PortEndpoint;
+  status: ConnectionStatus;
+  objectPath: string;
+  reason: LocalizedText | null;
+};
+
+export type AssemblyChange =
+  | ({
+      addInstance: {
+        composition: string;
+        name: string;
+        typePath: string;
+      };
+    } & {
+      addPort?: never;
+      bind?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({
+      renameInstance: {
+        path: string;
+        name: string;
+      };
+    } & {
+      addInstance?: never;
+      addPort?: never;
+      bind?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      unbind?: never;
+    })
+  | ({
+      deleteInstance: {
+        path: string;
+      };
+    } & {
+      addInstance?: never;
+      addPort?: never;
+      bind?: never;
+      connect?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({ addPort: PortAddition } & {
+      addInstance?: never;
+      bind?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({ connect: SwcConnectionEdit } & {
+      addInstance?: never;
+      addPort?: never;
+      bind?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({
+      disconnect: {
+        path: string;
+      };
+    } & {
+      addInstance?: never;
+      addPort?: never;
+      bind?: never;
+      connect?: never;
+      deleteInstance?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({ bind: EventBinding } & {
+      addInstance?: never;
+      addPort?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({
+      unbind: {
+        instance: string;
+        event: string;
+      };
+    } & {
+      addInstance?: never;
+      addPort?: never;
+      bind?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+    });
+
+export type AssemblyPreview = {
+  revision: string;
+  path: string;
+  affected: string[];
+  removed: string[];
+  blockers: string[];
+  before: InstanceEvent[];
+  after: InstanceEvent[];
+  files: SavePreviewFile[];
+  generationDiagnostics: PlanDiagnostic[];
+};
+
+export type AssemblyProjection = {
+  revision: string;
+  readOnlyReason: LocalizedText | null;
+  compositions: string[];
+  instances: SwcInstance[];
+  types: SwcType[];
+  interfaces: PortInterface[];
+  ports: SwcPort[];
+  connectors: SwcConnector[];
+  tasks: AssemblyTask[];
+  events: InstanceEvent[];
+  timingSources: string[];
+  generationDiagnostics: PlanDiagnostic[];
+};
+
+export type AssemblyTask = {
+  path: string;
+  extended: boolean;
+  osEvents: string[];
+  reservedPositions: number[];
+};
+
 export type Autostart = {
   modes: number;
   absolute: boolean;
   start: number;
 };
+
+export type BindingState = 'bound' | 'unbound' | 'unknown';
 
 export type Block = {
   id: number;
@@ -786,6 +954,15 @@ export type ConnectionEdit = {
   definition: string;
   target: string;
 };
+
+export type ConnectionQuery = {
+  composition: string;
+  delegation: boolean;
+  from: PortEndpoint;
+  replace: string | null;
+};
+
+export type ConnectionStatus = 'connectable' | 'connected' | 'blocked';
 
 export type ContractArgument = {
   name: string;
@@ -1450,6 +1627,15 @@ export type EventAssignment = {
   mask: number;
 };
 
+export type EventBinding = {
+  instance: string;
+  event: string;
+  task: string;
+  osEvent: string | null;
+  position: number;
+  timingSource: string | null;
+};
+
 /**  External executable paths are resolved from explicit configuration, environment overrides, or `PATH`. */
 export type ExecutionSettings = {
   compiler: string;
@@ -1810,6 +1996,23 @@ export type InstanceDefinitionTemplate = {
   referenceOptions: CreationReferenceOption[];
 };
 
+export type InstanceEvent = {
+  instance: string;
+  event: string;
+  kind: string;
+  runnable: string;
+  periodSeconds: string | null;
+  sourcePort: string | null;
+  member: string | null;
+  owner: string | null;
+  mapping: string | null;
+  state: BindingState;
+  task: string | null;
+  osEvent: string | null;
+  position: number | null;
+  timingSource: string | null;
+};
+
 export type IntegrationEdit = {
   /**  Selected S/R port identities, never short names or inferred routes. */
   canIds?: { [key in string]: number };
@@ -1836,6 +2039,14 @@ export type IntegrationInspection_Serialize = {
   profile: string;
   description: PlanDescription_Serialize | null;
   diagnostics: PlanDiagnostic[];
+};
+
+export type InterfaceMember = {
+  path: string;
+  dataType: string | null;
+  queued: boolean;
+  arguments: OperationArgument[];
+  errors: string[];
 };
 
 export type InternalResource = {
@@ -2039,6 +2250,12 @@ export type Operation = {
   event: string | null;
 };
 
+export type OperationArgument = {
+  path: string;
+  direction: string;
+  dataType: string;
+};
+
 export type OperationView = {
   id: number;
   stage: LocalizedText;
@@ -2228,10 +2445,35 @@ export type PlanDiagnostic = {
   remedy: LocalizedText;
 };
 
+export type PortAddition = {
+  typePath: string;
+  name: string;
+  provided: boolean;
+  interface: string;
+  queueLengths: { [key in string]: number };
+};
+
 export type PortDefinedArgument = {
   nativeType: string;
   typeIdentity: string;
   value: string;
+};
+
+export type PortEndpoint = {
+  context: string;
+  port: string;
+};
+
+export type PortInterface = {
+  path: string;
+  kind: string;
+  members: InterfaceMember[];
+};
+
+export type PortSpec = {
+  kind: string;
+  member: string;
+  queueLength: number | null;
 };
 
 export type PreflightReport = {
@@ -2599,6 +2841,47 @@ export type SourceProjection = {
   path: string;
   readonly: boolean;
   sha256: string;
+};
+
+export type SwcConnectionEdit = {
+  query: ConnectionQuery;
+  to: PortEndpoint;
+  name: string;
+};
+
+export type SwcConnector = {
+  interface: string | null;
+  interfaceKind: string | null;
+  path: string;
+  composition: string;
+  delegation: boolean;
+  from: PortEndpoint;
+  to: PortEndpoint;
+};
+
+export type SwcInstance = {
+  composition: string;
+  path: string;
+  file: string;
+  typePath: string;
+};
+
+export type SwcPort = {
+  endpoint: PortEndpoint;
+  composition: string;
+  direction: string;
+  interface: string;
+  specs: PortSpec[];
+  connections: string[];
+  readOnlyReason: LocalizedText | null;
+};
+
+export type SwcType = {
+  path: string;
+  file: string;
+  kind: string;
+  supportsMultipleInstantiation: boolean | null;
+  instances: string[];
 };
 
 export type SymbolContract = {
@@ -3573,6 +3856,32 @@ export type CommandMap = {
       outputPath: Parameters<typeof commands.exportOdxD>[1];
     };
     result: Awaited<ReturnType<typeof commands.exportOdxD>>;
+  };
+  assembly_projection: {
+    args: { fingerprint: Parameters<typeof commands.assemblyProjection>[0] };
+    result: Awaited<ReturnType<typeof commands.assemblyProjection>>;
+  };
+  assembly_candidates: {
+    args: {
+      fingerprint: Parameters<typeof commands.assemblyCandidates>[0];
+      query: Parameters<typeof commands.assemblyCandidates>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.assemblyCandidates>>;
+  };
+  preview_assembly_change: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewAssemblyChange>[0];
+      request: Parameters<typeof commands.previewAssemblyChange>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewAssemblyChange>>;
+  };
+  apply_assembly_change: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyAssemblyChange>[0];
+      request: Parameters<typeof commands.applyAssemblyChange>[1];
+      revision: Parameters<typeof commands.applyAssemblyChange>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyAssemblyChange>>;
   };
   gateway_projection: {
     args: { fingerprint: Parameters<typeof commands.gatewayProjection>[0] };

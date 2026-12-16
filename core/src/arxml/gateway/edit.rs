@@ -1,8 +1,6 @@
-use super::project::{
-    XmlIndex, def_tail, detect_cycles_with_extra, param_value, ref_value, ref_values,
-    validate_com_signal_pair, validate_pdur_endpoints,
-};
+use super::project::{detect_cycles_with_extra, validate_com_signal_pair, validate_pdur_endpoints};
 use super::*;
+use crate::arxml::index::{XmlIndex, def_tail, param_value, ref_value, ref_values};
 
 pub(super) struct PlannedEdit {
     pub path: String,
