@@ -2,6 +2,7 @@
 #include "cortex_m_port.h"
 
 #include "Det_Platform.h"
+#include "Dio.h"
 #include "Fls_HostSector.h"
 #include "Os.h"
 
@@ -148,6 +149,30 @@ void SchM_Exit_Wdg_WDG_STATE(void) { CortexM_SchMExit(); }
 void SchM_Enter_CanTrcv_CANTRCV_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_CanTrcv_CANTRCV_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_Dio_DIO_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_Dio_DIO_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_Adc_ADC_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_Adc_ADC_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_Pwm_PWM_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_Pwm_PWM_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_IoHwAb_IOHWAB_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_IoHwAb_IOHWAB_STATE(void) { CortexM_SchMExit(); }
+
+/* Minimal pre-compile Dio configuration stub for standalone bare-metal probe linkage. */
+#define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "Dio_MemMap.h"
+const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType
+    Dio_Config = {NULL_PTR, 0u, NULL_PTR, 0u, FALSE, FALSE, FALSE};
+#define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "Dio_MemMap.h"
 
 void SchM_Enter_Fee_FEE_STATE(void) { CortexM_SchMEnter(); }
 

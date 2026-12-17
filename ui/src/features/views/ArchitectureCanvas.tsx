@@ -954,7 +954,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               </div>
               {renderModuleCard('IoHwAb', {
                 flexFill: true,
-                metricOverride: t('editor.arch.plannedShort.IoHwAb'),
+                metricOverride: arch.modules.IoHwAb.present
+                  ? arch.modules.IoHwAb.metric
+                  : t('editor.arch.plannedShort.IoHwAb'),
               })}
               {renderModuleCard('CDD', {
                 flexFill: true,

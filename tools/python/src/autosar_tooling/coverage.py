@@ -101,7 +101,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("V2xDm", "V2XDataManager"), m("CnV2xM", "ChineseV2XManagement"),
         m("CnV2xMsg", "ChineseV2XMessage"), m("CnV2xNet", "ChineseV2XNetwork"),
         m("CnV2xSec", "ChineseV2XSecurity"), m("ISO15118", "ISO15118Charging")]),
-    ("I/O", [m("IoHwAb", "IOHardwareAbstraction", "v0.4.0")]),
+    ("I/O", [d("IoHwAb", "IOHardwareAbstraction")]),
     ("Libraries", [
         d("Crc", "CRCLibrary"), m("E2E", "E2ELibrary", "v0.3.0"), m("Bfx", "BFXLibrary", "—"),
         m("Efx", "EFXLibrary", "—"), m("Ifl", "IFLLibrary", "—"), m("Ifx", "IFXLibrary", "—"),
@@ -113,8 +113,8 @@ MCAL = [
     m("Lin", "LINDriver", "v0.4.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
     m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
     m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
-    m("Dio", "DIODriver", "v0.4.0"), m("Adc", "ADCDriver", "v0.4.0"), d("Gpt", "GPTDriver"),
-    m("Pwm", "PWMDriver", "v0.4.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
+    d("Dio", "DIODriver"), d("Adc", "ADCDriver"), d("Gpt", "GPTDriver"),
+    d("Pwm", "PWMDriver"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
     m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), d("Wdg", "WatchdogDriver"),
     d("Fls", "FlashDriver"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
     m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
@@ -384,8 +384,10 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.text(x + 170, row2 + 62, "virtual controllers on the host · 11/29-bit Classical & CAN FD", 12, "#6b7280")
     x = 1140
     canvas.panel(x, top, 130, bottom - top - 12, "I/O")
-    place("IoHwAb", x + 10, row1 + 30, 110)
-    place("Dio", x + 10, row2 + 30, 110)
+    place("IoHwAb", x + 10, top + 36, 110)
+    place("Dio", x + 10, top + 172, 110)
+    place("Adc", x + 10, row1 + 30, 110)
+    place("Pwm", x + 10, row2 + 30, 110)
     x = 1282
     canvas.panel(x, top, 138, bottom - top - 12, "Complex Drivers")
     canvas.module(x + 10, top + 36, 118, Module("HostBusSM", "", SUBSTITUTE, "CDD BusSM"), True)

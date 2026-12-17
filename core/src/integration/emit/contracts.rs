@@ -775,8 +775,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 } else {
                     parameters
                 };
+                let memmap_prefix = if scope == "IoHwAb" { "IOHWAB" } else { scope };
                 let prefix = if runnable {
-                    format!("{scope}_CODE {}", symbol.return_type)
+                    format!("{memmap_prefix}_CODE {}", symbol.return_type)
                 } else {
                     format!("RTE_{scope}_CODE {}", symbol.return_type)
                 };
@@ -804,10 +805,10 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 };
                 if runnable {
                     let emit = |output: &mut String, parameters: &[String]| {
-                        c_layout::begin_section(output, scope, scope, "CODE");
+                        c_layout::begin_section(output, memmap_prefix, scope, "CODE");
                         output.push('\n');
                         declaration(output, brief, &signature(parameters), &docs, suppression);
-                        output.push_str(&c_layout::section(scope, scope, "CODE", false));
+                        output.push_str(&c_layout::section(memmap_prefix, scope, "CODE", false));
                         output.push('\n');
                     };
                     if multi {
@@ -946,6 +947,10 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     ),
                 ),
             ));
+            if name == "IoHwAb" {
+                // IoHwAb owns IoHwAb_MemMap.h via its delivered BSW module header.
+                continue;
+            }
             files.push((
                 format!("include/{name}_MemMap.h"),
                 super::memmap::component(name).into_bytes(),

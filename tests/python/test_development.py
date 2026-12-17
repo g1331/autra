@@ -532,6 +532,7 @@ class CoverageTests(unittest.TestCase):
         modules = (
             "Crc", "Fee", "Fls", "Gpt", "NvM", "Dem", "ComM", "LSduR",
             "CanSM", "CanNm", "Nm", "EcuM", "WdgM", "WdgIf", "Wdg", "CanTrcv",
+            "IoHwAb", "Dio", "Adc", "Pwm",
         )
         for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
@@ -543,10 +544,6 @@ class CoverageTests(unittest.TestCase):
             "LinSM": "v0.4.0",
             "LinTrcv": "v0.4.0",
             "Lin": "v0.4.0",
-            "IoHwAb": "v0.4.0",
-            "Dio": "v0.4.0",
-            "Adc": "v0.4.0",
-            "Pwm": "v0.4.0",
             "Mcu": "v1.0.0",
             "Port": "v1.0.0",
             "Icu": "v1.0.0",
@@ -565,13 +562,16 @@ class CoverageTests(unittest.TestCase):
             self.assertNotIn("v0.2.0", svg)
             if render is coverage.full:
                 self.assertIn("v0.3.0", svg)
-            self.assertIn("v0.4.0", svg)
+                self.assertIn("v0.4.0", svg)
             self.assertIn("v1.0.0", svg)
             self.assertIn("entire R24-11 SWS document", svg)
             self.assertIn("#868", svg)
             if render is coverage.focused:
                 self.assertRegex(svg, r">Mcu · Port</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
-                self.assertRegex(svg, r">Dio</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
+                self.assertIn(">Dio</text>", svg)
+                self.assertIn(">Adc</text>", svg)
+                self.assertIn(">Pwm</text>", svg)
+                self.assertIn(">IoHwAb</text>", svg)
                 self.assertIn(">CDD BusSM</text>", svg)
                 self.assertNotIn("CanSM substitute", svg)
 
@@ -646,7 +646,7 @@ class CoverageTests(unittest.TestCase):
                 "RTE: SWS_RTE, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items);",
                 svg,
             )
-        self.assertIn("Delivered: 25 of 123 BSW modules", svg)
+        self.assertIn("Delivered: 29 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):

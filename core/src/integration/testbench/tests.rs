@@ -1816,6 +1816,10 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
         ecum: None,
         watchdog: Default::default(),
         cantrcv: None,
+        dio: None,
+        adc: None,
+        pwm: None,
+        iohwab: None,
         schedule: ScheduleContract {
             task: "/Os/Task_Main".into(),
             task_priority: 1,

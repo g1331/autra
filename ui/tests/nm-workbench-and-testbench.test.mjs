@@ -696,7 +696,8 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     }
     // Stale M2 badges and legend are completely retired across the entire canvas
     expect(view.container.textContent).not.toContain('M2');
-    expect(view.container.querySelector('[data-mod="IoHwAb"]').textContent).toContain('M4');
+    expect(view.container.querySelector('[data-mod="IoHwAb"]').textContent).not.toContain('M4');
+    expect(view.container.querySelector('[data-mod="IoHwAb"]').className).not.toContain('planned');
     expect(view.container.querySelector('[data-mod="CanTrcv"]').textContent).not.toContain('M4');
     expect(view.container.querySelector('[data-mod="CanTrcv"]').className).not.toContain('planned');
     expect(view.container.querySelector('[data-mod="MemIf"]').textContent).toContain('M5');

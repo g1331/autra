@@ -1,5 +1,6 @@
 //! Source-backed ARXML graph parsing, semantic inspection, and immutable plan building.
 
+pub(in crate::integration) mod adc;
 pub(crate) mod can_id;
 pub(in crate::integration) mod can_runtime;
 pub(in crate::integration) mod cantrcv;
@@ -12,9 +13,11 @@ pub(in crate::integration) mod composition;
 pub(in crate::integration) mod configuration;
 pub(in crate::integration) mod dem;
 pub(in crate::integration) mod diagnostic;
+pub(in crate::integration) mod dio;
 pub(in crate::integration) mod ecum;
 pub(in crate::integration) mod gpt;
 pub(in crate::integration) mod graph;
+pub(in crate::integration) mod iohwab;
 pub(in crate::integration) mod mode;
 pub(in crate::integration) mod mode_binding;
 pub(in crate::integration) mod module_contracts;
@@ -25,6 +28,7 @@ pub(in crate::integration) mod os_tasks;
 pub(in crate::integration) mod os_timing;
 pub(in crate::integration) mod persistence;
 pub(in crate::integration) mod plan;
+pub(in crate::integration) mod pwm;
 pub(in crate::integration) mod routing;
 pub(in crate::integration) mod rte_configuration;
 pub(in crate::integration) mod rte_memory;

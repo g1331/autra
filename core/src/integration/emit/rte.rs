@@ -315,6 +315,9 @@ pub(in crate::integration) fn files(
     }
     for header in headers {
         preamble.push_str(&format!("#include \"{header}\"\n"));
+        if header == "IoHwAb.h" {
+            versions.push_str(&c_layout::release_check("Rte.c", "IoHwAb.h", "IOHWAB"));
+        }
     }
     versions.push_str(&c_layout::release_check("Rte.c", "Com_Cfg.h", "COM"));
     if composition.components.iter().any(|component| {

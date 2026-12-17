@@ -91,6 +91,15 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     if description.watchdog.wdg.is_some() {
         config.push_str("    Wdg_Init(&Wdg_Config);\n");
     }
+    if description.adc.is_some() {
+        config.push_str("    Adc_Init(&Adc_Config);\n");
+    }
+    if description.pwm.is_some() {
+        config.push_str("    Pwm_Init(&Pwm_Config);\n");
+    }
+    if description.iohwab.is_some() {
+        config.push_str("    IoHwAb_Init(&IoHwAb_Config);\n");
+    }
     if description.gpt.is_some() {
         config.push_str("    Gpt_Init(&Gpt_Config);\n");
         for counter in &description.schedule.timing.counters {
@@ -429,6 +438,42 @@ pub(super) fn append_stack_lifecycle(
         source
             .includes
             .push_str("#include \"CanTrcv.h\"\n#include \"CanTrcv_Cfg.h\"\n");
+    }
+    if description.adc.is_some() {
+        for (header, prefix) in [("Adc.h", "ADC"), ("Adc_Cfg.h", "ADC")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"Adc.h\"\n#include \"Adc_Cfg.h\"\n");
+    }
+    if description.pwm.is_some() {
+        for (header, prefix) in [("Pwm.h", "PWM"), ("Pwm_Cfg.h", "PWM")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"Pwm.h\"\n#include \"Pwm_Cfg.h\"\n");
+    }
+    if description.iohwab.is_some() {
+        for (header, prefix) in [("IoHwAb.h", "IOHWAB"), ("IoHwAb_Cfg.h", "IOHWAB")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"IoHwAb.h\"\n#include \"IoHwAb_Cfg.h\"\n");
     }
     if description.watchdog.wdg.is_some() {
         source

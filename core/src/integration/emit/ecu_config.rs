@@ -1,18 +1,22 @@
 //! ECU configuration and integration sources from the selected plan; applications remain caller owned.
 
+mod adc;
 mod cantrcv;
 mod communication;
 mod configuration_data;
 mod dem;
 mod det;
 mod diagnostic;
+mod dio;
 mod ecum;
 mod gpt;
 mod headers;
+mod iohwab;
 mod lifecycle;
 mod mode;
 mod network_management;
 mod persistence;
+mod pwm;
 mod watchdog;
 
 use super::{PlanDiagnostic, ValidatedIntegrationPlan, outputs, symbolic_names};
@@ -50,6 +54,10 @@ pub(in crate::integration) fn files(
             wdg_if: description.watchdog.wdg_if.is_some(),
             wdg_m: description.watchdog.wdg_m.is_some(),
             cantrcv: description.cantrcv.is_some(),
+            dio: description.dio.is_some(),
+            adc: description.adc.is_some(),
+            pwm: description.pwm.is_some(),
+            iohwab: description.iohwab.is_some(),
             can_sm: !mode.network.can_sm.is_empty(),
             can_nm: !mode.network.can_nm.is_empty(),
         },
@@ -104,6 +112,25 @@ pub(in crate::integration) fn files(
     watchdog::emit(&description.watchdog, &mut outputs)?;
     if let Some(config) = &description.cantrcv {
         cantrcv::emit(config, description.ecum.is_some(), &mut outputs)?;
+    }
+    if let Some(config) = &description.dio {
+        dio::emit(config, &mut outputs)?;
+    }
+    if let Some(config) = &description.adc {
+        adc::emit(config, &mut outputs)?;
+    }
+    if let Some(config) = &description.pwm {
+        pwm::emit(config, &mut outputs)?;
+    }
+    if let Some(config) = &description.iohwab {
+        iohwab::emit(
+            config,
+            composition,
+            description.dio.is_some(),
+            description.adc.is_some(),
+            description.pwm.is_some(),
+            &mut outputs,
+        )?;
     }
     emit_crc_config(plan, &mut outputs)?;
     persistence::emit(

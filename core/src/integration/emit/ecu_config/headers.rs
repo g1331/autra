@@ -422,6 +422,10 @@ pub(super) fn emit_os_and_cfg_headers(
                 | "WdgIf"
                 | "WdgM"
                 | "CanTrcv"
+                | "Dio"
+                | "Adc"
+                | "Pwm"
+                | "IoHwAb"
         ) {
             continue;
         }
@@ -543,6 +547,10 @@ pub(super) fn emit_schm_and_target_headers(
             .map(|_| ("WdgM", "WDGM")),
     )
     .chain(description.cantrcv.as_ref().map(|_| ("CanTrcv", "CANTRCV")))
+    .chain(description.dio.as_ref().map(|_| ("Dio", "DIO")))
+    .chain(description.adc.as_ref().map(|_| ("Adc", "ADC")))
+    .chain(description.pwm.as_ref().map(|_| ("Pwm", "PWM")))
+    .chain(description.iohwab.as_ref().map(|_| ("IoHwAb", "IOHWAB")))
     {
         let main = match module {
             "Dem" => code_prototypes(
@@ -617,6 +625,10 @@ pub(super) fn emit_schm_and_target_headers(
     .chain(description.watchdog.wdg.as_ref().map(|_| "Wdg"))
     .chain(description.watchdog.wdg_m.as_ref().map(|_| "WdgM"))
     .chain(description.cantrcv.as_ref().map(|_| "CanTrcv"))
+    .chain(description.dio.as_ref().map(|_| "Dio"))
+    .chain(description.adc.as_ref().map(|_| "Adc"))
+    .chain(description.pwm.as_ref().map(|_| "Pwm"))
+    .chain(description.iohwab.as_ref().map(|_| "IoHwAb"))
     {
         outputs.emit(
             ECU,

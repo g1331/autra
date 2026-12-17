@@ -185,6 +185,10 @@ pub(in crate::integration) struct OptionalModules {
     pub wdg_if: bool,
     pub wdg_m: bool,
     pub cantrcv: bool,
+    pub dio: bool,
+    pub adc: bool,
+    pub pwm: bool,
+    pub iohwab: bool,
     pub can_sm: bool,
     pub can_nm: bool,
 }
@@ -238,6 +242,10 @@ impl EcuOutputs {
             let is_wdgif = name.starts_with("WdgIf");
             let is_wdgm = name.starts_with("WdgM") || name == "SchM_WdgM_Host.c";
             let is_cantrcv = name.starts_with("CanTrcv") || name == "SchM_CanTrcv_Host.c";
+            let is_dio = name.starts_with("Dio") || name == "SchM_Dio_Host.c";
+            let is_adc = name.starts_with("Adc") || name == "SchM_Adc_Host.c";
+            let is_pwm = name.starts_with("Pwm") || name == "SchM_Pwm_Host.c";
+            let is_iohwab = name.starts_with("IoHwAb") || name == "SchM_IoHwAb_Host.c";
             (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
                 && (modules.can_nm
                     || !(name.starts_with("CanNm")
@@ -251,6 +259,10 @@ impl EcuOutputs {
                 && (modules.wdg_if || name != "WdgIf.c")
                 && (modules.wdg_m || !is_wdgm)
                 && (modules.cantrcv || !is_cantrcv)
+                && (modules.dio || !is_dio)
+                && (modules.adc || !is_adc)
+                && (modules.pwm || !is_pwm)
+                && (modules.iohwab || !is_iohwab)
         };
         for asset in crate::resources::AssetInventory::embedded().selected(target) {
             if !selected(asset.relative_path) {

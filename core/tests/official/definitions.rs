@@ -87,18 +87,21 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
     let mut defaults = 0;
     let mut without_defaults = 0;
     // The fixed MOD leaves controller ISR binding, inline host ROM default bytes,
-    // and direct Com Rx timeout-to-Dem event binding up to the implementation.
-    // These six Autra vendor fields are exercised by host tests.
+    // direct Com Rx timeout-to-Dem event binding, and vendor-specific IoHwAb ECUC
+    // mappings (SWS_IOHardwareAbstraction has no standardized ECUC-MODULE-DEF in MOD)
+    // up to the implementation.
     let autra_host_extension = |id: &str| {
-        matches!(
-            id,
-            "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrVector"
-                | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrSource"
-                | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrPriority"
-                | "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/AutraNvMRomDefaultHex"
-                | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/AutraComTimeoutEventRef"
-                | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/AutraComTimeoutEventRef"
-        )
+        id == "/AUTOSAR/EcucDefs/IoHwAb"
+            || id.starts_with("/AUTOSAR/EcucDefs/IoHwAb/")
+            || matches!(
+                id,
+                "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrVector"
+                    | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrSource"
+                    | "/AUTOSAR/EcucDefs/Os/OsIsr/AutraIsrPriority"
+                    | "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/AutraNvMRomDefaultHex"
+                    | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/AutraComTimeoutEventRef"
+                    | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/AutraComTimeoutEventRef"
+            )
     };
     for expected in catalog.definitions().filter(|entry| {
         is_ecuc(&entry.definition_id) && !autra_host_extension(&entry.definition_id)
