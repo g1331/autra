@@ -596,7 +596,8 @@ static DEM_CODE void Dem_FilterRecords(void)
     for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
         const Dem_HistoryConfigType *const history = &Dem_History[event];
         uint32 pos = history->offset;
-        for (uint16 i = 0u; i < history->count; ++i) {
+        for (uint16 i = 0u; (i < history->count) && (dem_records.count < DEM_RECORD_CAPACITY);
+             ++i) {
             if (((dem_monitors[event].status & DEM_UDS_STATUS_CDTC) != 0u) &&
                 (dem_history[pos] == history->numbers[i])) {
                 dem_records.events[dem_records.count] = event;
