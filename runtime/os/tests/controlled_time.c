@@ -666,11 +666,11 @@ int main(int argc, char **argv)
         {0u, task_name_0, owner, 2u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {2u, task_name_2, alarm_task, 3u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
-    Os_CounterConfigType counters[] = {{0u, 65535u, 1u, 1u, 1u}, {1u, 15u, 1u, 1u, 0u}};
+    Os_CounterConfigType counters[] = {{0u, 65535u, 1u, 1u, 1u, 0u}, {1u, 15u, 1u, 1u, 0u, 0u}};
     Os_AlarmConfigType alarms[] = {
         {0u, 0u, OS_ALARM_EVENT, 0u, 1u, NULL, 1u, 0u, 1u, 1u, 0u},
         {1u, 0u, OS_ALARM_EVENT, 0u, 2u, NULL, 1u, 0u, 10u, 10u, 0u}};
-    Os_TimeConfigType time = {counters, 1u, alarms, 2u, 0u, 0u, 4u, NULL, NULL, 0u};
+    Os_TimeConfigType time = {counters, 1u, alarms, 2u, 0u, 0u, 4u, NULL, NULL, 0u, NULL};
     Os_TargetConfigType config =
         {tasks, 3u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
     scenario = (argc == 2) ? argv[1] : "thousand";

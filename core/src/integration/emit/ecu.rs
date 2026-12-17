@@ -905,15 +905,75 @@ pub(in crate::integration) fn os_configuration(
         };
         rows.push(format!("    {{\n        .id = {symbol},\n        .name = {name},\n        .entry = &OS_TASK_ENTRY({symbol}),\n        .priority = {}u,\n        .autostart_modes = {mode},\n        .kind = {kind},\n        .activation_limit = {}u,\n        .schedule = {schedule},\n        .internal_resource = {}u,\n    }},", task.priority, task.activation, task.internal_resource));
     }
+    let gpt_counters: Vec<_> = timing
+        .counters
+        .iter()
+        .filter_map(|counter| {
+            counter
+                .gpt_driver
+                .as_ref()
+                .map(|driver| (counter.symbol(), driver))
+        })
+        .collect();
+    if !gpt_counters.is_empty() {
+        declarations.push("OS_MEMMAP static void Ecu_GptHardwareTick(void);".into());
+    }
     let template = outputs.template(super::outputs::OS, ECU_CONFIG)?;
-    let counter_rows = timing.counters.iter().map(|counter| {
-        format!(
-            "    {{\n        .id = {},\n        .maximum = {}u,\n        .ticks_per_base = {}u,\n        .minimum_cycle = {}u,\n        .software = {}u,\n    }},",
-            counter.symbol(), counter.maximum, counter.ticks_per_base, counter.minimum_cycle,
-            u8::from(!counter.hardware)
-        )
-    }).collect::<Vec<_>>().join("\n");
+    let counter_rows = timing
+        .counters
+        .iter()
+        .map(|counter| {
+            format!(
+                "    {{\n        .id = {},\n        .maximum = {}u,\n        .ticks_per_base = {}u,\n        .minimum_cycle = {}u,\n        .software = {}u,\n        .external_driver = {}u,\n    }},",
+                counter.symbol(),
+                counter.maximum,
+                counter.ticks_per_base,
+                counter.minimum_cycle,
+                u8::from(!counter.hardware),
+                u8::from(counter.gpt_driver.is_some()),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (gpt_includes, gpt_version_checks, hardware_tick, gpt_os_functions, gpt_callbacks) =
+        if gpt_counters.is_empty() {
+            (
+                String::new(),
+                String::new(),
+                "NULL".to_owned(),
+                String::new(),
+                String::new(),
+            )
+        } else {
+            let mut callbacks =
+                String::from("\n#define GPT_START_SEC_CODE\n#include \"Gpt_MemMap.h\"\n");
+            for (counter_sym, driver) in &gpt_counters {
+                callbacks.push_str(&format!(
+                    "GPT_CODE void {}(void)\n{{\n    if (Os_TargetAdvanceHardwareCounter({counter_sym}) != E_OK) {{\n        ShutdownOS(E_OS_STATE);\n    }}\n}}\n",
+                    driver.notification_symbol
+                ));
+            }
+            callbacks.push_str("#define GPT_STOP_SEC_CODE\n#include \"Gpt_MemMap.h\"");
+            let version_checks = format!(
+                "{}{}{}",
+                c_layout::banner("Version Checks"),
+                c_layout::release_check("Ecu_Config.c", "Gpt_Cfg.h", "GPT"),
+                c_layout::release_check("Ecu_Config.c", "Gpt_MemMap.h", "MEMMAP"),
+            );
+            (
+                "\n#include \"Gpt_Cfg.h\"\n#include \"Gpt_Host.h\"".to_owned(),
+                version_checks,
+                "&Ecu_GptHardwareTick".to_owned(),
+                "\nOS_MEMMAP static void Ecu_GptHardwareTick(void)\n{\n    Gpt_HostAdvanceNanoseconds(UINT64_C(1000000));\n}".to_owned(),
+                callbacks,
+            )
+        };
     let values = [
+        ("GPT_INCLUDES", gpt_includes),
+        ("GPT_VERSION_CHECKS", gpt_version_checks),
+        ("HARDWARE_TICK", hardware_tick),
+        ("GPT_OS_FUNCTIONS", gpt_os_functions),
+        ("GPT_CALLBACKS", gpt_callbacks),
         ("TASK_SYMBOL", task_symbol.to_owned()),
         (
             "TASK",
@@ -1027,6 +1087,7 @@ mod os_config_tests {
                 "OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {0};",
             ),
             ("CATEGORY1_MASK", "UINT32_C(32)"),
+            ("HARDWARE_TICK", "NULL"),
         ]
         .map(|(name, value)| (name, value.to_owned()));
         let rendered = render_os_config(template, &values).unwrap();

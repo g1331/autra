@@ -39,7 +39,7 @@ file(GLOB module_includes CONFIGURE_DEPENDS
     "${mcal_root}/*/include"
 )
 
-# 1. Full 16 BSW + 2 MCAL bare-metal cross-compilation archive for per-module Flash/RAM
+# 1. Full 16 BSW + 3 MCAL bare-metal cross-compilation archive for per-module Flash/RAM
 #    budgeting and mechanical zero POSIX/Win32 host-header verification.
 add_library(autra_bsw_mcal_stack STATIC ${bsw_sources} ${mcal_sources})
 target_include_directories(autra_bsw_mcal_stack PUBLIC

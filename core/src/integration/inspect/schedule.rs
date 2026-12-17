@@ -305,6 +305,7 @@ pub(in crate::integration) fn inspect_events(
     components: &[(&str, &str)],
     periodic_events: &[String],
     server_runnables: &[String],
+    gpt: Option<&super::gpt::GptContract>,
 ) -> Result<ScheduleContract, Vec<PlanDiagnostic>> {
     let behavior = graph.index(components[0].1)?;
     // BSW owns the ECU mailbox independently of application mapping order.
@@ -983,7 +984,7 @@ pub(in crate::integration) fn inspect_events(
         .map(|entity| entity.os_event.as_str())
         .collect();
     let owner_path = &graph.elements[task].object;
-    let timing = os_timing::inspect(graph, counter, &os, &entities)?;
+    let timing = os_timing::inspect(graph, counter, &os, &entities, gpt)?;
     let mut all_owner_events = mapped_events.clone();
     all_owner_events.extend(dispatch::validate_sources(
         graph,

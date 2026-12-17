@@ -17,6 +17,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "BswM" => Some("BSWM_STATE"),
         "Can" => Some("CAN_STATE"),
         "Fls" => Some("FLS_STATE"),
+        "Gpt" => Some("GPT_STATE"),
         "CanIf" => Some("CANIF_STATE"),
         "CanSM" => Some("CANSM_STATE"),
         "CanNm" => Some("CANNM_STATE"),
@@ -179,6 +180,11 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         delivered
             .contains_key("bsw/diag/Dem/src/Dem.c")
             .then_some("Dem"),
+    )
+    .chain(
+        delivered
+            .contains_key("mcal/Gpt/src/Gpt.c")
+            .then_some("Gpt"),
     )
     .chain(["CanSM", "CanNm"].into_iter().filter(|module| {
         delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
@@ -1183,6 +1189,7 @@ fn select_module_sources(
                             | "SchM_Mode_Host.c"
                             | "SchM_Persistence_Host.c"
                             | "SchM_Fls_Host.c"
+                            | "SchM_Gpt_Host.c"
                             | "Ecu_RuntimeConfig.c"
                             | "Ecu_OsHooks.c"
                             | "Ecu_Target.c"
@@ -1652,7 +1659,10 @@ fn render_module_resource_consumption(
         Ok(format!(
             "<RESOURCE-CONSUMPTION><SHORT-NAME>CodeMapping</SHORT-NAME><MEMORY-SECTIONS>{sections}</MEMORY-SECTIONS><SECTION-NAME-PREFIXS>{prefixes}</SECTION-NAME-PREFIXS></RESOURCE-CONSUMPTION>"
         ))
-    } else if matches!(module, "Crc" | "Fee" | "Fls" | "NvM" | "EcuM" | "Dem") {
+    } else if matches!(
+        module,
+        "Crc" | "Fee" | "Fls" | "Gpt" | "NvM" | "EcuM" | "Dem"
+    ) {
         let scope = module.to_ascii_uppercase();
         let (prefix, header) = if module == "EcuM" {
             ("RTE_ECUM", "Rte")
@@ -1880,6 +1890,7 @@ impl ImplementationPackages {
             "Crc" => vec!["Crc"],
             "Fee" => vec!["Fee", "Det", "Fls"],
             "Fls" => vec!["Fls", "Det"],
+            "Gpt" => vec!["Gpt", "Det"],
             "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
             "Dem" => vec!["Dem", "Det", "NvM"],
             "EcuM" => vec!["Rte", "NvM"],
@@ -2005,6 +2016,7 @@ pub(in crate::integration) fn files(
         .copied()
         .chain(plan.persistence.as_ref().map(|_| "EcuM"))
         .chain(plan.dem.as_ref().map(|_| "Dem"))
+        .chain(plan.gpt.as_ref().map(|_| "Gpt"))
         .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
             delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
         }))
@@ -2045,6 +2057,7 @@ mod tests {
             ("CanTp", "CANTP_STATE"),
             ("Fee", "FEE_STATE"),
             ("Fls", "FLS_STATE"),
+            ("Gpt", "GPT_STATE"),
             ("NvM", "NVM_STATE"),
             ("Com", "COM_STATE"),
             ("ComM", "COMM_STATE"),

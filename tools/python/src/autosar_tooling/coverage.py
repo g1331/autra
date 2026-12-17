@@ -113,7 +113,7 @@ MCAL = [
     m("Lin", "LINDriver", "v0.4.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
     m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
     m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
-    m("Dio", "DIODriver", "v0.4.0"), m("Adc", "ADCDriver", "v0.4.0"), m("Gpt", "GPTDriver", "v1.0.0"),
+    m("Dio", "DIODriver", "v0.4.0"), m("Adc", "ADCDriver", "v0.4.0"), d("Gpt", "GPTDriver"),
     m("Pwm", "PWMDriver", "v0.4.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
     m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), m("Wdg", "WatchdogDriver", "v0.4.0"),
     d("Fls", "FlashDriver"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
@@ -357,8 +357,9 @@ def focused(tallies: dict[str, Tally]) -> str:
     ):
         place(label, x, top + y)
     canvas.panel(30, row2, 300, 92, "Microcontroller Drivers", fill="#ffffff")
-    canvas.module(40, row2 + 30, 154, Module("Mcu · Port · Gpt", "", ABSENT, "v1.0.0"), True)
-    place("Wdg", 204, row2 + 30, 116)
+    place("Gpt", 40, row2 + 30, 96)
+    canvas.module(142, row2 + 30, 92, Module("Mcu · Port", "", ABSENT, "v1.0.0"), True)
+    place("Wdg", 240, row2 + 30, 80)
     x = 352
     canvas.panel(x, top, 164, row1 - top - 12, "Memory Services & CRC")
     place("NvM", x + 16, top + 36)

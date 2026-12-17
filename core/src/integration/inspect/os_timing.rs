@@ -23,6 +23,15 @@ type Checked<T> = Result<T, Vec<PlanDiagnostic>>;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct GptCounterDriver {
+    pub channel_path: String,
+    pub channel_id: u32,
+    pub target_ticks: u32,
+    pub notification_symbol: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct Counter {
     pub path: String,
@@ -34,6 +43,8 @@ pub struct Counter {
     pub tick_nanoseconds: Option<u32>,
     pub resolution_configured: bool,
     pub constants: Vec<TimeConstant>,
+    #[serde(skip)]
+    pub gpt_driver: Option<GptCounterDriver>,
 }
 
 impl Counter {
@@ -244,7 +255,12 @@ impl OsTimingConfiguration {
                     .map(|path| format!("{prefix}_{}", short_name(path))),
             );
         }
-        names.extend("ecu_tasks ecu_counters configured_alarms schedule_tables scheduler_resource ecu_resources ecu_internal_resources ecu_hooks time_config ecu_interrupts ecu_isr_entries task_name AUTOSAR_OS_CFG_H AUTOSAR_GENERATED_OS_COUNTER_H OS_STATUS_EXTENDED OS_USE_GET_SERVICE_ID OS_USE_PARAMETER_ACCESS TASK ISR ALARMCALLBACK DeclareTask DeclareResource DeclareEvent DeclareAlarm NULL".split_whitespace().map(str::to_owned));
+        names.extend("ecu_tasks ecu_counters configured_alarms schedule_tables scheduler_resource ecu_resources ecu_internal_resources ecu_hooks time_config ecu_interrupts ecu_isr_entries task_name Ecu_GptHardwareTick AUTOSAR_OS_CFG_H AUTOSAR_GENERATED_OS_COUNTER_H OS_STATUS_EXTENDED OS_USE_GET_SERVICE_ID OS_USE_PARAMETER_ACCESS TASK ISR ALARMCALLBACK DeclareTask DeclareResource DeclareEvent DeclareAlarm NULL".split_whitespace().map(str::to_owned));
+        for counter in &self.counters {
+            if let Some(driver) = &counter.gpt_driver {
+                names.insert(driver.notification_symbol.clone());
+            }
+        }
         names.extend(
             os.tasks[1..]
                 .iter()
@@ -375,7 +391,13 @@ fn rounded_ticks(seconds: &str, tick_ns: u32) -> Option<u32> {
     u32::try_from(ticks).ok().filter(|ticks| *ticks > 0)
 }
 
-fn counter(graph: &Graph, index: usize, id: u8) -> Checked<Counter> {
+fn counter(
+    graph: &Graph,
+    index: usize,
+    id: u8,
+    gpt: Option<&super::gpt::GptContract>,
+    used_gpt_channels: &mut BTreeSet<String>,
+) -> Checked<Counter> {
     let invalid = || error(graph, index, "COUNTER_PROFILE");
     let maximum = number(graph, index, "OsCounterMaxAllowedValue")
         .filter(|n| *n > 0)
@@ -391,12 +413,8 @@ fn counter(graph: &Graph, index: usize, id: u8) -> Checked<Counter> {
         Some("HARDWARE") => true,
         _ => return Err(invalid()),
     };
-    if let Some(driver) = children(graph, index, "OsDriver").first() {
-        return Err(error(graph, *driver, "OS_COUNTER_DRIVER_UNSUPPORTED"));
-    }
     let resolution = values(graph, index, "OsSecondsPerTick", false);
-    let tick_nanoseconds = match resolution.as_slice() {
-        [] if hardware => Some(HOST_TICK_NS as u32),
+    let parsed_resolution = match resolution.as_slice() {
         [] => None,
         [seconds] => Some(
             super::component::decimal_scaled(seconds, 9)
@@ -406,11 +424,92 @@ fn counter(graph: &Graph, index: usize, id: u8) -> Checked<Counter> {
         ),
         _ => return Err(invalid()),
     };
-    if (id == 0 && hardware)
-        || ((id == 0 || hardware) && tick_nanoseconds.map(u64::from) != Some(HOST_TICK_NS))
-    {
-        return Err(invalid());
-    }
+    let drivers = children(graph, index, "OsDriver");
+    let (tick_nanoseconds, gpt_driver) = match drivers.as_slice() {
+        [] => {
+            let tick_nanoseconds = match parsed_resolution {
+                None if hardware => Some(HOST_TICK_NS as u32),
+                other => other,
+            };
+            if (id == 0 && hardware)
+                || ((id == 0 || hardware) && tick_nanoseconds.map(u64::from) != Some(HOST_TICK_NS))
+            {
+                return Err(invalid());
+            }
+            (tick_nanoseconds, None)
+        }
+        [driver] => {
+            if !hardware || id == 0 {
+                return Err(error(graph, *driver, "OS_COUNTER_DRIVER_TYPE"));
+            }
+            let refs = values(graph, *driver, "OsGptChannelRef", true);
+            let [channel_path] = refs.as_slice() else {
+                return Err(error(graph, *driver, "OS_COUNTER_DRIVER_UNSUPPORTED"));
+            };
+            let Some(gpt_cfg) = gpt else {
+                return Err(error(graph, *driver, "OS_GPT_CHANNEL_REF"));
+            };
+            let Some(channel) = gpt_cfg
+                .channels
+                .iter()
+                .find(|channel| channel.path == *channel_path)
+            else {
+                return Err(error(graph, *driver, "OS_GPT_CHANNEL_REF"));
+            };
+            if !used_gpt_channels.insert(channel.path.clone()) {
+                return Err(error(graph, *driver, "OS_GPT_CHANNEL_CONFLICT"));
+            }
+            if !channel.continuous {
+                return Err(error(graph, *driver, "OS_GPT_CHANNEL_MODE"));
+            }
+            if !gpt_cfg.enable_disable_notification_api {
+                return Err(error(graph, *driver, "OS_GPT_NOTIFICATION_API_DISABLED"));
+            }
+            let freq = u128::from(channel.tick_frequency_hz);
+            let (tick_ns, target_ticks) = match parsed_resolution {
+                None => {
+                    if !1_000_000_000u128.is_multiple_of(freq) {
+                        return Err(error(graph, *driver, "OS_GPT_TIMING_MISMATCH"));
+                    }
+                    let ns = u32::try_from(1_000_000_000u128 / freq)
+                        .ok()
+                        .filter(|ns| *ns > 0)
+                        .ok_or_else(|| error(graph, *driver, "OS_GPT_TIMING_MISMATCH"))?;
+                    (ns, 1u32)
+                }
+                Some(ns) => {
+                    let product = u128::from(ns) * freq;
+                    if !product.is_multiple_of(1_000_000_000u128) {
+                        return Err(error(graph, *driver, "OS_GPT_TIMING_MISMATCH"));
+                    }
+                    let ticks = u32::try_from(product / 1_000_000_000u128)
+                        .ok()
+                        .filter(|ticks| *ticks >= 1 && *ticks <= channel.tick_value_max)
+                        .ok_or_else(|| error(graph, *driver, "OS_GPT_TIMING_MISMATCH"))?;
+                    (ns, ticks)
+                }
+            };
+            let counter_name = super::component::c_name(short_name(&graph.elements[index].object));
+            let notification_symbol = format!("Os_GptNotification_{counter_name}");
+            if channel
+                .notification
+                .as_deref()
+                .is_some_and(|configured| configured != notification_symbol)
+            {
+                return Err(error(graph, *driver, "OS_GPT_NOTIFICATION_CONFLICT"));
+            }
+            (
+                Some(tick_ns),
+                Some(GptCounterDriver {
+                    channel_path: channel.path.clone(),
+                    channel_id: channel.id,
+                    target_ticks,
+                    notification_symbol,
+                }),
+            )
+        }
+        [_, second, ..] => return Err(error(graph, *second, "OS_COUNTER_DRIVER_UNSUPPORTED")),
+    };
     let constants = children(graph, index, "OsTimeConstant")
         .into_iter()
         .map(|constant| {
@@ -435,6 +534,7 @@ fn counter(graph: &Graph, index: usize, id: u8) -> Checked<Counter> {
         tick_nanoseconds,
         resolution_configured: !resolution.is_empty(),
         constants,
+        gpt_driver,
     })
 }
 
@@ -749,6 +849,7 @@ pub(super) fn inspect(
     system: usize,
     os: &OsTaskConfiguration,
     entities: &[ScheduledEntity],
+    gpt: Option<&super::gpt::GptContract>,
 ) -> Checked<OsTimingConfiguration> {
     let module = graph
         .ancestor(system, "ECUC-MODULE-CONFIGURATION-VALUES")
@@ -762,10 +863,11 @@ pub(super) fn inspect(
     )?;
     nodes.retain(|index| *index != system);
     nodes.insert(0, system);
+    let mut used_gpt_channels = BTreeSet::new();
     let counters = nodes
         .into_iter()
         .enumerate()
-        .map(|(id, index)| counter(graph, index, id as u8))
+        .map(|(id, index)| counter(graph, index, id as u8, gpt, &mut used_gpt_channels))
         .collect::<Checked<Vec<_>>>()?;
     let alarms = selected(graph, module, "OsAlarm", MAX_ALARMS, "OS_ALARM_CAPACITY")?
         .into_iter()

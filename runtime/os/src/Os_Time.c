@@ -81,6 +81,12 @@ OS_MEMMAP static volatile Os_Atomic32Type
     signal_failed; /**< Atomic host-signal failure latch; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
+#define OS_START_SEC_VAR_CLEARED_8
+#include "Os_MemMap.h"
+OS_MEMMAP static uint8
+    in_hardware_tick; /**< Nonzero only while Os_TimeTick runs hardware_tick; no Init reset. */
+#define OS_STOP_SEC_VAR_CLEARED_8
+#include "Os_MemMap.h"
 #define TIME_CLOSED     256
 #define TIME_RESERVED   1
 #define TIME_PENDING    2
@@ -158,7 +164,10 @@ OS_MEMMAP static StatusType validate_counters(const Os_TimeConfigType *config)
         if ((counter->id >= OS_MAX_COUNTERS) || (counter->maximum == 0u) ||
             (counter->maximum > UINT32_MAX) || (counter->ticks_per_base == 0u) ||
             (counter->minimum_cycle == 0u) || (counter->minimum_cycle > counter->maximum) ||
-            (counter->software > 1u) || ((config->wake_event == 0u) && (counter->software == 0u))) {
+            (counter->software > 1u) || (counter->external_driver > 1u) ||
+            ((counter->software != 0u) && (counter->external_driver != 0u)) ||
+            ((config->wake_event == 0u) && (counter->software == 0u) &&
+             (counter->external_driver == 0u))) {
             return E_OS_VALUE;
         }
         for (j = 0u; j < i; ++j) {
@@ -692,12 +701,18 @@ OS_MEMMAP static void Os_TimeTick(void)
         }
         os_time_action_count = 0u;
         error_count = 0u;
-        /* Host timer counters are registers driven by the actual controlled
-         * kernel tick ISR. Standard IncrementCounter cannot write them. */
+        /* OS-internal hardware counters are driven directly by the controlled 1 ms tick ISR;
+         * external-driver hardware counters are advanced by their bound driver callback. */
         for (uint32 i = 0u; (i < OS_MAX_COUNTERS) && (i < config->counter_count); ++i) {
-            if (config->counters[i].software == 0u) {
+            if ((config->counters[i].software == 0u) &&
+                (config->counters[i].external_driver == 0u)) {
                 advance_counter(i);
             }
+        }
+        if (config->hardware_tick != NULL) {
+            in_hardware_tick = 1u;
+            config->hardware_tick();
+            in_hardware_tick = 0u;
         }
         advance_counter(configured_counter_index(config->system_counter));
         Os_ArtiInternalEnter();
@@ -890,6 +905,27 @@ OS_MEMMAP StatusType Os_TargetCurrentTick(uint64 *ticket, uint64 *epoch)
     taskEXIT_CRITICAL();
     Os_BackendGuardService();
     return status;
+}
+
+OS_MEMMAP StatusType Os_TargetAdvanceHardwareCounter(CounterType CounterID)
+{
+    uint32 index;
+    if ((Os_Config == NULL) || (Os_Config->timing == NULL)) {
+        return E_OS_STATE;
+    }
+    index = counter_index(CounterID);
+    if ((index == OS_MAX_COUNTERS) || (Os_Config->timing->counters[index].software != 0u) ||
+        (Os_Config->timing->counters[index].external_driver == 0u)) {
+        return E_OS_ID;
+    }
+    if (in_hardware_tick != 0u) {
+        advance_counter(index);
+    } else {
+        taskENTER_CRITICAL();
+        advance_counter(index);
+        taskEXIT_CRITICAL();
+    }
+    return E_OK;
 }
 
 OS_MEMMAP StatusType Os_TargetNotifyNative(void)

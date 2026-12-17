@@ -405,7 +405,7 @@ int main(int argc, char **argv)
         {1u, task_name_1, basic, 20u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_ResourceConfigType resource = {0u, 10u, 1u, 0u, 0u, 0u};
-    const Os_CounterConfigType counters[2] = {{0u, 15u, 1u, 1u, 1u}, {1u, 15u, 1u, 1u, 0u}};
+    const Os_CounterConfigType counters[2] = {{0u, 15u, 1u, 1u, 1u, 0u}, {1u, 15u, 1u, 1u, 0u, 0u}};
     const Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
     const Os_ExpiryActionType action = {OS_ALARM_ACTIVATE, 1u, 0u};
     const Os_ExpiryPointType point = {0u, &action, 1u};
@@ -415,7 +415,7 @@ int main(int argc, char **argv)
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
     Os_TimeConfigType time =
-        {counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u};
+        {counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u, NULL};
     Os_TargetConfigType target =
         {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     if (argc == 2 && strcmp(argv[1], "unconfigured") == 0) {

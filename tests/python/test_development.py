@@ -529,7 +529,7 @@ class CoverageTests(unittest.TestCase):
             coverage.check_table(official)
 
     def test_readme_architecture_shows_delivered_persistence_and_network_management(self):
-        modules = ("Crc", "Fee", "Fls", "NvM", "Dem", "ComM", "LSduR", "CanSM", "CanNm", "Nm")
+        modules = ("Crc", "Fee", "Fls", "Gpt", "NvM", "Dem", "ComM", "LSduR", "CanSM", "CanNm", "Nm")
         for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
         self.assertNotIn("CanSM", coverage.SUBSTITUTES)
@@ -551,7 +551,6 @@ class CoverageTests(unittest.TestCase):
             "Wdg": "v0.4.0",
             "Mcu": "v1.0.0",
             "Port": "v1.0.0",
-            "Gpt": "v1.0.0",
             "Icu": "v1.0.0",
             "Ocu": "v1.0.0",
             "Spi": "v1.0.0",
@@ -573,7 +572,7 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("entire R24-11 SWS document", svg)
             self.assertIn("#868", svg)
             if render is coverage.focused:
-                self.assertRegex(svg, r">Mcu · Port · Gpt</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
+                self.assertRegex(svg, r">Mcu · Port</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
                 self.assertRegex(svg, r">Wdg</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
                 self.assertRegex(svg, r">WdgM</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
                 self.assertRegex(svg, r">CanTrcv</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
@@ -652,7 +651,7 @@ class CoverageTests(unittest.TestCase):
                 "RTE: SWS_RTE, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items);",
                 svg,
             )
-        self.assertIn("Delivered: 19 of 123 BSW modules", svg)
+        self.assertIn("Delivered: 20 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):

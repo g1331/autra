@@ -80,6 +80,22 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     }
     config.push_str(&stage(3));
     config.push_str("    Can_Init(Ecu_Policy.can_config);\n");
+    if description.gpt.is_some() {
+        config.push_str("    Gpt_Init(&Gpt_Config);\n");
+        for counter in &description.schedule.timing.counters {
+            if let Some(driver) = &counter.gpt_driver {
+                let channel = super::super::symbolic_names::name(
+                    "Gpt",
+                    "GptChannelConfiguration",
+                    &driver.channel_path,
+                );
+                config.push_str(&format!(
+                    "    Gpt_EnableNotification({channel});\n    Gpt_StartTimer({channel}, {}u);\n",
+                    driver.target_ticks
+                ));
+            }
+        }
+    }
     config.push_str(&stage(4));
     config.push_str("    CanIf_Init(&CanIf_Config);\n");
     if cdd {
@@ -255,8 +271,23 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         ""
     };
     retired.push((4, format!("{retire_bus}CanIf_DeInit();\n")));
-    retired.push((
-        3,
+    let mut stage3_retire = String::new();
+    if let Some(gpt) = &description.gpt {
+        for counter in &description.schedule.timing.counters {
+            if let Some(driver) = &counter.gpt_driver {
+                let channel = super::super::symbolic_names::name(
+                    "Gpt",
+                    "GptChannelConfiguration",
+                    &driver.channel_path,
+                );
+                stage3_retire.push_str(&format!("Gpt_StopTimer({channel});\n        "));
+            }
+        }
+        if gpt.deinit_api {
+            stage3_retire.push_str("Gpt_DeInit();\n        ");
+        }
+    }
+    stage3_retire.push_str(
         r#"Can_MainFunction_BusOff();
         for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
             const Can_ControllerConfigType *controller = &Ecu_Policy.can_config->controllers[i];
@@ -264,9 +295,9 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         }
         Can_MainFunction_Mode();
         Can_DeInit();
-"#
-        .to_owned(),
-    ));
+"#,
+    );
+    retired.push((3, stage3_retire));
     retired.push((1, "SchM_Deinit();\n".to_owned()));
     for (number, body) in retired {
         config.push_str(&format!("    if (reached >= {number}u) {{\n"));
@@ -305,6 +336,25 @@ pub(super) fn append_stack_lifecycle(
         source.includes.push_str(
             "#include \"Dem.h\"\n#include \"Dem_Cfg.h\"\n#include \"Fls_HostStoreControl.h\"\n",
         );
+    }
+    if description.gpt.is_some() {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_Gpt.h\"\n");
+        for (header, prefix) in [
+            ("SchM_Gpt.h", "RTE"),
+            ("Gpt.h", "GPT"),
+            ("Gpt_Cfg.h", "GPT"),
+        ] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"Gpt.h\"\n#include \"Gpt_Cfg.h\"\n");
     }
     let config = &mut source.public_functions;
     if description.dem.is_some() {

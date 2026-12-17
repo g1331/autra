@@ -410,7 +410,7 @@ pub(super) fn emit_os_and_cfg_headers(
         outputs.emit(ECU, path, bytes)?;
     }
     for (module, definitions) in &symbolic.headers {
-        if matches!(module.as_str(), "CanIf" | "PduR" | "LSduR" | "Rte") {
+        if matches!(module.as_str(), "CanIf" | "PduR" | "LSduR" | "Rte" | "Gpt") {
             continue;
         }
         let mut body =
@@ -520,6 +520,7 @@ pub(super) fn emit_schm_and_target_headers(
     ]
     .into_iter()
     .chain(description.dem.as_ref().map(|_| ("Dem", "DEM")))
+    .chain(description.gpt.as_ref().map(|_| ("Gpt", "GPT")))
     {
         let main = match module {
             "Dem" => code_prototypes(
@@ -589,6 +590,7 @@ pub(super) fn emit_schm_and_target_headers(
     ]
     .into_iter()
     .chain(description.dem.as_ref().map(|_| "Dem"))
+    .chain(description.gpt.as_ref().map(|_| "Gpt"))
     {
         outputs.emit(
             ECU,

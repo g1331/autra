@@ -350,7 +350,7 @@ pub(crate) fn sc1_tasks_project(
     )
 }
 
-fn timing_counter(name: &str, hardware: bool, seconds: &str, children: &str) -> String {
+pub(crate) fn timing_counter(name: &str, hardware: bool, seconds: &str, children: &str) -> String {
     let def = "OsCounter";
     let kind = if hardware { "HARDWARE" } else { "SOFTWARE" };
     let parameters = [
@@ -592,6 +592,141 @@ pub(crate) fn sc1_timing_project(
         root,
         target,
         include_str!("../fixtures/os/sc1_timing_application.c"),
+    )
+}
+
+pub(crate) fn insert_ecuc_module(sources: &mut [InputSource], module_xml: &str) {
+    xml_edit(
+        sources,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "Os"),
+        |text| format!("{module_xml}{text}"),
+    );
+}
+
+pub(crate) fn gpt_channel_xml(
+    name: &str,
+    id: &str,
+    mode: &str,
+    freq_hz: &str,
+    max_val: &str,
+    wakeup: &str,
+    notification: Option<&str>,
+) -> String {
+    let clk_ref = "/Configuration/Gpt/DriverConfiguration/ClockRef0";
+    let base = "/AUTOSAR/EcucDefs/Gpt/GptChannelConfigSet/GptChannelConfiguration";
+    let notif = notification.map_or_else(String::new, |sym| {
+        format!(
+            "<ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-FUNCTION-NAME-DEF\">{base}/GptNotification</DEFINITION-REF><VALUE>{sym}</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"
+        )
+    });
+    format!(
+        r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{base}</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">{base}/GptChannelId</DEFINITION-REF><VALUE>{id}</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">{base}/GptChannelMode</DEFINITION-REF><VALUE>{mode}</VALUE></ECUC-TEXTUAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">{base}/GptChannelTickFrequency</DEFINITION-REF><VALUE>{freq_hz}</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">{base}/GptChannelTickValueMax</DEFINITION-REF><VALUE>{max_val}</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{base}/GptEnableWakeup</DEFINITION-REF><VALUE>{wakeup}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>{notif}</PARAMETER-VALUES><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{base}/GptChannelClkSrcRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">{clk_ref}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#
+    )
+}
+
+pub(crate) fn gpt_module_xml(
+    channels_xml: &str,
+    enable_notif_api: &str,
+    wakeup_api: &str,
+    predef_100us: &str,
+    predef_1us: &str,
+    report_wakeup: &str,
+) -> String {
+    let gpt = "/AUTOSAR/EcucDefs/Gpt";
+    let opt = format!("{gpt}/GptConfigurationOfOptApiServices");
+    let drv = format!("{gpt}/GptDriverConfiguration");
+    let clk = format!("{drv}/GptClockReferencePoint");
+    format!(
+        r#"<ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Gpt</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">{gpt}</DEFINITION-REF><IMPLEMENTATION-CONFIG-VARIANT>VARIANT-PRE-COMPILE</IMPLEMENTATION-CONFIG-VARIANT><CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>ChannelConfigSet</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{gpt}/GptChannelConfigSet</DEFINITION-REF><SUB-CONTAINERS>{channels_xml}</SUB-CONTAINERS></ECUC-CONTAINER-VALUE><ECUC-CONTAINER-VALUE><SHORT-NAME>OptApiServices</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{opt}</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{opt}/GptDeinitApi</DEFINITION-REF><VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{opt}/GptEnableDisableNotificationApi</DEFINITION-REF><VALUE>{enable_notif_api}</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{opt}/GptTimeElapsedApi</DEFINITION-REF><VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{opt}/GptTimeRemainingApi</DEFINITION-REF><VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{opt}/GptVersionInfoApi</DEFINITION-REF><VALUE>false</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{opt}/GptWakeupFunctionalityApi</DEFINITION-REF><VALUE>{wakeup_api}</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES></ECUC-CONTAINER-VALUE><ECUC-CONTAINER-VALUE><SHORT-NAME>DriverConfiguration</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{drv}</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{drv}/GptDevErrorDetect</DEFINITION-REF><VALUE>true</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{drv}/GptPredefTimer100us32bitEnable</DEFINITION-REF><VALUE>{predef_100us}</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">{drv}/GptPredefTimer1usEnablingGrade</DEFINITION-REF><VALUE>{predef_1us}</VALUE></ECUC-TEXTUAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">{drv}/GptReportWakeupSource</DEFINITION-REF><VALUE>{report_wakeup}</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES><SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>ClockRef0</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{clk}</DEFINITION-REF><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">{clk}/GptClockReference</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Mcu/Module/Clock/ClockReference</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE></SUB-CONTAINERS></ECUC-CONTAINER-VALUE></CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES>"#
+    )
+}
+
+pub(crate) fn os_driver_xml(channel_path: Option<&str>) -> String {
+    let driver = "/AUTOSAR/EcucDefs/Os/OsCounter/OsDriver";
+    let refs = channel_path.map_or_else(String::new, |target| {
+        format!(
+            "<REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST=\"ECUC-REFERENCE-DEF\">{driver}/OsGptChannelRef</DEFINITION-REF><VALUE-REF DEST=\"ECUC-CONTAINER-VALUE\">{target}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES>"
+        )
+    });
+    format!(
+        "<SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>OsDriver</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{driver}</DEFINITION-REF>{refs}</ECUC-CONTAINER-VALUE></SUB-CONTAINERS>"
+    )
+}
+
+pub(crate) fn gpt_hardware_counter_variant() -> Vec<InputSource> {
+    let mut sources = counter_variant(false, 65535);
+    let ch_os = gpt_channel_xml(
+        "GptCh_Os2ms",
+        "0",
+        "GPT_CH_MODE_CONTINUOUS",
+        "1000",
+        "1000",
+        "false",
+        None,
+    );
+    let ch_oneshot = gpt_channel_xml(
+        "GptCh_OneShot",
+        "1",
+        "GPT_CH_MODE_ONESHOT",
+        "10000",
+        "500",
+        "false",
+        None,
+    );
+    insert_ecuc_module(
+        &mut sources,
+        &gpt_module_xml(
+            &format!("{ch_os}{ch_oneshot}"),
+            "true",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+        ),
+    );
+    let modes = ["OSDEFAULTAPPMODE"];
+    let activate = "OsAlarm/OsAlarmAction/OsAlarmActivateTask";
+    let objects = [
+        task("Task_GptVerify", "20", "1", "FULL", None, &[], &modes),
+        task("Task_GptAlarm", "21", "1", "FULL", None, &[], &[]),
+        task("Task_GptTable", "22", "1", "FULL", None, &[], &[]),
+        timing_counter(
+            "GptHwCounter",
+            true,
+            "0.002",
+            &os_driver_xml(Some("/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms")),
+        ),
+        timing_counter("InternalHwCounter", true, "0.001", ""),
+        timing_alarm(
+            "Alarm_Gpt",
+            "GptHwCounter",
+            &container(
+                "Activate",
+                activate,
+                &format!(
+                    "<REFERENCE-VALUES>{}</REFERENCE-VALUES>",
+                    reference(activate, "OsAlarmActivateTaskRef", "Task_GptAlarm")
+                ),
+            ),
+            &timing_start("OsAlarm", "ABSOLUTE", "2", Some("0"), &modes),
+        ),
+        timing_table("Table_Gpt", "GptHwCounter", true, &modes, "Task_GptTable"),
+    ];
+    insert_os(&mut sources, &objects.concat());
+    sources
+}
+
+pub(crate) fn gpt_hardware_counter_project(
+    root: &Path,
+    target: BuildTarget,
+) -> autosar_config_core::prepared::PreparedProject<'static> {
+    std::fs::create_dir_all(root).unwrap();
+    prepare_with_task_bodies(
+        &gpt_hardware_counter_variant(),
+        root,
+        target,
+        include_str!("../fixtures/os/gpt_hardware_counter_application.c"),
     )
 }
 

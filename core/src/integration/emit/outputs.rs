@@ -189,6 +189,7 @@ impl EcuOutputs {
             target,
             DeliveryMode::StandaloneVirtualEcu,
             dem,
+            false,
             can_sm,
             can_nm,
         )
@@ -198,6 +199,7 @@ impl EcuOutputs {
         target: BuildTarget,
         delivery_mode: DeliveryMode,
         dem: bool,
+        gpt: bool,
         can_sm: bool,
         can_nm: bool,
     ) -> Result<Self, Vec<PlanDiagnostic>> {
@@ -212,6 +214,7 @@ impl EcuOutputs {
                     || !(name.starts_with("CanNm")
                         || name.starts_with("Nm")
                         || name == "ComM_Nm.h"))
+                && (gpt || !(name.starts_with("Gpt") || name == "SchM_Gpt_Host.c"))
         };
         for asset in crate::resources::AssetInventory::embedded().selected(target) {
             if !selected(asset.relative_path) {

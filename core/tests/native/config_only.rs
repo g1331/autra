@@ -150,6 +150,10 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             "host-nm",
             super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap(),
         ),
+        (
+            "host-gpt",
+            super::mainline::build(&super::gpt_hardware_counter_variant()).unwrap(),
+        ),
     ];
 
     let clang = which_tool("clang");

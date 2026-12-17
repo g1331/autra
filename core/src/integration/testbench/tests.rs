@@ -1812,6 +1812,7 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
         mode_runtime: None,
         persistence: None,
         dem: None,
+        gpt: None,
         schedule: ScheduleContract {
             task: "/Os/Task_Main".into(),
             task_priority: 1,

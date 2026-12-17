@@ -75,6 +75,7 @@ uv run --locked python -m autosar_tooling requirements
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md) | CAN 接口、驱动与传输层 |
 | [Crc](crc.md) | CRC 计算与供应方发布缺口 |
 | [Fls](fls.md) | 异步 Flash 驱动与主机虚拟 NOR 扇区 |
+| [Gpt](gpt.md) | 通用定时器通道驱动与 OS 硬件计数器绑定 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
 | [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |

@@ -4,7 +4,7 @@
 #include "Ecu_Config.h"
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
-#include "Os_Mailbox.h"
+#include "Os_Mailbox.h"@GPT_INCLUDES@@GPT_VERSION_CHECKS@
 
 /* === Private Data ======================================================= */
 #define OS_START_SEC_CODE
@@ -43,6 +43,7 @@ OS_MEMMAP static const Os_TimeConfigType time_config = {
     .error_hook = NULL,
     .schedule_tables = @SCHEDULE_PTR@,
     .schedule_table_count = @SCHEDULE_COUNT@u,
+    .hardware_tick = @HARDWARE_TICK@,
 };
 @ISR_CONFIG@
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
@@ -74,6 +75,6 @@ OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
 /* === Public Functions & Callbacks ======================================= */
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-@TASK@
+@TASK@@GPT_OS_FUNCTIONS@
 #define OS_STOP_SEC_CODE
-#include "Os_MemMap.h"
+#include "Os_MemMap.h"@GPT_CALLBACKS@

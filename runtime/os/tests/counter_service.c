@@ -97,7 +97,7 @@ int main(void)
 {
     const Os_TaskConfigType task =
         {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
-    const Os_CounterConfigType counter = {0u, OSMAXALLOWEDVALUE, 1u, 1u, 1u};
+    const Os_CounterConfigType counter = {0u, OSMAXALLOWEDVALUE, 1u, 1u, 1u, 0u};
     const Os_TimeConfigType time =
         {.counters = &counter, .counter_count = 1u, .system_counter = 0u, .owner = INVALID_TASK};
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};

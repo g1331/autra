@@ -1,0 +1,69 @@
+/** @file Flat controlled mapping for Gpt: code .text, cleared state .bss, config .data.rel.ro.
+ * Repeated inclusion consumes balanced module markers.
+ * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+ */
+#include "MemMap_Compiler.h"
+#include "MemMap_Version.h"
+#if defined(GPT_START_SEC_VAR_CLEARED_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef GPT_START_SEC_VAR_CLEARED_UNSPECIFIED
+#if defined(GPT_MEMMAP_VAR_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || \
+    defined(GPT_MEMMAP_CONFIG_ACTIVE)
+#error "Nested Gpt memory section"
+#endif
+#define GPT_MEMMAP_VAR_ACTIVE
+#define GPT_VAR_CLEARED MEMMAP_DATA(".bss")
+#elif defined(GPT_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef GPT_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#ifndef GPT_MEMMAP_VAR_ACTIVE
+#error "Unmatched Gpt cleared-variable section"
+#endif
+#undef GPT_MEMMAP_VAR_ACTIVE
+#undef GPT_VAR_CLEARED
+#elif defined(GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#if defined(GPT_MEMMAP_CONFIG_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || \
+    defined(GPT_MEMMAP_VAR_ACTIVE)
+#error "Nested Gpt memory section"
+#endif
+#define GPT_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
+#define GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#elif defined(GPT_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef GPT_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#ifndef GPT_MEMMAP_CONFIG_ACTIVE
+#error "Unmatched Gpt pre-build configuration section"
+#endif
+#undef GPT_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(pop))
+#undef GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#elif defined(GPT_START_SEC_CODE)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef GPT_START_SEC_CODE
+#if defined(GPT_MEMMAP_VAR_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || \
+    defined(GPT_MEMMAP_CONFIG_ACTIVE)
+#error "Nested Gpt memory section"
+#endif
+#define GPT_MEMMAP_CODE_ACTIVE
+#define GPT_CODE MEMMAP_CODE(".text")
+#elif defined(GPT_STOP_SEC_CODE)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef GPT_STOP_SEC_CODE
+#ifndef GPT_MEMMAP_CODE_ACTIVE
+#error "Unmatched Gpt code section"
+#endif
+#undef GPT_MEMMAP_CODE_ACTIVE
+#undef GPT_CODE
+#else
+#error "Gpt_MemMap requires exactly one supported marker"
+#endif
+
+#if defined(GPT_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
+    defined(GPT_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(GPT_START_SEC_CODE) ||          \
+    defined(GPT_STOP_SEC_CODE) || defined(GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
+    defined(GPT_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+#error "Gpt_MemMap requires exactly one supported marker"
+#endif

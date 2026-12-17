@@ -177,10 +177,11 @@ int main(int argc, char **argv)
          0u},
     };
     const Os_ResourceConfigType resource = {0u, 2u, 3u, UINT32_C(1) << 5u, 0u, 0u};
-    const Os_CounterConfigType counter = {0u, 15u, 1u, 1u, 1u};
+    const Os_CounterConfigType counter = {0u, 15u, 1u, 1u, 1u, 0u};
     const Os_AlarmConfigType alarm =
         {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, AlarmBody, 0u, 0u, 0u, 0u, 0u};
-    const Os_TimeConfigType time = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
+    const Os_TimeConfigType time =
+        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
     const Os_HookConfigType hooks = {ErrorHook, NULL, NULL};
     Os_IsrEntryType entries[OS_MAX_INTERRUPTS] = {
         [5u] = OS_ISR_ENTRY(ParentISR),
