@@ -75,6 +75,9 @@ pub(in crate::integration) fn rte_sections_for_mode(
         "CALLOUT_CODE",
     ));
     let mode = plan.ecu_mode()?;
+    if mode.network.can_sm.iter().any(|net| net.delay.is_some()) {
+        sections.push(("CanSM".into(), "CALLOUT_CODE"));
+    }
     if delivery_mode.is_config_only() {
         for scope in ["CanIf", "PduR", "LSduR"] {
             sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));

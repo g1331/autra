@@ -10,8 +10,8 @@ use super::schedule::{ScheduleContract, definition_is, value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::integration) const PARAMETERS: &str = "CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels";
-pub(super) const REFERENCES: &str = "CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef";
+pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels";
+pub(super) const REFERENCES: &str = "CanSMTransceiverId CANSM_E_MODE_REQUEST_TIMEOUT CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::integration) enum NmVariant {
@@ -36,6 +36,17 @@ impl NmVariant {
 pub(in crate::integration) struct CanSmNetwork {
     pub network: String,
     pub controller: String,
+    pub controllers: Vec<String>,
+    pub retry_ticks: u32,
+    pub retry_max: u8,
+    pub dev: bool,
+    pub baud: bool,
+    pub passive: bool,
+    pub polling: bool,
+    pub timeout: Option<u16>,
+    pub delay: Option<(String, String)>,
+    #[serde(skip)]
+    pub rates: Vec<(String, u16, u32)>,
     pub threshold: u8,
     pub l1: u32,
     pub l2: u32,
@@ -118,7 +129,9 @@ fn ticks(
     default: Option<u32>,
 ) -> Result<u32, Vec<PlanDiagnostic>> {
     let ms = match value(graph, object, name, false) {
-        Some(duration) if name == "CanNmMsgCycleOffset" => decimal_thousandths(duration),
+        Some(duration) if name == "CanNmMsgCycleOffset" || name.starts_with("CanSM") => {
+            decimal_thousandths(duration)
+        }
         Some(duration) => milliseconds(duration),
         None => default,
     };
@@ -149,21 +162,37 @@ pub(super) fn inspect_can_sm(
         "CanSM_MainFunction",
         schedule,
     )?;
-    // Rejects: ECUC_CanSM_00311 => SWS_CanSM_00024, 00374
-    if flag(graph, general, "CanSMVersionInfoApi") == Some(true)
-        || flag(graph, general, "CanSMDevErrorDetect") == Some(false)
+    // Version information requires the registered AUTOSAR vendor identity.
+    if flag(graph, general, "CanSMPncSupport") == Some(true)
+        || flag(graph, general, "CanSMVersionInfoApi") == Some(true)
     {
         return Err(invalid(graph, general));
     }
     let config = one(graph, "CanSMConfiguration")?;
-    // Rejects: ECUC_CanSM_00335, 00336 => ECUC_CanSM_00335, 00336
-    let retry_max_unsupported = value(graph, config, "CanSMModeRequestRepetitionMax", false)
-        .is_some_and(|raw| crate::definitions::unsigned_integer(raw) != Some(0));
-    let retry_time_unsupported = value(graph, config, "CanSMModeRequestRepetitionTime", false)
-        .is_some_and(|raw| decimal_thousandths(raw) != Some(0));
-    if retry_max_unsupported || retry_time_unsupported {
-        return Err(fail(graph, config, "CANSM_MODE_RETRY_UNSUPPORTED"));
-    }
+    let retry_max = number(graph, config, "CanSMModeRequestRepetitionMax")
+        .ok_or_else(|| invalid(graph, config))?;
+    let retry_ticks = ticks(
+        graph,
+        config,
+        "CanSMModeRequestRepetitionTime",
+        period,
+        None,
+    )?;
+    let callout = match (
+        value(graph, general, "CanSMGetBusOffDelayFunction", false),
+        value(graph, general, "CanSMGetBusOffDelayHeader", false),
+    ) {
+        (Some(f), Some(h))
+            if super::catalog::c_identifier(f)
+                && h.strip_suffix(".h")
+                    .is_some_and(super::catalog::c_identifier) =>
+        {
+            Some((f.to_owned(), h.to_owned()))
+        }
+        (None, None) => None,
+        _ => return Err(invalid(graph, general)),
+    };
+    let baud = flag(graph, general, "CanSMSetBaudrateApi") == Some(true);
     let mut result = Vec::new();
     let mut controllers = BTreeSet::new();
     let mut event_ids = BTreeSet::new();
@@ -173,38 +202,77 @@ pub(super) fn inspect_can_sm(
             .get_mut(&comm)
             .filter(|channel| channel.can_bus && channel.can_if_controller.is_empty())
             .ok_or_else(|| invalid(graph, network))?;
-        let binding = child(graph, network, "CanSMController")?;
-        let controller = reference(graph, binding, "CanSMControllerId", "CanIfCtrlCfg")?;
-        let controller = &graph.elements[controller].object;
-        if !communication
-            .channels
-            .iter()
-            .any(|entry| &entry.can_if_controller == controller)
-            || !controllers.insert(controller)
-            // Rejects: ECUC_CanSM_00339 => SWS_CanSM_00497
-            || flag(graph, network, "CanSMBorTxConfirmationPolling") == Some(true)
-        {
+        if value(graph, network, "CanSMTransceiverId", true).is_some() {
             return Err(invalid(graph, network));
         }
+        let mut members = Vec::new();
+        let mut rates = Vec::new();
+        for binding in containers(graph, "CanSMController")
+            .into_iter()
+            .filter(|b| graph.within(*b, network))
+        {
+            let controller = reference(graph, binding, "CanSMControllerId", "CanIfCtrlCfg")?;
+            let path = &graph.elements[controller].object;
+            let driver = communication
+                .channels
+                .iter()
+                .find(|entry| &entry.can_if_controller == path)
+                .ok_or_else(|| invalid(graph, binding))?;
+            if !controllers.insert(path) {
+                return Err(invalid(graph, binding));
+            }
+            members.push(path.clone());
+            if baud {
+                let owner = graph.index(&driver.controller)?;
+                let mut ids = BTreeSet::new();
+                for rate in containers(graph, "CanControllerBaudrateConfig")
+                    .into_iter()
+                    .filter(|r| graph.within(*r, owner))
+                {
+                    let id = number::<u16>(graph, rate, "CanControllerBaudRateConfigID")
+                        .filter(|id| ids.insert(*id))
+                        .ok_or_else(|| invalid(graph, rate))?;
+                    let speed = value(graph, rate, "CanControllerBaudRate", false)
+                        .and_then(super::native_configuration::baudrate_kbit)
+                        .and_then(|n| n.checked_mul(1000))
+                        .filter(|n| *n != 0)
+                        .ok_or_else(|| invalid(graph, rate))?;
+                    rates.push((driver.controller.clone(), id, speed));
+                }
+                if ids.is_empty() {
+                    return Err(invalid(graph, owner));
+                }
+            }
+        }
+        let controller = members.first().ok_or_else(|| invalid(graph, network))?;
+        let delay = if flag(graph, network, "CanSMEnableBusOffDelay") == Some(true) {
+            Some(callout.clone().ok_or_else(|| invalid(graph, network))?)
+        } else {
+            None
+        };
         let event = containers(graph, "CanSMDemEventParameterRefs")
             .into_iter()
             .find(|event| graph.within(*event, network));
-        let dem_id = event
-            .and_then(|event| value(graph, event, "CANSM_E_BUS_OFF", true))
-            .map(|path| {
-                let object = graph.index(path)?;
-                number::<u16>(graph, object, "DemEventId")
-                    .filter(|id| {
-                        dem.is_some_and(|dem| {
-                            dem.events
-                                .iter()
-                                .any(|event| event.id == *id && event.debounce.increment != 0)
+        let mut event_id = |key| {
+            event
+                .and_then(|event| value(graph, event, key, true))
+                .map(|path| {
+                    let object = graph.index(path)?;
+                    number::<u16>(graph, object, "DemEventId")
+                        .filter(|id| {
+                            dem.is_some_and(|dem| {
+                                dem.events
+                                    .iter()
+                                    .any(|event| event.id == *id && event.debounce.increment != 0)
+                            })
                         })
-                    })
-                    .filter(|id| event_ids.insert(*id))
-                    .ok_or_else(|| invalid(graph, object))
-            })
-            .transpose()?;
+                        .filter(|id| event_ids.insert(*id))
+                        .ok_or_else(|| invalid(graph, object))
+                })
+                .transpose()
+        };
+        let dem_id = event_id("CANSM_E_BUS_OFF")?;
+        let timeout = event_id("CANSM_E_MODE_REQUEST_TIMEOUT")?;
         let l1 = ticks(graph, network, "CanSMBorTimeL1", period, None)?;
         let l2 = ticks(graph, network, "CanSMBorTimeL2", period, None)?;
         if l2 < l1 {
@@ -214,6 +282,16 @@ pub(super) fn inspect_can_sm(
         result.push(CanSmNetwork {
             network: channel.channel.clone(),
             controller: controller.clone(),
+            controllers: members,
+            retry_max,
+            retry_ticks,
+            baud,
+            delay,
+            rates,
+            timeout,
+            dev: flag(graph, general, "CanSMDevErrorDetect") == Some(true),
+            passive: flag(graph, general, "CanSMTxOfflineActiveSupport") == Some(true),
+            polling: flag(graph, network, "CanSMBorTxConfirmationPolling") == Some(true),
             threshold: number(graph, network, "CanSMBorCounterL1ToL2")
                 .ok_or_else(|| invalid(graph, network))?,
             l1,
@@ -227,6 +305,9 @@ pub(super) fn inspect_can_sm(
         .find(|(_, channel)| channel.can_bus && channel.can_if_controller.is_empty())
     {
         return Err(invalid(graph, object));
+    }
+    if callout.is_some() && !result.iter().any(|n| n.delay.is_some()) {
+        return Err(invalid(graph, general));
     }
     result.sort_by(|a, b| a.network.cmp(&b.network));
     Ok(result)

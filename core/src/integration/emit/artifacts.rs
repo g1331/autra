@@ -2106,6 +2106,19 @@ pub(in crate::integration) fn files(
         entries.entry("EcuM".into()).or_default();
     }
     merge_delivered_header_contracts(delivered, &mut entries)?;
+    if let Some(contracts) = entries.get_mut("CanSM")
+        && let Some(general) = plan
+            .mode_runtime
+            .as_ref()
+            .and_then(|mode| mode.network.can_sm.first())
+    {
+        contracts.retain(|entry| match entry.symbol.as_str() {
+            "CanSM_SetEcuPassive" => general.passive,
+            "CanSM_SetBaudrate" => general.baud,
+            "CanSM_ConfirmCtrlPnAvailability" => false,
+            _ => true,
+        });
+    }
     if plan
         .diagnostic_transport
         .as_ref()

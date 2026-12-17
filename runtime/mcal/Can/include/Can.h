@@ -164,6 +164,17 @@ CAN_CODE static inline Std_ReturnType Can_CheckWakeup(uint8 Controller)
  */
 CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
 
+/** Apply a supported baud rate while stopped.
+ * @param[in] Controller Driver controller handle.
+ * @param[in] BaudRateConfigID Configured baud rate identifier.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct instances.
+ * Ownership: No pointer retained.
+ */
+CAN_CODE Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID);
+
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
 

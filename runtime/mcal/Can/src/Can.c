@@ -77,6 +77,7 @@
 typedef struct {
     uint8 controller;                     /**< Driver identifier; installed by Init. */
     uint8 can_if;                         /**< Callback identifier; installed by Init. */
+    uint32 nominal_bitrate;               /**< Current nominal bit rate. */
     uint32 fd_tx_bitrate;                 /**< FD Tx bitrate; zero disables FD; set by Init. */
     boolean fd_tx_brs;                    /**< FD bitrate switch; set by Init. */
     Can_HostModeType can_controller_mode; /**< Controller state; Init: STOPPED. */
@@ -203,6 +204,7 @@ static CAN_CODE void Can_InstallController(
     Can_ResetController(state);
     state->controller = config->controller;
     state->can_if = config->can_if;
+    state->nominal_bitrate = config->nominal_bitrate;
     state->fd_tx_brs = (config->data_bitrate != 0u) && config->brs;
     state->fd_tx_bitrate = ((config->data_bitrate != 0u) && (!state->fd_tx_brs))
         ? config->nominal_bitrate
@@ -717,7 +719,9 @@ CAN_CODE void Can_Init(const Can_ConfigType *Config)
                 CAN_CANIF_CONTROLLER_ID,
                 Config->nominal_bitrate,
                 Config->data_bitrate,
-                Config->brs};
+                Config->brs,
+                NULL_PTR,
+                0u};
             Can_InstallController(&controllers[0], &standalone);
         } else {
             for (uint16 i = 0u; (i < CAN_CONTROLLER_CAPACITY) && (i < Config->controller_count);
@@ -750,6 +754,33 @@ CAN_CODE void Can_DeInit(void)
         }
     }
     SchM_Exit_Can_CAN_STATE();
+}
+
+CAN_CODE Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
+{
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_Can_CAN_STATE();
+    Can_ControllerRuntimeType *state = Can_Controller(Controller);
+    if ((state != NULL_PTR) && (state->can_controller_mode == CAN_STOPPED) &&
+        (state->mode_notification_pending == 0u)) {
+        for (uint16 i = 0u; i < can_configuration->controller_count; ++i) {
+            const Can_ControllerConfigType *cfg = &can_configuration->controllers[i];
+            if (cfg->controller == Controller) {
+                for (uint32 j = 0u; j < cfg->rate_count; ++j) {
+                    if (cfg->rates[j].id == BaudRateConfigID) {
+                        state->nominal_bitrate = cfg->rates[j].bitrate;
+                        if ((cfg->data_bitrate != 0u) && (!state->fd_tx_brs)) {
+                            state->fd_tx_bitrate = state->nominal_bitrate;
+                        }
+                        result = E_OK;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    SchM_Exit_Can_CAN_STATE();
+    return result;
 }
 
 CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition)

@@ -132,12 +132,13 @@ static void configure(void)
         0u,
         NULL_PTR,
         0u};
+    static const Can_BaudrateType rates[] = {{17u, 250000u}, {42u, 500000u}};
     for (uint8 channel = 0u; channel < CHANNELS; ++channel) {
         const uint8 abstract = abstract_for(channel);
         const Can_HwHandleType hrh = 2u * channel;
         const Can_HwHandleType hth = hrh + 1u;
         can_controllers[channel] =
-            (Can_ControllerConfigType){channel, abstract, 500000u, 2000000u, TRUE};
+            (Can_ControllerConfigType){channel, abstract, 500000u, 2000000u, TRUE, rates, 2u};
         hoh[hrh] = (Can_HohConfigType){hrh, channel, CAN_HOH_ID_MIXED, TRUE, 0u};
         hoh[hth] = (Can_HohConfigType){hth, channel, CAN_HOH_ID_MIXED, FALSE, 0u};
         canif_controllers[abstract] = (CanIf_ControllerConfigType){abstract, channel};
@@ -166,6 +167,9 @@ static void configure(void)
     Can_Init(&can);
     CanIf_Init(&canif);
     for (uint8 channel = 0u; channel < CHANNELS; ++channel) {
+        assert(CanIf_SetBaudrate(channel, 17u) == E_OK);
+        assert(CanIf_SetBaudrate(channel, 18u) == E_NOT_OK);
+        assert(CanIf_SetBaudrate(channel, 42u) == E_OK);
         assert(CanIf_SetControllerMode(channel, CAN_CS_STARTED) == E_OK);
     }
     Can_MainFunction_Mode();
@@ -174,6 +178,7 @@ static void configure(void)
 int main(void)
 {
     configure();
+    assert(CanIf_SetBaudrate(0u, 17u) == E_NOT_OK);
     uint8 byte = 0u;
     const PduInfoType pdu = {&byte, NULL_PTR, 1u};
     const Can_HwType wrong_hrh = {ID, 0u, 0u};

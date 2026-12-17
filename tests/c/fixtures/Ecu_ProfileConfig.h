@@ -4,6 +4,8 @@
 
 #include "Std_Types.h"
 
+#define CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_ON
+
 #define ECU_CANSM_ENABLED          STD_ON
 #define ECU_CANNM_ENABLED          STD_ON
 #define ECU_LINIF_ENABLED          STD_ON

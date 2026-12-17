@@ -165,7 +165,7 @@ fn nm_output_epochs(text: &str) -> Vec<u64> {
 #[test]
 fn aborted_and_reasserted_modes_reconcile_the_bus() {
     let scratch = Scratch::new();
-    let plan = build(&crate::support::nm::sources(1, 1, false, false)).unwrap();
+    let plan = build(&crate::support::nm::cansm_services(false)).unwrap();
     let application = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bsw-contracts/nm_mode_transitions.c");
     let project = scratch.0.join("project");
@@ -209,14 +209,21 @@ fn reference_handoff_negotiates_v2_after_the_v3_banner() {
         .find("static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)")
         .unwrap();
     let ready = startup + source[startup..].find("    return E_OK;\n}").unwrap();
-    source.insert_str(ready, r#"    if (ComM_RequestComMode(ComMConf_ComMUser_HostUser, COMM_FULL_COMMUNICATION) != E_OK) {
+    source.insert_str(
+        ready,
+        r#"    /* Complete the initial SLEEP handshake before requesting communication. */
+    CanSM_MainFunction();
+    Can_MainFunction_Mode();
+    CanSM_MainFunction();
+    if (ComM_RequestComMode(ComMConf_ComMUser_HostUser, COMM_FULL_COMMUNICATION) != E_OK) {
         return E_NOT_OK;
     }
     for (uint8 step = 0u; step < 3u; ++step) {
         CanSM_MainFunction();
         Can_MainFunction_Mode();
     }
-"#);
+"#,
+    );
     *runtime = source.into_bytes();
     let project = scratch.0.join("project");
     crate::support::mainline::write_files(&project, &files);
@@ -294,8 +301,10 @@ fn active_network_cycles_and_persists_bus_off_dtc() {
             (0, ""),
             (1, "COMM 0 FULL\n"),
             (5, ""),
+            (6, ""),
             (15, ""),
-            (16, "COMM 0 NO\n"),
+            (16, ""),
+            (17, "COMM 0 NO\n"),
             (27, "RX 0 STANDARD 0 1296 4 0900ffff\n"),
             (40, ""),
             (41, "RX 0 STANDARD 0 1296 4 0901ffff\n"),
@@ -322,12 +331,16 @@ fn active_network_cycles_and_persists_bus_off_dtc() {
         !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
         "{trace}"
     );
+    // Initial SLEEP must complete before waking. Nm sees FULL one cycle after CanSM.
+    assert_eq!(state(&trace, 5, 0, "cansm"), 2);
     // Verifies: SWS_CanNm_00111 (Ready Sleep at 40, RMR RX moves to Repeat at 41).
     for (epoch, expected) in [
         (0, 1),
-        (5, 5),
-        (15, 4),
-        (16, 3),
+        (5, 1),
+        (6, 5),
+        (15, 5),
+        (16, 4),
+        (17, 3),
         (40, 3),
         (41, 5),
         (70, 2),

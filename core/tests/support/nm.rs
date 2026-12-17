@@ -523,6 +523,26 @@ pub(crate) fn sources(
     attach(sources, channels, nm_count, passive, dem)
 }
 
+/// Enable the two optional CanSM services in a real single-channel project.
+pub(crate) fn cansm_services(dem: bool) -> Vec<InputSource> {
+    let mut inputs = sources(1, 1, false, dem);
+    let general = "CanSM/CanSMGeneral";
+    let services = param(general, "CanSMTxOfflineActiveSupport", "BOOLEAN", "true")
+        + &param(general, "CanSMSetBaudrateApi", "BOOLEAN", "true");
+    super::mainline::xml_edit(
+        &mut inputs,
+        "ecuc.arxml",
+        |node| definition(node).ends_with("/CanSMGeneral"),
+        |text| {
+            text.replace(
+                "</PARAMETER-VALUES>",
+                &format!("{services}</PARAMETER-VALUES>"),
+            )
+        },
+    );
+    inputs
+}
+
 pub(crate) fn attach(
     mut sources: Vec<InputSource>,
     channels: usize,

@@ -1,10 +1,11 @@
 /** @file Independent driver tests select the runtime's standalone defaults. */
 #ifndef ECU_PROFILE_CONFIG_H
 #define ECU_PROFILE_CONFIG_H
-#define ECU_CANSM_ENABLED     STD_OFF
-#define ECU_CANNM_ENABLED     STD_OFF
-#define COMM_USER_CAPACITY    6u
-#define COMM_CHANNEL_CAPACITY 6u
+#define CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_OFF
+#define ECU_CANSM_ENABLED               STD_OFF
+#define ECU_CANNM_ENABLED               STD_OFF
+#define COMM_USER_CAPACITY              6u
+#define COMM_CHANNEL_CAPACITY           6u
 #ifndef CAN_HOH_CAPACITY
 #define CAN_HOH_CAPACITY 12u
 #endif

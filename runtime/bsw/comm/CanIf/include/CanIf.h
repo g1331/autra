@@ -50,13 +50,17 @@
 #define CANIF_E_TXPDU_LENGTH_EXCEEDED 90u /**< Transmit length exceeds the configured PDU. */
 
 /* === Public Types ======================================================= */
-/** Channel activity (SWS_CANIF_00137); TX_OFFLINE_ACTIVE is not selected. */
+typedef enum {
+    CANIF_NO_NOTIFICATION,   /**< No frame confirmed since the last start. */
+    CANIF_TX_RX_NOTIFICATION /**< A frame has been confirmed. */
+} CanIf_NotifStatusType;
+
+/** Channel activity (SWS_CANIF_00137); TX_OFFLINE_ACTIVE simulates confirmation. */
 typedef enum {
     CANIF_OFFLINE = 0,    /**< Neither transmit nor receive is forwarded. */
     CANIF_TX_OFFLINE = 1, /**< Receive is enabled; transmit and confirmations are suppressed. */
-    CANIF_TX_OFFLINE_ACTIVE =
-        2,           /**< Reserved standard value; SetPduMode rejects it in this profile. */
-    CANIF_ONLINE = 3 /**< Transmit and receive are enabled. */
+    CANIF_TX_OFFLINE_ACTIVE = 2, /**< Receive and simulate successful transmission. */
+    CANIF_ONLINE = 3             /**< Transmit and receive are enabled. */
 } CanIf_PduModeType;
 
 /** Configured upper-layer destination for a CAN receive route. */
@@ -247,7 +251,8 @@ CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
 
 /** Change PDU gating on the started controller (SWS_CANIF_00008).
  * @param[in] ControllerId A configured abstract CanIf controller.
- * @param[in] PduModeRequest OFFLINE, TX_OFFLINE or ONLINE; TX_OFFLINE_ACTIVE is not selected.
+ * @param[in] PduModeRequest OFFLINE, TX_OFFLINE or ONLINE; TX_OFFLINE_ACTIVE simulates
+ * confirmation.
  * @return E_OK when committed in this lifetime; E_NOT_OK for an invalid mode/controller,
  * uninitialized or non-started driver. Preconditions: Initialized and actual driver STARTED;
  * otherwise E_NOT_OK. Context: task or upper-layer callback; not inside an exclusive area.
@@ -317,6 +322,27 @@ CANIF_CODE void CanIf_ControllerModeIndication(
  * Ownership: No storage is retained; upper callbacks run outside CANIF_STATE.
  */
 CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId);
+
+/** Read latched transmit confirmation for a controller.
+ * @param[in] ControllerId Abstract CanIf controller.
+ * @return Confirmation state since the last controller start.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct instances.
+ * Ownership: No pointer retained.
+ */
+CANIF_CODE CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
+
+/** Select a configured controller baud rate.
+ * @param[in] ControllerId Abstract CanIf controller.
+ * @param[in] BaudRateConfigID Configured baud rate identifier.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct instances.
+ * Ownership: No pointer retained.
+ */
+CANIF_CODE Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID);
 
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"

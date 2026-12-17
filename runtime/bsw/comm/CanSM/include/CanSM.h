@@ -4,12 +4,20 @@
 
 /* === Includes =========================================================== */
 #include "CanSM_Version.h"
+#include "Std_Types.h"
 #include "CanIf.h"
 #include "Dem_Types.h"
 #include "Rte_ComM_Type.h"
 #include "MemMap_Version.h"
 
 /* === Version Checks ===================================================== */
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
+#error "CanSM.h -> Std_Types.h: missing AUTOSAR release"
+#elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanSM.h -> Std_Types.h: incompatible AUTOSAR release"
+#endif
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANIF_AR_RELEASE_MAJOR_VERSION) || !defined(CANIF_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.h -> CanIf.h: missing AUTOSAR release"
@@ -52,22 +60,30 @@ typedef enum {
 typedef Std_ReturnType (
     *CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
 
-/** One CAN network with one CanIf controller. Timing is expressed in main periods. */
+/** One CAN network with a slice of the controller table. Timing is expressed in main periods. */
 typedef struct {
     NetworkHandleType network;     /**< CanSMComMNetworkHandleRef handle. */
-    uint8 controller;              /**< CanSMControllerId, the abstract CanIf controller. */
+    uint16 first;                  /**< First index in the controller table. */
+    uint16 count;                  /**< Number of controllers in this network. */
     uint8 l2_threshold;            /**< First consecutive bus-off count that selects L2. */
     uint32 l1_time;                /**< CanSMBorTimeL1. */
     uint32 l2_time;                /**< CanSMBorTimeL2. */
     uint32 tx_ensured_time;        /**< CanSMBorTimeTxEnsured. */
     Dem_EventIdType bus_off_event; /**< CANSM_E_BUS_OFF or 0 if unconfigured. */
     CanSM_ReportEventType report;  /**< Dem_SetEventStatus when an event is configured. */
+    Dem_EventIdType timeout_event; /**< Optional request timeout event. */
+    boolean polling;               /**< Use real Tx confirmation instead of TxEnsured. */
+    void (
+        *delay)(NetworkHandleType network, uint8 *delayCyclesPtr); /**< Optional extra BOR ticks. */
 } CanSM_NetworkType;
 
 /** Selected immutable network and time configuration. */
 typedef struct {
-    const CanSM_NetworkType *networks; /**< Distinct networks with one controller each. */
+    const CanSM_NetworkType *networks; /**< Distinct networks. */
     uint16 network_count;              /**< Number of configured networks. */
+    const uint8 *controllers;          /**< CanIf handles grouped by network. */
+    uint32 retry_ticks;                /**< Wait for a mode indication in main cycles. */
+    uint8 retry_max;                   /**< Allowed repetitions before reporting timeout. */
 } CanSM_ConfigType;
 
 /* === Public Functions & Callbacks ======================================= */
@@ -143,6 +159,59 @@ CANSM_CODE void CanSM_ControllerModeIndication(
  * Ownership: No pointer retained.
  */
 CANSM_CODE Std_ReturnType CanSM_GetBusOffCount(NetworkHandleType network, uint8 *count);
+
+/** Release the configuration once all networks have completed shutdown.
+ * @par Return
+ * None.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_DeInit(void);
+
+/** Request a baud rate change in full communication.
+ * @param[in] Network Configured ComM network handle.
+ * @param[in] BaudRateConfigID Configured baud rate identifier.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct instances.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network, uint16 BaudRateConfigID);
+
+/** Change online PDU paths to passive operation or restore them.
+ * @param[in] CanSM_Passive TRUE to suppress physical transmission.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive);
+
+/** Schedule a controller restart for a transmit timeout.
+ * @param[in] Channel ComM network with a transmit timeout.
+ * @par Return
+ * None.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct instances.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_TxTimeoutException(NetworkHandleType Channel);
+
+/** Forward controller PN availability to CanNm when configured.
+ * @param[in] ControllerId Abstract CanIf controller.
+ * @par Return
+ * None.
+ * Preconditions: Module initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct instances.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_ConfirmCtrlPnAvailability(uint8 ControllerId);
 
 #define CANSM_STOP_SEC_CODE
 #include "CanSM_MemMap.h"
