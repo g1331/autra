@@ -704,6 +704,26 @@ static CANIF_CODE void CanIf_Drain(uint8 controller)
     SchM_Exit_CanIf_CANIF_STATE();
     CanIf_DeliverOwed(controller);
 }
+
+static CANIF_CODE uint8 CanIf_AdmitTx(CanIf_TxAdmissionType *request, const PduInfoType *info)
+{
+    uint8 controller = 0u;
+    SchM_Enter_CanIf_CANIF_STATE();
+    if ((canif_configuration != NULL_PTR) && (info != NULL_PTR) && (info->SduDataPtr != NULL_PTR)) {
+        for (uint16 i = 0u; (i < CANIF_TX_CAPACITY) && (i < canif_configuration->transmit_count);
+             ++i) {
+            const CanIf_TxPduConfigType *route = &canif_configuration->transmit[i];
+            if (route->pdu == request->pdu.swPduHandle) {
+                CanIf_ReserveTx(request, i, info);
+                controller = route->controller;
+                break;
+            }
+        }
+    }
+    SchM_Exit_CanIf_CANIF_STATE();
+    return controller;
+}
+
 static CANIF_CODE void CanIf_DeliverRx(
     const CanIf_RxPduConfigType *route,
     boolean metadata,
@@ -946,21 +966,7 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
         .pdu = {.swPduHandle = TxPduId},
         .route = CANIF_TX_CAPACITY,
         .slot = CANIF_CONTROLLER_CAPACITY};
-    uint8 controller = 0u;
-    SchM_Enter_CanIf_CANIF_STATE();
-    if ((canif_configuration != NULL_PTR) && (PduInfoPtr != NULL_PTR) &&
-        (PduInfoPtr->SduDataPtr != NULL_PTR)) {
-        for (uint16 i = 0u; (i < CANIF_TX_CAPACITY) && (i < canif_configuration->transmit_count);
-             ++i) {
-            const CanIf_TxPduConfigType *route = &canif_configuration->transmit[i];
-            if (route->pdu == TxPduId) {
-                CanIf_ReserveTx(&request, i, PduInfoPtr);
-                controller = route->controller;
-                break;
-            }
-        }
-    }
-    SchM_Exit_CanIf_CANIF_STATE();
+    const uint8 controller = CanIf_AdmitTx(&request, PduInfoPtr);
     for (uint8 i = 0u; i < 2u; ++i) {
         if (request.errors[i] != 0u) {
             (void)
