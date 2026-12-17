@@ -72,10 +72,12 @@ uv run --locked python -m autosar_tooling requirements
 | [SchM](schm.md) | BSW Scheduler 生命周期与独占区的逐条处置 |
 | [OS](os/README.md) | AUTOSAR OS 与 OSEK/VDX OS 2.2.3 |
 | [COM](com.md)、[PduR](pdur.md)、[LSduR](lsdur.md) | 信号与 PDU 路由 |
-| [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md) | CAN 接口、驱动与传输层 |
+| [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md)、[CanTrcv](cantrcv.md) | CAN 接口、驱动、传输层与收发器状态机 |
 | [Crc](crc.md) | CRC 计算与供应方发布缺口 |
 | [Fls](fls.md) | 异步 Flash 驱动与主机虚拟 NOR 扇区 |
 | [Gpt](gpt.md) | 通用定时器通道驱动与 OS 硬件计数器绑定 |
+| [EcuM](ecum.md) | ECU 生命周期状态机与唤醒事件校验 |
+| [WdgM](wdgm.md)、[WdgIf](wdgif.md)、[Wdg](wdg.md) | 看门狗监督栈（Alive/Deadline/Logical）与虚拟驱动 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
 | [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |

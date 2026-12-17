@@ -1136,7 +1136,7 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(c.setCommFocus).toHaveBeenCalledWith({ subTab: 'nm' });
   expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
-  // Delivered LSduR & Fls cards are active and interactive; CanTrcv & IoHwAb carry M4 planned badges
+  // Delivered LSduR, Fls & CanTrcv cards are not planned; IoHwAb carries M4 planned badge
   const lsdurCard = view.container.querySelector('[data-mod="LSduR"]');
   expect(lsdurCard.dataset.present).toBe('true');
   expect(lsdurCard.dataset.role).toBe('blue');
@@ -1153,7 +1153,7 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
   fireEvent.mouseLeave(canIfCard);
 
-  // Clicking planned M4 modules (IoHwAb & CanTrcv) opens right help drawer instead of fake editor
+  // Clicking planned M4 module (IoHwAb) opens right help drawer instead of fake editor
   const ioHwAbCard = view.container.querySelector('[data-mod="IoHwAb"]');
   expect(ioHwAbCard.className).toContain('planned');
   expect(ioHwAbCard.textContent).toContain('M4');
@@ -1163,10 +1163,10 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(c.setInspectorVisible).toHaveBeenCalledWith(true);
 
   const canTrcvCard = view.container.querySelector('[data-mod="CanTrcv"]');
-  expect(canTrcvCard.className).toContain('planned');
-  expect(canTrcvCard.textContent).toContain('M4');
+  expect(canTrcvCard.className).not.toContain('planned');
+  expect(canTrcvCard.textContent).not.toContain('M4');
   fireEvent.click(canTrcvCard);
-  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'CanTrcv' }));
+  expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
   // Clicking Dem opens DiagnosticsView focused on the Dem sub-tab
   fireEvent.click(view.container.querySelector('[data-mod="Dem"]'));

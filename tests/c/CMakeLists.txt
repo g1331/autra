@@ -156,6 +156,18 @@ add_executable(test_gpt test_gpt.c)
 target_link_libraries(test_gpt PRIVATE bsw_reference unity)
 add_test(NAME gpt COMMAND test_gpt)
 
+add_executable(test_ecum test_ecum.c)
+target_link_libraries(test_ecum PRIVATE bsw_reference unity)
+add_test(NAME ecum COMMAND test_ecum)
+
+add_executable(test_wdg_stack test_wdg_stack.c)
+target_link_libraries(test_wdg_stack PRIVATE bsw_reference unity)
+add_test(NAME wdg_stack COMMAND test_wdg_stack)
+
+add_executable(test_cantrcv test_cantrcv.c "${host}/src/CanTrcv_Host.c")
+target_link_libraries(test_cantrcv PRIVATE bsw_reference unity)
+add_test(NAME cantrcv COMMAND test_cantrcv)
+
 add_executable(test_fee test_fee.c)
 target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")

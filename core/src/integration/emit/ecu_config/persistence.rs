@@ -16,6 +16,7 @@ fn round_up(bytes: u64, alignment: u64) -> u64 {
 pub(super) fn emit(
     persistence: Option<&PersistenceContract>,
     dem: Option<&DemContract>,
+    ecum_enabled: bool,
     delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
@@ -263,9 +264,9 @@ static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 
 {dem_drain}#define RTE_ECUM_STOP_SEC_CODE
 #include "Rte_MemMap.h"
-{public_functions}#define RTE_ECUM_START_SEC_CODE
-#include "Rte_MemMap.h"
-RTE_ECUM_CODE void EcuM_StartupTwo(void)
+{public_functions}#define ECUM_START_SEC_CODE
+#include "EcuM_MemMap.h"
+ECUM_CODE void {startup_symbol}(void)
 {{
 {pre_init}    const uint32 layout = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
     const Fee_ConfigType fee_config = {{
@@ -281,7 +282,10 @@ RTE_ECUM_CODE void EcuM_StartupTwo(void)
         ShutdownOS(E_OS_STATE);
     }}
 {dem_init}}}
-
+#define ECUM_STOP_SEC_CODE
+#include "EcuM_MemMap.h"
+#define RTE_ECUM_START_SEC_CODE
+#include "Rte_MemMap.h"
 RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 {{
     Std_ReturnType status = E_OK;
@@ -297,6 +301,7 @@ RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 #define RTE_ECUM_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 "#,
+            startup_symbol = if ecum_enabled { "Ecu_PersistenceStartupTwo" } else { "EcuM_StartupTwo" },
             private_data = c_layout::banner("Private Data"),
             public_data = c_layout::banner("Public Data"),
             private_functions = c_layout::banner("Private Functions"),

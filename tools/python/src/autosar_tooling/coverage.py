@@ -49,8 +49,8 @@ def d(label: str, document: str) -> Module:
 GROUPS: list[tuple[str, list[Module]]] = [
     ("System Services", [
         d("Os", "OS"), d("BswM", "BSWModeManager"), d("Det", "DefaultErrorTracer"),
-        m("EcuM", "ECUStateManager", "v0.4.0", SUBSTITUTE), m("WdgM", "WatchdogManager", "v0.4.0"),
-        m("WdgIf", "WatchdogInterface", "v0.4.0"), m("FiM", "FunctionInhibitionManager"),
+        d("EcuM", "ECUStateManager"), d("WdgM", "WatchdogManager"),
+        d("WdgIf", "WatchdogInterface"), m("FiM", "FunctionInhibitionManager"),
         m("HwTm", "HWTestManager"), m("StbM", "SynchronizedTimeBaseManager"),
         m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
         m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
@@ -71,7 +71,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
         d("CanSM", "CANStateManager"), d("CanNm", "CANNetworkManagement"),
-        m("CanTrcv", "CANTransceiverDriver", "v0.4.0"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
+        d("CanTrcv", "CANTransceiverDriver"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
         m("CanTSyn", "TimeSyncOverCAN"), m("J1939Tp", "SAEJ1939TransportLayer"),
         m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),
         m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol"), m("TtcanIf", "TTCANInterface", "—")]),
@@ -115,12 +115,12 @@ MCAL = [
     m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
     m("Dio", "DIODriver", "v0.4.0"), m("Adc", "ADCDriver", "v0.4.0"), d("Gpt", "GPTDriver"),
     m("Pwm", "PWMDriver", "v0.4.0"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
-    m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), m("Wdg", "WatchdogDriver", "v0.4.0"),
+    m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), d("Wdg", "WatchdogDriver"),
     d("Fls", "FlashDriver"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
     m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
 ]
 # The project code that stands in for a standard module on the host targets.
-SUBSTITUTES = {"EcuM": "Ecu_Target"}
+SUBSTITUTES: dict[str, str] = {}
 # Specifications that are not BSW modules; BSWGeneral is accounted per module elsewhere.
 RTE = d("RTE", "RTE")
 CROSS = [
@@ -354,6 +354,7 @@ def focused(tallies: dict[str, Tally]) -> str:
         ("EcuM", 184, 104),
         ("Dem", 36, 172),
         ("WdgM", 184, 172),
+        ("WdgIf", 184, 240),
     ):
         place(label, x, top + y)
     canvas.panel(30, row2, 300, 92, "Microcontroller Drivers", fill="#ffffff")

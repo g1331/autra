@@ -360,6 +360,7 @@ function computeArchitectureModel(
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
   const canSmPresent = Boolean(canSmFull || plan?.modeRuntime);
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
+  const canTrcvPresent = Boolean(info('CanTrcv'));
   const canNmVariant = nm.globalPassiveMode ? 'PASSIVE' : 'FULL';
   const ecuMHasGoDown = Boolean(demPresent || nvmPresent || canNmPresent);
 
@@ -525,10 +526,9 @@ function computeArchitectureModel(
       `${comm.channels.length || 1} ch · ${comm.totalFrames}`,
       'communication',
     ),
-    CanTrcv: makeModule('CanTrcv', 'neutral', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.CanTrcv',
-      plannedTag: 'M4',
+    CanTrcv: makeModule('CanTrcv', canTrcvPresent ? 'blue' : 'neutral', '', 'communication', {
+      planned: false,
+      presentOverride: canTrcvPresent,
     }),
     Can: makeModule('Can', 'blue', canSummary, 'communication', {
       targetChannel: comm.channels[0]?.id,

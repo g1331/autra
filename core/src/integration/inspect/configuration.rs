@@ -56,6 +56,11 @@ OsCounterTicksPerBase OsCounterType OsSecondsPerTick OsEventMask OsErrorHook OsP
 OsPreTaskHook OsProtectionHook OsShutdownHook OsStartupHook OsScalabilityClass OsStatus
 OsLockTrustedFunctionCall OsStackMonitoring OsUseArti OsUseGetServiceId OsUseParameterAccess OsUseResScheduler OsTaskActivation OsTaskPriority OsTaskSchedule OsResourceProperty
 GptChannelId GptChannelMode GptChannelTickFrequency GptChannelTickValueMax GptEnableWakeup GptNotification GptDeinitApi GptEnableDisableNotificationApi GptTimeElapsedApi GptTimeRemainingApi GptVersionInfoApi GptWakeupFunctionalityApi GptDevErrorDetect GptPredefTimer100us32bitEnable GptPredefTimer1usEnablingGrade GptReportWakeupSource
+EcuMDevErrorDetect EcuMVersionInfoApi EcuMMainFunctionPeriod EcuMAlarmClockPresent EcuMModeHandling EcuMResetLoopDetection EcuMSetProgrammableInterrupts EcuMIgnoreWakeupEvValOffPreOS EcuMDefaultShutdownTarget EcuMSleepModeId EcuMSleepModeSuspend EcuMCheckWakeupTimeout EcuMValidationTimeout EcuMWakeupSourceId EcuMWakeupSourcePolling EcuMFlexUser EcuMResetModeId EcuMShutdownCauseId
+WdgDevErrorDetect WdgDisableAllowed WdgVersionInfoApi WdgIndex WdgInitialTimeout WdgMaxTimeout WdgRunArea WdgTriggerMode WdgDefaultMode
+WdgIfDevErrorDetect WdgIfVersionInfoApi WdgIfDeviceIndex
+WdgMDevErrorDetect WdgMEnableTimeoutDetection WdgMVersionInfoApi WdgMImmediateReset WdgMOffModeEnabled WdgMSwClusterSupport WdgMSupervisedEntityId WdgMCheckpointId WdgMWatchdogName WdgMExpiredSupervisionCycleTol WdgMModeId WdgMExpectedAliveIndications WdgMMaxMargin WdgMMinMargin WdgMSupervisionReferenceCycle WdgMDeadlineMax WdgMDeadlineMin WdgMFailedAliveSupervisionRefCycleTol WdgMTriggerConditionValue WdgMWatchdogMode
+CanTrcvDevErrorDetect CanTrcvVersionInfoApi CanTrcvIndex CanTrcvMainFunctionPeriod CanTrcvWakeUpSupport CanTrcvChannelId CanTrcvChannelUsed CanTrcvControlsPowerSupply CanTrcvHwPnSupport CanTrcvInitState CanTrcvMaxBaudrate CanTrcvWakeupByBusUsed
 PduRConfigurationId PduRDestPduHandleId PduRTransmissionConfirmation PduRSourcePduHandleId PduRSrcPduUpTxConf PduRDestPduDataProvision
 RteBswPositionInTask RtePositionInTask RteEventIsMappedToTask RteBswEventIsMappedToTask";
 
@@ -83,6 +88,10 @@ DcmDspCommonAuthorizationSecurityLevelRef DcmDspStartRoutineCommonAuthorizationR
 DcmDspStopRoutineCommonAuthorizationRef DcmDspRequestRoutineResultsCommonAuthorizationRef
 OsAlarmSetEventRef OsAlarmSetEventTaskRef OsAlarmActivateTaskRef OsAlarmIncrementCounterRef OsGptChannelRef OsScheduleTableActivateTaskRef OsTaskAppModeRef OsTaskEventRef OsTaskResourceRef OsIsrResourceRef OsResourceLinkedResourceRef OsMemoryMappingCodeLocationRef
 GptChannelClkSrcRef GptClockReference
+EcuMDefaultAppMode EcuMOSResource EcuMDefaultResetModeRef EcuMDefaultSleepModeRef EcuMSleepModeMcuModeRef EcuMWakeupSourceMask EcuMComMChannelRef EcuMResetReasonRef EcuMNormalMcuModeRef EcuMGoDownAllowedUserRef
+WdgIfDriverRef
+WdgMInternalCheckpointInitialRef WdgMInternallCheckpointFinalRef WdgMOSCounter WdgMInternalTransitionSourceRef WdgMInternalTransitionDestRef WdgMWatchdogDeviceRef WdgMInitialMode WdgMAliveSupervisionCheckpointRef WdgMDeadlineStartRef WdgMDeadlineStopRef WdgMExternalCheckpointInitialRef WdgMExternalCheckpointFinalRef WdgMExternalTransitionSourceRef WdgMExternalTransitionDestRef WdgMLocalStatusSupervisedEntityRef WdgMTriggerWatchdogRef
+CanTrcvWakeupSourceRef
 PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
@@ -650,6 +659,11 @@ fn inspect_with_catalog(
     selected.extend(modules.iter().copied().filter(|index| {
         definition_is(graph, *index, "Crc")
             || definition_is(graph, *index, "Gpt")
+            || definition_is(graph, *index, "EcuM")
+            || definition_is(graph, *index, "Wdg")
+            || definition_is(graph, *index, "WdgIf")
+            || definition_is(graph, *index, "WdgM")
+            || definition_is(graph, *index, "CanTrcv")
             || definition_is(graph, *index, "NvM")
             || definition_is(graph, *index, "Fee")
             || ["CanSM", "CanNm", "Nm"]
@@ -889,6 +903,7 @@ fn inspect_with_catalog(
             "GptPredefTimer1usEnablingGrade",
             "GPT_PREDEF_TIMER_1US_DISABLED",
         ),
+        ("WdgMSwClusterSupport", "DISABLE_SW_CLUSTER_SUPPORT"),
         ("PduRDestPduDataProvision", "PDUR_DIRECT"),
         ("DcmDspDataScalingInfoSize", "0"),
         ("DcmDspMaxDidToRead", "2"),
@@ -916,6 +931,11 @@ fn inspect_with_catalog(
         ("GptWakeupFunctionalityApi", false),
         ("GptReportWakeupSource", false),
         ("GptPredefTimer100us32bitEnable", false),
+        ("EcuMAlarmClockPresent", false),
+        ("EcuMResetLoopDetection", false),
+        ("EcuMSetProgrammableInterrupts", false),
+        ("CanTrcvControlsPowerSupply", false),
+        ("CanTrcvHwPnSupport", false),
     ];
     let tx_buffering = records.iter().any(|record| {
         graph.objects.get(&record.path).is_some_and(|index| {

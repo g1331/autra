@@ -8,6 +8,7 @@ pub(crate) mod com_protection;
 pub(crate) mod definition_sources;
 pub(crate) mod dem;
 mod dem_services;
+pub(crate) mod ecum_wdg_cantrcv;
 pub(crate) mod generated_packages;
 pub(crate) mod mainline;
 pub(crate) mod multichannel;

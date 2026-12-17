@@ -175,6 +175,20 @@ fn is_host_only_template(asset_path: &str) -> bool {
     )
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::integration) struct OptionalModules {
+    pub dem: bool,
+    pub gpt: bool,
+    pub ecum: bool,
+    pub persistence: bool,
+    pub wdg: bool,
+    pub wdg_if: bool,
+    pub wdg_m: bool,
+    pub cantrcv: bool,
+    pub can_sm: bool,
+    pub can_nm: bool,
+}
+
 impl EcuOutputs {
     /// Registers every asset selected for `target`, reserving template assets
     /// for their emitter.
@@ -188,33 +202,55 @@ impl EcuOutputs {
         Self::new_for_mode(
             target,
             DeliveryMode::StandaloneVirtualEcu,
-            dem,
-            false,
-            can_sm,
-            can_nm,
+            OptionalModules {
+                dem,
+                can_sm,
+                can_nm,
+                ..OptionalModules::default()
+            },
         )
     }
 
     pub(in crate::integration) fn new_for_mode(
         target: BuildTarget,
         delivery_mode: DeliveryMode,
-        dem: bool,
-        gpt: bool,
-        can_sm: bool,
-        can_nm: bool,
+        modules: OptionalModules,
     ) -> Result<Self, Vec<PlanDiagnostic>> {
         let mut outputs = Self {
             files: BTreeMap::new(),
             templates: BTreeMap::new(),
         };
+        let dem = modules.dem;
+        let can_sm = modules.can_sm;
         let selected = |path: &str| {
             let name = path.rsplit('/').next().unwrap_or(path);
-            (can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
-                && (can_nm
+            let is_ecum_hdr = matches!(name, "EcuM.h" | "EcuM_Version.h" | "EcuM_MemMap.h");
+            let is_ecum_src = matches!(name, "EcuM.c" | "SchM_EcuM_Host.c");
+            let is_wdg_only = matches!(
+                name,
+                "Wdg.h"
+                    | "Wdg_Version.h"
+                    | "Wdg_MemMap.h"
+                    | "Wdg.c"
+                    | "Wdg_Host.h"
+                    | "SchM_Wdg_Host.c"
+            );
+            let is_wdgif = name.starts_with("WdgIf");
+            let is_wdgm = name.starts_with("WdgM") || name == "SchM_WdgM_Host.c";
+            let is_cantrcv = name.starts_with("CanTrcv") || name == "SchM_CanTrcv_Host.c";
+            (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
+                && (modules.can_nm
                     || !(name.starts_with("CanNm")
                         || name.starts_with("Nm")
                         || name == "ComM_Nm.h"))
-                && (gpt || !(name.starts_with("Gpt") || name == "SchM_Gpt_Host.c"))
+                && (modules.gpt || !(name.starts_with("Gpt") || name == "SchM_Gpt_Host.c"))
+                && ((modules.ecum || modules.persistence) || !is_ecum_hdr)
+                && (modules.ecum || !is_ecum_src)
+                && (modules.wdg || !is_wdg_only)
+                && ((modules.wdg_if || modules.wdg || modules.wdg_m) || !is_wdgif)
+                && (modules.wdg_if || name != "WdgIf.c")
+                && (modules.wdg_m || !is_wdgm)
+                && (modules.cantrcv || !is_cantrcv)
         };
         for asset in crate::resources::AssetInventory::embedded().selected(target) {
             if !selected(asset.relative_path) {

@@ -410,7 +410,19 @@ pub(super) fn emit_os_and_cfg_headers(
         outputs.emit(ECU, path, bytes)?;
     }
     for (module, definitions) in &symbolic.headers {
-        if matches!(module.as_str(), "CanIf" | "PduR" | "LSduR" | "Rte" | "Gpt") {
+        if matches!(
+            module.as_str(),
+            "CanIf"
+                | "PduR"
+                | "LSduR"
+                | "Rte"
+                | "Gpt"
+                | "EcuM"
+                | "Wdg"
+                | "WdgIf"
+                | "WdgM"
+                | "CanTrcv"
+        ) {
             continue;
         }
         let mut body =
@@ -521,6 +533,16 @@ pub(super) fn emit_schm_and_target_headers(
     .into_iter()
     .chain(description.dem.as_ref().map(|_| ("Dem", "DEM")))
     .chain(description.gpt.as_ref().map(|_| ("Gpt", "GPT")))
+    .chain(description.ecum.as_ref().map(|_| ("EcuM", "ECUM")))
+    .chain(description.watchdog.wdg.as_ref().map(|_| ("Wdg", "WDG")))
+    .chain(
+        description
+            .watchdog
+            .wdg_m
+            .as_ref()
+            .map(|_| ("WdgM", "WDGM")),
+    )
+    .chain(description.cantrcv.as_ref().map(|_| ("CanTrcv", "CANTRCV")))
     {
         let main = match module {
             "Dem" => code_prototypes(
@@ -591,6 +613,10 @@ pub(super) fn emit_schm_and_target_headers(
     .into_iter()
     .chain(description.dem.as_ref().map(|_| "Dem"))
     .chain(description.gpt.as_ref().map(|_| "Gpt"))
+    .chain(description.ecum.as_ref().map(|_| "EcuM"))
+    .chain(description.watchdog.wdg.as_ref().map(|_| "Wdg"))
+    .chain(description.watchdog.wdg_m.as_ref().map(|_| "WdgM"))
+    .chain(description.cantrcv.as_ref().map(|_| "CanTrcv"))
     {
         outputs.emit(
             ECU,

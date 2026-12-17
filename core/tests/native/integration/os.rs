@@ -26,7 +26,12 @@ fn checked(
 
 /// Builds `project` with the delivered `ecu-tool.py` and returns the binary.
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
-fn build_ecu(project: &Path, output: &Path, mode: &str, control: Option<&Path>) -> PathBuf {
+pub(super) fn build_ecu(
+    project: &Path,
+    output: &Path,
+    mode: &str,
+    control: Option<&Path>,
+) -> PathBuf {
     finish_build(
         super::tooling::ecu_fixture_build_command(project, output, mode, control),
         output,
@@ -60,7 +65,7 @@ fn finish_build(mut command: std::process::Command, output: &Path) -> PathBuf {
 }
 
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
-fn run(binary: &Path, arguments: &[&str]) -> String {
+pub(super) fn run(binary: &Path, arguments: &[&str]) -> String {
     let mut command = std::process::Command::new(binary);
     command.args(arguments);
     let output = checked(

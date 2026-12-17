@@ -165,11 +165,12 @@ fn generated_c_analysis_samples() {
         ("no-diagnostic", "UINT8", "UINT8", 21),
         ("production-can", "UINT16", "UINT16", 20),
         ("host-cantp", "UINT16", "UINT16", 20),
-        ("host-persistence", "UINT16", "UINT16", 20),
-        ("host-dem", "UINT16", "UINT16", 21),
-        ("host-uds", "UINT16", "UINT16", 21),
-        ("host-control", "UINT16", "UINT16", 24),
-        ("host-nm", "UINT16", "UINT16", 24),
+        ("host-persistence", "UINT16", "UINT16", 21),
+        ("host-dem", "UINT16", "UINT16", 22),
+        ("host-uds", "UINT16", "UINT16", 22),
+        ("host-control", "UINT16", "UINT16", 25),
+        ("host-nm", "UINT16", "UINT16", 25),
+        ("host-ecum-wdg-cantrcv", "UINT16", "UINT16", 25),
     ] {
         let include = output.join(sample).join("generated/include");
         // The bridge uses the host .text section and runs only in the host delivery layer.

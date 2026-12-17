@@ -63,6 +63,9 @@ fn render_stack_lifecycle_variant(
     Det_Start();
 "#,
     );
+    if description.ecum.is_some() {
+        config.push_str("    EcuM_Init();\n");
+    }
     if description.persistence.is_some() {
         config.push_str(
             r#"    SchM_StartTiming();
@@ -77,9 +80,17 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     EcuM_StartupTwo();
 "#,
         );
+    } else if description.ecum.is_some() {
+        config.push_str("    EcuM_StartupTwo();\n");
     }
     config.push_str(&stage(3));
     config.push_str("    Can_Init(Ecu_Policy.can_config);\n");
+    if description.cantrcv.is_some() {
+        config.push_str("    CanTrcv_Init(&CanTrcv_Config);\n");
+    }
+    if description.watchdog.wdg.is_some() {
+        config.push_str("    Wdg_Init(&Wdg_Config);\n");
+    }
     if description.gpt.is_some() {
         config.push_str("    Gpt_Init(&Gpt_Config);\n");
         for counter in &description.schedule.timing.counters {
@@ -122,6 +133,9 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     BswM_Init(&bswm_config);
 "#,
     );
+    if description.watchdog.wdg_m.is_some() {
+        config.push_str("    WdgM_Init(&WdgM_Config);\n");
+    }
     // Stage 7 exists only with a diagnostic transport; the numbering stays fixed.
     if description.has_transport() {
         config.push_str(&stage(7));
@@ -214,6 +228,19 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     if active_mask.is_some() {
         config.push_str("    }\n");
     }
+    if description.ecum.is_some() {
+        config.push_str("    EcuM_MainFunction();\n");
+    }
+    if description
+        .cantrcv
+        .as_ref()
+        .is_some_and(|cfg| cfg.wakeup_by_polling)
+    {
+        config.push_str("    CanTrcv_MainFunction();\n");
+    }
+    if description.watchdog.wdg_m.is_some() {
+        config.push_str("    WdgM_MainFunction();\n");
+    }
     config.push_str(
         r#"    return (Can_HostFlush() == ECU_OK) ? E_OK : E_NOT_OK;
 }
@@ -258,13 +285,16 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     if description.has_transport() {
         retired.push((7, "CanTp_Shutdown();\n".to_owned()));
     }
-    retired.push((
-        6,
+    let mut stage6_retire = String::new();
+    if description.watchdog.wdg_m.is_some() {
+        stage6_retire.push_str("WdgM_DeInit();\n        ");
+    }
+    stage6_retire.push_str(
         r#"BswM_Deinit();
         Com_DeInit();
-"#
-        .to_owned(),
-    ));
+"#,
+    );
+    retired.push((6, stage6_retire));
     let retire_bus = if cdd {
         "Ecu_HostBusSM_DeInit();\n        "
     } else {
@@ -298,7 +328,12 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
 "#,
     );
     retired.push((3, stage3_retire));
-    retired.push((1, "SchM_Deinit();\n".to_owned()));
+    let mut stage1_retire = String::new();
+    if description.ecum.is_some() {
+        stage1_retire.push_str("EcuM_Shutdown();\n        ");
+    }
+    stage1_retire.push_str("SchM_Deinit();\n");
+    retired.push((1, stage1_retire));
     for (number, body) in retired {
         config.push_str(&format!("    if (reached >= {number}u) {{\n"));
         if testing {
@@ -355,6 +390,83 @@ pub(super) fn append_stack_lifecycle(
         source
             .includes
             .push_str("#include \"Gpt.h\"\n#include \"Gpt_Cfg.h\"\n");
+    }
+    if description.ecum.is_some() {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_EcuM.h\"\n");
+        for (header, prefix) in [
+            ("SchM_EcuM.h", "RTE"),
+            ("EcuM.h", "ECUM"),
+            ("EcuM_Cfg.h", "ECUM"),
+        ] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        if description.persistence.is_none() {
+            source.includes.push_str("#include \"EcuM.h\"\n");
+        }
+        source.includes.push_str("#include \"EcuM_Cfg.h\"\n");
+    }
+    if description.cantrcv.is_some() {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_CanTrcv.h\"\n");
+        for (header, prefix) in [
+            ("SchM_CanTrcv.h", "RTE"),
+            ("CanTrcv.h", "CANTRCV"),
+            ("CanTrcv_Cfg.h", "CANTRCV"),
+        ] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"CanTrcv.h\"\n#include \"CanTrcv_Cfg.h\"\n");
+    }
+    if description.watchdog.wdg.is_some() {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_Wdg.h\"\n");
+        for (header, prefix) in [
+            ("SchM_Wdg.h", "RTE"),
+            ("Wdg.h", "WDG"),
+            ("Wdg_Cfg.h", "WDG"),
+        ] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"Wdg.h\"\n#include \"Wdg_Cfg.h\"\n");
+    }
+    if description.watchdog.wdg_m.is_some() {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_WdgM.h\"\n");
+        for (header, prefix) in [
+            ("SchM_WdgM.h", "RTE"),
+            ("WdgM.h", "WDGM"),
+            ("WdgM_Cfg.h", "WDGM"),
+        ] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"WdgM.h\"\n#include \"WdgM_Cfg.h\"\n");
     }
     let config = &mut source.public_functions;
     if description.dem.is_some() {

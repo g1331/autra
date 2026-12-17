@@ -46,6 +46,12 @@ pub struct PlanDescription {
     pub dem: Option<super::dem::DemContract>,
     #[serde(skip)]
     pub gpt: Option<super::gpt::GptContract>,
+    #[serde(skip)]
+    pub ecum: Option<super::ecum::EcuMContract>,
+    #[serde(skip)]
+    pub watchdog: super::watchdog::WatchdogStackContract,
+    #[serde(skip)]
+    pub cantrcv: Option<super::cantrcv::CanTrcvContract>,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -174,6 +180,9 @@ pub(in crate::integration) struct CompositionInputs {
     persistence: Option<super::persistence::PersistenceContract>,
     dem: Option<super::dem::DemContract>,
     gpt: Option<super::gpt::GptContract>,
+    ecum: Option<super::ecum::EcuMContract>,
+    watchdog: super::watchdog::WatchdogStackContract,
+    cantrcv: Option<super::cantrcv::CanTrcvContract>,
     schedule: ScheduleContract,
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
@@ -220,8 +229,11 @@ pub(in crate::integration) fn inspect_composition(
     let persistence = super::persistence::inspect(graph)?;
     let dem = super::dem::inspect(graph, definition_catalog, persistence.as_ref())?;
     let gpt = super::gpt::inspect(graph)?;
+    let ecum = super::ecum::inspect(graph)?;
+    let cantrcv = super::cantrcv::inspect(graph, ecum.as_ref())?;
     let mut schedule =
         schedule::inspect_events(graph, &bindings, &periodic, &servers, gpt.as_ref())?;
+    let watchdog = super::watchdog::inspect(graph, &schedule.timing.counters)?;
     schedule::validate_dispatch(graph, &schedule, &composition)?;
     for component in &composition.components {
         for runnable in &component.runnables {
@@ -907,6 +919,9 @@ pub(in crate::integration) fn inspect_composition(
         persistence,
         dem,
         gpt,
+        ecum,
+        watchdog,
+        cantrcv,
         schedule,
         signals,
         diagnostic,
@@ -1030,6 +1045,9 @@ fn assemble_composition(
         persistence,
         dem,
         gpt,
+        ecum,
+        watchdog,
+        cantrcv,
         schedule,
         signals,
         diagnostic,
@@ -1064,6 +1082,9 @@ fn assemble_composition(
             persistence,
             dem,
             gpt,
+            ecum,
+            watchdog,
+            cantrcv,
             schedule,
             signals,
             diagnostic,

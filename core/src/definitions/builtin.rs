@@ -14,6 +14,8 @@ const PDU: &str = "EcuC/EcucConfigSet/EcucPduCollection/Pdu";
 struct Author<'a>(&'a mut DefinitionCatalog);
 #[path = "builtin_network_management.rs"]
 mod network_management;
+#[path = "builtin_system_watchdog.rs"]
+mod system_watchdog;
 impl Author<'_> {
     fn container(
         &mut self,
@@ -240,6 +242,7 @@ pub(super) fn populate(
     communication(&mut a)?;
     mode_management(&mut a)?;
     network_management::populate(&mut a)?;
+    system_watchdog::populate(&mut a)?;
     diagnostic(&mut a)?;
     error_tracing(&mut a)?;
     gpt(&mut a)?;

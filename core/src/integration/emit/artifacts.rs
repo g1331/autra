@@ -18,6 +18,10 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "Can" => Some("CAN_STATE"),
         "Fls" => Some("FLS_STATE"),
         "Gpt" => Some("GPT_STATE"),
+        "EcuM" => Some("ECUM_STATE"),
+        "WdgM" => Some("WDGM_STATE"),
+        "Wdg" => Some("WDG_STATE"),
+        "CanTrcv" => Some("CANTRCV_STATE"),
         "CanIf" => Some("CANIF_STATE"),
         "CanSM" => Some("CANSM_STATE"),
         "CanNm" => Some("CANNM_STATE"),
@@ -185,6 +189,26 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         delivered
             .contains_key("mcal/Gpt/src/Gpt.c")
             .then_some("Gpt"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/sys/EcuM/src/EcuM.c")
+            .then_some("EcuM"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/sys/WdgM/src/WdgM.c")
+            .then_some("WdgM"),
+    )
+    .chain(
+        delivered
+            .contains_key("mcal/Wdg/src/Wdg.c")
+            .then_some("Wdg"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/comm/CanTrcv/src/CanTrcv.c")
+            .then_some("CanTrcv"),
     )
     .chain(["CanSM", "CanNm"].into_iter().filter(|module| {
         delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
@@ -919,7 +943,8 @@ fn merge_delivered_header_contracts(
     entries: &mut BTreeMap<String, Vec<SymbolContract>>,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     for (&path, bytes) in delivered {
-        if path == "common/include/EcuM.h" && !entries.contains_key("EcuM") {
+        let full_ecum = delivered.contains_key("bsw/sys/EcuM/src/EcuM.c");
+        if path == "bsw/sys/EcuM/include/EcuM.h" && !full_ecum && !entries.contains_key("EcuM") {
             continue;
         }
         if !((path.starts_with("bsw/") || path.starts_with("mcal/") || path.starts_with("common/"))
@@ -939,6 +964,12 @@ fn merge_delivered_header_contracts(
         let source = std::str::from_utf8(bytes).map_err(|_| PlanDiagnostic::plan_premise(path))?;
         for declaration in super::module_contracts::declarations(source)? {
             if declaration.name.starts_with("SchM_") {
+                continue;
+            }
+            if path == "bsw/sys/EcuM/include/EcuM.h"
+                && !full_ecum
+                && declaration.name != "EcuM_StartupTwo"
+            {
                 continue;
             }
             let module = if path == "integration/include/Ecu_HostBusSM.h" {
@@ -969,8 +1000,10 @@ fn merge_delivered_header_contracts(
                     }
                 } else if name.starts_with("Crc_CalculateCRC") {
                     format!("bsw/mem/Crc/src/{name}.c")
-                } else if name == "EcuM_StartupTwo" {
+                } else if name == "EcuM_StartupTwo" && !full_ecum {
                     "generated/src/NvM_PBcfg.c".into()
+                } else if name == "EcuM_DeterminePbConfiguration" {
+                    "generated/src/EcuM_PBcfg.c".into()
                 } else if path == "generated/include/Det_Externals.h" {
                     "generated/src/Det_Callouts.c".into()
                 } else if module == "Ecu_HostBusSM" {
@@ -1190,6 +1223,10 @@ fn select_module_sources(
                             | "SchM_Persistence_Host.c"
                             | "SchM_Fls_Host.c"
                             | "SchM_Gpt_Host.c"
+                            | "SchM_EcuM_Host.c"
+                            | "SchM_WdgM_Host.c"
+                            | "SchM_Wdg_Host.c"
+                            | "SchM_CanTrcv_Host.c"
                             | "Ecu_RuntimeConfig.c"
                             | "Ecu_OsHooks.c"
                             | "Ecu_Target.c"
@@ -1226,6 +1263,7 @@ fn select_module_sources(
                     || name.starts_with(&format!("SchM_{module}_Host"))
                     || (matches!(module, "CanSM" | "CanNm") && name == "SchM_Mode_Host.c")
                     || *name == format!("SchM_{module}.h")
+                    || (module == "CanTrcv" && name == "CanTrcv_Host.c")
                     || (module == "EcuM" && name == "NvM_PBcfg.c")
                     || (matches!(module, "Com" | "ComM") && name == "Ecu_RuntimeConfig.c")
             }
@@ -1661,16 +1699,28 @@ fn render_module_resource_consumption(
         ))
     } else if matches!(
         module,
-        "Crc" | "Fee" | "Fls" | "Gpt" | "NvM" | "EcuM" | "Dem"
+        "Crc"
+            | "Fee"
+            | "Fls"
+            | "Gpt"
+            | "NvM"
+            | "EcuM"
+            | "WdgM"
+            | "WdgIf"
+            | "Wdg"
+            | "CanTrcv"
+            | "Dem"
     ) {
         let scope = module.to_ascii_uppercase();
-        let (prefix, header) = if module == "EcuM" {
+        let (prefix, header) = if module == "EcuM" && plan.ecum.is_none() {
             ("RTE_ECUM", "Rte")
         } else {
             (scope.as_str(), module)
         };
         let sections: String = super::memmap::persistence_sections()
-            .filter(|(owner, _)| *owner == scope)
+            .filter(|(owner, section)| {
+                *owner == scope && !(module == "EcuM" && plan.ecum.is_none() && *section != "CODE")
+            })
             .map(|(_, section)| format!("<MEMORY-SECTION><SHORT-NAME>{module}_{section}</SHORT-NAME><PREFIX-REF DEST=\"SECTION-NAME-PREFIX\">/{package}/{module}HostImplementation/CodeMapping/{prefix}</PREFIX-REF><SYMBOL>{section}</SYMBOL></MEMORY-SECTION>"))
             .collect();
         Ok(format!(
@@ -1891,9 +1941,19 @@ impl ImplementationPackages {
             "Fee" => vec!["Fee", "Det", "Fls"],
             "Fls" => vec!["Fls", "Det"],
             "Gpt" => vec!["Gpt", "Det"],
+            "Wdg" => vec!["Wdg", "Det"],
+            "WdgIf" => vec!["WdgIf", "Det"],
+            "WdgM" => vec!["WdgM", "Det"],
+            "CanTrcv" => vec!["CanTrcv", "Det"],
             "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
             "Dem" => vec!["Dem", "Det", "NvM"],
-            "EcuM" => vec!["Rte", "NvM"],
+            "EcuM" => {
+                if plan.ecum.is_some() {
+                    vec!["EcuM", "Det"]
+                } else {
+                    vec!["EcuM", "Rte", "NvM"]
+                }
+            }
             "LSduR" | "PduR" => vec![module, "Rte"],
             _ => Vec::new(),
         };
@@ -1960,7 +2020,7 @@ pub(in crate::integration) fn files(
     register_imported_can_and_com_contracts(&mut entries)?;
     register_imported_routing_and_tp_contracts(plan, &mut entries)?;
     register_dcm_and_rte_entries(plan, &mut entries)?;
-    if plan.persistence.is_some() {
+    if plan.persistence.is_some() || plan.ecum.is_some() {
         entries.entry("EcuM".into()).or_default();
     }
     merge_delivered_header_contracts(delivered, &mut entries)?;
@@ -2014,9 +2074,13 @@ pub(in crate::integration) fn files(
     for module in modules
         .iter()
         .copied()
-        .chain(plan.persistence.as_ref().map(|_| "EcuM"))
+        .chain((plan.persistence.is_some() || plan.ecum.is_some()).then_some("EcuM"))
         .chain(plan.dem.as_ref().map(|_| "Dem"))
         .chain(plan.gpt.as_ref().map(|_| "Gpt"))
+        .chain(plan.watchdog.wdg.as_ref().map(|_| "Wdg"))
+        .chain(plan.watchdog.wdg_if.as_ref().map(|_| "WdgIf"))
+        .chain(plan.watchdog.wdg_m.as_ref().map(|_| "WdgM"))
+        .chain(plan.cantrcv.as_ref().map(|_| "CanTrcv"))
         .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
             delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
         }))
@@ -2058,6 +2122,10 @@ mod tests {
             ("Fee", "FEE_STATE"),
             ("Fls", "FLS_STATE"),
             ("Gpt", "GPT_STATE"),
+            ("EcuM", "ECUM_STATE"),
+            ("WdgM", "WDGM_STATE"),
+            ("Wdg", "WDG_STATE"),
+            ("CanTrcv", "CANTRCV_STATE"),
             ("NvM", "NVM_STATE"),
             ("Com", "COM_STATE"),
             ("ComM", "COMM_STATE"),
