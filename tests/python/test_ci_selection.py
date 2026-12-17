@@ -39,6 +39,7 @@ class CiSelectionTests(unittest.TestCase):
                 "c_native": False,
                 "c_native_windows": False,
                 "c_unit": False,
+                "baremetal": False,
                 "workflows": False,
                 "dependencies": False,
             },
@@ -80,10 +81,31 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertTrue(selected["core"])
                 self.assertTrue(selected["c_native"])
                 self.assertTrue(selected["c_native_windows"])
+                self.assertTrue(selected["baremetal"])
                 self.assertFalse(selected["ui"])
                 self.assertFalse(selected["desktop"])
                 self.assertFalse(selected["python"])
                 self.assertTrue(selected["c_unit"])
+
+    def test_baremetal_probe_and_budget_changes_select_baremetal_job(self):
+        for path in (
+            "tests/baremetal/cortex-m/CMakeLists.txt",
+            "tests/baremetal/cortex-m/budget.json",
+            "tests/baremetal/cortex-m/src/probe_main.c",
+            "tools/python/src/autosar_tooling/baremetal.py",
+            "runtime/bsw/comm/Com/src/Com.c",
+            "core/src/prepared.rs",
+            "core/tests/it/delivery_modes.rs",
+            ".github/workflows/checks.yml",
+        ):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["baremetal"])
+
+        for path in ("ui/src/App.tsx", "docs/development/baremetal-probe-and-budget.md"):
+            with self.subTest(skipped_path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertFalse(selected["baremetal"])
 
     def test_standalone_c_changes_select_the_pure_c_job(self):
         for path in (

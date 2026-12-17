@@ -1,0 +1,65 @@
+# 裸机 Cortex-M 交叉编译预算与 QEMU 中断抢占探针
+
+本指南说明 Autra 在纯软件 / Linux CI 环境中运行的裸机 ARM Cortex-M4/M7 架构探针：包括 `arm-none-eabi-gcc` 交叉编译、零 POSIX / Win32 宿主机头泄漏核验、模块级与整包静态 Flash / RAM 预算门禁，以及基于 QEMU Cortex-M 的真实硬件中断嵌套抢占与栈边界实测。整体目标与交付契约见 [目标、工具链与交付](../architecture/targets-and-delivery.md) 与 [外置芯片 SDK 与 Config-Only 编译接缝指南](external-sdk-and-config-only-seam.md)。
+
+## 1. 目标选型与两层编链边界
+
+探针资产统一位于 `tests/baremetal/cortex-m/`，不混入 `runtime/` 主机交付打包闭包，也不引入任何闭源芯片原厂 SDK：
+
+| 项目 | 约定 |
+| --- | --- |
+| 目标架构 | 默认 `cortex-m4`（`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c99 -Wall -Wextra -Werror -Os`），支持通过 `-DAUTRA_ARM_CPU=cortex-m7` 切换至 Cortex-M7 |
+| QEMU 仿真机型 | `mps2-an386`（Cortex-M4，CMSDK APB UART0 @ `0x40004000`）；`cortex-m7` 交叉编译与预算对等校验对应 `mps2-an500` |
+| 链接脚本窗口（`mps2_an386.ld`） | `FLASH 512 KiB @ 0x00000000`、`RAM 128 KiB @ 0x20000000`（含 4 KiB 8 字节对齐 MSP 栈 `.stack`），映射 `.isr_vector`、`.text`/`.rte_code`/`.os_code`、`.rodata`/`.data.rel.ro`、`.data`、`.bss`/`.os_vec` |
+| 全量协议栈预算闭包（`autra_bsw_mcal_stack`） | 交叉编译全部 16 个 `runtime/bsw/*/*/src/*.c` 与 2 个 `runtime/mcal/*/src/*.c`，由 CMake 暂存 `runtime/common/include/`（排除 x64 `Platform_Types.h`）并强制解析至 32 位裸机 `Platform_Types.h`（`CPU_TYPE_32`） |
+| Config-Only 联编闭包（`autra_gendata_archive` + `autra_baremetal_probe.elf`） | 由 `core` 实时导出 `standard-ecu` Config-Only 产物，复用 `autra_gendata.cmake` 接缝与裸机目标桩（freestanding `memcpy`/`memset`/`memcmp`、`Det_Platform*`、`Fls_HostSector*` RAM 桩、`BASEPRI`-backed `SchM`）编链为可运行的 `.elf` 与 `.map` |
+| OS 边界说明 | `runtime/os/src/*.c` 当前绑定宿主机 `Os_HostTypes.h` 与仅含 Posix / MinGW 端口的 `third_party/freertos/`；裸机探针复用 `runtime/os/include/` 公共头接口并在 `tests/baremetal/cortex-m/src/cortex_m_port.c` 提供最小 Cortex-M NVIC / `BASEPRI` / `SysTick` / `PendSV` 调度核心 |
+
+## 2. 零宿主机头泄漏与静态 Flash / RAM 预算门禁
+
+预算策略由 `tests/baremetal/cortex-m/budget.json`（`autra-baremetal-budget-policy-v1`）声明，由 `tools/python/src/autosar_tooling/baremetal.py` 执行三类机械核验并输出 JSON 报告与 GitHub Actions Step Summary 表格：
+
+1. **零宿主机头文件依赖核验**：对 Ninja 编译依赖图（`ninja -t deps` 实际打开的传递头）及目标源码/头文件执行静态扫描，拒绝任何 POSIX（如 `pthread.h`、`unistd.h`、`sys/mman.h`、`sys/socket.h` 等）、Win32（如 `windows.h`、`synchapi.h`）以及 Autra 主机仿真/FreeRTOS 宿主头（如 `Os_Host.h`、`Os_HostLinux.h`、`FreeRTOS.h`、`Ecu_HostBatch.h`）。
+2. **模块级与总计静态内存预算**：解析 `arm-none-eabi-size -A`（覆盖全部 16 个 BSW、2 个 MCAL 与 `autra_gendata` 共 19 个必选模块）与 GNU LD `.map`（校验 `.elf` 与 `.map` 字节一致），按行业嵌入式口径统计：
+   - **Flash** = `.isr_vector` + `.text*`/`.rte_code*`/`.os_code*` + `.rodata*`/`.data.rel.ro*` + `.data`
+   - **RAM** = `.data` + `.bss*`/`.os_vec*`（链接镜像另单独报告 4 KiB 预留 MSP `.stack`）
+3. **默认预算上限**（留有常规演进余量，防误引入重型 libc / stdio 或静态缓冲膨胀）：
+   - 全量核心栈总计：Flash ≤ 192 KiB（`196608 B`）、RAM ≤ 48 KiB（`49152 B`）
+   - 裸机探针镜像（`autra_baremetal_probe.elf`）：Flash ≤ 128 KiB（`131072 B`）、RAM ≤ 32 KiB（`32768 B`），且 `RAM + .stack` ≤ 目标 128 KiB 容量
+   - 单模块默认上限：Flash ≤ 24 KiB、RAM ≤ 8 KiB（`Com`/`Dcm`/`Dem`/`autra_gendata` 按复杂度配置专项上限）
+
+## 3. QEMU Cortex-M 硬件中断抢占与栈边界门禁
+
+在 `qemu-system-arm -M mps2-an386 -cpu cortex-m4 -nographic -monitor none -serial stdio -semihosting-config enable=on,target=native` 下运行 `autra_baremetal_probe.elf`（Python runner 附 15 秒硬超时），顺序执行 5 项结构化断言并通过 UART0 输出结果、经 ARM semihosting `SYS_EXIT`（`bkpt #0xAB`）返回确定性退出码（0 成功 / 非 0 失败）：
+
+| 断言 | 验证内容 |
+| --- | --- |
+| `SYSTICK_PENDSV` | 真实 `SysTick`（`0xE000E010`）定时触发并置位 `ICSR.PENDSVSET`，驱动最低优先级 `PendSV` 在双任务 8 字节对齐 `PSP` 栈之间完成真实上下文切换（核验 `CONTROL.SPSEL == 1`、节拍数与切换次数） |
+| `NVIC_BASEPRI_PREEMPT` | 在运行中的 `PSP` 任务期间经 `NVIC->ISPR` 触发高优先级外部中断 `IRQ0`（`0x40`），实证真实硬件 **ISR2 抢占 Task**（`IPSR == 16`）；随后置 `BASEPRI = 0x60`，实证同级 `IRQ1`（`0x60`）保持屏蔽而更高优先级 `IRQ0`（`0x40`）仍立即抢占，清零 `BASEPRI` 后 `IRQ1` 立即执行 |
+| `SCHM_NESTING` | 双层嵌套调用 `SchM_Enter_Det_DET_STATE()` 与 `SchM_Enter_Com_COM_STATE()`（驱动 `BASEPRI = 0x40` 嵌套计数），在内层持有期间挂起 `IRQ1`（`0x60`），实证**内层 `SchM_Exit` 不提前解锁（`IRQ1` 仍未执行），外层 `SchM_Exit` 恢复 `BASEPRI = 0` 后 `IRQ1` 立即抢占** |
+| `BSW_SMOKE` | 在 Cortex-M4 裸机指令流中直接运行已链接的 `Det_Init` 与 `Crc_CalculateCRC8` / `Crc_CalculateCRC32` 标准测试向量 |
+| `STACK_BOUNDARY` | 启动前在 MSP（4 KiB）与 Task A / Task B 的 PSP（各 2 KiB）栈底预填 `0xA55A5AA5` canary 与全栈 watermark，结束时核验三段栈底 64 字节 canary 完好且实测高水位字节数满足 `0 < used < total` |
+
+## 4. 本地与 CI 运行方式
+
+GitHub Actions 独立作业 `baremetal-probe-linux`（`ubuntu-24.04`）会在相关代码变更及 `master` 推送时自动安装 `gcc-arm-none-eabi`、`binutils-arm-none-eabi`、`libnewlib-arm-none-eabi`、`qemu-system-arm` 与 `ninja-build` 并执行全套门禁。
+
+```sh
+# 无 ARM 工具链的宿主机：运行静态头泄漏扫描与预算/探针解析单元测试
+uv run --locked python -X utf8 -m autosar_tooling baremetal scan-headers
+uv run --locked python -B -m unittest tests/python/test_baremetal.py tests/python/test_ci_selection.py
+
+# 已安装 arm-none-eabi-gcc 与 qemu-system-arm 的 Linux 环境：复跑完整裸机探针
+AUTOSAR_BAREMETAL_GENDATA_DIR=/tmp/autra-gendata \
+  cargo test --locked -p autosar-config-core --test it -- delivery_modes::baremetal_config_only_export --exact
+uv run --locked python -m autosar_tooling baremetal run \
+  --gendata-dir /tmp/autra-gendata \
+  --build-dir /tmp/autra-baremetal-m4 \
+  --cpu cortex-m4 \
+  --machine mps2-an386
+```
+
+## 5. 诚实能力边界声明
+
+- 本探针与 CI 门禁**仅验证裸机 ARMv7-M（Cortex-M4 / M7）指令集 ABI、零 POSIX / Win32 宿主机头泄漏、静态 Flash / RAM 预算、NVIC / `BASEPRI` 硬件中断嵌套抢占、SchM 独占区嵌套保护及 MSP / PSP 栈边界，不宣称任何物理开发板已实测支持**。
+- **物理 CAN 错误帧与硬件 Bus-Off、片上 Data Flash RWW 总线停顿，以及收发器引脚休眠唤醒电流留待 M5 实物开发板取证**。

@@ -1,0 +1,70 @@
+{
+  "schema": "autra-baremetal-budget-policy-v1",
+  "target": {
+    "cpu": "cortex-m4",
+    "machine": "mps2-an386",
+    "flashCapacityBytes": 524288,
+    "ramCapacityBytes": 131072
+  },
+  "totalLimits": {
+    "stackFlashMaxBytes": 196608,
+    "stackRamMaxBytes": 49152,
+    "firmwareFlashMaxBytes": 131072,
+    "firmwareRamMaxBytes": 32768
+  },
+  "defaultModuleLimit": {
+    "flashMaxBytes": 24576,
+    "ramMaxBytes": 8192
+  },
+  "moduleLimits": {
+    "Can": {
+      "flashMaxBytes": 24576,
+      "ramMaxBytes": 8192
+    },
+    "CanTp": {
+      "flashMaxBytes": 24576,
+      "ramMaxBytes": 8192
+    },
+    "Com": {
+      "flashMaxBytes": 32768,
+      "ramMaxBytes": 8192
+    },
+    "Crc": {
+      "flashMaxBytes": 24576,
+      "ramMaxBytes": 2048
+    },
+    "Dcm": {
+      "flashMaxBytes": 40960,
+      "ramMaxBytes": 12288
+    },
+    "Dem": {
+      "flashMaxBytes": 32768,
+      "ramMaxBytes": 12288
+    },
+    "autra_gendata": {
+      "flashMaxBytes": 32768,
+      "ramMaxBytes": 8192
+    }
+  },
+  "requiredModules": [
+    "BswM",
+    "Can",
+    "CanIf",
+    "CanNm",
+    "CanSM",
+    "CanTp",
+    "Com",
+    "ComM",
+    "Crc",
+    "Dcm",
+    "Dem",
+    "Det",
+    "Fee",
+    "Fls",
+    "LSduR",
+    "Nm",
+    "NvM",
+    "PduR",
+    "autra_gendata"
+  ]
+}

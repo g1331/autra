@@ -81,9 +81,18 @@ def main() -> int:
         "coverage", help="Draw the architecture diagrams with each delivered module's requirement accounting"
     )
     coverage.add_argument("--output", type=Path, required=True, help="Directory for architecture.svg and architecture-full.svg")
+    baremetal = commands.add_parser(
+        "baremetal",
+        help="Run bare-metal Cortex-M cross-compilation, static memory budget, host-header leak, and QEMU preemption gates",
+    )
+    baremetal.add_argument("baremetal_args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.command == "test-native":
         return test_native()
+    if args.command == "baremetal":
+        from autosar_tooling.baremetal import main as run_baremetal
+
+        return run_baremetal(args.baremetal_args)
     if args.command == "coverage":
         from autosar_tooling.coverage import generate
         return generate(args.output)
