@@ -49,18 +49,24 @@
 #endif
 
 /* === Private Macros ===================================================== */
-#define CANSM_SID_INIT           0x00u
-#define CANSM_SID_REQUEST        0x02u
-#define CANSM_SID_GET            0x03u
-#define CANSM_SID_BUS_OFF        0x04u
-#define CANSM_SID_MAIN           0x05u
-#define CANSM_SID_INDICATION     0x07u
-#define CANSM_SID_GET_BOR_COUNT  0x80u /**< Project-specific recovery observation API. */
-#define CANSM_E_UNINIT           0x01u
-#define CANSM_E_PARAM_POINTER    0x02u
-#define CANSM_E_INVALID_NETWORK  0x03u
-#define CANSM_E_PARAM_CONTROLLER 0x04u
-#define CANSM_BUS_OFF_COUNT_MAX  255u
+#define CANSM_SID_INIT                 0x00u
+#define CANSM_SID_REQUEST              0x02u
+#define CANSM_SID_GET                  0x03u
+#define CANSM_SID_BUS_OFF              0x04u
+#define CANSM_SID_MAIN                 0x05u
+#define CANSM_SID_INDICATION           0x07u
+#define CANSM_SID_DEINIT               0x14u
+#define CANSM_SID_TIMEOUT              0x0Bu
+#define CANSM_SID_BAUD                 0x0Du
+#define CANSM_SID_PASSIVE              0x13u
+#define CANSM_SID_CTRL_PN              0x15u
+#define CANSM_SID_GET_BOR_COUNT        0x80u /**< Project-specific recovery observation API. */
+#define CANSM_E_UNINIT                 0x01u
+#define CANSM_E_PARAM_POINTER          0x02u
+#define CANSM_E_INVALID_NETWORK_HANDLE 0x03u
+#define CANSM_E_PARAM_CONTROLLER       0x04u
+#define CANSM_BUS_OFF_COUNT_MAX        255u
+#define CANSM_MAX_STEPS 6u /**< Bound synchronous transitions within one scheduled call. */
 
 #define CANSM_E_NOT_IN_NO_COM        0x0Bu
 #define CANSM_E_MODE_REQUEST_TIMEOUT 0x0Au
@@ -162,7 +168,7 @@ static CANSM_CODE uint16 CanSM_Network(uint8 handle, boolean controller, uint8 *
             }
         }
         if (slot == CANSM_NETWORK_CAPACITY) {
-            *error = controller ? CANSM_E_PARAM_CONTROLLER : CANSM_E_INVALID_NETWORK;
+            *error = controller ? CANSM_E_PARAM_CONTROLLER : CANSM_E_INVALID_NETWORK_HANDLE;
         }
     }
     return slot;
@@ -449,8 +455,7 @@ static CANSM_CODE void CanSM_Restart(
     /* Parent transitions also apply inside FULL and SILENT bus-off recovery.
      * CHANGE_BAUDRATE evaluates the latest request only at its own exit. */
     if ((s->phase != CANSM_BR_STOP) && (s->phase != CANSM_BR_START) &&
-        ((s->requested == COMM_NO_COMMUNICATION) ||
-         ((s->requested == COMM_SILENT_COMMUNICATION) && !s->silent_bor))) {
+        (s->requested == COMM_NO_COMMUNICATION)) {
         CanSM_Transition(cfg, net, state, s);
     } else {
         switch (s->phase) {
@@ -461,17 +466,26 @@ static CANSM_CODE void CanSM_Restart(
                 break;
             case CANSM_TX_START:
                 if (CanSM_Controllers(cfg, net, CAN_CS_STARTED)) {
-                    if (CanSM_Pdu(cfg, net, CANIF_ONLINE)) {
-                        CanSM_Phase(state, CANSM_FULL);
+                    if (s->requested == COMM_SILENT_COMMUNICATION) {
+                        CanSM_Silent(cfg, net, state);
+                    } else {
+                        SchM_Enter_CanSM_CANSM_STATE();
+                        const CanIf_PduModeType mode =
+                            sm_passive ? CANIF_TX_OFFLINE_ACTIVE : CANIF_ONLINE;
+                        SchM_Exit_CanSM_CANSM_STATE();
+                        if (CanSM_Pdu(cfg, net, mode)) {
+                            CanSM_Phase(state, CANSM_FULL);
+                        }
                     }
                 }
                 break;
             case CANSM_BR_STOP:
                 if (CanSM_Controllers(cfg, net, CAN_CS_STOPPED)) {
                     ComM_BusSM_ModeIndication(net->network, COMM_NO_COMMUNICATION);
-                    /* Figure 7.10 leaves E_CHANGE_BAUDRATE unconditionally. A rejected
-                     * configuration keeps the previous rate in the driver. */
-                    (void)CanSM_Baud(cfg, net, s->baud);
+                    if (!CanSM_Baud(cfg, net, s->baud)) {
+                        /* Figure 7.10 requires restart even on rejection. The driver
+                         * keeps its last valid bit rate when the ID is unknown. */
+                    }
                     CanSM_Phase(state, CANSM_BR_START);
                 }
                 break;
@@ -487,14 +501,22 @@ static CANSM_CODE void CanSM_Restart(
                 break;
             case CANSM_BOR_START:
                 if (CanSM_Controllers(cfg, net, CAN_CS_STARTED)) {
-                    if (CanSM_Pdu(cfg, net, CANIF_TX_OFFLINE)) {
+                    if (!s->silent_bor && (s->requested == COMM_SILENT_COMMUNICATION)) {
+                        CanSM_Silent(cfg, net, state);
+                    } else if (CanSM_Pdu(cfg, net, CANIF_TX_OFFLINE)) {
                         CanSM_Phase(state, s->silent_bor ? CANSM_SILENT : CANSM_BOR_WAIT);
+                    } else {
+                        /* Retry the PDU request on the next scheduled call. */
                     }
                 }
                 break;
             case CANSM_BOR_WAIT:
-                if (s->remaining == 0u) {
+                if (s->requested == COMM_SILENT_COMMUNICATION) {
+                    CanSM_Silent(cfg, net, state);
+                } else if (s->remaining == 0u) {
                     CanSM_Online(cfg, net, state, TRUE);
+                } else {
+                    /* Observe the selected recovery delay. */
                 }
                 break;
             default: /* No restart in progress. */
@@ -520,7 +542,7 @@ static CANSM_CODE void CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot
         CanSM_Fault(net, state, faults);
     }
     /* At most one chain of immediate transitions. Never repeat a pending request in a tick. */
-    for (uint8 step = 0u; step < 6u; ++step) {
+    for (uint8 step = 0u; step < CANSM_MAX_STEPS; ++step) {
         SchM_Enter_CanSM_CANSM_STATE();
         const CanSM_StateType s = *state;
         SchM_Exit_CanSM_CANSM_STATE();
@@ -746,7 +768,7 @@ CANSM_CODE void CanSM_DeInit(void)
         }
     }
     SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(0x14u, error);
+    CanSM_Report(CANSM_SID_DEINIT, error);
 }
 
 CANSM_CODE void CanSM_TxTimeoutException(NetworkHandleType Channel)
@@ -758,7 +780,7 @@ CANSM_CODE void CanSM_TxTimeoutException(NetworkHandleType Channel)
         sm_states[slot].timeout = TRUE;
     }
     SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(0x0Bu, error);
+    CanSM_Report(CANSM_SID_TIMEOUT, error);
 }
 
 #define CANSM_STOP_SEC_CODE
@@ -779,7 +801,7 @@ CANSM_CODE Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network, uint16 Ba
         result = E_OK;
     }
     SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(0x0Du, error);
+    CanSM_Report(CANSM_SID_BAUD, error);
     return result;
 }
 #define CANSM_STOP_SEC_CODE
@@ -799,7 +821,7 @@ CANSM_CODE Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive)
     }
     SchM_Exit_CanSM_CANSM_STATE();
     if (cfg == NULL_PTR) {
-        CanSM_Report(0x13u, CANSM_E_UNINIT);
+        CanSM_Report(CANSM_SID_PASSIVE, CANSM_E_UNINIT);
         result = E_NOT_OK;
     } else {
         const CanIf_PduModeType source = CanSM_Passive ? CANIF_ONLINE : CANIF_TX_OFFLINE_ACTIVE;
@@ -835,7 +857,7 @@ CANSM_CODE void CanSM_ConfirmCtrlPnAvailability(uint8 ControllerId)
         network = sm_config->networks[slot].network;
     }
     SchM_Exit_CanSM_CANSM_STATE();
-    CanSM_Report(0x15u, error);
+    CanSM_Report(CANSM_SID_CTRL_PN, error);
     if (error == 0u) {
         CanNm_ConfirmPnAvailability(network);
     }

@@ -543,6 +543,25 @@ pub(crate) fn cansm_services(dem: bool) -> Vec<InputSource> {
     inputs
 }
 
+pub(crate) fn grouped_controllers() -> Vec<InputSource> {
+    let sources = super::multichannel::controller_sources(2, 1);
+    let mut sources = attach(sources, 1, 0, false, false);
+    let binding = |node: roxmltree::Node<'_, '_>| {
+        named(node, "ECUC-CONTAINER-VALUE", "Controller")
+            && node
+                .children()
+                .any(|n| n.text().is_some_and(|t| t.ends_with("/CanSMController")))
+    };
+    super::mainline::xml_edit(&mut sources, "ecuc.arxml", binding, |text| {
+        format!(
+            "{text}{}",
+            text.replace("<SHORT-NAME>Controller<", "<SHORT-NAME>Secondary<")
+                .replace("/Controller/Controller<", "/Controller/Controller1<")
+        )
+    });
+    sources
+}
+
 pub(crate) fn attach(
     mut sources: Vec<InputSource>,
     channels: usize,

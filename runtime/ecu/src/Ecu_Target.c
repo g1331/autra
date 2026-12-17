@@ -207,12 +207,12 @@ static uint16_t host_controller_slot(uint8_t driver)
     return slot;
 }
 #if (ECU_CANSM_ENABLED == STD_ON)
-static const Ecu_HostNetworkType *find_network(uint8_t handle, boolean by_controller)
+static const Ecu_HostNetworkType *find_network(uint8_t handle)
 {
     const Ecu_HostNetworkType *network = NULL_PTR;
     for (size_t index = 0u; index < (sizeof(host_networks) / sizeof(host_networks[0])); ++index) {
         const Ecu_HostNetworkType *candidate = &host_networks[index];
-        if (handle == (by_controller ? candidate->driver : candidate->network)) {
+        if (handle == candidate->network) {
             network = candidate;
             break;
         }
@@ -225,7 +225,7 @@ static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
     for (size_t i = 0u; i < (sizeof(host_nm_wake) / sizeof(host_nm_wake[0])); ++i) {
         const Ecu_HostNmWakeType *route = &host_nm_wake[i];
         if ((frame->channel == route->driver) && (frame->id == route->id)) {
-            const Ecu_HostNetworkType *network = find_network(route->network, FALSE);
+            const Ecu_HostNetworkType *network = find_network(route->network);
             const uint16_t slot = host_controller_slot(frame->channel);
             Can_ControllerStateType mode;
             if ((slot >= CAN_CONTROLLER_CAPACITY) ||
@@ -253,11 +253,19 @@ static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
 static boolean valid_network_command(const Ecu_BatchFrameType *frame)
 {
     if ((frame->kind == ECU_BATCH_COMM_FULL) || (frame->kind == ECU_BATCH_COMM_NO)) {
-        const Ecu_HostNetworkType *network = find_network(frame->channel, FALSE);
+        const Ecu_HostNetworkType *network = find_network(frame->channel);
         return (network != NULL_PTR) && (network->user != COMM_NOT_USED_USER_ID);
     }
-    return ((frame->kind == ECU_BATCH_BUS_OFF_HOLD) || (frame->kind == ECU_BATCH_BUS_OFF_CLEAR)) &&
-        (find_network(frame->channel, TRUE) != NULL_PTR);
+    if ((frame->kind == ECU_BATCH_BUS_OFF_HOLD) || (frame->kind == ECU_BATCH_BUS_OFF_CLEAR)) {
+        for (size_t index = 0u;
+             index < (sizeof(host_cansm_drivers) / sizeof(host_cansm_drivers[0]));
+             ++index) {
+            if (frame->channel == host_cansm_drivers[index]) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
 }
 
 static Ecu_StatusType host_set_bus_off_hold(uint8_t driver, boolean hold)
@@ -365,7 +373,7 @@ static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
 #if (ECU_CANSM_ENABLED == STD_ON)
         case ECU_BATCH_COMM_FULL:
         case ECU_BATCH_COMM_NO: {
-            const Ecu_HostNetworkType *network = find_network(frame->channel, FALSE);
+            const Ecu_HostNetworkType *network = find_network(frame->channel);
             const ComM_ModeType requested = (frame->kind == ECU_BATCH_COMM_FULL)
                 ? COMM_FULL_COMMUNICATION
                 : COMM_NO_COMMUNICATION;

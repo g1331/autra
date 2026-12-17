@@ -231,6 +231,15 @@ fn cansm_options_drive_generated_switches_and_timing() {
     ] {
         assert!(bsw.contains(symbol), "{symbol}");
     }
+    assert!(bsw.contains("/Autsaro_Rte/BswModuleEntrys/ExtraDelay"));
+    assert!(bsw.contains("<SHORT-NAME>ExtraDelay</SHORT-NAME><IS-REENTRANT>true</IS-REENTRANT><IS-SYNCHRONOUS>true</IS-SYNCHRONOUS><CALL-TYPE>CALLOUT</CALL-TYPE>"));
+    for symbol in [
+        "CanIf_SetBaudrate",
+        "CanIf_GetTxConfirmationState",
+        "CanIf_GetPduMode",
+    ] {
+        assert!(bsw.contains(&format!("/AUTOSAR_CanIf/BswModuleEntrys/{symbol}")));
+    }
     assert!(!bsw.contains("CanSM_GetVersionInfo"));
     assert!(!bsw.contains("CanSM_ConfirmCtrlPnAvailability"));
     let source = file("CanSM_PBcfg.c");
@@ -266,7 +275,21 @@ fn cansm_options_drive_generated_switches_and_timing() {
             .find(|(path, _)| path.ends_with(name))
             .unwrap();
         let body = std::str::from_utf8(bytes).unwrap();
-        assert!(!body.contains("FreeRTOS") && !body.contains("_Host"));
+        // "Host" is the fixture's ComM short name. Only dependency names
+        // and host APIs identify a host binding, not the channel's ECUC symbol.
+        assert!(
+            !body.contains("FreeRTOS") && !body.contains("Ecu_Host"),
+            "{name}"
+        );
+        for include in body
+            .lines()
+            .filter(|line| line.trim_start().starts_with("#include"))
+        {
+            assert!(
+                !include.contains("_Host") && !include.contains("pthread"),
+                "{include}"
+            );
+        }
         assert_eq!(
             body.split_whitespace().collect::<Vec<_>>().join(" "),
             file(name)
@@ -501,21 +524,7 @@ const SM_NET: &str = "/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNet
 #[test]
 fn cansm_groups_controllers_and_checks_ownership() {
     // Verifies: ECUC_CanSM_00126, 00141, 00161, 00338
-    let sources = crate::support::multichannel::controller_sources(2, 1);
-    let mut sources = crate::support::nm::attach(sources, 1, 0, false, false);
-    let binding = |node: roxmltree::Node<'_, '_>| {
-        named(node, "ECUC-CONTAINER-VALUE", "Controller")
-            && node
-                .children()
-                .any(|n| n.text().is_some_and(|t| t.ends_with("/CanSMController")))
-    };
-    xml_edit(&mut sources, "ecuc.arxml", binding, |text| {
-        format!(
-            "{text}{}",
-            text.replace("<SHORT-NAME>Controller<", "<SHORT-NAME>Secondary<")
-                .replace("/Controller/Controller<", "/Controller/Controller1<")
-        )
-    });
+    let mut sources = crate::support::nm::grouped_controllers();
     let plan = build(&sources).unwrap_or_else(|errors| panic!("{errors:#?}"));
     let files = prepared_pipeline_files(&plan);
     let source = std::str::from_utf8(

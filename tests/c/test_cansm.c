@@ -618,6 +618,31 @@ static void test_shutdown_interrupts_bus_off_wait(void)
     EXPECT(COMM + COMM_NO_COMMUNICATION);
 }
 
+static void test_silent_during_restart_never_enables_tx(void)
+{
+    online();
+    actual[0] = CAN_CS_STOPPED;
+    CanSM_ControllerBusOff(CONTROLLER);
+    CanSM_MainFunction();
+    EXPECT(
+        BSW + CANSM_BSWM_BUS_OFF,
+        COMM + COMM_SILENT_COMMUNICATION,
+        DEM + DEM_EVENT_STATUS_PREFAILED,
+        STOP + 1);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_RequestComMode(NETWORK, COMM_SILENT_COMMUNICATION));
+    both(CAN_CS_STOPPED);
+    EXPECT(START, START + 1);
+    both(CAN_CS_STARTED);
+    EXPECT(
+        BSW + CANSM_BSWM_SILENT_COMMUNICATION,
+        PDU + CANIF_TX_OFFLINE,
+        PDU + CANIF_TX_OFFLINE,
+        COMM + COMM_SILENT_COMMUNICATION);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, effect_count);
+    expect_current_mode(COMM_SILENT_COMMUNICATION);
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -628,6 +653,7 @@ int main(void)
     RUN_TEST(test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx);
     RUN_TEST(test_shutdown);
     RUN_TEST(test_shutdown_interrupts_bus_off_wait);
+    RUN_TEST(test_silent_during_restart_never_enables_tx);
     RUN_TEST(test_retries);
     RUN_TEST(test_extensions);
     RUN_TEST(test_each_wait_retries_only_missing_indications);

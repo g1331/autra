@@ -12,7 +12,15 @@ fn project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> Path
 
 fn generate_project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> PathBuf {
     let sources = crate::support::nm::sources(channels, channels, passive, dem);
-    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    generate_from(scratch, &sources, dem)
+}
+
+fn generate_from(
+    scratch: &Scratch,
+    sources: &[autosar_config_core::integration::InputSource],
+    dem: bool,
+) -> PathBuf {
+    let plan = build(sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
     let application = if dem {
         let path = scratch.0.join("NmObserver.c");
         fs::write(
@@ -456,6 +464,45 @@ fn independent_channels_and_v3_rejection() {
             .filter(|line| line.starts_with("REJECT "))
             .count()
             >= 3,
+        "{trace}"
+    );
+}
+
+#[test]
+fn secondary_controller_fault_recovers_the_whole_network() {
+    let scratch = Scratch::new();
+    let sources = crate::support::nm::grouped_controllers();
+    let project = generate_from(&scratch, &sources, false);
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    // Driver IDs deliberately run in reverse CanIf order. Fault driver 0 (CanIf 1).
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("grouped"),
+        "HostBatchV3",
+        &[
+            (1, "COMM 0 FULL\n"),
+            (30, ""),
+            (31, "MODE 0 BUS_OFF_HOLD\n"),
+            (40, ""),
+            (41, "MODE 0 BUS_OFF_CLEAR\n"),
+            (65, ""),
+            (105, ""),
+        ],
+        None,
+    );
+    assert!(
+        !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
+        "{trace}"
+    );
+    assert_eq!(state(&trace, 30, 0, "controller"), 1, "{trace}");
+    assert_eq!(state(&trace, 30, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 40, 0, "comm_mode"), 1, "{trace}");
+    assert!(state(&trace, 40, 0, "bor_count") > 0, "{trace}");
+    assert_eq!(state(&trace, 65, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 105, 0, "bor_count"), 0, "{trace}");
+    assert_eq!(
+        trace.lines().filter(|l| l.starts_with("NM_STATE ")).count(),
+        7,
         "{trace}"
     );
 }

@@ -1235,7 +1235,24 @@ pub(super) fn emit_host_frame_policy(
             "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &rows,
         ));
-        selected.push_str(" /**< Each CAN channel binds its controller and host ComM user. */\n");
+        selected.push_str(" /**< One observation row per CAN channel and host ComM user. */\n");
+        let drivers = communication
+            .channels
+            .iter()
+            .filter(|driver| {
+                mode.network
+                    .can_sm
+                    .iter()
+                    .any(|network| network.controllers.contains(&driver.can_if_controller))
+            })
+            .map(|driver| Item::Value(name("Can", "CanController", &driver.controller)))
+            .collect::<Vec<_>>();
+        selected.push_str(&c_layout::initializer(
+            "static const uint8 host_cansm_drivers[]",
+            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            &drivers,
+        ));
+        selected.push_str(" /**< Fault injection covers every managed controller. */\n");
         if !nm_receive.is_empty() {
             selected.push_str(&c_layout::initializer(
                 "static const Ecu_HostNmWakeType host_nm_wake[]",

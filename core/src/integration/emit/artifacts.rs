@@ -1004,6 +1004,7 @@ fn merge_delivered_header_contracts(
                     | "os/include/Os_Hooks.h"
                     | "os/include/Arti.h"
                     | "generated/include/Det_Externals.h"
+                    | "generated/include/CanSM_Externals.h"
                     | "integration/include/Ecu_HostBusSM.h"
             )
         {
@@ -1022,7 +1023,11 @@ fn merge_delivered_header_contracts(
             }
             let module = if path == "integration/include/Ecu_HostBusSM.h" {
                 "Ecu_HostBusSM"
-            } else if path == "generated/include/Det_Externals.h" || os_hook(&declaration.name) {
+            } else if matches!(
+                path,
+                "generated/include/Det_Externals.h" | "generated/include/CanSM_Externals.h"
+            ) || os_hook(&declaration.name)
+            {
                 "Rte"
             } else if matches!(path, "os/include/Os.h" | "os/include/Os_Hooks.h") {
                 "Os"
@@ -1052,6 +1057,9 @@ fn merge_delivered_header_contracts(
                     "generated/src/NvM_PBcfg.c".into()
                 } else if name == "EcuM_DeterminePbConfiguration" {
                     "generated/src/EcuM_PBcfg.c".into()
+                } else if path == "generated/include/CanSM_Externals.h" {
+                    // The integrator supplies the actual function.
+                    format!("application/{name}")
                 } else if path == "generated/include/Det_Externals.h" {
                     "generated/src/Det_Callouts.c".into()
                 } else if module == "Ecu_HostBusSM" {
@@ -1407,6 +1415,10 @@ fn render_module_entries_and_entities(
                     | "CanIf_TxConfirmation"
                     | "CanIf_ControllerModeIndication"
                     | "CanIf_ControllerBusOff"
+                    | "CanSM_ControllerBusOff"
+                    | "CanSM_ControllerModeIndication"
+                    | "CanSM_TxTimeoutException"
+                    | "BswM_CanSM_CurrentState"
                     | "CanTp_RxIndication"
                     | "CanTp_TxConfirmation"
                     | "Com_RxIndication"
@@ -1420,7 +1432,9 @@ fn render_module_entries_and_entities(
                     | "Ecu_HostBusSM_ControllerBusOff"
             );
         let hook = os_hook(name);
+        let delay = entry.declaration_owner == "generated/include/CanSM_Externals.h";
         let callout = hook
+            || delay
             || entry.declaration_owner == "generated/include/Det_Externals.h"
             || name == "Ecu_HostBusSM_ConfirmMode";
         let main = scheduled.is_some() || name.contains("_MainFunction");
@@ -1438,7 +1452,11 @@ fn render_module_entries_and_entities(
         } else {
             "BSW-CALLED-ENTITY"
         };
-        let (reentrant, synchronous) = super::catalog::selected_behavior(name);
+        let (reentrant, synchronous) = if delay {
+            (true, true)
+        } else {
+            super::catalog::selected_behavior(name)
+        };
         let context = if hook {
             "HOOK"
         } else if main {
@@ -1595,6 +1613,58 @@ fn render_module_dependencies(
         ],
         _ => vec![],
     };
+    if let Some(mode) = plan.mode_runtime.as_ref()
+        && let Some(general) = mode.network.can_sm.first()
+    {
+        match module {
+            "CanSM" => {
+                imported_entries.extend([
+                    ("CanIf", "CanIf_SetControllerMode"),
+                    ("CanIf", "CanIf_GetControllerMode"),
+                    ("CanIf", "CanIf_SetPduMode"),
+                    ("BswM", "BswM_CanSM_CurrentState"),
+                    ("ComM", "ComM_BusSM_ModeIndication"),
+                    ("Det", "Det_ReportRuntimeError"),
+                ]);
+                if general.dev {
+                    imported_entries.push(("Det", "Det_ReportError"));
+                }
+                if general.passive {
+                    imported_entries.push(("CanIf", "CanIf_GetPduMode"));
+                }
+                if general.baud {
+                    imported_entries.push(("CanIf", "CanIf_SetBaudrate"));
+                }
+                let networks = &mode.network.can_sm;
+                if networks.iter().any(|n| n.polling) {
+                    imported_entries.push(("CanIf", "CanIf_GetTxConfirmationState"));
+                }
+                if networks
+                    .iter()
+                    .any(|n| n.dem.is_some() || n.timeout.is_some())
+                {
+                    imported_entries.push(("Dem", "Dem_SetEventStatus"));
+                }
+                if let Some((name, _)) = networks.iter().find_map(|n| n.delay.as_ref()) {
+                    imported_entries.push(("Rte", name));
+                }
+            }
+            "CanIf" => {
+                imported_entries.extend([
+                    ("CanSM", "CanSM_ControllerModeIndication"),
+                    ("CanSM", "CanSM_ControllerBusOff"),
+                ]);
+                if general.baud {
+                    imported_entries.push(("Can", "Can_SetBaudrate"));
+                }
+            }
+            "ComM" => imported_entries.extend([
+                ("CanSM", "CanSM_RequestComMode"),
+                ("CanSM", "CanSM_GetCurrentComMode"),
+            ]),
+            _ => {}
+        }
+    }
     if plan.has_transport() {
         imported_entries.extend(match module {
             "LSduR" => vec![
@@ -1672,7 +1742,11 @@ fn render_module_dependencies(
         } else {
             owners.insert(owner);
         }
-        let entry_package = if owner == "Rte" && (module == "Det" || os_hook(name)) {
+        let entry_package = if owner == "Rte"
+            && (module == "Det"
+                || os_hook(name)
+                || (module == "CanSM" && !name.starts_with("Rte_") && !name.starts_with("SchM_")))
+        {
             "Autsaro_Rte".to_owned()
         } else {
             format!("AUTOSAR_{owner}")
