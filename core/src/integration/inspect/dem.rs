@@ -6,8 +6,8 @@ use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const PARAMETERS: &str = "DemAgingRequiresNotFailedCycle DemAgingRequiresTestedCycle DemAvailabilitySupport DemClearDTCBehavior DemClearDTCLimitation DemDataElementDefaultEndianness DemDebounceCounterBasedSupport DemDebounceTimeBasedSupport DemDevErrorDetect DemEventCombinationSupport DemGeneralInterfaceSupport DemMaxNumberPrestoredFF DemOBDSupport DemPTOSupport DemResetConfirmedBitOnOverflow DemResetPendingBitOnOverflow DemStatusBitHandlingTestFailedSinceLastClear DemStatusBitStorageTestFailed DemSuppressionSupport DemTaskTime DemTriggerFiMReports DemTriggerMonitorInitBeforeClearOk DemVersionInfoApi DemClientFunctionality DemClientId DemClientUsesRte DemMaxNumberEventEntryPermanent DemTypeOfDTCSupported DemDtcStatusAvailabilityMask DemEventDisplacementStrategy DemEventMemoryEntryStorageTrigger DemMaxNumberEventEntryPrimary DemOccurrenceCounterProcessing DemTypeOfFreezeFrameRecordNumeration DemOperationCycleId DemEnableConditionId DemEnableConditionStatus DemDebounceCounterFailedThreshold DemDebounceCounterPassedThreshold DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage DemDebounceBehavior DemDTCPriority DemDtcValue DemNvStorageStrategy DemEventAvailable DemEventConfirmationThreshold DemEventId DemEventKind DemEventReportingType DemFFPrestorageSupported DemAgingCycleCounterThreshold DemDataElementArraySize DemDataElementDataType DemDataElementUsePort DemDataElementProvideMonitorData DemDataElementReadFnc DemDidIdentifier DemFreezeFrameRecordNumber DemFreezeFrameRecordTrigger DemFreezeFrameRecordUpdate";
-pub(super) const REFERENCES: &str = "DemClientUsesRte DemEventMemorySetRef DemNvRamBlockIdRef DemMemoryDestinationRef DemDTCAttributesRef DemDTCRef DemOperationCycleRef DemEnableConditionGroupRef DemEnableConditionRef DemDebounceCounterBasedClassRef DemAgingCycleRef DemDidDataElementClassRef DemDidClassRef DemFreezeFrameRecordClassRef DemFreezeFrameClassRef DemFreezeFrameRecNumClassRef";
+pub(super) const PARAMETERS: &str = "DemCallbackInitMForEFnc DemCallbackMonitorStatusChangedFnc DemCallbackEventUdsStatusChangedFnc DemAgingRequiresNotFailedCycle DemAgingRequiresTestedCycle DemAvailabilitySupport DemClearDTCBehavior DemClearDTCLimitation DemDataElementDefaultEndianness DemDebounceCounterBasedSupport DemDebounceTimeBasedSupport DemDevErrorDetect DemEventCombinationSupport DemGeneralInterfaceSupport DemMaxNumberPrestoredFF DemOBDSupport DemPTOSupport DemResetConfirmedBitOnOverflow DemResetPendingBitOnOverflow DemStatusBitHandlingTestFailedSinceLastClear DemStatusBitStorageTestFailed DemSuppressionSupport DemTaskTime DemTriggerFiMReports DemTriggerMonitorInitBeforeClearOk DemVersionInfoApi DemClientFunctionality DemClientId DemClientUsesRte DemMaxNumberEventEntryPermanent DemTypeOfDTCSupported DemDtcStatusAvailabilityMask DemEventDisplacementStrategy DemEventMemoryEntryStorageTrigger DemMaxNumberEventEntryPrimary DemOccurrenceCounterProcessing DemTypeOfFreezeFrameRecordNumeration DemOperationCycleId DemEnableConditionId DemEnableConditionStatus DemDebounceCounterFailedThreshold DemDebounceCounterPassedThreshold DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage DemDebounceBehavior DemDTCPriority DemDtcValue DemNvStorageStrategy DemEventAvailable DemEventConfirmationThreshold DemEventId DemEventKind DemEventReportingType DemFFPrestorageSupported DemAgingCycleCounterThreshold DemDataElementArraySize DemDataElementDataType DemDataElementUsePort DemDataElementProvideMonitorData DemDataElementReadFnc DemDidIdentifier DemFreezeFrameRecordNumber DemFreezeFrameRecordTrigger DemFreezeFrameRecordUpdate";
+pub(super) const REFERENCES: &str = "DemEventMemorySetRef DemNvRamBlockIdRef DemMemoryDestinationRef DemDTCAttributesRef DemDTCRef DemOperationCycleRef DemEnableConditionGroupRef DemEnableConditionRef DemDebounceCounterBasedClassRef DemAgingCycleRef DemDidDataElementClassRef DemDidClassRef DemFreezeFrameRecordClassRef DemFreezeFrameClassRef DemFreezeFrameRecNumClassRef";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +47,8 @@ pub struct DemEvent {
     pub conditions: Vec<u16>,
     pub debounce: DemDebounce,
     #[serde(skip)]
+    pub callbacks: [Option<String>; 3],
+    #[serde(skip)]
     pub aging_threshold: Option<u8>,
     #[serde(skip)]
     pub records: Vec<u8>,
@@ -78,6 +80,24 @@ impl DemContract {
         graph: &Graph,
         composition: &super::composition::CompositionContract,
     ) -> Result<(), Vec<PlanDiagnostic>> {
+        for symbol in self
+            .events
+            .iter()
+            .flat_map(|e| e.callbacks.iter().flatten())
+        {
+            if composition
+                .components
+                .iter()
+                .flat_map(|c| &c.runnables)
+                .any(|r| r.symbol == *symbol)
+            {
+                return Err(reject(
+                    graph,
+                    graph.context()?,
+                    "DEM_CALLBACK_CONFIGURATION",
+                ));
+            }
+        }
         for component in &composition.components {
             for operation in component
                 .operations
@@ -211,10 +231,7 @@ fn debounce(
     ]
     .iter()
     .any(|name| !matches!(field(name), None | Some("false" | "0")))
-        || !matches!(
-            field("DemDebounceBehavior"),
-            None | Some("DEM_DEBOUNCE_FREEZE")
-        )
+        || !matches!(field("DemDebounceBehavior"), Some("DEM_DEBOUNCE_FREEZE"))
     {
         return Err(invalid());
     }
@@ -262,6 +279,7 @@ fn condition_refs(
 
 pub(super) fn inspect(
     graph: &Graph,
+    catalog: &crate::definitions::DefinitionCatalog,
     persistence: Option<&PersistenceContract>,
 ) -> Result<Option<DemContract>, Vec<PlanDiagnostic>> {
     if !configured(graph) {
@@ -270,10 +288,28 @@ pub(super) fn inspect(
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
     let module = one(graph, graph.context()?, &modules, "Dem")?;
     let configs = graph.descendants(module, "ECUC-CONTAINER-VALUE");
+    // Reject whole branches, including empty containers and fields described
+    // only by an extension. Their presence must not silently enable a feature.
+    let mut unsupported = Vec::new();
+    for reference in graph.descendants(module, "DEFINITION-REF") {
+        let path = &graph.elements[reference].text;
+        if !catalog.is_builtin_definition(path) {
+            unsupported.push(graph.diagnostic(
+                reference, DiagnosticCategory::Unsupported, "DEM_DEFINITION_UNSUPPORTED",
+                crate::product_message!("backend.integration.dem.unsupported_definition", "definition" => path),
+                crate::product_message!("backend.integration.dem.remove_unsupported_definition"),
+            ));
+        }
+    }
+    if !unsupported.is_empty() {
+        return Err(unsupported);
+    }
     let general = one(graph, module, &configs, "DemGeneral")?;
     let profile = |name| value(graph, general, name, false);
     // Rejects: ECUC_Dem_00721 => SWS_Dem_00177
     let unsupported_features = [
+        "DemResetConfirmedBitOnOverflow",
+        "DemResetPendingBitOnOverflow",
         "DemDebounceTimeBasedSupport",
         "DemGeneralInterfaceSupport",
         "DemPTOSupport",
@@ -282,9 +318,13 @@ pub(super) fn inspect(
         "DemTriggerMonitorInitBeforeClearOk",
         "DemVersionInfoApi",
     ];
-    if profile("DemClearDTCBehavior") != Some("DEM_CLRRESP_NONVOLATILE_FINISH")
+    if profile("DemAvailabilitySupport") != Some("DEM_NO_AVAILABILITY")
+        || profile("DemStatusBitHandlingTestFailedSinceLastClear") != Some("DEM_STATUS_BIT_NORMAL")
+        || number(graph, general, "DemMaxNumberPrestoredFF") != Some(0)
+        || profile("DemClearDTCBehavior") != Some("DEM_CLRRESP_NONVOLATILE_FINISH")
         || profile("DemClearDTCLimitation") != Some("DEM_ALL_SUPPORTED_DTCS")
         || profile("DemEventCombinationSupport") != Some("DEM_EVCOMB_DISABLED")
+        || profile("DemDataElementDefaultEndianness") != Some("LITTLE_ENDIAN")
         || profile("DemOBDSupport") != Some("DEM_OBD_NO_OBD_SUPPORT")
         || !matches!(profile("DemDevErrorDetect"), Some("true" | "1"))
         || unsupported_features
@@ -294,13 +334,32 @@ pub(super) fn inspect(
     {
         return Err(reject(graph, general, "DEM_RUNTIME_PROFILE"));
     }
-    let client = one(graph, general, &configs, "DemClient")?;
+    let clients = select(graph, &configs, "DemClient");
+    let [client] = clients.as_slice() else {
+        return Err(reject(graph, general, "DEM_CLIENT_CONFIGURATION"));
+    };
+    let client = *client;
+    if !matches!(
+        value(graph, client, "DemClientUsesRte", false),
+        Some("false" | "0")
+    ) {
+        return Err(reject(graph, client, "DEM_CLIENT_CONFIGURATION"));
+    }
     let client_id = number(graph, client, "DemClientId")
         .and_then(|n| u8::try_from(n).ok())
         .ok_or_else(|| reject(graph, client, "DEM_CLIENT_CONFIGURATION"))?;
     let memory = one(graph, general, &configs, "DemEventMemorySet")?;
     let primary = one(graph, memory, &configs, "DemPrimaryMemory")?;
-    if target(graph, client, "DemEventMemorySetRef") != Some(memory)
+    if number(graph, memory, "DemMaxNumberEventEntryPermanent") != Some(0)
+        || value(graph, primary, "DemOccurrenceCounterProcessing", false)
+            != Some("DEM_PROCESS_OCCCTR_CDTC")
+        || value(
+            graph,
+            primary,
+            "DemTypeOfFreezeFrameRecordNumeration",
+            false,
+        ) != Some("DEM_FF_RECNUM_CONFIGURED")
+        || target(graph, client, "DemEventMemorySetRef") != Some(memory)
         || value(graph, client, "DemClientFunctionality", false)
             != Some("DEM_CLIENT_USES_FULL_FUNCTIONALITY")
         || value(graph, memory, "DemTypeOfDTCSupported", false)
@@ -345,6 +404,14 @@ pub(super) fn inspect(
         };
     }
     let events = events(graph, &configs, primary, &cycle_indices, &condition_indices)?;
+    if events.iter().any(|e| e.debounce.increment != 0)
+        && !matches!(
+            profile("DemDebounceCounterBasedSupport"),
+            Some("true" | "1")
+        )
+    {
+        return Err(reject(graph, general, "DEM_DEBOUNCE_CONFIGURATION"));
+    }
     if events.is_empty()
         || number(graph, primary, "DemMaxNumberEventEntryPrimary")
             .is_none_or(|n| (n as usize) < events.iter().filter(|event| event.dtc != 0).count())
@@ -415,6 +482,12 @@ fn events(
     let groups = select(graph, configs, "DemEnableConditionGroup")
         .into_iter()
         .collect();
+    // Every DTC has a reserved entry. No priority arbitration is available.
+    for attrs in select(graph, configs, "DemDTCAttributes") {
+        if number(graph, attrs, "DemDTCPriority") != Some(1) {
+            return Err(reject(graph, attrs, "DEM_MEMORY_CONFIGURATION"));
+        }
+    }
     let mut codes = BTreeMap::new();
     let mut used_dtcs = BTreeSet::new();
     for index in select(graph, configs, "DemDTC") {
@@ -436,15 +509,43 @@ fn events(
     }
     let mut events = Vec::new();
     let mut used_ids = BTreeSet::new();
+    let mut symbols = BTreeSet::new();
+    let mut record_classes = BTreeMap::new();
     for index in select(graph, configs, "DemEventParameter") {
+        let mut callbacks = [None, None, None];
+        let children = graph.descendants(index, "ECUC-CONTAINER-VALUE");
+        for (slot, name) in callbacks.iter_mut().zip([
+            "DemCallbackInitMForE",
+            "DemCallbackEventUdsStatusChanged",
+            "DemCallbackMonitorStatusChanged",
+        ]) {
+            let nodes = select(graph, &children, name);
+            if nodes.is_empty() {
+                continue;
+            }
+            let [node] = nodes.as_slice() else {
+                return Err(reject(graph, index, "DEM_CALLBACK_CONFIGURATION"));
+            };
+            let symbol = value(graph, *node, &format!("{name}Fnc"), false)
+                .filter(|s| {
+                    super::catalog::c_identifier(s)
+                        && !super::contracts::reserved_identifier(s)
+                        && s.starts_with("App_Dem")
+                        && symbols.insert(s.to_string())
+                })
+                .ok_or_else(|| reject(graph, *node, "DEM_CALLBACK_CONFIGURATION"))?;
+            *slot = Some(symbol.to_owned());
+        }
         let id = number(graph, index, "DemEventId")
             .and_then(|n| u16::try_from(n).ok())
             .filter(|id| *id != 0 && used_ids.insert(*id))
             .ok_or_else(|| reject(graph, index, "DEM_DUPLICATE_OR_INVALID_EVENT_ID"))?;
-        if !matches!(
-            value(graph, index, "DemEventAvailable", false),
-            Some("true" | "1")
-        ) || value(graph, index, "DemEventReportingType", false) != Some("STANDARD_REPORTING")
+        if value(graph, index, "DemEventKind", false) != Some("DEM_EVENT_KIND_BSW")
+            || !matches!(
+                value(graph, index, "DemEventAvailable", false),
+                Some("true" | "1")
+            )
+            || value(graph, index, "DemEventReportingType", false) != Some("STANDARD_REPORTING")
             || !matches!(
                 value(graph, index, "DemFFPrestorageSupported", false),
                 Some("false" | "0")
@@ -474,6 +575,7 @@ fn events(
             confirmation,
             cycle,
             conditions: condition_refs(graph, index, &groups, conditions)?,
+            callbacks,
             debounce: debounce(graph, index, &classes)?,
             aging_threshold: None,
             records: Vec::new(),
@@ -482,7 +584,7 @@ fn events(
         if let Some(attrs) = target(graph, index, "DemDTCRef")
             .and_then(|dtc| target(graph, dtc, "DemDTCAttributesRef"))
         {
-            event.configure_memory(graph, attrs, primary, cycles)?;
+            event.configure_memory(graph, attrs, primary, cycles, &mut record_classes)?;
         }
         events.push(event);
     }
@@ -553,6 +655,7 @@ impl DemEvent {
         attrs: usize,
         primary: usize,
         cycles: &HandleIndices,
+        record_classes: &mut BTreeMap<u8, usize>,
     ) -> Result<(), Vec<PlanDiagnostic>> {
         let invalid = || reject(graph, attrs, "DEM_AGING_CONFIGURATION");
         if value(graph, attrs, "DemAgingCycleCounterThreshold", false).is_some() {
@@ -607,7 +710,12 @@ impl DemEvent {
             let id = number(graph, record, "DemFreezeFrameRecordNumber")
                 .filter(|id| (1..=254).contains(id))
                 .ok_or_else(invalid)? as u8;
-            if self.records.contains(&id)
+            // References may share a class, but two classes in the primary
+            // memory cannot assign the same record number.
+            if record_classes
+                .insert(id, record)
+                .is_some_and(|previous| previous != record)
+                || self.records.contains(&id)
                 || value(graph, record, "DemFreezeFrameRecordTrigger", false)
                     != Some("DEM_TRIGGER_ON_CONFIRMED")
                 || value(graph, record, "DemFreezeFrameRecordUpdate", false)

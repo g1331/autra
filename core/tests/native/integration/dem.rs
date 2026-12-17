@@ -2,11 +2,16 @@ use super::*;
 use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::{ffi::OsString, fs, path::Path, time::Duration};
 
+// Verifies: ECUC_Dem_00601, 00628, 00629, 00632, 00936, 00937
+// Verifies: SWS_Dem_00003, 00010, 00016, 00060, 00079, 00080, 00125, 00183, 00194, 00201
+// Verifies: SWS_Dem_00208, 00213–00215, 00230, 00242, 00243, 00256, 00339, 00578, 00626
+// Verifies: SWS_Dem_00329, 00657, 00671, 01282, 01408, 91006, 91008, 91010
+// Verifies[Dem]: SWS_BSW_00042, 00045, 00049, 00050, 00201, 00203, 00212, 00243, 00255
 // Verifies: SWS_Dem_01238, 00341, 00388, 01183
 #[test]
 fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger() {
     let scratch = Scratch::new();
-    let plan = build(&crate::support::dem::sources()).unwrap();
+    let plan = build(&crate::support::dem::with_callbacks()).unwrap();
     let project = scratch.0.join("project");
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bsw-contracts");
     autosar_config_core::prepare_ecu_project_with_applications(
@@ -60,8 +65,15 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
         spec.stdin_stream = true;
         let owner = ProcessOwner::new().unwrap();
         let mut process = owner.spawn(spec, None).unwrap();
+        // The first application activation at 10 ms precedes the scheduled
+        // Dem/NvM step. Stop there to exercise a write still in flight.
+        let end = if name.starts_with("in-flight") {
+            10
+        } else {
+            50
+        };
         process
-            .write_stdin(b"PROTOCOL HostBatchV2\nBEGIN 50\nCOMMIT\n")
+            .write_stdin(format!("PROTOCOL HostBatchV2\nBEGIN {end}\nCOMMIT\n").as_bytes())
             .unwrap();
         process.close_stdin();
         let result = process.wait().unwrap();
@@ -76,7 +88,9 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
         assert!(errors.contains(expected), "{name}: {errors}");
         errors
     };
-    run("immediate-then-loss", "report", true, "dem-start=50,50");
+    assert!(
+        run("immediate-then-loss", "report", true, "dem-start=50,50").contains("dem-callbacks-ok")
+    );
     let immediate = fs::read(&image).unwrap();
     run("immediate-restart", "", true, "dem-start=6c,50");
     assert_eq!(fs::read(&image).unwrap(), immediate);
@@ -91,11 +105,19 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
 
     let mut damaged = fs::read(&image).unwrap();
     let offsets = [2, 3].map(|block| super::persistence::fee_payload(&damaged, block));
-    for offset in offsets {
-        damaged[offset] ^= 0x80;
-    }
+    damaged[offsets[0]] ^= 0x80;
+    fs::write(&image, &damaged).unwrap();
+    run("first-copy-corrupt", "", true, "dem-start=50,6c");
+    damaged[offsets[1]] ^= 0x80;
     fs::write(&image, &damaged).unwrap();
     run("both-copies-corrupt", "", true, "dem-start=50,50");
+    fs::remove_file(&image).unwrap();
+    run("in-flight-write", "report", false, "dem-start=50,50");
+    run("write-restart", "", true, "dem-start=6c,6c");
+    let pending = run("in-flight-clear", "clear", false, "dem-start=6c,6c");
+    assert!(!pending.contains("dem-clear-ok"));
+    run("pending-restart", "", true, "dem-start=50,6c");
+
     let errors_probe = fixtures.join("dem_errors.c");
     let build = tooling::run_public_command(
         tooling::ecu_behavior_build_command(&project, &build_dir, "probe", Some(&errors_probe))
@@ -105,8 +127,19 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
         Duration::from_secs(120),
     );
     assert!(build.status.success(), "{build:?}");
+    let stale = tooling::run_public_command(
+        std::process::Command::new(tooling::native_binary(&build_dir, "ecu_probe")).arg("stale"),
+        &scratch.0,
+        "stale",
+        Duration::from_secs(30),
+    );
+    assert!(stale.status.success(), "{stale:?}");
     for (mode, report) in [
+        ("selection", "54/0/184/64"),
+        ("clear", "54/0/35/64"),
+        ("monitor", "54/0/181/17"),
         ("uninit", "54/0/4/32"),
+        ("internal", "54/0/4/16"),
         ("event", "54/0/4/18"),
         ("status", "54/0/182/17"),
         ("cycle", "54/0/8/18"),

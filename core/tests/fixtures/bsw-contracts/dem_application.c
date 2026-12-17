@@ -1,5 +1,6 @@
 /** HostBatch application observing the Dem service and cross-process state. */
 #include "Dem.h"
+#include "Dem_Cfg.h"
 #include "Dem_Dcm.h"
 #include "Rte_Ingress.h"
 #include <stdio.h>
@@ -22,8 +23,39 @@ static uint8 read_status(Dem_EventIdType event)
     return status;
 }
 
+static uint8 monitor_changes;
+static uint8 uds_changes;
+static uint8 init_reason;
+
+Std_ReturnType App_DemInitMonitorForCounter(Dem_InitMonitorReasonType reason)
+{
+    init_reason = reason;
+    return E_OK;
+}
+
+Std_ReturnType App_DemTriggerOnEventUdsStatus(
+    Dem_UdsStatusByteType previous,
+    Dem_UdsStatusByteType current)
+{
+    expect(previous != current && read_status(1u) == current);
+    ++uds_changes;
+    return E_OK;
+}
+
+Std_ReturnType App_DemTriggerOnMonitorStatus(void)
+{
+    uint8 status = 0xffu;
+    expect(Dem_GetMonitorStatus(1u, &status) == E_OK);
+    expect(status <= 3u);
+    ++monitor_changes;
+    return E_OK;
+}
+
 static void report_events(void)
 {
+    sint8 fdc = 42;
+    expect(Dem_GetFaultDetectionCounter(2u, &fdc) == DEM_E_NO_FDC_AVAILABLE);
+    expect(fdc == 42);
     expect(Rte_Call_DiagnosticMonitor_SetEventStatus(DEM_EVENT_STATUS_PREFAILED) == E_NOT_OK);
     expect(read_status(1u) == 0x50u);
     expect(Rte_Call_EnableCondition_SetEnableCondition(TRUE) == E_OK);
@@ -33,14 +65,15 @@ static void report_events(void)
     expect(Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PREFAILED) == E_OK);
     expect(read_status(1u) == 0x50u);
     expect(Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PREFAILED) == E_OK);
-    expect(read_status(1u) == 0x27u);
+    expect(read_status(1u) == 0x50u);
+    expect(monitor_changes == 1u && uds_changes == 0u);
     expect(Dem_SetOperationCycleState(0u, DEM_CYCLE_STATE_END) == E_OK);
     expect(Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED) == E_NOT_OK);
     expect(Rte_Call_OperationCycle_RestartOperationCycle() == E_OK);
     expect(Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED) == E_OK);
-    expect(read_status(1u) == 0x2Fu);
+    expect(read_status(1u) == 0x65u);
     (void)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_FAILED);
-    expect(read_status(2u) == 0x2Fu);
+    expect(read_status(2u) == 0x50u);
 }
 
 static void check_filter(void)
@@ -82,8 +115,7 @@ Ingress_CODE void Ingress_Periodic(void)
             (unsigned)read_status(2u));
         if ((mode != NULL) && (strcmp(mode, "report") == 0)) {
             report_events();
-            check_filter();
-            phase = 2u;
+            phase = 3u;
         } else if ((mode != NULL) && (strcmp(mode, "clear") == 0)) {
             expect(
                 Dem_SelectDTC(0u, 0x123456u, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY) ==
@@ -95,10 +127,16 @@ Ingress_CODE void Ingress_Periodic(void)
         if (phase == 0u) {
             phase = 1u;
         }
+    } else if (phase == 3u) {
+        check_filter();
+        expect(monitor_changes == 3u && uds_changes == 3u && init_reason == 2u);
+        (void)fprintf(stderr, "dem-callbacks-ok\n");
+        phase = 2u;
     } else if (phase == 1u) {
         const Std_ReturnType result = Dem_ClearDTC(0u);
         if (result != DEM_PENDING) {
             expect(result == E_OK);
+            expect(init_reason == 1u);
             expect(read_status(1u) == 0x50u);
             (void)fprintf(stderr, "dem-clear-ok\n");
             phase = 2u;

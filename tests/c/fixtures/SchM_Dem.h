@@ -4,6 +4,7 @@
 
 #include "Rte_Version.h"
 
+void Dem_MainFunction(void);
 void SchM_Enter_Dem_DEM_STATE(void);
 void SchM_Exit_Dem_DEM_STATE(void);
 

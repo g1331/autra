@@ -521,6 +521,14 @@ pub(super) fn emit_schm_and_target_headers(
     .chain(description.dem.as_ref().map(|_| ("Dem", "DEM")))
     {
         let main = match module {
+            "Dem" => code_prototypes(
+                module,
+                &main_prototype(
+                    "DEM_CODE",
+                    "Dem_MainFunction",
+                    "Process queued UDS changes, monitor initialization and NvM writes.",
+                ),
+            ),
             "CanTp" => code_prototypes(
                 module,
                 &main_prototype(

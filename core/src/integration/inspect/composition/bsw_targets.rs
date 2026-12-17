@@ -304,6 +304,13 @@ pub(super) fn bsw_targets(
             }
             let reentrant = matches!(graph.text(entry, "IS-REENTRANT"), Some("true" | "1"));
             let synchronous = matches!(graph.text(entry, "IS-SYNCHRONOUS"), Some("true" | "1"));
+            // Dem accepts the request synchronously, then dispatches monitor
+            // initialization from Dem_MainFunction.
+            let deferred_notification = graph.text(owner, "SHORT-NAME") == Some("Dem")
+                && matches!(
+                    graph.text(entry, "SHORT-NAME"),
+                    Some("Dem_SetEnableCondition" | "Dem_RestartOperationCycle")
+                );
             let minimum = graph.text(entity, "MINIMUM-START-INTERVAL").unwrap_or("0");
             let swc_minimum = graph
                 .text(runnable, "MINIMUM-START-INTERVAL")
@@ -324,7 +331,7 @@ pub(super) fn bsw_targets(
                         graph.text(runnable, "CAN-BE-INVOKED-CONCURRENTLY"),
                         Some("true" | "1")
                     )
-                || !synchronous
+                || (!synchronous && !deferred_notification)
                 || !zero_seconds(minimum)
                 || !zero_seconds(swc_minimum)
                 || !memory_matches

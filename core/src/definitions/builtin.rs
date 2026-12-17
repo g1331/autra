@@ -1880,6 +1880,15 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
     a.reference(dtc, "DemDTCAttributesRef", attrs, 1, Some(1))?;
     let event = "Dem/DemConfigSet/DemEventParameter";
     a.container(event, 1, Some(65535))?;
+    for (name, limit) in [
+        ("DemCallbackInitMForE", Some(1)),
+        ("DemCallbackEventUdsStatusChanged", None),
+        ("DemCallbackMonitorStatusChanged", None),
+    ] {
+        let path = format!("{event}/{name}");
+        a.container(&path, 0, limit)?;
+        a.field(&path, &format!("{name}Fnc"), ValueKind::FunctionName, 0)?;
+    }
     a.booleans(event, "DemEventAvailable DemFFPrestorageSupported", 1)?;
     a.integers(event, "DemEventConfirmationThreshold", "1", U8, 1)?;
     a.integers(event, "DemEventId", "1", U16, 1)?;

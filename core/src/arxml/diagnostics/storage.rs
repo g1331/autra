@@ -252,6 +252,7 @@ impl Edit<'_> {
                 "DEM_CLRRESP_NONVOLATILE_FINISH",
             )?;
             self.set(general, "DemDevErrorDetect", true)?;
+            self.set(general, "DemAvailabilitySupport", "DEM_NO_AVAILABILITY")?;
             self.set(primary, "DemDtcStatusAvailabilityMask", 127)?;
             for n in events {
                 if name(n) == "UnavailableControllerEvent" {

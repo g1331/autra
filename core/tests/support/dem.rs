@@ -134,6 +134,7 @@ pub(crate) fn sources() -> Vec<InputSource> {
             "DEM_CLRRESP_NONVOLATILE_FINISH",
         ),
         ("General", "DemDevErrorDetect", "true"),
+        ("General", "DemAvailabilitySupport", "DEM_NO_AVAILABILITY"),
         ("General", "DemDebounceCounterBasedSupport", "true"),
         ("General", "DemTaskTime", "0.002"),
         ("Primary", "DemDtcStatusAvailabilityMask", "127"),
@@ -260,4 +261,33 @@ pub(crate) fn sources() -> Vec<InputSource> {
     parameter(&mut sources, "CounterMonitor", "DemEventAvailable", "true");
     parameter(&mut sources, "ShutdownMonitor", "DemEventAvailable", "true");
     super::dem_services::with_services(sources)
+}
+
+pub(crate) fn with_callbacks() -> Vec<InputSource> {
+    let mut sources = sources();
+    let base = subtree(
+        &sources,
+        "ecuc.arxml",
+        "ECUC-CONTAINER-VALUE",
+        "CounterMonitor",
+    );
+    let mut bindings = String::new();
+    for (kind, symbol) in [
+        ("InitMForE", "App_DemInitMonitorForCounter"),
+        ("EventUdsStatusChanged", "App_DemTriggerOnEventUdsStatus"),
+        ("MonitorStatusChanged", "App_DemTriggerOnMonitorStatus"),
+    ] {
+        let path = format!("DemConfigSet/DemEventParameter/DemCallback{kind}");
+        let param = format!(
+            r#"<ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-FUNCTION-NAME-DEF">/AUTOSAR/EcucDefs/Dem/{path}/DemCallback{kind}Fnc</DEFINITION-REF><VALUE>{symbol}</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#
+        );
+        bindings.push_str(&container(kind, &path, &param, ""));
+    }
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        &base,
+        &append_children(&base, &bindings),
+    );
+    sources
 }

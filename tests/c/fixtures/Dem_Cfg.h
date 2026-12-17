@@ -5,6 +5,7 @@
 #include "Dem.h"
 
 #define DEM_EVENT_COUNT            1u /**< Number of configured monitors. */
+#define DEM_RECORD_CAPACITY        2u /**< Configured snapshot record slots. */
 #define DEM_CYCLE_COUNT            1u /**< Number of configured operation cycles. */
 #define DEM_CONDITION_COUNT        1u /**< Number of configured enable conditions. */
 #define DEM_CONDITION_CAPACITY     1u /**< Allocated condition slots. */
@@ -56,7 +57,13 @@ typedef struct {
     uint16 increment;        /**< PREFAILED step, or zero for monitor-internal qualification. */
     uint16 decrement;        /**< PREPASSED step, or zero for monitor-internal qualification. */
     uint8 confirmation;      /**< Failed operation cycles needed for confirmation. */
-    Dem_StoragePolicyType policy; /**< When confirmed history becomes persistent. */
+    Std_ReturnType (*init_monitor)(
+        Dem_InitMonitorReasonType reason); /**< Optional restart notification. */
+    Std_ReturnType (*uds_changed)(
+        Dem_UdsStatusByteType previous,
+        Dem_UdsStatusByteType current);      /**< Optional UDS notification. */
+    Std_ReturnType (*monitor_changed)(void); /**< Optional synchronous monitor notification. */
+    Dem_StoragePolicyType policy;            /**< When confirmed history becomes persistent. */
 } Dem_EventConfigType;
 
 /** Initial enable condition state and configured ID. */

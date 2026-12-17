@@ -23,6 +23,12 @@ pub(super) fn emit(
         .iter()
         .map(|event| event.image_size())
         .sum::<usize>();
+    let record_capacity = config
+        .events
+        .iter()
+        .map(|e| e.records.len())
+        .sum::<usize>()
+        .max(1);
     let extra = image_size - events * 2;
     let mut macros = c_layout::banner("Public Macros");
     let mut types = c_layout::banner("Public Types");
@@ -61,16 +67,20 @@ pub(super) fn emit(
         declarations.push_str("extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT];\n");
         tables = history(config);
     }
+    let mut callbacks = String::new();
+    let configuration = source(config, &tables, &includes, &mut callbacks);
     let header = format!(
         r#"{includes}#include "Dem.h"
+#include "NvM_Cfg.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}#define DEM_EVENT_COUNT {events}u /**< Number of configured monitors. */
+#define DEM_RECORD_CAPACITY {record_capacity}u /**< Configured record slots, at least one. */
 #define DEM_CYCLE_COUNT {cycles}u /**< Number of configured operation cycles. */
 #define DEM_CONDITION_COUNT {condition_count}u /**< Number of configured enable conditions. */
 #define DEM_CONDITION_CAPACITY {condition_capacity}u /**< Allocated condition slots. */
 #define DEM_CONDITION_REF_CAPACITY {reference_capacity}u /**< Allocated event-to-condition references. */
 #define DEM_IMAGE_SIZE {image_size}u /**< Persistent status pairs and configured event data. */
-#define DEM_NVM_BLOCK_ID {block_id}u /**< Permanent NvM block reserved for Dem. */
+#define DEM_NVM_BLOCK_ID NVM_DEM_BLOCK_ID /**< Permanent NvM block reserved for Dem. */
 #define DEM_CLIENT_ID {client_id}u /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK {status_mask}u /**< Supported primary memory UDS status bits. */
 {types}/** Select the NvM write trigger for a diagnostic event. */
@@ -91,6 +101,9 @@ typedef struct {{
     uint16 increment; /**< PREFAILED step, or zero for monitor-internal qualification. */
     uint16 decrement; /**< PREPASSED step, or zero for monitor-internal qualification. */
     uint8 confirmation; /**< Failed operation cycles needed for confirmation. */
+    Std_ReturnType (*init_monitor)(Dem_InitMonitorReasonType reason); /**< Optional restart notification. */
+    Std_ReturnType (*uds_changed)(Dem_UdsStatusByteType previous, Dem_UdsStatusByteType current); /**< Optional UDS notification. */
+    Std_ReturnType (*monitor_changed)(void); /**< Optional synchronous monitor notification. */
     Dem_StoragePolicyType policy; /**< When confirmed history becomes persistent. */
 }} Dem_EventConfigType;
 
@@ -113,7 +126,7 @@ extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[
 extern DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
-{functions}#define DEM_START_SEC_CODE
+{functions}{callbacks}#define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 /**
  * Publish the completed NvM write using the selected ECU integration.
@@ -130,10 +143,10 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
         checks = c_layout::release_check("Dem_Cfg.h", "Dem.h", "DEM")
+            + &c_layout::release_check("Dem_Cfg.h", "NvM_Cfg.h", "NVM")
             + &c_layout::release_check("Dem_Cfg.h", "Dem_MemMap.h", "MEMMAP"),
         data = c_layout::banner("Public Data"),
         functions = c_layout::banner("Public Functions & Callbacks"),
-        block_id = config.block_id,
         client_id = config.client_id,
         status_mask = config.status_mask,
     );
@@ -142,10 +155,10 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
         "include/Dem_Cfg.h",
         c_layout::header("DEM_CFG_H", &header),
     )?;
-    outputs.emit(ECU, "src/Dem_PBcfg.c", source(config, &tables, &includes))
+    outputs.emit(ECU, "src/Dem_PBcfg.c", configuration)
 }
 
-fn source(config: &DemContract, tables: &str, readers: &str) -> String {
+fn source(config: &DemContract, tables: &str, readers: &str, callbacks: &mut String) -> String {
     let mut events = String::new();
     let mut refs = Vec::new();
     for event in &config.events {
@@ -155,8 +168,31 @@ fn source(config: &DemContract, tables: &str, readers: &str) -> String {
             "DEM_DURING_SHUTDOWN"
         };
         let debounce = &event.debounce;
+        let mut bindings = String::new();
+        for (callback, (params, arguments)) in event.callbacks.iter().zip([
+            (
+                "Dem_InitMonitorReasonType reason",
+                " * @param[in] reason Initialization trigger.\n",
+            ),
+            (
+                "Dem_UdsStatusByteType previous, Dem_UdsStatusByteType current",
+                " * @param[in] previous Old UDS status.\n * @param[in] current New UDS status.\n",
+            ),
+            ("void", ""),
+        ]) {
+            if let Some(name) = callback {
+                callbacks.push_str(&format!(
+                    "/** Application notification for event {}.\n{arguments} * @return Application result, ignored by Dem.\n * Preconditions: Configured event notification.\n * Context: Reporting or scheduled task outside DEM_STATE.\n * Reentrancy: Serialized for this event by the integration.\n * Ownership: No caller storage is retained.\n */\nextern Std_ReturnType {name}({params});\n",
+                    event.id
+                ));
+                bindings.push_str(name);
+            } else {
+                bindings.push_str("NULL_PTR");
+            }
+            bindings.push_str(", ");
+        }
         events.push_str(&format!(
-            "    {{ {}u, {}u, {}u, {}u, {}u, {}, {}, {}u, {}u, {}u, {policy} }},\n",
+            "    {{ {}u, {}u, {}u, {}u, {}u, {}, {}, {}u, {}u, {}u, {bindings}{policy} }},\n",
             event.dtc,
             refs.len(),
             event.id,

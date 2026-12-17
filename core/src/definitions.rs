@@ -90,6 +90,11 @@ impl DefinitionCatalog {
         self.published_information.contains(definition_id)
     }
 
+    /// An accepted extension supplies metadata but cannot add runtime behavior.
+    pub(crate) fn is_builtin_definition(&self, id: &str) -> bool {
+        self.entries.contains_key(id) && !self.owners.contains_key(id)
+    }
+
     pub fn get(&self, definition_id: &str) -> Option<&DefinitionDescriptor> {
         self.entries.get(definition_id)
     }
