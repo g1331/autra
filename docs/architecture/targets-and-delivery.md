@@ -6,7 +6,8 @@
 
 - **受控主机目标**：`windows-x64-controlled-v1`（MinGW-w64 GCC，PE/TLS）与 `linux-x64-controlled-v1`（GCC/Clang，ELF/pthread）；原生工具从 `PATH` 自动发现（可环境变量覆盖），错误宿主或工具缺失明确失败。
 - **内核与工具链**：FreeRTOS V11.3.1（MIT，补丁已合入 `third_party/freertos/`，零 `git apply`）；Rust 由 `rust-toolchain.toml` 固定；C 分析采用 Cppcheck 2.21.0 `--addon=misra --inline-suppr` 单树 0 未豁免告警（[generated-c.md](../development/testing/generated-c.md)）。
-- **未验证边界**：macOS 原生构建/IPC、网络隔离安装包验收及首个硬件候选 FRDM-A-S32K344 均未验证；CP 与 AP 模型不混用。
+- **零硬件裸机架构探针（CI 门禁）**：Linux CI 独立作业 `baremetal-probe-linux` 使用真实 `arm-none-eabi-gcc`（Cortex-M4/M7）交叉编译全部 16 个 BSW、2 个 MCAL 与实时导出的 `standard-ecu` Config-Only `GenData`，机械门禁零 POSIX/Win32 宿主机头泄漏与静态 Flash/RAM 预算基线（`tests/baremetal/cortex-m/budget.json`），并在 QEMU `mps2-an386` 上实测真实 `SysTick`/`PendSV`、NVIC/`BASEPRI` ISR2 抢占 Task、`SchM` 嵌套独占区保护及 MSP/PSP 栈边界（详见[裸机 Cortex-M 交叉编译预算与 QEMU 中断抢占探针](../development/baremetal-probe-and-budget.md)）。
+- **未验证边界**：macOS 原生构建/IPC、网络隔离安装包验收及物理 MCU 开发板（如 FRDM-A-S32K344）均未验证；裸机软件探针不宣称物理开发板支持，物理 CAN 错误帧/硬件 Bus-Off、片上 Data Flash RWW 总线停顿与收发器休眠电流留待 M5 实物板卡取证；CP 与 AP 模型不混用。
 
 ## 双交付形态（Standalone vs Config-Only）
 

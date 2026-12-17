@@ -487,3 +487,35 @@ fn project_delivery_defaults_mode_is_backward_compatible() {
         serde_json::from_str(r#"{"mode":"standalone-virtual-ecu"}"#).unwrap();
     assert_eq!(standalone.mode, Some(DeliveryMode::StandaloneVirtualEcu));
 }
+
+/// Export a fresh `standard-ecu` Config-Only (`GenData`) delivery for bare-metal
+/// Cortex-M cross-compilation and static memory budget checks.
+///
+/// Writes to `AUTOSAR_BAREMETAL_GENDATA_DIR` when set (used by CI and local bare-metal
+/// probe runs); otherwise writes to an isolated scratch directory.
+#[test]
+fn baremetal_config_only_export() {
+    let scratch = Scratch::new();
+    let output = std::env::var_os("AUTOSAR_BAREMETAL_GENDATA_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| scratch.0.join("baremetal-gendata"));
+    assert!(
+        !output.exists(),
+        "Bare-metal GenData export directory must be new; refusing to overwrite {}",
+        output.display()
+    );
+    let workspace = standard_named(&scratch.0.join("StandardEcu"), "BaremetalProbe");
+    let plan = workspace.saved_integration_plan().unwrap();
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        BuildTarget::LinuxX64ControlledV1,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&output)
+    .unwrap();
+    assert_config_only_tree_is_pure(&output);
+    assert!(output.join("autra_gendata.cmake").is_file());
+}

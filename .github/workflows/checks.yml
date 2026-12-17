@@ -38,6 +38,7 @@ jobs:
              (github.event_name == 'push' && github.ref == 'refs/heads/master')) && 'true' || 'false' }}
       c_native: ${{ steps.detect.outputs.c_native }}
       c_unit: ${{ steps.detect.outputs.c_unit }}
+      baremetal: ${{ steps.detect.outputs.baremetal }}
       c_native_windows: >-
         ${{ steps.detect.outputs.c_native_windows == 'true' &&
             (github.event_name == 'pull_request' ||
@@ -456,9 +457,68 @@ jobs:
           cmake --build build/c-tests --target runtime_ide_index fuzz_ide_index
           ctest --test-dir build/c-tests --output-on-failure
 
+  baremetal-probe-linux:
+    name: Bare-metal Cortex-M budget & QEMU preemption (Linux)
+    needs: changes
+    if: needs.changes.outputs.baremetal == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: ./.github/actions/core-build-dependencies
+        with:
+          linux-packages: gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm ninja-build
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: baremetal-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: |
+            baremetal-cargo-linux-
+            core-cargo-linux-
+      - name: Export standard-ecu Config-Only GenData
+        env:
+          AUTOSAR_BAREMETAL_GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
+        run: >-
+          cargo test --locked -p autosar-config-core --test it --
+          delivery_modes::baremetal_config_only_export --exact
+      - name: Cortex-M4 cross-compile, Flash/RAM budget & QEMU preemption gate
+        env:
+          GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
+          BUILD_DIR: ${{ runner.temp }}/baremetal-build-m4
+          REPORT_JSON: ${{ runner.temp }}/baremetal-report-m4.json
+        run: >-
+          uv run --locked python -m autosar_tooling baremetal run
+          --gendata-dir "$GENDATA_DIR"
+          --build-dir "$BUILD_DIR"
+          --cpu cortex-m4
+          --machine mps2-an386
+          --report-json "$REPORT_JSON"
+      - name: Cortex-M7 cross-compile & Flash/RAM budget parity check
+        env:
+          GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
+          BUILD_DIR: ${{ runner.temp }}/baremetal-build-m7
+          REPORT_JSON: ${{ runner.temp }}/baremetal-report-m7.json
+        run: >-
+          uv run --locked python -m autosar_tooling baremetal run
+          --gendata-dir "$GENDATA_DIR"
+          --build-dir "$BUILD_DIR"
+          --cpu cortex-m7
+          --machine mps2-an500
+          --no-qemu
+          --report-json "$REPORT_JSON"
+
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, desktop-windows, c-analysis-linux, c-native-linux, c-unit, native-windows]
+    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, desktop-windows, c-analysis-linux, c-native-linux, c-unit, baremetal-probe-linux, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -487,6 +547,7 @@ jobs:
               'c-analysis-linux': 'c_native',
               'c-native-linux': 'c_native',
               'c-unit': 'c_unit',
+              'baremetal-probe-linux': 'baremetal',
               'native-windows': 'c_native_windows',
           }
           failed = {}

@@ -77,5 +77,5 @@ autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk --verif
 ## 5. 诚实能力边界声明
 
 - 本接缝、目录探测与一键 `Config-Only` 编译校验**仅验证目录结构、标准头文件契约与 C99 编译集成接缝，不宣称任何物理 MCU 开发板已实测支持**。
-- 裸机 `arm-none-eabi-gcc` 交叉编译静态 RAM / Flash 预算基线与 QEMU Cortex-M 中断抢占门禁在独立 CI 阶段推进。
+- 裸机 `arm-none-eabi-gcc` 交叉编译静态 RAM / Flash 预算基线与 QEMU Cortex-M 中断抢占门禁见 [裸机 Cortex-M 交叉编译预算与 QEMU 中断抢占探针](baremetal-probe-and-budget.md)。
 - **物理 CAN 错误帧与硬件 Bus-Off、片上 Data Flash RWW 总线停顿，以及收发器引脚休眠唤醒电流留待 M5 实物开发板取证**。
