@@ -8,6 +8,7 @@ mod descriptions;
 mod det;
 mod diagnostic_configuration;
 mod diagnostics;
+mod ecum_wdg_cantrcv;
 mod handoff;
 mod linked_edits;
 mod modes;

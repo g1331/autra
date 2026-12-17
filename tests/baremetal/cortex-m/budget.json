@@ -53,12 +53,14 @@
     "CanNm",
     "CanSM",
     "CanTp",
+    "CanTrcv",
     "Com",
     "ComM",
     "Crc",
     "Dcm",
     "Dem",
     "Det",
+    "EcuM",
     "Fee",
     "Fls",
     "Gpt",
@@ -66,6 +68,9 @@
     "Nm",
     "NvM",
     "PduR",
+    "Wdg",
+    "WdgIf",
+    "WdgM",
     "autra_gendata"
   ]
 }

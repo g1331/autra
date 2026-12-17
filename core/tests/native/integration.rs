@@ -4,6 +4,7 @@ use super::*;
 mod crc;
 mod dem;
 mod dispatch;
+mod ecum_wdg_cantrcv;
 mod generated_c;
 mod nm;
 mod os;

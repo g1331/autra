@@ -1206,8 +1206,8 @@ fn every_builtin_ecuc_parameter_has_product_guidance_in_both_languages() {
         used, authored,
         "orphaned guidance is not reachable through the catalog"
     );
-    assert_eq!(count, 731);
-    assert_eq!(modules.len(), 20);
+    assert_eq!(count, 821);
+    assert_eq!(modules.len(), 25);
 }
 
 #[test]

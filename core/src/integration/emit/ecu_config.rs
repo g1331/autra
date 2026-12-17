@@ -1,16 +1,19 @@
 //! ECU configuration and integration sources from the selected plan; applications remain caller owned.
 
+mod cantrcv;
 mod communication;
 mod configuration_data;
 mod dem;
 mod det;
 mod diagnostic;
+mod ecum;
 mod gpt;
 mod headers;
 mod lifecycle;
 mod mode;
 mod network_management;
 mod persistence;
+mod watchdog;
 
 use super::{PlanDiagnostic, ValidatedIntegrationPlan, outputs, symbolic_names};
 use crate::target::BuildTarget;
@@ -38,10 +41,18 @@ pub(in crate::integration) fn files(
     let mut outputs = outputs::EcuOutputs::new_for_mode(
         target,
         delivery_mode,
-        description.dem.is_some(),
-        description.gpt.is_some(),
-        !mode.network.can_sm.is_empty(),
-        !mode.network.can_nm.is_empty(),
+        outputs::OptionalModules {
+            dem: description.dem.is_some(),
+            gpt: description.gpt.is_some(),
+            ecum: description.ecum.is_some(),
+            persistence: description.persistence.is_some(),
+            wdg: description.watchdog.wdg.is_some(),
+            wdg_if: description.watchdog.wdg_if.is_some(),
+            wdg_m: description.watchdog.wdg_m.is_some(),
+            cantrcv: description.cantrcv.is_some(),
+            can_sm: !mode.network.can_sm.is_empty(),
+            can_nm: !mode.network.can_nm.is_empty(),
+        },
     )?;
 
     det::emit(
@@ -82,10 +93,23 @@ pub(in crate::integration) fn files(
     if let Some(config) = &description.gpt {
         gpt::emit(config, &description.schedule.timing.counters, &mut outputs)?;
     }
+    if let Some(config) = &description.ecum {
+        ecum::emit(
+            config,
+            description.persistence.is_some(),
+            delivery_mode.is_config_only(),
+            &mut outputs,
+        )?;
+    }
+    watchdog::emit(&description.watchdog, &mut outputs)?;
+    if let Some(config) = &description.cantrcv {
+        cantrcv::emit(config, description.ecum.is_some(), &mut outputs)?;
+    }
     emit_crc_config(plan, &mut outputs)?;
     persistence::emit(
         description.persistence.as_ref(),
         description.dem.as_ref(),
+        description.ecum.is_some(),
         delivery_mode,
         &mut outputs,
     )?;

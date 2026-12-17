@@ -2,6 +2,7 @@
 
 pub(crate) mod can_id;
 pub(in crate::integration) mod can_runtime;
+pub(in crate::integration) mod cantrcv;
 pub(in crate::integration) mod catalog;
 pub(in crate::integration) mod cdd;
 pub(in crate::integration) mod com;
@@ -11,6 +12,7 @@ pub(in crate::integration) mod composition;
 pub(in crate::integration) mod configuration;
 pub(in crate::integration) mod dem;
 pub(in crate::integration) mod diagnostic;
+pub(in crate::integration) mod ecum;
 pub(in crate::integration) mod gpt;
 pub(in crate::integration) mod graph;
 pub(in crate::integration) mod mode;
@@ -30,6 +32,7 @@ pub(in crate::integration) mod rte_types;
 pub(in crate::integration) mod schedule;
 pub(in crate::integration) mod signals;
 pub(in crate::integration) mod symbolic_names;
+pub(in crate::integration) mod watchdog;
 
 // Re-exports and shared integration items used by inspection submodules.
 use super::{

@@ -1579,6 +1579,17 @@ mod delivery_path_tests {
                 ("mcal/Can/src/Can.c", "runtime/mcal/Can/src/Can.c"),
                 ("mcal/Fls/src/Fls.c", "runtime/mcal/Fls/src/Fls.c"),
                 ("mcal/Gpt/src/Gpt.c", "runtime/mcal/Gpt/src/Gpt.c"),
+                ("mcal/Wdg/src/Wdg.c", "runtime/mcal/Wdg/src/Wdg.c"),
+                ("bsw/sys/EcuM/src/EcuM.c", "runtime/bsw/sys/EcuM/src/EcuM.c"),
+                ("bsw/sys/WdgM/src/WdgM.c", "runtime/bsw/sys/WdgM/src/WdgM.c"),
+                (
+                    "bsw/sys/WdgIf/src/WdgIf.c",
+                    "runtime/bsw/sys/WdgIf/src/WdgIf.c",
+                ),
+                (
+                    "bsw/comm/CanTrcv/src/CanTrcv.c",
+                    "runtime/bsw/comm/CanTrcv/src/CanTrcv.c",
+                ),
                 (
                     "integration/src/Fls_HostStore.c",
                     "runtime/host/src/Fls_HostStore.c",

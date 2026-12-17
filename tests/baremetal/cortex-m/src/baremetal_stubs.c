@@ -133,6 +133,22 @@ void SchM_Enter_Gpt_GPT_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_Gpt_GPT_STATE(void) { CortexM_SchMExit(); }
 
+void SchM_Enter_EcuM_ECUM_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_EcuM_ECUM_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_WdgM_WDGM_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_WdgM_WDGM_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_Wdg_WDG_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_Wdg_WDG_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_CanTrcv_CANTRCV_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_CanTrcv_CANTRCV_STATE(void) { CortexM_SchMExit(); }
+
 void SchM_Enter_Fee_FEE_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_Fee_FEE_STATE(void) { CortexM_SchMExit(); }

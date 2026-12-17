@@ -529,17 +529,16 @@ class CoverageTests(unittest.TestCase):
             coverage.check_table(official)
 
     def test_readme_architecture_shows_delivered_persistence_and_network_management(self):
-        modules = ("Crc", "Fee", "Fls", "Gpt", "NvM", "Dem", "ComM", "LSduR", "CanSM", "CanNm", "Nm")
+        modules = (
+            "Crc", "Fee", "Fls", "Gpt", "NvM", "Dem", "ComM", "LSduR",
+            "CanSM", "CanNm", "Nm", "EcuM", "WdgM", "WdgIf", "Wdg", "CanTrcv",
+        )
         for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
         self.assertNotIn("CanSM", coverage.SUBSTITUTES)
-        self.assertEqual(coverage.BY_LABEL["EcuM"].status, coverage.SUBSTITUTE)
+        self.assertNotIn("EcuM", coverage.SUBSTITUTES)
         expected_stages = {
             "E2E": "v0.3.0",
-            "EcuM": "v0.4.0",
-            "WdgM": "v0.4.0",
-            "WdgIf": "v0.4.0",
-            "CanTrcv": "v0.4.0",
             "LinIf": "v0.4.0",
             "LinSM": "v0.4.0",
             "LinTrcv": "v0.4.0",
@@ -548,7 +547,6 @@ class CoverageTests(unittest.TestCase):
             "Dio": "v0.4.0",
             "Adc": "v0.4.0",
             "Pwm": "v0.4.0",
-            "Wdg": "v0.4.0",
             "Mcu": "v1.0.0",
             "Port": "v1.0.0",
             "Icu": "v1.0.0",
@@ -573,9 +571,6 @@ class CoverageTests(unittest.TestCase):
             self.assertIn("#868", svg)
             if render is coverage.focused:
                 self.assertRegex(svg, r">Mcu · Port</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
-                self.assertRegex(svg, r">Wdg</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
-                self.assertRegex(svg, r">WdgM</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
-                self.assertRegex(svg, r">CanTrcv</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
                 self.assertRegex(svg, r">Dio</text>\s*<text[^>]*>planned \(v0\.4\.0\)</text>")
                 self.assertIn(">CDD BusSM</text>", svg)
                 self.assertNotIn("CanSM substitute", svg)
@@ -651,7 +646,7 @@ class CoverageTests(unittest.TestCase):
                 "RTE: SWS_RTE, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items);",
                 svg,
             )
-        self.assertIn("Delivered: 20 of 123 BSW modules", svg)
+        self.assertIn("Delivered: 25 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):
