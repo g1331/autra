@@ -76,13 +76,19 @@ pub(super) fn emit(
             key.push(event.confirmation);
         }
     }
+    let dem_handle = dem.map_or_else(String::new, |config| {
+        format!(
+            "#define NVM_DEM_BLOCK_ID {}u /**< Block reserved for the Dem permanent RAM. */\n",
+            config.block_id
+        )
+    });
     let block_count = blocks.len();
     let capacity = block_count.max(1);
     let header = format!(
         r#"{includes}#include "Std_Types.h"
 #include "NvM.h"
 #include "MemMap_Version.h"
-{versions}{checks}{macros}#define NVM_RESULT_CAPACITY {capacity}u /**< Number of allocated per-block results. */
+{versions}{checks}{macros}{dem_handle}#define NVM_RESULT_CAPACITY {capacity}u /**< Number of allocated per-block results. */
 #define NVM_BLOCK_COUNT {block_count}u /**< Number of configured block descriptors. */
 {types}/** Generated permanent RAM and physical slot association for one NvM block. */
 typedef struct {{

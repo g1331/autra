@@ -256,7 +256,7 @@ pub(in crate::integration) fn bsw_catalog(
             module,
             "void",
             &[],
-            &if matches!(module, "Fee" | "NvM" | "Dem") {
+            &if matches!(module, "Fee" | "NvM") {
                 module_header(source, &format!("{module}.h"))?
             } else {
                 format!("include/SchM_{module}.h")
@@ -525,6 +525,33 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "ComM_GetMaxComMode"
                 | "ComM_EcuM_WakeUpIndication"
                 | "Dcm_GetSecurityLevel"
+                | "Dem_ClearDTC"
+                | "Dem_GetEventMemoryOverflow"
+                | "Dem_GetNumberOfEventMemoryEntries"
+                | "Dem_GetFaultDetectionCounter"
+                | "Dem_GetDTCStatusAvailabilityMask"
+                | "Dem_GetNextFilteredDTC"
+                | "Dem_GetNextFilteredDTCAndFDC"
+                | "Dem_GetNextFilteredRecord"
+                | "Dem_GetNumberOfFreezeFrameRecords"
+                | "Dem_SetFreezeFrameRecordFilter"
+                | "Dem_GetEventFreezeFrameDataEx"
+                | "Dem_GetTranslationType"
+                | "Dem_GetDTCSeverityAvailabilityMask"
+                | "Dem_SelectDTC"
+                | "Dem_GetDTCSelectionResult"
+                | "Dem_GetDTCSelectionResultForClearDTC"
+                | "Dem_GetStatusOfDTC"
+                | "Dem_GetMonitorStatus"
+                | "Dem_GetDebouncingOfEvent"
+                | "Dem_GetDTCOfEvent"
+                | "Dem_ResetEventDebounceStatus"
+                | "Dem_ResetEventStatus"
+                | "Dem_ResetMonitorStatus"
+                | "Dem_GetNumberOfFilteredDTC"
+                | "Dem_SetDTCFilter"
+                | "Dem_EnableDTCSetting"
+                | "Dem_DisableDTCSetting"
                 | "Dem_SetEventStatus"
                 | "Dem_GetEventUdsStatus"
                 | "Dem_RestartOperationCycle"
@@ -603,6 +630,20 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Fls_Write"
                 | "Fls_Read"
                 | "Fls_Compare"
+                | "Dem_ClearDTC"
+                | "Dem_GetDTCSelectionResult"
+                | "Dem_GetDTCSelectionResultForClearDTC"
+                | "Dem_GetStatusOfDTC"
+                | "Dem_ResetEventStatus"
+                | "Dem_GetNumberOfFilteredDTC"
+                | "Dem_GetNextFilteredDTC"
+                | "Dem_GetNextFilteredDTCAndFDC"
+                | "Dem_GetNextFilteredRecord"
+                | "Dem_GetNumberOfFreezeFrameRecords"
+                | "Dem_EnableDTCSetting"
+                | "Dem_DisableDTCSetting"
+                | "Dem_SetEnableCondition"
+                | "Dem_RestartOperationCycle"
                 | "Fls_BlankCheck"
         ),
     )

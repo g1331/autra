@@ -1,5 +1,7 @@
 {
   "zh-CN": {
+    "backend.integration.dem.unsupported_definition": "所选 UDS 配置的 Dem 不支持 {{definition}}。",
+    "backend.integration.dem.remove_unsupported_definition": "请移除此项，或改用支持的主存储和监测器配置。",
     "backend.integration.os_tasks.isr_vector": "指定 2 到 31 之间的中断源或向量，保留主机邮箱 30。两项同时填写时必须相同。",
     "backend.integration.os_tasks.isr_vector_duplicate": "每个已配置的 ISR 必须有独立的中断源和向量。",
     "backend.integration.os_tasks.isr_priority": "主机 ISR 优先级必须在 1 到 31 之间。",
@@ -1436,6 +1438,9 @@
     "backend.definitions.description.DemAgingRequiresNotFailedCycle": "只把没有失败的运行周期计入故障老化。",
     "backend.definitions.description.DemAgingRequiresTestedCycle": "只把执行过测试的运行周期计入故障老化。",
     "backend.definitions.description.DemAvailabilitySupport": "选择是否允许运行时改变事件可用性。",
+    "backend.definitions.description.DemCallbackInitMForEFnc": "填写初始化监测器的 C 函数名。",
+    "backend.definitions.description.DemCallbackEventUdsStatusChangedFnc": "填写接收故障状态字节变化的 C 函数名。",
+    "backend.definitions.description.DemCallbackMonitorStatusChangedFnc": "填写接收监测状态变化的 C 函数名。",
     "backend.definitions.description.DemClearDTCBehavior": "选择清除故障请求在易失或非易失存储处理的哪个阶段完成。",
     "backend.definitions.description.DemClearDTCLimitation": "选择清除接口支持单个故障还是仅支持全部清除。",
     "backend.definitions.description.DemClientFunctionality": "选择该客户端可访问的故障管理功能集合。",
@@ -1686,6 +1691,8 @@
     "backend.definitions.description.RteVfbTraceEnabled": "启用虚拟功能总线交互的跟踪入口。"
   },
   "en": {
+    "backend.integration.dem.unsupported_definition": "Dem does not support {{definition}} in the selected UDS configuration.",
+    "backend.integration.dem.remove_unsupported_definition": "Remove this definition or use a supported primary memory and monitor configuration.",
     "backend.integration.os_tasks.isr_vector": "Supply a vector or source from 2 through 31, excluding the host mailbox at 30. When both are present they must agree.",
     "backend.integration.os_tasks.isr_vector_duplicate": "Each configured ISR needs a unique vector and interrupt source.",
     "backend.integration.os_tasks.isr_priority": "The host ISR priority must be between 1 and 31.",
@@ -3122,6 +3129,9 @@
     "backend.definitions.description.DemAgingRequiresNotFailedCycle": "Count only failure-free operation cycles toward fault aging.",
     "backend.definitions.description.DemAgingRequiresTestedCycle": "Count only tested operation cycles toward fault aging.",
     "backend.definitions.description.DemAvailabilitySupport": "Choose whether event availability can change at runtime.",
+    "backend.definitions.description.DemCallbackInitMForEFnc": "Enter the C function that initializes the monitor.",
+    "backend.definitions.description.DemCallbackEventUdsStatusChangedFnc": "Enter the C function notified when the UDS event status changes.",
+    "backend.definitions.description.DemCallbackMonitorStatusChangedFnc": "Enter the C function notified when the monitor status changes.",
     "backend.definitions.description.DemClearDTCBehavior": "Choose the volatile or nonvolatile processing stage that completes a clear-DTC request.",
     "backend.definitions.description.DemClearDTCLimitation": "Choose individual-DTC clearing or clear-all-only operation.",
     "backend.definitions.description.DemClientFunctionality": "Choose the fault-management functions available to this client.",

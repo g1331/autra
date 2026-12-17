@@ -1139,8 +1139,11 @@ static DCM_CODE void Dcm_ClearDtc(Dcm_WorkType *work, uint8 client)
             error = DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT;
         } else {
             const uint32 dtc = ((uint32)msg->reqData[0] * 65536u) + Dcm_U16(&msg->reqData[1]);
-            const Std_ReturnType selection =
+            Std_ReturnType selection =
                 Dem_SelectDTC(client, dtc, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY);
+            if (selection == E_OK) {
+                selection = Dem_GetDTCSelectionResultForClearDTC(client);
+            }
             if (selection != E_OK) {
                 error = (selection == DEM_WRONG_DTC) ? DCM_E_REQUESTOUTOFRANGE
                                                      : DCM_E_GENERALPROGRAMMINGFAILURE;

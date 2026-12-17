@@ -288,6 +288,20 @@ pub(super) fn append_stack_lifecycle(
         source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"NvM.h\"\n");
     }
     if description.dem.is_some() {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_Dem.h\"\n");
+        for (header, prefix) in [
+            ("SchM_Dem.h", "RTE"),
+            ("Dem.h", "DEM"),
+            ("Dem_Cfg.h", "DEM"),
+        ] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
         source.includes.push_str(
             "#include \"Dem.h\"\n#include \"Dem_Cfg.h\"\n#include \"Fls_HostStoreControl.h\"\n",
         );

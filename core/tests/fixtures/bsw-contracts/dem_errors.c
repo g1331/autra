@@ -1,7 +1,9 @@
 /** Probe DET diagnostic event parameter checks without an active RTE. */
 #include "Dem.h"
+#include "Dem_Cfg.h"
 #include "Dem_Dcm.h"
 #include "Det.h"
+#include "NvM.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -29,9 +31,30 @@ int main(int argc, char **argv)
     if (strcmp(argv[1], "uninit") == 0) {
         (void)Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED);
     } else {
+        NvM_Init(NULL_PTR);
         Dem_PreInit();
+        if (strcmp(argv[1], "stale") == 0) {
+            uint8 status = 0u;
+            memset(Dem_NvRam, 0xff, DEM_IMAGE_SIZE);
+            if (NvM_ReadBlock(DEM_NVM_BLOCK_ID, NULL_PTR) != E_OK) {
+                return 3;
+            }
+            Dem_Init(NULL_PTR);
+            return ((Dem_GetEventUdsStatus(1u, &status) == E_OK) && (status == 0x50u) &&
+                    (Dem_GetEventUdsStatus(2u, &status) == E_OK) && (status == 0x50u))
+                ? 0
+                : 4;
+        }
         Dem_Init(NULL_PTR);
-        if (strcmp(argv[1], "event") == 0) {
+        if (strcmp(argv[1], "selection") == 0) {
+            (void)Dem_GetDTCSelectionResult(0u);
+        } else if (strcmp(argv[1], "clear") == 0) {
+            (void)Dem_ClearDTC(0u);
+        } else if (strcmp(argv[1], "monitor") == 0) {
+            (void)Dem_GetMonitorStatus(1u, NULL_PTR);
+        } else if (strcmp(argv[1], "internal") == 0) {
+            (void)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PREPASSED);
+        } else if (strcmp(argv[1], "event") == 0) {
             (void)Dem_SetEventStatus(99u, DEM_EVENT_STATUS_FAILED);
         } else if (strcmp(argv[1], "status") == 0) {
             (void)Dem_GetEventUdsStatus(1u, NULL_PTR);

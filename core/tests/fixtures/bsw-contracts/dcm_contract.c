@@ -185,6 +185,11 @@ Std_ReturnType Dem_SelectDTC(
     ++selects;
     return E_OK;
 }
+Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 client)
+{
+    assert(client == DEM_CLIENT && selects == 1u);
+    return E_OK;
+}
 Std_ReturnType Dem_ClearDTC(uint8 client)
 {
     assert(client == DEM_CLIENT && selects == 1u);

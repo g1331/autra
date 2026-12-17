@@ -215,7 +215,7 @@ pub(in crate::integration) fn inspect_composition(
         .map(|runnable| runnable.path.clone())
         .collect();
     let persistence = super::persistence::inspect(graph)?;
-    let dem = super::dem::inspect(graph, persistence.as_ref())?;
+    let dem = super::dem::inspect(graph, definition_catalog, persistence.as_ref())?;
     let mut schedule = schedule::inspect_events(graph, &bindings, &periodic, &servers)?;
     schedule::validate_dispatch(graph, &schedule, &composition)?;
     for component in &composition.components {

@@ -40,6 +40,24 @@ const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
     .ram = Dem_NvRam,
     .rom = defaults,
 }};
+static uint8 monitor_count;
+
+static Std_ReturnType monitor_changed(void)
+{
+    ++monitor_count;
+    return E_OK;
+}
+
+static uint8 init_count;
+static Dem_InitMonitorReasonType last_reason;
+
+static Std_ReturnType initialize_monitor(Dem_InitMonitorReasonType reason)
+{
+    ++init_count;
+    last_reason = reason;
+    return E_OK;
+}
+
 const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
     .dtc = DTC,
     .id = EVENT_ID,
@@ -49,6 +67,8 @@ const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
     .increment = 2u,
     .decrement = 3u,
     .confirmation = 1u,
+    .init_monitor = initialize_monitor,
+    .monitor_changed = monitor_changed,
     .policy = DEM_DURING_SHUTDOWN,
 }};
 const uint8 Dem_Cycles[DEM_CYCLE_COUNT] = {0u};
@@ -58,6 +78,7 @@ const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
 static struct {
     boolean held;
     uint8 reports;
+    uint8 runtime_reports;
     uint16 module;
     uint8 service;
     uint8 error;
@@ -190,12 +211,13 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
 
 Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
-    (void)module;
-    (void)instance;
-    (void)service;
-    (void)error;
-    TEST_FAIL_MESSAGE("unexpected runtime error");
-    return E_NOT_OK;
+    TEST_ASSERT_FALSE(observed.held);
+    TEST_ASSERT_EQUAL_UINT(54u, module);
+    TEST_ASSERT_EQUAL_UINT(0u, instance);
+    TEST_ASSERT_EQUAL_UINT(0x04u, service);
+    TEST_ASSERT_EQUAL_UINT(0x21u, error);
+    ++observed.runtime_reports;
+    return E_OK;
 }
 
 Std_ReturnType Fee_Read(uint16 slot, uint16 offset, uint8 *buffer, uint16 count)
@@ -281,13 +303,18 @@ static void authentication_mode(uint8 mode)
 void setUp(void)
 {
     observed.reports = 0u;
+    observed.runtime_reports = 0u;
     observed.slot = 0u;
     observed.fee_result = MEMIF_JOB_OK;
     observed.commit_result = E_OK;
     observed.commits = 0u;
 }
 
-void tearDown(void) { TEST_ASSERT_FALSE(observed.held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(observed.held);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.runtime_reports);
+}
 
 static void expect_development_error(uint16 module, uint8 service, uint8 error)
 {
@@ -305,21 +332,68 @@ static void expect_event_status(uint8 expected)
     TEST_ASSERT_EQUAL_HEX8(expected, status);
 }
 
-/* Verifies: SWS_Dem_00169 */
+/* Verifies: SWS_Dem_00124, 00167, 00169, 00180, 00340, 01212, 01213, 01289 */
 static void test_SWS_Dem_00179_preinit_accepts_a_bsw_report(void)
 {
     Dem_UdsStatusByteType status = 0xffu;
     Dem_NvRam[0] = 0u;
     Dem_NvRam[1] = 0u;
     Dem_PreInit();
-    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_ResetEventDebounceStatus(EVENT_ID, 1u));
+    monitor_count = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(0u, monitor_count);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
     expect_development_error(DEM_MODULE_ID, 0xB6u, 0x20u);
     TEST_ASSERT_EQUAL_HEX8(0xffu, status);
     Dem_Init(NULL_PTR);
+    Dem_MainFunction();
     expect_event_status(0x2fu);
+    TEST_ASSERT_EQUAL_UINT(0u, monitor_count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PASSED));
+    TEST_ASSERT_EQUAL_UINT(1u, monitor_count);
 }
 
+/* Verifies: SWS_Dem_01286, 91035 */
+/* Verifies[Dem]: SWS_BSW_00219, 00222 */
+static void test_uds_queue_limit_is_reported_outside_the_exclusive_area(void)
+{
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    for (uint32 i = 0u; i < 65535u; ++i) {
+        const Dem_EventStatusType status =
+            ((i % 2u) == 0u) ? DEM_EVENT_STATUS_PASSED : DEM_EVENT_STATUS_FAILED;
+        TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, status));
+    }
+    TEST_ASSERT_EQUAL_UINT(0u, observed.runtime_reports);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(1u, observed.runtime_reports);
+    observed.runtime_reports = 0u;
+    Dem_MainFunction();
+    expect_event_status(0x2eu);
+}
+
+/* Verifies: SWS_Dem_00438, 01318, 01326 */
+static void test_restart_before_init_runs_on_first_main(void)
+{
+    Dem_PreInit();
+    init_count = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x2fu);
+    TEST_ASSERT_EQUAL_UINT(0u, init_count);
+    Dem_MainFunction();
+    expect_event_status(0x6du);
+    TEST_ASSERT_EQUAL_UINT(1u, init_count);
+    TEST_ASSERT_EQUAL_UINT(2u, last_reason);
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, init_count);
+}
+
+/* Verifies: SWS_Dem_00368 */
+/* Verifies[Dem]: SWS_BSW_00037 */
 static void test_SWS_Dem_00182_shutdown_stops_reporting_until_reinitialized(void)
 {
     Dem_NvRam[0] = 0u;
@@ -329,13 +403,17 @@ static void test_SWS_Dem_00182_shutdown_stops_reporting_until_reinitialized(void
     expect_event_status(0x50u);
     Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
-    expect_development_error(DEM_MODULE_ID, 0x04u, 0x20u);
-    Dem_PreInit();
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
+    uint8 status = 0xA5u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
+    expect_development_error(DEM_MODULE_ID, 0xB6u, 0x20u);
+    TEST_ASSERT_EQUAL_HEX8(0xA5u, status);
     Dem_Init(NULL_PTR);
     expect_event_status(0x50u);
 }
 
-/* Verifies: SWS_Dem_00419, 01276 */
+/* Verifies: SWS_Dem_00413–00417, 00419, 00420, 00421, 01276 */
 static void test_SWS_Dem_00418_counter_qualifies_at_both_configured_limits(void)
 {
     Dem_NvRam[0] = 0u;
@@ -349,20 +427,25 @@ static void test_SWS_Dem_00418_counter_qualifies_at_both_configured_limits(void)
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
     expect_event_status(0x50u);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    Dem_MainFunction();
     expect_event_status(0x00u);
 
     /* From -3, three increments reach +3. Starting at -4 would leave TestFailed clear. */
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    Dem_MainFunction();
     expect_event_status(0x00u);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    Dem_MainFunction();
     expect_event_status(0x2fu);
 
     /* Overshoot +3, then check that two decrements from the saturated value reach -3. */
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    Dem_MainFunction();
     expect_event_status(0x2fu);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREPASSED));
+    Dem_MainFunction();
     expect_event_status(0x2eu);
 }
 
@@ -408,8 +491,13 @@ static void nvm_preserves_pending_read_and_restores_defaults_after_both_crc_fail
     TEST_ASSERT_EQUAL_HEX8_ARRAY(defaults, readback, sizeof(readback));
 }
 
+/* Verifies: SWS_Dem_00364 */
 static void dem_rejects_invalid_calls_and_preserves_the_event_status(void)
 {
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ResetEventDebounceStatus(EVENT_ID, 1u));
+    expect_development_error(DEM_MODULE_ID, 0x09u, 0x20u);
     Dem_UdsStatusByteType status = 0xffu;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
     expect_development_error(DEM_MODULE_ID, 0xB6u, 0x20u);
@@ -422,10 +510,12 @@ static void dem_rejects_invalid_calls_and_preserves_the_event_status(void)
     expect_development_error(DEM_MODULE_ID, 0x04u, 0x12u);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEnableCondition(CONDITION_ID, FALSE));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
     TEST_ASSERT_BITS_LOW(DEM_UDS_STATUS_TF, status);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEnableCondition(CONDITION_ID, TRUE));
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetEventUdsStatus(EVENT_ID, &status));
     TEST_ASSERT_BITS_HIGH(DEM_UDS_STATUS_TF, status);
     TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
@@ -438,6 +528,291 @@ static void select_dtc(void)
         Dem_SelectDTC(DEM_CLIENT_ID, DTC, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY));
 }
 
+/* Verifies: SWS_Dem_00171, 00172, 01177 */
+/* Verifies: SWS_Dem_00059, 00212, 00231, 00665, 01168, 01181, 01182, 01342, 91016 */
+/* Verifies: SWS_Dem_01253, 01254, 01256–01262, 01296, 01299, 01305, 01306, 91020, 91023 */
+static void test_selection_is_replaced_even_when_the_new_dtc_is_unknown(void)
+{
+    Std_ReturnType (*select_code)(uint8, uint32, Dem_DTCFormatType, Dem_DTCOriginType) =
+        Dem_SelectDTC;
+    Std_ReturnType (*selection)(uint8) = Dem_GetDTCSelectionResult;
+    Std_ReturnType (*check_clear)(uint8) = Dem_GetDTCSelectionResultForClearDTC;
+    Std_ReturnType (*status)(uint8, uint8 *) = Dem_GetStatusOfDTC;
+    Std_ReturnType (*clear)(uint8) = Dem_ClearDTC;
+    uint8 byte = 0xa5u;
+    NvM_Init(NULL_PTR);
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(1u, Dem_GetTranslationType(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetDTCSeverityAvailabilityMask(0u, &byte));
+    TEST_ASSERT_EQUAL_UINT(0u, byte);
+    byte = 0xa5u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetDTCStatusAvailabilityMask(0u, &byte, 99u));
+    expect_development_error(54u, 0x16u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTC, selection(0u));
+    expect_development_error(54u, 0xb8u, 0x40u);
+    select_dtc();
+    TEST_ASSERT_EQUAL_UINT(E_OK, selection(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, select_code(0u, 42u, 1u, 1u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTC, check_clear(0u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTC, clear(0u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTC, status(0u, &byte));
+    TEST_ASSERT_EQUAL_HEX8(0xa5u, byte);
+    TEST_ASSERT_EQUAL_UINT(E_OK, select_code(0u, DTC, 1u, 99u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTCORIGIN, selection(0u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTCORIGIN, clear(0u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTCORIGIN, status(0u, &byte));
+    TEST_ASSERT_EQUAL_UINT(E_OK, select_code(0u, DEM_DTC_GROUP_ALL_DTCS, 1u, 1u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTC, status(0u, &byte));
+    TEST_ASSERT_EQUAL_HEX8(0xa5u, byte);
+    select_dtc();
+    TEST_ASSERT_EQUAL_UINT(E_OK, check_clear(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, status(0u, &byte));
+    TEST_ASSERT_EQUAL_UINT(DEM_PENDING, clear(0u));
+    TEST_ASSERT_EQUAL_UINT(DEM_BUSY, selection(0u));
+    TEST_ASSERT_EQUAL_UINT(DEM_BUSY, status(0u, &byte));
+    TEST_ASSERT_EQUAL_UINT(DEM_BUSY, select_code(0u, 42u, 1u, 1u));
+    Dem_Shutdown();
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x50u);
+}
+
+/* Verifies: SWS_Dem_00343, 00344, 00679–00682, 01046, 00447, 00449, 00450, 00655, 00678 */
+static void test_reenable_is_coalesced_with_restart_or_clear(void)
+{
+    sint8 count = 0;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    init_count = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEnableCondition(CONDITION_ID, FALSE));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEnableCondition(CONDITION_ID, TRUE));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, init_count);
+    TEST_ASSERT_EQUAL_UINT(3u, last_reason);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_DisableDTCSetting(0u));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PASSED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_EnableDTCSetting(0u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, init_count);
+    TEST_ASSERT_EQUAL_UINT(3u, last_reason);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetFaultDetectionCounter(EVENT_ID, &count));
+    TEST_ASSERT_EQUAL_INT8(84, count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, init_count);
+    TEST_ASSERT_EQUAL_UINT(2u, last_reason);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetFaultDetectionCounter(EVENT_ID, &count));
+    TEST_ASSERT_EQUAL_INT8(0, count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    select_dtc();
+    TEST_ASSERT_EQUAL_UINT(DEM_PENDING, Dem_ClearDTC(0u));
+    Dem_Shutdown();
+    TEST_ASSERT_EQUAL_UINT(4u, init_count);
+    TEST_ASSERT_EQUAL_UINT(1u, last_reason);
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x50u);
+}
+
+/* Verifies: SWS_Dem_01198, 01203, 01337 */
+/* Verifies: SWS_Dem_00397, 00398, 00559, 00651, 00652, 00785 */
+static void test_primary_memory_counts_only_confirmed_dtcs(void)
+{
+    Std_ReturnType (*entries)(uint8, Dem_DTCOriginType, uint8 *) =
+        Dem_GetNumberOfEventMemoryEntries;
+    Std_ReturnType (*overflow)(uint8, Dem_DTCOriginType, boolean *) = Dem_GetEventMemoryOverflow;
+    boolean full = TRUE;
+    uint8 count = 0xa5u;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, entries(0u, 2u, &count));
+    expect_development_error(54u, 0x35u, 0x12u);
+    TEST_ASSERT_EQUAL_UINT(0xa5u, count);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, overflow(0u, 1u, NULL_PTR));
+    expect_development_error(54u, 0x32u, 0x11u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(E_OK, entries(0u, 1u, &count));
+    TEST_ASSERT_EQUAL_UINT(1u, count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, overflow(0u, 1u, &full));
+    TEST_ASSERT_FALSE(full);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SelectDTC(0u, DEM_DTC_GROUP_ALL_DTCS, 1u, 1u));
+    TEST_ASSERT_EQUAL_UINT(DEM_PENDING, Dem_ClearDTC(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, entries(0u, 1u, &count));
+    TEST_ASSERT_EQUAL_UINT(0u, count);
+    Dem_Shutdown();
+}
+
+/* Verifies: SWS_Dem_00209, 00224, 00225, 00595, 00650, 01312, 01313, 91191 */
+/* Verifies: SWS_Dem_00479, 00564, 00991, 01062, 01191 */
+static void test_snapshot_filter_and_event_did_are_independent(void)
+{
+    Std_ReturnType (*set)(uint8, Dem_DTCFormatType) = Dem_SetFreezeFrameRecordFilter;
+    Std_ReturnType (*count)(uint8, uint16 *) = Dem_GetNumberOfFreezeFrameRecords;
+    Std_ReturnType (*next)(uint8, uint32 *, uint8 *) = Dem_GetNextFilteredRecord;
+    Std_ReturnType (*read)(Dem_EventIdType, uint8, uint16, uint8 *, uint16 *) =
+        Dem_GetEventFreezeFrameDataEx;
+    uint32 code = 42u;
+    uint8 record = 11u;
+    uint16 total = 99u;
+    uint8 data[2] = {0xAAu, 0xBBu};
+    uint16 size = 2u;
+    NvM_Init(NULL_PTR);
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, next(0u, &code, &record));
+    expect_development_error(54u, 0x3Au, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, count(0u, &total));
+    expect_development_error(54u, 0x5Au, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(99u, total);
+    TEST_ASSERT_EQUAL_UINT(E_OK, set(0u, DEM_DTC_FORMAT_UDS));
+    environment = 58u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(48u, read(EVENT_ID, 3u, 0x1234u, data, &size));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, next(0u, &code, &record));
+    TEST_ASSERT_EQUAL_UINT(42u, code);
+    TEST_ASSERT_EQUAL_UINT(11u, record);
+    TEST_ASSERT_EQUAL_UINT(E_OK, set(0u, DEM_DTC_FORMAT_UDS));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, next(0u, NULL_PTR, &record));
+    expect_development_error(54u, 0x3Au, 0x11u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, next(0u, &code, &record));
+    TEST_ASSERT_EQUAL_UINT(DTC, code);
+    TEST_ASSERT_EQUAL_UINT(3u, record);
+    TEST_ASSERT_EQUAL_UINT(E_OK, count(0u, &total));
+    TEST_ASSERT_EQUAL_UINT(2u, total);
+    TEST_ASSERT_EQUAL_UINT(E_OK, next(0u, &code, &record));
+    TEST_ASSERT_EQUAL_UINT(7u, record);
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, next(0u, &code, &record));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, read(EVENT_ID, 3u, 0x1234u, NULL_PTR, &size));
+    expect_development_error(54u, 0x6Eu, 0x11u);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, read(EVENT_ID, 0xffu, 0x1234u, data, &size));
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, read(EVENT_ID, 7u, 0x1235u, data, &size));
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, read(EVENT_ID, 8u, 0x1234u, data, &size));
+    TEST_ASSERT_EQUAL_UINT(2u, size);
+    size = 0u;
+    TEST_ASSERT_EQUAL_UINT(DEM_BUFFER_TOO_SMALL, read(EVENT_ID, 7u, 0x1234u, data, &size));
+    TEST_ASSERT_EQUAL_UINT(0u, size);
+    TEST_ASSERT_EQUAL_UINT(0xAAu, data[0]);
+    size = 2u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, read(EVENT_ID, 7u, 0x1234u, data, &size));
+    TEST_ASSERT_EQUAL_UINT(1u, size);
+    TEST_ASSERT_EQUAL_UINT(58u, data[0]);
+    TEST_ASSERT_EQUAL_UINT(0xBBu, data[1]);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, set(0u, 99u));
+    expect_development_error(54u, 0x3fu, 0x12u);
+}
+
+/* Verifies: SWS_Dem_00227, 00228, 00518, 01058 */
+static void test_fdc_iterator_preserves_outputs_and_filters_provisional_results(void)
+{
+    Std_ReturnType (*next)(uint8, uint32 *, sint8 *) = Dem_GetNextFilteredDTCAndFDC;
+    uint32 code = 42u;
+    sint8 counter = -1;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetDTCFilter(0u, 0u, 1u, 1u, FALSE, 0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, next(0u, &code, &counter));
+    expect_development_error(54u, 0x3Bu, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(42u, code);
+    TEST_ASSERT_EQUAL_INT8(-1, counter);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PREFAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetDTCFilter(0u, 0xC0u, 1u, 1u, FALSE, 0u, TRUE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_EQUAL_UINT(E_OK, next(0u, &code, &counter));
+    TEST_ASSERT_EQUAL_UINT(DTC, code);
+    TEST_ASSERT_EQUAL_INT8(84, counter);
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, next(0u, &code, &counter));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetDTCFilter(0u, 0u, 1u, 1u, FALSE, 0u, TRUE));
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, next(0u, &code, &counter));
+    TEST_ASSERT_EQUAL_INT8(84, counter);
+}
+
+/* Verifies: SWS_Dem_00057, 00649, 00653, 01066, 01067, 01252, 01263, 01266, 01300, 01363 */
+static void test_filter_request_replaces_the_previous_iterator(void)
+{
+    uint16 count = 42u;
+    uint32 code = 0u;
+    uint8 status = 0u;
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    expect_development_error(54u, 0x17u, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetDTCFilter(0u, 0u, 1u, 1u, FALSE, 0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetNextFilteredDTC(0u, &code, &status));
+    TEST_ASSERT_EQUAL_UINT(DTC, code);
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, Dem_GetNextFilteredDTC(0u, &code, &status));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetDTCFilter(1u, 0u, 1u, 1u, FALSE, 0u, FALSE));
+    expect_development_error(54u, 0x13u, 0x10u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetDTCFilter(0u, 0u, 1u, 1u, FALSE, 0u, FALSE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetNextFilteredDTC(0u, &code, &status));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetDTCFilter(0u, 0u, 1u, 99u, FALSE, 0u, FALSE));
+    expect_development_error(54u, 0x13u, 0x10u);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
+    expect_development_error(54u, 0x17u, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(42u, count);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_SetDTCFilter(0u, 0u, 99u, 1u, FALSE, 0u, FALSE));
+    expect_development_error(54u, 0x13u, 0x10u);
+}
+
+/* Verifies: SWS_Dem_00198, 00203, 00204, 00269, 00683–00685 */
+/* Verifies: SWS_Dem_00051, 01278, 01279, 01401, 91007, 91196 */
+/* Verifies: SWS_Dem_00102, 00181, 00185, 00187, 00638, 00730, 01280, 01285, 01287, 01324, 01390 */
+static void test_monitor_is_synchronous_and_uds_reset_runs_on_main(void)
+{
+    Std_ReturnType (*monitor)(Dem_EventIdType, Dem_MonitorStatusType *) = Dem_GetMonitorStatus;
+    Std_ReturnType (*debounce)(Dem_EventIdType, Dem_DebouncingStateType *) =
+        Dem_GetDebouncingOfEvent;
+    Std_ReturnType (*fdc)(Dem_EventIdType, sint8 *) = Dem_GetFaultDetectionCounter;
+    Std_ReturnType (*reset)(Dem_EventIdType, Dem_DebounceResetStatusType) =
+        Dem_ResetEventDebounceStatus;
+    Std_ReturnType (*dtc)(Dem_EventIdType, Dem_DTCFormatType, uint32 *) = Dem_GetDTCOfEvent;
+    uint32 code = 0u;
+    uint8 bits = 0xa5u;
+    sint8 count = 0;
+    Dem_PreInit();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, monitor(EVENT_ID, &bits));
+    expect_development_error(54u, 0xb5u, 0x20u);
+    TEST_ASSERT_EQUAL_UINT(0xa5u, bits);
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_OK, dtc(EVENT_ID, 1u, &code));
+    TEST_ASSERT_EQUAL_UINT(DTC, code);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, 3u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, reset(EVENT_ID, 0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, fdc(EVENT_ID, &count));
+    TEST_ASSERT_EQUAL_INT8(84, count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, debounce(EVENT_ID, &bits));
+    TEST_ASSERT_EQUAL_UINT(1u, bits);
+    TEST_ASSERT_EQUAL_UINT(E_OK, reset(EVENT_ID, 1u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, fdc(EVENT_ID, &count));
+    TEST_ASSERT_EQUAL_INT8(0, count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, 1u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, monitor(EVENT_ID, &bits));
+    TEST_ASSERT_EQUAL_UINT(1u, bits);
+    expect_event_status(0x50u);
+    Dem_MainFunction();
+    expect_event_status(0x2fu);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ResetMonitorStatus(EVENT_ID));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ResetEventStatus(EVENT_ID));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_ResetEventStatus(EVENT_ID));
+    expect_event_status(0x6du);
+    Dem_MainFunction();
+    expect_event_status(0x6cu);
+    TEST_ASSERT_EQUAL_UINT(E_OK, monitor(EVENT_ID, &bits));
+    TEST_ASSERT_EQUAL_UINT(3u, bits);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_ResetMonitorStatus(EVENT_ID));
+    TEST_ASSERT_EQUAL_UINT(E_OK, monitor(EVENT_ID, &bits));
+    TEST_ASSERT_EQUAL_UINT(2u, bits);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, 0u));
+    Dem_Shutdown();
+    Dem_Init(NULL_PTR);
+    expect_event_status(0x6cu);
+}
+
 static void finish_clear_write(void)
 {
     Dem_MainFunction();
@@ -448,7 +823,7 @@ static void finish_clear_write(void)
     Dem_MainFunction();
 }
 
-/* Verifies: SWS_Dem_00385, 00572 */
+/* Verifies: SWS_Dem_00385, 00572, 01284, 01304 */
 static void test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry(void)
 {
     NvM_Init(NULL_PTR);
@@ -457,8 +832,10 @@ static void test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry(v
     Dem_PreInit();
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
     expect_event_status(0x2fu);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ClearDTC(DEM_CLIENT_ID));
+    expect_development_error(DEM_MODULE_ID, 0x23u, 0x40u);
     select_dtc();
     TEST_ASSERT_EQUAL_UINT(DEM_PENDING, Dem_ClearDTC(DEM_CLIENT_ID));
     TEST_ASSERT_EQUAL_UINT(
@@ -477,7 +854,16 @@ static void test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry(v
     TEST_ASSERT_EQUAL_UINT(2u, observed.commits);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_ClearDTC(DEM_CLIENT_ID));
     expect_event_status(0x50u);
-    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_ClearDTC(DEM_CLIENT_ID));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetDTCSelectionResult(DEM_CLIENT_ID));
+    TEST_ASSERT_EQUAL_UINT(DEM_PENDING, Dem_ClearDTC(DEM_CLIENT_ID));
+    uint8 monitor = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_GetMonitorStatus(EVENT_ID, &monitor));
+    TEST_ASSERT_EQUAL_HEX8(2u, monitor);
+    finish_clear_write();
+    /* A completed clear need not be polled before selecting again. */
+    select_dtc();
+    TEST_ASSERT_EQUAL_UINT(DEM_PENDING, Dem_ClearDTC(DEM_CLIENT_ID));
+    Dem_Shutdown();
     TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
 }
 
@@ -615,6 +1001,7 @@ static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
     environment = 42u;
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
     environment = 77u;
+    Dem_MainFunction();
     read[5] = 3u;
     request(read, 6u);
     expect_reply(all, 11u);
@@ -644,6 +1031,7 @@ static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
     TEST_ASSERT_EQUAL_UINT(6u, received);
     expect_event_status(0x60u);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
     request(read, 6u);
     TEST_ASSERT_EQUAL_UINT(16u, received);
     TEST_ASSERT_EQUAL_UINT(77u, response[10]);
@@ -656,6 +1044,7 @@ static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
     expect_reply(empty, 6u);
     read_failed = TRUE;
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
     request(read, 6u);
     TEST_ASSERT_EQUAL_UINT(6u, received);
     TEST_ASSERT_EQUAL_HEX8(0x2fu, response[5]);
@@ -791,8 +1180,17 @@ int main(void)
     RUN_TEST(nvm_preserves_pending_read_and_restores_defaults_after_both_crc_failures);
     RUN_TEST(dem_rejects_invalid_calls_and_preserves_the_event_status);
     RUN_TEST(test_SWS_Dem_00179_preinit_accepts_a_bsw_report);
+    RUN_TEST(test_restart_before_init_runs_on_first_main);
     RUN_TEST(test_SWS_Dem_00182_shutdown_stops_reporting_until_reinitialized);
     RUN_TEST(test_SWS_Dem_00418_counter_qualifies_at_both_configured_limits);
+    RUN_TEST(test_reenable_is_coalesced_with_restart_or_clear);
+    RUN_TEST(test_primary_memory_counts_only_confirmed_dtcs);
+    RUN_TEST(test_snapshot_filter_and_event_did_are_independent);
+    RUN_TEST(test_fdc_iterator_preserves_outputs_and_filters_provisional_results);
+    RUN_TEST(test_uds_queue_limit_is_reported_outside_the_exclusive_area);
+    RUN_TEST(test_filter_request_replaces_the_previous_iterator);
+    RUN_TEST(test_selection_is_replaced_even_when_the_new_dtc_is_unknown);
+    RUN_TEST(test_monitor_is_synchronous_and_uds_reset_runs_on_main);
     RUN_TEST(test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry);
     RUN_TEST(dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests);
     RUN_TEST(test_SWS_Dcm_01623_snapshot_records_and_aging);
