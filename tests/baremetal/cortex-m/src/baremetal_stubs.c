@@ -166,6 +166,22 @@ void SchM_Enter_IoHwAb_IOHWAB_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_IoHwAb_IOHWAB_STATE(void) { CortexM_SchMExit(); }
 
+void SchM_Enter_Lin_LIN_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_Lin_LIN_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_LinTrcv_LINTRCV_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_LinTrcv_LINTRCV_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_LinIf_LINIF_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_LinIf_LINIF_STATE(void) { CortexM_SchMExit(); }
+
+void SchM_Enter_LinSM_LINSM_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_LinSM_LINSM_STATE(void) { CortexM_SchMExit(); }
+
 /* Minimal pre-compile Dio configuration stub for standalone bare-metal probe linkage. */
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"

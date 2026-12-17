@@ -772,6 +772,24 @@ pub(in crate::integration) fn profile_header(
                 .into(),
             ),
             (
+                "ECU_LINIF_ENABLED",
+                if plan.lin.lin_if.is_some() {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
+            (
+                "ECU_LINSM_ENABLED",
+                if plan.lin.lin_sm.is_some() {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
+            (
                 "CANIF_CONTROLLER_CAPACITY",
                 format!("{}u", can_if_counts[0]),
             ),

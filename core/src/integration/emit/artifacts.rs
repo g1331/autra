@@ -26,6 +26,10 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "Adc" => Some("ADC_STATE"),
         "Pwm" => Some("PWM_STATE"),
         "IoHwAb" => Some("IOHWAB_STATE"),
+        "Lin" => Some("LIN_STATE"),
+        "LinTrcv" => Some("LINTRCV_STATE"),
+        "LinIf" => Some("LINIF_STATE"),
+        "LinSM" => Some("LINSM_STATE"),
         "CanIf" => Some("CANIF_STATE"),
         "CanSM" => Some("CANSM_STATE"),
         "CanNm" => Some("CANNM_STATE"),
@@ -233,6 +237,26 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         delivered
             .contains_key("bsw/io/IoHwAb/src/IoHwAb.c")
             .then_some("IoHwAb"),
+    )
+    .chain(
+        delivered
+            .contains_key("mcal/Lin/src/Lin.c")
+            .then_some("Lin"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/comm/LinTrcv/src/LinTrcv.c")
+            .then_some("LinTrcv"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/comm/LinIf/src/LinIf.c")
+            .then_some("LinIf"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/comm/LinSM/src/LinSM.c")
+            .then_some("LinSM"),
     )
     .chain(["CanSM", "CanNm"].into_iter().filter(|module| {
         delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
@@ -1124,7 +1148,12 @@ fn render_native_base_types(
                 .unwrap_or(native);
         let bits = if let Some(bits) = super::module_contracts::native_bits(native, &aliases) {
             bits
-        } else if native.contains('*') || matches!(native.as_str(), "size_t" | "uint64_t") {
+        } else if native.contains('*')
+            || matches!(
+                native.as_str(),
+                "size_t" | "uint64_t" | "Lin_BusTxObserverType"
+            )
+        {
             64
         } else if matches!(
             native.as_str(),
@@ -1255,6 +1284,10 @@ fn select_module_sources(
                             | "SchM_Adc_Host.c"
                             | "SchM_Pwm_Host.c"
                             | "SchM_IoHwAb_Host.c"
+                            | "SchM_Lin_Host.c"
+                            | "SchM_LinTrcv_Host.c"
+                            | "SchM_LinIf_Host.c"
+                            | "SchM_LinSM_Host.c"
                             | "Ecu_RuntimeConfig.c"
                             | "Ecu_OsHooks.c"
                             | "Ecu_Target.c"
@@ -1295,6 +1328,8 @@ fn select_module_sources(
                     || (module == "Dio" && name == "Dio_Host.c")
                     || (module == "Adc" && name == "Adc_Host.c")
                     || (module == "Pwm" && name == "Pwm_Host.c")
+                    || (module == "Lin" && name == "Lin_Host.c")
+                    || (module == "LinTrcv" && name == "LinTrcv_Host.c")
                     || (module == "EcuM" && name == "NvM_PBcfg.c")
                     || (matches!(module, "Com" | "ComM") && name == "Ecu_RuntimeConfig.c")
             }
@@ -1744,6 +1779,10 @@ fn render_module_resource_consumption(
             | "Adc"
             | "Pwm"
             | "IoHwAb"
+            | "Lin"
+            | "LinTrcv"
+            | "LinIf"
+            | "LinSM"
             | "Dem"
     ) {
         let scope = module.to_ascii_uppercase();
@@ -1984,6 +2023,10 @@ impl ImplementationPackages {
             "Adc" => vec!["Adc", "Det"],
             "Pwm" => vec!["Pwm", "Det"],
             "IoHwAb" => vec!["IoHwAb", "Det"],
+            "Lin" => vec!["Lin", "Det"],
+            "LinTrcv" => vec!["LinTrcv", "Det"],
+            "LinIf" => vec!["LinIf", "Lin", "LinTrcv", "Det"],
+            "LinSM" => vec!["LinSM", "LinIf", "ComM", "BswM", "Det"],
             "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
             "Dem" => vec!["Dem", "Det", "NvM"],
             "EcuM" => {
@@ -2124,6 +2167,10 @@ pub(in crate::integration) fn files(
         .chain(plan.adc.as_ref().map(|_| "Adc"))
         .chain(plan.pwm.as_ref().map(|_| "Pwm"))
         .chain(plan.iohwab.as_ref().map(|_| "IoHwAb"))
+        .chain(plan.lin.lin.as_ref().map(|_| "Lin"))
+        .chain(plan.lin.lin_trcv.as_ref().map(|_| "LinTrcv"))
+        .chain(plan.lin.lin_if.as_ref().map(|_| "LinIf"))
+        .chain(plan.lin.lin_sm.as_ref().map(|_| "LinSM"))
         .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
             delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
         }))
@@ -2173,6 +2220,10 @@ mod tests {
             ("Adc", "ADC_STATE"),
             ("Pwm", "PWM_STATE"),
             ("IoHwAb", "IOHWAB_STATE"),
+            ("Lin", "LIN_STATE"),
+            ("LinTrcv", "LINTRCV_STATE"),
+            ("LinIf", "LINIF_STATE"),
+            ("LinSM", "LINSM_STATE"),
             ("NvM", "NVM_STATE"),
             ("Com", "COM_STATE"),
             ("ComM", "COMM_STATE"),

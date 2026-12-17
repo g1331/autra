@@ -189,6 +189,10 @@ pub(in crate::integration) struct OptionalModules {
     pub adc: bool,
     pub pwm: bool,
     pub iohwab: bool,
+    pub lin: bool,
+    pub lin_trcv: bool,
+    pub lin_if: bool,
+    pub lin_sm: bool,
     pub can_sm: bool,
     pub can_nm: bool,
 }
@@ -246,6 +250,30 @@ impl EcuOutputs {
             let is_adc = name.starts_with("Adc") || name == "SchM_Adc_Host.c";
             let is_pwm = name.starts_with("Pwm") || name == "SchM_Pwm_Host.c";
             let is_iohwab = name.starts_with("IoHwAb") || name == "SchM_IoHwAb_Host.c";
+            let is_lin_general_hdr = matches!(name, "Lin_GeneralTypes.h" | "Lin_Version.h");
+            let is_lin_hdr = matches!(name, "Lin.h" | "Lin_MemMap.h");
+            let is_lin_src = matches!(
+                name,
+                "Lin.c" | "Lin_Cbk.h" | "Lin_Host.h" | "Lin_Host.c" | "SchM_Lin_Host.c"
+            );
+            let is_lintrcv_hdr =
+                matches!(name, "LinTrcv.h" | "LinTrcv_Version.h" | "LinTrcv_MemMap.h");
+            let is_lintrcv_src = matches!(
+                name,
+                "LinTrcv.c"
+                    | "LinTrcv_Cbk.h"
+                    | "LinTrcv_Host.h"
+                    | "LinTrcv_Host.c"
+                    | "SchM_LinTrcv_Host.c"
+            );
+            let is_linif_hdr = matches!(
+                name,
+                "LinIf.h" | "LinIf_Version.h" | "LinIf_MemMap.h" | "PduR_LinIf.h"
+            );
+            let is_linif_src = matches!(name, "LinIf.c" | "SchM_LinIf_Host.c");
+            let is_linsm =
+                name.starts_with("LinSM") || name == "SchM_LinSM_Host.c" || name == "BswM_LinSM.h";
+            let any_lin = modules.lin || modules.lin_trcv || modules.lin_if || modules.lin_sm;
             (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
                 && (modules.can_nm
                     || !(name.starts_with("CanNm")
@@ -263,6 +291,14 @@ impl EcuOutputs {
                 && (modules.adc || !is_adc)
                 && (modules.pwm || !is_pwm)
                 && (modules.iohwab || !is_iohwab)
+                && (any_lin || !is_lin_general_hdr)
+                && ((modules.lin || modules.lin_if || modules.lin_sm) || !is_lin_hdr)
+                && (modules.lin || !is_lin_src)
+                && ((modules.lin_trcv || modules.lin_if || modules.lin_sm) || !is_lintrcv_hdr)
+                && (modules.lin_trcv || !is_lintrcv_src)
+                && ((modules.lin_if || modules.lin_sm) || !is_linif_hdr)
+                && (modules.lin_if || !is_linif_src)
+                && (modules.lin_sm || !is_linsm)
         };
         for asset in crate::resources::AssetInventory::embedded().selected(target) {
             if !selected(asset.relative_path) {

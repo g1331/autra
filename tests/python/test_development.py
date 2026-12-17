@@ -532,7 +532,7 @@ class CoverageTests(unittest.TestCase):
         modules = (
             "Crc", "Fee", "Fls", "Gpt", "NvM", "Dem", "ComM", "LSduR",
             "CanSM", "CanNm", "Nm", "EcuM", "WdgM", "WdgIf", "Wdg", "CanTrcv",
-            "IoHwAb", "Dio", "Adc", "Pwm",
+            "IoHwAb", "Dio", "Adc", "Pwm", "Lin", "LinTrcv", "LinIf", "LinSM",
         )
         for label in modules:
             self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
@@ -540,10 +540,6 @@ class CoverageTests(unittest.TestCase):
         self.assertNotIn("EcuM", coverage.SUBSTITUTES)
         expected_stages = {
             "E2E": "v0.3.0",
-            "LinIf": "v0.4.0",
-            "LinSM": "v0.4.0",
-            "LinTrcv": "v0.4.0",
-            "Lin": "v0.4.0",
             "Mcu": "v1.0.0",
             "Port": "v1.0.0",
             "Icu": "v1.0.0",
@@ -562,7 +558,7 @@ class CoverageTests(unittest.TestCase):
             self.assertNotIn("v0.2.0", svg)
             if render is coverage.full:
                 self.assertIn("v0.3.0", svg)
-                self.assertIn("v0.4.0", svg)
+                self.assertNotIn("v0.4.0", svg)
             self.assertIn("v1.0.0", svg)
             self.assertIn("entire R24-11 SWS document", svg)
             self.assertIn("#868", svg)
@@ -646,7 +642,7 @@ class CoverageTests(unittest.TestCase):
                 "RTE: SWS_RTE, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items);",
                 svg,
             )
-        self.assertIn("Delivered: 29 of 123 BSW modules", svg)
+        self.assertIn("Delivered: 33 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):

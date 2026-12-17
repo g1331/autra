@@ -1,0 +1,69 @@
+/** @file Flat controlled mapping for Lin: code .text, cleared state .bss, config .data.rel.ro.
+ * Repeated inclusion consumes balanced module markers.
+ * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+ */
+#include "MemMap_Compiler.h"
+#include "MemMap_Version.h"
+#if defined(LIN_START_SEC_VAR_CLEARED_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef LIN_START_SEC_VAR_CLEARED_UNSPECIFIED
+#if defined(LIN_MEMMAP_VAR_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || \
+    defined(LIN_MEMMAP_CONFIG_ACTIVE)
+#error "Nested Lin memory section"
+#endif
+#define LIN_MEMMAP_VAR_ACTIVE
+#define LIN_VAR_CLEARED MEMMAP_DATA(".bss")
+#elif defined(LIN_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef LIN_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#ifndef LIN_MEMMAP_VAR_ACTIVE
+#error "Unmatched Lin cleared-variable section"
+#endif
+#undef LIN_MEMMAP_VAR_ACTIVE
+#undef LIN_VAR_CLEARED
+#elif defined(LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#if defined(LIN_MEMMAP_CONFIG_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || \
+    defined(LIN_MEMMAP_VAR_ACTIVE)
+#error "Nested Lin memory section"
+#endif
+#define LIN_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
+#define LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#elif defined(LIN_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef LIN_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#ifndef LIN_MEMMAP_CONFIG_ACTIVE
+#error "Unmatched Lin pre-build configuration section"
+#endif
+#undef LIN_MEMMAP_CONFIG_ACTIVE
+MEMMAP_MSVC_PRAGMA(const_seg(pop))
+#undef LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#elif defined(LIN_START_SEC_CODE)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef LIN_START_SEC_CODE
+#if defined(LIN_MEMMAP_VAR_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || \
+    defined(LIN_MEMMAP_CONFIG_ACTIVE)
+#error "Nested Lin memory section"
+#endif
+#define LIN_MEMMAP_CODE_ACTIVE
+#define LIN_CODE MEMMAP_CODE(".text")
+#elif defined(LIN_STOP_SEC_CODE)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef LIN_STOP_SEC_CODE
+#ifndef LIN_MEMMAP_CODE_ACTIVE
+#error "Unmatched Lin code section"
+#endif
+#undef LIN_MEMMAP_CODE_ACTIVE
+#undef LIN_CODE
+#else
+#error "Lin_MemMap requires exactly one supported marker"
+#endif
+
+#if defined(LIN_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
+    defined(LIN_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(LIN_START_SEC_CODE) ||          \
+    defined(LIN_STOP_SEC_CODE) || defined(LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
+    defined(LIN_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+#error "Lin_MemMap requires exactly one supported marker"
+#endif

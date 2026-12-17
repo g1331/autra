@@ -19,7 +19,7 @@ pub(super) fn append_comm_and_bswm_tables(
     let bus_rows = mode
         .channels
         .iter()
-        .filter(|channel| !channel.can_bus)
+        .filter(|channel| !channel.can_bus && !channel.lin_bus)
         .map(|channel| {
             row(&format!(
                 "{}, {}",
@@ -27,6 +27,12 @@ pub(super) fn append_comm_and_bswm_tables(
                 name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller),
             ))
         })
+        .collect::<Vec<_>>();
+    let lin_handles = mode
+        .channels
+        .iter()
+        .filter(|channel| channel.lin_bus)
+        .map(|channel| name("ComM", "ComMChannel", &channel.channel))
         .collect::<Vec<_>>();
     if !bus_rows.is_empty() {
         config_data(
@@ -130,20 +136,25 @@ pub(super) fn append_comm_and_bswm_tables(
         "static const ComM_ChannelConfigType comm_channel_config[]",
         &comm_rows,
     );
-    let bus = match (bus_rows.is_empty(), mode.network.can_sm.is_empty()) {
-        (true, _) => "&CanSM_RequestComMode, &CanSM_GetCurrentComMode",
-        (false, true) => "&Ecu_HostBusSM_RequestComMode, &Ecu_HostBusSM_GetCurrentComMode",
-        (false, false) => "&Ecu_RequestBusMode, &Ecu_GetBusMode",
+    let has_cdd = !bus_rows.is_empty();
+    let has_can = !mode.network.can_sm.is_empty();
+    let has_lin = !lin_handles.is_empty();
+    let bus = match (has_cdd, has_can, has_lin) {
+        (false, true, false) => "&CanSM_RequestComMode, &CanSM_GetCurrentComMode",
+        (true, false, false) => "&Ecu_HostBusSM_RequestComMode, &Ecu_HostBusSM_GetCurrentComMode",
+        (false, false, true) => "&LinSM_RequestComMode, &LinSM_GetCurrentComMode",
+        _ => "&Ecu_RequestBusMode, &Ecu_GetBusMode",
     };
-    if !bus_rows.is_empty() && !mode.network.can_sm.is_empty() {
+    if bus.contains("Ecu_RequestBusMode") {
         config_callbacks(
             config,
             "Ecu",
             "static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode);\nstatic RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, ComM_ModeType *mode);\n",
         );
         functions.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
-        functions.push_str(
-            r#"static RTE_Ecu_CODE boolean Ecu_UsesCdd(NetworkHandleType channel)
+        if has_cdd && has_can {
+            functions.push_str(
+                r#"static RTE_Ecu_CODE boolean Ecu_UsesCdd(NetworkHandleType channel)
 {
     boolean uses_cdd = FALSE;
     for (uint16 i = 0u; i < bus_config.channel_count; ++i) {
@@ -154,20 +165,66 @@ pub(super) fn append_comm_and_bswm_tables(
     }
     return uses_cdd;
 }
-static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode)
-{
-    return Ecu_UsesCdd(channel) ? Ecu_HostBusSM_RequestComMode(channel, mode) :
-        CanSM_RequestComMode(channel, mode);
-}
+"#,
+            );
+        }
+        if has_lin {
+            let cond = lin_handles
+                .iter()
+                .map(|sym| format!("(channel == {sym})"))
+                .collect::<Vec<_>>()
+                .join(" || ");
+            functions.push_str(&format!(
+                r#"static RTE_Ecu_CODE boolean Ecu_UsesLin(NetworkHandleType channel)
+{{
+    return ({cond}) ? TRUE : FALSE;
+}}
+"#
+            ));
+        }
+        let req_body = match (has_cdd, has_can, has_lin) {
+            (true, true, true) => {
+                "    Std_ReturnType status = E_NOT_OK;\n    if (Ecu_UsesLin(channel) == TRUE) {\n        status = LinSM_RequestComMode(channel, mode);\n    } else if (Ecu_UsesCdd(channel) == TRUE) {\n        status = Ecu_HostBusSM_RequestComMode(channel, mode);\n    } else {\n        status = CanSM_RequestComMode(channel, mode);\n    }\n    return status;"
+            }
+            (true, true, false) => {
+                "    return Ecu_UsesCdd(channel) ? Ecu_HostBusSM_RequestComMode(channel, mode) :\n        CanSM_RequestComMode(channel, mode);"
+            }
+            (false, true, true) => {
+                "    return (Ecu_UsesLin(channel) == TRUE) ? LinSM_RequestComMode(channel, mode) :\n        CanSM_RequestComMode(channel, mode);"
+            }
+            (true, false, true) => {
+                "    return (Ecu_UsesLin(channel) == TRUE) ? LinSM_RequestComMode(channel, mode) :\n        Ecu_HostBusSM_RequestComMode(channel, mode);"
+            }
+            _ => "    return CanSM_RequestComMode(channel, mode);",
+        };
+        let get_body = match (has_cdd, has_can, has_lin) {
+            (true, true, true) => {
+                "    Std_ReturnType status = E_NOT_OK;\n    if (Ecu_UsesLin(channel) == TRUE) {\n        status = LinSM_GetCurrentComMode(channel, mode);\n    } else if (Ecu_UsesCdd(channel) == TRUE) {\n        status = Ecu_HostBusSM_GetCurrentComMode(channel, mode);\n    } else {\n        status = CanSM_GetCurrentComMode(channel, mode);\n    }\n    return status;"
+            }
+            (true, true, false) => {
+                "    return Ecu_UsesCdd(channel) ? Ecu_HostBusSM_GetCurrentComMode(channel, mode) :\n        CanSM_GetCurrentComMode(channel, mode);"
+            }
+            (false, true, true) => {
+                "    return (Ecu_UsesLin(channel) == TRUE) ? LinSM_GetCurrentComMode(channel, mode) :\n        CanSM_GetCurrentComMode(channel, mode);"
+            }
+            (true, false, true) => {
+                "    return (Ecu_UsesLin(channel) == TRUE) ? LinSM_GetCurrentComMode(channel, mode) :\n        Ecu_HostBusSM_GetCurrentComMode(channel, mode);"
+            }
+            _ => "    return CanSM_GetCurrentComMode(channel, mode);",
+        };
+        functions.push_str(&format!(
+            r#"static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode)
+{{
+{req_body}
+}}
 static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(
     NetworkHandleType channel,
     ComM_ModeType *mode)
-{
-    return Ecu_UsesCdd(channel) ? Ecu_HostBusSM_GetCurrentComMode(channel, mode) :
-        CanSM_GetCurrentComMode(channel, mode);
-}
-"#,
-        );
+{{
+{get_body}
+}}
+"#
+        ));
         functions.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
     }
     let nm = if mode.network.can_nm.is_empty() {

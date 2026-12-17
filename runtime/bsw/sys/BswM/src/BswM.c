@@ -9,6 +9,9 @@
 #if (ECU_CANSM_ENABLED == STD_ON)
 #include "BswM_CanSM.h"
 #endif
+#if defined(ECU_LINSM_ENABLED) && (ECU_LINSM_ENABLED == STD_ON)
+#include "BswM_LinSM.h"
+#endif
 #include "SchM_BswM.h"
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #include "BswM_Dcm.h"
@@ -42,12 +45,21 @@
 #error "BswM.c -> SchM_BswM.h: incompatible AUTOSAR release"
 #endif
 
+/* === Private Macros ===================================================== */
+#if defined(ECU_LINSM_ENABLED) && (ECU_LINSM_ENABLED == STD_ON)
+#define BSWM_LINSM_ACTIVE STD_ON
+#else
+#define BSWM_LINSM_ACTIVE STD_OFF
+#endif
+
 /* === Private Types ====================================================== */
 typedef struct {
     ComM_ModeType mode;  /**< Latest indication for this port. */
     uint32 postponed;    /**< Inputs awaiting arbitration. */
     boolean nm_disabled; /**< Last successful NM transmit action on this port. */
     uint8 cansm;         /**< Independent CanSM input, reset by Init. */
+    uint8 linsm_state;   /**< Independent LinSM state input, reset by Init. */
+    uint8 linsm_sched;   /**< Independent LinSM schedule input, reset by Init. */
 } BswM_PortType;
 
 /* === Private Data ======================================================= */
@@ -83,6 +95,8 @@ static BSWM_CODE void BswM_ResetPorts(void)
         bswm_ports[i].mode = COMM_NO_COMMUNICATION;
         bswm_ports[i].postponed = 0u;
         bswm_ports[i].cansm = 0u;
+        bswm_ports[i].linsm_state = 0u;
+        bswm_ports[i].linsm_sched = 0u;
         bswm_ports[i].nm_disabled = FALSE;
     }
 }
@@ -91,7 +105,8 @@ static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
         (config->channel_count != 0u) && (config->channel_count <= COMM_CHANNEL_CAPACITY) &&
-        ((config->action != NULL_PTR) || (ECU_CANSM_ENABLED == STD_ON));
+        ((config->action != NULL_PTR) || (ECU_CANSM_ENABLED == STD_ON) ||
+         (BSWM_LINSM_ACTIVE == STD_ON));
     if (valid) {
         for (uint16 i = 0u; (i < config->channel_count) && valid; ++i) {
             for (uint16 j = 0u; (j < i) && valid; ++j) {
@@ -142,7 +157,7 @@ static BSWM_CODE void BswM_Process(void)
 }
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
-#if (ECU_CANSM_ENABLED == STD_ON)
+#if (ECU_CANSM_ENABLED == STD_ON) || (BSWM_LINSM_ACTIVE == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
@@ -242,6 +257,61 @@ BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *st
     const uint16 slot = BswM_Network(network);
     if ((slot < COMM_CHANNEL_CAPACITY) && (state != NULL_PTR)) {
         *state = bswm_ports[slot].cansm;
+        result = E_OK;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    return result;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#if (BSWM_LINSM_ACTIVE == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+BSWM_CODE void BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType CurrentState)
+{
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(Network);
+    if (slot < COMM_CHANNEL_CAPACITY) {
+        bswm_ports[slot].linsm_state = CurrentState;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+}
+
+BSWM_CODE void BswM_LinSM_CurrentSchedule(
+    NetworkHandleType Network,
+    LinIf_SchHandleType CurrentSchedule)
+{
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(Network);
+    if (slot < COMM_CHANNEL_CAPACITY) {
+        bswm_ports[slot].linsm_sched = CurrentSchedule;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+}
+
+BSWM_CODE Std_ReturnType BswM_GetLinSMState(NetworkHandleType network, LinSM_ModeType *state)
+{
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(network);
+    if ((slot < COMM_CHANNEL_CAPACITY) && (state != NULL_PTR)) {
+        *state = bswm_ports[slot].linsm_state;
+        result = E_OK;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    return result;
+}
+
+BSWM_CODE Std_ReturnType
+BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule)
+{
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(network);
+    if ((slot < COMM_CHANNEL_CAPACITY) && (schedule != NULL_PTR)) {
+        *schedule = bswm_ports[slot].linsm_sched;
         result = E_OK;
     }
     SchM_Exit_BswM_BSWM_STATE();

@@ -11,6 +11,7 @@ mod diagnostics;
 mod ecum_wdg_cantrcv;
 mod handoff;
 mod io_mcal;
+mod lin_stack;
 mod linked_edits;
 mod modes;
 mod nm;

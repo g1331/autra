@@ -41,6 +41,8 @@ pub struct ModeChannel {
     #[serde(skip)]
     pub(in crate::integration) can_bus: bool,
     #[serde(skip)]
+    pub(in crate::integration) lin_bus: bool,
+    #[serde(skip)]
     pub(in crate::integration) nm_variant: NmVariant,
 }
 
@@ -148,9 +150,13 @@ pub(in crate::integration) fn inspect(
         .filter(|duration| (1..=65000).contains(duration))
         .ok_or_else(|| fail(graph, general, "MODE_TIMEBASE"))?;
     let channel_objects = containers(graph, "ComMChannel");
-    if channel_objects.len() != communication.channels.len() {
+    let lin_channel_count = channel_objects
+        .iter()
+        .filter(|ch| value(graph, **ch, "ComMBusType", false) == Some("COMM_BUS_TYPE_LIN"))
+        .count();
+    if channel_objects.len() != communication.channels.len() + lin_channel_count {
         let source = channel_objects
-            .get(communication.channels.len())
+            .get(communication.channels.len() + lin_channel_count)
             .copied()
             .unwrap_or(general);
         return Err(fail(graph, source, "MODE_CONFIGURATION"));
@@ -159,9 +165,10 @@ pub(in crate::integration) fn inspect(
     let mut handles = BTreeSet::new();
     for channel in channel_objects {
         let bus_prefix = value(graph, channel, "ComMCDDBusPrefix", false);
-        let can_bus = match value(graph, channel, "ComMBusType", false) {
-            Some("COMM_BUS_TYPE_CDD") if bus_prefix == Some("Ecu_HostBusSM") => false,
-            Some("COMM_BUS_TYPE_CAN") if bus_prefix.is_none() => true,
+        let (can_bus, lin_bus) = match value(graph, channel, "ComMBusType", false) {
+            Some("COMM_BUS_TYPE_CDD") if bus_prefix == Some("Ecu_HostBusSM") => (false, false),
+            Some("COMM_BUS_TYPE_CAN") if bus_prefix.is_none() => (true, false),
+            Some("COMM_BUS_TYPE_LIN") if bus_prefix.is_none() => (false, true),
             _ => return Err(fail(graph, channel, "MODE_BUS_PROVIDER")),
         };
         disabled(
@@ -206,6 +213,7 @@ pub(in crate::integration) fn inspect(
                 period_ms,
                 input: String::new(),
                 can_bus,
+                lin_bus,
                 nm_variant,
             },
         );
@@ -214,7 +222,11 @@ pub(in crate::integration) fn inspect(
         network_management::inspect_can_sm(graph, schedule, &mut channels, communication, dem)?;
     let (can_nm, passive) =
         network_management::inspect_can_nm(graph, schedule, &channels, communication)?;
-    let cdd_count = channels.values().filter(|channel| !channel.can_bus).count();
+    let cdd_count = channels
+        .values()
+        .filter(|channel| !channel.can_bus && !channel.lin_bus)
+        .count();
+    let lin_count = channels.values().filter(|channel| channel.lin_bus).count();
     let configured_users = containers(graph, "ComMUser");
     if configured_users.is_empty() || configured_users.len() > usize::from(u16::MAX) {
         return Err(fail(graph, general, "MODE_USER_MAPPING"));
@@ -260,7 +272,7 @@ pub(in crate::integration) fn inspect(
     disabled(
         graph,
         bswm_general,
-        "BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinSMEnabled BswMLinTPEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
+        "BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinTPEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
     )?;
     let diagnostic_control = !containers(graph, "DcmDspComControl").is_empty();
     for flag in ["BswMDcmEnabled", "BswMNmEnabled"] {
@@ -280,6 +292,13 @@ pub(in crate::integration) fn inspect(
         value(graph, bswm_general, "BswMCanSMEnabled", false),
         Some("true" | "1")
     ) == can_sm.is_empty()
+    {
+        return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
+    }
+    if matches!(
+        value(graph, bswm_general, "BswMLinSMEnabled", false),
+        Some("true" | "1")
+    ) == (lin_count == 0)
     {
         return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
     }
@@ -306,7 +325,7 @@ pub(in crate::integration) fn inspect(
         }
         if let Ok(indication) = child(graph, input, "BswMDcmComModeRequest") {
             if !diagnostic_control
-                || channels.len() != 1
+                || channels.values().filter(|c| !c.lin_bus).count() != 1
                 || !channels.contains_key(&reference(
                     graph,
                     indication,
@@ -389,7 +408,7 @@ pub(in crate::integration) fn inspect(
             .ok_or_else(|| fail(graph, condition, "MODE_REFERENCE"))?;
         let config = channels
             .get_mut(channel)
-            .filter(|channel| !channel.can_bus)
+            .filter(|channel| !channel.can_bus && !channel.lin_bus)
             .ok_or_else(|| fail(graph, condition, "MODE_REFERENCE"))?;
         let channel_handle = config.channel_handle;
         let expected = child(graph, condition, "BswMBswMode")?;
@@ -497,7 +516,7 @@ pub(in crate::integration) fn inspect(
     }
     let mut bound = BTreeSet::new();
     for (source, channel) in &channels {
-        if !bound.insert(&channel.can_if_controller) {
+        if !channel.lin_bus && !bound.insert(&channel.can_if_controller) {
             return Err(fail(graph, *source, "MODE_REFERENCE"));
         }
     }

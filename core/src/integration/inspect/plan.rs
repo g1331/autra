@@ -60,6 +60,8 @@ pub struct PlanDescription {
     pub pwm: Option<super::pwm::PwmContract>,
     #[serde(skip)]
     pub iohwab: Option<super::iohwab::IoHwAbContract>,
+    #[serde(skip)]
+    pub lin: super::lin::LinStackContract,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -195,6 +197,7 @@ pub(in crate::integration) struct CompositionInputs {
     adc: Option<super::adc::AdcContract>,
     pwm: Option<super::pwm::PwmContract>,
     iohwab: Option<super::iohwab::IoHwAbContract>,
+    lin: super::lin::LinStackContract,
     schedule: ScheduleContract,
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
@@ -253,6 +256,7 @@ pub(in crate::integration) fn inspect_composition(
         adc.as_ref(),
         pwm.as_ref(),
     )?;
+    let lin = super::lin::inspect(graph, ecum.as_ref())?;
     let mut schedule =
         schedule::inspect_events(graph, &bindings, &periodic, &servers, gpt.as_ref())?;
     let watchdog = super::watchdog::inspect(graph, &schedule.timing.counters)?;
@@ -948,6 +952,7 @@ pub(in crate::integration) fn inspect_composition(
         adc,
         pwm,
         iohwab,
+        lin,
         schedule,
         signals,
         diagnostic,
@@ -1078,6 +1083,7 @@ fn assemble_composition(
         adc,
         pwm,
         iohwab,
+        lin,
         schedule,
         signals,
         diagnostic,
@@ -1119,6 +1125,7 @@ fn assemble_composition(
             adc,
             pwm,
             iohwab,
+            lin,
             schedule,
             signals,
             diagnostic,

@@ -15,7 +15,10 @@ fn render_stack_lifecycle_variant(
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let transport = &description.diagnostic_transport;
     let mode = description.ecu_mode()?;
-    let cdd = mode.channels.iter().any(|channel| !channel.can_bus);
+    let cdd = mode
+        .channels
+        .iter()
+        .any(|channel| !channel.can_bus && !channel.lin_bus);
     let mut config = String::new();
     // Eight initialization stages; a test build can fail before each one, and
     // retirement undoes only the stages that began, newest first.
@@ -100,6 +103,12 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     if description.iohwab.is_some() {
         config.push_str("    IoHwAb_Init(&IoHwAb_Config);\n");
     }
+    if description.lin.lin.is_some() {
+        config.push_str("    Lin_Init(&Lin_Config);\n");
+    }
+    if description.lin.lin_trcv.is_some() {
+        config.push_str("    LinTrcv_Init(&LinTrcv_Config);\n");
+    }
     if description.gpt.is_some() {
         config.push_str("    Gpt_Init(&Gpt_Config);\n");
         for counter in &description.schedule.timing.counters {
@@ -126,6 +135,12 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     }
     if !mode.network.can_nm.is_empty() {
         config.push_str("    CanNm_Init(&CanNm_Config);\n    Nm_Init(NULL_PTR);\n");
+    }
+    if description.lin.lin_if.is_some() {
+        config.push_str("    LinIf_Init(&LinIf_Config);\n");
+    }
+    if description.lin.lin_sm.is_some() {
+        config.push_str("    LinSM_Init(&LinSM_Config);\n");
     }
     config.push_str(&stage(5));
     config.push_str(
@@ -249,6 +264,12 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     }
     if description.watchdog.wdg_m.is_some() {
         config.push_str("    WdgM_MainFunction();\n");
+    }
+    if description.lin.lin_if.is_some() {
+        config.push_str("    LinIf_MainFunction();\n");
+    }
+    if description.lin.lin_sm.is_some() {
+        config.push_str("    LinSM_MainFunction();\n");
     }
     config.push_str(
         r#"    return (Can_HostFlush() == ECU_OK) ? E_OK : E_NOT_OK;
@@ -474,6 +495,54 @@ pub(super) fn append_stack_lifecycle(
         source
             .includes
             .push_str("#include \"IoHwAb.h\"\n#include \"IoHwAb_Cfg.h\"\n");
+    }
+    if description.lin.lin.is_some() {
+        for (header, prefix) in [("Lin.h", "LIN"), ("Lin_Cfg.h", "LIN")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"Lin.h\"\n#include \"Lin_Cfg.h\"\n");
+    }
+    if description.lin.lin_trcv.is_some() {
+        for (header, prefix) in [("LinTrcv.h", "LINTRCV"), ("LinTrcv_Cfg.h", "LINTRCV")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"LinTrcv.h\"\n#include \"LinTrcv_Cfg.h\"\n");
+    }
+    if description.lin.lin_if.is_some() {
+        for (header, prefix) in [("LinIf.h", "LINIF"), ("LinIf_Cfg.h", "LINIF")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"LinIf.h\"\n#include \"LinIf_Cfg.h\"\n");
+    }
+    if description.lin.lin_sm.is_some() {
+        for (header, prefix) in [("LinSM.h", "LINSM"), ("LinSM_Cfg.h", "LINSM")] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                prefix,
+            ));
+        }
+        source
+            .includes
+            .push_str("#include \"LinSM.h\"\n#include \"LinSM_Cfg.h\"\n");
     }
     if description.watchdog.wdg.is_some() {
         source

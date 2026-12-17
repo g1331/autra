@@ -13,6 +13,7 @@ mod gpt;
 mod headers;
 mod iohwab;
 mod lifecycle;
+mod lin;
 mod mode;
 mod network_management;
 mod persistence;
@@ -58,6 +59,10 @@ pub(in crate::integration) fn files(
             adc: description.adc.is_some(),
             pwm: description.pwm.is_some(),
             iohwab: description.iohwab.is_some(),
+            lin: description.lin.lin.is_some(),
+            lin_trcv: description.lin.lin_trcv.is_some(),
+            lin_if: description.lin.lin_if.is_some(),
+            lin_sm: description.lin.lin_sm.is_some(),
             can_sm: !mode.network.can_sm.is_empty(),
             can_nm: !mode.network.can_nm.is_empty(),
         },
@@ -131,6 +136,9 @@ pub(in crate::integration) fn files(
             description.pwm.is_some(),
             &mut outputs,
         )?;
+    }
+    if !description.lin.is_empty() {
+        lin::emit(&description.lin, description.ecum.is_some(), &mut outputs)?;
     }
     emit_crc_config(plan, &mut outputs)?;
     persistence::emit(

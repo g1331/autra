@@ -162,6 +162,10 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             "host-io-mcal",
             super::mainline::build(&super::io_mcal::full_io_stack_variant()).unwrap(),
         ),
+        (
+            "host-lin-stack",
+            super::mainline::build(&super::lin_stack::full_lin_stack_variant()).unwrap(),
+        ),
     ];
 
     let clang = which_tool("clang");

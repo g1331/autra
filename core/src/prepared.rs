@@ -1597,6 +1597,19 @@ mod delivery_path_tests {
                     "bsw/io/IoHwAb/src/IoHwAb.c",
                     "runtime/bsw/io/IoHwAb/src/IoHwAb.c",
                 ),
+                ("mcal/Lin/src/Lin.c", "runtime/mcal/Lin/src/Lin.c"),
+                (
+                    "bsw/comm/LinTrcv/src/LinTrcv.c",
+                    "runtime/bsw/comm/LinTrcv/src/LinTrcv.c",
+                ),
+                (
+                    "bsw/comm/LinIf/src/LinIf.c",
+                    "runtime/bsw/comm/LinIf/src/LinIf.c",
+                ),
+                (
+                    "bsw/comm/LinSM/src/LinSM.c",
+                    "runtime/bsw/comm/LinSM/src/LinSM.c",
+                ),
                 (
                     "integration/src/Fls_HostStore.c",
                     "runtime/host/src/Fls_HostStore.c",

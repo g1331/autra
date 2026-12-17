@@ -426,6 +426,10 @@ pub(super) fn emit_os_and_cfg_headers(
                 | "Adc"
                 | "Pwm"
                 | "IoHwAb"
+                | "Lin"
+                | "LinTrcv"
+                | "LinIf"
+                | "LinSM"
         ) {
             continue;
         }
@@ -551,6 +555,16 @@ pub(super) fn emit_schm_and_target_headers(
     .chain(description.adc.as_ref().map(|_| ("Adc", "ADC")))
     .chain(description.pwm.as_ref().map(|_| ("Pwm", "PWM")))
     .chain(description.iohwab.as_ref().map(|_| ("IoHwAb", "IOHWAB")))
+    .chain(description.lin.lin.as_ref().map(|_| ("Lin", "LIN")))
+    .chain(
+        description
+            .lin
+            .lin_trcv
+            .as_ref()
+            .map(|_| ("LinTrcv", "LINTRCV")),
+    )
+    .chain(description.lin.lin_if.as_ref().map(|_| ("LinIf", "LINIF")))
+    .chain(description.lin.lin_sm.as_ref().map(|_| ("LinSM", "LINSM")))
     {
         let main = match module {
             "Dem" => code_prototypes(
@@ -629,6 +643,10 @@ pub(super) fn emit_schm_and_target_headers(
     .chain(description.adc.as_ref().map(|_| "Adc"))
     .chain(description.pwm.as_ref().map(|_| "Pwm"))
     .chain(description.iohwab.as_ref().map(|_| "IoHwAb"))
+    .chain(description.lin.lin.as_ref().map(|_| "Lin"))
+    .chain(description.lin.lin_trcv.as_ref().map(|_| "LinTrcv"))
+    .chain(description.lin.lin_if.as_ref().map(|_| "LinIf"))
+    .chain(description.lin.lin_sm.as_ref().map(|_| "LinSM"))
     {
         outputs.emit(
             ECU,

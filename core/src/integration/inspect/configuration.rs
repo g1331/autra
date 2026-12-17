@@ -65,6 +65,10 @@ DioDevErrorDetect DioFlipChannelApi DioMaskedWritePortApi DioVersionInfoApi DioP
 AdcDeInitApi AdcDevErrorDetect AdcEnableLimitCheck AdcEnableQueuing AdcEnableStartStopGroupApi AdcGrpNotifCapability AdcHwTriggerApi AdcLowPowerStatesSupport AdcPowerStateAsynchTransitionMode AdcPriorityImplementation AdcReadGroupApi AdcResultAlignment AdcVersionInfoApi AdcChannelValueSigned AdcGroupFirstChannelFixed AdcMaxChannelResolution AdcPrescale AdcChannelId AdcChannelLimitCheck AdcChannelResolution AdcGroupAccessMode AdcGroupConversionMode AdcGroupId AdcGroupPriority AdcGroupReplacement AdcGroupTriggSrc AdcHwTrigSignal AdcHwTrigTimer AdcNotification AdcStreamingBufferMode AdcStreamingNumSamples
 PwmDevErrorDetect PwmDutycycleUpdatedEndperiod PwmIndex PwmLowPowerStatesSupport PwmNotificationSupported PwmPeriodUpdatedEndperiod PwmPowerStateAsynchTransitionMode PwmDeInitApi PwmGetOutputState PwmSetDutyCycle PwmSetOutputToIdle PwmSetPeriodAndDuty PwmVersionInfoApi PwmChannelClass PwmChannelId PwmDutycycleDefault PwmIdleState PwmNotification PwmPeriodDefault PwmPolarity
 IoHwAbDevErrorDetect IoHwAbVersionInfoApi IoHwAbSignalId IoHwAbDirection IoHwAbActiveLow IoHwAbAdcChannelIndex IoHwAbRtePortName
+LinDevErrorDetect LinVersionInfoApi LinIndex LinTimeoutDuration LinChannelBaudRate LinChannelId LinChannelWakeupSupport LinNodeType
+LinTrcvDevErrorDetect LinTrcvVersionInfoApi LinTrcvWakeUpSupport LinTrcvIndex LinTrcvChannelId LinTrcvChannelUsed LinTrcvWakeupByBusUsed
+LinIfBusMirroringSupported LinIfDevErrorDetect LinIfMultipleDriversSupported LinIfMultipleTrcvDriverSupported LinIfNcOptionalRequestSupported LinIfTpSupported LinIfTrcvDriverSupported LinIfVersionInfoApi LinIfBusIdleTimeoutPeriod LinIfGotoSleepConfirmationUL LinIfWakeupConfirmationUL LinIfScheduleRequestConfirmationUL LinIfMainFunctionPeriod LinIfScheduleChangeNextTimeBase LinIfJitter LinIfLinProtocolVersion LinIfChecksumType LinIfFrameId LinIfFrameIndex LinIfFrameType LinIfTxPduId LinIfResumePosition LinIfRunMode LinIfScheduleTableIndex LinIfDelay LinIfEntryIndex
+LinSMDevErrorDetect LinSMVersionInfoApi LinSMMainProcessingPeriod LinSMModeRequestRepetitionMax LinSMOverwritePendingScheduleRequest LinSMConfirmationTimeout LinSMNodeType LinSMSilenceAfterWakeupTimeout LinSMTransceiverPassiveMode LinSMScheduleIndex
 PduRConfigurationId PduRDestPduHandleId PduRTransmissionConfirmation PduRSourcePduHandleId PduRSrcPduUpTxConf PduRDestPduDataProvision
 RteBswPositionInTask RtePositionInTask RteEventIsMappedToTask RteBswEventIsMappedToTask";
 
@@ -98,6 +102,7 @@ WdgMInternalCheckpointInitialRef WdgMInternallCheckpointFinalRef WdgMOSCounter W
 CanTrcvWakeupSourceRef
 AdcGroupDefinition PwmMcuClockReferencePoint
 IoHwAbDioChannelRef IoHwAbAdcGroupRef IoHwAbPwmChannelRef
+LinChannelEcuMWakeupSource LinClockRef LinTrcvWakeupSourceRef LinIfChannelRef LinIfComMNetworkHandleRef LinIfRxPduRef LinIfTxPduRef LinIfFrameRef LinIfTrcvIdRef LinSMComMNetworkHandleRef LinSMScheduleIndexRef
 PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
@@ -301,6 +306,7 @@ fn physical(graph: &Graph, context: usize) -> Result<(), Vec<PlanDiagnostic>> {
     let bus_types: BTreeSet<_> = super::mode::containers(graph, "ComMChannel")
         .into_iter()
         .filter_map(|channel| value(graph, channel, "ComMBusType", false))
+        .filter(|bus_type| *bus_type != "COMM_BUS_TYPE_LIN")
         .collect();
     let dispatch_mode = if bus_types.contains("COMM_BUS_TYPE_CAN") {
         if bus_types.contains("COMM_BUS_TYPE_CDD") {
@@ -674,6 +680,10 @@ fn inspect_with_catalog(
             || definition_is(graph, *index, "Adc")
             || definition_is(graph, *index, "Pwm")
             || definition_is(graph, *index, "IoHwAb")
+            || definition_is(graph, *index, "Lin")
+            || definition_is(graph, *index, "LinTrcv")
+            || definition_is(graph, *index, "LinIf")
+            || definition_is(graph, *index, "LinSM")
             || definition_is(graph, *index, "NvM")
             || definition_is(graph, *index, "Fee")
             || ["CanSM", "CanNm", "Nm"]
@@ -960,6 +970,11 @@ fn inspect_with_catalog(
         ("PwmLowPowerStatesSupport", false),
         ("PwmNotificationSupported", false),
         ("PwmPowerStateAsynchTransitionMode", false),
+        ("LinIfBusMirroringSupported", false),
+        ("LinIfMultipleDriversSupported", false),
+        ("LinIfMultipleTrcvDriverSupported", false),
+        ("LinIfNcOptionalRequestSupported", false),
+        ("LinIfTpSupported", false),
     ];
     let tx_buffering = records.iter().any(|record| {
         graph.objects.get(&record.path).is_some_and(|index| {

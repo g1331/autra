@@ -184,6 +184,22 @@ add_executable(test_iohwab test_iohwab.c "${host}/src/Dio_Host.c" "${host}/src/A
 target_link_libraries(test_iohwab PRIVATE bsw_reference unity)
 add_test(NAME iohwab COMMAND test_iohwab)
 
+add_executable(test_lin test_lin.c "${host}/src/Lin_Host.c")
+target_link_libraries(test_lin PRIVATE bsw_reference unity)
+add_test(NAME lin COMMAND test_lin)
+
+add_executable(test_lintrcv test_lintrcv.c "${host}/src/LinTrcv_Host.c")
+target_link_libraries(test_lintrcv PRIVATE bsw_reference unity)
+add_test(NAME lintrcv COMMAND test_lintrcv)
+
+add_executable(test_linif test_linif.c "${host}/src/Lin_Host.c")
+target_link_libraries(test_linif PRIVATE bsw_reference unity)
+add_test(NAME linif COMMAND test_linif)
+
+add_executable(test_linsm test_linsm.c)
+target_link_libraries(test_linsm PRIVATE bsw_reference unity)
+add_test(NAME linsm COMMAND test_linsm)
+
 add_executable(test_fee test_fee.c)
 target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")

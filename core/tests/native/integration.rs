@@ -7,6 +7,7 @@ mod dispatch;
 mod ecum_wdg_cantrcv;
 mod generated_c;
 mod io_mcal;
+mod lin_stack;
 mod nm;
 mod os;
 mod persistence;
