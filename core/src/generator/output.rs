@@ -252,6 +252,7 @@ pub(crate) const OWNED_DIRECTORIES: &[&str] = &[
 ];
 const OWNED_ROOT_FILES: &[&str] = &[
     "CMakeLists.txt",
+    "autra_gendata.cmake",
     "target.json",
     "contract.json",
     "README.md",

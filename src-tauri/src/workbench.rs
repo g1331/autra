@@ -861,6 +861,14 @@ impl AppState {
             if let Some(dbc) = patch.dbc_export_directory.as_deref() {
                 entry.dbc_export_directory = normalize_directory_override(dbc, &default_dbc);
             }
+            if let Some(sdk) = patch.external_sdk_directory.as_deref() {
+                let trimmed = sdk.trim();
+                entry.external_sdk_directory = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(display_path_string(Path::new(trimmed)))
+                };
+            }
         });
         let bytes = persist_settings(
             &self.settings_file,
@@ -914,6 +922,7 @@ impl AppState {
             entry.ecu_output_directory = None;
             entry.build_directory = None;
             entry.dbc_export_directory = None;
+            entry.external_sdk_directory = None;
             entry.delivery_mode = None;
             entry.with_app_tests = None;
         });
@@ -1225,6 +1234,14 @@ impl AppState {
             }
             if let Some(dbc) = patch.dbc_export_directory.as_deref() {
                 entry.dbc_export_directory = normalize_directory_override(dbc, &default_dbc);
+            }
+            if let Some(sdk) = patch.external_sdk_directory.as_deref() {
+                let trimmed = sdk.trim();
+                entry.external_sdk_directory = if trimmed.is_empty() {
+                    None
+                } else {
+                    Some(display_path_string(Path::new(trimmed)))
+                };
             }
             if let Some(target) = target {
                 entry.last_build_target = Some(target);
@@ -2230,6 +2247,7 @@ mod language_tests {
                     ecu_output_directory: Some(custom_out.clone()),
                     build_directory: Some(custom_build.clone()),
                     dbc_export_directory: None,
+                    external_sdk_directory: None,
                 },
             )
             .unwrap();

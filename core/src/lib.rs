@@ -18,7 +18,7 @@ pub mod schema;
 pub mod target;
 pub mod verification;
 
-pub use arxml::{DeliveryMode, Workspace};
+pub use arxml::{DeliveryMode, ExternalSdkBinding, Workspace};
 pub use message::LocalizedText;
 pub use model::{
     BuildReport, GenerationPreview, GenerationPreviewFile, GenerationReport, Issue, RunReport,

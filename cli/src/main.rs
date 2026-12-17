@@ -9,6 +9,9 @@ use args::{Command, ValidateOutputFormat, parse_args, usage_text};
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::generator::remove_dir_all_best_effort;
 use autosar_config_core::integration::build_ecu_project;
+use autosar_config_core::integration::external_sdk::{
+    probe_external_sdk, verify_external_sdk_config_only_build,
+};
 use autosar_config_core::integration::testbench::{
     TestbenchBridgeTransport, TestbenchCatalog, TestbenchFreshness, TestbenchTraceFormat,
     VirtualBusBridgeHandle, VirtualEcuBridgeStartRequest, VirtualEcuSession,
@@ -809,6 +812,238 @@ fn run_replay(opts: ReplayOptions<'_>) -> ExitCode {
     ExitCode::from(EXIT_OK)
 }
 
+fn run_sdk_check(
+    project: &Path,
+    sdk_dir: Option<&Path>,
+    json: bool,
+    verify_build: bool,
+) -> ExitCode {
+    let workspace = match open_project(project) {
+        Ok(ws) => ws,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    let resolved_sdk_dir = match sdk_dir {
+        Some(path) => path.to_path_buf(),
+        None => match workspace.default_external_sdk() {
+            Some(binding) => {
+                let candidate = PathBuf::from(binding.path.trim());
+                if candidate.is_absolute() {
+                    candidate
+                } else if let Some(root) = workspace.project_root() {
+                    root.join(candidate)
+                } else {
+                    candidate
+                }
+            }
+            None => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "error: missing required --sdk-dir <path> (and project manifest has no delivery.externalSdk.path)"
+                );
+                return ExitCode::from(EXIT_USAGE_ERROR);
+            }
+        },
+    };
+
+    let plan = match workspace.saved_integration_plan() {
+        Ok(plan) => plan,
+        Err(diagnostics) => {
+            let _ = writeln!(
+                io::stderr(),
+                "error: integration validation failed with {} diagnostic(s):",
+                diagnostics.len()
+            );
+            for diag in &diagnostics {
+                let _ = writeln!(io::stderr(), "  [{}] {}", diag.code, diag.message);
+            }
+            return ExitCode::from(EXIT_VALIDATION_ERRORS);
+        }
+    };
+
+    let target = if cfg!(windows) {
+        BuildTarget::WindowsX64ControlledV1
+    } else {
+        BuildTarget::LinuxX64ControlledV1
+    };
+    let settings_opt = ExecutionSettings::from_environment().ok();
+
+    let report = match probe_external_sdk(&plan, &resolved_sdk_dir, settings_opt.as_ref()) {
+        Ok(report) => report,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "error: failed to probe external SDK: {err}");
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+
+    let build_report = if verify_build {
+        let Some(settings) = settings_opt.as_ref() else {
+            let _ = writeln!(
+                io::stderr(),
+                "error: host CMake/C compiler toolchain not found for --verify-build"
+            );
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        };
+        let owner = match ProcessOwner::with_python(&settings.python) {
+            Ok(owner) => owner,
+            Err(err) => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "error: failed to start process supervisor: {err}"
+                );
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        };
+        match verify_external_sdk_config_only_build(
+            &workspace,
+            &plan,
+            target,
+            &resolved_sdk_dir,
+            settings,
+            &owner,
+        ) {
+            Ok(build) => Some(build),
+            Err(err) => {
+                let _ = writeln!(
+                    io::stderr(),
+                    "error: Config-Only external SDK verification failed to execute: {err}"
+                );
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        }
+    } else {
+        None
+    };
+
+    let passed = report.ready_for_config_only_build
+        && build_report.as_ref().is_none_or(|build| build.passed);
+
+    if json {
+        let rendered = if let Some(build) = &build_report {
+            serde_json::to_string_pretty(&serde_json::json!({
+                "probe": report,
+                "build": build,
+            }))
+        } else {
+            serde_json::to_string_pretty(&report)
+        };
+        match rendered {
+            Ok(text) => {
+                let _ = writeln!(io::stdout(), "{text}");
+            }
+            Err(err) => {
+                let _ = writeln!(io::stderr(), "error: failed to serialize report: {err}");
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        }
+    } else {
+        let _ = writeln!(io::stdout(), "External SDK: {}", report.sdk_root);
+        let _ = writeln!(
+            io::stdout(),
+            "Readiness: {} (scanned {} entries, skipped {} symlinks{})",
+            if report.ready_for_config_only_build {
+                "READY"
+            } else {
+                "INCOMPLETE"
+            },
+            report.scanned_entries,
+            report.skipped_symlinks,
+            if report.truncated { ", truncated" } else { "" }
+        );
+        let _ = writeln!(
+            io::stdout(),
+            "Enabled modules: {}",
+            report.enabled_modules.join(", ")
+        );
+        for item in &report.required_headers {
+            let status = if item.found { "FOUND" } else { "MISSING" };
+            let detail = if item.relative_paths.is_empty() {
+                "-".to_owned()
+            } else {
+                item.relative_paths.join(", ")
+            };
+            let _ = writeln!(
+                io::stdout(),
+                "  [required] {:<18} {:<7} ({}) {}",
+                item.header,
+                status,
+                item.module,
+                detail
+            );
+        }
+        let found_optional: Vec<&str> = report
+            .optional_headers
+            .iter()
+            .filter(|item| item.found)
+            .map(|item| item.header.as_str())
+            .collect();
+        let _ = writeln!(
+            io::stdout(),
+            "Optional MCAL/platform headers found: {}",
+            if found_optional.is_empty() {
+                "(none)".to_owned()
+            } else {
+                found_optional.join(", ")
+            }
+        );
+        let _ = writeln!(
+            io::stdout(),
+            "Startup files: {}",
+            if report.startup_files.is_empty() {
+                "(none)".to_owned()
+            } else {
+                report.startup_files.join(", ")
+            }
+        );
+        let _ = writeln!(
+            io::stdout(),
+            "Linker scripts: {}",
+            if report.linker_scripts.is_empty() {
+                "(none)".to_owned()
+            } else {
+                report.linker_scripts.join(", ")
+            }
+        );
+        let _ = writeln!(
+            io::stdout(),
+            "CMake entrypoints: {}",
+            if report.cmake_files.is_empty() {
+                "(none)".to_owned()
+            } else {
+                report.cmake_files.join(", ")
+            }
+        );
+        for tool in &report.toolchains {
+            let _ = writeln!(
+                io::stdout(),
+                "Toolchain {:<18}: {}",
+                tool.name,
+                tool.path.as_deref().unwrap_or("not installed")
+            );
+        }
+        if let Some(build) = &build_report {
+            let _ = writeln!(
+                io::stdout(),
+                "Config-Only CMake seam build: {} ({} unit(s), {} ms) — {}",
+                if build.passed { "PASSED" } else { "FAILED" },
+                build.compiled_units,
+                build.duration_ms,
+                build.summary
+            );
+        }
+        let _ = writeln!(io::stdout(), "Boundary: {}", report.boundary_notice);
+    }
+
+    if passed {
+        ExitCode::from(EXIT_OK)
+    } else {
+        ExitCode::from(EXIT_VALIDATION_ERRORS)
+    }
+}
+
 fn main() -> ExitCode {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     match parse_args(&raw_args) {
@@ -872,6 +1107,12 @@ fn main() -> ExitCode {
             binary: binary.as_deref(),
             json,
         }),
+        Ok(Command::SdkCheck {
+            project,
+            sdk_dir,
+            json,
+            verify_build,
+        }) => run_sdk_check(&project, sdk_dir.as_deref(), json, verify_build),
         Err(err) => {
             let _ = writeln!(io::stderr(), "error: {err}");
             let _ = writeln!(io::stderr(), "Run `autra --help` for usage.");

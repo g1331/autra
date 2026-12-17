@@ -19,6 +19,7 @@ mod definitions;
 mod delivery;
 mod delivery_modes;
 mod diagnostic_changes;
+mod external_sdk;
 mod format_compat;
 mod gateway;
 mod integration;

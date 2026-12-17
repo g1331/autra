@@ -309,6 +309,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         ecuOutputDirectory: path,
         buildDirectory: null,
         dbcExportDirectory: null,
+        externalSdkDirectory: null,
       });
     }
   }
@@ -325,8 +326,91 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         ecuOutputDirectory: null,
         buildDirectory: path,
         dbcExportDirectory: null,
+        externalSdkDirectory: null,
       });
     }
+  }
+
+  function changeExternalSdkDirectory(path: string, persist = false) {
+    patchState({
+      externalSdkDirectory: path,
+      externalSdkProbe: null,
+      externalSdkBuild: null,
+    });
+    if (persist) {
+      void persistProjectPaths({
+        ecuOutputDirectory: null,
+        buildDirectory: null,
+        dbcExportDirectory: null,
+        externalSdkDirectory: path,
+      });
+    }
+  }
+
+  function clearExternalSdkDirectory() {
+    patchState({
+      externalSdkDirectory: '',
+      externalSdkProbe: null,
+      externalSdkBuild: null,
+    });
+    void persistProjectPaths({
+      ecuOutputDirectory: null,
+      buildDirectory: null,
+      dbcExportDirectory: null,
+      externalSdkDirectory: '',
+    });
+  }
+
+  function probeExternalSdk(overridePath?: string) {
+    const sdkDirectory = (overridePath ?? stateRef.current.externalSdkDirectory).trim();
+    if (!native || running.current || !sdkDirectory) return;
+    void run(
+      { kind: 'action', label: message('activity.probeExternalSdk') },
+      () => call('probe_external_sdk', { sdkDirectory }),
+      (report) => {
+        patchState({
+          externalSdkDirectory: report.sdkRoot,
+          externalSdkProbe: report,
+          externalSdkBuild: null,
+        });
+        setNotice({
+          tone: report.readyForConfigOnlyBuild ? 'success' : 'warning',
+          text: report.readyForConfigOnlyBuild
+            ? message('shell.delivery.externalSdkProbeReady', {
+                count: report.requiredHeaders.length,
+              })
+            : message('shell.delivery.externalSdkProbeMissing', {
+                headers: report.missingRequiredHeaders.join(', '),
+              }),
+        });
+      },
+    );
+  }
+
+  function verifyExternalSdkBuild(overridePath?: string) {
+    const sdkDirectory = (overridePath ?? stateRef.current.externalSdkDirectory).trim();
+    if (!native || running.current || !sdkDirectory) return;
+    void run(
+      { kind: 'action', label: message('activity.verifyExternalSdkBuild') },
+      () => call('verify_external_sdk_build', { sdkDirectory }),
+      (report) => {
+        patchState({
+          externalSdkDirectory: report.sdkRoot,
+          externalSdkBuild: report,
+        });
+        setNotice({
+          tone: report.passed ? 'success' : 'error',
+          text: report.passed
+            ? message('shell.delivery.externalSdkVerifyPassed', {
+                units: report.compiledUnits,
+                ms: report.durationMs,
+              })
+            : message('shell.delivery.externalSdkVerifyFailed', {
+                summary: report.summary,
+              }),
+        });
+      },
+    );
   }
 
   function changeDeliveryMode(mode: DeliveryMode) {
@@ -398,6 +482,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           ecuOutputDirectory: paths?.defaultEcuOutputDirectory ?? '',
           buildDirectory: paths?.defaultBuildDirectory ?? '',
           dbcExportDirectory: paths?.defaultDbcExportDirectory ?? '',
+          externalSdkDirectory: paths?.defaultExternalSdkDirectory ?? '',
+          externalSdkProbe: null,
+          externalSdkBuild: null,
           generationPreview: null,
           generated: null,
           built: null,
@@ -642,6 +729,10 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     changeWithAppTests,
     changeEcuOutput,
     changeEcuBuildDirectory,
+    changeExternalSdkDirectory,
+    clearExternalSdkDirectory,
+    probeExternalSdk,
+    verifyExternalSdkBuild,
     persistProjectPaths,
     restoreDeliveryDefaults,
   };

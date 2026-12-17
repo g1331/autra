@@ -92,6 +92,8 @@ pub(crate) struct ProjectPreference {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dbc_export_directory: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_sdk_directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_build_target: Option<BuildTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_mode: Option<DeliveryMode>,
@@ -109,6 +111,8 @@ pub(crate) struct ProjectPreferencePatch {
     pub build_directory: Option<String>,
     #[serde(default)]
     pub dbc_export_directory: Option<String>,
+    #[serde(default)]
+    pub external_sdk_directory: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -138,9 +142,11 @@ pub(crate) struct ResolvedProjectPaths {
     pub ecu_output_directory: String,
     pub build_directory: String,
     pub dbc_export_directory: String,
+    pub external_sdk_directory: Option<String>,
     pub default_ecu_output_directory: String,
     pub default_build_directory: String,
     pub default_dbc_export_directory: String,
+    pub default_external_sdk_directory: Option<String>,
     pub has_local_override: bool,
 }
 
@@ -266,10 +272,29 @@ pub(super) fn resolve_project_paths(
         .filter(|value| !value.trim().is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| default_dbc_str.clone());
+    let default_external_sdk_directory = delivery
+        .and_then(|d| d.external_sdk.as_ref())
+        .map(|sdk| sdk.path.trim())
+        .filter(|path| !path.is_empty())
+        .map(|raw| {
+            let candidate = PathBuf::from(raw);
+            let resolved = if candidate.is_absolute() {
+                candidate
+            } else {
+                root.join(candidate)
+            };
+            display_path_string(&resolved)
+        });
+    let external_sdk_directory =
+        match local.and_then(|entry| entry.external_sdk_directory.as_deref()) {
+            Some(value) if !value.trim().is_empty() => Some(value.to_owned()),
+            _ => default_external_sdk_directory.clone(),
+        };
     let has_local_override = local.is_some_and(|entry| {
         entry.ecu_output_directory.is_some()
             || entry.build_directory.is_some()
             || entry.dbc_export_directory.is_some()
+            || entry.external_sdk_directory.is_some()
             || entry.delivery_mode.is_some()
             || entry.with_app_tests.is_some()
     });
@@ -278,9 +303,11 @@ pub(super) fn resolve_project_paths(
         ecu_output_directory,
         build_directory,
         dbc_export_directory,
+        external_sdk_directory,
         default_ecu_output_directory: default_output_str,
         default_build_directory: default_build_str,
         default_dbc_export_directory: default_dbc_str,
+        default_external_sdk_directory,
         has_local_override,
     }
 }
@@ -583,6 +610,7 @@ mod tests {
             build_dir: Some("team-build".into()),
             mode: None,
             with_app_tests: None,
+            external_sdk: None,
         };
         let from_manifest = resolve_project_paths(root, Some(&manifest_delivery), target, &[]);
         assert_eq!(

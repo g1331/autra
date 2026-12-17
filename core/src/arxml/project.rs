@@ -159,6 +159,19 @@ impl DeliveryMode {
     }
 }
 
+/// Optional external vendor chip SDK / MCAL binding stored in the project manifest.
+/// Commercial SDK files are never copied into the project repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ExternalSdkBinding {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chip_family: Option<String>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -171,6 +184,8 @@ pub struct ProjectDeliveryDefaults {
     pub build_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with_app_tests: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_sdk: Option<ExternalSdkBinding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -525,6 +540,14 @@ pub(super) fn validate_manifest(
             return Err(crate::product_message!(
                 "backend.arxml.project.delivery_paths_overlap"
             ));
+        }
+        if let Some(sdk) = &delivery.external_sdk {
+            let trimmed = sdk.path.trim();
+            if trimmed.is_empty() || trimmed.chars().any(|ch| ch.is_control()) {
+                return Err(crate::product_message!(
+                    "backend.arxml.project.external_sdk_path_invalid"
+                ));
+            }
         }
     }
     Ok(())
@@ -1408,6 +1431,11 @@ impl Workspace {
         self.project_delivery_defaults()
             .and_then(|delivery| delivery.with_app_tests)
             .unwrap_or(false)
+    }
+
+    pub fn default_external_sdk(&self) -> Option<&ExternalSdkBinding> {
+        self.project_delivery_defaults()
+            .and_then(|delivery| delivery.external_sdk.as_ref())
     }
 
     pub fn definition_catalog(&self) -> &crate::definitions::DefinitionCatalog {

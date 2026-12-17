@@ -78,6 +78,8 @@ macro_rules! ipc_commands {
             delivery::build_ecu,
             delivery::verify_ecu,
             delivery::preflight_ecu,
+            delivery::probe_external_sdk,
+            delivery::verify_external_sdk_build,
             testbench::testbench_status,
             testbench::build_testbench_ecu,
             testbench::start_virtual_ecu,

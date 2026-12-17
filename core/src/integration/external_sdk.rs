@@ -1,0 +1,794 @@
+//! External vendor chip SDK / MCAL directory probing and Config-Only CMake seam verification.
+//!
+//! Commercial vendor SDK files stay strictly outside the Autra project repository.
+//! This module safely scans a user-provided local directory (bounded depth and entry count,
+//! never following symbolic links or Windows reparse points), checks required standard MCAL
+//! and platform headers against the project's enabled modules, detects startup files, linker
+//! scripts, CMake fragments, and optional local toolchains, and verifies Config-Only GenData
+//! compilation against the external SDK seam.
+
+use super::{ValidatedIntegrationPlan, handoff};
+use crate::Workspace;
+use crate::arxml::DeliveryMode;
+use crate::execution::ProcessOwner;
+use crate::generator::{output, remove_dir_all_best_effort};
+use crate::message::LocalizedText;
+use crate::prepared::{DeliveryOptions, prepare_ecu_project_for_workspace_with_options};
+use crate::resources::AssetInventory;
+use crate::target::{
+    BuildTarget, ExecutionSettings, find_on_path, is_executable_file, strip_windows_verbatim_prefix,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::time::Instant;
+
+pub const EXTERNAL_SDK_PROBE_SCHEMA: &str = "autra-external-sdk-probe-v1";
+pub const EXTERNAL_SDK_PROBE_FORMAT_VERSION: u32 = 1;
+pub const EXTERNAL_SDK_BOUNDARY_NOTICE: &str = "Software seam probe only: verifies local SDK directory layout, standard MCAL/platform header contracts, and Config-Only CMake compilation. Does not claim physical MCU board execution, hardware CAN Bus-Off/error frames, on-chip Data Flash RWW stalls, or transceiver sleep/wake current (deferred to M5 physical hardware verification).";
+
+const MAX_SCAN_DEPTH: usize = 12;
+const MAX_SCAN_ENTRIES: usize = 20_000;
+const MAX_ITEMS_PER_CATEGORY: usize = 256;
+const MAX_MATCHES_PER_HEADER: usize = 16;
+
+const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 12] = [
+    ("Platform_Types.h", "Platform"),
+    ("Compiler.h", "Platform"),
+    ("Std_Types.h", "Platform"),
+    ("Os.h", "Os"),
+    ("Can.h", "Can"),
+    ("Fls.h", "Fls"),
+    ("Dio.h", "Dio"),
+    ("Gpt.h", "Gpt"),
+    ("Mcu.h", "Mcu"),
+    ("Port.h", "Port"),
+    ("Wdg.h", "Wdg"),
+    ("Lin.h", "Lin"),
+];
+
+const EXTERNAL_SDK_OWNED_HEADERS: [&str; 4] = ["Platform_Types.h", "Compiler.h", "Can.h", "Fls.h"];
+
+const SKIP_FALLBACK_BSW_HEADERS: [&str; 23] = [
+    "Os.h",
+    "Os_Cfg.h",
+    "Os_Hooks.h",
+    "Os_Host.h",
+    "Os_HostIo.h",
+    "Os_IntegrationHooks.h",
+    "Os_Mailbox.h",
+    "Os_Target.h",
+    "Os_Time.h",
+    "Arti.h",
+    "Rte_Type.h",
+    "Rte_Dem_Type.h",
+    "Rte_Os_Type.h",
+    "Rte_Dcm_Type.h",
+    "Rte_ComM_Type.h",
+    "SchM_Dcm.h",
+    "SchM_BswM.h",
+    "SchM_Can.h",
+    "Platform_Types.h",
+    "Compiler.h",
+    "Can.h",
+    "Can_CfgTypes.h",
+    "Fls.h",
+];
+
+const MINIMAL_VENDOR_OS_H: &str = r#"/** @file Minimal R24-11 external target-neutral Os.h seam contract for Config-Only verification. */
+#ifndef AUTRA_SEAM_EXTERNAL_OS_H
+#define AUTRA_SEAM_EXTERNAL_OS_H
+#include "Os_Version.h"
+#include "Os_Types.h"
+#include "Os_Cfg.h"
+
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+OS_MEMMAP StatusType SetEvent(TaskType TaskID, EventMaskType Mask);
+OS_MEMMAP void SuspendAllInterrupts(void);
+OS_MEMMAP void ResumeAllInterrupts(void);
+OS_MEMMAP StatusType GetCounterValue(CounterType CounterID, TickRefType Value);
+OS_MEMMAP StatusType GetElapsedValue(
+    CounterType CounterID,
+    TickRefType Value,
+    TickRefType ElapsedValue);
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+#endif
+"#;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct SdkHeaderProbeEntry {
+    pub header: String,
+    pub module: String,
+    pub required: bool,
+    pub found: bool,
+    pub relative_paths: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct SdkToolchainProbeEntry {
+    pub name: String,
+    pub role: String,
+    pub found: bool,
+    pub path: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ExternalSdkProbeReport {
+    pub schema: String,
+    pub format_version: u32,
+    pub sdk_root: String,
+    pub ready_for_config_only_build: bool,
+    pub scanned_entries: u32,
+    pub skipped_symlinks: u32,
+    pub truncated: bool,
+    pub enabled_modules: Vec<String>,
+    pub required_headers: Vec<SdkHeaderProbeEntry>,
+    pub optional_headers: Vec<SdkHeaderProbeEntry>,
+    pub missing_required_headers: Vec<String>,
+    pub startup_files: Vec<String>,
+    pub linker_scripts: Vec<String>,
+    pub cmake_files: Vec<String>,
+    pub discovered_include_dirs: Vec<String>,
+    pub toolchains: Vec<SdkToolchainProbeEntry>,
+    pub cmake_integration_snippet: String,
+    pub boundary_notice: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum ExternalSdkVerifyStage {
+    Probe,
+    Stage,
+    Configure,
+    Build,
+    Passed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ExternalSdkBuildReport {
+    pub passed: bool,
+    pub sdk_root: String,
+    pub stage: ExternalSdkVerifyStage,
+    pub duration_ms: u64,
+    pub compiled_units: u32,
+    pub missing_required_headers: Vec<String>,
+    pub summary: String,
+    pub log: String,
+    pub boundary_notice: String,
+}
+
+fn is_symlink_or_reparse_point(metadata: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        metadata.file_type().is_symlink() || (metadata.file_attributes() & 0x400 != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        metadata.file_type().is_symlink()
+    }
+}
+
+fn portable_rel_path(path: &Path) -> String {
+    path.components()
+        .filter_map(|part| match part {
+            Component::Normal(segment) => Some(segment.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn normalize_display_path(path: &Path) -> String {
+    strip_windows_verbatim_prefix(path)
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn cmake_escaped_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for ch in path.chars() {
+        match ch {
+            '\\' => out.push('/'),
+            '"' => out.push_str("\\\""),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn is_startup_file(file_name: &str) -> bool {
+    let lower = file_name.to_ascii_lowercase();
+    let has_startup_ext = lower.ends_with(".s") || lower.ends_with(".c");
+    if !has_startup_ext {
+        return false;
+    }
+    lower.starts_with("startup_") || lower.contains("vectors")
+}
+
+fn is_linker_script(file_name: &str) -> bool {
+    let lower = file_name.to_ascii_lowercase();
+    lower.ends_with(".ld") || lower.ends_with(".icf") || lower.ends_with(".sct")
+}
+
+fn is_cmake_entrypoint(file_name: &str) -> bool {
+    let lower = file_name.to_ascii_lowercase();
+    lower == "cmakelists.txt" || lower.ends_with(".cmake")
+}
+
+fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
+    let d = plan.description();
+    let mut modules = vec![
+        "Platform".to_owned(),
+        "Os".to_owned(),
+        "Det".to_owned(),
+        "EcuM".to_owned(),
+        "BswM".to_owned(),
+        "Crc".to_owned(),
+    ];
+    if d.communication_runtime.is_some() || !d.signals.is_empty() || !d.routes.is_empty() {
+        modules.extend([
+            "Can".to_owned(),
+            "CanIf".to_owned(),
+            "PduR".to_owned(),
+            "Com".to_owned(),
+        ]);
+    }
+    if let Some(mode) = &d.mode_runtime {
+        modules.push("ComM".to_owned());
+        if !mode.network.can_sm.is_empty() {
+            modules.push("CanSM".to_owned());
+        }
+        if !mode.network.can_nm.is_empty() {
+            modules.push("CanNm".to_owned());
+            modules.push("Nm".to_owned());
+        }
+    }
+    if d.diagnostic.is_some() || d.diagnostic_transport.is_some() {
+        modules.push("CanTp".to_owned());
+        modules.push("Dcm".to_owned());
+    }
+    if d.dem.is_some() {
+        modules.push("Dem".to_owned());
+    }
+    if d.persistence.is_some() {
+        modules.extend(["NvM".to_owned(), "Fee".to_owned(), "Fls".to_owned()]);
+    }
+    modules
+}
+
+fn required_header_names_for_plan(plan: &ValidatedIntegrationPlan) -> BTreeSet<&'static str> {
+    let d = plan.description();
+    let mut required = BTreeSet::from(["Platform_Types.h", "Compiler.h"]);
+    if d.communication_runtime.is_some() || !d.signals.is_empty() || !d.routes.is_empty() {
+        required.insert("Can.h");
+    }
+    if d.persistence.is_some() {
+        required.insert("Fls.h");
+    }
+    required
+}
+
+fn probe_local_toolchains(settings: Option<&ExecutionSettings>) -> Vec<SdkToolchainProbeEntry> {
+    let cmake_path = settings
+        .and_then(|s| s.cmake.as_ref())
+        .filter(|path| is_executable_file(path))
+        .cloned()
+        .or_else(|| find_on_path(&["cmake"]));
+
+    let host_cc_path = settings
+        .map(|s| s.compiler.clone())
+        .filter(|path| is_executable_file(path))
+        .or_else(|| find_on_path(&["clang", "gcc", "cc", "cl"]));
+
+    let arm_gcc_path = find_on_path(&["arm-none-eabi-gcc"]);
+
+    vec![
+        SdkToolchainProbeEntry {
+            name: "cmake".to_owned(),
+            role: "build-system".to_owned(),
+            found: cmake_path.is_some(),
+            path: cmake_path.as_deref().map(normalize_display_path),
+        },
+        SdkToolchainProbeEntry {
+            name: "cc".to_owned(),
+            role: "host-c-compiler".to_owned(),
+            found: host_cc_path.is_some(),
+            path: host_cc_path.as_deref().map(normalize_display_path),
+        },
+        SdkToolchainProbeEntry {
+            name: "arm-none-eabi-gcc".to_owned(),
+            role: "arm-cross-compiler".to_owned(),
+            found: arm_gcc_path.is_some(),
+            path: arm_gcc_path.as_deref().map(normalize_display_path),
+        },
+    ]
+}
+
+fn render_cmake_integration_snippet(sdk_root: &str, include_dirs: &[String]) -> String {
+    let escaped_root = cmake_escaped_path(sdk_root);
+    let mut snippet = format!(
+        "# Autra Config-Only GenData + External Vendor SDK CMake seam\nset(AUTRA_EXTERNAL_SDK_DIR \"{escaped_root}\")\n"
+    );
+    if !include_dirs.is_empty() {
+        snippet.push_str("set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS\n");
+        for dir in include_dirs {
+            if dir == "." {
+                snippet.push_str("  \"${AUTRA_EXTERNAL_SDK_DIR}\"\n");
+            } else {
+                snippet.push_str(&format!(
+                    "  \"${{AUTRA_EXTERNAL_SDK_DIR}}/{}\"\n",
+                    cmake_escaped_path(dir)
+                ));
+            }
+        }
+        snippet.push_str(")\n");
+    }
+    snippet.push_str(
+        "include(\"${CMAKE_CURRENT_LIST_DIR}/generated/autra_gendata.cmake\")\ntarget_link_libraries(my_ecu_firmware PRIVATE autra_gendata)\n",
+    );
+    snippet
+}
+
+/// Safely probe a user-provided local external chip SDK / MCAL directory against the
+/// enabled modules of `plan`. Never modifies or copies files from `sdk_dir`.
+pub fn probe_external_sdk(
+    plan: &ValidatedIntegrationPlan,
+    sdk_dir: &Path,
+    settings: Option<&ExecutionSettings>,
+) -> Result<ExternalSdkProbeReport, LocalizedText> {
+    if sdk_dir.as_os_str().is_empty() || sdk_dir.to_str().is_some_and(|raw| raw.trim().is_empty()) {
+        return Err(crate::product_message!("backend.external_sdk.path_empty"));
+    }
+
+    let root_meta = fs::symlink_metadata(sdk_dir).map_err(|_| {
+        crate::product_message!(
+            "backend.external_sdk.directory_missing",
+            "path" => sdk_dir.display()
+        )
+    })?;
+    if is_symlink_or_reparse_point(&root_meta) {
+        return Err(crate::product_message!(
+            "backend.external_sdk.symlink_refused",
+            "path" => sdk_dir.display()
+        ));
+    }
+    if !root_meta.file_type().is_dir() {
+        return Err(crate::product_message!(
+            "backend.external_sdk.directory_missing",
+            "path" => sdk_dir.display()
+        ));
+    }
+
+    let canonical_root = fs::canonicalize(sdk_dir).unwrap_or_else(|_| sdk_dir.to_path_buf());
+    let sdk_root = normalize_display_path(&canonical_root);
+
+    let known_headers: BTreeMap<String, &'static str> = STANDARD_MCAL_AND_PLATFORM_HEADERS
+        .iter()
+        .map(|(header, _)| (header.to_ascii_lowercase(), *header))
+        .collect();
+
+    let mut header_matches: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
+    let mut include_dirs: BTreeSet<String> = BTreeSet::new();
+    let mut startup_files: Vec<String> = Vec::new();
+    let mut linker_scripts: Vec<String> = Vec::new();
+    let mut cmake_files: Vec<String> = Vec::new();
+    let mut scanned_entries: u32 = 0;
+    let mut skipped_symlinks: u32 = 0;
+    let mut truncated = false;
+
+    let mut queue: VecDeque<(PathBuf, usize)> = VecDeque::new();
+    queue.push_back((canonical_root.clone(), 0));
+
+    while let Some((dir, depth)) = queue.pop_front() {
+        if usize::try_from(scanned_entries).unwrap_or(usize::MAX) >= MAX_SCAN_ENTRIES {
+            truncated = true;
+            break;
+        }
+        let Ok(read_dir) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut children: Vec<PathBuf> = read_dir
+            .filter_map(|entry| entry.ok().map(|item| item.path()))
+            .collect();
+        children.sort();
+
+        for path in children {
+            if usize::try_from(scanned_entries).unwrap_or(usize::MAX) >= MAX_SCAN_ENTRIES {
+                truncated = true;
+                break;
+            }
+            scanned_entries = scanned_entries.saturating_add(1);
+
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if is_symlink_or_reparse_point(&meta) {
+                skipped_symlinks = skipped_symlinks.saturating_add(1);
+                continue;
+            }
+            let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+
+            if meta.file_type().is_dir() {
+                if file_name == ".git" {
+                    continue;
+                }
+                if depth < MAX_SCAN_DEPTH {
+                    queue.push_back((path, depth + 1));
+                } else {
+                    truncated = true;
+                }
+                continue;
+            }
+
+            if !meta.file_type().is_file() {
+                continue;
+            }
+
+            let rel = match path.strip_prefix(&canonical_root) {
+                Ok(rel_path) => portable_rel_path(rel_path),
+                Err(_) => continue,
+            };
+            if rel.is_empty() {
+                continue;
+            }
+
+            let lower = file_name.to_ascii_lowercase();
+            if let Some(&canonical_header) = known_headers.get(&lower) {
+                let list = header_matches.entry(canonical_header).or_default();
+                if list.len() < MAX_MATCHES_PER_HEADER {
+                    list.push(rel.clone());
+                }
+                let parent_rel = path
+                    .parent()
+                    .and_then(|parent| parent.strip_prefix(&canonical_root).ok())
+                    .map(portable_rel_path)
+                    .unwrap_or_default();
+                include_dirs.insert(if parent_rel.is_empty() {
+                    ".".to_owned()
+                } else {
+                    parent_rel
+                });
+            }
+
+            if is_startup_file(file_name) && startup_files.len() < MAX_ITEMS_PER_CATEGORY {
+                startup_files.push(rel.clone());
+            }
+            if is_linker_script(file_name) && linker_scripts.len() < MAX_ITEMS_PER_CATEGORY {
+                linker_scripts.push(rel.clone());
+            }
+            if is_cmake_entrypoint(file_name) && cmake_files.len() < MAX_ITEMS_PER_CATEGORY {
+                cmake_files.push(rel);
+            }
+        }
+    }
+
+    startup_files.sort();
+    linker_scripts.sort();
+    cmake_files.sort();
+
+    let required_set = required_header_names_for_plan(plan);
+    let mut required_headers = Vec::new();
+    let mut optional_headers = Vec::new();
+    let mut missing_required_headers = Vec::new();
+
+    for &(header, module) in &STANDARD_MCAL_AND_PLATFORM_HEADERS {
+        let mut paths = header_matches.remove(header).unwrap_or_default();
+        paths.sort();
+        let found = !paths.is_empty();
+        let required = required_set.contains(header);
+        if required && !found {
+            missing_required_headers.push(header.to_owned());
+        }
+        let entry = SdkHeaderProbeEntry {
+            header: header.to_owned(),
+            module: module.to_owned(),
+            required,
+            found,
+            relative_paths: paths,
+        };
+        if required {
+            required_headers.push(entry);
+        } else {
+            optional_headers.push(entry);
+        }
+    }
+
+    let discovered_include_dirs: Vec<String> = include_dirs.into_iter().collect();
+    let cmake_integration_snippet =
+        render_cmake_integration_snippet(&sdk_root, &discovered_include_dirs);
+
+    Ok(ExternalSdkProbeReport {
+        schema: EXTERNAL_SDK_PROBE_SCHEMA.to_owned(),
+        format_version: EXTERNAL_SDK_PROBE_FORMAT_VERSION,
+        sdk_root,
+        ready_for_config_only_build: missing_required_headers.is_empty(),
+        scanned_entries,
+        skipped_symlinks,
+        truncated,
+        enabled_modules: enabled_modules_for_plan(plan),
+        required_headers,
+        optional_headers,
+        missing_required_headers,
+        startup_files,
+        linker_scripts,
+        cmake_files,
+        discovered_include_dirs,
+        toolchains: probe_local_toolchains(settings),
+        cmake_integration_snippet,
+        boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+    })
+}
+
+struct TempDirCleanup(PathBuf);
+
+impl Drop for TempDirCleanup {
+    fn drop(&mut self) {
+        remove_dir_all_best_effort(&self.0);
+    }
+}
+
+/// Stage pure target-neutral Apache-2.0 BSW/OS/common headers from embedded assets,
+/// deliberately excluding host/FreeRTOS headers AND external-SDK-owned MCAL/platform headers
+/// (`Platform_Types.h`, `Compiler.h`, `Can.h`, `Fls.h`) so the compiler must resolve those
+/// from the user's external chip SDK directory.
+fn stage_apache_bsw_fallback_headers(
+    dest_dir: &Path,
+    sdk_provides_os_h: bool,
+) -> Result<(), LocalizedText> {
+    fs::create_dir_all(dest_dir).map_err(|error| LocalizedText::from(error.to_string()))?;
+    for asset in AssetInventory::embedded().entries() {
+        let rel = asset.relative_path;
+        let eligible = rel.starts_with("runtime/common/include/")
+            || rel.starts_with("runtime/os/include/")
+            || (rel.starts_with("runtime/bsw/") && rel.contains("/include/"))
+            || rel == "runtime/bsw/comm/Com/src/Com_Internal.h"
+            || (rel.starts_with("runtime/mcal/") && rel.contains("/include/"));
+        if !eligible || !rel.ends_with(".h") {
+            continue;
+        }
+        let Some(file_name) = rel.rsplit('/').next() else {
+            continue;
+        };
+        if file_name.ends_with("_MemMap.h")
+            || SKIP_FALLBACK_BSW_HEADERS.contains(&file_name)
+            || EXTERNAL_SDK_OWNED_HEADERS.contains(&file_name)
+        {
+            continue;
+        }
+        fs::write(dest_dir.join(file_name), asset.bytes)
+            .map_err(|error| LocalizedText::from(error.to_string()))?;
+    }
+    if !sdk_provides_os_h {
+        fs::write(dest_dir.join("Os.h"), MINIMAL_VENDOR_OS_H.as_bytes())
+            .map_err(|error| LocalizedText::from(error.to_string()))?;
+    }
+    Ok(())
+}
+
+fn render_seam_wrapper_cmake(required_headers: &[String]) -> (String, String) {
+    let mut probe_c = String::from(
+        "/* Generated in temporary verification sandbox to check required external SDK headers. */\n",
+    );
+    for header in required_headers {
+        probe_c.push_str(&format!("#include \"{header}\"\n"));
+    }
+    probe_c.push_str("typedef int autra_external_sdk_seam_non_empty;\n");
+
+    let wrapper_cmake = r#"cmake_minimum_required(VERSION 3.20)
+project(autra_external_sdk_seam_verify LANGUAGES C)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/gendata/autra_gendata.cmake")
+
+add_library(autra_external_sdk_seam_probe OBJECT
+  "${CMAKE_CURRENT_SOURCE_DIR}/autra_sdk_seam_check.c"
+)
+target_link_libraries(autra_external_sdk_seam_probe PRIVATE autra_gendata_headers)
+if(MSVC)
+  set_target_properties(autra_external_sdk_seam_probe PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+else()
+  target_compile_options(autra_external_sdk_seam_probe PRIVATE -std=c99 -Wall -Wextra -Werror)
+endif()
+
+add_custom_target(autra_external_sdk_verify
+  DEPENDS autra_gendata autra_external_sdk_seam_probe
+)
+"#
+    .to_owned();
+
+    (wrapper_cmake, probe_c)
+}
+
+/// Run a real CMake + C99 compilation check of the project's `Config-Only` (`GenData`) layer
+/// against the user's external chip SDK directory in an isolated temporary directory.
+pub fn verify_external_sdk_config_only_build(
+    workspace: &Workspace,
+    plan: &ValidatedIntegrationPlan,
+    target: BuildTarget,
+    sdk_dir: &Path,
+    settings: &ExecutionSettings,
+    owner: &ProcessOwner,
+) -> Result<ExternalSdkBuildReport, LocalizedText> {
+    let started = Instant::now();
+    let probe = probe_external_sdk(plan, sdk_dir, Some(settings))?;
+    if !probe.missing_required_headers.is_empty() {
+        let missing = probe.missing_required_headers.join(", ");
+        return Ok(ExternalSdkBuildReport {
+            passed: false,
+            sdk_root: probe.sdk_root,
+            stage: ExternalSdkVerifyStage::Probe,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            compiled_units: 0,
+            missing_required_headers: probe.missing_required_headers,
+            summary: format!("Missing required external SDK header(s): {missing}"),
+            log: format!(
+                "External SDK probe blocked Config-Only build verification.\nMissing required header(s): {missing}"
+            ),
+            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+        });
+    }
+
+    let prepared = prepare_ecu_project_for_workspace_with_options(
+        workspace,
+        plan,
+        target,
+        DeliveryOptions {
+            delivery_mode: DeliveryMode::ConfigOnly,
+            handoff: false,
+            with_app_tests: false,
+        },
+    )
+    .map_err(|diagnostics| {
+        let joined = diagnostics
+            .into_iter()
+            .map(|diag| diag.code)
+            .collect::<Vec<_>>()
+            .join(", ");
+        LocalizedText::from(format!(
+            "Failed to prepare Config-Only GenData package: {joined}"
+        ))
+    })?;
+
+    let stage_root = output::reserve_directory(
+        &std::env::temp_dir(),
+        "autra-sdk-verify",
+        OsStr::new("private"),
+    )?;
+    let _cleanup = TempDirCleanup(stage_root.clone());
+
+    let wrapper_dir = stage_root.join("verify");
+    let gendata_dir = wrapper_dir.join("gendata");
+    let build_dir = stage_root.join("build");
+    let bsw_fallback_dir = stage_root.join("autra-bsw-headers");
+
+    let files = prepared.into_files();
+    let compiled_units = u32::try_from(
+        files
+            .iter()
+            .filter(|(path, _)| path.starts_with("generated/src/") && path.ends_with(".c"))
+            .count(),
+    )
+    .unwrap_or(u32::MAX);
+
+    for (rel_path, bytes) in files {
+        let dest = gendata_dir.join(&rel_path);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|error| LocalizedText::from(error.to_string()))?;
+        }
+        fs::write(&dest, &bytes).map_err(|error| LocalizedText::from(error.to_string()))?;
+    }
+
+    let sdk_provides_os_h = probe
+        .optional_headers
+        .iter()
+        .chain(&probe.required_headers)
+        .any(|entry| entry.header == "Os.h" && entry.found);
+    stage_apache_bsw_fallback_headers(&bsw_fallback_dir, sdk_provides_os_h)?;
+
+    let required_header_names: Vec<String> = probe
+        .required_headers
+        .iter()
+        .map(|entry| entry.header.clone())
+        .collect();
+    let (wrapper_cmake, seam_probe_c) = render_seam_wrapper_cmake(&required_header_names);
+    fs::write(wrapper_dir.join("CMakeLists.txt"), wrapper_cmake.as_bytes())
+        .map_err(|error| LocalizedText::from(error.to_string()))?;
+    fs::write(
+        wrapper_dir.join("autra_sdk_seam_check.c"),
+        seam_probe_c.as_bytes(),
+    )
+    .map_err(|error| LocalizedText::from(error.to_string()))?;
+
+    let sdk_root_path = PathBuf::from(&probe.sdk_root);
+    let sdk_include_arg = probe
+        .discovered_include_dirs
+        .iter()
+        .map(|rel| {
+            let full = if rel == "." {
+                sdk_root_path.clone()
+            } else {
+                sdk_root_path.join(rel)
+            };
+            cmake_escaped_path(&normalize_display_path(&full))
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+
+    let mut extra_args: Vec<OsString> = Vec::new();
+    extra_args.push(OsString::from(format!(
+        "-DAUTRA_EXTERNAL_SDK_DIR={}",
+        cmake_escaped_path(&probe.sdk_root)
+    )));
+    if !sdk_include_arg.is_empty() {
+        extra_args.push(OsString::from(format!(
+            "-DAUTRA_EXTERNAL_SDK_INCLUDE_DIRS={sdk_include_arg}"
+        )));
+    }
+    extra_args.push(OsString::from(format!(
+        "-DAUTRA_BSW_INCLUDE_DIRS={}",
+        cmake_escaped_path(&normalize_display_path(&bsw_fallback_dir))
+    )));
+
+    match handoff::run_cmake_build_with_extra_args(
+        &wrapper_dir,
+        &build_dir,
+        &["autra_external_sdk_verify"],
+        &extra_args,
+        settings,
+        &stage_root,
+        owner,
+    ) {
+        Ok(log) => Ok(ExternalSdkBuildReport {
+            passed: true,
+            sdk_root: probe.sdk_root,
+            stage: ExternalSdkVerifyStage::Passed,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            compiled_units,
+            missing_required_headers: Vec::new(),
+            summary: format!(
+                "Config-Only GenData CMake seam compiled {compiled_units} unit(s) cleanly against external SDK headers."
+            ),
+            log,
+            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+        }),
+        Err(error) => {
+            let log_text = error.to_string();
+            let stage = if log_text.contains("CMake Error")
+                || log_text.contains("Configuring incomplete")
+            {
+                ExternalSdkVerifyStage::Configure
+            } else {
+                ExternalSdkVerifyStage::Build
+            };
+            Ok(ExternalSdkBuildReport {
+                passed: false,
+                sdk_root: probe.sdk_root,
+                stage,
+                duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                compiled_units: 0,
+                missing_required_headers: Vec::new(),
+                summary:
+                    "Config-Only GenData compilation against external SDK failed; see compiler log."
+                        .to_owned(),
+                log: log_text,
+                boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+            })
+        }
+    }
+}

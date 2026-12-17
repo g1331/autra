@@ -6,8 +6,10 @@ use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
-    FORMAT_VERSION, INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan,
-    build_ecu_project, relative_built_binary_path, verify_ecu_project,
+    ExternalSdkBuildReport, ExternalSdkProbeReport, FORMAT_VERSION, INTEGRATION_FORMAT,
+    INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan, build_ecu_project,
+    probe_external_sdk as core_probe_external_sdk, relative_built_binary_path, verify_ecu_project,
+    verify_external_sdk_config_only_build,
 };
 use autosar_config_core::target::BuildTarget;
 use autosar_config_core::{BuildReport, GenerationPreview, GenerationReport, RunReport};
@@ -385,6 +387,101 @@ pub(super) async fn verify_ecu(
             .commit(|_| {
                 operation.snapshot.workspace()?.verify_saved_sources()?;
                 Ok(value)
+            })
+            .map_err(integration_failure)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn probe_external_sdk(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    sdk_directory: String,
+) -> Result<Reply<ExternalSdkProbeReport>, Vec<PlanDiagnostic>> {
+    integration_background(state, move |state| {
+        let operation = state
+            .begin(
+                &fingerprint,
+                autosar_config_core::product_message!("backend.operation.probe_external_sdk"),
+                OperationKind::Read,
+            )
+            .map_err(integration_failure)?;
+        let plan = ecu_plan(&operation)?;
+        let report = core_probe_external_sdk(
+            &plan,
+            Path::new(sdk_directory.trim()),
+            operation.snapshot.tools.as_deref(),
+        )
+        .map_err(integration_failure)?;
+        operation
+            .commit(|session| {
+                operation.snapshot.workspace()?.verify_saved_sources()?;
+                state.record_project_paths_locked(
+                    session,
+                    ProjectPreferencePatch {
+                        external_sdk_directory: Some(report.sdk_root.clone()),
+                        ..Default::default()
+                    },
+                    None,
+                );
+                Ok(report)
+            })
+            .map_err(integration_failure)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn verify_external_sdk_build(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    sdk_directory: String,
+) -> Result<Reply<ExternalSdkBuildReport>, Vec<PlanDiagnostic>> {
+    integration_background(state, move |state| {
+        let operation = state
+            .begin(
+                &fingerprint,
+                autosar_config_core::product_message!(
+                    "backend.operation.verify_external_sdk_build"
+                ),
+                OperationKind::Native,
+            )
+            .map_err(integration_failure)?;
+        let plan = ecu_plan(&operation)?;
+        let workspace = operation
+            .snapshot
+            .workspace()
+            .map_err(integration_failure)?;
+        let tools = operation.snapshot.tools.as_deref().ok_or_else(|| {
+            integration_failure(autosar_config_core::product_message!(
+                "backend.workbench.execution_tools_missing"
+            ))
+        })?;
+        let owner = operation.native_owner().map_err(integration_failure)?;
+        let report = verify_external_sdk_config_only_build(
+            workspace,
+            &plan,
+            operation.snapshot.target,
+            Path::new(sdk_directory.trim()),
+            tools,
+            owner,
+        )
+        .map_err(integration_failure)?;
+        operation
+            .commit(|session| {
+                operation.snapshot.workspace()?.verify_saved_sources()?;
+                state.record_project_paths_locked(
+                    session,
+                    ProjectPreferencePatch {
+                        external_sdk_directory: Some(report.sdk_root.clone()),
+                        ..Default::default()
+                    },
+                    None,
+                );
+                Ok(report)
             })
             .map_err(integration_failure)
     })

@@ -819,7 +819,7 @@ pub(crate) fn add_config_only_readme(
         "`generated/`, `meta/`"
     };
     text.push_str(&format!(
-        "\n## Directory ownership\n\nRegeneration refreshes {inputs_note} and generator-owned root files (`CMakeLists.txt`, `README.md`) while clearing obsolete standalone runtime layers (`common/`, `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`) when switching modes. Existing user files (`app/`, `.git/`, IDE settings, and external build directories) stay in place during regeneration.\n"
+        "\n## Directory ownership\n\nRegeneration refreshes {inputs_note} and generator-owned root files (`CMakeLists.txt`, `autra_gendata.cmake`, `README.md`) while clearing obsolete standalone runtime layers (`common/`, `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`) when switching modes. Existing user files (`app/`, `.git/`, IDE settings, and external build directories) stay in place during regeneration.\n"
     ));
     insert_file(files, "README.md".into(), Cow::Owned(text.into_bytes()))
 }

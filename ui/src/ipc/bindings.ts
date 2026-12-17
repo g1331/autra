@@ -303,6 +303,16 @@ export const commands = {
     __TAURI_INVOKE<Reply<RunReport>>('verify_ecu', { fingerprint, outputDirectory }),
   preflightEcu: (fingerprint: string, handoff: boolean) =>
     __TAURI_INVOKE<Reply<PreflightReport>>('preflight_ecu', { fingerprint, handoff }),
+  probeExternalSdk: (fingerprint: string, sdkDirectory: string) =>
+    __TAURI_INVOKE<Reply<ExternalSdkProbeReport>>('probe_external_sdk', {
+      fingerprint,
+      sdkDirectory,
+    }),
+  verifyExternalSdkBuild: (fingerprint: string, sdkDirectory: string) =>
+    __TAURI_INVOKE<Reply<ExternalSdkBuildReport>>('verify_external_sdk_build', {
+      fingerprint,
+      sdkDirectory,
+    }),
   testbenchStatus: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('testbench_status', { fingerprint }),
   buildTestbenchEcu: (
@@ -1688,6 +1698,41 @@ export type ExternalOpenRequest = {
   paths: string[];
 };
 
+export type ExternalSdkBuildReport = {
+  passed: boolean;
+  sdkRoot: string;
+  stage: ExternalSdkVerifyStage;
+  durationMs: number;
+  compiledUnits: number;
+  missingRequiredHeaders: string[];
+  summary: string;
+  log: string;
+  boundaryNotice: string;
+};
+
+export type ExternalSdkProbeReport = {
+  schema: string;
+  formatVersion: number;
+  sdkRoot: string;
+  readyForConfigOnlyBuild: boolean;
+  scannedEntries: number;
+  skippedSymlinks: number;
+  truncated: boolean;
+  enabledModules: string[];
+  requiredHeaders: SdkHeaderProbeEntry[];
+  optionalHeaders: SdkHeaderProbeEntry[];
+  missingRequiredHeaders: string[];
+  startupFiles: string[];
+  linkerScripts: string[];
+  cmakeFiles: string[];
+  discoveredIncludeDirs: string[];
+  toolchains: SdkToolchainProbeEntry[];
+  cmakeIntegrationSnippet: string;
+  boundaryNotice: string;
+};
+
+export type ExternalSdkVerifyStage = 'probe' | 'stage' | 'configure' | 'build' | 'passed';
+
 export type FieldDescriptor = {
   fieldId: string;
   objectId: string;
@@ -2507,6 +2552,7 @@ export type ProjectPreferencePatch = {
   ecuOutputDirectory?: string | null;
   buildDirectory?: string | null;
   dbcExportDirectory?: string | null;
+  externalSdkDirectory?: string | null;
 };
 
 export type ProjectProjection = {
@@ -2605,9 +2651,11 @@ export type ResolvedProjectPaths = {
   ecuOutputDirectory: string;
   buildDirectory: string;
   dbcExportDirectory: string;
+  externalSdkDirectory: string | null;
   defaultEcuOutputDirectory: string;
   defaultBuildDirectory: string;
   defaultDbcExportDirectory: string;
+  defaultExternalSdkDirectory: string | null;
   hasLocalOverride: boolean;
 };
 
@@ -2769,6 +2817,21 @@ export type ScopeValidation = {
   status: ValidationStatus;
   coverage: RuleCoverage[];
   diagnostics: ConfigurationDiagnostic[];
+};
+
+export type SdkHeaderProbeEntry = {
+  header: string;
+  module: string;
+  required: boolean;
+  found: boolean;
+  relativePaths: string[];
+};
+
+export type SdkToolchainProbeEntry = {
+  name: string;
+  role: string;
+  found: boolean;
+  path: string | null;
 };
 
 export type SecurityRequest = {
@@ -4160,6 +4223,20 @@ export type CommandMap = {
       handoff: Parameters<typeof commands.preflightEcu>[1];
     };
     result: Awaited<ReturnType<typeof commands.preflightEcu>>;
+  };
+  probe_external_sdk: {
+    args: {
+      fingerprint: Parameters<typeof commands.probeExternalSdk>[0];
+      sdkDirectory: Parameters<typeof commands.probeExternalSdk>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.probeExternalSdk>>;
+  };
+  verify_external_sdk_build: {
+    args: {
+      fingerprint: Parameters<typeof commands.verifyExternalSdkBuild>[0];
+      sdkDirectory: Parameters<typeof commands.verifyExternalSdkBuild>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.verifyExternalSdkBuild>>;
   };
   testbench_status: {
     args: { fingerprint: Parameters<typeof commands.testbenchStatus>[0] };
