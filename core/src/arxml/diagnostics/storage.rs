@@ -202,7 +202,8 @@ impl Edit<'_> {
     fn memory(&mut self, v: &DemEventRequest) -> Result<()> {
         let general = self.one("DemGeneral")?;
         let events = self.all("DemEventParameter");
-        let len = u16::try_from((events.len() + 1) * 2).map_err(|_| invalid("NvMNvBlockLength"))?;
+        let len = u16::try_from((events.len() + 1) * crate::DEM_ENTRY_BYTES)
+            .map_err(|_| invalid("NvMNvBlockLength"))?;
         let primary = self.one("DemPrimaryMemory")?;
         let count = self.all("DemDTC").len() + 1;
         if usize::from(num(primary, "DemMaxNumberEventEntryPrimary")?) < count {
@@ -514,7 +515,7 @@ impl Edit<'_> {
             }
             return self.schedule(&[("Dem", 54)], false);
         }
-        let len = u16::try_from((self.all("DemEventParameter").len() - 1) * 2)
+        let len = u16::try_from((self.all("DemEventParameter").len() - 1) * crate::DEM_ENTRY_BYTES)
             .map_err(|_| invalid("NvMNvBlockLength"))?;
         self.resize(block, len)
     }

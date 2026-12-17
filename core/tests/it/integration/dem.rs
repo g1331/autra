@@ -2,6 +2,88 @@ use super::*;
 use autosar_config_core::target::BuildTarget;
 
 #[test]
+fn dem_rejects_wrong_service_name_or_diagnostic_info_error() {
+    let sources = crate::support::dem::sources();
+    let mut invalid = sources.clone();
+    let interface = subtree(
+        &invalid,
+        "services.arxml",
+        "CLIENT-SERVER-INTERFACE",
+        "DiagnosticInfo",
+    );
+    change(
+        &mut invalid,
+        "services.arxml",
+        &interface,
+        &interface.replace("<ERROR-CODE>1</ERROR-CODE>", "<ERROR-CODE>2</ERROR-CODE>"),
+    );
+    super::single_component::rejected_at(
+        &invalid,
+        "DEM_SERVICE_BINDING",
+        "services.arxml",
+        "/DemServices/Dem/DiagnosticInfo",
+    );
+    let mut duplicate = sources.clone();
+    xml_edit(
+        &mut duplicate,
+        "services.arxml",
+        |node| {
+            node.has_tag_name("PORT-API-OPTION")
+                && node
+                    .descendants()
+                    .any(|child| child.text() == Some("/DemServices/Dem/DiagnosticInfoShutdown"))
+        },
+        |xml| xml.replace("<VALUE>2</VALUE>", "<VALUE>1</VALUE>"),
+    );
+    super::single_component::rejected_at(
+        &duplicate,
+        "DEM_SERVICE_BINDING",
+        "services.arxml",
+        "/DemServices/Dem/DiagnosticInfoShutdown",
+    );
+    let mut wrong_width = sources.clone();
+    xml_edit(
+        &mut wrong_width,
+        "services.arxml",
+        |node| named(node, "IMPLEMENTATION-DATA-TYPE", "Dem_MaxDataValueType"),
+        |xml| xml.replace("<ARRAY-SIZE>1</ARRAY-SIZE>", "<ARRAY-SIZE>2</ARRAY-SIZE>"),
+    );
+    super::single_component::rejected_at(
+        &wrong_width,
+        "DEM_SERVICE_BINDING",
+        "services.arxml",
+        "/DemServices/Dem_MaxDataValueType",
+    );
+    let mut renamed = sources;
+    for source in &mut renamed {
+        let text = std::str::from_utf8(source.bytes())
+            .unwrap()
+            .replace("/DemServices/Dem/", "/DemServices/Other/")
+            .replace("/DemServices/Dem<", "/DemServices/Other<")
+            .replace(
+                "<SERVICE-SW-COMPONENT-TYPE><SHORT-NAME>Dem<",
+                "<SERVICE-SW-COMPONENT-TYPE><SHORT-NAME>Other<",
+            );
+        *source = autosar_config_core::integration::InputSource::new(
+            source.logical_path(),
+            text.into_bytes(),
+        )
+        .unwrap();
+    }
+    let issues = build(&renamed).err().unwrap();
+    assert!(
+        issues
+            .iter()
+            .any(|issue| issue.code == "DEM_SERVICE_BINDING"
+                && issue
+                    .object
+                    .as_deref()
+                    .is_some_and(|s| s.starts_with("/DemServices/Other/"))),
+        "{issues:?}"
+    );
+}
+
+#[test]
 fn dem_refuses_nonvolatile_debounce_counter_storage() {
     let mut sources = crate::support::dem::sources();
     // Rejects: ECUC_Dem_00791 => SWS_Dem_00674–00676
@@ -74,6 +156,8 @@ fn dem_configuration_is_resolved_before_emission() {
     let rte = std::fs::read_to_string(project.join("generated/src/Rte.c")).unwrap();
     for (operation, handle) in [
         ("SetEventStatus", "(Dem_EventIdType)1U"),
+        ("GetEventUdsStatus", "(Dem_EventIdType)1U"),
+        ("GetEventUdsStatus", "(Dem_EventIdType)2U"),
         ("SetEnableCondition", "(uint8)3U"),
         ("RestartOperationCycle", "(uint8)0U"),
     ] {
@@ -140,6 +224,16 @@ fn snapshot_records_require_an_exact_nvm_image_and_matching_reader() {
     assert_eq!(event.records, [3]);
     assert_eq!(event.dids[0].id, 0x1234);
     assert_eq!(event.dids[0].length, 4);
+    let scratch = Scratch::new();
+    let (project, _) =
+        single_component_project_from(&scratch.0, BuildTarget::LinuxX64ControlledV1, &plan);
+    let types = std::fs::read_to_string(project.join("generated/include/Rte_Type.h")).unwrap();
+    assert!(types.contains("typedef uint8 Dem_MaxDataValueType[8];"));
+    let readers = std::fs::read_to_string(project.join("generated/src/Dem_PBcfg.c")).unwrap();
+    let callbacks =
+        std::fs::read_to_string(project.join("generated/include/Rte_DemCallbacks.h")).unwrap();
+    assert!(readers.contains("#include \"Rte_DcmService.h\""));
+    assert!(!callbacks.contains("Rte_DcmService.h"));
     assert_eq!(event.dids[0].symbol, "DcmService_ReadData");
     let mut short = sources.clone();
     parameter(&mut short, "Redundant", "NvMNvBlockLength", "12");
@@ -196,12 +290,12 @@ fn snapshot_record_numbers_identify_one_class_across_dtcs() {
         &deferred,
         &deferred.replace("Dem/Config/Attributes", "Dem/Config/OtherAttributes"),
     );
-    parameter(&mut sources, "Redundant", "NvMNvBlockLength", "22");
+    parameter(&mut sources, "Redundant", "NvMNvBlockLength", "42");
     parameter(
         &mut sources,
         "Redundant",
         "AutraNvMRomDefaultHex",
-        &"00".repeat(22),
+        &"00".repeat(42),
     );
     crate::support::mainline::rejects_in_both(&sources, "DEM_FREEZE_FRAME_CONFIGURATION");
     parameter(
@@ -884,7 +978,8 @@ fn dem_rejects_extended_data_service_and_invalid_callback_symbols() {
 
 // Verifies[Dem]: SWS_BSW_00001, 00054, 00137, 00153, 00154, 00156
 // Verifies: ECUC_Dem_00715, SWS_Dem_00266
-// Verifies[Dem]: SWS_BSW_00200
+// Verifies: SWS_Dem_00512, 01072
+// Verifies[Dem]: SWS_BSW_00010, 00023, 00147, 00200
 #[test]
 fn dem_is_a_scheduled_service_in_both_deliveries() {
     use autosar_config_core::{arxml::DeliveryMode, prepared::prepare_ecu_project_for_mode};
@@ -910,11 +1005,20 @@ fn dem_is_a_scheduled_service_in_both_deliveries() {
                 .unwrap();
         }
         for path in [
+            "generated/include/Rte_Dem.h",
+            "generated/include/Rte_Dem_Type.h",
+            "generated/include/Rte_DemCallbacks.h",
+            "generated/include/Rte_Type.h",
             "generated/include/Dem_Cfg.h",
             "generated/include/SchM_Dem.h",
             "generated/src/Dem_PBcfg.c",
         ] {
             assert!(root.join(path).is_file(), "{name} {path}");
+            assert_eq!(
+                fs::read(root.join(path)).unwrap(),
+                fs::read(scratch.0.join("standalone").join(path)).unwrap(),
+                "{path}"
+            );
         }
         for path in [
             "bsw/diag/Dem/src/Dem.c",
@@ -928,18 +1032,32 @@ fn dem_is_a_scheduled_service_in_both_deliveries() {
                 "{name} {path}"
             );
         }
+        let types = fs::read_to_string(root.join("generated/include/Rte_Type.h")).unwrap();
+        assert!(types.contains("typedef uint16 Dem_EventIdType;"));
+        assert!(types.contains("typedef uint8 Dem_MaxDataValueType[1];"));
+        if name == "standalone" {
+            let public = fs::read_to_string(root.join("bsw/diag/Dem/include/Dem.h")).unwrap();
+            assert!(public.contains("#include \"Rte_Dem_Type.h\""));
+            let implementation = fs::read_to_string(root.join("bsw/diag/Dem/src/Dem.c")).unwrap();
+            assert!(implementation.contains("#include \"Rte_DemCallbacks.h\""));
+            let private =
+                fs::read_to_string(root.join("bsw/diag/Dem/include/Dem_Types.h")).unwrap();
+            assert!(!private.contains("typedef uint16 Dem_EventIdType;"));
+        }
         let config = fs::read_to_string(root.join("generated/include/Dem_Cfg.h")).unwrap();
         let nvm = fs::read_to_string(root.join("generated/include/NvM_Cfg.h")).unwrap();
         assert!(nvm.contains("#define NVM_DEM_BLOCK_ID 2u"));
         assert!(config.contains("#include \"NvM_Cfg.h\""));
         assert!(config.contains("#define DEM_NVM_BLOCK_ID NVM_DEM_BLOCK_ID"));
+        let callbacks =
+            fs::read_to_string(root.join("generated/include/Rte_DemCallbacks.h")).unwrap();
         for symbol in [
             "App_DemInitMonitorForCounter",
             "App_DemTriggerOnEventUdsStatus",
             "App_DemTriggerOnMonitorStatus",
         ] {
             assert!(
-                config.contains(&format!("Std_ReturnType {symbol}(")),
+                callbacks.contains(&format!("Std_ReturnType {symbol}(")),
                 "{name}: {symbol}"
             );
         }

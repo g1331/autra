@@ -8,8 +8,10 @@
 - `SchM_Dem.h` 声明唯一的周期处理函数。`Ecu_StackRunCycle` 按计划先调用 Dem，再推进 NvM、Fee 与 Fls。独占区 DEM_STATE 覆盖事件、选择、筛选和写入状态。Det、NvM、DID 读取与监测回调均在区外运行。Unity 独占区探针拒绝嵌套，生成工程回调会重入状态查询。已核对（BSWMD、生成调度源和调用测试）[Dem]：SWS_BSW_00038、00133、00134、00138、00210。
 - 生成的 BSWMD 只有调度实体，无 Dem 自有中断。Dem 不提供中断帧，不访问寄存器，也不调用平台 OS。已核对（交付源与 dem_is_a_scheduled_service_in_both_deliveries）[Dem]：SWS_BSW_00003、00016–00019、00021、00041、00043、00065、00068、00119、00167、00179、00181、00182、00188。外部监测器在目标平台 ISR 上下文的时延和重入验证仍由 #202 跟踪。
 - 启动器在 ReadAll 前调用 PreInit，完成后调用 Init，停止前排空在途写，Shutdown 后由 WriteAll 保存。重复启动测试覆盖关机锁存与再次初始化。已核对（启动器、C 生命周期测试与掉电重启）[Dem]：SWS_BSW_00071、00072、00231、00233。
-- 单分区下的服务端口对应 DiagnosticMonitor、EnableCondition 与 OperationCycle，绑定的句柄及调用在生成 RTE 中验证。Dem 自身不调用 Rte_Call，不发布模式组。已核对（服务绑定和生成调用）[Dem]：SWS_BSW_00025、00040、00069、00180、00218、00238。
+- 单分区下的服务端口对应 DiagnosticMonitor、DiagnosticInfo、EnableCondition 与 OperationCycle，绑定的句柄及调用在生成 RTE 中验证。Dem 自身不调用 Rte_Call，不发布模式组。已核对（服务绑定和生成调用）[Dem]：SWS_BSW_00025、00040、00069、00180、00218、00238。
 - 事件回调按 Dem SWS 的 Std_ReturnType 签名绑定，返回值不改变已发布的状态。读取器只在同步返回成功时发布数据。已核对（独立应用回调和快照测试）[Dem]：SWS_BSW_00172、00173、00186。未使用独立可替换的 callout，回调来自事件配置。已核对（生成表与实际调用）[Dem]：SWS_BSW_00135、00136、00254。
+
+- `Dem.c` 和生成表包含 `Rte_DemCallbacks.h`，由 RTE 导出配置的事件回调原型。绑定 DID 读取器的生成表另行包含读取器所属的应用头，以免将组件专用的 `Rte_Instance` 引入 Dem 实现。`Dem.h` 引入 `Rte_Dem_Type.h`，共享服务类型由 `Rte_Type.h` 唯一定义。双交付测试逐字节比较这些生成头，配置交付另用外部 SDK 头编译。
 
 ## 配置和实现
 
@@ -30,4 +32,3 @@
 - 差距 #58[Dem]：SWS_BSW_00115。MISRA 的正式符合性结论独立核定。
 - 差距 #59[Dem]：SWS_BSW_00059、00161、00256。正式供应商身份及发布元数据。
 - 差距 #64[Dem]：SWS_BSW_00002、00061。完整实现参考手册及其配置章节。
-- 差距 #894[Dem]：SWS_BSW_00010、00023、00147。事件回调原型由 Dem_Cfg.h 声明，服务类型保存在 Dem_Types.h。尚未证明全部外部模块头和 RTE 类型归属满足这些要求。

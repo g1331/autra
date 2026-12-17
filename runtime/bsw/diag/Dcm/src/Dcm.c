@@ -1047,6 +1047,32 @@ static DCM_CODE void Dcm_ReadDtcRecords(Dcm_WorkType *work, uint8 client, uint16
 #if (DCM_SNAPSHOT_SUPPORT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
+static DCM_CODE Std_ReturnType Dcm_CopyFrames(Dcm_MsgContextType *msg, uint8 client, uint32 *length)
+{
+    uint32 size = 0u;
+    Std_ReturnType result = Dem_SelectFreezeFrameData(client, msg->reqData[4]);
+    if (result == E_OK) {
+        result = Dem_GetSizeOfFreezeFrameSelection(client, &size);
+    }
+    if ((result == E_OK) && (size > (msg->resMaxDataLen - 5u))) {
+        result = DEM_BUFFER_TOO_SMALL;
+    }
+    if (result == E_OK) {
+        result = Dem_GetStatusOfDTC(client, &msg->resData[4]);
+    }
+    while ((result == E_OK) && (size != 0u)) {
+        uint16 bytes = (uint16)size;
+        result = Dem_GetNextFreezeFrameData(client, &msg->resData[*length], &bytes);
+        if ((result == E_OK) && (bytes != 0u)) {
+            *length += bytes;
+            size -= bytes;
+        } else {
+            result = E_NOT_OK;
+        }
+    }
+    return result;
+}
+
 static DCM_CODE void Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
 {
     Dcm_MsgContextType *const msg = &work->message;
@@ -1056,20 +1082,29 @@ static DCM_CODE void Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
         Dcm_Negative(work, DCM_E_RESPONSETOOLONG);
     } else {
         const uint32 dtc = ((uint32)msg->reqData[1] * 65536u) + Dcm_U16(&msg->reqData[2]);
-        uint32 length = msg->resMaxDataLen - 4u;
-        const Std_ReturnType result =
-            Dem_ReadSnapshot(client, dtc, msg->reqData[4], &msg->resData[4], &length);
-        if (result == DEM_WRONG_DTC) {
+        uint32 length = 5u;
+        Std_ReturnType result =
+            Dem_SelectDTC(client, dtc, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY);
+        if (result == E_OK) {
+            result = Dem_DisableDTCRecordUpdate(client);
+        }
+        if (result == E_OK) {
+            result = Dcm_CopyFrames(msg, client, &length);
+            if (Dem_EnableDTCRecordUpdate(client) != E_OK) {
+                result = E_NOT_OK;
+            }
+        }
+        if ((result == DEM_WRONG_DTC) || (result == DEM_NO_SUCH_ELEMENT)) {
             Dcm_Negative(work, DCM_E_REQUESTOUTOFRANGE);
+        } else if (result == DEM_BUFFER_TOO_SMALL) {
+            Dcm_Negative(work, DCM_E_RESPONSETOOLONG);
         } else if (result != E_OK) {
             Dcm_Negative(work, DCM_E_CONDITIONSNOTCORRECT);
-        } else if (length > (msg->resMaxDataLen - 4u)) {
-            Dcm_Negative(work, DCM_E_RESPONSETOOLONG);
         } else {
             for (uint8 i = 0u; i < 4u; ++i) {
                 msg->resData[i] = msg->reqData[i];
             }
-            Dcm_Positive(work, length + 4u);
+            Dcm_Positive(work, length);
         }
     }
 }

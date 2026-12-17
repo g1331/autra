@@ -16,7 +16,7 @@
 
 Dcm_Externals.h 的 Set/Get 由集成方提供。共享保留 RAM 需在 Dcm_Init 之前有效，主机无目录时用进程内邮箱模拟。启用宿主持久化后，传入 `--nv-store <目录>`，独立的 `dcm_prog.bin` 经临时文件替换提交。版本 1 后依次是大端连接号、测试仪地址（各两字节）、SID、去除抑制位的子功能、ReprogrammingRequest、ApplUpdated、ResponseRequired 和校验字节（前十字节与 0xA5 异或）。仅 10 02 表示编程请求。启动查询不消费记录，匹配连接、测试仪和所选服务后请求 FullCom，待应答的记录在成功确认后清除。无待应答时直接清除。清除用全零记录。此宿主测试不模拟实际刷写、硬件保留段或 NvM 块布局。
 
-ReadDTCInformation 可保留子功能 01、02，或同时启用 04。内部处理器接收 6 字节请求，按三字节 DTC 和记录号读取 Dem 主存储。0xFF 返回全部已存记录。已配置但为空时仅返回 59 04、DTC 和状态。长度错误返回 NRC 0x13，未知 DTC 或记录号返回 0x31，线性响应超容量返回 0x14。状态与记录通过一次 Dem_ReadSnapshot 调用读取。标准的多步选择、锁定与迭代接口仍列在 [Dem 差距](../dem.md#条款差距)中。
+ReadDTCInformation 可保留子功能 01、02，或同时启用 04。内部处理器接收 6 字节请求，按三字节 DTC 和记录号读取 Dem 主存储。0xFF 返回全部已存记录。已配置但为空时仅返回 59 04、DTC 和状态。长度错误返回 NRC 0x13，未知 DTC 或记录号返回 0x31，线性响应超容量返回 0x14。Dcm 选择 DTC 并调用 Dem_DisableDTCRecordUpdate 保护记录，再选择冻结帧、查询长度和状态、逐条读取。取得保护后，无论读取是否成功，Dcm 都调用 Dem_EnableDTCRecordUpdate 释放保护。
 
 Dcm 按生成配置分配线性 Rx／Tx 和工作缓冲区。P2 约束等待 FullCom 的时间，P2* 约束 0x14 等待 Dem 确认 NvM 写入时的后续 pending 间隔。S3 使空闲扩展会话回到默认会话，并释放安全等级、使能 DTC 更新。传输失败后，已开始的 Dem 清除仍轮询到结束，释放 Dem 客户端供下一次请求使用。
 

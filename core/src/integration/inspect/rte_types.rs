@@ -104,9 +104,12 @@ pub struct RteDataType {
 fn dem_base(symbol: &str) -> Option<&'static str> {
     match symbol {
         "Dem_EventIdType" => Some("uint16"),
-        "Dem_EventStatusType" | "Dem_UdsStatusByteType" | "Dem_OperationCycleStateType" => {
-            Some("uint8")
-        }
+        "Dem_DTCFormatType"
+        | "Dem_DebouncingStateType"
+        | "Dem_MonitorStatusType"
+        | "Dem_EventStatusType"
+        | "Dem_UdsStatusByteType"
+        | "Dem_OperationCycleStateType" => Some("uint8"),
         _ => None,
     }
 }
@@ -183,7 +186,11 @@ pub(in crate::integration) fn inspect(
         {
             return Err(invalid(datatype));
         }
-        if emitter != "RTE" {
+        // The Dem-specific header imports this fixed array from Rte_Type.h.
+        let dem_array = symbol == "Dem_MaxDataValueType"
+            && emitter == "Rte_Dem_Type.h"
+            && super::dem::configured(graph);
+        if emitter != "RTE" && !dem_array {
             if matches!(emitter, "Rte_Dem_Type.h" | "Dem_Types.h") {
                 let bases = graph.descendants(datatype, "BASE-TYPE-REF");
                 let valid = if let [reference] = bases.as_slice() {

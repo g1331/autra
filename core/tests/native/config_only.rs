@@ -28,6 +28,7 @@ fn pure_bsw_include_dirs(root: &Path, external_sdk_dir: &Path) -> Vec<PathBuf> {
         "Os.h",
         "Os_Cfg.h",
         "Rte_Type.h",
+        "Rte_Dem_Type.h",
         "Rte_Os_Type.h",
         "Rte_Dcm_Type.h",
         "Rte_ComM_Type.h",

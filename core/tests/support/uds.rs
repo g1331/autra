@@ -285,7 +285,7 @@ fn argument(name: &str, kind: &str, direction: &str) -> String {
     )
 }
 
-fn array_type(name: &str, length: u8) -> String {
+pub(super) fn array_type(name: &str, length: u8) -> String {
     format!(
         r#"<IMPLEMENTATION-DATA-TYPE><SHORT-NAME>{name}</SHORT-NAME><CATEGORY>ARRAY</CATEGORY><SUB-ELEMENTS><IMPLEMENTATION-DATA-TYPE-ELEMENT><SHORT-NAME>Byte</SHORT-NAME><CATEGORY>TYPE_REFERENCE</CATEGORY><ARRAY-SIZE>{length}</ARRAY-SIZE><ARRAY-SIZE-SEMANTICS>FIXED-SIZE</ARRAY-SIZE-SEMANTICS><SW-DATA-DEF-PROPS><SW-DATA-DEF-PROPS-VARIANTS><SW-DATA-DEF-PROPS-CONDITIONAL><IMPLEMENTATION-DATA-TYPE-REF DEST="IMPLEMENTATION-DATA-TYPE">/Types/uint8</IMPLEMENTATION-DATA-TYPE-REF></SW-DATA-DEF-PROPS-CONDITIONAL></SW-DATA-DEF-PROPS-VARIANTS></SW-DATA-DEF-PROPS></IMPLEMENTATION-DATA-TYPE-ELEMENT></SUB-ELEMENTS></IMPLEMENTATION-DATA-TYPE>"#
     )
@@ -868,12 +868,18 @@ pub(crate) fn snapshot_records(mut sources: Vec<InputSource>, threshold: &str) -
         "DemAgingRequiresTestedCycle",
         "true",
     );
-    parameter(&mut sources, "Redundant", "NvMNvBlockLength", "13");
+    xml_edit(
+        &mut sources,
+        "services.arxml",
+        |node| named(node, "IMPLEMENTATION-DATA-TYPE", "Dem_MaxDataValueType"),
+        |xml| xml.replace("<ARRAY-SIZE>1</ARRAY-SIZE>", "<ARRAY-SIZE>8</ARRAY-SIZE>"),
+    );
+    parameter(&mut sources, "Redundant", "NvMNvBlockLength", "33");
     parameter(
         &mut sources,
         "Redundant",
         "AutraNvMRomDefaultHex",
-        &"00".repeat(13),
+        &"00".repeat(33),
     );
     sources
 }

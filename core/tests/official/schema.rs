@@ -43,7 +43,12 @@ fn comm_services_and_two_connected_users_pass_the_official_schema() {
 #[cfg(feature = "official-oracles")]
 #[test]
 fn mapped_service_inputs_pass_the_official_schema() {
-    for sources in [mapped_operation_inputs(), mapped_counter_operation_inputs()] {
+    for sources in [
+        mapped_operation_inputs(),
+        mapped_counter_operation_inputs(),
+        dem::with_callbacks(),
+        uds::snapshot_records(uds::sources(), "1"),
+    ] {
         assert_official_schema_accepts(&sources);
         build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
     }

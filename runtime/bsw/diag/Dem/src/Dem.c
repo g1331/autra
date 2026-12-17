@@ -9,6 +9,7 @@
 #include "NvM.h"
 #include "Det.h"
 #include "SchM_Dem.h"
+#include "Rte_DemCallbacks.h"
 
 /* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -53,7 +54,22 @@
 #error "Dem.c -> SchM_Dem.h: incompatible AUTOSAR release"
 #endif
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> Rte_DemCallbacks.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> Rte_DemCallbacks.h: incompatible AUTOSAR release"
+#endif
+
 /* === Private Macros ===================================================== */
+#define DEM_API_OCCURRENCE                 0x19u
+#define DEM_API_LOCK                       0x1au
+#define DEM_API_UNLOCK                     0x1bu
+#define DEM_API_FRAME_SELECT               0xb9u
+#define DEM_API_FRAME_SIZE                 0x1fu
+#define DEM_API_FRAME_READ                 0x1du
+#define DEM_API_AVAILABLE                  0xbeu
+#define DEM_API_EXTENDED                   0x6du
 #define DEM_API_FRAME_DATA                 0x6Eu
 #define DEM_API_FRAME_FILTER               0x3Fu
 #define DEM_API_FRAME_NEXT                 0x3Au
@@ -102,6 +118,12 @@
     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TFSLC)
 
 /* === Private Types ====================================================== */
+typedef struct {
+    uint64 first;
+    uint64 recent;
+    uint64 confirmed;
+} Dem_OrderType;
+
 typedef enum { DEM_COLD, DEM_STOPPED, DEM_PREINITIALIZED, DEM_INITIALIZED } Dem_PhaseType;
 typedef enum {
     DEM_CLEAR_IDLE,
@@ -111,8 +133,18 @@ typedef enum {
     DEM_CLEAR_ERROR
 } Dem_ClearStateType;
 typedef struct {
-    sint16 counter;      /**< Saturated between the configured debounce thresholds. */
-    uint8 failed_cycles; /**< Cycles with a qualified failure since the last clear. */
+    uint64 first;          /**< First failure sequence, zero until a failure. */
+    uint64 recent;         /**< Latest rising test-failed edge. */
+    uint64 confirmed;      /**< Sequence of entry into primary memory. */
+    uint64 pending_first;  /**< First queued rising edge in report order. */
+    uint64 pending_recent; /**< Last queued rising edge in report order. */
+    uint8 occurrences;     /**< Rising edges since storage, saturated at 255. */
+    uint8 since_first;     /**< Completed cycles since storage. */
+    uint8 since_last;      /**< Completed cycles since last failed test. */
+    uint8 failed_total;    /**< Completed cycles with TFTOC since storage. */
+    boolean sampling;      /**< Reader owns the capture buffer outside DEM_STATE. */
+    sint16 counter;        /**< Saturated between the configured debounce thresholds. */
+    uint8 failed_cycles;   /**< Cycles with a qualified failure since the last clear. */
     Dem_UdsStatusByteType status;
     Dem_MonitorStatusType monitor;    /**< Synchronous result, independent of pending UDS work. */
     uint16 pending;                   /**< Number of alternating qualified edges still to apply. */
@@ -134,6 +166,12 @@ typedef struct {
     boolean valid; /**< A filter has been requested since initialization. */
 } Dem_RecordFilterType;
 
+typedef struct {
+    uint16 event;  /**< Selected event or DEM_EVENT_COUNT. */
+    uint16 cursor; /**< Next candidate within the selection. */
+    uint8 record;  /**< Requested record, 255 selects all. */
+} Dem_FrameSelectionType;
+
 /* === Private Data ======================================================= */
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -147,6 +185,8 @@ static DEM_VAR_CLEARED boolean dem_setting;     /**< TRUE accepts status changes
 static DEM_VAR_CLEARED uint8
     dem_immediate[DEM_IMAGE_SIZE]; /**< Bytes eligible for an online write. */
 
+static DEM_VAR_CLEARED Dem_OrderType dem_order[DEM_EVENT_COUNT]; /**< Published order per event. */
+static DEM_VAR_CLEARED uint64 dem_sequence;      /**< Report order, restored from compact ranks. */
 static DEM_VAR_CLEARED Dem_WriteType dem_write;  /**< Single outstanding NvM snapshot. */
 static DEM_VAR_CLEARED boolean dem_dirty_online; /**< A new first confirmation requires a write. */
 static DEM_VAR_CLEARED uint32 dem_selected_dtc;  /**< Last selection, including unknown DTCs. */
@@ -154,7 +194,9 @@ static DEM_VAR_CLEARED boolean dem_selected;     /**< A selection has been submi
 static DEM_VAR_CLEARED Std_ReturnType dem_selection; /**< Selection check for dependent calls. */
 static DEM_VAR_CLEARED Dem_ClearStateType dem_clear; /**< State of the client's current clear. */
 static DEM_VAR_CLEARED boolean
-    dem_filter_valid; /**< Snapshot has been taken for the configured client. */
+    dem_filter_valid;                     /**< Snapshot has been taken for the configured client. */
+static DEM_VAR_CLEARED uint16 dem_locked; /**< Protected event index or DEM_EVENT_COUNT. */
+static DEM_VAR_CLEARED Dem_FrameSelectionType dem_frame; /**< Current freeze frame selection. */
 static DEM_VAR_CLEARED Dem_RecordFilterType dem_records; /**< Independent freeze frame iterator. */
 static DEM_VAR_CLEARED boolean dem_filter_with_fdc;      /**< Iterator was configured for FDC. */
 static DEM_VAR_CLEARED sint8 dem_filter_fdc[DEM_EVENT_COUNT]; /**< FDC at filter creation. */
@@ -171,6 +213,7 @@ static DEM_VAR_CLEARED boolean
 #include "Dem_MemMap.h"
 /** DEM_STATE protects live records and counters, reset at PreInit. */
 static DEM_VAR_CLEARED uint8 dem_history[DEM_HISTORY_SIZE];
+static DEM_VAR_CLEARED uint8 dem_protected[DEM_HISTORY_SIZE]; /**< Stable view while locked. */
 
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
@@ -271,11 +314,77 @@ static DEM_CODE void Dem_RestoreHistory(uint16 event) { (void)event; }
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 
+/* Preserve the relative order even when a shutdown-only event is absent from
+ * the online image. Ranks are compacted independently for each query. */
+static DEM_CODE uint32 Dem_EntryOffset(uint16 event)
+{
+    return (DEM_EVENT_COUNT * 2u) + DEM_HISTORY_SIZE + ((uint32)event * 10u);
+}
+
+static DEM_CODE void Dem_PutRank(uint8 *image, uint32 offset, uint16 rank)
+{
+    image[offset] = (uint8)(rank & 0xffu);
+    image[offset + 1u] = (uint8)(rank >> 8u);
+}
+
+static DEM_CODE uint64 Dem_GetRank(uint32 offset)
+{
+    const uint64 rank = (uint64)Dem_NvRam[offset] + ((uint64)Dem_NvRam[offset + 1u] * 256u);
+    return rank;
+}
+
+static DEM_CODE void Dem_SaveOrder(uint8 *image)
+{
+    for (uint16 i = 0u; i < DEM_EVENT_COUNT; ++i) {
+        const uint32 offset = Dem_EntryOffset(i);
+        const Dem_OrderType *const a = &dem_order[i];
+        uint16 first = 0u;
+        uint16 recent = 0u;
+        uint16 confirmed = 0u;
+        for (uint16 j = 0u; j < DEM_EVENT_COUNT; ++j) {
+            const Dem_OrderType *const b = &dem_order[j];
+            if ((b->first != 0u) && (b->first <= a->first)) {
+                ++first;
+            }
+            if ((b->recent != 0u) && (b->recent <= a->recent)) {
+                ++recent;
+            }
+            if ((b->confirmed != 0u) && (b->confirmed <= a->confirmed)) {
+                ++confirmed;
+            }
+        }
+        Dem_PutRank(image, offset + 4u, first);
+        Dem_PutRank(image, offset + 6u, recent);
+        Dem_PutRank(image, offset + 8u, confirmed);
+    }
+}
+
+static DEM_CODE void Dem_RestoreEntry(uint16 event)
+{
+    const uint32 offset = Dem_EntryOffset(event);
+    Dem_MonitorType *const state = &dem_monitors[event];
+    state->occurrences = Dem_NvRam[offset];
+    state->since_first = Dem_NvRam[offset + 1u];
+    state->since_last = Dem_NvRam[offset + 2u];
+    state->failed_total = Dem_NvRam[offset + 3u];
+    state->first = Dem_GetRank(offset + 4u);
+    state->recent = Dem_GetRank(offset + 6u);
+    state->confirmed = Dem_GetRank(offset + 8u);
+    dem_order[event] = (Dem_OrderType){state->first, state->recent, state->confirmed};
+}
+
 static DEM_CODE void Dem_Encode(uint8 *image, uint16 event)
 {
     const uint32 offset = (uint32)event * 2u;
     image[offset] = (dem_monitors[event].status & DEM_STORED_MASK) ^ DEM_UDS_STATUS_TNCSLC;
     image[offset + 1u] = dem_monitors[event].failed_cycles;
+    const uint32 entry = Dem_EntryOffset(event);
+    const Dem_MonitorType *const state = &dem_monitors[event];
+    image[entry] = state->occurrences;
+    image[entry + 1u] = state->since_first;
+    image[entry + 2u] = state->since_last;
+    image[entry + 3u] = state->failed_total;
+    dem_order[event] = (Dem_OrderType){state->first, state->recent, state->confirmed};
     Dem_SaveHistory(image, event);
 }
 
@@ -306,6 +415,13 @@ static DEM_CODE void Dem_Age(uint16 event)
         if (dem_history[age] >= (history->threshold - 1u)) {
             monitor->status &= (uint8)~DEM_UDS_STATUS_CDTC;
             monitor->failed_cycles = 0u;
+            monitor->occurrences = 0u;
+            monitor->since_first = 0u;
+            monitor->since_last = 0u;
+            monitor->failed_total = 0u;
+            monitor->first = 0u;
+            monitor->recent = 0u;
+            monitor->confirmed = 0u;
             Dem_EraseHistory(event);
         } else {
             ++dem_history[age];
@@ -407,6 +523,13 @@ static DEM_CODE void Dem_RequestInit(uint16 event, Dem_InitMonitorReasonType rea
     }
 }
 
+static DEM_CODE void Dem_Increment(uint8 *value)
+{
+    if (*value < 255u) {
+        ++(*value);
+    }
+}
+
 static DEM_CODE void Dem_UpdateQualified(uint16 event, boolean failed)
 {
     const Dem_EventConfigType *const config = &Dem_Events[event];
@@ -417,12 +540,27 @@ static DEM_CODE void Dem_UpdateQualified(uint16 event, boolean failed)
             (monitor->failed_cycles < config->confirmation)) {
             ++monitor->failed_cycles;
         }
+        const boolean rising = (monitor->status & DEM_UDS_STATUS_TF) == 0u;
+        monitor->since_last = 0u;
+        if (rising) {
+            if (monitor->first == 0u) {
+                monitor->first = monitor->pending_first;
+            }
+            monitor->recent = monitor->pending_recent;
+        }
         monitor->status |=
             DEM_UDS_STATUS_TF | DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_TFSLC;
         if ((monitor->failed_cycles == config->confirmation) &&
             ((monitor->status & DEM_UDS_STATUS_CDTC) == 0u)) {
             monitor->status |= DEM_UDS_STATUS_CDTC;
+            monitor->confirmed = monitor->pending_first;
+            monitor->occurrences = 1u;
             Dem_Publish(event);
+        } else if (rising && ((monitor->status & DEM_UDS_STATUS_CDTC) != 0u)) {
+            /* SWS_Dem_01237: only the first storage trigger requests an online write. */
+            Dem_Increment(&monitor->occurrences);
+        } else {
+            /* Repeated failures and unconfirmed events keep their count. */
         }
         Dem_ResetAge(event);
     } else {
@@ -446,6 +584,10 @@ static DEM_CODE void Dem_FlushEvent(uint16 event)
         Dem_UpdateQualified(event, state->next_failed);
         state->next_failed = !state->next_failed;
         --state->pending;
+        if (state->pending == 0u) {
+            state->pending_first = 0u;
+            state->pending_recent = 0u;
+        }
         --remaining;
         Dem_Notify(event, before);
     }
@@ -475,6 +617,14 @@ static DEM_CODE void Dem_Qualify(uint16 event, boolean failed)
             state->next_failed = failed;
         }
         if (state->pending < 65535u) {
+            /* A repeat in a later cycle can confirm without a new TF edge. */
+            if (failed) {
+                ++dem_sequence;
+                if (state->pending_first == 0u) {
+                    state->pending_first = dem_sequence;
+                }
+                state->pending_recent = dem_sequence;
+            }
             ++state->pending;
         } else {
             SchM_Exit_Dem_DEM_STATE();
@@ -574,9 +724,11 @@ static DEM_CODE Std_ReturnType Dem_ProcessReport(uint16 event, Dem_EventStatusTy
             ((monitor->status & (DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TFTOC)) == 0u) &&
             ((dem_phase == DEM_PREINITIALIZED) ||
              ((monitor->failed_cycles + 1u) >= config->confirmation))) {
+            dem_monitors[event].sampling = TRUE;
             SchM_Exit_Dem_DEM_STATE();
             sampled = Dem_Sample(event, frame);
             SchM_Enter_Dem_DEM_STATE();
+            dem_monitors[event].sampling = FALSE;
             if ((dem_phase == DEM_STOPPED) || !Dem_Accepts(event)) {
                 result = E_NOT_OK;
             }
@@ -640,32 +792,57 @@ Dem_ReadDid(uint16 event, uint8 record, uint16 id, uint8 *data, uint16 *size)
     return result;
 }
 
-static DEM_CODE Std_ReturnType
-Dem_ReadRecords(uint16 event, uint8 record, uint8 *data, uint32 *length)
+static DEM_CODE void Dem_Protect(uint16 event)
 {
-    Std_ReturnType result = (record == 0xffu) ? E_OK : DEM_WRONG_DTC;
-    uint32 size = 1u;
     const Dem_HistoryConfigType *const history = &Dem_History[event];
+    const boolean stored = (dem_monitors[event].status & DEM_UDS_STATUS_CDTC) != 0u;
+    const uint32 end = Dem_HistoryEnd(history);
+    for (uint32 i = history->offset; i < end; ++i) {
+        dem_protected[i] = stored ? dem_history[i] : 0u;
+    }
+}
+
+static DEM_CODE Std_ReturnType Dem_Frame(uint32 *total, uint8 *data, uint16 *capacity)
+{
+    const uint16 event = dem_frame.event;
+    const Dem_HistoryConfigType *const history = &Dem_History[event];
+    const boolean locked = dem_locked == event;
+    const uint8 *const view = locked ? dem_protected : dem_history;
+    const boolean stored = locked || ((dem_monitors[event].status & DEM_UDS_STATUS_CDTC) != 0u);
+    Std_ReturnType result = DEM_NO_SUCH_ELEMENT;
+    uint32 size = 0u;
     uint32 pos = history->offset;
     for (uint16 i = 0u; i < history->count; ++i) {
-        if ((record == 0xffu) || (record == history->numbers[i])) {
-            result = E_OK;
-            if (((dem_monitors[event].status & DEM_UDS_STATUS_CDTC) != 0u) &&
-                (dem_history[pos] == history->numbers[i])) {
-                if ((size + history->size) <= *length) {
-                    for (uint32 byte = 0u; byte < history->size; ++byte) {
-                        data[size + byte] = dem_history[pos + byte];
-                    }
+        if ((dem_frame.record == 0xffu) || (history->numbers[i] == dem_frame.record)) {
+            const boolean present = stored && (view[pos] == history->numbers[i]);
+            if (total != NULL_PTR) {
+                result = E_OK;
+                if (present) {
+                    size += history->size;
                 }
-                size += history->size;
+            } else if ((i >= dem_frame.cursor) && (present || (dem_frame.record != 0xffu))) {
+                const uint16 length = present ? history->size : 0u;
+                if (*capacity < length) {
+                    result = DEM_BUFFER_TOO_SMALL;
+                } else {
+                    for (uint16 k = 0u; k < length; ++k) {
+                        data[k] = view[pos + k];
+                    }
+                    *capacity = length;
+                    dem_frame.cursor = i + 1u;
+                    result = E_OK;
+                }
+                break;
+            } else {
+                /* Skip preceding or absent records in a wildcard selection. */
             }
         }
         pos += history->size;
     }
-    if ((result == E_OK) && (size <= *length)) {
-        data[0] = dem_monitors[event].status & DEM_STATUS_MASK;
+    if ((total != NULL_PTR) && ((result == E_OK) || (dem_frame.record == 0xffu))) {
+        *total = size;
+        result = E_OK;
     }
-    *length = size;
     return result;
 }
 
@@ -693,15 +870,17 @@ Dem_ReadDid(uint16 event, uint8 record, uint16 id, uint8 *data, uint16 *size)
     return DEM_NO_SUCH_ELEMENT;
 }
 
-static DEM_CODE Std_ReturnType
-Dem_ReadRecords(uint16 event, uint8 record, uint8 *data, uint32 *length)
+static DEM_CODE void Dem_Protect(uint16 event) { (void)event; }
+
+static DEM_CODE Std_ReturnType Dem_Frame(uint32 *total, uint8 *data, uint16 *capacity)
 {
-    Std_ReturnType result = (record == 0xffu) ? E_OK : DEM_WRONG_DTC;
-    uint32 size = 1u;
-    if ((result == E_OK) && (size <= *length)) {
-        data[0] = dem_monitors[event].status & DEM_STATUS_MASK;
+    (void)data;
+    (void)capacity;
+    Std_ReturnType result = DEM_NO_SUCH_ELEMENT;
+    if ((dem_frame.record == 0xffu) && (total != NULL_PTR)) {
+        *total = 0u;
+        result = E_OK;
     }
-    *length = size;
     return result;
 }
 
@@ -721,6 +900,13 @@ static DEM_CODE void Dem_FinishCycle(uint16 cycle)
                 monitor->status &= (uint8)~DEM_UDS_STATUS_PDTC;
                 if ((monitor->status & DEM_UDS_STATUS_CDTC) == 0u) {
                     monitor->failed_cycles = 0u;
+                }
+            }
+            if ((monitor->status & DEM_UDS_STATUS_CDTC) != 0u) {
+                Dem_Increment(&monitor->since_first);
+                Dem_Increment(&monitor->since_last);
+                if ((monitor->status & DEM_UDS_STATUS_TFTOC) != 0u) {
+                    Dem_Increment(&monitor->failed_total);
                 }
             }
             Dem_Age(event);
@@ -961,12 +1147,73 @@ static DEM_CODE Std_ReturnType Dem_Selection(uint8 api, uint8 client, uint8 *sta
     return Dem_Report(api, error, result);
 }
 
+static DEM_CODE Std_ReturnType Dem_TargetFrame(uint8 client, uint8 api, uint8 record)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    uint8 error = Dem_CheckClient(client);
+    Std_ReturnType result = E_NOT_OK;
+    if (error == 0u) {
+        if (!dem_selected) {
+            error = DEM_E_WRONG_CONDITION;
+        } else if ((dem_clear == DEM_CLEAR_QUEUED) || (dem_clear == DEM_CLEAR_WRITING)) {
+            result = DEM_BUSY;
+        } else if (dem_selection != E_OK) {
+            result = dem_selection;
+        } else if (dem_selected_dtc == DEM_DTC_GROUP_ALL_DTCS) {
+            result = DEM_WRONG_DTC;
+        } else {
+            for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
+                if (Dem_Events[event].dtc == dem_selected_dtc) {
+                    if (api == DEM_API_FRAME_SELECT) {
+                        dem_frame.event = event;
+                        dem_frame.cursor = 0u;
+                        dem_frame.record = record;
+                        result = E_OK;
+                    } else if ((dem_locked != DEM_EVENT_COUNT) && (dem_locked != event)) {
+                        error = DEM_E_WRONG_CONDITION;
+                    } else {
+                        if (dem_locked == DEM_EVENT_COUNT) {
+                            Dem_Protect(event);
+                            dem_locked = event;
+                        }
+                        result = E_OK;
+                    }
+                }
+            }
+        }
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(api, error, result);
+}
+
+static DEM_CODE Std_ReturnType
+Dem_ReadFrame(uint8 client, uint8 api, uint32 *total, uint8 *data, uint16 *capacity)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    uint8 error = Dem_CheckClient(client);
+    Std_ReturnType result = E_NOT_OK;
+    if (error == 0u) {
+        if (dem_frame.event == DEM_EVENT_COUNT) {
+            error = DEM_E_WRONG_CONDITION;
+        } else if (
+            (api == DEM_API_FRAME_SIZE) ? (total == NULL_PTR)
+                                        : ((data == NULL_PTR) || (capacity == NULL_PTR))) {
+            error = DEM_E_PARAM_POINTER;
+        } else {
+            result = Dem_Frame(total, data, capacity);
+        }
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(api, error, result);
+}
+
 static DEM_CODE void Dem_Reset(void)
 {
     for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
         dem_monitors[event] =
             (Dem_MonitorType){.status = DEM_INITIAL_STATUS, .monitor = DEM_MONITOR_STATUS_TNCTOC};
         Dem_EraseHistory(event);
+        dem_order[event] = (Dem_OrderType){0};
     }
 
     for (uint16 cycle = 0u; cycle < DEM_CYCLE_COUNT; ++cycle) {
@@ -977,12 +1224,15 @@ static DEM_CODE void Dem_Reset(void)
     for (uint16 condition = 0u; condition < condition_count; ++condition) {
         dem_conditions[condition] = Dem_Conditions[condition].initial;
     }
+    dem_sequence = 65535u; /* PreInit reports follow all possible restored ranks. */
     dem_setting = TRUE;
     dem_dirty_online = FALSE;
     dem_write.active = FALSE;
     dem_selected = FALSE;
     dem_clear = DEM_CLEAR_IDLE;
     dem_filter_valid = FALSE;
+    dem_locked = DEM_EVENT_COUNT;
+    dem_frame.event = DEM_EVENT_COUNT;
     dem_records.valid = FALSE;
     dem_phase = DEM_PREINITIALIZED;
 }
@@ -996,6 +1246,7 @@ static DEM_CODE void Dem_StartWrite(void)
         for (uint32 byte = 0u; byte < DEM_IMAGE_SIZE; ++byte) {
             dem_write.payload[byte] = dem_immediate[byte];
         }
+        Dem_SaveOrder(dem_write.payload);
         dem_dirty_online = FALSE;
     }
     SchM_Exit_Dem_DEM_STATE();
@@ -1007,8 +1258,10 @@ static DEM_CODE void Dem_StartWrite(void)
             if (clearing) {
                 dem_clear = DEM_CLEAR_WRITING;
             }
+        } else if (clearing) {
+            dem_clear = DEM_CLEAR_ERROR;
         } else {
-            dem_dirty_online = dem_dirty_online || dirty;
+            /* SWS_Dem_00579: consume this write, preserving any newer publication. */
         }
         SchM_Exit_Dem_DEM_STATE();
     }
@@ -1092,6 +1345,34 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC, u
     return Dem_Report(DEM_API_FRAME_NEXT, error, result);
 }
 
+static DEM_CODE Std_ReturnType Dem_ReadEventData(
+    uint8 api,
+    Dem_EventIdType id,
+    uint8 record,
+    uint16 did,
+    uint8 *data,
+    uint16 *size)
+{
+    const uint16 event = Dem_FindEvent(id);
+    Std_ReturnType result = E_NOT_OK;
+    SchM_Enter_Dem_DEM_STATE();
+    const uint8 error = Dem_CheckEvent(event, (data != NULL_PTR) && (size != NULL_PTR), FALSE);
+    if (error == 0u) {
+        if (api == DEM_API_EXTENDED) {
+            /* No extended records are configured. ISO 14229 reserves the other numbers. */
+            if ((record > 0u) && (record <= 0xefu)) {
+                result = DEM_NO_SUCH_ELEMENT;
+            }
+        } else if ((record != 0xffu) && !dem_monitors[event].sampling) {
+            result = Dem_ReadDid(event, record, did, data, size);
+        } else {
+            /* The requested data cannot be accessed. */
+        }
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(api, error, result);
+}
+
 DEM_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
     Dem_EventIdType EventId,
     uint8 RecordNumber,
@@ -1099,16 +1380,22 @@ DEM_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
     uint8 *DestBuffer,
     uint16 *BufSize)
 {
-    const uint16 event = Dem_FindEvent(EventId);
-    Std_ReturnType result = E_NOT_OK;
-    SchM_Enter_Dem_DEM_STATE();
-    const uint8 error =
-        Dem_CheckEvent(event, (DestBuffer != NULL_PTR) && (BufSize != NULL_PTR), FALSE);
-    if ((error == 0u) && (RecordNumber != 0xffu)) {
-        result = Dem_ReadDid(event, RecordNumber, DataId, DestBuffer, BufSize);
-    }
-    SchM_Exit_Dem_DEM_STATE();
-    return Dem_Report(DEM_API_FRAME_DATA, error, result);
+    return Dem_ReadEventData(
+        DEM_API_FRAME_DATA,
+        EventId,
+        RecordNumber,
+        DataId,
+        DestBuffer,
+        BufSize);
+}
+
+DEM_CODE Std_ReturnType Dem_GetEventExtendedDataRecordEx(
+    Dem_EventIdType EventId,
+    uint8 RecordNumber,
+    uint8 *DestBuffer,
+    uint16 *BufSize)
+{
+    return Dem_ReadEventData(DEM_API_EXTENDED, EventId, RecordNumber, 0u, DestBuffer, BufSize);
 }
 
 DEM_CODE Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId)
@@ -1292,6 +1579,7 @@ DEM_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr)
                 const uint32 offset = (uint32)event * 2u;
                 Dem_MonitorType *const monitor = &dem_monitors[event];
                 Dem_RestoreHistory(event);
+                Dem_RestoreEntry(event);
                 monitor->status = DEM_UDS_STATUS_TNCTOC |
                     ((Dem_NvRam[offset] & DEM_STORED_MASK) ^ DEM_UDS_STATUS_TNCSLC);
                 monitor->failed_cycles = Dem_NvRam[offset + 1u];
@@ -1321,6 +1609,7 @@ DEM_CODE void Dem_Shutdown(void)
         for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
             Dem_Encode(Dem_NvRam, event);
         }
+        Dem_SaveOrder(Dem_NvRam);
         dem_phase = DEM_STOPPED;
     } else {
         error = DEM_E_UNINIT;
@@ -1555,6 +1844,7 @@ Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOr
         } else {
             dem_clear = DEM_CLEAR_IDLE;
             dem_selected = TRUE;
+            dem_frame.event = DEM_EVENT_COUNT;
             dem_selected_dtc = DTC;
             dem_selection = E_OK;
             if ((DTCFormat != DEM_DTC_FORMAT_UDS) || (DTC > DEM_DTC_GROUP_ALL_DTCS)) {
@@ -1574,22 +1864,89 @@ Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOr
     return Dem_Report(DEM_API_SELECT_DTC, error, result);
 }
 
-DEM_CODE Std_ReturnType
-Dem_ReadSnapshot(uint8 ClientId, uint32 DTC, uint8 Record, uint8 *Data, uint32 *Length)
+DEM_CODE Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId)
 {
-    Std_ReturnType result = E_NOT_OK;
+    return Dem_TargetFrame(ClientId, DEM_API_LOCK, 0u);
+}
+
+DEM_CODE Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId)
+{
     SchM_Enter_Dem_DEM_STATE();
-    const uint8 error = Dem_CheckClient(ClientId);
-    if ((error == 0u) && (Data != NULL_PTR) && (Length != NULL_PTR)) {
-        result = DEM_WRONG_DTC;
-        for (uint16 event = 0u; event < DEM_EVENT_COUNT; ++event) {
-            if ((DTC != 0u) && (Dem_Events[event].dtc == DTC)) {
-                result = Dem_ReadRecords(event, Record, Data, Length);
+    uint8 error = Dem_CheckClient(ClientId);
+    if ((error == 0u) && !dem_selected) {
+        error = DEM_E_WRONG_CONDITION;
+    }
+    if (error == 0u) {
+        dem_locked = DEM_EVENT_COUNT;
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(DEM_API_UNLOCK, error, (error == 0u) ? E_OK : E_NOT_OK);
+}
+
+DEM_CODE Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber)
+{
+    return Dem_TargetFrame(ClientId, DEM_API_FRAME_SELECT, RecordNumber);
+}
+
+DEM_CODE Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId, uint32 *SizeOfFreezeFrame)
+{
+    return Dem_ReadFrame(ClientId, DEM_API_FRAME_SIZE, SizeOfFreezeFrame, NULL_PTR, NULL_PTR);
+}
+
+DEM_CODE Std_ReturnType
+Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer, uint16 *BufSize)
+{
+    return Dem_ReadFrame(ClientId, DEM_API_FRAME_READ, NULL_PTR, DestBuffer, BufSize);
+}
+
+DEM_CODE Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId, boolean *AvailableStatus)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    const uint8 error = Dem_CheckEvent(Dem_FindEvent(EventId), AvailableStatus != NULL_PTR, FALSE);
+    if (error == 0u) {
+        *AvailableStatus = TRUE;
+    }
+    SchM_Exit_Dem_DEM_STATE();
+    return Dem_Report(DEM_API_AVAILABLE, error, (error == 0u) ? E_OK : E_NOT_OK);
+}
+
+DEM_CODE Std_ReturnType
+Dem_GetDTCByOccurrenceTime(uint8 ClientId, Dem_DTCRequestType DTCRequest, uint32 *DTC)
+{
+    SchM_Enter_Dem_DEM_STATE();
+    uint8 error = Dem_CheckClient(ClientId);
+    Std_ReturnType result = DEM_NO_SUCH_ELEMENT;
+    if ((error == 0u) && (DTC == NULL_PTR)) {
+        error = DEM_E_PARAM_POINTER;
+    }
+    if ((error == 0u) &&
+        ((DTCRequest < DEM_FIRST_FAILED_DTC) || (DTCRequest > DEM_MOST_REC_DET_CONFIRMED_DTC))) {
+        error = DEM_E_PARAM_DATA;
+    }
+    if (error == 0u) {
+        const boolean earliest =
+            (DTCRequest == DEM_FIRST_FAILED_DTC) || (DTCRequest == DEM_FIRST_DET_CONFIRMED_DTC);
+        uint64 best = 0u;
+        for (uint16 i = 0u; i < DEM_EVENT_COUNT; ++i) {
+            const Dem_MonitorType *const state = &dem_monitors[i];
+            uint64 order = state->confirmed;
+            if (DTCRequest == DEM_FIRST_FAILED_DTC) {
+                order = state->first;
+            } else if (DTCRequest == DEM_MOST_RECENT_FAILED_DTC) {
+                order = state->recent;
+            } else {
+                /* Confirmation is independent of subsequent test-failed edges. */
+            }
+            if ((Dem_Events[i].dtc != 0u) && ((state->status & DEM_UDS_STATUS_CDTC) != 0u) &&
+                (order != 0u) && ((best == 0u) || (earliest ? (order < best) : (order > best)))) {
+                best = order;
+                *DTC = Dem_Events[i].dtc;
+                result = E_OK;
             }
         }
     }
     SchM_Exit_Dem_DEM_STATE();
-    return result;
+    return Dem_Report(DEM_API_OCCURRENCE, error, (error == 0u) ? result : E_NOT_OK);
 }
 
 DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId)
@@ -1606,6 +1963,11 @@ DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId)
     if (result == E_OK) {
         switch (dem_clear) {
             case DEM_CLEAR_IDLE:
+                if ((dem_locked < DEM_EVENT_COUNT) && Dem_IsSelected(dem_locked)) {
+                    result = DEM_BUSY;
+                    break;
+                }
+                dem_frame.event = DEM_EVENT_COUNT;
                 Dem_ResetSelection();
                 result = DEM_PENDING;
                 break;

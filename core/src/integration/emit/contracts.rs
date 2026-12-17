@@ -320,6 +320,15 @@ typedef {} {}{suffix};
                 datatype.native_type, datatype.symbol
             ));
         }
+        if let Some(dem) = &description.dem
+            && !composition
+                .types
+                .iter()
+                .any(|data| data.symbol == "Dem_MaxDataValueType")
+        {
+            let width = dem.max_data_size();
+            types.push_str(&format!("\n/** Largest configured event record, one byte for an empty selection. */\ntypedef uint8 Dem_MaxDataValueType[{width}];\n"));
+        }
         let additional_types = if self.description().dem.is_some() {
             "\n#include \"Dem_Types.h\""
         } else {
@@ -918,6 +927,10 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 c_layout::header(&guard, &body)
             );
             files.push((component.header.clone(), application_header.into_bytes()));
+            if name == "Dem" {
+                // The mapped service uses the Dem module's existing memory sections.
+                continue;
+            }
             files.push((
                 format!("include/Rte_{name}_Type.h"),
                 header(
@@ -936,6 +949,14 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
             files.push((
                 format!("include/{name}_MemMap.h"),
                 super::memmap::component(name).into_bytes(),
+            ));
+        }
+        if description.dem.is_some() {
+            files.push((
+                "include/Rte_Dem_Type.h".into(),
+                super::outputs::trusted_asset("runtime/os/include/Rte_Dem_Type.h")?
+                    .bytes
+                    .to_vec(),
             ));
         }
         let provenance = serde_json::json!({ "format": "autosar-component-contract-v2", "profile": description.profile,

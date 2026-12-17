@@ -19,7 +19,11 @@ static void expect(boolean ok)
 static uint8 read_status(Dem_EventIdType event)
 {
     uint8 status = 0u;
-    expect(Dem_GetEventUdsStatus(event, &status) == E_OK);
+    if (event == 1u) {
+        expect(Rte_Call_DiagnosticInfo_GetEventUdsStatus(&status) == E_OK);
+    } else {
+        expect(event == 2u && Rte_Call_DiagnosticInfoShutdown_GetEventUdsStatus(&status) == E_OK);
+    }
     return status;
 }
 
@@ -54,7 +58,26 @@ Std_ReturnType App_DemTriggerOnMonitorStatus(void)
 static void report_events(void)
 {
     sint8 fdc = 42;
-    expect(Dem_GetFaultDetectionCounter(2u, &fdc) == DEM_E_NO_FDC_AVAILABLE);
+    Dem_MaxDataValueType data = {0x75u};
+    uint16 size = sizeof(data);
+    boolean available = FALSE;
+    uint32 dtc = 0u;
+    uint8 monitor = 0u;
+    expect(Rte_Call_DiagnosticInfo_GetEventAvailable(&available) == E_OK && available);
+    expect(Rte_Call_DiagnosticInfo_GetMonitorStatus(&monitor) == E_OK);
+    expect(monitor == DEM_MONITOR_STATUS_TNCTOC);
+    expect(Rte_Call_DiagnosticInfo_GetDTCOfEvent(DEM_DTC_FORMAT_UDS, &dtc) == E_OK);
+    expect(dtc == 0x123456u);
+    expect(
+        Rte_Call_DiagnosticInfo_GetEventExtendedDataRecordEx(1u, data, &size) ==
+        RTE_E_DiagnosticInfo_DEM_NO_SUCH_ELEMENT);
+    expect(
+        Rte_Call_DiagnosticInfo_GetEventFreezeFrameDataEx(1u, 0x1234u, data, &size) ==
+        RTE_E_DiagnosticInfo_DEM_NO_SUCH_ELEMENT);
+    expect(size == sizeof(data) && data[0] == 0x75u);
+    expect(
+        Rte_Call_DiagnosticInfoShutdown_GetFaultDetectionCounter(&fdc) ==
+        RTE_E_DiagnosticInfo_DEM_E_NO_FDC_AVAILABLE);
     expect(fdc == 42);
     expect(Rte_Call_DiagnosticMonitor_SetEventStatus(DEM_EVENT_STATUS_PREFAILED) == E_NOT_OK);
     expect(read_status(1u) == 0x50u);
@@ -74,6 +97,15 @@ static void report_events(void)
     expect(read_status(1u) == 0x65u);
     (void)Dem_SetEventStatus(2u, DEM_EVENT_STATUS_FAILED);
     expect(read_status(2u) == 0x50u);
+}
+
+static void check_order(uint32 most_recent)
+{
+    uint32 dtc;
+    expect(Dem_GetDTCByOccurrenceTime(0u, 1u, &dtc) == E_OK && dtc == 0x123456u);
+    expect(Dem_GetDTCByOccurrenceTime(0u, 2u, &dtc) == E_OK && dtc == most_recent);
+    expect(Dem_GetDTCByOccurrenceTime(0u, 3u, &dtc) == E_OK && dtc == 0x123456u);
+    expect(Dem_GetDTCByOccurrenceTime(0u, 4u, &dtc) == E_OK && dtc == 0x654321u);
 }
 
 static void check_filter(void)
@@ -108,6 +140,10 @@ Ingress_CODE void Ingress_Periodic(void)
 {
     const char *const mode = getenv("AUTRA_TEST_DEM_OPERATION");
     if (phase == 0u) {
+        if ((read_status(1u) == 0x6cu) && (read_status(2u) == 0x6cu)) {
+            check_order(
+                (mode != NULL && strcmp(mode, "restored-refail") == 0) ? 0x123456u : 0x654321u);
+        }
         (void)fprintf(
             stderr,
             "dem-start=%02x,%02x\n",
@@ -116,6 +152,12 @@ Ingress_CODE void Ingress_Periodic(void)
         if ((mode != NULL) && (strcmp(mode, "report") == 0)) {
             report_events();
             phase = 3u;
+        } else if ((mode != NULL) && (strcmp(mode, "refail") == 0)) {
+            expect(Dem_SetEnableCondition(3u, TRUE) == E_OK);
+            expect(Dem_SetEventStatus(2u, DEM_EVENT_STATUS_FAILED) == E_OK);
+            expect(Dem_SetEventStatus(1u, DEM_EVENT_STATUS_PASSED) == E_OK);
+            expect(Dem_SetEventStatus(1u, DEM_EVENT_STATUS_FAILED) == E_OK);
+            phase = 4u;
         } else if ((mode != NULL) && (strcmp(mode, "clear") == 0)) {
             expect(
                 Dem_SelectDTC(0u, 0x123456u, DEM_DTC_FORMAT_UDS, DEM_DTC_ORIGIN_PRIMARY_MEMORY) ==
@@ -127,14 +169,25 @@ Ingress_CODE void Ingress_Periodic(void)
         if (phase == 0u) {
             phase = 1u;
         }
+    } else if (phase == 4u) {
+        check_order(0x123456u);
+        (void)fprintf(stderr, "dem-refail-ok\n");
+        phase = 2u;
     } else if (phase == 3u) {
         check_filter();
+        check_order(0x654321u);
         expect(monitor_changes == 3u && uds_changes == 3u && init_reason == 2u);
         (void)fprintf(stderr, "dem-callbacks-ok\n");
         phase = 2u;
     } else if (phase == 1u) {
         const Std_ReturnType result = Dem_ClearDTC(0u);
         if (result != DEM_PENDING) {
+            if (getenv("AUTRA_TEST_NV_STORE_WRITE_FAILURE") != NULL) {
+                expect(result == DEM_CLEAR_MEMORY_ERROR);
+                (void)fprintf(stderr, "dem-clear-error\n");
+                phase = 2u;
+                return;
+            }
             expect(result == E_OK);
             expect(init_reason == 1u);
             expect(read_status(1u) == 0x50u);

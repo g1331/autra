@@ -43,6 +43,7 @@ target_include_directories(bsw_reference PUBLIC
     "${ecu}/include"
     "${ecu}/src"
     "${host}/include"
+    "${os}/include"
 )
 
 # Export compile commands at configure time without adding OS and ECU objects to
@@ -163,6 +164,10 @@ add_test(NAME nvm COMMAND test_nvm)
 add_executable(test_diagnostics test_diagnostics.c)
 target_link_libraries(test_diagnostics PRIVATE bsw_reference unity)
 add_test(NAME diagnostics COMMAND test_diagnostics)
+
+add_executable(test_dem_writes test_dem_writes.c)
+target_link_libraries(test_dem_writes PRIVATE bsw_reference unity)
+add_test(NAME dem_writes COMMAND test_dem_writes)
 
 add_executable(test_routing test_routing.c)
 target_link_libraries(test_routing PRIVATE bsw_reference unity)

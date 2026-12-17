@@ -208,7 +208,7 @@ fn dem_owns_a_single_sized_block_and_blocks_its_removal() {
     let mut w = Workspace::create(&dir.0, "Demo").unwrap();
     let block = w
         .apply_diagnostic_change(
-            &change(json!({"block":{"name":"Storage","length":4}})),
+            &change(json!({"block":{"name":"Storage","length":24}})),
             None,
         )
         .unwrap();

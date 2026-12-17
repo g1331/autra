@@ -27,13 +27,18 @@ pub(in crate::integration) const RTE: &str = "rte";
 pub(in crate::integration) const ECU: &str = "ecu-config";
 
 /// Trusted inputs reserved at their existing generated output paths.
-const TEMPLATES: [(&str, &str, &str); 21] = [
+const TEMPLATES: [(&str, &str, &str); 22] = [
     (
         "runtime/bsw/diag/Det/include/Det_MemMap.h.in",
         MEMMAP,
         "include/Det_MemMap.h",
     ),
     ("runtime/ecu/templates/Rte.h.in", RTE, "include/Rte.h"),
+    (
+        "runtime/os/include/Rte_Dem_Type.h",
+        RTE,
+        "include/Rte_Dem_Type.h",
+    ),
     ("runtime/os/include/Rte_Type.h", RTE, "include/Rte_Type.h"),
     ("runtime/ecu/include/Rte_Cfg.h", RTE, "include/Rte_Cfg.h"),
     (
@@ -215,7 +220,13 @@ impl EcuOutputs {
             if delivery_mode.is_config_only() && is_host_only_template(asset.relative_path) {
                 continue;
             }
-            if !dem && asset.relative_path == "runtime/bsw/diag/Dem/include/Dem_MemMap.h" {
+            if !dem
+                && matches!(
+                    asset.relative_path,
+                    "runtime/bsw/diag/Dem/include/Dem_MemMap.h"
+                        | "runtime/os/include/Rte_Dem_Type.h"
+                )
+            {
                 continue;
             }
             if let Some((producer, path)) = template_of(asset) {

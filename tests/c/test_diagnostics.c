@@ -162,6 +162,7 @@ void BswM_Dcm_CommunicationMode_CurrentState(
 
 static uint8 environment;
 static boolean read_failed;
+static boolean probe_capture;
 static boolean serving;
 static uint8 response[DCM_CAPACITY];
 static PduLengthType received;
@@ -169,6 +170,16 @@ static PduLengthType received;
 static Std_ReturnType read_environment(uint8 *data)
 {
     TEST_ASSERT_FALSE(observed.held);
+    if (probe_capture) {
+        uint8 value = 77u;
+        uint16 size = 1u;
+        TEST_ASSERT_EQUAL_UINT(
+            E_NOT_OK,
+            Dem_GetEventFreezeFrameDataEx(EVENT_ID, 3u, 0x1234u, &value, &size));
+        TEST_ASSERT_EQUAL_UINT(77u, value);
+        TEST_ASSERT_EQUAL_UINT(1u, size);
+        probe_capture = FALSE;
+    }
     data[0] = environment;
     return read_failed ? E_NOT_OK : E_OK;
 }
@@ -930,6 +941,112 @@ static void passed_cycle(void)
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetOperationCycleState(0u, DEM_CYCLE_STATE_START));
 }
 
+/* Verifies: SWS_Dem_00074, 00270, 00271, 00630, 00996, 01270, 01271, 01348, 01389, 00233, 00234 */
+static void dem_record_selection_protects_a_consistent_view(void)
+{
+    Std_ReturnType (*lock)(uint8) = Dem_DisableDTCRecordUpdate;
+    Std_ReturnType (*unlock)(uint8) = Dem_EnableDTCRecordUpdate;
+    Std_ReturnType (*select_record)(uint8, uint8) = Dem_SelectFreezeFrameData;
+    Std_ReturnType (*measure)(uint8, uint32 *) = Dem_GetSizeOfFreezeFrameSelection;
+    Std_ReturnType (*next)(uint8, uint8 *, uint16 *) = Dem_GetNextFreezeFrameData;
+    uint8 frame[5] = {99u};
+    uint16 length = 5u;
+    uint32 total = 99u;
+    NvM_Init(NULL_PTR);
+    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i) {
+        Dem_NvRam[i] = 0u;
+    }
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SelectDTC(0u, 0xffffffu, 1u, 1u));
+    TEST_ASSERT_EQUAL_UINT(DEM_WRONG_DTC, select_record(0u, 3u));
+    select_dtc();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, measure(0u, &total));
+    expect_development_error(DEM_MODULE_ID, 0x1fu, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, next(0u, frame, &length));
+    expect_development_error(DEM_MODULE_ID, 0x1du, 0x40u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, select_record(0u, 4u));
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, measure(0u, &total));
+    TEST_ASSERT_EQUAL_UINT(99u, total);
+    TEST_ASSERT_EQUAL_UINT(E_OK, lock(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, select_record(0u, 3u));
+    environment = 55u;
+    probe_capture = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    TEST_ASSERT_FALSE(probe_capture);
+    Dem_MainFunction();
+    expect_event_status(0x2fu);
+    TEST_ASSERT_EQUAL_UINT(E_OK, measure(0u, &total));
+    TEST_ASSERT_EQUAL_UINT(0u, total);
+    TEST_ASSERT_EQUAL_UINT(E_OK, next(0u, frame, &length));
+    TEST_ASSERT_EQUAL_UINT(0u, length);
+    TEST_ASSERT_EQUAL_UINT(99u, frame[0]);
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, next(0u, frame, &length));
+    TEST_ASSERT_EQUAL_UINT(E_OK, unlock(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, lock(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, select_record(0u, 255u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, measure(0u, &total));
+    TEST_ASSERT_EQUAL_UINT(10u, total);
+    TEST_ASSERT_EQUAL_UINT(DEM_BUSY, Dem_ClearDTC(0u));
+    length = 4u;
+    TEST_ASSERT_EQUAL_UINT(DEM_BUFFER_TOO_SMALL, next(0u, frame, &length));
+    TEST_ASSERT_EQUAL_UINT(99u, frame[0]);
+    TEST_ASSERT_EQUAL_UINT(4u, length);
+    length = 5u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, next(0u, frame, &length));
+    TEST_ASSERT_EQUAL_UINT(3u, frame[0]);
+    TEST_ASSERT_EQUAL_UINT(55u, frame[4]);
+    passed_cycle();
+    passed_cycle();
+    passed_cycle();
+    TEST_ASSERT_EQUAL_UINT(E_OK, next(0u, frame, &length));
+    TEST_ASSERT_EQUAL_UINT(7u, frame[0]);
+    TEST_ASSERT_EQUAL_UINT(55u, frame[4]);
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, next(0u, frame, &length));
+    TEST_ASSERT_EQUAL_UINT(E_OK, unlock(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, measure(0u, &total));
+    TEST_ASSERT_EQUAL_UINT(0u, total);
+}
+
+/* Verifies: SWS_Dem_01358–01360, 00011, 00523, 00580, 00625, 00218, 00221, 00935 */
+static void dem_stored_counters_saturate_and_survive_restart(void)
+{
+    Std_ReturnType (*query)(uint8, Dem_DTCRequestType, uint32 *) = Dem_GetDTCByOccurrenceTime;
+    uint32 dtc = 99u;
+    NvM_Init(NULL_PTR);
+    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i) {
+        Dem_NvRam[i] = 0u;
+    }
+    Dem_PreInit();
+    Dem_Init(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(DEM_NO_SUCH_ELEMENT, query(0u, 1u, &dtc));
+    TEST_ASSERT_EQUAL_UINT(99u, dtc);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+    Dem_Shutdown();
+    const uint8 initial[] = {1u, 0u, 0u, 0u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, &Dem_NvRam[13], 4u);
+    Dem_Init(NULL_PTR);
+    for (uint16 i = 0u; i < 257u; ++i) {
+        TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PASSED));
+        TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
+        TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    }
+    Dem_Shutdown();
+    const uint8 failed[] = {255u, 255u, 1u, 255u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(failed, &Dem_NvRam[13], 4u);
+    Dem_Init(NULL_PTR);
+    for (uint16 i = 0u; i < 256u; ++i) {
+        TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
+    }
+    TEST_ASSERT_EQUAL_UINT(E_OK, query(0u, 4u, &dtc));
+    TEST_ASSERT_EQUAL_UINT(DTC, dtc);
+    Dem_Shutdown();
+    const uint8 saturated[] = {255u, 255u, 255u, 255u};
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(saturated, &Dem_NvRam[13], 4u);
+}
+
 static void expect_reply(const uint8 *expected, uint32 length)
 {
     TEST_ASSERT_EQUAL_UINT(length, received);
@@ -1191,6 +1308,8 @@ int main(void)
     RUN_TEST(test_filter_request_replaces_the_previous_iterator);
     RUN_TEST(test_selection_is_replaced_even_when_the_new_dtc_is_unknown);
     RUN_TEST(test_monitor_is_synchronous_and_uds_reset_runs_on_main);
+    RUN_TEST(dem_record_selection_protects_a_consistent_view);
+    RUN_TEST(dem_stored_counters_saturate_and_survive_restart);
     RUN_TEST(test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry);
     RUN_TEST(dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests);
     RUN_TEST(test_SWS_Dcm_01623_snapshot_records_and_aging);

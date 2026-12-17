@@ -4,6 +4,7 @@
 
 /* === Includes =========================================================== */
 #include "Dem_Types.h"
+#include "Rte_Dem_Type.h"
 #include "Dem_Version.h"
 #include "MemMap_Version.h"
 
@@ -20,6 +21,13 @@
 #error "Dem.h -> Dem_MemMap.h: missing AUTOSAR release"
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dem.h -> Dem_MemMap.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "Dem.h -> Rte_Dem_Type.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.h -> Rte_Dem_Type.h: incompatible AUTOSAR release"
 #endif
 
 /* === Public Functions & Callbacks ======================================= */
@@ -448,6 +456,103 @@ DEM_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
     Dem_EventIdType EventId,
     uint8 RecordNumber,
     uint16 DataId,
+    uint8 *DestBuffer,
+    uint16 *BufSize);
+
+/** Protect a consistent view of the selected single DTC.
+ * @param[in] ClientId Configured client.
+ * @return E_OK, DEM_BUSY, a selection error or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Non-reentrant for the same client.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId);
+
+/** Release the protected view.
+ * @param[in] ClientId Configured client.
+ * @return E_OK on release or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Non-reentrant for the same client.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
+
+/** Restart record iteration for the selected DTC.
+ * @param[in] ClientId Configured client.
+ * @param[in] RecordNumber Record number or 255 for all records.
+ * @return E_OK, DEM_BUSY, a selection error or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Non-reentrant for the same client.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber);
+
+/** Measure selected records including their headers.
+ * @param[in] ClientId Configured client.
+ * @param[out] SizeOfFreezeFrame Total stored bytes on success.
+ * @return E_OK, DEM_NO_SUCH_ELEMENT or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Non-reentrant for the same client.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType
+Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId, uint32 *SizeOfFreezeFrame);
+
+/** Read one selected record without consuming a short-buffer attempt.
+ * @param[in] ClientId Configured client.
+ * @param[out] DestBuffer Record header and DID bytes.
+ * @param[in,out] BufSize Capacity on entry and bytes written on success.
+ * @return E_OK, DEM_BUFFER_TOO_SMALL, DEM_NO_SUCH_ELEMENT or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Non-reentrant for the same client.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType
+Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer, uint16 *BufSize);
+
+/** Query primary memory by failure or confirmation order.
+ * @param[in] ClientId Configured client.
+ * @param[in] DTCRequest First or most recent failure or confirmation.
+ * @param[out] DTC Matching UDS code on success.
+ * @return E_OK, DEM_NO_SUCH_ELEMENT or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Non-reentrant for the same client.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType
+Dem_GetDTCByOccurrenceTime(uint8 ClientId, Dem_DTCRequestType DTCRequest, uint32 *DTC);
+
+/** Read availability for a statically enabled event.
+ * @param[in] EventId Configured event.
+ * @param[out] AvailableStatus Availability on success.
+ * @return E_OK on success or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Reentrant.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId, boolean *AvailableStatus);
+
+/** Query an extended record in the snapshot-only configuration.
+ * @param[in] EventId Configured event.
+ * @param[in] RecordNumber Extended record number, 1 through 239.
+ * @param[out] DestBuffer Unchanged when no record exists.
+ * @param[in,out] BufSize Capacity, unchanged on failure.
+ * @return DEM_NO_SUCH_ELEMENT for a valid request or E_NOT_OK.
+ * Preconditions: Dem initialized.
+ * Context: Task.
+ * Reentrancy: Reentrant.
+ * Ownership: No caller storage is retained.
+ */
+DEM_CODE Std_ReturnType Dem_GetEventExtendedDataRecordEx(
+    Dem_EventIdType EventId,
+    uint8 RecordNumber,
     uint8 *DestBuffer,
     uint16 *BufSize);
 

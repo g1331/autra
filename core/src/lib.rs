@@ -32,3 +32,6 @@ pub use prepared::{
 
 mod target_spec;
 mod xml_paths;
+
+/// Status and confirmation, four diagnostic counters and three little-endian order ranks.
+pub(crate) const DEM_ENTRY_BYTES: usize = 12;
