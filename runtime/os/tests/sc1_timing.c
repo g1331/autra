@@ -372,13 +372,13 @@ int main(int argc, char **argv)
         {1u, 1u, 5u, bpoints, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
         {2u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
         {3u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u}};
-    Os_TimeConfigType time = {counters, 8u, alarms, 2u, 0u, 0u, 4u, action_error, tables, 4u};
+    Os_TimeConfigType time = {counters, 8u, alarms, 2u, 0u, 0u, 4u, action_error, tables, 4u, NULL};
     Os_TargetConfigType config =
         {tasks, 4u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
     StatusType status;
     scenario = (argc == 2) ? argv[1] : "capacity";
     for (unsigned i = 0u; i < 9u; ++i) {
-        counters[i] = (Os_CounterConfigType){(CounterType)i, 15u, 1u, 1u, 1u};
+        counters[i] = (Os_CounterConfigType){(CounterType)i, 15u, 1u, 1u, 1u, 0u};
     }
     if (strcmp(scenario, "eight-tables") == 0) {
         time.schedule_table_count = 8u;

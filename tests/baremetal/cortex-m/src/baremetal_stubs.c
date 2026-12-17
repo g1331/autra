@@ -129,6 +129,10 @@ void SchM_Enter_Fls_FLS_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_Fls_FLS_STATE(void) { CortexM_SchMExit(); }
 
+void SchM_Enter_Gpt_GPT_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_Gpt_GPT_STATE(void) { CortexM_SchMExit(); }
+
 void SchM_Enter_Fee_FEE_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_Fee_FEE_STATE(void) { CortexM_SchMExit(); }

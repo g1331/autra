@@ -42,7 +42,7 @@ ECU 的 RTE 周期映射确定唯一所属任务，它在每个已配置模式�
 | IncrementCounter 闹钟动作 | 已核对（目标须为软件计数器，保留主机系统计数器的单一受控推进来源。运行时拒绝启动递增有环的配置，生成前报告所有成环闹钟）：ECUC_Os_00015、00302 |
 | 调度表任务激活 | 已核对（验证每个过期点的任务引用并生成激活动作）：ECUC_Os_00066、00067 |
 | 时间常量 | 已核对（OsTimeValue 以秒配置，用关联计数器的实际分辨率换算至最近 tick，恰好半 tick 向上舍入。拒绝零、负值、舍入后为零或超出最大值的配置，使用容器短名在 `Os_Cfg.h` 发布 tick 宏）：ECUC_Os_00002、00386 |
-| GPT 通道驱动 | 不适用（配置：ECUC_Os_00371。主机运行时消费内部定时器 tick，GPT MCAL 尚未接入，`OsDriver`／`OsGptChannelRef` 在源位置拒绝）：ECUC_Os_00032、00371 |
+| GPT 通道驱动 | 已核对（`gpt.rs`、`os_timing.rs`、`ecu_config/gpt.rs`、`ecu.rs`：带 `OsDriver`／`OsGptChannelRef` 的 `HARDWARE` 计数器绑定至 `GptChannelConfiguration` 连续通道，校验通道唯一性、`GPT_CH_MODE_CONTINUOUS` 模式、`OsSecondsPerTick × GptChannelTickFrequency` 精确整数周期与 `GptChannelTickValueMax` 边界及 `GptNotification` 归属；生成 `Gpt_Cfg.h`／`Gpt_PBcfg.c` 与 `Os_GptNotification_<Counter>` 回调，推进 `Os_TargetAdvanceHardwareCounter` 并触发 Alarm／ScheduleTable；无 `OsDriver` 的硬件计数器继续使用 OS 内部 1 ms 定时器；非法与冲突配置由 `os_configuration.rs` 在源位置拒绝，原生 E2E 由 `os.rs` 实测）：ECUC_Os_00032、00371 |
 | 配置资源 | 已核对（`os_tasks.rs` 和 `ecu.rs`：生成 STANDARD、INTERNAL、LINKED 描述。外部资源最多八个槽，保留 ID 7 给 RES_SCHEDULER，内部资源最多两个。链接链须到达 STANDARD 根，缺失链接、指向内部资源或形成环都报 `OS_RESOURCE_LINK`。链接组共享根锁，各名称保留各自的任务和 ISR 访问掩码。组内有 Cat2 ISR 时取其中最高 ISR 优先级作为天花板，否则取最高任务优先级。没有访问者的资源组拒绝生成）：ECUC_Os_00050、00051、00052、00252 |
 | 任务资源引用 | 已核对（`OsTaskResourceRef` 驱动资源访问掩码和任务的内部资源 ID。每个 FULL 任务至多绑定一个 INTERNAL，内部资源天花板取绑定任务的最高映射优先级）：ECUC_Os_00079 |
 | ISR 与外部资源引用 | 已核对（原生 `sc1_isrs_run_with_generated_entries_and_source_ids` 从生成配置启动两类 ISR，并通过 LINKED 资源验证共享天花板与逐名称访问）：ECUC_Os_00041、00042、00043 |

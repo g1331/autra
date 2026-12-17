@@ -186,9 +186,9 @@ static void entry(void)
 int main(int argc, char **argv)
 {
     Os_InternalResourceConfigType internal[2] = {{1u, 1u}, {2u, 2u}};
-    Os_CounterConfigType counters[2] = {{0u, 31u, 1u, 1u, 1u}, {1u, 31u, 1u, 1u, 0u}};
+    Os_CounterConfigType counters[2] = {{0u, 31u, 1u, 1u, 1u, 0u}, {1u, 31u, 1u, 1u, 0u, 0u}};
     Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    Os_TimeConfigType time = {counters, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u};
+    Os_TimeConfigType time = {counters, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
     Os_TargetConfigType target =
         {tasks, 0u, 262144u, resources, 0u, internal, 2u, 0u, 0u, 0u, &time, NULL, NULL, 1u};
     StatusType expected = E_OK;

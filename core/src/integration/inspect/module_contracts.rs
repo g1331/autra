@@ -201,6 +201,7 @@ pub(in crate::integration) fn declarations(
             .trim_start_matches("CRC_CODE ")
             .trim_start_matches("FEE_CODE ")
             .trim_start_matches("FLS_CODE ")
+            .trim_start_matches("GPT_CODE ")
             .trim_start_matches("NVM_CODE ")
             .trim_start_matches("DEM_CODE ")
             .trim_start_matches("RTE_ECUM_CODE ")
@@ -339,7 +340,7 @@ OS_MEMMAP void Stop(void);
         }
         assert!(declarations("void Broken(void (*handler)(void));").is_err());
         for module in [
-            "BSWM", "CANIF", "CANTP", "COM", "COMM", "DCM", "DET", "FLS", "LSDUR", "PDUR",
+            "BSWM", "CANIF", "CANTP", "COM", "COMM", "DCM", "DET", "FLS", "GPT", "LSDUR", "PDUR",
         ] {
             let entries =
                 declarations(&format!("{module}_CODE Std_ReturnType Entry(uint8 Value);")).unwrap();

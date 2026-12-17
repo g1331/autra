@@ -127,6 +127,28 @@ fn sc1_timing_actions_and_tables_run_in_both_application_modes() {
     assert!(output.contains("COMMIT_OK batch=1 epoch=9 "), "{output}");
 }
 
+/// Verifies: ECUC_Os_00032, 00371
+#[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
+#[test]
+fn gpt_driven_hardware_counter_drives_alarm_and_schedule_table() {
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    gpt_hardware_counter_project(&scratch.0, tooling::native_target())
+        .generate(&project)
+        .unwrap();
+    let binary = build_ecu(
+        &project,
+        &scratch.0.join("build"),
+        "test",
+        Some(&fixture("os/gpt_hardware_counter_main.c")),
+    );
+    let output = run(&binary, &[]);
+    assert!(
+        output.contains("gpt_hw_counter: alarm and schedule table verified"),
+        "{output}"
+    );
+}
+
 /// Verifies: ECUC_Os_00041, 00042, 00043, SWS_Os_00808, 00809, 00812, 00813, 91021
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
 #[test]

@@ -1578,6 +1578,7 @@ mod delivery_path_tests {
                 ("bsw/mem/NvM/src/NvM.c", "runtime/bsw/mem/NvM/src/NvM.c"),
                 ("mcal/Can/src/Can.c", "runtime/mcal/Can/src/Can.c"),
                 ("mcal/Fls/src/Fls.c", "runtime/mcal/Fls/src/Fls.c"),
+                ("mcal/Gpt/src/Gpt.c", "runtime/mcal/Gpt/src/Gpt.c"),
                 (
                     "integration/src/Fls_HostStore.c",
                     "runtime/host/src/Fls_HostStore.c",

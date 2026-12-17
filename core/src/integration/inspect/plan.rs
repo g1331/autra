@@ -44,6 +44,8 @@ pub struct PlanDescription {
     pub persistence: Option<super::persistence::PersistenceContract>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dem: Option<super::dem::DemContract>,
+    #[serde(skip)]
+    pub gpt: Option<super::gpt::GptContract>,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -171,6 +173,7 @@ pub(in crate::integration) struct CompositionInputs {
     composition: super::composition::CompositionContract,
     persistence: Option<super::persistence::PersistenceContract>,
     dem: Option<super::dem::DemContract>,
+    gpt: Option<super::gpt::GptContract>,
     schedule: ScheduleContract,
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
@@ -216,7 +219,9 @@ pub(in crate::integration) fn inspect_composition(
         .collect();
     let persistence = super::persistence::inspect(graph)?;
     let dem = super::dem::inspect(graph, definition_catalog, persistence.as_ref())?;
-    let mut schedule = schedule::inspect_events(graph, &bindings, &periodic, &servers)?;
+    let gpt = super::gpt::inspect(graph)?;
+    let mut schedule =
+        schedule::inspect_events(graph, &bindings, &periodic, &servers, gpt.as_ref())?;
     schedule::validate_dispatch(graph, &schedule, &composition)?;
     for component in &composition.components {
         for runnable in &component.runnables {
@@ -901,6 +906,7 @@ pub(in crate::integration) fn inspect_composition(
         composition,
         persistence,
         dem,
+        gpt,
         schedule,
         signals,
         diagnostic,
@@ -1023,6 +1029,7 @@ fn assemble_composition(
         composition,
         persistence,
         dem,
+        gpt,
         schedule,
         signals,
         diagnostic,
@@ -1056,6 +1063,7 @@ fn assemble_composition(
                 .collect(),
             persistence,
             dem,
+            gpt,
             schedule,
             signals,
             diagnostic,

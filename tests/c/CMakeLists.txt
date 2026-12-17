@@ -152,6 +152,10 @@ target_link_libraries(test_fls PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")
 add_test(NAME fls COMMAND test_fls WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")
 
+add_executable(test_gpt test_gpt.c)
+target_link_libraries(test_gpt PRIVATE bsw_reference unity)
+add_test(NAME gpt COMMAND test_gpt)
+
 add_executable(test_fee test_fee.c)
 target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")

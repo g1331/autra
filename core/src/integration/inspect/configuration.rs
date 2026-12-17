@@ -55,6 +55,7 @@ OsScheduleTableDuration OsScheduleTableRepeating OsScheduleTableAutostartType Os
 OsCounterTicksPerBase OsCounterType OsSecondsPerTick OsEventMask OsErrorHook OsPostTaskHook
 OsPreTaskHook OsProtectionHook OsShutdownHook OsStartupHook OsScalabilityClass OsStatus
 OsLockTrustedFunctionCall OsStackMonitoring OsUseArti OsUseGetServiceId OsUseParameterAccess OsUseResScheduler OsTaskActivation OsTaskPriority OsTaskSchedule OsResourceProperty
+GptChannelId GptChannelMode GptChannelTickFrequency GptChannelTickValueMax GptEnableWakeup GptNotification GptDeinitApi GptEnableDisableNotificationApi GptTimeElapsedApi GptTimeRemainingApi GptVersionInfoApi GptWakeupFunctionalityApi GptDevErrorDetect GptPredefTimer100us32bitEnable GptPredefTimer1usEnablingGrade GptReportWakeupSource
 PduRConfigurationId PduRDestPduHandleId PduRTransmissionConfirmation PduRSourcePduHandleId PduRSrcPduUpTxConf PduRDestPduDataProvision
 RteBswPositionInTask RtePositionInTask RteEventIsMappedToTask RteBswEventIsMappedToTask";
 
@@ -80,7 +81,8 @@ DcmDsdSidTabSessionLevelRef DcmDsdSidTabSecurityLevelRef DcmDemClientRef
 DcmDspDidWriteSessionRef DcmDspDidWriteSecurityLevelRef DcmDspCommonAuthorizationSessionRef
 DcmDspCommonAuthorizationSecurityLevelRef DcmDspStartRoutineCommonAuthorizationRef
 DcmDspStopRoutineCommonAuthorizationRef DcmDspRequestRoutineResultsCommonAuthorizationRef
-OsAlarmSetEventRef OsAlarmSetEventTaskRef OsAlarmActivateTaskRef OsAlarmIncrementCounterRef OsScheduleTableActivateTaskRef OsTaskAppModeRef OsTaskEventRef OsTaskResourceRef OsIsrResourceRef OsResourceLinkedResourceRef OsMemoryMappingCodeLocationRef
+OsAlarmSetEventRef OsAlarmSetEventTaskRef OsAlarmActivateTaskRef OsAlarmIncrementCounterRef OsGptChannelRef OsScheduleTableActivateTaskRef OsTaskAppModeRef OsTaskEventRef OsTaskResourceRef OsIsrResourceRef OsResourceLinkedResourceRef OsMemoryMappingCodeLocationRef
+GptChannelClkSrcRef GptClockReference
 PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
@@ -647,6 +649,7 @@ fn inspect_with_catalog(
     }
     selected.extend(modules.iter().copied().filter(|index| {
         definition_is(graph, *index, "Crc")
+            || definition_is(graph, *index, "Gpt")
             || definition_is(graph, *index, "NvM")
             || definition_is(graph, *index, "Fee")
             || ["CanSM", "CanNm", "Nm"]
@@ -882,6 +885,10 @@ fn inspect_with_catalog(
         ("ComRxDataTimeoutAction", "NONE"),
         ("OsScalabilityClass", "SC1"),
         ("OsScheduleTblSyncStrategy", "NONE"),
+        (
+            "GptPredefTimer1usEnablingGrade",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+        ),
         ("PduRDestPduDataProvision", "PDUR_DIRECT"),
         ("DcmDspDataScalingInfoSize", "0"),
         ("DcmDspMaxDidToRead", "2"),
@@ -905,6 +912,10 @@ fn inspect_with_catalog(
         // The runtime always monitors task stacks and always emits ARTI hooks.
         ("OsStackMonitoring", true),
         ("OsUseArti", true),
+        ("GptEnableWakeup", false),
+        ("GptWakeupFunctionalityApi", false),
+        ("GptReportWakeupSource", false),
+        ("GptPredefTimer100us32bitEnable", false),
     ];
     let tx_buffering = records.iter().any(|record| {
         graph.objects.get(&record.path).is_some_and(|index| {

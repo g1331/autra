@@ -232,8 +232,8 @@ pub(super) fn populate(
 ) -> Result<(), crate::message::LocalizedText> {
     let mut a = Author(catalog);
     for module in [
-        "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Os", "PduR", "Rte", "Mcu", "Dem", "NvM",
-        "Fee",
+        "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Gpt", "Os", "PduR", "Rte", "Mcu", "Dem",
+        "NvM", "Fee",
     ] {
         a.container(module, 0, if module == "Can" { None } else { Some(1) })?;
     }
@@ -242,6 +242,7 @@ pub(super) fn populate(
     network_management::populate(&mut a)?;
     diagnostic(&mut a)?;
     error_tracing(&mut a)?;
+    gpt(&mut a)?;
     operating_system(&mut a)?;
     rte(&mut a)?;
     persistence(&mut a)?;
@@ -1286,6 +1287,67 @@ fn diagnostic(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     Ok(())
 }
 
+fn gpt(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
+    let config_set = "Gpt/GptChannelConfigSet";
+    a.container(config_set, 1, Some(1))?;
+    let channel = "Gpt/GptChannelConfigSet/GptChannelConfiguration";
+    a.container(channel, 1, None)?;
+    a.integers(channel, "GptChannelId", "0", U32, 1)?;
+    a.enumeration(
+        channel,
+        "GptChannelMode",
+        "GPT_CH_MODE_CONTINUOUS GPT_CH_MODE_ONESHOT",
+        1,
+    )?;
+    a.floats(channel, "GptChannelTickFrequency", None, 1)?;
+    a.entry_mut(&format!("{ROOT}{channel}/GptChannelTickFrequency"))?
+        .unit = Some("Hz".into());
+    a.integers(channel, "GptChannelTickValueMax", "0", U64, 1)?;
+    a.booleans(channel, "GptEnableWakeup", 1)?;
+    a.field(channel, "GptNotification", ValueKind::FunctionName, 0)?;
+    a.reference(
+        channel,
+        "GptChannelClkSrcRef",
+        "Gpt/GptDriverConfiguration/GptClockReferencePoint",
+        1,
+        Some(1),
+    )?;
+
+    let opt_api = "Gpt/GptConfigurationOfOptApiServices";
+    a.container(opt_api, 1, Some(1))?;
+    a.booleans(
+        opt_api,
+        "GptDeinitApi GptEnableDisableNotificationApi GptTimeElapsedApi GptTimeRemainingApi GptVersionInfoApi GptWakeupFunctionalityApi",
+        1,
+    )?;
+    a.default(opt_api, "GptVersionInfoApi", "false");
+
+    let driver = "Gpt/GptDriverConfiguration";
+    a.container(driver, 1, Some(1))?;
+    a.booleans(
+        driver,
+        "GptDevErrorDetect GptPredefTimer100us32bitEnable GptReportWakeupSource",
+        1,
+    )?;
+    a.default(driver, "GptDevErrorDetect", "false");
+    a.enumeration(
+        driver,
+        "GptPredefTimer1usEnablingGrade",
+        "GPT_PREDEF_TIMER_1US_16BIT_ENABLED GPT_PREDEF_TIMER_1US_16_24BIT_ENABLED GPT_PREDEF_TIMER_1US_16_24_32BIT_ENABLED GPT_PREDEF_TIMER_1US_DISABLED",
+        1,
+    )?;
+    let clock = "Gpt/GptDriverConfiguration/GptClockReferencePoint";
+    a.container(clock, 1, None)?;
+    a.reference(
+        clock,
+        "GptClockReference",
+        "Mcu/McuModuleConfiguration/McuClockSettingConfig/McuClockReferencePoint",
+        1,
+        Some(1),
+    )?;
+    Ok(())
+}
+
 fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
     a.container("Os/OsAppMode", 1, None)?;
     let os = "Os/OsOS";
@@ -1361,6 +1423,15 @@ fn operating_system(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedT
     let constant = "Os/OsCounter/OsTimeConstant";
     a.container(constant, 0, None)?;
     a.floats(constant, "OsTimeValue", None, 1)?;
+    let driver = "Os/OsCounter/OsDriver";
+    a.container(driver, 0, Some(1))?;
+    a.reference(
+        driver,
+        "OsGptChannelRef",
+        "Gpt/GptChannelConfigSet/GptChannelConfiguration",
+        0,
+        Some(1),
+    )?;
     let alarm = "Os/OsAlarm";
     a.container(alarm, 0, None)?;
     a.reference(alarm, "OsAlarmCounterRef", counter, 1, Some(1))?;

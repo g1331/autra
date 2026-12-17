@@ -9,6 +9,7 @@ const PARAMETERS: &[(&str, &str)] = &[
     ("ComMChannel", "ComMChannelId"),
     ("ComMUser", "ComMUserIdentifier"),
     ("DetModule", "DetModuleId"),
+    ("GptChannelConfiguration", "GptChannelId"),
     ("CanIfCtrlCfg", "CanIfCtrlId"),
     ("CanIfRxPduCfg", "CanIfRxPduId"),
     ("CanIfTxPduCfg", "CanIfTxPduId"),

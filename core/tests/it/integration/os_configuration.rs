@@ -323,15 +323,6 @@ fn unselected_os_features_have_no_definition() {
             "OsNumberOfCores",
             "INTEGER:1",
         ),
-        // Rejects: ECUC_Os_00371
-        (
-            false,
-            "SystemCounter",
-            "OsCounter",
-            "/Configuration/Os/SystemCounter",
-            "OsDriver",
-            "",
-        ),
         // Rejects: ECUC_Os_00068
         (
             true,
@@ -1256,4 +1247,412 @@ fn alarm_actions_accept_direct_and_wrapped_forms_but_refuse_mixed_forms() {
         "ecuc.arxml",
         "/Configuration/Os/Alarm_Work",
     );
+}
+
+/// Verifies: ECUC_Os_00032, 00371
+#[test]
+fn gpt_os_driver_hardware_counter_binding_and_generation_contracts() {
+    use autosar_config_core::arxml::DeliveryMode;
+    use autosar_config_core::prepared::prepare_ecu_project_for_mode;
+
+    let scratch = Scratch::new();
+    let sources = gpt_hardware_counter_variant();
+    let plan = build(&sources).unwrap();
+    let gpt = plan.description().gpt.as_ref().unwrap();
+    assert_eq!(gpt.channels.len(), 2);
+    assert!(gpt.channels[0].continuous);
+    assert!(!gpt.channels[1].continuous);
+
+    let gpt_counter = plan
+        .description()
+        .schedule
+        .timing
+        .counters
+        .iter()
+        .find(|counter| counter.path.ends_with("/GptHwCounter"))
+        .unwrap();
+    let driver = gpt_counter.gpt_driver.as_ref().unwrap();
+    assert_eq!(driver.channel_id, 0);
+    assert_eq!(driver.target_ticks, 2);
+    assert_eq!(
+        driver.notification_symbol,
+        "Os_GptNotification_GptHwCounter"
+    );
+    assert_eq!(gpt_counter.tick_nanoseconds, Some(2_000_000));
+
+    let gpt_dir = scratch.0.join("gpt");
+    std::fs::create_dir_all(&gpt_dir).unwrap();
+    let (_, standalone_files) = project(&sources, &gpt_dir, BuildTarget::LinuxX64ControlledV1);
+    let gpt_cfg = file(&standalone_files, "generated/include/Gpt_Cfg.h");
+    assert!(gpt_cfg.contains("#define GPT_DEV_ERROR_DETECT STD_ON"));
+    assert!(gpt_cfg.contains("#define GPT_CHANNEL_COUNT 2u"));
+    assert!(gpt_cfg.contains("#define GptConf_GptChannelConfiguration_GptCh_Os2ms 0u"));
+    assert!(gpt_cfg.contains("#define GptConf_GptChannelConfiguration_GptCh_OneShot 1u"));
+    assert!(gpt_cfg.contains("GPT_CODE void Os_GptNotification_GptHwCounter(void);"));
+
+    let gpt_pbcfg = file(&standalone_files, "generated/src/Gpt_PBcfg.c");
+    assert!(gpt_pbcfg.contains("GptConf_GptChannelConfiguration_GptCh_Os2ms"));
+    assert!(gpt_pbcfg.contains("GPT_CH_MODE_CONTINUOUS"));
+    assert!(gpt_pbcfg.contains("GPT_CH_MODE_ONESHOT"));
+    assert!(gpt_pbcfg.contains("&Os_GptNotification_GptHwCounter"));
+
+    let ecu_cfg = file(&standalone_files, "generated/src/Ecu_Config.c");
+    assert!(ecu_cfg.contains(".external_driver = 1u"));
+    assert!(ecu_cfg.contains(".hardware_tick = &Ecu_GptHardwareTick"));
+    assert!(ecu_cfg.contains("Gpt_HostAdvanceNanoseconds(UINT64_C(1000000));"));
+    assert!(ecu_cfg.contains("Os_TargetAdvanceHardwareCounter(OS_COUNTER_ID_GptHwCounter)"));
+
+    let runtime_cfg = file(&standalone_files, "generated/src/Ecu_RuntimeConfig.c");
+    assert!(runtime_cfg.contains("Gpt_Init(&Gpt_Config);"));
+    assert!(
+        runtime_cfg
+            .contains("Gpt_EnableNotification(GptConf_GptChannelConfiguration_GptCh_Os2ms);")
+    );
+    assert!(
+        runtime_cfg.contains("Gpt_StartTimer(GptConf_GptChannelConfiguration_GptCh_Os2ms, 2u);")
+    );
+    assert!(runtime_cfg.contains("Gpt_StopTimer(GptConf_GptChannelConfiguration_GptCh_Os2ms);"));
+    assert!(runtime_cfg.contains("Gpt_DeInit();"));
+
+    // Config-Only mode emits pure standard C99 Gpt_Cfg.h / Gpt_PBcfg.c / Gpt_MemMap.h / SchM_Gpt.h
+    // with zero host headers or Ecu_Config.c.
+    let config_only = prepare_ecu_project_for_mode(
+        &plan,
+        BuildTarget::LinuxX64ControlledV1,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .into_files();
+    assert!(
+        config_only
+            .iter()
+            .any(|(p, _)| p == "generated/include/Gpt_Cfg.h")
+    );
+    assert!(
+        config_only
+            .iter()
+            .any(|(p, _)| p == "generated/src/Gpt_PBcfg.c")
+    );
+    assert!(
+        config_only
+            .iter()
+            .any(|(p, _)| p == "generated/include/Gpt_MemMap.h")
+    );
+    assert!(
+        config_only
+            .iter()
+            .any(|(p, _)| p == "generated/include/SchM_Gpt.h")
+    );
+    assert!(!config_only.iter().any(|(p, _)| p.contains("Gpt_Host")));
+    assert!(
+        !config_only
+            .iter()
+            .any(|(p, _)| p == "generated/src/Ecu_Config.c")
+    );
+
+    // Projects without Gpt remain 100% backward-compatible with zero Gpt files emitted.
+    let legacy_dir = scratch.0.join("legacy");
+    std::fs::create_dir_all(&legacy_dir).unwrap();
+    let (_, legacy_files) = project(
+        &single_component_sources(),
+        &legacy_dir,
+        BuildTarget::LinuxX64ControlledV1,
+    );
+    assert!(!legacy_files.iter().any(|(p, _)| p.contains("Gpt")));
+    let legacy_ecu_cfg = file(&legacy_files, "generated/src/Ecu_Config.c");
+    assert!(legacy_ecu_cfg.contains(".hardware_tick = NULL"));
+    assert!(!legacy_ecu_cfg.contains(".external_driver = 1u"));
+}
+
+#[test]
+fn gpt_and_os_driver_rejection_boundaries() {
+    // 1. Software counter with OsDriver is rejected at OsDriver (ECUC_Os_00371).
+    let mut software_driver = gpt_hardware_counter_variant();
+    xml_edit(
+        &mut software_driver,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "SystemCounter"),
+        |text| {
+            text.replacen(
+                "</ECUC-CONTAINER-VALUE>",
+                &format!(
+                    "{}</ECUC-CONTAINER-VALUE>",
+                    os_driver_xml(Some("/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms"))
+                ),
+                1,
+            )
+        },
+    );
+    rejected_at(
+        &software_driver,
+        "OS_COUNTER_DRIVER_TYPE",
+        "ecuc.arxml",
+        "/Configuration/Os/SystemCounter/OsDriver",
+    );
+
+    // 2. Empty OsDriver without OsGptChannelRef is rejected at OsDriver.
+    let mut empty_driver = counter_variant(false, 65535);
+    insert_os(
+        &mut empty_driver,
+        &timing_counter("EmptyDriverHw", true, "0.001", &os_driver_xml(None)),
+    );
+    rejected_at(
+        &empty_driver,
+        "OS_COUNTER_DRIVER_UNSUPPORTED",
+        "ecuc.arxml",
+        "/Configuration/Os/EmptyDriverHw/OsDriver",
+    );
+
+    // 3. Dangling OsGptChannelRef is rejected at source.
+    let mut dangling = gpt_hardware_counter_variant();
+    dangling = replaced(
+        &dangling,
+        "/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms",
+        "/Configuration/Gpt/ChannelConfigSet/GptCh_Missing",
+    );
+    rejected_at(
+        &dangling,
+        "REFERENCE_UNRESOLVED",
+        "ecuc.arxml",
+        "/Configuration/Os/GptHwCounter/OsDriver",
+    );
+
+    // 4. Two OsCounters sharing the same GptChannelConfiguration is rejected.
+    let mut shared = gpt_hardware_counter_variant();
+    insert_os(
+        &mut shared,
+        &timing_counter(
+            "ZDuplicateGptHw",
+            true,
+            "0.002",
+            &os_driver_xml(Some("/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms")),
+        ),
+    );
+    rejected_at(
+        &shared,
+        "OS_GPT_CHANNEL_CONFLICT",
+        "ecuc.arxml",
+        "/Configuration/Os/ZDuplicateGptHw/OsDriver",
+    );
+
+    // 5. OsGptChannelRef targeting a GPT_CH_MODE_ONESHOT channel is rejected.
+    let mut oneshot_ref = gpt_hardware_counter_variant();
+    oneshot_ref = replaced(
+        &oneshot_ref,
+        "/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms",
+        "/Configuration/Gpt/ChannelConfigSet/GptCh_OneShot",
+    );
+    rejected_at(
+        &oneshot_ref,
+        "OS_GPT_CHANNEL_MODE",
+        "ecuc.arxml",
+        "/Configuration/Os/GptHwCounter/OsDriver",
+    );
+
+    // 6. Non-integer tick period (0.0015 s at 1000 Hz = 1.5 ticks) is rejected.
+    let mut bad_period = gpt_hardware_counter_variant();
+    bad_period = replaced(&bad_period, "<VALUE>0.002</VALUE>", "<VALUE>0.0015</VALUE>");
+    rejected_at(
+        &bad_period,
+        "OS_GPT_TIMING_MISMATCH",
+        "ecuc.arxml",
+        "/Configuration/Os/GptHwCounter/OsDriver",
+    );
+
+    // 7. Target ticks exceeding GptChannelTickValueMax (2000 ticks > max 1000) is rejected.
+    let mut exceeds_max = gpt_hardware_counter_variant();
+    exceeds_max = replaced(&exceeds_max, "<VALUE>0.002</VALUE>", "<VALUE>2.0</VALUE>");
+    rejected_at(
+        &exceeds_max,
+        "OS_GPT_TIMING_MISMATCH",
+        "ecuc.arxml",
+        "/Configuration/Os/GptHwCounter/OsDriver",
+    );
+
+    // 8. Conflicting custom GptNotification on OS-bound channel is rejected.
+    let mut bad_notif = counter_variant(false, 65535);
+    let ch_custom = gpt_channel_xml(
+        "GptCh_Os2ms",
+        "0",
+        "GPT_CH_MODE_CONTINUOUS",
+        "1000",
+        "1000",
+        "false",
+        Some("User_CustomTimerCbk"),
+    );
+    insert_ecuc_module(
+        &mut bad_notif,
+        &gpt_module_xml(
+            &ch_custom,
+            "true",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+        ),
+    );
+    insert_os(
+        &mut bad_notif,
+        &timing_counter(
+            "GptHwCounter",
+            true,
+            "0.002",
+            &os_driver_xml(Some("/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms")),
+        ),
+    );
+    rejected_at(
+        &bad_notif,
+        "OS_GPT_NOTIFICATION_CONFLICT",
+        "ecuc.arxml",
+        "/Configuration/Os/GptHwCounter/OsDriver",
+    );
+
+    // 9. GptEnableDisableNotificationApi=false on OS-bound channel is rejected.
+    let mut notif_disabled = counter_variant(false, 65535);
+    let ch_plain = gpt_channel_xml(
+        "GptCh_Os2ms",
+        "0",
+        "GPT_CH_MODE_CONTINUOUS",
+        "1000",
+        "1000",
+        "false",
+        None,
+    );
+    insert_ecuc_module(
+        &mut notif_disabled,
+        &gpt_module_xml(
+            &ch_plain,
+            "false",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+        ),
+    );
+    insert_os(
+        &mut notif_disabled,
+        &timing_counter(
+            "GptHwCounter",
+            true,
+            "0.002",
+            &os_driver_xml(Some("/Configuration/Gpt/ChannelConfigSet/GptCh_Os2ms")),
+        ),
+    );
+    rejected_at(
+        &notif_disabled,
+        "OS_GPT_NOTIFICATION_API_DISABLED",
+        "ecuc.arxml",
+        "/Configuration/Os/GptHwCounter/OsDriver",
+    );
+
+    // 10. Duplicate GptChannelId is rejected at second channel.
+    let mut dup_id = counter_variant(false, 65535);
+    let ch_a = gpt_channel_xml(
+        "GptCh_A",
+        "3",
+        "GPT_CH_MODE_CONTINUOUS",
+        "1000",
+        "1000",
+        "false",
+        None,
+    );
+    let ch_b = gpt_channel_xml(
+        "GptCh_B",
+        "3",
+        "GPT_CH_MODE_CONTINUOUS",
+        "1000",
+        "1000",
+        "false",
+        None,
+    );
+    insert_ecuc_module(
+        &mut dup_id,
+        &gpt_module_xml(
+            &format!("{ch_a}{ch_b}"),
+            "true",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+        ),
+    );
+    rejected_at(
+        &dup_id,
+        "GPT_CHANNEL_ID_DUPLICATE",
+        "ecuc.arxml",
+        "/Configuration/Gpt/ChannelConfigSet/GptCh_B",
+    );
+
+    // 11. Unsupported wakeup / predef timer parameters are rejected at owning container.
+    for (wakeup, wakeup_api, predef_100us, predef_1us, report_wakeup, object) in [
+        (
+            "true",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+            "/Configuration/Gpt/ChannelConfigSet/GptCh_A",
+        ),
+        (
+            "false",
+            "true",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+            "/Configuration/Gpt/OptApiServices",
+        ),
+        (
+            "false",
+            "false",
+            "true",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "false",
+            "/Configuration/Gpt/DriverConfiguration",
+        ),
+        (
+            "false",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_16BIT_ENABLED",
+            "false",
+            "/Configuration/Gpt/DriverConfiguration",
+        ),
+        (
+            "false",
+            "false",
+            "false",
+            "GPT_PREDEF_TIMER_1US_DISABLED",
+            "true",
+            "/Configuration/Gpt/DriverConfiguration",
+        ),
+    ] {
+        let mut unsupported = counter_variant(false, 65535);
+        let ch = gpt_channel_xml(
+            "GptCh_A",
+            "0",
+            "GPT_CH_MODE_CONTINUOUS",
+            "1000",
+            "1000",
+            wakeup,
+            None,
+        );
+        insert_ecuc_module(
+            &mut unsupported,
+            &gpt_module_xml(
+                &ch,
+                "true",
+                wakeup_api,
+                predef_100us,
+                predef_1us,
+                report_wakeup,
+            ),
+        );
+        rejected_at(
+            &unsupported,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "ecuc.arxml",
+            object,
+        );
+    }
 }

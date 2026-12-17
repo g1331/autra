@@ -5,6 +5,7 @@ mod configuration_data;
 mod dem;
 mod det;
 mod diagnostic;
+mod gpt;
 mod headers;
 mod lifecycle;
 mod mode;
@@ -38,6 +39,7 @@ pub(in crate::integration) fn files(
         target,
         delivery_mode,
         description.dem.is_some(),
+        description.gpt.is_some(),
         !mode.network.can_sm.is_empty(),
         !mode.network.can_nm.is_empty(),
     )?;
@@ -76,6 +78,9 @@ pub(in crate::integration) fn files(
 
     if let Some(config) = &description.dem {
         dem::emit(config, composition, &mut outputs)?;
+    }
+    if let Some(config) = &description.gpt {
+        gpt::emit(config, &description.schedule.timing.counters, &mut outputs)?;
     }
     emit_crc_config(plan, &mut outputs)?;
     persistence::emit(

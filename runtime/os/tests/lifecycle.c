@@ -60,14 +60,14 @@ int main(int argc, char **argv)
         {1u, task_name_1, task_b, 2u, 2u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
     Os_TargetConfigType config =
         {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
-    Os_CounterConfigType counter = {0u, 7u, 1u, 1u, 1u};
+    Os_CounterConfigType counter = {0u, 7u, 1u, 1u, 1u, 0u};
     Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
     Os_ExpiryActionType action = {OS_ALARM_ACTIVATE, 0u, 0u};
     Os_ExpiryPointType point = {0u, &action, 1u};
     Os_ScheduleTableConfigType table =
         {0u, 0u, 2u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u};
     Os_TimeConfigType time_configuration =
-        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, &table, 1u};
+        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, &table, 1u, NULL};
     Os_ResourceConfigType resource = {0u, 2u, 1u, 0u, 0u, 0u};
     Os_InternalResourceConfigType internal = {1u, 2u};
     AppModeType mode = 1u;

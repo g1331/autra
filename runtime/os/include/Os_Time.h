@@ -21,7 +21,8 @@ typedef struct {
     TickType ticks_per_base; /**< Nonzero Counter ticks per implementation time base. */
     TickType minimum_cycle;  /**< Minimum nonzero Alarm cycle in Counter ticks, no greater than
                                 maximum. */
-    uint8 software;          /**< 1 for software Counter; 0 for the controlled system Counter. */
+    uint8 software;          /**< 1 for software Counter; 0 for hardware Counter. */
+    uint8 external_driver;   /**< 1 for external-driver (e.g. GPT) hardware Counter; 0 otherwise. */
 } Os_CounterConfigType;
 /** Static Alarm action and optional mode-specific autostart, expressed in its Counter ticks. */
 typedef struct {
@@ -86,6 +87,7 @@ typedef struct {
     const Os_ScheduleTableConfigType *schedule_tables; /**< Static schedule_table_count descriptors;
                                                       NULL allowed for zero count. */
     uint32 schedule_table_count; /**< Table count, zero through OS_MAX_SCHEDULE_TABLES. */
+    void (*hardware_tick)(void); /**< Optional 1 ms external-driver hardware tick hook, or NULL. */
 } Os_TimeConfigType;
 /** Complete acknowledged logical tick snapshot, copied to the native producer only after
  * publication. */
@@ -173,6 +175,17 @@ OS_MEMMAP StatusType Os_TargetCompleteTick(uint64 ticket);
  * Ownership: no pointer retained; caller outputs, if any, are written before successful return.
  */
 OS_MEMMAP StatusType Os_TargetCurrentTick(uint64 *ticket, uint64 *epoch);
+
+/** Advance one external-driver hardware Counter by a single tick from its driver callback.
+ * @param[in] CounterID Configured hardware Counter identifier with external_driver set.
+ * @return E_OK on advance, E_OS_STATE when timing is unconfigured, or E_OS_ID for unknown,
+ * software, or OS-internal hardware Counters.
+ * Preconditions: OS initialized with timing configuration containing CounterID.
+ * Context: External timer driver notification (e.g. GPT callback inside tick ISR or task).
+ * Reentrancy: Non-reentrant during hardware_tick; otherwise serialized by OS critical section.
+ * Ownership: No caller storage is retained.
+ */
+OS_MEMMAP StatusType Os_TargetAdvanceHardwareCounter(CounterType CounterID);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

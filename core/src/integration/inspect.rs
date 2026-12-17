@@ -11,6 +11,7 @@ pub(in crate::integration) mod composition;
 pub(in crate::integration) mod configuration;
 pub(in crate::integration) mod dem;
 pub(in crate::integration) mod diagnostic;
+pub(in crate::integration) mod gpt;
 pub(in crate::integration) mod graph;
 pub(in crate::integration) mod mode;
 pub(in crate::integration) mod mode_binding;
