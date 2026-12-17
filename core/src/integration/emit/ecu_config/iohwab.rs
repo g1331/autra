@@ -18,12 +18,12 @@ pub(super) fn emit(
         (
             "IOHWAB_DEV_ERROR_DETECT",
             std_switch(config.dev_error_detect),
-            "IoHwAbDevErrorDetect pre-compile switch.",
+            "ECUC IoHwAbGeneral/IoHwAbDevErrorDetect pre-compile switch.",
         ),
         (
             "IOHWAB_VERSION_INFO_API",
             std_switch(config.version_info_api),
-            "IoHwAbVersionInfoApi pre-compile switch.",
+            "ECUC IoHwAbGeneral/IoHwAbVersionInfoApi pre-compile switch.",
         ),
         (
             "IOHWAB_DIGITAL_SIGNAL_COUNT",
@@ -120,9 +120,12 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
         extra_includes.push_str("#include \"Pwm.h\"\n");
         extra_checks.push_str(&c_layout::release_check("IoHwAb_PBcfg.c", "Pwm.h", "PWM"));
     }
-    if emit_main_fn {
-        extra_includes.push_str("#define RTE_CORE\n#include \"Rte_IoHwAb.h\"\n");
-    }
+    let rte_core_define = if emit_main_fn {
+        extra_includes.push_str("#include \"Rte_IoHwAb.h\"\n");
+        "#define RTE_CORE\n"
+    } else {
+        ""
+    };
 
     let bool_lit = |v: bool| if v { "TRUE" } else { "FALSE" };
     let mut private_arrays = String::new();
@@ -247,7 +250,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
 
     let source = format!(
         r#"/** @file Selected IoHwAb logical-to-MCAL signal mapping table and S/R bridge. */
-{includes}#include "IoHwAb_Cfg.h"
+{rte_core_define}{includes}#include "IoHwAb_Cfg.h"
 {extra_includes}{versions}{checks}{private_section}{public_data}{config_start}const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Config = {{
     {dig_ptr},
     IOHWAB_DIGITAL_SIGNAL_COUNT,
