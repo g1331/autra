@@ -1136,7 +1136,7 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(c.setCommFocus).toHaveBeenCalledWith({ subTab: 'nm' });
   expect(c.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
-  // Delivered LSduR, Fls & CanTrcv cards are not planned; IoHwAb carries M4 planned badge
+  // Delivered LSduR, Fls, CanTrcv & IoHwAb cards are not planned; MemIf carries M5 planned badge
   const lsdurCard = view.container.querySelector('[data-mod="LSduR"]');
   expect(lsdurCard.dataset.present).toBe('true');
   expect(lsdurCard.dataset.role).toBe('blue');
@@ -1153,12 +1153,19 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
   fireEvent.mouseLeave(canIfCard);
 
-  // Clicking planned M4 module (IoHwAb) opens right help drawer instead of fake editor
+  // Delivered IoHwAb card opens ConfigurationView instead of planned help drawer
   const ioHwAbCard = view.container.querySelector('[data-mod="IoHwAb"]');
-  expect(ioHwAbCard.className).toContain('planned');
-  expect(ioHwAbCard.textContent).toContain('M4');
+  expect(ioHwAbCard.className).not.toContain('planned');
+  expect(ioHwAbCard.textContent).not.toContain('M4');
   fireEvent.click(ioHwAbCard);
-  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'IoHwAb' }));
+  expect(c.openDocument).toHaveBeenCalledWith({ kind: 'configuration' });
+
+  // Clicking planned M5 module (MemIf) opens right help drawer instead of fake editor
+  const memIfCard = view.container.querySelector('[data-mod="MemIf"]');
+  expect(memIfCard.className).toContain('planned');
+  expect(memIfCard.textContent).toContain('M5');
+  fireEvent.click(memIfCard);
+  expect(c.setPlannedModuleHelp).toHaveBeenCalledWith(expect.objectContaining({ name: 'MemIf' }));
   expect(c.setInspectorTab).toHaveBeenCalledWith('help');
   expect(c.setInspectorVisible).toHaveBeenCalledWith(true);
 

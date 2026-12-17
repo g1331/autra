@@ -22,6 +22,10 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "WdgM" => Some("WDGM_STATE"),
         "Wdg" => Some("WDG_STATE"),
         "CanTrcv" => Some("CANTRCV_STATE"),
+        "Dio" => Some("DIO_STATE"),
+        "Adc" => Some("ADC_STATE"),
+        "Pwm" => Some("PWM_STATE"),
+        "IoHwAb" => Some("IOHWAB_STATE"),
         "CanIf" => Some("CANIF_STATE"),
         "CanSM" => Some("CANSM_STATE"),
         "CanNm" => Some("CANNM_STATE"),
@@ -209,6 +213,26 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         delivered
             .contains_key("bsw/comm/CanTrcv/src/CanTrcv.c")
             .then_some("CanTrcv"),
+    )
+    .chain(
+        delivered
+            .contains_key("mcal/Dio/src/Dio.c")
+            .then_some("Dio"),
+    )
+    .chain(
+        delivered
+            .contains_key("mcal/Adc/src/Adc.c")
+            .then_some("Adc"),
+    )
+    .chain(
+        delivered
+            .contains_key("mcal/Pwm/src/Pwm.c")
+            .then_some("Pwm"),
+    )
+    .chain(
+        delivered
+            .contains_key("bsw/io/IoHwAb/src/IoHwAb.c")
+            .then_some("IoHwAb"),
     )
     .chain(["CanSM", "CanNm"].into_iter().filter(|module| {
         delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
@@ -1227,6 +1251,10 @@ fn select_module_sources(
                             | "SchM_WdgM_Host.c"
                             | "SchM_Wdg_Host.c"
                             | "SchM_CanTrcv_Host.c"
+                            | "SchM_Dio_Host.c"
+                            | "SchM_Adc_Host.c"
+                            | "SchM_Pwm_Host.c"
+                            | "SchM_IoHwAb_Host.c"
                             | "Ecu_RuntimeConfig.c"
                             | "Ecu_OsHooks.c"
                             | "Ecu_Target.c"
@@ -1264,6 +1292,9 @@ fn select_module_sources(
                     || (matches!(module, "CanSM" | "CanNm") && name == "SchM_Mode_Host.c")
                     || *name == format!("SchM_{module}.h")
                     || (module == "CanTrcv" && name == "CanTrcv_Host.c")
+                    || (module == "Dio" && name == "Dio_Host.c")
+                    || (module == "Adc" && name == "Adc_Host.c")
+                    || (module == "Pwm" && name == "Pwm_Host.c")
                     || (module == "EcuM" && name == "NvM_PBcfg.c")
                     || (matches!(module, "Com" | "ComM") && name == "Ecu_RuntimeConfig.c")
             }
@@ -1709,6 +1740,10 @@ fn render_module_resource_consumption(
             | "WdgIf"
             | "Wdg"
             | "CanTrcv"
+            | "Dio"
+            | "Adc"
+            | "Pwm"
+            | "IoHwAb"
             | "Dem"
     ) {
         let scope = module.to_ascii_uppercase();
@@ -1945,6 +1980,10 @@ impl ImplementationPackages {
             "WdgIf" => vec!["WdgIf", "Det"],
             "WdgM" => vec!["WdgM", "Det"],
             "CanTrcv" => vec!["CanTrcv", "Det"],
+            "Dio" => vec!["Dio", "Det"],
+            "Adc" => vec!["Adc", "Det"],
+            "Pwm" => vec!["Pwm", "Det"],
+            "IoHwAb" => vec!["IoHwAb", "Det"],
             "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
             "Dem" => vec!["Dem", "Det", "NvM"],
             "EcuM" => {
@@ -2081,6 +2120,10 @@ pub(in crate::integration) fn files(
         .chain(plan.watchdog.wdg_if.as_ref().map(|_| "WdgIf"))
         .chain(plan.watchdog.wdg_m.as_ref().map(|_| "WdgM"))
         .chain(plan.cantrcv.as_ref().map(|_| "CanTrcv"))
+        .chain(plan.dio.as_ref().map(|_| "Dio"))
+        .chain(plan.adc.as_ref().map(|_| "Adc"))
+        .chain(plan.pwm.as_ref().map(|_| "Pwm"))
+        .chain(plan.iohwab.as_ref().map(|_| "IoHwAb"))
         .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
             delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
         }))
@@ -2126,6 +2169,10 @@ mod tests {
             ("WdgM", "WDGM_STATE"),
             ("Wdg", "WDG_STATE"),
             ("CanTrcv", "CANTRCV_STATE"),
+            ("Dio", "DIO_STATE"),
+            ("Adc", "ADC_STATE"),
+            ("Pwm", "PWM_STATE"),
+            ("IoHwAb", "IOHWAB_STATE"),
             ("NvM", "NVM_STATE"),
             ("Com", "COM_STATE"),
             ("ComM", "COMM_STATE"),

@@ -61,6 +61,10 @@ WdgDevErrorDetect WdgDisableAllowed WdgVersionInfoApi WdgIndex WdgInitialTimeout
 WdgIfDevErrorDetect WdgIfVersionInfoApi WdgIfDeviceIndex
 WdgMDevErrorDetect WdgMEnableTimeoutDetection WdgMVersionInfoApi WdgMImmediateReset WdgMOffModeEnabled WdgMSwClusterSupport WdgMSupervisedEntityId WdgMCheckpointId WdgMWatchdogName WdgMExpiredSupervisionCycleTol WdgMModeId WdgMExpectedAliveIndications WdgMMaxMargin WdgMMinMargin WdgMSupervisionReferenceCycle WdgMDeadlineMax WdgMDeadlineMin WdgMFailedAliveSupervisionRefCycleTol WdgMTriggerConditionValue WdgMWatchdogMode
 CanTrcvDevErrorDetect CanTrcvVersionInfoApi CanTrcvIndex CanTrcvMainFunctionPeriod CanTrcvWakeUpSupport CanTrcvChannelId CanTrcvChannelUsed CanTrcvControlsPowerSupply CanTrcvHwPnSupport CanTrcvInitState CanTrcvMaxBaudrate CanTrcvWakeupByBusUsed
+DioDevErrorDetect DioFlipChannelApi DioMaskedWritePortApi DioVersionInfoApi DioPortId DioChannelId DioChannelGroupIdentification DioPortMask DioPortOffset
+AdcDeInitApi AdcDevErrorDetect AdcEnableLimitCheck AdcEnableQueuing AdcEnableStartStopGroupApi AdcGrpNotifCapability AdcHwTriggerApi AdcLowPowerStatesSupport AdcPowerStateAsynchTransitionMode AdcPriorityImplementation AdcReadGroupApi AdcResultAlignment AdcVersionInfoApi AdcChannelValueSigned AdcGroupFirstChannelFixed AdcMaxChannelResolution AdcPrescale AdcChannelId AdcChannelLimitCheck AdcChannelResolution AdcGroupAccessMode AdcGroupConversionMode AdcGroupId AdcGroupPriority AdcGroupReplacement AdcGroupTriggSrc AdcHwTrigSignal AdcHwTrigTimer AdcNotification AdcStreamingBufferMode AdcStreamingNumSamples
+PwmDevErrorDetect PwmDutycycleUpdatedEndperiod PwmIndex PwmLowPowerStatesSupport PwmNotificationSupported PwmPeriodUpdatedEndperiod PwmPowerStateAsynchTransitionMode PwmDeInitApi PwmGetOutputState PwmSetDutyCycle PwmSetOutputToIdle PwmSetPeriodAndDuty PwmVersionInfoApi PwmChannelClass PwmChannelId PwmDutycycleDefault PwmIdleState PwmNotification PwmPeriodDefault PwmPolarity
+IoHwAbDevErrorDetect IoHwAbVersionInfoApi IoHwAbSignalId IoHwAbDirection IoHwAbActiveLow IoHwAbAdcChannelIndex IoHwAbRtePortName
 PduRConfigurationId PduRDestPduHandleId PduRTransmissionConfirmation PduRSourcePduHandleId PduRSrcPduUpTxConf PduRDestPduDataProvision
 RteBswPositionInTask RtePositionInTask RteEventIsMappedToTask RteBswEventIsMappedToTask";
 
@@ -92,6 +96,8 @@ EcuMDefaultAppMode EcuMOSResource EcuMDefaultResetModeRef EcuMDefaultSleepModeRe
 WdgIfDriverRef
 WdgMInternalCheckpointInitialRef WdgMInternallCheckpointFinalRef WdgMOSCounter WdgMInternalTransitionSourceRef WdgMInternalTransitionDestRef WdgMWatchdogDeviceRef WdgMInitialMode WdgMAliveSupervisionCheckpointRef WdgMDeadlineStartRef WdgMDeadlineStopRef WdgMExternalCheckpointInitialRef WdgMExternalCheckpointFinalRef WdgMExternalTransitionSourceRef WdgMExternalTransitionDestRef WdgMLocalStatusSupervisedEntityRef WdgMTriggerWatchdogRef
 CanTrcvWakeupSourceRef
+AdcGroupDefinition PwmMcuClockReferencePoint
+IoHwAbDioChannelRef IoHwAbAdcGroupRef IoHwAbPwmChannelRef
 PduRDestPduRRef PduRDestPduRef PduRSrcPduRRef PduRSrcPduRef RteBswEventRef
 RteBswImplementationRef RteBswMappedToTaskRef RteBswUsedOsAlarmRef RteBswUsedOsEventRef
 RteEventRef RteMappedToTaskRef RteSoftwareComponentInstanceRef RteUsedOsAlarmRef RteUsedOsEventRef
@@ -664,6 +670,10 @@ fn inspect_with_catalog(
             || definition_is(graph, *index, "WdgIf")
             || definition_is(graph, *index, "WdgM")
             || definition_is(graph, *index, "CanTrcv")
+            || definition_is(graph, *index, "Dio")
+            || definition_is(graph, *index, "Adc")
+            || definition_is(graph, *index, "Pwm")
+            || definition_is(graph, *index, "IoHwAb")
             || definition_is(graph, *index, "NvM")
             || definition_is(graph, *index, "Fee")
             || ["CanSM", "CanNm", "Nm"]
@@ -904,6 +914,9 @@ fn inspect_with_catalog(
             "GPT_PREDEF_TIMER_1US_DISABLED",
         ),
         ("WdgMSwClusterSupport", "DISABLE_SW_CLUSTER_SUPPORT"),
+        ("AdcPriorityImplementation", "ADC_PRIORITY_NONE"),
+        ("AdcResultAlignment", "ADC_ALIGN_RIGHT"),
+        ("AdcGroupTriggSrc", "ADC_TRIGG_SRC_SW"),
         ("PduRDestPduDataProvision", "PDUR_DIRECT"),
         ("DcmDspDataScalingInfoSize", "0"),
         ("DcmDspMaxDidToRead", "2"),
@@ -936,6 +949,17 @@ fn inspect_with_catalog(
         ("EcuMSetProgrammableInterrupts", false),
         ("CanTrcvControlsPowerSupply", false),
         ("CanTrcvHwPnSupport", false),
+        ("DioMaskedWritePortApi", false),
+        ("AdcEnableLimitCheck", false),
+        ("AdcEnableQueuing", false),
+        ("AdcHwTriggerApi", false),
+        ("AdcLowPowerStatesSupport", false),
+        ("AdcPowerStateAsynchTransitionMode", false),
+        ("AdcChannelValueSigned", false),
+        ("AdcChannelLimitCheck", false),
+        ("PwmLowPowerStatesSupport", false),
+        ("PwmNotificationSupported", false),
+        ("PwmPowerStateAsynchTransitionMode", false),
     ];
     let tx_buffering = records.iter().any(|record| {
         graph.objects.get(&record.path).is_some_and(|index| {

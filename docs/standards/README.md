@@ -78,6 +78,7 @@ uv run --locked python -m autosar_tooling requirements
 | [Gpt](gpt.md) | 通用定时器通道驱动与 OS 硬件计数器绑定 |
 | [EcuM](ecum.md) | ECU 生命周期状态机与唤醒事件校验 |
 | [WdgM](wdgm.md)、[WdgIf](wdgif.md)、[Wdg](wdg.md) | 看门狗监督栈（Alive/Deadline/Logical）与虚拟驱动 |
+| [IoHwAb](iohwab.md)、[Dio](dio.md)、[Adc](adc.md)、[Pwm](pwm.md) | I/O 硬件抽象与数字/模拟/PWM 基础片上外设驱动 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
 | [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |

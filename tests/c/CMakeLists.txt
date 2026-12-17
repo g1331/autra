@@ -168,6 +168,22 @@ add_executable(test_cantrcv test_cantrcv.c "${host}/src/CanTrcv_Host.c")
 target_link_libraries(test_cantrcv PRIVATE bsw_reference unity)
 add_test(NAME cantrcv COMMAND test_cantrcv)
 
+add_executable(test_dio test_dio.c "${host}/src/Dio_Host.c")
+target_link_libraries(test_dio PRIVATE bsw_reference unity)
+add_test(NAME dio COMMAND test_dio)
+
+add_executable(test_adc test_adc.c "${host}/src/Adc_Host.c")
+target_link_libraries(test_adc PRIVATE bsw_reference unity)
+add_test(NAME adc COMMAND test_adc)
+
+add_executable(test_pwm test_pwm.c "${host}/src/Pwm_Host.c")
+target_link_libraries(test_pwm PRIVATE bsw_reference unity)
+add_test(NAME pwm COMMAND test_pwm)
+
+add_executable(test_iohwab test_iohwab.c "${host}/src/Dio_Host.c" "${host}/src/Adc_Host.c" "${host}/src/Pwm_Host.c")
+target_link_libraries(test_iohwab PRIVATE bsw_reference unity)
+add_test(NAME iohwab COMMAND test_iohwab)
+
 add_executable(test_fee test_fee.c)
 target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")

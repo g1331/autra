@@ -103,6 +103,69 @@ pub(in crate::integration) fn bsw_catalog(
             "runtime/bsw/diag/Dcm/src/Dcm.c",
         );
     }
+    let iohwab_configured = graph
+        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
+        .into_iter()
+        .any(|index| super::schedule::definition_is(graph, index, "IoHwAb"));
+    if iohwab_configured {
+        for (operation, arguments) in [
+            (
+                "ReadDigital",
+                vec![
+                    ("SignalId", "IoHwAb_SignalIdType", "IN"),
+                    ("Level", "IoHwAb_LevelType *", "OUT"),
+                ],
+            ),
+            (
+                "WriteDigital",
+                vec![
+                    ("SignalId", "IoHwAb_SignalIdType", "IN"),
+                    ("Level", "IoHwAb_LevelType", "IN"),
+                ],
+            ),
+            (
+                "ReadAnalog",
+                vec![
+                    ("SignalId", "IoHwAb_SignalIdType", "IN"),
+                    ("Value", "IoHwAb_AnalogValueType *", "OUT"),
+                ],
+            ),
+            (
+                "SetPwmDuty",
+                vec![
+                    ("SignalId", "IoHwAb_SignalIdType", "IN"),
+                    ("DutyCycle", "IoHwAb_DutyCycleType", "IN"),
+                ],
+            ),
+            (
+                "SetPwmPeriodAndDuty",
+                vec![
+                    ("SignalId", "IoHwAb_SignalIdType", "IN"),
+                    ("Period", "IoHwAb_PeriodType", "IN"),
+                    ("DutyCycle", "IoHwAb_DutyCycleType", "IN"),
+                ],
+            ),
+            (
+                "SetPwmOutputToIdle",
+                vec![("SignalId", "IoHwAb_SignalIdType", "IN")],
+            ),
+        ] {
+            let symbol = format!("IoHwAb_{operation}");
+            if graph
+                .objects
+                .contains_key(&format!("/AUTOSAR_IoHwAb/BswModuleEntrys/{symbol}"))
+            {
+                add(
+                    &symbol,
+                    "IoHwAb",
+                    "Std_ReturnType",
+                    &arguments,
+                    "runtime/bsw/io/IoHwAb/include/IoHwAb.h",
+                    "runtime/bsw/io/IoHwAb/src/IoHwAb.c",
+                );
+            }
+        }
+    }
     add(
         "ComM_BusSM_ModeIndication",
         "ComM",
@@ -465,6 +528,10 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "CanTrcv" => Some(70),
         "Gpt" => Some(100),
         "Wdg" => Some(102),
+        "Dio" => Some(120),
+        "Pwm" => Some(121),
+        "Adc" => Some(123),
+        "IoHwAb" => Some(254),
         "Com" => Some(50),
         "ComM" => Some(12),
         "Dcm" => Some(53),
@@ -685,6 +752,12 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Dcm_ComM_NoComModeEntered"
                 | "Dcm_ComM_SilentComModeEntered"
                 | "Dcm_ComM_FullComModeEntered"
+                | "IoHwAb_ReadDigital"
+                | "IoHwAb_WriteDigital"
+                | "IoHwAb_ReadAnalog"
+                | "IoHwAb_SetPwmDuty"
+                | "IoHwAb_SetPwmPeriodAndDuty"
+                | "IoHwAb_SetPwmOutputToIdle"
         ),
         !matches!(
             symbol,

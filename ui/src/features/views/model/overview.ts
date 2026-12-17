@@ -361,6 +361,7 @@ function computeArchitectureModel(
   const canSmPresent = Boolean(canSmFull || plan?.modeRuntime);
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
   const canTrcvPresent = Boolean(info('CanTrcv'));
+  const ioHwAbPresent = Boolean(info('IoHwAb') || info('Dio') || info('Adc') || info('Pwm'));
   const canNmVariant = nm.globalPassiveMode ? 'PASSIVE' : 'FULL';
   const ecuMHasGoDown = Boolean(demPresent || nvmPresent || canNmPresent);
 
@@ -533,11 +534,16 @@ function computeArchitectureModel(
     Can: makeModule('Can', 'blue', canSummary, 'communication', {
       targetChannel: comm.channels[0]?.id,
     }),
-    IoHwAb: makeModule('IoHwAb', 'neutral', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.IoHwAb',
-      plannedTag: 'M4',
-    }),
+    IoHwAb: makeModule(
+      'IoHwAb',
+      ioHwAbPresent ? 'teal' : 'neutral',
+      ioHwAbPresent ? 'Dio · Adc · Pwm' : '',
+      'configuration',
+      {
+        planned: false,
+        presentOverride: ioHwAbPresent,
+      },
+    ),
     CDD: {
       id: 'CDD',
       label: 'CDD',

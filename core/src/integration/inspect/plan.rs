@@ -52,6 +52,14 @@ pub struct PlanDescription {
     pub watchdog: super::watchdog::WatchdogStackContract,
     #[serde(skip)]
     pub cantrcv: Option<super::cantrcv::CanTrcvContract>,
+    #[serde(skip)]
+    pub dio: Option<super::dio::DioContract>,
+    #[serde(skip)]
+    pub adc: Option<super::adc::AdcContract>,
+    #[serde(skip)]
+    pub pwm: Option<super::pwm::PwmContract>,
+    #[serde(skip)]
+    pub iohwab: Option<super::iohwab::IoHwAbContract>,
     pub schedule: ScheduleContract,
     pub counter_service: super::composition::Component,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -183,6 +191,10 @@ pub(in crate::integration) struct CompositionInputs {
     ecum: Option<super::ecum::EcuMContract>,
     watchdog: super::watchdog::WatchdogStackContract,
     cantrcv: Option<super::cantrcv::CanTrcvContract>,
+    dio: Option<super::dio::DioContract>,
+    adc: Option<super::adc::AdcContract>,
+    pwm: Option<super::pwm::PwmContract>,
+    iohwab: Option<super::iohwab::IoHwAbContract>,
     schedule: ScheduleContract,
     signals: Vec<SignalChannel>,
     diagnostic: Option<DiagnosticContract>,
@@ -231,6 +243,16 @@ pub(in crate::integration) fn inspect_composition(
     let gpt = super::gpt::inspect(graph)?;
     let ecum = super::ecum::inspect(graph)?;
     let cantrcv = super::cantrcv::inspect(graph, ecum.as_ref())?;
+    let dio = super::dio::inspect(graph)?;
+    let adc = super::adc::inspect(graph)?;
+    let pwm = super::pwm::inspect(graph)?;
+    let iohwab = super::iohwab::inspect(
+        graph,
+        &composition,
+        dio.as_ref(),
+        adc.as_ref(),
+        pwm.as_ref(),
+    )?;
     let mut schedule =
         schedule::inspect_events(graph, &bindings, &periodic, &servers, gpt.as_ref())?;
     let watchdog = super::watchdog::inspect(graph, &schedule.timing.counters)?;
@@ -922,6 +944,10 @@ pub(in crate::integration) fn inspect_composition(
         ecum,
         watchdog,
         cantrcv,
+        dio,
+        adc,
+        pwm,
+        iohwab,
         schedule,
         signals,
         diagnostic,
@@ -1048,6 +1074,10 @@ fn assemble_composition(
         ecum,
         watchdog,
         cantrcv,
+        dio,
+        adc,
+        pwm,
+        iohwab,
         schedule,
         signals,
         diagnostic,
@@ -1085,6 +1115,10 @@ fn assemble_composition(
             ecum,
             watchdog,
             cantrcv,
+            dio,
+            adc,
+            pwm,
+            iohwab,
             schedule,
             signals,
             diagnostic,

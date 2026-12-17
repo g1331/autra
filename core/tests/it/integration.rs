@@ -10,6 +10,7 @@ mod diagnostic_configuration;
 mod diagnostics;
 mod ecum_wdg_cantrcv;
 mod handoff;
+mod io_mcal;
 mod linked_edits;
 mod modes;
 mod nm;

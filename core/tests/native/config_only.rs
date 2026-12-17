@@ -158,6 +158,10 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             "host-ecum-wdg-cantrcv",
             super::mainline::build(&super::ecum_wdg_cantrcv::full_stack_variant()).unwrap(),
         ),
+        (
+            "host-io-mcal",
+            super::mainline::build(&super::io_mcal::full_io_stack_variant()).unwrap(),
+        ),
     ];
 
     let clang = which_tool("clang");

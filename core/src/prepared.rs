@@ -1590,6 +1590,13 @@ mod delivery_path_tests {
                     "bsw/comm/CanTrcv/src/CanTrcv.c",
                     "runtime/bsw/comm/CanTrcv/src/CanTrcv.c",
                 ),
+                ("mcal/Dio/src/Dio.c", "runtime/mcal/Dio/src/Dio.c"),
+                ("mcal/Adc/src/Adc.c", "runtime/mcal/Adc/src/Adc.c"),
+                ("mcal/Pwm/src/Pwm.c", "runtime/mcal/Pwm/src/Pwm.c"),
+                (
+                    "bsw/io/IoHwAb/src/IoHwAb.c",
+                    "runtime/bsw/io/IoHwAb/src/IoHwAb.c",
+                ),
                 (
                     "integration/src/Fls_HostStore.c",
                     "runtime/host/src/Fls_HostStore.c",

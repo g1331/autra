@@ -506,12 +506,15 @@ fn register_plan_and_component_symbols(
                     .as_ref()
                     .is_some_and(|t| t.entry.starts_with("/AUTOSAR_Dem/BswModuleEntrys/"))
             });
+        let iohwab_service =
+            type_name == "IoHwAb" && graph.elements[index].tag == "SERVICE-SW-COMPONENT-TYPE";
         if first
             && (contracts::reserved_identifier(type_name)
-                || (reserved_memory_scope(type_name) && !dem_service)
+                || (reserved_memory_scope(type_name) && !dem_service && !iohwab_service)
                 || !filenames.insert(component.header.to_uppercase())
                 || !filenames.insert(format!("INCLUDE/RTE_{}_TYPE.H", type_name.to_uppercase()))
                 || (!dem_service
+                    && !iohwab_service
                     && !filenames.insert(format!("INCLUDE/{}_MEMMAP.H", type_name.to_uppercase())))
                 || !names.insert(guard.clone()))
         {
@@ -727,6 +730,10 @@ pub(in crate::integration) fn symbols(plan: &CompositionContract) -> Vec<SymbolC
                 declaration_owner: component.header.clone(),
                 definition_owner: if runnable.event.is_none() {
                     "src/Rte.c".into()
+                } else if short_name(&component.component) == "IoHwAb"
+                    && runnable.symbol == "IoHwAb_MainFunction"
+                {
+                    "src/IoHwAb_PBcfg.c".into()
                 } else {
                     format!("application/{}.c", c_name(short_name(&component.component)))
                 },
