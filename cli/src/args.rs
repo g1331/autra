@@ -98,6 +98,14 @@ pub(crate) enum Command {
         json: bool,
         verify_build: bool,
     },
+    ImportLdf {
+        ldf: PathBuf,
+        project: Option<PathBuf>,
+        out: Option<PathBuf>,
+        check: bool,
+        write: bool,
+        json: bool,
+    },
 }
 
 fn default_host_target() -> BuildTarget {
@@ -165,6 +173,7 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
                 Some("bridge") => Some("bridge"),
                 Some("replay") => Some("replay"),
                 Some("sdk-check") => Some("sdk-check"),
+                Some("import-ldf") => Some("import-ldf"),
                 Some(unknown) => {
                     return Err(format!("unknown subcommand '{unknown}'"));
                 }
@@ -189,9 +198,10 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
         "bridge" => parse_bridge(&raw_args[1..]),
         "replay" => parse_replay(&raw_args[1..]),
         "sdk-check" => parse_sdk_check(&raw_args[1..]),
+        "import-ldf" => parse_import_ldf(&raw_args[1..]),
         other if other.starts_with('-') => Err(format!("unknown option '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, replay, or sdk-check)"
+            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, replay, sdk-check, or import-ldf)"
         )),
     }
 }
@@ -739,6 +749,87 @@ fn parse_sdk_check(args: &[String]) -> Result<Command, String> {
     })
 }
 
+fn parse_import_ldf(args: &[String]) -> Result<Command, String> {
+    let mut ldf: Option<PathBuf> = None;
+    let mut project: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut check = false;
+    let mut write = false;
+    let mut json = false;
+    let mut positional_only = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let token = &args[index];
+        if !positional_only && token == "--" {
+            positional_only = true;
+            index += 1;
+            continue;
+        }
+        if !positional_only && (token == "-h" || token == "--help") {
+            return Ok(Command::Help(Some("import-ldf")));
+        }
+        if !positional_only && token.starts_with('-') {
+            let (flag, inline) = split_long_flag(token);
+            match flag {
+                "--project" | "-p" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    project = Some(PathBuf::from(raw));
+                }
+                "--out" | "-o" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    out = Some(PathBuf::from(raw));
+                }
+                "--check" => {
+                    if inline.is_some() {
+                        return Err("option '--check' does not accept a value".to_owned());
+                    }
+                    check = true;
+                }
+                "--write" => {
+                    if inline.is_some() {
+                        return Err("option '--write' does not accept a value".to_owned());
+                    }
+                    write = true;
+                }
+                "--json" => {
+                    if inline.is_some() {
+                        return Err("option '--json' does not accept a value".to_owned());
+                    }
+                    json = true;
+                }
+                _ => return Err(format!("unknown option '{flag}' for import-ldf")),
+            }
+        } else if ldf.is_none() {
+            ldf = Some(PathBuf::from(token));
+        } else {
+            return Err(format!("unexpected positional argument '{token}'"));
+        }
+        index += 1;
+    }
+
+    let ldf = ldf.ok_or_else(|| {
+        "missing required <file.ldf> path (usage: autra import-ldf <file.ldf> [--project <path>] [--check] [--write] [--out <dir>] [--json])".to_owned()
+    })?;
+    if check && write {
+        return Err("conflicting options: '--check' and '--write' cannot be combined".to_owned());
+    }
+    if write && project.is_none() && out.is_none() {
+        return Err(
+            "option '--write' requires either '--project <path>' or '--out <dir>'".to_owned(),
+        );
+    }
+
+    Ok(Command::ImportLdf {
+        ldf,
+        project,
+        out,
+        check,
+        write,
+        json,
+    })
+}
+
 pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
     match topic {
         Some("validate") => {
@@ -826,14 +917,31 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                2  Invalid CLI arguments\n  \
                3  Failed to load project or probe SDK directory\n"
         }
+        Some("import-ldf") => {
+            "Usage: autra import-ldf <file.ldf> [--project <path>] [--check] [--write] [--out <dir>] [--json]\n\n\
+             Parse a LIN 2.1 / 2.2 LDF file and preview or write standard AUTOSAR R24-11 LIN ECUC ARXML.\n\n\
+             Options:\n  \
+               -p, --project <path>  Existing Autra project (.autra, directory, or .arxml) to merge against\n  \
+               -o, --out <dir>       Output directory for generated LIN ECUC ARXML\n  \
+               --check               Parse, validate, and preview diff without writing files\n  \
+               --write               Write generated LIN ECUC ARXML into --project or --out\n  \
+               --json                Emit structured JSON summary, diagnostics, and file diffs\n  \
+               -h, --help            Print help\n\n\
+             Exit codes:\n  \
+               0  LDF parsed and mapped cleanly\n  \
+               1  LDF parse or validation error\n  \
+               2  Invalid CLI arguments\n  \
+               3  Failed to read LDF, load project, or write output\n"
+        }
         _ => {
-            "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC/ODX export, virtual bus bridge, and offline generation\n\n\
+            "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC/ODX export, LDF import, virtual bus bridge, and offline generation\n\n\
              Usage: autra <command> [options]\n\n\
              Commands:\n  \
                validate     Validate a project and emit text/JSON/SARIF 2.1.0/HTML reports\n  \
                generate     Generate an offline C99 ECU delivery package\n  \
                export-dbc   Export per-channel .dbc files from a project\n  \
                export-odx   Export an ISO 22901-1 (ODX 2.2.0) .odx-d diagnostic database\n  \
+               import-ldf   Parse a LIN 2.1/2.2 LDF and preview/write AUTOSAR R24-11 LIN ECUC ARXML\n  \
                inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n  \
                bridge       Bridge a virtual ECU to Linux SocketCAN or cross-platform TCP/JSONL\n  \
                replay       Stream-replay a .asc or .jsonl CAN trace in safe HostBatch segments\n  \
@@ -1031,6 +1139,43 @@ mod tests {
                 verify_build: true,
             }
         );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "import-ldf",
+                "bus.ldf",
+                "--project",
+                "demo.autra",
+                "--check",
+                "--json"
+            ]))
+            .unwrap(),
+            Command::ImportLdf {
+                ldf: PathBuf::from("bus.ldf"),
+                project: Some(PathBuf::from("demo.autra")),
+                out: None,
+                check: true,
+                write: false,
+                json: true,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "import-ldf",
+                "bus.ldf",
+                "--out",
+                "lin_arxml",
+                "--write"
+            ]))
+            .unwrap(),
+            Command::ImportLdf {
+                ldf: PathBuf::from("bus.ldf"),
+                project: None,
+                out: Some(PathBuf::from("lin_arxml")),
+                check: false,
+                write: true,
+                json: false,
+            }
+        );
     }
 
     #[test]
@@ -1080,6 +1225,10 @@ mod tests {
         assert!(parse_args(&vec_s(&["sdk-check"])).is_err());
         assert!(parse_args(&vec_s(&["sdk-check", "demo.autra", "--bogus"])).is_err());
         assert!(parse_args(&vec_s(&["sdk-check", "demo.autra", "--sdk-dir"])).is_err());
+        assert!(parse_args(&vec_s(&["import-ldf"])).is_err());
+        assert!(parse_args(&vec_s(&["import-ldf", "bus.ldf", "--check", "--write"])).is_err());
+        assert!(parse_args(&vec_s(&["import-ldf", "bus.ldf", "--write"])).is_err());
+        assert!(parse_args(&vec_s(&["import-ldf", "bus.ldf", "--bogus"])).is_err());
         assert!(parse_args(&vec_s(&["unknown-cmd"])).is_err());
     }
 }

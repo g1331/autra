@@ -11,6 +11,7 @@ mod dem_services;
 pub(crate) mod ecum_wdg_cantrcv;
 pub(crate) mod generated_packages;
 pub(crate) mod io_mcal;
+pub(crate) mod lin_stack;
 pub(crate) mod mainline;
 pub(crate) mod multichannel;
 pub(crate) mod nm;

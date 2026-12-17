@@ -18,6 +18,10 @@ use autosar_config_core::integration::testbench::{
     VirtualEcuStartOptions, VirtualEcuTraceReplayRequest, format_hex_lower, plan_build_fingerprint,
     reserve_testbench_work_directory,
 };
+use autosar_config_core::ldf::{
+    LdfImportOptions, apply_ldf_import_to_directory, apply_ldf_import_to_workspace,
+    preview_ldf_import, preview_ldf_import_into_workspace,
+};
 use autosar_config_core::prepared::{
     DeliveryOptions, prepare_ecu_project_for_workspace_with_options,
 };
@@ -1044,6 +1048,129 @@ fn run_sdk_check(
     }
 }
 
+fn run_import_ldf(
+    ldf: &Path,
+    project: Option<&Path>,
+    out: Option<&Path>,
+    check: bool,
+    write: bool,
+    json: bool,
+) -> ExitCode {
+    let source = match fs::read_to_string(ldf) {
+        Ok(text) => text,
+        Err(err) => {
+            let _ = writeln!(
+                io::stderr(),
+                "error: failed to read LDF {}: {err}",
+                ldf.display()
+            );
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
+        }
+    };
+    let should_write = !check && (write || out.is_some());
+    let options = LdfImportOptions::default();
+
+    let preview = if let Some(proj_path) = project {
+        let workspace = match open_project(proj_path) {
+            Ok(ws) => ws,
+            Err(err) => {
+                let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        };
+        if should_write {
+            if let Some(dir) = out {
+                apply_ldf_import_to_directory(&source, &options, dir)
+            } else {
+                apply_ldf_import_to_workspace(&workspace, &source, options)
+            }
+        } else {
+            preview_ldf_import_into_workspace(&workspace, &source, options)
+        }
+    } else if should_write {
+        if let Some(dir) = out {
+            apply_ldf_import_to_directory(&source, &options, dir)
+        } else {
+            preview_ldf_import(&source, &options)
+        }
+    } else {
+        preview_ldf_import(&source, &options)
+    };
+
+    let preview = match preview {
+        Ok(p) => p,
+        Err(diag) => {
+            if json {
+                if let Ok(rendered) = serde_json::to_string_pretty(&diag) {
+                    let _ = writeln!(io::stdout(), "{rendered}");
+                }
+            } else {
+                let _ = writeln!(
+                    io::stderr(),
+                    "error [{}] line {}: {}",
+                    diag.code,
+                    diag.line,
+                    diag.message
+                );
+            }
+            return ExitCode::from(EXIT_VALIDATION_ERRORS);
+        }
+    };
+
+    if json {
+        let payload = serde_json::json!({
+            "written": should_write,
+            "stats": preview.stats,
+            "diagnostics": preview.diagnostics,
+            "files": preview.files,
+        });
+        match serde_json::to_string_pretty(&payload) {
+            Ok(text) => {
+                let _ = writeln!(io::stdout(), "{text}");
+            }
+            Err(err) => {
+                let _ = writeln!(io::stderr(), "error: failed to render JSON: {err}");
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        }
+    } else {
+        let mode = if should_write { "WROTE" } else { "CHECKED" };
+        let _ = writeln!(
+            io::stdout(),
+            "LDF {mode}: channel={} protocol={} speed={}bps master={} slaves={} frames={} signals={} schedules={} warnings={}",
+            preview.stats.channel_name,
+            preview.stats.protocol_version,
+            preview.stats.speed_bps,
+            preview.stats.master_node,
+            preview.stats.slave_count,
+            preview.stats.frame_count,
+            preview.stats.signal_count,
+            preview.stats.schedule_table_count,
+            preview.stats.warning_count
+        );
+        for diag in &preview.diagnostics {
+            let _ = writeln!(
+                io::stdout(),
+                "  [{:?}] {} line {}: {}",
+                diag.severity,
+                diag.code,
+                diag.line,
+                diag.message
+            );
+        }
+        for file in &preview.files {
+            let _ = writeln!(
+                io::stdout(),
+                "  file: {} (created={}, changed={})",
+                file.path,
+                file.before.is_none(),
+                file.changed
+            );
+        }
+    }
+    ExitCode::from(EXIT_OK)
+}
+
 fn main() -> ExitCode {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     match parse_args(&raw_args) {
@@ -1113,6 +1240,14 @@ fn main() -> ExitCode {
             json,
             verify_build,
         }) => run_sdk_check(&project, sdk_dir.as_deref(), json, verify_build),
+        Ok(Command::ImportLdf {
+            ldf,
+            project,
+            out,
+            check,
+            write,
+            json,
+        }) => run_import_ldf(&ldf, project.as_deref(), out.as_deref(), check, write, json),
         Err(err) => {
             let _ = writeln!(io::stderr(), "error: {err}");
             let _ = writeln!(io::stderr(), "Run `autra --help` for usage.");

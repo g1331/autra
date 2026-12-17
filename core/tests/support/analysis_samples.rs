@@ -216,7 +216,14 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         &plan,
     );
-    assert_eq!(fs::read_dir(output).unwrap().count(), 23);
+    let plan = super::mainline::build(&super::lin_stack::full_lin_stack_variant()).unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-lin-stack"),
+        target,
+        &plan,
+    );
+    assert_eq!(fs::read_dir(output).unwrap().count(), 24);
 }
 
 /// The fixture application sources for each component slot of `plan`.

@@ -18,6 +18,7 @@ pub(in crate::integration) mod ecum;
 pub(in crate::integration) mod gpt;
 pub(in crate::integration) mod graph;
 pub(in crate::integration) mod iohwab;
+pub(in crate::integration) mod lin;
 pub(in crate::integration) mod mode;
 pub(in crate::integration) mod mode_binding;
 pub(in crate::integration) mod module_contracts;

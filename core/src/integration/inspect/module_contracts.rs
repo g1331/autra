@@ -211,6 +211,10 @@ pub(in crate::integration) fn declarations(
             .trim_start_matches("ADC_CODE ")
             .trim_start_matches("PWM_CODE ")
             .trim_start_matches("IOHWAB_CODE ")
+            .trim_start_matches("LIN_CODE ")
+            .trim_start_matches("LINTRCV_CODE ")
+            .trim_start_matches("LINIF_CODE ")
+            .trim_start_matches("LINSM_CODE ")
             .trim_start_matches("NVM_CODE ")
             .trim_start_matches("DEM_CODE ")
             .trim_start_matches("RTE_ECUM_CODE ")
@@ -350,7 +354,8 @@ OS_MEMMAP void Stop(void);
         assert!(declarations("void Broken(void (*handler)(void));").is_err());
         for module in [
             "ADC", "BSWM", "CANIF", "CANTP", "CANTRCV", "COM", "COMM", "DCM", "DET", "DIO", "ECUM",
-            "FLS", "GPT", "IOHWAB", "LSDUR", "PDUR", "PWM", "WDG", "WDGIF", "WDGM",
+            "FLS", "GPT", "IOHWAB", "LIN", "LINIF", "LINSM", "LINTRCV", "LSDUR", "PDUR", "PWM",
+            "WDG", "WDGIF", "WDGM",
         ] {
             let entries =
                 declarations(&format!("{module}_CODE Std_ReturnType Entry(uint8 Value);")).unwrap();

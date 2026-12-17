@@ -76,8 +76,8 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),
         m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol"), m("TtcanIf", "TTCANInterface", "—")]),
     ("LIN", [
-        m("LinIf", "LINInterface", "v0.4.0"), m("LinSM", "LINStateManager", "v0.4.0"),
-        m("LinTrcv", "LINTransceiverDriver", "v0.4.0")]),
+        d("LinIf", "LINInterface"), d("LinSM", "LINStateManager"),
+        d("LinTrcv", "LINTransceiverDriver")]),
     ("FlexRay", [
         m("FrIf", "FlexRayInterface"), m("FrSM", "FlexRayStateManager"),
         m("FrNm", "FlexRayNetworkManagement"), m("FrTp", "FlexRayISOTransportLayer"),
@@ -110,7 +110,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
 ]
 MCAL = [
     d("Can", "CANDriver"), m("CanXL", "CANXLDriver", "—"), m("Ttcan", "TTCANDriver", "—"),
-    m("Lin", "LINDriver", "v0.4.0"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
+    d("Lin", "LINDriver"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
     m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
     m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
     d("Dio", "DIODriver"), d("Adc", "ADCDriver"), d("Gpt", "GPTDriver"),
@@ -370,18 +370,22 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.panel(x, row2, 164, 92, "Memory Drivers")
     place("Fls", x + 16, row2 + 30)
     x = 528
-    canvas.panel(x, top, 600, row1 - top - 12, "Communication Services (CAN)")
+    canvas.panel(x, top, 600, row1 - top - 12, "Communication Services (CAN & LIN)")
     for index, label in enumerate(("Com", "PduR", "LSduR", "CanTp")):
         place(label, x + 16 + index * 146, top + 36)
     for index, label in enumerate(("Dcm", "ComM", "CanSM", "CanNm")):
         place(label, x + 16 + index * 146, top + 104)
     place("Nm", x + 16, top + 172)
+    place("LinSM", x + 162, top + 172)
     canvas.panel(x, row1, 600, 92, "Communication HW Abstraction")
     place("CanIf", x + 16, row1 + 30)
     place("CanTrcv", x + 162, row1 + 30)
+    place("LinIf", x + 308, row1 + 30)
+    place("LinTrcv", x + 454, row1 + 30)
     canvas.panel(x, row2, 600, 92, "Communication Drivers")
     place("Can", x + 16, row2 + 30)
-    canvas.text(x + 170, row2 + 62, "virtual controllers on the host · 11/29-bit Classical & CAN FD", 12, "#6b7280")
+    place("Lin", x + 162, row2 + 30)
+    canvas.text(x + 314, row2 + 62, "virtual CAN & LIN controllers on the host", 12, "#6b7280")
     x = 1140
     canvas.panel(x, top, 130, bottom - top - 12, "I/O")
     place("IoHwAb", x + 10, top + 36, 110)

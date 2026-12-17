@@ -14,6 +14,8 @@ const PDU: &str = "EcuC/EcucConfigSet/EcucPduCollection/Pdu";
 struct Author<'a>(&'a mut DefinitionCatalog);
 #[path = "builtin_io.rs"]
 mod io;
+#[path = "builtin_lin.rs"]
+mod lin;
 #[path = "builtin_network_management.rs"]
 mod network_management;
 #[path = "builtin_system_watchdog.rs"]
@@ -246,6 +248,7 @@ pub(super) fn populate(
     network_management::populate(&mut a)?;
     system_watchdog::populate(&mut a)?;
     io::populate(&mut a)?;
+    lin::populate(&mut a)?;
     diagnostic(&mut a)?;
     error_tracing(&mut a)?;
     gpt(&mut a)?;

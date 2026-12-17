@@ -141,7 +141,7 @@ class CoverageSourceTests(unittest.TestCase):
             source.relative_to(ROOT).as_posix()
             for source in module_sources(ROOT / "runtime")
         }
-        self.assertEqual(len(modules), 36)
+        self.assertEqual(len(modules), 40)
         for routine in ("8", "8H2F", "16", "16ARC", "32", "32P4", "32P76", "64"):
             self.assertIn(f"runtime/bsw/mem/Crc/src/Crc_CalculateCRC{routine}.c", modules)
         self.assertIn("runtime/bsw/diag/Dem/src/Dem.c", modules)
@@ -156,6 +156,10 @@ class CoverageSourceTests(unittest.TestCase):
         self.assertIn("runtime/mcal/Adc/src/Adc.c", modules)
         self.assertIn("runtime/mcal/Pwm/src/Pwm.c", modules)
         self.assertIn("runtime/bsw/io/IoHwAb/src/IoHwAb.c", modules)
+        self.assertIn("runtime/mcal/Lin/src/Lin.c", modules)
+        self.assertIn("runtime/bsw/comm/LinTrcv/src/LinTrcv.c", modules)
+        self.assertIn("runtime/bsw/comm/LinIf/src/LinIf.c", modules)
+        self.assertIn("runtime/bsw/comm/LinSM/src/LinSM.c", modules)
         c_coverage.require_runtime_module_coverage(modules)
         for module in sorted(modules):
             with self.subTest(module=module), self.assertRaisesRegex(ValueError, re.escape(module)):

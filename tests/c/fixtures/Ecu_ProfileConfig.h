@@ -6,6 +6,8 @@
 
 #define ECU_CANSM_ENABLED          STD_ON
 #define ECU_CANNM_ENABLED          STD_ON
+#define ECU_LINIF_ENABLED          STD_ON
+#define ECU_LINSM_ENABLED          STD_ON
 #define CAN_HOST_QUEUED_COMPLETION STD_ON
 #define CAN_RX_POLLING             STD_ON
 #define CAN_TX_POLLING             STD_ON
