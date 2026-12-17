@@ -238,4 +238,9 @@ export type {
   ReportGateVerdict,
   OdxExportOutcome,
   OdxSummary,
+  ExternalSdkProbeReport,
+  ExternalSdkBuildReport,
+  ExternalSdkVerifyStage,
+  SdkHeaderProbeEntry,
+  SdkToolchainProbeEntry,
 } from './bindings';

@@ -92,6 +92,12 @@ pub(crate) enum Command {
         binary: Option<PathBuf>,
         json: bool,
     },
+    SdkCheck {
+        project: PathBuf,
+        sdk_dir: Option<PathBuf>,
+        json: bool,
+        verify_build: bool,
+    },
 }
 
 fn default_host_target() -> BuildTarget {
@@ -158,6 +164,7 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
                 Some("inspect") => Some("inspect"),
                 Some("bridge") => Some("bridge"),
                 Some("replay") => Some("replay"),
+                Some("sdk-check") => Some("sdk-check"),
                 Some(unknown) => {
                     return Err(format!("unknown subcommand '{unknown}'"));
                 }
@@ -181,9 +188,10 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
         "inspect" => parse_inspect(&raw_args[1..]),
         "bridge" => parse_bridge(&raw_args[1..]),
         "replay" => parse_replay(&raw_args[1..]),
+        "sdk-check" => parse_sdk_check(&raw_args[1..]),
         other if other.starts_with('-') => Err(format!("unknown option '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, or replay)"
+            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, replay, or sdk-check)"
         )),
     }
 }
@@ -672,6 +680,65 @@ fn parse_replay(args: &[String]) -> Result<Command, String> {
     })
 }
 
+fn parse_sdk_check(args: &[String]) -> Result<Command, String> {
+    let mut project: Option<PathBuf> = None;
+    let mut sdk_dir: Option<PathBuf> = None;
+    let mut json = false;
+    let mut verify_build = false;
+    let mut positional_only = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let token = &args[index];
+        if !positional_only && token == "--" {
+            positional_only = true;
+            index += 1;
+            continue;
+        }
+        if !positional_only && (token == "-h" || token == "--help") {
+            return Ok(Command::Help(Some("sdk-check")));
+        }
+        if !positional_only && token.starts_with('-') {
+            let (flag, inline) = split_long_flag(token);
+            match flag {
+                "--sdk-dir" | "-s" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    sdk_dir = Some(PathBuf::from(raw));
+                }
+                "--json" => {
+                    if inline.is_some() {
+                        return Err("option '--json' does not accept a value".to_owned());
+                    }
+                    json = true;
+                }
+                "--verify-build" => {
+                    if inline.is_some() {
+                        return Err("option '--verify-build' does not accept a value".to_owned());
+                    }
+                    verify_build = true;
+                }
+                _ => return Err(format!("unknown option '{flag}' for sdk-check")),
+            }
+        } else if project.is_none() {
+            project = Some(PathBuf::from(token));
+        } else {
+            return Err(format!("unexpected positional argument '{token}'"));
+        }
+        index += 1;
+    }
+
+    let project = project.ok_or_else(|| {
+        "missing required <project> path (usage: autra sdk-check <project> --sdk-dir <path> [--json] [--verify-build])".to_owned()
+    })?;
+
+    Ok(Command::SdkCheck {
+        project,
+        sdk_dir,
+        json,
+        verify_build,
+    })
+}
+
 pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
     match topic {
         Some("validate") => {
@@ -744,6 +811,21 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                    --json            Emit machine-readable JSON replay summary\n  \
                -h, --help            Print help\n"
         }
+        Some("sdk-check") => {
+            "Usage: autra sdk-check <project> [--sdk-dir <path>] [--json] [--verify-build]\n\n\
+             Probe a local external chip SDK / MCAL directory against the project's enabled modules\n\
+             and optionally run a Config-Only GenData CMake seam compilation check.\n\n\
+             Options:\n  \
+               -s, --sdk-dir <path>  Local external vendor SDK / MCAL root directory (defaults to manifest delivery.externalSdk.path)\n  \
+                   --json            Emit machine-readable JSON report\n  \
+                   --verify-build    Also run a CMake C99 compilation check of Config-Only GenData against the SDK\n  \
+               -h, --help            Print help\n\n\
+             Exit codes:\n  \
+               0  SDK satisfies required headers (and Config-Only seam build passed if --verify-build)\n  \
+               1  Required headers missing or Config-Only seam build failed\n  \
+               2  Invalid CLI arguments\n  \
+               3  Failed to load project or probe SDK directory\n"
+        }
         _ => {
             "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC/ODX export, virtual bus bridge, and offline generation\n\n\
              Usage: autra <command> [options]\n\n\
@@ -754,7 +836,8 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                export-odx   Export an ISO 22901-1 (ODX 2.2.0) .odx-d diagnostic database\n  \
                inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n  \
                bridge       Bridge a virtual ECU to Linux SocketCAN or cross-platform TCP/JSONL\n  \
-               replay       Stream-replay a .asc or .jsonl CAN trace in safe HostBatch segments\n\n\
+               replay       Stream-replay a .asc or .jsonl CAN trace in safe HostBatch segments\n  \
+               sdk-check    Probe an external chip SDK / MCAL directory for Config-Only CMake seam readiness\n\n\
              Global options:\n  \
                -h, --help     Print help\n  \
                -V, --version  Print version\n\n\
@@ -931,6 +1014,23 @@ mod tests {
                 json: true,
             }
         );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "sdk-check",
+                "demo.autra",
+                "--sdk-dir",
+                "/opt/vendor/sdk",
+                "--json",
+                "--verify-build"
+            ]))
+            .unwrap(),
+            Command::SdkCheck {
+                project: PathBuf::from("demo.autra"),
+                sdk_dir: Some(PathBuf::from("/opt/vendor/sdk")),
+                json: true,
+                verify_build: true,
+            }
+        );
     }
 
     #[test]
@@ -977,6 +1077,9 @@ mod tests {
             ]))
             .is_err()
         );
+        assert!(parse_args(&vec_s(&["sdk-check"])).is_err());
+        assert!(parse_args(&vec_s(&["sdk-check", "demo.autra", "--bogus"])).is_err());
+        assert!(parse_args(&vec_s(&["sdk-check", "demo.autra", "--sdk-dir"])).is_err());
         assert!(parse_args(&vec_s(&["unknown-cmd"])).is_err());
     }
 }

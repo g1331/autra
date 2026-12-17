@@ -885,3 +885,168 @@ End TriggerBlock
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_sdk_check_probes_mock_sdk_reports_missing_headers_and_verifies_build() {
+    let dir = temp_dir("sdk-check");
+    let (manifest, _ws) = create_dbc_project(&dir, "CliSdkEcu", false);
+
+    let sdk_dir = dir.join("mock-sdk");
+    fs::create_dir_all(sdk_dir.join("include")).unwrap();
+    fs::create_dir_all(sdk_dir.join("mcal/Can/include")).unwrap();
+    fs::create_dir_all(sdk_dir.join("startup")).unwrap();
+    fs::create_dir_all(sdk_dir.join("linker")).unwrap();
+    fs::write(
+        sdk_dir.join("include/Platform_Types.h"),
+        r#"#ifndef PLATFORM_TYPES_H
+#define PLATFORM_TYPES_H
+#include <stdbool.h>
+#include <stdint.h>
+#define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
+#define PLATFORM_AR_RELEASE_MINOR_VERSION 10U
+#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
+#define CPU_TYPE_32 32u
+#define CPU_TYPE CPU_TYPE_32
+#define LSB_FIRST 1u
+#define CPU_BIT_ORDER LSB_FIRST
+#define LOW_BYTE_FIRST 1u
+#define CPU_BYTE_ORDER LOW_BYTE_FIRST
+#ifndef TRUE
+#define TRUE true
+#endif
+#ifndef FALSE
+#define FALSE false
+#endif
+typedef _Bool boolean;
+typedef int8_t sint8;
+typedef int16_t sint16;
+typedef int32_t sint32;
+typedef int64_t sint64;
+typedef uint8_t uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef uint64_t uint64;
+typedef int_least8_t sint8_least;
+typedef int_least16_t sint16_least;
+typedef int_least32_t sint32_least;
+typedef uint_least8_t uint8_least;
+typedef uint_least16_t uint16_least;
+typedef uint_least32_t uint32_least;
+typedef float float32;
+typedef double float64;
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("include/Compiler.h"),
+        "#ifndef COMPILER_H\n#define COMPILER_H\n#define AUTOMATIC\n#endif\n",
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("mcal/Can/include/Can.h"),
+        r#"#ifndef CAN_H
+#define CAN_H
+#include "Can_Version.h"
+#include "Can_GeneralTypes.h"
+#include "Std_Types.h"
+#include "MemMap_Version.h"
+typedef struct { uint8 controller_count; } Can_ConfigType;
+#define CAN_START_SEC_CODE
+#include "Can_MemMap.h"
+CAN_CODE void Can_Init(const Can_ConfigType *Config);
+#define CAN_STOP_SEC_CODE
+#include "Can_MemMap.h"
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("startup/startup_mock.c"),
+        "void Reset_Handler(void) {}\n",
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("linker/linker.ld"),
+        "MEMORY { FLASH (rx) : ORIGIN = 0x0, LENGTH = 1M }\n",
+    )
+    .unwrap();
+
+    // 1. JSON probe succeeds (exit 0) and lists startup/linker/include dirs.
+    let ok_json = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        ok_json.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&ok_json.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&ok_json.stdout).unwrap();
+    assert_eq!(parsed["schema"], "autra-external-sdk-probe-v1");
+    assert_eq!(parsed["readyForConfigOnlyBuild"], true);
+    assert_eq!(
+        parsed["startupFiles"],
+        serde_json::json!(["startup/startup_mock.c"])
+    );
+    assert_eq!(
+        parsed["linkerScripts"],
+        serde_json::json!(["linker/linker.ld"])
+    );
+
+    // 2. Text probe succeeds (exit 0) and prints boundary notice.
+    let ok_text = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(ok_text.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&ok_text.stdout);
+    assert!(stdout.contains("Readiness: READY"));
+    assert!(stdout.contains("Boundary:"));
+
+    // 3. Removing Can.h returns exit code 1 with exact missingRequiredHeaders.
+    fs::remove_file(sdk_dir.join("mcal/Can/include/Can.h")).unwrap();
+    let missing = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(1));
+    let missing_json: serde_json::Value = serde_json::from_slice(&missing.stdout).unwrap();
+    assert_eq!(missing_json["readyForConfigOnlyBuild"], false);
+    assert_eq!(
+        missing_json["missingRequiredHeaders"],
+        serde_json::json!(["Can.h"])
+    );
+
+    // 4. Non-existent SDK directory returns exit code 3.
+    let bad_dir = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            dir.join("missing-dir").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(bad_dir.status.code(), Some(3));
+
+    let _ = fs::remove_dir_all(&dir);
+}

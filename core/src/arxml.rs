@@ -32,10 +32,10 @@ mod xml;
 pub use application::{ApplicationInitializationOutcome, ApplicationInitializationPreview};
 
 pub use project::{
-    AUTRA_EXTENSION, ApplicationInput, DEFAULT_GITIGNORE, DeliveryMode, GITIGNORE_FILE,
-    GenerationInputSnapshot, GenerationSnapshot, ProjectCreationPreview, ProjectDeliveryDefaults,
-    ProjectFilePreview, ProjectInput, ProjectManifest, autra_manifest_file_name,
-    is_project_manifest_file_name, resolve_project_manifest_path,
+    AUTRA_EXTENSION, ApplicationInput, DEFAULT_GITIGNORE, DeliveryMode, ExternalSdkBinding,
+    GITIGNORE_FILE, GenerationInputSnapshot, GenerationSnapshot, ProjectCreationPreview,
+    ProjectDeliveryDefaults, ProjectFilePreview, ProjectInput, ProjectManifest,
+    autra_manifest_file_name, is_project_manifest_file_name, resolve_project_manifest_path,
 };
 pub(crate) use project::{
     build_and_validate_preview, parse_project_manifest, publish_preview,

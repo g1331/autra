@@ -602,6 +602,18 @@ pub(crate) fn run_cmake_build(
     private: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
+    run_cmake_build_with_extra_args(project, build_dir, targets, &[], settings, private, owner)
+}
+
+pub(crate) fn run_cmake_build_with_extra_args(
+    project: &Path,
+    build_dir: &Path,
+    targets: &[&str],
+    extra_configure_args: &[OsString],
+    settings: &ExecutionSettings,
+    private: &Path,
+    owner: &ProcessOwner,
+) -> Result<String, crate::message::LocalizedText> {
     let project = strip_windows_verbatim_prefix(project);
     let build_dir = strip_windows_verbatim_prefix(build_dir);
     let cmake = strip_windows_verbatim_prefix(&crate::target::resolve_build_tool(
@@ -617,7 +629,7 @@ pub(crate) fn run_cmake_build(
     };
     let logs = strip_windows_verbatim_prefix(&private_logs(private, "cmake-logs")?);
     let env = cmake_process_env(&settings.compiler);
-    let configure = cmake_configure_argv_with_mingw_fallback(
+    let mut configure = cmake_configure_argv_with_mingw_fallback(
         &cmake,
         &project,
         &build_dir,
@@ -626,6 +638,7 @@ pub(crate) fn run_cmake_build(
         cfg!(windows),
         mingw_make.as_deref(),
     );
+    configure.extend(extra_configure_args.iter().cloned());
     let mut log = run_owned_with_options(
         configure,
         &project,

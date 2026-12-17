@@ -15,6 +15,7 @@
 
 pub(crate) mod editor;
 pub(crate) mod emit;
+pub mod external_sdk;
 pub(crate) mod inspect;
 pub mod testbench;
 
@@ -34,6 +35,11 @@ pub(crate) use emit::outputs::template_of;
 pub use emit::outputs::{GENDATA_MANIFEST_PATH, INTEGRATION_PATH};
 use emit::{c_layout, contracts, outputs};
 pub(crate) use emit::{ecu, handoff};
+pub use external_sdk::{
+    EXTERNAL_SDK_BOUNDARY_NOTICE, EXTERNAL_SDK_PROBE_FORMAT_VERSION, EXTERNAL_SDK_PROBE_SCHEMA,
+    ExternalSdkBuildReport, ExternalSdkProbeReport, ExternalSdkVerifyStage, SdkHeaderProbeEntry,
+    SdkToolchainProbeEntry, probe_external_sdk, verify_external_sdk_config_only_build,
+};
 
 pub(crate) use inspect::can_id;
 pub use inspect::can_runtime::{

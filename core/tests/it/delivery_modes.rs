@@ -440,13 +440,24 @@ fn config_only_zero_host_dependencies_across_all_module_profiles() {
             .unwrap();
         assert_config_only_tree_is_pure(&out);
 
-        // Verify generated CMakeLists.txt exports the expected targets and lists every generated source.
+        // Verify generated CMakeLists.txt and autra_gendata.cmake export the expected targets and seams.
         let cmake = fs::read_to_string(out.join("CMakeLists.txt")).unwrap();
         assert!(cmake.contains("autra_gendata_headers"), "{name}");
         assert!(cmake.contains("autra_gendata"), "{name}");
         assert!(cmake.contains("AUTRA_BSW_INCLUDE_DIRS"), "{name}");
+        assert!(cmake.contains("AUTRA_EXTERNAL_SDK_DIR"), "{name}");
+        assert!(cmake.contains("AUTRA_EXTERNAL_SDK_INCLUDE_DIRS"), "{name}");
         assert!(!cmake.contains("FreeRTOS"), "{name}");
         assert!(!cmake.contains("ecu_host_batch"), "{name}");
+
+        let seam_cmake = fs::read_to_string(out.join("autra_gendata.cmake")).unwrap();
+        assert!(seam_cmake.contains("AUTRA_EXTERNAL_SDK_DIR"), "{name}");
+        assert!(
+            seam_cmake.contains("AUTRA_EXTERNAL_SDK_INCLUDE_DIRS"),
+            "{name}"
+        );
+        assert!(seam_cmake.contains("autra_gendata"), "{name}");
+        assert!(!seam_cmake.contains("FreeRTOS"), "{name}");
 
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(out.join(GENDATA_MANIFEST_PATH)).unwrap()).unwrap();

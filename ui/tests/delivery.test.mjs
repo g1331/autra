@@ -22,9 +22,11 @@ function makeDeliveryController(overrides = {}) {
         ecuOutputDirectory: '/workspace/demo/generated',
         buildDirectory: '/workspace/demo/build/linux-x64-controlled-v1',
         dbcExportDirectory: '/workspace/demo/dbc',
+        externalSdkDirectory: null,
         defaultEcuOutputDirectory: '/workspace/demo/generated',
         defaultBuildDirectory: '/workspace/demo/build/linux-x64-controlled-v1',
         defaultDbcExportDirectory: '/workspace/demo/dbc',
+        defaultExternalSdkDirectory: null,
         hasLocalOverride: false,
       },
     }),
@@ -116,4 +118,117 @@ test('IntegrationDelivery switches cleanly between standalone and config-only wi
   assert.equal(getByTestId('delivery-mode-config-only').getAttribute('aria-checked'), 'true');
   assert.ok(getByTestId('delivery-config-only-boundary'));
   assert.equal(queryByTestId('delivery-app-tests-option'), null);
+});
+
+test('ExternalSdkSeamSection renders probe ready, missing headers, cmake snippet, build verification, and boundary notice with zero native select', () => {
+  const probeExternalSdk = vi.fn();
+  const verifyExternalSdkBuild = vi.fn();
+  const clearExternalSdkDirectory = vi.fn();
+  const readyController = makeDeliveryController({
+    deliveryMode: 'config-only',
+    externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+    probeExternalSdk,
+    verifyExternalSdkBuild,
+    clearExternalSdkDirectory,
+    externalSdkProbe: {
+      schema: 'autra-external-sdk-probe-v1',
+      formatVersion: 1,
+      sdkRoot: '/opt/vendor/s32k3-sdk',
+      readyForConfigOnlyBuild: true,
+      scannedEntries: 42,
+      skippedSymlinks: 0,
+      truncated: false,
+      enabledModules: ['Platform', 'Can', 'Com', 'Os'],
+      requiredHeaders: [
+        {
+          header: 'Platform_Types.h',
+          module: 'Platform',
+          required: true,
+          found: true,
+          relativePaths: ['include/Platform_Types.h'],
+        },
+        {
+          header: 'Can.h',
+          module: 'Can',
+          required: true,
+          found: true,
+          relativePaths: ['mcal/Can/include/Can.h'],
+        },
+      ],
+      optionalHeaders: [
+        {
+          header: 'Dio.h',
+          module: 'Dio',
+          required: false,
+          found: true,
+          relativePaths: ['mcal/Dio/include/Dio.h'],
+        },
+      ],
+      missingRequiredHeaders: [],
+      startupFiles: ['startup/startup_mock.c'],
+      linkerScripts: ['linker/linker.ld'],
+      cmakeFiles: ['cmake/chip.cmake'],
+      discoveredIncludeDirs: ['include', 'mcal/Can/include'],
+      toolchains: [
+        { name: 'cmake', role: 'build-system', found: true, path: '/usr/bin/cmake' },
+        { name: 'arm-none-eabi-gcc', role: 'arm-cross-compiler', found: false, path: null },
+      ],
+      cmakeIntegrationSnippet: 'set(AUTRA_EXTERNAL_SDK_DIR "/opt/vendor/s32k3-sdk")',
+      boundaryNotice: 'Software seam probe only.',
+    },
+    externalSdkBuild: {
+      passed: true,
+      sdkRoot: '/opt/vendor/s32k3-sdk',
+      stage: 'passed',
+      durationMs: 280,
+      compiledUnits: 8,
+      missingRequiredHeaders: [],
+      summary: 'Config-Only GenData CMake seam compiled 8 unit(s) cleanly.',
+      log: 'Build succeeded.',
+      boundaryNotice: 'Software seam probe only.',
+    },
+  });
+
+  const { container, getByTestId, queryByTestId, rerender } = render(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(IntegrationDelivery, { controller: readyController, active: true }),
+    ),
+  );
+  assert.equal(container.querySelectorAll('select').length, 0);
+  assert.ok(getByTestId('delivery-external-sdk-seam'));
+  assert.ok(getByTestId('external-sdk-probe-result'));
+  assert.equal(queryByTestId('external-sdk-missing-list'), null);
+  assert.ok(getByTestId('external-sdk-cmake-snippet'));
+  assert.ok(getByTestId('external-sdk-build-result'));
+  assert.ok(getByTestId('external-sdk-boundary-notice'));
+
+  fireEvent.click(getByTestId('external-sdk-probe-btn'));
+  assert.equal(probeExternalSdk.mock.calls.length, 1);
+  fireEvent.click(getByTestId('external-sdk-verify-btn'));
+  assert.equal(verifyExternalSdkBuild.mock.calls.length, 1);
+  fireEvent.click(getByTestId('external-sdk-clear-btn'));
+  assert.equal(clearExternalSdkDirectory.mock.calls.length, 1);
+
+  const missingController = makeDeliveryController({
+    deliveryMode: 'config-only',
+    externalSdkDirectory: '/opt/vendor/incomplete-sdk',
+    externalSdkProbe: {
+      ...readyController.externalSdkProbe,
+      readyForConfigOnlyBuild: false,
+      missingRequiredHeaders: ['Can.h'],
+    },
+    externalSdkBuild: null,
+  });
+  rerender(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(IntegrationDelivery, { controller: missingController, active: true }),
+    ),
+  );
+  assert.equal(container.querySelectorAll('select').length, 0);
+  assert.ok(getByTestId('external-sdk-missing-list'));
+  assert.match(getByTestId('external-sdk-missing-list').textContent ?? '', /Can\.h/);
 });

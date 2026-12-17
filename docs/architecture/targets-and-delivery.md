@@ -18,7 +18,7 @@
   - `generated/src/`（`{Module}_PBcfg.c`、目标中立 `Rte.c` 与 `SchM_Main.c`）
   - `generated/descriptions/Os_Arti.arxml`、`generated/templates/<Swc>.c`
   - `meta/contract.json`、`meta/integration.json`（含 `deliveryMode: "config-only"`）、`meta/gendata-manifest.json`（`autosar-gendata-manifest-v1`）及可选 `meta/handoff.json` + `inputs/`
-  - 轻量 `CMakeLists.txt`（支持外部工程 `add_subdirectory(...)` 直接链接 `autra_gendata_headers` / `autra_gendata` 或引用 `AUTRA_GENDATA_INCLUDE_DIRS` / `AUTRA_GENDATA_SOURCES`，也支持传 `-DAUTRA_BSW_INCLUDE_DIRS=...` 独立导出 `compile_commands.json` 做静态分析）与 `README.md`
+  - 轻量 `CMakeLists.txt` 与可独立复用的 `autra_gendata.cmake`（支持外部工程 `add_subdirectory(...)` 或 `include(autra_gendata.cmake)` 绑定 `AUTRA_EXTERNAL_SDK_DIR` / `AUTRA_EXTERNAL_SDK_INCLUDE_DIRS` / `AUTRA_BSW_INCLUDE_DIRS`，直接链接 `autra_gendata_headers` / `autra_gendata` 并导出 `compile_commands.json`；详见[外置芯片 SDK 与 Config-Only 编译接缝指南](../development/external-sdk-and-config-only-seam.md)）与 `README.md`
   - **严格排除**：`kernel/`、FreeRTOS、`integration/`、`bsw/`、`mcal/`、`os/`、`common/`、`app/`、`target.json`、`.clangd` 以及 `Ecu_Config.{c,h}`、`Ecu_RuntimeConfig.c`、`Ecu_HostFramePolicy.h`、`Fls_HostStore*`、`Ecu_HostBusSM*` 等任何主机仿真胶水；所有标准模块配置产物零反向依赖主机仿真头，允许在未初始化本地 `app/<SWC>.c` 时直接生成，且不支持主机 preflight / build / verify。
 
 ## 交付、离线接收与格式版本表

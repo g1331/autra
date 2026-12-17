@@ -180,6 +180,7 @@ Each ring summarizes every item in the module's R24-11 SWS (verified, known gaps
 | [Testing & Verification](docs/development/testing/README.md) | Test layers, quality gates, native verification, and [coverage](docs/development/testing/coverage.md) |
 | [Releasing & OTA](docs/development/releasing.md) | Dual-channel `stable` / `nightly` CI release pipeline and signed OTA |
 | [Migration & Compatibility](docs/development/migration-and-compatibility.md) | Pre-upgrade backup checklist, project format compatibility, rejection troubleshooting, and delivery mode switching (Chinese) |
+| [External Chip SDK & Config-Only Seam](docs/development/external-sdk-and-config-only-seam.md) | Apache-2.0 stack + external vendor SDK isolation, `autra_gendata.cmake` seam, `autra sdk-check`, and verification boundaries (Chinese) |
 | [Interface Design](DESIGN.zh-CN.md) | Workbench visual system and component standards (Chinese) |
 | [Contributor Guide](CONTRIBUTING.zh-CN.md) | Workflow, versioning, and repository conventions (Chinese) |
 | [Official Resources](docs/official/README.md) | Local archive placement for optional official comparison tests |

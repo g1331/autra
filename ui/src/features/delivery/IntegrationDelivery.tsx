@@ -25,6 +25,7 @@ import type { BuildTarget, DeliveryMode } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
 import { projectNeedsSave } from '../project/state';
 import type { Workbench } from '../../app/useWorkbench';
+import { ExternalSdkSeamSection } from './ExternalSdkSeamSection';
 
 type DeliveryView = Workbench;
 
@@ -366,29 +367,32 @@ export function IntegrationDelivery({
         />
       </section>
       {configOnly ? (
-        <section
-          className="delivery-step delivery-boundary-section"
-          data-testid="delivery-config-only-boundary"
-        >
-          <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
-          <div className="delivery-boundary-grid">
-            <div className="delivery-boundary-card is-included">
-              <div className="delivery-boundary-head">
-                <Layers size={iconSize.inline} aria-hidden="true" />
-                <strong>{t('shell.delivery.configOnlyIncludedTitle')}</strong>
+        <>
+          <section
+            className="delivery-step delivery-boundary-section"
+            data-testid="delivery-config-only-boundary"
+          >
+            <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
+            <div className="delivery-boundary-grid">
+              <div className="delivery-boundary-card is-included">
+                <div className="delivery-boundary-head">
+                  <Layers size={iconSize.inline} aria-hidden="true" />
+                  <strong>{t('shell.delivery.configOnlyIncludedTitle')}</strong>
+                </div>
+                <p>{t('shell.delivery.configOnlyIncludedBody')}</p>
               </div>
-              <p>{t('shell.delivery.configOnlyIncludedBody')}</p>
-            </div>
-            <div className="delivery-boundary-card is-excluded">
-              <div className="delivery-boundary-head">
-                <Ban size={iconSize.inline} aria-hidden="true" />
-                <strong>{t('shell.delivery.configOnlyExcludedTitle')}</strong>
+              <div className="delivery-boundary-card is-excluded">
+                <div className="delivery-boundary-head">
+                  <Ban size={iconSize.inline} aria-hidden="true" />
+                  <strong>{t('shell.delivery.configOnlyExcludedTitle')}</strong>
+                </div>
+                <p>{t('shell.delivery.configOnlyExcludedBody')}</p>
               </div>
-              <p>{t('shell.delivery.configOnlyExcludedBody')}</p>
             </div>
-          </div>
-          <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
-        </section>
+            <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
+          </section>
+          <ExternalSdkSeamSection controller={controller} />
+        </>
       ) : (
         <>
           <section className="delivery-step">

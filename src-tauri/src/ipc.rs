@@ -70,6 +70,17 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("select_delivery_mode:"));
     assert!(generated.contains("select_with_app_tests:"));
     assert!(generated.contains("export type DeliveryMode ="));
+    for key in [
+        "probe_external_sdk:",
+        "verify_external_sdk_build:",
+        "ExternalSdkProbeReport",
+        "ExternalSdkBuildReport",
+        "ExternalSdkVerifyStage",
+        "SdkHeaderProbeEntry",
+        "SdkToolchainProbeEntry",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
     assert!(generated.contains("undo_workspace:"));
     assert!(generated.contains("redo_workspace:"));
     assert!(generated.contains("list_dbc_channels:"));

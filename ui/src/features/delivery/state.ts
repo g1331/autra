@@ -3,6 +3,8 @@ import type {
   BuildResult,
   BuildTarget,
   DeliveryMode,
+  ExternalSdkBuildReport,
+  ExternalSdkProbeReport,
   GenerateResult,
   GenerationPreview,
   Issue,
@@ -33,6 +35,9 @@ export type DeliveryState = {
   previewPath: string;
   ecuOutputDirectory: string;
   ecuImportDirectory: string;
+  externalSdkDirectory: string;
+  externalSdkProbe: ExternalSdkProbeReport | null;
+  externalSdkBuild: ExternalSdkBuildReport | null;
   handoffImportOpen: boolean;
   handoffImportDestination: string;
   preflight: PreflightReport | null;
@@ -65,6 +70,9 @@ export function initialDeliveryState(): DeliveryState {
     previewPath: '',
     ecuOutputDirectory: '',
     ecuImportDirectory: '',
+    externalSdkDirectory: '',
+    externalSdkProbe: null,
+    externalSdkBuild: null,
     handoffImportOpen: false,
     handoffImportDestination: '',
     preflight: null,
