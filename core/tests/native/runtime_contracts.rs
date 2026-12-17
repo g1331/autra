@@ -423,6 +423,11 @@ fn strict_consumer(scratch: &Path, module: &str, fixture: &str, flags: &[&str]) 
                 std::fs::write(scratch.join(Path::new(&path).file_name().unwrap()), bytes).unwrap();
             }
         }
+        std::fs::copy(
+            root.join("runtime/os/include/Rte_Dem_Type.h"),
+            scratch.join("Rte_Dem_Type.h"),
+        )
+        .unwrap();
         command.arg("-I").arg(scratch);
         command.arg(root.join("runtime/host/src/SchM_Diagnostic_Host.c"));
     }

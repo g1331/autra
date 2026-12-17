@@ -2,6 +2,7 @@ use super::*;
 use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::{ffi::OsString, fs, path::Path, time::Duration};
 
+// Verifies: SWS_Dem_00579, 00219, 00412, 00787, 00599
 // Verifies: ECUC_Dem_00601, 00628, 00629, 00632, 00936, 00937
 // Verifies: SWS_Dem_00003, 00010, 00016, 00060, 00079, 00080, 00125, 00183, 00194, 00201
 // Verifies: SWS_Dem_00208, 00213–00215, 00230, 00242, 00243, 00256, 00339, 00578, 00626
@@ -47,6 +48,9 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
             fs::set_permissions(&logs, fs::Permissions::from_mode(0o700)).unwrap();
         }
         let mut env = vec![("AUTRA_TEST_DEM_OPERATION".into(), operation.into())];
+        if name.starts_with("failed-") {
+            env.push(("AUTRA_TEST_NV_STORE_WRITE_FAILURE".into(), "1".into()));
+        }
         if power_loss {
             env.push(("AUTRA_TEST_NV_STORE_POWER_LOSS".into(), "1".into()));
         }
@@ -88,6 +92,13 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
         assert!(errors.contains(expected), "{name}: {errors}");
         errors
     };
+    let failed = run("failed-report", "report", true, "dem-callbacks-ok");
+    assert_eq!(
+        failed.matches("injected image write failure").count(),
+        1,
+        "{failed}"
+    );
+    assert!(!image.exists());
     assert!(
         run("immediate-then-loss", "report", true, "dem-start=50,50").contains("dem-callbacks-ok")
     );
@@ -99,6 +110,22 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
     run("graceful", "report", false, "dem-start=50,50");
     run("graceful-restart", "", true, "dem-start=6c,6c");
 
+    let before = fs::read(&image).unwrap();
+    run("refail-power-loss", "refail", true, "dem-refail-ok");
+    assert_eq!(fs::read(&image).unwrap(), before);
+    run("refail", "refail", false, "dem-refail-ok");
+    let refailed = fs::read(&image).unwrap();
+    let payload = super::persistence::fee_payload(&refailed, 2);
+    assert_eq!(refailed[payload + 4], 2);
+    run("refail-restart", "restored-refail", true, "dem-start=6c,6c");
+    fs::write(&image, &before).unwrap();
+    let failed = run("failed-clear", "clear", true, "dem-clear-error");
+    assert_eq!(
+        failed.matches("injected image write failure").count(),
+        1,
+        "{failed}"
+    );
+    assert_eq!(fs::read(&image).unwrap(), before);
     let clear = run("clear-then-loss", "clear", true, "dem-start=6c,6c");
     assert!(clear.contains("dem-clear-ok"), "{clear}");
     run("clear-restart", "", true, "dem-start=50,6c");
@@ -135,6 +162,8 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
     );
     assert!(stale.status.success(), "{stale:?}");
     for (mode, report) in [
+        // Verifies: SWS_Dem_00648
+        ("lock", "54/0/26/64"),
         ("selection", "54/0/184/64"),
         ("clear", "54/0/35/64"),
         ("monitor", "54/0/181/17"),

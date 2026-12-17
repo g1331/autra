@@ -74,12 +74,52 @@ pub struct DemDebounce {
     pub decrement: u16,
 }
 
+fn diagnostic_info_errors(symbol: &str, errors: &BTreeMap<String, u8>) -> bool {
+    let extra: &[(&str, u8)] = match symbol {
+        "Dem_GetDTCOfEvent" => &[("DEM_E_NO_DTC_AVAILABLE", 10)],
+        "Dem_GetFaultDetectionCounter" => &[("DEM_E_NO_FDC_AVAILABLE", 14)],
+        "Dem_GetEventExtendedDataRecordEx" | "Dem_GetEventFreezeFrameDataEx" => {
+            &[("DEM_BUFFER_TOO_SMALL", 21), ("DEM_NO_SUCH_ELEMENT", 48)]
+        }
+        _ => &[],
+    };
+    errors.len() == 2 + extra.len()
+        && [("E_OK", 0), ("E_NOT_OK", 1)]
+            .iter()
+            .chain(extra)
+            .all(|(name, code)| errors.get(&format!("RTE_E_DiagnosticInfo_{name}")) == Some(code))
+}
+
 impl DemContract {
+    pub(in crate::integration) fn max_data_size(&self) -> usize {
+        self.events
+            .iter()
+            .map(DemEvent::frame_size)
+            .max()
+            .unwrap_or(0)
+            .max(1)
+    }
+
     pub(super) fn validate_bindings(
         &self,
         graph: &Graph,
         composition: &super::composition::CompositionContract,
     ) -> Result<(), Vec<PlanDiagnostic>> {
+        for data in composition
+            .types
+            .iter()
+            .filter(|data| data.symbol == "Dem_MaxDataValueType")
+        {
+            if data.native_type != "uint8"
+                || data.array_length != u32::try_from(self.max_data_size()).ok()
+            {
+                return Err(reject(
+                    graph,
+                    graph.index(&data.path)?,
+                    "DEM_SERVICE_BINDING",
+                ));
+            }
+        }
         for symbol in self
             .events
             .iter()
@@ -99,6 +139,7 @@ impl DemContract {
             }
         }
         for component in &composition.components {
+            let mut diagnostic_ports = BTreeMap::new();
             for operation in component
                 .operations
                 .iter()
@@ -114,7 +155,15 @@ impl DemContract {
                 };
                 let symbol = target.contract.symbol.as_str();
                 let interface = match symbol {
-                    "Dem_SetEventStatus" | "Dem_GetEventUdsStatus" => "DiagnosticMonitor",
+                    "Dem_SetEventStatus" => "DiagnosticMonitor",
+                    "Dem_GetEventUdsStatus"
+                    | "Dem_GetDTCOfEvent"
+                    | "Dem_GetDebouncingOfEvent"
+                    | "Dem_GetEventAvailable"
+                    | "Dem_GetEventExtendedDataRecordEx"
+                    | "Dem_GetEventFreezeFrameDataEx"
+                    | "Dem_GetFaultDetectionCounter"
+                    | "Dem_GetMonitorStatus" => "DiagnosticInfo",
                     "Dem_RestartOperationCycle" | "Dem_SetOperationCycleState" => "OperationCycle",
                     "Dem_SetEnableCondition" => "EnableCondition",
                     _ => continue,
@@ -127,14 +176,44 @@ impl DemContract {
                         _ => None,
                     });
                 let valid = handle.is_some_and(|id| match interface {
-                    "DiagnosticMonitor" => self.events.iter().any(|event| event.id == id),
+                    "DiagnosticMonitor" | "DiagnosticInfo" => self.events.iter().any(|event| {
+                        event.id == id
+                            && (symbol != "Dem_GetDebouncingOfEvent"
+                                || event.debounce.increment != 0)
+                    }),
                     "OperationCycle" => self.cycles.iter().any(|cycle| u16::from(*cycle) == id),
                     _ => self
                         .conditions
                         .iter()
                         .any(|condition| u16::from(condition.id) == id),
                 });
-                if !valid || super::short_name(&operation.interface) != interface {
+                if interface == "DiagnosticInfo"
+                    && let Some(id) = handle
+                    && diagnostic_ports
+                        .insert(id, &operation.port)
+                        .is_some_and(|previous| previous != &operation.port)
+                {
+                    return Err(reject(
+                        graph,
+                        graph.index(&operation.port)?,
+                        "DEM_SERVICE_BINDING",
+                    ));
+                }
+                if !valid
+                    || (interface == "DiagnosticInfo"
+                        && (!diagnostic_info_errors(symbol, &operation.application_errors)
+                            || (matches!(
+                                symbol,
+                                "Dem_GetEventFreezeFrameDataEx"
+                                    | "Dem_GetEventExtendedDataRecordEx"
+                            ) && !operation
+                                .arguments
+                                .iter()
+                                .any(|arg| arg.native_type == "Dem_MaxDataValueType"))))
+                    || super::short_name(&component.component) != "Dem"
+                    || super::short_name(&operation.interface) != interface
+                    || super::short_name(&operation.operation) != &symbol[4..]
+                {
                     return Err(reject(
                         graph,
                         graph.index(&operation.port)?,
@@ -647,7 +726,9 @@ impl DemEvent {
         }
     }
     pub(in crate::integration) fn image_size(&self) -> usize {
-        2 + usize::from(self.aging_threshold.is_some()) + self.records.len() * self.frame_size()
+        crate::DEM_ENTRY_BYTES
+            + usize::from(self.aging_threshold.is_some())
+            + self.records.len() * self.frame_size()
     }
     fn configure_memory(
         &mut self,

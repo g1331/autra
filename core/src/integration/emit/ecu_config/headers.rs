@@ -140,7 +140,8 @@ pub(super) fn emit_rte_and_dcm_headers(
     for (path, bytes) in plan.contract_headers(composition, symbolic)? {
         if matches!(
             path.as_str(),
-            "include/Rte_Type.h"
+            "include/Rte_Dem_Type.h"
+                | "include/Rte_Type.h"
                 | "include/Rte_Main.h"
                 | "include/Rte.h"
                 | "include/Rte_Cfg.h"

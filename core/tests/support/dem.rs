@@ -139,8 +139,8 @@ pub(crate) fn sources() -> Vec<InputSource> {
         ("General", "DemTaskTime", "0.002"),
         ("Primary", "DemDtcStatusAvailabilityMask", "127"),
         ("Primary", "DemMaxNumberEventEntryPrimary", "2"),
-        ("Redundant", "NvMNvBlockLength", "4"),
-        ("Redundant", "AutraNvMRomDefaultHex", "00000000"),
+        ("Redundant", "NvMNvBlockLength", "24"),
+        ("Redundant", "AutraNvMRomDefaultHex", &"00".repeat(24)),
     ] {
         parameter(&mut sources, object, name, value);
     }

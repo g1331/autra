@@ -5,6 +5,7 @@
 /* === Includes =========================================================== */
 #include "Dem_Version.h"
 #include "Std_Types.h"
+#include "Rte_Type.h"
 
 /* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -14,7 +15,18 @@
 #error "Dem_Types.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
+#error "Dem_Types.h -> Rte_Type.h: missing AUTOSAR release"
+#elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem_Types.h -> Rte_Type.h: incompatible AUTOSAR release"
+#endif
+
 /* === Public Macros ====================================================== */
+#define DEM_FIRST_FAILED_DTC           1u        /**< Earliest failure in primary memory. */
+#define DEM_MOST_RECENT_FAILED_DTC     2u        /**< Latest failure in primary memory. */
+#define DEM_FIRST_DET_CONFIRMED_DTC    3u        /**< Earliest confirmation. */
+#define DEM_MOST_REC_DET_CONFIRMED_DTC 4u        /**< Latest confirmation. */
 #define DEM_EVENT_STATUS_PASSED        0u        /**< Qualified passed result. */
 #define DEM_EVENT_STATUS_FAILED        1u        /**< Qualified failed result. */
 #define DEM_EVENT_STATUS_PREPASSED     2u        /**< Provisional passed result. */
@@ -56,42 +68,6 @@
 #define DEM_E_NO_FDC_AVAILABLE     14u /**< No monitor-provided counter. */
 
 /* === Public Types ======================================================= */
-/** Monitor status bits independent of UDS history. */
-typedef uint8 Dem_MonitorStatusType;
-
-/** Counter freeze or reset request. */
-typedef uint8 Dem_DebounceResetStatusType;
-
-/** Debouncing state bit mask. */
-typedef uint8 Dem_DebouncingStateType;
-
-/** Reason passed to the monitor initialization callback. */
-typedef uint8 Dem_InitMonitorReasonType;
-
-/** Nonzero ECUC handle identifying a monitor. */
-typedef uint16 Dem_EventIdType;
-
-/** Monitor report, qualified or provisional. */
-typedef uint8 Dem_EventStatusType;
-
-/** ISO 14229 status byte. */
-typedef uint8 Dem_UdsStatusByteType;
-
-/** Explicit start or end of an operation cycle. */
-typedef uint8 Dem_OperationCycleStateType;
-
-/** Diagnostic trouble code representation. */
-typedef uint8 Dem_DTCFormatType;
-
-/** DTC translation identifier returned to Dcm. */
-typedef uint8 Dem_DTCTranslationFormatType;
-
-/** Diagnostic trouble code memory origin. */
-typedef uint16 Dem_DTCOriginType;
-
-/** UDS severity filter mask. */
-typedef uint8 Dem_DTCSeverityType;
-
 /** Pre-compile configuration selector. */
 typedef uint8 Dem_ConfigType;
 

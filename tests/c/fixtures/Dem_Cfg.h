@@ -12,7 +12,7 @@
 #define DEM_CONDITION_REF_CAPACITY 1u /**< Allocated event-to-condition references. */
 #define DEM_HISTORY_SIZE           11u
 #define DEM_FRAME_SIZE             5u
-#define DEM_IMAGE_SIZE             13u
+#define DEM_IMAGE_SIZE             23u
 #define DEM_NVM_BLOCK_ID           1u    /**< Permanent NvM block reserved for Dem. */
 #define DEM_CLIENT_ID              0u    /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK            0xffu /**< Supported primary memory UDS status bits. */

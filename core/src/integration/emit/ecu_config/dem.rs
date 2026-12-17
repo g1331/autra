@@ -29,7 +29,7 @@ pub(super) fn emit(
         .map(|e| e.records.len())
         .sum::<usize>()
         .max(1);
-    let extra = image_size - events * 2;
+    let extra = image_size - events * crate::DEM_ENTRY_BYTES;
     let mut macros = c_layout::banner("Public Macros");
     let mut types = c_layout::banner("Public Types");
     let mut declarations = String::new();
@@ -126,7 +126,7 @@ extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[
 extern DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
-{functions}{callbacks}#define DEM_START_SEC_CODE
+{functions}#define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 /**
  * Publish the completed NvM write using the selected ECU integration.
@@ -150,6 +150,22 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
         client_id = config.client_id,
         status_mask = config.status_mask,
     );
+    let mut callback_header = format!(
+        "{}#include \"Rte_Dem_Type.h\"\n{}{}",
+        c_layout::banner("Includes"),
+        c_layout::banner("Version Checks"),
+        c_layout::release_check("Rte_DemCallbacks.h", "Rte_Dem_Type.h", "RTE"),
+    );
+    c_layout::append_banner(
+        &mut callback_header,
+        "Public Functions & Callbacks",
+        &callbacks,
+    );
+    outputs.emit(
+        ECU,
+        "include/Rte_DemCallbacks.h",
+        c_layout::header("RTE_DEMCALLBACKS_H", &callback_header),
+    )?;
     outputs.emit(
         ECU,
         "include/Dem_Cfg.h",
@@ -233,7 +249,8 @@ fn source(config: &DemContract, tables: &str, readers: &str, callbacks: &mut Str
     }
     format!(
         r#"/** @file Dem event tables and the diagnostic image committed by the ECU owner. */
-{core}{includes}{readers}#include "Dem_Cfg.h"
+{core}{includes}{readers}#include "Rte_DemCallbacks.h"
+#include "Dem_Cfg.h"
 {public_data}#define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
@@ -318,7 +335,7 @@ fn history(config: &DemContract) -> String {
             flag(config.aging_requires_test),
             flag(config.aging_requires_clean)
         ));
-        offset += event.image_size() - 2;
+        offset += event.image_size() - crate::DEM_ENTRY_BYTES;
     }
     format!(
         "{tables}DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {{\n{rows}}};\n"

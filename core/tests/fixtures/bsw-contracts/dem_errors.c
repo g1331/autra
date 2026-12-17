@@ -46,7 +46,14 @@ int main(int argc, char **argv)
                 : 4;
         }
         Dem_Init(NULL_PTR);
-        if (strcmp(argv[1], "selection") == 0) {
+        if (strcmp(argv[1], "lock") == 0) {
+            if ((Dem_SelectDTC(0u, 0x123456u, 1u, 1u) != E_OK) ||
+                (Dem_DisableDTCRecordUpdate(0u) != E_OK) ||
+                (Dem_SelectDTC(0u, 0x654321u, 1u, 1u) != E_OK)) {
+                return 5;
+            }
+            (void)Dem_DisableDTCRecordUpdate(0u);
+        } else if (strcmp(argv[1], "selection") == 0) {
             (void)Dem_GetDTCSelectionResult(0u);
         } else if (strcmp(argv[1], "clear") == 0) {
             (void)Dem_ClearDTC(0u);

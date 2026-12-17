@@ -280,6 +280,61 @@ pub(in crate::integration) fn bsw_catalog(
             ],
         ),
         (
+            "Dem_GetEventAvailable",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("AvailableStatus", "boolean *", "OUT"),
+            ],
+        ),
+        (
+            "Dem_GetMonitorStatus",
+            vec![
+                ("EventID", "Dem_EventIdType", "IN"),
+                ("MonitorStatus", "Dem_MonitorStatusType *", "OUT"),
+            ],
+        ),
+        (
+            "Dem_GetDTCOfEvent",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("DTCFormat", "Dem_DTCFormatType", "IN"),
+                ("DTCOfEvent", "uint32 *", "OUT"),
+            ],
+        ),
+        (
+            "Dem_GetFaultDetectionCounter",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("FaultDetectionCounter", "sint8 *", "OUT"),
+            ],
+        ),
+        (
+            "Dem_GetDebouncingOfEvent",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("DebouncingState", "Dem_DebouncingStateType *", "OUT"),
+            ],
+        ),
+        (
+            "Dem_GetEventExtendedDataRecordEx",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("RecordNumber", "uint8", "IN"),
+                ("DestBuffer", "uint8 *", "OUT"),
+                ("BufSize", "uint16 *", "INOUT"),
+            ],
+        ),
+        (
+            "Dem_GetEventFreezeFrameDataEx",
+            vec![
+                ("EventId", "Dem_EventIdType", "IN"),
+                ("RecordNumber", "uint8", "IN"),
+                ("DataId", "uint16", "IN"),
+                ("DestBuffer", "uint8 *", "OUT"),
+                ("BufSize", "uint16 *", "INOUT"),
+            ],
+        ),
+        (
             "Dem_RestartOperationCycle",
             vec![("OperationCycleId", "uint8", "IN")],
         ),
@@ -528,6 +583,14 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Dem_ClearDTC"
                 | "Dem_GetEventMemoryOverflow"
                 | "Dem_GetNumberOfEventMemoryEntries"
+                | "Dem_DisableDTCRecordUpdate"
+                | "Dem_EnableDTCRecordUpdate"
+                | "Dem_SelectFreezeFrameData"
+                | "Dem_GetSizeOfFreezeFrameSelection"
+                | "Dem_GetNextFreezeFrameData"
+                | "Dem_GetDTCByOccurrenceTime"
+                | "Dem_GetEventAvailable"
+                | "Dem_GetEventExtendedDataRecordEx"
                 | "Dem_GetFaultDetectionCounter"
                 | "Dem_GetDTCStatusAvailabilityMask"
                 | "Dem_GetNextFilteredDTC"
@@ -634,6 +697,11 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Dem_GetDTCSelectionResult"
                 | "Dem_GetDTCSelectionResultForClearDTC"
                 | "Dem_GetStatusOfDTC"
+                | "Dem_DisableDTCRecordUpdate"
+                | "Dem_EnableDTCRecordUpdate"
+                | "Dem_SelectFreezeFrameData"
+                | "Dem_GetSizeOfFreezeFrameSelection"
+                | "Dem_GetNextFreezeFrameData"
                 | "Dem_ResetEventStatus"
                 | "Dem_GetNumberOfFilteredDTC"
                 | "Dem_GetNextFilteredDTC"
