@@ -2166,7 +2166,7 @@
     "backend.definitions.description.NvMBlockHeaderInclude": "指定声明块相关应用回调或数据符号所需的附加头文件名称。",
     "backend.definitions.description.NvMBswMMultiBlockJobStatusInformation": "启用或关闭向 BswM 上报 NvM 多块作业状态变更的通知。",
     "backend.definitions.description.NvMBufferAlignmentValue": "引用决定 NvM 传输缓冲区对齐要求的底层存储模块通用配置。",
-    "backend.definitions.description.NvMCalcRamBlockCrc": "启用或关闭在后台周期计算永久 RAM 块校验和的机制。",
+    "backend.definitions.description.NvMCalcRamBlockCrc": "启用或关闭在空闲周期计算永久 RAM 块校验和的机制。",
     "backend.definitions.description.NvMCrcNumOfBytes": "设置每次主函数周期内最多参与 CRC 计算的字节数。",
     "backend.definitions.description.NvMCsmDecryptionJobReference": "引用块解密所使用的加密服务管理器作业。",
     "backend.definitions.description.NvMCsmEncryptionJobReference": "引用块加密所使用的加密服务管理器作业。",
