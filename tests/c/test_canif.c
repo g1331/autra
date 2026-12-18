@@ -62,6 +62,11 @@ Std_ReturnType Can_Write(Can_HwHandleType handle, const Can_PduType *info)
     return E_OK;
 }
 
+Std_ReturnType Can_SetBaudrate(uint8 id, uint16 rate)
+{
+    return ((id == 0u) && (rate == 1u)) ? E_OK : E_NOT_OK;
+}
+
 Std_ReturnType Can_SetControllerMode(uint8 id, Can_ControllerStateType mode)
 {
     TEST_ASSERT_EQUAL_UINT(0u, id);
@@ -343,6 +348,31 @@ static void exact_routes_win_and_range_mask_publish_real_identifier(void)
     TEST_ASSERT_EQUAL_UINT(3u, seen.received);
 }
 
+static void passive_confirms_without_driver_or_polling_success(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetBaudrate(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetBaudrate(9u, 1u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE_ACTIVE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0x31u));
+    TEST_ASSERT_EQUAL_UINT(0u, seen.writes);
+    TEST_ASSERT_EQUAL_UINT(1u, seen.confirmed);
+    TEST_ASSERT_EQUAL_UINT(CANIF_NO_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0x32u));
+    confirm(1u);
+    TEST_ASSERT_EQUAL_UINT(CANIF_TX_RX_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
+    CanIf_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(CANIF_NO_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
+    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0x33u));
+    confirm(1u);
+    TEST_ASSERT_EQUAL_UINT(CANIF_TX_RX_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
+    CanIf_ControllerModeIndication(0u, CAN_CS_STOPPED);
+    CanIf_ControllerModeIndication(0u, CAN_CS_STARTED);
+    TEST_ASSERT_EQUAL_UINT(CANIF_NO_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -353,5 +383,6 @@ int main(void)
     RUN_TEST(newer_payload_waits_behind_an_in_progress_buffered_write);
     RUN_TEST(leaving_online_clears_pending_buffers);
     RUN_TEST(exact_routes_win_and_range_mask_publish_real_identifier);
+    RUN_TEST(passive_confirms_without_driver_or_polling_success);
     return UNITY_END();
 }

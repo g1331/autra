@@ -27,7 +27,9 @@ fn config_header(
         body.push_str(&c_layout::banner("Public Macros"));
         body.push_str(&c_layout::commented_defines(
             defines,
-            if module == "Nm" {
+            if module == "CanSM" {
+                "ECUC CanSMGeneral and CanSMConfiguration selections."
+            } else if module == "Nm" {
                 "ECUC_Nm_00203: NmDevErrorDetect."
             } else {
                 "Selected runtime configuration."
@@ -120,50 +122,136 @@ fn emit_can_sm(
     config: &mut RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
-    let rows = mode
-        .network
-        .can_sm
+    let networks = &mode.network.can_sm;
+    let general = &networks[0];
+    let switch = |enabled: bool| {
+        if enabled {
+            "STD_ON".to_owned()
+        } else {
+            "STD_OFF".to_owned()
+        }
+    };
+    let mut controllers = Vec::new();
+    let rows = networks
         .iter()
         .map(|network| {
+            let first = controllers.len();
+            controllers.extend(
+                network
+                    .controllers
+                    .iter()
+                    .map(|path| c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", path))),
+            );
             row(&format!(
-                "{}, {}, {}u, {}u, {}u, {}u, {}u, {}",
+                "{}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {}, {}u, {}, {}",
                 channel(&network.network),
-                name("CanIf", "CanIfCtrlCfg", &network.controller),
+                first,
+                network.controllers.len(),
                 network.threshold,
                 network.l1,
                 network.l2,
                 network.tx_ensured,
                 network.dem.unwrap_or(0),
-                if network.dem.is_some() {
+                if network.dem.is_some() || network.timeout.is_some() {
                     "&Dem_SetEventStatus"
                 } else {
                     "NULL_PTR"
                 },
+                network.timeout.unwrap_or(0),
+                if network.polling { "TRUE" } else { "FALSE" },
+                network
+                    .delay
+                    .as_ref()
+                    .map_or_else(|| "NULL_PTR".to_owned(), |(f, _)| format!("&{f}"))
             ))
         })
         .collect::<Vec<_>>();
     config_header(
         "CanSM",
-        &[("CANSM_NETWORK_CAPACITY", format!("{}u", rows.len()))],
+        &[
+            ("CANSM_NETWORK_CAPACITY", format!("{}u", rows.len())),
+            (
+                "CANSM_CONTROLLER_CAPACITY",
+                format!("{}u", controllers.len()),
+            ),
+            ("CANSM_DEV_ERROR_DETECT", switch(general.dev)),
+            ("CANSM_VERSION_INFO_API", switch(false)),
+            ("CANSM_SET_BAUDRATE_API", switch(general.baud)),
+            ("CANSM_TX_OFFLINE_ACTIVE_SUPPORT", switch(general.passive)),
+            ("CANSM_PNC_SUPPORT", switch(false)),
+        ],
         outputs,
     )?;
     sch_m("CanSM", outputs)?;
     let mut source = format!(
-        "/** @file Selected CanSM network and recovery timing tables. */\n{}",
+        "/** @file Selected CanSM network and recovery timing tables. */\n#define RTE_CORE\n{}",
         c_layout::banner("Includes")
             + "#include \"CanSM_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
     );
-    if mode
-        .network
-        .can_sm
+    let delay = networks.iter().find_map(|n| n.delay.as_ref());
+    if let Some((function, header)) = delay {
+        let body = format!(
+            r#"{}#include "CanSM.h"
+#include "MemMap_Version.h"
+{}{}{}{}{}/**
+ * Supply the additional delay for one bus-off recovery.
+ * @param[in] network Configured ComM handle.
+ * @param[out] delayCyclesPtr Additional main cycles.
+ * @par Return
+ * None.
+ * Preconditions: CanSM initialized.
+ * Context: Main function outside exclusive areas.
+ * Reentrancy: Reentrant for different networks.
+ * Ownership: No pointer retained.
+ */
+RTE_CanSM_CALLOUT_CODE void {function}(NetworkHandleType network, uint8 *delayCyclesPtr);
+{}"#,
+            c_layout::banner("Includes"),
+            c_layout::banner("Version Checks"),
+            c_layout::release_check("CanSM_Externals.h", "CanSM.h", "CANSM"),
+            c_layout::release_check("CanSM_Externals.h", "Rte_MemMap.h", "MEMMAP"),
+            c_layout::banner("Public Functions & Callbacks"),
+            c_layout::section("RTE_CanSM", "Rte", "CALLOUT_CODE", true),
+            c_layout::section("RTE_CanSM", "Rte", "CALLOUT_CODE", false)
+        );
+        outputs.emit(
+            ECU,
+            "include/CanSM_Externals.h",
+            format!(
+                "/** @file Configured CanSM delay callout. */\n{}",
+                c_layout::header("CANSM_EXTERNALS_H", &body)
+            ),
+        )?;
+        source.push_str("#include \"CanSM_Externals.h\"\n");
+        if header != "CanSM_Externals.h" {
+            source.push_str(&format!("#include \"{header}\"\n"));
+        }
+    }
+    let dem = networks
         .iter()
-        .any(|network| network.dem.is_some())
-    {
+        .any(|n| n.dem.is_some() || n.timeout.is_some());
+    if dem {
         source.push_str("#include \"Dem.h\"\n");
-        source.push_str(&c_layout::banner("Version Checks"));
-        source.push_str(&c_layout::release_check("CanSM_PBcfg.c", "Dem.h", "DEM"));
+    }
+    source.push_str(&c_layout::banner("Version Checks"));
+    for (header, prefix) in [
+        ("CanSM_Cfg.h", "CANSM"),
+        ("CanIf_Cfg.h", "CANIF"),
+        ("ComM_Cfg.h", "COMM"),
+    ]
+    .into_iter()
+    .chain(dem.then_some(("Dem.h", "DEM")))
+    .chain(delay.is_some().then_some(("CanSM_Externals.h", "CANSM")))
+    {
+        source.push_str(&c_layout::release_check("CanSM_PBcfg.c", header, prefix));
     }
     source.push_str(&c_layout::banner("Private Data"));
+    config_data(
+        &mut source,
+        "CanSM",
+        "static const uint8 cansm_controllers[]",
+        &controllers,
+    );
     config_data(
         &mut source,
         "CanSM",
@@ -175,7 +263,12 @@ fn emit_can_sm(
         &mut source,
         "CanSM",
         "const CanSM_ConfigType CanSM_Config",
-        &values(&format!("cansm_networks, {}u", rows.len())),
+        &values(&format!(
+            "cansm_networks, {}u, cansm_controllers, {}u, {}u",
+            rows.len(),
+            general.retry_ticks,
+            general.retry_max
+        )),
     );
     outputs.emit(ECU, "src/CanSM_PBcfg.c", source)?;
     config.includes.push_str("#include \"CanSM_Cfg.h\"\n");

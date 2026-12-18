@@ -723,7 +723,7 @@ pub(in crate::integration) fn profile_header(
     comm_user_count: usize,
     can_if_counts: [usize; 3],
     plan: &super::plan::PlanDescription,
-    network_management: [bool; 2],
+    network_management: &super::network_management::NetworkManagement,
     cdd_transmit: Option<&str>,
 ) -> (String, Vec<u8>) {
     let can = &communication.can;
@@ -755,7 +755,7 @@ pub(in crate::integration) fn profile_header(
             ("COMM_CHANNEL_CAPACITY", format!("{comm_channel_count}u")),
             (
                 "ECU_CANSM_ENABLED",
-                if network_management[0] {
+                if !network_management.can_sm.is_empty() {
                     "STD_ON"
                 } else {
                     "STD_OFF"
@@ -764,7 +764,16 @@ pub(in crate::integration) fn profile_header(
             ),
             (
                 "ECU_CANNM_ENABLED",
-                if network_management[1] {
+                if !network_management.can_nm.is_empty() {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
+            (
+                "CANIF_TX_OFFLINE_ACTIVE_SUPPORT",
+                if network_management.can_sm.iter().any(|net| net.passive) {
                     "STD_ON"
                 } else {
                     "STD_OFF"

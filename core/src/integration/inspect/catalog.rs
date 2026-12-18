@@ -564,6 +564,16 @@ pub(in crate::integration) fn nm_callback(symbol: &str) -> bool {
 
 pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
     // Reentrant on distinct network handles counts as a capability here.
+    match symbol {
+        "CanSM_RequestComMode" => return (true, false),
+        "CanSM_GetCurrentComMode"
+        | "CanSM_GetBusOffCount"
+        | "CanSM_SetBaudrate"
+        | "CanSM_TxTimeoutException"
+        | "CanSM_ControllerBusOff"
+        | "CanSM_ControllerModeIndication" => return (true, true),
+        _ => {}
+    }
     if let Some(service) = symbol
         .strip_prefix("Nm_")
         .or_else(|| symbol.strip_prefix("CanNm_"))

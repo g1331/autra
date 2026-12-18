@@ -165,63 +165,136 @@ fn nm_rejects_sleep_master_and_generic_bus_configuration() {
 }
 
 #[test]
-fn cansm_rejects_unsupported_options_at_the_network_configuration() {
-    let selected = crate::support::nm::sources(1, 1, false, false);
-    assert!(build(&selected).is_ok());
-    for (owner, field, value, code, object) in [
-        // Rejects: ECUC_CanSM_00311 => SWS_CanSM_00024, 00374
-        // Rejects[CanSM]: ECUC_CanSM_00311 => SWS_BSW_00052, 00064, 00164
-        (
-            "General",
-            "CanSMVersionInfoApi",
-            "true",
-            "NM_CONFIGURATION",
-            "/Configuration/CanSM/General",
-        ),
-        // Rejects: ECUC_CanSM_00133
-        (
-            "General",
-            "CanSMDevErrorDetect",
-            "false",
-            "NM_CONFIGURATION",
-            "/Configuration/CanSM/General",
-        ),
-        // Rejects: ECUC_CanSM_00335
-        (
-            "Config",
-            "CanSMModeRequestRepetitionMax",
-            "3",
-            "CANSM_MODE_RETRY_UNSUPPORTED",
-            "/Configuration/CanSM/Config",
-        ),
-        // Rejects: ECUC_CanSM_00336
-        (
-            "Config",
-            "CanSMModeRequestRepetitionTime",
-            "0.005",
-            "CANSM_MODE_RETRY_UNSUPPORTED",
-            "/Configuration/CanSM/Config",
-        ),
+fn cansm_options_drive_generated_switches_and_timing() {
+    // Verifies: ECUC_CanSM_00123, 00128–00131, 00133, 00311, 00312, 00314, 00335, 00336, 00339
+    // Verifies: ECUC_CanSM_00343, 00346–00349, 00351
+    // Verifies[CanSM]: SWS_BSW_00015, 00029, 00051, 00057, 00063, 00116, 00126, 00157
+    // Verifies[CanSM]: SWS_BSW_00135, 00136, 00183, 00200, 00236, 00254
+    let mut selected = crate::support::nm::sources(1, 1, false, false);
+    for (owner, field, value) in [
+        ("General", "CanSMDevErrorDetect", "false"),
+        ("Config", "CanSMModeRequestRepetitionMax", "3"),
+        ("Config", "CanSMModeRequestRepetitionTime", "0.005"),
+        ("Network0", "CanSMBorTxConfirmationPolling", "true"),
     ] {
-        let mut unsupported = selected.clone();
-        parameter(&mut unsupported, owner, field, value);
-        rejected_at(&unsupported, code, "ecuc.arxml", object);
+        parameter(&mut selected, owner, field, value);
     }
-
-    // Rejects: ECUC_CanSM_00339 => SWS_CanSM_00497
-    let mut unsupported = selected;
-    parameter(
-        &mut unsupported,
+    for (field, value) in [
+        ("CanSMSetBaudrateApi", "BOOLEAN:true"),
+        ("CanSMTxOfflineActiveSupport", "BOOLEAN:true"),
+        ("CanSMGetBusOffDelayFunction", "FUNCTION-NAME:ExtraDelay"),
+        ("CanSMGetBusOffDelayHeader", "STRING:ExtraDelay.h"),
+    ] {
+        add_to_container(&mut selected, "General", SM_GENERAL, field, value, "");
+    }
+    add_to_container(
+        &mut selected,
         "Network0",
-        "CanSMBorTxConfirmationPolling",
-        "true",
+        SM_NET,
+        "CanSMEnableBusOffDelay",
+        "BOOLEAN:true",
+        "",
     );
-    rejected_at(
-        &unsupported,
-        "NM_CONFIGURATION",
-        "ecuc.arxml",
-        "/Configuration/CanSM/Config/Network0",
+    let plan = build(&selected).unwrap();
+    let files = prepared_pipeline_files(&plan);
+    let file = |suffix: &str| {
+        std::str::from_utf8(
+            &files
+                .iter()
+                .find(|(name, _)| name.ends_with(suffix))
+                .unwrap()
+                .1,
+        )
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+    };
+    let external = file("CanSM_Externals.h");
+    assert!(external.contains(
+        "RTE_CanSM_CALLOUT_CODE void ExtraDelay(NetworkHandleType network, uint8 *delayCyclesPtr)"
+    ));
+    let header = file("CanSM_Cfg.h");
+    assert!(
+        header.contains("CANSM_DEV_ERROR_DETECT STD_OFF"),
+        "{header}"
     );
+    assert!(header.contains("CANSM_VERSION_INFO_API STD_OFF"));
+    let bsw = file("Host_Implementation.arxml");
+    for symbol in [
+        "CanSM_MainFunction",
+        "CanSM_DeInit",
+        "CanSM_SetBaudrate",
+        "CanSM_SetEcuPassive",
+        "CanSM_TxTimeoutException",
+        "CANSM_STATE",
+    ] {
+        assert!(bsw.contains(symbol), "{symbol}");
+    }
+    assert!(bsw.contains("/Autsaro_Rte/BswModuleEntrys/ExtraDelay"));
+    assert!(bsw.contains("<SHORT-NAME>ExtraDelay</SHORT-NAME><IS-REENTRANT>true</IS-REENTRANT><IS-SYNCHRONOUS>true</IS-SYNCHRONOUS><CALL-TYPE>CALLOUT</CALL-TYPE>"));
+    for symbol in [
+        "CanIf_SetBaudrate",
+        "CanIf_GetTxConfirmationState",
+        "CanIf_GetPduMode",
+    ] {
+        assert!(bsw.contains(&format!("/AUTOSAR_CanIf/BswModuleEntrys/{symbol}")));
+    }
+    assert!(!bsw.contains("CanSM_GetVersionInfo"));
+    assert!(!bsw.contains("CanSM_ConfirmCtrlPnAvailability"));
+    let source = file("CanSM_PBcfg.c");
+    assert!(source.contains("5u, 3u"), "{source}");
+    assert!(source.contains("2u, 4u, 12u, 30u,"), "{source}");
+    assert!(source.contains("TRUE"));
+    assert!(source.contains("ComMConf_ComMChannel_Host"));
+    assert!(source.contains("const CanSM_ConfigType CanSM_Config"));
+    assert!(source.find("#define RTE_CORE").unwrap() < source.find("Includes").unwrap());
+    assert!(external.contains("RTE_CanSM_START_SEC_CALLOUT_CODE"));
+    assert!(external.contains("RTE_CanSM_STOP_SEC_CALLOUT_CODE"));
+    assert!(source.contains("&ExtraDelay"));
+    assert!(source.contains("#include \"ExtraDelay.h\""));
+    assert!(header.contains("CANSM_SET_BAUDRATE_API STD_ON"));
+    assert!(header.contains("CANSM_TX_OFFLINE_ACTIVE_SUPPORT STD_ON"));
+    assert!(file("Ecu_ProfileConfig.h").contains("CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_ON"));
+    let external_files = autosar_config_core::prepared::prepare_ecu_project_for_mode(
+        &plan,
+        autosar_config_core::target::BuildTarget::LinuxX64ControlledV1,
+        autosar_config_core::arxml::DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .into_files();
+    for name in [
+        "CanSM_Cfg.h",
+        "CanSM_PBcfg.c",
+        "SchM_CanSM.h",
+        "CanSM_Externals.h",
+    ] {
+        let (_, bytes) = external_files
+            .iter()
+            .find(|(path, _)| path.ends_with(name))
+            .unwrap();
+        let body = std::str::from_utf8(bytes).unwrap();
+        // "Host" is the fixture's ComM short name. Only dependency names
+        // and host APIs identify a host binding, not the channel's ECUC symbol.
+        assert!(
+            !body.contains("FreeRTOS") && !body.contains("Ecu_Host"),
+            "{name}"
+        );
+        for include in body
+            .lines()
+            .filter(|line| line.trim_start().starts_with("#include"))
+        {
+            assert!(
+                !include.contains("_Host") && !include.contains("pthread"),
+                "{include}"
+            );
+        }
+        assert_eq!(
+            body.split_whitespace().collect::<Vec<_>>().join(" "),
+            file(name)
+        );
+    }
 }
 
 #[test]
@@ -442,5 +515,209 @@ fn nm_global_selection_is_bound_to_the_communication_owner() {
                 "{module}"
             );
         }
+    }
+}
+
+const SM_GENERAL: &str = "/AUTOSAR/EcucDefs/CanSM/CanSMGeneral";
+const SM_NET: &str = "/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork";
+
+#[test]
+fn cansm_groups_controllers_and_checks_ownership() {
+    // Verifies: ECUC_CanSM_00126, 00141, 00161, 00338
+    let mut sources = crate::support::nm::grouped_controllers();
+    let plan = build(&sources).unwrap_or_else(|errors| panic!("{errors:#?}"));
+    let files = prepared_pipeline_files(&plan);
+    let source = std::str::from_utf8(
+        &files
+            .iter()
+            .find(|(path, _)| path.ends_with("CanSM_PBcfg.c"))
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(
+        source.contains("CanIfConf_CanIfCtrlCfg_Controller1"),
+        "{source}"
+    );
+    let header = std::str::from_utf8(
+        &files
+            .iter()
+            .find(|(path, _)| path.ends_with("CanSM_Cfg.h"))
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    for (key, count) in [
+        ("CANSM_CONTROLLER_CAPACITY", "2u"),
+        ("CANSM_NETWORK_CAPACITY", "1u"),
+    ] {
+        assert!(
+            header
+                .lines()
+                .any(|line| line.contains(key) && line.split_whitespace().nth(2) == Some(count)),
+            "{header}"
+        );
+    }
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-CONTAINER-VALUE", "Secondary"),
+        |text| text.replace("/Controller/Controller1<", "/Controller/Controller<"),
+    );
+    rejected_at(
+        &sources,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/CanSM/Config/Network0/Secondary",
+    );
+}
+
+#[test]
+fn cansm_declines_unbound_features() {
+    let selected = crate::support::nm::sources(1, 0, false, false);
+    for (owner, path, field, value) in [
+        // Rejects: ECUC_CanSM_00311 => SWS_CanSM_00024, 00374
+        // Rejects[CanSM]: ECUC_CanSM_00311 => SWS_BSW_00052, 00064, 00164
+        ("General", SM_GENERAL, "CanSMVersionInfoApi", "BOOLEAN:true"),
+        ("General", SM_GENERAL, "CanSMPncSupport", "BOOLEAN:true"),
+        (
+            "General",
+            SM_GENERAL,
+            "CanSMGetBusOffDelayFunction",
+            "FUNCTION-NAME:Delay",
+        ),
+        (
+            "General",
+            SM_GENERAL,
+            "CanSMGetBusOffDelayHeader",
+            "STRING:Delay.h",
+        ),
+        ("Network0", SM_NET, "CanSMEnableBusOffDelay", "BOOLEAN:true"),
+    ] {
+        let mut sources = selected.clone();
+        if field == "CanSMVersionInfoApi" {
+            parameter(&mut sources, owner, field, "true");
+        } else {
+            add_to_container(&mut sources, owner, path, field, value, "");
+        }
+        rejected_at(
+            &sources,
+            "NM_CONFIGURATION",
+            "ecuc.arxml",
+            if owner == "General" {
+                "/Configuration/CanSM/General"
+            } else {
+                "/Configuration/CanSM/Config/Network0"
+            },
+        );
+    }
+    let mut sources = selected.clone();
+    // Rejects: ECUC_CanSM_00137 => SWS_CanSM_00546
+    add_to_container(
+        &mut sources,
+        "Network0",
+        SM_NET,
+        "CanSMTransceiverId",
+        "REFERENCE:/Configuration/CanIf/Transceiver/Missing",
+        "",
+    );
+    assert!(
+        build(&sources)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|issue| issue.code == "REFERENCE_UNRESOLVED" || issue.code == "NM_CONFIGURATION")
+    );
+    let mut sources = selected;
+    parameter(
+        &mut sources,
+        "Config",
+        "CanSMModeRequestRepetitionTime",
+        "0.0005",
+    );
+    assert!(
+        build(&sources)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|issue| issue.code == "NM_TIMEBASE")
+    );
+}
+
+#[test]
+fn cansm_dem_references_select_independent_reports() {
+    // Verifies: ECUC_CanSM_00070, 00127, 00352
+    // Verifies[CanSM]: SWS_BSW_00008, 00143
+    for (event, fields) in [
+        ("CANSM_E_BUS_OFF", "1u, &Dem_SetEventStatus, 0u"),
+        (
+            "CANSM_E_MODE_REQUEST_TIMEOUT",
+            "0u, &Dem_SetEventStatus, 1u",
+        ),
+    ] {
+        let mut sources = crate::support::nm::sources(1, 1, false, true);
+        xml_edit(
+            &mut sources,
+            "ecuc.arxml",
+            |n| {
+                named(n, "ECUC-CONTAINER-VALUE", "Monitor")
+                    && n.descendants().any(|child| {
+                        child
+                            .text()
+                            .is_some_and(|s| s.ends_with("/CANSM_E_BUS_OFF"))
+                    })
+            },
+            |text| text.replace("CANSM_E_BUS_OFF", event),
+        );
+        let plan = build(&sources).unwrap();
+        let files = prepared_pipeline_files(&plan);
+        let (_, bytes) = files
+            .iter()
+            .find(|(name, _)| name.ends_with("CanSM_PBcfg.c"))
+            .unwrap();
+        let source = std::str::from_utf8(bytes)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(source.contains("#include \"Dem.h\""));
+        assert!(source.contains(fields), "{source}");
+    }
+}
+
+#[test]
+fn cansm_binds_one_precompile_configuration() {
+    // Verifies[CanSM]: SWS_BSW_00013, 00014, 00056, 00117, 00158, 00160, 00184
+    // Verifies[CanSM]: SWS_BSW_00226–00228, 00237
+    let sources = crate::support::nm::sources(1, 1, false, false);
+    let plan = build(&sources).unwrap();
+    let files = prepared_pipeline_files(&plan);
+    assert_eq!(
+        files
+            .iter()
+            .filter(|(n, _)| n.ends_with("CanSM_PBcfg.c"))
+            .count(),
+        1
+    );
+    assert!(!files.iter().any(|(n, _)| n.ends_with("CanSM_Lcfg.c")));
+    assert!(files.iter().any(|(_, b)| {
+        std::str::from_utf8(b).is_ok_and(|s| s.contains("CanSM_Init(&CanSM_Config)"))
+    }));
+    for variant in ["VARIANT-LINK-TIME", "VARIANT-POST-BUILD"] {
+        let mut unsupported = sources.clone();
+        xml_edit(
+            &mut unsupported,
+            "ecuc.arxml",
+            |n| named(n, "ECUC-MODULE-CONFIGURATION-VALUES", "CanSM"),
+            |text| {
+                text.replacen("<CONTAINERS>", &format!("<IMPLEMENTATION-CONFIG-VARIANT>{variant}</IMPLEMENTATION-CONFIG-VARIANT><CONTAINERS>"),1)
+            },
+        );
+        rejected_at(
+            &unsupported,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "ecuc.arxml",
+            "/Configuration/CanSM",
+        );
     }
 }

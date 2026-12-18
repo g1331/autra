@@ -12,7 +12,15 @@ fn project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> Path
 
 fn generate_project(scratch: &Scratch, channels: usize, passive: bool, dem: bool) -> PathBuf {
     let sources = crate::support::nm::sources(channels, channels, passive, dem);
-    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    generate_from(scratch, &sources, dem)
+}
+
+fn generate_from(
+    scratch: &Scratch,
+    sources: &[autosar_config_core::integration::InputSource],
+    dem: bool,
+) -> PathBuf {
+    let plan = build(sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
     let application = if dem {
         let path = scratch.0.join("NmObserver.c");
         fs::write(
@@ -165,7 +173,7 @@ fn nm_output_epochs(text: &str) -> Vec<u64> {
 #[test]
 fn aborted_and_reasserted_modes_reconcile_the_bus() {
     let scratch = Scratch::new();
-    let plan = build(&crate::support::nm::sources(1, 1, false, false)).unwrap();
+    let plan = build(&crate::support::nm::cansm_services(false)).unwrap();
     let application = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bsw-contracts/nm_mode_transitions.c");
     let project = scratch.0.join("project");
@@ -209,14 +217,21 @@ fn reference_handoff_negotiates_v2_after_the_v3_banner() {
         .find("static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)")
         .unwrap();
     let ready = startup + source[startup..].find("    return E_OK;\n}").unwrap();
-    source.insert_str(ready, r#"    if (ComM_RequestComMode(ComMConf_ComMUser_HostUser, COMM_FULL_COMMUNICATION) != E_OK) {
+    source.insert_str(
+        ready,
+        r#"    /* Complete the initial SLEEP handshake before requesting communication. */
+    CanSM_MainFunction();
+    Can_MainFunction_Mode();
+    CanSM_MainFunction();
+    if (ComM_RequestComMode(ComMConf_ComMUser_HostUser, COMM_FULL_COMMUNICATION) != E_OK) {
         return E_NOT_OK;
     }
     for (uint8 step = 0u; step < 3u; ++step) {
         CanSM_MainFunction();
         Can_MainFunction_Mode();
     }
-"#);
+"#,
+    );
     *runtime = source.into_bytes();
     let project = scratch.0.join("project");
     crate::support::mainline::write_files(&project, &files);
@@ -294,8 +309,10 @@ fn active_network_cycles_and_persists_bus_off_dtc() {
             (0, ""),
             (1, "COMM 0 FULL\n"),
             (5, ""),
+            (6, ""),
             (15, ""),
-            (16, "COMM 0 NO\n"),
+            (16, ""),
+            (17, "COMM 0 NO\n"),
             (27, "RX 0 STANDARD 0 1296 4 0900ffff\n"),
             (40, ""),
             (41, "RX 0 STANDARD 0 1296 4 0901ffff\n"),
@@ -322,12 +339,16 @@ fn active_network_cycles_and_persists_bus_off_dtc() {
         !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
         "{trace}"
     );
+    // Initial SLEEP must complete before waking. Nm sees FULL one cycle after CanSM.
+    assert_eq!(state(&trace, 5, 0, "cansm"), 2);
     // Verifies: SWS_CanNm_00111 (Ready Sleep at 40, RMR RX moves to Repeat at 41).
     for (epoch, expected) in [
         (0, 1),
-        (5, 5),
-        (15, 4),
-        (16, 3),
+        (5, 1),
+        (6, 5),
+        (15, 5),
+        (16, 4),
+        (17, 3),
         (40, 3),
         (41, 5),
         (70, 2),
@@ -443,6 +464,45 @@ fn independent_channels_and_v3_rejection() {
             .filter(|line| line.starts_with("REJECT "))
             .count()
             >= 3,
+        "{trace}"
+    );
+}
+
+#[test]
+fn secondary_controller_fault_recovers_the_whole_network() {
+    let scratch = Scratch::new();
+    let sources = crate::support::nm::grouped_controllers();
+    let project = generate_from(&scratch, &sources, false);
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    // Driver IDs deliberately run in reverse CanIf order. Fault driver 0 (CanIf 1).
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("grouped"),
+        "HostBatchV3",
+        &[
+            (1, "COMM 0 FULL\n"),
+            (30, ""),
+            (31, "MODE 0 BUS_OFF_HOLD\n"),
+            (40, ""),
+            (41, "MODE 0 BUS_OFF_CLEAR\n"),
+            (65, ""),
+            (105, ""),
+        ],
+        None,
+    );
+    assert!(
+        !trace.contains("REJECT") && !trace.contains("COMMIT_ERROR"),
+        "{trace}"
+    );
+    assert_eq!(state(&trace, 30, 0, "controller"), 1, "{trace}");
+    assert_eq!(state(&trace, 30, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 40, 0, "comm_mode"), 1, "{trace}");
+    assert!(state(&trace, 40, 0, "bor_count") > 0, "{trace}");
+    assert_eq!(state(&trace, 65, 0, "comm_mode"), 2, "{trace}");
+    assert_eq!(state(&trace, 105, 0, "bor_count"), 0, "{trace}");
+    assert_eq!(
+        trace.lines().filter(|l| l.starts_with("NM_STATE ")).count(),
+        7,
         "{trace}"
     );
 }

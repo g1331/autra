@@ -523,6 +523,45 @@ pub(crate) fn sources(
     attach(sources, channels, nm_count, passive, dem)
 }
 
+/// Enable the two optional CanSM services in a real single-channel project.
+pub(crate) fn cansm_services(dem: bool) -> Vec<InputSource> {
+    let mut inputs = sources(1, 1, false, dem);
+    let general = "CanSM/CanSMGeneral";
+    let services = param(general, "CanSMTxOfflineActiveSupport", "BOOLEAN", "true")
+        + &param(general, "CanSMSetBaudrateApi", "BOOLEAN", "true");
+    super::mainline::xml_edit(
+        &mut inputs,
+        "ecuc.arxml",
+        |node| definition(node).ends_with("/CanSMGeneral"),
+        |text| {
+            text.replace(
+                "</PARAMETER-VALUES>",
+                &format!("{services}</PARAMETER-VALUES>"),
+            )
+        },
+    );
+    inputs
+}
+
+pub(crate) fn grouped_controllers() -> Vec<InputSource> {
+    let sources = super::multichannel::controller_sources(2, 1);
+    let mut sources = attach(sources, 1, 0, false, false);
+    let binding = |node: roxmltree::Node<'_, '_>| {
+        named(node, "ECUC-CONTAINER-VALUE", "Controller")
+            && node
+                .children()
+                .any(|n| n.text().is_some_and(|t| t.ends_with("/CanSMController")))
+    };
+    super::mainline::xml_edit(&mut sources, "ecuc.arxml", binding, |text| {
+        format!(
+            "{text}{}",
+            text.replace("<SHORT-NAME>Controller<", "<SHORT-NAME>Secondary<")
+                .replace("/Controller/Controller<", "/Controller/Controller1<")
+        )
+    });
+    sources
+}
+
 pub(crate) fn attach(
     mut sources: Vec<InputSource>,
     channels: usize,

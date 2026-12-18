@@ -76,6 +76,35 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
             ));
         }
     }
+    // Verifies: ECUC_CanSM_00351
+    // The general comparison below visits authored entries only. Also check the
+    // converse so dropping an optional CanSM container or field cannot pass.
+    let cansm = "/AUTOSAR/EcucDefs/CanSM";
+    let in_module = |id: &&str| *id == cansm || id.starts_with("/AUTOSAR/EcucDefs/CanSM/");
+    let authored = catalog
+        .definitions()
+        .map(|entry| entry.definition_id.as_str())
+        .filter(in_module)
+        .collect::<std::collections::BTreeSet<_>>();
+    let official = oracle
+        .keys()
+        .map(String::as_str)
+        .filter(in_module)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(official.len(), 27);
+    assert_eq!(authored, official);
+    assert_eq!(
+        oracle[cansm]
+            .descendants()
+            .filter(|node| node.has_tag_name("SUPPORTED-CONFIG-VARIANT"))
+            .filter_map(|node| node.text())
+            .collect::<Vec<_>>(),
+        [
+            "VARIANT-LINK-TIME",
+            "VARIANT-POST-BUILD",
+            "VARIANT-PRE-COMPILE"
+        ]
+    );
     // Verifies: ECUC_Nm_00243
     let variants = oracle["/AUTOSAR/EcucDefs/Nm"]
         .descendants()

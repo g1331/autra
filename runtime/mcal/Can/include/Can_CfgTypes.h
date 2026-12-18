@@ -37,13 +37,21 @@
  */
 typedef Ecu_StatusType (*Can_TxSinkType)(uint32 id, uint8 dlc, const uint8 *data);
 
+/** One selectable nominal rate. */
+typedef struct {
+    uint16 id;      /**< CanControllerBaudRateConfigID. */
+    uint32 bitrate; /**< Nominal bits per second. */
+} Can_BaudrateType;
+
 /** One generated CanController and its explicit CanIf binding. */
 typedef struct {
-    uint8 controller;       /**< Driver controller identifier. */
-    uint8 can_if;           /**< CanIf controller used in callbacks. */
-    uint32 nominal_bitrate; /**< Configured nominal rate in bit/s. */
-    uint32 data_bitrate;    /**< Configured FD rate in bit/s, zero for Classical. */
-    boolean brs;            /**< Select FD data bitrate on transmission. */
+    uint8 controller;              /**< Driver controller identifier. */
+    uint8 can_if;                  /**< CanIf controller used in callbacks. */
+    uint32 nominal_bitrate;        /**< Configured nominal rate in bit/s. */
+    uint32 data_bitrate;           /**< Configured FD rate in bit/s, zero for Classical. */
+    boolean brs;                   /**< Select FD data bitrate on transmission. */
+    const Can_BaudrateType *rates; /**< Selectable nominal rates. */
+    uint32 rate_count;             /**< Number of rate entries. */
 } Can_ControllerConfigType;
 
 /** One configured hardware object in the driver's shared handle namespace. */

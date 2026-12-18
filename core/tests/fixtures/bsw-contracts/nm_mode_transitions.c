@@ -78,11 +78,48 @@ static Ingress_CODE void reasserted_full_mode(void)
 
     assert(CanSM_RequestComMode(ComMConf_ComMChannel_Host, COMM_FULL_COMMUNICATION) == E_OK);
     step_bus();
+    expect_bus(COMM_FULL_COMMUNICATION, CAN_CS_SLEEP);
+    step_bus();
+    expect_bus(COMM_NO_COMMUNICATION, CAN_CS_SLEEP);
+    step_bus();
+    expect_bus(COMM_NO_COMMUNICATION, CAN_CS_STOPPED);
+    step_bus();
+    expect_bus(COMM_NO_COMMUNICATION, CAN_CS_STARTED);
     step_bus();
     expect_bus(COMM_FULL_COMMUNICATION, CAN_CS_STARTED);
     CanIf_PduModeType pdu_mode;
     assert(CanIf_GetPduMode(CanIfConf_CanIfCtrlCfg_Controller, &pdu_mode) == E_OK);
     assert(pdu_mode == CANIF_ONLINE);
+}
+
+static Ingress_CODE void recover_and_change_rate(NetworkHandleType network)
+{
+    CanIf_PduModeType mode;
+    const uint8 id = CanIfConf_CanIfCtrlCfg_Controller;
+    assert(CanSM_SetEcuPassive(TRUE) == E_OK);
+    assert(CanIf_GetPduMode(id, &mode) == E_OK && mode == CANIF_TX_OFFLINE_ACTIVE);
+    assert(CanSM_SetEcuPassive(FALSE) == E_OK);
+    assert(CanIf_GetPduMode(id, &mode) == E_OK && mode == CANIF_ONLINE);
+
+    /* Complete the configured 30 ms TxEnsured interval before requesting a restart. */
+    for (uint8 tick = 0u; tick < 30u; ++tick) {
+        step_bus();
+    }
+    CanSM_TxTimeoutException(network);
+    step_bus();
+    expect_bus(COMM_FULL_COMMUNICATION, CAN_CS_STOPPED);
+    step_bus();
+    step_bus();
+    expect_bus(COMM_FULL_COMMUNICATION, CAN_CS_STARTED);
+    assert(CanIf_GetPduMode(id, &mode) == E_OK && mode == CANIF_ONLINE);
+
+    assert(CanSM_SetBaudrate(network, 0u) == E_OK);
+    step_bus();
+    expect_bus(COMM_FULL_COMMUNICATION, CAN_CS_STOPPED);
+    step_bus();
+    step_bus();
+    expect_bus(COMM_FULL_COMMUNICATION, CAN_CS_STARTED);
+    assert(CanIf_GetPduMode(id, &mode) == E_OK && mode == CANIF_ONLINE);
 }
 
 Ingress_CODE void Ingress_Periodic(void)
@@ -99,8 +136,13 @@ Ingress_CODE void Ingress_Periodic(void)
         assert(Nm_Config.channels[0].bus == NM_BUSNM_CANNM && !Nm_Config.channels[0].passive);
         uint8 node = 0u;
         assert(Nm_GetLocalNodeIdentifier(network, &node) == E_OK && node == 7u);
+        /* The first scheduled tick has requested SLEEP. Finish initial PRE_NOCOM. */
+        Can_MainFunction_Mode();
+        CanSM_MainFunction();
+        expect_bus(COMM_NO_COMMUNICATION, CAN_CS_SLEEP);
         aborted_nm_start();
         reasserted_full_mode();
+        recover_and_change_rate(network);
         uint8 frame[CANNM_PDU_CAPACITY] = {0x45u, 0u, 0xaau};
         uint8 copy[CANNM_PDU_CAPACITY] = {0u};
         const PduInfoType pdu = {frame, NULL_PTR, CanNm_Config.channels[0].length};

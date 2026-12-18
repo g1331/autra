@@ -154,7 +154,7 @@ pub(in crate::integration) fn inspect(
         .iter()
         .filter(|ch| value(graph, **ch, "ComMBusType", false) == Some("COMM_BUS_TYPE_LIN"))
         .count();
-    if channel_objects.len() != communication.channels.len() + lin_channel_count {
+    if channel_objects.len() > communication.channels.len() + lin_channel_count {
         let source = channel_objects
             .get(communication.channels.len() + lin_channel_count)
             .copied()
@@ -516,9 +516,22 @@ pub(in crate::integration) fn inspect(
     }
     let mut bound = BTreeSet::new();
     for (source, channel) in &channels {
-        if !channel.lin_bus && !bound.insert(&channel.can_if_controller) {
+        if channel.can_bus {
+            let network = can_sm
+                .iter()
+                .find(|net| net.network == channel.channel)
+                .ok_or_else(|| fail(graph, *source, "MODE_REFERENCE"))?;
+            for member in &network.controllers {
+                if !bound.insert(member) {
+                    return Err(fail(graph, *source, "MODE_REFERENCE"));
+                }
+            }
+        } else if !channel.lin_bus && !bound.insert(&channel.can_if_controller) {
             return Err(fail(graph, *source, "MODE_REFERENCE"));
         }
+    }
+    if bound.len() != communication.channels.len() {
+        return Err(fail(graph, general, "MODE_CONFIGURATION"));
     }
     rules.sort_by(|left, right| (&left.channel, left.mode).cmp(&(&right.channel, right.mode)));
     let mut dcm_connections = BTreeMap::new();
@@ -542,7 +555,12 @@ pub(in crate::integration) fn inspect(
                 .iter()
                 .find(|entry| entry.physical_channel == transport.physical_channel)
                 .ok_or_else(|| fail(graph, connection, "MODE_REFERENCE"))?;
-            if configured.can_if_controller != controller.can_if_controller {
+            if configured.can_if_controller != controller.can_if_controller
+                && !can_sm.iter().any(|net| {
+                    net.network == configured.channel
+                        && net.controllers.contains(&controller.can_if_controller)
+                })
+            {
                 return Err(fail(graph, connection, "MODE_REFERENCE"));
             }
         }
@@ -573,13 +591,14 @@ pub(in crate::integration) fn inspect(
         rules,
         dcm_connections,
         network: NetworkManagement {
+            partition: (!can_sm.is_empty() || !can_nm.is_empty())
+                .then(|| communication.partition.path.clone()),
             can_sm,
             dev_error_detect: network_management::inspect_nm_globals(
                 graph,
                 communication,
                 can_nm.len(),
             )?,
-            partition: (!can_nm.is_empty()).then(|| communication.partition.path.clone()),
             can_nm,
             passive,
         },

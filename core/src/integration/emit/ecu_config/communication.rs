@@ -204,12 +204,30 @@ pub(super) fn init_runtime_config_and_can(
             "static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
         );
     }
+    let mut baudrates = Vec::new();
+
     let controllers = communication
         .channels
         .iter()
         .map(|channel| {
+            let start = baudrates.len();
+            for (_, id, speed) in description
+                .mode_runtime
+                .iter()
+                .flat_map(|mode| &mode.network.can_sm)
+                .flat_map(|n| &n.rates)
+                .filter(|(path, _, _)| path == &channel.controller)
+            {
+                baudrates.push(row(&format!("{id}u, {speed}u")));
+            }
+            let count = baudrates.len() - start;
+            let table = if count == 0 {
+                "NULL_PTR".to_owned()
+            } else {
+                format!("&can_baudrates[{start}u]")
+            };
             row(&format!(
-                "{}, {}, {}u, {}u, {}",
+                "{}, {}, {}u, {}u, {}, {table}, {count}u",
                 name("Can", "CanController", &channel.controller),
                 name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller),
                 channel.nominal_bitrate,
@@ -218,6 +236,14 @@ pub(super) fn init_runtime_config_and_can(
             ))
         })
         .collect::<Vec<_>>();
+    if !baudrates.is_empty() {
+        config_data(
+            &mut config.private_data,
+            "Can",
+            "static const Can_BaudrateType can_baudrates[]",
+            &baudrates,
+        );
+    }
     config_data(
         &mut config.private_data,
         "Can",
@@ -309,7 +335,7 @@ pub(super) fn build_signal_and_gateway_routes(
         can_if_configuration.push_str("#include \"Ecu_HostBusSM.h\"\n");
     }
     if !mode.network.can_sm.is_empty() {
-        can_if_configuration.push_str("#include \"CanSM.h\"\n");
+        can_if_configuration.push_str("#include \"CanSM_CanIf.h\"\n");
     }
     can_if_configuration.push_str(&c_layout::banner("Version Checks"));
     can_if_configuration.push_str(&c_layout::release_check(
@@ -800,16 +826,11 @@ pub(super) fn emit_post_build_modules(
             (true, true) => ("NULL_PTR", "NULL_PTR"),
             (true, false) => {
                 let ids = mode
-                    .channels
+                    .network
+                    .can_sm
                     .iter()
-                    .filter(|channel| channel.can_bus)
-                    .map(|channel| {
-                        c_layout::Item::Value(name(
-                            "CanIf",
-                            "CanIfCtrlCfg",
-                            &channel.can_if_controller,
-                        ))
-                    })
+                    .flat_map(|net| &net.controllers)
+                    .map(|path| Item::Value(name("CanIf", "CanIfCtrlCfg", path)))
                     .collect::<Vec<_>>();
                 config_data(
                     &mut routing.can_if_configuration,
@@ -866,12 +887,11 @@ static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
         };
         if callback_owner == "Ecu" {
             let ids = mode
-                .channels
+                .network
+                .can_sm
                 .iter()
-                .filter(|channel| channel.can_bus)
-                .map(|channel| {
-                    c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", &channel.can_if_controller))
-                })
+                .flat_map(|net| &net.controllers)
+                .map(|path| Item::Value(name("CanIf", "CanIfCtrlCfg", path)))
                 .collect::<Vec<_>>();
             config_data(
                 &mut routing.can_if_configuration,
@@ -1215,7 +1235,24 @@ pub(super) fn emit_host_frame_policy(
             "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &rows,
         ));
-        selected.push_str(" /**< Each CAN channel binds its controller and host ComM user. */\n");
+        selected.push_str(" /**< One observation row per CAN channel and host ComM user. */\n");
+        let drivers = communication
+            .channels
+            .iter()
+            .filter(|driver| {
+                mode.network
+                    .can_sm
+                    .iter()
+                    .any(|network| network.controllers.contains(&driver.can_if_controller))
+            })
+            .map(|driver| Item::Value(name("Can", "CanController", &driver.controller)))
+            .collect::<Vec<_>>();
+        selected.push_str(&c_layout::initializer(
+            "static const uint8 host_cansm_drivers[]",
+            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            &drivers,
+        ));
+        selected.push_str(" /**< Fault injection covers every managed controller. */\n");
         if !nm_receive.is_empty() {
             selected.push_str(&c_layout::initializer(
                 "static const Ecu_HostNmWakeType host_nm_wake[]",

@@ -174,7 +174,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .unwrap()
     .generate(&output.join("host-control"))
     .unwrap();
-    let plan = super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap();
+    let plan = super::mainline::build(&super::nm::cansm_services(true)).unwrap();
     super::mainline::single_component_project_into(
         &scratch.0,
         &output.join("host-nm"),

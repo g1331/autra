@@ -1,6 +1,6 @@
 //! AUTOSAR CP R24-11 ECUC vocabulary for the supported CAN network management configuration.
 
-use super::{Author, PDU, U8, U16};
+use super::{Author, PDU, U8, U16, ValueKind};
 use crate::message::LocalizedText;
 
 const COMM: &str = "ComM/ComMConfigSet/ComMChannel";
@@ -31,6 +31,29 @@ fn can_sm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.booleans(general, "CanSMDevErrorDetect CanSMVersionInfoApi", 1)?;
     a.default(general, "CanSMDevErrorDetect", "false");
     a.default(general, "CanSMVersionInfoApi", "false");
+    a.booleans(
+        general,
+        "CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport",
+        0,
+    )?;
+    a.default(general, "CanSMPncSupport", "false");
+    a.default(general, "CanSMSetBaudrateApi", "false");
+    a.field(
+        general,
+        "CanSMGetBusOffDelayFunction",
+        ValueKind::FunctionName,
+        0,
+    )?;
+    a.field(general, "CanSMGetBusOffDelayHeader", ValueKind::String, 0)?;
+    a.booleans(network, "CanSMEnableBusOffDelay", 0)?;
+    a.default(network, "CanSMEnableBusOffDelay", "false");
+    a.reference(
+        network,
+        "CanSMTransceiverId",
+        "CanIf/CanIfTrcvDrvCfg/CanIfTrcvCfg",
+        0,
+        Some(1),
+    )?;
     a.integers(network, "CanSMBorCounterL1ToL2", "0", U8, 1)?;
     a.floats(
         network,
@@ -51,6 +74,7 @@ fn can_sm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     )?;
     let events = format!("{network}/CanSMDemEventParameterRefs");
     a.container(&events, 0, Some(1))?;
+    a.reference(&events, "CANSM_E_MODE_REQUEST_TIMEOUT", DEM, 0, Some(1))?;
     a.reference(&events, "CANSM_E_BUS_OFF", DEM, 0, Some(1))
 }
 

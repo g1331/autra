@@ -2314,6 +2314,8 @@ fn canif_header_declares_only_standard_services() {
         "CanIf_GetControllerTxErrorCounter",
         "CanIf_SetPduMode",
         "CanIf_GetPduMode",
+        "CanIf_SetBaudrate",
+        "CanIf_GetTxConfirmationState",
         "CanIf_RxIndication",
         "CanIf_TxConfirmation",
         "CanIf_ControllerModeIndication",

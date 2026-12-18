@@ -136,7 +136,7 @@ fn mode_callout(xml: &str, channel: usize) -> String {
     )
 }
 
-fn extend_ecuc(mut input: String, count: usize) -> String {
+fn extend_ecuc(mut input: String, count: usize, networks: usize) -> String {
     let doc = Document::parse(&input).unwrap();
     let positions = doc
         .descendants()
@@ -146,7 +146,7 @@ fn extend_ecuc(mut input: String, count: usize) -> String {
         .filter_map(|node| node.children().find(|child| child.has_tag_name("VALUE")))
         .filter_map(|node| {
             let value = node.text()?.parse::<usize>().ok()?;
-            (value != 0).then(|| (node.range(), value + count - 1))
+            (value != 0).then(|| (node.range(), value + networks - 1))
         })
         .collect::<Vec<_>>();
     for (range, position) in positions.into_iter().rev() {
@@ -230,6 +230,18 @@ fn extend_ecuc(mut input: String, count: usize) -> String {
                         "/CanIf/Config/Handles/Transmit</",
                         &format!("/CanIf/Config/Handles/Transmit{channel}</"),
                     ),
+                "ComMChannel"
+                | "RteBswEventToTaskMapping"
+                | "BswMModeRequestPort"
+                | "BswMModeCondition"
+                | "BswMLogicalExpression"
+                | "BswMRule"
+                | "BswMAction"
+                | "BswMActionList"
+                    if channel >= networks =>
+                {
+                    continue;
+                }
                 "ComMChannel" => set(
                     &original_xml.replace(
                         "<SHORT-NAME>Host</",
@@ -443,6 +455,10 @@ fn apply(input: &str, edits: Edits) -> String {
 }
 
 pub(crate) fn multichannel_sources(count: usize) -> Vec<InputSource> {
+    controller_sources(count, count)
+}
+
+pub(crate) fn controller_sources(count: usize, networks: usize) -> Vec<InputSource> {
     let mut inputs = single_component_sources();
     for input in &mut inputs {
         let path = input.logical_path();
@@ -450,8 +466,8 @@ pub(crate) fn multichannel_sources(count: usize) -> Vec<InputSource> {
         let changed = match path {
             "ingress.arxml" => extend_application(xml, count),
             "extract.arxml" => extend_extract(xml, count),
-            "ecuc.arxml" => extend_ecuc(xml.to_owned(), count),
-            "bsw.arxml" => extend_bsw(xml, count),
+            "ecuc.arxml" => extend_ecuc(xml.to_owned(), count, networks),
+            "bsw.arxml" => extend_bsw(xml, networks),
             _ => continue,
         };
         let mixed = extended_receive(&changed, path, count);
