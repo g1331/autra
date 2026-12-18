@@ -141,14 +141,31 @@ static LIN_CODE void lin_reset_channel_state(Lin_ChannelStateType *state)
     }
 }
 
-static LIN_CODE Std_ReturnType lin_enter_sleep(uint8 channel, boolean send_frame, uint8 api_id)
+static LIN_CODE void lin_notify_bus_observers(
+    Lin_BusTxObserverType observer,
+    Lin_BusEventObserverType event_observer,
+    const Lin_BusEventType *event)
 {
-    Std_ReturnType status = E_NOT_OK;
-    boolean det_enabled = FALSE;
-    uint8 det_error = LIN_ERROR_NONE;
-    Lin_BusTxObserverType observer = NULL_PTR;
-    Lin_BusEventObserverType event_observer = NULL_PTR;
-    Lin_BusEventType bus_event = {0};
+    if (observer != NULL_PTR) {
+        observer(
+            event->channel,
+            event->pid,
+            event->cs_model,
+            event->drc,
+            event->length,
+            event->sdu,
+            event->checksum);
+    }
+    if (event_observer != NULL_PTR) {
+        event_observer(event);
+    }
+}
+
+static LIN_CODE void lin_notify_sleep_observers(
+    uint8 channel,
+    Lin_BusTxObserverType observer,
+    Lin_BusEventObserverType event_observer)
+{
     const uint8 sleep_sdu[LIN_MAX_SDU_LENGTH] = {
         0x00u,
         LIN_SLEEP_FILL_BYTE,
@@ -158,6 +175,31 @@ static LIN_CODE Std_ReturnType lin_enter_sleep(uint8 channel, boolean send_frame
         LIN_SLEEP_FILL_BYTE,
         LIN_SLEEP_FILL_BYTE,
         LIN_SLEEP_FILL_BYTE};
+    Lin_BusEventType bus_event = {0};
+    const Lin_FramePidType pid = Lin_ComputePid(LIN_SLEEP_FRAME_ID);
+    const uint8 cs = Lin_ComputeChecksum(pid, sleep_sdu, LIN_MAX_SDU_LENGTH, LIN_CLASSIC_CS);
+
+    bus_event.channel = channel;
+    bus_event.pid = pid;
+    bus_event.cs_model = LIN_CLASSIC_CS;
+    bus_event.drc = LIN_FRAMERESPONSE_TX;
+    bus_event.length = LIN_MAX_SDU_LENGTH;
+    lin_copy_bytes(bus_event.sdu, sleep_sdu, LIN_MAX_SDU_LENGTH);
+    bus_event.checksum = cs;
+    bus_event.status = LIN_CH_SLEEP;
+    bus_event.has_wire_bytes = TRUE;
+    bus_event.payload_valid = TRUE;
+    bus_event.is_sleep_frame = TRUE;
+    lin_notify_bus_observers(observer, event_observer, &bus_event);
+}
+
+static LIN_CODE Std_ReturnType lin_enter_sleep(uint8 channel, boolean send_frame, uint8 api_id)
+{
+    Std_ReturnType status = E_NOT_OK;
+    boolean det_enabled = FALSE;
+    uint8 det_error = LIN_ERROR_NONE;
+    Lin_BusTxObserverType observer = NULL_PTR;
+    Lin_BusEventObserverType event_observer = NULL_PTR;
 
     SchM_Enter_Lin_LIN_STATE();
     if (lin_config == NULL_PTR) {
@@ -180,32 +222,7 @@ static LIN_CODE Std_ReturnType lin_enter_sleep(uint8 channel, boolean send_frame
     SchM_Exit_Lin_LIN_STATE();
 
     if ((observer != NULL_PTR) || (event_observer != NULL_PTR)) {
-        const Lin_FramePidType pid = Lin_ComputePid(LIN_SLEEP_FRAME_ID);
-        const uint8 cs = Lin_ComputeChecksum(pid, sleep_sdu, LIN_MAX_SDU_LENGTH, LIN_CLASSIC_CS);
-        if (observer != NULL_PTR) {
-            observer(
-                channel,
-                pid,
-                LIN_CLASSIC_CS,
-                LIN_FRAMERESPONSE_TX,
-                LIN_MAX_SDU_LENGTH,
-                sleep_sdu,
-                cs);
-        }
-        if (event_observer != NULL_PTR) {
-            bus_event.channel = channel;
-            bus_event.pid = pid;
-            bus_event.cs_model = LIN_CLASSIC_CS;
-            bus_event.drc = LIN_FRAMERESPONSE_TX;
-            bus_event.dl = LIN_MAX_SDU_LENGTH;
-            lin_copy_bytes(bus_event.sdu, sleep_sdu, LIN_MAX_SDU_LENGTH);
-            bus_event.checksum = cs;
-            bus_event.status = LIN_CH_SLEEP;
-            bus_event.has_wire_bytes = TRUE;
-            bus_event.payload_valid = TRUE;
-            bus_event.is_sleep_frame = TRUE;
-            event_observer(&bus_event);
-        }
+        lin_notify_sleep_observers(channel, observer, event_observer);
     }
     lin_report_det(det_enabled, api_id, det_error);
     return status;
@@ -249,35 +266,62 @@ static LIN_CODE Lin_FrameDlType lin_pdu_dl(const Lin_PduType *pdu)
 static LIN_CODE void lin_process_rx_slot(
     Lin_ChannelStateType *state,
     const Lin_PduType *pdu,
-    uint8 *obs_sdu,
-    uint8 *obs_cs,
-    boolean *obs_has_wire,
-    boolean *obs_valid)
+    Lin_BusEventType *event)
 {
     const uint8 frame_id = (uint8)((uint32)pdu->Pid & (uint32)LIN_FRAME_ID_MASK);
     const Lin_FrameDlType data_len = lin_pdu_dl(pdu);
     const Lin_SlaveSlotType *slave = &state->slave_slots[frame_id];
     if ((slave->valid == FALSE) || (slave->length != data_len)) {
         state->status = LIN_RX_NO_RESPONSE;
-        *obs_cs = 0xFFu;
-        *obs_has_wire = FALSE;
-        *obs_valid = FALSE;
+        event->checksum = 0xFFu;
+        event->has_wire_bytes = FALSE;
+        event->payload_valid = FALSE;
     } else {
         const uint8 expected = Lin_ComputeChecksum(pdu->Pid, slave->data, slave->length, pdu->Cs);
         const uint8 wire_cs =
             (slave->corrupt_checksum == TRUE) ? (uint8)(expected ^ 0xFFu) : expected;
-        *obs_cs = wire_cs;
-        *obs_has_wire = TRUE;
-        lin_copy_bytes(obs_sdu, slave->data, slave->length);
+        event->checksum = wire_cs;
+        event->has_wire_bytes = TRUE;
+        lin_copy_bytes(event->sdu, slave->data, slave->length);
         if (wire_cs == expected) {
             lin_copy_bytes(state->rx_buf, slave->data, slave->length);
             state->status = LIN_RX_OK;
-            *obs_valid = TRUE;
+            event->payload_valid = TRUE;
         } else {
             state->status = LIN_RX_ERROR;
-            *obs_valid = FALSE;
+            event->payload_valid = FALSE;
         }
     }
+}
+
+static LIN_CODE void lin_execute_frame_slot(
+    uint8 channel,
+    Lin_ChannelStateType *state,
+    const Lin_PduType *pdu,
+    Lin_BusEventType *event)
+{
+    const Lin_FrameDlType data_len = lin_pdu_dl(pdu);
+    event->channel = channel;
+    event->pid = pdu->Pid;
+    event->cs_model = pdu->Cs;
+    event->drc = pdu->Drc;
+    event->length = data_len;
+    event->checksum = 0xFFu;
+    event->is_sleep_frame = FALSE;
+    if (pdu->Drc == LIN_FRAMERESPONSE_TX) {
+        lin_copy_bytes(event->sdu, pdu->SduPtr, data_len);
+        event->checksum = Lin_ComputeChecksum(pdu->Pid, event->sdu, data_len, pdu->Cs);
+        state->status = LIN_TX_OK;
+        event->has_wire_bytes = TRUE;
+        event->payload_valid = TRUE;
+    } else if (pdu->Drc == LIN_FRAMERESPONSE_RX) {
+        lin_process_rx_slot(state, pdu, event);
+    } else {
+        state->status = LIN_OPERATIONAL;
+        event->has_wire_bytes = FALSE;
+        event->payload_valid = FALSE;
+    }
+    event->status = state->status;
 }
 
 static LIN_CODE boolean lin_valid_pdu(const Lin_PduType *pdu)
@@ -384,12 +428,6 @@ LIN_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoP
     Lin_BusTxObserverType observer = NULL_PTR;
     Lin_BusEventObserverType event_observer = NULL_PTR;
     Lin_BusEventType bus_event = {0};
-    uint8 obs_sdu[LIN_MAX_SDU_LENGTH] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-    uint8 obs_cs = 0xFFu;
-    Lin_FrameDlType obs_len = 0u;
-    Lin_StatusType obs_status = LIN_NOT_OK;
-    boolean obs_has_wire = FALSE;
-    boolean obs_valid = FALSE;
 
     SchM_Enter_Lin_LIN_STATE();
     if (lin_config == NULL_PTR) {
@@ -413,57 +451,14 @@ LIN_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoP
         } else {
             observer = lin_bus_observer;
             event_observer = lin_bus_event_observer;
-            obs_len = lin_pdu_dl(PduInfoPtr);
-            if (PduInfoPtr->Drc == LIN_FRAMERESPONSE_TX) {
-                lin_copy_bytes(obs_sdu, PduInfoPtr->SduPtr, obs_len);
-                obs_cs = Lin_ComputeChecksum(PduInfoPtr->Pid, obs_sdu, obs_len, PduInfoPtr->Cs);
-                lin_states[slot].status = LIN_TX_OK;
-                obs_has_wire = TRUE;
-                obs_valid = TRUE;
-            } else if (PduInfoPtr->Drc == LIN_FRAMERESPONSE_RX) {
-                lin_process_rx_slot(
-                    &lin_states[slot],
-                    PduInfoPtr,
-                    obs_sdu,
-                    &obs_cs,
-                    &obs_has_wire,
-                    &obs_valid);
-            } else {
-                lin_states[slot].status = LIN_OPERATIONAL;
-                obs_has_wire = FALSE;
-                obs_valid = FALSE;
-            }
-            obs_status = lin_states[slot].status;
+            lin_execute_frame_slot(Channel, &lin_states[slot], PduInfoPtr, &bus_event);
             status = E_OK;
         }
     }
     SchM_Exit_Lin_LIN_STATE();
 
-    if ((status == E_OK) && (PduInfoPtr != NULL_PTR)) {
-        if (observer != NULL_PTR) {
-            observer(
-                Channel,
-                PduInfoPtr->Pid,
-                PduInfoPtr->Cs,
-                PduInfoPtr->Drc,
-                obs_len,
-                obs_sdu,
-                obs_cs);
-        }
-        if (event_observer != NULL_PTR) {
-            bus_event.channel = Channel;
-            bus_event.pid = PduInfoPtr->Pid;
-            bus_event.cs_model = PduInfoPtr->Cs;
-            bus_event.drc = PduInfoPtr->Drc;
-            bus_event.dl = obs_len;
-            lin_copy_bytes(bus_event.sdu, obs_sdu, obs_len);
-            bus_event.checksum = obs_cs;
-            bus_event.status = obs_status;
-            bus_event.has_wire_bytes = obs_has_wire;
-            bus_event.payload_valid = obs_valid;
-            bus_event.is_sleep_frame = FALSE;
-            event_observer(&bus_event);
-        }
+    if (status == E_OK) {
+        lin_notify_bus_observers(observer, event_observer, &bus_event);
     }
     lin_report_det(det_enabled, LIN_SEND_FRAME_ID, det_error);
     return status;

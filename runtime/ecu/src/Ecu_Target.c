@@ -245,9 +245,10 @@ static void ecu_lin_bus_event_observer(const Lin_BusEventType *event)
     slot->record.pid = event->pid;
     slot->record.cs_model = (uint8_t)event->cs_model;
     slot->record.drc = (uint8_t)event->drc;
-    slot->record.dl = event->dl;
-    if ((event->has_wire_bytes == TRUE) && (event->dl > 0u) && (event->dl <= LIN_MAX_SDU_LENGTH)) {
-        (void)memcpy(slot->record.data, event->sdu, event->dl);
+    slot->record.dl = event->length;
+    if ((event->has_wire_bytes == TRUE) && (event->length > 0u) &&
+        (event->length <= LIN_MAX_SDU_LENGTH)) {
+        (void)memcpy(slot->record.data, event->sdu, event->length);
     }
     slot->record.checksum = event->checksum;
     slot->record.status = (uint8_t)event->status;
@@ -458,22 +459,91 @@ static void retire_output(void)
     Can_MainFunction_Write();
 }
 
+static Ecu_StatusType consume_can_frame_input(const Ecu_BatchFrameType *frame)
+{
+    Ecu_StatusType status = ECU_OK;
+#if (ECU_CANNM_ENABLED == STD_ON)
+    status = wake_nm_receiver(frame);
+    if (status != ECU_OK) {
+        return status;
+    }
+#endif
+    status = Ecu_Policy.ingress(frame->channel, frame->id, frame->dlc, frame->data);
+    Ecu_ComReceptionBeforeMain(batch_epoch > processed_epoch);
+    Ecu_CanTpReceptionBeforeMain(batch_epoch > processed_epoch);
+    Can_MainFunction_Read();
+    Ecu_CanTpReceptionBeforeMain(FALSE);
+    return status;
+}
+
+#if (ECU_LINIF_ENABLED == STD_ON)
+static Ecu_StatusType consume_lin_mode_input(const Ecu_BatchFrameType *frame)
+{
+#if (ECU_LINSM_ENABLED == STD_ON)
+    const ComM_ModeType requested =
+        (frame->kind == ECU_BATCH_LIN_MODE_FULL) ? COMM_FULL_COMMUNICATION : COMM_NO_COMMUNICATION;
+    return (LinSM_RequestComMode(frame->channel, requested) == E_OK) ? ECU_OK : ECU_ERR_CONTROLLER;
+#else
+    const Std_ReturnType res = (frame->kind == ECU_BATCH_LIN_MODE_FULL)
+        ? LinIf_Wakeup(frame->channel)
+        : LinIf_GotoSleep(frame->channel);
+    return (res == E_OK) ? ECU_OK : ECU_ERR_CONTROLLER;
+#endif
+}
+
+static Ecu_StatusType consume_lin_batch_input(const Ecu_BatchFrameType *frame)
+{
+    Ecu_StatusType status = ECU_OK;
+    switch (frame->kind) {
+        case ECU_BATCH_LIN_RESP:
+            if (Lin_HostSetSlaveResponse(
+                    frame->channel,
+                    (uint8)frame->id,
+                    frame->data,
+                    frame->dlc,
+                    (frame->flags != 0u) ? TRUE : FALSE) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        case ECU_BATCH_LIN_CLEAR:
+            if (Lin_HostClearSlaveResponse(frame->channel, (uint8)frame->id) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        case ECU_BATCH_LIN_WAKEUP:
+            if (Lin_HostTriggerWakeup(frame->channel) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        case ECU_BATCH_LIN_SCHED:
+#if (ECU_LINSM_ENABLED == STD_ON)
+            if (LinSM_ScheduleRequest(frame->channel, (LinIf_SchHandleType)frame->id) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+#else
+            if (LinIf_ScheduleRequest(frame->channel, (LinIf_SchHandleType)frame->id) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+#endif
+            break;
+        case ECU_BATCH_LIN_MODE_FULL:
+        case ECU_BATCH_LIN_MODE_NO:
+            status = consume_lin_mode_input(frame);
+            break;
+        default:
+            status = ECU_ERR_CONFIG;
+            break;
+    }
+    return status;
+}
+#endif
+
 static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
 {
     Ecu_StatusType status = ECU_OK;
     switch (frame->kind) {
         case ECU_BATCH_FRAME:
-#if (ECU_CANNM_ENABLED == STD_ON)
-            status = wake_nm_receiver(frame);
-            if (status != ECU_OK) {
-                break;
-            }
-#endif
-            status = Ecu_Policy.ingress(frame->channel, frame->id, frame->dlc, frame->data);
-            Ecu_ComReceptionBeforeMain(batch_epoch > processed_epoch);
-            Ecu_CanTpReceptionBeforeMain(batch_epoch > processed_epoch);
-            Can_MainFunction_Read();
-            Ecu_CanTpReceptionBeforeMain(FALSE);
+            status = consume_can_frame_input(frame);
             break;
         case ECU_BATCH_STOPPED:
             Can_HostSetControllerMode(frame->channel, CAN_STOPPED);
@@ -510,60 +580,12 @@ static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
             status = host_set_bus_off_hold(frame->channel, frame->kind == ECU_BATCH_BUS_OFF_HOLD);
             break;
 #endif
-#if (ECU_LINIF_ENABLED == STD_ON)
-        case ECU_BATCH_LIN_RESP:
-            if (Lin_HostSetSlaveResponse(
-                    frame->channel,
-                    (uint8)frame->id,
-                    frame->data,
-                    frame->dlc,
-                    (frame->flags != 0u) ? TRUE : FALSE) != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-            break;
-        case ECU_BATCH_LIN_CLEAR:
-            if (Lin_HostClearSlaveResponse(frame->channel, (uint8)frame->id) != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-            break;
-        case ECU_BATCH_LIN_WAKEUP:
-            if (Lin_HostTriggerWakeup(frame->channel) != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-            break;
-        case ECU_BATCH_LIN_SCHED:
-#if (ECU_LINSM_ENABLED == STD_ON)
-            if (LinSM_ScheduleRequest(frame->channel, (LinIf_SchHandleType)frame->id) != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-#else
-            if (LinIf_ScheduleRequest(frame->channel, (LinIf_SchHandleType)frame->id) != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-#endif
-            break;
-        case ECU_BATCH_LIN_MODE_FULL:
-        case ECU_BATCH_LIN_MODE_NO: {
-#if (ECU_LINSM_ENABLED == STD_ON)
-            const ComM_ModeType requested = (frame->kind == ECU_BATCH_LIN_MODE_FULL)
-                ? COMM_FULL_COMMUNICATION
-                : COMM_NO_COMMUNICATION;
-            if (LinSM_RequestComMode(frame->channel, requested) != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-#else
-            const Std_ReturnType res = (frame->kind == ECU_BATCH_LIN_MODE_FULL)
-                ? LinIf_Wakeup(frame->channel)
-                : LinIf_GotoSleep(frame->channel);
-            if (res != E_OK) {
-                status = ECU_ERR_CONTROLLER;
-            }
-#endif
-            break;
-        }
-#endif
         default:
+#if (ECU_LINIF_ENABLED == STD_ON)
+            status = consume_lin_batch_input(frame);
+#else
             status = ECU_ERR_CONFIG;
+#endif
             break;
     }
     return status;

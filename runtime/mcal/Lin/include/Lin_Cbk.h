@@ -38,7 +38,7 @@ typedef struct {
     Lin_FramePidType pid;          /**< Protected identifier (with parity bits). */
     Lin_FrameCsModelType cs_model; /**< Checksum model (enhanced or classic). */
     Lin_FrameResponseType drc;     /**< Frame response direction (TX, RX, or IGNORE). */
-    Lin_FrameDlType dl;            /**< Frame payload length (1..8). */
+    Lin_FrameDlType length;        /**< Frame payload length (1..8). */
     uint8 sdu[LIN_MAX_SDU_LENGTH]; /**< Wire payload bytes when has_wire_bytes is TRUE. */
     uint8 checksum;                /**< Wire checksum byte (0xFF on no-response). */
     Lin_StatusType status;  /**< Exact same-slot status (TX_OK, RX_OK, RX_NO_RESPONSE, RX_ERROR). */
