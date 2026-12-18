@@ -1964,7 +1964,7 @@ export const editorResources: {
     'editor.arch.layer.bsw': 'Services / BSW',
     'editor.arch.layer.mcal': 'MCAL Drivers',
     'editor.arch.layer.host': 'Host Runtime',
-    'editor.arch.col.system': 'Watchdog',
+    'editor.arch.col.system': 'System · Wdg',
     'editor.arch.col.memory': 'Memory',
     'editor.arch.col.comm': 'Comm & Diag',
     'editor.arch.col.io': 'I/O',

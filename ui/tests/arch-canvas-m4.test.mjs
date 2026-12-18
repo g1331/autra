@@ -733,6 +733,16 @@ describe('#995 (3): Shared target resolver for all 14 M4 modules, Ctrl+P ranking
     expect(filterQuickOpenItems(items, 'schedule').lin.some((i) => i.kind === 'lin-schedule')).toBe(
       true,
     );
+
+    // English Ctrl+P subtitle for Os/EcuM/BswM/Det/Dem must include System (never bare "Watchdog")
+    previewLanguage('en');
+    for (const sysMod of ['Os', 'EcuM', 'BswM', 'Det', 'Dem', 'WdgM', 'WdgIf']) {
+      const entry = items.find((i) => i.kind === 'module' && i.moduleId === sysMod);
+      expect(entry, `Ctrl+P entry for ${sysMod}`).toBeDefined();
+      const subtitle = translate(entry.subtitleKey);
+      expect(subtitle).toContain('System');
+      expect(subtitle).not.toBe('Watchdog');
+    }
   });
 
   test('unconfigured module opens configuration with old selection cleared and shows unconfigured banner (never planned help)', () => {
