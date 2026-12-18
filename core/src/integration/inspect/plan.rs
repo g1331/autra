@@ -548,6 +548,21 @@ pub(in crate::integration) fn inspect_composition(
         diagnostic_transport.as_ref(),
         dem.as_ref(),
     )?;
+    for nm in &mode_runtime.network.can_nm {
+        if let Some((path, _)) = &nm.options.user
+            && !signals.iter().any(|signal| {
+                !signal.receive
+                    && &signal.global_pdu == path
+                    && signal.pdu_length == nm.options.user_length
+            })
+        {
+            return Err(super::mode::fail(
+                graph,
+                graph.index(path)?,
+                "NM_CONFIGURATION",
+            ));
+        }
+    }
     let configuration = configuration::inspect_native(graph, definition_catalog, &schedule.task)?;
     let events = super::os_tasks::events(graph, &schedule.os.tasks)?;
     let selected_runtime = catalog::bsw_catalog(graph, &com_runtime, &mode_runtime)?;

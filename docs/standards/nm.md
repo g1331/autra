@@ -11,8 +11,14 @@
 
 - R24-11 §5.2.1（第 19 页）未在冒号后列出文件名。交付检查覆盖 Nm.c、Nm.h、NmStack_types.h、Nm_Cfg.h 与 Nm_PBcfg.c。模式、状态及总线枚举由 NmStack_types.h 提供。Com 信号和 PNC 句柄只用于未选功能，测试从各自的标准头核对类型。
 - 启动先初始化 CanNm，再调用 `Nm_Init(NULL_PTR)` 选择链接的 `Nm_Config`。非空入参不改变选择。config-only 由外部集成方提供模块头和启动调用。预编译目标校验 NmNumberOfChannels 与通道数相等。MOD 另允许链接期变体，当前目标拒绝该选择。
-- NmDevErrorDetect 默认关闭。关闭后不包含 Det.h，不报告开发错误，仍安全拒绝错误参数。当前 OEM 超时跟踪也随该依赖关闭。被动通道允许 PassiveStartUp、状态和数据查询，拒绝主动请求、释放和 Repeat。节点标识启用时，读取以 CanNm 最近一次通过长度和接收策略检查的帧为准，读取失败保留输出。完整 CanNm 变体、LSduR、用户数据、PN 及协调休眠仍由 #890 跟踪。
+- NmDevErrorDetect 默认关闭。关闭后不包含 Det.h，不报告开发错误，仍安全拒绝错误参数。当前 OEM 超时跟踪也随该依赖关闭。被动通道允许 PassiveStartUp、状态和数据查询，拒绝主动请求、释放和 Repeat。节点标识启用时，读取以 CanNm 最近一次通过长度和接收策略检查的帧为准，读取失败保留输出。总线服务与配置裁剪见 [CanNm](cannm.md)。
 - NmEcucPartitionRef 省略时取唯一通信分区，显式指定时必须匹配该分区。生成表将 Nm 和 ComM 内核、CanNm 通道绑定至该分区。分区适配器须提供当前分区和同步转发，返回前完成调用，不保留调用帧及输出地址。目的端复查归属，转发失败不在原分区重试。线程测试不证明目标隔离或中断上下文。发布身份与手册沿用 #59、#64。
+
+## 静态局部网络
+
+主动通道可配置一个字节的静态 PNC 向量和非零掩码。Nm_UpdateIRA 写入本通道的内部请求。发送指示读取未过滤的 IRA，并将匹配掩码的位并入全局 EIRA。接收指示将相关请求同时并入本通道 ERA 和全局 EIRA。Nm_MainFunction 按位独立重启或递减计时，变化时在 NM_STATE 外调用 ComM_Nm_UpdateERA 和 ComM_Nm_UpdateEIRA。ComM 依据本通道 ERA 与 EIRA 重叠的位保持需求。接收过滤由 Nm 执行，CanNm 保留对 PNI、PN 可用性及保持唤醒开关的判断。
+
+生成器核对 CanSM、CanNm 和 Nm 的开关、字节位置、周期与调度实体。复位时间须大于消息周期且小于网络超时。只接受同一通信分区。动态映射、同步关闭和跨总线协调簇仍拒绝生成。
 
 ## 诊断通信控制
 

@@ -300,6 +300,12 @@ pub(in crate::integration) fn bsw_catalog(
         ("CanSM", !mode.network.can_sm.is_empty()),
         ("CanNm", !mode.network.can_nm.is_empty()),
         (
+            "Nm",
+            graph
+                .objects
+                .contains_key("/AUTOSAR_Nm/BswModuleEntrys/Nm_MainFunction"),
+        ),
+        (
             "BswM",
             graph
                 .objects
@@ -559,6 +565,14 @@ pub(in crate::integration) fn nm_callback(symbol: &str) -> bool {
             | "Nm_BusSleepMode"
             | "Nm_PrepareBusSleepMode"
             | "Nm_TxTimeoutException"
+            | "Nm_CarWakeUpIndication"
+            | "Nm_CoordReadyToSleepIndication"
+            | "Nm_CoordReadyToSleepCancellation"
+            | "Nm_RemoteSleepIndication"
+            | "Nm_RemoteSleepCancellation"
+            | "Nm_PncBitVectorRxIndication"
+            | "Nm_PncBitVectorTxConfirmation"
+            | "Nm_PncBitVectorTxIndication"
     )
 }
 
@@ -579,10 +593,19 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
         .or_else(|| symbol.strip_prefix("CanNm_"))
     {
         match service {
-            "GetPduData" | "GetNodeIdentifier" | "GetLocalNodeIdentifier" | "GetState" => {
+            "GetUserData"
+            | "CheckRemoteSleepIndication"
+            | "TriggerTransmit"
+            | "GetPduData"
+            | "GetNodeIdentifier"
+            | "GetLocalNodeIdentifier"
+            | "GetState" => {
                 return (true, true);
             }
-            "PassiveStartUp"
+            "SetUserData"
+            | "RequestBusSynchronization"
+            | "SetSleepReadyBit"
+            | "PassiveStartUp"
             | "NetworkRequest"
             | "NetworkRelease"
             | "RepeatMessageRequest"
@@ -745,6 +768,7 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "CanIf_GetControllerErrorState"
                 | "CanIf_GetPduMode"
                 | "CanIf_RxIndication"
+                | "CanIf_TriggerTransmit"
                 | "CanIf_TxConfirmation"
                 | "CanIf_ControllerModeIndication"
                 | "CanIf_ControllerBusOff"

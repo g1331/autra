@@ -1,4 +1,4 @@
-//! Validate the selected CAN networks and their direct CanIf-to-CanNm routes.
+//! Validate the selected CAN networks and their LSduR routes.
 use super::PlanDiagnostic;
 use super::can_runtime::CommunicationRuntimeContract;
 use super::component::{decimal_thousandths, milliseconds};
@@ -10,8 +10,8 @@ use super::schedule::{ScheduleContract, definition_is, value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels";
-pub(super) const REFERENCES: &str = "CanSMTransceiverId CANSM_E_MODE_REQUEST_TIMEOUT CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef";
+pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi CanNmActiveWakeupBitEnabled CanNmAllNmMessagesKeepAwake CanNmBusLoadReductionActive CanNmCarWakeUpBitPosition CanNmCarWakeUpBytePosition CanNmCarWakeUpFilterEnabled CanNmCarWakeUpFilterNodeId CanNmCarWakeUpRxEnabled CanNmDynamicPncToChannelMappingEnabled CanNmMsgReducedTime CanNmPnEnabled CanNmPnHandleMultipleNetworkRequests CanNmRemoteSleepIndTime CanNmRepeatMsgIndEnabled CanNmStayInPbsEnabled CanNmSynchronizedPncShutdownEnabled CanNmTxUserDataPduId CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPartialNetworkSupportEnabled NmPnEnabled NmPnEraCalcEnabled NmPnEiraCalcEnabled NmPnResetTime NmPncBitVectorOffset NmPncBitVectorLength NmPnFilterMaskByteIndex NmPnFilterMaskByteValue NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels";
+pub(super) const REFERENCES: &str = "CanSMTransceiverId CANSM_E_MODE_REQUEST_TIMEOUT CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef CanNmTxUserDataPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::integration) enum NmVariant {
@@ -57,9 +57,13 @@ pub(in crate::integration) struct CanSmNetwork {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::integration) struct CanNmChannel {
+    #[serde(skip)]
+    pub options: CanNmOptions,
     pub channel: String,
     pub receive: Vec<GatewayEndpoint>,
     pub transmit: Option<GatewayEndpoint>,
+    #[serde(skip)]
+    pub rx_ids: Vec<u16>,
     pub confirmation: u16,
     pub length: u8,
     pub node_id: u8,
@@ -81,6 +85,34 @@ pub(in crate::integration) struct NetworkManagement {
     pub passive: bool,
     pub dev_error_detect: bool,
     pub partition: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(in crate::integration) struct CanNmOptions {
+    pub dev: bool,
+    pub user: Option<(String, u16)>,
+    pub user_enabled: bool,
+    pub user_offset: u8,
+    pub user_length: u8,
+    pub immediate: u8,
+    pub fast_cycle: u32,
+    pub reduced: u32,
+    pub restart: bool,
+    pub active: bool,
+    pub confirm: bool,
+    pub remote: u32,
+    pub coordinator: bool,
+    pub synchronize: bool,
+    pub wake_byte: u8,
+    pub wake_mask: u8,
+    pub filter: bool,
+    pub wake_node: u8,
+    pub pn_length: u8,
+    pub keep_awake: bool,
+    pub multiple: bool,
+    pub message_timeout: u32,
+    pub mask: u8,
+    pub reset: u32,
 }
 
 fn invalid(graph: &Graph, index: usize) -> Vec<PlanDiagnostic> {
@@ -163,7 +195,10 @@ pub(super) fn inspect_can_sm(
         schedule,
     )?;
     // Version information requires the registered AUTOSAR vendor identity.
-    if flag(graph, general, "CanSMPncSupport") == Some(true)
+    if (flag(graph, general, "CanSMPncSupport") == Some(true))
+        != containers(graph, "CanNmGlobalConfig")
+            .into_iter()
+            .any(|g| flag(graph, g, "CanNmGlobalPnSupport") == Some(true))
         || flag(graph, general, "CanSMVersionInfoApi") == Some(true)
     {
         return Err(invalid(graph, general));
@@ -375,7 +410,6 @@ fn can_if_pdu(
         || endpoint.accepts_fd
         || endpoint.fd_trigger
         || !(1..=8).contains(&endpoint.length)
-        || (receive && number(graph, nm_pdu, "CanNmRxPduId") != Some(endpoint.handle))
     {
         return Err(invalid(graph, nm_pdu));
     }
@@ -410,6 +444,127 @@ fn nm_pdus(
     }
 }
 
+fn can_nm_options(
+    graph: &Graph,
+    global: usize,
+    index: usize,
+    period: u32,
+    passive: bool,
+    channel: &CanNmChannel,
+) -> Result<CanNmOptions, Vec<PlanDiagnostic>> {
+    let enabled = |name| flag(graph, global, name) == Some(true);
+    let selected = |name| flag(graph, index, name) == Some(true);
+    if [
+        "CanNmVersionInfoApi",
+        "CanNmDynamicPncToChannelMappingSupport",
+        "CanNmPduRxIndicationEnabled",
+        "CanNmStateChangeIndEnabled",
+    ]
+    .into_iter()
+    .any(enabled)
+        || (passive
+            && [
+                "CanNmComUserDataSupport",
+                "CanNmImmediateRestartEnabled",
+                "CanNmImmediateTxconfEnabled",
+                "CanNmBusSynchronizationEnabled",
+                "CanNmBusLoadReductionEnabled",
+                "CanNmComControlEnabled",
+                "CanNmCoordinatorSyncSupport",
+                "CanNmRemoteSleepIndEnabled",
+            ]
+            .into_iter()
+            .any(enabled))
+    {
+        return Err(invalid(graph, global));
+    }
+    if [
+        "CanNmDynamicPncToChannelMappingEnabled",
+        "CanNmSynchronizedPncShutdownEnabled",
+        "CanNmRepeatMsgIndEnabled",
+        "CanNmStayInPbsEnabled",
+    ]
+    .into_iter()
+    .any(selected)
+    {
+        return Err(invalid(graph, index));
+    }
+    let mut o = CanNmOptions {
+        dev: enabled("CanNmDevErrorDetect"),
+        user_enabled: enabled("CanNmUserDataEnabled"),
+        restart: enabled("CanNmImmediateRestartEnabled"),
+        active: selected("CanNmActiveWakeupBitEnabled"),
+        confirm: enabled("CanNmImmediateTxconfEnabled"),
+        coordinator: enabled("CanNmCoordinatorSyncSupport"),
+        synchronize: enabled("CanNmBusSynchronizationEnabled"),
+        filter: selected("CanNmCarWakeUpFilterEnabled"),
+        pn_length: u8::from(selected("CanNmPnEnabled")),
+        keep_awake: selected("CanNmAllNmMessagesKeepAwake"),
+        multiple: selected("CanNmPnHandleMultipleNetworkRequests"),
+        ..Default::default()
+    };
+    let nid = channel.nid != "CANNM_PDU_OFF";
+    let cbv = channel.cbv != "CANNM_PDU_OFF";
+    if (o.active && passive) || (!cbv && (o.coordinator || o.active || o.pn_length != 0)) {
+        return Err(invalid(graph, index));
+    }
+    if selected("CanNmBusLoadReductionActive") {
+        if !enabled("CanNmBusLoadReductionEnabled") {
+            return Err(invalid(graph, index));
+        }
+        o.reduced = ticks(graph, index, "CanNmMsgReducedTime", period, None)?;
+    }
+    if enabled("CanNmRemoteSleepIndEnabled") {
+        o.remote = ticks(graph, index, "CanNmRemoteSleepIndTime", period, None)?;
+    } else if value(graph, index, "CanNmRemoteSleepIndTime", false).is_some() {
+        return Err(invalid(graph, index));
+    }
+    let wake = selected("CanNmCarWakeUpRxEnabled");
+    if wake {
+        o.wake_byte = number::<u8>(graph, index, "CanNmCarWakeUpBytePosition")
+            .filter(|b| *b < channel.length)
+            .ok_or_else(|| invalid(graph, index))?;
+        let bit = number::<u8>(graph, index, "CanNmCarWakeUpBitPosition")
+            .filter(|b| *b < 8)
+            .ok_or_else(|| invalid(graph, index))?;
+        o.wake_mask = 1u8 << bit;
+    } else if o.filter
+        || ["CanNmCarWakeUpBytePosition", "CanNmCarWakeUpBitPosition"]
+            .into_iter()
+            .any(|name| value(graph, index, name, false).is_some())
+    {
+        return Err(invalid(graph, index));
+    }
+    if o.filter {
+        o.wake_node = number(graph, index, "CanNmCarWakeUpFilterNodeId")
+            .filter(|_: &u8| nid)
+            .ok_or_else(|| invalid(graph, index))?;
+    } else if value(graph, index, "CanNmCarWakeUpFilterNodeId", false).is_some() {
+        return Err(invalid(graph, index));
+    }
+    o.user_offset = u8::from(nid) + u8::from(cbv);
+    let user = containers(graph, "CanNmUserDataTxPdu")
+        .into_iter()
+        .find(|p| graph.within(*p, index));
+    if enabled("CanNmComUserDataSupport") != user.is_some() {
+        return Err(invalid(graph, index));
+    }
+    if let Some(pdu) = user {
+        let target = reference(graph, pdu, "CanNmTxUserDataPduRef", "Pdu")?;
+        let id =
+            number::<u16>(graph, pdu, "CanNmTxUserDataPduId").ok_or_else(|| invalid(graph, pdu))?;
+        o.user = Some((graph.elements[target].object.clone(), id));
+    }
+    if o.user_enabled || o.user.is_some() {
+        o.user_length = channel
+            .length
+            .checked_sub(o.user_offset + o.pn_length)
+            .filter(|len| *len > 0)
+            .ok_or_else(|| invalid(graph, index))?;
+    }
+    Ok(o)
+}
+
 fn nm_timing(
     graph: &Graph,
     index: usize,
@@ -417,17 +572,21 @@ fn nm_timing(
     period: u32,
     passive: bool,
 ) -> Result<(), Vec<PlanDiagnostic>> {
-    // Rejects: ECUC_CanNm_00056 => SWS_CanNm_00334
-    // Rejects: ECUC_CanNm_00057 => ECUC_CanNm_00057
-    if number::<u8>(graph, index, "CanNmImmediateNmTransmissions") != Some(0)
-        || value(graph, index, "CanNmImmediateNmCycleTime", false).is_some()
+    let options = &mut channel.options;
+    options.immediate = number(graph, index, "CanNmImmediateNmTransmissions")
+        .ok_or_else(|| invalid(graph, index))?;
+    if (options.immediate != 0) != value(graph, index, "CanNmImmediateNmCycleTime", false).is_some()
+        || (passive && options.immediate != 0)
     {
         return Err(fail(graph, index, "NM_IMMEDIATE_TRANSMISSION_UNSUPPORTED"));
     }
-    // Rejects: ECUC_CanNm_00030 => ECUC_CanNm_00030, SWS_CanNm_00064, 00065
-    if value(graph, index, "CanNmMsgTimeoutTime", false).is_some() {
+    options.fast_cycle = ticks(graph, index, "CanNmImmediateNmCycleTime", period, Some(0))?;
+    if value(graph, index, "CanNmMsgTimeoutTime", false).is_some()
+        && (options.pn_length == 0 || options.confirm || passive)
+    {
         return Err(fail(graph, index, "NM_PARTIAL_NETWORKING_UNSUPPORTED"));
     }
+    options.message_timeout = ticks(graph, index, "CanNmMsgTimeoutTime", period, Some(0))?;
     if passive {
         channel.cycle = 0;
         channel.offset = 0;
@@ -443,6 +602,9 @@ fn nm_timing(
         || (!passive
             && (channel.cycle == 0
                 || channel.offset >= channel.cycle
+                || options.message_timeout >= channel.cycle
+                || options.reduced >= channel.cycle
+                || (options.reduced != 0 && options.reduced < channel.cycle.div_ceil(2))
                 || channel.timeout <= channel.cycle
                 || !channel.repeat.is_multiple_of(channel.cycle)))
     {
@@ -508,8 +670,32 @@ pub(super) fn inspect_can_nm(
     )?;
     let passive =
         flag(graph, global, "CanNmPassiveModeEnabled").ok_or_else(|| invalid(graph, global))?;
+    let pn = flag(graph, global, "CanNmGlobalPnSupport") == Some(true);
+    let features = one(graph, "NmGlobalFeatures")?;
+    let properties = one(graph, "NmGlobalProperties")?;
+    if pn != (flag(graph, features, "NmPartialNetworkSupportEnabled") == Some(true)) {
+        return Err(invalid(graph, features));
+    }
+    if pn != (flag(graph, properties, "NmPnEiraCalcEnabled") == Some(true))
+        || (!pn
+            && (value(graph, properties, "NmPnResetTime", false).is_some()
+                || number::<u8>(graph, properties, "NmPncBitVectorOffset").unwrap_or(0) != 0))
+    {
+        return Err(invalid(graph, properties));
+    }
+    if pn
+        && !schedule
+            .entities
+            .iter()
+            .any(|e| !e.application && e.symbol == "Nm_MainFunction" && e.period_ms == period)
+    {
+        return Err(fail(graph, global, "NM_TIMEBASE"));
+    }
+    let mut bindings = BTreeMap::new();
     let mut mapped = BTreeSet::new();
     for nm in containers(graph, "NmChannelConfig") {
+        let binding = reference(graph, nm, "NmComMChannelRef", "ComMChannel")?;
+        bindings.insert(binding, nm);
         let comm = reference(graph, nm, "NmComMChannelRef", "ComMChannel")?;
         let bus = child(graph, nm, "NmStandardBusNmConfig")?;
         if !expected.contains(&comm)
@@ -526,6 +712,9 @@ pub(super) fn inspect_can_nm(
     }
     let mut result = Vec::new();
     let mut confirmations = BTreeSet::new();
+    let mut rx_handles = BTreeSet::new();
+    let mut users = BTreeSet::new();
+    let mut user_ids = BTreeSet::new();
     for index in containers(graph, "CanNmChannelConfig") {
         let comm = reference(graph, index, "CanNmComMNetworkHandleRef", "ComMChannel")?;
         if !expected.remove(&comm) || (channels[&comm].nm_variant == NmVariant::Passive) != passive
@@ -566,7 +755,21 @@ pub(super) fn inspect_can_nm(
         {
             return Err(invalid(graph, index));
         }
+        let mut rx_ids = Vec::new();
+        for pdu in containers(graph, "CanNmRxPdu")
+            .into_iter()
+            .filter(|pdu| graph.within(*pdu, index))
+        {
+            let id =
+                number::<u16>(graph, pdu, "CanNmRxPduId").ok_or_else(|| invalid(graph, pdu))?;
+            if !rx_handles.insert(id) || u32::from(id) > communication.pdu_id_type.maximum() {
+                return Err(invalid(graph, pdu));
+            }
+            rx_ids.push(id);
+        }
         let mut nm = CanNmChannel {
+            options: CanNmOptions::default(),
+            rx_ids,
             channel: channel.channel.clone(),
             receive,
             transmit,
@@ -586,10 +789,55 @@ pub(super) fn inspect_can_nm(
             timeout: 0,
             wait_sleep: 0,
         };
+        nm.options = can_nm_options(graph, global, index, period, passive, &nm)?;
+        let binding = bindings[&comm];
+        let enabled = nm.options.pn_length != 0;
+        let masks: Vec<_> = containers(graph, "NmPnFilterMaskByte")
+            .into_iter()
+            .filter(|m| graph.within(*m, binding))
+            .collect();
+        if enabled != (flag(graph, binding, "NmPnEnabled") == Some(true))
+            || enabled != (flag(graph, binding, "NmPnEraCalcEnabled") == Some(true))
+            || number::<u8>(graph, binding, "NmPncBitVectorLength").unwrap_or(0)
+                != u8::from(enabled)
+            || masks.len() != usize::from(enabled)
+        {
+            return Err(invalid(graph, binding));
+        }
+        if enabled {
+            if !pn
+                || passive
+                || number::<u8>(graph, properties, "NmPncBitVectorOffset") != Some(length - 1)
+                || nm.options.user_offset >= length
+                || number::<u8>(graph, masks[0], "NmPnFilterMaskByteIndex") != Some(0)
+            {
+                return Err(invalid(graph, index));
+            }
+            nm.options.mask = number::<u8>(graph, masks[0], "NmPnFilterMaskByteValue")
+                .filter(|v| *v != 0)
+                .ok_or_else(|| invalid(graph, masks[0]))?;
+            nm.options.reset = ticks(graph, properties, "NmPnResetTime", period, None)?;
+        } else if nm.options.keep_awake || nm.options.multiple {
+            return Err(invalid(graph, index));
+        }
+        if let Some((path, id)) = &nm.options.user
+            && (!users.insert(path.clone())
+                || !user_ids.insert(*id)
+                || u32::from(*id) > communication.pdu_id_type.maximum())
+        {
+            return Err(invalid(graph, index));
+        }
         nm_timing(graph, index, &mut nm, period, passive)?;
+        if enabled
+            && (nm.options.reset <= nm.cycle
+                || nm.options.reset >= nm.timeout
+                || (nm.options.multiple && nm.options.immediate == 0))
+        {
+            return Err(invalid(graph, index));
+        }
         result.push(nm);
     }
-    if !expected.is_empty() {
+    if !expected.is_empty() || pn != result.iter().any(|nm| nm.options.pn_length != 0) {
         return Err(invalid(graph, global));
     }
     result.sort_by(|a, b| a.channel.cmp(&b.channel));

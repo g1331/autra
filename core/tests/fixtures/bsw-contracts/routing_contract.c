@@ -234,7 +234,7 @@ static void reject_lsdur_configurations(void)
     const LSduR_RxRouteType missing_rx[] = {{5u, 25u, NULL_PTR}};
     const LSduR_RxRouteType duplicate_rx[] = {ls_rx[0], {5u, 26u, PduR_CanIfRxIndication}};
     const LSduR_TxRouteType bad_tx[] = {
-        {(LSduR_UpperType)2, 35u, 5u, cantp_conf, NULL_PTR},
+        {(LSduR_UpperType)0xffu, 35u, 5u, cantp_conf, NULL_PTR},
         {LSDUR_UP_PDUR, 35u, 5u, NULL_PTR, NULL_PTR},
     };
     const LSduR_TxRouteType duplicate_tx[] = {

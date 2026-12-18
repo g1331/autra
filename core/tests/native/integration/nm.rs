@@ -506,3 +506,69 @@ fn secondary_controller_fault_recovers_the_whole_network() {
         "{trace}"
     );
 }
+
+#[test]
+fn static_pn_filters_and_keeps_the_channel_requested_until_expiry() {
+    let scratch = Scratch::new();
+    let sources = crate::support::nm::partial_network();
+    let project = generate_from(&scratch, &sources, false);
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("static-pn"),
+        "HostBatchV3",
+        &[
+            (0, ""),
+            (1, "RX 0 STANDARD 0 1296 4 0900ff01\n"),
+            (9, ""),
+            (10, "RX 0 STANDARD 0 1296 4 0940ff01\n"),
+            (18, "RX 0 STANDARD 0 1296 4 0940ff01\n"),
+            (26, ""),
+            (34, ""),
+            (85, ""),
+        ],
+        None,
+    );
+    assert_eq!(state(&trace, 9, 0, "cannm"), 1, "{trace}");
+    assert_eq!(state(&trace, 26, 0, "cannm"), 4, "{trace}");
+    assert_eq!(state(&trace, 34, 0, "cannm"), 3, "{trace}");
+    assert_eq!(state(&trace, 85, 0, "cannm"), 1, "{trace}");
+    assert!(
+        trace
+            .lines()
+            .any(|line| line.ends_with("id=1297 length=4 data=0740ff00")),
+        "{trace}"
+    );
+}
+
+#[test]
+fn com_user_data_is_sent_in_the_nm_frame() {
+    let scratch = Scratch::new();
+    let sources = crate::support::nm::user_data();
+    let project = generate_from(&scratch, &sources, false);
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("nm-com"),
+        "HostBatchV3",
+        &[
+            (0, ""),
+            (1, "COMM 0 FULL\n"),
+            (10, "RX 0 STANDARD 0 800 4 78563412\n"),
+            (30, ""),
+        ],
+        None,
+    );
+    assert!(
+        trace
+            .lines()
+            .any(|line| line.ends_with("id=1297 length=4 data=78563412")),
+        "{trace}"
+    );
+    assert!(
+        !trace
+            .lines()
+            .any(|line| line.starts_with("OUT ") && line.contains(" id=801 ")),
+        "{trace}"
+    );
+}

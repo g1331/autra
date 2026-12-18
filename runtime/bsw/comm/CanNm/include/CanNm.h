@@ -4,6 +4,7 @@
 
 /* === Includes =========================================================== */
 #include "CanNm_Version.h"
+#include "CanNm_Api_Cfg.h"
 #include "Nm.h"
 #include "MemMap_Version.h"
 
@@ -42,7 +43,7 @@ typedef struct {
 /** Parameters of a channel, with times converted to CanNm main-function ticks. */
 typedef struct {
     NetworkHandleType network; /**< ComM handle shared with Nm. */
-    PduIdType transmit;        /**< CanIf Tx handle, used only in active mode. */
+    PduIdType transmit;        /**< LSduR source handle, used only in active mode. */
     PduIdType confirmation;    /**< CanNmTxConfirmationPduId in active mode. */
     uint8 length;              /**< Exact Classical CAN NM PDU payload size. */
     uint8 node_id;             /**< CanNmNodeId. */
@@ -54,6 +55,27 @@ typedef struct {
     uint32 repeat;             /**< CanNmRepeatMessageTime. */
     uint32 timeout;            /**< CanNmTimeoutTime. */
     uint32 wait_sleep;         /**< CanNmWaitBusSleepTime. */
+    uint8 user_offset;         /**< First byte following the system fields. */
+    uint8 user_length;         /**< User bytes before the PNC vector. */
+    uint8 immediate;           /**< Accepted transmissions required on active wakeup. */
+    uint32 fast_cycle;         /**< Interval between immediate requests in ticks. */
+    uint32 reduced;            /**< Normal operation reception delay, zero disables reduction. */
+    boolean restart;           /**< Send immediately on local restart from Prepare Bus-Sleep. */
+    boolean active_bit;        /**< Indicate a local wakeup in the CBV. */
+    boolean immediate_confirmation; /**< Accept lower admission as success. */
+    uint32 remote;                  /**< Silence interval in ticks, zero disables detection. */
+    boolean coordinator;            /**< Process the coordinator sleep-ready bit. */
+    boolean synchronize;            /**< Permit on-demand synchronization. */
+    uint8 wake_byte;                /**< Byte containing the car wakeup bit. */
+    uint8 wake_mask;                /**< Zero disables car wakeup. */
+    boolean filter_wake;            /**< Require the configured source node. */
+    uint8 wake_node;                /**< Allowed source when filtering is enabled. */
+    uint8 pn_length;                /**< Number of trailing PNC bytes. */
+    boolean keep_awake;             /**< Accept even unrelated NM frames. */
+    boolean multiple;               /**< Restart Repeat Message on new network requests. */
+    uint32 message_timeout;         /**< PN confirmation deadline in ticks. */
+    boolean com_user;               /**< User data is owned by Com and routed by PduR. */
+    PduIdType user_pdu;             /**< CanNmTxUserDataPduId for the configured Com I-PDU. */
 } CanNm_ChannelConfigType;
 
 /** Immutable configuration of a single ECU's CanNm provider. */
@@ -68,7 +90,6 @@ typedef struct {
 /* === Public Functions & Callbacks ======================================= */
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-
 /** Select the configuration and reset channels to Bus-Sleep.
  * @param[in] cannmConfigPtr Generated configuration.
  * @par Return
@@ -89,7 +110,12 @@ CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr);
  * Ownership: No pointer retained.
  */
 CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
 
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
 /** Request or retain Network Mode in an active configuration.
  * @param[in] nmChannelHandle Configured ComM channel handle.
  * @return E_OK if accepted, E_NOT_OK otherwise.
@@ -109,7 +135,13 @@ CANNM_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle
  * Ownership: No pointer retained.
  */
 CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
 
+#endif
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
 /** Request Repeat Message State and set the outgoing repeat bit.
  * @param[in] nmChannelHandle Configured ComM channel handle.
  * @return E_OK if accepted, E_NOT_OK otherwise.
@@ -119,7 +151,12 @@ CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle
  * Ownership: No pointer retained.
  */
 CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
 
+#endif
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
 /** Copy the last accepted NM PDU.
  * @param[in] nmChannelHandle Configured ComM channel handle.
  * @param[out] nmPduDataPtr Buffer for the configured PDU length.
@@ -179,7 +216,12 @@ CanNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_M
  * Ownership: No pointer retained.
  */
 CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
 
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON) && !(CANNM_IMMEDIATE_TXCONF_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
 /** Settle the outstanding transmit and renew network time after successful transmission.
  * @param[in] TxPduId Configured CanNm confirmation handle.
  * @param[in] result Outcome of the corresponding transmission.
@@ -191,18 +233,12 @@ CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
  * Ownership: No pointer retained.
  */
 CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
 
-/** Resolve an NM-owned CanIf transmit handle for direct confirmation dispatch.
- * @param[in] id Configured CanIf transmit handle.
- * @param[out] confirmation CanNm confirmation handle, written only for an NM-owned route.
- * @return TRUE for an active NM route, FALSE otherwise.
- * Preconditions: ECU startup installed the CanNm configuration before traffic.
- * Context: CanIf callback outside exclusive areas.
- * Reentrancy: reentrant.
- * Ownership: No pointer retained.
- */
-CANNM_CODE boolean CanNm_ConfirmationId(PduIdType id, PduIdType *confirmation);
-
+#endif
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
 /** Disable NM transmission for CommunicationControl.
  * @param[in] nmChannelHandle Configured NM network.
  * @return E_OK if accepted, otherwise E_NOT_OK.
@@ -235,7 +271,166 @@ CANNM_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelH
  */
 CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
 
+/** Release the configuration when all networks sleep.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE void CanNm_DeInit(void);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
+
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#if (CANNM_USER_DATA_ENABLED == STD_ON) && !(CANNM_COM_USER_DATA_SUPPORT == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Set user bytes for subsequent transmissions.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @param[in] nmUserDataPtr Buffer for the configured user bytes.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType
+CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#endif
+#if (CANNM_USER_DATA_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Copy user bytes of the last accepted frame.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @param[out] nmUserDataPtr Buffer for the configured user bytes.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType
+CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Copy the current NM frame if the caller provides sufficient space.
+ * @param[in] TxPduId Configured transmit handle.
+ * @param[in,out] PduInfoPtr Borrowed PDU descriptor and payload.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#if (CANNM_BUS_SYNCHRONIZATION_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Request an additional transmission in Network Mode.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType CanNm_RequestBusSynchronization(NetworkHandleType nmChannelHandle);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#endif
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#if (CANNM_REMOTE_SLEEP_IND_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Read the remote sleep indication.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @param[out] nmRemoteSleepIndPtr Remote sleep indication status.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType
+CanNm_CheckRemoteSleepIndication(NetworkHandleType nmChannelHandle, boolean *nmRemoteSleepIndPtr);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#endif
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#if (CANNM_COORDINATOR_SYNC_SUPPORT == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Set the outgoing coordinator ready bit.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @param[in] nmSleepReadyBit Requested coordinator ready bit.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType
+CanNm_SetSleepReadyBit(NetworkHandleType nmChannelHandle, boolean nmSleepReadyBit);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#endif
+#if (CANNM_GLOBAL_PN_SUPPORT == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Enable relevance filtering for this network.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#if (CANNM_COM_USER_DATA_SUPPORT == STD_ON) || (CANNM_GLOBAL_PN_SUPPORT == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+/** Request an additional NM transmission from Com.
+ * @param[in] TxPduId Configured transmit handle.
+ * @param[in] PduInfoPtr Borrowed PDU descriptor and payload.
+ * @return E_OK on success, E_NOT_OK on rejection.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+CANNM_CODE Std_ReturnType CanNm_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+
+#endif
+#endif
 
 #endif

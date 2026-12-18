@@ -65,8 +65,7 @@ typedef enum {
 
 /** Configured upper-layer destination for a CAN receive route. */
 typedef enum {
-    CANIF_UL_LSDUR, /**< Forward the PDU to LSduR. */
-    CANIF_UL_CANNM  /**< Forward the PDU to CanNm. */
+    CANIF_UL_LSDUR /**< Forward the PDU to LSduR. */
 } CanIf_UpperLayerType;
 
 /** One software-filter route, generated from CanIfRxPduCfg and its referenced PDU. */
@@ -188,6 +187,17 @@ CANIF_CODE void CanIf_DeInit(void);
  * return. Completion may precede return.
  */
 CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+
+/** Fetch a configured transmit payload through LSduR.
+ * @param[in] TxPduId Lower transmit handle.
+ * @param[in,out] PduInfoPtr Caller-supplied payload storage and capacity.
+ * @return E_OK when the upper layer supplied a payload, E_NOT_OK otherwise.
+ * Preconditions: CanIf initialized with an online transmit route.
+ * Context: driver callback outside exclusive areas.
+ * Reentrancy: Reentrant for distinct handles.
+ * Ownership: Caller retains storage.
+ */
+CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 /** Request the mapped driver mode transition (SWS_CANIF_00003).
  * @param[in] ControllerId A configured abstract CanIf controller.

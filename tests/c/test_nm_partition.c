@@ -1,12 +1,59 @@
 /** @file Synchronous owner dispatch with separate caller and destination threads. */
 #include "Nm_Cfg.h"
 #include "CanNm.h"
+#include "LSduR_CanNm.h"
+#include "PduR_CanNm.h"
+#include "CanSM_CanIf.h"
 #include "CanIf.h"
 #include "ComM_Nm.h"
 #include "Det.h"
 #include "SchM_CanNm.h"
 #include "unity.h"
+#include "SchM_Nm.h"
+
 #include <pthread.h>
+
+static unsigned runtime_errors;
+static boolean nm_locked;
+Std_ReturnType PduR_CanNmTriggerTransmit(PduIdType id, PduInfoType *info)
+{
+    (void)id;
+    (void)info;
+    TEST_FAIL_MESSAGE("No user PDU configured");
+    return E_NOT_OK;
+}
+void PduR_CanNmTxConfirmation(PduIdType id, Std_ReturnType result)
+{
+    (void)id;
+    (void)result;
+    TEST_FAIL_MESSAGE("No user PDU configured");
+}
+void CanSM_TxTimeoutException(NetworkHandleType id)
+{
+    (void)id;
+    TEST_FAIL_MESSAGE("No PN deadline configured");
+}
+void ComM_Nm_UpdateERA(NetworkHandleType network, const uint8 *data)
+{
+    (void)network;
+    (void)data;
+    TEST_FAIL_MESSAGE("No ERA configured");
+}
+void ComM_Nm_UpdateEIRA(const uint8 *data)
+{
+    (void)data;
+    TEST_FAIL_MESSAGE("No EIRA configured");
+}
+void SchM_Enter_Nm_NM_STATE(void)
+{
+    TEST_ASSERT_FALSE(nm_locked);
+    nm_locked = TRUE;
+}
+void SchM_Exit_Nm_NM_STATE(void)
+{
+    TEST_ASSERT_TRUE(nm_locked);
+    nm_locked = FALSE;
+}
 
 enum { CALLER = 1u, KERNEL = 2u, BUS = 3u, NETWORK = 6u, RX = 17u };
 static pthread_t caller;
@@ -48,7 +95,7 @@ static Std_ReturnType forward(uint16 target, Nm_ExecuteType execute, const Nm_Ca
     return invocation.status;
 }
 
-static const Nm_ChannelConfigType binding = {NETWORK, NM_BUSNM_CANNM, BUS, FALSE};
+static const Nm_ChannelConfigType binding = {NETWORK, NM_BUSNM_CANNM, BUS, FALSE, 0u, 0u};
 static unsigned failures;
 static void indication_failed(NetworkHandleType network, uint8 service)
 {
@@ -85,7 +132,7 @@ void ComM_Nm_NetworkMode(NetworkHandleType network)
 void ComM_Nm_NetworkStartIndication(NetworkHandleType network) { (void)network; }
 void ComM_Nm_PrepareBusSleepMode(NetworkHandleType network) { (void)network; }
 void ComM_Nm_BusSleepMode(NetworkHandleType network) { (void)network; }
-Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *pdu)
+Std_ReturnType LSduR_CanNmTransmit(PduIdType id, const PduInfoType *pdu)
 {
     (void)id;
     sent_cbv = pdu->SduDataPtr[0];
@@ -102,7 +149,12 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
 }
 Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
-    return Det_ReportError(module, instance, service, error);
+    TEST_ASSERT_EQUAL_UINT(31u, module);
+    TEST_ASSERT_EQUAL_UINT(0u, instance);
+    TEST_ASSERT_EQUAL_UINT(0x42u, service);
+    TEST_ASSERT_EQUAL_UINT(4u, error);
+    ++runtime_errors;
+    return E_OK;
 }
 
 void setUp(void) { caller = pthread_self(); }
@@ -115,7 +167,9 @@ static void test_synchronous_owner_dispatch_with_det_off(void)
     const PduInfoType pdu = {frame, NULL_PTR, sizeof(frame)};
     uint8 data[sizeof(frame)] = {0u};
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(NETWORK));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_NetworkRequest(NETWORK));
     CanNm_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_GetPduData(NETWORK, NULL_PTR));
     Nm_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetNodeIdentifier(NETWORK, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(0u));
@@ -125,6 +179,7 @@ static void test_synchronous_owner_dispatch_with_det_off(void)
     TEST_ASSERT_EQUAL_UINT(BUS, bus_owner);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetPduData(NETWORK, data));
     CanNm_RxIndication(RX, &pdu);
+    TEST_ASSERT_EQUAL_UINT(1u, runtime_errors);
     TEST_ASSERT_EQUAL_UINT(E_OK, Nm_GetPduData(NETWORK, data));
     TEST_ASSERT_EQUAL_UINT(BUS, bus_owner);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(frame, data, sizeof(frame));
@@ -134,7 +189,7 @@ static void test_synchronous_owner_dispatch_with_det_off(void)
         CanNm_MainFunction();
     }
     TEST_ASSERT_EQUAL_UINT(KERNEL, comm_owner);
-    TEST_ASSERT_EQUAL_UINT(5u, forwards);
+    TEST_ASSERT_EQUAL_UINT(6u, forwards);
     TEST_ASSERT_EQUAL_HEX8(0u, sent_cbv);
     CanNm_TxConfirmation(channel.confirmation, E_OK);
     TEST_ASSERT_EQUAL_UINT(E_OK, Nm_RepeatMessageRequest(NETWORK));

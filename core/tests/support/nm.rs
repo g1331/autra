@@ -164,7 +164,7 @@ fn configure_modes(sources: &mut [InputSource], passive: bool, nm_count: usize) 
     });
 }
 
-fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool) {
+fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
     let bsw = subtree(sources, "bsw.arxml", "AR-PACKAGE", "AUTOSAR_CanTp");
     let scheduled = replace_nodes(&bsw, |node| {
         let init_definition = named(node, "BSW-MODULE-ENTRY", "CanTp_Init");
@@ -175,7 +175,7 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool) {
         (init_definition || init_reference).then(String::new)
     });
     let mapping = subtree(sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "CanTp");
-    let added = if can_nm { 3 } else { 2 };
+    let added = if can_nm { 3 } else { 2 } + usize::from(pn);
     let ecuc = sources
         .iter_mut()
         .find(|source| source.logical_path() == "ecuc.arxml")
@@ -199,8 +199,8 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool) {
     let current_mapping = subtree(sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "CanTp");
     let mut mappings = String::new();
     let mut position = count + 1;
-    for (module, module_id) in [("CanSM", 140), ("CanNm", 31), ("BswM", 42)] {
-        if module == "CanNm" && !can_nm {
+    for (module, module_id) in [("CanSM", 140), ("CanNm", 31), ("Nm", 29), ("BswM", 42)] {
+        if (module == "CanNm" && !can_nm) || (module == "Nm" && !pn) {
             continue;
         }
         let clone = scheduled.replace("CanTp", module).replace(
@@ -218,8 +218,8 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool) {
         &format!("{current_mapping}{mappings}"),
     );
     let mut position = position - added;
-    for module in ["CanSM", "CanNm", "BswM"] {
-        if module != "CanNm" || can_nm {
+    for module in ["CanSM", "CanNm", "Nm", "BswM"] {
+        if (module != "CanNm" || can_nm) && (module != "Nm" || pn) {
             parameter(
                 sources,
                 module,
@@ -445,6 +445,11 @@ fn cannm(channel: usize, passive: bool, rx: u16, tx: u16) -> (String, String) {
         )
     };
     let params = [
+        ("CanNmBusLoadReductionActive", "BOOLEAN", "false"),
+        ("CanNmCarWakeUpRxEnabled", "BOOLEAN", "false"),
+        ("CanNmRepeatMsgIndEnabled", "BOOLEAN", "false"),
+        ("CanNmStayInPbsEnabled", "BOOLEAN", "false"),
+        ("CanNmMsgReducedTime", "FLOAT", "0.008"),
         ("CanNmNodeId", "INTEGER", "7"),
         ("CanNmNodeIdEnabled", "BOOLEAN", "true"),
         (
@@ -489,7 +494,8 @@ fn cannm(channel: usize, passive: bool, rx: u16, tx: u16) -> (String, String) {
     let nm = container(
         channel_def,
         &format!("Channel{channel}"),
-        &(param(channel_def, "NmPassiveModeEnabled", "BOOLEAN", passive)
+        &(param(channel_def, "NmPncBitVectorLength", "INTEGER", "0")
+            + &param(channel_def, "NmPassiveModeEnabled", "BOOLEAN", passive)
             + &param(channel_def, "NmChannelSleepMaster", "BOOLEAN", "false")),
         &reference(channel_def, "NmComMChannelRef", &comm),
         &container("Nm/NmChannelConfig/NmBusType", "Bus", "", "", &bus),
@@ -563,14 +569,25 @@ pub(crate) fn grouped_controllers() -> Vec<InputSource> {
 }
 
 pub(crate) fn attach(
-    mut sources: Vec<InputSource>,
+    sources: Vec<InputSource>,
     channels: usize,
     nm_count: usize,
     passive: bool,
     dem: bool,
 ) -> Vec<InputSource> {
+    attach_network(sources, channels, nm_count, passive, dem, false)
+}
+
+fn attach_network(
+    mut sources: Vec<InputSource>,
+    channels: usize,
+    nm_count: usize,
+    passive: bool,
+    dem: bool,
+    pn: bool,
+) -> Vec<InputSource> {
     configure_modes(&mut sources, passive, nm_count);
-    schedule(&mut sources, channels, nm_count != 0);
+    schedule(&mut sources, channels, nm_count != 0, pn);
     let handles = frame_routes(&mut sources, nm_count, passive);
     let networks = (0..channels)
         .map(|channel| cansm(channel, dem))
@@ -606,7 +623,9 @@ pub(crate) fn attach(
             .map(|(channel, (rx, tx))| cannm(channel, passive, rx, tx))
             .unzip();
         let global = "CanNm/CanNmGlobalConfig";
-        let params = param(global, "CanNmMainFunctionPeriod", "FLOAT", "0.001")
+        let switches = "CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi".split_whitespace().map(|name|param(global,name,"BOOLEAN","false")).collect::<String>();
+        let params = switches
+            + &param(global, "CanNmMainFunctionPeriod", "FLOAT", "0.001")
             + &param(global, "CanNmComControlEnabled", "BOOLEAN", "false")
             + &param(
                 global,
@@ -674,4 +693,133 @@ pub(crate) fn attach(
         &format!("{original}{modules}"),
     );
     sources
+}
+
+fn append_child(sources: &mut [InputSource], owner: &str, child: &str) {
+    super::mainline::xml_edit(
+        sources,
+        "ecuc.arxml",
+        |node| definition(node) == format!("/AUTOSAR/EcucDefs/{owner}"),
+        |xml| xml.replacen("<SUB-CONTAINERS>", &format!("<SUB-CONTAINERS>{child}"), 1),
+    );
+}
+
+pub(crate) fn partial_network() -> Vec<InputSource> {
+    let mut inputs = attach_network(
+        super::multichannel::multichannel_sources(1),
+        1,
+        1,
+        false,
+        false,
+        true,
+    );
+    let mask = "Nm/NmChannelConfig/NmPnFilterMaskByte";
+    append_child(
+        &mut inputs,
+        "Nm/NmChannelConfig",
+        &container(
+            mask,
+            "Mask0",
+            &(param(mask, "NmPnFilterMaskByteIndex", "INTEGER", "0")
+                + &param(mask, "NmPnFilterMaskByteValue", "INTEGER", "5")),
+            "",
+            "",
+        ),
+    );
+    parameter(&mut inputs, "Channel0", "NmPncBitVectorLength", "1");
+    parameter(&mut inputs, "Global", "CanNmGlobalPnSupport", "true");
+    for (owner, name, kind, value) in [
+        ("CanSM/CanSMGeneral", "CanSMPncSupport", "BOOLEAN", "true"),
+        (
+            "Nm/NmGlobalConfig/NmGlobalFeatures",
+            "NmPartialNetworkSupportEnabled",
+            "BOOLEAN",
+            "true",
+        ),
+        (
+            "Nm/NmGlobalConfig/NmGlobalProperties",
+            "NmPnEiraCalcEnabled",
+            "BOOLEAN",
+            "true",
+        ),
+        (
+            "Nm/NmGlobalConfig/NmGlobalProperties",
+            "NmPnResetTime",
+            "FLOAT",
+            "0.012",
+        ),
+        (
+            "Nm/NmGlobalConfig/NmGlobalProperties",
+            "NmPncBitVectorOffset",
+            "INTEGER",
+            "3",
+        ),
+        ("Nm/NmChannelConfig", "NmPnEnabled", "BOOLEAN", "true"),
+        (
+            "Nm/NmChannelConfig",
+            "NmPnEraCalcEnabled",
+            "BOOLEAN",
+            "true",
+        ),
+        (NM, "CanNmPnEnabled", "BOOLEAN", "true"),
+        (NM, "CanNmMsgTimeoutTime", "FLOAT", "0.003"),
+        (NM, "CanNmAllNmMessagesKeepAwake", "BOOLEAN", "false"),
+        (
+            NM,
+            "CanNmPnHandleMultipleNetworkRequests",
+            "BOOLEAN",
+            "true",
+        ),
+        (NM, "CanNmImmediateNmCycleTime", "FLOAT", "0.002"),
+    ] {
+        super::mainline::xml_edit(
+            &mut inputs,
+            "ecuc.arxml",
+            |node| definition(node) == format!("/AUTOSAR/EcucDefs/{owner}"),
+            |xml| {
+                xml.replacen(
+                    "<PARAMETER-VALUES>",
+                    &format!("<PARAMETER-VALUES>{}", param(owner, name, kind, value)),
+                    1,
+                )
+            },
+        );
+    }
+    parameter(
+        &mut inputs,
+        "Channel0",
+        "CanNmImmediateNmTransmissions",
+        "2",
+    );
+    inputs
+}
+
+pub(crate) fn user_data() -> Vec<InputSource> {
+    let mut inputs = sources(1, 1, false, false);
+    let tx = "CanNm/CanNmGlobalConfig/CanNmChannelConfig/CanNmUserDataTxPdu";
+    append_child(
+        &mut inputs,
+        NM,
+        &container(
+            tx,
+            "UserTx",
+            &param(tx, "CanNmTxUserDataPduId", "INTEGER", "37"),
+            &reference(
+                tx,
+                "CanNmTxUserDataPduRef",
+                "/Configuration/EcuC/Config/Pdus/TxValuePdu",
+            ),
+            "",
+        ),
+    );
+    parameter(&mut inputs, "Global", "CanNmComUserDataSupport", "true");
+    for (name, value) in [
+        ("CanNmNodeDetectionEnabled", "false"),
+        ("CanNmNodeIdEnabled", "false"),
+        ("CanNmPduNidPosition", "CANNM_PDU_OFF"),
+        ("CanNmPduCbvPosition", "CANNM_PDU_OFF"),
+    ] {
+        parameter(&mut inputs, "Channel0", name, value);
+    }
+    inputs
 }

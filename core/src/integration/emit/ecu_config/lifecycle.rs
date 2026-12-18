@@ -133,9 +133,6 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     if !mode.network.can_sm.is_empty() {
         config.push_str("    CanSM_Init(&CanSM_Config);\n");
     }
-    if !mode.network.can_nm.is_empty() {
-        config.push_str("    CanNm_Init(&CanNm_Config);\n    Nm_Init(NULL_PTR);\n");
-    }
     if description.lin.lin_if.is_some() {
         config.push_str("    LinIf_Init(&LinIf_Config);\n");
     }
@@ -148,6 +145,9 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     PduR_Init(&PduR_Config);
 "#,
     );
+    if !mode.network.can_nm.is_empty() {
+        config.push_str("    CanNm_Init(&CanNm_Config);\n    Nm_Init(NULL_PTR);\n");
+    }
     config.push_str(&stage(6));
     config.push_str(
         r#"    Com_Init(&com_config);

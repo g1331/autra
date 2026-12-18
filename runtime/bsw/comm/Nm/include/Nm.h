@@ -33,6 +33,8 @@ typedef struct {
     Nm_BusNmType bus;          /**< Selected provider. */
     uint16 partition;          /**< Bus provider owner. */
     boolean passive;           /**< Reject active requests before forwarding. */
+    uint8 filter;              /**< Static relevance mask of the single configured vector byte. */
+    uint32 reset;              /**< Number of Nm ticks before releasing a request. */
 } Nm_ChannelConfigType;
 
 /** Synchronous invocation frame. Only the output selected by service is used. */
@@ -241,6 +243,117 @@ NM_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHandle);
  * Ownership: None.
  */
 NM_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle);
+
+/** Record remote silence.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle);
+
+/** Clear remote silence.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle);
+
+/** Record the peer sleep request.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandle);
+
+/** Withdraw the peer sleep request.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle);
+
+/** Deliver a filtered car wakeup request.
+ * @param[in] nmChannelHandle Configured ComM channel.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle);
+
+/** Filter received requests and collect external PNC activity.
+ * @param[in] NetworkHandle Configured ComM channel.
+ * @param[in] PncBitVectorPtr Configured PNC request vector.
+ * @param[out] RelevantPncRequestDetectedPtr Whether any requested PNC is relevant.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_PncBitVectorRxIndication(
+    NetworkHandleType NetworkHandle,
+    const uint8 *PncBitVectorPtr,
+    boolean *RelevantPncRequestDetectedPtr);
+
+/** Supply aggregated internal requests for transmission.
+ * @param[in] NetworkHandle Configured ComM channel.
+ * @param[out] PncBitVectorPtr Configured PNC request vector.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 *PncBitVectorPtr);
+
+/** Settle the vector associated with a transmission.
+ * @param[in] NetworkHandle Configured ComM channel.
+ * @param[in] PncBitVectorPtr Configured PNC request vector.
+ * @param[in] result Lower transmission result.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_PncBitVectorTxConfirmation(
+    NetworkHandleType NetworkHandle,
+    const uint8 *PncBitVectorPtr,
+    Std_ReturnType result);
+
+/** Replace the internal PNC request vector.
+ * @param[in] NetworkHandle Configured ComM channel.
+ * @param[in] PncBitVectorPtr Configured PNC request vector.
+ * @par Return
+ * None.
+ * Preconditions: Initialized with the selected channel configuration.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for distinct channels.
+ * Ownership: No caller buffer retained.
+ */
+NM_CODE void Nm_UpdateIRA(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr);
 
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"

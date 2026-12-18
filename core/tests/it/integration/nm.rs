@@ -83,11 +83,8 @@ fn nm_rejects_unsupported_global_features() {
         "NmCarWakeUpRxEnabled",
         // Rejects: ECUC_Nm_00246 => ECUC_Nm_00246, 00248, SWS_Nm_00230, 00501–00505, 91003
         "NmDynamicPncToChannelMappingSupport",
-        // Rejects: ECUC_Nm_00253 => ECUC_Nm_00250–00259, SWS_Nm_CONSTR_00001,
-        // SWS_Nm_00302, 00308, 00312, 00313, 00317–00331, 00533–00537, 91006–91008
-        "NmPartialNetworkSupportEnabled",
         // Rejects: ECUC_Nm_00249 => ECUC_Nm_00249, 00260, SWS_Nm_00305, 00521, 00523–00525,
-        // 00527, 00529, 00530, 00532, 00508, 91005, 91009–91011
+        // 00527, 00529, 00530, 00532, 00508, 00536, 00537, 91005, 91009–91011
         "NmSynchronizedPncShutdownEnabled",
     ] {
         let mut unsupported = sources.clone();
@@ -107,6 +104,21 @@ fn nm_rejects_unsupported_global_features() {
         );
     }
 
+    let mut incomplete = sources.clone();
+    add_to_container(
+        &mut incomplete,
+        "Features",
+        &format!("{GLOBAL}/NmGlobalFeatures"),
+        "NmPartialNetworkSupportEnabled",
+        "BOOLEAN:true",
+        "",
+    );
+    rejected_at(
+        &incomplete,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/Nm/Global/Features",
+    );
     // Rejects: ECUC_Nm_00204 => ECUC_Nm_00204, SWS_Nm_00044
     let mut unsupported = sources;
     add_to_container(
@@ -303,12 +315,10 @@ fn cannm_rejects_immediate_cycle_and_pn_transmit_timeout_at_the_channel() {
     assert!(build(&selected).is_ok());
     let definition = "/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig/CanNmChannelConfig";
     for (field, code) in [
-        // Rejects: ECUC_CanNm_00057 => ECUC_CanNm_00057
         (
             "CanNmImmediateNmCycleTime",
             "NM_IMMEDIATE_TRANSMISSION_UNSUPPORTED",
         ),
-        // Rejects: ECUC_CanNm_00030 => ECUC_CanNm_00030, SWS_CanNm_00064, 00065
         ("CanNmMsgTimeoutTime", "NM_PARTIAL_NETWORKING_UNSUPPORTED"),
     ] {
         let mut unsupported = selected.clone();
@@ -720,4 +730,333 @@ fn cansm_binds_one_precompile_configuration() {
             "/Configuration/CanSM",
         );
     }
+}
+
+fn nm_output(sources: &[autosar_config_core::integration::InputSource], suffix: &str) -> String {
+    let files = prepared_pipeline_files(&build(sources).unwrap());
+    let (_, bytes) = files
+        .iter()
+        .find(|(name, _)| name.ends_with(suffix))
+        .unwrap_or_else(|| panic!("missing {suffix}"));
+    std::str::from_utf8(bytes)
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+const CAN_CHANNEL: &str = "/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig/CanNmChannelConfig";
+
+#[test]
+fn cannm_static_pn_binds_mask_timebase_and_routes() {
+    // Verifies: SWS_Nm_CONSTR_00001
+    // Verifies: ECUC_Nm_00250–00259, ECUC_CanNm_00030, 00056, 00057, 00066, 00068, 00073, 00086
+    let sources = crate::support::nm::partial_network();
+    let nm = nm_output(&sources, "/Nm_PBcfg.c");
+    assert!(nm.contains("FALSE, 5u, 12u"), "{nm}");
+    let channel = nm_output(&sources, "/CanNm_PBcfg.c");
+    assert!(channel.contains("1u, FALSE, TRUE, 3u"), "{channel}");
+    assert!(channel.contains("2u, 2u, 0u"), "{channel}");
+    let ls = nm_output(&sources, "/LSduR_PBcfg.c");
+    for token in [
+        "LSDUR_UP_CANNM",
+        "&CanNm_RxIndication",
+        "&CanNm_TxConfirmation",
+        "&CanNm_TriggerTransmit",
+    ] {
+        assert!(ls.contains(token), "{ls}");
+    }
+    let bsw = nm_output(&sources, "Host_Implementation.arxml");
+    for symbol in [
+        "Nm_MainFunction",
+        "CanNm_ConfirmPnAvailability",
+        "Nm_PncBitVectorRxIndication",
+        "NM_STATE",
+        "CANNM_STATE",
+    ] {
+        assert!(bsw.contains(symbol), "{symbol}");
+    }
+    for (owner, field, value) in [
+        ("Mask0", "NmPnFilterMaskByteValue", "0"),
+        ("Mask0", "NmPnFilterMaskByteIndex", "1"),
+        ("Properties", "NmPnResetTime", "0.005"),
+        ("Properties", "NmPncBitVectorOffset", "8"),
+        ("Channel0", "NmPncBitVectorLength", "2"),
+        ("Channel0", "NmPnEraCalcEnabled", "false"),
+    ] {
+        let mut invalid = sources.clone();
+        parameter(&mut invalid, owner, field, value);
+        assert!(
+            build(&invalid)
+                .err()
+                .unwrap()
+                .iter()
+                .any(|e| e.code == "NM_CONFIGURATION"),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn cannm_user_pdu_has_a_distinct_upper_consumer() {
+    // Verifies: ECUC_CanNm_00044–00047
+    let sources = crate::support::nm::user_data();
+    // Verifies: SWS_CanNm_00332
+    let mut mismatch = sources.clone();
+    parameter(
+        &mut mismatch,
+        "Channel0",
+        "CanNmPduCbvPosition",
+        "CANNM_PDU_BYTE_0",
+    );
+    rejected_at(
+        &mismatch,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/EcuC/Config/Pdus/TxValuePdu",
+    );
+    let api = nm_output(&sources, "/CanNm_Api_Cfg.h");
+    assert!(api.contains("CANNM_USER_DATA_ENABLED STD_OFF"));
+    assert!(api.contains("CANNM_COM_USER_DATA_SUPPORT STD_ON"));
+    let description = nm_output(&sources, "Host_Implementation.arxml");
+    assert!(!description.contains("CanNm_GetUserData"));
+    assert!(!description.contains("CanNm_SetUserData"));
+    assert!(description.contains("CanNm_Transmit"));
+    let pdur = nm_output(&sources, "/PduR_PBcfg.c");
+    assert!(
+        pdur.contains(
+            "PDUR_LO_CANNM, 37u, &CanNm_Transmit, &Com_TxConfirmation, &Com_TriggerTransmit"
+        ),
+        "{pdur}"
+    );
+    let channel = nm_output(&sources, "/CanNm_PBcfg.c");
+    assert!(channel.contains("TRUE, 37u"), "{channel}");
+}
+
+#[test]
+fn cannm_selected_modes_drive_public_contracts() {
+    // Verifies: SWS_CanNm_00161, 00257, 00260, 00284, 00074, 00075, 00202, 00203
+    // Verifies[CanNm]: SWS_BSW_00015, 00029, 00051, 00057, 00063, 00116, 00126, 00157, 00183, 00200, 00236
+    // Verifies: ECUC_CanNm_00001, 00002, 00004, 00006, 00009, 00010, 00013, 00017, 00018, 00020–00023
+    // Verifies: ECUC_CanNm_00025, 00026, 00028, 00032, 00036–00043, 00048, 00054, 00055, 00074–00078, 00080, 00084, 00087, 00088, 00090
+    let mut sources = crate::support::nm::sources(1, 1, false, false);
+    for flag in [
+        "CanNmDevErrorDetect",
+        "CanNmUserDataEnabled",
+        "CanNmBusSynchronizationEnabled",
+        "CanNmBusLoadReductionEnabled",
+        "CanNmRemoteSleepIndEnabled",
+        "CanNmCoordinatorSyncSupport",
+        "CanNmImmediateRestartEnabled",
+        "CanNmImmediateTxconfEnabled",
+    ] {
+        parameter(&mut sources, "Global", flag, "true");
+    }
+    for flag in ["CanNmCarWakeUpRxEnabled", "CanNmBusLoadReductionActive"] {
+        parameter(&mut sources, "Channel0", flag, "true");
+    }
+    parameter(&mut sources, "Channel0", "CanNmMsgReducedTime", "0.003");
+    for (field, value) in [
+        ("CanNmActiveWakeupBitEnabled", "BOOLEAN:true"),
+        ("CanNmRemoteSleepIndTime", "FLOAT:0.009"),
+        ("CanNmCarWakeUpBitPosition", "INTEGER:3"),
+        ("CanNmCarWakeUpBytePosition", "INTEGER:2"),
+        ("CanNmCarWakeUpFilterEnabled", "BOOLEAN:true"),
+        ("CanNmCarWakeUpFilterNodeId", "INTEGER:11"),
+    ] {
+        add_to_container(&mut sources, "Channel0", CAN_CHANNEL, field, value, "");
+    }
+    let header = nm_output(&sources, "/CanNm_Cfg.h");
+    assert!(
+        header.contains("CANNM_DEV_ERROR_DETECT STD_ON")
+            && header.contains("CANNM_VERSION_INFO_API STD_OFF")
+    );
+    let channel = nm_output(&sources, "/CanNm_PBcfg.c");
+    assert!(
+        channel.contains("3u, TRUE, TRUE, TRUE, 9u, TRUE, TRUE, 2u, 8u, TRUE, 11u"),
+        "{channel}"
+    );
+    let active = nm_output(&sources, "Host_Implementation.arxml");
+    let passive = crate::support::nm::sources(1, 1, true, false);
+    let inactive = nm_output(&passive, "Host_Implementation.arxml");
+    assert!(!active.contains("CanNm_TxConfirmation"));
+    assert!(!nm_output(&sources, "/LSduR_PBcfg.c").contains("&CanNm_TxConfirmation"));
+    for entry in [
+        "CanNm_SetUserData",
+        "CanNm_TriggerTransmit",
+        "CanNm_RepeatMessageRequest",
+        "CanNm_NetworkRequest",
+        "CanNm_NetworkRelease",
+        "CanNm_RequestBusSynchronization",
+        "CanNm_SetSleepReadyBit",
+        "CanNm_CheckRemoteSleepIndication",
+    ] {
+        assert!(
+            active.contains(entry) && !inactive.contains(entry),
+            "{entry}"
+        );
+    }
+    assert!(inactive.contains("CanNm_RxIndication") && inactive.contains("CanNm_PassiveStartUp"));
+    assert!(!nm_output(&passive, "/LSduR_PBcfg.c").contains("LSDUR_UP_CANNM"));
+}
+
+#[test]
+fn cannm_reduction_and_confirmation_timers_are_bounded_by_the_cycle() {
+    let mut sources = crate::support::nm::partial_network();
+    parameter(
+        &mut sources,
+        "Global",
+        "CanNmBusLoadReductionEnabled",
+        "true",
+    );
+    parameter(
+        &mut sources,
+        "Channel0",
+        "CanNmBusLoadReductionActive",
+        "true",
+    );
+    parameter(&mut sources, "Channel0", "CanNmMsgReducedTime", "0.004");
+    assert!(build(&sources).is_ok());
+    // A 5 ms cycle permits reduction periods of 3 and 4 ticks.
+    for (name, value) in [
+        ("CanNmMsgReducedTime", "0.002"),
+        ("CanNmMsgReducedTime", "0.005"),
+        ("CanNmMsgTimeoutTime", "0.005"),
+    ] {
+        let mut invalid = sources.clone();
+        parameter(&mut invalid, "Channel0", name, value);
+        rejected_at(
+            &invalid,
+            "NM_TIMEBASE",
+            "ecuc.arxml",
+            "/Configuration/CanNm/Global/Channel0",
+        );
+    }
+}
+
+#[test]
+fn cannm_declines_unbound_features_at_their_owner() {
+    let sources = crate::support::nm::sources(1, 1, false, false);
+    for flag in [
+        // Rejects[CanNm]: ECUC_CanNm_00003 => SWS_BSW_00052, 00064, 00164
+        // Rejects: ECUC_CanNm_00003 => ECUC_CanNm_00003, SWS_CanNm_00224
+        "CanNmVersionInfoApi",
+        // Rejects: ECUC_CanNm_00011 => ECUC_CanNm_00011, SWS_CanNm_00037
+        "CanNmPduRxIndicationEnabled",
+        // Rejects: ECUC_CanNm_00012 => ECUC_CanNm_00012, SWS_CanNm_00166
+        "CanNmStateChangeIndEnabled",
+        // Rejects: ECUC_CanNm_00094 => ECUC_CanNm_00094
+        "CanNmDynamicPncToChannelMappingSupport",
+    ] {
+        let mut invalid = sources.clone();
+        parameter(&mut invalid, "Global", flag, "true");
+        rejected_at(
+            &invalid,
+            "NM_CONFIGURATION",
+            "ecuc.arxml",
+            "/Configuration/CanNm/Global",
+        );
+    }
+    for (field, exists) in [
+        // Rejects: ECUC_CanNm_00089 => ECUC_CanNm_00089, SWS_CanNm_00014
+        ("CanNmRepeatMsgIndEnabled", true),
+        // Rejects: ECUC_CanNm_00092 => ECUC_CanNm_00092, SWS_CanNm_00088
+        ("CanNmStayInPbsEnabled", true),
+        // Rejects: ECUC_CanNm_00093 => ECUC_CanNm_00093, SWS_CanNm_00380–00382, 00384, 00385, 91004
+        ("CanNmDynamicPncToChannelMappingEnabled", false),
+        // Rejects: ECUC_CanNm_00097 => ECUC_CanNm_00097, SWS_CanNm_00461, 00504, 00511, 00513, 00514, 00519–00523, 91005, 91006
+        ("CanNmSynchronizedPncShutdownEnabled", false),
+    ] {
+        let mut invalid = sources.clone();
+        if exists {
+            parameter(&mut invalid, "Channel0", field, "true");
+        } else {
+            add_to_container(
+                &mut invalid,
+                "Channel0",
+                CAN_CHANNEL,
+                field,
+                "BOOLEAN:true",
+                "",
+            );
+        }
+        rejected_at(
+            &invalid,
+            "NM_CONFIGURATION",
+            "ecuc.arxml",
+            "/Configuration/CanNm/Global/Channel0",
+        );
+    }
+}
+#[test]
+fn cannm_binds_one_precompile_configuration() {
+    // Verifies[CanNm]: SWS_BSW_00013, 00014, 00056, 00117, 00158, 00160, 00184
+    // Verifies[CanNm]: SWS_BSW_00226–00228, 00237
+    let sources = crate::support::nm::sources(1, 1, false, false);
+    // Verifies: SWS_CanNm_00253
+    let init = nm_output(&sources, "/Ecu_RuntimeConfig.c");
+    let position = |name: &str| init.find(name).unwrap();
+    assert!(position("LSduR_Init(") < position("CanNm_Init("));
+    assert!(position("PduR_Init(") < position("CanNm_Init("));
+    assert!(position("CanNm_Init(") < position("Nm_Init(NULL_PTR)"));
+    let plan = build(&sources).unwrap();
+    let files = prepared_pipeline_files(&plan);
+    assert_eq!(
+        files
+            .iter()
+            .filter(|(n, _)| n.ends_with("CanNm_PBcfg.c"))
+            .count(),
+        1
+    );
+    assert!(!files.iter().any(|(n, _)| n.ends_with("CanNm_Lcfg.c")));
+    assert!(files.iter().any(|(_, b)| {
+        std::str::from_utf8(b).is_ok_and(|s| s.contains("CanNm_Init(&CanNm_Config)"))
+    }));
+    for variant in ["VARIANT-LINK-TIME", "VARIANT-POST-BUILD"] {
+        let mut unsupported = sources.clone();
+        xml_edit(
+            &mut unsupported,
+            "ecuc.arxml",
+            |n| named(n, "ECUC-MODULE-CONFIGURATION-VALUES", "CanNm"),
+            |text| {
+                text.replacen("<CONTAINERS>", &format!("<IMPLEMENTATION-CONFIG-VARIANT>{variant}</IMPLEMENTATION-CONFIG-VARIANT><CONTAINERS>"),1)
+            },
+        );
+        rejected_at(
+            &unsupported,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "ecuc.arxml",
+            "/Configuration/CanNm",
+        );
+    }
+}
+
+#[test]
+fn cannm_user_data_needs_an_available_byte() {
+    // Verifies: SWS_CanNm_00086
+    let mut sources = crate::support::nm::sources(1, 1, false, false);
+    for dir in ["Rx", "Tx"] {
+        let name = format!("{dir}Nm0");
+        parameter(&mut sources, &format!("{name}Pdu"), "PduLength", "2");
+        for (kind, tail, tag) in [
+            ("NM-PDU", "Pdu", "LENGTH"),
+            ("CAN-FRAME", "Frame", "FRAME-LENGTH"),
+        ] {
+            xml_edit(
+                &mut sources,
+                "extract.arxml",
+                |node| named(node, kind, &format!("{name}{tail}")),
+                |xml| xml.replace(&format!("<{tag}>4</{tag}>"), &format!("<{tag}>2</{tag}>")),
+            );
+        }
+    }
+    parameter(&mut sources, "RxNm0", "CanIfRxPduDataLength", "2");
+    assert!(build(&sources).is_ok());
+    parameter(&mut sources, "Global", "CanNmUserDataEnabled", "true");
+    rejected_at(
+        &sources,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/CanNm/Global/Channel0",
+    );
 }

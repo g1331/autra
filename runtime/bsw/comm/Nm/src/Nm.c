@@ -8,6 +8,7 @@
 #include "CanNm.h"
 #include "ComM_Nm.h"
 #include "Nm_Cfg.h"
+#include "SchM_Nm.h"
 #if (NM_DEV_ERROR_DETECT == STD_ON)
 #include "Det.h"
 #endif
@@ -72,9 +73,27 @@
 #define NM_E_TX_TIMEOUT 0x80u
 #endif
 
+/* === Private Types ====================================================== */
+typedef struct {
+    uint32 remaining[8]; /**< Independent PNC reset timers in Nm ticks. */
+    uint8 pending;       /**< Requests observed since last Nm tick. */
+    uint8 active;        /**< Last published request vector. */
+} Nm_RequestsType;
+
+typedef struct {
+    Nm_RequestsType external; /**< Per-channel ERA. */
+    uint8 internal;           /**< Latest IRA supplied by the channel owner. */
+    uint8 confirmed;          /**< Last successfully transmitted vector. */
+    boolean remote;           /**< Silence on the bus. */
+    boolean ready;            /**< Peer coordinator requests sleep. */
+} Nm_NetworkStateType;
+
 /* === Private Data ======================================================= */
 #define NM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Nm_MemMap.h"
+static NM_VAR_CLEARED Nm_RequestsType nm_aggregate; /**< ECU-wide EIRA, protected by NM_STATE. */
+static NM_VAR_CLEARED Nm_NetworkStateType
+    nm_state[NM_CHANNEL_CAPACITY];                    /**< Protected by NM_STATE. */
 static NM_VAR_CLEARED const Nm_ConfigType *nm_config; /**< Written only during Init. */
 #define NM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Nm_MemMap.h"
@@ -89,13 +108,16 @@ static NM_VAR_CLEARED const Nm_ConfigType *nm_config; /**< Written only during I
 /* === Private Functions ================================================== */
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
-static NM_CODE const Nm_ChannelConfigType *Nm_Find(NetworkHandleType network)
+static NM_CODE const Nm_ChannelConfigType *Nm_Find(NetworkHandleType network, uint16 *slot)
 {
     const Nm_ChannelConfigType *channel = NULL_PTR;
     if (nm_config != NULL_PTR) {
-        for (uint16 i = 0u; i < nm_config->channel_count; ++i) {
+        for (uint16 i = 0u; (i < NM_CHANNEL_CAPACITY) && (i < nm_config->channel_count); ++i) {
             if (nm_config->channels[i].network == network) {
                 channel = &nm_config->channels[i];
+                if (slot != NULL_PTR) {
+                    *slot = i;
+                }
                 break;
             }
         }
@@ -161,6 +183,42 @@ static NM_CODE Std_ReturnType Nm_Timeout(void)
 #include "Nm_MemMap.h"
 #endif
 
+#if (CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType Nm_ActiveCall(NetworkHandleType network, uint8 service)
+{
+    (void)network;
+    (void)service;
+    return E_NOT_OK;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#else
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType Nm_ActiveCall(NetworkHandleType network, uint8 service)
+{
+    Std_ReturnType status = E_NOT_OK;
+    switch (service) {
+        case NM_SID_REQUEST:
+            status = CanNm_NetworkRequest(network);
+            break;
+        case NM_SID_RELEASE:
+            status = CanNm_NetworkRelease(network);
+            break;
+        case NM_SID_REPEAT:
+            status = CanNm_RepeatMessageRequest(network);
+            break;
+        default:
+            break;
+    }
+    return status;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE Std_ReturnType Nm_BusCall(const Nm_CallType *invocation)
@@ -172,13 +230,9 @@ static NM_CODE Std_ReturnType Nm_BusCall(const Nm_CallType *invocation)
             status = CanNm_PassiveStartUp(network);
             break;
         case NM_SID_REQUEST:
-            status = CanNm_NetworkRequest(network);
-            break;
         case NM_SID_RELEASE:
-            status = CanNm_NetworkRelease(network);
-            break;
         case NM_SID_REPEAT:
-            status = CanNm_RepeatMessageRequest(network);
+            status = Nm_ActiveCall(network, invocation->service);
             break;
         case NM_SID_PDU:
             status = CanNm_GetPduData(network, invocation->data);
@@ -285,7 +339,7 @@ Nm_Local(const Nm_CallType *invocation, const Nm_ChannelConfigType *channel)
 
 static NM_CODE Std_ReturnType Nm_Execute(const Nm_CallType *invocation)
 {
-    const Nm_ChannelConfigType *channel = Nm_Find(invocation->network);
+    const Nm_ChannelConfigType *channel = Nm_Find(invocation->network, NULL_PTR);
     const uint16 current = Nm_Current();
     Std_ReturnType status = E_NOT_OK;
     if ((channel != NULL_PTR) && (current == Nm_Owner(invocation, channel))) {
@@ -296,7 +350,7 @@ static NM_CODE Std_ReturnType Nm_Execute(const Nm_CallType *invocation)
 
 static NM_CODE Std_ReturnType Nm_Dispatch(const Nm_CallType *invocation)
 {
-    const Nm_ChannelConfigType *channel = Nm_Find(invocation->network);
+    const Nm_ChannelConfigType *channel = Nm_Find(invocation->network, NULL_PTR);
     Std_ReturnType status = E_NOT_OK;
     if (Nm_Valid(invocation, channel)) {
         const uint16 owner = Nm_Owner(invocation, channel);
@@ -326,10 +380,161 @@ static NM_CODE void Nm_Callback(NetworkHandleType network, uint8 service)
 /* === Public Functions & Callbacks ======================================= */
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
+static NM_CODE boolean Nm_Expire(Nm_RequestsType *requests, uint32 reset)
+{
+    const uint8 previous = requests->active;
+    for (uint8 i = 0u; i < 8u; ++i) {
+        const uint8 bit = (uint8)(1u << i);
+        if ((requests->pending & bit) != 0u) {
+            requests->remaining[i] = reset;
+            requests->active |= bit;
+        } else if (requests->remaining[i] != 0u) {
+            --requests->remaining[i];
+            if (requests->remaining[i] == 0u) {
+                requests->active &= (uint8)~bit;
+            }
+        } else {
+            /* Inactive PNC. */
+        }
+    }
+    requests->pending = 0u;
+    return previous != requests->active;
+}
+
+NM_CODE void Nm_MainFunction(void)
+{
+    if (nm_config != NULL_PTR) {
+        uint32 reset = 0u;
+        for (uint16 i = 0u; (i < NM_CHANNEL_CAPACITY) && (i < nm_config->channel_count); ++i) {
+            const Nm_ChannelConfigType *channel = &nm_config->channels[i];
+            if (channel->reset != 0u) {
+                reset = channel->reset;
+                SchM_Enter_Nm_NM_STATE();
+                const boolean changed = Nm_Expire(&nm_state[i].external, reset);
+                const uint8 era = nm_state[i].external.active;
+                SchM_Exit_Nm_NM_STATE();
+                if (changed) {
+                    ComM_Nm_UpdateERA(channel->network, &era);
+                }
+            }
+        }
+        if (reset != 0u) {
+            SchM_Enter_Nm_NM_STATE();
+            const boolean changed = Nm_Expire(&nm_aggregate, reset);
+            const uint8 eira = nm_aggregate.active;
+            SchM_Exit_Nm_NM_STATE();
+            if (changed) {
+                ComM_Nm_UpdateEIRA(&eira);
+            }
+        }
+    }
+}
+
+NM_CODE void Nm_PncBitVectorRxIndication(
+    NetworkHandleType NetworkHandle,
+    const uint8 *PncBitVectorPtr,
+    boolean *RelevantPncRequestDetectedPtr)
+{
+    uint16 slot = 0u;
+    const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
+    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR) &&
+        (RelevantPncRequestDetectedPtr != NULL_PTR)) {
+        const uint8 relevant = *PncBitVectorPtr & channel->filter;
+        *RelevantPncRequestDetectedPtr = relevant != 0u;
+        SchM_Enter_Nm_NM_STATE();
+        nm_state[slot].external.pending |= relevant;
+        nm_aggregate.pending |= relevant;
+        SchM_Exit_Nm_NM_STATE();
+    }
+}
+
+NM_CODE void Nm_UpdateIRA(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr)
+{
+    uint16 slot = 0u;
+    const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
+    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR)) {
+        SchM_Enter_Nm_NM_STATE();
+        nm_state[slot].internal = *PncBitVectorPtr;
+        SchM_Exit_Nm_NM_STATE();
+    }
+}
+
+NM_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 *PncBitVectorPtr)
+{
+    uint16 slot = 0u;
+    const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
+    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR)) {
+        SchM_Enter_Nm_NM_STATE();
+        *PncBitVectorPtr = nm_state[slot].internal;
+        nm_aggregate.pending |= nm_state[slot].internal & channel->filter;
+        SchM_Exit_Nm_NM_STATE();
+    }
+}
+
+NM_CODE void Nm_PncBitVectorTxConfirmation(
+    NetworkHandleType NetworkHandle,
+    const uint8 *PncBitVectorPtr,
+    Std_ReturnType result)
+{
+    uint16 slot = 0u;
+    const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
+    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR) && (result == E_OK)) {
+        SchM_Enter_Nm_NM_STATE();
+        nm_state[slot].confirmed = *PncBitVectorPtr;
+        SchM_Exit_Nm_NM_STATE();
+    }
+}
+
+static NM_CODE void Nm_SleepStatus(NetworkHandleType network, boolean peer, boolean value)
+{
+    uint16 slot = 0u;
+    const Nm_ChannelConfigType *channel = Nm_Find(network, &slot);
+    if (channel != NULL_PTR) {
+        SchM_Enter_Nm_NM_STATE();
+        if (peer) {
+            nm_state[slot].ready = value;
+        } else {
+            nm_state[slot].remote = value;
+        }
+        SchM_Exit_Nm_NM_STATE();
+    }
+}
+
+NM_CODE void Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle)
+{
+    Nm_SleepStatus(nmChannelHandle, FALSE, TRUE);
+}
+
+NM_CODE void Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle)
+{
+    Nm_SleepStatus(nmChannelHandle, FALSE, FALSE);
+}
+
+NM_CODE void Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandle)
+{
+    Nm_SleepStatus(nmChannelHandle, TRUE, TRUE);
+}
+
+NM_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle)
+{
+    Nm_SleepStatus(nmChannelHandle, TRUE, FALSE);
+}
+
+NM_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle)
+{
+    Nm_Callback(nmChannelHandle, NM_SID_NETWORK_START);
+}
+
 NM_CODE void Nm_Init(const Nm_ConfigType *ConfigPtr)
 {
     if (ConfigPtr == NULL_PTR) {
+        SchM_Enter_Nm_NM_STATE();
+        for (uint16 i = 0u; i < NM_CHANNEL_CAPACITY; ++i) {
+            nm_state[i] = (Nm_NetworkStateType){0};
+        }
+        nm_aggregate = (Nm_RequestsType){0};
         nm_config = &Nm_Config;
+        SchM_Exit_Nm_NM_STATE();
     }
 }
 

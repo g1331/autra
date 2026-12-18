@@ -4,6 +4,9 @@
 
 #include "CanNm.h"
 
+#ifndef CANNM_DEV_ERROR_DETECT
+#define CANNM_DEV_ERROR_DETECT STD_ON
+#endif
 #define CANNM_CHANNEL_CAPACITY 1u
 #define CANNM_PDU_CAPACITY     8u
 

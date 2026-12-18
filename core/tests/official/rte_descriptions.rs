@@ -22,6 +22,7 @@ fn rte_bsw_description_validates_against_the_fixed_r24_schema() {
 #[test]
 fn cansm_scheduled_and_callable_entries_validate_with_the_official_schema() {
     // Verifies: SWS_CanSM_00570
+    // Verifies[CanNm]: SWS_BSW_00001, 00038, 00238
     // Verifies[CanSM]: SWS_BSW_00001, 00038, 00238
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let archive = autosar_config_core::schema::schema_archive(root);
@@ -35,6 +36,17 @@ fn cansm_scheduled_and_callable_entries_validate_with_the_official_schema() {
     assert!(xml.contains("<SHORT-NAME>CanSM_MainFunctionEntity</SHORT-NAME>"));
     assert!(xml.contains("<SHORT-NAME>CanSM_DeInit</SHORT-NAME>"));
     assert!(xml.contains("CANSM_STATE"));
+    for entry in [
+        "CanNm_MainFunctionEntity",
+        "CanNm_DeInit",
+        "CANNM_STATE",
+        "/AUTOSAR_LSduR/BswModuleEntrys/LSduR_CanNmTransmit",
+        "/AUTOSAR_CanNm/BswModuleEntrys/CanNm_RxIndication",
+        "/AUTOSAR_CanNm/BswModuleEntrys/CanNm_TxConfirmation",
+        "/AUTOSAR_CanNm/BswModuleEntrys/CanNm_TriggerTransmit",
+    ] {
+        assert!(xml.contains(entry), "{entry}");
+    }
     for (name, synchronous, kind) in [
         ("CanSM_RequestComMode", false, "REGULAR"),
         ("CanSM_ControllerBusOff", true, "CALLBACK"),

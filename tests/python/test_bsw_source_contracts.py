@@ -119,6 +119,61 @@ class BswSourceContracts(unittest.TestCase):
         for api in ("SetControllerMode", "GetPduMode", "SetPduMode", "SetBaudrate"):
             self.assertIn(f"CanIf_{api}(", source)
 
+    def test_cannm_selected_header_dependencies_and_private_state(self):
+        # Verifies: SWS_CanNm_00312, 00324–00326, 00146, 00447
+        # Verifies[CanNm]: SWS_BSW_00010, 00024, 00036, 00048, 00060, 00101–00105, 00110
+        # Verifies[CanNm]: SWS_BSW_00119–00121, 00123–00125, 00129–00131, 00133, 00138, 00146
+        # Verifies[CanNm]: SWS_BSW_00153, 00154, 00162, 00170–00173, 00186, 00210, 00234, 00249, 00257
+        root = self.bsw / "comm/CanNm"
+        source = (root / "src/CanNm.c").read_text(encoding="utf-8")
+        header = (root / "include/CanNm.h").read_text(encoding="utf-8")
+        version = (root / "include/CanNm_Version.h").read_text(encoding="utf-8")
+        names = [path.name for path in root.rglob("*") if path.is_file()]
+        self.assertEqual(len(names), len({name.casefold() for name in names}))
+        for path in (root / "include").glob("*.h"):
+            self.assertTrue(path.name.startswith("CanNm"))
+            if path.name != "CanNm_MemMap.h":
+                guard = path.name.upper().replace(".", "_")
+                self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
+        for part in ("MAJOR", "MINOR", "PATCH"):
+            self.assertIn(f"CANNM_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
+        self.assertNotIn("CANNM_VENDOR_ID", version)
+        for text, imports in [
+            (source, ["SchM_CanNm", "Det", "CanNm", "CanNm_Cfg", "LSduR_CanNm", "PduR_CanNm", "CanSM_CanIf"]),
+            (header, ["Nm"]),
+        ]:
+            for dependency in imports:
+                self.assertIn(f'#include "{dependency}.h"', text)
+                for problem in ("missing", "incompatible"):
+                    self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
+            self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
+            code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+            self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
+            for name in re.findall(r"}\s*(\w+Type);", code):
+                self.assertRegex(name, r"^CanNm_[A-Z]\w+Type$")
+        # Verifies: SWS_CanNm_00245, 00305, 00309
+        nm_header = (self.bsw / "comm/Nm/include/Nm.h").read_text(encoding="utf-8")
+        for dependency in ("NmStack_types.h", "ComStack_Types.h", "Std_Types.h"):
+            self.assertIn(f'#include "{dependency}"', nm_header)
+        for kind in ("NetworkHandleType", "PduIdType", "PduInfoType", "Nm_ModeType", "Nm_StateType", "Std_ReturnType"):
+            self.assertIn(kind, header)
+        self.assertNotIn("CanNm_MainFunction", header)
+        self.assertIn("CANNM_CODE void CanNm_MainFunction(void)", source)
+        public = set(re.findall(r"(?m)^CANNM_CODE\s+\w+\s+(CanNm_\w+)\(", source))
+        self.assertEqual(public - {"CanNm_MainFunction"}, set(re.findall(r"\b(CanNm_\w+)\(", header)))
+        for private in ("CanNm_ChannelStateType", "CanNm_NoticeType"):
+            self.assertIn(private, source)
+            self.assertNotIn(private, header)
+        for symbol in ("cannm_state", "cannm_config"):
+            self.assertRegex(source, rf"(?m)^static CANNM_VAR_CLEARED [^;]*\b{symbol}\b")
+        self.assertIn("#if (CANNM_DEV_ERROR_DETECT == STD_ON)", source)
+        self.assertIn("#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)", source)
+        for name in re.findall(r"(?m)^#define (CANNM_E_\w+)", source):
+            self.assertRegex(name, r"^CANNM_E_[A-Z_]+$")
+        self.assertNotIn("CanIf_Transmit(", source)
+        for api in ("LSduR_CanNmTransmit", "PduR_CanNmTriggerTransmit", "PduR_CanNmTxConfirmation"):
+            self.assertIn(f"{api}(", source)
+
     def test_SWS_CanNm_00308_imports_the_det_interface(self):
         source = (self.bsw / "comm/CanNm/src/CanNm.c").read_text(encoding="utf-8")
         self.assertRegex(source, r'(?m)^#include "Det\.h"$')

@@ -9,8 +9,18 @@
 #include "ComM.h"
 #include "Det.h"
 #include "SchM_CanSM.h"
+#if (CANSM_PNC_SUPPORT == STD_ON)
+#include "CanNm.h"
+#endif
 
 /* === Version Checks ===================================================== */
+#if (CANSM_PNC_SUPPORT == STD_ON)
+#if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
+#error "CanSM.c -> CanNm.h: missing AUTOSAR release"
+#elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "CanSM.c -> CanNm.h: incompatible AUTOSAR release"
+#endif
+#endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANSM_AR_RELEASE_MAJOR_VERSION) || !defined(CANSM_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> CanSM.h: missing AUTOSAR release"

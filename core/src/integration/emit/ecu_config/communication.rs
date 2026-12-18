@@ -310,6 +310,7 @@ pub(super) fn build_signal_and_gateway_routes(
 "#;
     let mut pd_configuration = format!(
         r#"/** @file Source-derived selected PduR configuration. */
+#define RTE_CORE
 {includes}#include "PduR_Cfg.h"
 #include "LSduR_Cfg.h"
 {routing_headers}"#,
@@ -317,15 +318,36 @@ pub(super) fn build_signal_and_gateway_routes(
     );
     let mut ls_configuration = format!(
         r#"/** @file Source-derived selected LSduR configuration. */
+#define RTE_CORE
 {includes}#include "LSduR_Cfg.h"
 #include "PduR_Cfg.h"
 {routing_headers}"#,
         includes = c_layout::banner("Includes"),
     );
     let mode = description.ecu_mode()?;
+    if !mode.network.can_nm.is_empty() {
+        if mode
+            .network
+            .can_nm
+            .iter()
+            .any(|nm| nm.options.user.is_some())
+        {
+            pd_configuration.push_str("#include \"CanNm.h\"\n");
+            pd_configuration.push_str(&c_layout::banner("Version Checks"));
+            pd_configuration.push_str(&c_layout::release_check("PduR_PBcfg.c", "CanNm.h", "CANNM"));
+        }
+        ls_configuration.push_str("#include \"CanNm.h\"\n");
+        ls_configuration.push_str(&c_layout::banner("Version Checks"));
+        ls_configuration.push_str(&c_layout::release_check(
+            "LSduR_PBcfg.c",
+            "CanNm.h",
+            "CANNM",
+        ));
+    }
     let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
     let mut can_if_configuration = format!(
         r#"/** @file Source-derived selected CanIf configuration. */
+#define RTE_CORE
 {includes}#include "CanIf_Cfg.h"
 #include "Can_Cfg.h"
 "#,
@@ -571,6 +593,16 @@ pub(super) fn build_signal_and_gateway_routes(
                 "{}u, {can_if}, {length}u, {controller}, {hoh}, {offset}u, {frame_length}u",
                 signal.encoded_id()
             )));
+            if let Some((_, id)) = mode
+                .network
+                .can_nm
+                .iter()
+                .filter_map(|nm| nm.options.user.as_ref())
+                .find(|(path, _)| path == &signal.global_pdu)
+            {
+                pd_tx.push(row(&format!("PDUR_UP_COM, {source}, PDUR_LO_CANNM, {id}u, &CanNm_Transmit, &Com_TxConfirmation, &Com_TriggerTransmit")));
+                continue;
+            }
             ls_tx.push(row(&format!(
                 "LSDUR_UP_PDUR, {ls_source}, {can_if}, &PduR_CanIfTxConfirmation, &PduR_CanIfTriggerTransmit"
             )));
