@@ -1,4 +1,4 @@
-/** @file Asynchronous flash driver for the controlled virtual NOR target. */
+/** @file Asynchronous flash driver for the controlled virtual NOR target (R24-11 compat). */
 #ifndef FLS_H
 #define FLS_H
 
@@ -36,6 +36,27 @@
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Fls.h -> Fls_MemMap.h: incompatible AUTOSAR release"
 #endif
+
+/* === Public Macros ====================================================== */
+/* Development errors (SWS_Fls_00004). */
+#define FLS_E_PARAM_CONFIG        0x01u /**< Invalid configuration pointer or geometry. */
+#define FLS_E_PARAM_ADDRESS       0x02u /**< Misaligned or out-of-range flash address. */
+#define FLS_E_PARAM_LENGTH        0x03u /**< Zero, misaligned, or overflowing length. */
+#define FLS_E_PARAM_DATA          0x04u /**< NULL data buffer pointer. */
+#define FLS_E_UNINIT              0x05u /**< Service invoked before Fls_Init. */
+#define FLS_E_PARAM_POINTER       0x0Au /**< NULL pointer passed to version info API. */
+#define FLS_E_ALREADY_INITIALIZED 0x0Bu /**< Fls_Init called while already initialized. */
+
+/* Runtime errors (SWS_Fls_91001). */
+#define FLS_E_ERASE_FAILED        0x01u /**< Flash erase failed on target media. */
+#define FLS_E_WRITE_FAILED        0x02u /**< Flash program failed on target media. */
+#define FLS_E_READ_FAILED         0x03u /**< Flash read failed on target media. */
+#define FLS_E_COMPARE_FAILED      0x04u /**< Flash compare failed on target media. */
+#define FLS_E_UNEXPECTED_FLASH_ID 0x05u /**< Backing media open/identity fault. */
+#define FLS_E_BUSY                0x06u /**< Service invoked while driver is busy. */
+#define FLS_E_VERIFY_ERASE_FAILED 0x07u /**< Erase verification detected non-erased bytes. */
+#define FLS_E_VERIFY_WRITE_FAILED 0x08u /**< Write verification detected mismatched bytes. */
+#define FLS_E_TIMEOUT             0x09u /**< Timeout supervision expired. */
 
 /* === Public Types ======================================================= */
 /** Byte offset from the start of the configured flash device. */

@@ -291,7 +291,13 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
         modules.push("Dem".to_owned());
     }
     if d.persistence.is_some() {
-        modules.extend(["NvM".to_owned(), "Fee".to_owned(), "Fls".to_owned()]);
+        modules.extend([
+            "NvM".to_owned(),
+            "MemIf".to_owned(),
+            "Fee".to_owned(),
+            "MemAcc".to_owned(),
+            "Fls".to_owned(),
+        ]);
     }
     if d.gpt.is_some() {
         modules.push("Gpt".to_owned());

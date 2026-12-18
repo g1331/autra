@@ -143,6 +143,7 @@ pub(in crate::integration) fn files(
     emit_crc_config(plan, &mut outputs)?;
     persistence::emit(
         description.persistence.as_ref(),
+        description.storage_lower.as_ref(),
         description.dem.as_ref(),
         description.ecum.is_some(),
         delivery_mode,

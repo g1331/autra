@@ -5,7 +5,7 @@
 /* === Includes =========================================================== */
 #include "NvM.h"
 #include "Crc.h"
-#include "Fee.h"
+#include "MemIf.h"
 #include "NvM_Cfg.h"
 #include "Det.h"
 #include "SchM_NvM.h"
@@ -32,10 +32,10 @@
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
-#error "NvM.c -> Fee.h: missing AUTOSAR release"
-#elif (FEE_AR_RELEASE_MAJOR_VERSION != 4U) || (FEE_AR_RELEASE_MINOR_VERSION != 10U)
-#error "NvM.c -> Fee.h: incompatible AUTOSAR release"
+#if !defined(MEMIF_AR_RELEASE_MAJOR_VERSION) || !defined(MEMIF_AR_RELEASE_MINOR_VERSION)
+#error "NvM.c -> MemIf.h: missing AUTOSAR release"
+#elif (MEMIF_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMIF_AR_RELEASE_MINOR_VERSION != 10U)
+#error "NvM.c -> MemIf.h: incompatible AUTOSAR release"
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -199,7 +199,7 @@ static NVM_CODE Std_ReturnType NvM_Submit(const NvM_JobType *job, const NvM_Bloc
     Std_ReturnType result;
     if (job->operation == NVM_READ) {
         const uint16 length = block->length + block->crc_bytes;
-        result = Fee_Read(slot, 0u, NvM_TransferBuffer, length);
+        result = MemIf_Read((uint16)block->device_index, slot, 0u, NvM_TransferBuffer, length);
     } else {
         if (!job->second) {
             const uint8 *source = (job->source == NULL_PTR) ? block->ram : job->source;
@@ -211,7 +211,7 @@ static NVM_CODE Std_ReturnType NvM_Submit(const NvM_JobType *job, const NvM_Bloc
                 NvM_TransferBuffer[(uint32)block->length + i] = (uint8)(crc >> (8u * i));
             }
         }
-        result = Fee_Write(slot, NvM_TransferBuffer);
+        result = MemIf_Write((uint16)block->device_index, slot, NvM_TransferBuffer);
     }
     return result;
 }
@@ -227,10 +227,10 @@ static NVM_CODE NvM_RequestResultType NvM_Advance(NvM_JobType *job)
             result = NVM_REQ_NOT_OK;
         }
     } else {
-        const MemIf_JobResultType fee = Fee_GetJobResult();
-        if (fee != MEMIF_JOB_PENDING) {
+        const MemIf_JobResultType lower = MemIf_GetJobResult((uint16)block->device_index);
+        if (lower != MEMIF_JOB_PENDING) {
             if (job->operation == NVM_READ) {
-                if ((fee == MEMIF_JOB_OK) && NvM_Valid(block)) {
+                if ((lower == MEMIF_JOB_OK) && NvM_Valid(block)) {
                     result = NVM_REQ_OK;
                 } else if ((!job->second) && (block->slot_b != 0u)) {
                     job->second = TRUE;
@@ -246,7 +246,7 @@ static NVM_CODE NvM_RequestResultType NvM_Advance(NvM_JobType *job)
                         destination[i] = data[i];
                     }
                 }
-            } else if (fee != MEMIF_JOB_OK) {
+            } else if (lower != MEMIF_JOB_OK) {
                 result = NVM_REQ_NOT_OK;
             } else if ((!job->second) && (block->slot_b != 0u)) {
                 job->second = TRUE;

@@ -500,6 +500,7 @@ function computeArchitectureModel(
   const demPresent = diag.dem.available;
   const nvmPresent = diag.nvm.available;
   const feePresent = Boolean(diag.nvm.feeObjectId || info('Fee') || plan?.persistence);
+  const memIfPresent = Boolean(info('MemIf') || feePresent || plan?.persistence);
   const flsPresent = Boolean(info('Fls') || feePresent || plan?.persistence);
   const canPresent = Boolean(
     info('Can') || info('CanIf') || info('CanTp') || comm.channels.length > 0,
@@ -787,11 +788,17 @@ function computeArchitectureModel(
         targetDiagTab: 'nvm',
       },
     ),
-    MemIf: makeModule('MemIf', 'neutral', '', 'planned', {
-      planned: true,
-      plannedDescKey: 'editor.arch.planned.MemIf',
-      plannedTag: 'M5',
-    }),
+    MemIf: makeModule(
+      'MemIf',
+      memIfPresent ? 'teal' : 'neutral',
+      memIfPresent ? 'Device Routing' : '',
+      'diagnostics',
+      {
+        planned: false,
+        presentOverride: memIfPresent,
+        targetDiagTab: 'nvm',
+      },
+    ),
     Fls: makeModule(
       'Fls',
       flsPresent ? 'teal' : 'neutral',

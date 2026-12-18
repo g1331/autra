@@ -35,9 +35,13 @@ impl ScheduledEntity {
         self.expiry_point.as_deref().unwrap_or(&self.alarm)
     }
 
-    /// The host Fee event drives its dedicated Fls device in the same owner task.
-    pub(in crate::integration) fn companion(&self) -> Option<&'static str> {
-        (!self.application && self.symbol == "Fee_MainFunction").then_some("Fls_MainFunction")
+    /// The host Fee event drives MemAcc and its dedicated Fls device in the same owner task.
+    pub(in crate::integration) fn companions(&self) -> &'static [&'static str] {
+        if !self.application && self.symbol == "Fee_MainFunction" {
+            &["MemAcc_MainFunction", "Fls_MainFunction"]
+        } else {
+            &[]
+        }
     }
 }
 

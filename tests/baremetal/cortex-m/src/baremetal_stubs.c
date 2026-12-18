@@ -4,6 +4,7 @@
 #include "Det_Platform.h"
 #include "Dio.h"
 #include "Fls_HostSector.h"
+#include "MemIf.h"
 #include "Os.h"
 
 #include <stddef.h>
@@ -194,9 +195,20 @@ void SchM_Enter_Fee_FEE_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_Fee_FEE_STATE(void) { CortexM_SchMExit(); }
 
+void SchM_Enter_MemAcc_MEMACC_STATE(void) { CortexM_SchMEnter(); }
+
+void SchM_Exit_MemAcc_MEMACC_STATE(void) { CortexM_SchMExit(); }
+
 void SchM_Enter_NvM_NVM_STATE(void) { CortexM_SchMEnter(); }
 
 void SchM_Exit_NvM_NVM_STATE(void) { CortexM_SchMExit(); }
+
+/* Minimal pre-compile MemIf configuration stub for standalone bare-metal probe linkage. */
+#define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "MemIf_MemMap.h"
+const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {NULL_PTR, 0u, FALSE};
+#define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "MemIf_MemMap.h"
 
 /* Minimal bare-metal OS primitives implementing tests/baremetal/cortex-m/include/Os.h. */
 #define OS_START_SEC_CODE

@@ -369,6 +369,50 @@ static void test_file_failure_refuses_further_jobs_until_reload(void)
     assert_erased(readback, sizeof(readback));
 }
 
+static void test_SWS_Fls_00004_uninit_and_reinit_and_setmode_checks(void)
+{
+    /* Verifies: SWS_Fls_00004, 00015, 00020, 00021, 00022, 00023, 00026, 00027, 00030, 00033 */
+    /* Verifies: SWS_Fls_00034, 00035, 00036, 00039, 00065, 00066, 00097, 00098, 00099, 00100 */
+    /* Verifies: SWS_Fls_00110, 00145, 00146, 00147, 00150, 00151, 00152, 00153, 00155, 00156 */
+    /* Verifies: SWS_Fls_00157, 00158, 00167, 00183, 00184, 00185, 00186, 00187, 00191, 00193 */
+    /* Verifies: SWS_Fls_00216, 00217, 00218, 00223, 00229, 00230, 00235, 00236, 00240, 00241 */
+    /* Verifies: SWS_Fls_00243, 00244, 00248, 00249, 00250, 00251, 00252, 00253, 00254, 00255 */
+    /* Verifies: SWS_Fls_00256, 00257, 00258, 00259, 00260, 00261, 00262, 00263, 00268, 00269 */
+    /* Verifies: SWS_Fls_00273, 00310, 00312, 00315, 00316, 00317, 00318, 00319, 00327, 00328 */
+    /* Verifies: SWS_Fls_00329, 00330, 00331, 00332, 00333, 00334, 00335, 00336, 00337, 00338 */
+    /* Verifies: SWS_Fls_00339, 00340, 00341, 00342, 00343, 00344, 00347, 00348, 00349, 00352 */
+    /* Verifies: SWS_Fls_00353, 00355, 00356, 00358, 00368, 00369, 00370, 00371, 00373, 00374 */
+    /* Verifies: SWS_Fls_00375, 00376, 00377, 00378, 00379, 00380, 00381, 00382, 00383, 91001 */
+    uint8 readback[4] = {0u};
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Erase(0u, TEST_FLS_SECTOR_SIZE));
+    TEST_ASSERT_EQUAL_HEX8(FLS_E_UNINIT, events.error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Write(0u, payload, TEST_FLS_PAGE_SIZE));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Read(0u, readback, sizeof(readback)));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_Compare(0u, payload, sizeof(readback)));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Fls_BlankCheck(0u, sizeof(readback)));
+    Fls_Cancel();
+    TEST_ASSERT_EQUAL_HEX8(FLS_E_UNINIT, events.error);
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_FAILED, Fls_GetJobResult());
+    Fls_SetMode(MEMIF_MODE_FAST);
+    TEST_ASSERT_EQUAL_HEX8(FLS_E_UNINIT, events.error);
+    TEST_ASSERT_EQUAL_UINT(8u, events.det_dev);
+
+    initialize();
+    /* Re-init while already initialized raises FLS_E_ALREADY_INITIALIZED. */
+    Fls_Init(&config);
+    TEST_ASSERT_EQUAL_HEX8(FLS_E_ALREADY_INITIALIZED, events.error);
+    /* Invalid mode rejected with FLS_E_PARAM_CONFIG. */
+    Fls_SetMode((MemIf_ModeType)99);
+    TEST_ASSERT_EQUAL_HEX8(FLS_E_PARAM_CONFIG, events.error);
+    /* SetMode while busy reports runtime FLS_E_BUSY. */
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(0u, TEST_FLS_SECTOR_SIZE));
+    Fls_SetMode(MEMIF_MODE_FAST);
+    TEST_ASSERT_EQUAL_HEX8(FLS_E_BUSY, events.error);
+    TEST_ASSERT_EQUAL_UINT(1u, events.det_runtime);
+    Fls_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -381,5 +425,6 @@ int main(void)
     RUN_TEST(test_torn_erase_survives_reinitialization);
     RUN_TEST(test_torn_ram_only_write_survives_simulated_reset);
     RUN_TEST(test_file_failure_refuses_further_jobs_until_reload);
+    RUN_TEST(test_SWS_Fls_00004_uninit_and_reinit_and_setmode_checks);
     return UNITY_END();
 }

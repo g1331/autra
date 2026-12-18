@@ -234,7 +234,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         }
         config.push_str(&format!("        {symbol}\n"));
         let Some(entity) = entity else { continue };
-        if let Some(companion) = entity.companion() {
+        for companion in entity.companions() {
             config.push_str(&format!("        {companion}();\n"));
         }
         if !entity.application && entity.symbol == com.transmit_main.symbol {
@@ -381,7 +381,15 @@ pub(super) fn append_stack_lifecycle(
     source: &mut RuntimeConfigSource,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     if description.persistence.is_some() {
-        source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"NvM.h\"\n");
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_MemAcc.h\"\n");
+        source.versions.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            "SchM_MemAcc.h",
+            "RTE",
+        ));
+        source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"MemAcc.h\"\n#include \"MemIf.h\"\n#include \"NvM.h\"\n");
     }
     if description.dem.is_some() {
         source

@@ -427,6 +427,10 @@ pub(super) fn emit_os_and_cfg_headers(
                 | "LinTrcv"
                 | "LinIf"
                 | "LinSM"
+                | "Fee"
+                | "Fls"
+                | "MemIf"
+                | "MemAcc"
         ) {
             continue;
         }
@@ -533,6 +537,7 @@ pub(super) fn emit_schm_and_target_headers(
         ("LSduR", "LSDUR"),
         ("Fee", "FEE"),
         ("Fls", "FLS"),
+        ("MemAcc", "MEMACC"),
         ("NvM", "NVM"),
     ]
     .into_iter()
@@ -627,7 +632,7 @@ pub(super) fn emit_schm_and_target_headers(
     )?;
     for module in [
         "Can", "CanIf", "CanTp", "Com", "ComM", "BswM", "Dcm", "Det", "PduR", "LSduR", "Fee",
-        "Fls", "NvM",
+        "Fls", "MemAcc", "NvM",
     ]
     .into_iter()
     .chain(description.dem.as_ref().map(|_| "Dem"))

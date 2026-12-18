@@ -1323,7 +1323,7 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
   });
 
   test('PR #827 review regressions: per-level 0x27 isolation, single-DID 0x2E autofill guard, per-subfn 0x31 hints, modal Reset NV dialog, atomic NvM toggle, and MemIf/Fee/Fls truth alignment', () => {
-    // 1) ArchitectureCanvas: MemIf remains M5 planned, while Fee (Dual-Bank · Fls) and Fls (Virtual NOR) are delivered
+    // 1) ArchitectureCanvas: MemIf (Device Routing), Fee (Dual-Bank · Fls), and Fls (Virtual NOR) are delivered
     const archC = mockController({
       workspace: mockWorkspace(),
       capabilities: mockCapabilities({ hasWorkspace: true }),
@@ -1334,8 +1334,12 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     const feeCard = arch.container.querySelector('[data-mod="Fee"]');
     const flsCard = arch.container.querySelector('[data-mod="Fls"]');
     const crcCard = arch.container.querySelector('[data-mod="Crc"]');
+    expect(memIfCard.dataset.present).toBe('true');
+    expect(memIfCard.dataset.role).toBe('teal');
+    expect(memIfCard.className).not.toContain('planned');
+    expect(memIfCard.textContent).toContain('Device Routing');
     expect(memIfCard.textContent).not.toContain('M2');
-    expect(memIfCard.textContent).toContain('M5');
+    expect(memIfCard.textContent).not.toContain('M5');
     expect(feeCard.dataset.present).toBe('true');
     expect(feeCard.textContent).toContain('Dual-Bank · Fls');
     expect(feeCard.textContent).not.toContain('host_fee_image.bin');

@@ -60,7 +60,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager")]),
     ("Memory", [
         d("NvM", "NVRAMManager"), m("BulkNvM", "BulkNvDataManager"),
-        m("MemIf", "MemoryAbstractionInterface"), m("MemAcc", "MemoryAccess"),
+        d("MemIf", "MemoryAbstractionInterface"), d("MemAcc", "MemoryAccess"),
         d("Fee", "FlashEEPROMEmulation"), m("Ea", "EEPROMAbstraction")]),
     ("Communication", [
         d("Com", "COM"), d("PduR", "PDURouter"), d("LSduR", "LSduRouter"), d("ComM", "COMManager"),

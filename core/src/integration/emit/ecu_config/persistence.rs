@@ -1,33 +1,423 @@
-//! Emit block descriptors, ROM defaults and the host lifecycle that owns the image.
+//! Emit MemIf, MemAcc, Fee, Fls, and NvM pre-compile configuration and host persistence lifecycle.
 use super::super::outputs::ECU;
 use super::super::{PlanDiagnostic, c_layout, outputs};
 use crate::integration::inspect::dem::DemContract;
-use crate::integration::inspect::persistence::PersistenceContract;
+use crate::integration::inspect::persistence::{
+    FeeBlockContract, FeeContract, FlsContract, MemAccAreaContract, MemAccContract,
+    MemAccSubAreaContract, MemIfContract, PersistenceContract, StorageLowerContract,
+};
 
-const FLS_PAGE: u64 = 32;
-const FLS_SECTOR: u64 = 256;
-const FEE_BANK_HEADER: u64 = 2 * FLS_PAGE;
-const FEE_RECORD_OVERHEAD: u64 = 2 * FLS_PAGE;
+fn std_switch(enabled: bool) -> &'static str {
+    if enabled { "STD_ON" } else { "STD_OFF" }
+}
 
-fn round_up(bytes: u64, alignment: u64) -> u64 {
-    bytes.div_ceil(alignment) * alignment
+fn c_bool(enabled: bool) -> &'static str {
+    if enabled { "TRUE" } else { "FALSE" }
+}
+
+fn default_lower() -> StorageLowerContract {
+    StorageLowerContract {
+        memif: MemIfContract {
+            dev_error_detect: true,
+            number_of_devices: 1,
+        },
+        fee: FeeContract {
+            dev_error_detect: true,
+            polling_mode: true,
+            virtual_page_size: 32,
+            minimum_read_page_size: 32,
+            address_area_id: 0,
+            bank_size: 256,
+            workspace_size: 64,
+            blocks: vec![FeeBlockContract {
+                number: 1,
+                length: 1,
+                immediate: false,
+                write_cycles: 0,
+            }],
+            block_overhead: 64,
+            page_overhead: 0,
+        },
+        memacc: MemAccContract {
+            dev_error_detect: true,
+            compare_api: true,
+            areas: vec![MemAccAreaContract {
+                area_id: 0,
+                priority: 0,
+                buffer_alignment: 32,
+                notify_fee: false,
+                sub_areas: vec![MemAccSubAreaContract {
+                    logical_start: 0,
+                    physical_start: 0,
+                    number_of_sectors: 2,
+                    sector_size: 256,
+                    page_size: 32,
+                    erase_retries: 0,
+                    write_retries: 0,
+                }],
+            }],
+        },
+        fls: FlsContract {
+            dev_error_detect: true,
+            cancel_api: true,
+            compare_api: true,
+            blank_check_api: true,
+            get_status_api: true,
+            get_job_result_api: true,
+            set_mode_api: true,
+            erase_verification: false,
+            write_verification: false,
+            driver_index: 0,
+            base_address: 0,
+            total_size: 512,
+            sector_size: 256,
+            page_size: 32,
+            default_mode: "MEMIF_MODE_SLOW",
+            max_read_normal: 256,
+            max_read_fast: 256,
+            max_write_normal: 32,
+            max_write_fast: 32,
+        },
+    }
+}
+
+fn emit_memif(
+    memif: &MemIfContract,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    let header = format!(
+        r#"{includes}#include "Std_Types.h"
+#include "MemIf_Version.h"
+#include "MemMap_Version.h"
+{versions}{checks}{macros}#define MEMIF_DEV_ERROR_DETECT {det} /**< ECUC_MemIf_00035: MemIfDevErrorDetect. */
+#define MEMIF_VERSION_INFO_API STD_OFF /**< ECUC_MemIf_00032: MemIfVersionInfoApi. */
+#define MEMIF_NUMBER_OF_DEVICES {devices}u /**< ECUC_MemIf_00033: MemIfNumberOfDevices. */
+"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("MemIf_Cfg.h", "MemIf_Version.h", "MEMIF")
+            + &c_layout::release_check("MemIf_Cfg.h", "MemIf_MemMap.h", "MEMMAP"),
+        macros = c_layout::banner("Public Macros"),
+        det = std_switch(memif.dev_error_detect),
+        devices = memif.number_of_devices,
+    );
+    outputs.emit(
+        ECU,
+        "include/MemIf_Cfg.h",
+        c_layout::header("MEMIF_CFG_H", &header),
+    )?;
+
+    let cfg_start = c_layout::section("MEMIF", "MemIf", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
+    let cfg_stop = c_layout::section("MEMIF", "MemIf", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
+    let source = format!(
+        r#"/** @file Selected MemIf static device routing table. */
+{includes}#include "MemIf_Cfg.h"
+#include "MemIf.h"
+#include "Fee.h"
+{versions}{checks}{private_data}{cfg_start}static const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_DeviceConfigType memif_devices[MEMIF_NUMBER_OF_DEVICES] = {{
+    {{
+        0u,
+        Fee_Read,
+        Fee_Write,
+        Fee_Cancel,
+        Fee_GetStatus,
+        Fee_GetJobResult,
+        Fee_InvalidateBlock,
+        Fee_EraseImmediateBlock
+    }}
+}};
+{cfg_stop}{public_data}{cfg_start}const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {{
+    memif_devices,
+    MEMIF_NUMBER_OF_DEVICES,
+    {det_bool}
+}};
+{cfg_stop}"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("MemIf_PBcfg.c", "MemIf.h", "MEMIF")
+            + &c_layout::release_check("MemIf_PBcfg.c", "Fee.h", "FEE")
+            + &c_layout::release_check("MemIf_PBcfg.c", "MemIf_MemMap.h", "MEMMAP"),
+        private_data = c_layout::banner("Private Data"),
+        public_data = c_layout::banner("Public Data"),
+        det_bool = c_bool(memif.dev_error_detect),
+    );
+    outputs.emit(ECU, "src/MemIf_PBcfg.c", source)
+}
+
+fn emit_memacc(
+    memacc: &MemAccContract,
+    fls: &FlsContract,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    let area_count = memacc.areas.len().max(1);
+    let header = format!(
+        r#"{includes}#include "Std_Types.h"
+#include "MemAcc_Version.h"
+#include "MemMap_Version.h"
+{versions}{checks}{macros}#define MEMACC_DEV_ERROR_DETECT {det} /**< ECUC_MemAcc_00005: MemAccDevErrorDetect. */
+#define MEMACC_COMPARE_API {compare} /**< ECUC_MemAcc_00006: MemAccCompareApi. */
+#define MEMACC_VERSION_INFO_API STD_OFF /**< ECUC_MemAcc_00002: MemAccVersionInfoApi disabled pending vendor ID. */
+#define MEMACC_MEM_HW_INTERNAL 0u /**< Default host/internal Fls hardware instance identifier. */
+#define MEMACC_MAX_ADDRESS_AREAS {area_count}u /**< Configured MemAcc address area capacity. */
+#define MEMACC_AREA_COUNT {area_count}u /**< Number of configured MemAcc address areas. */
+"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("MemAcc_Cfg.h", "MemAcc_Version.h", "MEMACC")
+            + &c_layout::release_check("MemAcc_Cfg.h", "MemAcc_MemMap.h", "MEMMAP"),
+        macros = c_layout::banner("Public Macros"),
+        det = std_switch(memacc.dev_error_detect),
+        compare = std_switch(memacc.compare_api),
+    );
+    outputs.emit(
+        ECU,
+        "include/MemAcc_Cfg.h",
+        c_layout::header("MEMACC_CFG_H", &header),
+    )?;
+
+    let mut sub_tables = String::new();
+    let mut area_entries = String::new();
+    for (idx, area) in memacc.areas.iter().enumerate() {
+        let mut subs = String::new();
+        for sub in &area.sub_areas {
+            let span = u64::from(sub.number_of_sectors) * u64::from(sub.sector_size);
+            subs.push_str(&format!(
+                "    {{ {}u, {}u, {span}u, {}u, {}u, 1u, MEMACC_MEM_HW_INTERNAL, {}u, {}u, {}u, TRUE, NULL_PTR }},\n",
+                sub.logical_start,
+                sub.physical_start,
+                sub.sector_size,
+                sub.page_size,
+                fls.driver_index,
+                sub.erase_retries,
+                sub.write_retries,
+            ));
+        }
+        sub_tables.push_str(&format!(
+            "static const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_SubAddressAreaConfigType memacc_cfg_sub_areas_{idx}[{}u] = {{\n{subs}}};\n",
+            area.sub_areas.len()
+        ));
+        let callback = if area.notify_fee {
+            "Fee_MemAccJobEndNotification"
+        } else {
+            "NULL_PTR"
+        };
+        area_entries.push_str(&format!(
+            "    {{ {}u, {}u, {}u, {callback}, memacc_cfg_sub_areas_{idx}, {}u }},\n",
+            area.area_id,
+            area.priority,
+            area.buffer_alignment,
+            area.sub_areas.len(),
+        ));
+    }
+    let cfg_start = c_layout::section("MEMACC", "MemAcc", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
+    let cfg_stop = c_layout::section(
+        "MEMACC",
+        "MemAcc",
+        "CONFIG_DATA_PREBUILD_UNSPECIFIED",
+        false,
+    );
+    let fee_include = if memacc.areas.iter().any(|area| area.notify_fee) {
+        "#include \"Fee.h\"\n"
+    } else {
+        ""
+    };
+    let fee_check = if memacc.areas.iter().any(|area| area.notify_fee) {
+        c_layout::release_check("MemAcc_PBcfg.c", "Fee.h", "FEE")
+    } else {
+        String::new()
+    };
+    let source = format!(
+        r#"/** @file Selected MemAcc address-area and sub-address-area configuration table. */
+{includes}#include "MemAcc_Cfg.h"
+#include "MemAcc.h"
+{fee_include}{versions}{checks}{private_data}{cfg_start}{sub_tables}static const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_AddressAreaConfigType memacc_cfg_areas[MEMACC_AREA_COUNT] = {{
+{area_entries}}};
+{cfg_stop}{public_data}{cfg_start}const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Config = {{
+    memacc_cfg_areas,
+    MEMACC_AREA_COUNT
+}};
+{cfg_stop}"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("MemAcc_PBcfg.c", "MemAcc.h", "MEMACC")
+            + &fee_check
+            + &c_layout::release_check("MemAcc_PBcfg.c", "MemAcc_MemMap.h", "MEMMAP"),
+        private_data = c_layout::banner("Private Data"),
+        public_data = c_layout::banner("Public Data"),
+    );
+    outputs.emit(ECU, "src/MemAcc_PBcfg.c", source)
+}
+
+fn emit_fee(
+    fee: &FeeContract,
+    fls: &FlsContract,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    let block_count = fee.blocks.len().max(1);
+    let header = format!(
+        r#"{includes}#include "Std_Types.h"
+#include "Fee_Version.h"
+#include "MemMap_Version.h"
+{versions}{checks}{macros}#define FEE_DEV_ERROR_DETECT {det} /**< ECUC_Fee_00111: FeeDevErrorDetect. */
+#define FEE_POLLING_MODE {polling} /**< ECUC_Fee_00114: FeePollingMode. */
+#define FEE_VERSION_INFO_API STD_OFF /**< ECUC_Fee_00115: FeeVersionInfoApi. */
+#define FEE_VIRTUAL_PAGE_SIZE {vpage}u /**< ECUC_Fee_00116: FeeVirtualPageSize. */
+#define FEE_MINIMUM_READ_PAGE_SIZE {rpage}u /**< ECUC_Fee_00156: FeeMinimumReadPageSize. */
+#define FEE_BLOCK_OVERHEAD {blk_oh}u /**< ECUC_Fee_00117: FeeBlockOverhead. */
+#define FEE_PAGE_OVERHEAD {pg_oh}u /**< ECUC_Fee_00118: FeePageOverhead. */
+#define FEE_BLOCK_COUNT {block_count}u /**< Configured Fee logical block count. */
+#define FEE_ADDRESS_AREA_ID {area_id}u /**< Bound MemAcc address area identifier. */
+#define FEE_BANK_SIZE {bank_size}u /**< Byte size of one Fee flash bank. */
+#define FEE_WORKSPACE_SIZE {workspace}u /**< Byte size of the Fee aligned transfer buffer. */
+"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("Fee_Cfg.h", "Fee_Version.h", "FEE")
+            + &c_layout::release_check("Fee_Cfg.h", "Fee_MemMap.h", "MEMMAP"),
+        macros = c_layout::banner("Public Macros"),
+        det = std_switch(fee.dev_error_detect),
+        polling = std_switch(fee.polling_mode),
+        vpage = fee.virtual_page_size,
+        rpage = fee.minimum_read_page_size,
+        blk_oh = fee.block_overhead,
+        pg_oh = fee.page_overhead,
+        area_id = fee.address_area_id,
+        bank_size = fee.bank_size,
+        workspace = fee.workspace_size,
+    );
+    outputs.emit(
+        ECU,
+        "include/Fee_Cfg.h",
+        c_layout::header("FEE_CFG_H", &header),
+    )?;
+
+    let mut block_entries = String::new();
+    for block in &fee.blocks {
+        block_entries.push_str(&format!(
+            "    {{ {}u, {}u, {}, {}u }},\n",
+            block.number,
+            block.length,
+            c_bool(block.immediate),
+            block.write_cycles,
+        ));
+    }
+    let var_start = c_layout::section("FEE", "Fee", "VAR_CLEARED_UNSPECIFIED", true);
+    let var_stop = c_layout::section("FEE", "Fee", "VAR_CLEARED_UNSPECIFIED", false);
+    let cfg_start = c_layout::section("FEE", "Fee", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
+    let cfg_stop = c_layout::section("FEE", "Fee", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
+    let source = format!(
+        r#"/** @file Selected Fee block descriptors and pre-compile layout configuration. */
+{includes}#include "Fee_Cfg.h"
+#include "Fee.h"
+{versions}{checks}{private_data}{var_start}static FEE_VAR_CLEARED uint32 fee_index[FEE_BLOCK_COUNT];
+static FEE_VAR_CLEARED uint8 fee_buffer[FEE_WORKSPACE_SIZE];
+{var_stop}{cfg_start}static const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType fee_blocks[FEE_BLOCK_COUNT] = {{
+{block_entries}}};
+{cfg_stop}{public_data}{cfg_start}const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType Fee_Config = {{
+    fee_blocks,
+    FEE_BLOCK_COUNT,
+    0u,
+    FEE_BANK_SIZE,
+    {sector}u,
+    FEE_VIRTUAL_PAGE_SIZE,
+    0u,
+    fee_index,
+    fee_buffer,
+    FEE_WORKSPACE_SIZE,
+    FEE_ADDRESS_AREA_ID,
+    NULL_PTR,
+    NULL_PTR
+}};
+{cfg_stop}"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("Fee_PBcfg.c", "Fee.h", "FEE")
+            + &c_layout::release_check("Fee_PBcfg.c", "Fee_MemMap.h", "MEMMAP"),
+        private_data = c_layout::banner("Private Data"),
+        public_data = c_layout::banner("Public Data"),
+        sector = fls.sector_size,
+    );
+    outputs.emit(ECU, "src/Fee_PBcfg.c", source)
+}
+
+fn emit_fls_cfg(
+    fls: &FlsContract,
+    outputs: &mut outputs::EcuOutputs,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    let header = format!(
+        r#"{includes}#include "Std_Types.h"
+#include "Fls_Version.h"
+#include "MemMap_Version.h"
+{versions}{checks}{macros}#define FLS_DEV_ERROR_DETECT {det} /**< ECUC_Fls_00287: FlsDevErrorDetect. */
+#define FLS_CANCEL_API {cancel} /**< ECUC_Fls_00285: FlsCancelApi. */
+#define FLS_COMPARE_API {compare} /**< ECUC_Fls_00286: FlsCompareApi. */
+#define FLS_BLANK_CHECK_API {blank} /**< ECUC_Fls_00319: FlsBlankCheckApi. */
+#define FLS_GET_JOB_RESULT_API {job_res} /**< ECUC_Fls_00289: FlsGetJobResultApi. */
+#define FLS_GET_STATUS_API {status} /**< ECUC_Fls_00290: FlsGetStatusApi. */
+#define FLS_SET_MODE_API {mode} /**< ECUC_Fls_00291: FlsSetModeApi. */
+#define FLS_VERSION_INFO_API STD_OFF /**< ECUC_Fls_00293: FlsVersionInfoApi. */
+#define FLS_ERASE_VERIFICATION_ENABLED {erase_v} /**< ECUC_Fls_00321: FlsEraseVerificationEnabled. */
+#define FLS_WRITE_VERIFICATION_ENABLED {write_v} /**< ECUC_Fls_00320: FlsWriteVerificationEnabled. */
+#define FLS_DRIVER_INDEX {drv_idx}u /**< ECUC_Fls_00288: FlsDriverIndex. */
+#define FLS_BASE_ADDRESS {base}u /**< ECUC_Fls_00169: FlsBaseAddress. */
+#define FLS_TOTAL_SIZE {total}u /**< ECUC_Fls_00170: FlsTotalSize. */
+#define FLS_SECTOR_SIZE {sector}u /**< ECUC_Fls_00282: FlsSectorSize. */
+#define FLS_PAGE_SIZE {page}u /**< ECUC_Fls_00281: FlsPageSize. */
+"#,
+        includes = c_layout::banner("Includes"),
+        versions = c_layout::banner("Version Checks"),
+        checks = c_layout::release_check("Fls_Cfg.h", "Fls_Version.h", "FLS")
+            + &c_layout::release_check("Fls_Cfg.h", "Fls_MemMap.h", "MEMMAP"),
+        macros = c_layout::banner("Public Macros"),
+        det = std_switch(fls.dev_error_detect),
+        cancel = std_switch(fls.cancel_api),
+        compare = std_switch(fls.compare_api),
+        blank = std_switch(fls.blank_check_api),
+        job_res = std_switch(fls.get_job_result_api),
+        status = std_switch(fls.get_status_api),
+        mode = std_switch(fls.set_mode_api),
+        erase_v = std_switch(fls.erase_verification),
+        write_v = std_switch(fls.write_verification),
+        drv_idx = fls.driver_index,
+        base = fls.base_address,
+        total = fls.total_size,
+        sector = fls.sector_size,
+        page = fls.page_size,
+    );
+    outputs.emit(
+        ECU,
+        "include/Fls_Cfg.h",
+        c_layout::header("FLS_CFG_H", &header),
+    )
 }
 
 pub(super) fn emit(
     persistence: Option<&PersistenceContract>,
+    storage_lower: Option<&StorageLowerContract>,
     dem: Option<&DemContract>,
     ecum_enabled: bool,
     delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    let synthesized;
+    let lower = match storage_lower {
+        Some(lower) => lower,
+        None => {
+            synthesized = default_lower();
+            &synthesized
+        }
+    };
+    emit_memif(&lower.memif, outputs)?;
+    emit_memacc(&lower.memacc, &lower.fls, outputs)?;
+    emit_fee(&lower.fee, &lower.fls, outputs)?;
+    emit_fls_cfg(&lower.fls, outputs)?;
+
     let blocks = persistence.map_or(&[][..], |config| &config.blocks);
     let mut rom_data = String::new();
     let mut ram_data = String::new();
     let mut descriptors = String::new();
-    let mut slots = String::new();
-    let mut live_bytes = 0;
-    let mut count = 0;
-    let mut max_slot = 1;
+    let mut count = 0u64;
+    let mut max_slot = 1usize;
     let mut key = persistence
         .map_or(0, |config| config.configuration_id)
         .to_le_bytes()
@@ -56,14 +446,10 @@ pub(super) fn emit(
         };
         let second = block.slot_b.unwrap_or(0);
         descriptors.push_str(&format!(
-            "    {{ {}u, {}u, {second}u, {length}u, {}u, {ram}, rom_{index} }},\n",
+            "    {{ {}u, {}u, {second}u, {length}u, {}u, 0u, {ram}, rom_{index} }},\n",
             block.id, block.slot_a, block.crc_bytes
         ));
-        for number in [Some(block.slot_a), block.slot_b].into_iter().flatten() {
-            slots.push_str(&format!("    {{ {number}u, {slot_length}u }},\n"));
-            live_bytes += FEE_RECORD_OVERHEAD + round_up(slot_length as u64, FLS_PAGE);
-            count += 1;
-        }
+        count += if block.slot_b.is_some() { 2 } else { 1 };
         for value in [block.id, block.slot_a, second, length as u16] {
             key.extend(value.to_le_bytes());
         }
@@ -98,6 +484,7 @@ typedef struct {{
     uint16 slot_b; /**< Second logical Fee block number, or zero for NATIVE. */
     uint16 length; /**< Payload byte count. */
     uint8 crc_bytes; /**< Serialized checksum width. */
+    uint8 device_index; /**< Target MemIf device index. */
     uint8 *ram; /**< Permanent RAM for lifecycle reads and writes. */
     const uint8 *rom; /**< Configured defaults for recovery. */
 }} NvM_BlockType;
@@ -151,21 +538,13 @@ NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_C
         let blocks = config.blocks.len();
         let key_length = key.len();
         let key = bytes(&key);
-        let page = FLS_PAGE;
-        let sector = FLS_SECTOR;
-        let padded_slot = round_up(max_slot as u64, page);
-        let workspace = padded_slot.max(FEE_BANK_HEADER);
-        // Fit two full sets of records plus an additional maximum-sized append.
-        let bank_size = round_up(
-            FEE_BANK_HEADER + 2 * live_bytes + FEE_RECORD_OVERHEAD + padded_slot,
-            sector,
-        );
-        let image_size = u32::try_from(2 * bank_size).map_err(|_| {
-            PlanDiagnostic::plan_premise("Fee flash image exceeds Fls address range")
-        })?;
+        let page = u64::from(lower.fls.page_size);
+        let sector = u64::from(lower.fls.sector_size);
+        let bank_size = u64::from(lower.fee.bank_size);
+        let image_size = lower.fls.total_size;
         // A scan and each slot request can each traverse a bank and perform a rotation.
-        // The per-page allowance covers Fee dispatch, reads, page programs and sector erases.
-        let budget = (count as u64 + 1) * (12 * (bank_size / page) + 16);
+        // The per-page allowance covers Fee dispatch, MemAcc arbitration, reads, writes and erases.
+        let budget = (count + 1) * (16 * (bank_size / page) + 32);
         let dem_header = dem.map_or("", |_| "#include \"Dem_Cfg.h\"\n");
         let pre_init = dem.map_or("", |_| "    Dem_PreInit();\n");
         let dem_init = dem.map_or("", |_| "    else {\n        Dem_Init(NULL_PTR);\n    }\n");
@@ -192,6 +571,7 @@ NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_C
         }}
         NvM_MainFunction();
         Fee_MainFunction();
+        MemAcc_MainFunction();
         Fls_MainFunction();
     }}
     return status;
@@ -209,23 +589,21 @@ NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_C
 #include "Fls.h"
 #include "Fls_HostSector.h"
 #include "Fls_HostStoreControl.h"
+#include "MemAcc.h"
+#include "SchM_MemAcc.h"
 {dem_header}{private_data}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 {ram_data}static NVM_VAR_CLEARED uint8 image[{image_size}u];
-static NVM_VAR_CLEARED uint8 fee_buffer[{workspace}u];
-static NVM_VAR_CLEARED uint32 fee_index[{count}u];
 static NVM_VAR_CLEARED Fee_ConfigType fee;
 static NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
-{config_start}{rom_data}static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType slots[] = {{
-{slots}}};
-static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_StorageType fls_storage = {{ image, NULL_PTR }};
+{config_start}{rom_data}static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_StorageType fls_storage = {{ image, NULL_PTR }};
 static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_ConfigType fls_config = {{
     {image_size}u, {sector}u, {page}u,
-    {{ {sector}u, {page}u }}, {{ {sector}u, {page}u }},
-    MEMIF_MODE_SLOW, NULL_PTR, NULL_PTR, &fls_storage
+    {{ {max_read_normal}u, {max_write_normal}u }}, {{ {max_read_fast}u, {max_write_fast}u }},
+    {default_mode}, MemAcc_MainFunction, MemAcc_MainFunction, &fls_storage
 }};
 static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[] = {{ {key} }};
 {config_stop}{public_data}{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 * const NvM_TransferBuffer = transfer_buffer;
@@ -240,6 +618,7 @@ static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
         NvM_RequestResultType result;
         NvM_MainFunction();
         Fee_MainFunction();
+        MemAcc_MainFunction();
         Fls_MainFunction();
         if (NvM_GetErrorStatus(0u, &result) != E_OK) {{
             break;
@@ -268,13 +647,11 @@ static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 #include "EcuM_MemMap.h"
 ECUM_CODE void {startup_symbol}(void)
 {{
-{pre_init}    const uint32 layout = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
-    const Fee_ConfigType fee_config = {{
-        slots, {count}u, 0u, {bank_size}u, {sector}u, {page}u, layout, fee_index, fee_buffer, {workspace}u
-    }};
-    fee = fee_config;
+{pre_init}    fee = Fee_Config;
+    fee.layout_id = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
     Fls_Init(&fls_config);
     Fls_HostStoreLoad(image, {image_size}u);
+    MemAcc_Init(&MemAcc_Config);
     Fee_Init(&fee);
     NvM_Init(NULL_PTR);
     NvM_ReadAll();
@@ -302,6 +679,11 @@ RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 #include "Rte_MemMap.h"
 "#,
             startup_symbol = if ecum_enabled { "Ecu_PersistenceStartupTwo" } else { "EcuM_StartupTwo" },
+            max_read_normal = lower.fls.max_read_normal,
+            max_write_normal = lower.fls.max_write_normal,
+            max_read_fast = lower.fls.max_read_fast,
+            max_write_fast = lower.fls.max_write_fast,
+            default_mode = lower.fls.default_mode,
             private_data = c_layout::banner("Private Data"),
             public_data = c_layout::banner("Public Data"),
             private_functions = c_layout::banner("Private Functions"),

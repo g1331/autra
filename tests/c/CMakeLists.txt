@@ -152,6 +152,26 @@ target_link_libraries(test_fls PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")
 add_test(NAME fls COMMAND test_fls WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fls")
 
+add_executable(test_fls_verify test_fls_verify.c "${mcal}/Fls/src/Fls.c" "${host}/src/Fls_HostSector.c")
+target_compile_definitions(test_fls_verify PRIVATE
+    FLS_ERASE_VERIFICATION_ENABLED=STD_ON
+    FLS_WRITE_VERIFICATION_ENABLED=STD_ON)
+target_include_directories(test_fls_verify PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    "${common}"
+    ${module_includes}
+    "${host}/include")
+target_link_libraries(test_fls_verify PRIVATE unity)
+add_test(NAME fls_verify COMMAND test_fls_verify)
+
+add_executable(test_memif test_memif.c)
+target_link_libraries(test_memif PRIVATE bsw_reference unity)
+add_test(NAME memif COMMAND test_memif)
+
+add_executable(test_memacc test_memacc.c)
+target_link_libraries(test_memacc PRIVATE bsw_reference unity)
+add_test(NAME memacc COMMAND test_memacc)
+
 add_executable(test_gpt test_gpt.c)
 target_link_libraries(test_gpt PRIVATE bsw_reference unity)
 add_test(NAME gpt COMMAND test_gpt)

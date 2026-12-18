@@ -29,6 +29,7 @@ export type DeliveredArchModuleId =
   | 'NvM'
   | 'Fee'
   | 'Crc'
+  | 'MemIf'
   | 'Com'
   | 'Dcm'
   | 'PduR'
@@ -62,10 +63,11 @@ export const DELIVERED_ARCH_MODULES: readonly DeliveredArchModuleId[] = [
   'Dem',
   'WdgM',
   'WdgIf',
-  // Memory (3; MemIf excluded as M5 placeholder)
+  // Memory (4)
   'NvM',
   'Fee',
   'Crc',
+  'MemIf',
   // Communication & Diagnostics · Common (6)
   'Com',
   'Dcm',
@@ -188,6 +190,12 @@ export const ARCH_MODULE_META: Readonly<Record<string, ModuleCatalogMeta>> = {
     id: 'Fee',
     layerKey: 'editor.arch.col.memory',
     aliases: ['fee', 'flash eeprom', 'eeprom emulation', '双bank'],
+    roleClass: 'role-teal',
+  },
+  MemIf: {
+    id: 'MemIf',
+    layerKey: 'editor.arch.col.memory',
+    aliases: ['memif', 'memory abstraction', 'device routing', '内存抽象接口'],
     roleClass: 'role-teal',
   },
   Crc: {
@@ -492,14 +500,7 @@ export function resolveModuleNavigation(
   const { projection, linProjection } = context;
   const linStatus = context.linProjectionStatus ?? 'idle';
 
-  // 1. Explicit planned / extension cards (MemIf M5, CDD).
-  if (moduleId === 'MemIf') {
-    return {
-      kind: 'planned-help',
-      name: 'MemIf',
-      descKey: request.plannedDescKey ?? 'editor.arch.planned.MemIf',
-    };
-  }
+  // 1. Explicit planned / extension cards (CDD).
   if (moduleId === 'CDD') {
     return {
       kind: 'planned-help',
@@ -623,7 +624,11 @@ export function resolveModuleNavigation(
       request.targetDiagTab ??
       (moduleId === 'Dem'
         ? 'dem'
-        : moduleId === 'NvM' || moduleId === 'Fee' || moduleId === 'Fls' || moduleId === 'Crc'
+        : moduleId === 'NvM' ||
+            moduleId === 'MemIf' ||
+            moduleId === 'Fee' ||
+            moduleId === 'Fls' ||
+            moduleId === 'Crc'
           ? 'nvm'
           : moduleId === 'Dcm'
             ? 'did'
@@ -660,6 +665,7 @@ function defaultViewForModule(
   if (
     moduleId === 'Dem' ||
     moduleId === 'NvM' ||
+    moduleId === 'MemIf' ||
     moduleId === 'Fee' ||
     moduleId === 'Fls' ||
     moduleId === 'Crc' ||

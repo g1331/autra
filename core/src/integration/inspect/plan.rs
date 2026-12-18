@@ -42,6 +42,8 @@ pub struct PlanDescription {
     pub mode_runtime: Option<super::mode::ModeRuntimeContract>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub persistence: Option<super::persistence::PersistenceContract>,
+    #[serde(skip)]
+    pub storage_lower: Option<super::persistence::StorageLowerContract>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dem: Option<super::dem::DemContract>,
     #[serde(skip)]
@@ -188,6 +190,7 @@ pub(in crate::integration) struct CompositionInputs {
     mode_runtime: super::mode::ModeRuntimeContract,
     composition: super::composition::CompositionContract,
     persistence: Option<super::persistence::PersistenceContract>,
+    storage_lower: Option<super::persistence::StorageLowerContract>,
     dem: Option<super::dem::DemContract>,
     gpt: Option<super::gpt::GptContract>,
     ecum: Option<super::ecum::EcuMContract>,
@@ -241,7 +244,7 @@ pub(in crate::integration) fn inspect_composition(
         })
         .map(|runnable| runnable.path.clone())
         .collect();
-    let persistence = super::persistence::inspect(graph)?;
+    let (persistence, storage_lower) = super::persistence::inspect(graph)?;
     let dem = super::dem::inspect(graph, definition_catalog, persistence.as_ref())?;
     let gpt = super::gpt::inspect(graph)?;
     let ecum = super::ecum::inspect(graph)?;
@@ -958,6 +961,7 @@ pub(in crate::integration) fn inspect_composition(
         mode_runtime,
         composition,
         persistence,
+        storage_lower,
         dem,
         gpt,
         ecum,
@@ -1089,6 +1093,7 @@ fn assemble_composition(
         mode_runtime,
         composition,
         persistence,
+        storage_lower,
         dem,
         gpt,
         ecum,
@@ -1131,6 +1136,7 @@ fn assemble_composition(
                 })
                 .collect(),
             persistence,
+            storage_lower,
             dem,
             gpt,
             ecum,

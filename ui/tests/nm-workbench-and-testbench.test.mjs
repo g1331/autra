@@ -700,7 +700,8 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     expect(view.container.querySelector('[data-mod="IoHwAb"]').className).not.toContain('planned');
     expect(view.container.querySelector('[data-mod="CanTrcv"]').textContent).not.toContain('M4');
     expect(view.container.querySelector('[data-mod="CanTrcv"]').className).not.toContain('planned');
-    expect(view.container.querySelector('[data-mod="MemIf"]').textContent).toContain('M5');
+    expect(view.container.querySelector('[data-mod="MemIf"]').textContent).not.toContain('M5');
+    expect(view.container.querySelector('[data-mod="MemIf"]').className).not.toContain('planned');
     expect(view.container.querySelector('[data-mod="Fls"]').className).not.toContain('planned');
     const lsdurCard = view.container.querySelector('[data-mod="LSduR"]');
     expect(lsdurCard.className).not.toContain('planned');

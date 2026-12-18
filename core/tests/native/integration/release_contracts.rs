@@ -642,6 +642,8 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                 "Crc",
                 "Fee",
                 "Fls",
+                "MemIf",
+                "MemAcc",
                 "NvM",
                 "PduR",
                 "LSduR",

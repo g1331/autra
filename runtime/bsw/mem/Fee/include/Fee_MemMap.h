@@ -1,4 +1,4 @@
-/** @file Flat controlled x64 mapping: code .text, cleared state .bss.
+/** @file Flat controlled x64/bare-metal mapping: code .text, cleared state .bss, config .rodata.
  * Repeated inclusion consumes balanced module markers.
  * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
  */
@@ -7,7 +7,8 @@
 #if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE)
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || \
+    defined(FEE_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_VAR_ACTIVE
@@ -23,7 +24,8 @@
 #elif defined(FEE_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_CODE
-#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE)
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || \
+    defined(FEE_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_CODE_ACTIVE
@@ -36,12 +38,30 @@
 #endif
 #undef FEE_MEMMAP_CODE_ACTIVE
 #undef FEE_CODE
+#elif defined(FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || \
+    defined(FEE_MEMMAP_CONFIG_ACTIVE)
+#error "Nested Fee memory section"
+#endif
+#define FEE_MEMMAP_CONFIG_ACTIVE
+#define FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#elif defined(FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+/* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
+#undef FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#ifndef FEE_MEMMAP_CONFIG_ACTIVE
+#error "Unmatched Fee config section"
+#endif
+#undef FEE_MEMMAP_CONFIG_ACTIVE
+#undef FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #else
 #error "Fee_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                               \
-    defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_START_SEC_CODE) || \
-    defined(FEE_STOP_SEC_CODE)
+#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
+    defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_START_SEC_CODE) ||          \
+    defined(FEE_STOP_SEC_CODE) || defined(FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
+    defined(FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "Fee_MemMap requires exactly one supported marker"
 #endif
