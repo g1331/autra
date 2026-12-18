@@ -318,9 +318,11 @@ fn virtual_ecu_session_host_batch_v3_active_nm_and_bus_off_lifecycle() {
         )
         .expect("COMM 0 FULL");
     assert!(wake_turn.rejection.is_none(), "{:?}", wake_turn.rejection);
+    // After initial SLEEP, CanSM indicates FULL at 5 ms. CanNm starts its 10 ms
+    // Repeat Message timer on the next tick, so it expires at 16 ms.
     assert_eq!(
         wake_turn.snapshot.nm_channels[0].nm_state,
-        TestbenchNmState::NormalOperation
+        TestbenchNmState::RepeatMessage
     );
     assert_eq!(
         wake_turn.snapshot.nm_channels[0].comm_mode,
@@ -333,6 +335,13 @@ fn virtual_ecu_session_host_batch_v3_active_nm_and_bus_off_lifecycle() {
             .any(|t| t.kind == TestbenchTraceKind::Nm && t.direction == "Tx" && t.is_nm),
         "expected NM Tx frame in {:?}",
         wake_turn.new_traces
+    );
+    let normal_turn = session
+        .step(1, TestbenchFreshness::Fresh, None)
+        .expect("finish Repeat Message");
+    assert_eq!(
+        normal_turn.snapshot.nm_channels[0].nm_state,
+        TestbenchNmState::NormalOperation
     );
 
     // 2. Release CAN0 -> ReadySleep, inject RMR -> back to RepeatMessage
@@ -673,7 +682,7 @@ fn virtual_ecu_session_host_batch_v3_dual_channel_isolation() {
             &VirtualEcuComMRequest {
                 channel_id: 0,
                 requested: true,
-                advance_ms: Some(15),
+                advance_ms: Some(16),
             },
             TestbenchFreshness::Fresh,
             None,

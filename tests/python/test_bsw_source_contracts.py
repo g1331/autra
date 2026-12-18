@@ -94,7 +94,7 @@ class BswSourceContracts(unittest.TestCase):
                 for problem in ("missing", "incompatible"):
                     self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
             self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
-            code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+            code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
             self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
             for name in re.findall(r"}\s*(\w+Type);", code):
                 self.assertRegex(name, r"^CanSM_[A-Z]\w+Type$")
