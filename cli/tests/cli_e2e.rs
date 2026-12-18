@@ -1,6 +1,9 @@
 use autosar_config_core::Workspace;
 use autosar_config_core::arxml::diagnostics::DiagnosticChange;
 use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
+use autosar_config_core::ldf::{
+    LdfWorkspaceImportRequest, apply_ldf_workspace_import, preview_ldf_workspace_import,
+};
 use autosar_config_core::odx::{ODX_MODEL_VERSION, validate_odx_d_xml};
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
 use std::fs;
@@ -1047,6 +1050,158 @@ CAN_CODE void Can_Init(const Can_ConfigType *Config);
         .output()
         .unwrap();
     assert_eq!(bad_dir.status.code(), Some(3));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_sdk_check_requires_m4_lin_mcal_header_after_ldf_import() {
+    let dir = temp_dir("sdk-check-m4-lin");
+    let (manifest, mut ws) = create_dbc_project(&dir, "CliLinSdkEcu", false);
+
+    let ldf_path = dir.join("body.ldf");
+    fs::write(
+        &ldf_path,
+        r#"LIN_description_file;
+LIN_protocol_version = "2.2";
+LIN_language_version = "2.2";
+LIN_speed = 19.2 kbps;
+Channel_name = "LinBody";
+
+Nodes {
+  Master: BodyMaster, 10 ms, 0.5 ms;
+  Slaves: DoorSlave;
+}
+
+Signals {
+  DoorCmd: 8, 0, BodyMaster, DoorSlave;
+  DoorState: 8, 0, DoorSlave, BodyMaster;
+}
+
+Frames {
+  DoorCmdFrame: 1, BodyMaster, 1 {
+    DoorCmd, 0;
+  }
+  DoorStateFrame: 2, DoorSlave, 1 {
+    DoorState, 0;
+  }
+}
+
+Schedule_tables {
+  MainTable {
+    DoorCmdFrame delay 20 ms;
+    DoorStateFrame delay 20 ms;
+  }
+}
+"#,
+    )
+    .unwrap();
+
+    let req = LdfWorkspaceImportRequest {
+        ldf_path: ldf_path.to_string_lossy().into_owned(),
+        channel_name: None,
+        package_name: None,
+        lin_channel_id: None,
+        include_trcv: false,
+        trcv_channel_id: None,
+        mcu_clock_ref: None,
+        comm_channel_ref: None,
+        ecuc_pdu_collection_path: None,
+        allow_partial_import: false,
+    };
+    let preview = preview_ldf_workspace_import(&ws, &req).expect("preview LDF workspace import");
+    assert!(preview.can_apply, "blockers={:?}", preview.blockers);
+    apply_ldf_workspace_import(&mut ws, &req, &preview.revision)
+        .expect("apply LDF workspace import");
+    ws.save().expect("save workspace with LIN stack");
+
+    let sdk_dir = dir.join("mock-sdk");
+    fs::create_dir_all(sdk_dir.join("include")).unwrap();
+    fs::create_dir_all(sdk_dir.join("mcal/Can/include")).unwrap();
+    fs::create_dir_all(sdk_dir.join("mcal/Lin/include")).unwrap();
+    fs::write(
+        sdk_dir.join("include/Platform_Types.h"),
+        "#ifndef PLATFORM_TYPES_H\n#define PLATFORM_TYPES_H\n#endif\n",
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("include/Compiler.h"),
+        "#ifndef COMPILER_H\n#define COMPILER_H\n#endif\n",
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("mcal/Can/include/Can.h"),
+        "#ifndef CAN_H\n#define CAN_H\n#endif\n",
+    )
+    .unwrap();
+
+    // 1. Missing Lin.h must fail with exit code 1 and report Lin.h in missingRequiredHeaders.
+    let missing_lin = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        missing_lin.status.code(),
+        Some(1),
+        "expected exit 1 when Lin.h is missing, stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&missing_lin.stdout),
+        String::from_utf8_lossy(&missing_lin.stderr)
+    );
+    let missing_json: serde_json::Value = serde_json::from_slice(&missing_lin.stdout).unwrap();
+    assert_eq!(missing_json["readyForConfigOnlyBuild"], false);
+    assert_eq!(
+        missing_json["missingRequiredHeaders"],
+        serde_json::json!(["Lin.h"])
+    );
+    let enabled = missing_json["enabledModules"].as_array().unwrap();
+    for expected in ["Lin", "LinIf", "LinSM"] {
+        assert!(
+            enabled.iter().any(|item| item == expected),
+            "expected {expected} in enabledModules: {enabled:?}"
+        );
+    }
+
+    // 2. Adding Lin.h makes sdk-check pass (exit 0) and lists Lin.h as required & found.
+    fs::write(
+        sdk_dir.join("mcal/Lin/include/Lin.h"),
+        "#ifndef LIN_H\n#define LIN_H\n#endif\n",
+    )
+    .unwrap();
+    let ready = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        ready.status.code(),
+        Some(0),
+        "expected exit 0 after adding Lin.h, stdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&ready.stdout),
+        String::from_utf8_lossy(&ready.stderr)
+    );
+    let ready_json: serde_json::Value = serde_json::from_slice(&ready.stdout).unwrap();
+    assert_eq!(ready_json["readyForConfigOnlyBuild"], true);
+    assert_eq!(ready_json["missingRequiredHeaders"], serde_json::json!([]));
+    assert!(
+        ready_json["requiredHeaders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["header"] == "Lin.h"
+                && item["required"] == true
+                && item["found"] == true)
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -9,6 +9,7 @@ pub(crate) mod definition_sources;
 pub(crate) mod dem;
 mod dem_services;
 pub(crate) mod ecum_wdg_cantrcv;
+pub(crate) mod external_sdk;
 pub(crate) mod generated_packages;
 pub(crate) mod io_mcal;
 pub(crate) mod lin_stack;

@@ -202,6 +202,11 @@ fn probe_detects_headers_startup_linker_cmake_and_skips_symlink_loops() {
             .iter()
             .any(|h| h.header == "Dio.h" && h.found)
     );
+    assert!(
+        !report.enabled_modules.iter().any(|m| m == "EcuM"),
+        "standard template without EcuM module should not report EcuM as enabled: {:?}",
+        report.enabled_modules
+    );
     assert_eq!(
         report.startup_files,
         vec!["startup/irq_vectors.S", "startup/startup_mock.c"]
@@ -394,4 +399,131 @@ fn config_only_external_sdk_cmake_seam_compiles_with_mock_sdk_and_fails_on_missi
         "expected compiler diagnostic from external SDK Can.h, got:\n{}",
         broken_report.log
     );
+}
+
+#[test]
+fn probe_derives_enabled_modules_and_required_mcal_headers_for_all_m4_stacks() {
+    use crate::support::external_sdk::{MOCK_LIN_GENERAL_TYPES_H, populate_full_mcal_mock_sdk};
+
+    struct StackCase {
+        name: &'static str,
+        sources: Vec<autosar_config_core::integration::InputSource>,
+        expected_modules: &'static [&'static str],
+        expected_required_headers: &'static [&'static str],
+        removed_header: (&'static str, &'static str),
+    }
+
+    let cases = [
+        StackCase {
+            name: "gpt",
+            sources: crate::support::os_variants::gpt_hardware_counter_variant(),
+            expected_modules: &["Gpt", "Can"],
+            expected_required_headers: &["Platform_Types.h", "Compiler.h", "Can.h", "Gpt.h"],
+            removed_header: ("Gpt.h", "mcal/Gpt/include/Gpt.h"),
+        },
+        StackCase {
+            name: "ecum-wdg-cantrcv",
+            sources: crate::support::ecum_wdg_cantrcv::full_stack_variant(),
+            expected_modules: &["EcuM", "Wdg", "WdgIf", "WdgM", "CanTrcv", "Can"],
+            expected_required_headers: &["Platform_Types.h", "Compiler.h", "Can.h", "Wdg.h"],
+            removed_header: ("Wdg.h", "mcal/Wdg/include/Wdg.h"),
+        },
+        StackCase {
+            name: "io-mcal",
+            sources: crate::support::io_mcal::full_io_stack_variant(),
+            expected_modules: &["Dio", "Adc", "Pwm", "IoHwAb", "Can"],
+            expected_required_headers: &[
+                "Platform_Types.h",
+                "Compiler.h",
+                "Can.h",
+                "Dio.h",
+                "Adc.h",
+                "Pwm.h",
+            ],
+            removed_header: ("Adc.h", "mcal/Adc/include/Adc.h"),
+        },
+        StackCase {
+            name: "lin-stack",
+            sources: crate::support::lin_stack::full_lin_stack_variant(),
+            expected_modules: &["Lin", "LinTrcv", "LinIf", "LinSM", "Can"],
+            expected_required_headers: &["Platform_Types.h", "Compiler.h", "Can.h", "Lin.h"],
+            removed_header: ("Lin.h", "mcal/Lin/include/Lin.h"),
+        },
+        StackCase {
+            name: "persistence-fls",
+            sources: crate::support::persistence::sources(),
+            expected_modules: &["NvM", "Fee", "Fls", "Can"],
+            expected_required_headers: &["Platform_Types.h", "Compiler.h", "Can.h", "Fls.h"],
+            removed_header: ("Fls.h", "mcal/Fls/include/Fls.h"),
+        },
+    ];
+
+    let scratch = Scratch::new();
+    for case in cases {
+        let plan = crate::support::mainline::build(&case.sources).unwrap();
+        let sdk_root = scratch.0.join(format!("sdk-{}", case.name));
+        populate_full_mcal_mock_sdk(&sdk_root);
+
+        let report = probe_external_sdk(&plan, &sdk_root, None).unwrap();
+        assert!(
+            report.ready_for_config_only_build,
+            "{}: expected ready SDK, missing: {:?}",
+            case.name, report.missing_required_headers
+        );
+        for module in case.expected_modules {
+            assert!(
+                report.enabled_modules.iter().any(|m| m == module),
+                "{}: missing module {module} in {:?}",
+                case.name,
+                report.enabled_modules
+            );
+        }
+        for header in case.expected_required_headers {
+            assert!(
+                report
+                    .required_headers
+                    .iter()
+                    .any(|h| h.header == *header && h.required && h.found),
+                "{}: expected required & found header {header} in {:?}",
+                case.name,
+                report.required_headers
+            );
+        }
+
+        // Removing the active MCAL header must mark the SDK incomplete and report exact header name.
+        let (missing_name, missing_rel) = case.removed_header;
+        fs::remove_file(sdk_root.join(missing_rel)).unwrap();
+        let missing_report = probe_external_sdk(&plan, &sdk_root, None).unwrap();
+        assert!(
+            !missing_report.ready_for_config_only_build,
+            "{}: removing {missing_name} must mark ready_for_config_only_build=false",
+            case.name
+        );
+        assert_eq!(
+            missing_report.missing_required_headers,
+            vec![missing_name],
+            "{}: unexpected missing_required_headers",
+            case.name
+        );
+    }
+
+    // Optional Lin_GeneralTypes.h is discovered and reported when provided by external SDK.
+    let lin_plan =
+        crate::support::mainline::build(&crate::support::lin_stack::full_lin_stack_variant())
+            .unwrap();
+    let lin_sdk = scratch.0.join("sdk-lin-with-general-types");
+    populate_full_mcal_mock_sdk(&lin_sdk);
+    fs::write(
+        lin_sdk.join("mcal/Lin/include/Lin_GeneralTypes.h"),
+        MOCK_LIN_GENERAL_TYPES_H,
+    )
+    .unwrap();
+    let lin_report = probe_external_sdk(&lin_plan, &lin_sdk, None).unwrap();
+    assert!(lin_report.ready_for_config_only_build);
+    assert!(lin_report.optional_headers.iter().any(|h| {
+        h.header == "Lin_GeneralTypes.h"
+            && !h.required
+            && h.found
+            && h.relative_paths == ["mcal/Lin/include/Lin_GeneralTypes.h"]
+    }));
 }

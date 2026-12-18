@@ -34,24 +34,39 @@ const MAX_SCAN_ENTRIES: usize = 20_000;
 const MAX_ITEMS_PER_CATEGORY: usize = 256;
 const MAX_MATCHES_PER_HEADER: usize = 16;
 
-const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 12] = [
+const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 16] = [
     ("Platform_Types.h", "Platform"),
     ("Compiler.h", "Platform"),
     ("Std_Types.h", "Platform"),
     ("Os.h", "Os"),
+    ("Can_GeneralTypes.h", "Can"),
     ("Can.h", "Can"),
     ("Fls.h", "Fls"),
-    ("Dio.h", "Dio"),
     ("Gpt.h", "Gpt"),
+    ("Wdg.h", "Wdg"),
+    ("Dio.h", "Dio"),
+    ("Adc.h", "Adc"),
+    ("Pwm.h", "Pwm"),
+    ("Lin_GeneralTypes.h", "Lin"),
+    ("Lin.h", "Lin"),
     ("Mcu.h", "Mcu"),
     ("Port.h", "Port"),
-    ("Wdg.h", "Wdg"),
-    ("Lin.h", "Lin"),
 ];
 
-const EXTERNAL_SDK_OWNED_HEADERS: [&str; 4] = ["Platform_Types.h", "Compiler.h", "Can.h", "Fls.h"];
+const EXTERNAL_SDK_OWNED_HEADERS: [&str; 10] = [
+    "Platform_Types.h",
+    "Compiler.h",
+    "Can.h",
+    "Fls.h",
+    "Gpt.h",
+    "Wdg.h",
+    "Dio.h",
+    "Adc.h",
+    "Pwm.h",
+    "Lin.h",
+];
 
-const SKIP_FALLBACK_BSW_HEADERS: [&str; 23] = [
+const SKIP_FALLBACK_BSW_HEADERS: [&str; 29] = [
     "Os.h",
     "Os_Cfg.h",
     "Os_Hooks.h",
@@ -75,6 +90,12 @@ const SKIP_FALLBACK_BSW_HEADERS: [&str; 23] = [
     "Can.h",
     "Can_CfgTypes.h",
     "Fls.h",
+    "Gpt.h",
+    "Wdg.h",
+    "Dio.h",
+    "Adc.h",
+    "Pwm.h",
+    "Lin.h",
 ];
 
 const MINIMAL_VENDOR_OS_H: &str = r#"/** @file Minimal R24-11 external target-neutral Os.h seam contract for Config-Only verification. */
@@ -235,10 +256,12 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
         "Platform".to_owned(),
         "Os".to_owned(),
         "Det".to_owned(),
-        "EcuM".to_owned(),
         "BswM".to_owned(),
         "Crc".to_owned(),
     ];
+    if d.ecum.is_some() {
+        modules.push("EcuM".to_owned());
+    }
     if d.communication_runtime.is_some() || !d.signals.is_empty() || !d.routes.is_empty() {
         modules.extend([
             "Can".to_owned(),
@@ -246,6 +269,9 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
             "PduR".to_owned(),
             "Com".to_owned(),
         ]);
+    }
+    if d.cantrcv.is_some() {
+        modules.push("CanTrcv".to_owned());
     }
     if let Some(mode) = &d.mode_runtime {
         modules.push("ComM".to_owned());
@@ -267,6 +293,42 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
     if d.persistence.is_some() {
         modules.extend(["NvM".to_owned(), "Fee".to_owned(), "Fls".to_owned()]);
     }
+    if d.gpt.is_some() {
+        modules.push("Gpt".to_owned());
+    }
+    if d.watchdog.wdg.is_some() {
+        modules.push("Wdg".to_owned());
+    }
+    if d.watchdog.wdg_if.is_some() {
+        modules.push("WdgIf".to_owned());
+    }
+    if d.watchdog.wdg_m.is_some() {
+        modules.push("WdgM".to_owned());
+    }
+    if d.dio.is_some() {
+        modules.push("Dio".to_owned());
+    }
+    if d.adc.is_some() {
+        modules.push("Adc".to_owned());
+    }
+    if d.pwm.is_some() {
+        modules.push("Pwm".to_owned());
+    }
+    if d.iohwab.is_some() {
+        modules.push("IoHwAb".to_owned());
+    }
+    if d.lin.lin.is_some() {
+        modules.push("Lin".to_owned());
+    }
+    if d.lin.lin_trcv.is_some() {
+        modules.push("LinTrcv".to_owned());
+    }
+    if d.lin.lin_if.is_some() {
+        modules.push("LinIf".to_owned());
+    }
+    if d.lin.lin_sm.is_some() {
+        modules.push("LinSM".to_owned());
+    }
     modules
 }
 
@@ -278,6 +340,24 @@ fn required_header_names_for_plan(plan: &ValidatedIntegrationPlan) -> BTreeSet<&
     }
     if d.persistence.is_some() {
         required.insert("Fls.h");
+    }
+    if d.gpt.is_some() {
+        required.insert("Gpt.h");
+    }
+    if d.watchdog.wdg.is_some() || d.watchdog.wdg_if.is_some() {
+        required.insert("Wdg.h");
+    }
+    if d.dio.is_some() {
+        required.insert("Dio.h");
+    }
+    if d.adc.is_some() {
+        required.insert("Adc.h");
+    }
+    if d.pwm.is_some() {
+        required.insert("Pwm.h");
+    }
+    if d.lin.lin.is_some() || d.lin.lin_if.is_some() || d.lin.lin_sm.is_some() {
+        required.insert("Lin.h");
     }
     required
 }
@@ -543,22 +623,51 @@ impl Drop for TempDirCleanup {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct FallbackHeaderOptions {
+    sdk_provides_os_h: bool,
+    sdk_provides_can_general_types_h: bool,
+    sdk_provides_lin_general_types_h: bool,
+}
+
+fn probe_found_header(probe: &ExternalSdkProbeReport, header_name: &str) -> bool {
+    probe
+        .optional_headers
+        .iter()
+        .chain(&probe.required_headers)
+        .any(|entry| entry.header == header_name && entry.found)
+}
+
 /// Stage pure target-neutral Apache-2.0 BSW/OS/common headers from embedded assets,
-/// deliberately excluding host/FreeRTOS headers AND external-SDK-owned MCAL/platform headers
-/// (`Platform_Types.h`, `Compiler.h`, `Can.h`, `Fls.h`) so the compiler must resolve those
-/// from the user's external chip SDK directory.
+/// deliberately excluding host/FreeRTOS headers, wildcard `runtime/mcal/` headers, and all
+/// external-SDK-owned MCAL/platform headers (`Platform_Types.h`, `Compiler.h`, `Can.h`,
+/// `Fls.h`, `Gpt.h`, `Wdg.h`, `Dio.h`, `Adc.h`, `Pwm.h`, `Lin.h`) so the compiler must
+/// resolve those strictly from the user's external chip SDK directory.
+///
+/// Only minimal audited BSW/GenData bridge headers (`Can_Version.h`, and optional
+/// `Can_GeneralTypes.h` / `Lin_GeneralTypes.h` + `Lin_Version.h` when not provided by the
+/// external SDK) are staged as fallbacks for Apache-2.0 BSW headers.
 fn stage_apache_bsw_fallback_headers(
     dest_dir: &Path,
-    sdk_provides_os_h: bool,
+    options: FallbackHeaderOptions,
 ) -> Result<(), LocalizedText> {
     fs::create_dir_all(dest_dir).map_err(|error| LocalizedText::from(error.to_string()))?;
     for asset in AssetInventory::embedded().entries() {
         let rel = asset.relative_path;
+        let allowed_mcal_bridge = rel == "runtime/mcal/Can/include/Can_Version.h"
+            || (!options.sdk_provides_can_general_types_h
+                && rel == "runtime/mcal/Can/include/Can_GeneralTypes.h")
+            || (!options.sdk_provides_lin_general_types_h
+                && matches!(
+                    rel,
+                    "runtime/mcal/Lin/include/Lin_GeneralTypes.h"
+                        | "runtime/mcal/Lin/include/Lin_Version.h"
+                ));
         let eligible = rel.starts_with("runtime/common/include/")
             || rel.starts_with("runtime/os/include/")
             || (rel.starts_with("runtime/bsw/") && rel.contains("/include/"))
             || rel == "runtime/bsw/comm/Com/src/Com_Internal.h"
-            || (rel.starts_with("runtime/mcal/") && rel.contains("/include/"));
+            || allowed_mcal_bridge;
         if !eligible || !rel.ends_with(".h") {
             continue;
         }
@@ -574,7 +683,7 @@ fn stage_apache_bsw_fallback_headers(
         fs::write(dest_dir.join(file_name), asset.bytes)
             .map_err(|error| LocalizedText::from(error.to_string()))?;
     }
-    if !sdk_provides_os_h {
+    if !options.sdk_provides_os_h {
         fs::write(dest_dir.join("Os.h"), MINIMAL_VENDOR_OS_H.as_bytes())
             .map_err(|error| LocalizedText::from(error.to_string()))?;
     }
@@ -694,12 +803,12 @@ pub fn verify_external_sdk_config_only_build(
         fs::write(&dest, &bytes).map_err(|error| LocalizedText::from(error.to_string()))?;
     }
 
-    let sdk_provides_os_h = probe
-        .optional_headers
-        .iter()
-        .chain(&probe.required_headers)
-        .any(|entry| entry.header == "Os.h" && entry.found);
-    stage_apache_bsw_fallback_headers(&bsw_fallback_dir, sdk_provides_os_h)?;
+    let fallback_options = FallbackHeaderOptions {
+        sdk_provides_os_h: probe_found_header(&probe, "Os.h"),
+        sdk_provides_can_general_types_h: probe_found_header(&probe, "Can_GeneralTypes.h"),
+        sdk_provides_lin_general_types_h: probe_found_header(&probe, "Lin_GeneralTypes.h"),
+    };
+    stage_apache_bsw_fallback_headers(&bsw_fallback_dir, fallback_options)?;
 
     let required_header_names: Vec<String> = probe
         .required_headers
@@ -790,5 +899,77 @@ pub fn verify_external_sdk_config_only_build(
                 boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fallback_staging_excludes_all_mcal_driver_and_callback_headers() {
+        let dir = output::reserve_directory(
+            &std::env::temp_dir(),
+            "autra-sdk-fallback-isolation",
+            OsStr::new("private"),
+        )
+        .unwrap();
+        let _cleanup = TempDirCleanup(dir.clone());
+
+        let default_dir = dir.join("default");
+        stage_apache_bsw_fallback_headers(&default_dir, FallbackHeaderOptions::default()).unwrap();
+
+        for forbidden in [
+            "Platform_Types.h",
+            "Compiler.h",
+            "Can.h",
+            "Can_CfgTypes.h",
+            "Fls.h",
+            "Fls_Version.h",
+            "Gpt.h",
+            "Gpt_Version.h",
+            "Wdg.h",
+            "Wdg_Version.h",
+            "Dio.h",
+            "Dio_Cbk.h",
+            "Dio_Version.h",
+            "Adc.h",
+            "Adc_Cbk.h",
+            "Adc_Version.h",
+            "Pwm.h",
+            "Pwm_Cbk.h",
+            "Pwm_Version.h",
+            "Lin.h",
+            "Lin_Cbk.h",
+        ] {
+            assert!(
+                !default_dir.join(forbidden).exists(),
+                "fallback directory must never stage MCAL/platform header {forbidden}"
+            );
+        }
+        assert!(default_dir.join("Can_Version.h").is_file());
+        assert!(default_dir.join("Can_GeneralTypes.h").is_file());
+        assert!(default_dir.join("Lin_GeneralTypes.h").is_file());
+        assert!(default_dir.join("Lin_Version.h").is_file());
+        assert!(default_dir.join("Os.h").is_file());
+        assert!(default_dir.join("Std_Types.h").is_file());
+
+        // When the external SDK provides Os.h / Can_GeneralTypes.h / Lin_GeneralTypes.h,
+        // fallback staging omits those bridge headers so external versions take precedence.
+        let external_dir = dir.join("external-provided");
+        stage_apache_bsw_fallback_headers(
+            &external_dir,
+            FallbackHeaderOptions {
+                sdk_provides_os_h: true,
+                sdk_provides_can_general_types_h: true,
+                sdk_provides_lin_general_types_h: true,
+            },
+        )
+        .unwrap();
+        assert!(!external_dir.join("Os.h").exists());
+        assert!(!external_dir.join("Can_GeneralTypes.h").exists());
+        assert!(!external_dir.join("Lin_GeneralTypes.h").exists());
+        assert!(!external_dir.join("Lin_Version.h").exists());
+        assert!(external_dir.join("Can_Version.h").is_file());
     }
 }
