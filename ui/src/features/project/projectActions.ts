@@ -1643,11 +1643,18 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   function focusCommunication(focus: CommFocusRequest) {
     const current = stateRef.current;
     const tab: DocumentTab = { kind: 'communication' };
-    commFocusSeq += 1;
-    const stampedFocus: CommFocusRequest = {
-      ...focus,
-      requestId: focus.requestId ?? commFocusSeq,
-    };
+    const isLinRequest = Boolean(
+      focus.linChannelPath ||
+      focus.linSchedulePath ||
+      focus.linSubTab ||
+      focus.requestId !== undefined,
+    );
+    const stampedFocus: CommFocusRequest = isLinRequest
+      ? {
+          ...focus,
+          requestId: focus.requestId ?? (commFocusSeq += 1),
+        }
+      : focus;
     patchState({
       commFocus: stampedFocus,
       tabs: current.tabs.some((other) => sameTab(other, tab))
