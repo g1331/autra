@@ -2193,7 +2193,17 @@ impl ImplementationPackages {
             "LinTrcv" => vec!["LinTrcv", "Det"],
             "LinIf" => vec!["LinIf", "Lin", "LinTrcv", "Det"],
             "LinSM" => vec!["LinSM", "LinIf", "ComM", "BswM", "Det"],
-            "NvM" => vec!["NvM", "Crc", "Det", "MemIf"],
+            "NvM" => {
+                if plan
+                    .persistence
+                    .as_ref()
+                    .is_some_and(|config| config.dem_events.any())
+                {
+                    vec!["NvM", "Crc", "Det", "MemIf", "Dem"]
+                } else {
+                    vec!["NvM", "Crc", "Det", "MemIf"]
+                }
+            }
             "Dem" => vec!["Dem", "Det", "NvM"],
             "EcuM" => {
                 if plan.ecum.is_some() {

@@ -16,22 +16,36 @@ fn persistence_emits_three_periodic_groups_and_rejects_bad_rom_layout() {
 }
 
 #[test]
-fn persistence_rejects_dataset_blocks_and_a_second_device() {
-    for (parameter_name, value) in [
-        // Rejects: ECUC_NvM_00062 => SWS_NvM_00559, 00006, 00144, 00444, 00445
-        ("NvMBlockManagementType", "NVM_BLOCK_DATASET"),
-        // Rejects: ECUC_NvM_00035 => ECUC_NvM_00035
-        ("NvMNvramDeviceId", "1"),
-    ] {
-        let mut sources = crate::support::persistence::sources();
-        parameter(&mut sources, "Redundant", parameter_name, value);
-        super::single_component::rejected_at(
-            &sources,
-            "NVM_CONFIGURATION",
-            "ecuc.arxml",
-            "/Configuration/NvM/Redundant",
-        );
-    }
+fn persistence_accepts_dataset_blocks_and_rejects_a_second_device() {
+    // Verifies: ECUC_NvM_00062, SWS_NvM_00559, 00006, 00144, 00444, 00445
+    let mut dataset = crate::support::persistence::sources();
+    parameter(
+        &mut dataset,
+        "Redundant",
+        "NvMBlockManagementType",
+        "NVM_BLOCK_DATASET",
+    );
+    let plan = build(&dataset).unwrap_or_else(|issues| panic!("{issues:?}"));
+    let files = prepared_pipeline_files(&plan);
+    let pbcfg = files
+        .iter()
+        .find(|(path, _)| path == "generated/src/NvM_PBcfg.c")
+        .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+        .unwrap();
+    assert!(pbcfg.contains("NVM_BLOCK_DATASET"));
+    let rte_core_pos = pbcfg.find("#define RTE_CORE").unwrap();
+    let includes_pos = pbcfg.find("/* === Includes").unwrap();
+    assert!(rte_core_pos < includes_pos);
+
+    // Rejects: ECUC_NvM_00035 => ECUC_NvM_00035
+    let mut second_dev = crate::support::persistence::sources();
+    parameter(&mut second_dev, "Redundant", "NvMNvramDeviceId", "1");
+    super::single_component::rejected_at(
+        &second_dev,
+        "NVM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/NvM/Redundant",
+    );
 }
 
 #[test]
@@ -498,6 +512,308 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
     );
     assert!(
         build(&post_build)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "TARGET_PARAMETER_UNSUPPORTED")
+    );
+}
+
+#[test]
+fn nvm_r24_11_consumes_classes_queues_dataset_dem_refs_and_rejects_unsupported_options() {
+    // Verifies: ECUC_NvM_00028, 00033, 00036, 00061, 00062, 00072, 00116, 00117, 00119
+    // Verifies: ECUC_NvM_00476, 00477, 00478, 00479, 00480, 00481, 00482, 00483, 00484, 00485
+    // Verifies: ECUC_NvM_00486, 00487, 00488, 00489, 00490, 00491, 00492, 00493, 00494, 00495
+    // Verifies: ECUC_NvM_00497, 00498, 00499, 00500, 00501, 00502, 00503, 00504, 00505, 00506
+    // Verifies: ECUC_NvM_00518, 00519, 00520, 00521, 00532, 00533, 00534, 00538, 00539, 00541
+    // Verifies: ECUC_NvM_00542, 00543, 00544, 00545, 00546, 00548, 00549, 00550, 00551
+    // Verifies: ECUC_NvM_00552, 00553, 00554, 00555, 00556, 00557, 00558, 00559
+    // Verifies: ECUC_NvM_00561, 00562, 00563, 00564, 00565, 00566, 00567, 00568, 00569, 00570
+    // Verifies: ECUC_NvM_00571, 00572, 00573
+    // Verifies: SWS_NvM_00030, 00052, 00560, 00561, 00562
+    let mut sources = crate::support::dem::with_callbacks();
+    let num = |path: &str, kind: &str, val: &str| {
+        format!(
+            r#"<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-{kind}-PARAM-DEF">/AUTOSAR/EcucDefs/{path}</DEFINITION-REF><VALUE>{val}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>"#
+        )
+    };
+    let txt = |path: &str, kind: &str, val: &str| {
+        format!(
+            r#"<ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-{kind}-PARAM-DEF">/AUTOSAR/EcucDefs/{path}</DEFINITION-REF><VALUE>{val}</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#
+        )
+    };
+    let rref = |path: &str, target: &str| {
+        format!(
+            r#"<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/{path}</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">{target}</VALUE-REF></ECUC-REFERENCE-VALUE>"#
+        )
+    };
+    let extra_common = [
+        txt(
+            "NvM/NvMCommon/NvMApiConfigClass",
+            "ENUMERATION",
+            "NVM_API_CONFIG_CLASS_3",
+        ),
+        num(
+            "NvM/NvMCommon/NvMBswMMultiBlockJobStatusInformation",
+            "BOOLEAN",
+            "false",
+        ),
+        num("NvM/NvMCommon/NvMCrcNumOfBytes", "INTEGER", "64"),
+        num("NvM/NvMCommon/NvMCsmRetryCounter", "INTEGER", "0"),
+        num("NvM/NvMCommon/NvMDevErrorDetect", "BOOLEAN", "true"),
+        num("NvM/NvMCommon/NvMDynamicConfiguration", "BOOLEAN", "false"),
+        num("NvM/NvMCommon/NvMJobPrioritization", "BOOLEAN", "true"),
+        num("NvM/NvMCommon/NvMMainFunctionPeriod", "FLOAT", "0.002"),
+        num("NvM/NvMCommon/NvMPollingMode", "BOOLEAN", "true"),
+        num("NvM/NvMCommon/NvMRepeatMirrorOperations", "INTEGER", "0"),
+        num("NvM/NvMCommon/NvMSetRamBlockStatusApi", "BOOLEAN", "true"),
+        num("NvM/NvMCommon/NvMSizeImmediateJobQueue", "INTEGER", "2"),
+        num("NvM/NvMCommon/NvMSizeStandardJobQueue", "INTEGER", "6"),
+        num("NvM/NvMCommon/NvMVersionInfoApi", "BOOLEAN", "false"),
+    ]
+    .concat();
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        r#"<DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMDatasetSelectionBits</DEFINITION-REF><VALUE>1</VALUE></ECUC-NUMERICAL-PARAM-VALUE>"#,
+        &format!(
+            r#"<DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMDatasetSelectionBits</DEFINITION-REF><VALUE>2</VALUE></ECUC-NUMERICAL-PARAM-VALUE>{extra_common}"#
+        ),
+    );
+    // Bind NvmDemEventParameterRefs to Dem's existing CounterMonitor / ShutdownMonitor events.
+    let dem_refs = format!(
+        r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>NvmDemEvents</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/NvM/NvmDemEventParameterRefs</DEFINITION-REF><REFERENCE-VALUES>{}{}{}{}</REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#,
+        rref(
+            "NvM/NvmDemEventParameterRefs/NVM_E_LOSS_OF_REDUNDANCY",
+            "/Configuration/Dem/Config/CounterMonitor"
+        ),
+        rref(
+            "NvM/NvmDemEventParameterRefs/NVM_E_INTEGRITY_FAILED",
+            "/Configuration/Dem/Config/CounterMonitor"
+        ),
+        rref(
+            "NvM/NvmDemEventParameterRefs/NVM_E_REQ_FAILED",
+            "/Configuration/Dem/Config/ShutdownMonitor"
+        ),
+        rref(
+            "NvM/NvmDemEventParameterRefs/NVM_E_WRITE_PROTECTED",
+            "/Configuration/Dem/Config/ShutdownMonitor"
+        ),
+    );
+    let marker = r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES></ECUC-CONTAINER-VALUE>"#;
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        marker,
+        &format!("{marker}{dem_refs}"),
+    );
+
+    // Configure retries and dataset on Native16 (convert to Dataset with 2 NV + 1 ROM).
+    parameter(&mut sources, "Redundant", "NvMMaxNumOfReadRetries", "2");
+    parameter(&mut sources, "Redundant", "NvMMaxNumOfWriteRetries", "2");
+    parameter(
+        &mut sources,
+        "Native16",
+        "NvMBlockManagementType",
+        "NVM_BLOCK_DATASET",
+    );
+    parameter(&mut sources, "Native16", "NvMNvBlockNum", "2");
+
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:?}"));
+    let files = prepared_pipeline_files(&plan);
+    let text = |path: &str| {
+        files
+            .iter()
+            .find(|(p, _)| p == path)
+            .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
+            .unwrap_or_else(|| panic!("missing {path}"))
+    };
+    let cfg_h = text("generated/include/NvM_Cfg.h");
+    let pbcfg_c = text("generated/src/NvM_PBcfg.c");
+    assert!(cfg_h.contains("#define NVM_DEV_ERROR_DETECT STD_ON /**< ECUC_NvM_00495"));
+    assert!(cfg_h.contains("#define NVM_VERSION_INFO_API STD_OFF /**< ECUC_NvM_00505"));
+    assert!(cfg_h.contains("#define NVM_API_CONFIG_CLASS NVM_API_CONFIG_CLASS_3"));
+    assert!(cfg_h.contains("#define NVM_JOB_PRIORITIZATION STD_ON"));
+    assert!(cfg_h.contains("#define NVM_SIZE_STANDARD_JOB_QUEUE 6u"));
+    assert!(cfg_h.contains("#define NVM_SIZE_IMMEDIATE_JOB_QUEUE 2u"));
+    assert!(cfg_h.contains("#define NVM_DEM_EVENT_REPORTING STD_ON"));
+    let rte_core_pos = pbcfg_c.find("#define RTE_CORE").unwrap();
+    let includes_pos = pbcfg_c.find("/* === Includes").unwrap();
+    assert!(rte_core_pos < includes_pos);
+    assert!(pbcfg_c.contains("#include \"Dem.h\""));
+    assert!(pbcfg_c.contains("Dem_SetEventStatus"));
+    assert!(pbcfg_c.contains("NVM_BLOCK_DATASET"));
+
+    // Verify API Config Class 1 and Class 2 also generate cleanly.
+    for (cls, expected_macro) in [
+        ("NVM_API_CONFIG_CLASS_1", "NVM_API_CONFIG_CLASS_1"),
+        ("NVM_API_CONFIG_CLASS_2", "NVM_API_CONFIG_CLASS_2"),
+    ] {
+        let mut s = sources.clone();
+        parameter(&mut s, "Common", "NvMApiConfigClass", cls);
+        let p = build(&s).unwrap_or_else(|e| panic!("{cls}: {e:?}"));
+        let f = prepared_pipeline_files(&p);
+        let h = f
+            .iter()
+            .find(|(path, _)| path == "generated/include/NvM_Cfg.h")
+            .map(|(_, b)| std::str::from_utf8(b).unwrap())
+            .unwrap();
+        assert!(h.contains(expected_macro), "{cls}: {h}");
+    }
+
+    // Explicit executable rejections for every disabled R24-11 ECUC option.
+    for (container, param, val) in [
+        // Rejects: ECUC_NvM_00505 => SWS_NvM_00452, 00613
+        ("Common", "NvMVersionInfoApi", "true"),
+        // Rejects: ECUC_NvM_00497 => SWS_NvM_00034, 00073, 00248, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00311, 00312, 00313, 00547, 00669, 00671, 00672, 00673, 00674, 00688, 00733, 00812, 00912
+        ("Common", "NvMDynamicConfiguration", "true"),
+        // Rejects: ECUC_NvM_00550 => SWS_NvM_00745, 00746, 00888, 00889, 00890, 00891, 00892, 00949, 00950
+        ("Common", "NvMBswMMultiBlockJobStatusInformation", "true"),
+        // Rejects: ECUC_NvM_00572 => SWS_NvM_00976
+        ("Common", "NvMCsmRetryCounter", "1"),
+        // Rejects: ECUC_NvM_00518 => SWS_NvM_00517, 00838
+        ("Common", "NvMRepeatMirrorOperations", "1"),
+        // Rejects: ECUC_NvM_00563 => SWS_NvM_00966
+        ("Native32", "NvMBlockUseCompression", "true"),
+        // Rejects: ECUC_NvM_00519 => SWS_NvM_00128, 00228, 00241, 00362, 00400, 00406, 00511, 00512, 00513, 00514, 00515, 00516, 00539, 00540, 00541, 00542, 00579, 00738, 00820, 00837, 00839, 00840, 00844, 00899, 00901, 00903, 00904, 00906, 00907, 00908, 00909, 00914, 00915, 00930, 00934, 00935, 00967, 00985
+        ("Native32", "NvMBlockUseSyncMechanism", "true"),
+        // Rejects: ECUC_NvM_00483 => SWS_NvM_00446, 00734, 00735, 00736, 00737, 00843, 00845, 00846, 00847
+        ("Native32", "NvMBlockUsePort", "true"),
+        // Rejects: ECUC_NvM_00551 => SWS_NvM_00745, 00746
+        ("Native32", "NvMBswMBlockStatusInformation", "true"),
+        // Rejects: ECUC_NvM_00556 => SWS_NvM_00849, 00850, 00852, 00853, 00854
+        ("Native32", "NvMBlockUseCRCCompMechanism", "true"),
+        // Rejects: ECUC_NvM_00532 => SWS_NvM_00125, 00126, 00522, 00523, 00524, 00525, 00580, 00582, 00583, 00593, 00866, 00874
+        ("Native32", "NvMStaticBlockIDCheck", "true"),
+        // Rejects: ECUC_NvM_00534 => SWS_NvM_00527, 00528, 00529, 00530, 00594, 00867, 00875, 00897
+        ("Native32", "NvMWriteVerification", "true"),
+    ] {
+        let mut mutated = sources.clone();
+        parameter(&mut mutated, container, param, val);
+        let errors = build(&mutated).err().unwrap_or_else(|| {
+            panic!("expected rejection for {container}/{param}={val}");
+        });
+        assert!(
+            errors.iter().any(|d| d.code == "NVM_CONFIGURATION"),
+            "{container}/{param}={val}: got {errors:?}"
+        );
+    }
+
+    // Rejects: ECUC_NvM_00119 => SWS_NvM_00121, 00169, 00201, 00257, 00292, 00333, 00364, 00387, 00544, 00571, 00786, 00801, 00857
+    let mut ram_crc = sources.clone();
+    change(
+        &mut ram_crc,
+        "ecuc.arxml",
+        r#"<DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockWriteProt</DEFINITION-REF><VALUE>false</VALUE></ECUC-NUMERICAL-PARAM-VALUE>"#,
+        &format!(
+            r#"<DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockWriteProt</DEFINITION-REF><VALUE>false</VALUE></ECUC-NUMERICAL-PARAM-VALUE>{}"#,
+            num(
+                "NvM/NvMBlockDescriptor/NvMCalcRamBlockCrc",
+                "BOOLEAN",
+                "true"
+            )
+        ),
+    );
+    assert!(
+        build(&ram_crc)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "NVM_CONFIGURATION")
+    );
+
+    // Rejects: ECUC_NvM_00568 => SWS_NvM_00976, 00977, 00978, 00979, 00980, 00981, 00982, 00983
+    let mut cipher = sources.clone();
+    change(
+        &mut cipher,
+        "ecuc.arxml",
+        r#"<SHORT-NAME>NvmDemEvents</SHORT-NAME>"#,
+        r#"<SHORT-NAME>Cipher0</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/NvM/NvMBlockCiphering</DEFINITION-REF></ECUC-CONTAINER-VALUE><ECUC-CONTAINER-VALUE><SHORT-NAME>NvmDemEvents</SHORT-NAME>"#,
+    );
+    assert!(
+        build(&cipher)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "NVM_CONFIGURATION")
+    );
+
+    // Rejects: ECUC_NvM_00487 => ECUC_NvM_00487, 00488
+    let mut ea_ref = sources.clone();
+    let target_xml = r#"<SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>Target</SHORT-NAME><DEFINITION-REF DEST="ECUC-CHOICE-CONTAINER-DEF">/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMTargetBlockReference</DEFINITION-REF><SUB-CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>EaTarget</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMTargetBlockReference/NvMEaRef</DEFINITION-REF></ECUC-CONTAINER-VALUE></SUB-CONTAINERS></ECUC-CONTAINER-VALUE></SUB-CONTAINERS>"#;
+    change(
+        &mut ea_ref,
+        "ecuc.arxml",
+        r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES></ECUC-CONTAINER-VALUE>"#,
+        &format!(
+            r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES>{target_xml}</ECUC-CONTAINER-VALUE>"#
+        ),
+    );
+    assert!(
+        build(&ea_ref)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "NVM_CONFIGURATION")
+    );
+
+    // Rejects: ECUC_NvM_00482, 00484 => SWS_NvM_00370
+    for (param, val) in [
+        ("NvMRamBlockDataAddress", "AppRamBuf"),
+        ("NvMRomBlockDataAddress", "AppRomBuf"),
+    ] {
+        let mut addr = sources.clone();
+        change(
+            &mut addr,
+            "ecuc.arxml",
+            r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#,
+            &format!(
+                r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE>{}"#,
+                txt(&format!("NvM/NvMBlockDescriptor/{param}"), "STRING", val)
+            ),
+        );
+        assert!(
+            build(&addr)
+                .err()
+                .unwrap()
+                .iter()
+                .any(|d| d.code == "NVM_CONFIGURATION")
+        );
+    }
+
+    // Rejects: ECUC_NvM_00520, 00521 => SWS_NvM_00539, 00540
+    for param in [
+        "NvMWriteRamBlockToNvCallback",
+        "NvMReadRamBlockFromNvCallback",
+    ] {
+        let mut cbk = sources.clone();
+        change(
+            &mut cbk,
+            "ecuc.arxml",
+            r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#,
+            &format!(
+                r#"<VALUE>5566</VALUE></ECUC-TEXTUAL-PARAM-VALUE><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-FUNCTION-NAME-DEF">/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/{param}</DEFINITION-REF><VALUE>AppMirrorCbk</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#
+            ),
+        );
+        assert!(
+            build(&cbk)
+                .err()
+                .unwrap()
+                .iter()
+                .any(|d| d.code == "NVM_CONFIGURATION")
+        );
+    }
+
+    // Rejects non-VARIANT-PRE-COMPILE on NvM.
+    let mut non_pc = sources.clone();
+    change(
+        &mut non_pc,
+        "ecuc.arxml",
+        r#"<SHORT-NAME>NvM</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/NvM</DEFINITION-REF><CONTAINERS>"#,
+        r#"<SHORT-NAME>NvM</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/NvM</DEFINITION-REF><IMPLEMENTATION-CONFIG-VARIANT>VARIANT-POST-BUILD</IMPLEMENTATION-CONFIG-VARIANT><CONTAINERS>"#,
+    );
+    assert!(
+        build(&non_pc)
             .err()
             .unwrap()
             .iter()

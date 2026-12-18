@@ -565,13 +565,14 @@ fn inspect_with_catalog(
     let mut allowed: BTreeSet<_> = SUPPORTED_PARAMETERS.split_whitespace().collect();
     allowed.extend(crate::definitions::CRC_MODES.map(|(name, _)| name));
     allowed.extend(RUNTIME_PARAMETERS.split_ascii_whitespace());
-    allowed.extend("NvMCompiledConfigId NvMDatasetSelectionBits NvMNvramBlockIdentifier NvMNvBlockBaseNumber NvMNvBlockLength NvMNvBlockNum NvMNvramDeviceId NvMRomBlockNum NvMBlockUseCrc NvMBlockCrcType NvMBlockManagementType AutraNvMRomDefaultHex".split_ascii_whitespace());
+    allowed.extend(super::persistence::NVM_PARAMETERS.split_ascii_whitespace());
     let mut allowed_references: BTreeSet<_> = SUPPORTED_REFERENCES.split_whitespace().collect();
     allowed_references.extend(RUNTIME_REFERENCES.split_ascii_whitespace());
     allowed.extend(super::dem::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
     allowed.extend(super::network_management::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::network_management::REFERENCES.split_ascii_whitespace());
+    allowed_references.extend(super::persistence::NVM_REFERENCES.split_ascii_whitespace());
     allowed.extend(super::persistence::LOWER_PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::persistence::LOWER_REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");

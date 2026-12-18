@@ -32,15 +32,41 @@ static uint8 transfer[DEM_IMAGE_SIZE + 1u];
 
 uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 uint8 *const NvM_TransferBuffer = transfer;
-const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{
+const NvM_BlockType NvM_Blocks[NVM_BLOCK_COUNT] = {{
     .id = DEM_NVM_BLOCK_ID,
     .slot_a = PRIMARY_SLOT,
     .slot_b = REDUNDANT_SLOT,
     .length = DEM_IMAGE_SIZE,
     .crc_bytes = 1u,
+    .device_index = 0u,
+    .management = NVM_BLOCK_REDUNDANT,
+    .nv_block_num = 2u,
+    .rom_block_num = 1u,
+    .priority = 1u,
+    .max_read_retries = 0u,
+    .max_write_retries = 0u,
+    .write_prot = FALSE,
+    .write_once = FALSE,
+    .select_read_all = TRUE,
+    .select_write_all = TRUE,
+    .select_first_init_all = FALSE,
+    .use_set_ram_block_status = FALSE,
+    .auto_validation = FALSE,
     .ram = Dem_NvRam,
     .rom = defaults,
+    .single_callback = NULL_PTR,
+    .init_callback = NULL_PTR,
 }};
+const NvM_ConfigType NvM_Config = {
+    .blocks = NvM_Blocks,
+    .block_count = NVM_BLOCK_COUNT,
+    .transfer_buffer = transfer,
+    .dataset_selection_bits = 1u,
+    .polling_mode = TRUE,
+    .job_prioritization = FALSE,
+    .multi_callback = NULL_PTR,
+    .dem = {NULL_PTR, 0u, 0u, 0u, 0u},
+};
 static uint8 monitor_count;
 
 static Std_ReturnType monitor_changed(void)

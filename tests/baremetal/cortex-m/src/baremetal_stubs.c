@@ -5,6 +5,7 @@
 #include "Dio.h"
 #include "Fls_HostSector.h"
 #include "MemIf.h"
+#include "NvM.h"
 #include "Os.h"
 
 #include <stddef.h>
@@ -209,6 +210,14 @@ void SchM_Exit_NvM_NVM_STATE(void) { CortexM_SchMExit(); }
 const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {NULL_PTR, 0u, FALSE};
 #define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
+
+/* Minimal pre-compile NvM configuration stub for standalone bare-metal probe linkage. */
+#define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "NvM_MemMap.h"
+const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED NvM_ConfigType
+    NvM_Config = {NULL_PTR, 0u, NULL_PTR, 0u, TRUE, FALSE, NULL_PTR, {NULL_PTR, 0u, 0u, 0u, 0u}};
+#define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "NvM_MemMap.h"
 
 /* Minimal bare-metal OS primitives implementing tests/baremetal/cortex-m/include/Os.h. */
 #define OS_START_SEC_CODE

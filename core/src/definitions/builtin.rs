@@ -2053,41 +2053,6 @@ fn persistence(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> 
         1,
         Some(1),
     )?;
-    let common = "NvM/NvMCommon";
-    a.container(common, 1, Some(1))?;
-    a.integers(common, "NvMCompiledConfigId", "0", U16, 1)?;
-    a.integers(common, "NvMDatasetSelectionBits", "0", "8", 1)?;
-    let nv = "NvM/NvMBlockDescriptor";
-    a.container(nv, 1, Some(65536))?;
-    a.field(nv, "AutraNvMRomDefaultHex", ValueKind::String, 0)?;
-    a.integers(nv, "NvMBlockJobPriority", "0", U8, 1)?;
-    a.integers(
-        nv,
-        "NvMMaxNumOfReadRetries NvMMaxNumOfWriteRetries",
-        "0",
-        "7",
-        1,
-    )?;
-    a.integers(nv, "NvMNvramDeviceId", "0", "1", 1)?;
-    a.integers(nv, "NvMNvBlockBaseNumber", "1", "65534", 1)?;
-    a.integers(
-        nv,
-        "NvMNvBlockLength NvMWriteVerificationDataSize",
-        "1",
-        U16,
-        1,
-    )?;
-    a.integers(nv, "NvMNvramBlockIdentifier", "2", U16, 1)?;
-    a.integers(nv, "NvMNvBlockNum", "1", U8, 1)?;
-    a.integers(nv, "NvMRomBlockNum", "0", "254", 1)?;
-    a.booleans(nv, "NvMBlockUseAutoValidation NvMBlockUseCompression NvMBlockUseCrc NvMBlockUseCRCCompMechanism NvMBlockUsePort NvMBlockUseSetRamBlockStatus NvMBlockUseSyncMechanism NvMBlockWriteProt NvMBswMBlockStatusInformation NvMResistantToChangedSw NvMStaticBlockIDCheck NvMWriteBlockOnce NvMWriteVerification", 1)?;
-    a.enumeration(nv, "NvMBlockCrcType", "NVM_CRC8 NVM_CRC16 NVM_CRC32", 0)?;
-    a.enumeration(
-        nv,
-        "NvMBlockManagementType",
-        "NVM_BLOCK_NATIVE NVM_BLOCK_REDUNDANT NVM_BLOCK_DATASET",
-        1,
-    )?;
     Ok(())
 }
 
@@ -2296,12 +2261,6 @@ fn defaults(a: &mut Author<'_>) {
             "Dem/DemConfigSet/DemEventParameter",
             "false",
             "DemFFPrestorageSupported",
-        ),
-        ("NvM/NvMBlockDescriptor", "0", "NvMMaxNumOfReadRetries"),
-        (
-            "NvM/NvMBlockDescriptor",
-            "false",
-            "NvMBlockUseAutoValidation NvMBlockUseCompression NvMBlockUseCRCCompMechanism NvMBlockUseSyncMechanism NvMBswMBlockStatusInformation NvMStaticBlockIDCheck NvMWriteVerification",
         ),
         ("Os/OsOS", "true", "OsUseResScheduler"),
         (
