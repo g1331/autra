@@ -448,9 +448,38 @@ static MEMACC_CODE uint16 memacc_select_pending_area(void)
     return best;
 }
 
+static MEMACC_CODE void memacc_reset_dispatch(MemAcc_DispatchType *disp)
+{
+    const MemAcc_AreaStateType empty_state = {
+        MEMACC_NO_JOB,
+        MEMACC_JOB_IDLE,
+        MEMACC_OK,
+        0u,
+        0u,
+        0u,
+        0u,
+        0u,
+        0u,
+        NULL_PTR,
+        NULL_PTR,
+        0u,
+        NULL_PTR,
+        FALSE,
+        FALSE,
+        0u,
+        0u,
+        NULL_PTR};
+    disp->valid = FALSE;
+    disp->area_index = MEMACC_NO_AREA;
+    disp->area_cfg = NULL_PTR;
+    disp->sub_cfg = NULL_PTR;
+    disp->snapshot = empty_state;
+    disp->already_issued = FALSE;
+}
+
 static MEMACC_CODE void memacc_claim_dispatch(MemAcc_DispatchType *disp)
 {
-    disp->valid = FALSE;
+    memacc_reset_dispatch(disp);
     SchM_Enter_MemAcc_MEMACC_STATE();
     if ((memacc_config != NULL_PTR) && !memacc_running) {
         uint16 idx = memacc_active_area;
@@ -638,7 +667,7 @@ static MEMACC_CODE void memacc_prepare_cancel(
 
 MEMACC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId)
 {
-    MemAcc_CancelPlanType plan;
+    MemAcc_CancelPlanType plan = {0u, MEMACC_NO_AREA, FALSE, NULL_PTR, 0u, NULL_PTR};
     memacc_prepare_cancel(AddressAreaId, &plan);
     if (plan.error != 0u) {
         memacc_report_det(MEMACC_API_CANCEL, plan.error);
@@ -646,7 +675,7 @@ MEMACC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId)
     if (plan.cancel_fls) {
         Fls_Cancel();
         if (Fls_GetStatus() != MEMIF_BUSY) {
-            MemAcc_FinishOutType done_out;
+            MemAcc_FinishOutType done_out = {NULL_PTR, 0u, NULL_PTR};
             memacc_finish_area(plan.found_idx, MEMACC_CANCELED, 0u, FALSE, &done_out);
             plan.notify_cb = done_out.end_cb;
         }
@@ -1071,11 +1100,8 @@ MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId)
 MEMACC_CODE void MemAcc_MainFunction(void)
 {
     MemAcc_DispatchType disp;
-    MemAcc_FinishOutType done_out;
+    MemAcc_FinishOutType done_out = {NULL_PTR, 0u, NULL_PTR};
     MemAcc_JobResultType final_result = MEMACC_FAILED;
-    done_out.end_cb = NULL_PTR;
-    done_out.area_id = 0u;
-    done_out.lock_cb = NULL_PTR;
     memacc_claim_dispatch(&disp);
     if (disp.valid) {
         if (disp.snapshot.job_type == MEMACC_REQUESTLOCK_JOB) {

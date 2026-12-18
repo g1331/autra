@@ -72,6 +72,8 @@
     "LinIf",
     "LinSM",
     "LinTrcv",
+    "MemAcc",
+    "MemIf",
     "Nm",
     "NvM",
     "PduR",
