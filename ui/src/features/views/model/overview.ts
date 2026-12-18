@@ -2,19 +2,27 @@ import type {
   AssemblyProjection,
   ConfigurationChange,
   IntegrationInspection,
+  LinCommunicationProjection,
+  ObjectProjection,
   ProjectProjection,
 } from '../../../ipc/types';
 import type { DiagFocusTab } from '../../../app/shellState';
-import { moduleLabel } from '../../project/projectGroups';
+import { moduleLabel, moduleName } from '../../project/projectGroups';
 import type { ObjectMarks, TreeNode } from '../../project/projectGroups';
 import { buildArchitecturePaths } from './architecturePaths';
 import type { ArchPathSpec } from './architecturePaths';
 import type { CommunicationModel } from './communication';
 import type { DiagnosticsModel } from './diagnostics';
+import {
+  matchingLinChannelsForModule,
+  moduleConfigurationState,
+  type LinProjectionStatus,
+  type ModuleConfigState,
+} from './moduleNavigation';
 import { buildNetworkManagementModel } from './networkManagement';
 import type { NetworkManagementModel } from './networkManagement';
 import type { SchedulingModel } from './scheduling';
-import { indexProjection, sameArrayOrBothEmpty } from './shared';
+import { indexProjection, sameArrayOrBothEmpty, shortDefName } from './shared';
 
 export type ArchRole = 'blue' | 'gold' | 'purple' | 'teal' | 'neutral';
 
@@ -23,6 +31,7 @@ export type ArchModuleNode = {
   label: string;
   role: ArchRole;
   present: boolean;
+  configState: ModuleConfigState;
   planned: boolean;
   objectId: string | null;
   errors: number;
@@ -57,10 +66,30 @@ export type ArchSwcCard = {
   instancePaths?: string[];
 };
 
+export type ArchModuleCounts = {
+  wdgEntities: number;
+  wdgDevices: number;
+  wdgSettings: number;
+  gptChannels: number;
+  dioChannels: number;
+  adcGroups: number;
+  pwmChannels: number;
+  ioLinkedDrivers: ('Dio' | 'Adc' | 'Pwm')[];
+  ioSignalCount: number;
+  linChannels: number;
+  linFrames: number;
+  linSchedules: number;
+  linTrcvChannels: number;
+  linSmChannels: number;
+  hasLin: boolean;
+  hasCan: boolean;
+};
+
 export type ArchitectureModel = {
   swcs: ArchSwcCard[];
   modules: Record<string, ArchModuleNode>;
   paths: Record<string, ArchPathSpec>;
+  counts: ArchModuleCounts;
   summary: {
     channels: number;
     frames: number;
@@ -84,6 +113,8 @@ type ArchCacheEntry = {
   changes: readonly ConfigurationChange[];
   nm: NetworkManagementModel | undefined;
   assembly: AssemblyProjection | null | undefined;
+  linProjection: LinCommunicationProjection | null | undefined;
+  linProjectionStatus: LinProjectionStatus | undefined;
   result: ArchitectureModel;
 };
 
@@ -100,6 +131,8 @@ export function buildArchitectureModel(
   changes: readonly ConfigurationChange[] = [],
   nmOverride?: NetworkManagementModel,
   assembly?: AssemblyProjection | null,
+  linProjection?: LinCommunicationProjection | null,
+  linProjectionStatus?: LinProjectionStatus,
 ): ArchitectureModel {
   if (projection) {
     const cached = architectureModelCache.get(projection);
@@ -113,7 +146,9 @@ export function buildArchitectureModel(
       cached.sched === sched &&
       sameArrayOrBothEmpty(cached.changes, changes) &&
       cached.nm === nmOverride &&
-      cached.assembly === assembly
+      cached.assembly === assembly &&
+      cached.linProjection === linProjection &&
+      cached.linProjectionStatus === linProjectionStatus
     ) {
       return cached.result;
     }
@@ -129,6 +164,8 @@ export function buildArchitectureModel(
     changes,
     nmOverride,
     assembly,
+    linProjection ?? null,
+    linProjectionStatus ?? 'idle',
   );
   if (projection) {
     architectureModelCache.set(projection, {
@@ -141,10 +178,32 @@ export function buildArchitectureModel(
       changes,
       nm: nmOverride,
       assembly,
+      linProjection,
+      linProjectionStatus,
       result,
     });
   }
   return result;
+}
+
+function resolveRootModuleName(
+  obj: ObjectProjection | undefined,
+  objectById: ReadonlyMap<string, ObjectProjection>,
+): string | null {
+  let cur = obj;
+  let guard = 0;
+  while (cur && guard < 32) {
+    if (cur.kind === 'ECUC-MODULE-CONFIGURATION-VALUES') {
+      return moduleLabel(cur);
+    }
+    const inferred = moduleName(cur);
+    if (!cur.parentId) return inferred;
+    const parent = objectById.get(cur.parentId);
+    if (!parent) return inferred;
+    cur = parent;
+    guard += 1;
+  }
+  return null;
 }
 
 function computeArchitectureModel(
@@ -158,6 +217,8 @@ function computeArchitectureModel(
   changes: readonly ConfigurationChange[] = [],
   nmOverride?: NetworkManagementModel,
   assembly?: AssemblyProjection | null,
+  linProjection: LinCommunicationProjection | null = null,
+  linProjectionStatus: LinProjectionStatus = 'idle',
 ): ArchitectureModel {
   const moduleNodes = new Map<
     string,
@@ -293,6 +354,82 @@ function computeArchitectureModel(
     }
   }
 
+  // Extract real ECUC module-to-module references & container counts from projection.
+  const moduleRootByObjId = new Map<string, string>();
+  const containersByDef = new Map<string, ObjectProjection[]>();
+  for (const obj of projection?.objects ?? []) {
+    const mod = resolveRootModuleName(obj, lookup.objectById);
+    if (mod) moduleRootByObjId.set(obj.objectId, mod);
+    const defShort = shortDefName(obj.definitionId);
+    if (defShort) {
+      let bucket = containersByDef.get(defShort);
+      if (!bucket) containersByDef.set(defShort, (bucket = []));
+      bucket.push(obj);
+    }
+  }
+
+  const moduleRefEdges = new Set<string>();
+  const refDefsByPair = new Map<string, Set<string>>();
+  const pduTargetsByModule = new Map<string, Set<string>>();
+
+  const recordRef = (
+    srcObjId: string,
+    targetObj: ObjectProjection | undefined,
+    defName: string,
+  ) => {
+    if (!targetObj) return;
+    const srcMod = moduleRootByObjId.get(srcObjId);
+    const dstMod = moduleRootByObjId.get(targetObj.objectId);
+    if (srcMod && dstMod && srcMod !== dstMod) {
+      const pairKey = `${srcMod}->${dstMod}`;
+      moduleRefEdges.add(pairKey);
+      let defs = refDefsByPair.get(pairKey);
+      if (!defs) refDefsByPair.set(pairKey, (defs = new Set()));
+      if (defName) defs.add(defName);
+    }
+    if (srcMod && (dstMod === 'EcuC' || targetObj.path.includes('/EcuC/'))) {
+      let targets = pduTargetsByModule.get(srcMod);
+      if (!targets) pduTargetsByModule.set(srcMod, (targets = new Set()));
+      targets.add(targetObj.path);
+    }
+  };
+
+  for (const ref of projection?.references ?? []) {
+    const targetObj = ref.targetId ? lookup.objectById.get(ref.targetId) : undefined;
+    recordRef(ref.objectId, targetObj, shortDefName(ref.fieldId ?? ''));
+  }
+  for (const field of projection?.fields ?? []) {
+    if (field.reference?.state !== 'explicit') continue;
+    const refTargetId =
+      field.reference.target?.kind === 'existing' ? field.reference.target.objectId : undefined;
+    const targetObj =
+      (refTargetId ? lookup.objectById.get(refTargetId) : undefined) ??
+      (field.reference.rawPath ? lookup.objectByPath.get(field.reference.rawPath) : undefined);
+    recordRef(field.objectId, targetObj, shortDefName(field.definitionId));
+  }
+
+  const hasModuleRef = (fromMod: string, toMod: string, defHint?: string): boolean => {
+    const key = `${fromMod}->${toMod}`;
+    if (!moduleRefEdges.has(key)) return false;
+    if (!defHint) return true;
+    const defs = refDefsByPair.get(key);
+    if (!defs || defs.size === 0) return true;
+    for (const def of defs) {
+      if (def.includes(defHint)) return true;
+    }
+    return false;
+  };
+
+  const hasSharedPduBetween = (modA: string, modB: string): boolean => {
+    const setA = pduTargetsByModule.get(modA);
+    const setB = pduTargetsByModule.get(modB);
+    if (!setA || !setB) return false;
+    for (const pdu of setA) {
+      if (setB.has(pdu)) return true;
+    }
+    return false;
+  };
+
   const info = (name: string) => moduleNodes.get(name);
   const makeModule = (
     id: string,
@@ -302,6 +439,7 @@ function computeArchitectureModel(
     options?: {
       planned?: boolean;
       presentOverride?: boolean;
+      configStateOverride?: ModuleConfigState;
       extraErrors?: number;
       targetChannel?: string;
       targetCommSubTab?: 'matrix' | 'nm';
@@ -313,6 +451,9 @@ function computeArchitectureModel(
     const found = info(id);
     const present = options?.presentOverride ?? Boolean(found);
     const planned = Boolean(options?.planned) && !present;
+    const configState =
+      options?.configStateOverride ??
+      moduleConfigurationState(id, projection, linProjection, linProjectionStatus, present);
     const plannedTag = planned
       ? options?.plannedTag !== undefined
         ? options.plannedTag
@@ -323,6 +464,7 @@ function computeArchitectureModel(
       label: id,
       role,
       present,
+      configState,
       planned,
       objectId: found?.objectId ?? null,
       errors: (found?.mark?.errors ?? 0) + (options?.extraErrors ?? 0),
@@ -349,21 +491,227 @@ function computeArchitectureModel(
         .join(' · ')
     : `${info('Can')?.count ?? 0}`;
 
+  const linChannels = linProjection?.channels ?? [];
+  const linMatchesForLin = matchingLinChannelsForModule(linProjection, 'Lin');
+  const linMatchesForLinIf = matchingLinChannelsForModule(linProjection, 'LinIf');
+  const linMatchesForLinTrcv = matchingLinChannelsForModule(linProjection, 'LinTrcv');
+  const linMatchesForLinSm = matchingLinChannelsForModule(linProjection, 'LinSM');
+
   const demPresent = diag.dem.available;
   const nvmPresent = diag.nvm.available;
   const feePresent = Boolean(diag.nvm.feeObjectId || info('Fee') || plan?.persistence);
   const flsPresent = Boolean(info('Fls') || feePresent || plan?.persistence);
+  const canPresent = Boolean(
+    info('Can') || info('CanIf') || info('CanTp') || comm.channels.length > 0,
+  );
   const lsdurPresent = Boolean(
-    info('LSduR') || info('PduR') || comm.totalFrames > 0 || diag.enabledServiceCount > 0,
+    info('LSduR') ||
+    (canPresent && (info('PduR') || comm.totalFrames > 0 || diag.enabledServiceCount > 0)),
   );
   const commPresent = Boolean(info('ComM') || nm.hasComM);
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
-  const canSmPresent = Boolean(canSmFull || plan?.modeRuntime);
+  const canSmPresent = Boolean(canSmFull || (canPresent && plan?.modeRuntime));
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
   const canTrcvPresent = Boolean(info('CanTrcv'));
-  const ioHwAbPresent = Boolean(info('IoHwAb') || info('Dio') || info('Adc') || info('Pwm'));
+
+  // M4 honest presence checks: never infer IoHwAb from Dio / Adc / Pwm!
+  const wdgMPresent = Boolean(info('WdgM'));
+  const wdgIfPresent = Boolean(info('WdgIf'));
+  const wdgPresent = Boolean(info('Wdg'));
+  const gptPresent = Boolean(info('Gpt'));
+  const ioHwAbPresent = Boolean(info('IoHwAb'));
+  const dioPresent = Boolean(info('Dio'));
+  const adcPresent = Boolean(info('Adc'));
+  const pwmPresent = Boolean(info('Pwm'));
+
+  const linPresent = Boolean(info('Lin') || linMatchesForLin.length > 0);
+  const linIfPresent = Boolean(info('LinIf') || linMatchesForLinIf.length > 0);
+  const linTrcvPresent = Boolean(info('LinTrcv') || linMatchesForLinTrcv.length > 0);
+  const linSmPresent = Boolean(info('LinSM') || linMatchesForLinSm.length > 0);
+  const hasLin = Boolean(linPresent || linIfPresent || linTrcvPresent || linSmPresent);
+
+  const ecuMPresent = Boolean(info('EcuM') || plan?.modeRuntime);
   const canNmVariant = nm.globalPassiveMode ? 'PASSIVE' : 'FULL';
   const ecuMHasGoDown = Boolean(demPresent || nvmPresent || canNmPresent);
+
+  // Real Watchdog / Timer / IO / LIN evidence
+  const wdgMToWdgIf = wdgMPresent && wdgIfPresent && hasModuleRef('WdgM', 'WdgIf');
+  const wdgIfToWdg = wdgIfPresent && wdgPresent && hasModuleRef('WdgIf', 'Wdg');
+  const osGptLinked = Boolean(info('Os')) && gptPresent && hasModuleRef('Os', 'Gpt');
+
+  const ioHwAbToDio = ioHwAbPresent && dioPresent && hasModuleRef('IoHwAb', 'Dio');
+  const ioHwAbToAdc = ioHwAbPresent && adcPresent && hasModuleRef('IoHwAb', 'Adc');
+  const ioHwAbToPwm = ioHwAbPresent && pwmPresent && hasModuleRef('IoHwAb', 'Pwm');
+
+  // Identify SWCs mapped specifically to IoHwAb signals (via IoHwAbRtePortName or assembly connectors)
+  const ioLinkedDrivers: ('Dio' | 'Adc' | 'Pwm')[] = [
+    ...(ioHwAbToDio ? (['Dio'] as const) : []),
+    ...(ioHwAbToAdc ? (['Adc'] as const) : []),
+    ...(ioHwAbToPwm ? (['Pwm'] as const) : []),
+  ];
+
+  const swcByPortName = new Map<string, Set<string>>();
+  const addSwcPort = (portName: string, swcId: string) => {
+    const trimmed = portName.trim();
+    if (!trimmed) return;
+    let bucket = swcByPortName.get(trimmed);
+    if (!bucket) swcByPortName.set(trimmed, (bucket = new Set()));
+    bucket.add(swcId);
+  };
+  for (const swc of swcs) {
+    if (assembly && swc.instancePath) {
+      for (const p of assembly.ports) {
+        if (p.endpoint.context === swc.instancePath) addSwcPort(p.endpoint.port, swc.id);
+      }
+    }
+    if (plan?.composition?.components && swc.typePath) {
+      const comp = plan.composition.components.find((c) => c.component === swc.typePath);
+      for (const dp of comp?.dataPorts ?? []) addSwcPort(dp.name, swc.id);
+      for (const op of comp?.operations ?? []) addSwcPort(op.port, swc.id);
+    }
+    if (swc.objectId) {
+      for (const child of lookup.childrenByParent.get(swc.objectId) ?? []) {
+        if (child.kind === 'P-PORT-PROTOTYPE' || child.kind === 'R-PORT-PROTOTYPE') {
+          addSwcPort(child.shortName, swc.id);
+        }
+      }
+    }
+  }
+
+  const dioSwcIds = new Set<string>();
+  const adcSwcIds = new Set<string>();
+  const pwmSwcIds = new Set<string>();
+  const ioSwcIds = new Set<string>();
+
+  if (ioHwAbPresent) {
+    // 1. Assembly connectors directly wired to an IoHwAb component instance
+    if (assembly) {
+      const ioHwAbContexts = new Set(
+        assembly.instances
+          .filter((inst) => inst.typePath.split('/').at(-1) === 'IoHwAb')
+          .map((inst) => inst.path),
+      );
+      for (const conn of assembly.connectors) {
+        const fromIsIo = ioHwAbContexts.has(conn.from.context);
+        const toIsIo = ioHwAbContexts.has(conn.to.context);
+        if (!fromIsIo && !toIsIo) continue;
+        const peerCtx = fromIsIo ? conn.to.context : conn.from.context;
+        const matchedSwc = swcs.find((s) => s.instancePath === peerCtx);
+        if (matchedSwc) ioSwcIds.add(matchedSwc.id);
+      }
+    }
+
+    // 2. IoHwAbDigitalSignal / IoHwAbAnalogSignal / IoHwAbPwmSignal -> IoHwAbRtePortName
+    const fieldsByObjId = new Map<
+      string,
+      typeof projection extends null ? never : NonNullable<typeof projection>['fields']
+    >();
+    for (const f of projection?.fields ?? []) {
+      if (moduleRootByObjId.get(f.objectId) !== 'IoHwAb') continue;
+      let list = fieldsByObjId.get(f.objectId);
+      if (!list) fieldsByObjId.set(f.objectId, (list = []));
+      list.push(f);
+    }
+    const collectIoSignalSwcs = (defName: string, targetSet: Set<string>) => {
+      for (const sigObj of containersByDef.get(defName) ?? []) {
+        const sigFields = fieldsByObjId.get(sigObj.objectId) ?? [];
+        const portField = sigFields.find(
+          (f) => shortDefName(f.definitionId) === 'IoHwAbRtePortName',
+        );
+        const portName =
+          portField?.current.state === 'explicit' ? portField.current.value.lexeme : null;
+        if (!portName) continue;
+        for (const swcId of swcByPortName.get(portName) ?? []) {
+          targetSet.add(swcId);
+          ioSwcIds.add(swcId);
+        }
+      }
+    };
+    collectIoSignalSwcs('IoHwAbDigitalSignal', dioSwcIds);
+    collectIoSignalSwcs('IoHwAbAnalogSignal', adcSwcIds);
+    collectIoSignalSwcs('IoHwAbPwmSignal', pwmSwcIds);
+  }
+
+  const linIfToLin =
+    linIfPresent &&
+    linPresent &&
+    (linChannels.some((ch) => Boolean(ch.linIfChannelPath && ch.linChannelPath)) ||
+      hasModuleRef('LinIf', 'Lin'));
+  const linIfToLinTrcv =
+    linIfPresent &&
+    linTrcvPresent &&
+    (linChannels.some((ch) => Boolean(ch.linIfChannelPath && ch.linTrcvChannelPath)) ||
+      hasModuleRef('LinIf', 'LinTrcv'));
+  const hasResolvedLinPdu = linChannels.some((ch) =>
+    ch.frames.some((frame) => frame.pduResolved && Boolean(frame.pduRef)),
+  );
+  const pduRToLinIf =
+    Boolean(info('PduR')) &&
+    linIfPresent &&
+    (hasResolvedLinPdu || hasModuleRef('PduR', 'LinIf') || hasSharedPduBetween('PduR', 'LinIf'));
+  const comToPduRForLin =
+    Boolean(info('Com')) &&
+    pduRToLinIf &&
+    (hasResolvedLinPdu ||
+      hasSharedPduBetween('Com', 'LinIf') ||
+      hasModuleRef('Com', 'PduR') ||
+      hasModuleRef('PduR', 'Com'));
+  const commToLinSm =
+    commPresent &&
+    linSmPresent &&
+    (linChannels.some((ch) => Boolean(ch.commChannelPath && ch.linSmChannelPath)) ||
+      hasModuleRef('LinSM', 'ComM'));
+  const linSmToLinIf =
+    linSmPresent &&
+    linIfPresent &&
+    (linChannels.some((ch) => Boolean(ch.linSmChannelPath && ch.linIfChannelPath)) ||
+      hasModuleRef('LinSM', 'LinIf'));
+  const bswMHasLinSmIndication = Boolean(
+    containersByDef.get('BswMLinSMIndication')?.length ||
+    hasModuleRef('BswM', 'LinSM') ||
+    hasModuleRef('LinSM', 'BswM') ||
+    plan?.modeRuntime?.rules.some((rule) =>
+      `${rule.path} ${rule.channel} ${rule.condition} ${rule.action}`.includes('LinSM'),
+    ),
+  );
+  const linSmToBswM = linSmPresent && Boolean(info('BswM')) && bswMHasLinSmIndication;
+  const linWakeupToEcuM = ecuMPresent && linPresent && hasModuleRef('Lin', 'EcuM', 'Wakeup');
+  const linTrcvWakeupToEcuM =
+    ecuMPresent && linTrcvPresent && hasModuleRef('LinTrcv', 'EcuM', 'Wakeup');
+
+  // Module container / projection counts for honest card subtitles
+  const wdgEntities = containersByDef.get('WdgMSupervisedEntity')?.length ?? 0;
+  const wdgDevices = containersByDef.get('WdgIfDevice')?.length ?? 0;
+  const wdgSettings = containersByDef.get('WdgSettingsConfig')?.length ?? 0;
+  const gptChannels = containersByDef.get('GptChannelConfiguration')?.length ?? 0;
+  const dioChannels = containersByDef.get('DioChannel')?.length ?? 0;
+  const adcGroups = containersByDef.get('AdcGroup')?.length ?? 0;
+  const pwmChannels = containersByDef.get('PwmChannel')?.length ?? 0;
+  const ioSignalCount =
+    (containersByDef.get('IoHwAbDigitalSignal')?.length ?? 0) +
+    (containersByDef.get('IoHwAbAnalogSignal')?.length ?? 0) +
+    (containersByDef.get('IoHwAbPwmSignal')?.length ?? 0);
+  const linFrameCount = linChannels.reduce((sum, ch) => sum + ch.frames.length, 0);
+  const linScheduleCount = linChannels.reduce(
+    (sum, ch) => sum + ch.schedules.filter((s) => !s.isNullSchedule).length,
+    0,
+  );
+  const linChannelCount = linMatchesForLin.length || containersByDef.get('LinChannel')?.length || 0;
+  const linIfChannelCount =
+    linMatchesForLinIf.length || containersByDef.get('LinIfChannel')?.length || 0;
+  const linTrcvChannelCount =
+    linMatchesForLinTrcv.length || containersByDef.get('LinTrcvChannel')?.length || 0;
+  const linSmChannelCount =
+    linMatchesForLinSm.length || containersByDef.get('LinSMChannel')?.length || 0;
+
+  const commBusLabel =
+    canSmFull && linSmPresent
+      ? 'CAN / LIN'
+      : linSmPresent && !canSmFull
+        ? 'LIN'
+        : canSmFull
+          ? 'CAN'
+          : 'CDD';
 
   const modules: Record<string, ArchModuleNode> = {
     RTE: makeModule(
@@ -375,10 +723,10 @@ function computeArchitectureModel(
     Os: makeModule('Os', 'teal', `${sched.tasks.length} · SC1`, 'scheduling'),
     EcuM: makeModule(
       'EcuM',
-      'teal',
-      ecuMHasGoDown ? 'Startup / GoDown' : 'Startup / Run',
+      ecuMPresent ? 'teal' : 'neutral',
+      ecuMPresent ? (ecuMHasGoDown ? 'Startup / GoDown' : 'Startup / Run') : '',
       'configuration',
-      { presentOverride: Boolean(info('EcuM') || plan?.modeRuntime) },
+      { presentOverride: ecuMPresent },
     ),
     BswM: makeModule(
       'BswM',
@@ -402,6 +750,20 @@ function computeArchitectureModel(
         presentOverride: demPresent,
         targetDiagTab: 'dem',
       },
+    ),
+    WdgM: makeModule(
+      'WdgM',
+      wdgMPresent ? 'teal' : 'neutral',
+      wdgMPresent ? `${wdgEntities} SE` : '',
+      'configuration',
+      { presentOverride: wdgMPresent },
+    ),
+    WdgIf: makeModule(
+      'WdgIf',
+      wdgIfPresent ? 'teal' : 'neutral',
+      wdgIfPresent ? `${wdgDevices} Dev` : '',
+      'configuration',
+      { presentOverride: wdgIfPresent },
     ),
     NvM: makeModule(
       'NvM',
@@ -474,7 +836,7 @@ function computeArchitectureModel(
     ComM: makeModule(
       'ComM',
       commPresent ? 'blue' : 'neutral',
-      commPresent ? `${nm.comMCount || 1} Ch · ${canSmFull ? 'CAN' : 'CDD'}` : '',
+      commPresent ? `${nm.comMCount || linSmChannelCount || 1} Ch · ${commBusLabel}` : '',
       'communication',
       {
         planned: false,
@@ -527,17 +889,62 @@ function computeArchitectureModel(
       `${comm.channels.length || 1} ch · ${comm.totalFrames}`,
       'communication',
     ),
-    CanTrcv: makeModule('CanTrcv', canTrcvPresent ? 'blue' : 'neutral', '', 'communication', {
+    CanTrcv: makeModule('CanTrcv', canTrcvPresent ? 'blue' : 'neutral', '', 'configuration', {
       planned: false,
       presentOverride: canTrcvPresent,
     }),
-    Can: makeModule('Can', 'blue', canSummary, 'communication', {
-      targetChannel: comm.channels[0]?.id,
-    }),
+    LinSM: makeModule(
+      'LinSM',
+      linSmPresent ? 'blue' : 'neutral',
+      linSmPresent ? `${linSmChannelCount} ch · ${linScheduleCount} tbl` : '',
+      'communication',
+      {
+        presentOverride: linSmPresent,
+        configStateOverride: moduleConfigurationState(
+          'LinSM',
+          projection,
+          linProjection,
+          linProjectionStatus,
+          linSmPresent,
+        ),
+      },
+    ),
+    LinIf: makeModule(
+      'LinIf',
+      linIfPresent ? 'blue' : 'neutral',
+      linIfPresent ? `${linIfChannelCount} ch · ${linFrameCount} fr` : '',
+      'communication',
+      {
+        presentOverride: linIfPresent,
+        configStateOverride: moduleConfigurationState(
+          'LinIf',
+          projection,
+          linProjection,
+          linProjectionStatus,
+          linIfPresent,
+        ),
+      },
+    ),
+    LinTrcv: makeModule(
+      'LinTrcv',
+      linTrcvPresent ? 'blue' : 'neutral',
+      linTrcvPresent ? `${linTrcvChannelCount} ch` : '',
+      'communication',
+      {
+        presentOverride: linTrcvPresent,
+        configStateOverride: moduleConfigurationState(
+          'LinTrcv',
+          projection,
+          linProjection,
+          linProjectionStatus,
+          linTrcvPresent,
+        ),
+      },
+    ),
     IoHwAb: makeModule(
       'IoHwAb',
       ioHwAbPresent ? 'teal' : 'neutral',
-      ioHwAbPresent ? 'Dio · Adc · Pwm' : '',
+      ioHwAbPresent ? ioLinkedDrivers.join(' · ') : '',
       'configuration',
       {
         planned: false,
@@ -549,6 +956,7 @@ function computeArchitectureModel(
       label: 'CDD',
       role: 'teal',
       present: true,
+      configState: 'configured',
       planned: false,
       objectId: null,
       errors: 0,
@@ -558,6 +966,61 @@ function computeArchitectureModel(
       targetView: 'planned',
       plannedDescKey: 'editor.arch.planned.CDD',
     },
+    // Shared MCAL bottom row (8)
+    Wdg: makeModule(
+      'Wdg',
+      wdgPresent ? 'teal' : 'neutral',
+      wdgPresent ? `${wdgSettings || info('Wdg')?.count || 1}` : '',
+      'configuration',
+      { presentOverride: wdgPresent },
+    ),
+    Gpt: makeModule(
+      'Gpt',
+      gptPresent ? 'teal' : 'neutral',
+      gptPresent ? `${gptChannels} ch` : '',
+      'configuration',
+      { presentOverride: gptPresent },
+    ),
+    Can: makeModule('Can', 'blue', canSummary, 'communication', {
+      targetChannel: comm.channels[0]?.id,
+    }),
+    Lin: makeModule(
+      'Lin',
+      linPresent ? 'blue' : 'neutral',
+      linPresent ? `${linChannelCount} ch` : '',
+      'communication',
+      {
+        presentOverride: linPresent,
+        configStateOverride: moduleConfigurationState(
+          'Lin',
+          projection,
+          linProjection,
+          linProjectionStatus,
+          linPresent,
+        ),
+      },
+    ),
+    Dio: makeModule(
+      'Dio',
+      dioPresent ? 'teal' : 'neutral',
+      dioPresent ? `${dioChannels} ch` : '',
+      'configuration',
+      { presentOverride: dioPresent },
+    ),
+    Adc: makeModule(
+      'Adc',
+      adcPresent ? 'teal' : 'neutral',
+      adcPresent ? `${adcGroups} grp` : '',
+      'configuration',
+      { presentOverride: adcPresent },
+    ),
+    Pwm: makeModule(
+      'Pwm',
+      pwmPresent ? 'teal' : 'neutral',
+      pwmPresent ? `${pwmChannels} ch` : '',
+      'configuration',
+      { presentOverride: pwmPresent },
+    ),
   };
 
   const paths = buildArchitecturePaths(
@@ -570,9 +1033,42 @@ function computeArchitectureModel(
       flsPresent,
       lsdurPresent,
       commPresent,
+      canSmPresent,
       canNmPresent,
       nmPresent: modules.Nm.present,
       canTrcvPresent: modules.CanTrcv.present,
+      canPresent,
+      wdgMPresent,
+      wdgIfPresent,
+      wdgPresent,
+      wdgMToWdgIf,
+      wdgIfToWdg,
+      gptPresent,
+      osGptLinked,
+      ioHwAbPresent,
+      dioPresent,
+      adcPresent,
+      pwmPresent,
+      ioHwAbToDio,
+      ioHwAbToAdc,
+      ioHwAbToPwm,
+      ioSwcIds: Array.from(ioSwcIds),
+      dioSwcIds: Array.from(dioSwcIds),
+      adcSwcIds: Array.from(adcSwcIds),
+      pwmSwcIds: Array.from(pwmSwcIds),
+      linPresent,
+      linIfPresent,
+      linTrcvPresent,
+      linSmPresent,
+      comToPduRForLin,
+      pduRToLinIf,
+      linIfToLin,
+      linIfToLinTrcv,
+      commToLinSm,
+      linSmToLinIf,
+      linSmToBswM,
+      linWakeupToEcuM,
+      linTrcvWakeupToEcuM,
     },
   );
 
@@ -580,6 +1076,24 @@ function computeArchitectureModel(
     swcs,
     modules,
     paths,
+    counts: {
+      wdgEntities,
+      wdgDevices,
+      wdgSettings,
+      gptChannels,
+      dioChannels,
+      adcGroups,
+      pwmChannels,
+      ioLinkedDrivers,
+      ioSignalCount,
+      linChannels: linChannelCount,
+      linFrames: linFrameCount,
+      linSchedules: linScheduleCount,
+      linTrcvChannels: linTrcvChannelCount,
+      linSmChannels: linSmChannelCount,
+      hasLin,
+      hasCan: canPresent,
+    },
     summary: {
       channels: comm.channels.length,
       frames: comm.totalFrames,

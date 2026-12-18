@@ -321,7 +321,7 @@ export function ExternalSdkSeamSection({ controller }: { controller: Workbench }
       <div className="sdk-boundary-note" data-testid="external-sdk-boundary-notice">
         <Info size={iconSize.inline} aria-hidden="true" />
         <p>
-          <strong>{t('shell.delivery.externalSdkBoundaryTitle')}：</strong>
+          <strong>{t('shell.delivery.externalSdkBoundaryTitle')}</strong>
           {t('shell.delivery.externalSdkBoundaryBody')}
         </p>
       </div>

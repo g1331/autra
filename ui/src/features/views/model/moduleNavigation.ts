@@ -1,0 +1,786 @@
+import { composedMessage, type Text } from '../../../i18n';
+import type {
+  CommFocusRequest,
+  DiagFocusRequest,
+  UnconfiguredModuleHint,
+} from '../../../app/shellState';
+import type {
+  LinChannelProjection,
+  LinCommunicationProjection,
+  LinScheduleTableProjection,
+  ObjectProjection,
+  ProjectProjection,
+} from '../../../ipc/types';
+import { moduleLabel } from '../../project/projectGroups';
+import type { DocumentTab } from '../../project/projectTypes';
+
+export type LinProjectionStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export type ModuleConfigState = 'loading' | 'error' | 'configured' | 'unconfigured';
+
+export type DeliveredArchModuleId =
+  | 'Os'
+  | 'EcuM'
+  | 'BswM'
+  | 'Det'
+  | 'Dem'
+  | 'WdgM'
+  | 'WdgIf'
+  | 'NvM'
+  | 'Fee'
+  | 'Crc'
+  | 'Com'
+  | 'Dcm'
+  | 'PduR'
+  | 'LSduR'
+  | 'ComM'
+  | 'Nm'
+  | 'CanSM'
+  | 'CanNm'
+  | 'CanTp'
+  | 'CanIf'
+  | 'CanTrcv'
+  | 'LinSM'
+  | 'LinIf'
+  | 'LinTrcv'
+  | 'IoHwAb'
+  | 'Wdg'
+  | 'Gpt'
+  | 'Fls'
+  | 'Can'
+  | 'Lin'
+  | 'Dio'
+  | 'Adc'
+  | 'Pwm';
+
+export const DELIVERED_ARCH_MODULES: readonly DeliveredArchModuleId[] = [
+  // System & Watchdog (7)
+  'Os',
+  'EcuM',
+  'BswM',
+  'Det',
+  'Dem',
+  'WdgM',
+  'WdgIf',
+  // Memory (3; MemIf excluded as M5 placeholder)
+  'NvM',
+  'Fee',
+  'Crc',
+  // Communication & Diagnostics · Common (6)
+  'Com',
+  'Dcm',
+  'PduR',
+  'LSduR',
+  'ComM',
+  'Nm',
+  // Communication & Diagnostics · CAN (5)
+  'CanSM',
+  'CanNm',
+  'CanTp',
+  'CanIf',
+  'CanTrcv',
+  // Communication & Diagnostics · LIN (3)
+  'LinSM',
+  'LinIf',
+  'LinTrcv',
+  // I/O Abstraction (1; CDD excluded as extension entry)
+  'IoHwAb',
+  // Shared MCAL bottom row (8)
+  'Wdg',
+  'Gpt',
+  'Fls',
+  'Can',
+  'Lin',
+  'Dio',
+  'Adc',
+  'Pwm',
+] as const;
+
+export const M4_ARCH_MODULES = new Set<string>([
+  'EcuM',
+  'WdgM',
+  'WdgIf',
+  'Wdg',
+  'Gpt',
+  'IoHwAb',
+  'Dio',
+  'Adc',
+  'Pwm',
+  'CanTrcv',
+  'Lin',
+  'LinIf',
+  'LinTrcv',
+  'LinSM',
+]);
+
+export const LIN_ARCH_MODULES = new Set<string>(['Lin', 'LinIf', 'LinTrcv', 'LinSM']);
+
+export const ECUC_ROOT_M4_MODULES = new Set<string>([
+  'EcuM',
+  'WdgM',
+  'WdgIf',
+  'Wdg',
+  'Gpt',
+  'IoHwAb',
+  'Dio',
+  'Adc',
+  'Pwm',
+  'CanTrcv',
+]);
+
+export type ModuleCatalogMeta = {
+  id: string;
+  layerKey: string;
+  aliases: readonly string[];
+  roleClass: string;
+};
+
+export const ARCH_MODULE_META: Readonly<Record<string, ModuleCatalogMeta>> = {
+  Os: {
+    id: 'Os',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['os', 'operating system', 'task', 'schedule', '操作系统', '任务', '调度'],
+    roleClass: 'role-teal',
+  },
+  EcuM: {
+    id: 'EcuM',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['ecum', 'ecu state manager', 'startup', 'wakeup', '生命周期', '启动', '唤醒'],
+    roleClass: 'role-teal',
+  },
+  BswM: {
+    id: 'BswM',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['bswm', 'mode manager', '模式管理', '模式规则'],
+    roleClass: 'role-teal',
+  },
+  Det: {
+    id: 'Det',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['det', 'error tracer', '开发错误', '错误上报'],
+    roleClass: 'role-teal',
+  },
+  Dem: {
+    id: 'Dem',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['dem', 'dtc', 'fault', 'diagnostic event', '故障记忆', '诊断事件'],
+    roleClass: 'role-gold',
+  },
+  WdgM: {
+    id: 'WdgM',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['wdgm', 'watchdog', 'watchdog manager', 'supervisor', '看门狗', '看门狗管理'],
+    roleClass: 'role-teal',
+  },
+  WdgIf: {
+    id: 'WdgIf',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['wdgif', 'watchdog', 'watchdog interface', '看门狗', '看门狗接口'],
+    roleClass: 'role-teal',
+  },
+  NvM: {
+    id: 'NvM',
+    layerKey: 'editor.arch.col.memory',
+    aliases: ['nvm', 'nvram', 'non-volatile', 'storage', '掉电存储', '非易失存储'],
+    roleClass: 'role-teal',
+  },
+  Fee: {
+    id: 'Fee',
+    layerKey: 'editor.arch.col.memory',
+    aliases: ['fee', 'flash eeprom', 'eeprom emulation', '双bank'],
+    roleClass: 'role-teal',
+  },
+  Crc: {
+    id: 'Crc',
+    layerKey: 'editor.arch.col.memory',
+    aliases: ['crc', 'checksum', '校验'],
+    roleClass: 'role-teal',
+  },
+  Com: {
+    id: 'Com',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['com', 'communication', 'signal', 'frame', '通信', '信号', '报文'],
+    roleClass: 'role-blue',
+  },
+  Dcm: {
+    id: 'Dcm',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['dcm', 'uds', 'did', 'diagnostic', '诊断'],
+    roleClass: 'role-gold',
+  },
+  PduR: {
+    id: 'PduR',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['pdur', 'pdu router', 'gateway', '路由', '网关'],
+    roleClass: 'role-blue',
+  },
+  LSduR: {
+    id: 'LSduR',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['lsdur', 'lower sdu router', '低层路由'],
+    roleClass: 'role-blue',
+  },
+  ComM: {
+    id: 'ComM',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['comm', 'communication manager', '通信模式'],
+    roleClass: 'role-blue',
+  },
+  Nm: {
+    id: 'Nm',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['nm', 'network management', '网络管理'],
+    roleClass: 'role-blue',
+  },
+  CanSM: {
+    id: 'CanSM',
+    layerKey: 'editor.arch.sub.can',
+    aliases: ['cansm', 'can state manager', 'busoff', 'can状态管理'],
+    roleClass: 'role-blue',
+  },
+  CanNm: {
+    id: 'CanNm',
+    layerKey: 'editor.arch.sub.can',
+    aliases: ['cannm', 'can network management', 'can网络管理'],
+    roleClass: 'role-blue',
+  },
+  CanTp: {
+    id: 'CanTp',
+    layerKey: 'editor.arch.sub.can',
+    aliases: ['cantp', 'docan', 'iso-tp', 'transport', '传输层'],
+    roleClass: 'role-gold',
+  },
+  CanIf: {
+    id: 'CanIf',
+    layerKey: 'editor.arch.sub.can',
+    aliases: ['canif', 'can interface', 'can接口'],
+    roleClass: 'role-blue',
+  },
+  CanTrcv: {
+    id: 'CanTrcv',
+    layerKey: 'editor.arch.sub.can',
+    aliases: ['cantrcv', 'can transceiver', 'transceiver', 'can收发器', '收发器'],
+    roleClass: 'role-blue',
+  },
+  LinSM: {
+    id: 'LinSM',
+    layerKey: 'editor.arch.sub.lin',
+    aliases: ['linsm', 'lin state manager', 'schedule', 'lin状态管理', '调度表'],
+    roleClass: 'role-blue',
+  },
+  LinIf: {
+    id: 'LinIf',
+    layerKey: 'editor.arch.sub.lin',
+    aliases: ['linif', 'lin interface', 'schedule', 'lin接口', '调度表'],
+    roleClass: 'role-blue',
+  },
+  LinTrcv: {
+    id: 'LinTrcv',
+    layerKey: 'editor.arch.sub.lin',
+    aliases: ['lintrcv', 'lin transceiver', 'transceiver', 'lin收发器', '收发器'],
+    roleClass: 'role-blue',
+  },
+  IoHwAb: {
+    id: 'IoHwAb',
+    layerKey: 'editor.arch.col.io',
+    aliases: ['iohwab', 'io hardware abstraction', 'hardware abstraction', 'i/o', '硬件抽象'],
+    roleClass: 'role-teal',
+  },
+  Wdg: {
+    id: 'Wdg',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['wdg', 'watchdog', 'watchdog driver', 'mcal', '看门狗', '看门狗驱动'],
+    roleClass: 'role-teal',
+  },
+  Gpt: {
+    id: 'Gpt',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['gpt', 'timer', 'general purpose timer', 'mcal', '定时器', '硬件定时器'],
+    roleClass: 'role-teal',
+  },
+  Fls: {
+    id: 'Fls',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['fls', 'flash', 'nor flash', 'mcal', '闪存驱动'],
+    roleClass: 'role-teal',
+  },
+  Can: {
+    id: 'Can',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['can', 'can driver', 'mcal', 'can驱动'],
+    roleClass: 'role-blue',
+  },
+  Lin: {
+    id: 'Lin',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['lin', 'lin driver', 'mcal', 'lin驱动'],
+    roleClass: 'role-blue',
+  },
+  Dio: {
+    id: 'Dio',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['dio', 'digital io', 'gpio', 'mcal', '数字输入输出'],
+    roleClass: 'role-teal',
+  },
+  Adc: {
+    id: 'Adc',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['adc', 'analog', 'mcal', '模数转换'],
+    roleClass: 'role-teal',
+  },
+  Pwm: {
+    id: 'Pwm',
+    layerKey: 'editor.arch.layer.mcal',
+    aliases: ['pwm', 'pulse width', 'mcal', '脉宽调制'],
+    roleClass: 'role-teal',
+  },
+};
+
+export type LinChannelChoice = {
+  channel: LinChannelProjection;
+  matchedPath: string;
+};
+
+export type ModuleNavigationTarget =
+  | { kind: 'select-object'; objectId: string; clearTreeFilter: boolean }
+  | { kind: 'focus-communication'; focus: CommFocusRequest; useFocusAction: boolean }
+  | { kind: 'focus-diagnostics'; focus: DiagFocusRequest | null }
+  | { kind: 'open-document'; document: DocumentTab }
+  | { kind: 'planned-help'; name: string; descKey: string }
+  | { kind: 'unconfigured'; hint: UnconfiguredModuleHint }
+  | {
+      kind: 'pick-lin-channel';
+      moduleId: string;
+      targetSubTab: 'frames' | 'schedules';
+      channels: LinChannelChoice[];
+    }
+  | { kind: 'loading-notice'; moduleId: string }
+  | { kind: 'stale-notice'; targetName: string };
+
+export type ModuleNavigationContext = {
+  projection: ProjectProjection | null;
+  linProjection: LinCommunicationProjection | null;
+  linProjectionStatus?: LinProjectionStatus;
+  firstCanChannelId?: string;
+};
+
+export type ModuleNavigationRequest = {
+  moduleId: string;
+  objectId?: string | null;
+  linChannelPath?: string | null;
+  linSchedulePath?: string | null;
+  linSubTab?: 'frames' | 'schedules';
+  targetView?:
+    | 'communication'
+    | 'diagnostics'
+    | 'scheduling'
+    | 'testbench'
+    | 'configuration'
+    | 'delivery'
+    | 'planned';
+  targetChannel?: string;
+  targetCommSubTab?: 'matrix' | 'nm';
+  targetDiagTab?: DiagFocusRequest['tab'];
+  plannedDescKey?: string;
+};
+
+export function findModuleRootObject(
+  projection: ProjectProjection | null,
+  moduleId: string,
+): ObjectProjection | null {
+  if (!projection) return null;
+  for (const obj of projection.objects) {
+    if (obj.kind !== 'ECUC-MODULE-CONFIGURATION-VALUES') continue;
+    if (moduleLabel(obj) === moduleId) return obj;
+  }
+  return null;
+}
+
+export function matchingLinChannelsForModule(
+  linProjection: LinCommunicationProjection | null,
+  moduleId: string,
+): LinChannelChoice[] {
+  const channels = linProjection?.channels ?? [];
+  const matches: LinChannelChoice[] = [];
+  for (const channel of channels) {
+    if (moduleId === 'Lin' && channel.linChannelPath) {
+      matches.push({ channel, matchedPath: channel.linChannelPath });
+    } else if (moduleId === 'LinIf' && channel.linIfChannelPath) {
+      matches.push({ channel, matchedPath: channel.linIfChannelPath });
+    } else if (moduleId === 'LinTrcv' && channel.linTrcvChannelPath) {
+      matches.push({ channel, matchedPath: channel.linTrcvChannelPath });
+    } else if (moduleId === 'LinSM' && channel.linSmChannelPath) {
+      matches.push({ channel, matchedPath: channel.linSmChannelPath });
+    }
+  }
+  return matches;
+}
+
+export function moduleConfigurationState(
+  moduleId: string,
+  projection: ProjectProjection | null,
+  linProjection: LinCommunicationProjection | null,
+  linProjectionStatus: LinProjectionStatus = 'idle',
+  presentFlag?: boolean,
+): ModuleConfigState {
+  if (LIN_ARCH_MODULES.has(moduleId)) {
+    const hasRoot = Boolean(findModuleRootObject(projection, moduleId));
+    const hasChannels = matchingLinChannelsForModule(linProjection, moduleId).length > 0;
+    if (hasChannels || hasRoot) return 'configured';
+    if (linProjectionStatus === 'loading') return 'loading';
+    if (linProjectionStatus === 'error') return 'error';
+    return 'unconfigured';
+  }
+  if (presentFlag !== undefined) {
+    return presentFlag ? 'configured' : 'unconfigured';
+  }
+  return findModuleRootObject(projection, moduleId) ? 'configured' : 'unconfigured';
+}
+
+export function resolveLinChannelTarget(
+  linChannelPath: string,
+  linSchedulePath: string | null | undefined,
+  linSubTab: 'frames' | 'schedules',
+  context: ModuleNavigationContext,
+  fallbackName?: string,
+): ModuleNavigationTarget {
+  const status = context.linProjectionStatus ?? 'idle';
+  if (status === 'loading' && !context.linProjection) {
+    return { kind: 'loading-notice', moduleId: fallbackName ?? 'LIN' };
+  }
+  const channel =
+    context.linProjection?.channels.find((ch) => ch.linIfChannelPath === linChannelPath) ?? null;
+  if (!channel) {
+    return { kind: 'stale-notice', targetName: fallbackName ?? linChannelPath };
+  }
+  if (linSchedulePath) {
+    const table: LinScheduleTableProjection | undefined = channel.schedules.find(
+      (s) => s.path === linSchedulePath,
+    );
+    if (!table) {
+      return { kind: 'stale-notice', targetName: fallbackName ?? linSchedulePath };
+    }
+    return {
+      kind: 'focus-communication',
+      focus: {
+        linChannelPath: channel.linIfChannelPath,
+        linSubTab: 'schedules',
+        linSchedulePath: table.path,
+      },
+      useFocusAction: true,
+    };
+  }
+  return {
+    kind: 'focus-communication',
+    focus: {
+      linChannelPath: channel.linIfChannelPath,
+      linSubTab,
+    },
+    useFocusAction: true,
+  };
+}
+
+/**
+ * Single shared target resolver used by BOTH ArchitectureCanvas cards and Ctrl+P Quick Open.
+ * Always revalidates targets against the current projection and LIN projection.
+ */
+export function resolveModuleNavigation(
+  request: ModuleNavigationRequest,
+  context: ModuleNavigationContext,
+): ModuleNavigationTarget {
+  const { moduleId } = request;
+  const { projection, linProjection } = context;
+  const linStatus = context.linProjectionStatus ?? 'idle';
+
+  // 1. Explicit planned / extension cards (MemIf M5, CDD).
+  if (moduleId === 'MemIf') {
+    return {
+      kind: 'planned-help',
+      name: 'MemIf',
+      descKey: request.plannedDescKey ?? 'editor.arch.planned.MemIf',
+    };
+  }
+  if (moduleId === 'CDD') {
+    return {
+      kind: 'planned-help',
+      name: 'CDD',
+      descKey: request.plannedDescKey ?? 'editor.arch.planned.CDD',
+    };
+  }
+  if (request.targetView === 'planned') {
+    return {
+      kind: 'planned-help',
+      name: moduleId,
+      descKey: request.plannedDescKey ?? 'editor.arch.planned.generic',
+    };
+  }
+
+  // 2. Explicit LIN channel or schedule target (from Ctrl+P or picker selection).
+  if (request.linChannelPath) {
+    return resolveLinChannelTarget(
+      request.linChannelPath,
+      request.linSchedulePath,
+      request.linSubTab ?? (moduleId === 'LinSM' ? 'schedules' : 'frames'),
+      context,
+      moduleId,
+    );
+  }
+
+  // 3. Explicit ECUC object hit (e.g., Dio/Adc/Pwm/IoHwAb channel object).
+  if (request.objectId) {
+    const exists = projection?.objects.some((obj) => obj.objectId === request.objectId) ?? false;
+    if (!exists) {
+      return { kind: 'stale-notice', targetName: moduleId };
+    }
+    return {
+      kind: 'select-object',
+      objectId: request.objectId,
+      clearTreeFilter: true,
+    };
+  }
+
+  // 4. M4 LIN modules: Lin, LinIf, LinTrcv -> frames; LinSM -> schedules.
+  if (LIN_ARCH_MODULES.has(moduleId)) {
+    const targetSubTab: 'frames' | 'schedules' = moduleId === 'LinSM' ? 'schedules' : 'frames';
+    if (linStatus === 'loading' && !linProjection) {
+      return { kind: 'loading-notice', moduleId };
+    }
+    const matches = matchingLinChannelsForModule(linProjection, moduleId);
+    if (matches.length === 1) {
+      return {
+        kind: 'focus-communication',
+        focus: {
+          linChannelPath: matches[0].channel.linIfChannelPath,
+          linSubTab: targetSubTab,
+        },
+        useFocusAction: true,
+      };
+    }
+    if (matches.length > 1) {
+      return {
+        kind: 'pick-lin-channel',
+        moduleId,
+        targetSubTab,
+        channels: matches,
+      };
+    }
+    // Zero matched channels: prefer module ECUC object if it exists in current project.
+    const root = findModuleRootObject(projection, moduleId);
+    if (root) {
+      return {
+        kind: 'select-object',
+        objectId: root.objectId,
+        clearTreeFilter: true,
+      };
+    }
+    return {
+      kind: 'unconfigured',
+      hint: {
+        moduleId,
+        reason: linStatus === 'error' ? 'linError' : 'notConfigured',
+      },
+    };
+  }
+
+  // 5. M4 ECUC-root modules: EcuM, WdgM, WdgIf, Wdg, Gpt, IoHwAb, Dio, Adc, Pwm, CanTrcv.
+  if (ECUC_ROOT_M4_MODULES.has(moduleId)) {
+    const root = findModuleRootObject(projection, moduleId);
+    if (root) {
+      return {
+        kind: 'select-object',
+        objectId: root.objectId,
+        clearTreeFilter: true,
+      };
+    }
+    return {
+      kind: 'unconfigured',
+      hint: { moduleId, reason: 'notConfigured' },
+    };
+  }
+
+  // 6. Existing domain modules (SWC/RTE/Os/BswM/Det/Dem/NvM/Fee/Fls/Crc/Com/Dcm/PduR/LSduR/Can*).
+  const defaultView = request.targetView ?? defaultViewForModule(moduleId);
+  if (defaultView === 'communication') {
+    const channel =
+      request.targetChannel ??
+      (moduleId === 'PduR' ? 'GW' : moduleId === 'Can' ? context.firstCanChannelId : undefined);
+    const subTab =
+      request.targetCommSubTab ??
+      (moduleId === 'CanSM' || moduleId === 'ComM' || moduleId === 'CanNm' || moduleId === 'Nm'
+        ? 'nm'
+        : undefined);
+    if (channel || subTab) {
+      return {
+        kind: 'focus-communication',
+        focus: { channel, subTab },
+        useFocusAction: false,
+      };
+    }
+    return { kind: 'open-document', document: { kind: 'communication' } };
+  }
+  if (defaultView === 'diagnostics') {
+    const diagTab =
+      request.targetDiagTab ??
+      (moduleId === 'Dem'
+        ? 'dem'
+        : moduleId === 'NvM' || moduleId === 'Fee' || moduleId === 'Fls' || moduleId === 'Crc'
+          ? 'nvm'
+          : moduleId === 'Dcm'
+            ? 'did'
+            : undefined);
+    return {
+      kind: 'focus-diagnostics',
+      focus: diagTab ? { tab: diagTab } : null,
+    };
+  }
+  if (defaultView === 'scheduling') {
+    return { kind: 'open-document', document: { kind: 'scheduling' } };
+  }
+  if (defaultView === 'testbench') {
+    return { kind: 'open-document', document: { kind: 'testbench' } };
+  }
+  if (defaultView === 'delivery') {
+    return { kind: 'open-document', document: { kind: 'delivery' } };
+  }
+
+  const root = findModuleRootObject(projection, moduleId);
+  if (root) {
+    return { kind: 'select-object', objectId: root.objectId, clearTreeFilter: true };
+  }
+  return {
+    kind: 'unconfigured',
+    hint: { moduleId, reason: 'notConfigured' },
+  };
+}
+
+function defaultViewForModule(
+  moduleId: string,
+): NonNullable<ModuleNavigationRequest['targetView']> {
+  if (moduleId === 'RTE' || moduleId === 'Os' || moduleId === 'BswM') return 'scheduling';
+  if (
+    moduleId === 'Dem' ||
+    moduleId === 'NvM' ||
+    moduleId === 'Fee' ||
+    moduleId === 'Fls' ||
+    moduleId === 'Crc' ||
+    moduleId === 'Dcm' ||
+    moduleId === 'CanTp'
+  ) {
+    return 'diagnostics';
+  }
+  if (
+    moduleId === 'Com' ||
+    moduleId === 'PduR' ||
+    moduleId === 'LSduR' ||
+    moduleId === 'CanSM' ||
+    moduleId === 'ComM' ||
+    moduleId === 'CanNm' ||
+    moduleId === 'Nm' ||
+    moduleId === 'CanIf' ||
+    moduleId === 'Can'
+  ) {
+    return 'communication';
+  }
+  return 'configuration';
+}
+
+export type ModuleNavigationController = {
+  treeFilter?: string;
+  setTreeFilter?: (value: string) => void;
+  setPlannedModuleHelp: (value: { name: string; description: string } | null) => void;
+  setUnconfiguredModuleHint?: (hint: UnconfiguredModuleHint | null) => void;
+  setInspectorTab: (tab: 'properties' | 'references' | 'changes' | 'help') => void;
+  setInspectorVisible: (visible: boolean) => void;
+  selectObject: (objectId: string) => void | Promise<void>;
+  clearActiveObject?: () => void;
+  openDocument: (tab: DocumentTab) => void;
+  setCommFocus: (focus: CommFocusRequest | null) => void;
+  focusCommunication?: (focus: CommFocusRequest) => void;
+  setDiagFocus: (focus: DiagFocusRequest | null) => void;
+  setNotice?: (notice: { tone: 'info' | 'warning' | 'error'; text: Text } | null) => void;
+};
+
+export function executeModuleNavigation(
+  controller: ModuleNavigationController,
+  target: ModuleNavigationTarget,
+  options: {
+    translate: (key: string) => string;
+    onPickLinChannel?: (
+      picker: Extract<ModuleNavigationTarget, { kind: 'pick-lin-channel' }>,
+    ) => void;
+  },
+): void {
+  if (target.kind === 'pick-lin-channel') {
+    options.onPickLinChannel?.(target);
+    return;
+  }
+  if (target.kind === 'loading-notice') {
+    controller.setNotice?.({
+      tone: 'info',
+      text: composedMessage(
+        'editor.arch.linProjectionLoadingNotice',
+        {},
+        { module: target.moduleId },
+      ),
+    });
+    return;
+  }
+  if (target.kind === 'stale-notice') {
+    controller.setNotice?.({
+      tone: 'warning',
+      text: composedMessage('editor.arch.staleTargetNotice', {}, { target: target.targetName }),
+    });
+    return;
+  }
+  if (target.kind === 'planned-help') {
+    controller.setUnconfiguredModuleHint?.(null);
+    controller.setPlannedModuleHelp({
+      name: target.name,
+      description: options.translate(target.descKey),
+    });
+    controller.setInspectorTab('help');
+    controller.setInspectorVisible(true);
+    return;
+  }
+
+  controller.setPlannedModuleHelp(null);
+
+  if (target.kind === 'select-object') {
+    controller.setUnconfiguredModuleHint?.(null);
+    if (target.clearTreeFilter && controller.treeFilter && controller.setTreeFilter) {
+      controller.setTreeFilter('');
+    }
+    void controller.selectObject(target.objectId);
+    return;
+  }
+
+  if (target.kind === 'unconfigured') {
+    if (controller.clearActiveObject) {
+      controller.clearActiveObject();
+    } else {
+      controller.openDocument({ kind: 'configuration' });
+    }
+    controller.setUnconfiguredModuleHint?.(target.hint);
+    return;
+  }
+
+  controller.setUnconfiguredModuleHint?.(null);
+
+  if (target.kind === 'focus-communication') {
+    if (target.useFocusAction && typeof controller.focusCommunication === 'function') {
+      controller.focusCommunication(target.focus);
+    } else {
+      controller.setCommFocus(target.focus);
+      controller.openDocument({ kind: 'communication' });
+    }
+    return;
+  }
+
+  if (target.kind === 'focus-diagnostics') {
+    controller.setDiagFocus(target.focus);
+    controller.openDocument({ kind: 'diagnostics' });
+    return;
+  }
+
+  controller.openDocument(target.document);
+}

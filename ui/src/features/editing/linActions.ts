@@ -74,6 +74,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
     }
     const generation = epoch.current;
     const expectedFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
+    patchState({ linProjectionStatus: 'loading' });
     try {
       const linProjection = await call('lin_communication_projection', { channelPath: null });
       if (generation !== epoch.current) return null;
@@ -81,9 +82,12 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       if (expectedFingerprint && latestFingerprint && expectedFingerprint !== latestFingerprint) {
         return null;
       }
-      patchState({ linProjection });
+      patchState({ linProjection, linProjectionStatus: 'ready' });
       return linProjection;
     } catch {
+      if (generation === epoch.current) {
+        patchState({ linProjectionStatus: 'error' });
+      }
       return null;
     }
   }
@@ -469,13 +473,14 @@ export function useSyncLinProjection(
   const fingerprint = state.projection?.inputFingerprint ?? null;
   const hasWorkspace = Boolean(state.workspace);
   const hasCapabilities = Boolean(state.capabilities?.hasWorkspace);
-  const onCommunication = state.activeDocument.kind === 'communication';
+  const needsLin =
+    state.activeDocument.kind === 'communication' || state.activeDocument.kind === 'architecture';
   const triggerLoad = useEffectEvent(() => {
     void loadLinProjection();
   });
   const clearProjection = useEffectEvent(() => {
-    if (state.linProjection !== null) {
-      patchState({ linProjection: null });
+    if (state.linProjection !== null || state.linProjectionStatus !== 'idle') {
+      patchState({ linProjection: null, linProjectionStatus: 'idle' });
     }
   });
 
@@ -484,7 +489,7 @@ export function useSyncLinProjection(
       if (!hasWorkspace) clearProjection();
       return;
     }
-    if (!onCommunication) return;
+    if (!needsLin) return;
     triggerLoad();
-  }, [hasWorkspace, hasCapabilities, fingerprint, onCommunication]);
+  }, [hasWorkspace, hasCapabilities, fingerprint, needsLin]);
 }

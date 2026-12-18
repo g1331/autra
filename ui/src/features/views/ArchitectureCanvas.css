@@ -17,7 +17,7 @@
 }
 .stage-title-group {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 320px;
 }
 .stage-title-group h1 {
   display: flex;
@@ -44,9 +44,13 @@
 .stage-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   flex-shrink: 0;
+}
+.stage-actions > button {
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Live Hover Flow Strip */
@@ -100,17 +104,16 @@
   flex-shrink: 0;
 }
 
-/* Layered Canvas Grid + Lightweight SVG Overlay */
+/* Layered Canvas Grid + Lightweight SVG Overlay (never clip MCAL/VHOST/focus rings) */
 .arch-canvas-wrap {
   position: relative;
   flex: 1 1 auto;
   min-height: min-content;
-  max-height: 1040px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   gap: 10px;
-  padding: 2px 0;
+  padding: 4px 2px 6px;
 }
 .arch-svg-overlay {
   position: absolute;
@@ -124,9 +127,10 @@
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
   align-items: stretch;
+  min-width: 0;
 }
 .arch-layer-bsw {
   flex: 1 1 auto;
@@ -139,6 +143,7 @@
   border-right: 1px solid var(--line);
   text-align: right;
   user-select: none;
+  min-width: 0;
 }
 .layer-label-title {
   font-size: 11.5px;
@@ -150,6 +155,8 @@
   font-size: 10.5px;
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .arch-app-body {
   display: flex;
@@ -222,11 +229,16 @@
   background: var(--selection);
   border-color: var(--border-strong);
 }
+.arch-picker-search {
+  margin-top: 8px;
+}
 .arch-instance-picker-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-top: 8px;
+  max-height: 280px;
+  overflow-y: auto;
 }
 .arch-instance-picker-item {
   display: flex;
@@ -240,10 +252,17 @@
   background: var(--card);
   text-align: left;
   cursor: pointer;
+  min-width: 0;
 }
 .arch-instance-picker-item:hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--hover);
+}
+.arch-picker-item-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .arch-instance-picker-name {
   font-size: 12.5px;
@@ -263,15 +282,32 @@
 .arch-row-cards {
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 
-/* Classic 4-Column BSW Stack */
+/* Classic 4-Group BSW Stack (1440px+ default: System | Memory | Comm & Diag | I/O) */
 .bsw-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.88fr 2.55fr 0.92fr;
-  gap: 8px;
-  height: 100%;
+  grid-template-columns: minmax(160px, 1.04fr) minmax(158px, 0.94fr) minmax(0, 2.76fr) minmax(
+      158px,
+      0.94fr
+    );
+  grid-template-areas: 'system memory comm io';
+  gap: 7px;
   align-items: stretch;
+  min-width: 0;
+}
+.bsw-col-system {
+  grid-area: system;
+}
+.bsw-col-memory {
+  grid-area: memory;
+}
+.bsw-col-comm {
+  grid-area: comm;
+}
+.bsw-col-io {
+  grid-area: io;
 }
 .bsw-column {
   display: flex;
@@ -280,12 +316,17 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 8px;
+  padding: 7px;
   min-width: 0;
 }
-.bsw-column > .mod-card:not(.is-flex-fill) {
-  flex: 1 1 auto;
-  max-height: 108px;
+.bsw-column > .mod-card {
+  flex: 0 0 auto;
+}
+.bsw-io-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 .bsw-col-head {
   display: flex;
@@ -306,6 +347,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.bsw-col-head > .role-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .bsw-sublayer-label {
   font-size: 10px;
   color: var(--muted);
@@ -319,31 +364,37 @@
 .comm-subrow {
   display: grid;
   gap: 6px;
-}
-.comm-subrow:not(.cols-1) {
-  flex: 1 1 auto;
-  max-height: 106px;
+  min-width: 0;
 }
 .comm-subrow > .mod-card {
   height: 100%;
 }
-.comm-subrow.cols-3-main {
-  grid-template-columns: 1.25fr 1.15fr 1fr;
+.comm-subrow.cols-3-common {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.comm-subrow.cols-3 {
-  grid-template-columns: 1.05fr 1.2fr 0.85fr;
+.comm-subrow.cols-3-can {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.comm-subrow.cols-3-lin {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .comm-subrow.cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.comm-subrow.cols-1 {
-  grid-template-columns: minmax(0, 1fr);
-}
-.comm-subrow-planned {
-  margin-top: 2px;
+
+/* Shared MCAL Bottom Row (4x2 default; expands to 8x1 single row only when container >= 1360px) */
+.mcal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px;
+  min-width: 0;
 }
 
-/* Module Cards (Strict Redlines: min-width: 0, nowrap badges, zero overflow) */
+/* Module Cards (Strict Redlines: min-width: 0, split name/status tracks, nowrap badges, zero overflow) */
 .mod-card {
   width: 100%;
   background: var(--card);
@@ -361,16 +412,23 @@
   min-width: 0;
   overflow: hidden;
   font-weight: 400;
+  transition:
+    border-color var(--motion-fast, 120ms) ease,
+    background-color var(--motion-fast, 120ms) ease,
+    opacity var(--motion-fast, 120ms) ease;
 }
-:root:not([data-theme='dark']) .bsw-column .mod-card:not(.planned) {
+:root:not([data-theme='dark']) .bsw-column .mod-card:not(.planned),
+:root:not([data-theme='dark']) .mcal-grid .mod-card:not(.planned) {
   background: var(--canvas);
-}
-.mod-card.is-flex-fill {
-  flex: 1;
 }
 .mod-card:hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--hover);
+}
+.mod-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  z-index: 3;
 }
 .mod-card.wide-bar {
   flex-direction: row;
@@ -397,6 +455,10 @@
   gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
+}
+.mod-wide-group > .role-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .mod-wide-right {
   display: flex;
@@ -430,7 +492,7 @@
   background: var(--teal);
 }
 
-/* Planned / M2 Low-Profile Dashed Card */
+/* Planned / M5 Low-Profile Dashed Card */
 .mod-card.planned {
   background: transparent;
   border: 1px dashed var(--border-control);
@@ -457,7 +519,7 @@
   opacity: 1;
 }
 
-/* Hover Path Highlight States */
+/* Hover / Focus Path Highlight States */
 .arch-canvas-wrap.has-hover .mod-card {
   opacity: 0.78;
 }
@@ -477,9 +539,9 @@
 }
 
 .mod-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   min-width: 0;
 }
@@ -585,6 +647,23 @@
   flex-shrink: 0;
 }
 
+/* Reduced motion: instant path/card transitions */
+@media (prefers-reduced-motion: reduce) {
+  .mod-card {
+    transition: none;
+  }
+}
+:root[data-reduced-motion='true'] .mod-card {
+  transition: none;
+}
+
+/* MCAL single 8-card row only when arch-stage >= 1360px (8 cards >= 144px each) */
+@container arch-stage (min-width: 1360px) {
+  .mcal-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
 /* 3-step container-aware scale table: Wide Comfortable (1080p / 2K@125%) & 2K Spacious */
 @media (min-height: 840px) {
   @container arch-stage (min-width: 1360px) {
@@ -597,17 +676,18 @@
     .arch-layer {
       grid-template-columns: 118px minmax(0, 1fr);
     }
-    .bsw-column {
-      padding: 11px;
-      gap: 8px;
+    .bsw-column,
+    .mcal-grid {
+      padding: 10px;
+      gap: 7px;
     }
     .mod-card {
-      padding: 10px 13px;
+      padding: 9px 12px;
       gap: 5px;
     }
     .mod-card.wide-bar,
     .mod-card.host-bar {
-      padding: 11px 14px;
+      padding: 10px 14px;
     }
     .mod-name {
       font-size: 13px;
@@ -624,22 +704,23 @@
       font-size: 20px;
     }
     .arch-canvas-wrap {
-      gap: 15px;
+      gap: 14px;
     }
     .arch-layer {
       grid-template-columns: 128px minmax(0, 1fr);
     }
-    .bsw-column {
-      padding: 13px;
-      gap: 10px;
+    .bsw-column,
+    .mcal-grid {
+      padding: 12px;
+      gap: 8px;
     }
     .mod-card {
-      padding: 12px 16px;
+      padding: 11px 14px;
       gap: 6px;
     }
     .mod-card.wide-bar,
     .mod-card.host-bar {
-      padding: 13px 16px;
+      padding: 12px 16px;
     }
     .mod-name {
       font-size: 13.5px;
@@ -650,16 +731,83 @@
   }
 }
 
+/* 1280x800 tier (arch-stage <= 1040px): 3-col BSW (System | Memory + I/O stacked | Comm priority width), MCAL 4x2 */
 @container arch-stage (max-width: 1040px) {
+  .arch-layer {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .bsw-grid {
+    grid-template-columns: minmax(158px, 1fr) minmax(158px, 1fr) minmax(0, 2.72fr);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      'system memory comm'
+      'system io comm';
+  }
+}
+
+/* 1080x720 tier (arch-stage <= 840px): System + Memory side-by-side, Comm full-width <= 3 cols, I/O above MCAL 4x2 */
+@container arch-stage (max-width: 840px) {
   .bsw-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    height: auto;
+    grid-template-rows: auto;
+    grid-template-areas:
+      'system memory'
+      'comm comm'
+      'io io';
   }
-  .bsw-column:nth-child(3),
-  .bsw-column:nth-child(4) {
-    grid-column: 1 / -1;
+  .bsw-io-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
-  .bsw-column:nth-child(4) .mod-card.is-flex-fill {
-    flex: 0 0 auto;
+}
+
+/* Narrow / Dual-sidebar 1080x720 tier (arch-stage <= 700px): stack layer label on top, keep every card >= 144px */
+@container arch-stage (max-width: 700px) {
+  .arch-layer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .layer-label {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 8px;
+    padding-right: 0;
+    padding-bottom: 4px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+  .arch-flow-legend {
+    display: none;
+  }
+  .comm-subrow.cols-3-common,
+  .comm-subrow.cols-3-can,
+  .comm-subrow.cols-3-lin {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mcal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container arch-stage (max-width: 440px) {
+  .bsw-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'system'
+      'memory'
+      'comm'
+      'io';
+  }
+  .bsw-io-cards,
+  .comm-subrow.cols-3-common,
+  .comm-subrow.cols-3-can,
+  .comm-subrow.cols-3-lin,
+  .comm-subrow.cols-2,
+  .mcal-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

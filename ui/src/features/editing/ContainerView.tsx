@@ -170,9 +170,44 @@ function ModuleOverview({
   const issueFrameCount = frames.filter((row) => row.errors > 0).length;
   const descendants = (node: TreeNode): number =>
     node.children.reduce((sum, child) => sum + 1 + descendants(child), 0);
-  if (!modules.length) return <p className="empty-state">{t('editor.objects.empty')}</p>;
+  const unconfiguredHint = c.unconfiguredModuleHint ?? null;
+  const unconfiguredBanner = unconfiguredHint ? (
+    <section
+      className="page-guidance"
+      role="status"
+      data-testid="unconfigured-module-banner"
+      data-unconfigured-module={unconfiguredHint.moduleId}
+    >
+      <div>
+        <strong>
+          {t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
+        </strong>
+        <p className="field-help">
+          {unconfiguredHint.reason === 'linError'
+            ? t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId })
+            : t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId })}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="ghost-button"
+        onClick={() => c.setUnconfiguredModuleHint?.(null)}
+      >
+        {t('action.close')}
+      </button>
+    </section>
+  ) : null;
+  if (!modules.length) {
+    return (
+      <div className="overview-stack">
+        {unconfiguredBanner}
+        <p className="empty-state">{t('editor.objects.empty')}</p>
+      </div>
+    );
+  }
   return (
     <div className="overview-stack">
+      {unconfiguredBanner}
       {stack.comm.length || stack.aux.length ? (
         <section className="schematic-band" aria-label={t('editor.overview.signalPath')}>
           <div className="band-head">

@@ -1638,11 +1638,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     await closeTabsByPredicate(() => false);
   }
 
+  let commFocusSeq = 0;
+
   function focusCommunication(focus: CommFocusRequest) {
     const current = stateRef.current;
     const tab: DocumentTab = { kind: 'communication' };
+    const isLinRequest = Boolean(
+      focus.linChannelPath ||
+      focus.linSchedulePath ||
+      focus.linSubTab ||
+      focus.requestId !== undefined,
+    );
+    const stampedFocus: CommFocusRequest = isLinRequest
+      ? {
+          ...focus,
+          requestId: focus.requestId ?? (commFocusSeq += 1),
+        }
+      : focus;
     patchState({
-      commFocus: focus,
+      commFocus: stampedFocus,
       tabs: current.tabs.some((other) => sameTab(other, tab))
         ? current.tabs
         : [...current.tabs, tab],
@@ -1652,7 +1666,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             navigationHistory: pushNavigationHistory(current.navigationHistory, {
               document: tab,
               activeObjectId: current.activeObjectId,
-              commFocus: focus,
+              commFocus: stampedFocus,
             }),
           }
         : {}),
@@ -1962,6 +1976,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeObjectId: objectId,
         activeFieldId: current.activeObjectId === objectId ? current.activeFieldId : null,
         activeSourceId: object.sourceId,
+        unconfiguredModuleHint: null,
         treeMode: 'objects',
         treeRevealId: objectId,
         objectSelection: multiple

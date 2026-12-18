@@ -1,4 +1,30 @@
-export type { ArchPathSpec } from './model/architecturePaths';
+export {
+  buildArchitecturePaths,
+  type ArchPathInput,
+  type ArchPathSpec,
+} from './model/architecturePaths';
+export {
+  ARCH_MODULE_META,
+  DELIVERED_ARCH_MODULES,
+  ECUC_ROOT_M4_MODULES,
+  LIN_ARCH_MODULES,
+  M4_ARCH_MODULES,
+  executeModuleNavigation,
+  findModuleRootObject,
+  matchingLinChannelsForModule,
+  moduleConfigurationState,
+  resolveLinChannelTarget,
+  resolveModuleNavigation,
+  type DeliveredArchModuleId,
+  type LinChannelChoice,
+  type LinProjectionStatus,
+  type ModuleCatalogMeta,
+  type ModuleConfigState,
+  type ModuleNavigationContext,
+  type ModuleNavigationController,
+  type ModuleNavigationRequest,
+  type ModuleNavigationTarget,
+} from './model/moduleNavigation';
 export {
   channelBitrateSummary,
   physicalChannelDisplayName,
