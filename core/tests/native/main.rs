@@ -20,6 +20,7 @@ mod app_unit_tests;
 mod c_analysis;
 mod config_only;
 mod delivery;
+mod external_sdk;
 mod host;
 mod integration;
 mod links;
