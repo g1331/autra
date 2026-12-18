@@ -74,6 +74,13 @@ void LSduR_CanIfRxIndication(PduIdType handle, const PduInfoType *pdu)
     assert(pdu->SduLength == 1u && pdu->SduDataPtr[0] == handle);
     ++receptions[handle];
 }
+Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+{
+    assert(TxPduId < (2u * CHANNELS));
+    assert(PduInfoPtr->SduLength == 1u);
+    PduInfoPtr->SduDataPtr[0] = (uint8)TxPduId;
+    return E_OK;
+}
 static void mode(uint8 abstract, Can_ControllerStateType requested)
 {
     Can_ControllerStateType actual = CAN_CS_UNINIT;
@@ -189,6 +196,10 @@ int main(void)
             const PduIdType handle = abstract_for(channel) + (format * CHANNELS);
             input(channel, format != 0u, ECU_OK);
             assert(receptions[handle] == 1u);
+            uint8 payload = 0xffu;
+            PduInfoType trigger = {&payload, NULL_PTR, 1u};
+            assert(CanIf_TriggerTransmit(handle, &trigger) == E_OK);
+            assert(payload == handle);
             request(handle, E_OK);
         }
         assert(Can_HostFlush() == ECU_OK);

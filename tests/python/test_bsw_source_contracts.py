@@ -166,8 +166,8 @@ class BswSourceContracts(unittest.TestCase):
             self.assertNotIn(private, header)
         for symbol in ("cannm_state", "cannm_config"):
             self.assertRegex(source, rf"(?m)^static CANNM_VAR_CLEARED [^;]*\b{symbol}\b")
-        for switch in ("DEV_ERROR_DETECT", "PASSIVE_MODE_ENABLED"):
-            self.assertIn(f"#if (CANNM_{switch} == STD_", source)
+        self.assertIn("#if (CANNM_DEV_ERROR_DETECT == STD_ON)", source)
+        self.assertIn("#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)", source)
         for name in re.findall(r"(?m)^#define (CANNM_E_\w+)", source):
             self.assertRegex(name, r"^CANNM_E_[A-Z_]+$")
         self.assertNotIn("CanIf_Transmit(", source)
