@@ -410,6 +410,7 @@ impl Workspace {
                 path: manifest_path.clone(),
                 saved: expected.manifest_before.clone(),
                 text: expected.manifest_after.clone(),
+                created_in_memory: false,
             };
             let verify_members = || -> Result<(), crate::message::LocalizedText> {
                 for file in &self.files {

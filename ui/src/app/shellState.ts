@@ -25,6 +25,9 @@ export type PlannedModuleHelp = {
 export type CommFocusRequest = {
   channel?: string;
   subTab?: 'matrix' | 'nm';
+  linChannelPath?: string;
+  linSchedulePath?: string;
+  linSubTab?: 'frames' | 'schedules';
   frameId?: string;
   signalId?: string;
   gwMode?: 'pdur' | 'com' | 'other';

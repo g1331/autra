@@ -8,6 +8,7 @@ import {
   useSyncAssemblyProjection,
 } from '../features/editing/assemblyActions';
 import { createGatewayActions, useSyncGatewayProjection } from '../features/editing/gatewayActions';
+import { createLinActions, useSyncLinProjection } from '../features/editing/linActions';
 import {
   createIntegrationActions,
   useInspectIntegration,
@@ -93,10 +94,18 @@ function useWorkbenchController() {
   });
   const settings = createSettingsActions(session, { invalidateOperation });
   const testbench = createTestbenchActions(session, { run });
+  const lin = createLinActions(session, {
+    invalidateAfterEdit,
+    acceptIntegration,
+    refreshProjection,
+    focusCommunication: project.focusCommunication,
+    refreshTestbenchStatus: testbench.refreshTestbenchStatus,
+  });
 
   useInspectIntegration(session, integration.inspectIntegration);
   useSyncAssemblyProjection(session, assembly.loadAssemblyProjection);
   useSyncGatewayProjection(session, gateway.loadGatewayProjection);
+  useSyncLinProjection(session, lin.loadLinProjection);
   useSyncTestbenchStatus(session, testbench.refreshTestbenchStatus);
 
   function actionReason(action: string) {
@@ -183,6 +192,7 @@ function useWorkbenchController() {
     ...diagnostic,
     ...assembly,
     ...gateway,
+    ...lin,
     ...integration,
     ...delivery,
     ...testbench,

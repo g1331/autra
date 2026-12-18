@@ -520,6 +520,7 @@ fn describe_can_rejection_explains_channel_fd_direction_dlc_and_mode_causes() {
         frames: vec![rx_frame, tx_frame],
         diagnostic: None,
         network_management: None,
+        lin_channels: Vec::new(),
         os_tasks: Vec::new(),
         counter_tick_ms: 1,
     };
@@ -759,6 +760,7 @@ for raw in sys.stdin:
         }),
         persistence_enabled,
         network_management: None,
+        lin_channels: Vec::new(),
         os_tasks: Vec::new(),
         counter_tick_ms: 1,
     };
@@ -1105,6 +1107,7 @@ for raw in sys.stdin:
         }),
         persistence_enabled: true,
         network_management: None,
+        lin_channels: Vec::new(),
         os_tasks: Vec::new(),
         counter_tick_ms: 1,
     };
@@ -1325,6 +1328,7 @@ exit 0
         frames: Vec::new(),
         diagnostic: None,
         persistence_enabled: true,
+        lin_channels: Vec::new(),
         network_management: Some(TestbenchNmCatalog {
             supports_sustained_bus_off: true,
             passive_mode: false,
@@ -2401,6 +2405,7 @@ for raw in sys.stdin:
         frames: vec![rx_frame, tx_frame],
         diagnostic: None,
         network_management: None,
+        lin_channels: Vec::new(),
         os_tasks: Vec::new(),
         counter_tick_ms: 1,
     };

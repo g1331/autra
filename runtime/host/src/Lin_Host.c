@@ -12,6 +12,16 @@ LIN_CODE void Lin_HostRegisterObserver(Lin_BusTxObserverType Observer)
     Lin_RegisterBusObserver(Observer);
 }
 
+LIN_CODE void Lin_HostRegisterEventObserver(Lin_BusEventObserverType Observer)
+{
+    Lin_RegisterBusEventObserver(Observer);
+}
+
+LIN_CODE Std_ReturnType Lin_HostGetChannelState(uint8 Channel, Lin_ChannelDiagStateType *StatePtr)
+{
+    return Lin_GetChannelDiagState(Channel, StatePtr);
+}
+
 LIN_CODE Std_ReturnType Lin_HostSetSlaveResponse(
     uint8 Channel,
     uint8 FrameId,

@@ -1362,7 +1362,7 @@ impl Workspace {
     }
 
     pub(super) fn is_dirty(&self) -> bool {
-        self.files.iter().any(|file| file.saved != file.text)
+        self.files.iter().any(SourceFile::is_dirty)
             || self
                 .project
                 .as_ref()

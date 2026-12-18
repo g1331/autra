@@ -906,7 +906,102 @@ impl TestbenchCatalog {
                 channels: nm_channels,
             })
         });
-        let protocol_version = if network_management.is_some() {
+        let mut lin_channels: Vec<super::TestbenchLinChannelCatalog> = Vec::new();
+        if let Some(lin_if) = &description.lin.lin_if {
+            let lin_by_id: BTreeMap<u8, &crate::integration::inspect::lin::LinChannelContract> =
+                description
+                    .lin
+                    .lin
+                    .as_ref()
+                    .map(|l| l.channels.iter().map(|c| (c.id, c)).collect())
+                    .unwrap_or_default();
+            let linsm_by_comm: BTreeMap<
+                u8,
+                &crate::integration::inspect::lin::LinSMChannelContract,
+            > = description
+                .lin
+                .lin_sm
+                .as_ref()
+                .map(|sm| {
+                    sm.channels
+                        .iter()
+                        .map(|c| (c.comm_channel_handle, c))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for ch in &lin_if.channels {
+                let lin_drv = lin_by_id.get(&ch.lin_channel_id).copied();
+                let frames = ch
+                    .frames
+                    .iter()
+                    .map(|f| {
+                        let direction = match f.direction {
+                            crate::integration::inspect::lin::LinIfFrameDirection::Tx => "TX",
+                            crate::integration::inspect::lin::LinIfFrameDirection::Rx => "RX",
+                            crate::integration::inspect::lin::LinIfFrameDirection::Internal => {
+                                "INTERNAL"
+                            }
+                        };
+                        let kind = match f.kind {
+                            crate::integration::inspect::lin::LinIfFrameKind::Unconditional => {
+                                "UNCONDITIONAL"
+                            }
+                            crate::integration::inspect::lin::LinIfFrameKind::Mrf => "MRF",
+                            crate::integration::inspect::lin::LinIfFrameKind::Srf => "SRF",
+                        };
+                        super::TestbenchLinFrameCatalog {
+                            path: f.path.clone(),
+                            name: short_name(&f.path).to_owned(),
+                            frame_id: f.frame_id,
+                            pid: f.pid,
+                            direction: direction.to_owned(),
+                            length: f.dl,
+                            checksum_model: if f.enhanced_checksum {
+                                "ENHANCED".to_owned()
+                            } else {
+                                "CLASSIC".to_owned()
+                            },
+                            kind: kind.to_owned(),
+                            slave_response_supported: matches!(
+                                f.direction,
+                                crate::integration::inspect::lin::LinIfFrameDirection::Rx
+                            ) || matches!(
+                                f.kind,
+                                crate::integration::inspect::lin::LinIfFrameKind::Srf
+                            ),
+                        }
+                    })
+                    .collect();
+                let schedules = ch
+                    .schedules
+                    .iter()
+                    .map(|s| super::TestbenchLinScheduleCatalog {
+                        path: s.path.clone(),
+                        name: short_name(&s.path).to_owned(),
+                        handle: s.handle,
+                        run_once: s.run_once,
+                        entry_count: u16::try_from(s.entries.len()).unwrap_or(u16::MAX),
+                    })
+                    .collect();
+                lin_channels.push(super::TestbenchLinChannelCatalog {
+                    channel_key: format!("lin:{}", ch.path),
+                    lin_if_channel_path: ch.path.clone(),
+                    name: ch.short_name.clone(),
+                    comm_channel_id: ch.comm_channel_handle,
+                    lin_channel_id: ch.lin_channel_id,
+                    baudrate: lin_drv.map_or(19_200, |d| d.baudrate),
+                    main_period_ms: ch.main_period_ms,
+                    wakeup_support: lin_drv.is_some_and(|d| d.wakeup_support),
+                    has_trcv: ch.trcv_channel_id.is_some(),
+                    schedule_request_supported: linsm_by_comm.contains_key(&ch.comm_channel_handle)
+                        || !ch.schedules.is_empty(),
+                    frames,
+                    schedules,
+                });
+            }
+            lin_channels.sort_by_key(|ch| ch.lin_channel_id);
+        }
+        let protocol_version = if network_management.is_some() || !lin_channels.is_empty() {
             "HostBatchV3".to_owned()
         } else {
             "HostBatchV2".to_owned()
@@ -970,6 +1065,7 @@ impl TestbenchCatalog {
             frames,
             diagnostic,
             network_management,
+            lin_channels,
             os_tasks,
             counter_tick_ms: tick_ms,
         }

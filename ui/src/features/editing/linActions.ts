@@ -1,0 +1,490 @@
+import { useEffect, useEffectEvent } from 'react';
+import { composedMessage, message, ProductError, translate } from '../../i18n';
+import type {
+  IntegrationInspection,
+  LdfImportApplyOutcome,
+  LdfWorkspaceImportPreview,
+  LdfWorkspaceImportRequest,
+  LinCommunicationProjection,
+  LinScheduleEditApplyOutcome,
+  LinScheduleEditPreview,
+  LinScheduleEditRequest,
+} from '../../ipc/types';
+import { openNativeDialog } from '../../ipc/dialog';
+import { native } from '../../ipc/native';
+import { rememberDialogOpener } from '../../shared/ui/Dialog';
+import { errorText, headline } from '../../shared/ui/forms';
+import type { WorkbenchSession } from '../../app/session';
+import type { CommFocusRequest } from '../../app/shellState';
+
+interface Dependencies {
+  invalidateAfterEdit: () => void;
+  acceptIntegration: (report: IntegrationInspection) => void;
+  refreshProjection: () => Promise<void>;
+  focusCommunication: (focus: CommFocusRequest) => void;
+  refreshTestbenchStatus?: () => Promise<void>;
+}
+
+export function serializeLdfImportRequest(request: LdfWorkspaceImportRequest): string {
+  return JSON.stringify({
+    ldfPath: request.ldfPath.trim(),
+    channelName: request.channelName?.trim() || null,
+    packageName: request.packageName?.trim() || null,
+    linChannelId: request.linChannelId ?? null,
+    includeTrcv: Boolean(request.includeTrcv),
+    trcvChannelId: request.trcvChannelId ?? null,
+    mcuClockRef: request.mcuClockRef?.trim() || null,
+    commChannelRef: request.commChannelRef?.trim() || null,
+    ecucPduCollectionPath: request.ecucPduCollectionPath?.trim() || null,
+    allowPartialImport: Boolean(request.allowPartialImport),
+  });
+}
+
+export function emptyLdfImportRequest(): LdfWorkspaceImportRequest {
+  return {
+    ldfPath: '',
+    channelName: null,
+    packageName: null,
+    linChannelId: null,
+    includeTrcv: false,
+    trcvChannelId: null,
+    mcuClockRef: null,
+    commChannelRef: null,
+    ecucPduCollectionPath: null,
+    allowPartialImport: false,
+  };
+}
+
+export function createLinActions(session: WorkbenchSession, dependencies: Dependencies) {
+  const {
+    invalidateAfterEdit,
+    acceptIntegration,
+    refreshProjection,
+    focusCommunication,
+    refreshTestbenchStatus,
+  } = dependencies;
+  const { stateRef, running, capabilitiesRef, epoch, call, patchState, field } = session;
+  const setBusy = field('busy');
+  const setNotice = field('notice');
+  let ldfPreviewSeq = 0;
+
+  async function loadLinProjection(): Promise<LinCommunicationProjection | null> {
+    if (!native || !capabilitiesRef.current?.hasWorkspace || !stateRef.current.workspace) {
+      return null;
+    }
+    const generation = epoch.current;
+    const expectedFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
+    try {
+      const linProjection = await call('lin_communication_projection', { channelPath: null });
+      if (generation !== epoch.current) return null;
+      const latestFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
+      if (expectedFingerprint && latestFingerprint && expectedFingerprint !== latestFingerprint) {
+        return null;
+      }
+      patchState({ linProjection });
+      return linProjection;
+    } catch {
+      return null;
+    }
+  }
+
+  function openLdfImport() {
+    const current = stateRef.current;
+    if (!native || running.current || !current.workspace) return;
+    if (current.changes.length > 0 || current.integrationUnapplied) {
+      setNotice({ tone: 'error', text: message('shell.reason.draft') });
+      return;
+    }
+    rememberDialogOpener();
+    ldfPreviewSeq += 1;
+    patchState({
+      ldfImportOpen: true,
+      ldfImportRequest: emptyLdfImportRequest(),
+      ldfImportPreview: null,
+      ldfImportPreviewKey: '',
+      ldfImportDiffPath: '',
+      ldfImportReloadNeeded: false,
+      notice: null,
+    });
+  }
+
+  function closeLdfImport() {
+    if (running.current) return;
+    ldfPreviewSeq += 1;
+    patchState({
+      ldfImportOpen: false,
+      ldfImportPreview: null,
+      ldfImportPreviewKey: '',
+      ldfImportDiffPath: '',
+      ldfImportReloadNeeded: false,
+    });
+  }
+
+  function updateLdfImportRequest(patch: Partial<LdfWorkspaceImportRequest>) {
+    const current = stateRef.current.ldfImportRequest;
+    const next: LdfWorkspaceImportRequest = { ...current, ...patch };
+    patchState({
+      ldfImportRequest: next,
+      ldfImportReloadNeeded: false,
+    });
+  }
+
+  async function previewLdfImport(
+    overrideRequest?: LdfWorkspaceImportRequest,
+  ): Promise<LdfWorkspaceImportPreview | null> {
+    if (!native) throw new ProductError(message('controller.error.desktopRequired'));
+    const current = stateRef.current;
+    if (!current.workspace) throw new ProductError(message('shell.reason.noProject'));
+    const request = overrideRequest ?? current.ldfImportRequest;
+    if (!request.ldfPath.trim()) return null;
+
+    const seq = ++ldfPreviewSeq;
+    const generation = epoch.current;
+    const requestKey = serializeLdfImportRequest(request);
+    const label = message('activity.previewLdfImport');
+    patchState({
+      busy: label,
+      notice: null,
+      ldfImportReloadNeeded: false,
+    });
+    try {
+      const preview = await call('preview_ldf_import', { request });
+      if (generation !== epoch.current || seq !== ldfPreviewSeq) return null;
+      const firstChanged =
+        preview.files.find((file) => file.changed)?.path ?? preview.files[0]?.path ?? '';
+      patchState({
+        ldfImportRequest: request,
+        ldfImportPreview: preview,
+        ldfImportPreviewKey: requestKey,
+        ldfImportDiffPath: firstChanged,
+      });
+      return preview;
+    } catch (error) {
+      if (generation !== epoch.current || seq !== ldfPreviewSeq) return null;
+      const detail = errorText(error);
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail,
+      });
+      return null;
+    } finally {
+      if (generation === epoch.current && seq === ldfPreviewSeq) {
+        setBusy(null);
+      }
+    }
+  }
+
+  async function chooseLdfFile() {
+    if (!native || stateRef.current.busy || running.current) return;
+    try {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.dbc ?? undefined;
+      const picked = await openNativeDialog(
+        {
+          multiple: false,
+          ...(defaultPath ? { defaultPath } : {}),
+          filters: [{ name: 'LIN Description File', extensions: ['ldf'] }],
+          title: translate('workflow.ldf.dialogChooseTitle'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
+      if (typeof picked !== 'string' || !picked.trim()) {
+        // Cancel preserves previous path, options, and preview state.
+        return;
+      }
+      const nextRequest: LdfWorkspaceImportRequest = {
+        ...stateRef.current.ldfImportRequest,
+        ldfPath: picked,
+        allowPartialImport: false,
+      };
+      patchState({
+        ldfImportRequest: nextRequest,
+        ldfImportReloadNeeded: false,
+      });
+      await previewLdfImport(nextRequest);
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('workflow.ldf.errorChooseFile', { error: errorText(error) }),
+      });
+    }
+  }
+
+  async function reloadAfterLdfImport() {
+    if (!native || running.current) return;
+    const generation = epoch.current;
+    running.current = true;
+    patchState({ busy: message('activity.reopen'), notice: null });
+    try {
+      await refreshProjection();
+      if (generation !== epoch.current) return;
+      await loadLinProjection();
+      if (generation !== epoch.current) return;
+      if (stateRef.current.workspace?.integrationCandidate) {
+        try {
+          const report = await call('inspect_integration');
+          if (generation === epoch.current) acceptIntegration(report);
+        } catch {
+          // Non-blocking; problems remain inspectable.
+        }
+      }
+      if (refreshTestbenchStatus) {
+        await refreshTestbenchStatus();
+      }
+      if (generation !== epoch.current) return;
+      patchState({
+        ldfImportOpen: false,
+        ldfImportPreview: null,
+        ldfImportPreviewKey: '',
+        ldfImportDiffPath: '',
+        ldfImportReloadNeeded: false,
+      });
+    } catch (error) {
+      if (generation !== epoch.current) return;
+      setNotice({
+        tone: 'warning',
+        text: composedMessage('workflow.ldf.appliedReloadNeeded', { error: errorText(error) }),
+      });
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  async function applyLdfImport(): Promise<LdfImportApplyOutcome | null> {
+    if (!native || running.current) return null;
+    const current = stateRef.current;
+    const preview = current.ldfImportPreview;
+    const request = current.ldfImportRequest;
+    if (!current.workspace || !preview || !preview.canApply || !preview.hasChanges) return null;
+    if (preview.requiresPartialImportConfirmation && !request.allowPartialImport) return null;
+    if (serializeLdfImportRequest(request) !== current.ldfImportPreviewKey) return null;
+
+    const label = message('activity.applyLdfImport');
+    const generation = epoch.current;
+    running.current = true;
+    patchState({ busy: label, notice: null, ldfImportReloadNeeded: false });
+
+    let appliedOutcome: LdfImportApplyOutcome | null = null;
+    try {
+      const outcome = await call('apply_ldf_import', {
+        request,
+        revision: preview.revision,
+      });
+      if (generation !== epoch.current) return null;
+      appliedOutcome = outcome;
+
+      invalidateAfterEdit();
+      patchState({
+        workspace: outcome.workspace,
+        projection: outcome.projection,
+        memberProjectPath: outcome.projection.projectPath,
+        linProjection: outcome.linProjection,
+        integrationSavePending: false,
+        savePreview: null,
+        generationPreview: null,
+        changePreview: null,
+        preparedChangeSet: null,
+        applicationPreview: null,
+        sourceText: null,
+        integrationInspection: null,
+        integrationIssues: [],
+        integrationPreview: null,
+      });
+    } catch (error) {
+      if (generation !== epoch.current) return null;
+      const detail = errorText(error);
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail,
+      });
+      return null;
+    }
+
+    try {
+      if (appliedOutcome.workspace.integrationCandidate) {
+        try {
+          const report = await call('inspect_integration');
+          if (generation === epoch.current) acceptIntegration(report);
+        } catch {
+          // Non-blocking: validation diagnostics remain visible in Problems.
+        }
+      }
+      if (refreshTestbenchStatus) {
+        await refreshTestbenchStatus();
+      }
+      if (generation !== epoch.current) return null;
+      patchState({
+        ldfImportOpen: false,
+        ldfImportPreview: null,
+        ldfImportPreviewKey: '',
+        ldfImportDiffPath: '',
+        ldfImportReloadNeeded: false,
+      });
+      focusCommunication({
+        linChannelPath: appliedOutcome.stats.linIfChannelPath,
+        linSubTab: 'frames',
+      });
+      setNotice({
+        tone: 'success',
+        text: message('workflow.ldf.appliedSuccess', {
+          channel: appliedOutcome.stats.channelName,
+          files: appliedOutcome.stats.changedFiles.length,
+        }),
+      });
+      return appliedOutcome;
+    } catch (error) {
+      if (generation !== epoch.current) return null;
+      patchState({ ldfImportReloadNeeded: true });
+      setNotice({
+        tone: 'warning',
+        text: composedMessage('workflow.ldf.appliedReloadNeeded', { error: errorText(error) }),
+      });
+      return appliedOutcome;
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  async function previewLinScheduleEdit(
+    request: LinScheduleEditRequest,
+  ): Promise<LinScheduleEditPreview> {
+    if (!native) throw new ProductError(message('controller.error.desktopRequired'));
+    if (!stateRef.current.workspace) throw new ProductError(message('shell.reason.noProject'));
+    return call('preview_lin_schedule_edit', { request });
+  }
+
+  async function applyLinScheduleEdit(
+    request: LinScheduleEditRequest,
+    revision?: string | null,
+  ): Promise<LinScheduleEditApplyOutcome | null> {
+    if (!native) throw new ProductError(message('controller.error.desktopRequired'));
+    const before = stateRef.current;
+    if (!before.workspace) throw new ProductError(message('shell.reason.noProject'));
+    if (before.changes.length > 0 || before.integrationUnapplied) {
+      throw new ProductError(message('controller.error.batchDraft'));
+    }
+    if (running.current) return null;
+
+    const label = message('activity.applyLinScheduleEdit');
+    const generation = epoch.current;
+    running.current = true;
+    patchState({
+      busy: label,
+      notice: null,
+      fieldErrors: {},
+      rejection: null,
+    });
+    try {
+      let effectiveRevision = revision ?? null;
+      if (!effectiveRevision) {
+        const preview = await call('preview_lin_schedule_edit', { request });
+        if (generation !== epoch.current) return null;
+        if (!preview.hasChanges) {
+          return null;
+        }
+        effectiveRevision = preview.revision;
+      }
+      const outcome = await call('apply_lin_schedule_edit', {
+        request,
+        revision: effectiveRevision,
+      });
+      if (generation !== epoch.current) return null;
+
+      invalidateAfterEdit();
+      patchState({
+        workspace: outcome.workspace,
+        projection: outcome.projection,
+        memberProjectPath: outcome.projection.projectPath,
+        linProjection: outcome.linProjection,
+        integrationSavePending: false,
+        savePreview: null,
+        generationPreview: null,
+        changePreview: null,
+        preparedChangeSet: null,
+        applicationPreview: null,
+        sourceText: null,
+        integrationInspection: null,
+        integrationIssues: [],
+        integrationPreview: null,
+      });
+      if (outcome.workspace.integrationCandidate || before.integrationInspection) {
+        try {
+          const report = await call('inspect_integration');
+          if (generation === epoch.current) acceptIntegration(report);
+        } catch {
+          // Non-blocking: validation diagnostics remain visible in Problems.
+        }
+      }
+      if (refreshTestbenchStatus) {
+        void refreshTestbenchStatus();
+      }
+      setNotice({
+        tone: 'success',
+        text: message('editor.comm.lin.scheduleEditedToast'),
+      });
+      return outcome;
+    } catch (error) {
+      if (generation !== epoch.current) return null;
+      const detail = errorText(error);
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail,
+      });
+      throw error;
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  return {
+    loadLinProjection,
+    openLdfImport,
+    closeLdfImport,
+    chooseLdfFile,
+    updateLdfImportRequest,
+    previewLdfImport,
+    applyLdfImport,
+    reloadAfterLdfImport,
+    previewLinScheduleEdit,
+    applyLinScheduleEdit,
+    setLdfImportDiffPath: field('ldfImportDiffPath'),
+  };
+}
+
+export function useSyncLinProjection(
+  { state, patchState }: WorkbenchSession,
+  loadLinProjection: () => Promise<LinCommunicationProjection | null>,
+) {
+  const fingerprint = state.projection?.inputFingerprint ?? null;
+  const hasWorkspace = Boolean(state.workspace);
+  const hasCapabilities = Boolean(state.capabilities?.hasWorkspace);
+  const onCommunication = state.activeDocument.kind === 'communication';
+  const triggerLoad = useEffectEvent(() => {
+    void loadLinProjection();
+  });
+  const clearProjection = useEffectEvent(() => {
+    if (state.linProjection !== null) {
+      patchState({ linProjection: null });
+    }
+  });
+
+  useEffect(() => {
+    if (!native || !hasWorkspace || !hasCapabilities || !fingerprint) {
+      if (!hasWorkspace) clearProjection();
+      return;
+    }
+    if (!onCommunication) return;
+    triggerLoad();
+  }, [hasWorkspace, hasCapabilities, fingerprint, onCommunication]);
+}

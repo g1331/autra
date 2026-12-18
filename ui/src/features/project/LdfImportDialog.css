@@ -1,0 +1,331 @@
+/* LDF import preview & atomic commit dialog — uses Autra dual-theme tokens. */
+.ldf-import-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ldf-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.ldf-source-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+}
+
+.ldf-source-name {
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 360px;
+}
+
+.ldf-source-fullpath {
+  width: 100%;
+  font-size: 11.5px;
+  color: var(--secondary);
+  word-break: break-all;
+  padding-top: 2px;
+}
+
+.ldf-source-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.ldf-advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 12px;
+  padding-top: 8px;
+}
+
+.ldf-advanced-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ldf-advanced-field label,
+.ldf-field-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.ldf-advanced-field input[type='text'],
+.ldf-advanced-field input[type='number'] {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  background: var(--input);
+  border: 1px solid var(--border-control);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12.5px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.ldf-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ldf-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ldf-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.ldf-summary-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ldf-summary-card h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+  text-transform: none;
+}
+
+.ldf-metrics-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+.ldf-metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ldf-metric-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ldf-metric-value {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ldf-banner {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.ldf-banner.is-warn {
+  background: var(--warning-bg);
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--line));
+}
+
+.ldf-banner.is-error {
+  background: var(--error-bg);
+  border-color: color-mix(in srgb, var(--error) 35%, var(--line));
+}
+
+.ldf-banner.is-ok {
+  background: var(--success-bg);
+  border-color: color-mix(in srgb, var(--success) 35%, var(--line));
+}
+
+.ldf-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ldf-diag-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  font-size: 12px;
+}
+
+.ldf-diag-row.is-error {
+  border-left: 3px solid var(--error);
+}
+
+.ldf-diag-row.is-warning {
+  border-left: 3px solid var(--warning);
+}
+
+.ldf-diag-row.is-info {
+  border-left: 3px solid var(--primary);
+}
+
+.ldf-diag-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ldf-diag-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ldf-diff-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 10px;
+  min-height: 260px;
+}
+
+.ldf-diff-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  padding: 6px;
+  overflow-y: auto;
+  max-height: 420px;
+}
+
+.ldf-diff-file-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.ldf-diff-file-btn:hover {
+  background: var(--hover);
+}
+
+.ldf-diff-file-btn.active {
+  background: var(--selection);
+  color: var(--selection-text);
+  border-color: var(--border-control);
+  font-weight: 600;
+}
+
+.ldf-diff-file-picker {
+  display: none;
+}
+
+.ldf-source-viewer {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  max-height: 400px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ldf-source-line {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.ldf-source-line.is-highlighted {
+  background: var(--primary-soft);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.ldf-source-lineno {
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.ldf-footer-status {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.ldf-footer-status.is-error {
+  color: var(--error);
+  font-weight: 500;
+}
+
+@media (max-width: 1120px) {
+  .ldf-diff-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ldf-diff-file-list {
+    display: none;
+  }
+  .ldf-diff-file-picker {
+    display: block;
+    margin-bottom: 8px;
+  }
+}

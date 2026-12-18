@@ -622,6 +622,180 @@ pub struct TestbenchDiagnosticInfo {
     pub programming_session: TestbenchProgrammingSessionInfo,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchLinFrameCatalog {
+    pub path: String,
+    pub name: String,
+    pub frame_id: u8,
+    pub pid: u8,
+    pub direction: String,
+    pub length: u8,
+    pub checksum_model: String,
+    pub kind: String,
+    pub slave_response_supported: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchLinScheduleCatalog {
+    pub path: String,
+    pub name: String,
+    pub handle: u8,
+    pub run_once: bool,
+    pub entry_count: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchLinChannelCatalog {
+    pub channel_key: String,
+    pub lin_if_channel_path: String,
+    pub name: String,
+    pub comm_channel_id: u8,
+    pub lin_channel_id: u8,
+    pub baudrate: u32,
+    pub main_period_ms: u32,
+    pub wakeup_support: bool,
+    pub has_trcv: bool,
+    pub schedule_request_supported: bool,
+    pub frames: Vec<TestbenchLinFrameCatalog>,
+    pub schedules: Vec<TestbenchLinScheduleCatalog>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum TestbenchLinReceptionStatus {
+    TxOk,
+    RxOk,
+    RxNoResponse,
+    RxError,
+    Operational,
+    SleepFrame,
+    #[default]
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchLinStagedResponse {
+    pub lin_channel_id: u8,
+    pub frame_id: u8,
+    pub payload_hex: String,
+    pub length: u8,
+    pub corrupt_checksum: bool,
+    pub staged_epoch_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchLinChannelState {
+    pub channel_key: String,
+    pub name: String,
+    pub comm_channel_id: u8,
+    pub lin_channel_id: u8,
+    pub lin_status: String,
+    pub linif_operational: bool,
+    pub linsm_mode: String,
+    pub active_schedule_handle: u8,
+    pub active_schedule_name: Option<String>,
+    pub requested_schedule_handle: Option<u8>,
+    pub schedule_pending: bool,
+    pub has_last_slot: bool,
+    pub last_schedule_handle: Option<u8>,
+    pub last_entry_index: Option<u16>,
+    pub next_entry_index: Option<u16>,
+    pub remaining_ticks: Option<u16>,
+    pub wakeup_support: bool,
+    pub wakeup_pending: bool,
+    pub wakeup_pending_sm: bool,
+    pub sleep_pending_sm: bool,
+    pub comm_mode: TestbenchComMMode,
+    pub dropped_frames: u32,
+    pub observed: bool,
+    pub sampled_epoch_ms: Option<u64>,
+    pub staged_responses: Vec<TestbenchLinStagedResponse>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct TestbenchLinTraceDetails {
+    pub channel_key: String,
+    pub lin_channel_id: u8,
+    pub comm_channel_id: u8,
+    pub frame_id: u8,
+    pub pid: u8,
+    pub checksum_model: String,
+    pub wire_checksum: u8,
+    pub reception_status: TestbenchLinReceptionStatus,
+    pub has_wire_bytes: bool,
+    pub payload_valid: bool,
+    pub is_sleep_frame: bool,
+    pub schedule_handle: Option<u8>,
+    pub schedule_name: Option<String>,
+    pub entry_index: Option<u16>,
+    pub sequence: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuLinSetSlaveResponseRequest {
+    pub channel_key: String,
+    pub lin_channel_id: u8,
+    pub frame_id: u8,
+    pub payload_hex: String,
+    #[serde(default)]
+    pub corrupt_checksum: bool,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuLinClearSlaveResponseRequest {
+    pub channel_key: String,
+    pub lin_channel_id: u8,
+    pub frame_id: u8,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuLinWakeupRequest {
+    pub channel_key: String,
+    pub lin_channel_id: u8,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuLinScheduleRequest {
+    pub channel_key: String,
+    pub comm_channel_id: u8,
+    pub schedule_handle: u8,
+    pub advance_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct VirtualEcuLinModeRequest {
+    pub channel_key: String,
+    pub comm_channel_id: u8,
+    pub full_com: bool,
+    pub advance_ms: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -634,6 +808,8 @@ pub struct TestbenchCatalog {
     pub frames: Vec<TestbenchFrame>,
     pub diagnostic: Option<TestbenchDiagnosticInfo>,
     pub network_management: Option<TestbenchNmCatalog>,
+    #[serde(default)]
+    pub lin_channels: Vec<TestbenchLinChannelCatalog>,
     #[serde(default)]
     pub os_tasks: Vec<TestbenchOsTaskCatalog>,
     #[serde(default)]
@@ -674,6 +850,7 @@ pub struct DecodedSignalValue {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum TestbenchTraceKind {
     Can,
+    Lin,
     Gateway,
     Nm,
     UdsRequest,
@@ -702,6 +879,8 @@ pub struct TestbenchTraceEntry {
     pub kind: TestbenchTraceKind,
     #[serde(default)]
     pub is_nm: bool,
+    #[serde(default)]
+    pub lin: Option<TestbenchLinTraceDetails>,
     pub summary: String,
     pub signals: Vec<DecodedSignalValue>,
 }
@@ -1026,6 +1205,12 @@ pub struct TestbenchSessionSnapshot {
     pub catalog: Option<TestbenchCatalog>,
     pub channel_modes: BTreeMap<u8, TestbenchChannelMode>,
     pub nm_channels: Vec<TestbenchNmChannelState>,
+    #[serde(default)]
+    pub lin_channels: Vec<TestbenchLinChannelState>,
+    #[serde(default)]
+    pub lin_dropped_events: u32,
+    #[serde(default)]
+    pub session_id: Option<String>,
     pub signals: Vec<DecodedSignalValue>,
     pub traces: Vec<TestbenchTraceEntry>,
     pub last_uds: Option<UdsResponseView>,

@@ -45,6 +45,7 @@ import { TestbenchFaultPanel } from './TestbenchFaultPanel';
 import { TestbenchBridgeReplayPanel } from './TestbenchBridgeReplayPanel';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
+import { TestbenchLinStimulus, type LinPrefillRequest } from './TestbenchLinStimulus';
 
 type MonitorTab = 'traces' | 'signals' | 'uds' | 'logs';
 type StimulusMode = 'configured' | 'raw';
@@ -88,6 +89,16 @@ const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
   'backend.testbench.socketcan_linux_only',
   'backend.testbench.invalid_endpoint',
   'backend.testbench.channel_not_found',
+  'backend.testbench.lin_unavailable',
+  'backend.testbench.lin_channel_not_found',
+  'backend.testbench.lin_invalid_frame_id',
+  'backend.testbench.lin_invalid_payload',
+  'backend.testbench.lin_payload_length_mismatch',
+  'backend.testbench.lin_tx_frame_not_slave_response',
+  'backend.testbench.lin_wakeup_unsupported',
+  'backend.testbench.lin_wakeup_requires_sleep',
+  'backend.testbench.lin_schedule_not_found',
+  'backend.testbench.lin_schedule_unsupported',
 ]);
 
 export type ParsedHexPayload =
@@ -469,6 +480,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [nvResetConfirmOpen, setNvResetConfirmOpen] = useState<boolean>(false);
   const [monitorTab, setMonitorTab] = useState<MonitorTab>('traces');
   const [traceFilter, setTraceFilter] = useState<string>('ALL');
+  const [selectedStimulusBus, setSelectedStimulusBus] = useState<string>('');
+  const [linPrefill, setLinPrefill] = useState<LinPrefillRequest | null>(null);
+  const [expandedLinTraceIds, setExpandedLinTraceIds] = useState<Record<number, boolean>>({});
 
   const { native, doctorReport, doctorChecking, runToolchainDoctor } = c;
   const autoCheckedRef = useRef(false);
@@ -502,6 +516,37 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const snapshot = c.testbenchSnapshot;
   const catalog = snapshot?.catalog ?? null;
   const channels = useMemo(() => catalog?.channels ?? [], [catalog]);
+  const linChannels = useMemo(() => catalog?.linChannels ?? [], [catalog]);
+  const linChannelStates = useMemo(() => snapshot?.linChannels ?? [], [snapshot?.linChannels]);
+  const activeStimulusBus = useMemo(() => {
+    if (selectedStimulusBus === 'can' && (channels.length > 0 || linChannels.length === 0)) {
+      return 'can';
+    }
+    if (
+      selectedStimulusBus.startsWith('lin:') &&
+      linChannels.some((ch) => `lin:${ch.channelKey}` === selectedStimulusBus)
+    ) {
+      return selectedStimulusBus;
+    }
+    if (channels.length > 0) return 'can';
+    if (linChannels.length > 0) return `lin:${linChannels[0]!.channelKey}`;
+    return 'can';
+  }, [selectedStimulusBus, channels, linChannels]);
+  const activeLinChannel = useMemo(() => {
+    if (!activeStimulusBus.startsWith('lin:')) return null;
+    const key = activeStimulusBus.slice(4);
+    return linChannels.find((ch) => ch.channelKey === key) ?? null;
+  }, [activeStimulusBus, linChannels]);
+  const activeLinChannelState = useMemo(() => {
+    if (!activeLinChannel) return null;
+    return (
+      linChannelStates.find(
+        (st) =>
+          st.channelKey === activeLinChannel.channelKey ||
+          st.linChannelId === activeLinChannel.linChannelId,
+      ) ?? null
+    );
+  }, [activeLinChannel, linChannelStates]);
   const rxFrames = useMemo(
     () => (catalog?.frames ?? []).filter((f) => f.direction === 'rx'),
     [catalog],
@@ -549,6 +594,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     const reversed = [...unfilteredTraces].reverse();
     return reversed.filter((tr) => {
       if (traceFilter === 'ALL') return true;
+      if (traceFilter === 'LIN') return tr.kind === 'lin';
+      if (traceFilter.startsWith('lin:')) {
+        const key = traceFilter.slice(4);
+        return tr.kind === 'lin' && tr.lin?.channelKey === key;
+      }
       if (traceFilter === 'UDS') {
         return (
           tr.kind === 'uds_request' || tr.kind === 'uds_positive' || tr.kind === 'uds_negative'
@@ -556,7 +606,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       }
       if (traceFilter === 'NM') return Boolean(tr.isNm || tr.kind === 'nm');
       if (traceFilter === 'GW') return tr.kind === 'gateway';
-      return tr.channelName === traceFilter;
+      return tr.kind !== 'lin' && tr.channelName === traceFilter;
     });
   }, [unfilteredTraces, traceFilter]);
 
@@ -849,13 +899,23 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     for (const ch of channels) {
       base.push({ id: ch.name, label: ch.name });
     }
+    const hasLinTraces = unfilteredTraces.some((tr) => tr.kind === 'lin');
+    if (linChannels.length > 0 || hasLinTraces) {
+      base.push({ id: 'LIN', label: t('editor.testbench.filterLin') });
+      for (const linCh of linChannels) {
+        base.push({
+          id: `lin:${linCh.channelKey}`,
+          label: `LIN · ${linCh.name}`,
+        });
+      }
+    }
     if (hasNmConsole || unfilteredTraces.some((tr) => tr.isNm || tr.kind === 'nm')) {
       base.push({ id: 'NM', label: t('editor.testbench.filterNm') });
     }
     base.push({ id: 'UDS', label: t('editor.testbench.filterUds') });
     base.push({ id: 'GW', label: t('editor.testbench.filterGateway') });
     return base;
-  }, [channels, hasNmConsole, unfilteredTraces, t]);
+  }, [channels, linChannels, hasNmConsole, unfilteredTraces, t]);
 
   if (!c.workspace) {
     return (
@@ -1236,7 +1296,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                     : t('editor.testbench.canCollapse')}
                 </button>
               </div>
-              {!canCollapsed ? (
+              {!canCollapsed && !activeLinChannel ? (
                 <div className="seg-group" role="tablist">
                   <button
                     type="button"
@@ -1262,7 +1322,43 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
             <CollapsiblePanel open={!canCollapsed} id={canPanelId}>
               <div className="tb-pane-body">
-                {stimulusMode === 'configured' ? (
+                {linChannels.length > 0 ? (
+                  <div className="tb-bus-selector-row" data-testid="tb-bus-selector">
+                    <span className="tb-field-label">{t('editor.testbench.busSelectLabel')}</span>
+                    <SelectField
+                      ariaLabel={t('editor.testbench.busSelectLabel')}
+                      value={activeStimulusBus}
+                      onValueChange={setSelectedStimulusBus}
+                      options={[
+                        ...(channels.length > 0
+                          ? [{ value: 'can', label: t('editor.testbench.busCanOption') }]
+                          : []),
+                        ...linChannels.map((linCh) => ({
+                          value: `lin:${linCh.channelKey}`,
+                          label: t('editor.testbench.busLinOption', { channel: linCh.name }),
+                        })),
+                      ]}
+                    />
+                  </div>
+                ) : null}
+
+                {activeLinChannel ? (
+                  <TestbenchLinStimulus
+                    key={activeLinChannel.channelKey}
+                    channel={activeLinChannel}
+                    channelState={activeLinChannelState}
+                    canInteract={canInteract}
+                    isRunning={isRunning}
+                    isFresh={isFresh}
+                    defaultStepMs={defaultStepMs}
+                    prefill={linPrefill}
+                    onSetSlaveResponse={(req) => c.setVirtualEcuLinSlaveResponse(req)}
+                    onClearSlaveResponse={(req) => c.clearVirtualEcuLinSlaveResponse(req)}
+                    onTriggerWakeup={(req) => c.triggerVirtualEcuLinWakeup(req)}
+                    onRequestSchedule={(req) => c.requestVirtualEcuLinSchedule(req)}
+                    onStepMs={(ms) => c.stepVirtualEcu(ms)}
+                  />
+                ) : stimulusMode === 'configured' ? (
                   activeFrame ? (
                     <>
                       <div className="tb-field-row">
@@ -1806,7 +1902,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   </>
                 )}
 
-                {channels.length > 0 ? (
+                {!activeLinChannel && channels.length > 0 ? (
                   <div className="tb-channel-modes">
                     <span className="tb-field-label">
                       {t('editor.testbench.channelModesTitle')}
@@ -1986,24 +2082,158 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 : tr.direction === 'Rx'
                                   ? 'tb-dir-rx'
                                   : 'tb-dir-sys';
+                            const isLinTrace = tr.kind === 'lin' && Boolean(tr.lin);
+                            const linDetails = tr.lin ?? null;
+                            const linExpanded = Boolean(expandedLinTraceIds[tr.id]);
+                            const linStatusBadge = linDetails
+                              ? linDetails.receptionStatus === 'RX_NO_RESPONSE'
+                                ? {
+                                    cls: 'is-warn',
+                                    label: t('editor.testbench.lin.statusNoResponse'),
+                                  }
+                                : linDetails.receptionStatus === 'RX_ERROR'
+                                  ? {
+                                      cls: 'is-err',
+                                      label: t('editor.testbench.lin.statusChecksumError'),
+                                    }
+                                  : linDetails.receptionStatus === 'SLEEP_FRAME'
+                                    ? {
+                                        cls: 'is-muted',
+                                        label: t('editor.testbench.lin.statusSleepFrame'),
+                                      }
+                                    : linDetails.receptionStatus === 'TX_OK' ||
+                                        linDetails.receptionStatus === 'RX_OK' ||
+                                        linDetails.receptionStatus === 'OPERATIONAL'
+                                      ? { cls: 'is-ok', label: t('editor.testbench.lin.statusOk') }
+                                      : {
+                                          cls: 'is-muted',
+                                          label: t('editor.testbench.lin.statusUnknown'),
+                                        }
+                              : null;
+                            const linPrefillFrame =
+                              isLinTrace && linDetails
+                                ? (linChannels
+                                    .find((ch) => ch.channelKey === linDetails.channelKey)
+                                    ?.frames.find(
+                                      (f) =>
+                                        f.frameId === linDetails.frameId &&
+                                        f.slaveResponseSupported,
+                                    ) ?? null)
+                                : null;
                             const canJump =
-                              tr.canId != null && (tr.kind === 'can' || tr.kind === 'gateway');
+                              !isLinTrace &&
+                              tr.canId != null &&
+                              (tr.kind === 'can' || tr.kind === 'gateway');
                             return (
-                              <tr key={tr.id} className={rowClass}>
+                              <tr
+                                key={tr.id}
+                                className={rowClass}
+                                data-testid={isLinTrace ? `tb-lin-trace-${tr.id}` : undefined}
+                                onClick={
+                                  isLinTrace
+                                    ? () =>
+                                        setExpandedLinTraceIds((prev) => ({
+                                          ...prev,
+                                          [tr.id]: !prev[tr.id],
+                                        }))
+                                    : undefined
+                                }
+                              >
                                 <td className="mono tb-col-epoch">{tr.epochMs} ms</td>
                                 <td className="mono tb-col-ch">{tr.channelName}</td>
                                 <td className={`mono tb-col-dir ${dirClass}`}>{tr.direction}</td>
                                 <td className="mono tb-col-id">
-                                  {tr.canId != null
-                                    ? `${formatCanIdLabel(tr.canId, tr.extended)}${tr.fd ? ' FD' : ''}`
-                                    : '—'}
+                                  {isLinTrace && linDetails
+                                    ? `0x${linDetails.frameId.toString(16).toUpperCase().padStart(2, '0')}`
+                                    : tr.canId != null
+                                      ? `${formatCanIdLabel(tr.canId, tr.extended)}${tr.fd ? ' FD' : ''}`
+                                      : '—'}
                                 </td>
                                 <td className="mono tb-col-dlc">
-                                  {tr.canId != null ? `${tr.dlc} B` : '—'}
+                                  {isLinTrace || tr.canId != null ? `${tr.dlc} B` : '—'}
                                 </td>
                                 <td className="tb-col-payload">
-                                  <div className="tb-payload-hex mono">{tr.payloadHex}</div>
-                                  <div className="tb-payload-summary">{tr.summary}</div>
+                                  {isLinTrace && linDetails ? (
+                                    <>
+                                      <div
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: 6,
+                                          flexWrap: 'wrap',
+                                        }}
+                                      >
+                                        {linStatusBadge ? (
+                                          <span
+                                            className={`tb-lin-status-badge ${linStatusBadge.cls}`}
+                                            data-testid={`tb-lin-status-${tr.id}`}
+                                          >
+                                            {linStatusBadge.label}
+                                          </span>
+                                        ) : null}
+                                        {linDetails.receptionStatus === 'RX_NO_RESPONSE' ? (
+                                          <span className="mono secondary">—</span>
+                                        ) : !linDetails.payloadValid && linDetails.hasWireBytes ? (
+                                          <span
+                                            className="mono"
+                                            style={{ color: 'var(--error)' }}
+                                            data-testid={`tb-lin-wire-invalid-${tr.id}`}
+                                          >
+                                            {t('editor.testbench.lin.wireBytesNote', {
+                                              bytes: tr.payloadHex,
+                                            })}
+                                          </span>
+                                        ) : (
+                                          <span className="tb-payload-hex mono">
+                                            {tr.payloadHex}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="tb-payload-summary">{tr.summary}</div>
+                                      {linExpanded ? (
+                                        <div
+                                          className="tb-lin-trace-expand mono"
+                                          data-testid={`tb-lin-expand-${tr.id}`}
+                                        >
+                                          <span>
+                                            {t('editor.testbench.lin.tracePid')}: 0x
+                                            {linDetails.pid
+                                              .toString(16)
+                                              .toUpperCase()
+                                              .padStart(2, '0')}
+                                          </span>
+                                          <span>
+                                            {t('editor.testbench.lin.traceChecksum')}:{' '}
+                                            {linDetails.checksumModel} (0x
+                                            {linDetails.wireChecksum
+                                              .toString(16)
+                                              .toUpperCase()
+                                              .padStart(2, '0')}
+                                            )
+                                          </span>
+                                          {linDetails.scheduleHandle != null ? (
+                                            <span>
+                                              {t('editor.testbench.lin.traceSlot')}:{' '}
+                                              {linDetails.scheduleName ??
+                                                `#${linDetails.scheduleHandle}`}
+                                              {linDetails.entryIndex != null
+                                                ? ` #${linDetails.entryIndex}`
+                                                : ''}
+                                            </span>
+                                          ) : null}
+                                          <span>
+                                            {t('editor.testbench.lin.traceSeq')}: #
+                                            {linDetails.sequence}
+                                          </span>
+                                        </div>
+                                      ) : null}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <div className="tb-payload-hex mono">{tr.payloadHex}</div>
+                                      <div className="tb-payload-summary">{tr.summary}</div>
+                                    </>
+                                  )}
                                 </td>
                                 <td className="tb-col-action">
                                   {canJump ? (
@@ -2020,6 +2250,24 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                       }
                                     >
                                       {t('editor.testbench.jumpBitGrid')}
+                                    </button>
+                                  ) : linPrefillFrame && linDetails ? (
+                                    <button
+                                      type="button"
+                                      className="ghost-button tb-jump-btn"
+                                      data-testid={`tb-lin-prefill-${tr.id}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedStimulusBus(`lin:${linDetails.channelKey}`);
+                                        setLinPrefill({
+                                          channelKey: linDetails.channelKey,
+                                          frameId: linDetails.frameId,
+                                          payloadHex: linDetails.payloadValid ? tr.payloadHex : '',
+                                          seq: Date.now(),
+                                        });
+                                      }}
+                                    >
+                                      {t('editor.testbench.lin.prefillResponse')}
                                     </button>
                                   ) : (
                                     <span className="secondary">—</span>

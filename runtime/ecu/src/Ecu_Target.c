@@ -21,12 +21,25 @@
 #include "Os_Mailbox.h"
 #include "PduR.h"
 #include "Rte_Main.h"
+#if (ECU_CANSM_ENABLED == STD_ON) || (ECU_LINIF_ENABLED == STD_ON)
+#include "ComM_Internal.h"
+#endif
 #if (ECU_CANSM_ENABLED == STD_ON)
 #include "BswM_CanSM.h"
 #include "CanSM.h"
-#include "ComM_Internal.h"
 #if (ECU_CANNM_ENABLED == STD_ON)
 #include "Nm.h"
+#endif
+#endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+#include "ComM_EcuM.h"
+#include "Lin_Cfg.h"
+#include "Lin_Host.h"
+#include "LinIf.h"
+#include "LinIf_Cfg.h"
+#if (ECU_LINSM_ENABLED == STD_ON)
+#include "LinSM.h"
+#include "LinSM_Cfg.h"
 #endif
 #endif
 #include <string.h>
@@ -59,6 +72,12 @@ typedef struct {
     volatile Os_Atomic32Type state;
     Ecu_ProtocolRecordType record;
 } Ecu_ProtocolSlotType;
+#if (ECU_LINIF_ENABLED == STD_ON)
+typedef struct {
+    volatile Os_Atomic32Type state;
+    Ecu_LinFrameRecordType record;
+} Ecu_LinFrameSlotType;
+#endif
 
 /* === Private Data ======================================================= */
 /* Process-local target: zero-initialized once; Prepare never resets these queues.
@@ -99,6 +118,11 @@ static uint8 bootstrap_reached; /**< Startup writes; stopped-owner shutdown read
 #if (ECU_CANSM_ENABLED == STD_ON)
 static boolean
     bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Indexed by controller slot, written by ECU owner. */
+#endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+static Ecu_LinFrameSlotType lin_frames[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic LIN frame slots. */
+static volatile Os_Atomic32Type
+    lin_frames_dropped; /**< Count of LIN frames dropped on queue saturation. */
 #endif
 
 /* === Private Functions ================================================== */
@@ -160,12 +184,119 @@ static void stage(unsigned number)
 }
 #endif
 
+#if (ECU_LINIF_ENABLED == STD_ON)
+static boolean host_lin_channel_exists(uint8_t lin_channel)
+{
+    boolean found = FALSE;
+    for (uint8 i = 0u; i < Lin_Config.channel_count; ++i) {
+        if (Lin_Config.channels[i].channel_id == lin_channel) {
+            found = TRUE;
+            break;
+        }
+    }
+    return found;
+}
+
+static boolean host_linif_comm_channel_exists(uint8_t comm_channel)
+{
+    boolean found = FALSE;
+    for (uint8 i = 0u; i < LinIf_Config.channel_count; ++i) {
+        if (LinIf_Config.channels[i].comm_channel == comm_channel) {
+            found = TRUE;
+            break;
+        }
+    }
+    return found;
+}
+
+static uint8_t host_linif_comm_for_lin(uint8_t lin_channel)
+{
+    uint8_t comm = 0u;
+    for (uint8 i = 0u; i < LinIf_Config.channel_count; ++i) {
+        if (LinIf_Config.channels[i].lin_channel == lin_channel) {
+            comm = LinIf_Config.channels[i].comm_channel;
+            break;
+        }
+    }
+    return comm;
+}
+
+static void ecu_lin_bus_event_observer(const Lin_BusEventType *event)
+{
+    static unsigned lin_write; /**< Owner-only next LIN publication slot; initially zero. */
+    LinIf_SlotContextType slot_ctx = {0};
+    Ecu_LinFrameSlotType *slot;
+    if (event == NULL_PTR) {
+        return;
+    }
+    slot = &lin_frames[lin_write];
+    if (load(&slot->state) != 0) {
+        Os_Atomic32Type current = load(&lin_frames_dropped);
+        if (current < INT32_MAX) {
+            (void)Os_HostAtomicExchange(&lin_frames_dropped, current + 1);
+        }
+        return;
+    }
+    (void)memset(&slot->record, 0, sizeof(slot->record));
+    slot->record.epoch = epoch;
+    slot->record.lin_channel = event->channel;
+    slot->record.comm_channel = host_linif_comm_for_lin(event->channel);
+    slot->record.frame_id = (uint8_t)((uint32_t)event->pid & (uint32_t)LIN_FRAME_ID_MASK);
+    slot->record.pid = event->pid;
+    slot->record.cs_model = (uint8_t)event->cs_model;
+    slot->record.drc = (uint8_t)event->drc;
+    slot->record.dl = event->dl;
+    if ((event->has_wire_bytes == TRUE) && (event->dl > 0u) && (event->dl <= LIN_MAX_SDU_LENGTH)) {
+        (void)memcpy(slot->record.data, event->sdu, event->dl);
+    }
+    slot->record.checksum = event->checksum;
+    slot->record.status = (uint8_t)event->status;
+    slot->record.has_wire_bytes = (event->has_wire_bytes == TRUE) ? 1u : 0u;
+    slot->record.payload_valid = (event->payload_valid == TRUE) ? 1u : 0u;
+    slot->record.is_sleep_frame = (event->is_sleep_frame == TRUE) ? 1u : 0u;
+    if ((event->is_sleep_frame == FALSE) &&
+        (LinIf_GetCurrentSlotContext(event->channel, &slot_ctx) == E_OK) &&
+        (slot_ctx.valid == TRUE)) {
+        slot->record.comm_channel = slot_ctx.comm_channel;
+        slot->record.has_slot = 1u;
+        slot->record.schedule_handle = slot_ctx.schedule_handle;
+        slot->record.entry_index = slot_ctx.entry_index;
+    }
+    lin_write = (lin_write + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
+    (void)Os_HostAtomicExchange(&slot->state, 1);
+    (void)Os_TargetNotifyNative();
+}
+
+static boolean valid_lin_command(const Ecu_BatchFrameType *frame)
+{
+    boolean valid = FALSE;
+    if (frame->kind == ECU_BATCH_LIN_RESP) {
+        valid = host_lin_channel_exists(frame->channel) && (frame->id <= LIN_FRAME_ID_MASK) &&
+            (frame->dlc >= 1u) && (frame->dlc <= LIN_MAX_SDU_LENGTH);
+    } else if (frame->kind == ECU_BATCH_LIN_CLEAR) {
+        valid = host_lin_channel_exists(frame->channel) && (frame->id <= LIN_FRAME_ID_MASK);
+    } else if (frame->kind == ECU_BATCH_LIN_WAKEUP) {
+        valid = host_lin_channel_exists(frame->channel);
+    } else if (
+        (frame->kind == ECU_BATCH_LIN_SCHED) || (frame->kind == ECU_BATCH_LIN_MODE_FULL) ||
+        (frame->kind == ECU_BATCH_LIN_MODE_NO)) {
+        valid = host_linif_comm_channel_exists(frame->channel) && (frame->id <= UINT8_MAX);
+    } else {
+        /* Non-LIN command handled elsewhere. */
+    }
+    return valid;
+}
+#endif
+
 static void bootstrap(void)
 {
     if (Ecu_StackBootstrap(&bootstrap_reached) != E_OK) {
         fail();
         return;
     }
+#if (ECU_LINIF_ENABLED == STD_ON)
+    Lin_HostRegisterEventObserver(&ecu_lin_bus_event_observer);
+#endif
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_READY);
 }
 
@@ -379,6 +510,58 @@ static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
             status = host_set_bus_off_hold(frame->channel, frame->kind == ECU_BATCH_BUS_OFF_HOLD);
             break;
 #endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+        case ECU_BATCH_LIN_RESP:
+            if (Lin_HostSetSlaveResponse(
+                    frame->channel,
+                    (uint8)frame->id,
+                    frame->data,
+                    frame->dlc,
+                    (frame->flags != 0u) ? TRUE : FALSE) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        case ECU_BATCH_LIN_CLEAR:
+            if (Lin_HostClearSlaveResponse(frame->channel, (uint8)frame->id) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        case ECU_BATCH_LIN_WAKEUP:
+            if (Lin_HostTriggerWakeup(frame->channel) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+            break;
+        case ECU_BATCH_LIN_SCHED:
+#if (ECU_LINSM_ENABLED == STD_ON)
+            if (LinSM_ScheduleRequest(frame->channel, (LinIf_SchHandleType)frame->id) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+#else
+            if (LinIf_ScheduleRequest(frame->channel, (LinIf_SchHandleType)frame->id) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+#endif
+            break;
+        case ECU_BATCH_LIN_MODE_FULL:
+        case ECU_BATCH_LIN_MODE_NO: {
+#if (ECU_LINSM_ENABLED == STD_ON)
+            const ComM_ModeType requested = (frame->kind == ECU_BATCH_LIN_MODE_FULL)
+                ? COMM_FULL_COMMUNICATION
+                : COMM_NO_COMMUNICATION;
+            if (LinSM_RequestComMode(frame->channel, requested) != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+#else
+            const Std_ReturnType res = (frame->kind == ECU_BATCH_LIN_MODE_FULL)
+                ? LinIf_Wakeup(frame->channel)
+                : LinIf_GotoSleep(frame->channel);
+            if (res != E_OK) {
+                status = ECU_ERR_CONTROLLER;
+            }
+#endif
+            break;
+        }
+#endif
         default:
             status = ECU_ERR_CONFIG;
             break;
@@ -493,6 +676,21 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
             (mode == CAN_CS_STARTED)) {
             Can_HostSetControllerMode(controller->controller, CAN_BUS_OFF);
             Can_MainFunction_BusOff();
+        }
+    }
+#endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+    for (uint8 i = 0u; i < LinIf_Config.channel_count; ++i) {
+        const LinIf_ChannelConfigType *ch = &LinIf_Config.channels[i];
+        if (Lin_CheckWakeup(ch->lin_channel) == E_OK) {
+            ComM_EcuM_WakeUpIndication(ch->comm_channel);
+#if (ECU_LINSM_ENABLED == STD_ON)
+            LinSM_ChannelDiagStateType linsm_st = {0};
+            if ((LinSM_GetChannelState(ch->comm_channel, &linsm_st) == E_OK) &&
+                (linsm_st.mode == LINSM_NO_COM) && (linsm_st.wakeup_pending == FALSE)) {
+                (void)LinSM_RequestComMode(ch->comm_channel, COMM_FULL_COMMUNICATION);
+            }
+#endif
         }
     }
 #endif
@@ -745,6 +943,99 @@ StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *st
 }
 #endif
 
+#if (ECU_LINIF_ENABLED == STD_ON)
+StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
+{
+    static unsigned lin_read; /**< Native-only next LIN consumption slot; initially zero. */
+    StatusType status;
+    Ecu_LinFrameSlotType *slot = &lin_frames[lin_read];
+    if (record == NULL) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    status = native_context();
+    if (status == E_OK) {
+        if (Os_HostAtomicCompareExchange(&slot->state, 2, 1) == 1) {
+            *record = slot->record;
+            (void)Os_HostAtomicExchange(&slot->state, 0);
+            lin_read = (lin_read + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
+        } else {
+            status = E_OS_NOFUNC;
+        }
+    }
+    return status;
+}
+
+StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
+{
+    if (ordinal >= LinIf_Config.channel_count) {
+        return E_OS_NOFUNC;
+    }
+    if (state == NULL_PTR) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    const LinIf_ChannelConfigType *ch = &LinIf_Config.channels[ordinal];
+    Lin_ChannelDiagStateType lin_st = {0};
+    LinIf_ChannelRuntimeStateType linif_st = {0};
+    ComM_StateType comm_state = COMM_NO_COM_NO_PENDING_REQUEST;
+    ComM_ModeType comm_mode = COMM_NO_COMMUNICATION;
+    (void)memset(state, 0, sizeof(*state));
+    state->comm_channel = ch->comm_channel;
+    state->lin_channel = ch->lin_channel;
+    if (Lin_HostGetChannelState(ch->lin_channel, &lin_st) == E_OK) {
+        state->lin_status = (uint8_t)lin_st.status;
+        state->wakeup_support = (lin_st.wakeup_support == TRUE) ? 1u : 0u;
+        state->wakeup_pending = (lin_st.wakeup_pending == TRUE) ? 1u : 0u;
+    } else {
+        state->lin_status = (uint8_t)LIN_NOT_OK;
+    }
+    if (LinIf_GetChannelRuntimeState(ch->comm_channel, &linif_st) == E_OK) {
+        state->linif_operational = (linif_st.operational == TRUE) ? 1u : 0u;
+        state->active_schedule = linif_st.active_schedule;
+        state->requested_schedule = linif_st.pending_schedule;
+        state->schedule_pending = (linif_st.schedule_pending == TRUE) ? 1u : 0u;
+        state->has_last_slot = (linif_st.has_last_slot == TRUE) ? 1u : 0u;
+        state->last_schedule = linif_st.last_schedule;
+        state->last_entry = linif_st.last_entry;
+        state->next_entry = linif_st.next_entry;
+        state->remaining_ticks = linif_st.remaining_ticks;
+    }
+#if (ECU_LINSM_ENABLED == STD_ON)
+    LinSM_ChannelDiagStateType linsm_st = {0};
+    if (LinSM_GetChannelState(ch->comm_channel, &linsm_st) == E_OK) {
+        state->linsm_mode = linsm_st.mode;
+        state->wakeup_pending_sm = (linsm_st.wakeup_pending == TRUE) ? 1u : 0u;
+        state->sleep_pending_sm = (linsm_st.sleep_pending == TRUE) ? 1u : 0u;
+        if (linsm_st.schedule_pending == TRUE) {
+            state->schedule_pending = 1u;
+            state->requested_schedule = linsm_st.pending_schedule;
+        }
+    }
+#endif
+    if (ComM_ReadNetwork(ch->comm_channel, &comm_state, &comm_mode) == E_OK) {
+        state->comm_mode = (uint8_t)comm_mode;
+    }
+    state->dropped_frames = (uint32_t)load(&lin_frames_dropped);
+    return E_OK;
+}
+#else
+StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
+{
+    if (record == NULL) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    return E_OS_NOFUNC;
+}
+
+StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
+{
+    (void)ordinal;
+    if (state == NULL_PTR) {
+        return E_OS_ILLEGAL_ADDRESS;
+    }
+    return E_OS_NOFUNC;
+}
+#endif
+
 StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count)
 {
     uint16_t index;
@@ -768,6 +1059,10 @@ StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t c
 #if (ECU_CANSM_ENABLED == STD_ON)
         } else if (valid_network_command(frame)) {
             /* The immutable policy proved the selected controller or ComM user. */
+#endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+        } else if (valid_lin_command(frame)) {
+            /* The LIN configuration proved the target channel, ID, and payload length. */
 #endif
         } else {
             return E_OS_VALUE;

@@ -377,7 +377,7 @@ impl Workspace {
 
     pub(super) fn ensure_sources_current(&self) -> Result<(), crate::message::LocalizedText> {
         for file in &self.files {
-            super::project::safe_path(&file.path, false)?;
+            super::project::safe_path(&file.path, file.created_in_memory)?;
         }
         if let Some(project) = &self.project {
             super::project::safe_path(&project.path, false)?;
@@ -403,6 +403,15 @@ impl Workspace {
             }
         }
         for file in &self.files {
+            if file.created_in_memory {
+                if file.path.exists() {
+                    return Err(crate::product_message!(
+                        "backend.arxml.persistence.external_modification_overwrite_refused",
+                        "path" => file.path.display()
+                    ));
+                }
+                continue;
+            }
             let disk = super::project::read_bounded(&file.path)?;
             if disk != file.saved.as_bytes() {
                 return Err(crate::product_message!(
@@ -425,7 +434,13 @@ impl Workspace {
         let mut digest = Sha256::new();
         for file in &self.files {
             let path = file.path.to_string_lossy();
-            for bytes in [path.as_bytes(), file.saved.as_bytes(), file.text.as_bytes()] {
+            let flag = [u8::from(file.created_in_memory)];
+            for bytes in [
+                path.as_bytes(),
+                &flag,
+                file.saved.as_bytes(),
+                file.text.as_bytes(),
+            ] {
                 digest.update((bytes.len() as u64).to_le_bytes());
                 digest.update(bytes);
             }
@@ -514,11 +529,11 @@ impl Workspace {
             .files
             .iter()
             .map(|file| {
-                let changed = file.saved != file.text;
+                let changed = file.is_dirty();
                 SavePreviewFile {
                     path: file.path.display().to_string(),
                     changed,
-                    before: changed.then(|| file.saved.clone()),
+                    before: (changed && !file.created_in_memory).then(|| file.saved.clone()),
                     after: changed.then(|| file.text.clone()),
                 }
             })
@@ -597,7 +612,7 @@ impl Workspace {
         let mut dirty = self
             .files
             .iter()
-            .filter(|file| file.text != file.saved)
+            .filter(|file| file.is_dirty())
             .cloned()
             .collect::<Vec<_>>();
         if let Some(project) = &self.project
@@ -607,6 +622,7 @@ impl Workspace {
                 path: project.path.clone(),
                 text: project.current.clone(),
                 saved: project.saved.clone(),
+                created_in_memory: false,
             });
         }
         let mut staged = Vec::new();
@@ -621,7 +637,19 @@ impl Workspace {
                         "path" => backup.display()
                     ));
                 }
-                if fs::read_to_string(&file.path).map_err(|e| e.to_string())? != file.saved {
+                if file.created_in_memory {
+                    if file.path.exists() {
+                        return Err(crate::product_message!(
+                            "backend.arxml.persistence.external_modification_overwrite_refused",
+                            "path" => file.path.display()
+                        ));
+                    }
+                    if let Some(parent) = file.path.parent()
+                        && !parent.as_os_str().is_empty()
+                    {
+                        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                    }
+                } else if fs::read_to_string(&file.path).map_err(|e| e.to_string())? != file.saved {
                     return Err(crate::product_message!(
                         "backend.arxml.persistence.external_modification_overwrite_refused",
                         "path" => file.path.display()
@@ -666,10 +694,26 @@ impl Workspace {
         }
         for index in 0..staged.len() {
             let (file, stage, backup) = &staged[index];
-            if let Err(error) = install_staged_with_publish(file, stage, backup, &publish) {
+            let install_result = if file.created_in_memory {
+                publish(stage, &file.path).map_err(|e| {
+                    format!("{} -> {}: {e}", stage.display(), file.path.display()).into()
+                })
+            } else {
+                install_staged_with_publish(file, stage, backup, &publish)
+            };
+            if let Err(error) = install_result {
                 let mut rollback_errors = Vec::new();
                 for (file, _, backup) in staged[..index].iter().rev() {
-                    if let Err(rollback) = restore_backup(&file.path, backup, Some(&file.text)) {
+                    if file.created_in_memory {
+                        if fs::read_to_string(&file.path).ok().as_deref()
+                            == Some(file.text.as_str())
+                            && let Err(err) = fs::remove_file(&file.path)
+                        {
+                            rollback_errors.push(format!("{}: {err}", file.path.display()).into());
+                        }
+                    } else if let Err(rollback) =
+                        restore_backup(&file.path, backup, Some(&file.text))
+                    {
                         rollback_errors.push(rollback);
                     }
                 }
@@ -688,6 +732,9 @@ impl Workspace {
         // even when a backup must remain for manual recovery.
         for file in &mut self.files {
             file.saved = file.text.clone();
+            file.created_in_memory = false;
+            self.saved_baselines
+                .insert(file.path.clone(), file.saved.clone());
         }
         if let Some(project) = &mut self.project {
             project.saved = project.current.clone();
@@ -705,6 +752,9 @@ impl Workspace {
                     error.to_string().into(),
                 ]));
                 break;
+            }
+            if file.created_in_memory {
+                continue;
             }
             if fs::read_to_string(backup).ok().as_deref() != Some(&file.saved) {
                 cleanup_error = Some(crate::product_message!(
@@ -915,6 +965,7 @@ mod tests {
             path: original.clone(),
             saved: "original".into(),
             text: "ours".into(),
+            created_in_memory: false,
         };
         fs::write(&original, &file.saved).unwrap();
         fs::write(&stage, &file.text).unwrap();
@@ -1038,6 +1089,7 @@ mod tests {
             path: original.clone(),
             saved: "original".into(),
             text: "ours".into(),
+            created_in_memory: false,
         };
         assert!(install_staged(&file, &stage, &backup).is_err());
         assert!(original.is_dir());
@@ -1110,6 +1162,7 @@ mod tests {
             path: original.clone(),
             saved: "original".into(),
             text: "ours".into(),
+            created_in_memory: false,
         };
         fs::write(&original, &file.saved).unwrap();
         fs::write(&stage, &file.text).unwrap();
@@ -1144,6 +1197,7 @@ mod tests {
             path: original.clone(),
             saved: "original".into(),
             text: "ours".into(),
+            created_in_memory: false,
         };
         fs::write(&original, &file.saved).unwrap();
         fs::write(&stage, &file.text).unwrap();

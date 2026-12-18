@@ -1,6 +1,6 @@
 //! Test-only generation from the same command list used by the native handler.
 use crate::{
-    assembly, configuration, dbc, delivery, desktop, diagnostics, editing, gateway, project,
+    assembly, configuration, dbc, delivery, desktop, diagnostics, editing, gateway, lin, project,
     settings, testbench, updater, verification,
 };
 use heck::ToLowerCamelCase;
@@ -145,6 +145,25 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("export type TestbenchTraceReplaySummary ="));
     assert!(generated.contains("export type TestbenchSignalKind ="));
     assert!(generated.contains("export type TestbenchSignalValue ="));
+    for key in [
+        "preview_ldf_import:",
+        "apply_ldf_import:",
+        "lin_communication_projection:",
+        "preview_lin_schedule_edit:",
+        "apply_lin_schedule_edit:",
+        "virtual_ecu_lin_set_slave_response:",
+        "virtual_ecu_lin_clear_slave_response:",
+        "virtual_ecu_lin_trigger_wakeup:",
+        "virtual_ecu_lin_request_schedule:",
+        "LdfWorkspaceImportPreview",
+        "LinCommunicationProjection",
+        "LinScheduleEditPreview",
+        "TestbenchLinChannelCatalog",
+        "TestbenchLinChannelState",
+        "TestbenchLinTraceDetails",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
     assert!(generated.contains("open_releases_page:"));
     assert!(generated.contains("export type UpdateInstallOutcome ="));
     assert!(generated.contains("export type UpdateProgressEvent ="));

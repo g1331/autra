@@ -60,6 +60,50 @@ typedef struct {
     uint8_t bor_count;  /**< Consecutive bus-off incidents. */
 } Ecu_HostNetworkStateType;
 
+/** Immutable same-slot LIN bus frame observation record published from the ECU owner. */
+typedef struct {
+    uint64_t epoch;          /**< Owner logical time in milliseconds. */
+    uint8_t lin_channel;     /**< Configured numeric Lin MCAL channel ID. */
+    uint8_t comm_channel;    /**< Associated ComM/LinIf network handle. */
+    uint8_t frame_id;        /**< 6-bit LIN frame identifier (0..63). */
+    uint8_t pid;             /**< Protected identifier (with parity bits). */
+    uint8_t cs_model;        /**< Checksum model (0 = enhanced, 1 = classic). */
+    uint8_t drc;             /**< Direction (0 = TX, 1 = RX, 2 = IGNORE). */
+    uint8_t dl;              /**< Payload length in bytes (1..8). */
+    uint8_t data[8];         /**< Wire payload bytes when has_wire_bytes is TRUE. */
+    uint8_t checksum;        /**< Wire checksum byte (0xFF on no-response). */
+    uint8_t status;          /**< Exact same-slot Lin_StatusType value. */
+    uint8_t has_wire_bytes;  /**< Nonzero when response bytes were observed on the bus. */
+    uint8_t payload_valid;   /**< Nonzero only when checksum-valid payload bytes were observed. */
+    uint8_t is_sleep_frame;  /**< Nonzero for a 0x3C master sleep frame from Lin_GoToSleep. */
+    uint8_t has_slot;        /**< Nonzero when correlated to an active LinIf schedule slot. */
+    uint8_t schedule_handle; /**< Schedule table handle executing this slot (0 = NULL). */
+    uint16_t entry_index;    /**< Zero-based slot index within schedule_handle. */
+} Ecu_LinFrameRecordType;
+
+/** Observable LIN channel, scheduler, and LinSM state at a completed batch boundary. */
+typedef struct {
+    uint8_t comm_channel;       /**< ComM/LinIf/LinSM network handle. */
+    uint8_t lin_channel;        /**< Numeric Lin MCAL channel ID. */
+    uint8_t lin_status;         /**< Current Lin_StatusType driver status. */
+    uint8_t linif_operational;  /**< Nonzero when LinIf channel is OPERATIONAL. */
+    uint8_t linsm_mode;         /**< Current LinSM mode (1 = FULL_COM, 2 = NO_COM, 0 = none). */
+    uint8_t active_schedule;    /**< Confirmed active schedule table handle. */
+    uint8_t requested_schedule; /**< Pending requested schedule handle when schedule_pending. */
+    uint8_t schedule_pending;   /**< Nonzero while a schedule switch awaits confirmation. */
+    uint8_t has_last_slot;      /**< Nonzero after at least one schedule slot has executed. */
+    uint8_t last_schedule;      /**< Schedule handle of the most recently executed slot. */
+    uint16_t last_entry;        /**< Zero-based entry index of the most recent slot. */
+    uint16_t next_entry;        /**< Next entry index in active_schedule. */
+    uint16_t remaining_ticks;   /**< Ticks remaining before the next slot boundary. */
+    uint8_t wakeup_support;     /**< Configured LinChannelWakeupSupport flag. */
+    uint8_t wakeup_pending;     /**< Nonzero while a slave wakeup pulse is latched. */
+    uint8_t wakeup_pending_sm;  /**< Nonzero while LinSM awaits wakeup confirmation. */
+    uint8_t sleep_pending_sm;   /**< Nonzero while LinSM awaits sleep confirmation. */
+    uint8_t comm_mode;          /**< Last actual bus mode seen by ComM. */
+    uint32_t dropped_frames;    /**< Count of LIN frame events dropped due to queue saturation. */
+} Ecu_HostLinStateType;
+
 /* === Public Functions & Callbacks ======================================= */
 /** Copy and retire the next transport failure on the sole native consumer.
  * @param[out] record Caller-owned storage, unchanged on empty/context refusal.
@@ -275,5 +319,26 @@ void Ecu_TargetTask(void);
  * Ownership: Borrows state until return.
  */
 StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state);
+
+/** Copy and retire the next published LIN bus frame observation on the sole native consumer.
+ * @param[out] record Caller-owned storage, unchanged on empty or refusal.
+ * @return E_OK, E_OS_NOFUNC when empty, or standard context/pointer errors.
+ * Preconditions: Target READY; non-NULL record and valid native context required.
+ * Context: Sole bound native control thread, outside exclusive areas.
+ * Reentrancy: Not reentrant on the same process-local target.
+ * Ownership: Copies one immutable record on success; no caller pointer is retained.
+ */
+StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record);
+
+/** Read one configured LIN channel's live state for HostBatchV3.
+ * @param[in] ordinal Zero-based position in LinIf_Config.channels[].
+ * @param[out] state Caller storage, written only on success.
+ * @return E_OK, E_OS_NOFUNC at the end of the list, or E_OS_STATE on a failed read.
+ * Preconditions: Completed batch on an initialized target; state is non-NULL.
+ * Context: Native producer outside exclusive areas.
+ * Reentrancy: Sole native producer after the owner has reached quiescence.
+ * Ownership: Borrows state until return.
+ */
+StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state);
 
 #endif

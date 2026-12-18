@@ -23,6 +23,7 @@ mod external_sdk;
 mod format_compat;
 mod gateway;
 mod integration;
+mod lin_workbench;
 mod messages;
 mod odx;
 mod protocol_oracles;

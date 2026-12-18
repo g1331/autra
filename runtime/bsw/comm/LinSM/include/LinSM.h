@@ -81,6 +81,16 @@ typedef struct {
     LinSM_BswMScheduleIndicationType bswm_sched_ind;   /**< Optional BswM schedule callback. */
 } LinSM_ConfigType;
 
+/** Read-only snapshot of one LinSM channel's runtime state. */
+typedef struct {
+    LinSM_ModeType mode;                  /**< Current LINSM_NO_COM or LINSM_FULL_COM state. */
+    LinIf_SchHandleType active_schedule;  /**< Confirmed active schedule table handle. */
+    LinIf_SchHandleType pending_schedule; /**< Requested schedule handle when schedule_pending. */
+    boolean schedule_pending;             /**< TRUE while awaiting schedule confirmation. */
+    boolean wakeup_pending;               /**< TRUE while awaiting wakeup confirmation. */
+    boolean sleep_pending;                /**< TRUE while awaiting sleep confirmation. */
+} LinSM_ChannelDiagStateType;
+
 /* === Public Functions & Callbacks ======================================= */
 #define LINSM_START_SEC_CODE
 #include "LinSM_MemMap.h"
@@ -150,6 +160,18 @@ LINSM_CODE Std_ReturnType LinSM_GetCurrentComMode(NetworkHandleType network, Com
  */
 LINSM_CODE Std_ReturnType
 LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule);
+
+/** Read a snapshot of a configured LIN network's LinSM state.
+ * @param[in] network Configured LIN network handle.
+ * @param[out] state Caller-owned destination written on E_OK.
+ * @return E_OK on success, or E_NOT_OK on uninit, unknown network, or NULL pointer.
+ * Preconditions: Module initialized and state is non-NULL.
+ * Context: Diagnostic or observer outside LinSM exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: Copies state into caller storage; no pointer is retained.
+ */
+LINSM_CODE Std_ReturnType
+LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state);
 
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"

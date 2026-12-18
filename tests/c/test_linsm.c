@@ -172,7 +172,15 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
 
     /* Schedule request confirmed to BswM. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_ScheduleRequest(0u, 1u));
+    LinSM_ChannelDiagStateType diag_st;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &diag_st));
+    TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, diag_st.mode);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, diag_st.schedule_pending);
+    TEST_ASSERT_EQUAL_UINT8(1u, diag_st.pending_schedule);
     LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &diag_st));
+    TEST_ASSERT_EQUAL_UINT8(FALSE, diag_st.schedule_pending);
+    TEST_ASSERT_EQUAL_UINT8(1u, diag_st.active_schedule);
     LinIf_SchHandleType bswm_sched = 0u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, BswM_GetLinSMSchedule(0u, &bswm_sched));
     TEST_ASSERT_EQUAL_UINT8(1u, bswm_sched);

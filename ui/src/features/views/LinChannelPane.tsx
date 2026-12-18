@@ -1,0 +1,894 @@
+import { useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, MapPin, Plus, Search, Trash2 } from 'lucide-react';
+import { useLocale } from '../../i18n';
+import type { Workbench } from '../../app/useWorkbench';
+import type {
+  LinChannelProjection,
+  LinFrameProjection,
+  LinScheduleEditAction,
+  LinScheduleEntryProjection,
+  LinScheduleTableProjection,
+} from '../../ipc/types';
+import { Disclosure } from '../../shared/ui/Primitives';
+import { SelectField } from '../../shared/ui/SelectField';
+import { Tooltip } from '../../shared/ui/Tooltip';
+import { iconSize } from '../../shared/ui/icons';
+
+function formatHexByte(val: number | null | undefined): string {
+  if (val == null) return '—';
+  return `0x${val.toString(16).toUpperCase().padStart(2, '0')}`;
+}
+
+export function parseIntegerDelayMs(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 255) return null;
+  return parsed;
+}
+
+export function isEquivalentDelaySeconds(delaySecondsRaw: string | null, inputMs: number): boolean {
+  if (!delaySecondsRaw) return false;
+  const parsedSec = Number(delaySecondsRaw.trim());
+  if (!Number.isFinite(parsedSec)) return false;
+  return Math.abs(parsedSec * 1000 - inputMs) < 1e-6;
+}
+
+export function LinChannelPane({
+  controller: c,
+  channel,
+  initialSubTab,
+  initialSchedulePath,
+}: {
+  controller: Workbench;
+  channel: LinChannelProjection;
+  initialSubTab?: 'frames' | 'schedules';
+  initialSchedulePath?: string | null;
+}) {
+  const { t, text } = useLocale();
+  const [subTab, setSubTab] = useState<'frames' | 'schedules'>(initialSubTab ?? 'frames');
+  const [frameSearch, setFrameSearch] = useState('');
+  const [publisherFilter, setPublisherFilter] = useState('ALL');
+  const [selectedFramePath, setSelectedFramePath] = useState<string | null>(
+    channel.frames[0]?.path ?? null,
+  );
+  const [selectedSchedulePath, setSelectedSchedulePath] = useState<string>(
+    initialSchedulePath ??
+      channel.schedules.find((s) => !s.isNullSchedule)?.path ??
+      channel.schedules[0]?.path ??
+      '',
+  );
+  const [selectedEntryPath, setSelectedEntryPath] = useState<string | null>(null);
+  const [returnFrameContext, setReturnFrameContext] = useState<{
+    path: string;
+    name: string;
+  } | null>(null);
+  const [delayDrafts, setDelayDrafts] = useState<Record<string, string>>({});
+  const [delayErrors, setDelayErrors] = useState<Record<string, string>>({});
+  const [delayEquivNotes, setDelayEquivNotes] = useState<Record<string, boolean>>({});
+  const [newSlotFramePath, setNewSlotFramePath] = useState<string>(channel.frames[0]?.path ?? '');
+  const [newSlotDelayText, setNewSlotDelayText] = useState<string>('10');
+  const [newSlotDelayError, setNewSlotDelayError] = useState<string | null>(null);
+
+  const objectIdByPath = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const obj of c.projection?.objects ?? []) {
+      map.set(obj.path, obj.objectId);
+    }
+    return map;
+  }, [c.projection?.objects]);
+
+  const jumpToObjectPath = (path: string | null | undefined) => {
+    if (!path) return;
+    const objId = objectIdByPath.get(path);
+    if (objId) {
+      void c.selectObject(objId);
+    } else {
+      c.openDocument({ kind: 'configuration' });
+    }
+  };
+
+  const publisherNodes = useMemo(() => {
+    const nodes = new Set<string>();
+    for (const f of channel.frames) {
+      if (f.publisherNode && f.publisherNode.trim()) {
+        nodes.add(f.publisherNode.trim());
+      }
+    }
+    return Array.from(nodes).sort();
+  }, [channel.frames]);
+
+  const filteredFrames = useMemo(() => {
+    const q = frameSearch.trim().toLowerCase();
+    return channel.frames.filter((frame) => {
+      if (publisherFilter !== 'ALL' && frame.publisherNode !== publisherFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const haystack = [
+        frame.shortName,
+        formatHexByte(frame.frameId),
+        frame.frameId != null ? String(frame.frameId) : '',
+        formatHexByte(frame.pid),
+        frame.pduRef ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [channel.frames, frameSearch, publisherFilter]);
+
+  const activeFrame: LinFrameProjection | null =
+    filteredFrames.find((f) => f.path === selectedFramePath) ?? filteredFrames[0] ?? null;
+
+  const activeSchedule: LinScheduleTableProjection | null =
+    channel.schedules.find((s) => s.path === selectedSchedulePath) ??
+    channel.schedules.find((s) => !s.isNullSchedule) ??
+    channel.schedules[0] ??
+    null;
+
+  const activeEntry: LinScheduleEntryProjection | null =
+    activeSchedule?.entries.find((e) => e.path === selectedEntryPath) ??
+    activeSchedule?.entries[0] ??
+    null;
+
+  const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
+  const canEditSchedule = Boolean(
+    activeSchedule?.editable && channel.editable && !c.busy && !hasStagedDrafts,
+  );
+
+  const runScheduleEdit = async (action: LinScheduleEditAction) => {
+    if (!activeSchedule || !canEditSchedule) return;
+    try {
+      const outcome = await c.applyLinScheduleEdit({
+        channelPath: channel.linIfChannelPath,
+        scheduleTablePath: activeSchedule.path,
+        action,
+      });
+      if (outcome?.focusEntryPath) {
+        setSelectedEntryPath(outcome.focusEntryPath);
+      }
+    } catch {
+      // Notice already surfaced by controller.
+    }
+  };
+
+  const commitSlotDelay = (entry: LinScheduleEntryProjection, rawText: string) => {
+    const parsed = parseIntegerDelayMs(rawText);
+    if (parsed === null) {
+      setDelayErrors((prev) => ({
+        ...prev,
+        [entry.path]: t('editor.comm.lin.delayRangeError'),
+      }));
+      setDelayEquivNotes((prev) => ({ ...prev, [entry.path]: false }));
+      return;
+    }
+    setDelayErrors((prev) => {
+      const next = { ...prev };
+      delete next[entry.path];
+      return next;
+    });
+    if (entry.delayMs === parsed || isEquivalentDelaySeconds(entry.delaySecondsRaw, parsed)) {
+      setDelayEquivNotes((prev) => ({ ...prev, [entry.path]: true }));
+      setDelayDrafts((prev) => {
+        const next = { ...prev };
+        delete next[entry.path];
+        return next;
+      });
+      return;
+    }
+    setDelayEquivNotes((prev) => ({ ...prev, [entry.path]: false }));
+    setDelayDrafts((prev) => {
+      const next = { ...prev };
+      delete next[entry.path];
+      return next;
+    });
+    void runScheduleEdit({
+      kind: 'setSlotDelay',
+      entry_path: entry.path,
+      delay_ms: parsed,
+    });
+  };
+
+  const handleDelayKeyDown =
+    (entry: LinScheduleEntryProjection) => (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setDelayDrafts((prev) => {
+          const next = { ...prev };
+          delete next[entry.path];
+          return next;
+        });
+        setDelayErrors((prev) => {
+          const next = { ...prev };
+          delete next[entry.path];
+          return next;
+        });
+        setDelayEquivNotes((prev) => ({ ...prev, [entry.path]: false }));
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const raw = delayDrafts[entry.path] ?? String(entry.delayMs ?? '');
+        commitSlotDelay(entry, raw);
+      }
+    };
+
+  const handleAddSlot = (insertBeforeEntryPath: string | null) => {
+    const framePath =
+      channel.frames.find((f) => f.path === newSlotFramePath)?.path ??
+      channel.frames[0]?.path ??
+      '';
+    if (!framePath) return;
+    const parsed = parseIntegerDelayMs(newSlotDelayText);
+    if (parsed === null) {
+      setNewSlotDelayError(t('editor.comm.lin.delayRangeError'));
+      return;
+    }
+    setNewSlotDelayError(null);
+    void runScheduleEdit({
+      kind: 'addSlot',
+      frame_path: framePath,
+      delay_ms: parsed,
+      insert_before_entry_path: insertBeforeEntryPath,
+    });
+  };
+
+  const roleLabel =
+    channel.role === 'MASTER'
+      ? t('editor.comm.lin.roleMaster')
+      : channel.role === 'SLAVE'
+        ? t('editor.comm.lin.roleSlave')
+        : t('editor.comm.lin.roleUnknown');
+
+  const refItems = [
+    { label: t('editor.comm.lin.refComM'), path: channel.commChannelPath },
+    { label: t('editor.comm.lin.refLinIf'), path: channel.linIfChannelPath },
+    { label: t('editor.comm.lin.refLin'), path: channel.linChannelPath },
+    { label: t('editor.comm.lin.refLinTrcv'), path: channel.linTrcvChannelPath },
+    { label: t('editor.comm.lin.refLinSm'), path: channel.linSmChannelPath },
+  ].filter((item) => Boolean(item.path));
+
+  const readonlyReason = activeSchedule?.readonlyReason ?? channel.readonlyReason;
+
+  return (
+    <div className="lin-pane" data-testid={`lin-channel-pane-${channel.shortName}`}>
+      {/* Channel summary header */}
+      <div className="lin-header-bar">
+        <div className="lin-header-meta">
+          <span className="lin-header-name">{channel.shortName}</span>
+          <span className="role-tag role-teal" data-testid="lin-channel-role">
+            {roleLabel}
+          </span>
+          {channel.baudrate != null ? (
+            <span className="lin-meta-chip mono">
+              {t('editor.comm.lin.baudrate', { bps: channel.baudrate })}
+            </span>
+          ) : null}
+          {channel.mainFunctionPeriodMs != null ? (
+            <span className="lin-meta-chip mono">
+              {t('editor.comm.lin.mainPeriod', { ms: channel.mainFunctionPeriodMs })}
+            </span>
+          ) : null}
+          {channel.linChannelId != null ? (
+            <span className="lin-meta-chip mono">LinChannelId {channel.linChannelId}</span>
+          ) : null}
+        </div>
+        <div
+          className="seg-group"
+          role="tablist"
+          aria-label={t('editor.comm.lin.subTabAria')}
+          data-testid="lin-subtab-switcher"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'frames'}
+            className={`seg-btn${subTab === 'frames' ? ' active' : ''}`}
+            onClick={() => setSubTab('frames')}
+            data-testid="lin-subtab-frames"
+          >
+            {t('editor.comm.lin.tabFrames', { count: channel.frames.length })}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === 'schedules'}
+            className={`seg-btn${subTab === 'schedules' ? ' active' : ''}`}
+            onClick={() => setSubTab('schedules')}
+            data-testid="lin-subtab-schedules"
+          >
+            {t('editor.comm.lin.tabSchedules', { count: channel.schedules.length })}
+          </button>
+        </div>
+      </div>
+
+      {/* Expandable Reference Chain */}
+      <Disclosure label={t('editor.comm.lin.refsTitle')} defaultOpen={false}>
+        <div className="lin-ref-chain-grid" data-testid="lin-ref-chain">
+          {refItems.map((item) => (
+            <div key={item.label} className="lin-ref-item">
+              <div className="lin-ref-copy">
+                <span className="lin-ref-label">{item.label}</span>
+                <span className="lin-ref-path mono" title={item.path ?? ''}>
+                  {item.path}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => jumpToObjectPath(item.path)}
+              >
+                <MapPin size={iconSize.inline} aria-hidden="true" />
+                {t('editor.comm.lin.jumpTree')}
+              </button>
+            </div>
+          ))}
+        </div>
+      </Disclosure>
+
+      {subTab === 'frames' ? (
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          data-testid="lin-frames-tab"
+        >
+          <div className="lin-toolbar">
+            <div className="lin-toolbar-group">
+              <div className="lin-search-box">
+                <Search size={iconSize.inline} className="lin-search-icon" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={frameSearch}
+                  placeholder={t('editor.comm.lin.frameSearchPlaceholder')}
+                  aria-label={t('editor.comm.lin.frameSearchPlaceholder')}
+                  onChange={(e) => setFrameSearch(e.target.value)}
+                  data-testid="lin-frame-search"
+                />
+              </div>
+              {publisherNodes.length > 0 ? (
+                <SelectField
+                  ariaLabel={t('editor.comm.lin.nodeFilterLabel')}
+                  value={publisherFilter}
+                  onValueChange={setPublisherFilter}
+                  options={[
+                    { value: 'ALL', label: t('editor.comm.lin.nodeFilterAll') },
+                    ...publisherNodes.map((node) => ({ value: node, label: node })),
+                  ]}
+                />
+              ) : (
+                <span className="lin-meta-chip" data-testid="lin-publisher-unrecorded">
+                  {t('editor.comm.lin.publisherUnrecorded')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="lin-table-card">
+            {filteredFrames.length > 0 ? (
+              <table className="lin-table" data-testid="lin-frames-table">
+                <thead>
+                  <tr>
+                    <th>{t('editor.comm.lin.colFrameName')}</th>
+                    <th>{t('editor.comm.lin.colFrameId')}</th>
+                    <th>{t('editor.comm.lin.colPid')}</th>
+                    <th>{t('editor.comm.lin.colDirection')}</th>
+                    <th>{t('editor.comm.lin.colLength')}</th>
+                    <th>{t('editor.comm.lin.colChecksum')}</th>
+                    <th>{t('editor.comm.lin.colScheduleRefs')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredFrames.map((frame) => {
+                    const selected = activeFrame?.path === frame.path;
+                    const dirTooltip = frame.isDiagnostic
+                      ? t('editor.comm.lin.dirDiagTooltip')
+                      : frame.direction === 'TX'
+                        ? t('editor.comm.lin.dirTxTooltip')
+                        : t('editor.comm.lin.dirRxTooltip');
+                    return (
+                      <tr
+                        key={frame.path}
+                        className={selected ? 'is-selected' : undefined}
+                        onClick={() => setSelectedFramePath(frame.path)}
+                        data-testid={`lin-frame-row-${frame.shortName}`}
+                      >
+                        <td className="mono">
+                          <strong>{frame.shortName}</strong>
+                          {frame.frameId === 0x3c ? (
+                            <span className="lin-meta-chip mono" style={{ marginLeft: 6 }}>
+                              {t('editor.comm.lin.diagMrfBadge')}
+                            </span>
+                          ) : frame.frameId === 0x3d ? (
+                            <span className="lin-meta-chip mono" style={{ marginLeft: 6 }}>
+                              {t('editor.comm.lin.diagSrfBadge')}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="mono">{formatHexByte(frame.frameId)}</td>
+                        <td className="mono">{formatHexByte(frame.pid)}</td>
+                        <td>
+                          <Tooltip label={dirTooltip}>
+                            <span className={`dir-badge ${frame.direction === 'TX' ? 'tx' : 'rx'}`}>
+                              {frame.direction}
+                            </span>
+                          </Tooltip>
+                        </td>
+                        <td className="mono">{frame.length != null ? `${frame.length} B` : '—'}</td>
+                        <td>
+                          {frame.checksumModel.toUpperCase().includes('ENHANCED')
+                            ? t('editor.comm.lin.checksumEnhanced')
+                            : t('editor.comm.lin.checksumClassic')}
+                        </td>
+                        <td className="mono">{frame.referencingSlots.length}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <p className="empty-state">
+                {channel.frames.length === 0
+                  ? t('editor.comm.lin.emptyFrames')
+                  : t('editor.comm.lin.emptyFilteredFrames')}
+              </p>
+            )}
+
+            {activeFrame ? (
+              <div className="lin-frame-detail" data-testid="lin-frame-detail">
+                <div className="lin-toolbar">
+                  <span className="mono">
+                    <strong>{t('editor.comm.lin.frameDetailPdu')}:</strong>{' '}
+                    {activeFrame.pduRef ?? '—'}
+                  </span>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => jumpToObjectPath(activeFrame.path)}
+                  >
+                    <MapPin size={iconSize.inline} aria-hidden="true" />
+                    {t('editor.comm.lin.jumpTree')}
+                  </button>
+                </div>
+                <div>
+                  <span className="ldf-field-label">{t('editor.comm.lin.frameDetailSlots')}</span>
+                  {activeFrame.referencingSlots.length > 0 ? (
+                    <div className="lin-slot-ref-chips" style={{ marginTop: 6 }}>
+                      {activeFrame.referencingSlots.map((ref) => (
+                        <button
+                          key={ref.entryPath}
+                          type="button"
+                          className="ghost-button mono"
+                          data-testid={`lin-jump-slot-${ref.entryPath}`}
+                          onClick={() => {
+                            setReturnFrameContext({
+                              path: activeFrame.path,
+                              name: activeFrame.shortName,
+                            });
+                            setSelectedSchedulePath(ref.scheduleTablePath);
+                            setSelectedEntryPath(ref.entryPath);
+                            setSubTab('schedules');
+                          }}
+                        >
+                          {ref.scheduleName} · #{ref.slotNumber}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="secondary" style={{ margin: '4px 0 0' }}>
+                      {t('editor.comm.lin.frameNoSlotRefs')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+          data-testid="lin-schedules-tab"
+        >
+          {returnFrameContext ? (
+            <div className="lin-return-strip" data-testid="lin-return-frame-strip">
+              <span>{t('editor.comm.lin.returnToFrame', { frame: returnFrameContext.name })}</span>
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => {
+                  setSelectedFramePath(returnFrameContext.path);
+                  setSubTab('frames');
+                  setReturnFrameContext(null);
+                }}
+              >
+                <ArrowLeft size={iconSize.inline} aria-hidden="true" />
+                {t('editor.comm.lin.returnToFrame', { frame: returnFrameContext.name })}
+              </button>
+            </div>
+          ) : null}
+
+          {activeSchedule ? (
+            <>
+              {/* Schedule bar */}
+              <div className="lin-schedule-bar">
+                <div className="lin-toolbar-group">
+                  <span className="ldf-field-label">
+                    {t('editor.comm.lin.scheduleSelectLabel')}
+                  </span>
+                  <SelectField
+                    ariaLabel={t('editor.comm.lin.scheduleSelectLabel')}
+                    value={activeSchedule.path}
+                    onValueChange={(nextPath) => {
+                      setSelectedSchedulePath(nextPath);
+                      setSelectedEntryPath(null);
+                    }}
+                    options={channel.schedules.map((sch) => ({
+                      value: sch.path,
+                      label: `${sch.shortName}${sch.handle != null ? ` (#${sch.handle})` : ''}`,
+                    }))}
+                  />
+                  {canEditSchedule ? (
+                    <SelectField
+                      ariaLabel={t('editor.comm.lin.runModeLabel')}
+                      value={activeSchedule.runMode}
+                      onValueChange={(nextMode) => {
+                        if (nextMode !== activeSchedule.runMode) {
+                          void runScheduleEdit({
+                            kind: 'setRunMode',
+                            run_mode: nextMode,
+                          });
+                        }
+                      }}
+                      options={[
+                        {
+                          value: 'RUN_CONTINUOUS',
+                          label: t('editor.comm.lin.runModeContinuous'),
+                        },
+                        { value: 'RUN_ONCE', label: t('editor.comm.lin.runModeOnce') },
+                      ]}
+                    />
+                  ) : (
+                    <span className="lin-meta-chip mono">{activeSchedule.runMode}</span>
+                  )}
+                </div>
+                <span className="lin-meta-chip mono" data-testid="lin-schedule-cycle-summary">
+                  {t('editor.comm.lin.cycleSummary', {
+                    slots: activeSchedule.entries.length,
+                    configured: activeSchedule.configuredDurationMs ?? '—',
+                    effective: activeSchedule.quantizedDurationMs ?? '—',
+                  })}
+                </span>
+              </div>
+
+              {/* Read-only banner */}
+              {!activeSchedule.editable ? (
+                <div className="lin-readonly-banner" data-testid="lin-schedule-readonly-banner">
+                  <div>
+                    <strong>{t('editor.comm.lin.readonlyBannerTitle')}</strong>
+                    {' — '}
+                    <span>
+                      {readonlyReason
+                        ? text(readonlyReason)
+                        : activeSchedule.isNullSchedule
+                          ? t('editor.comm.lin.readonlyNullSchedule')
+                          : channel.role === 'SLAVE'
+                            ? t('editor.comm.lin.readonlySlave')
+                            : t('editor.comm.lin.readonlyUnknownRole')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => jumpToObjectPath(activeSchedule.path)}
+                  >
+                    <MapPin size={iconSize.inline} aria-hidden="true" />
+                    {t('editor.comm.lin.jumpTree')}
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Proportional timeline bar (strictly no fake playhead) */}
+              <div className="lin-timeline-wrap">
+                {activeSchedule.entries.length > 0 ? (
+                  <div
+                    className="lin-timeline-track"
+                    role="list"
+                    aria-label={t('editor.comm.lin.timelineAria')}
+                    data-testid="lin-schedule-timeline"
+                  >
+                    {activeSchedule.entries.map((entry) => {
+                      const selected = activeEntry?.path === entry.path;
+                      const weight = Math.max(1, entry.delayMs ?? 10);
+                      return (
+                        <button
+                          key={entry.path}
+                          type="button"
+                          role="listitem"
+                          className={`lin-timeline-slot${selected ? ' is-selected' : ''}`}
+                          style={{ flex: `${weight} 0 68px` }}
+                          onClick={() => setSelectedEntryPath(entry.path)}
+                          data-testid={`lin-timeline-slot-${entry.displayOrder}`}
+                          data-entry-path={entry.path}
+                        >
+                          <span className="lin-timeline-slot-name mono">
+                            #{entry.entryIndex ?? entry.displayOrder}{' '}
+                            {entry.frameName ?? entry.shortName}
+                          </span>
+                          <span className="lin-timeline-slot-delay mono">
+                            {entry.delayMs != null ? `${entry.delayMs} ms` : '—'}
+                            {entry.isQuantized && entry.effectiveDelayMs != null
+                              ? ` → ${entry.effectiveDelayMs} ms`
+                              : ''}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="secondary" style={{ margin: 0 }}>
+                    {t('editor.comm.lin.timelineEmpty')}
+                  </p>
+                )}
+              </div>
+
+              {/* Add / Insert slot controls (editable non-zero master tables only) */}
+              {canEditSchedule && channel.frames.length > 0 ? (
+                <div className="lin-toolbar" data-testid="lin-schedule-add-bar">
+                  <div className="lin-toolbar-group">
+                    <SelectField
+                      ariaLabel={t('editor.comm.lin.colSlotFrame')}
+                      value={
+                        channel.frames.some((f) => f.path === newSlotFramePath)
+                          ? newSlotFramePath
+                          : channel.frames[0]!.path
+                      }
+                      onValueChange={setNewSlotFramePath}
+                      options={channel.frames.map((frame) => ({
+                        value: frame.path,
+                        label: `${frame.shortName} (${formatHexByte(frame.frameId)})`,
+                      }))}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className={`lin-delay-input mono${newSlotDelayError ? ' is-invalid' : ''}`}
+                      value={newSlotDelayText}
+                      aria-label={t('editor.comm.lin.colSlotDelay')}
+                      onChange={(e) => {
+                        setNewSlotDelayText(e.target.value);
+                        setNewSlotDelayError(null);
+                      }}
+                      data-testid="lin-new-slot-delay-input"
+                    />
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={() => handleAddSlot(null)}
+                      data-testid="lin-add-slot-btn"
+                    >
+                      <Plus size={iconSize.inline} aria-hidden="true" />
+                      {t('editor.comm.lin.addSlotEnd')}
+                    </button>
+                    {activeEntry ? (
+                      <button
+                        type="button"
+                        onClick={() => handleAddSlot(activeEntry.path)}
+                        data-testid="lin-insert-before-btn"
+                      >
+                        {t('editor.comm.lin.insertBefore')}
+                      </button>
+                    ) : null}
+                  </div>
+                  {newSlotDelayError ? (
+                    <span className="lin-delay-error" role="alert">
+                      {newSlotDelayError}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Ordered Slot Table */}
+              <div className="lin-table-card">
+                <table className="lin-table" data-testid="lin-schedule-table">
+                  <thead>
+                    <tr>
+                      <th>{t('editor.comm.lin.colSlotIndex')}</th>
+                      <th>{t('editor.comm.lin.colSlotFrame')}</th>
+                      <th>{t('editor.comm.lin.colSlotId')}</th>
+                      <th>{t('editor.comm.lin.colSlotDelay')}</th>
+                      <th>{t('editor.comm.lin.colSlotEffective')}</th>
+                      {canEditSchedule ? <th>{t('editor.comm.lin.colSlotActions')}</th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeSchedule.entries.map((entry, idx) => {
+                      const selected = activeEntry?.path === entry.path;
+                      const delayVal =
+                        delayDrafts[entry.path] ??
+                        (entry.delayMs != null ? String(entry.delayMs) : '');
+                      const delayErr = delayErrors[entry.path] ?? null;
+                      const isFirst = idx === 0;
+                      const isLast = idx === activeSchedule.entries.length - 1;
+                      const isSole = activeSchedule.entries.length <= 1;
+                      return (
+                        <tr
+                          key={entry.path}
+                          className={selected ? 'is-selected' : undefined}
+                          onClick={() => setSelectedEntryPath(entry.path)}
+                          data-testid={`lin-slot-row-${idx}`}
+                          data-entry-path={entry.path}
+                        >
+                          <td className="mono">#{entry.entryIndex ?? entry.displayOrder}</td>
+                          <td>
+                            {canEditSchedule && entry.editable ? (
+                              <SelectField
+                                variant="cell"
+                                ariaLabel={`${entry.shortName} frame`}
+                                value={entry.frameRef ?? ''}
+                                onValueChange={(nextFramePath) => {
+                                  if (nextFramePath && nextFramePath !== entry.frameRef) {
+                                    void runScheduleEdit({
+                                      kind: 'setSlotFrame',
+                                      entry_path: entry.path,
+                                      frame_path: nextFramePath,
+                                    });
+                                  }
+                                }}
+                                options={channel.frames.map((frame) => ({
+                                  value: frame.path,
+                                  label: `${frame.shortName} (${formatHexByte(frame.frameId)})`,
+                                }))}
+                              />
+                            ) : (
+                              <span className="mono">
+                                {entry.frameName ?? entry.frameRef ?? '—'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="mono">{formatHexByte(entry.frameId)}</td>
+                          <td>
+                            <div className="lin-delay-cell">
+                              {canEditSchedule && entry.editable ? (
+                                <div className="lin-delay-input-row">
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    className={`lin-delay-input mono${delayErr ? ' is-invalid' : ''}`}
+                                    aria-label={`${entry.shortName} delay ms`}
+                                    aria-invalid={delayErr ? true : undefined}
+                                    value={delayVal}
+                                    onChange={(e) => {
+                                      setDelayDrafts((prev) => ({
+                                        ...prev,
+                                        [entry.path]: e.target.value,
+                                      }));
+                                      setDelayErrors((prev) => {
+                                        const next = { ...prev };
+                                        delete next[entry.path];
+                                        return next;
+                                      });
+                                      setDelayEquivNotes((prev) => ({
+                                        ...prev,
+                                        [entry.path]: false,
+                                      }));
+                                    }}
+                                    onKeyDown={handleDelayKeyDown(entry)}
+                                    data-testid={`lin-slot-delay-input-${idx}`}
+                                  />
+                                  <span className="secondary">ms</span>
+                                </div>
+                              ) : (
+                                <span className="mono">
+                                  {entry.delayMs != null ? `${entry.delayMs} ms` : '—'}
+                                </span>
+                              )}
+                              {delayErr ? (
+                                <span
+                                  className="lin-delay-error"
+                                  role="alert"
+                                  data-testid={`lin-slot-delay-error-${idx}`}
+                                >
+                                  {delayErr}
+                                </span>
+                              ) : delayEquivNotes[entry.path] ? (
+                                <span
+                                  className="lin-delay-hint"
+                                  data-testid={`lin-slot-delay-equiv-${idx}`}
+                                >
+                                  {t('editor.comm.lin.delayEquivalentNote')}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td className="mono">
+                            {entry.isQuantized &&
+                            entry.delayMs != null &&
+                            entry.effectiveDelayMs != null ? (
+                              <span
+                                className="lin-delay-hint"
+                                data-testid={`lin-slot-quant-${idx}`}
+                              >
+                                {t('editor.comm.lin.delayQuantizedHint', {
+                                  configured: entry.delayMs,
+                                  effective: entry.effectiveDelayMs,
+                                })}
+                              </span>
+                            ) : entry.effectiveDelayMs != null ? (
+                              `${entry.effectiveDelayMs} ms`
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          {canEditSchedule ? (
+                            <td>
+                              <div className="lin-slot-actions">
+                                <button
+                                  type="button"
+                                  className="ghost-button"
+                                  disabled={isFirst}
+                                  aria-label={t('editor.comm.lin.moveUp')}
+                                  data-testid={`lin-slot-up-${idx}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void runScheduleEdit({
+                                      kind: 'moveSlot',
+                                      entry_path: entry.path,
+                                      target_position: idx - 1,
+                                    });
+                                  }}
+                                >
+                                  <ArrowUp size={iconSize.inline} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ghost-button"
+                                  disabled={isLast}
+                                  aria-label={t('editor.comm.lin.moveDown')}
+                                  data-testid={`lin-slot-down-${idx}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void runScheduleEdit({
+                                      kind: 'moveSlot',
+                                      entry_path: entry.path,
+                                      target_position: idx + 1,
+                                    });
+                                  }}
+                                >
+                                  <ArrowDown size={iconSize.inline} aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ghost-button"
+                                  disabled={isSole}
+                                  aria-label={t('editor.comm.lin.deleteSlot')}
+                                  data-testid={`lin-slot-delete-${idx}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void runScheduleEdit({
+                                      kind: 'deleteSlot',
+                                      entry_path: entry.path,
+                                    });
+                                  }}
+                                >
+                                  <Trash2 size={iconSize.inline} aria-hidden="true" />
+                                </button>
+                              </div>
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p className="empty-state">{t('editor.comm.lin.noSchedules')}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
