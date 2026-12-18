@@ -33,6 +33,7 @@ export type ProjectState = {
   assemblyProjection: AssemblyProjection | null;
   gatewayProjection: GatewayProjection | null;
   linProjection: LinCommunicationProjection | null;
+  linProjectionStatus: 'idle' | 'loading' | 'ready' | 'error';
   ldfImportOpen: boolean;
   ldfImportRequest: LdfWorkspaceImportRequest;
   ldfImportPreview: LdfWorkspaceImportPreview | null;
@@ -102,6 +103,7 @@ export function initialProjectState(): ProjectState {
     assemblyProjection: null,
     gatewayProjection: null,
     linProjection: null,
+    linProjectionStatus: 'idle',
     ldfImportOpen: false,
     ldfImportRequest: {
       ldfPath: '',

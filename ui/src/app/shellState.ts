@@ -22,7 +22,13 @@ export type PlannedModuleHelp = {
   description: string;
 };
 
+export type UnconfiguredModuleHint = {
+  moduleId: string;
+  reason: 'notConfigured' | 'linError' | 'noLinChannels';
+};
+
 export type CommFocusRequest = {
+  requestId?: number;
   channel?: string;
   subTab?: 'matrix' | 'nm';
   linChannelPath?: string;
@@ -101,6 +107,7 @@ export type ShellState = {
   inspectorVisible: boolean;
   inspectorTab: InspectorTab;
   plannedModuleHelp: PlannedModuleHelp | null;
+  unconfiguredModuleHint: UnconfiguredModuleHint | null;
   commFocus: CommFocusRequest | null;
   diagFocus: DiagFocusRequest | null;
   schedFocus: SchedFocusRequest | null;
@@ -144,6 +151,7 @@ export function initialShellState(): ShellState {
     inspectorVisible: false,
     inspectorTab: 'help',
     plannedModuleHelp: null,
+    unconfiguredModuleHint: null,
     commFocus: null,
     diagFocus: null,
     schedFocus: null,

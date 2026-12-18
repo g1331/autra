@@ -10,26 +10,36 @@ import { Dialog } from '../../shared/ui/Dialog';
 import { workspaceTitle, targetLabel } from '../../shared/ui/labels';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
+import { LinChannelPickerDialog } from './LinChannelPickerDialog';
 import {
   buildArchitectureModel,
   buildCommunicationModel,
   buildDiagnosticsModel,
   buildNetworkManagementModel,
   buildSchedulingModel,
+  executeModuleNavigation,
+  resolveLinChannelTarget,
+  resolveModuleNavigation,
   shortPathName,
 } from './model';
-import type { ArchModuleNode, ArchSwcCard } from './model';
+import type { ArchModuleNode, ArchSwcCard, LinChannelChoice } from './model';
 
 type SvgConnector = { id: string; d: string };
 
 export function ArchitectureCanvas({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
   const [hoveredMod, setHoveredMod] = useState<string | null>(null);
+  const [focusedMod, setFocusedMod] = useState<string | null>(null);
   const [selectedSwcId, setSelectedSwcId] = useState<string | null>(null);
   const [instancePicker, setInstancePicker] = useState<{
     swc: ArchSwcCard;
     targetTab: SchedFocusTab;
     instances: { path: string; composition: string }[];
+  } | null>(null);
+  const [linChannelPicker, setLinChannelPicker] = useState<{
+    moduleId: string;
+    targetSubTab: 'frames' | 'schedules';
+    channels: LinChannelChoice[];
   } | null>(null);
   const [connectors, setConnectors] = useState<SvgConnector[]>([]);
   const [svgSize, setSvgSize] = useState<{ width: number; height: number }>({
@@ -37,6 +47,18 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     height: 0,
   });
   const canvasRef = useRef<HTMLDivElement | null>(null);
+
+  const fingerprint = c.projection?.inputFingerprint ?? null;
+  const [appliedFingerprint, setAppliedFingerprint] = useState<string | null>(fingerprint);
+  if (fingerprint !== appliedFingerprint) {
+    setAppliedFingerprint(fingerprint);
+    setHoveredMod(null);
+    setFocusedMod(null);
+    setSelectedSwcId(null);
+    setInstancePicker(null);
+    setLinChannelPicker(null);
+    setConnectors([]);
+  }
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
@@ -77,6 +99,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         c.changes,
         nm,
         c.assemblyProjection,
+        c.linProjection,
+        c.linProjectionStatus,
       ),
     [
       c.projection,
@@ -89,10 +113,13 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       c.changes,
       nm,
       c.assemblyProjection,
+      c.linProjection,
+      c.linProjectionStatus,
     ],
   );
 
-  const activePath = hoveredMod ? (arch.paths[hoveredMod] ?? null) : null;
+  const activeMod = hoveredMod ?? focusedMod;
+  const activePath = activeMod ? (arch.paths[activeMod] ?? null) : null;
   const activeNodes = useMemo(() => new Set(activePath?.nodes ?? []), [activePath]);
 
   const recomputeConnectors = useCallback(() => {
@@ -153,12 +180,21 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       ro?.disconnect();
       window.removeEventListener('resize', recomputeConnectors);
     };
-  }, [recomputeConnectors, hasProjection]);
+  }, [recomputeConnectors, hasProjection, c.treeVisible, c.inspectorVisible]);
 
-  const openModuleInTree = (objectId: string | null) => {
+  const openModuleInTree = (mod: ArchModuleNode | { objectId: string | null; id?: string }) => {
     c.setPlannedModuleHelp(null);
-    if (objectId) {
-      void c.selectObject(objectId);
+    if (mod.objectId) {
+      c.setUnconfiguredModuleHint?.(null);
+      if (c.treeFilter) c.setTreeFilter('');
+      void c.selectObject(mod.objectId);
+    } else if ('id' in mod && mod.id) {
+      if (c.clearActiveObject) {
+        c.clearActiveObject();
+      } else {
+        c.openDocument({ kind: 'configuration' });
+      }
+      c.setUnconfiguredModuleHint?.({ moduleId: mod.id, reason: 'notConfigured' });
     } else {
       c.openDocument({ kind: 'configuration' });
     }
@@ -167,20 +203,17 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   const openModuleReferences = (objectId: string | null) => {
     c.setPlannedModuleHelp(null);
     if (objectId) {
+      c.setUnconfiguredModuleHint?.(null);
+      if (c.treeFilter) c.setTreeFilter('');
       void c.selectObject(objectId);
     }
     c.setInspectorTab('references');
     c.setInspectorVisible(true);
   };
 
-  const openPlannedHelp = (name: string, descKey: string) => {
-    c.setPlannedModuleHelp({ name, description: t(descKey) });
-    c.setInspectorTab('help');
-    c.setInspectorVisible(true);
-  };
-
   const navigateToScheduling = (focus: SchedFocusRequest) => {
     c.setPlannedModuleHelp(null);
+    c.setUnconfiguredModuleHint?.(null);
     const enriched: SchedFocusRequest = {
       ...focus,
       revision: focus.revision ?? c.projection?.inputFingerprint,
@@ -255,36 +288,37 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   );
 
   const activateModule = (mod: ArchModuleNode) => {
-    if (mod.targetView === 'planned') {
-      openPlannedHelp(mod.label, mod.plannedDescKey ?? 'editor.arch.planned.generic');
-      return;
-    }
-    c.setPlannedModuleHelp(null);
-    if (mod.targetView === 'communication') {
-      if (mod.targetChannel || mod.targetCommSubTab) {
-        c.setCommFocus({
-          channel: mod.targetChannel,
-          subTab: mod.targetCommSubTab,
+    const target = resolveModuleNavigation(
+      {
+        moduleId: mod.id,
+        targetView: mod.targetView,
+        targetChannel: mod.targetChannel,
+        targetCommSubTab: mod.targetCommSubTab,
+        targetDiagTab: mod.targetDiagTab,
+        plannedDescKey: mod.plannedDescKey,
+      },
+      {
+        projection: c.projection,
+        linProjection: c.linProjection,
+        linProjectionStatus: c.linProjectionStatus,
+        firstCanChannelId: comm.channels[0]?.id,
+      },
+    );
+    executeModuleNavigation(c, target, {
+      translate: (key) => t(key),
+      onPickLinChannel: (picker) => {
+        setLinChannelPicker({
+          moduleId: picker.moduleId,
+          targetSubTab: picker.targetSubTab,
+          channels: picker.channels,
         });
-      }
-      c.openDocument({ kind: 'communication' });
-    } else if (mod.targetView === 'diagnostics') {
-      c.setDiagFocus(mod.targetDiagTab ? { tab: mod.targetDiagTab } : null);
-      c.openDocument({ kind: 'diagnostics' });
-    } else if (mod.targetView === 'scheduling') {
-      c.openDocument({ kind: 'scheduling' });
-    } else if (mod.targetView === 'testbench') {
-      c.openDocument({ kind: 'testbench' });
-    } else if (mod.targetView === 'delivery') {
-      c.openDocument({ kind: 'delivery' });
-    } else {
-      openModuleInTree(mod.objectId);
-    }
+      },
+    });
   };
 
   const hoverClass = (modId: string) => {
     if (!activePath) return '';
-    if (hoveredMod === modId) return ' path-origin';
+    if (activeMod === modId) return ' path-origin';
     if (activeNodes.has(modId)) return ' path-active';
     return '';
   };
@@ -297,21 +331,35 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       return <span className="m2-tag">{badgeLabel}</span>;
     }
     if (mod.errors > 0) {
+      const fullTooltip =
+        mod.warnings > 0
+          ? `${t('editor.arch.errorsShort', { count: mod.errors })} · ${t('editor.arch.warningsShort', { count: mod.warnings })}`
+          : t('editor.arch.errorsShort', { count: mod.errors });
       return (
-        <span className="status-pill-err">
+        <span className="status-pill-err" title={fullTooltip} aria-label={fullTooltip}>
           {t('editor.arch.errorsShort', { count: mod.errors })}
         </span>
       );
     }
     if (mod.warnings > 0) {
+      const warnText = t('editor.arch.warningsShort', { count: mod.warnings });
       return (
-        <span className="status-pill-warn">
-          {t('editor.arch.warningsShort', { count: mod.warnings })}
+        <span className="status-pill-warn" title={warnText} aria-label={warnText}>
+          {warnText}
         </span>
       );
     }
+    if (mod.configState === 'loading') {
+      const label = t('editor.arch.loadingState');
+      return <span className="status-dot muted" title={label} aria-label={label} />;
+    }
+    if (mod.configState === 'error') {
+      const label = t('editor.arch.loadErrorState');
+      return <span className="status-dot warning" title={label} aria-label={label} />;
+    }
     if (!mod.present && mod.id !== 'CDD') {
-      return <span className="status-dot muted" title={t('editor.arch.notConfigured')} />;
+      const label = t('editor.arch.notConfigured');
+      return <span className="status-dot muted" title={label} aria-label={label} />;
     }
     return (
       <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
@@ -320,24 +368,36 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     );
   };
 
+  const statusFallbackMetric = (mod: ArchModuleNode): string => {
+    if (mod.configState === 'loading') return t('editor.arch.loadingState');
+    if (mod.configState === 'error') return t('editor.arch.loadErrorState');
+    return t('editor.arch.notConfigured');
+  };
+
   const renderModuleCard = (
     modId: string,
-    options?: { metricOverride?: string; wide?: boolean; flexFill?: boolean },
+    options?: { metricOverride?: string; wide?: boolean },
   ) => {
     const mod = arch.modules[modId];
     if (!mod) return null;
     const metric = options?.metricOverride ?? mod.metric;
     const canHover = !mod.planned && Boolean(arch.paths[modId]);
+    const isUnconfigured = !mod.planned && !mod.present && mod.id !== 'CDD';
     const cardClass = [
       'mod-card',
       mod.planned ? 'planned' : '',
-      !mod.planned && !mod.present && mod.id !== 'CDD' ? 'is-unconfigured' : '',
+      isUnconfigured ? 'is-unconfigured' : '',
       options?.wide ? 'wide-bar' : '',
-      options?.flexFill ? 'is-flex-fill' : '',
       hoverClass(modId),
     ]
       .filter(Boolean)
       .join(' ');
+
+    const accessibleTitle = isUnconfigured
+      ? `${mod.label} · ${statusFallbackMetric(mod)}`
+      : metric
+        ? `${mod.label} · ${metric}`
+        : mod.label;
 
     const button = (
       <button
@@ -345,11 +405,17 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         className={cardClass}
         data-mod={modId}
         data-present={mod.present ? 'true' : 'false'}
-        data-role={mod.planned || (!mod.present && mod.id !== 'CDD') ? undefined : mod.role}
+        data-config-state={mod.configState}
+        data-role={mod.planned || isUnconfigured ? undefined : mod.role}
+        title={accessibleTitle}
         onMouseEnter={canHover ? () => setHoveredMod(modId) : undefined}
-        onMouseLeave={canHover ? () => setHoveredMod(null) : undefined}
-        onFocus={canHover ? () => setHoveredMod(modId) : undefined}
-        onBlur={canHover ? () => setHoveredMod(null) : undefined}
+        onMouseLeave={
+          canHover ? () => setHoveredMod((prev) => (prev === modId ? null : prev)) : undefined
+        }
+        onFocus={canHover ? () => setFocusedMod(modId) : undefined}
+        onBlur={
+          canHover ? () => setFocusedMod((prev) => (prev === modId ? null : prev)) : undefined
+        }
         onClick={() => activateModule(mod)}
       >
         {options?.wide ? (
@@ -392,7 +458,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <ContextMenu.Item className="menu-item" onSelect={() => activateModule(mod)}>
               <span>{t('editor.arch.openBusinessView')}</span>
             </ContextMenu.Item>
-            <ContextMenu.Item className="menu-item" onSelect={() => openModuleInTree(mod.objectId)}>
+            <ContextMenu.Item className="menu-item" onSelect={() => openModuleInTree(mod)}>
               <span>{t('editor.arch.openInEcucTree')}</span>
             </ContextMenu.Item>
             {mod.objectId ? (
@@ -420,9 +486,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   const projectName = workspaceTitle(c);
   const canExportDbc = !c.disabled && Boolean(c.workspace);
   const canImportDbc = !c.actionReason('create');
-  const hoveredSwc = arch.swcs.find((s) => s.id === hoveredMod);
+  const hoveredSwc = arch.swcs.find((s) => s.id === activeMod);
   const flowLabel = activePath
-    ? t(activePath.labelKey, { name: hoveredSwc?.name ?? hoveredMod ?? '' })
+    ? t(activePath.labelKey, { name: hoveredSwc?.name ?? activeMod ?? '' })
     : t('editor.arch.flowHint');
 
   const tb = c.testbenchSnapshot;
@@ -438,6 +504,23 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             : c.stages.generate.state === 'done'
               ? t('editor.arch.hostGenerated')
               : t('editor.arch.hostReady');
+
+  const commBusText =
+    nm.hasCanSm && arch.modules.LinSM.present
+      ? 'CAN / LIN'
+      : arch.modules.LinSM.present && !nm.hasCanSm
+        ? 'LIN'
+        : nm.hasCanSm
+          ? 'CAN'
+          : 'CDD';
+
+  const ioHwAbMetricText = arch.modules.IoHwAb.present
+    ? arch.counts.ioLinkedDrivers.length > 0
+      ? arch.counts.ioLinkedDrivers.join(' · ')
+      : arch.counts.ioSignalCount > 0
+        ? t('editor.arch.iohwabMetricSignals', { count: arch.counts.ioSignalCount })
+        : t('editor.arch.iohwabMetricEmpty')
+    : t('editor.arch.notConfigured');
 
   return (
     <div className="document-page stage-fluid arch-stage" data-testid="architecture-canvas">
@@ -645,12 +728,12 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       data-swc-instance={swc.instancePath ?? undefined}
                       data-role="purple"
                       onMouseEnter={() => setHoveredMod(swc.id)}
-                      onMouseLeave={() => setHoveredMod(null)}
+                      onMouseLeave={() => setHoveredMod((prev) => (prev === swc.id ? null : prev))}
                       onFocus={() => {
-                        setHoveredMod(swc.id);
+                        setFocusedMod(swc.id);
                         setSelectedSwcId(swc.id);
                       }}
-                      onBlur={() => setHoveredMod(null)}
+                      onBlur={() => setFocusedMod((prev) => (prev === swc.id ? null : prev))}
                       onClick={() => openSwcTarget(swc, 'tasks')}
                     >
                       <div className="mod-head">
@@ -707,7 +790,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                           {swc.objectId ? (
                             <ContextMenu.Item
                               className="menu-item"
-                              onSelect={() => openModuleInTree(swc.objectId)}
+                              onSelect={() => openModuleInTree({ objectId: swc.objectId })}
                             >
                               <span>{t('editor.arch.openInEcucTree')}</span>
                             </ContextMenu.Item>
@@ -747,9 +830,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               data-mod="RTE"
               data-role="teal"
               onMouseEnter={() => setHoveredMod('RTE')}
-              onMouseLeave={() => setHoveredMod(null)}
-              onFocus={() => setHoveredMod('RTE')}
-              onBlur={() => setHoveredMod(null)}
+              onMouseLeave={() => setHoveredMod((prev) => (prev === 'RTE' ? null : prev))}
+              onFocus={() => setFocusedMod('RTE')}
+              onBlur={() => setFocusedMod((prev) => (prev === 'RTE' ? null : prev))}
               onClick={() => activateModule(arch.modules.RTE)}
             >
               <div className="mod-wide-group">
@@ -772,27 +855,30 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           </div>
         </section>
 
-        {/* LAYER 3: Classic BSW Stack (System | Memory | Communication & Diag | I/O & CDD) */}
+        {/* LAYER 3: Classic BSW Stack (System & Watchdog | Memory | Communication & Diag | I/O) */}
         <section className="arch-layer arch-layer-bsw" aria-label={t('editor.arch.layer.bsw')}>
           <div className="layer-label">
             <span className="layer-label-title">BSW Stack</span>
             <span className="layer-label-sub">{t('editor.arch.layer.bsw')}</span>
           </div>
           <div className="bsw-grid">
-            {/* Col 1: System Services */}
-            <div className="bsw-column">
+            {/* Group 1: System & Watchdog (7) */}
+            <div className="bsw-column bsw-col-system">
               <div className="bsw-col-head">
-                <span className="bsw-col-title">System Services</span>
+                <span className="bsw-col-title">System</span>
                 <span className="role-tag role-teal">{t('editor.arch.col.system')}</span>
               </div>
               {renderModuleCard('Os', {
                 metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
               })}
               {renderModuleCard('EcuM', {
-                metricOverride:
-                  arch.modules.Dem.present || arch.modules.NvM.present || arch.modules.CanNm.present
+                metricOverride: arch.modules.EcuM.present
+                  ? arch.modules.Dem.present ||
+                    arch.modules.NvM.present ||
+                    arch.modules.CanNm.present
                     ? t('editor.arch.ecumMetricGoDown')
-                    : t('editor.arch.ecumMetric'),
+                    : t('editor.arch.ecumMetric')
+                  : t('editor.arch.notConfigured'),
               })}
               {renderModuleCard('BswM', {
                 metricOverride: t('editor.arch.bswmMetric', {
@@ -810,15 +896,25 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     })
                   : t('editor.arch.notConfigured'),
               })}
+              {renderModuleCard('WdgM', {
+                metricOverride: arch.modules.WdgM.present
+                  ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })
+                  : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('WdgIf', {
+                metricOverride: arch.modules.WdgIf.present
+                  ? t('editor.arch.wdgifMetric', { count: arch.counts.wdgDevices })
+                  : t('editor.arch.notConfigured'),
+              })}
             </div>
 
-            {/* Col 2: Memory Services */}
-            <div className="bsw-column">
+            {/* Group 2: Memory Services (3 + MemIf M5 placeholder) */}
+            <div className="bsw-column bsw-col-memory">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Memory</span>
                 <span
                   className={
-                    arch.modules.NvM.present || arch.modules.Fee.present || arch.modules.Fls.present
+                    arch.modules.NvM.present || arch.modules.Fee.present
                       ? 'role-tag role-teal'
                       : 'role-tag'
                   }
@@ -836,26 +932,25 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   ? arch.modules.Fee.metric
                   : t('editor.arch.notConfigured'),
               })}
+              {renderModuleCard('Crc', {
+                metricOverride: arch.modules.Crc.present
+                  ? t('editor.arch.crcMetric')
+                  : t('editor.arch.notConfigured'),
+              })}
               {renderModuleCard('MemIf', {
                 metricOverride: t('editor.arch.plannedShort.MemIf'),
               })}
-              {renderModuleCard('Fls', {
-                metricOverride: arch.modules.Fls.present
-                  ? arch.modules.Fls.metric
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('Crc', { metricOverride: t('editor.arch.crcMetric') })}
             </div>
 
-            {/* Col 3: Communication & Diagnostics Stack */}
-            <div className="bsw-column">
+            {/* Group 3: Communication & Diagnostics (Common 6 + CAN 5 + LIN 3) */}
+            <div className="bsw-column bsw-col-comm">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Communication &amp; Diagnostics</span>
                 <span className="role-tag role-blue">{t('editor.arch.col.comm')}</span>
               </div>
 
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.services')}</div>
-              <div className="comm-subrow cols-3-main">
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.common')}</div>
+              <div className="comm-subrow cols-3-common">
                 {renderModuleCard('Com', {
                   metricOverride: t('editor.arch.comMetric', {
                     frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
@@ -868,6 +963,34 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     count: arch.summary.dids,
                   }),
                 })}
+                {renderModuleCard('PduR', {
+                  metricOverride: t('editor.arch.pdurMetric', {
+                    count: comm.routes.length,
+                    gateways: comm.gatewayCount,
+                  }),
+                })}
+                {renderModuleCard('LSduR', {
+                  metricOverride: arch.modules.LSduR.present
+                    ? arch.modules.LSduR.metric
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('ComM', {
+                  metricOverride: arch.modules.ComM.present
+                    ? t('editor.arch.commMetric', {
+                        count: nm.comMCount || arch.counts.linSmChannels || 1,
+                        bus: commBusText,
+                      })
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('Nm', {
+                  metricOverride: arch.modules.Nm.present
+                    ? t('editor.arch.nmMetric')
+                    : t('editor.arch.notConfigured'),
+                })}
+              </div>
+
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
+              <div className="comm-subrow cols-3-can">
                 {renderModuleCard('CanSM', {
                   metricOverride: nm.hasCanSm
                     ? t('editor.arch.cansmMetricFull', {
@@ -877,16 +1000,6 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       ? t('editor.arch.cansmMetricCdd')
                       : t('editor.arch.notConfigured'),
                 })}
-              </div>
-              <div className="comm-subrow cols-3-main comm-subrow-planned">
-                {renderModuleCard('ComM', {
-                  metricOverride: arch.modules.ComM.present
-                    ? t('editor.arch.commMetric', {
-                        count: nm.comMCount || 1,
-                        bus: nm.hasCanSm ? 'CAN' : 'CDD',
-                      })
-                    : t('editor.arch.notConfigured'),
-                })}
                 {renderModuleCard('CanNm', {
                   metricOverride: arch.modules.CanNm.present
                     ? t('editor.arch.cannmMetric', {
@@ -895,26 +1008,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       })
                     : t('editor.arch.notConfigured'),
                 })}
-                {renderModuleCard('Nm', { metricOverride: t('editor.arch.nmMetric') })}
-              </div>
-
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.router')}</div>
-              <div className="comm-subrow cols-3">
-                {renderModuleCard('PduR', {
-                  metricOverride: t('editor.arch.pdurMetric', {
-                    count: comm.routes.length,
-                    gateways: comm.gatewayCount,
-                  }),
-                })}
                 {renderModuleCard('CanTp')}
-                {renderModuleCard('LSduR', {
-                  metricOverride: arch.modules.LSduR.present
-                    ? arch.modules.LSduR.metric
-                    : t('editor.arch.notConfigured'),
-                })}
               </div>
-
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.abstraction')}</div>
               <div className="comm-subrow cols-2">
                 {renderModuleCard('CanIf', {
                   metricOverride: t('editor.arch.canifMetric', {
@@ -925,48 +1020,121 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 {renderModuleCard('CanTrcv', {
                   metricOverride: arch.modules.CanTrcv.present
                     ? t('editor.arch.cantrcvMetric')
-                    : t('editor.arch.plannedShort.CanTrcv'),
+                    : t('editor.arch.notConfigured'),
                 })}
               </div>
 
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.mcal')}</div>
-              <div className="comm-subrow cols-1">
-                {renderModuleCard('Can', {
-                  wide: true,
-                  metricOverride: comm.channels.length
-                    ? t('editor.arch.canMetric', {
-                        count: comm.channels.length,
-                        detail: comm.channels
-                          .map(
-                            (ch) => `${ch.id} ${ch.fdEnabled ? 'FD' : 'Classic'} (${ch.maxDlc}B)`,
-                          )
-                          .join(' · '),
+              <div className="bsw-sublayer-label">{t('editor.arch.sub.lin')}</div>
+              <div className="comm-subrow cols-3-lin">
+                {renderModuleCard('LinSM', {
+                  metricOverride: arch.modules.LinSM.present
+                    ? t('editor.arch.linsmMetric', {
+                        channels: arch.counts.linSmChannels,
+                        schedules: arch.counts.linSchedules,
+                        count: arch.counts.linSchedules,
                       })
-                    : t('editor.arch.canMetricEmpty'),
+                    : statusFallbackMetric(arch.modules.LinSM),
+                })}
+                {renderModuleCard('LinIf', {
+                  metricOverride: arch.modules.LinIf.present
+                    ? t('editor.arch.linifMetric', {
+                        channels: Math.max(
+                          arch.counts.linChannels,
+                          c.linProjection?.channels.length ?? 0,
+                        ),
+                        frames: arch.counts.linFrames,
+                        count: arch.counts.linFrames,
+                      })
+                    : statusFallbackMetric(arch.modules.LinIf),
+                })}
+                {renderModuleCard('LinTrcv', {
+                  metricOverride: arch.modules.LinTrcv.present
+                    ? t('editor.arch.lintrcvMetric', { count: arch.counts.linTrcvChannels })
+                    : statusFallbackMetric(arch.modules.LinTrcv),
                 })}
               </div>
             </div>
 
-            {/* Col 4: I/O & Complex Drivers */}
-            <div className="bsw-column">
+            {/* Group 4: I/O Abstraction & Complex Drivers (1 + CDD; no flexFill stretch) */}
+            <div className="bsw-column bsw-col-io">
               <div className="bsw-col-head">
-                <span className="bsw-col-title">I/O &amp; CDD</span>
+                <span className="bsw-col-title">I/O</span>
+                <span className="role-tag role-teal">{t('editor.arch.col.io')}</span>
               </div>
-              {renderModuleCard('IoHwAb', {
-                flexFill: true,
-                metricOverride: arch.modules.IoHwAb.present
-                  ? arch.modules.IoHwAb.metric
-                  : t('editor.arch.plannedShort.IoHwAb'),
-              })}
-              {renderModuleCard('CDD', {
-                flexFill: true,
-                metricOverride: t('editor.arch.cddMetric'),
-              })}
+              <div className="bsw-io-cards">
+                {renderModuleCard('IoHwAb', {
+                  metricOverride: ioHwAbMetricText,
+                })}
+                {renderModuleCard('CDD', {
+                  metricOverride: t('editor.arch.cddMetric'),
+                })}
+              </div>
             </div>
           </div>
         </section>
 
-        {/* LAYER 4: Virtual Host Runtime Base */}
+        {/* LAYER 4: Shared MCAL Bottom Row (8 drivers: Wdg, Gpt, Fls, Can, Lin, Dio, Adc, Pwm) */}
+        <section
+          className="arch-layer arch-layer-mcal"
+          aria-label={t('editor.arch.layer.mcal')}
+          data-testid="arch-layer-mcal"
+        >
+          <div className="layer-label">
+            <span className="layer-label-title">MCAL</span>
+            <span className="layer-label-sub">{t('editor.arch.layer.mcal')}</span>
+          </div>
+          <div className="mcal-grid" data-testid="arch-mcal-grid">
+            {renderModuleCard('Wdg', {
+              metricOverride: arch.modules.Wdg.present
+                ? t('editor.arch.wdgMetric', { count: Math.max(1, arch.counts.wdgSettings) })
+                : t('editor.arch.notConfigured'),
+            })}
+            {renderModuleCard('Gpt', {
+              metricOverride: arch.modules.Gpt.present
+                ? t('editor.arch.gptMetric', { count: arch.counts.gptChannels })
+                : t('editor.arch.notConfigured'),
+            })}
+            {renderModuleCard('Fls', {
+              metricOverride: arch.modules.Fls.present
+                ? arch.modules.Fls.metric
+                : t('editor.arch.notConfigured'),
+            })}
+            {renderModuleCard('Can', {
+              metricOverride: comm.channels.length
+                ? t('editor.arch.canMetric', {
+                    count: comm.channels.length,
+                    detail: comm.channels
+                      .map((ch) => `${ch.id} ${ch.fdEnabled ? 'FD' : 'Classic'} (${ch.maxDlc}B)`)
+                      .join(' · '),
+                  })
+                : arch.modules.Can.present
+                  ? t('editor.arch.canMetricEmpty')
+                  : t('editor.arch.notConfigured'),
+            })}
+            {renderModuleCard('Lin', {
+              metricOverride: arch.modules.Lin.present
+                ? t('editor.arch.linMetric', { count: arch.counts.linChannels })
+                : statusFallbackMetric(arch.modules.Lin),
+            })}
+            {renderModuleCard('Dio', {
+              metricOverride: arch.modules.Dio.present
+                ? t('editor.arch.dioMetric', { count: arch.counts.dioChannels })
+                : t('editor.arch.notConfigured'),
+            })}
+            {renderModuleCard('Adc', {
+              metricOverride: arch.modules.Adc.present
+                ? t('editor.arch.adcMetric', { count: arch.counts.adcGroups })
+                : t('editor.arch.notConfigured'),
+            })}
+            {renderModuleCard('Pwm', {
+              metricOverride: arch.modules.Pwm.present
+                ? t('editor.arch.pwmMetric', { count: arch.counts.pwmChannels })
+                : t('editor.arch.notConfigured'),
+            })}
+          </div>
+        </section>
+
+        {/* LAYER 5: Virtual Host Runtime Base */}
         <section className="arch-layer" aria-label={t('editor.arch.layer.host')}>
           <div className="layer-label">
             <span className="layer-label-title">Virtual Host</span>
@@ -978,9 +1146,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               className={`mod-card host-bar${hoverClass('VHOST')}`}
               data-mod="VHOST"
               onMouseEnter={() => setHoveredMod('VHOST')}
-              onMouseLeave={() => setHoveredMod(null)}
-              onFocus={() => setHoveredMod('VHOST')}
-              onBlur={() => setHoveredMod(null)}
+              onMouseLeave={() => setHoveredMod((prev) => (prev === 'VHOST' ? null : prev))}
+              onFocus={() => setFocusedMod('VHOST')}
+              onBlur={() => setFocusedMod((prev) => (prev === 'VHOST' ? null : prev))}
               onClick={() => {
                 c.setPlannedModuleHelp(null);
                 c.openDocument({ kind: 'testbench' });
@@ -1050,6 +1218,31 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             ))}
           </div>
         </Dialog>
+      ) : null}
+
+      {linChannelPicker ? (
+        <LinChannelPickerDialog
+          moduleId={linChannelPicker.moduleId}
+          channels={linChannelPicker.channels}
+          onClose={() => setLinChannelPicker(null)}
+          onSelect={(choice) => {
+            const subTab = linChannelPicker.targetSubTab;
+            const modId = linChannelPicker.moduleId;
+            setLinChannelPicker(null);
+            const resolved = resolveLinChannelTarget(
+              choice.channel.linIfChannelPath,
+              null,
+              subTab,
+              {
+                projection: c.projection,
+                linProjection: c.linProjection,
+                linProjectionStatus: c.linProjectionStatus,
+              },
+              modId,
+            );
+            executeModuleNavigation(c, resolved, { translate: (key) => t(key) });
+          }}
+        />
       ) : null}
 
       <BatchBar controller={c} />

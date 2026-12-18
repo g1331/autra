@@ -77,6 +77,13 @@ import type { Command } from './commands';
 import { CommandButton, CommandReasons, reasonIdFor } from './CommandActions';
 import { Tooltip, TooltipProvider } from '../shared/ui/Tooltip';
 import type { DocumentTab } from '../features/project/projectTypes';
+import { LinChannelPickerDialog } from '../features/views/LinChannelPickerDialog';
+import {
+  executeModuleNavigation,
+  resolveLinChannelTarget,
+  resolveModuleNavigation,
+  type LinChannelChoice,
+} from '../features/views/model';
 
 const ArchitectureCanvas = lazy(() =>
   import('../features/views/ArchitectureCanvas').then((m) => ({
@@ -196,6 +203,11 @@ export default function App() {
   const c = useWorkbench();
   const [paletteMode, setPaletteMode] = useState<PaletteMode | null>(null);
   const palette = paletteMode !== null;
+  const [quickOpenLinPicker, setQuickOpenLinPicker] = useState<{
+    moduleId: string;
+    targetSubTab: 'frames' | 'schedules';
+    channels: LinChannelChoice[];
+  } | null>(null);
   const [help, setHelp] = useState(false);
   const [dragHovering, setDragHovering] = useState(false);
   const [systemDark, setSystemDark] = useState(
@@ -486,18 +498,95 @@ export default function App() {
     setPaletteMode(null);
     void entry.run();
   };
-  const quickOpenItems = useMemo(
-    () =>
-      paletteMode === 'quick-open' && c.workspace
-        ? buildQuickOpenItems(c.projection, c.integrationInspection, c.changes, c.savedValues)
-        : [],
-    [paletteMode, c.workspace, c.projection, c.integrationInspection, c.changes, c.savedValues],
+  const [appliedFingerprint, setAppliedFingerprint] = useState<string | null>(
+    () => c.projection?.inputFingerprint ?? null,
   );
+  const quickOpenFingerprint = c.projection?.inputFingerprint ?? null;
+  if (quickOpenFingerprint !== appliedFingerprint) {
+    setAppliedFingerprint(quickOpenFingerprint);
+    if (quickOpenLinPicker) setQuickOpenLinPicker(null);
+  }
+
+  const loadLinForQuickOpen = useEffectEvent(() => {
+    void c.loadLinProjection?.();
+  });
+  useEffect(() => {
+    if (
+      paletteMode === 'quick-open' &&
+      c.workspace &&
+      c.linProjection === null &&
+      c.linProjectionStatus === 'idle'
+    ) {
+      loadLinForQuickOpen();
+    }
+  }, [paletteMode, c.workspace, c.linProjection, c.linProjectionStatus]);
+
+  const linRevision = c.linProjection?.workspaceRevision ?? null;
+  const quickOpenItems = useMemo(() => {
+    if (paletteMode !== 'quick-open' || !c.workspace) return [];
+    const currentLin = linRevision === null ? c.linProjection : c.linProjection;
+    return buildQuickOpenItems(
+      c.projection,
+      c.integrationInspection,
+      c.changes,
+      c.savedValues,
+      currentLin,
+      c.linProjectionStatus,
+    );
+  }, [
+    paletteMode,
+    c.workspace,
+    c.projection,
+    c.integrationInspection,
+    c.changes,
+    c.savedValues,
+    c.linProjection,
+    linRevision,
+    c.linProjectionStatus,
+  ]);
   const handleQuickOpenSelect = (item: QuickOpenItem) => {
     setPaletteMode(null);
-    if (item.kind === 'object') {
-      if (c.treeFilter) c.setTreeFilter('');
-      void c.selectObject(item.objectId);
+    const navContext = {
+      projection: c.projection,
+      linProjection: c.linProjection,
+      linProjectionStatus: c.linProjectionStatus,
+    };
+    if (item.kind === 'module') {
+      const target = resolveModuleNavigation({ moduleId: item.moduleId }, navContext);
+      executeModuleNavigation(c, target, {
+        translate: (key) => t(key),
+        onPickLinChannel: (picker) => {
+          setQuickOpenLinPicker({
+            moduleId: picker.moduleId,
+            targetSubTab: picker.targetSubTab,
+            channels: picker.channels,
+          });
+        },
+      });
+    } else if (item.kind === 'lin-channel') {
+      const target = resolveLinChannelTarget(
+        item.linChannelPath,
+        null,
+        'frames',
+        navContext,
+        item.title,
+      );
+      executeModuleNavigation(c, target, { translate: (key) => t(key) });
+    } else if (item.kind === 'lin-schedule') {
+      const target = resolveLinChannelTarget(
+        item.linChannelPath,
+        item.linSchedulePath,
+        'schedules',
+        navContext,
+        item.title,
+      );
+      executeModuleNavigation(c, target, { translate: (key) => t(key) });
+    } else if (item.kind === 'object') {
+      const target = resolveModuleNavigation(
+        { moduleId: item.title, objectId: item.objectId },
+        navContext,
+      );
+      executeModuleNavigation(c, target, { translate: (key) => t(key) });
     } else if (item.kind === 'can-frame') {
       c.focusCommunication({ channel: item.channelId, frameId: item.frameId });
     } else if (item.kind === 'can-signal') {
@@ -1814,6 +1903,30 @@ export default function App() {
                 onClose={() => setPaletteMode(null)}
               />
             </Suspense>
+          ) : null}
+          {quickOpenLinPicker ? (
+            <LinChannelPickerDialog
+              moduleId={quickOpenLinPicker.moduleId}
+              channels={quickOpenLinPicker.channels}
+              onClose={() => setQuickOpenLinPicker(null)}
+              onSelect={(choice) => {
+                const subTab = quickOpenLinPicker.targetSubTab;
+                const modId = quickOpenLinPicker.moduleId;
+                setQuickOpenLinPicker(null);
+                const resolved = resolveLinChannelTarget(
+                  choice.channel.linIfChannelPath,
+                  null,
+                  subTab,
+                  {
+                    projection: c.projection,
+                    linProjection: c.linProjection,
+                    linProjectionStatus: c.linProjectionStatus,
+                  },
+                  modId,
+                );
+                executeModuleNavigation(c, resolved, { translate: (key) => t(key) });
+              }}
+            />
           ) : null}
           {help ? (
             <Dialog title={t('shell.command.help')} onClose={() => setHelp(false)}>

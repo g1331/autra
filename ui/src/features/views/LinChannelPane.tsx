@@ -40,25 +40,48 @@ export function LinChannelPane({
   channel,
   initialSubTab,
   initialSchedulePath,
+  focusRequestId,
 }: {
   controller: Workbench;
   channel: LinChannelProjection;
   initialSubTab?: 'frames' | 'schedules';
   initialSchedulePath?: string | null;
+  focusRequestId?: number | null;
 }) {
   const { t, text } = useLocale();
-  const [subTab, setSubTab] = useState<'frames' | 'schedules'>(initialSubTab ?? 'frames');
+  const selectableSchedules = useMemo(() => {
+    const nonNull = channel.schedules.filter((s) => !s.isNullSchedule);
+    return nonNull.length > 0 ? nonNull : channel.schedules;
+  }, [channel.schedules]);
+
+  const initialScheduleValid = Boolean(
+    initialSchedulePath && channel.schedules.some((s) => s.path === initialSchedulePath),
+  );
+  const initialNeedsChoice = Boolean(
+    initialSubTab === 'schedules' && !initialSchedulePath && selectableSchedules.length > 1,
+  );
+  const initialStaleSchedule =
+    initialSchedulePath && !initialScheduleValid ? initialSchedulePath : null;
+
+  const [subTab, setSubTab] = useState<'frames' | 'schedules'>(
+    initialSubTab ?? (initialSchedulePath ? 'schedules' : 'frames'),
+  );
   const [frameSearch, setFrameSearch] = useState('');
   const [publisherFilter, setPublisherFilter] = useState('ALL');
   const [selectedFramePath, setSelectedFramePath] = useState<string | null>(
     channel.frames[0]?.path ?? null,
   );
-  const [selectedSchedulePath, setSelectedSchedulePath] = useState<string>(
-    initialSchedulePath ??
-      channel.schedules.find((s) => !s.isNullSchedule)?.path ??
-      channel.schedules[0]?.path ??
-      '',
-  );
+  const [selectedSchedulePath, setSelectedSchedulePath] = useState<string>(() => {
+    if (initialScheduleValid && initialSchedulePath) return initialSchedulePath;
+    if (initialNeedsChoice || initialStaleSchedule) return '';
+    return selectableSchedules[0]?.path ?? '';
+  });
+  const [scheduleChoiceRequired, setScheduleChoiceRequired] = useState<boolean>(initialNeedsChoice);
+  const [schedulePickerQuery, setSchedulePickerQuery] = useState<string>('');
+  const [staleSchedulePath, setStaleSchedulePath] = useState<string | null>(initialStaleSchedule);
+  const [guardBlockedNotice, setGuardBlockedNotice] = useState<boolean>(false);
+  const focusKey = `${focusRequestId ?? ''}|${initialSubTab ?? ''}|${initialSchedulePath ?? ''}`;
+  const [appliedFocusKey, setAppliedFocusKey] = useState<string>(focusKey);
   const [selectedEntryPath, setSelectedEntryPath] = useState<string | null>(null);
   const [returnFrameContext, setReturnFrameContext] = useState<{
     path: string;
@@ -70,6 +93,50 @@ export function LinChannelPane({
   const [newSlotFramePath, setNewSlotFramePath] = useState<string>(channel.frames[0]?.path ?? '');
   const [newSlotDelayText, setNewSlotDelayText] = useState<string>('10');
   const [newSlotDelayError, setNewSlotDelayError] = useState<string | null>(null);
+
+  const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
+  const hasLocalDrafts = Object.keys(delayDrafts).length > 0;
+
+  // Respond to repeated focus requests on the same mounted LIN channel (e.g., frames -> schedules, table A -> B).
+  if (focusKey !== appliedFocusKey) {
+    setAppliedFocusKey(focusKey);
+    const hasExplicitTarget = Boolean(initialSubTab || initialSchedulePath);
+    if (hasExplicitTarget) {
+      const requestedTab: 'frames' | 'schedules' =
+        initialSubTab ?? (initialSchedulePath ? 'schedules' : subTab);
+      const isChangingView =
+        requestedTab !== subTab ||
+        Boolean(initialSchedulePath && initialSchedulePath !== selectedSchedulePath);
+      if ((hasStagedDrafts || hasLocalDrafts) && isChangingView) {
+        setGuardBlockedNotice(true);
+      } else {
+        setGuardBlockedNotice(false);
+        setStaleSchedulePath(null);
+        setSubTab(requestedTab);
+        if (requestedTab === 'frames') {
+          setScheduleChoiceRequired(false);
+        } else if (initialSchedulePath) {
+          if (channel.schedules.some((s) => s.path === initialSchedulePath)) {
+            setSelectedSchedulePath(initialSchedulePath);
+            setSelectedEntryPath(null);
+            setScheduleChoiceRequired(false);
+          } else {
+            setStaleSchedulePath(initialSchedulePath);
+            setScheduleChoiceRequired(selectableSchedules.length > 1);
+          }
+        } else if (selectableSchedules.length > 1) {
+          setSelectedSchedulePath('');
+          setSelectedEntryPath(null);
+          setScheduleChoiceRequired(true);
+          setSchedulePickerQuery('');
+        } else {
+          setSelectedSchedulePath(selectableSchedules[0]?.path ?? '');
+          setSelectedEntryPath(null);
+          setScheduleChoiceRequired(false);
+        }
+      }
+    }
+  }
 
   const objectIdByPath = useMemo(() => {
     const map = new Map<string, string>();
@@ -123,17 +190,26 @@ export function LinChannelPane({
     filteredFrames.find((f) => f.path === selectedFramePath) ?? filteredFrames[0] ?? null;
 
   const activeSchedule: LinScheduleTableProjection | null =
-    channel.schedules.find((s) => s.path === selectedSchedulePath) ??
-    channel.schedules.find((s) => !s.isNullSchedule) ??
-    channel.schedules[0] ??
-    null;
+    scheduleChoiceRequired || staleSchedulePath
+      ? (channel.schedules.find((s) => s.path === selectedSchedulePath) ?? null)
+      : (channel.schedules.find((s) => s.path === selectedSchedulePath) ??
+        channel.schedules.find((s) => !s.isNullSchedule) ??
+        channel.schedules[0] ??
+        null);
+
+  const filteredPickerSchedules = useMemo(() => {
+    const q = schedulePickerQuery.trim().toLocaleLowerCase();
+    if (!q) return selectableSchedules;
+    return selectableSchedules.filter((s) =>
+      `${s.shortName} ${s.path} ${s.handle ?? ''}`.toLocaleLowerCase().includes(q),
+    );
+  }, [selectableSchedules, schedulePickerQuery]);
 
   const activeEntry: LinScheduleEntryProjection | null =
     activeSchedule?.entries.find((e) => e.path === selectedEntryPath) ??
     activeSchedule?.entries[0] ??
     null;
 
-  const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
   const canEditSchedule = Boolean(
     activeSchedule?.editable && channel.editable && !c.busy && !hasStagedDrafts,
   );
@@ -288,7 +364,10 @@ export function LinChannelPane({
             role="tab"
             aria-selected={subTab === 'frames'}
             className={`seg-btn${subTab === 'frames' ? ' active' : ''}`}
-            onClick={() => setSubTab('frames')}
+            onClick={() => {
+              setGuardBlockedNotice(false);
+              setSubTab('frames');
+            }}
             data-testid="lin-subtab-frames"
           >
             {t('editor.comm.lin.tabFrames', { count: channel.frames.length })}
@@ -298,13 +377,34 @@ export function LinChannelPane({
             role="tab"
             aria-selected={subTab === 'schedules'}
             className={`seg-btn${subTab === 'schedules' ? ' active' : ''}`}
-            onClick={() => setSubTab('schedules')}
+            onClick={() => {
+              setGuardBlockedNotice(false);
+              setStaleSchedulePath(null);
+              setScheduleChoiceRequired(false);
+              if (!selectedSchedulePath && selectableSchedules[0]) {
+                setSelectedSchedulePath(selectableSchedules[0].path);
+              }
+              setSubTab('schedules');
+            }}
             data-testid="lin-subtab-schedules"
           >
             {t('editor.comm.lin.tabSchedules', { count: channel.schedules.length })}
           </button>
         </div>
       </div>
+
+      {guardBlockedNotice ? (
+        <div className="page-guidance" role="status" data-testid="lin-schedule-guard-notice">
+          <span>{t('editor.comm.lin.scheduleGuardBlocked')}</span>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => setGuardBlockedNotice(false)}
+          >
+            {t('action.close')}
+          </button>
+        </div>
+      ) : null}
 
       {/* Expandable Reference Chain */}
       <Disclosure label={t('editor.comm.lin.refsTitle')} defaultOpen={false}>
@@ -509,7 +609,60 @@ export function LinChannelPane({
             </div>
           ) : null}
 
-          {activeSchedule ? (
+          {staleSchedulePath ? (
+            <div className="page-guidance" role="status" data-testid="lin-stale-schedule-notice">
+              <span>{t('editor.comm.lin.staleScheduleNotice', { path: staleSchedulePath })}</span>
+            </div>
+          ) : null}
+
+          {scheduleChoiceRequired && !activeSchedule ? (
+            <div className="lin-table-card" data-testid="lin-schedule-picker">
+              <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <p className="field-help">{t('editor.comm.lin.multiSchedulePrompt')}</p>
+                <label className="search-field">
+                  <Search size={iconSize.inline} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={schedulePickerQuery}
+                    onChange={(event) => setSchedulePickerQuery(event.target.value)}
+                    placeholder={t('editor.arch.pickLinScheduleSearchPlaceholder')}
+                    aria-label={t('editor.arch.pickLinScheduleSearchPlaceholder')}
+                    data-testid="lin-schedule-picker-search"
+                  />
+                </label>
+                <div className="arch-instance-picker-list">
+                  {filteredPickerSchedules.length > 0 ? (
+                    filteredPickerSchedules.map((sch) => (
+                      <button
+                        key={sch.path}
+                        type="button"
+                        className="arch-instance-picker-item"
+                        data-lin-schedule-path={sch.path}
+                        onClick={() => {
+                          setSelectedSchedulePath(sch.path);
+                          setSelectedEntryPath(null);
+                          setScheduleChoiceRequired(false);
+                          setStaleSchedulePath(null);
+                        }}
+                      >
+                        <span className="arch-picker-item-head">
+                          <span className="mono arch-instance-picker-name">{sch.shortName}</span>
+                          {sch.handle != null ? (
+                            <span className="role-tag role-blue mono">#{sch.handle}</span>
+                          ) : null}
+                        </span>
+                        <span className="mono arch-instance-picker-path" title={sch.path}>
+                          {sch.path}
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <p className="empty-state">{t('editor.arch.pickLinScheduleEmpty')}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : activeSchedule ? (
             <>
               {/* Schedule bar */}
               <div className="lin-schedule-bar">

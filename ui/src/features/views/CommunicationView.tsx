@@ -261,6 +261,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const requestedFrameId = c.commFocus?.frameId ?? selectedFrameId;
   const requestedSignalId = c.commFocus?.signalId ?? selectedSignalId;
 
+  const explicitLinRequestPath =
+    requestedLinPath ??
+    (c.commFocus?.channel?.startsWith('lin:') ? c.commFocus.channel.slice(4) : null);
+  const explicitLinRequest = Boolean(explicitLinRequestPath);
+
   const resolvedRequestedLinTab = requestedLinPath
     ? (linChannels.find(
         (ch) => ch.linIfChannelPath === requestedLinPath || ch.channelKey === requestedLinPath,
@@ -270,22 +275,29 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           ?.linIfChannelPath ?? null)
       : null;
 
-  const resolvedRequestedChannel = resolvedRequestedLinTab
-    ? `lin:${resolvedRequestedLinTab}`
-    : requestedChannel === 'GW'
-      ? 'GW'
-      : (comm.channels.find((ch) => ch.id === requestedChannel)?.id ??
-        comm.channels.find((ch) => ch.name === requestedChannel)?.id ??
-        comm.channels.find((ch) => ch.name.toLowerCase() === requestedChannel.toLowerCase())?.id ??
-        null);
+  const explicitLinUnmatched = explicitLinRequest && !resolvedRequestedLinTab;
+  const explicitLinLoading = explicitLinUnmatched && c.linProjectionStatus === 'loading';
 
-  const activeChannelTab =
-    resolvedRequestedChannel ??
-    (comm.channels.length > 0
-      ? comm.channels[0].id
-      : linChannels.length > 0
-        ? `lin:${linChannels[0]!.linIfChannelPath}`
-        : '');
+  const resolvedRequestedChannel = explicitLinUnmatched
+    ? null
+    : resolvedRequestedLinTab
+      ? `lin:${resolvedRequestedLinTab}`
+      : requestedChannel === 'GW'
+        ? 'GW'
+        : (comm.channels.find((ch) => ch.id === requestedChannel)?.id ??
+          comm.channels.find((ch) => ch.name === requestedChannel)?.id ??
+          comm.channels.find((ch) => ch.name.toLowerCase() === requestedChannel.toLowerCase())
+            ?.id ??
+          null);
+
+  const activeChannelTab = explicitLinUnmatched
+    ? ''
+    : (resolvedRequestedChannel ??
+      (comm.channels.length > 0
+        ? comm.channels[0].id
+        : linChannels.length > 0
+          ? `lin:${linChannels[0]!.linIfChannelPath}`
+          : ''));
 
   const activeLinChannel = activeChannelTab.startsWith('lin:')
     ? (linChannels.find((ch) => `lin:${ch.linIfChannelPath}` === activeChannelTab) ?? null)
@@ -787,6 +799,28 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           onOpenAddChannel={openAddChannelDialog}
           dbcActionReasonText={dbcActionReasonText}
         />
+      ) : explicitLinLoading ? (
+        <section className="comm-zero-channels" data-testid="comm-lin-loading" role="status">
+          <h2 className="comm-zero-channels-title">{t('editor.comm.linLoadingTitle')}</h2>
+          <p className="comm-zero-channels-hint">{t('editor.comm.linLoadingHint')}</p>
+        </section>
+      ) : explicitLinUnmatched ? (
+        <section className="comm-zero-channels" data-testid="comm-lin-missing" role="status">
+          <h2 className="comm-zero-channels-title">{t('editor.comm.linMissingTitle')}</h2>
+          <p className="comm-zero-channels-hint">
+            {t('editor.comm.linMissingHint', { path: explicitLinRequestPath ?? '' })}
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="primary-button comm-zero-add-btn"
+              data-testid="comm-lin-reset-focus"
+              onClick={() => c.setCommFocus(null)}
+            >
+              <span>{t('editor.comm.linChooseOther')}</span>
+            </button>
+          </div>
+        </section>
       ) : activeLinChannel ? (
         <LinChannelPane
           key={activeLinChannel.linIfChannelPath}
@@ -794,6 +828,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           channel={activeLinChannel}
           initialSubTab={c.commFocus?.linSubTab}
           initialSchedulePath={c.commFocus?.linSchedulePath ?? null}
+          focusRequestId={c.commFocus?.requestId ?? null}
         />
       ) : !activeChannel ? (
         <section className="comm-zero-channels" data-testid="comm-zero-channels">

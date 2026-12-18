@@ -253,20 +253,26 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
     // Must never lock .arch-stage to height: 100% + overflow: hidden (clips small viewports).
     expect(css).not.toMatch(/\.arch-stage\s*\{[^}]*overflow:\s*hidden;/s);
 
-    // min-height: min-content lets tall diagrams (>1040px) expand without clipping SVG connectors
-    // while max-height: 1040px still caps extra flex stretch on tall viewports.
+    // Must never lock .arch-canvas-wrap to max-height: 1040px (would clip MCAL/VHOST/focus rings).
     expect(css).toMatch(
-      /\.arch-canvas-wrap\s*\{[^}]*flex:\s*1\s+1\s+auto;[^}]*min-height:\s*min-content;[^}]*max-height:\s*1040px;/s,
+      /\.arch-canvas-wrap\s*\{[^}]*flex:\s*1\s+1\s+auto;[^}]*min-height:\s*min-content;/s,
     );
+    expect(css).not.toMatch(/\.arch-canvas-wrap\s*\{[^}]*max-height:\s*1040px;/s);
     expect(css).toMatch(/\.arch-layer-bsw\s*\{[^}]*flex:\s*1\s+1\s+auto;/s);
     expect(css).toMatch(
-      /\.bsw-grid\s*\{[^}]*grid-template-columns:\s*1\.05fr\s+0\.88fr\s+2\.55fr\s+0\.92fr;[^}]*height:\s*100%;[^}]*align-items:\s*stretch;/s,
+      /\.bsw-grid\s*\{[^}]*grid-template-areas:\s*'system memory comm io';[^}]*align-items:\s*stretch;/s,
+    );
+    expect(css).toMatch(
+      /\.mcal-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);/s,
+    );
+    expect(css).toMatch(
+      /@container\s+arch-stage\s*\(min-width:\s*1360px\)\s*\{\s*\.mcal-grid\s*\{[^}]*repeat\(8,\s*minmax\(0,\s*1fr\)\)/s,
     );
     expect(css).toMatch(
       /\.mod-metric\s*\{[^}]*-webkit-line-clamp:\s*2;[^}]*white-space:\s*normal;/s,
     );
 
-    // 3-step container scale table
+    // 3-step container scale table + narrow breakpoints (1040px 3-col, 920px 1080x720, 700px dual-sidebar)
     expect(css).toMatch(
       /@media\s*\(min-height:\s*840px\)\s*\{\s*@container\s+arch-stage\s*\(min-width:\s*1360px\)/s,
     );
@@ -274,6 +280,8 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
       /@media\s*\(min-height:\s*1040px\)\s*\{\s*@container\s+arch-stage\s*\(min-width:\s*1800px\)/s,
     );
     expect(css).toMatch(/@container\s+arch-stage\s*\(max-width:\s*1040px\)/s);
+    expect(css).toMatch(/@container\s+arch-stage\s*\(max-width:\s*840px\)/s);
+    expect(css).toMatch(/@container\s+arch-stage\s*\(max-width:\s*700px\)/s);
   });
 
   test('recomputes SVG connector path coordinates on ResizeObserver and window resize', () => {

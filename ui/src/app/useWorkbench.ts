@@ -366,6 +366,7 @@ function useWorkbenchController() {
     setInspectorVisible: field('inspectorVisible'),
     setInspectorTab: field('inspectorTab'),
     setPlannedModuleHelp: field('plannedModuleHelp'),
+    setUnconfiguredModuleHint: field('unconfiguredModuleHint'),
     setCommFocus: field('commFocus'),
     setDiagFocus: field('diagFocus'),
     setSchedFocus: field('schedFocus'),

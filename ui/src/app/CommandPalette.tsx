@@ -4,6 +4,8 @@ import {
   Activity,
   AlertTriangle,
   Box,
+  CalendarClock,
+  Cpu,
   Database,
   FileCode2,
   HardDrive,
@@ -63,7 +65,7 @@ export function CommandPalette({
     () =>
       effectiveMode === 'quick-open'
         ? filterQuickOpenItems(quickOpenItems ?? [], strippedQuery)
-        : { can: [], diagnostics: [], objects: [], sources: [] },
+        : { modules: [], lin: [], can: [], diagnostics: [], objects: [], sources: [] },
     [effectiveMode, quickOpenItems, strippedQuery],
   );
   const quickOpenCommands = useMemo(
@@ -172,6 +174,85 @@ export function CommandPalette({
                   ))
                 ) : (
                   <>
+                    {groupedItems.modules.length > 0 ? (
+                      <Palette.Group heading={t('shell.palette.groupModules')}>
+                        {groupedItems.modules.map((item) => {
+                          const stateLabel =
+                            item.configState === 'configured'
+                              ? t('shell.palette.moduleConfigured')
+                              : item.configState === 'loading'
+                                ? t('shell.palette.moduleLoading')
+                                : item.configState === 'error'
+                                  ? t('shell.palette.moduleError')
+                                  : t('shell.palette.moduleUnconfigured');
+                          return (
+                            <Palette.Item
+                              key={item.id}
+                              value={item.id}
+                              className="palette-quick-item"
+                              onSelect={() => {
+                                if (!closing) onSelectItem?.(item);
+                              }}
+                            >
+                              <span className="palette-item-main">
+                                <Cpu
+                                  size={iconSize.inline}
+                                  className={item.roleClass || undefined}
+                                  aria-hidden="true"
+                                />
+                                <span className="palette-item-title">{item.title}</span>
+                              </span>
+                              <small className="palette-item-sub">
+                                {t(item.subtitleKey)} · {stateLabel}
+                              </small>
+                              <span className="palette-item-meta">
+                                <span className="role-tag">{t('shell.palette.kindModule')}</span>
+                              </span>
+                            </Palette.Item>
+                          );
+                        })}
+                      </Palette.Group>
+                    ) : null}
+                    {groupedItems.lin.length > 0 ? (
+                      <Palette.Group heading={t('shell.palette.groupLin')}>
+                        {groupedItems.lin.map((item) => (
+                          <Palette.Item
+                            key={item.id}
+                            value={item.id}
+                            className="palette-quick-item"
+                            onSelect={() => {
+                              if (!closing) onSelectItem?.(item);
+                            }}
+                          >
+                            <span className="palette-item-main">
+                              {item.kind === 'lin-channel' ? (
+                                <Network
+                                  size={iconSize.inline}
+                                  className="role-blue"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <CalendarClock
+                                  size={iconSize.inline}
+                                  className="role-blue"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="palette-item-title">{item.title}</span>
+                            </span>
+                            <small className="palette-item-sub mono">{item.subtitle}</small>
+                            <span className="palette-item-meta">
+                              <span className="role-tag role-blue mono">{item.badge}</span>
+                              <span className="role-tag">
+                                {item.kind === 'lin-channel'
+                                  ? t('shell.palette.kindLinChannel')
+                                  : t('shell.palette.kindLinSchedule')}
+                              </span>
+                            </span>
+                          </Palette.Item>
+                        ))}
+                      </Palette.Group>
+                    ) : null}
                     {groupedItems.can.length > 0 ? (
                       <Palette.Group heading={t('shell.palette.groupCan')}>
                         {groupedItems.can.map((item) => (

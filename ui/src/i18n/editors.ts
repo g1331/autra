@@ -142,6 +142,8 @@ export const editorResources: {
     'editor.arch.quickTestbench': '运行虚拟 ECU 测试台',
     'editor.arch.statusOk': '校验正常',
     'editor.arch.notConfigured': '当前工程未配置',
+    'editor.arch.loadingState': '正在加载投影…',
+    'editor.arch.loadErrorState': '投影读取失败',
     'editor.arch.errorsShort': '{{count}} 错误',
     'editor.arch.warningsShort': '{{count}} 提示',
     'editor.arch.openBusinessView': '打开业务视图',
@@ -151,12 +153,17 @@ export const editorResources: {
     'editor.arch.plannedShortTag': '规划',
     'editor.arch.layer.application': '应用软件组件',
     'editor.arch.layer.rte': '运行时环境',
-    'editor.arch.layer.bsw': '服务 / 抽象 / 驱动',
+    'editor.arch.layer.bsw': '服务 / 抽象层',
+    'editor.arch.layer.mcal': '微控制器驱动',
     'editor.arch.layer.host': '主机运行底座',
-    'editor.arch.col.system': '系统',
+    'editor.arch.col.system': '系统 · 看门狗',
     'editor.arch.col.memory': '存储',
-    'editor.arch.col.comm': '通信 · 诊断主干',
+    'editor.arch.col.comm': '通信 · 诊断',
+    'editor.arch.col.io': 'I/O 抽象',
     'editor.arch.sub.services': 'Services · 通信与诊断服务',
+    'editor.arch.sub.common': 'Common · 公共通信与诊断',
+    'editor.arch.sub.can': 'CAN · 控制与接口',
+    'editor.arch.sub.lin': 'LIN · 接口与调度',
     'editor.arch.sub.router': 'Router & Transport · 路由与传输层',
     'editor.arch.sub.abstraction': 'ECU Abstraction · 接口与收发器',
     'editor.arch.sub.mcal': 'MCAL · 控制器驱动',
@@ -213,6 +220,47 @@ export const editorResources: {
     'editor.arch.canifMetric_one': '{{channels}} 通道 · {{count}} PDU',
     'editor.arch.canifMetric_other': '{{channels}} 通道 · {{count}} PDU',
     'editor.arch.cantrcvMetric': '主机虚拟收发器 · Normal',
+    'editor.arch.wdgmMetric_one': '{{count}} 监督实体',
+    'editor.arch.wdgmMetric_other': '{{count}} 监督实体',
+    'editor.arch.wdgifMetric_one': '{{count}} 看门狗设备',
+    'editor.arch.wdgifMetric_other': '{{count}} 看门狗设备',
+    'editor.arch.wdgMetric_one': '{{count}} 驱动配置',
+    'editor.arch.wdgMetric_other': '{{count}} 驱动配置',
+    'editor.arch.gptMetric_one': '{{count}} 定时通道',
+    'editor.arch.gptMetric_other': '{{count}} 定时通道',
+    'editor.arch.dioMetric_one': '{{count}} 数字通道',
+    'editor.arch.dioMetric_other': '{{count}} 数字通道',
+    'editor.arch.adcMetric_one': '{{count}} 采样组',
+    'editor.arch.adcMetric_other': '{{count}} 采样组',
+    'editor.arch.pwmMetric_one': '{{count}} PWM 通道',
+    'editor.arch.pwmMetric_other': '{{count}} PWM 通道',
+    'editor.arch.iohwabMetricSignals_one': '{{count}} 条 I/O 信号',
+    'editor.arch.iohwabMetricSignals_other': '{{count}} 条 I/O 信号',
+    'editor.arch.iohwabMetricEmpty': '已配置模块 · 暂无驱动关联',
+    'editor.arch.linMetric_one': '{{count}} LIN 通道',
+    'editor.arch.linMetric_other': '{{count}} LIN 通道',
+    'editor.arch.linifMetric_one': '{{channels}} 通道 · {{frames}} 报文',
+    'editor.arch.linifMetric_other': '{{channels}} 通道 · {{frames}} 报文',
+    'editor.arch.lintrcvMetric_one': '{{count}} 收发器通道',
+    'editor.arch.lintrcvMetric_other': '{{count}} 收发器通道',
+    'editor.arch.linsmMetric_one': '{{channels}} 通道 · {{schedules}} 调度表',
+    'editor.arch.linsmMetric_other': '{{channels}} 通道 · {{schedules}} 调度表',
+    'editor.arch.pickLinChannelTitle': '选择 {{name}} 关联的 LIN 通道',
+    'editor.arch.pickLinChannelHint':
+      '{{name}} 在当前工程中关联了多条 LIN 通道，请选择要定位的具体通道：',
+    'editor.arch.pickLinChannelSearchPlaceholder': '按通道短名、通道号或路径筛选…',
+    'editor.arch.pickLinChannelEmpty': '没有匹配的 LIN 通道',
+    'editor.arch.pickLinScheduleTitle': '选择要查看的 LIN 调度表',
+    'editor.arch.pickLinScheduleHint': '当前 LIN 通道包含多张可选调度表，请选择需要打开的表：',
+    'editor.arch.pickLinScheduleSearchPlaceholder': '按调度表名称或路径筛选…',
+    'editor.arch.pickLinScheduleEmpty': '没有匹配的调度表',
+    'editor.arch.linProjectionLoadingNotice': '{{module}} 的 LIN 通道投影正在加载，请稍候重试。',
+    'editor.arch.staleTargetNotice': '目标 {{target}} 在当前工程中已不存在或已变更，请重新选择。',
+    'editor.arch.unconfiguredBannerTitle': '模块 {{name}} 尚未配置',
+    'editor.arch.unconfiguredBannerBody':
+      '当前工程中还没有 {{name}} 的模块配置根，已清空先前选中对象。可在左侧标准模块树或工程配置中添加后再精调参数。',
+    'editor.arch.unconfiguredBannerLinError':
+      '读取 {{name}} 的 LIN 通道投影失败，且当前工程未找到对应模块配置根。请检查工程诊断信息后重试。',
     'editor.arch.canMetric': '{{count}} ch · {{detail}}',
     'editor.arch.canMetricEmpty': '点击进入通信矩阵查看控制器配置',
     'editor.arch.cddMetric': 'app/ 目录所有权保留',
@@ -225,10 +273,8 @@ export const editorResources: {
     'editor.arch.plannedShort.Dem': '故障记忆 · 未配置',
     'editor.arch.plannedShort.NvM': '掉电存储 · 未配置',
     'editor.arch.plannedShort.MemIf': '直连 Fee · 未启用',
-    'editor.arch.plannedShort.CanTrcv': '收发器状态机 · 规划中',
     'editor.arch.plannedShort.ComM': '通道模式协调 · 规划中',
     'editor.arch.plannedShort.CanNm': 'CAN 网络管理 · 规划中',
-    'editor.arch.plannedShort.IoHwAb': '虚拟 I/O 抽象 · 规划中',
     'editor.arch.planned.generic': '该模块属于后续阶段规划能力，当前不提供占位编辑表单。',
     'editor.arch.planned.Dem':
       '诊断事件管理（DTC 故障记忆与 0x19/0x14/0x85 服务），当前工程尚未配置 Dem 模块。',
@@ -236,12 +282,8 @@ export const editorResources: {
       '非易失性存储块管理（掉电持久化与 Dem 联动），当前工程尚未配置 NvM 模块。',
     'editor.arch.planned.MemIf':
       'M5 规划：当前受控剖面由 NvM 直接对接双 Bank Fee 与虚拟 NOR Fls 驱动，独立 MemIf 抽象层留待多存储抽象阶段启用。',
-    'editor.arch.planned.CanTrcv':
-      'M4（v0.4.0）规划：CAN 收发器状态机与睡眠/唤醒模式切换（当前主机仿真由 CanIf 直连虚拟 Can 控制器）。',
     'editor.arch.planned.ComM': '通道通信模式与休眠唤醒协调。',
     'editor.arch.planned.CanNm': 'AUTOSAR CAN 网络管理。',
-    'editor.arch.planned.IoHwAb':
-      'M4（v0.4.0）规划：硬件 I/O 抽象通道，配合 Dio / Adc / Pwm / Wdg 虚拟桩与外置芯片 MCAL 接缝落地。',
     'editor.arch.planned.CDD':
       '用户自定义驱动与算法保留在交付包 app/ 目录，受目录所有权保护，代码生成绝不静默覆盖。',
     'editor.arch.flow.SWC':
@@ -249,6 +291,32 @@ export const editorResources: {
     'editor.arch.flow.RTE': 'RTE 与 BSW 调度枢纽：SWCs ↔ RTE ↔ Com / Dcm / Os',
     'editor.arch.flow.Os':
       '单核 SC1 调度链路：Os → RTE + BSW Scheduler → 周期任务与 Runnable → Virtual Host',
+    'editor.arch.flow.OsWithGpt':
+      '单核 SC1 调度与定时依赖：Os → Gpt 硬件定时器 · Os → RTE + BSW Scheduler → Virtual Host',
+    'editor.arch.flow.Watchdog': '看门狗监督关系：WdgM → WdgIf → Wdg（仅展示已配置的连续段）',
+    'editor.arch.flow.Gpt': '硬件定时依赖：Os → Gpt（按当前工程 OsGptChannelRef 确认）',
+    'editor.arch.flow.GptStandalone': '硬件定时器（独立配置）：当前工程未声明 Os → Gpt 定时引用',
+    'editor.arch.flow.IoHwAb': 'I/O 抽象关联：已映射 SWC → RTE → IoHwAb → 已关联外设驱动',
+    'editor.arch.flow.Dio': '数字 I/O 支路：IoHwAb → Dio（仅高亮当前工程已配置的支路）',
+    'editor.arch.flow.Adc': '模拟采样支路：IoHwAb → Adc（仅高亮当前工程已配置的支路）',
+    'editor.arch.flow.Pwm': '脉宽调制支路：IoHwAb → Pwm（仅高亮当前工程已配置的支路）',
+    'editor.arch.flow.LinIf':
+      'LIN 帧通信路径：Com → PduR → LinIf → Lin（缺少路由时仅亮已核实下游段）',
+    'editor.arch.flow.LinIfTrcv':
+      'LIN 通信与收发器控制：数据路径 Com → PduR → LinIf → Lin · 控制分支 LinIf → LinTrcv',
+    'editor.arch.flow.Lin': 'LIN 驱动路径（MCAL）：Com → PduR → LinIf → Lin',
+    'editor.arch.flow.LinTrcv': 'LIN 收发器控制与唤醒：LinIf → LinTrcv · 唤醒通知关联 EcuM',
+    'editor.arch.flow.LinSM': 'LIN 管理关系：ComM → LinSM → LinIf · 模式通知 LinSM → BswM',
+    'editor.arch.flow.ComLin': 'LIN 通信信号通路：SWCs ↔ RTE ↔ Com → PduR → LinIf → Lin',
+    'editor.arch.flow.ComMixed': '多总线通信通路：SWCs ↔ RTE ↔ Com → PduR → CanIf / LinIf',
+    'editor.arch.flow.PduRLin': 'LIN I-PDU 路由：Com → PduR → LinIf → Lin',
+    'editor.arch.flow.PduRMixed': '多总线 I-PDU 路由：Com / Dcm ↔ PduR → CanIf / LinIf',
+    'editor.arch.flow.ComMLin': 'LIN 通信模式管理：RTE ↔ ComM → LinSM → LinIf · ComM → BswM → EcuM',
+    'editor.arch.flow.ComMMixed': '多总线模式管理：ComM → CanSM / LinSM · Nm 网络管理',
+    'editor.arch.flow.BswMLin': 'LIN 模式通知：EcuM → BswM · LinSM → BswM（通道模式关联）',
+    'editor.arch.flow.BswMMixed': '模式管理链路：EcuM → BswM · CanSM 与 LinSM 模式通知',
+    'editor.arch.flow.EcuMWakeup':
+      '生命周期与唤醒管理：Virtual Host → EcuM → Os / BswM · 关联 LIN 唤醒源',
     'editor.arch.flow.BswM': '模式管理链路：EcuM → BswM → CanSM → CanIf / Com',
     'editor.arch.flow.EcuM': '生命周期启动链路：Virtual Host → EcuM → Os / BswM → BSW 初始化',
     'editor.arch.flow.Det': '开发错误上报：Com / Dcm / CanIf / Os → Det 钩子 → 主机诊断输出',
@@ -287,6 +355,17 @@ export const editorResources: {
     'editor.comm.zeroChannelsHint':
       '工程已处于合法的 0 CAN 通道状态，其余模块配置保持完整；您可随时导入 DBC 新增通道，或按 Ctrl+Z 撤销上次移除。',
     'editor.comm.zeroChannelsAddAction': '导入 DBC 新增 CAN 通道',
+    'editor.comm.linLoadingTitle': '正在加载 LIN 通道投影',
+    'editor.comm.linLoadingHint': '请稍候，加载完成后将自动定位到请求的 LIN 通道。',
+    'editor.comm.linMissingTitle': '请求的 LIN 通道已失效或不存在',
+    'editor.comm.linMissingHint':
+      '当前工程中未找到通道 {{path}}，已保留当前页面而未自动跳至其他通道，请重新选择有效通道。',
+    'editor.comm.linChooseOther': '返回可用通道',
+    'editor.comm.lin.scheduleGuardBlocked':
+      '当前存在未应用的配置改动或时隙延迟草稿，请先应用或放弃后再切换 LIN 子页或调度表。',
+    'editor.comm.lin.staleScheduleNotice':
+      '请求的调度表 {{path}} 在当前 LIN 通道中不存在，请从下方列表中重新选择。',
+    'editor.comm.lin.multiSchedulePrompt': '该通道包含多张可选调度表，请选择要查看的具体调度表：',
     'editor.comm.channelTabs': 'CAN 通道切换',
     'editor.comm.conflictBadge': '冲突',
     'editor.comm.gatewayTab': '跨通道路由网关',
@@ -1871,6 +1950,8 @@ export const editorResources: {
     'editor.arch.quickTestbench': 'Run Virtual ECU Testbench',
     'editor.arch.statusOk': 'Validation clean',
     'editor.arch.notConfigured': 'Not configured in this project',
+    'editor.arch.loadingState': 'Loading projection…',
+    'editor.arch.loadErrorState': 'Projection read failed',
     'editor.arch.errorsShort': '{{count}} err',
     'editor.arch.warningsShort': '{{count}} warn',
     'editor.arch.openBusinessView': 'Open workspace view',
@@ -1879,13 +1960,18 @@ export const editorResources: {
     'editor.arch.plannedTag': 'Planned',
     'editor.arch.plannedShortTag': 'Planned',
     'editor.arch.layer.application': 'Application SWCs',
-    'editor.arch.layer.rte': 'Runtime Environment',
-    'editor.arch.layer.bsw': 'Services / Abstraction / MCAL',
-    'editor.arch.layer.host': 'Host Runtime Base',
-    'editor.arch.col.system': 'System',
+    'editor.arch.layer.rte': 'Runtime Env',
+    'editor.arch.layer.bsw': 'Services / BSW',
+    'editor.arch.layer.mcal': 'MCAL Drivers',
+    'editor.arch.layer.host': 'Host Runtime',
+    'editor.arch.col.system': 'Watchdog',
     'editor.arch.col.memory': 'Memory',
     'editor.arch.col.comm': 'Comm & Diag',
+    'editor.arch.col.io': 'I/O',
     'editor.arch.sub.services': 'Services · Comm & Diagnostics',
+    'editor.arch.sub.common': 'Common · Comm & Diagnostics',
+    'editor.arch.sub.can': 'CAN · Control & Interface',
+    'editor.arch.sub.lin': 'LIN · Interface & Schedule',
     'editor.arch.sub.router': 'Router & Transport',
     'editor.arch.sub.abstraction': 'ECU Abstraction',
     'editor.arch.sub.mcal': 'MCAL · Controller Driver',
@@ -1943,6 +2029,50 @@ export const editorResources: {
     'editor.arch.canifMetric_one': '{{channels}} ch · {{count}} PDU',
     'editor.arch.canifMetric_other': '{{channels}} ch · {{count}} PDUs',
     'editor.arch.cantrcvMetric': 'Virtual host · Normal',
+    'editor.arch.wdgmMetric_one': '{{count}} supervised entity',
+    'editor.arch.wdgmMetric_other': '{{count}} supervised entities',
+    'editor.arch.wdgifMetric_one': '{{count}} watchdog device',
+    'editor.arch.wdgifMetric_other': '{{count}} watchdog devices',
+    'editor.arch.wdgMetric_one': '{{count}} driver config',
+    'editor.arch.wdgMetric_other': '{{count}} driver configs',
+    'editor.arch.gptMetric_one': '{{count}} timer channel',
+    'editor.arch.gptMetric_other': '{{count}} timer channels',
+    'editor.arch.dioMetric_one': '{{count}} digital channel',
+    'editor.arch.dioMetric_other': '{{count}} digital channels',
+    'editor.arch.adcMetric_one': '{{count}} ADC group',
+    'editor.arch.adcMetric_other': '{{count}} ADC groups',
+    'editor.arch.pwmMetric_one': '{{count}} PWM channel',
+    'editor.arch.pwmMetric_other': '{{count}} PWM channels',
+    'editor.arch.iohwabMetricSignals_one': '{{count}} I/O signal',
+    'editor.arch.iohwabMetricSignals_other': '{{count}} I/O signals',
+    'editor.arch.iohwabMetricEmpty': 'Configured · no driver links',
+    'editor.arch.linMetric_one': '{{count}} LIN channel',
+    'editor.arch.linMetric_other': '{{count}} LIN channels',
+    'editor.arch.linifMetric_one': '{{channels}} ch · {{frames}} frame',
+    'editor.arch.linifMetric_other': '{{channels}} ch · {{frames}} frames',
+    'editor.arch.lintrcvMetric_one': '{{count}} transceiver ch',
+    'editor.arch.lintrcvMetric_other': '{{count}} transceiver ch',
+    'editor.arch.linsmMetric_one': '{{channels}} ch · {{schedules}} table',
+    'editor.arch.linsmMetric_other': '{{channels}} ch · {{schedules}} tables',
+    'editor.arch.pickLinChannelTitle': 'Choose LIN channel for {{name}}',
+    'editor.arch.pickLinChannelHint':
+      '{{name}} maps to multiple LIN channels in this project. Choose the exact channel to open:',
+    'editor.arch.pickLinChannelSearchPlaceholder': 'Filter by short name, channel ID, or path…',
+    'editor.arch.pickLinChannelEmpty': 'No matching LIN channels',
+    'editor.arch.pickLinScheduleTitle': 'Choose LIN schedule table',
+    'editor.arch.pickLinScheduleHint':
+      'This LIN channel defines multiple schedule tables. Choose the table to inspect:',
+    'editor.arch.pickLinScheduleSearchPlaceholder': 'Filter by schedule table name or path…',
+    'editor.arch.pickLinScheduleEmpty': 'No matching schedule tables',
+    'editor.arch.linProjectionLoadingNotice':
+      'LIN channel projection for {{module}} is still loading. Try again shortly.',
+    'editor.arch.staleTargetNotice':
+      'Target {{target}} no longer exists in this project. Please select again.',
+    'editor.arch.unconfiguredBannerTitle': '{{name}} is not configured',
+    'editor.arch.unconfiguredBannerBody':
+      'This project does not yet contain a {{name}} module root. Previous selection was cleared; add the module in the configuration tree before editing parameters.',
+    'editor.arch.unconfiguredBannerLinError':
+      'Failed to read LIN channel projection for {{name}}, and no ECUC module root exists in this project. Check diagnostics and retry.',
     'editor.arch.canMetric': '{{count}} ch · {{detail}}',
     'editor.arch.canMetricEmpty': 'Open communication matrix to inspect controllers',
     'editor.arch.cddMetric': 'app/ ownership preserved',
@@ -1955,10 +2085,8 @@ export const editorResources: {
     'editor.arch.plannedShort.Dem': 'Fault memory · unconfigured',
     'editor.arch.plannedShort.NvM': 'NV storage · unconfigured',
     'editor.arch.plannedShort.MemIf': 'Direct to Fee · inactive',
-    'editor.arch.plannedShort.CanTrcv': 'Transceiver · planned',
     'editor.arch.plannedShort.ComM': 'Channel mode · planned',
     'editor.arch.plannedShort.CanNm': 'CAN NM · planned',
-    'editor.arch.plannedShort.IoHwAb': 'Virtual I/O · planned',
     'editor.arch.planned.generic':
       'Planned for a later milestone; no placeholder editing form is shown.',
     'editor.arch.planned.Dem':
@@ -1967,12 +2095,8 @@ export const editorResources: {
       'Non-volatile memory block manager paired with Dem; not configured in this project.',
     'editor.arch.planned.MemIf':
       'M5 planned: in the controlled profile, NvM talks directly to dual-bank Fee and the virtual NOR Fls driver; standalone MemIf is deferred to multi-device memory abstraction.',
-    'editor.arch.planned.CanTrcv':
-      'M4 (v0.4.0) planned: CAN transceiver state machine and sleep/wakeup mode control (host simulation connects CanIf directly to virtual Can controllers today).',
     'editor.arch.planned.ComM': 'Communication mode & sleep/wakeup coordination.',
     'editor.arch.planned.CanNm': 'AUTOSAR CAN Network Management.',
-    'editor.arch.planned.IoHwAb':
-      'M4 (v0.4.0) planned: hardware I/O abstraction channels paired with virtual Dio / Adc / Pwm / Wdg stubs and external MCAL seams.',
     'editor.arch.planned.CDD':
       'Custom drivers and user code live in app/ with strict directory ownership protection; generation never overwrites user sources.',
     'editor.arch.flow.SWC':
@@ -1980,6 +2104,38 @@ export const editorResources: {
     'editor.arch.flow.RTE': 'RTE & BSW Scheduler hub: SWCs ↔ RTE ↔ Com / Dcm / Os',
     'editor.arch.flow.Os':
       'SC1 schedule path: Os → RTE + BSW Scheduler → periodic tasks & runnables → Virtual Host',
+    'editor.arch.flow.OsWithGpt':
+      'SC1 schedule & timer dependency: Os → Gpt hardware timer · Os → RTE + BSW Scheduler → Virtual Host',
+    'editor.arch.flow.Watchdog':
+      'Watchdog supervision: WdgM → WdgIf → Wdg (configured segments only)',
+    'editor.arch.flow.Gpt': 'Hardware timer dependency: Os → Gpt (verified by OsGptChannelRef)',
+    'editor.arch.flow.GptStandalone':
+      'Hardware timer (standalone): no Os → Gpt reference configured in this project',
+    'editor.arch.flow.IoHwAb':
+      'I/O abstraction links: mapped SWC → RTE → IoHwAb → linked MCAL drivers',
+    'editor.arch.flow.Dio': 'Digital I/O branch: IoHwAb → Dio (configured branch only)',
+    'editor.arch.flow.Adc': 'Analog sampling branch: IoHwAb → Adc (configured branch only)',
+    'editor.arch.flow.Pwm': 'PWM output branch: IoHwAb → Pwm (configured branch only)',
+    'editor.arch.flow.LinIf':
+      'LIN frame data path: Com → PduR → LinIf → Lin (verified segments only)',
+    'editor.arch.flow.LinIfTrcv':
+      'LIN data & transceiver control: Com → PduR → LinIf → Lin · control branch LinIf → LinTrcv',
+    'editor.arch.flow.Lin': 'LIN MCAL driver path: Com → PduR → LinIf → Lin',
+    'editor.arch.flow.LinTrcv':
+      'LIN transceiver control & wakeup: LinIf → LinTrcv · wakeup to EcuM',
+    'editor.arch.flow.LinSM': 'LIN management: ComM → LinSM → LinIf · mode indication LinSM → BswM',
+    'editor.arch.flow.ComLin': 'LIN signal path: SWCs ↔ RTE ↔ Com → PduR → LinIf → Lin',
+    'editor.arch.flow.ComMixed': 'Multi-bus signal path: SWCs ↔ RTE ↔ Com → PduR → CanIf / LinIf',
+    'editor.arch.flow.PduRLin': 'LIN I-PDU routing: Com → PduR → LinIf → Lin',
+    'editor.arch.flow.PduRMixed': 'Multi-bus I-PDU routing: Com / Dcm ↔ PduR → CanIf / LinIf',
+    'editor.arch.flow.ComMLin':
+      'LIN mode management: RTE ↔ ComM → LinSM → LinIf · ComM → BswM → EcuM',
+    'editor.arch.flow.ComMMixed':
+      'Multi-bus mode management: ComM → CanSM / LinSM · Nm coordination',
+    'editor.arch.flow.BswMLin': 'LIN mode indication: EcuM → BswM · LinSM → BswM',
+    'editor.arch.flow.BswMMixed': 'Mode management: EcuM → BswM · CanSM and LinSM mode indications',
+    'editor.arch.flow.EcuMWakeup':
+      'Lifecycle & wakeup: Virtual Host → EcuM → Os / BswM · linked LIN wakeup source',
     'editor.arch.flow.BswM': 'Mode path: EcuM → BswM → CanSM → CanIf / Com',
     'editor.arch.flow.EcuM': 'Startup path: Virtual Host → EcuM → Os / BswM → BSW init',
     'editor.arch.flow.Det':
@@ -2023,6 +2179,19 @@ export const editorResources: {
     'editor.comm.zeroChannelsHint':
       'The project is in a valid 0-channel state with other module configurations intact. Import a DBC to add a channel at any time, or press Ctrl+Z to undo the last removal.',
     'editor.comm.zeroChannelsAddAction': 'Import DBC to add CAN channel',
+    'editor.comm.linLoadingTitle': 'Loading LIN channel projection',
+    'editor.comm.linLoadingHint':
+      'The requested LIN channel will open automatically once projection finishes loading.',
+    'editor.comm.linMissingTitle': 'Requested LIN channel was not found',
+    'editor.comm.linMissingHint':
+      'Channel {{path}} does not exist in this project. Current view was kept instead of guessing another channel.',
+    'editor.comm.linChooseOther': 'Return to available channels',
+    'editor.comm.lin.scheduleGuardBlocked':
+      'Unapplied configuration changes or slot delay drafts are present. Apply or discard them before switching LIN sub-tabs or schedule tables.',
+    'editor.comm.lin.staleScheduleNotice':
+      'Schedule table {{path}} does not exist on this LIN channel. Choose a table below.',
+    'editor.comm.lin.multiSchedulePrompt':
+      'Multiple schedule tables are available on this channel. Choose one to inspect:',
     'editor.comm.channelTabs': 'CAN channels',
     'editor.comm.conflictBadge': 'Conflict',
     'editor.comm.gatewayTab': 'Cross-channel gateway',

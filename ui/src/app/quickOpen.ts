@@ -1,15 +1,60 @@
 import type { Text } from '../i18n';
-import type { ConfigurationChange, IntegrationInspection, ProjectProjection } from '../ipc/types';
+import type {
+  ConfigurationChange,
+  IntegrationInspection,
+  LinCommunicationProjection,
+  ProjectProjection,
+} from '../ipc/types';
 import { displayPath } from '../pathDisplay';
 import { labelFromPath } from '../shared/ui/forms';
 import { objectRoleClass } from '../features/project/objectRole';
 import { moduleLabel, moduleName } from '../features/project/projectGroups';
 import type { ObjectMarks } from '../features/project/projectGroups';
 import { formatDecIdentifier } from '../features/views/bitLayout';
-import { buildCommunicationModel, buildDiagnosticsModel } from '../features/views/model';
+import {
+  ARCH_MODULE_META,
+  DELIVERED_ARCH_MODULES,
+  buildCommunicationModel,
+  buildDiagnosticsModel,
+  moduleConfigurationState,
+  type LinProjectionStatus,
+  type ModuleConfigState,
+} from '../features/views/model';
 import type { Command } from './commands';
 
 export type QuickOpenItem =
+  | {
+      kind: 'module';
+      id: string;
+      moduleId: string;
+      title: string;
+      subtitleKey: string;
+      configState: ModuleConfigState;
+      badge: string;
+      roleClass: string;
+      searchText: string;
+    }
+  | {
+      kind: 'lin-channel';
+      id: string;
+      linChannelPath: string;
+      channelId: number | null;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
+  | {
+      kind: 'lin-schedule';
+      id: string;
+      linChannelPath: string;
+      linSchedulePath: string;
+      channelName: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      searchText: string;
+    }
   | {
       kind: 'object';
       id: string;
@@ -106,6 +151,8 @@ export type QuickOpenDiagnosticItem = Extract<
 >;
 
 export type GroupedQuickOpenResults = {
+  modules: Extract<QuickOpenItem, { kind: 'module' }>[];
+  lin: Extract<QuickOpenItem, { kind: 'lin-channel' | 'lin-schedule' }>[];
   can: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>[];
   diagnostics: QuickOpenDiagnosticItem[];
   objects: Extract<QuickOpenItem, { kind: 'object' }>[];
@@ -198,15 +245,105 @@ function loweredQuickOpen(item: QuickOpenItem) {
   return cached;
 }
 
-/** Builds searchable Quick Open entries for CAN frames/signals, ECUC objects, and source files. */
+/** Builds searchable Quick Open entries for modules, LIN channels/schedules, CAN frames/signals, diagnostics, ECUC objects, and source files. */
 export function buildQuickOpenItems(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
   changes: readonly ConfigurationChange[],
   savedValues: Readonly<Record<string, string>> | null,
+  linProjection: LinCommunicationProjection | null = null,
+  linProjectionStatus: LinProjectionStatus = 'idle',
 ): QuickOpenItem[] {
   if (!projection) return [];
   const items: QuickOpenItem[] = [];
+  const seenIds = new Set<string>();
+  const pushUnique = (item: QuickOpenItem) => {
+    if (seenIds.has(item.id)) return;
+    seenIds.add(item.id);
+    items.push(item);
+  };
+
+  // 0. Delivered architecture modules (33 delivered modules; deduplicated by moduleId).
+  for (const moduleId of DELIVERED_ARCH_MODULES) {
+    const meta = ARCH_MODULE_META[moduleId];
+    const configState = moduleConfigurationState(
+      moduleId,
+      projection,
+      linProjection,
+      linProjectionStatus,
+    );
+    pushUnique({
+      kind: 'module',
+      id: `module:${moduleId}`,
+      moduleId,
+      title: moduleId,
+      subtitleKey: meta?.layerKey ?? 'editor.arch.layer.bsw',
+      configState,
+      badge: moduleId,
+      roleClass: meta?.roleClass ?? '',
+      searchText: [moduleId, ...(meta?.aliases ?? [])].filter(Boolean).join(' '),
+    });
+  }
+
+  // 0b. LIN channels & schedule tables (deduplicated by full channel/table path).
+  for (const ch of linProjection?.channels ?? []) {
+    const chBadge = ch.linChannelId !== null ? `LIN #${ch.linChannelId}` : 'LIN';
+    const baudText = ch.baudrate ? `${ch.baudrate} bps` : null;
+    const chSubParts = [
+      ch.role !== 'UNKNOWN' ? ch.role : null,
+      baudText,
+      ch.linIfChannelPath,
+    ].filter(Boolean);
+    pushUnique({
+      kind: 'lin-channel',
+      id: `lin-channel:${ch.linIfChannelPath}`,
+      linChannelPath: ch.linIfChannelPath,
+      channelId: ch.linChannelId,
+      title: ch.shortName,
+      subtitle: chSubParts.join(' · '),
+      badge: chBadge,
+      searchText: [
+        ch.shortName,
+        ch.channelKey,
+        ch.linIfChannelPath,
+        ch.linChannelPath ?? '',
+        ch.linSmChannelPath ?? '',
+        ch.linTrcvChannelPath ?? '',
+        ch.linChannelId !== null ? `#${ch.linChannelId} ${ch.linChannelId}` : '',
+        'LIN',
+        'LinIf',
+        'channel',
+        '通道',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    });
+    for (const table of ch.schedules) {
+      pushUnique({
+        kind: 'lin-schedule',
+        id: `lin-schedule:${ch.linIfChannelPath}:${table.path}`,
+        linChannelPath: ch.linIfChannelPath,
+        linSchedulePath: table.path,
+        channelName: ch.shortName,
+        title: table.shortName,
+        subtitle: `${ch.shortName} · ${table.path}`,
+        badge: table.handle !== null ? `#${table.handle}` : 'Schedule',
+        searchText: [
+          table.shortName,
+          table.path,
+          ch.shortName,
+          ch.linIfChannelPath,
+          table.handle !== null ? `#${table.handle} ${table.handle}` : '',
+          'LIN',
+          'LinSM',
+          'schedule',
+          '调度表',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    }
+  }
 
   // 1. CAN frames & signals (jump to CommunicationView with exact commFocus).
   const comm = buildCommunicationModel(projection, inspection, changes, emptyMarks, savedValues);
@@ -214,7 +351,7 @@ export function buildQuickOpenItems(
   for (const frame of comm.frames) {
     const channelName = channelNames.get(frame.channelId) ?? frame.channelId;
     const hexBare = frame.canIdDisplay.replace(/^0x/i, '');
-    items.push({
+    pushUnique({
       kind: 'can-frame',
       id: `can-frame:${frame.channelId}:${frame.id}`,
       channelId: frame.channelId,
@@ -238,7 +375,7 @@ export function buildQuickOpenItems(
         .join(' '),
     });
     for (const signal of frame.signals) {
-      items.push({
+      pushUnique({
         kind: 'can-signal',
         id: `can-signal:${frame.channelId}:${frame.id}:${signal.id}`,
         channelId: frame.channelId,
@@ -447,7 +584,7 @@ export function buildQuickOpenItems(
     const title = moduleLabel(obj);
     const mod = moduleName(obj);
     const badge = mod ?? (obj.kind === 'ECUC-CONTAINER-VALUE' ? 'ECUC' : obj.kind);
-    items.push({
+    pushUnique({
       kind: 'object',
       id: `object:${obj.objectId}`,
       objectId: obj.objectId,
@@ -461,11 +598,11 @@ export function buildQuickOpenItems(
     });
   }
 
-  // 3. Project ARXML/source files.
+  // 4. Project ARXML/source files.
   for (const src of projection.sources) {
     const fileName = labelFromPath(src.path);
     const cleanPath = displayPath(src.path);
-    items.push({
+    pushUnique({
       kind: 'source',
       id: `source:${src.sourceId}`,
       sourceId: src.sourceId,
@@ -479,28 +616,50 @@ export function buildQuickOpenItems(
   return items;
 }
 
-/** Filters and ranks Quick Open items into CAN, diagnostic, ECUC object, and source file groups. */
+/** Filters and ranks Quick Open items into module, LIN, CAN, diagnostic, ECUC object, and source file groups. */
 export function filterQuickOpenItems(
   items: readonly QuickOpenItem[],
   query: string,
   limitPerGroup = 18,
 ): GroupedQuickOpenResults {
+  const moduleHits: {
+    item: Extract<QuickOpenItem, { kind: 'module' }>;
+    score: number;
+    exactTitle: boolean;
+  }[] = [];
+  const linHits: {
+    item: Extract<QuickOpenItem, { kind: 'lin-channel' | 'lin-schedule' }>;
+    score: number;
+    exactTitle: boolean;
+  }[] = [];
   const canHits: {
     item: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>;
     score: number;
+    exactTitle: boolean;
   }[] = [];
-  const diagHits: { item: QuickOpenDiagnosticItem; score: number }[] = [];
-  const objectHits: { item: Extract<QuickOpenItem, { kind: 'object' }>; score: number }[] = [];
-  const sourceHits: { item: Extract<QuickOpenItem, { kind: 'source' }>; score: number }[] = [];
+  const diagHits: { item: QuickOpenDiagnosticItem; score: number; exactTitle: boolean }[] = [];
+  const objectHits: {
+    item: Extract<QuickOpenItem, { kind: 'object' }>;
+    score: number;
+    exactTitle: boolean;
+  }[] = [];
+  const sourceHits: {
+    item: Extract<QuickOpenItem, { kind: 'source' }>;
+    score: number;
+    exactTitle: boolean;
+  }[] = [];
 
   const trimmed = query.trim();
-  const tokens = trimmed ? trimmed.toLocaleLowerCase().split(/\s+/).filter(Boolean) : [];
+  const normalizedQuery = trimmed.toLocaleLowerCase();
+  const tokens = trimmed ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
   const hasQuery = tokens.length > 0;
 
   for (const item of items) {
     let score = 0;
+    let exactTitle = false;
     if (hasQuery) {
       const { titleLower, searchLower } = loweredQuickOpen(item);
+      exactTitle = titleLower === normalizedQuery;
       let matched = true;
       for (const token of tokens) {
         const titleHit = fuzzyTokenScoreLower(token, item.title, titleLower);
@@ -512,6 +671,13 @@ export function filterQuickOpenItems(
         score += (titleHit ?? 0) * 2 + (fullHit ?? 0);
       }
       if (!matched) continue;
+    } else if (item.kind === 'module' && moduleHits.length >= limitPerGroup) {
+      continue;
+    } else if (
+      (item.kind === 'lin-channel' || item.kind === 'lin-schedule') &&
+      linHits.length >= limitPerGroup
+    ) {
+      continue;
     } else if (
       (item.kind === 'can-frame' || item.kind === 'can-signal') &&
       canHits.length >= limitPerGroup
@@ -522,8 +688,13 @@ export function filterQuickOpenItems(
     } else if (item.kind === 'source' && sourceHits.length >= limitPerGroup) {
       continue;
     }
-    if (item.kind === 'can-frame' || item.kind === 'can-signal') {
-      canHits.push({ item, score });
+
+    if (item.kind === 'module') {
+      moduleHits.push({ item, score, exactTitle });
+    } else if (item.kind === 'lin-channel' || item.kind === 'lin-schedule') {
+      linHits.push({ item, score, exactTitle });
+    } else if (item.kind === 'can-frame' || item.kind === 'can-signal') {
+      canHits.push({ item, score, exactTitle });
     } else if (
       item.kind === 'diag-did' ||
       item.kind === 'diag-dtc' ||
@@ -531,23 +702,26 @@ export function filterQuickOpenItems(
       item.kind === 'diag-security' ||
       item.kind === 'diag-nvm'
     ) {
-      diagHits.push({ item, score });
+      diagHits.push({ item, score, exactTitle });
     } else if (item.kind === 'object') {
-      objectHits.push({ item, score });
+      objectHits.push({ item, score, exactTitle });
     } else {
-      sourceHits.push({ item, score });
+      sourceHits.push({ item, score, exactTitle });
     }
   }
 
   const byRank = <T extends QuickOpenItem>(
-    left: { item: T; score: number },
-    right: { item: T; score: number },
+    left: { item: T; score: number; exactTitle: boolean },
+    right: { item: T; score: number; exactTitle: boolean },
   ) =>
+    Number(right.exactTitle) - Number(left.exactTitle) ||
     right.score - left.score ||
     left.item.title.length - right.item.title.length ||
     left.item.title.localeCompare(right.item.title);
 
   if (hasQuery) {
+    moduleHits.sort(byRank);
+    linHits.sort(byRank);
     canHits.sort(byRank);
     diagHits.sort(byRank);
     objectHits.sort(byRank);
@@ -555,6 +729,8 @@ export function filterQuickOpenItems(
   }
 
   return {
+    modules: moduleHits.slice(0, limitPerGroup).map((hit) => hit.item),
+    lin: linHits.slice(0, limitPerGroup).map((hit) => hit.item),
     can: canHits.slice(0, limitPerGroup).map((hit) => hit.item),
     diagnostics: diagHits.slice(0, limitPerGroup).map((hit) => hit.item),
     objects: objectHits.slice(0, limitPerGroup).map((hit) => hit.item),
