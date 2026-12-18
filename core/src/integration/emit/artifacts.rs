@@ -33,6 +33,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "CanIf" => Some("CANIF_STATE"),
         "CanSM" => Some("CANSM_STATE"),
         "CanNm" => Some("CANNM_STATE"),
+        "Nm" => Some("NM_STATE"),
         "CanTp" => Some("CANTP_STATE"),
         "Com" => Some("COM_STATE"),
         "ComM" => Some("COMM_STATE"),
@@ -258,7 +259,7 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
             .contains_key("bsw/comm/LinSM/src/LinSM.c")
             .then_some("LinSM"),
     )
-    .chain(["CanSM", "CanNm"].into_iter().filter(|module| {
+    .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
         delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
     })) {
         let path = format!("generated/include/SchM_{module}.h");
@@ -1330,7 +1331,7 @@ fn select_module_sources(
                     || *name == format!("{module}.h")
                     || (name.starts_with(&format!("{module}_")) && name.ends_with(".h"))
                     || name.starts_with(&format!("SchM_{module}_Host"))
-                    || (matches!(module, "CanSM" | "CanNm") && name == "SchM_Mode_Host.c")
+                    || (matches!(module, "CanSM" | "CanNm" | "Nm") && name == "SchM_Mode_Host.c")
                     || *name == format!("SchM_{module}.h")
                     || (module == "CanTrcv" && name == "CanTrcv_Host.c")
                     || (module == "Dio" && name == "Dio_Host.c")
@@ -1413,6 +1414,15 @@ fn render_module_entries_and_entities(
                 name.as_str(),
                 "CanIf_RxIndication"
                     | "CanIf_TxConfirmation"
+                    | "CanIf_TriggerTransmit"
+                    | "CanNm_RxIndication"
+                    | "CanNm_TxConfirmation"
+                    | "CanNm_TriggerTransmit"
+                    | "CanNm_ConfirmPnAvailability"
+                    | "ComM_Nm_UpdateERA"
+                    | "ComM_Nm_UpdateEIRA"
+                    | "PduR_CanNmTxConfirmation"
+                    | "PduR_CanNmTriggerTransmit"
                     | "CanIf_ControllerModeIndication"
                     | "CanIf_ControllerBusOff"
                     | "CanSM_ControllerBusOff"
@@ -1583,6 +1593,7 @@ fn render_module_dependencies(
             ("Can", "Can_GetControllerTxErrorCounter"),
             ("LSduR", "LSduR_CanIfRxIndication"),
             ("LSduR", "LSduR_CanIfTxConfirmation"),
+            ("LSduR", "LSduR_CanIfTriggerTransmit"),
             ("Det", "Det_ReportRuntimeError"),
         ],
         "LSduR" => vec![
@@ -1662,6 +1673,78 @@ fn render_module_dependencies(
                 ("CanSM", "CanSM_RequestComMode"),
                 ("CanSM", "CanSM_GetCurrentComMode"),
             ]),
+            _ => {}
+        }
+    }
+    if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network)
+        && let Some(first) = network.can_nm.first()
+    {
+        let channels = &network.can_nm;
+        let pn = channels.iter().any(|ch| ch.options.pn_length != 0);
+        let user = channels.iter().any(|ch| ch.options.user.is_some());
+        match module {
+            "CanNm" => {
+                imported_entries.extend([
+                    ("Det", "Det_ReportRuntimeError"),
+                    ("Nm", "Nm_NetworkStartIndication"),
+                    ("Nm", "Nm_NetworkMode"),
+                    ("Nm", "Nm_PrepareBusSleepMode"),
+                    ("Nm", "Nm_BusSleepMode"),
+                ]);
+                if first.options.dev {
+                    imported_entries.push(("Det", "Det_ReportError"));
+                }
+                if !network.passive {
+                    imported_entries.push(("LSduR", "LSduR_CanNmTransmit"));
+                    if !first.options.confirm {
+                        imported_entries.push(("Nm", "Nm_TxTimeoutException"));
+                    }
+                }
+                if first.options.coordinator {
+                    imported_entries.extend([
+                        ("Nm", "Nm_CoordReadyToSleepIndication"),
+                        ("Nm", "Nm_CoordReadyToSleepCancellation"),
+                    ]);
+                }
+                if channels.iter().any(|ch| ch.options.remote != 0) {
+                    imported_entries.extend([
+                        ("Nm", "Nm_RemoteSleepIndication"),
+                        ("Nm", "Nm_RemoteSleepCancellation"),
+                    ]);
+                }
+                if channels.iter().any(|ch| ch.options.wake_mask != 0) {
+                    imported_entries.push(("Nm", "Nm_CarWakeUpIndication"));
+                }
+                if pn {
+                    imported_entries.extend([
+                        ("Nm", "Nm_PncBitVectorRxIndication"),
+                        ("Nm", "Nm_PncBitVectorTxIndication"),
+                        ("Nm", "Nm_PncBitVectorTxConfirmation"),
+                        ("CanSM", "CanSM_TxTimeoutException"),
+                    ]);
+                }
+                if user {
+                    imported_entries.extend([
+                        ("PduR", "PduR_CanNmTriggerTransmit"),
+                        ("PduR", "PduR_CanNmTxConfirmation"),
+                    ]);
+                }
+            }
+            "CanSM" if pn => imported_entries.push(("CanNm", "CanNm_ConfirmPnAvailability")),
+            "Nm" if pn => imported_entries.extend([
+                ("ComM", "ComM_Nm_UpdateERA"),
+                ("ComM", "ComM_Nm_UpdateEIRA"),
+            ]),
+            "PduR" if user => imported_entries.push(("CanNm", "CanNm_Transmit")),
+            "LSduR" => {
+                imported_entries.push(("CanNm", "CanNm_RxIndication"));
+                if !network.passive {
+                    imported_entries.push(("CanNm", "CanNm_TriggerTransmit"));
+                    if !first.options.confirm {
+                        imported_entries.push(("CanNm", "CanNm_TxConfirmation"));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -2189,7 +2272,12 @@ pub(in crate::integration) fn files(
         contracts.retain(|entry| match entry.symbol.as_str() {
             "CanSM_SetEcuPassive" => general.passive,
             "CanSM_SetBaudrate" => general.baud,
-            "CanSM_ConfirmCtrlPnAvailability" => false,
+            "CanSM_ConfirmCtrlPnAvailability" => plan.mode_runtime.as_ref().is_some_and(|mode| {
+                mode.network
+                    .can_nm
+                    .iter()
+                    .any(|ch| ch.options.pn_length != 0)
+            }),
             _ => true,
         });
     }
@@ -2212,6 +2300,35 @@ pub(in crate::integration) fn files(
                 });
             }
         }
+    }
+    if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network)
+        && let Some(contracts) = entries.get_mut("CanNm")
+    {
+        let channels = &network.can_nm;
+        contracts.retain(|entry| match entry.symbol.as_str() {
+            "CanNm_NetworkRequest" | "CanNm_NetworkRelease" | "CanNm_TriggerTransmit" => {
+                !network.passive
+            }
+            "CanNm_TxConfirmation" => {
+                !network.passive && channels.iter().any(|ch| !ch.options.confirm)
+            }
+            "CanNm_RepeatMessageRequest" => channels.iter().any(|ch| ch.node_detection),
+            "CanNm_GetUserData" => channels.iter().any(|ch| ch.options.user_enabled),
+            "CanNm_Transmit" => channels
+                .iter()
+                .any(|ch| ch.options.user.is_some() || ch.options.pn_length != 0),
+            "CanNm_SetUserData" => {
+                !network.passive
+                    && channels
+                        .iter()
+                        .any(|ch| ch.options.user_enabled && ch.options.user.is_none())
+            }
+            "CanNm_RequestBusSynchronization" => channels.iter().any(|ch| ch.options.synchronize),
+            "CanNm_CheckRemoteSleepIndication" => channels.iter().any(|ch| ch.options.remote > 0),
+            "CanNm_SetSleepReadyBit" => channels.iter().any(|ch| ch.options.coordinator),
+            "CanNm_ConfirmPnAvailability" => channels.iter().any(|ch| ch.options.pn_length > 0),
+            _ => true,
+        });
     }
     let (types, elements) = render_native_base_types(plan, delivered, &entries)?;
     let modules: &[&str] = &[

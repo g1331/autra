@@ -30,8 +30,9 @@ typedef enum {
 
 /** Implementation route owner; keeps equal upper IDs in separate module namespaces. */
 typedef enum {
-    LSDUR_UP_PDUR = 0, /**< Source or destination is PDUR. */
-    LSDUR_UP_CANTP = 1 /**< Source or destination is CANTP. */
+    LSDUR_UP_PDUR = 0,  /**< Source or destination is PDUR. */
+    LSDUR_UP_CANTP = 1, /**< Source or destination is CANTP. */
+    LSDUR_UP_CANNM = 2  /**< CAN network management. */
 } LSduR_UpperType;
 
 /** Synchronous upper receive callback; descriptors and bytes are borrowed until return. */

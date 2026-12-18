@@ -4,6 +4,8 @@
 
 ### Breaking
 
+- Regenerate CAN NM packages and rebuild direct consumers of CanIf, LSduR, PduR, CanNm and Nm. Initialize LSduR and PduR before CanNm, then initialize Nm. Supply the selected CanNm global and channel switches and the Nm PNC vector length. The passive configuration omits active transmit services. (#999)
+
 - Regenerate Nm packages and rebuild direct consumers. Add NmGlobalConstants/NmNumberOfChannels, NmGlobalProperties/NmDevErrorDetect and NmCoordinatorSupportEnabled to existing Nm configurations. Initialize CanNm before calling `Nm_Init(NULL_PTR)`. Nm now uses the linked channel and partition table and exposes shared types in `NmStack_types.h`. (#876)
 
 - Regenerate ECU packages and rebuild direct COM configuration consumers for the extended signal and PDU rows. Group, deferred receive and snapshot storage sizes are derived from the selected configuration. (#821)

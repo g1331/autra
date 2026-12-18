@@ -70,6 +70,8 @@ typedef enum { COMM_NM_IDLE, COMM_NM_START, COMM_NM_KEEP_AWAKE, COMM_NM_RELEASE 
 typedef struct {
     ComM_StateType state;        /**< Figure 7.7 state. */
     boolean allowed;             /**< CommunicationAllowed. */
+    uint8 era;                   /**< External PNC requests for this channel. */
+    uint8 eira;                  /**< Last aggregate from Nm. */
     boolean diagnostic;          /**< Active diagnostic demand. */
     boolean wakeup;              /**< Wake-up until FULL. */
     uint32 minimum_remaining;    /**< Minimum FULL periods. */
@@ -181,7 +183,7 @@ static COMM_CODE boolean ComM_Valid(const ComM_ConfigType *config)
 static COMM_CODE boolean
 ComM_LocalDemand(const ComM_ChannelStateType *state, NetworkHandleType channel)
 {
-    boolean demand = state->diagnostic;
+    boolean demand = state->diagnostic || ((state->era & state->eira) != 0u);
     for (uint16 i = 0u;
          ((i < COMM_USER_CAPACITY) && (i < comm_configuration->user_count)) && !demand;
          ++i) {
@@ -771,6 +773,30 @@ ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType
 #if (ECU_CANNM_ENABLED == STD_ON)
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
+COMM_CODE void ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitVectorPtr)
+{
+    SchM_Enter_ComM_COMM_STATE();
+    const uint16 index = ComM_Channel(comm_configuration, Channel);
+    if ((index < COMM_CHANNEL_CAPACITY) && (PncBitVectorPtr != NULL_PTR)) {
+        comm_channels[index].era = *PncBitVectorPtr;
+        ComM_Evaluate(index);
+    }
+    SchM_Exit_ComM_COMM_STATE();
+}
+
+COMM_CODE void ComM_Nm_UpdateEIRA(const uint8 *PncBitVectorPtr)
+{
+    SchM_Enter_ComM_COMM_STATE();
+    if ((comm_configuration != NULL_PTR) && (PncBitVectorPtr != NULL_PTR)) {
+        for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < comm_configuration->channel_count);
+             ++i) {
+            comm_channels[i].eira = *PncBitVectorPtr;
+            ComM_Evaluate(i);
+        }
+    }
+    SchM_Exit_ComM_COMM_STATE();
+}
+
 COMM_CODE void ComM_Nm_NetworkStartIndication(NetworkHandleType Channel)
 {
     SchM_Enter_ComM_COMM_STATE();

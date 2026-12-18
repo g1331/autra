@@ -63,6 +63,29 @@ COMM_CODE void ComM_Nm_PrepareBusSleepMode(NetworkHandleType Channel);
  */
 COMM_CODE void ComM_Nm_BusSleepMode(NetworkHandleType Channel);
 
+/** Apply the external requests for a single network.
+ * @param[in] Channel Configured channel.
+ * @param[in] PncBitVectorPtr One byte of external requests.
+ * @par Return
+ * None.
+ * Preconditions: Initialized.
+ * Context: Nm main function outside exclusive areas.
+ * Reentrancy: Reentrant for different channels.
+ * Ownership: Input copied before return.
+ */
+COMM_CODE void ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitVectorPtr);
+
+/** Apply the ECU-wide aggregate to the partial network state.
+ * @param[in] PncBitVectorPtr One byte of aggregated requests.
+ * @par Return
+ * None.
+ * Preconditions: Initialized.
+ * Context: Nm main function outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: Input copied before return.
+ */
+COMM_CODE void ComM_Nm_UpdateEIRA(const uint8 *PncBitVectorPtr);
+
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"
 

@@ -60,7 +60,8 @@ typedef enum {
 typedef enum {
     PDUR_LO_LSDUR = 0, /**< Unbuffered interface route through LSduR. */
     PDUR_LO_CANTP = 1, /**< Transport route through CanTp. */
-    PDUR_LO_LINIF = 2  /**< Interface route through LinIf. */
+    PDUR_LO_LINIF = 2, /**< Interface route through LinIf. */
+    PDUR_LO_CANNM = 3  /**< User data route through CanNm. */
 } PduR_LowerType;
 
 /** Lower transmit callback; borrows info until return and reports request acceptance. */

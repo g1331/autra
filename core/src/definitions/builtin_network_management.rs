@@ -86,6 +86,50 @@ fn can_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container(channel, 1, None)?;
     a.floats(global, "CanNmMainFunctionPeriod", None, 1)?;
     a.booleans(global, "CanNmComControlEnabled CanNmPassiveModeEnabled", 1)?;
+    a.booleans(global,"CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi",1)?;
+    for name in [
+        "CanNmDevErrorDetect",
+        "CanNmGlobalPnSupport",
+        "CanNmVersionInfoApi",
+    ] {
+        a.default(global, name, "false");
+    }
+    a.booleans(channel,"CanNmBusLoadReductionActive CanNmCarWakeUpRxEnabled CanNmRepeatMsgIndEnabled CanNmStayInPbsEnabled",1)?;
+    for name in [
+        "CanNmActiveWakeupBitEnabled",
+        "CanNmAllNmMessagesKeepAwake",
+        "CanNmCarWakeUpFilterEnabled",
+        "CanNmDynamicPncToChannelMappingEnabled",
+        "CanNmPnEnabled",
+        "CanNmPnHandleMultipleNetworkRequests",
+        "CanNmSynchronizedPncShutdownEnabled",
+    ] {
+        a.booleans(channel, name, 0)?;
+        a.default(channel, name, "false");
+    }
+    for name in ["CanNmCarWakeUpRxEnabled", "CanNmStayInPbsEnabled"] {
+        a.default(channel, name, "false");
+    }
+    a.integers(
+        channel,
+        "CanNmCarWakeUpBitPosition CanNmCarWakeUpBytePosition",
+        "0",
+        "7",
+        0,
+    )?;
+    a.integers(channel, "CanNmCarWakeUpFilterNodeId", "0", U8, 0)?;
+    a.floats_min(channel, "CanNmMsgReducedTime", "0.001", Some("65.535"), 1)?;
+    a.floats_min(
+        channel,
+        "CanNmRemoteSleepIndTime",
+        "0.001",
+        Some("65.535"),
+        0,
+    )?;
+    let user = format!("{channel}/CanNmUserDataTxPdu");
+    a.container(&user, 0, Some(1))?;
+    a.integers(&user, "CanNmTxUserDataPduId", "0", U16, 1)?;
+    a.reference(&user, "CanNmTxUserDataPduRef", PDU, 1, Some(1))?;
     a.integers(channel, "CanNmImmediateNmTransmissions", "0", U8, 1)?;
     a.integers(channel, "CanNmNodeId", "0", U8, 1)?;
     a.floats(channel, "CanNmRepeatMessageTime", Some("65.535"), 1)?;
@@ -122,6 +166,8 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container("Nm/NmGlobalConfig", 1, Some(1))?;
     let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
     a.container(features, 1, Some(1))?;
+    a.booleans(features, "NmPartialNetworkSupportEnabled", 0)?;
+    a.default(features, "NmPartialNetworkSupportEnabled", "false");
     a.booleans(features, "NmComControlEnabled", 1)?;
     a.booleans(features, "NmCoordinatorSupportEnabled", 1)?;
     a.default(features, "NmCoordinatorSupportEnabled", "false");
@@ -130,6 +176,11 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.integers(constants, "NmNumberOfChannels", "1", U8, 1)?;
     let properties = "Nm/NmGlobalConfig/NmGlobalProperties";
     a.container(properties, 1, Some(1))?;
+    a.integers(properties, "NmPncBitVectorOffset", "0", "63", 0)?;
+    a.default(properties, "NmPncBitVectorOffset", "0");
+    a.booleans(properties, "NmPnEiraCalcEnabled", 0)?;
+    a.default(properties, "NmPnEiraCalcEnabled", "false");
+    a.floats_min(properties, "NmPnResetTime", "0.001", Some("65535"), 0)?;
     a.booleans(properties, "NmDevErrorDetect", 1)?;
     a.default(properties, "NmDevErrorDetect", "false");
     a.reference(
@@ -143,6 +194,17 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     let bus_type = "Nm/NmChannelConfig/NmBusType";
     let bus = "Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig";
     a.container(channel, 1, None)?;
+    a.integers(channel, "NmPncBitVectorLength", "0", "63", 1)?;
+    a.default(channel, "NmPncBitVectorLength", "0");
+    for name in ["NmPnEnabled", "NmPnEraCalcEnabled"] {
+        a.booleans(channel, name, 0)?;
+        a.default(channel, name, "false");
+    }
+    let filter = "Nm/NmChannelConfig/NmPnFilterMaskByte";
+    a.container(filter, 0, Some(63))?;
+    a.integers(filter, "NmPnFilterMaskByteIndex", "0", "62", 1)?;
+    a.integers(filter, "NmPnFilterMaskByteValue", "0", U8, 1)?;
+    a.default(filter, "NmPnFilterMaskByteValue", "0");
     a.choice(bus_type, 1, Some(1))?;
     a.container(bus, 0, Some(1))?;
     a.enumeration(

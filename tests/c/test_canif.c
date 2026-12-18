@@ -102,25 +102,13 @@ Std_ReturnType Can_GetControllerTxErrorCounter(uint8 id, uint8 *counter)
     return E_NOT_OK;
 }
 
-boolean CanNm_ConfirmationId(PduIdType id, PduIdType *confirmation)
+Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType id, PduInfoType *info)
 {
-    (void)id;
-    (void)confirmation;
-    return FALSE;
-}
-
-void CanNm_TxConfirmation(PduIdType id, Std_ReturnType result)
-{
-    (void)id;
-    (void)result;
-    TEST_FAIL_MESSAGE("Non-NM confirmation reached CanNm");
-}
-
-void CanNm_RxIndication(PduIdType id, const PduInfoType *info)
-{
-    (void)id;
-    (void)info;
-    TEST_FAIL_MESSAGE("Non-NM frame reached CanNm");
+    TEST_ASSERT_FALSE(seen.area);
+    TEST_ASSERT_EQUAL_UINT(2u, id);
+    info->SduDataPtr[0] = 0x3au;
+    info->SduLength = 1u;
+    return E_OK;
 }
 
 void LSduR_CanIfTxConfirmation(PduIdType id, Std_ReturnType result)
@@ -373,9 +361,22 @@ static void passive_confirms_without_driver_or_polling_success(void)
     TEST_ASSERT_EQUAL_UINT(CANIF_NO_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
 }
 
+static void trigger_requires_an_online_route(void)
+{
+    uint8 bytes[8] = {0u};
+    PduInfoType info = {bytes, NULL_PTR, 8u};
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_TriggerTransmit(99u, &info));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_TriggerTransmit(2u, &info));
+    TEST_ASSERT_EQUAL_UINT(0x3au, bytes[0]);
+    TEST_ASSERT_EQUAL_UINT(1u, info.SduLength);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_TX_OFFLINE));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_TriggerTransmit(2u, &info));
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
+    RUN_TEST(trigger_requires_an_online_route);
     RUN_TEST(buffers_busy_pdus_and_drains_in_can_priority_order);
     RUN_TEST(shared_driver_slot_drains_both_hths_in_can_priority_order);
     RUN_TEST(accepted_direct_write_supersedes_older_pending_payload);

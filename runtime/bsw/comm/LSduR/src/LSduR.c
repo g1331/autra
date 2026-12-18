@@ -6,6 +6,7 @@
 #include "LSduR.h"
 #include "LSduR_PduR.h"
 #include "LSduR_CanTp.h"
+#include "LSduR_CanNm.h"
 #include "LSduR_CanIf.h"
 #include "CanIf.h"
 #include "SchM_LSduR.h"
@@ -45,8 +46,9 @@ static LSDUR_CODE boolean LSduR_Valid(const LSduR_PBConfigType *config)
         for (i = 0u; i < config->transmit_count; ++i) {
             uint16 j;
             const LSduR_TxRouteType *route = &config->transmit[i];
-            if (((route->module != LSDUR_UP_PDUR) && (route->module != LSDUR_UP_CANTP)) ||
-                (route->confirmation == NULL_PTR)) {
+            if (((route->module != LSDUR_UP_PDUR) && (route->module != LSDUR_UP_CANTP) &&
+                 (route->module != LSDUR_UP_CANNM)) ||
+                ((route->confirmation == NULL_PTR) && (route->module != LSDUR_UP_CANNM))) {
                 valid = FALSE;
             }
             for (j = 0u; j < i; ++j) {
@@ -126,6 +128,11 @@ LSDUR_CODE Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoTy
     return LSduR_Transmit(LSDUR_UP_CANTP, TxPduId, PduInfoPtr);
 }
 
+LSDUR_CODE Std_ReturnType LSduR_CanNmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    return LSduR_Transmit(LSDUR_UP_CANNM, TxPduId, PduInfoPtr);
+}
+
 LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
@@ -148,7 +155,7 @@ LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType resu
         uint16 i;
         for (i = 0u; i < config->transmit_count; ++i) {
             const LSduR_TxRouteType *route = &config->transmit[i];
-            if (route->lower == TxPduId) {
+            if ((route->lower == TxPduId) && (route->confirmation != NULL_PTR)) {
                 route->confirmation(route->upper, result);
                 break;
             }

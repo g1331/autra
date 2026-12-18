@@ -6,6 +6,32 @@
 #include "ComM_Nm.h"
 #include "Det.h"
 #include "unity.h"
+#include "SchM_Nm.h"
+
+static boolean nm_locked;
+static uint8 last_era, last_eira;
+static NetworkHandleType last_network;
+void ComM_Nm_UpdateERA(NetworkHandleType network, const uint8 *data)
+{
+    TEST_ASSERT_FALSE(nm_locked);
+    last_network = network;
+    last_era = *data;
+}
+void ComM_Nm_UpdateEIRA(const uint8 *data)
+{
+    TEST_ASSERT_FALSE(nm_locked);
+    last_eira = *data;
+}
+void SchM_Enter_Nm_NM_STATE(void)
+{
+    TEST_ASSERT_FALSE(nm_locked);
+    nm_locked = TRUE;
+}
+void SchM_Exit_Nm_NM_STATE(void)
+{
+    TEST_ASSERT_TRUE(nm_locked);
+    nm_locked = FALSE;
+}
 
 enum { NETWORK = 6u, OTHER_NETWORK = 9u, UNKNOWN_NETWORK = 7u, PASSIVE = 8u };
 typedef enum {
@@ -36,9 +62,9 @@ static struct {
 } observed;
 
 static const Nm_ChannelConfigType channels[] = {
-    {NETWORK, NM_BUSNM_CANNM, 3u, FALSE},
-    {OTHER_NETWORK, NM_BUSNM_CANNM, 3u, FALSE},
-    {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE}};
+    {NETWORK, NM_BUSNM_CANNM, 3u, FALSE, 3u, 3u},
+    {OTHER_NETWORK, NM_BUSNM_CANNM, 3u, FALSE, 3u, 3u},
+    {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE, 0u, 0u}};
 const Nm_ConfigType Nm_Config = {channels, 3u, 3u, NULL_PTR};
 
 static void record(CallType call, NetworkHandleType channel)
@@ -379,6 +405,42 @@ static void test_passive_boundary(void)
     TEST_ASSERT_EQUAL_UINT(PASSIVE_START, observed.call);
 }
 
+/* Verifies: SWS_Nm_00302, 00308, 00312, 00313, 00322–00325, 00533–00535, 91006–91008 */
+/* Verifies: SWS_Nm_00317–00321, 00326–00331 */
+static void test_pnc_per_bit_and_per_channel_expiry(void)
+{
+    Nm_Init(NULL_PTR);
+    uint8 data = 4u;
+    boolean relevant = TRUE;
+    Nm_PncBitVectorRxIndication(NETWORK, &data, &relevant);
+    TEST_ASSERT_FALSE(relevant);
+    data = 1u;
+    Nm_PncBitVectorRxIndication(NETWORK, &data, &relevant);
+    TEST_ASSERT_TRUE(relevant);
+    Nm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, last_era);
+    TEST_ASSERT_EQUAL_UINT(1u, last_eira);
+    data = 2u;
+    Nm_UpdateIRA(OTHER_NETWORK, &data);
+    data = 0u;
+    Nm_PncBitVectorTxIndication(OTHER_NETWORK, &data);
+    TEST_ASSERT_EQUAL_UINT(2u, data);
+    Nm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, last_eira);
+    data = 1u;
+    Nm_PncBitVectorRxIndication(OTHER_NETWORK, &data, &relevant);
+    Nm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(OTHER_NETWORK, last_network);
+    Nm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(NETWORK, last_network);
+    TEST_ASSERT_EQUAL_UINT(0u, last_era);
+    TEST_ASSERT_EQUAL_UINT(3u, last_eira);
+    Nm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, last_eira);
+    Nm_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, last_eira);
+}
+
 int main(void)
 {
     (void)UNITY_BEGIN();
@@ -392,5 +454,6 @@ int main(void)
     RUN_TEST(test_SWS_Nm_00043_get_state_copies_mode_and_state);
     RUN_TEST(test_SWS_Nm_00012_forwards_bus_callbacks_to_comm);
     RUN_TEST(test_SWS_Nm_00234_reports_transmit_timeout);
+    RUN_TEST(test_pnc_per_bit_and_per_channel_expiry);
     return UNITY_END();
 }

@@ -105,6 +105,23 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
             "VARIANT-PRE-COMPILE"
         ]
     );
+    // The six CanNm enum literals are values on the two position parameters.
+    // The ordinary field comparison below checks both sets of permitted values.
+    let cannm = "/AUTOSAR/EcucDefs/CanNm";
+    let in_cannm = |id: &&str| *id == cannm || id.starts_with("/AUTOSAR/EcucDefs/CanNm/");
+    let authored = catalog
+        .definitions()
+        .map(|entry| entry.definition_id.as_str())
+        .filter(in_cannm)
+        .collect::<std::collections::BTreeSet<_>>();
+    let official = oracle
+        .iter()
+        .filter(|(_, node)| !node.has_tag_name("ECUC-ENUMERATION-LITERAL-DEF"))
+        .map(|(id, _)| id.as_str())
+        .filter(in_cannm)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(official.len(), 59);
+    assert_eq!(authored, official);
     // Verifies: ECUC_Nm_00243
     let variants = oracle["/AUTOSAR/EcucDefs/Nm"]
         .descendants()

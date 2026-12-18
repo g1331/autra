@@ -7,6 +7,7 @@
 #include "PduR_Com.h"
 #include "PduR_Dcm.h"
 #include "PduR_CanIf.h"
+#include "PduR_CanNm.h"
 #include "PduR_CanTp.h"
 #include "SchM_PduR.h"
 #include "Det.h"
@@ -113,7 +114,11 @@ static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
             if (((route->module != PDUR_UP_COM) && (route->module != PDUR_UP_DCM) &&
                  (route->module != PDUR_UP_CDD)) ||
                 ((route->lower_module != PDUR_LO_LSDUR) && (route->lower_module != PDUR_LO_CANTP) &&
-                 (route->lower_module != PDUR_LO_LINIF)) ||
+                 (route->lower_module != PDUR_LO_LINIF) &&
+                 (route->lower_module != PDUR_LO_CANNM)) ||
+                ((route->lower_module == PDUR_LO_CANNM) &&
+                 ((route->module != PDUR_UP_COM) || (route->confirmation == NULL_PTR) ||
+                  (route->trigger == NULL_PTR))) ||
                 ((route->module == PDUR_UP_CDD) &&
                  (route->lower_module != PDUR_CDD_LOWER_MODULE)) ||
                 (((route->lower_module == PDUR_LO_LSDUR) ||
@@ -411,7 +416,7 @@ PDUR_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduI
     }
 }
 
-PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+static PDUR_CODE void PduR_Result(PduR_LowerType module, PduIdType TxPduId, Std_ReturnType result)
 {
     /* The direct gateway has no upper completion callback (SWS_PduR_00640). */
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -419,7 +424,7 @@ PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result
         uint16 i;
         for (i = 0u; i < config->transmit_count; ++i) {
             const PduR_TxRouteType *route = &config->transmit[i];
-            if ((route->lower_module == PDUR_LO_LSDUR) && (route->lower == TxPduId)) {
+            if ((route->lower_module == module) && (route->lower == TxPduId)) {
                 route->confirmation(route->upper, result);
                 break;
             }
@@ -427,7 +432,8 @@ PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result
     }
 }
 
-PDUR_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+static PDUR_CODE Std_ReturnType
+PduR_Fill(PduR_LowerType module, PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
     Std_ReturnType result = E_NOT_OK;
@@ -435,7 +441,7 @@ PDUR_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoTyp
         uint16 i;
         for (i = 0u; i < config->transmit_count; ++i) {
             const PduR_TxRouteType *route = &config->transmit[i];
-            if ((route->lower_module == PDUR_LO_LSDUR) && (route->lower == TxPduId) &&
+            if ((route->lower_module == module) && (route->lower == TxPduId) &&
                 (route->trigger != NULL_PTR)) {
                 result = route->trigger(route->upper, PduInfoPtr);
                 break;
@@ -443,6 +449,26 @@ PDUR_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoTyp
         }
     }
     return result;
+}
+
+PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    PduR_Result(PDUR_LO_LSDUR, TxPduId, result);
+}
+
+PDUR_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+{
+    return PduR_Fill(PDUR_LO_LSDUR, TxPduId, PduInfoPtr);
+}
+
+PDUR_CODE void PduR_CanNmTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+{
+    PduR_Result(PDUR_LO_CANNM, TxPduId, result);
+}
+
+PDUR_CODE Std_ReturnType PduR_CanNmTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+{
+    return PduR_Fill(PDUR_LO_CANNM, TxPduId, PduInfoPtr);
 }
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

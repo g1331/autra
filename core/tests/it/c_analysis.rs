@@ -50,7 +50,6 @@ fn nm_profiles_enforce_passive_mode_and_direct_routes() {
         "{issues:#?}"
     );
     let mut burst = nm::sources(1, 1, false, false);
-    // Rejects: ECUC_CanNm_00056 => SWS_CanNm_00334
     mainline::parameter(&mut burst, "Channel0", "CanNmImmediateNmTransmissions", "1");
     let issues = mainline::build(&burst)
         .err()

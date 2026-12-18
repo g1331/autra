@@ -2139,6 +2139,7 @@ fn prepared_bsw_entries_describe_actual_call_mechanisms_and_implementation_polic
         ("CanIf", "CanIf_GetPduMode", "true", "true", "REGULAR"),
         ("CanIf", "CanIf_SetPduMode", "false", "true", "REGULAR"),
         ("CanIf", "CanIf_RxIndication", "true", "true", "CALLBACK"),
+        ("CanIf", "CanIf_TriggerTransmit", "true", "true", "CALLBACK"),
         ("CanIf", "CanIf_TxConfirmation", "true", "true", "CALLBACK"),
         (
             "CanIf",
@@ -2317,6 +2318,7 @@ fn canif_header_declares_only_standard_services() {
         "CanIf_SetBaudrate",
         "CanIf_GetTxConfirmationState",
         "CanIf_RxIndication",
+        "CanIf_TriggerTransmit",
         "CanIf_TxConfirmation",
         "CanIf_ControllerModeIndication",
         "CanIf_ControllerBusOff",

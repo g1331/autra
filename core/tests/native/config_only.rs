@@ -151,6 +151,14 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap(),
         ),
         (
+            "host-pn",
+            super::mainline::build(&super::nm::partial_network()).unwrap(),
+        ),
+        (
+            "host-nm-user",
+            super::mainline::build(&super::nm::user_data()).unwrap(),
+        ),
+        (
             "host-gpt",
             super::mainline::build(&super::gpt_hardware_counter_variant()).unwrap(),
         ),
