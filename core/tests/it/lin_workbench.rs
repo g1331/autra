@@ -1,0 +1,331 @@
+//! Integration tests for transactional LDF workspace import, global Undo/Redo,
+//! LIN communication projection, and atomic schedule table editing (#992).
+use super::Scratch;
+use crate::support::lin_stack::SAMPLE_LIN22_LDF;
+use crate::support::os_variants::counter_variant;
+use autosar_config_core::Workspace;
+use autosar_config_core::ldf::{
+    LdfCommChannelMode, LdfWorkspaceImportRequest, LinScheduleEditAction, LinScheduleEditRequest,
+    apply_ldf_workspace_import, apply_lin_schedule_edit, preview_ldf_workspace_import,
+    preview_lin_schedule_edit, project_lin_communication,
+};
+use std::fs;
+use std::path::PathBuf;
+
+fn open_standard_ecu_workspace(scratch: &Scratch) -> (Workspace, PathBuf) {
+    let project_dir = scratch.0.join("ecu");
+    fs::create_dir_all(&project_dir).unwrap();
+    let mut paths = Vec::new();
+    for source in counter_variant(false, 1) {
+        let dest = project_dir.join(source.logical_path());
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&dest, source.bytes()).unwrap();
+        paths.push(dest);
+    }
+    let ws = Workspace::open(paths).unwrap();
+    (ws, project_dir)
+}
+
+fn write_ldf(scratch: &Scratch, name: &str, content: &str) -> String {
+    let path = scratch.0.join(name);
+    fs::write(&path, content).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+fn default_ldf_request(ldf_path: String) -> LdfWorkspaceImportRequest {
+    LdfWorkspaceImportRequest {
+        ldf_path,
+        channel_name: None,
+        package_name: None,
+        lin_channel_id: None,
+        include_trcv: false,
+        trcv_channel_id: None,
+        mcu_clock_ref: None,
+        comm_channel_ref: None,
+        ecuc_pdu_collection_path: None,
+        allow_partial_import: false,
+    }
+}
+
+#[test]
+fn ldf_import_auto_creates_comm_channel_commits_atomically_and_undoes_in_one_step() {
+    let scratch = Scratch::new();
+    let (mut ws, _dir) = open_standard_ecu_workspace(&scratch);
+    let initial_files = ws.view().files.len();
+    let ldf_path = write_ldf(&scratch, "body_22.ldf", SAMPLE_LIN22_LDF);
+
+    let req = default_ldf_request(ldf_path);
+    let preview = preview_ldf_workspace_import(&ws, &req).expect("preview LIN 2.2 LDF");
+    assert!(preview.can_apply, "blockers={:?}", preview.blockers);
+    assert!(preview.has_changes);
+    assert_eq!(preview.stats.protocol_version, "2.2");
+    assert_eq!(
+        preview.stats.comm_channel_mode,
+        LdfCommChannelMode::AutoCreate
+    );
+    assert!(preview.stats.auto_created_comm_channel_id.is_some());
+    assert!(preview.stats.effective_comm_channel_ref.is_some());
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|f| f.before.is_none() && f.changed)
+    );
+
+    // Apply with bad revision must fail without mutating workspace
+    let bad_err = apply_ldf_workspace_import(&mut ws, &req, "wrong-revision")
+        .expect_err("stale revision must fail");
+    assert!(!format!("{bad_err:?}").is_empty());
+    assert_eq!(ws.view().files.len(), initial_files);
+    assert!(!ws.view().dirty);
+
+    // Apply with valid revision commits atomically in 1 undo step
+    let (view, stats) =
+        apply_ldf_workspace_import(&mut ws, &req, &preview.revision).expect("apply LDF import");
+    assert!(view.dirty);
+    assert_eq!(ws.history_state().undo_depth, 1);
+    assert!(ws.view().files.len() > initial_files);
+    assert!(!stats.lin_if_channel_path.is_empty());
+
+    // Projection reflects imported channel, frames, and schedules
+    let lin_proj = project_lin_communication(&ws, None).expect("project LIN");
+    assert_eq!(lin_proj.channels.len(), 1);
+    let ch = &lin_proj.channels[0];
+    assert_eq!(ch.lin_if_channel_path, stats.lin_if_channel_path);
+    assert!(ch.editable);
+    assert!(ch.comm_channel_path.is_some());
+    assert!(ch.frames.len() >= 3);
+    assert!(
+        ch.schedules
+            .iter()
+            .any(|s| s.is_null_schedule && !s.editable)
+    );
+    assert!(
+        ch.schedules
+            .iter()
+            .any(|s| !s.is_null_schedule && s.editable)
+    );
+
+    // Save + reopen roundtrip preserves everything cleanly
+    let saved = ws.save().expect("save imported workspace");
+    assert!(!saved.dirty);
+    assert!(!ws.view().dirty);
+    let reopened_paths: Vec<PathBuf> = ws
+        .view()
+        .files
+        .iter()
+        .map(|s| PathBuf::from(&s.path))
+        .collect();
+    let reopened = Workspace::open(reopened_paths).expect("reopen saved workspace");
+    let reopened_proj = project_lin_communication(&reopened, None).expect("reopen projection");
+    assert_eq!(reopened_proj.channels.len(), 1);
+    assert_eq!(reopened_proj.channels[0].frames.len(), ch.frames.len());
+
+    // Single-step global Undo removes newly added files and reverts modified files
+    let undone = ws.undo().expect("undo LDF import");
+    assert!(!format!("{undone:?}").is_empty());
+    assert_eq!(ws.view().files.len(), initial_files);
+    let after_undo_proj = project_lin_communication(&ws, None).expect("proj after undo");
+    assert!(after_undo_proj.channels.is_empty());
+
+    // Single-step Redo restores the full LIN stack
+    let redone = ws.redo().expect("redo LDF import");
+    assert!(!format!("{redone:?}").is_empty());
+    let after_redo_proj = project_lin_communication(&ws, None).expect("proj after redo");
+    assert_eq!(after_redo_proj.channels.len(), 1);
+}
+
+#[test]
+fn ldf_import_blocks_unconsumed_sections_until_checked_and_blocks_300ms_truncation() {
+    let scratch = Scratch::new();
+    let (ws, _dir) = open_standard_ecu_workspace(&scratch);
+
+    // 1. LIN 2.1 with unconsumed Sporadic_frames section -> requires explicit allow_partial_import
+    let ldf_partial = r#"
+LIN_description_file;
+LIN_protocol_version = "2.1";
+LIN_language_version = "2.1";
+LIN_speed = 19.2 kbps;
+
+Nodes {
+  Master: BodyMaster, 10 ms, 0.5 ms;
+  Slaves: DoorSlave;
+}
+
+Signals {
+  DoorCmd: 8, 0, BodyMaster, DoorSlave;
+  DoorState: 8, 0, DoorSlave, BodyMaster;
+}
+
+Frames {
+  DoorCmdFrame: 0x10, BodyMaster, 1 { DoorCmd, 0; }
+  DoorStateFrame: 0x11, DoorSlave, 1 { DoorState, 0; }
+}
+
+Sporadic_frames {
+  SporadicCmd: DoorCmdFrame;
+}
+
+Schedule_tables {
+  MainSched {
+    DoorCmdFrame delay 10 ms;
+    DoorStateFrame delay 7 ms;
+  }
+}
+"#;
+    let partial_path = write_ldf(&scratch, "partial_21.ldf", ldf_partial);
+    let mut req = default_ldf_request(partial_path);
+    let preview = preview_ldf_workspace_import(&ws, &req).expect("preview partial LDF");
+    assert!(!preview.unconsumed_sections.is_empty());
+    assert!(preview.requires_partial_import_confirmation);
+    assert!(!preview.can_apply, "must block until checkbox confirmed");
+    assert!(
+        !preview.quantization_notes.is_empty(),
+        "7 ms delay at 10 ms main period must emit quantization note"
+    );
+
+    req.allow_partial_import = true;
+    let preview_ok = preview_ldf_workspace_import(&ws, &req).expect("preview with opt-in");
+    assert!(preview_ok.can_apply, "blockers={:?}", preview_ok.blockers);
+
+    // 2. Slot delay > 255 ms (300 ms) must be blocked (never silently clamped to 255 ms)
+    let ldf_300ms =
+        SAMPLE_LIN22_LDF.replace("BodyCmdFrame delay 10 ms;", "BodyCmdFrame delay 300 ms;");
+    let path_300 = write_ldf(&scratch, "over_255ms.ldf", &ldf_300ms);
+    let preview_300 =
+        preview_ldf_workspace_import(&ws, &default_ldf_request(path_300)).expect("preview 300ms");
+    assert!(!preview_300.can_apply);
+    assert!(
+        preview_300.blockers.iter().any(|b| b
+            .original_value
+            .as_deref()
+            .unwrap_or("")
+            .contains("300")),
+        "expected 300ms blocker, got {:?}",
+        preview_300.blockers
+    );
+
+    // 3. Unsupported LIN 1.3 protocol version must be blocked
+    let ldf_13 = SAMPLE_LIN22_LDF.replace("\"2.2\"", "\"1.3\"");
+    let path_13 = write_ldf(&scratch, "lin_13.ldf", &ldf_13);
+    let preview_13 =
+        preview_ldf_workspace_import(&ws, &default_ldf_request(path_13)).expect("preview 1.3");
+    assert!(!preview_13.can_apply);
+}
+
+#[test]
+fn lin_schedule_edit_supports_same_frame_multi_slot_bounds_and_equivalent_no_dirty() {
+    let scratch = Scratch::new();
+    let (mut ws, _dir) = open_standard_ecu_workspace(&scratch);
+    let ldf_path = write_ldf(&scratch, "sched.ldf", SAMPLE_LIN22_LDF);
+    let req = default_ldf_request(ldf_path);
+    let preview = preview_ldf_workspace_import(&ws, &req).unwrap();
+    apply_ldf_workspace_import(&mut ws, &req, &preview.revision).unwrap();
+    ws.save().unwrap();
+    assert!(!ws.view().dirty);
+
+    let proj = project_lin_communication(&ws, None).unwrap();
+    let ch = &proj.channels[0];
+    let normal = ch
+        .schedules
+        .iter()
+        .find(|s| !s.is_null_schedule && s.short_name.contains("Normal"))
+        .expect("NormalTable");
+    let null_sched = ch
+        .schedules
+        .iter()
+        .find(|s| s.is_null_schedule)
+        .expect("NULL_SCHEDULE");
+    let frame0 = &ch.frames[0];
+
+    // Handle 0 NULL_SCHEDULE must reject edits
+    let null_err = preview_lin_schedule_edit(
+        &ws,
+        &LinScheduleEditRequest {
+            channel_path: ch.lin_if_channel_path.clone(),
+            schedule_table_path: null_sched.path.clone(),
+            action: LinScheduleEditAction::AddSlot {
+                frame_path: frame0.path.clone(),
+                delay_ms: 10,
+                insert_before_entry_path: None,
+            },
+        },
+    )
+    .expect_err("NULL_SCHEDULE must be read-only");
+    assert!(!format!("{null_err:?}").is_empty());
+
+    // Equivalent delay (10 ms already configured as 0.01s) produces no changes and does NOT dirty workspace
+    let first_entry = &normal.entries[0];
+    let equiv_req = LinScheduleEditRequest {
+        channel_path: ch.lin_if_channel_path.clone(),
+        schedule_table_path: normal.path.clone(),
+        action: LinScheduleEditAction::SetSlotDelay {
+            entry_path: first_entry.path.clone(),
+            delay_ms: first_entry.delay_ms.unwrap_or(10.0).round() as u16,
+        },
+    };
+    let equiv_prev = preview_lin_schedule_edit(&ws, &equiv_req).expect("equiv preview");
+    assert!(!equiv_prev.has_changes);
+    assert!(!ws.view().dirty);
+
+    // Out-of-bounds delay (0 or 256) must be rejected
+    for bad_ms in [0u16, 256u16] {
+        let err = preview_lin_schedule_edit(
+            &ws,
+            &LinScheduleEditRequest {
+                channel_path: ch.lin_if_channel_path.clone(),
+                schedule_table_path: normal.path.clone(),
+                action: LinScheduleEditAction::SetSlotDelay {
+                    entry_path: first_entry.path.clone(),
+                    delay_ms: bad_ms,
+                },
+            },
+        )
+        .expect_err("delay outside 1..=255 must fail");
+        assert!(!format!("{err:?}").is_empty());
+    }
+
+    // Add duplicate frame slot (same frame in 2 slots) and delete only the added slot independently
+    let add_req = LinScheduleEditRequest {
+        channel_path: ch.lin_if_channel_path.clone(),
+        schedule_table_path: normal.path.clone(),
+        action: LinScheduleEditAction::AddSlot {
+            frame_path: frame0.path.clone(),
+            delay_ms: 15,
+            insert_before_entry_path: None,
+        },
+    };
+    let add_prev = preview_lin_schedule_edit(&ws, &add_req).expect("preview addSlot");
+    assert!(add_prev.has_changes);
+    let add_res =
+        apply_lin_schedule_edit(&mut ws, &add_req, &add_prev.revision).expect("apply addSlot");
+    let added_path = add_res.focus_entry_path.clone().expect("added entry path");
+    let updated_normal = add_res.lin_projection.channels[0]
+        .schedules
+        .iter()
+        .find(|s| s.path == normal.path)
+        .unwrap();
+    assert_eq!(updated_normal.entries.len(), normal.entries.len() + 1);
+    assert_eq!(updated_normal.entries.last().unwrap().delay_ms, Some(15.0));
+
+    // Delete only the newly added slot -> original slot with the same frame stays intact
+    let del_req = LinScheduleEditRequest {
+        channel_path: ch.lin_if_channel_path.clone(),
+        schedule_table_path: normal.path.clone(),
+        action: LinScheduleEditAction::DeleteSlot {
+            entry_path: added_path,
+        },
+    };
+    let del_prev = preview_lin_schedule_edit(&ws, &del_req).expect("preview deleteSlot");
+    let del_res =
+        apply_lin_schedule_edit(&mut ws, &del_req, &del_prev.revision).expect("apply deleteSlot");
+    let after_del = del_res.lin_projection.channels[0]
+        .schedules
+        .iter()
+        .find(|s| s.path == normal.path)
+        .unwrap();
+    assert_eq!(after_del.entries.len(), normal.entries.len());
+    assert_eq!(after_del.entries[0].frame_ref, first_entry.frame_ref);
+}

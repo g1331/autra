@@ -27,6 +27,12 @@ const CanChannelRemovalDialog = lazy(() =>
   })),
 );
 
+const LdfImportDialog = lazy(() =>
+  import('../features/project/LdfImportDialog').then((m) => ({
+    default: m.LdfImportDialog,
+  })),
+);
+
 export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
   const locale = useLocale();
   const [projectFile, setProjectFile] = useState('');
@@ -63,6 +69,19 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
         }
       >
         <CanChannelRemovalDialog controller={c} locale={locale} />
+      </Suspense>
+    ) : null) ??
+    (c.ldfImportOpen ? (
+      <Suspense
+        fallback={
+          <div
+            className="modal-loading-shield"
+            aria-busy="true"
+            data-testid="modal-loading-shield"
+          />
+        }
+      >
+        <LdfImportDialog controller={c} locale={locale} />
       </Suspense>
     ) : null) ??
     renderSavePreview(c, locale) ??

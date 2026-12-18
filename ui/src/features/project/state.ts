@@ -11,6 +11,9 @@ import type {
   DbcInspectionReport,
   DbcProjectCreationPreview,
   GatewayProjection,
+  LdfWorkspaceImportPreview,
+  LdfWorkspaceImportRequest,
+  LinCommunicationProjection,
   ProjectCreationPreview,
   ProjectProjection,
   WorkspaceDbcChannelInfo,
@@ -29,6 +32,13 @@ export type ProjectState = {
   projection: ProjectProjection | null;
   assemblyProjection: AssemblyProjection | null;
   gatewayProjection: GatewayProjection | null;
+  linProjection: LinCommunicationProjection | null;
+  ldfImportOpen: boolean;
+  ldfImportRequest: LdfWorkspaceImportRequest;
+  ldfImportPreview: LdfWorkspaceImportPreview | null;
+  ldfImportPreviewKey: string;
+  ldfImportDiffPath: string;
+  ldfImportReloadNeeded: boolean;
   /** An acknowledged integration edit whose save state has not been read yet. */
   integrationSavePending: boolean;
   memberProjectPath: string | null;
@@ -91,6 +101,24 @@ export function initialProjectState(): ProjectState {
     projection: null,
     assemblyProjection: null,
     gatewayProjection: null,
+    linProjection: null,
+    ldfImportOpen: false,
+    ldfImportRequest: {
+      ldfPath: '',
+      channelName: null,
+      packageName: null,
+      linChannelId: null,
+      includeTrcv: false,
+      trcvChannelId: null,
+      mcuClockRef: null,
+      commChannelRef: null,
+      ecucPduCollectionPath: null,
+      allowPartialImport: false,
+    },
+    ldfImportPreview: null,
+    ldfImportPreviewKey: '',
+    ldfImportDiffPath: '',
+    ldfImportReloadNeeded: false,
     integrationSavePending: false,
     memberProjectPath: null,
     savedValues: null,

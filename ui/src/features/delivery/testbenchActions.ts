@@ -6,6 +6,10 @@ import type {
   VirtualEcuBusOffRequest,
   VirtualEcuCanRequest,
   VirtualEcuComMRequest,
+  VirtualEcuLinClearSlaveResponseRequest,
+  VirtualEcuLinScheduleRequest,
+  VirtualEcuLinSetSlaveResponseRequest,
+  VirtualEcuLinWakeupRequest,
   VirtualEcuNmFrameRequest,
   VirtualEcuRxMuteRequest,
   VirtualEcuTraceReplayRequest,
@@ -419,6 +423,94 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
+  function setVirtualEcuLinSlaveResponse(request: VirtualEcuLinSetSlaveResponseRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.setLinSlaveResponse') },
+      async () => {
+        try {
+          return await call('virtual_ecu_lin_set_slave_response', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function clearVirtualEcuLinSlaveResponse(request: VirtualEcuLinClearSlaveResponseRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.clearLinSlaveResponse') },
+      async () => {
+        try {
+          return await call('virtual_ecu_lin_clear_slave_response', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function triggerVirtualEcuLinWakeup(request: VirtualEcuLinWakeupRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.triggerLinWakeup') },
+      async () => {
+        try {
+          return await call('virtual_ecu_lin_trigger_wakeup', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
+  function requestVirtualEcuLinSchedule(request: VirtualEcuLinScheduleRequest) {
+    patchState({ testbenchError: null, testbenchRejection: null });
+    void run(
+      { kind: 'action', label: message('activity.requestLinSchedule') },
+      async () => {
+        try {
+          return await call('virtual_ecu_lin_request_schedule', { request });
+        } catch (error) {
+          patchState({ testbenchError: errorText(error) });
+          throw error;
+        }
+      },
+      (result) => {
+        patchState({
+          testbenchSnapshot: result.snapshot,
+          testbenchRejection: result.rejection,
+          testbenchError: null,
+        });
+      },
+    );
+  }
+
   function clearTestbenchTraces() {
     const traces = stateRef.current.testbenchSnapshot?.traces ?? [];
     const lastId = traces.length ? traces[traces.length - 1]!.id : 0;
@@ -443,6 +535,10 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     replayVirtualEcuTrace,
     startVirtualEcuBridge,
     stopVirtualEcuBridge,
+    setVirtualEcuLinSlaveResponse,
+    clearVirtualEcuLinSlaveResponse,
+    triggerVirtualEcuLinWakeup,
+    requestVirtualEcuLinSchedule,
     clearTestbenchTraces,
   };
 }

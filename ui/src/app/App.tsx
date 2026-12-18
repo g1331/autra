@@ -536,6 +536,7 @@ export default function App() {
     c.dbcExportPreview ||
     c.dbcDeltaOpen ||
     c.canChannelRemovalOpen ||
+    c.ldfImportOpen ||
     c.applicationPreview ||
     c.handoffImportOpen,
   );

@@ -1159,7 +1159,7 @@ fn render_native_base_types(
         } else if native.contains('*')
             || matches!(
                 native.as_str(),
-                "size_t" | "uint64_t" | "Lin_BusTxObserverType"
+                "size_t" | "uint64_t" | "Lin_BusTxObserverType" | "Lin_BusEventObserverType"
             )
         {
             64

@@ -1,0 +1,166 @@
+/* Virtual ECU Testbench LIN observation & stimulus panel. */
+.tb-lin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tb-lin-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.tb-lin-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.tb-lin-status-label {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.tb-lin-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 12px;
+  padding-top: 6px;
+  font-size: 12px;
+}
+
+.tb-lin-schedule-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.tb-lin-response-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.tb-lin-payload-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tb-lin-payload-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--input);
+  border: 1px solid var(--border-control);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12.5px;
+  box-sizing: border-box;
+}
+
+.tb-lin-payload-input.is-invalid {
+  border-color: var(--error);
+}
+
+.tb-lin-staged-note {
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--line));
+  font-size: 12px;
+  color: var(--text);
+}
+
+.tb-lin-diff-note {
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--warning-bg);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--line));
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.tb-lin-wakeup-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.tb-lin-wakeup-hint {
+  font-size: 11.5px;
+  color: var(--secondary);
+  flex: 1 1 180px;
+}
+
+.tb-lin-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tb-lin-status-badge.is-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.tb-lin-status-badge.is-warn {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.tb-lin-status-badge.is-err {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.tb-lin-status-badge.is-muted {
+  background: var(--surface);
+  color: var(--secondary);
+}
+
+.tb-lin-trace-expand {
+  margin-top: 4px;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: var(--secondary);
+}
+
+.tb-bus-selector-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}

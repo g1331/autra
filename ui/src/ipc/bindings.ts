@@ -108,6 +108,33 @@ export const commands = {
       request,
       revision,
     }),
+  previewLdfImport: (fingerprint: string, request: LdfWorkspaceImportRequest) =>
+    __TAURI_INVOKE<Reply<LdfWorkspaceImportPreview>>('preview_ldf_import', {
+      fingerprint,
+      request,
+    }),
+  applyLdfImport: (fingerprint: string, request: LdfWorkspaceImportRequest, revision: string) =>
+    __TAURI_INVOKE<Reply<LdfImportApplyOutcome_Serialize>>('apply_ldf_import', {
+      fingerprint,
+      request,
+      revision,
+    }),
+  linCommunicationProjection: (fingerprint: string, channelPath: string | null) =>
+    __TAURI_INVOKE<Reply<LinCommunicationProjection>>('lin_communication_projection', {
+      fingerprint,
+      channelPath,
+    }),
+  previewLinScheduleEdit: (fingerprint: string, request: LinScheduleEditRequest) =>
+    __TAURI_INVOKE<Reply<LinScheduleEditPreview>>('preview_lin_schedule_edit', {
+      fingerprint,
+      request,
+    }),
+  applyLinScheduleEdit: (fingerprint: string, request: LinScheduleEditRequest, revision: string) =>
+    __TAURI_INVOKE<Reply<LinScheduleEditApplyOutcome_Serialize>>('apply_lin_schedule_edit', {
+      fingerprint,
+      request,
+      revision,
+    }),
   diagnosticDefaults: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<DiagnosticDefaults>>('diagnostic_defaults', { fingerprint }),
   previewDiagnosticChange: (fingerprint: string, request: DiagnosticChange) =>
@@ -377,6 +404,32 @@ export const commands = {
     }),
   virtualEcuStopBridge: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('virtual_ecu_stop_bridge', { fingerprint }),
+  virtualEcuLinSetSlaveResponse: (
+    fingerprint: string,
+    request: VirtualEcuLinSetSlaveResponseRequest,
+  ) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_set_slave_response', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuLinClearSlaveResponse: (
+    fingerprint: string,
+    request: VirtualEcuLinClearSlaveResponseRequest,
+  ) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_clear_slave_response', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuLinTriggerWakeup: (fingerprint: string, request: VirtualEcuLinWakeupRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_trigger_wakeup', {
+      fingerprint,
+      request,
+    }),
+  virtualEcuLinRequestSchedule: (fingerprint: string, request: VirtualEcuLinScheduleRequest) =>
+    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_request_schedule', {
+      fingerprint,
+      request,
+    }),
   previewSaveProject: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<SavePreview>>('preview_save_project', { fingerprint }),
   saveProject: (fingerprint: string, revision: string) =>
@@ -2127,6 +2180,290 @@ export type Issue_Serialize = {
 
 export type Language = 'system' | 'zh-CN' | 'en';
 
+export type LdfCommChannelMode = 'existing' | 'autoCreate' | 'ambiguous' | 'missing';
+
+/**  Severity of an LDF parsing or import diagnostic. */
+export type LdfDiagnosticSeverity = 'error' | 'warning' | 'info';
+
+export type LdfImportApplyOutcome =
+  LdfImportApplyOutcome_Serialize | LdfImportApplyOutcome_Deserialize;
+
+export type LdfImportApplyOutcome_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  projection: ProjectProjection;
+  linProjection: LinCommunicationProjection;
+  stats: LdfWorkspaceImportApplyStats;
+  historyDepth: number;
+};
+
+export type LdfImportApplyOutcome_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  projection: ProjectProjection;
+  linProjection: LinCommunicationProjection;
+  stats: LdfWorkspaceImportApplyStats;
+  historyDepth: number;
+};
+
+export type LdfImportBlocker = {
+  code: string;
+  line: number | null;
+  object: string | null;
+  filePath: string | null;
+  originalValue: string | null;
+  targetValue: string | null;
+  message: LocalizedText;
+  remedy: LocalizedText;
+};
+
+export type LdfTimingQuantizationNote = {
+  scheduleName: string;
+  slotIndex: number;
+  line: number;
+  configuredDelayMs: number | null;
+  mainPeriodMs: number | null;
+  effectiveTicks: number;
+  effectiveDelayMs: number | null;
+};
+
+export type LdfUnconsumedSectionInfo = {
+  sectionName: string;
+  line: number;
+  itemCount: number | null;
+};
+
+export type LdfWorkspaceCandidates = {
+  mcuClocks: string[];
+  commLinChannels: string[];
+  ecucPduCollections: string[];
+  suggestedChannelName: string;
+  suggestedLinChannelId: number;
+  suggestedTrcvChannelId: number;
+  suggestedPackageName: string;
+};
+
+export type LdfWorkspaceDiagnostic = {
+  severity: LdfDiagnosticSeverity;
+  code: string;
+  line: number;
+  fileName: string;
+  object: string | null;
+  rawMessage: string;
+  message: LocalizedText;
+  remedy: LocalizedText;
+};
+
+export type LdfWorkspaceImportApplyStats = {
+  channelName: string;
+  linIfChannelPath: string;
+  changedFiles: string[];
+  frameCount: number;
+  scheduleTableCount: number;
+};
+
+export type LdfWorkspaceImportPreview = {
+  revision: string;
+  ldfFileName: string;
+  ldfPath: string;
+  ldfSha256: string;
+  sourceLines: string[];
+  canApply: boolean;
+  hasChanges: boolean;
+  requiresPartialImportConfirmation: boolean;
+  stats: LdfWorkspaceImportStats;
+  candidates: LdfWorkspaceCandidates;
+  diagnostics: LdfWorkspaceDiagnostic[];
+  blockers: LdfImportBlocker[];
+  quantizationNotes: LdfTimingQuantizationNote[];
+  unconsumedSections: LdfUnconsumedSectionInfo[];
+  files: SavePreviewFile[];
+};
+
+export type LdfWorkspaceImportRequest = {
+  ldfPath: string;
+  channelName?: string | null;
+  packageName?: string | null;
+  linChannelId?: number | null;
+  includeTrcv?: boolean;
+  trcvChannelId?: number | null;
+  mcuClockRef?: string | null;
+  commChannelRef?: string | null;
+  ecucPduCollectionPath?: string | null;
+  allowPartialImport?: boolean;
+};
+
+export type LdfWorkspaceImportStats = {
+  protocolVersion: string;
+  languageVersion: string;
+  speedBps: number;
+  masterNode: string;
+  masterTimebaseMs: number | null;
+  masterJitterMs: number | null;
+  inFileSlaveCount: number;
+  inFileSignalCount: number;
+  inFileFrameCount: number;
+  inFileScheduleCount: number;
+  inFileDiagnosticSlotCount: number;
+  willWriteFrameCount: number;
+  willWriteScheduleCount: number;
+  willWriteDiagnosticSlotCount: number;
+  willWritePduCount: number;
+  omittedSlotCount: number;
+  effectiveChannelName: string;
+  effectivePackageName: string;
+  effectiveLinChannelId: number;
+  effectiveTrcvChannelId: number;
+  includeTrcv: boolean;
+  effectiveTargetFile: string;
+  effectiveLinIfChannelPath: string;
+  effectiveMcuClockRef: string | null;
+  effectiveCommChannelRef: string | null;
+  commChannelMode: LdfCommChannelMode;
+  autoCreatedCommChannelId: number | null;
+  effectiveEcucPduCollectionPath: string | null;
+};
+
+export type LinChannelProjection = {
+  channelKey: string;
+  shortName: string;
+  linIfChannelPath: string;
+  linChannelPath: string | null;
+  linTrcvChannelPath: string | null;
+  commChannelPath: string | null;
+  linSmChannelPath: string | null;
+  linChannelId: number | null;
+  commChannelId: number | null;
+  baudrate: number | null;
+  mainFunctionPeriodMs: number | null;
+  role: LinNodeRole;
+  wakeupSupport: boolean | null;
+  editable: boolean;
+  readonlyReason: LocalizedText | null;
+  issues: LinProjectionIssue[];
+  frames: LinFrameProjection[];
+  schedules: LinScheduleTableProjection[];
+};
+
+export type LinCommunicationProjection = {
+  workspaceRevision: number;
+  channels: LinChannelProjection[];
+};
+
+export type LinFrameProjection = {
+  path: string;
+  shortName: string;
+  frameId: number | null;
+  pid: number | null;
+  frameType: string;
+  isDiagnostic: boolean;
+  direction: string;
+  length: number | null;
+  checksumModel: string;
+  pduRef: string | null;
+  pduResolved: boolean;
+  txPduId: number | null;
+  publisherNode: string | null;
+  referencingSlots: LinFrameSlotRef[];
+};
+
+export type LinFrameSlotRef = {
+  scheduleTablePath: string;
+  scheduleName: string;
+  entryPath: string;
+  slotNumber: number;
+};
+
+export type LinNodeRole = 'MASTER' | 'SLAVE' | 'UNKNOWN';
+
+export type LinProjectionIssue = {
+  code: string;
+  objectPath: string;
+  message: LocalizedText;
+};
+
+export type LinScheduleEditAction =
+  | {
+      kind: 'addSlot';
+      frame_path: string;
+      delay_ms: number;
+      insert_before_entry_path?: string | null;
+    }
+  | { kind: 'moveSlot'; entry_path: string; target_position: number }
+  | { kind: 'deleteSlot'; entry_path: string }
+  | { kind: 'setSlotFrame'; entry_path: string; frame_path: string }
+  | { kind: 'setSlotDelay'; entry_path: string; delay_ms: number }
+  | { kind: 'setRunMode'; run_mode: string };
+
+export type LinScheduleEditApplyOutcome =
+  LinScheduleEditApplyOutcome_Serialize | LinScheduleEditApplyOutcome_Deserialize;
+
+export type LinScheduleEditApplyOutcome_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  projection: ProjectProjection;
+  linProjection: LinCommunicationProjection;
+  channelPath: string;
+  scheduleTablePath: string;
+  focusEntryPath: string | null;
+  historyDepth: number;
+};
+
+export type LinScheduleEditApplyOutcome_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  projection: ProjectProjection;
+  linProjection: LinCommunicationProjection;
+  channelPath: string;
+  scheduleTablePath: string;
+  focusEntryPath: string | null;
+  historyDepth: number;
+};
+
+export type LinScheduleEditPreview = {
+  revision: string;
+  canApply: boolean;
+  hasChanges: boolean;
+  affectedEntryPaths: string[];
+  focusEntryPath: string | null;
+  files: SavePreviewFile[];
+};
+
+export type LinScheduleEditRequest = {
+  channelPath: string;
+  scheduleTablePath: string;
+  action: LinScheduleEditAction;
+};
+
+export type LinScheduleEntryProjection = {
+  path: string;
+  shortName: string;
+  entryIndex: number | null;
+  displayOrder: number;
+  frameRef: string | null;
+  frameName: string | null;
+  frameId: number | null;
+  frameDirection: string | null;
+  frameIsDiagnostic: boolean;
+  frameResolved: boolean;
+  delaySecondsRaw: string | null;
+  delayMs: number | null;
+  effectiveTicks: number | null;
+  effectiveDelayMs: number | null;
+  isQuantized: boolean;
+  editable: boolean;
+};
+
+export type LinScheduleTableProjection = {
+  path: string;
+  shortName: string;
+  handle: number | null;
+  isNullSchedule: boolean;
+  runMode: string;
+  resumePosition: string;
+  editable: boolean;
+  readonlyReason: LocalizedText | null;
+  configuredDurationMs: number | null;
+  quantizedDurationMs: number | null;
+  entries: LinScheduleEntryProjection[];
+};
+
 export type LinkedEdit = {
   kind: string;
   groupId: string;
@@ -3005,6 +3342,7 @@ export type TestbenchCatalog = {
   frames: TestbenchFrame[];
   diagnostic: TestbenchDiagnosticInfo | null;
   networkManagement: TestbenchNmCatalog | null;
+  linChannels?: TestbenchLinChannelCatalog[];
   osTasks?: TestbenchOsTaskCatalog[];
   counterTickMs?: number;
 };
@@ -3175,6 +3513,99 @@ export type TestbenchFreezeFrameDid = {
 };
 
 export type TestbenchFreshness = 'not_built' | 'fresh' | 'stale';
+
+export type TestbenchLinChannelCatalog = {
+  channelKey: string;
+  linIfChannelPath: string;
+  name: string;
+  commChannelId: number;
+  linChannelId: number;
+  baudrate: number;
+  mainPeriodMs: number;
+  wakeupSupport: boolean;
+  hasTrcv: boolean;
+  scheduleRequestSupported: boolean;
+  frames: TestbenchLinFrameCatalog[];
+  schedules: TestbenchLinScheduleCatalog[];
+};
+
+export type TestbenchLinChannelState = {
+  channelKey: string;
+  name: string;
+  commChannelId: number;
+  linChannelId: number;
+  linStatus: string;
+  linifOperational: boolean;
+  linsmMode: string;
+  activeScheduleHandle: number;
+  activeScheduleName: string | null;
+  requestedScheduleHandle: number | null;
+  schedulePending: boolean;
+  hasLastSlot: boolean;
+  lastScheduleHandle: number | null;
+  lastEntryIndex: number | null;
+  nextEntryIndex: number | null;
+  remainingTicks: number | null;
+  wakeupSupport: boolean;
+  wakeupPending: boolean;
+  wakeupPendingSm: boolean;
+  sleepPendingSm: boolean;
+  commMode: TestbenchComMMode;
+  droppedFrames: number;
+  observed: boolean;
+  sampledEpochMs: number | null;
+  stagedResponses: TestbenchLinStagedResponse[];
+};
+
+export type TestbenchLinFrameCatalog = {
+  path: string;
+  name: string;
+  frameId: number;
+  pid: number;
+  direction: string;
+  length: number;
+  checksumModel: string;
+  kind: string;
+  slaveResponseSupported: boolean;
+};
+
+export type TestbenchLinReceptionStatus =
+  'TX_OK' | 'RX_OK' | 'RX_NO_RESPONSE' | 'RX_ERROR' | 'OPERATIONAL' | 'SLEEP_FRAME' | 'UNKNOWN';
+
+export type TestbenchLinScheduleCatalog = {
+  path: string;
+  name: string;
+  handle: number;
+  runOnce: boolean;
+  entryCount: number;
+};
+
+export type TestbenchLinStagedResponse = {
+  linChannelId: number;
+  frameId: number;
+  payloadHex: string;
+  length: number;
+  corruptChecksum: boolean;
+  stagedEpochMs: number;
+};
+
+export type TestbenchLinTraceDetails = {
+  channelKey: string;
+  linChannelId: number;
+  commChannelId: number;
+  frameId: number;
+  pid: number;
+  checksumModel: string;
+  wireChecksum: number;
+  receptionStatus: TestbenchLinReceptionStatus;
+  hasWireBytes: boolean;
+  payloadValid: boolean;
+  isSleepFrame: boolean;
+  scheduleHandle: number | null;
+  scheduleName: string | null;
+  entryIndex: number | null;
+  sequence: number;
+};
 
 export type TestbenchNmBusOffMode = 'once' | 'latch_on' | 'latch_off';
 
@@ -3360,6 +3791,9 @@ export type TestbenchSessionSnapshot = {
   catalog: TestbenchCatalog | null;
   channelModes: { [key in number]: TestbenchChannelMode };
   nmChannels: TestbenchNmChannelState[];
+  linChannels?: TestbenchLinChannelState[];
+  linDroppedEvents?: number;
+  sessionId?: string | null;
   signals: DecodedSignalValue[];
   traces: TestbenchTraceEntry[];
   lastUds: UdsResponseView | null;
@@ -3438,6 +3872,7 @@ export type TestbenchTraceEntry = {
   frameName: string | null;
   kind: TestbenchTraceKind;
   isNm?: boolean;
+  lin?: TestbenchLinTraceDetails | null;
   summary: string;
   signals: DecodedSignalValue[];
 };
@@ -3445,7 +3880,15 @@ export type TestbenchTraceEntry = {
 export type TestbenchTraceFormat = 'auto' | 'asc' | 'jsonl';
 
 export type TestbenchTraceKind =
-  'can' | 'gateway' | 'nm' | 'uds_request' | 'uds_positive' | 'uds_negative' | 'system' | 'reject';
+  | 'can'
+  | 'lin'
+  | 'gateway'
+  | 'nm'
+  | 'uds_request'
+  | 'uds_positive'
+  | 'uds_negative'
+  | 'system'
+  | 'reject';
 
 export type TestbenchTraceReplaySummary = {
   format: string;
@@ -3679,6 +4122,35 @@ export type VirtualEcuComMRequest = {
   advanceMs: number | null;
 };
 
+export type VirtualEcuLinClearSlaveResponseRequest = {
+  channelKey: string;
+  linChannelId: number;
+  frameId: number;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuLinScheduleRequest = {
+  channelKey: string;
+  commChannelId: number;
+  scheduleHandle: number;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuLinSetSlaveResponseRequest = {
+  channelKey: string;
+  linChannelId: number;
+  frameId: number;
+  payloadHex: string;
+  corruptChecksum?: boolean;
+  advanceMs: number | null;
+};
+
+export type VirtualEcuLinWakeupRequest = {
+  channelKey: string;
+  linChannelId: number;
+  advanceMs: number | null;
+};
+
 export type VirtualEcuNmFrameRequest = {
   channelId: number;
   sourceNodeId: number;
@@ -3893,6 +4365,43 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyCanChannelRemoval>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyCanChannelRemoval>>;
+  };
+  preview_ldf_import: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewLdfImport>[0];
+      request: Parameters<typeof commands.previewLdfImport>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewLdfImport>>;
+  };
+  apply_ldf_import: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyLdfImport>[0];
+      request: Parameters<typeof commands.applyLdfImport>[1];
+      revision: Parameters<typeof commands.applyLdfImport>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyLdfImport>>;
+  };
+  lin_communication_projection: {
+    args: {
+      fingerprint: Parameters<typeof commands.linCommunicationProjection>[0];
+      channelPath: Parameters<typeof commands.linCommunicationProjection>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.linCommunicationProjection>>;
+  };
+  preview_lin_schedule_edit: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewLinScheduleEdit>[0];
+      request: Parameters<typeof commands.previewLinScheduleEdit>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewLinScheduleEdit>>;
+  };
+  apply_lin_schedule_edit: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyLinScheduleEdit>[0];
+      request: Parameters<typeof commands.applyLinScheduleEdit>[1];
+      revision: Parameters<typeof commands.applyLinScheduleEdit>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyLinScheduleEdit>>;
   };
   diagnostic_defaults: {
     args: { fingerprint: Parameters<typeof commands.diagnosticDefaults>[0] };
@@ -4343,6 +4852,34 @@ export type CommandMap = {
   virtual_ecu_stop_bridge: {
     args: { fingerprint: Parameters<typeof commands.virtualEcuStopBridge>[0] };
     result: Awaited<ReturnType<typeof commands.virtualEcuStopBridge>>;
+  };
+  virtual_ecu_lin_set_slave_response: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuLinSetSlaveResponse>[0];
+      request: Parameters<typeof commands.virtualEcuLinSetSlaveResponse>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuLinSetSlaveResponse>>;
+  };
+  virtual_ecu_lin_clear_slave_response: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuLinClearSlaveResponse>[0];
+      request: Parameters<typeof commands.virtualEcuLinClearSlaveResponse>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuLinClearSlaveResponse>>;
+  };
+  virtual_ecu_lin_trigger_wakeup: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuLinTriggerWakeup>[0];
+      request: Parameters<typeof commands.virtualEcuLinTriggerWakeup>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuLinTriggerWakeup>>;
+  };
+  virtual_ecu_lin_request_schedule: {
+    args: {
+      fingerprint: Parameters<typeof commands.virtualEcuLinRequestSchedule>[0];
+      request: Parameters<typeof commands.virtualEcuLinRequestSchedule>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.virtualEcuLinRequestSchedule>>;
   };
   preview_save_project: {
     args: { fingerprint: Parameters<typeof commands.previewSaveProject>[0] };

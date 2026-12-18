@@ -28,6 +28,17 @@ typedef int (*Ecu_HostSinkType)(
     StatusType status,
     void *context);
 
+/** Optional native sink for same-slot LIN bus frame observations.
+ * @param[in] frame Immutable copied LIN frame observation record.
+ * @param[in] batch Native staging/sequence context.
+ * @param[in,out] context Caller-owned sink context.
+ * @return Nonzero for successful physical host output, zero for failure.
+ */
+typedef int (*Ecu_HostLinSinkType)(
+    const Ecu_LinFrameRecordType *frame,
+    const Ecu_HostBatchType *batch,
+    void *context);
+
 /* === Public Functions & Callbacks ======================================= */
 /** Execute one previously decoded complete batch on its sole native producer.
  * @param[in,out] batch Valid initialized staging in executing state.
@@ -46,5 +57,16 @@ typedef int (*Ecu_HostSinkType)(
  * retained.
  */
 StatusType Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context);
+
+/** Register or clear an optional native sink for LIN frame observations drained during batches.
+ * @param[in] sink Callback invoked for each observed LIN frame, or NULL to clear.
+ * @par Return
+ * None.
+ * Preconditions: Called on the sole native producer thread outside execution.
+ * Context: Native control thread, outside exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: Function pointer is retained until cleared or overwritten.
+ */
+void Ecu_HostBridgeSetLinSink(Ecu_HostLinSinkType sink);
 
 #endif

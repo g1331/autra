@@ -16,6 +16,7 @@
 @import './shared/ui/Dialog.css';
 @import './features/project/DbcDeltaDialog.css';
 @import './features/project/CanChannelRemovalDialog.css';
+@import './features/project/LdfImportDialog.css';
 @import './features/settings/SettingsPage.css';
 @import './app/CommandPalette.css';
 @import './features/project/SourceDocument.css';
@@ -26,8 +27,10 @@
 @import './features/views/ArchitectureCanvas.css';
 @import './features/views/CommunicationView.css';
 @import './features/views/CommunicationGateway.css';
+@import './features/views/LinChannelPane.css';
 @import './features/views/DomainViews.css';
 @import './features/views/AssemblyScheduling.css';
 @import './features/views/DiagnosticsAuthoring.css';
 @import './features/views/TestbenchView.css';
+@import './features/views/TestbenchLinStimulus.css';
 @import './shared/ui/NoticeSummary.css';

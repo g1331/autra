@@ -166,10 +166,84 @@ static void test_tx_rx_checksum_and_sleep_wakeup(void)
     TEST_ASSERT_EQUAL_INT(LIN_OPERATIONAL, Lin_GetStatus(0u, &sdu_ptr));
 }
 
+static Lin_BusEventType last_bus_event;
+static uint32 bus_event_count;
+
+static void on_bus_event(const Lin_BusEventType *event)
+{
+    if (event != NULL_PTR) {
+        last_bus_event = *event;
+        ++bus_event_count;
+    }
+}
+
+static void test_same_slot_event_observer_and_id_range_guard(void)
+{
+    static const Lin_ChannelConfigType channels[1] = {{0u, 19200u, TRUE, 0x04u, NULL_PTR}};
+    static const Lin_ConfigType cfg = {channels, 1u, TRUE};
+    Lin_Init(&cfg);
+    bus_event_count = 0u;
+    Lin_HostRegisterEventObserver(&on_bus_event);
+
+    /* Reject PID-as-ID (> 0x3F) without bitmask truncation. */
+    const uint8 zeros[2] = {0x00u, 0x00u};
+    TEST_ASSERT_EQUAL_UINT8(
+        E_NOT_OK,
+        Lin_HostSetSlaveResponse(0u, Lin_ComputePid(0x12u), zeros, 2u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_HostClearSlaveResponse(0u, Lin_ComputePid(0x12u)));
+
+    /* No response must report LIN_RX_NO_RESPONSE with has_wire_bytes == FALSE. */
+    Lin_PduType rx_pdu =
+        {Lin_ComputePid(0x12u), LIN_ENHANCED_CS, LIN_FRAMERESPONSE_RX, 2u, NULL_PTR};
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_SendFrame(0u, &rx_pdu));
+    TEST_ASSERT_EQUAL_UINT32(1u, bus_event_count);
+    TEST_ASSERT_EQUAL_INT(LIN_RX_NO_RESPONSE, last_bus_event.status);
+    TEST_ASSERT_EQUAL_UINT8(FALSE, last_bus_event.has_wire_bytes);
+    TEST_ASSERT_EQUAL_UINT8(FALSE, last_bus_event.payload_valid);
+
+    /* Legitimate all-zero payload must still report LIN_RX_OK and payload_valid == TRUE. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_HostSetSlaveResponse(0u, 0x12u, zeros, 2u, FALSE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_SendFrame(0u, &rx_pdu));
+    TEST_ASSERT_EQUAL_UINT32(2u, bus_event_count);
+    TEST_ASSERT_EQUAL_INT(LIN_RX_OK, last_bus_event.status);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, last_bus_event.has_wire_bytes);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, last_bus_event.payload_valid);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, last_bus_event.sdu[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x00u, last_bus_event.sdu[1]);
+
+    /* Corrupt checksum must keep raw wire bytes (has_wire_bytes == TRUE) with payload_valid ==
+     * FALSE. */
+    const uint8 sample[2] = {0x55u, 0xAAu};
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_HostSetSlaveResponse(0u, 0x12u, sample, 2u, TRUE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_SendFrame(0u, &rx_pdu));
+    TEST_ASSERT_EQUAL_UINT32(3u, bus_event_count);
+    TEST_ASSERT_EQUAL_INT(LIN_RX_ERROR, last_bus_event.status);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, last_bus_event.has_wire_bytes);
+    TEST_ASSERT_EQUAL_UINT8(FALSE, last_bus_event.payload_valid);
+    TEST_ASSERT_EQUAL_HEX8(0x55u, last_bus_event.sdu[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xAAu, last_bus_event.sdu[1]);
+
+    /* Sleep frame and diagnostic channel state snapshot. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_GoToSleep(0u));
+    TEST_ASSERT_EQUAL_UINT32(4u, bus_event_count);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, last_bus_event.is_sleep_frame);
+    Lin_ChannelDiagStateType diag_st;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_HostGetChannelState(0u, &diag_st));
+    TEST_ASSERT_EQUAL_INT(LIN_CH_SLEEP, diag_st.status);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, diag_st.wakeup_support);
+    TEST_ASSERT_EQUAL_UINT8(FALSE, diag_st.wakeup_pending);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_HostTriggerWakeup(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_HostGetChannelState(0u, &diag_st));
+    TEST_ASSERT_EQUAL_UINT8(TRUE, diag_st.wakeup_pending);
+    Lin_HostRegisterEventObserver(NULL_PTR);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_pid_and_checksum_vectors);
     RUN_TEST(test_tx_rx_checksum_and_sleep_wakeup);
+    RUN_TEST(test_same_slot_event_observer_and_id_range_guard);
     return UNITY_END();
 }

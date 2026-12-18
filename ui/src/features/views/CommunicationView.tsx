@@ -47,6 +47,7 @@ import {
 } from './model';
 import { CommunicationGatewayPanel, type GatewayLocateContext } from './CommunicationGatewayPanel';
 import { CommunicationNmPanel } from './CommunicationNmPanel';
+import { LinChannelPane } from './LinChannelPane';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import type {
   CommChannelInfo,
@@ -254,12 +255,24 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     }
   }
 
+  const linChannels = useMemo(() => c.linProjection?.channels ?? [], [c.linProjection]);
+  const requestedLinPath = c.commFocus?.linChannelPath ?? null;
   const requestedChannel = c.commFocus?.channel ?? channelTab;
   const requestedFrameId = c.commFocus?.frameId ?? selectedFrameId;
   const requestedSignalId = c.commFocus?.signalId ?? selectedSignalId;
 
-  const resolvedRequestedChannel =
-    requestedChannel === 'GW'
+  const resolvedRequestedLinTab = requestedLinPath
+    ? (linChannels.find(
+        (ch) => ch.linIfChannelPath === requestedLinPath || ch.channelKey === requestedLinPath,
+      )?.linIfChannelPath ?? null)
+    : requestedChannel.startsWith('lin:')
+      ? (linChannels.find((ch) => `lin:${ch.linIfChannelPath}` === requestedChannel)
+          ?.linIfChannelPath ?? null)
+      : null;
+
+  const resolvedRequestedChannel = resolvedRequestedLinTab
+    ? `lin:${resolvedRequestedLinTab}`
+    : requestedChannel === 'GW'
       ? 'GW'
       : (comm.channels.find((ch) => ch.id === requestedChannel)?.id ??
         comm.channels.find((ch) => ch.name === requestedChannel)?.id ??
@@ -267,9 +280,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         null);
 
   const activeChannelTab =
-    resolvedRequestedChannel ?? (comm.channels.length > 0 ? comm.channels[0].id : '');
+    resolvedRequestedChannel ??
+    (comm.channels.length > 0
+      ? comm.channels[0].id
+      : linChannels.length > 0
+        ? `lin:${linChannels[0]!.linIfChannelPath}`
+        : '');
 
-  const activeChannel = comm.channels.find((ch) => ch.id === activeChannelTab) ?? null;
+  const activeLinChannel = activeChannelTab.startsWith('lin:')
+    ? (linChannels.find((ch) => `lin:${ch.linIfChannelPath}` === activeChannelTab) ?? null)
+    : null;
+  const activeChannel = activeLinChannel
+    ? null
+    : (comm.channels.find((ch) => ch.id === activeChannelTab) ?? null);
   const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
   const effectiveSubTab: 'matrix' | 'nm' = c.commFocus?.subTab ?? channelSubTab;
 
@@ -485,6 +508,16 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             ? message('shell.reason.layeredDbc')
             : null;
   const dbcActionReasonText = dbcActionReason ? text(dbcActionReason) : undefined;
+  const ldfActionReason = !c.workspace
+    ? message('shell.reason.noProject')
+    : c.busy
+      ? composedMessage('shell.busy', { operation: c.busy })
+      : c.disabled
+        ? message('shell.reason.backend')
+        : hasStagedDrafts
+          ? message('shell.reason.draft')
+          : null;
+  const ldfActionReasonText = ldfActionReason ? text(ldfActionReason) : undefined;
   const openUnifiedDbcDialog = () => {
     if (activeChannel && activeChannelTab !== 'GW') {
       void c.openDbcDeltaUpdate(activeChannel.name || activeChannel.id, 'delta');
@@ -558,9 +591,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           <h1>
             <span className="stage-title-text">{t('editor.comm.title')}</span>
             <span className="role-tag role-blue">
-              {nm.hasCanNm || nm.hasCanSm
-                ? 'Com · CanNm · CanSM · PduR · CanIf · Can'
-                : 'Com · PduR · CanIf · Can'}
+              {[
+                nm.hasCanNm || nm.hasCanSm
+                  ? 'Com · CanNm · CanSM · PduR · CanIf · Can'
+                  : 'Com · PduR · CanIf · Can',
+                linChannels.length > 0 ? 'LinSM · LinIf · Lin' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           </h1>
           <p className="stage-subtitle">{t('editor.comm.subtitle')}</p>
@@ -574,6 +612,15 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             onClick={openUnifiedDbcDialog}
           >
             {t('action.dbcDeltaUpdate')}
+          </button>
+          <button
+            type="button"
+            data-testid="comm-import-ldf-btn"
+            disabled={Boolean(ldfActionReason)}
+            title={ldfActionReasonText}
+            onClick={() => c.openLdfImport()}
+          >
+            {t('action.importLdf')}
           </button>
           <button type="button" disabled={!canExportDbc} onClick={() => void c.previewExportDbc()}>
             {t('editor.comm.exportChannelDbc')}
@@ -650,6 +697,24 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               </ContextMenu.Portal>
             </ContextMenu.Root>
           ))}
+          {linChannels.map((linCh) => {
+            const linTabId = `lin:${linCh.linIfChannelPath}`;
+            const selected = activeChannelTab === linTabId;
+            return (
+              <button
+                key={linTabId}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                data-testid={`comm-lin-channel-tab-${linCh.shortName}`}
+                className={`comm-tab-btn${selected ? ' active' : ''}`}
+                onClick={() => chooseChannelTab(linTabId)}
+              >
+                <span className="comm-tab-name">{linCh.shortName}</span>
+                <span className="comm-tab-meta mono">LIN · {linCh.frames.length}</span>
+              </button>
+            );
+          })}
           <button
             type="button"
             className="ghost-button comm-add-channel-btn"
@@ -686,7 +751,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         <span className="comm-channel-bitrate mono">
           {activeChannel
             ? channelBitrateSummary(activeChannel)
-            : comm.channels.map((ch) => ch.id).join(' ↔ ') || 'PduR'}
+            : activeLinChannel
+              ? activeLinChannel.baudrate != null
+                ? `LIN · ${activeLinChannel.baudrate} bps`
+                : 'LIN'
+              : comm.channels.map((ch) => ch.id).join(' ↔ ') || 'PduR'}
         </span>
       </div>
 
@@ -718,21 +787,42 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           onOpenAddChannel={openAddChannelDialog}
           dbcActionReasonText={dbcActionReasonText}
         />
+      ) : activeLinChannel ? (
+        <LinChannelPane
+          key={activeLinChannel.linIfChannelPath}
+          controller={c}
+          channel={activeLinChannel}
+          initialSubTab={c.commFocus?.linSubTab}
+          initialSchedulePath={c.commFocus?.linSchedulePath ?? null}
+        />
       ) : !activeChannel ? (
         <section className="comm-zero-channels" data-testid="comm-zero-channels">
           <h2 className="comm-zero-channels-title">{t('editor.comm.zeroChannelsTitle')}</h2>
           <p className="comm-zero-channels-hint">{t('editor.comm.zeroChannelsHint')}</p>
-          <button
-            type="button"
-            className="primary-button comm-zero-add-btn"
-            data-testid="comm-zero-add-channel-btn"
-            disabled={Boolean(dbcActionReason)}
-            title={dbcActionReasonText}
-            onClick={openAddChannelDialog}
-          >
-            <Plus size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.comm.zeroChannelsAddAction')}</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              type="button"
+              className="primary-button comm-zero-add-btn"
+              data-testid="comm-zero-add-channel-btn"
+              disabled={Boolean(dbcActionReason)}
+              title={dbcActionReasonText}
+              onClick={openAddChannelDialog}
+            >
+              <Plus size={iconSize.inline} aria-hidden="true" />
+              <span>{t('editor.comm.zeroChannelsAddAction')}</span>
+            </button>
+            <button
+              type="button"
+              className="comm-zero-add-btn"
+              data-testid="comm-zero-import-ldf-btn"
+              disabled={Boolean(ldfActionReason)}
+              title={ldfActionReasonText}
+              onClick={() => c.openLdfImport()}
+            >
+              <Plus size={iconSize.inline} aria-hidden="true" />
+              <span>{t('action.importLdf')}</span>
+            </button>
+          </div>
         </section>
       ) : (
         <>

@@ -23,6 +23,11 @@ macro_rules! ipc_commands {
             dbc::apply_dbc_channel_addition,
             dbc::preview_can_channel_removal,
             dbc::apply_can_channel_removal,
+            lin::preview_ldf_import,
+            lin::apply_ldf_import,
+            lin::lin_communication_projection,
+            lin::preview_lin_schedule_edit,
+            lin::apply_lin_schedule_edit,
             diagnostics::diagnostic_defaults,
             diagnostics::preview_diagnostic_change,
             diagnostics::apply_diagnostic_change,
@@ -97,6 +102,10 @@ macro_rules! ipc_commands {
             testbench::virtual_ecu_replay_trace,
             testbench::virtual_ecu_start_bridge,
             testbench::virtual_ecu_stop_bridge,
+            testbench::virtual_ecu_lin_set_slave_response,
+            testbench::virtual_ecu_lin_clear_slave_response,
+            testbench::virtual_ecu_lin_trigger_wakeup,
+            testbench::virtual_ecu_lin_request_schedule,
             project::preview_save_project,
             project::save_project,
             editing::validate_project,
@@ -113,6 +122,7 @@ mod desktop;
 mod diagnostics;
 mod editing;
 mod gateway;
+mod lin;
 mod project;
 mod settings;
 mod testbench;

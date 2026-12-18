@@ -319,7 +319,7 @@ pub(super) fn append_bswm_action_and_startup(
     let cdd: Vec<_> = mode
         .channels
         .iter()
-        .filter(|channel| !channel.can_bus)
+        .filter(|channel| !channel.can_bus && !channel.lin_bus)
         .collect();
     if cdd.is_empty() {
         config.push_str(

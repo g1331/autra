@@ -246,9 +246,85 @@ static void test_linif_schedule_unconditional_and_diagnostic_frames(void)
     TEST_ASSERT_EQUAL_INT(LINTRCV_TRCV_MODE_SLEEP, trcv_mode);
 }
 
+static uint32 linif_observed_frames;
+static LinIf_SlotContextType linif_last_slot_ctx;
+
+static void on_linif_bus_event(const Lin_BusEventType *event)
+{
+    if ((event != NULL_PTR) && (event->is_sleep_frame == FALSE)) {
+        ++linif_observed_frames;
+        (void)LinIf_GetCurrentSlotContext(event->channel, &linif_last_slot_ctx);
+    }
+}
+
+static void test_linif_slot_context_and_idle_mrf_skips_frame(void)
+{
+    static const Lin_ChannelConfigType lin_ch[1] = {{0u, 19200u, TRUE, 0x01u, NULL_PTR}};
+    static const Lin_ConfigType lin_cfg = {lin_ch, 1u, TRUE};
+    static const LinTrcv_ChannelConfigType trcv_ch[1] = {{0u, TRUE, TRUE, 0x01u, NULL_PTR}};
+    static const LinTrcv_ConfigType trcv_cfg = {trcv_ch, 1u, TRUE, TRUE};
+    static const LinIf_FrameConfigType frames[2] = {
+        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 1u, FALSE},
+        {0x7Du, LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 0u, FALSE}};
+    static const LinIf_ScheduleEntryType entries[2] = {{0u, 1u}, {1u, 1u}};
+    static const LinIf_ScheduleTableType tables[1] = {
+        {2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}};
+    static const LinIf_ChannelConfigType if_ch[1] = {{0u, 0u, TRUE, 0u, 0u, 2u, 0u, 1u}};
+    static const LinIf_ConfigType if_cfg = {
+        if_ch,
+        1u,
+        frames,
+        2u,
+        tables,
+        1u,
+        entries,
+        2u,
+        NULL_PTR,
+        NULL_PTR,
+        NULL_PTR,
+        NULL_PTR,
+        NULL_PTR,
+        NULL_PTR,
+        NULL_PTR,
+        NULL_PTR,
+        TRUE};
+
+    Lin_Init(&lin_cfg);
+    LinTrcv_Init(&trcv_cfg);
+    LinIf_Init(&if_cfg);
+    linif_observed_frames = 0u;
+    Lin_HostRegisterEventObserver(&on_linif_bus_event);
+
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_Wakeup(0u));
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_ScheduleRequest(0u, 2u));
+
+    /* Idle MRF slot (no staged diagnostic request) must NOT emit a bus frame. */
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, linif_observed_frames);
+
+    /* Next slot is SRF (entry 1 of RUN_ONCE table 2): emits real frame with slot context (2, 1),
+     * then transitions active_schedule to NULL_SCHEDULE. */
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, linif_observed_frames);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, linif_last_slot_ctx.valid);
+    TEST_ASSERT_EQUAL_UINT8(2u, linif_last_slot_ctx.schedule_handle);
+    TEST_ASSERT_EQUAL_UINT16(1u, linif_last_slot_ctx.entry_index);
+
+    LinIf_ChannelRuntimeStateType rt_st;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_GetChannelRuntimeState(0u, &rt_st));
+    TEST_ASSERT_EQUAL_UINT8(TRUE, rt_st.operational);
+    TEST_ASSERT_EQUAL_UINT8(LINIF_NULL_SCHEDULE, rt_st.active_schedule);
+    TEST_ASSERT_EQUAL_UINT8(TRUE, rt_st.has_last_slot);
+    TEST_ASSERT_EQUAL_UINT8(2u, rt_st.last_schedule);
+    TEST_ASSERT_EQUAL_UINT16(1u, rt_st.last_entry);
+    Lin_HostRegisterEventObserver(NULL_PTR);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_linif_schedule_unconditional_and_diagnostic_frames);
+    RUN_TEST(test_linif_slot_context_and_idle_mrf_skips_frame);
     return UNITY_END();
 }

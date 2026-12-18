@@ -765,9 +765,14 @@ fn from_preview(
             path: root.join(&input.path),
             text: file.contents.clone(),
             saved: file.contents.clone(),
+            created_in_memory: false,
         });
     }
     files.sort_by(|left, right| left.path.cmp(&right.path));
+    let saved_baselines = files
+        .iter()
+        .map(|file| (file.path.clone(), file.saved.clone()))
+        .collect();
     let application_bytes = manifest
         .application_inputs
         .iter()
@@ -786,6 +791,7 @@ fn from_preview(
         .collect::<Result<_, _>>()?;
     let mut workspace = Workspace {
         files,
+        saved_baselines,
         issues: Vec::new(),
         integration_input_root: Some(root.clone()),
         catalog,

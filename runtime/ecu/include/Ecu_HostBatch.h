@@ -23,34 +23,42 @@
 /* === Public Types ======================================================= */
 /** Operation staged for the ECU owner. */
 typedef enum {
-    ECU_BATCH_FRAME = 0,    /**< Receive a CAN frame. */
-    ECU_BATCH_STOPPED,      /**< Stop the selected driver controller. */
-    ECU_BATCH_OFFLINE,      /**< Disable the selected CanIf PDU channel. */
-    ECU_BATCH_BUS_OFF,      /**< Simulate a physical bus-off on the selected controller. */
-    ECU_BATCH_STARTED,      /**< Explicitly restart the selected driver controller. */
-    ECU_BATCH_COMM_FULL,    /**< Request Full Communication on the ComM channel. */
-    ECU_BATCH_COMM_NO,      /**< Release the host request on the ComM channel. */
-    ECU_BATCH_BUS_OFF_HOLD, /**< Reinject bus-off after each controller restart. */
-    ECU_BATCH_BUS_OFF_CLEAR /**< Permit the selected controller to recover. */
+    ECU_BATCH_FRAME = 0,     /**< Receive a CAN frame. */
+    ECU_BATCH_STOPPED,       /**< Stop the selected driver controller. */
+    ECU_BATCH_OFFLINE,       /**< Disable the selected CanIf PDU channel. */
+    ECU_BATCH_BUS_OFF,       /**< Simulate a physical bus-off on the selected controller. */
+    ECU_BATCH_STARTED,       /**< Explicitly restart the selected driver controller. */
+    ECU_BATCH_COMM_FULL,     /**< Request Full Communication on the ComM channel. */
+    ECU_BATCH_COMM_NO,       /**< Release the host request on the ComM channel. */
+    ECU_BATCH_BUS_OFF_HOLD,  /**< Reinject bus-off after each controller restart. */
+    ECU_BATCH_BUS_OFF_CLEAR, /**< Permit the selected controller to recover. */
+    ECU_BATCH_LIN_RESP,      /**< Stage a virtual LIN slave response on a LIN channel. */
+    ECU_BATCH_LIN_CLEAR,     /**< Clear a staged virtual LIN slave response. */
+    ECU_BATCH_LIN_WAKEUP,    /**< Inject a virtual LIN bus wakeup pulse on a sleeping channel. */
+    ECU_BATCH_LIN_SCHED,     /**< Request a LIN schedule table switch via LinSM/LinIf. */
+    ECU_BATCH_LIN_MODE_FULL, /**< Request LinSM FULL_COMMUNICATION on a LIN network. */
+    ECU_BATCH_LIN_MODE_NO    /**< Request LinSM NO_COMMUNICATION (sleep) on a LIN network. */
 } Ecu_BatchInputType;
 
-/** One copied CAN input or channel action staged before automotive admission. */
+/** One copied CAN/LIN input or channel action staged before automotive admission. */
 typedef struct {
-    uint32_t id;             /**< Encoded CAN identifier. */
-    uint8_t dlc;             /**< Payload length in bytes, 0..64. */
+    uint32_t id;             /**< Encoded CAN identifier, LIN 6-bit frame ID, or schedule handle. */
+    uint8_t dlc;             /**< Payload length in bytes, 0..64 (1..8 for LIN_RESP). */
     uint8_t data[64];        /**< Copied payload; bytes beyond dlc are ignored. */
-    uint8_t channel;         /**< Driver identifier, or ComM handle for COMM operations. */
+    uint8_t channel;         /**< Driver channel identifier, or ComM handle for COMM/LIN_SCHED. */
+    uint8_t flags;           /**< Action flags (e.g. corrupt checksum for ECU_BATCH_LIN_RESP). */
     Ecu_BatchInputType kind; /**< Operation to run in the batch input phase. */
 } Ecu_BatchFrameType;
 
-/** HostBatchV2 command accepted by the bounded ASCII codec. */
+/** HostBatchV2/V3 command accepted by the bounded ASCII codec. */
 typedef enum {
     ECU_BATCH_NEGOTIATE, /**< Accept the exact protocol version. */
     ECU_BATCH_BEGIN,     /**< Open a batch at an explicit logical epoch. */
     ECU_BATCH_RX,        /**< Append one copied input frame. */
     ECU_BATCH_MODE,      /**< Append one controller mode change. */
     ECU_BATCH_COMMIT,    /**< Close staging and request whole-batch execution. */
-    ECU_BATCH_COMM       /**< Append one ComM channel request or release. */
+    ECU_BATCH_COMM,      /**< Append one ComM channel request or release. */
+    ECU_BATCH_LIN        /**< Append one LIN slave response, wakeup, or schedule command. */
 } Ecu_BatchCommandType;
 
 /** One native producer owns this staging state. Initialize before use.

@@ -93,6 +93,86 @@ static int write_network_states(const Ecu_HostBatchType *batch)
     return 1;
 }
 #endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+static int write_lin_frame(
+    const Ecu_LinFrameRecordType *frame,
+    const Ecu_HostBatchType *state,
+    void *context)
+{
+    char storage[384];
+    Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
+    (void)context;
+    Os_HostTextField(&text, "LIN_FRAME epoch=", frame->epoch);
+    Os_HostTextField(&text, " sequence=", state->sequence);
+    Os_HostTextField(&text, " channel=", frame->lin_channel);
+    Os_HostTextField(&text, " comm=", frame->comm_channel);
+    Os_HostTextField(&text, " id=", frame->frame_id);
+    Os_HostTextField(&text, " pid=", frame->pid);
+    Os_HostTextField(&text, " cs=", frame->cs_model);
+    Os_HostTextField(&text, " drc=", frame->drc);
+    Os_HostTextField(&text, " length=", frame->dl);
+    Os_HostTextField(&text, " status=", frame->status);
+    Os_HostTextField(&text, " wire=", frame->has_wire_bytes);
+    Os_HostTextField(&text, " valid=", frame->payload_valid);
+    Os_HostTextField(&text, " sleep=", frame->is_sleep_frame);
+    Os_HostTextField(&text, " checksum=", frame->checksum);
+    Os_HostTextField(&text, " has_slot=", frame->has_slot);
+    Os_HostTextField(&text, " schedule=", frame->schedule_handle);
+    Os_HostTextField(&text, " entry=", frame->entry_index);
+    Os_HostTextAppend(&text, " data=");
+    if ((frame->has_wire_bytes == 0u) || (frame->dl == 0u)) {
+        Os_HostTextByte(&text, '-');
+    } else {
+        for (size_t i = 0u; i < (size_t)frame->dl; ++i) {
+            Os_HostTextHex(&text, frame->data[i], 2u, 0);
+        }
+    }
+    Os_HostTextByte(&text, '\n');
+    return Os_HostTextWrite(&text);
+}
+
+static int write_lin_states(const Ecu_HostBatchType *batch)
+{
+    for (uint16_t ordinal = 0u; ordinal < 8u; ++ordinal) {
+        Ecu_HostLinStateType state;
+        const StatusType status = Ecu_TargetLinState(ordinal, &state);
+        if (status == E_OS_NOFUNC) {
+            break;
+        }
+        if (status != E_OK) {
+            return 0;
+        }
+        char storage[384];
+        Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
+        Os_HostTextField(&text, "LIN_STATE epoch=", batch->completed_epoch);
+        Os_HostTextField(&text, " batch=", batch->batch_id);
+        Os_HostTextField(&text, " comm=", state.comm_channel);
+        Os_HostTextField(&text, " channel=", state.lin_channel);
+        Os_HostTextField(&text, " lin_status=", state.lin_status);
+        Os_HostTextField(&text, " linif_op=", state.linif_operational);
+        Os_HostTextField(&text, " linsm=", state.linsm_mode);
+        Os_HostTextField(&text, " active_sched=", state.active_schedule);
+        Os_HostTextField(&text, " req_sched=", state.requested_schedule);
+        Os_HostTextField(&text, " sched_pending=", state.schedule_pending);
+        Os_HostTextField(&text, " has_last=", state.has_last_slot);
+        Os_HostTextField(&text, " last_sched=", state.last_schedule);
+        Os_HostTextField(&text, " last_entry=", state.last_entry);
+        Os_HostTextField(&text, " next_entry=", state.next_entry);
+        Os_HostTextField(&text, " rem_ticks=", state.remaining_ticks);
+        Os_HostTextField(&text, " wu_sup=", state.wakeup_support);
+        Os_HostTextField(&text, " wu_pend=", state.wakeup_pending);
+        Os_HostTextField(&text, " wu_sm=", state.wakeup_pending_sm);
+        Os_HostTextField(&text, " sleep_sm=", state.sleep_pending_sm);
+        Os_HostTextField(&text, " comm_mode=", state.comm_mode);
+        Os_HostTextField(&text, " dropped=", state.dropped_frames);
+        Os_HostTextByte(&text, '\n');
+        if (Os_HostTextWrite(&text) == 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+#endif
 
 static int write_output(
     const Ecu_OutputRecordType *output,
@@ -107,6 +187,12 @@ static int write_output(
 #if (ECU_CANSM_ENABLED == STD_ON)
         if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) &&
             (write_network_states(state) == 0)) {
+            return 0;
+        }
+#endif
+#if (ECU_LINIF_ENABLED == STD_ON)
+        if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) &&
+            (write_lin_states(state) == 0)) {
             return 0;
         }
 #endif
@@ -199,7 +285,10 @@ static Os_HostThreadResultType host_batch_control(void *argument)
         Os_HostSleepMs(1u);
     }
     Ecu_HostBatchInitialize(&batch);
-#if (ECU_CANSM_ENABLED == STD_ON)
+#if (ECU_LINIF_ENABLED == STD_ON)
+    Ecu_HostBridgeSetLinSink(&write_lin_frame);
+#endif
+#if (ECU_CANSM_ENABLED == STD_ON) || (ECU_LINIF_ENABLED == STD_ON)
     const char readiness[] = "READY " ECU_BATCH_PROTOCOL_NM "\n";
 #else
     const char readiness[] = "READY " ECU_BATCH_PROTOCOL "\n";

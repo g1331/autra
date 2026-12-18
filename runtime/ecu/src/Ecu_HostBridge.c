@@ -17,6 +17,8 @@ typedef struct {
 /* === Private Data ======================================================= */
 static Ecu_HostWatchType
     host_watch; /**< Sole producer joins its observer before reuse; no Init reset. */
+static Ecu_HostLinSinkType
+    host_lin_sink; /**< Optional sole-producer sink for LIN frame observations. */
 
 /* === Private Functions ================================================== */
 #define ECU_HOSTBRIDGE_START_SEC_CODE
@@ -79,6 +81,16 @@ static ECU_HOSTBRIDGE_CODE void pump(
     } else {
         bridge_require(status == E_OS_NOFUNC);
     }
+    if (host_lin_sink != NULL) {
+        Ecu_LinFrameRecordType lin_frame;
+        StatusType lin_status = Ecu_TargetTakeLinFrame(&lin_frame);
+        while (lin_status == E_OK) {
+            sequence(batch);
+            bridge_require(host_lin_sink(&lin_frame, batch, context) != 0);
+            lin_status = Ecu_TargetTakeLinFrame(&lin_frame);
+        }
+        bridge_require(lin_status == E_OS_NOFUNC);
+    }
 }
 
 static ECU_HOSTBRIDGE_CODE void tick(
@@ -132,7 +144,9 @@ static ECU_HOSTBRIDGE_CODE StatusType admit_batch(const Ecu_HostBatchType *batch
          * tick completion, one Com output per tick, maximum configured transport
          * output per diagnostic input and any older transport tail, plus receipt.
          * Individual Win32/output tickets remain separate correlation identities. */
-        const uint64_t transmit_budget = (ECU_CANSM_ENABLED == STD_ON) ? CANIF_TX_CAPACITY : 1u;
+        const uint64_t can_budget = (ECU_CANSM_ENABLED == STD_ON) ? CANIF_TX_CAPACITY : 1u;
+        const uint64_t lin_budget = (ECU_LINIF_ENABLED == STD_ON) ? 8u : 0u;
+        const uint64_t transmit_budget = can_budget + lin_budget;
         required = (uint64_t)batch->count + ((UINT64_C(2) + transmit_budget) * span) +
             ((uint64_t)diagnostic_inputs * transport_frames) + UINT64_C(1);
         if (span != UINT64_C(0)) {
@@ -245,6 +259,11 @@ Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *cont
     run_admitted_batch(batch, sink, context);
     stop_watchdog(monitor);
     return E_OK;
+}
+
+ECU_HOSTBRIDGE_CODE void Ecu_HostBridgeSetLinSink(Ecu_HostLinSinkType sink)
+{
+    host_lin_sink = sink;
 }
 #define ECU_HOSTBRIDGE_STOP_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"

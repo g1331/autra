@@ -148,6 +148,68 @@ static boolean decode_comm(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameTyp
     return valid;
 }
 
+static boolean decode_lin(
+    unsigned count,
+    const Ecu_BatchTokenType tokens[7],
+    Ecu_BatchFrameType *frame)
+{
+    uint64_t channel = 0u;
+    uint64_t param = 0u;
+    uint64_t corrupt = 0u;
+    uint64_t length = 0u;
+    boolean valid = FALSE;
+    if (equals(tokens[0], "LIN_RESP", 8u) != 0) {
+        valid = (count == 6u) && number(tokens[1], UINT8_MAX, &channel) &&
+            number(tokens[2], 63u, &param) && number(tokens[3], 1u, &corrupt) &&
+            number(tokens[4], 8u, &length) && (length >= 1u);
+        if (valid) {
+            frame->kind = ECU_BATCH_LIN_RESP;
+            frame->channel = (uint8_t)channel;
+            frame->id = (uint32_t)param;
+            frame->flags = (uint8_t)corrupt;
+            frame->dlc = (uint8_t)length;
+            valid = decode_payload(tokens[5], frame);
+        }
+    } else if (equals(tokens[0], "LIN_CLEAR", 9u) != 0) {
+        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel) &&
+            number(tokens[2], 63u, &param);
+        if (valid) {
+            frame->kind = ECU_BATCH_LIN_CLEAR;
+            frame->channel = (uint8_t)channel;
+            frame->id = (uint32_t)param;
+        }
+    } else if (equals(tokens[0], "LIN_WAKEUP", 10u) != 0) {
+        valid = (count == 2u) && number(tokens[1], UINT8_MAX, &channel);
+        if (valid) {
+            frame->kind = ECU_BATCH_LIN_WAKEUP;
+            frame->channel = (uint8_t)channel;
+        }
+    } else if (equals(tokens[0], "LIN_SCHED", 9u) != 0) {
+        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel) &&
+            number(tokens[2], UINT8_MAX, &param);
+        if (valid) {
+            frame->kind = ECU_BATCH_LIN_SCHED;
+            frame->channel = (uint8_t)channel;
+            frame->id = (uint32_t)param;
+        }
+    } else if (equals(tokens[0], "LIN_MODE", 8u) != 0) {
+        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel);
+        if (valid) {
+            frame->channel = (uint8_t)channel;
+            if (equals(tokens[2], "FULL", 4u) != 0) {
+                frame->kind = ECU_BATCH_LIN_MODE_FULL;
+            } else if (equals(tokens[2], "NO", 2u) != 0) {
+                frame->kind = ECU_BATCH_LIN_MODE_NO;
+            } else {
+                valid = FALSE;
+            }
+        }
+    } else {
+        /* Unrecognized LIN command. */
+    }
+    return valid;
+}
+
 static unsigned tokenize(const char *line, size_t length, Ecu_BatchTokenType tokens[7])
 {
     unsigned count = 0u;
@@ -258,6 +320,8 @@ static StatusType stage_input(
             valid = (count == 7u) && decode_frame(tokens, &frame);
         } else if (kind == ECU_BATCH_COMM) {
             valid = (count == 3u) && decode_comm(tokens, &frame);
+        } else if (kind == ECU_BATCH_LIN) {
+            valid = decode_lin(count, tokens, &frame);
         } else {
             valid = (count == 3u) && decode_mode(tokens, &frame, batch->negotiated);
         }
@@ -318,6 +382,12 @@ static StatusType dispatch_batch_command(
         status = stage_input(batch, count, tokens, ECU_BATCH_MODE, command);
     } else if ((batch->negotiated == ECU_BATCH_VERSION_3) && (equals(tokens[0], "COMM", 4u) != 0)) {
         status = stage_input(batch, count, tokens, ECU_BATCH_COMM, command);
+    } else if (
+        (batch->negotiated == ECU_BATCH_VERSION_3) &&
+        ((equals(tokens[0], "LIN_RESP", 8u) != 0) || (equals(tokens[0], "LIN_CLEAR", 9u) != 0) ||
+         (equals(tokens[0], "LIN_WAKEUP", 10u) != 0) || (equals(tokens[0], "LIN_SCHED", 9u) != 0) ||
+         (equals(tokens[0], "LIN_MODE", 8u) != 0))) {
+        status = stage_input(batch, count, tokens, ECU_BATCH_LIN, command);
     } else {
         status = reject(batch, E_OS_VALUE);
     }

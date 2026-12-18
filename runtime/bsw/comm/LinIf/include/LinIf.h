@@ -167,6 +167,28 @@ typedef struct {
     boolean dev_error_detect;                          /**< TRUE when DET reporting is enabled. */
 } LinIf_ConfigType;
 
+/** Exact schedule slot context captured while LinIf dispatches Lin_SendFrame. */
+typedef struct {
+    boolean valid;                       /**< TRUE only while a scheduled slot is dispatching. */
+    NetworkHandleType comm_channel;      /**< Owning ComM/LinIf network handle. */
+    LinIf_SchHandleType schedule_handle; /**< Schedule table handle executing this slot. */
+    uint16 entry_index;                  /**< Zero-based slot index within the schedule table. */
+    uint16 frame_index;                  /**< Flat frame index in LinIf_ConfigType.frames[]. */
+} LinIf_SlotContextType;
+
+/** Read-only snapshot of one LinIf master channel's runtime scheduling state. */
+typedef struct {
+    boolean operational;                  /**< TRUE when channel state is OPERATIONAL. */
+    LinIf_SchHandleType active_schedule;  /**< Currently active schedule table handle (0 = NULL). */
+    LinIf_SchHandleType pending_schedule; /**< Queued schedule handle when schedule_pending. */
+    boolean schedule_pending;             /**< TRUE while a schedule switch awaits slot boundary. */
+    boolean has_last_slot;                /**< TRUE after at least one slot has been executed. */
+    LinIf_SchHandleType last_schedule; /**< Schedule handle of the most recently executed slot. */
+    uint16 last_entry;                 /**< Zero-based entry index of the most recent slot. */
+    uint16 next_entry;                 /**< Next entry index to execute on active_schedule. */
+    uint16 remaining_ticks;            /**< Remaining ticks before the next slot boundary. */
+} LinIf_ChannelRuntimeStateType;
+
 /* === Public Functions & Callbacks ======================================= */
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
@@ -305,6 +327,30 @@ LinIf_GetTrcvWakeupReason(NetworkHandleType Channel, LinTrcv_TrcvWakeupReasonTyp
  */
 LINIF_CODE Std_ReturnType
 LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType LinTrcvWakeupMode);
+
+/** Query the exact schedule slot currently dispatching on a Lin MCAL channel.
+ * @param[in] LinChannel Configured numeric Lin MCAL channel identifier.
+ * @param[out] ContextPtr Caller-owned destination written on E_OK.
+ * @return E_OK on success (ContextPtr->valid may be FALSE outside slot dispatch), or E_NOT_OK.
+ * Preconditions: Module initialized and ContextPtr is non-NULL.
+ * Context: Observer invoked synchronously during Lin_SendFrame, outside LinIf exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: Copies context into ContextPtr; no caller pointer is retained.
+ */
+LINIF_CODE Std_ReturnType
+LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
+
+/** Read a snapshot of a configured LinIf channel's schedule runtime state.
+ * @param[in] Channel Configured ComM/LinIf network handle.
+ * @param[out] StatePtr Caller-owned destination written on E_OK.
+ * @return E_OK on success, or E_NOT_OK on uninit, unknown channel, or NULL pointer.
+ * Preconditions: Module initialized and StatePtr is non-NULL.
+ * Context: Diagnostic or observer outside LinIf exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: Copies state into StatePtr; no caller pointer is retained.
+ */
+LINIF_CODE Std_ReturnType
+LinIf_GetChannelRuntimeState(NetworkHandleType Channel, LinIf_ChannelRuntimeStateType *StatePtr);
 
 #define LINIF_STOP_SEC_CODE
 #include "LinIf_MemMap.h"

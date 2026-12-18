@@ -55,11 +55,26 @@ struct SourceFile {
     path: PathBuf,
     text: String,
     saved: String,
+    created_in_memory: bool,
+}
+
+impl SourceFile {
+    fn is_dirty(&self) -> bool {
+        self.created_in_memory || self.text != self.saved
+    }
+}
+
+pub(crate) struct NewWorkspaceSource {
+    pub path: PathBuf,
+    pub relative_manifest_path: String,
+    pub role_hint: String,
+    pub text: String,
 }
 
 #[derive(Clone)]
 pub struct Workspace {
     files: Vec<SourceFile>,
+    saved_baselines: BTreeMap<PathBuf, String>,
     issues: Vec<Issue>,
     integration_input_root: Option<PathBuf>,
     catalog: std::sync::Arc<crate::definitions::DefinitionCatalog>,
@@ -78,7 +93,7 @@ impl Workspace {
     }
 
     pub fn verify_saved_sources(&self) -> Result<(), crate::message::LocalizedText> {
-        if self.files.iter().any(|file| file.text != file.saved)
+        if self.files.iter().any(SourceFile::is_dirty)
             || self
                 .project
                 .as_ref()
@@ -87,6 +102,10 @@ impl Workspace {
             return Err(crate::product_message!("backend.arxml.save_before_handoff"));
         }
         self.ensure_sources_current()
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 }
 
@@ -209,11 +228,17 @@ fn load_sources_with(
             path,
             saved: text.clone(),
             text,
+            created_in_memory: false,
         });
     }
     sources.sort_by(|a, b| a.path.cmp(&b.path));
+    let saved_baselines = sources
+        .iter()
+        .map(|file| (file.path.clone(), file.saved.clone()))
+        .collect();
     let mut workspace = Workspace {
         files: sources,
+        saved_baselines,
         issues: Vec::new(),
         integration_input_root: None,
         catalog: std::sync::Arc::new(crate::definitions::DefinitionCatalog::builtin()?),
@@ -646,6 +671,156 @@ impl Workspace {
         else {
             return Ok(0);
         };
+
+        self.publish_replacements(candidate, history_label)?;
+        Ok(changed_count)
+    }
+
+    /// Atomically apply existing-file replacements and/or new ARXML source additions
+    /// (updating project manifest source registration in the same step) as a single
+    /// global Undo/Redo transaction.
+    pub(crate) fn apply_source_transaction(
+        &mut self,
+        replacements: &BTreeMap<usize, String>,
+        additions: &[NewWorkspaceSource],
+        history_label: crate::message::LocalizedText,
+    ) -> Result<u32, crate::message::LocalizedText> {
+        self.ensure_sources_current()?;
+        let mut changed_count = 0u32;
+        for (&index, next_text) in replacements {
+            let file = self.files.get(index).ok_or_else(|| {
+                crate::message::LocalizedText::from(format!(
+                    "internal error: source index {index} out of bounds"
+                ))
+            })?;
+            if file.text != *next_text {
+                changed_count = changed_count.saturating_add(1);
+            }
+        }
+        changed_count = changed_count.saturating_add(u32::try_from(additions.len()).unwrap_or(0));
+        if changed_count == 0 {
+            return Ok(0);
+        }
+
+        let mut existing_paths: BTreeSet<String> = self
+            .files
+            .iter()
+            .map(|f| f.path.to_string_lossy().to_uppercase())
+            .collect();
+        for add in additions {
+            if add.text.len() > 50 * 1024 * 1024
+                || add.text.contains("<!DOCTYPE")
+                || add.text.contains("<!ENTITY")
+            {
+                return Err(crate::product_message!(
+                    "backend.arxml.project.unsafe_source"
+                ));
+            }
+            if !add
+                .path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("arxml"))
+                || !existing_paths.insert(add.path.to_string_lossy().to_uppercase())
+            {
+                return Err(crate::product_message!(
+                    "backend.arxml.unique_arxml_required",
+                    "path" => add.path.display()
+                ));
+            }
+            project::safe_path(&add.path, true)?;
+            if add.path.exists() {
+                return Err(crate::product_message!(
+                    "backend.arxml.persistence.external_modification_overwrite_refused",
+                    "path" => add.path.display()
+                ));
+            }
+            let doc =
+                Document::parse(&add.text).map_err(|e| format!("{}: {e}", add.path.display()))?;
+            if doc.root_element().tag_name().namespace() != Some(NS)
+                || doc.root_element().tag_name().name() != "AUTOSAR"
+            {
+                return Err(crate::product_message!(
+                    "backend.arxml.autosar_document_required",
+                    "path" => add.path.display()
+                ));
+            }
+        }
+
+        let mut candidate = self.clone();
+        for (&index, next_text) in replacements {
+            if let Some(file) = candidate.files.get_mut(index) {
+                file.text = next_text.clone();
+            }
+        }
+        for add in additions {
+            let (saved, created_in_memory) = match candidate.saved_baselines.get(&add.path) {
+                Some(baseline) if add.path.is_file() => (baseline.clone(), false),
+                _ => (String::new(), true),
+            };
+            candidate.files.push(SourceFile {
+                path: add.path.clone(),
+                text: add.text.clone(),
+                saved,
+                created_in_memory,
+            });
+            if let Some(project) = &mut candidate.project {
+                let already = project
+                    .manifest
+                    .inputs
+                    .iter()
+                    .any(|input| input.path == add.relative_manifest_path);
+                if !already {
+                    project.manifest.inputs.push(ProjectInput {
+                        path: add.relative_manifest_path.clone(),
+                        role_hint: add.role_hint.clone(),
+                    });
+                }
+                project.current = project::render_manifest(&project.manifest)?;
+            }
+        }
+        candidate
+            .files
+            .sort_by(|left, right| left.path.cmp(&right.path));
+
+        let before_unresolved = self.unresolved_reference_counts()?;
+        let after_unresolved = candidate.unresolved_reference_counts()?;
+        let mut newly_unresolved: Vec<String> = Vec::new();
+        for (key, &after_count) in &after_unresolved {
+            let before_count = before_unresolved.get(key).copied().unwrap_or(0);
+            if after_count > before_count {
+                for _ in 0..(after_count - before_count) {
+                    newly_unresolved.push(format!("{} -> {}", key.owner_path, key.target));
+                }
+            }
+        }
+        if !newly_unresolved.is_empty() {
+            return Err(crate::product_message!(
+                "backend.dbc.delta.unresolved_references_introduced",
+                "count" => newly_unresolved.len(),
+                "sample" => newly_unresolved[0]
+            ));
+        }
+
+        candidate.refresh()?;
+        for scope in &candidate.snapshot.validation {
+            if matches!(
+                scope.scope,
+                crate::project_model::ValidationScope::SourceSafety
+                    | crate::project_model::ValidationScope::Schema
+            ) && let Some(issue) = scope
+                .diagnostics
+                .iter()
+                .find(|issue| matches!(issue.severity, Severity::Error))
+            {
+                return Err(crate::message::LocalizedText::messages([
+                    crate::product_message!(
+                        "backend.arxml.persistence.blocking_diagnostic",
+                        "code" => issue.code
+                    ),
+                    issue.message.clone(),
+                ]));
+            }
+        }
 
         self.publish_replacements(candidate, history_label)?;
         Ok(changed_count)

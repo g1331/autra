@@ -28,8 +28,14 @@ struct ObjectPathMove {
 }
 
 #[derive(Clone)]
+struct HistoryFileSnapshot {
+    path: PathBuf,
+    text: Arc<str>,
+}
+
+#[derive(Clone)]
 struct HistorySnapshot {
-    file_texts: Vec<Arc<str>>,
+    files: Vec<HistoryFileSnapshot>,
     project: Option<Arc<ProjectHistoryState>>,
     catalog: Arc<crate::definitions::DefinitionCatalog>,
 }
@@ -111,10 +117,10 @@ impl WorkspaceHistory {
         let mut seen_projects = BTreeSet::new();
         let mut total = 0usize;
         for entry in self.undo_stack.iter().chain(self.redo_stack.iter()) {
-            for text in &entry.snapshot.file_texts {
-                let ptr = Arc::as_ptr(text) as *const () as usize;
+            for file in &entry.snapshot.files {
+                let ptr = Arc::as_ptr(&file.text) as *const () as usize;
                 if seen_texts.insert(ptr) {
-                    total = total.saturating_add(text.len());
+                    total = total.saturating_add(file.text.len());
                 }
             }
             if let Some(project) = &entry.snapshot.project {
@@ -262,18 +268,21 @@ impl Workspace {
         &self,
         reference: Option<&HistorySnapshot>,
     ) -> Arc<HistorySnapshot> {
-        let file_texts = self
+        let files = self
             .files
             .iter()
-            .enumerate()
-            .map(|(index, file)| {
-                if let Some(existing) = reference
-                    .and_then(|snap| snap.file_texts.get(index))
-                    .filter(|text| text.as_ref() == file.text.as_str())
+            .map(|file| {
+                let text = if let Some(existing) = reference
+                    .and_then(|snap| snap.files.iter().find(|f| f.path == file.path))
+                    .filter(|f| f.text.as_ref() == file.text.as_str())
                 {
-                    Arc::clone(existing)
+                    Arc::clone(&existing.text)
                 } else {
                     Arc::<str>::from(file.text.as_str())
+                };
+                HistoryFileSnapshot {
+                    path: file.path.clone(),
+                    text,
                 }
             })
             .collect();
@@ -299,7 +308,7 @@ impl Workspace {
             }
         });
         Arc::new(HistorySnapshot {
-            file_texts,
+            files,
             project,
             catalog: Arc::clone(&self.catalog),
         })
@@ -330,7 +339,7 @@ impl Workspace {
             .files
             .iter()
             .zip(&other.files)
-            .any(|(left, right)| left.text != right.text)
+            .any(|(left, right)| left.path != right.path || left.text != right.text)
         {
             return true;
         }
@@ -402,16 +411,32 @@ impl Workspace {
         path_moves: &[ObjectPathMove],
         reverse: bool,
     ) -> Result<(), crate::message::LocalizedText> {
-        if snapshot.file_texts.len() != self.files.len() {
-            return Err(
-                "History snapshot file layout does not match the current workspace.".into(),
-            );
+        let mut current_by_path: BTreeMap<PathBuf, SourceFile> = self
+            .files
+            .drain(..)
+            .map(|file| (file.path.clone(), file))
+            .collect();
+        let mut restored_files = Vec::with_capacity(snapshot.files.len());
+        for snap_file in &snapshot.files {
+            if let Some(mut existing) = current_by_path.remove(&snap_file.path) {
+                existing.text.clear();
+                existing.text.push_str(&snap_file.text);
+                restored_files.push(existing);
+            } else {
+                let (saved, created_in_memory) = match self.saved_baselines.get(&snap_file.path) {
+                    Some(baseline) if snap_file.path.is_file() => (baseline.clone(), false),
+                    _ => (String::new(), true),
+                };
+                restored_files.push(SourceFile {
+                    path: snap_file.path.clone(),
+                    text: snap_file.text.as_ref().to_owned(),
+                    saved,
+                    created_in_memory,
+                });
+            }
         }
-        for (file, text) in self.files.iter_mut().zip(&snapshot.file_texts) {
-            // Only live text is restored; `file.saved` always remains the disk baseline.
-            file.text.clear();
-            file.text.push_str(text);
-        }
+        restored_files.sort_by(|left, right| left.path.cmp(&right.path));
+        self.files = restored_files;
         match (&mut self.project, &snapshot.project) {
             (Some(project), Some(saved_state)) => {
                 // Only live manifest state is restored; `project.saved` and

@@ -51,16 +51,23 @@ typedef struct {
 } LinIf_TxBufferType;
 
 typedef struct {
-    LinIf_ChannelStateEnumType state;     /**< SLEEP or OPERATIONAL. */
-    boolean wakeup_pending;               /**< TRUE when LinIf_Wakeup awaits main tick. */
-    boolean sleep_pending;                /**< TRUE when LinIf_GotoSleep awaits main tick. */
-    boolean schedule_pending;             /**< TRUE when a schedule change is queued. */
-    LinIf_SchHandleType active_schedule;  /**< Currently executing schedule handle. */
-    LinIf_SchHandleType pending_schedule; /**< Queued schedule handle for next slot boundary. */
-    uint16 active_entry;                  /**< Next entry index within active schedule table. */
-    uint16 remaining_ticks;               /**< Ticks remaining before next schedule slot. */
-    boolean frame_in_flight;              /**< TRUE while previous frame awaits GetStatus. */
-    uint16 last_frame_index;              /**< Config frame index of in-flight frame. */
+    LinIf_ChannelStateEnumType state;         /**< SLEEP or OPERATIONAL. */
+    boolean wakeup_pending;                   /**< TRUE when LinIf_Wakeup awaits main tick. */
+    boolean sleep_pending;                    /**< TRUE when LinIf_GotoSleep awaits main tick. */
+    boolean schedule_pending;                 /**< TRUE when a schedule change is queued. */
+    LinIf_SchHandleType active_schedule;      /**< Currently executing schedule handle. */
+    LinIf_SchHandleType pending_schedule;     /**< Queued schedule handle for next slot boundary. */
+    uint16 active_entry;                      /**< Next entry index within active schedule table. */
+    uint16 remaining_ticks;                   /**< Ticks remaining before next schedule slot. */
+    boolean frame_in_flight;                  /**< TRUE while previous frame awaits GetStatus. */
+    uint16 last_frame_index;                  /**< Config frame index of in-flight frame. */
+    boolean has_last_slot;                    /**< TRUE after at least one slot executed. */
+    LinIf_SchHandleType last_schedule;        /**< Schedule handle of the most recent slot. */
+    uint16 last_entry;                        /**< Entry index of the most recent slot. */
+    boolean has_active_slot;                  /**< TRUE while Lin_SendFrame is executing a slot. */
+    LinIf_SchHandleType active_slot_schedule; /**< Schedule handle currently dispatching. */
+    uint16 active_slot_entry;                 /**< Entry index currently dispatching. */
+    uint16 active_slot_frame;                 /**< Frame index currently dispatching. */
 } LinIf_ChannelRuntimeType;
 
 typedef struct {
@@ -73,6 +80,8 @@ typedef struct {
     boolean notify_schedule;              /**< TRUE when schedule switch confirmation must fire. */
     LinIf_SchHandleType confirmed_schedule; /**< Schedule handle for confirmation callback. */
     boolean notify_run_once_end;            /**< TRUE when RUN_ONCE ended and switched to NULL. */
+    LinIf_SchHandleType executed_schedule;  /**< Schedule handle of the slot selected to run. */
+    uint16 executed_entry;                  /**< Entry index of the slot selected to run. */
 } LinIf_SlotActionType;
 
 /* === Private Data ======================================================= */
@@ -383,6 +392,8 @@ static LINIF_CODE void linif_stage_slot_entry_locked(
     action->lin_channel = ch->lin_channel;
     action->frame = linif_config->frames[entry->frame_index];
     action->send_frame = TRUE;
+    action->executed_schedule = tbl->handle;
+    action->executed_entry = rt->active_entry;
     if ((action->frame.direction == LINIF_PDU_TX) && (entry->frame_index < LINIF_MAX_TX_BUFFERS)) {
         LinIf_TxBufferType *buf = &linif_tx_buffers[entry->frame_index];
         if (action->frame.kind == LINIF_FRAME_MRF) {
@@ -477,10 +488,26 @@ static LINIF_CODE void linif_execute_slot_action(
             pdu.Drc = LIN_FRAMERESPONSE_IGNORE;
             pdu.SduPtr = NULL_PTR;
         }
-        if ((ready == TRUE) && (Lin_SendFrame(action->lin_channel, &pdu) == E_OK)) {
+        if (ready == TRUE) {
+            Std_ReturnType send_status;
             SchM_Enter_LinIf_LINIF_STATE();
-            linif_channels[slot].frame_in_flight = TRUE;
-            linif_channels[slot].last_frame_index = action->frame_index;
+            linif_channels[slot].has_active_slot = TRUE;
+            linif_channels[slot].active_slot_schedule = action->executed_schedule;
+            linif_channels[slot].active_slot_entry = action->executed_entry;
+            linif_channels[slot].active_slot_frame = action->frame_index;
+            linif_channels[slot].has_last_slot = TRUE;
+            linif_channels[slot].last_schedule = action->executed_schedule;
+            linif_channels[slot].last_entry = action->executed_entry;
+            SchM_Exit_LinIf_LINIF_STATE();
+
+            send_status = Lin_SendFrame(action->lin_channel, &pdu);
+
+            SchM_Enter_LinIf_LINIF_STATE();
+            linif_channels[slot].has_active_slot = FALSE;
+            if (send_status == E_OK) {
+                linif_channels[slot].frame_in_flight = TRUE;
+                linif_channels[slot].last_frame_index = action->frame_index;
+            }
             SchM_Exit_LinIf_LINIF_STATE();
         }
     }
@@ -520,6 +547,13 @@ LINIF_CODE void LinIf_Init(const LinIf_ConfigType *ConfigPtr)
             linif_channels[i].remaining_ticks = 0u;
             linif_channels[i].frame_in_flight = FALSE;
             linif_channels[i].last_frame_index = LINIF_INVALID_FRAME_IDX;
+            linif_channels[i].has_last_slot = FALSE;
+            linif_channels[i].last_schedule = LINIF_NULL_SCHEDULE;
+            linif_channels[i].last_entry = 0u;
+            linif_channels[i].has_active_slot = FALSE;
+            linif_channels[i].active_slot_schedule = LINIF_NULL_SCHEDULE;
+            linif_channels[i].active_slot_entry = 0u;
+            linif_channels[i].active_slot_frame = LINIF_INVALID_FRAME_IDX;
         }
         for (uint16 b = 0u; b < LINIF_MAX_TX_BUFFERS; ++b) {
             linif_tx_buffers[b].valid = FALSE;
@@ -868,6 +902,57 @@ LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType Li
         status = LinTrcv_SetWakeupMode(trcv_channel, LinTrcvWakeupMode);
     }
     linif_report_det(det_enabled, LINIF_SET_TRCV_WU_MODE_ID, det_error);
+    return status;
+}
+
+LINIF_CODE Std_ReturnType
+LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr)
+{
+    Std_ReturnType status = E_NOT_OK;
+    if (ContextPtr != NULL_PTR) {
+        SchM_Enter_LinIf_LINIF_STATE();
+        if (linif_config != NULL_PTR) {
+            for (uint8 i = 0u; i < linif_config->channel_count; ++i) {
+                if (linif_config->channels[i].lin_channel == LinChannel) {
+                    ContextPtr->valid = linif_channels[i].has_active_slot;
+                    ContextPtr->comm_channel = linif_config->channels[i].comm_channel;
+                    ContextPtr->schedule_handle = linif_channels[i].active_slot_schedule;
+                    ContextPtr->entry_index = linif_channels[i].active_slot_entry;
+                    ContextPtr->frame_index = linif_channels[i].active_slot_frame;
+                    status = E_OK;
+                    break;
+                }
+            }
+        }
+        SchM_Exit_LinIf_LINIF_STATE();
+    }
+    return status;
+}
+
+LINIF_CODE Std_ReturnType
+LinIf_GetChannelRuntimeState(NetworkHandleType Channel, LinIf_ChannelRuntimeStateType *StatePtr)
+{
+    Std_ReturnType status = E_NOT_OK;
+    if (StatePtr != NULL_PTR) {
+        SchM_Enter_LinIf_LINIF_STATE();
+        if (linif_config != NULL_PTR) {
+            const uint8 slot = linif_find_channel(linif_config, Channel);
+            if (slot < LINIF_MAX_CHANNELS) {
+                const LinIf_ChannelRuntimeType *rt = &linif_channels[slot];
+                StatePtr->operational = (rt->state == LINIF_CHANNEL_OPERATIONAL) ? TRUE : FALSE;
+                StatePtr->active_schedule = rt->active_schedule;
+                StatePtr->pending_schedule = rt->pending_schedule;
+                StatePtr->schedule_pending = rt->schedule_pending;
+                StatePtr->has_last_slot = rt->has_last_slot;
+                StatePtr->last_schedule = rt->last_schedule;
+                StatePtr->last_entry = rt->last_entry;
+                StatePtr->next_entry = rt->active_entry;
+                StatePtr->remaining_ticks = rt->remaining_ticks;
+                status = E_OK;
+            }
+        }
+        SchM_Exit_LinIf_LINIF_STATE();
+    }
     return status;
 }
 

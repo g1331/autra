@@ -143,6 +143,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.openDbcDeltaUpdate(),
     },
     {
+      id: 'import-ldf',
+      group: 'save',
+      label: message('action.importLdf'),
+      menu: 'file',
+      reason: workspaceWriteReason || (c.unapplied ? message('shell.reason.draft') : ''),
+      run: () => c.openLdfImport(),
+    },
+    {
       id: 'export-dbc',
       group: 'save',
       label: message('action.exportDbc'),

@@ -8,18 +8,37 @@
 
 mod import;
 mod parse;
+pub mod projection;
+pub mod schedule_edit;
+mod workspace;
 
 pub use import::{
     LdfImportOptions, LdfImportPreview, LdfImportStats, apply_ldf_import_to_directory,
     apply_ldf_import_to_workspace, preview_ldf_import, preview_ldf_import_into_workspace,
 };
 pub use parse::{parse_ldf, parse_ldf_file};
+pub use projection::{
+    LinChannelProjection, LinCommunicationProjection, LinFrameProjection, LinNodeRole,
+    LinScheduleEntryProjection, LinScheduleTableProjection, project_lin_communication,
+};
+pub use schedule_edit::{
+    LinScheduleEditAction, LinScheduleEditPreview, LinScheduleEditRequest, LinScheduleEditResult,
+    apply_lin_schedule_edit, preview_lin_schedule_edit,
+};
+pub use workspace::{
+    LdfCommChannelMode, LdfImportBlocker, LdfTimingQuantizationNote, LdfUnconsumedSectionInfo,
+    LdfWorkspaceCandidates, LdfWorkspaceDiagnostic, LdfWorkspaceImportApplyStats,
+    LdfWorkspaceImportPreview, LdfWorkspaceImportRequest, LdfWorkspaceImportStats,
+    apply_ldf_workspace_import, apply_ldf_workspace_import_text, preview_ldf_workspace_import,
+    preview_ldf_workspace_import_text,
+};
 
 use serde::{Deserialize, Serialize};
 
 /// Severity of an LDF parsing or import diagnostic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum LdfDiagnosticSeverity {
     Error,
     Warning,

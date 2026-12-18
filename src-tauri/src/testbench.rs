@@ -4,13 +4,15 @@ use crate::{background, integration_background, integration_failure};
 use autosar_config_core::generator::{StagedBuild, remove_dir_all_best_effort};
 use autosar_config_core::integration::testbench::{
     TestbenchBuildReport, TestbenchCanSmState, TestbenchCatalog, TestbenchChannelMode,
-    TestbenchComMMode, TestbenchComMState, TestbenchFreshness, TestbenchNmChannelState,
-    TestbenchNmState, TestbenchSessionSnapshot, TestbenchSessionState, TestbenchStaleReason,
-    TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult, VirtualBusBridgeHandle,
-    VirtualEcuBridgeStartRequest, VirtualEcuBusOffRequest, VirtualEcuCanRequest,
-    VirtualEcuComMRequest, VirtualEcuNmFrameRequest, VirtualEcuRxMuteRequest, VirtualEcuSession,
-    VirtualEcuStartOptions, VirtualEcuTraceReplayRequest, VirtualEcuUdsRequest,
-    initial_decoded_signal_value, plan_build_fingerprint, reserve_testbench_work_directory,
+    TestbenchComMMode, TestbenchComMState, TestbenchFreshness, TestbenchLinChannelState,
+    TestbenchNmChannelState, TestbenchNmState, TestbenchSessionSnapshot, TestbenchSessionState,
+    TestbenchStaleReason, TestbenchTraceEntry, TestbenchTraceKind, TestbenchTurnResult,
+    VirtualBusBridgeHandle, VirtualEcuBridgeStartRequest, VirtualEcuBusOffRequest,
+    VirtualEcuCanRequest, VirtualEcuComMRequest, VirtualEcuLinClearSlaveResponseRequest,
+    VirtualEcuLinScheduleRequest, VirtualEcuLinSetSlaveResponseRequest, VirtualEcuLinWakeupRequest,
+    VirtualEcuNmFrameRequest, VirtualEcuRxMuteRequest, VirtualEcuSession, VirtualEcuStartOptions,
+    VirtualEcuTraceReplayRequest, VirtualEcuUdsRequest, initial_decoded_signal_value,
+    plan_build_fingerprint, reserve_testbench_work_directory,
 };
 use autosar_config_core::integration::{
     DiagnosticCategory, PlanDiagnostic, build_ecu_project, relative_built_binary_path,
@@ -106,10 +108,40 @@ fn stopped_snapshot(
         .unwrap_or_else(|| "HostBatchV2".into());
     let mut channel_modes = BTreeMap::new();
     let mut nm_channels = Vec::new();
+    let mut lin_channels = Vec::new();
     let mut signals = Vec::new();
     if let Some(cat) = &catalog {
         for ch in &cat.channels {
             channel_modes.insert(ch.controller_id, TestbenchChannelMode::Started);
+        }
+        for ch in &cat.lin_channels {
+            lin_channels.push(TestbenchLinChannelState {
+                channel_key: ch.channel_key.clone(),
+                name: ch.name.clone(),
+                comm_channel_id: ch.comm_channel_id,
+                lin_channel_id: ch.lin_channel_id,
+                lin_status: "UNKNOWN".into(),
+                linif_operational: false,
+                linsm_mode: "LINSM_UNINIT".into(),
+                active_schedule_handle: 0,
+                active_schedule_name: None,
+                requested_schedule_handle: None,
+                schedule_pending: false,
+                has_last_slot: false,
+                last_schedule_handle: None,
+                last_entry_index: None,
+                next_entry_index: None,
+                remaining_ticks: None,
+                wakeup_support: ch.wakeup_support,
+                wakeup_pending: false,
+                wakeup_pending_sm: false,
+                sleep_pending_sm: false,
+                comm_mode: TestbenchComMMode::NoCom,
+                dropped_frames: 0,
+                observed: false,
+                sampled_epoch_ms: None,
+                staged_responses: Vec::new(),
+            });
         }
         if let Some(nm) = &cat.network_management {
             for ch in &nm.channels {
@@ -214,6 +246,12 @@ fn stopped_snapshot(
         catalog,
         channel_modes,
         nm_channels,
+        lin_channels: retained
+            .filter(|r| !r.lin_channels.is_empty())
+            .map(|r| r.lin_channels.clone())
+            .unwrap_or(lin_channels),
+        lin_dropped_events: retained.map_or(0, |r| r.lin_dropped_events),
+        session_id: retained.and_then(|r| r.session_id.clone()),
         signals,
         traces,
         last_uds,
@@ -644,6 +682,7 @@ pub(super) async fn restart_virtual_ecu(
                     frame_name: None,
                     kind: TestbenchTraceKind::System,
                     is_nm: false,
+                    lin: None,
                     summary: "─── NV 存储已清空，下次启动将恢复 ROM 默认值 ───".into(),
                     signals: Vec::new(),
                 });
@@ -1112,6 +1151,114 @@ pub(super) async fn virtual_ecu_stop_bridge(
     .await
 }
 
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_lin_set_slave_response(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuLinSetSlaveResponseRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_ref().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            let mut result =
+                session
+                    .lock()
+                    .lin_set_slave_response(&request, freshness, stale_reason)?;
+            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+            Ok(result)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_lin_clear_slave_response(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuLinClearSlaveResponseRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_ref().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            let mut result =
+                session
+                    .lock()
+                    .lin_clear_slave_response(&request, freshness, stale_reason)?;
+            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+            Ok(result)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_lin_trigger_wakeup(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuLinWakeupRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_ref().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            let mut result =
+                session
+                    .lock()
+                    .lin_trigger_wakeup(&request, freshness, stale_reason)?;
+            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+            Ok(result)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_lin_request_schedule(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuLinScheduleRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        state.read_workspace_with_target(&fingerprint, |workspace, target| {
+            let ws = inspect_workspace_freshness(workspace, target);
+            let runtime = state.testbench_lock();
+            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+            require_fresh_for_execution(freshness, stale_reason)?;
+            let session = runtime.session.as_ref().ok_or_else(|| {
+                autosar_config_core::product_message!("backend.testbench.not_running")
+            })?;
+            let mut result =
+                session
+                    .lock()
+                    .lin_request_schedule(&request, freshness, stale_reason)?;
+            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+            Ok(result)
+        })
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1127,6 +1274,7 @@ mod tests {
             frames: Vec::new(),
             diagnostic: None,
             network_management: None,
+            lin_channels: Vec::new(),
             os_tasks: Vec::new(),
             counter_tick_ms: 1,
         }
@@ -1308,6 +1456,9 @@ mod tests {
             catalog: Some(dummy_catalog()),
             channel_modes: BTreeMap::from([(0u8, TestbenchChannelMode::Started)]),
             nm_channels: Vec::new(),
+            lin_channels: Vec::new(),
+            lin_dropped_events: 0,
+            session_id: None,
             signals: Vec::new(),
             traces: vec![TestbenchTraceEntry {
                 id: 7,
@@ -1324,6 +1475,7 @@ mod tests {
                 frame_name: Some("EgressTxFrame".into()),
                 kind: TestbenchTraceKind::Can,
                 is_nm: false,
+                lin: None,
                 summary: "EgressTxFrame: TxVal=305419896".into(),
                 signals: Vec::new(),
             }],

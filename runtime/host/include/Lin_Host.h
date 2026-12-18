@@ -36,6 +36,28 @@
  */
 LIN_CODE void Lin_HostRegisterObserver(Lin_BusTxObserverType Observer);
 
+/** Register or clear a structured same-slot observer on the virtual LIN bus.
+ * @param[in] Observer Callback invoked outside LIN_STATE, or NULL_PTR to unregister.
+ * @par Return
+ * None.
+ * Preconditions: Callable before or after Lin_Init.
+ * Context: Controlled host test or probe, outside Lin exclusive areas.
+ * Reentrancy: Non-reentrant.
+ * Ownership: Observer function pointer is retained until cleared or overwritten.
+ */
+LIN_CODE void Lin_HostRegisterEventObserver(Lin_BusEventObserverType Observer);
+
+/** Read a snapshot of a configured virtual LIN channel's driver state.
+ * @param[in] Channel Configured numeric LIN channel identifier.
+ * @param[out] StatePtr Caller-owned destination written on E_OK.
+ * @return E_OK on success, or E_NOT_OK otherwise.
+ * Preconditions: Lin_Init has completed and StatePtr is non-NULL.
+ * Context: Controlled host test or probe, outside Lin exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: Copies state into StatePtr; no caller pointer is retained.
+ */
+LIN_CODE Std_ReturnType Lin_HostGetChannelState(uint8 Channel, Lin_ChannelDiagStateType *StatePtr);
+
 /** Stage a simulated LIN slave response on a virtual LIN channel.
  * @param[in] Channel Configured numeric LIN channel identifier.
  * @param[in] FrameId 6-bit LIN frame identifier (0..63).

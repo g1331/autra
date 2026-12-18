@@ -507,5 +507,29 @@ LINSM_CODE void LinSM_ScheduleRequestConfirmation(
     linsm_report_det(det_enabled, LINSM_SCHEDULE_CONFIRM_ID, det_error);
 }
 
+LINSM_CODE Std_ReturnType
+LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state)
+{
+    Std_ReturnType status = E_NOT_OK;
+    if (state != NULL_PTR) {
+        SchM_Enter_LinSM_LINSM_STATE();
+        if (linsm_config != NULL_PTR) {
+            const uint8 slot = linsm_find_slot(linsm_config, network);
+            if (slot < LINSM_MAX_CHANNELS) {
+                const LinSM_ChannelStateType *st = &linsm_states[slot];
+                state->mode = st->mode;
+                state->active_schedule = st->active_schedule;
+                state->pending_schedule = st->pending_schedule;
+                state->schedule_pending = (st->pending == LINSM_PENDING_SCHEDULE) ? TRUE : FALSE;
+                state->wakeup_pending = (st->pending == LINSM_PENDING_WAKEUP) ? TRUE : FALSE;
+                state->sleep_pending = (st->pending == LINSM_PENDING_SLEEP) ? TRUE : FALSE;
+                status = E_OK;
+            }
+        }
+        SchM_Exit_LinSM_LINSM_STATE();
+    }
+    return status;
+}
+
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"
