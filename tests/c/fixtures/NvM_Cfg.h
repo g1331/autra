@@ -9,6 +9,7 @@
 /** Generated permanent RAM and physical slot association for one NvM block. */
 typedef struct {
     NvM_BlockIdType id; /**< Application block identifier. */
+    uint8 device_index; /**< Configured NvMNvramDeviceId routed via MemIf. */
     uint16 slot_a;      /**< First logical Fee block number. */
     uint16 slot_b;      /**< Second logical Fee block number, or zero for NATIVE. */
     uint16 length;      /**< Payload byte count. */

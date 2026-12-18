@@ -527,6 +527,8 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "CanTp" => Some(35),
         "Crc" => Some(201),
         "Fee" => Some(21),
+        "MemIf" => Some(22),
+        "MemAcc" => Some(41),
         "NvM" => Some(20),
         "EcuM" => Some(10),
         "WdgM" => Some(13),

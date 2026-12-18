@@ -158,20 +158,20 @@ fn generated_c_analysis_samples() {
     );
     analysis_samples::generate(&output, &scratch);
     for (sample, id, length, mapping_count) in [
-        ("standard-ecu", "UINT16", "UINT16", 20),
-        ("user-application", "UINT16", "UINT16", 20),
-        ("component-pipeline", "UINT8", "UINT32", 22),
-        ("no-diagnostic", "UINT8", "UINT8", 21),
-        ("production-can", "UINT16", "UINT16", 20),
-        ("host-cantp", "UINT16", "UINT16", 20),
-        ("host-persistence", "UINT16", "UINT16", 21),
-        ("host-dem", "UINT16", "UINT16", 22),
-        ("host-uds", "UINT16", "UINT16", 22),
-        ("host-control", "UINT16", "UINT16", 25),
-        ("host-nm", "UINT16", "UINT16", 25),
-        ("host-ecum-wdg-cantrcv", "UINT16", "UINT16", 25),
-        ("host-io-mcal", "UINT16", "UINT16", 24),
-        ("host-lin-stack", "UINT16", "UINT16", 24),
+        ("standard-ecu", "UINT16", "UINT16", 22),
+        ("user-application", "UINT16", "UINT16", 22),
+        ("component-pipeline", "UINT8", "UINT32", 24),
+        ("no-diagnostic", "UINT8", "UINT8", 23),
+        ("production-can", "UINT16", "UINT16", 22),
+        ("host-cantp", "UINT16", "UINT16", 22),
+        ("host-persistence", "UINT16", "UINT16", 23),
+        ("host-dem", "UINT16", "UINT16", 24),
+        ("host-uds", "UINT16", "UINT16", 24),
+        ("host-control", "UINT16", "UINT16", 27),
+        ("host-nm", "UINT16", "UINT16", 27),
+        ("host-ecum-wdg-cantrcv", "UINT16", "UINT16", 27),
+        ("host-io-mcal", "UINT16", "UINT16", 26),
+        ("host-lin-stack", "UINT16", "UINT16", 26),
     ] {
         let include = output.join(sample).join("generated/include");
         // The bridge uses the host .text section and runs only in the host delivery layer.

@@ -4,6 +4,7 @@
 
 /* === Includes =========================================================== */
 #include "Fls.h"
+#include "Fls_Cfg.h"
 #include "Fls_HostSector.h"
 #include <string.h>
 #include "Det.h"
@@ -11,11 +12,20 @@
 
 /* === Version Checks ===================================================== */
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
+#error "Fls.c -> Fls.h: missing AUTOSAR release"
+#elif (FLS_AR_RELEASE_MAJOR_VERSION != 4U) || (FLS_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Fls.c -> Fls.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Fls.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Fls.c -> Det.h: incompatible AUTOSAR release"
 #endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "Fls.c -> SchM_Fls.h: missing AUTOSAR release"
 #elif (RTE_AR_RELEASE_MAJOR_VERSION != 4U) || (RTE_AR_RELEASE_MINOR_VERSION != 10U)
@@ -23,26 +33,16 @@
 #endif
 
 /* === Private Macros ===================================================== */
-#define FLS_INIT_ID               0x00u
-#define FLS_ERASE_ID              0x01u
-#define FLS_WRITE_ID              0x02u
-#define FLS_CANCEL_ID             0x03u
-#define FLS_GET_RESULT_ID         0x05u
-#define FLS_MAIN_ID               0x06u
-#define FLS_READ_ID               0x07u
-#define FLS_COMPARE_ID            0x08u
-#define FLS_SET_MODE_ID           0x09u
-#define FLS_BLANK_CHECK_ID        0x0Au
-#define FLS_E_PARAM_CONFIG        0x01u
-#define FLS_E_PARAM_ADDRESS       0x02u
-#define FLS_E_PARAM_LENGTH        0x03u
-#define FLS_E_PARAM_DATA          0x04u
-#define FLS_E_UNINIT              0x05u
-#define FLS_E_BUSY                0x06u
-#define FLS_E_ALREADY_INITIALIZED 0x0Bu
-#define FLS_E_ERASE_FAILED        0x01u
-#define FLS_E_WRITE_FAILED        0x02u
-#define FLS_E_UNEXPECTED_FLASH_ID 0x05u
+#define FLS_INIT_ID        0x00u
+#define FLS_ERASE_ID       0x01u
+#define FLS_WRITE_ID       0x02u
+#define FLS_CANCEL_ID      0x03u
+#define FLS_GET_RESULT_ID  0x05u
+#define FLS_MAIN_ID        0x06u
+#define FLS_READ_ID        0x07u
+#define FLS_COMPARE_ID     0x08u
+#define FLS_SET_MODE_ID    0x09u
+#define FLS_BLANK_CHECK_ID 0x0Au
 
 /* === Private Types ====================================================== */
 typedef struct {
@@ -83,8 +83,30 @@ static boolean cancel_pending FLS_VAR_CLEARED; /**< Cancel requested while a ste
 #endif
 
 /* === Private Functions ================================================== */
+#if (FLS_DEV_ERROR_DETECT == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
+static FLS_CODE void report_dev_error(uint8 service, uint8 error)
+{
+    (void)Det_ReportError(FLS_MODULE_ID, 0u, service, error);
+}
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#else
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+static FLS_CODE void report_dev_error(uint8 service, uint8 error)
+{
+    (void)service;
+    (void)error;
+}
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
+
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+
 static FLS_CODE boolean valid_mode(MemIf_ModeType requested)
 {
     return (requested == MEMIF_MODE_SLOW) || (requested == MEMIF_MODE_FAST);
@@ -158,7 +180,7 @@ static FLS_CODE Std_ReturnType enqueue(const Fls_JobType *request)
     }
     SchM_Exit_Fls_FLS_STATE();
     if (error != 0u) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, request->service, error);
+        report_dev_error(request->service, error);
     }
     if (runtime_error != 0u) {
         (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, request->service, runtime_error);
@@ -239,10 +261,11 @@ static FLS_CODE boolean begin_step(Fls_StepType *step)
 static FLS_CODE void settle_step(
     Fls_LengthType count,
     Fls_HostResultType mutation,
-    MemIf_JobResultType step_outcome)
+    MemIf_JobResultType step_outcome,
+    uint8 verify_error)
 {
     Fls_NotificationType notify = NULL_PTR;
-    uint8 error = 0u;
+    uint8 error = verify_error;
     SchM_Enter_Fls_FLS_STATE();
     step_in_flight = FALSE;
     if (mutation == FLS_HOST_POWER_LOSS) {
@@ -250,7 +273,9 @@ static FLS_CODE void settle_step(
         finish_job(MEMIF_JOB_FAILED);
     } else {
         MemIf_JobResultType outcome = step_outcome;
-        if (mutation != FLS_HOST_COMMITTED) {
+        if (error != 0u) {
+            outcome = MEMIF_JOB_FAILED;
+        } else if (mutation != FLS_HOST_COMMITTED) {
             media_fault = (mutation == FLS_HOST_MEDIA_FAILED);
             error = (job.service == FLS_WRITE_ID) ? FLS_E_WRITE_FAILED : FLS_E_ERASE_FAILED;
             outcome = MEMIF_JOB_FAILED;
@@ -273,12 +298,108 @@ static FLS_CODE void settle_step(
         notify();
     }
 }
+
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+
+#if (FLS_ERASE_VERIFICATION_ENABLED == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+static FLS_CODE uint8 fls_commit_with_erase_verify(
+    const Fls_StepType *step,
+    Fls_AddressType address,
+    const uint8 *input,
+    Fls_HostResultType *out_mutation)
+{
+    uint8 verify_error = 0u;
+    *out_mutation = FLS_HOST_COMMITTED;
+    if ((step->job.service == FLS_WRITE_ID) &&
+        !is_blank(&step->storage->image[address], step->count)) {
+        verify_error = FLS_E_VERIFY_ERASE_FAILED;
+    } else {
+        *out_mutation = Fls_HostSectorCommit(step->storage, address, input, step->count);
+        if ((*out_mutation == FLS_HOST_COMMITTED) && (step->job.service == FLS_ERASE_ID) &&
+            !is_blank(&step->storage->image[address], step->count)) {
+            verify_error = FLS_E_VERIFY_ERASE_FAILED;
+        }
+    }
+    return verify_error;
+}
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#else
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+static FLS_CODE uint8 fls_commit_with_erase_verify(
+    const Fls_StepType *step,
+    Fls_AddressType address,
+    const uint8 *input,
+    Fls_HostResultType *out_mutation)
+{
+    *out_mutation = Fls_HostSectorCommit(step->storage, address, input, step->count);
+    return 0u;
+}
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
+
+#if (FLS_WRITE_VERIFICATION_ENABLED == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+static FLS_CODE uint8 fls_check_write_verify(
+    const Fls_StepType *step,
+    Fls_AddressType address,
+    const uint8 *input,
+    Fls_HostResultType mutation,
+    uint8 prior_error)
+{
+    uint8 verify_error = prior_error;
+    if ((verify_error == 0u) && (mutation == FLS_HOST_COMMITTED) &&
+        (step->job.service == FLS_WRITE_ID) &&
+        (memcmp(&step->storage->image[address], input, step->count) != 0)) {
+        verify_error = FLS_E_VERIFY_WRITE_FAILED;
+    }
+    return verify_error;
+}
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#else
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+static FLS_CODE uint8 fls_check_write_verify(
+    const Fls_StepType *step,
+    Fls_AddressType address,
+    const uint8 *input,
+    Fls_HostResultType mutation,
+    uint8 prior_error)
+{
+    (void)step;
+    (void)address;
+    (void)input;
+    (void)mutation;
+    return prior_error;
+}
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
+
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
+static FLS_CODE uint8
+mutate_step(const Fls_StepType *step, Fls_AddressType address, Fls_HostResultType *out_mutation)
+{
+    const uint8 *input =
+        (step->job.service == FLS_WRITE_ID) ? &step->job.input[step->processed] : NULL_PTR;
+    const uint8 verify_error = fls_commit_with_erase_verify(step, address, input, out_mutation);
+    return fls_check_write_verify(step, address, input, *out_mutation, verify_error);
+}
 #define FLS_STOP_SEC_CODE
 #include "Fls_MemMap.h"
 
 /* === Public Functions & Callbacks ======================================= */
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
+
 FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
 {
     uint8 error = 0u;
@@ -295,7 +416,7 @@ FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr)
     }
     SchM_Exit_Fls_FLS_STATE();
     if (error != 0u) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_INIT_ID, error);
+        report_dev_error(FLS_INIT_ID, error);
     } else if (busy) {
         (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_INIT_ID, FLS_E_BUSY);
     } else {
@@ -335,19 +456,37 @@ Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType 
     return enqueue(&request);
 }
 
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+
+#if (FLS_COMPARE_API == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 FLS_CODE Std_ReturnType
 Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_LengthType Length)
 {
     const Fls_JobType request = {SourceAddress, Length, TargetAddressPtr, NULL_PTR, FLS_COMPARE_ID};
     return enqueue(&request);
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
 
+#if (FLS_BLANK_CHECK_API == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 FLS_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length)
 {
     const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_BLANK_CHECK_ID};
     return enqueue(&request);
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
 
+#if (FLS_CANCEL_API == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 FLS_CODE void Fls_Cancel(void)
 {
     Fls_NotificationType notify = NULL_PTR;
@@ -363,13 +502,19 @@ FLS_CODE void Fls_Cancel(void)
     }
     SchM_Exit_Fls_FLS_STATE();
     if (!ready) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_CANCEL_ID, FLS_E_UNINIT);
+        report_dev_error(FLS_CANCEL_ID, FLS_E_UNINIT);
     }
     if (notify != NULL_PTR) {
         notify();
     }
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
 
+#if (FLS_GET_STATUS_API == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 FLS_CODE MemIf_StatusType Fls_GetStatus(void)
 {
     MemIf_StatusType status = MEMIF_UNINIT;
@@ -380,7 +525,13 @@ FLS_CODE MemIf_StatusType Fls_GetStatus(void)
     SchM_Exit_Fls_FLS_STATE();
     return status;
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
 
+#if (FLS_GET_JOB_RESULT_API == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 FLS_CODE MemIf_JobResultType Fls_GetJobResult(void)
 {
     SchM_Enter_Fls_FLS_STATE();
@@ -388,11 +539,17 @@ FLS_CODE MemIf_JobResultType Fls_GetJobResult(void)
     const MemIf_JobResultType current = ready ? result : MEMIF_JOB_FAILED;
     SchM_Exit_Fls_FLS_STATE();
     if (!ready) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_GET_RESULT_ID, FLS_E_UNINIT);
+        report_dev_error(FLS_GET_RESULT_ID, FLS_E_UNINIT);
     }
     return current;
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
 
+#if (FLS_SET_MODE_API == STD_ON)
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 FLS_CODE void Fls_SetMode(MemIf_ModeType Mode)
 {
     uint8 error = 0u;
@@ -409,12 +566,18 @@ FLS_CODE void Fls_SetMode(MemIf_ModeType Mode)
     }
     SchM_Exit_Fls_FLS_STATE();
     if (error != 0u) {
-        (void)Det_ReportError(FLS_MODULE_ID, 0u, FLS_SET_MODE_ID, error);
+        report_dev_error(FLS_SET_MODE_ID, error);
     }
     if (busy) {
         (void)Det_ReportRuntimeError(FLS_MODULE_ID, 0u, FLS_SET_MODE_ID, FLS_E_BUSY);
     }
 }
+#define FLS_STOP_SEC_CODE
+#include "Fls_MemMap.h"
+#endif
+
+#define FLS_START_SEC_CODE
+#include "Fls_MemMap.h"
 
 FLS_CODE void Fls_MainFunction(void)
 {
@@ -423,14 +586,13 @@ FLS_CODE void Fls_MainFunction(void)
         const Fls_AddressType address = step.job.address + step.processed;
         Fls_HostResultType mutation = FLS_HOST_COMMITTED;
         MemIf_JobResultType outcome = MEMIF_JOB_OK;
+        uint8 verify_error = 0u;
         if ((step.job.service == FLS_WRITE_ID) || (step.job.service == FLS_ERASE_ID)) {
-            const uint8 *input =
-                (step.job.service == FLS_WRITE_ID) ? &step.job.input[step.processed] : NULL_PTR;
-            mutation = Fls_HostSectorCommit(step.storage, address, input, step.count);
+            verify_error = mutate_step(&step, address, &mutation);
         } else {
             outcome = read_step(&step, address);
         }
-        settle_step(step.count, mutation, outcome);
+        settle_step(step.count, mutation, outcome, verify_error);
     }
 }
 #define FLS_STOP_SEC_CODE

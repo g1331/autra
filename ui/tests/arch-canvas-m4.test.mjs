@@ -196,9 +196,9 @@ function makeLinChannel({
   };
 }
 
-describe('#995 (1): 33 unique module anchors, honest M4 config states, and copy/punctuation', () => {
-  test('renders exactly 33 unique delivered module anchors with Can/Lin/Fls exclusively in MCAL row, keeps MemIf M5 & CDD, and has no total count badge', () => {
-    expect(DELIVERED_ARCH_MODULES).toHaveLength(33);
+describe('#995 (1): 34 unique module anchors, honest M4 config states, and copy/punctuation', () => {
+  test('renders exactly 34 unique delivered module anchors with Can/Lin/Fls exclusively in MCAL row, activates MemIf, keeps CDD, and has no total count badge', () => {
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(34);
     const projection = mockProjection({
       objects: DELIVERED_ARCH_MODULES.map((name) => makeModuleObject(name)),
     });
@@ -222,12 +222,12 @@ describe('#995 (1): 33 unique module anchors, honest M4 config states, and copy/
     );
     expect(mcalIds).toEqual(['Wdg', 'Gpt', 'Fls', 'Can', 'Lin', 'Dio', 'Adc', 'Pwm']);
 
-    // MemIf retains M5 placeholder; CDD retains extension entry; no fixed "33" badge
+    // MemIf is delivered (not M5 planned); CDD retains extension entry; no fixed total badge
     const memIf = view.container.querySelector('.mod-card[data-mod="MemIf"]');
-    expect(memIf?.classList.contains('planned')).toBe(true);
-    expect(memIf?.textContent).toContain('M5');
+    expect(memIf?.classList.contains('planned')).toBe(false);
+    expect(memIf?.textContent).not.toContain('M5');
     expect(view.container.querySelector('.mod-card[data-mod="CDD"]')).not.toBeNull();
-    expect(view.getByTestId('architecture-canvas').textContent).not.toMatch(/\b33\b/);
+    expect(view.getByTestId('architecture-canvas').textContent).not.toMatch(/\b34\b/);
   });
 
   test('Dio alone does NOT infer IoHwAb; unconfigured CanTrcv & IoHwAb use notConfigured with muted dot and zero plannedShort leftovers', () => {

@@ -908,13 +908,15 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               })}
             </div>
 
-            {/* Group 2: Memory Services (3 + MemIf M5 placeholder) */}
+            {/* Group 2: Memory Services (4) */}
             <div className="bsw-column bsw-col-memory">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Memory</span>
                 <span
                   className={
-                    arch.modules.NvM.present || arch.modules.Fee.present
+                    arch.modules.NvM.present ||
+                    arch.modules.MemIf.present ||
+                    arch.modules.Fee.present
                       ? 'role-tag role-teal'
                       : 'role-tag'
                   }
@@ -938,7 +940,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   : t('editor.arch.notConfigured'),
               })}
               {renderModuleCard('MemIf', {
-                metricOverride: t('editor.arch.plannedShort.MemIf'),
+                metricOverride: arch.modules.MemIf.present
+                  ? arch.modules.MemIf.metric
+                  : t('editor.arch.notConfigured'),
               })}
             </div>
 

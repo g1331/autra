@@ -75,7 +75,7 @@ uv run --locked python -m autosar_tooling requirements
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md)、[CanTrcv](cantrcv.md) | CAN 接口、驱动、传输层与收发器状态机 |
 | [LinIf](linif.md)、[LinSM](linsm.md)、[LinTrcv](lintrcv.md)、[Lin](lin.md) | LIN 主节点调度、状态管理、收发器与虚拟总线驱动 |
 | [Crc](crc.md) | CRC 计算与供应方发布缺口 |
-| [Fls](fls.md) | 异步 Flash 驱动与主机虚拟 NOR 扇区 |
+| [MemIf](memif.md)、[Fee](fee.md)、[MemAcc](memacc.md)、[Fls](fls.md) | 持久化下层存储链（设备路由、双 Bank 仿真、地址区段仲裁与主机虚拟 NOR 扇区） |
 | [Gpt](gpt.md) | 通用定时器通道驱动与 OS 硬件计数器绑定 |
 | [EcuM](ecum.md) | ECU 生命周期状态机与唤醒事件校验 |
 | [WdgM](wdgm.md)、[WdgIf](wdgif.md)、[Wdg](wdg.md) | 看门狗监督栈（Alive/Deadline/Logical）与虚拟驱动 |

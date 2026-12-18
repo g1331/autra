@@ -822,10 +822,15 @@ pub(super) fn documents(
                         }
                     }
                 }
+                let legacy_empty_fee =
+                    definition.definition_id == "/AUTOSAR/EcucDefs/Fee" && counts.is_empty();
                 let child_defs = catalog_children_cache
                     .entry(definition.definition_id.as_str())
                     .or_insert_with(|| catalog.children(&definition.definition_id));
                 for child in child_defs.iter().copied() {
+                    if legacy_empty_fee {
+                        continue;
+                    }
                     let count = counts
                         .get(child.definition_id.as_str())
                         .copied()

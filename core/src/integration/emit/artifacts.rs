@@ -41,6 +41,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "Dem" => Some("DEM_STATE"),
         "Det" => Some("DET_STATE"),
         "Fee" => Some("FEE_STATE"),
+        "MemAcc" => Some("MEMACC_STATE"),
         "NvM" => Some("NVM_STATE"),
         "LSduR" => Some("LSDUR_STATE"),
         "PduR" => Some("PDUR_STATE"),
@@ -186,7 +187,7 @@ fn rte_symbol(name: &str, return_type: &str, args: &[(&str, &str, &str)]) -> Sym
 fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagnostic>> {
     for module in [
         "BswM", "Can", "CanIf", "CanTp", "Com", "ComM", "Dcm", "Det", "LSduR", "PduR", "Fee",
-        "Fls", "NvM",
+        "Fls", "MemAcc", "NvM",
     ]
     .into_iter()
     .chain(
@@ -1160,7 +1161,11 @@ fn render_native_base_types(
         } else if native.contains('*')
             || matches!(
                 native.as_str(),
-                "size_t" | "uint64_t" | "Lin_BusTxObserverType" | "Lin_BusEventObserverType"
+                "size_t"
+                    | "uint64_t"
+                    | "Lin_BusTxObserverType"
+                    | "Lin_BusEventObserverType"
+                    | "MemAcc_ApplicationLockNotificationType"
             )
         {
             64
@@ -1925,6 +1930,8 @@ fn render_module_resource_consumption(
         "Crc"
             | "Fee"
             | "Fls"
+            | "MemIf"
+            | "MemAcc"
             | "Gpt"
             | "NvM"
             | "EcuM"
@@ -2169,8 +2176,10 @@ impl ImplementationPackages {
         let mapping_owners = match module {
             "Arti" => vec!["Os"],
             "Crc" => vec!["Crc"],
-            "Fee" => vec!["Fee", "Det", "Fls"],
+            "Fee" => vec!["Fee", "Det", "MemAcc"],
             "Fls" => vec!["Fls", "Det"],
+            "MemIf" => vec!["MemIf", "Det", "Fee"],
+            "MemAcc" => vec!["MemAcc", "Det", "Fls"],
             "Gpt" => vec!["Gpt", "Det"],
             "Wdg" => vec!["Wdg", "Det"],
             "WdgIf" => vec!["WdgIf", "Det"],
@@ -2184,7 +2193,7 @@ impl ImplementationPackages {
             "LinTrcv" => vec!["LinTrcv", "Det"],
             "LinIf" => vec!["LinIf", "Lin", "LinTrcv", "Det"],
             "LinSM" => vec!["LinSM", "LinIf", "ComM", "BswM", "Det"],
-            "NvM" => vec!["NvM", "Crc", "Det", "Fee"],
+            "NvM" => vec!["NvM", "Crc", "Det", "MemIf"],
             "Dem" => vec!["Dem", "Det", "NvM"],
             "EcuM" => {
                 if plan.ecum.is_some() {
@@ -2336,6 +2345,8 @@ pub(in crate::integration) fn files(
         "Crc",
         "Fee",
         "Fls",
+        "MemIf",
+        "MemAcc",
         "NvM",
         "Det",
         "CanIf",
@@ -2415,6 +2426,7 @@ mod tests {
             ("CanTp", "CANTP_STATE"),
             ("Fee", "FEE_STATE"),
             ("Fls", "FLS_STATE"),
+            ("MemAcc", "MEMACC_STATE"),
             ("Gpt", "GPT_STATE"),
             ("EcuM", "ECUM_STATE"),
             ("WdgM", "WDGM_STATE"),

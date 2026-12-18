@@ -18,6 +18,8 @@ mod io;
 mod lin;
 #[path = "builtin_network_management.rs"]
 mod network_management;
+#[path = "builtin_storage.rs"]
+mod storage;
 #[path = "builtin_system_watchdog.rs"]
 mod system_watchdog;
 impl Author<'_> {
@@ -239,13 +241,14 @@ pub(super) fn populate(
     let mut a = Author(catalog);
     for module in [
         "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Gpt", "Os", "PduR", "Rte", "Mcu", "Dem",
-        "NvM", "Fee",
+        "NvM",
     ] {
         a.container(module, 0, if module == "Can" { None } else { Some(1) })?;
     }
     communication(&mut a)?;
     mode_management(&mut a)?;
     network_management::populate(&mut a)?;
+    storage::populate(&mut a)?;
     system_watchdog::populate(&mut a)?;
     io::populate(&mut a)?;
     lin::populate(&mut a)?;

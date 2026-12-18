@@ -8,6 +8,7 @@
 #include "Dem_Dcm.h"
 #include "Det.h"
 #include "Fee.h"
+#include "MemIf.h"
 #include "NvM_Cfg.h"
 #include "PduR_Dcm.h"
 #include "SchM_Dcm.h"
@@ -258,6 +259,24 @@ MemIf_JobResultType Fee_GetJobResult(void)
     TEST_ASSERT_FALSE(observed.held);
     return observed.fee_result;
 }
+
+static const MemIf_DeviceConfigType diag_memif_devices[] = {{
+    0u,
+    Fee_Read,
+    Fee_Write,
+    NULL_PTR,
+    NULL_PTR,
+    Fee_GetJobResult,
+    NULL_PTR,
+    NULL_PTR,
+}};
+
+#define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "MemIf_MemMap.h"
+const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType
+    MemIf_Config = {diag_memif_devices, 1u, TRUE};
+#define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "MemIf_MemMap.h"
 
 Std_ReturnType Dem_CommitNvStore(void)
 {

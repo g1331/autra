@@ -572,6 +572,8 @@ fn inspect_with_catalog(
     allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
     allowed.extend(super::network_management::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::network_management::REFERENCES.split_ascii_whitespace());
+    allowed.extend(super::persistence::LOWER_PARAMETERS.split_ascii_whitespace());
+    allowed_references.extend(super::persistence::LOWER_REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
     if let Some(module) = modules
         .iter()
@@ -685,7 +687,10 @@ fn inspect_with_catalog(
             || definition_is(graph, *index, "LinIf")
             || definition_is(graph, *index, "LinSM")
             || definition_is(graph, *index, "NvM")
+            || definition_is(graph, *index, "MemIf")
             || definition_is(graph, *index, "Fee")
+            || definition_is(graph, *index, "MemAcc")
+            || definition_is(graph, *index, "Fls")
             || ["CanSM", "CanNm", "Nm"]
                 .iter()
                 .any(|module| definition_is(graph, *index, module))

@@ -205,3 +205,52 @@ class BswSourceContracts(unittest.TestCase):
                 self.assertRegex(
                     header, rf"\bvoid\s+{module}_Init\(const {module}_ConfigType \*ConfigPtr\);"
                 )
+
+    def test_storage_lower_chain_source_contracts_and_bsw_general(self):
+        # Verifies[Fee]: SWS_BSW_00010, 00036, 00048, 00060, 00101–00110, 00119–00121, 00123–00125
+        # Verifies[Fee]: SWS_BSW_00129–00131, 00133, 00138, 00146, 00153, 00154, 00162, 00170–00173
+        # Verifies[Fee]: SWS_BSW_00186, 00210, 00234, 00249, 00257
+        # Verifies[Fls]: SWS_BSW_00010, 00036, 00048, 00060, 00101–00110, 00119–00121, 00123–00125
+        # Verifies[Fls]: SWS_BSW_00129–00131, 00133, 00138, 00146, 00153, 00154, 00162, 00170–00173
+        # Verifies[Fls]: SWS_BSW_00186, 00210, 00234, 00249, 00257
+        for module, layer, deps in (
+            ("MemIf", "bsw/mem", ["MemIf", "Det"]),
+            ("Fee", "bsw/mem", ["Fee", "MemAcc", "Det", "SchM_Fee"]),
+            ("MemAcc", "bsw/mem", ["MemAcc", "Fls", "Det", "SchM_MemAcc"]),
+            ("Fls", "mcal", ["Fls", "Det", "SchM_Fls"]),
+        ):
+            with self.subTest(module=module):
+                root = ROOT / "runtime" / layer / module
+                source = (root / f"src/{module}.c").read_text(encoding="utf-8")
+                header = (root / f"include/{module}.h").read_text(encoding="utf-8")
+                version = (root / f"include/{module}_Version.h").read_text(encoding="utf-8")
+                upper = module.upper()
+                names = [path.name for path in root.rglob("*") if path.is_file()]
+                self.assertEqual(len(names), len({name.casefold() for name in names}))
+                for path in (root / "include").glob("*.h"):
+                    self.assertTrue(path.name.startswith(module))
+                    if path.name != f"{module}_MemMap.h":
+                        guard = path.name.upper().replace(".", "_")
+                        self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
+                for part in ("MAJOR", "MINOR", "PATCH"):
+                    self.assertIn(f"{upper}_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
+                self.assertNotIn(f"{upper}_VENDOR_ID", version)
+                for dep in deps:
+                    self.assertIn(f'#include "{dep}.h"', source)
+                for text in (source, header):
+                    self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
+                    code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+                    self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
+                if module == "MemIf":
+                    self.assertIn("dev_error_detect", source)
+                else:
+                    self.assertIn(f"#if ({upper}_DEV_ERROR_DETECT == STD_ON)", source)
+                self.assertIn(f"-> {module}_Version.h: missing AUTOSAR release", header)
+                self.assertIn(f"-> {module}_MemMap.h: incompatible AUTOSAR release", header)
+        # Verify layered call boundaries: NvM -> MemIf -> Fee -> MemAcc -> Fls.
+        nvm_src = (self.bsw / "mem/NvM/src/NvM.c").read_text(encoding="utf-8")
+        self.assertIn('#include "MemIf.h"', nvm_src)
+        self.assertNotIn('#include "Fee.h"', nvm_src)
+        fee_src = (self.bsw / "mem/Fee/src/Fee.c").read_text(encoding="utf-8")
+        self.assertIn('#include "MemAcc.h"', fee_src)
+        self.assertNotIn('#include "Fls.h"', fee_src)
