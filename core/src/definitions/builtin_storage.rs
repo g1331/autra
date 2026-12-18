@@ -1,4 +1,4 @@
-//! AUTOSAR CP R24-11 ECUC vocabulary for MemIf, Fee, MemAcc, and Fls.
+//! AUTOSAR CP R24-11 ECUC vocabulary for NvM, MemIf, Fee, MemAcc, and Fls.
 
 use super::{Author, ROOT, U8, U16, U32, U64};
 use crate::message::LocalizedText;
@@ -9,10 +9,230 @@ const MEMACC_SUB_AREA: &str =
     "MemAcc/MemAccAddressAreaConfiguration/MemAccSubAddressAreaConfiguration";
 
 pub(super) fn populate(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    nvm(a)?;
     mem_if(a)?;
     fee(a)?;
     mem_acc(a)?;
     fls(a)
+}
+
+fn nvm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    let common = "NvM/NvMCommon";
+    a.container(common, 1, Some(1))?;
+    a.enumeration(
+        common,
+        "NvMApiConfigClass",
+        "NVM_API_CONFIG_CLASS_1 NVM_API_CONFIG_CLASS_2 NVM_API_CONFIG_CLASS_3",
+        1,
+    )?;
+    a.booleans(
+        common,
+        "NvMBswMMultiBlockJobStatusInformation NvMDevErrorDetect NvMDynamicConfiguration \
+         NvMJobPrioritization NvMPollingMode NvMSetRamBlockStatusApi NvMVersionInfoApi",
+        1,
+    )?;
+    a.default(common, "NvMBswMMultiBlockJobStatusInformation", "true");
+    a.default(common, "NvMDevErrorDetect", "false");
+    a.default(common, "NvMVersionInfoApi", "false");
+    a.integers(common, "NvMCompiledConfigId", "0", U16, 1)?;
+    a.integers(
+        common,
+        "NvMCrcNumOfBytes NvMSizeStandardJobQueue",
+        "1",
+        U16,
+        1,
+    )?;
+    a.integers(common, "NvMCsmRetryCounter", "0", U8, 0)?;
+    a.default(common, "NvMCsmRetryCounter", "0");
+    a.integers(common, "NvMDatasetSelectionBits", "0", "8", 1)?;
+    a.floats(common, "NvMMainFunctionPeriod", None, 1)?;
+    a.field(common, "NvMMultiBlockCallback", ValueKind::FunctionName, 0)?;
+    a.integers(common, "NvMRepeatMirrorOperations", "0", "7", 1)?;
+    a.default(common, "NvMRepeatMirrorOperations", "0");
+    a.integers(common, "NvMSizeImmediateJobQueue", "1", U16, 0)?;
+    a.reference(
+        common,
+        "NvMBufferAlignmentValue",
+        "Fee/FeeGeneral",
+        1,
+        Some(1),
+    )?;
+    a.entry_mut(&format!("{ROOT}{common}/NvMBufferAlignmentValue"))?
+        .element_kind = "ECUC-CHOICE-REFERENCE-DEF".into();
+    a.reference(
+        common,
+        "NvMEcucPartitionRef",
+        "EcuC/EcucPartitionCollection/EcucPartition",
+        1,
+        None,
+    )?;
+    a.reference(
+        common,
+        "NvMMasterEcucPartitionRef",
+        "EcuC/EcucPartitionCollection/EcucPartition",
+        0,
+        Some(1),
+    )?;
+
+    let cipher = "NvM/NvMBlockCiphering";
+    a.container(cipher, 0, Some(65535))?;
+    a.integers(cipher, "NvMNvBlockNVRAMDataLength", "1", U16, 1)?;
+    a.default(cipher, "NvMNvBlockNVRAMDataLength", "16");
+    a.reference(
+        cipher,
+        "NvMCsmDecryptionJobReference",
+        "Csm/CsmJobs/CsmJob",
+        1,
+        Some(1),
+    )?;
+    a.reference(
+        cipher,
+        "NvMCsmEncryptionJobReference",
+        "Csm/CsmJobs/CsmJob",
+        1,
+        Some(1),
+    )?;
+
+    let nv = "NvM/NvMBlockDescriptor";
+    a.container(nv, 1, Some(65536))?;
+    a.field(nv, "AutraNvMRomDefaultHex", ValueKind::String, 0)?;
+    a.field(nv, "NvMBlockHeaderInclude", ValueKind::String, 0)?;
+    a.field(nv, "NvMRamBlockDataAddress", ValueKind::String, 0)?;
+    a.field(nv, "NvMRomBlockDataAddress", ValueKind::String, 0)?;
+    a.field(
+        nv,
+        "NvMReadRamBlockFromNvCallback",
+        ValueKind::FunctionName,
+        0,
+    )?;
+    a.field(
+        nv,
+        "NvMWriteRamBlockToNvCallback",
+        ValueKind::FunctionName,
+        0,
+    )?;
+    a.integers(nv, "NvMBlockJobPriority", "0", U8, 1)?;
+    a.integers(
+        nv,
+        "NvMMaxNumOfReadRetries NvMMaxNumOfWriteRetries",
+        "0",
+        "7",
+        1,
+    )?;
+    a.default(nv, "NvMMaxNumOfReadRetries", "0");
+    a.integers(nv, "NvMNvramDeviceId", "0", "1", 1)?;
+    a.integers(nv, "NvMNvBlockBaseNumber", "1", "65534", 1)?;
+    a.integers(
+        nv,
+        "NvMNvBlockLength NvMWriteVerificationDataSize",
+        "1",
+        U16,
+        1,
+    )?;
+    a.integers(nv, "NvMNvramBlockIdentifier", "2", U16, 1)?;
+    a.integers(nv, "NvMNvBlockNum", "1", U8, 1)?;
+    a.integers(nv, "NvMRomBlockNum", "0", "254", 1)?;
+    a.booleans(
+        nv,
+        "NvMBlockUseAutoValidation NvMBlockUseCompression NvMBlockUseCrc \
+         NvMBlockUseCRCCompMechanism NvMBlockUsePort NvMBlockUseSetRamBlockStatus \
+         NvMBlockUseSyncMechanism NvMBlockWriteProt NvMBswMBlockStatusInformation \
+         NvMResistantToChangedSw NvMStaticBlockIDCheck NvMWriteBlockOnce NvMWriteVerification",
+        1,
+    )?;
+    a.booleans(
+        nv,
+        "NvMCalcRamBlockCrc NvMSelectBlockForFirstInitAll \
+         NvMSelectBlockForReadAll NvMSelectBlockForWriteAll",
+        0,
+    )?;
+    for name in [
+        "NvMBlockUseAutoValidation",
+        "NvMBlockUseCompression",
+        "NvMBlockUseCRCCompMechanism",
+        "NvMBlockUseSyncMechanism",
+        "NvMBswMBlockStatusInformation",
+        "NvMSelectBlockForFirstInitAll",
+        "NvMStaticBlockIDCheck",
+        "NvMWriteVerification",
+    ] {
+        a.default(nv, name, "false");
+    }
+    a.enumeration(nv, "NvMBlockCrcType", "NVM_CRC8 NVM_CRC16 NVM_CRC32", 0)?;
+    a.enumeration(
+        nv,
+        "NvMBlockManagementType",
+        "NVM_BLOCK_NATIVE NVM_BLOCK_REDUNDANT NVM_BLOCK_DATASET",
+        1,
+    )?;
+    a.reference(nv, "NvMBlockCipheringRef", cipher, 0, Some(1))?;
+    a.reference(
+        nv,
+        "NvMBlockEcucPartitionRef",
+        "EcuC/EcucPartitionCollection/EcucPartition",
+        1,
+        Some(1),
+    )?;
+
+    let init_cb = "NvM/NvMBlockDescriptor/NvMInitBlockCallback";
+    a.container(init_cb, 0, Some(1))?;
+    a.field(
+        init_cb,
+        "NvMInitBlockCallbackFnc",
+        ValueKind::FunctionName,
+        0,
+    )?;
+
+    let single_cb = "NvM/NvMBlockDescriptor/NvMSingleBlockCallback";
+    a.container(single_cb, 0, Some(1))?;
+    a.field(
+        single_cb,
+        "NvMSingleBlockCallbackFnc",
+        ValueKind::FunctionName,
+        0,
+    )?;
+
+    let target = "NvM/NvMBlockDescriptor/NvMTargetBlockReference";
+    a.choice(target, 1, Some(1))?;
+    let ea_ref = "NvM/NvMBlockDescriptor/NvMTargetBlockReference/NvMEaRef";
+    a.container(ea_ref, 0, Some(1))?;
+    a.reference(
+        ea_ref,
+        "NvMNameOfEaBlock",
+        "Ea/EaBlockConfiguration",
+        1,
+        Some(1),
+    )?;
+    let fee_ref = "NvM/NvMBlockDescriptor/NvMTargetBlockReference/NvMFeeRef";
+    a.container(fee_ref, 0, Some(1))?;
+    a.reference(
+        fee_ref,
+        "NvMNameOfFeeBlock",
+        "Fee/FeeBlockConfiguration",
+        1,
+        Some(1),
+    )?;
+
+    let dem_refs = "NvM/NvmDemEventParameterRefs";
+    a.container(dem_refs, 0, Some(1))?;
+    for name in [
+        "NVM_E_HARDWARE",
+        "NVM_E_INTEGRITY_FAILED",
+        "NVM_E_LOSS_OF_REDUNDANCY",
+        "NVM_E_REQ_FAILED",
+        "NVM_E_VERIFY_FAILED",
+        "NVM_E_WRITE_PROTECTED",
+        "NVM_E_WRONG_BLOCK_ID",
+    ] {
+        a.reference(
+            dem_refs,
+            name,
+            "Dem/DemConfigSet/DemEventParameter",
+            0,
+            Some(1),
+        )?;
+    }
+    Ok(())
 }
 
 fn mem_if(a: &mut Author<'_>) -> Result<(), LocalizedText> {

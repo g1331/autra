@@ -6,6 +6,31 @@ use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(in crate::integration) const NVM_PARAMETERS: &str = "
+NvMApiConfigClass NvMBswMMultiBlockJobStatusInformation NvMCompiledConfigId NvMCrcNumOfBytes
+NvMCsmRetryCounter NvMDatasetSelectionBits NvMDevErrorDetect NvMDynamicConfiguration
+NvMJobPrioritization NvMMainFunctionPeriod NvMMultiBlockCallback NvMPollingMode
+NvMRepeatMirrorOperations NvMSetRamBlockStatusApi NvMSizeImmediateJobQueue
+NvMSizeStandardJobQueue NvMVersionInfoApi
+AutraNvMRomDefaultHex NvMBlockCrcType NvMBlockHeaderInclude NvMBlockJobPriority
+NvMBlockManagementType NvMBlockUseAutoValidation NvMBlockUseCompression NvMBlockUseCrc
+NvMBlockUseCRCCompMechanism NvMBlockUsePort NvMBlockUseSetRamBlockStatus
+NvMBlockUseSyncMechanism NvMBlockWriteProt NvMBswMBlockStatusInformation NvMCalcRamBlockCrc
+NvMMaxNumOfReadRetries NvMMaxNumOfWriteRetries NvMNvBlockBaseNumber NvMNvBlockLength
+NvMNvBlockNum NvMNvramBlockIdentifier NvMNvramDeviceId NvMRamBlockDataAddress
+NvMReadRamBlockFromNvCallback NvMResistantToChangedSw NvMRomBlockDataAddress NvMRomBlockNum
+NvMSelectBlockForFirstInitAll NvMSelectBlockForReadAll NvMSelectBlockForWriteAll
+NvMStaticBlockIDCheck NvMWriteBlockOnce NvMWriteRamBlockToNvCallback NvMWriteVerification
+NvMWriteVerificationDataSize NvMInitBlockCallbackFnc NvMSingleBlockCallbackFnc
+NvMNvBlockNVRAMDataLength";
+
+pub(in crate::integration) const NVM_REFERENCES: &str = "
+NvMBufferAlignmentValue NvMEcucPartitionRef NvMMasterEcucPartitionRef
+NvMBlockCipheringRef NvMBlockEcucPartitionRef NvMNameOfEaBlock NvMNameOfFeeBlock
+NvMCsmDecryptionJobReference NvMCsmEncryptionJobReference
+NVM_E_HARDWARE NVM_E_INTEGRITY_FAILED NVM_E_LOSS_OF_REDUNDANCY NVM_E_REQ_FAILED
+NVM_E_VERIFY_FAILED NVM_E_WRITE_PROTECTED NVM_E_WRONG_BLOCK_ID";
+
 pub(in crate::integration) const LOWER_PARAMETERS: &str = "
 MemIfDevErrorDetect MemIfVersionInfoApi MemIfNumberOfDevices
 FeeDevErrorDetect FeeMainFunctionPeriod FeeMinimumReadPageSize FeeNvmJobEndNotification
@@ -34,12 +59,49 @@ MemAccMSynchronizationSubAddressAreaRef FlsSpiReference FlsEcucPartitionRef";
 const DEFAULT_FLS_PAGE: u32 = 32;
 const DEFAULT_FLS_SECTOR: u32 = 256;
 
+#[derive(Clone, Debug, Default)]
+pub struct NvmDemEventsContract {
+    pub loss_of_redundancy: Option<u16>,
+    pub integrity_failed: Option<u16>,
+    pub req_failed: Option<u16>,
+    pub write_protected: Option<u16>,
+}
+
+impl NvmDemEventsContract {
+    pub fn any(&self) -> bool {
+        self.loss_of_redundancy.is_some()
+            || self.integrity_failed.is_some()
+            || self.req_failed.is_some()
+            || self.write_protected.is_some()
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct PersistenceContract {
     pub configuration_id: u16,
     pub blocks: Vec<Block>,
+    #[serde(skip)]
+    pub dataset_selection_bits: u8,
+    #[serde(skip)]
+    pub api_config_class: u8,
+    #[serde(skip)]
+    pub dev_error_detect: bool,
+    #[serde(skip)]
+    pub polling_mode: bool,
+    #[serde(skip)]
+    pub job_prioritization: bool,
+    #[serde(skip)]
+    pub set_ram_block_status_api: bool,
+    #[serde(skip)]
+    pub size_standard_job_queue: u16,
+    #[serde(skip)]
+    pub size_immediate_job_queue: u16,
+    #[serde(skip)]
+    pub multi_block_callback: Option<String>,
+    #[serde(skip)]
+    pub dem_events: NvmDemEventsContract,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -51,6 +113,42 @@ pub struct Block {
     pub slot_b: Option<u16>,
     pub crc_bytes: u8,
     pub rom: Vec<u8>,
+    #[serde(skip)]
+    pub length: u16,
+    #[serde(skip)]
+    pub device_index: u8,
+    #[serde(skip)]
+    pub management: &'static str,
+    #[serde(skip)]
+    pub nv_block_num: u8,
+    #[serde(skip)]
+    pub rom_block_num: u8,
+    #[serde(skip)]
+    pub priority: u8,
+    #[serde(skip)]
+    pub max_read_retries: u8,
+    #[serde(skip)]
+    pub max_write_retries: u8,
+    #[serde(skip)]
+    pub write_prot: bool,
+    #[serde(skip)]
+    pub write_once: bool,
+    #[serde(skip)]
+    pub select_read_all: bool,
+    #[serde(skip)]
+    pub select_write_all: bool,
+    #[serde(skip)]
+    pub select_first_init_all: bool,
+    #[serde(skip)]
+    pub use_set_ram_block_status: bool,
+    #[serde(skip)]
+    pub auto_validation: bool,
+    #[serde(skip)]
+    pub single_callback: Option<String>,
+    #[serde(skip)]
+    pub init_callback: Option<String>,
+    #[serde(skip)]
+    pub header_include: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -137,6 +235,14 @@ pub struct FlsContract {
     pub max_read_fast: u32,
     pub max_write_normal: u32,
     pub max_write_fast: u32,
+}
+
+fn is_c_identifier(value: &str) -> bool {
+    let mut bytes = value.bytes();
+    bytes
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 fn round_up(bytes: u64, alignment: u64) -> u64 {
@@ -637,75 +743,313 @@ pub(in crate::integration) fn inspect(
     let mut parsed_fls = inspect_fls(graph, fls.first().copied())?;
     let mut parsed_memacc = inspect_memacc(graph, memacc.first().copied(), &parsed_fls)?;
 
-    let configs = graph.descendants(nvm, "ECUC-CONTAINER-VALUE");
-    let commons: Vec<_> = configs
-        .iter()
-        .copied()
-        .filter(|index| definition_is(graph, *index, "NvMCommon"))
-        .collect();
+    let commons = direct_containers(graph, nvm, "CONTAINERS", "NvMCommon");
+    let block_nodes = direct_containers(graph, nvm, "CONTAINERS", "NvMBlockDescriptor");
+    let dem_ref_nodes = direct_containers(graph, nvm, "CONTAINERS", "NvmDemEventParameterRefs");
+    let cipher_nodes = direct_containers(graph, nvm, "CONTAINERS", "NvMBlockCiphering");
+    // Rejects: ECUC_NvM_00568 => SWS_NvM_00976, 00977, 00978, 00979, 00980, 00981, 00982, 00983
+    if !cipher_nodes.is_empty() {
+        return Err(invalid_nvm(graph, cipher_nodes[0]));
+    }
     let [common] = commons.as_slice() else {
         return Err(invalid_nvm(graph, nvm));
     };
+    if dem_ref_nodes.len() > 1 || block_nodes.is_empty() {
+        return Err(invalid_nvm(graph, nvm));
+    }
+    // Rejects: ECUC_NvM_00505 => SWS_NvM_00452, 00613
+    // Rejects: ECUC_NvM_00497 => SWS_NvM_00248, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00547, 00733, 00912
+    // Rejects: ECUC_NvM_00550 => SWS_NvM_00745, 00746, 00966
+    // Rejects: ECUC_NvM_00572 => SWS_NvM_00976
+    // Rejects: ECUC_NvM_00518 => SWS_NvM_00517, 00838
+    if parse_bool(graph, *common, "NvMVersionInfoApi") == Some(true)
+        || parse_bool(graph, *common, "NvMDynamicConfiguration") == Some(true)
+        || parse_bool(graph, *common, "NvMBswMMultiBlockJobStatusInformation") == Some(true)
+        || parse_u8(graph, *common, "NvMCsmRetryCounter").is_some_and(|v| v > 0)
+        || parse_u8(graph, *common, "NvMRepeatMirrorOperations").is_some_and(|v| v > 0)
+    {
+        return Err(invalid_nvm(graph, *common));
+    }
+    if value(graph, *common, "NvMMainFunctionPeriod", false).is_some()
+        && parse_positive_float(graph, *common, "NvMMainFunctionPeriod", 1e-6).is_none()
+    {
+        return Err(invalid_nvm(graph, *common));
+    }
+    if value(graph, *common, "NvMCrcNumOfBytes", false).is_some()
+        && parse_u16(graph, *common, "NvMCrcNumOfBytes").is_none_or(|v| v == 0)
+    {
+        return Err(invalid_nvm(graph, *common));
+    }
+    if let Some(align_ref) = value(graph, *common, "NvMBufferAlignmentValue", true) {
+        let Some(&target) = graph.objects.get(align_ref) else {
+            return Err(invalid_nvm(graph, *common));
+        };
+        if !definition_is(graph, target, "FeeGeneral") {
+            return Err(invalid_nvm(graph, *common));
+        }
+    }
     let configuration_id = parse_u16(graph, *common, "NvMCompiledConfigId")
         .ok_or_else(|| invalid_nvm(graph, *common))?;
-    // A redundant profile uses the low bit for A/B. Fee excludes 0 and 65535.
-    let bits = parse_u16(graph, *common, "NvMDatasetSelectionBits")
-        .filter(|bits| *bits <= 1)
+    let bits = parse_u8(graph, *common, "NvMDatasetSelectionBits")
+        .filter(|bits| *bits <= 8)
         .ok_or_else(|| invalid_nvm(graph, *common))?;
-    let max_base = (u16::MAX >> bits) - 1;
+    let api_config_class = match value(graph, *common, "NvMApiConfigClass", false) {
+        None | Some("NVM_API_CONFIG_CLASS_3") => 3u8,
+        Some("NVM_API_CONFIG_CLASS_2") => 2u8,
+        Some("NVM_API_CONFIG_CLASS_1") => 1u8,
+        _ => return Err(invalid_nvm(graph, *common)),
+    };
+    let dev_error_detect = parse_bool(graph, *common, "NvMDevErrorDetect").unwrap_or(true);
+    let polling_mode = parse_bool(graph, *common, "NvMPollingMode").unwrap_or(true);
+    let job_prioritization = parse_bool(graph, *common, "NvMJobPrioritization").unwrap_or(false);
+    let set_ram_block_status_api =
+        parse_bool(graph, *common, "NvMSetRamBlockStatusApi").unwrap_or(true);
+    let size_standard_job_queue =
+        if value(graph, *common, "NvMSizeStandardJobQueue", false).is_some() {
+            parse_u16(graph, *common, "NvMSizeStandardJobQueue")
+                .filter(|q| *q >= 1)
+                .ok_or_else(|| invalid_nvm(graph, *common))?
+        } else {
+            4u16
+        };
+    let size_immediate_job_queue = if job_prioritization {
+        parse_u16(graph, *common, "NvMSizeImmediateJobQueue")
+            .filter(|q| *q >= 1)
+            .ok_or_else(|| invalid_nvm(graph, *common))?
+    } else if value(graph, *common, "NvMSizeImmediateJobQueue", false).is_some() {
+        parse_u16(graph, *common, "NvMSizeImmediateJobQueue")
+            .filter(|q| *q >= 1)
+            .ok_or_else(|| invalid_nvm(graph, *common))?
+    } else {
+        1u16
+    };
+    let multi_block_callback = match value(graph, *common, "NvMMultiBlockCallback", false) {
+        None | Some("NULL_PTR") => None,
+        Some(name) if is_c_identifier(name) => Some(name.to_owned()),
+        _ => return Err(invalid_nvm(graph, *common)),
+    };
+
+    let mut dem_events = NvmDemEventsContract::default();
+    if let Some(&dem_refs) = dem_ref_nodes.first() {
+        for unsupported in [
+            "NVM_E_HARDWARE",
+            "NVM_E_VERIFY_FAILED",
+            "NVM_E_WRONG_BLOCK_ID",
+        ] {
+            if value(graph, dem_refs, unsupported, true).is_some() {
+                return Err(invalid_nvm(graph, dem_refs));
+            }
+        }
+        let resolve_dem_id = |key: &str| -> Result<Option<u16>, Vec<PlanDiagnostic>> {
+            let Some(path) = value(graph, dem_refs, key, true) else {
+                return Ok(None);
+            };
+            let Some(&target) = graph.objects.get(path) else {
+                return Err(invalid_nvm(graph, dem_refs));
+            };
+            if !definition_is(graph, target, "DemEventParameter") {
+                return Err(invalid_nvm(graph, dem_refs));
+            }
+            let event_id = parse_u16(graph, target, "DemEventId")
+                .filter(|id| *id >= 1)
+                .ok_or_else(|| invalid_nvm(graph, dem_refs))?;
+            Ok(Some(event_id))
+        };
+        dem_events.loss_of_redundancy = resolve_dem_id("NVM_E_LOSS_OF_REDUNDANCY")?;
+        dem_events.integrity_failed = resolve_dem_id("NVM_E_INTEGRITY_FAILED")?;
+        dem_events.req_failed = resolve_dem_id("NVM_E_REQ_FAILED")?;
+        dem_events.write_protected = resolve_dem_id("NVM_E_WRITE_PROTECTED")?;
+    }
+
+    let max_base = (u16::MAX >> bits).saturating_sub(1);
+    let slot_window = 1u16.checked_shl(u32::from(bits)).unwrap_or(256);
     let mut ids = BTreeSet::new();
     let mut bases = BTreeSet::new();
+    let mut physical_slots = BTreeSet::new();
     let mut blocks = Vec::new();
-    for index in configs.into_iter().filter(|index| *index != *common) {
+    for index in block_nodes {
         let reject = || invalid_nvm(graph, index);
         let parameter = |key| value(graph, index, key, false);
+        // Rejects: ECUC_NvM_00563 => SWS_NvM_00966
+        // Rejects: ECUC_NvM_00567 => SWS_NvM_00976
+        // Rejects: ECUC_NvM_00519 => SWS_NvM_00511, 00512, 00513, 00514, 00515, 00516, 00539, 00540, 00541, 00542, 00837, 00839, 00840, 00888, 00889, 00890, 00891, 00892
+        // Rejects: ECUC_NvM_00483 => SWS_NvM_00734, 00735, 00736, 00737, 00738, 00843, 00844, 00845, 00846, 00847
+        // Rejects: ECUC_NvM_00551 => SWS_NvM_00745, 00746
+        // Rejects: ECUC_NvM_00119 => SWS_NvM_00169, 00292, 00387, 00544, 00857, 00967
+        // Rejects: ECUC_NvM_00556 => SWS_NvM_00849, 00850, 00854
+        // Rejects: ECUC_NvM_00532 => SWS_NvM_00522, 00523, 00524, 00525, 00580, 00582, 00583, 00866, 00874
+        // Rejects: ECUC_NvM_00534 => SWS_NvM_00527, 00528, 00529, 00530, 00867, 00875, 00897
+        // Rejects: ECUC_NvM_00482, 00484 => SWS_NvM_00370
+        if parse_bool(graph, index, "NvMBlockUseCompression") == Some(true)
+            || value(graph, index, "NvMBlockCipheringRef", true).is_some()
+            || parse_bool(graph, index, "NvMBlockUseSyncMechanism") == Some(true)
+            || parameter("NvMReadRamBlockFromNvCallback").is_some()
+            || parameter("NvMWriteRamBlockToNvCallback").is_some()
+            || parse_bool(graph, index, "NvMBlockUsePort") == Some(true)
+            || parse_bool(graph, index, "NvMBswMBlockStatusInformation") == Some(true)
+            || parse_bool(graph, index, "NvMCalcRamBlockCrc") == Some(true)
+            || parse_bool(graph, index, "NvMBlockUseCRCCompMechanism") == Some(true)
+            || parse_bool(graph, index, "NvMStaticBlockIDCheck") == Some(true)
+            || parse_bool(graph, index, "NvMWriteVerification") == Some(true)
+            || parameter("NvMRamBlockDataAddress").is_some()
+            || parameter("NvMRomBlockDataAddress").is_some()
+        {
+            return Err(reject());
+        }
+        // Rejects: ECUC_NvM_00487 => ECUC_NvM_00487, 00488
+        for target_ref in
+            direct_containers(graph, index, "SUB-CONTAINERS", "NvMTargetBlockReference")
+        {
+            if !direct_containers(graph, target_ref, "SUB-CONTAINERS", "NvMEaRef").is_empty() {
+                return Err(invalid_nvm(graph, target_ref));
+            }
+            for fee_ref in direct_containers(graph, target_ref, "SUB-CONTAINERS", "NvMFeeRef") {
+                let Some(path) = value(graph, fee_ref, "NvMNameOfFeeBlock", true) else {
+                    return Err(invalid_nvm(graph, fee_ref));
+                };
+                if !graph.objects.contains_key(path) {
+                    return Err(invalid_nvm(graph, fee_ref));
+                }
+            }
+        }
         let id = parse_u16(graph, index, "NvMNvramBlockIdentifier")
             .filter(|id| *id >= 2 && ids.insert(*id))
             .ok_or_else(reject)?;
         let base = parse_u16(graph, index, "NvMNvBlockBaseNumber")
-            .filter(|base| (1..=max_base).contains(base) && bases.insert(*base))
+            .filter(|base| *base >= 1 && *base <= max_base && bases.insert(*base))
             .ok_or_else(reject)?;
-        let copies = match parameter("NvMBlockManagementType") {
-            Some("NVM_BLOCK_NATIVE") => 1,
-            Some("NVM_BLOCK_REDUNDANT") => 2,
-            // Rejects: ECUC_NvM_00062 => SWS_NvM_00559, 00006, 00144, 00444, 00445
+        let management = match parameter("NvMBlockManagementType") {
+            Some("NVM_BLOCK_NATIVE") => "NVM_BLOCK_NATIVE",
+            Some("NVM_BLOCK_REDUNDANT") => "NVM_BLOCK_REDUNDANT",
+            Some("NVM_BLOCK_DATASET") => "NVM_BLOCK_DATASET",
             _ => return Err(reject()),
         };
-        let crc_bytes = match parameter("NvMBlockCrcType") {
-            Some("NVM_CRC8") => 1,
-            Some("NVM_CRC16") => 2,
-            Some("NVM_CRC32") => 4,
-            _ => return Err(reject()),
+        let nv_block_num = parse_u8(graph, index, "NvMNvBlockNum")
+            .filter(|n| *n >= 1)
+            .ok_or_else(reject)?;
+        let rom_block_num = parse_u8(graph, index, "NvMRomBlockNum")
+            .filter(|n| *n <= 254)
+            .ok_or_else(reject)?;
+        let management_ok = match management {
+            "NVM_BLOCK_NATIVE" => nv_block_num == 1 && rom_block_num <= 1,
+            "NVM_BLOCK_REDUNDANT" => nv_block_num == 2 && rom_block_num <= 1 && bits >= 1,
+            "NVM_BLOCK_DATASET" => {
+                u16::from(nv_block_num) + u16::from(rom_block_num) <= 255
+                    && u16::from(nv_block_num) <= slot_window
+            }
+            _ => false,
+        };
+        if !management_ok {
+            return Err(reject());
+        }
+        let use_crc = parse_bool(graph, index, "NvMBlockUseCrc").ok_or_else(reject)?;
+        let crc_bytes = if use_crc {
+            match parameter("NvMBlockCrcType") {
+                Some("NVM_CRC8") => 1u8,
+                Some("NVM_CRC16") => 2u8,
+                Some("NVM_CRC32") => 4u8,
+                _ => return Err(reject()),
+            }
+        } else {
+            0u8
         };
         let length = parse_u16(graph, index, "NvMNvBlockLength")
             .filter(|length| *length > 0 && length.checked_add(u16::from(crc_bytes)).is_some())
             .ok_or_else(reject)?;
         // Rejects: ECUC_NvM_00035 => ECUC_NvM_00035
-        let device_id = parse_u16(graph, index, "NvMNvramDeviceId").ok_or_else(reject)?;
-        if !definition_is(graph, index, "NvMBlockDescriptor")
-            || parse_u16(graph, index, "NvMNvBlockNum") != Some(copies)
-            || device_id >= u16::from(memif_contract.number_of_devices)
-            || parse_u16(graph, index, "NvMRomBlockNum") != Some(1)
-            || (copies == 2 && bits == 0)
-            || !matches!(parameter("NvMBlockUseCrc"), Some("true" | "1"))
-        {
-            return Err(reject());
+        let device_index = parse_u8(graph, index, "NvMNvramDeviceId")
+            .filter(|id| *id < memif_contract.number_of_devices)
+            .ok_or_else(reject)?;
+        let priority = parse_u8(graph, index, "NvMBlockJobPriority").unwrap_or(1);
+        let max_read_retries = parse_u8(graph, index, "NvMMaxNumOfReadRetries")
+            .filter(|r| *r <= 7)
+            .unwrap_or(0);
+        let max_write_retries = parse_u8(graph, index, "NvMMaxNumOfWriteRetries")
+            .filter(|r| *r <= 7)
+            .unwrap_or(0);
+        let write_prot = parse_bool(graph, index, "NvMBlockWriteProt").unwrap_or(false);
+        let write_once = parse_bool(graph, index, "NvMWriteBlockOnce").unwrap_or(false);
+        let select_read_all = parse_bool(graph, index, "NvMSelectBlockForReadAll").unwrap_or(true);
+        let select_write_all =
+            parse_bool(graph, index, "NvMSelectBlockForWriteAll").unwrap_or(true);
+        let select_first_init_all =
+            parse_bool(graph, index, "NvMSelectBlockForFirstInitAll").unwrap_or(false);
+        let use_set_ram_block_status =
+            parse_bool(graph, index, "NvMBlockUseSetRamBlockStatus").unwrap_or(false);
+        let auto_validation =
+            parse_bool(graph, index, "NvMBlockUseAutoValidation").unwrap_or(false);
+        let single_callback =
+            direct_containers(graph, index, "SUB-CONTAINERS", "NvMSingleBlockCallback")
+                .first()
+                .and_then(|node| value(graph, *node, "NvMSingleBlockCallbackFnc", false))
+                .map(|name| {
+                    if is_c_identifier(name) {
+                        Ok(name.to_owned())
+                    } else {
+                        Err(reject())
+                    }
+                })
+                .transpose()?;
+        let init_callback =
+            direct_containers(graph, index, "SUB-CONTAINERS", "NvMInitBlockCallback")
+                .first()
+                .and_then(|node| value(graph, *node, "NvMInitBlockCallbackFnc", false))
+                .map(|name| {
+                    if is_c_identifier(name) {
+                        Ok(name.to_owned())
+                    } else {
+                        Err(reject())
+                    }
+                })
+                .transpose()?;
+        let header_include = parameter("NvMBlockHeaderInclude").map(str::to_owned);
+        let rom = if rom_block_num == 0 {
+            if parameter("AutraNvMRomDefaultHex").is_some_and(|s| !s.is_empty()) {
+                return Err(reject());
+            }
+            Vec::new()
+        } else {
+            let default = parameter("AutraNvMRomDefaultHex").ok_or_else(reject)?;
+            let expected_hex = usize::from(length) * usize::from(rom_block_num) * 2;
+            if default.len() != expected_hex {
+                return Err(reject());
+            }
+            hex::decode(default).map_err(|_| reject())?
+        };
+        let slot_a = base << bits;
+        for offset in 0..u16::from(nv_block_num) {
+            let Some(slot) = slot_a.checked_add(offset) else {
+                return Err(reject());
+            };
+            if slot == 0 || slot == u16::MAX || !physical_slots.insert(slot) {
+                return Err(reject());
+            }
         }
-        let default = parameter("AutraNvMRomDefaultHex").ok_or_else(reject)?;
-        if default.len() != usize::from(length) * 2 {
-            return Err(reject());
-        }
-        let rom = hex::decode(default).map_err(|_| reject())?;
         blocks.push(Block {
             id,
-            slot_a: base << bits,
-            slot_b: (copies == 2).then_some((base << bits) + 1),
+            slot_a,
+            slot_b: (management == "NVM_BLOCK_REDUNDANT").then_some(slot_a + 1),
             crc_bytes,
             rom,
+            length,
+            device_index,
+            management,
+            nv_block_num,
+            rom_block_num,
+            priority,
+            max_read_retries,
+            max_write_retries,
+            write_prot,
+            write_once,
+            select_read_all,
+            select_write_all,
+            select_first_init_all,
+            use_set_ram_block_status,
+            auto_validation,
+            single_callback,
+            init_callback,
+            header_include,
         });
-    }
-    if blocks.is_empty() {
-        return Err(invalid_nvm(graph, nvm));
     }
     blocks.sort_by_key(|block| block.id);
 
@@ -748,6 +1092,16 @@ pub(in crate::integration) fn inspect(
         Some(PersistenceContract {
             configuration_id,
             blocks,
+            dataset_selection_bits: bits,
+            api_config_class,
+            dev_error_detect,
+            polling_mode,
+            job_prioritization,
+            set_ram_block_status_api,
+            size_standard_job_queue,
+            size_immediate_job_queue,
+            multi_block_callback,
+            dem_events,
         }),
         Some(StorageLowerContract {
             memif: memif_contract,
@@ -780,13 +1134,15 @@ fn inspect_fee(
     ) = if all_containers.is_empty() {
         let mut slots = Vec::new();
         for block in nvm_blocks {
-            let slot_len = u16::try_from(block.rom.len() + usize::from(block.crc_bytes))
-                .map_err(|_| invalid_lower(graph, fee, "FEE_CONFIGURATION"))?;
-            for number in [Some(block.slot_a), block.slot_b].into_iter().flatten() {
+            let slot_len = block
+                .length
+                .checked_add(u16::from(block.crc_bytes))
+                .ok_or_else(|| invalid_lower(graph, fee, "FEE_CONFIGURATION"))?;
+            for offset in 0..u16::from(block.nv_block_num) {
                 slots.push(FeeBlockContract {
-                    number,
+                    number: block.slot_a + offset,
                     length: slot_len,
-                    immediate: false,
+                    immediate: block.priority == 0,
                     write_cycles: 0,
                 });
             }
@@ -886,9 +1242,12 @@ fn inspect_fee(
             });
         }
         for block in nvm_blocks {
-            let required_len = u16::try_from(block.rom.len() + usize::from(block.crc_bytes))
-                .map_err(|_| invalid_lower(graph, fee, "FEE_CONFIGURATION"))?;
-            for slot_number in [Some(block.slot_a), block.slot_b].into_iter().flatten() {
+            let required_len = block
+                .length
+                .checked_add(u16::from(block.crc_bytes))
+                .ok_or_else(|| invalid_lower(graph, fee, "FEE_CONFIGURATION"))?;
+            for offset in 0..u16::from(block.nv_block_num) {
+                let slot_number = block.slot_a + offset;
                 if !fee_blocks
                     .iter()
                     .any(|fb| fb.number == slot_number && fb.length == required_len)

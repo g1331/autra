@@ -213,7 +213,11 @@ class BswSourceContracts(unittest.TestCase):
         # Verifies[Fls]: SWS_BSW_00010, 00036, 00048, 00060, 00101–00110, 00119–00121, 00123–00125
         # Verifies[Fls]: SWS_BSW_00129–00131, 00133, 00138, 00146, 00153, 00154, 00162, 00170–00173
         # Verifies[Fls]: SWS_BSW_00186, 00210, 00234, 00249, 00257
+        # Verifies[NvM]: SWS_BSW_00008, 00010, 00036, 00048, 00060, 00101–00110, 00119–00121, 00123–00125
+        # Verifies[NvM]: SWS_BSW_00129–00131, 00133, 00137, 00138, 00146, 00153, 00154, 00162, 00170–00173
+        # Verifies[NvM]: SWS_BSW_00186, 00210, 00234, 00249, 00257
         for module, layer, deps in (
+            ("NvM", "bsw/mem", ["NvM", "Crc", "MemIf", "Det", "SchM_NvM"]),
             ("MemIf", "bsw/mem", ["MemIf", "Det"]),
             ("Fee", "bsw/mem", ["Fee", "MemAcc", "Det", "SchM_Fee"]),
             ("MemAcc", "bsw/mem", ["MemAcc", "Fls", "Det", "SchM_MemAcc"]),
@@ -251,6 +255,11 @@ class BswSourceContracts(unittest.TestCase):
         nvm_src = (self.bsw / "mem/NvM/src/NvM.c").read_text(encoding="utf-8")
         self.assertIn('#include "MemIf.h"', nvm_src)
         self.assertNotIn('#include "Fee.h"', nvm_src)
+        self.assertNotIn('#include "Dem.h"', nvm_src)
+        self.assertIn("dem->report(event_id, status)", nvm_src)
+        self.assertIn("#if (NVM_API_CONFIG_CLASS >= NVM_API_CONFIG_CLASS_2)", nvm_src)
+        self.assertIn("#if (NVM_API_CONFIG_CLASS == NVM_API_CONFIG_CLASS_3)", nvm_src)
+        self.assertNotIn("ISR(", nvm_src)
         fee_src = (self.bsw / "mem/Fee/src/Fee.c").read_text(encoding="utf-8")
         self.assertIn('#include "MemAcc.h"', fee_src)
         self.assertNotIn('#include "Fls.h"', fee_src)

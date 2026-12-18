@@ -824,11 +824,32 @@ pub(super) fn documents(
                 }
                 let legacy_empty_fee =
                     definition.definition_id == "/AUTOSAR/EcucDefs/Fee" && counts.is_empty();
+                let legacy_minimal_nvm_common = definition.definition_id
+                    == "/AUTOSAR/EcucDefs/NvM/NvMCommon"
+                    && !counts.contains_key("/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMApiConfigClass");
                 let child_defs = catalog_children_cache
                     .entry(definition.definition_id.as_str())
                     .or_insert_with(|| catalog.children(&definition.definition_id));
                 for child in child_defs.iter().copied() {
                     if legacy_empty_fee {
+                        continue;
+                    }
+                    if legacy_minimal_nvm_common
+                        && !matches!(
+                            child.definition_id.as_str(),
+                            "/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMCompiledConfigId"
+                                | "/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMDatasetSelectionBits"
+                        )
+                    {
+                        continue;
+                    }
+                    if definition.definition_id == "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor"
+                        && matches!(
+                            child.definition_id.as_str(),
+                            "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockEcucPartitionRef"
+                                | "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMTargetBlockReference"
+                        )
+                    {
                         continue;
                     }
                     let count = counts
