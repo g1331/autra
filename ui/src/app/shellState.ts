@@ -32,6 +32,7 @@ export type CommFocusRequest = {
   channel?: string;
   subTab?: 'matrix' | 'nm';
   linChannelPath?: string;
+  linFramePath?: string;
   linSchedulePath?: string;
   linSubTab?: 'frames' | 'schedules';
   frameId?: string;

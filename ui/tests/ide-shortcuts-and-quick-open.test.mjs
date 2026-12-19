@@ -667,7 +667,11 @@ function makeRichProjectFixture() {
   return { projection, inspection };
 }
 
-function setupMockAppBackend({ integrationCandidate = true, dirtyInitial = true } = {}) {
+function setupMockAppBackend({
+  integrationCandidate = true,
+  dirtyInitial = true,
+  linProjection = null,
+} = {}) {
   const { projection, inspection } = makeRichProjectFixture();
   let opened = false;
   let dirty = dirtyInitial;
@@ -714,6 +718,7 @@ function setupMockAppBackend({ integrationCandidate = true, dirtyInitial = true 
       return reply({ ...projection, dirty, inputFingerprint: caps().fingerprint }, reqFp);
     }
     if (command === 'inspect_integration') return reply(inspection, reqFp);
+    if (command === 'lin_communication_projection') return reply(linProjection, reqFp);
     if (command === 'testbench_status') {
       return reply(
         {
@@ -896,6 +901,354 @@ test('quickOpen fuzzy engine indexes ECUC objects, CAN frames/signals, and sourc
   );
   expect(filteredCmds.map((c) => c.id)).toEqual(['save']);
 });
+
+test('quickOpen indexes LIN frames across channels and matches by name, hex/dec Frame ID, hex/dec PID, direction, publisherNode, and channel', () => {
+  const { projection, inspection } = makeRichProjectFixture();
+  const bodyPath = '/LinBody/LinIf/LinIfGlobalConfig/BodyBus';
+  const seatPath = '/LinSeat/LinIf/LinIfGlobalConfig/SeatBus';
+  const linProjection = {
+    workspaceRevision: 3,
+    channels: [
+      {
+        channelKey: `lin:0:${bodyPath}`,
+        shortName: 'BodyBus',
+        linIfChannelPath: bodyPath,
+        linChannelPath: '/LinBody/Lin/LinGlobalConfig/BodyBus',
+        linTrcvChannelPath: null,
+        commChannelPath: '/ComM/ComMConfigSet/BodyBus',
+        linSmChannelPath: '/LinBody/LinSM/LinSMConfigSet/BodyBus',
+        linChannelId: 0,
+        commChannelId: 1,
+        baudrate: 19200,
+        mainFunctionPeriodMs: 10,
+        role: 'MASTER',
+        wakeupSupport: true,
+        editable: true,
+        readonlyReason: null,
+        issues: [],
+        frames: [
+          {
+            path: `${bodyPath}/MirrorControlFrame`,
+            shortName: 'MirrorControlFrame',
+            frameId: 0x12,
+            pid: 0x52,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'TX',
+            length: 2,
+            checksumModel: 'ENHANCED',
+            pduRef: '/EcuC/EcucPduCollection/Pdu_MirrorControlFrame',
+            pduResolved: true,
+            txPduId: 1,
+            publisherNode: 'BodyMaster',
+            referencingSlots: [],
+          },
+          {
+            path: `${bodyPath}/WindowStatusFrame`,
+            shortName: 'WindowStatusFrame',
+            frameId: 0x11,
+            pid: 0x11,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'RX',
+            length: 4,
+            checksumModel: 'ENHANCED',
+            pduRef: '/EcuC/EcucPduCollection/Pdu_WindowStatusFrame',
+            pduResolved: true,
+            txPduId: null,
+            publisherNode: 'DoorSlaveFL',
+            referencingSlots: [],
+          },
+        ],
+        schedules: [
+          {
+            path: `${bodyPath}/NormalTable`,
+            shortName: 'NormalTable',
+            handle: 1,
+            isNullSchedule: false,
+            runMode: 'RUN_CONTINUOUS',
+            resumePosition: 'START_FROM_BEGINNING',
+            editable: true,
+            readonlyReason: null,
+            configuredDurationMs: 20,
+            quantizedDurationMs: 20,
+            entries: [],
+          },
+        ],
+      },
+      {
+        channelKey: `lin:1:${seatPath}`,
+        shortName: 'SeatBus',
+        linIfChannelPath: seatPath,
+        linChannelPath: null,
+        linTrcvChannelPath: null,
+        commChannelPath: null,
+        linSmChannelPath: null,
+        linChannelId: 1,
+        commChannelId: 2,
+        baudrate: 9600,
+        mainFunctionPeriodMs: 10,
+        role: 'SLAVE',
+        wakeupSupport: false,
+        editable: false,
+        readonlyReason: null,
+        issues: [],
+        frames: [
+          {
+            path: `${seatPath}/IdOnlyFrame`,
+            shortName: 'IdOnlyFrame',
+            frameId: 0x05,
+            pid: null,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'RX',
+            length: null,
+            checksumModel: 'CLASSIC',
+            pduRef: null,
+            pduResolved: false,
+            txPduId: null,
+            publisherNode: null,
+            referencingSlots: [],
+          },
+          {
+            path: `${seatPath}/PidOnlyFrame`,
+            shortName: 'PidOnlyFrame',
+            frameId: null,
+            pid: 0xc4,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'TX',
+            length: 8,
+            checksumModel: 'ENHANCED',
+            pduRef: null,
+            pduResolved: false,
+            txPduId: null,
+            publisherNode: null,
+            referencingSlots: [],
+          },
+          {
+            path: `${seatPath}/BareLinFrame`,
+            shortName: 'BareLinFrame',
+            frameId: null,
+            pid: null,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: '',
+            length: null,
+            checksumModel: 'CLASSIC',
+            pduRef: null,
+            pduResolved: false,
+            txPduId: null,
+            publisherNode: null,
+            referencingSlots: [],
+          },
+        ],
+        schedules: [],
+      },
+    ],
+  };
+
+  const items = buildQuickOpenItems(projection, inspection, [], null, linProjection, 'ready');
+  const linFrames = items.filter((item) => item.kind === 'lin-frame');
+  expect(linFrames).toHaveLength(5);
+
+  // Badge & subtitle formatting across combinations of frameId, pid, length, and publisherNode
+  const mirror = linFrames.find((f) => f.title === 'MirrorControlFrame');
+  expect(mirror).toMatchObject({
+    kind: 'lin-frame',
+    linChannelPath: bodyPath,
+    linFramePath: `${bodyPath}/MirrorControlFrame`,
+    channelName: 'BodyBus',
+    subtitle: 'BodyBus · TX · 2B · BodyMaster',
+    badge: '0x12 · PID 0x52',
+    direction: 'TX',
+  });
+  expect(linFrames.find((f) => f.title === 'IdOnlyFrame')?.badge).toBe('0x05');
+  expect(linFrames.find((f) => f.title === 'PidOnlyFrame')?.badge).toBe('PID 0xC4');
+  expect(linFrames.find((f) => f.title === 'BareLinFrame')?.badge).toBe('LIN');
+
+  // Empty query includes channels, schedules, and frames under GroupedQuickOpenResults.lin
+  const emptyGrouped = filterQuickOpenItems(items, '');
+  expect(emptyGrouped.lin.map((i) => i.kind)).toEqual(
+    expect.arrayContaining(['lin-channel', 'lin-schedule', 'lin-frame']),
+  );
+
+  // Match by name, hex/dec Frame ID, hex/dec PID, direction, publisherNode, channel, and bilingual keywords
+  expect(filterQuickOpenItems(items, 'MirrorControlFrame').lin[0]?.title).toBe(
+    'MirrorControlFrame',
+  );
+  expect(filterQuickOpenItems(items, '0x12').lin[0]).toMatchObject({
+    kind: 'lin-frame',
+    title: 'MirrorControlFrame',
+  });
+  expect(filterQuickOpenItems(items, '18').lin).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'lin-frame', title: 'MirrorControlFrame' }),
+    ]),
+  );
+  expect(filterQuickOpenItems(items, '0x52').lin[0]).toMatchObject({
+    kind: 'lin-frame',
+    title: 'MirrorControlFrame',
+  });
+  expect(filterQuickOpenItems(items, '82').lin).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'lin-frame', title: 'MirrorControlFrame' }),
+    ]),
+  );
+  expect(filterQuickOpenItems(items, 'DoorSlaveFL').lin[0]).toMatchObject({
+    kind: 'lin-frame',
+    title: 'WindowStatusFrame',
+  });
+  expect(filterQuickOpenItems(items, 'BodyBus Rx').lin).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'lin-frame', title: 'WindowStatusFrame' }),
+    ]),
+  );
+  expect(filterQuickOpenItems(items, 'LIN 帧').lin.some((i) => i.kind === 'lin-frame')).toBe(true);
+  expect(filterQuickOpenItems(items, 'SeatBus 0x05').lin[0]?.title).toBe('IdOnlyFrame');
+});
+
+test('Ctrl+P Quick Open jumps directly to a LIN frame in LinChannelPane, handles repeated same-channel frame jumps, and preserves Alt+Left history', async () => {
+  const chPath = '/LinBody/LinIf/LinIfGlobalConfig/BodyBus';
+  const linProjection = {
+    workspaceRevision: 1,
+    channels: [
+      {
+        channelKey: `lin:0:${chPath}`,
+        shortName: 'BodyBus',
+        linIfChannelPath: chPath,
+        linChannelPath: '/LinBody/Lin/LinGlobalConfig/BodyBus',
+        linTrcvChannelPath: null,
+        commChannelPath: '/ComM/ComMConfigSet/BodyBus',
+        linSmChannelPath: '/LinBody/LinSM/LinSMConfigSet/BodyBus',
+        linChannelId: 0,
+        commChannelId: 1,
+        baudrate: 19200,
+        mainFunctionPeriodMs: 10,
+        role: 'MASTER',
+        wakeupSupport: true,
+        editable: true,
+        readonlyReason: null,
+        issues: [],
+        frames: [
+          {
+            path: `${chPath}/BodyCmdFrame`,
+            shortName: 'BodyCmdFrame',
+            frameId: 0x10,
+            pid: 0x50,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'TX',
+            length: 4,
+            checksumModel: 'ENHANCED',
+            pduRef: '/EcuC/EcucPduCollection/Pdu_BodyCmdFrame',
+            pduResolved: true,
+            txPduId: 0,
+            publisherNode: 'BodyMaster',
+            referencingSlots: [],
+          },
+          {
+            path: `${chPath}/MirrorControlFrame`,
+            shortName: 'MirrorControlFrame',
+            frameId: 0x12,
+            pid: 0x52,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'TX',
+            length: 2,
+            checksumModel: 'ENHANCED',
+            pduRef: '/EcuC/EcucPduCollection/Pdu_MirrorControlFrame',
+            pduResolved: true,
+            txPduId: 1,
+            publisherNode: 'BodyMaster',
+            referencingSlots: [],
+          },
+          {
+            path: `${chPath}/WindowStatusFrame`,
+            shortName: 'WindowStatusFrame',
+            frameId: 0x11,
+            pid: 0x11,
+            frameType: 'UNCONDITIONAL',
+            isDiagnostic: false,
+            direction: 'RX',
+            length: 4,
+            checksumModel: 'ENHANCED',
+            pduRef: '/EcuC/EcucPduCollection/Pdu_WindowStatusFrame',
+            pduResolved: true,
+            txPduId: null,
+            publisherNode: 'DoorSlaveFL',
+            referencingSlots: [],
+          },
+        ],
+        schedules: [
+          {
+            path: `${chPath}/NormalTable`,
+            shortName: 'NormalTable',
+            handle: 1,
+            isNullSchedule: false,
+            runMode: 'RUN_CONTINUOUS',
+            resumePosition: 'START_FROM_BEGINNING',
+            editable: true,
+            readonlyReason: null,
+            configuredDurationMs: 20,
+            quantizedDurationMs: 20,
+            entries: [],
+          },
+        ],
+      },
+    ],
+  };
+
+  const { view } = await openMockApp({ linProjection, dirtyInitial: false });
+
+  // 1. Ctrl+P -> search by hex Frame ID "0x12" -> select MirrorControlFrame -> lands directly on BodyBus Frames with MirrorControlFrame selected
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const palette1 = await waitFor(() => view.getByTestId('command-palette'));
+  const input1 = palette1.querySelector('[role="combobox"]');
+  fireEvent.change(input1, { target: { value: '0x12' } });
+  await waitFor(() => {
+    const opt = findPaletteOption(palette1, /MirrorControlFrame/);
+    expect(opt).toBeTruthy();
+    expect(opt.textContent).toContain('0x12 · PID 0x52');
+    expect(opt.textContent).toContain(translate('shell.palette.kindLinFrame'));
+  });
+  fireEvent.keyDown(input1, { key: 'Enter' });
+
+  await waitFor(() => expect(view.queryByTestId('lin-channel-pane-BodyBus')).not.toBeNull());
+  expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+  expect(
+    view.getByTestId('lin-frame-row-MirrorControlFrame').classList.contains('is-selected'),
+  ).toBe(true);
+  expect(view.getByTestId('lin-frame-detail').textContent).toContain('Pdu_MirrorControlFrame');
+
+  // 2. Same-channel jump to WindowStatusFrame via publisherNode "DoorSlaveFL" -> switches selection & calls scrollIntoView
+  const windowRow = view.getByTestId('lin-frame-row-WindowStatusFrame');
+  const scrollSpy = vi.fn();
+  windowRow.scrollIntoView = scrollSpy;
+
+  fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+  const palette2 = await waitFor(() => view.getByTestId('command-palette'));
+  const input2 = palette2.querySelector('[role="combobox"]');
+  fireEvent.change(input2, { target: { value: 'DoorSlaveFL' } });
+  await waitFor(() => expect(findPaletteOption(palette2, /WindowStatusFrame/)).toBeTruthy());
+  fireEvent.keyDown(input2, { key: 'Enter' });
+
+  await waitFor(() =>
+    expect(
+      view.getByTestId('lin-frame-row-WindowStatusFrame').classList.contains('is-selected'),
+    ).toBe(true),
+  );
+  expect(view.getByTestId('lin-frame-detail').textContent).toContain('Pdu_WindowStatusFrame');
+  expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+  // 3. Alt+Left navigates back to MirrorControlFrame on BodyBus
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+  await waitFor(() =>
+    expect(
+      view.getByTestId('lin-frame-row-MirrorControlFrame').classList.contains('is-selected'),
+    ).toBe(true),
+  );
+}, 15_000);
 
 function waitForDialog() {
   return waitFor(() => {

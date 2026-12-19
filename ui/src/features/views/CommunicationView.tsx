@@ -827,6 +827,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           controller={c}
           channel={activeLinChannel}
           initialSubTab={c.commFocus?.linSubTab}
+          initialFramePath={c.commFocus?.linFramePath ?? null}
           initialSchedulePath={c.commFocus?.linSchedulePath ?? null}
           focusRequestId={c.commFocus?.requestId ?? null}
         />

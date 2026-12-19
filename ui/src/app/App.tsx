@@ -572,6 +572,16 @@ export default function App() {
         item.title,
       );
       executeModuleNavigation(c, target, { translate: (key) => t(key) });
+    } else if (item.kind === 'lin-frame') {
+      const target = resolveLinChannelTarget(
+        item.linChannelPath,
+        null,
+        'frames',
+        navContext,
+        item.title,
+        item.linFramePath,
+      );
+      executeModuleNavigation(c, target, { translate: (key) => t(key) });
     } else if (item.kind === 'lin-schedule') {
       const target = resolveLinChannelTarget(
         item.linChannelPath,

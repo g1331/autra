@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, MapPin, Plus, Search, Trash2 } from 'lucide-react';
 import { useLocale } from '../../i18n';
@@ -39,12 +39,14 @@ export function LinChannelPane({
   controller: c,
   channel,
   initialSubTab,
+  initialFramePath,
   initialSchedulePath,
   focusRequestId,
 }: {
   controller: Workbench;
   channel: LinChannelProjection;
   initialSubTab?: 'frames' | 'schedules';
+  initialFramePath?: string | null;
   initialSchedulePath?: string | null;
   focusRequestId?: number | null;
 }) {
@@ -54,6 +56,9 @@ export function LinChannelPane({
     return nonNull.length > 0 ? nonNull : channel.schedules;
   }, [channel.schedules]);
 
+  const initialFrameValid = Boolean(
+    initialFramePath && channel.frames.some((f) => f.path === initialFramePath),
+  );
   const initialScheduleValid = Boolean(
     initialSchedulePath && channel.schedules.some((s) => s.path === initialSchedulePath),
   );
@@ -68,9 +73,12 @@ export function LinChannelPane({
   );
   const [frameSearch, setFrameSearch] = useState('');
   const [publisherFilter, setPublisherFilter] = useState('ALL');
-  const [selectedFramePath, setSelectedFramePath] = useState<string | null>(
-    channel.frames[0]?.path ?? null,
-  );
+  const [selectedFramePath, setSelectedFramePath] = useState<string | null>(() => {
+    if (initialFrameValid && initialFramePath) return initialFramePath;
+    return channel.frames[0]?.path ?? null;
+  });
+  const [frameFocusSeq, setFrameFocusSeq] = useState<number>(() => (initialFrameValid ? 1 : 0));
+  const framesTableRef = useRef<HTMLTableElement>(null);
   const [selectedSchedulePath, setSelectedSchedulePath] = useState<string>(() => {
     if (initialScheduleValid && initialSchedulePath) return initialSchedulePath;
     if (initialNeedsChoice || initialStaleSchedule) return '';
@@ -80,7 +88,7 @@ export function LinChannelPane({
   const [schedulePickerQuery, setSchedulePickerQuery] = useState<string>('');
   const [staleSchedulePath, setStaleSchedulePath] = useState<string | null>(initialStaleSchedule);
   const [guardBlockedNotice, setGuardBlockedNotice] = useState<boolean>(false);
-  const focusKey = `${focusRequestId ?? ''}|${initialSubTab ?? ''}|${initialSchedulePath ?? ''}`;
+  const focusKey = `${focusRequestId ?? ''}|${initialSubTab ?? ''}|${initialFramePath ?? ''}|${initialSchedulePath ?? ''}`;
   const [appliedFocusKey, setAppliedFocusKey] = useState<string>(focusKey);
   const [selectedEntryPath, setSelectedEntryPath] = useState<string | null>(null);
   const [returnFrameContext, setReturnFrameContext] = useState<{
@@ -97,16 +105,17 @@ export function LinChannelPane({
   const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
   const hasLocalDrafts = Object.keys(delayDrafts).length > 0;
 
-  // Respond to repeated focus requests on the same mounted LIN channel (e.g., frames -> schedules, table A -> B).
+  // Respond to repeated focus requests on the same mounted LIN channel (e.g., frames -> schedules, frame A -> B, table A -> B).
   if (focusKey !== appliedFocusKey) {
     setAppliedFocusKey(focusKey);
-    const hasExplicitTarget = Boolean(initialSubTab || initialSchedulePath);
+    const hasExplicitTarget = Boolean(initialSubTab || initialFramePath || initialSchedulePath);
     if (hasExplicitTarget) {
       const requestedTab: 'frames' | 'schedules' =
-        initialSubTab ?? (initialSchedulePath ? 'schedules' : subTab);
+        initialSubTab ?? (initialSchedulePath ? 'schedules' : initialFramePath ? 'frames' : subTab);
       const isChangingView =
         requestedTab !== subTab ||
-        Boolean(initialSchedulePath && initialSchedulePath !== selectedSchedulePath);
+        Boolean(initialSchedulePath && initialSchedulePath !== selectedSchedulePath) ||
+        Boolean(initialFramePath && initialFramePath !== selectedFramePath);
       if ((hasStagedDrafts || hasLocalDrafts) && isChangingView) {
         setGuardBlockedNotice(true);
       } else {
@@ -115,6 +124,13 @@ export function LinChannelPane({
         setSubTab(requestedTab);
         if (requestedTab === 'frames') {
           setScheduleChoiceRequired(false);
+          if (initialFramePath && channel.frames.some((f) => f.path === initialFramePath)) {
+            setSelectedFramePath(initialFramePath);
+            setFrameSearch('');
+            setPublisherFilter('ALL');
+            setReturnFrameContext(null);
+            setFrameFocusSeq((seq) => seq + 1);
+          }
         } else if (initialSchedulePath) {
           if (channel.schedules.some((s) => s.path === initialSchedulePath)) {
             setSelectedSchedulePath(initialSchedulePath);
@@ -137,6 +153,21 @@ export function LinChannelPane({
       }
     }
   }
+
+  useEffect(() => {
+    if (frameFocusSeq <= 0 || subTab !== 'frames' || !selectedFramePath) return;
+    const rows = framesTableRef.current?.querySelectorAll<HTMLElement>('tbody tr[data-frame-path]');
+    if (!rows) return;
+    const targetRow = Array.from(rows).find((row) => row.dataset.framePath === selectedFramePath);
+    if (!targetRow) return;
+    const reducedMotion =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    targetRow.scrollIntoView?.({
+      block: 'nearest',
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    });
+  }, [frameFocusSeq, subTab, selectedFramePath]);
 
   const objectIdByPath = useMemo(() => {
     const map = new Map<string, string>();
@@ -468,7 +499,7 @@ export function LinChannelPane({
 
           <div className="lin-table-card">
             {filteredFrames.length > 0 ? (
-              <table className="lin-table" data-testid="lin-frames-table">
+              <table ref={framesTableRef} className="lin-table" data-testid="lin-frames-table">
                 <thead>
                   <tr>
                     <th>{t('editor.comm.lin.colFrameName')}</th>
@@ -494,6 +525,7 @@ export function LinChannelPane({
                         className={selected ? 'is-selected' : undefined}
                         onClick={() => setSelectedFramePath(frame.path)}
                         data-testid={`lin-frame-row-${frame.shortName}`}
+                        data-frame-path={frame.path}
                       >
                         <td className="mono">
                           <strong>{frame.shortName}</strong>

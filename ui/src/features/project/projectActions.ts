@@ -1645,6 +1645,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const tab: DocumentTab = { kind: 'communication' };
     const isLinRequest = Boolean(
       focus.linChannelPath ||
+      focus.linFramePath ||
       focus.linSchedulePath ||
       focus.linSubTab ||
       focus.requestId !== undefined,
@@ -1785,11 +1786,21 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         return;
       }
 
+      const restoredCommFocus =
+        entry.document.kind === 'communication' &&
+        entry.commFocus &&
+        (entry.commFocus.linChannelPath ||
+          entry.commFocus.linFramePath ||
+          entry.commFocus.linSchedulePath ||
+          entry.commFocus.linSubTab)
+          ? { ...entry.commFocus, requestId: (commFocusSeq += 1) }
+          : entry.commFocus;
+
       patchState({
         tabs: nextTabs,
         activeDocument: entry.document,
         navigationHistory: nextHistory,
-        ...(entry.document.kind === 'communication' ? { commFocus: entry.commFocus } : {}),
+        ...(entry.document.kind === 'communication' ? { commFocus: restoredCommFocus } : {}),
         ...(entry.document.kind === 'diagnostics'
           ? { diagFocus: entry.diagFocus ? { ...entry.diagFocus } : { tab: 'did' } }
           : {}),

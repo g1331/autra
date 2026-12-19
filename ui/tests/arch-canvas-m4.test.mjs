@@ -995,6 +995,176 @@ describe('#995/#1009 (3): Shared target resolver for M4 ECUC/LIN modules (includ
     expect(view.getByTestId('lin-schedule-guard-notice')).toBeTruthy();
     expect(view.queryByTestId('lin-frames-tab')).toBeNull();
   });
+
+  test('resolveLinChannelTarget validates LIN frames and LinChannelPane handles direct frame focus, search reset, same-channel re-focus, and unsaved draft guard', () => {
+    const chPath = '/Config/LinIf/LinBody';
+    const frameA = {
+      path: `${chPath}/BodyCmdFrame`,
+      shortName: 'BodyCmdFrame',
+      frameId: 0x10,
+      pid: 0x50,
+      frameType: 'UNCONDITIONAL',
+      isDiagnostic: false,
+      direction: 'TX',
+      length: 4,
+      checksumModel: 'ENHANCED',
+      pduRef: '/Config/EcuC/Pdu_BodyCmdFrame',
+      pduResolved: true,
+      txPduId: 0,
+      publisherNode: 'BodyMaster',
+      referencingSlots: [],
+    };
+    const frameB = {
+      path: `${chPath}/MirrorControlFrame`,
+      shortName: 'MirrorControlFrame',
+      frameId: 0x12,
+      pid: 0x52,
+      frameType: 'UNCONDITIONAL',
+      isDiagnostic: false,
+      direction: 'TX',
+      length: 2,
+      checksumModel: 'ENHANCED',
+      pduRef: '/Config/EcuC/Pdu_MirrorControlFrame',
+      pduResolved: true,
+      txPduId: 1,
+      publisherNode: 'BodyMaster',
+      referencingSlots: [],
+    };
+    const frameC = {
+      path: `${chPath}/WindowStatusFrame`,
+      shortName: 'WindowStatusFrame',
+      frameId: 0x11,
+      pid: 0x11,
+      frameType: 'UNCONDITIONAL',
+      isDiagnostic: false,
+      direction: 'RX',
+      length: 4,
+      checksumModel: 'ENHANCED',
+      pduRef: '/Config/EcuC/Pdu_WindowStatusFrame',
+      pduResolved: true,
+      txPduId: null,
+      publisherNode: 'DoorSlaveFL',
+      referencingSlots: [],
+    };
+    const channel = makeLinChannel({
+      shortName: 'LinBody',
+      linIfChannelPath: chPath,
+      frames: [frameA, frameB, frameC],
+    });
+    const linProjection = { workspaceRevision: 5, channels: [channel] };
+    const navCtx = { projection: mockProjection(), linProjection, linProjectionStatus: 'ready' };
+
+    // Valid LIN frame resolves to focus-communication with linFramePath & frames sub-tab
+    expect(
+      resolveLinChannelTarget(chPath, null, 'frames', navCtx, frameB.shortName, frameB.path),
+    ).toEqual({
+      kind: 'focus-communication',
+      focus: {
+        linChannelPath: chPath,
+        linSubTab: 'frames',
+        linFramePath: frameB.path,
+      },
+      useFocusAction: true,
+    });
+
+    // Missing/stale LIN frame returns stale-notice with zero navigation
+    expect(
+      resolveLinChannelTarget(chPath, null, 'frames', navCtx, 'DeletedFrame', `${chPath}/Deleted`),
+    ).toEqual({
+      kind: 'stale-notice',
+      targetName: 'DeletedFrame',
+    });
+
+    const controller = mockController({ workspace: mockWorkspace(), projection: mockProjection() });
+
+    // 1. Mount directly focused on frameB (not first frameA)
+    const view = render(
+      React.createElement(LinChannelPane, {
+        controller,
+        channel,
+        initialSubTab: 'frames',
+        initialFramePath: frameB.path,
+        initialSchedulePath: null,
+        focusRequestId: 1,
+      }),
+    );
+    expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+    expect(
+      view.getByTestId('lin-frame-row-MirrorControlFrame').classList.contains('is-selected'),
+    ).toBe(true);
+
+    // 2. Apply a frame search hiding frameC, then jump to frameC -> clears filter, selects & scrolls frameC
+    fireEvent.change(view.getByTestId('lin-frame-search'), { target: { value: 'BodyCmd' } });
+    expect(view.queryByTestId('lin-frame-row-WindowStatusFrame')).toBeNull();
+
+    view.rerender(
+      React.createElement(LinChannelPane, {
+        controller,
+        channel,
+        initialSubTab: 'frames',
+        initialFramePath: frameC.path,
+        initialSchedulePath: null,
+        focusRequestId: 2,
+      }),
+    );
+    expect(view.getByTestId('lin-frame-search').value).toBe('');
+    const rowC = view.getByTestId('lin-frame-row-WindowStatusFrame');
+    expect(rowC.classList.contains('is-selected')).toBe(true);
+
+    // 3. Re-focusing the same frame with a fresh focusRequestId scrolls the row again
+    const scrollSpy = vi.fn();
+    rowC.scrollIntoView = scrollSpy;
+    view.rerender(
+      React.createElement(LinChannelPane, {
+        controller,
+        channel,
+        initialSubTab: 'frames',
+        initialFramePath: frameC.path,
+        initialSchedulePath: null,
+        focusRequestId: 3,
+      }),
+    );
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+    // 4. Switch to schedules tab, then jump to frameA -> activates frames tab and selects frameA
+    fireEvent.click(view.getByTestId('lin-subtab-schedules'));
+    expect(view.getByTestId('lin-schedules-tab')).toBeTruthy();
+    view.rerender(
+      React.createElement(LinChannelPane, {
+        controller,
+        channel,
+        initialSubTab: 'frames',
+        initialFramePath: frameA.path,
+        initialSchedulePath: null,
+        focusRequestId: 4,
+      }),
+    );
+    expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+    expect(view.getByTestId('lin-frame-row-BodyCmdFrame').classList.contains('is-selected')).toBe(
+      true,
+    );
+
+    // 5. Unapplied draft blocks switching to another frame and shows guard notice
+    const dirtyController = mockController({
+      workspace: mockWorkspace(),
+      projection: mockProjection(),
+      unapplied: true,
+    });
+    view.rerender(
+      React.createElement(LinChannelPane, {
+        controller: dirtyController,
+        channel,
+        initialSubTab: 'frames',
+        initialFramePath: frameB.path,
+        initialSchedulePath: null,
+        focusRequestId: 5,
+      }),
+    );
+    expect(view.getByTestId('lin-schedule-guard-notice')).toBeTruthy();
+    expect(view.getByTestId('lin-frame-row-BodyCmdFrame').classList.contains('is-selected')).toBe(
+      true,
+    );
+  });
 });
 
 describe('#1009 (4): MemAcc projection, bilingual metrics, honest notConfigured state, Ctrl+P navigation, and R24-11 storage paths', () => {
