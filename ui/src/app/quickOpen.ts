@@ -263,7 +263,7 @@ export function buildQuickOpenItems(
     items.push(item);
   };
 
-  // 0. Delivered architecture modules (33 delivered modules; deduplicated by moduleId).
+  // 0. Delivered architecture modules (deduplicated by moduleId).
   for (const moduleId of DELIVERED_ARCH_MODULES) {
     const meta = ARCH_MODULE_META[moduleId];
     const configState = moduleConfigurationState(

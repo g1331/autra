@@ -71,6 +71,8 @@ export type ArchModuleCounts = {
   wdgDevices: number;
   wdgSettings: number;
   gptChannels: number;
+  memAccAreas: number;
+  memAccSubAreas: number;
   dioChannels: number;
   adcGroups: number;
   pwmChannels: number;
@@ -501,6 +503,8 @@ function computeArchitectureModel(
   const nvmPresent = diag.nvm.available;
   const feePresent = Boolean(diag.nvm.feeObjectId || info('Fee') || plan?.persistence);
   const memIfPresent = Boolean(info('MemIf') || feePresent || plan?.persistence);
+  // Honest MemAcc presence check: only configured when the project declares a MemAcc module root.
+  const memAccPresent = Boolean(info('MemAcc'));
   const flsPresent = Boolean(info('Fls') || feePresent || plan?.persistence);
   const canPresent = Boolean(
     info('Can') || info('CanIf') || info('CanTp') || comm.channels.length > 0,
@@ -685,6 +689,8 @@ function computeArchitectureModel(
   const wdgDevices = containersByDef.get('WdgIfDevice')?.length ?? 0;
   const wdgSettings = containersByDef.get('WdgSettingsConfig')?.length ?? 0;
   const gptChannels = containersByDef.get('GptChannelConfiguration')?.length ?? 0;
+  const memAccAreas = containersByDef.get('MemAccAddressAreaConfiguration')?.length ?? 0;
+  const memAccSubAreas = containersByDef.get('MemAccSubAddressAreaConfiguration')?.length ?? 0;
   const dioChannels = containersByDef.get('DioChannel')?.length ?? 0;
   const adcGroups = containersByDef.get('AdcGroup')?.length ?? 0;
   const pwmChannels = containersByDef.get('PwmChannel')?.length ?? 0;
@@ -797,6 +803,20 @@ function computeArchitectureModel(
         planned: false,
         presentOverride: memIfPresent,
         targetDiagTab: 'nvm',
+      },
+    ),
+    MemAcc: makeModule(
+      'MemAcc',
+      memAccPresent ? 'teal' : 'neutral',
+      memAccPresent
+        ? memAccSubAreas > 0
+          ? `${memAccAreas} Area · ${memAccSubAreas} Sub`
+          : `${memAccAreas} Area`
+        : '',
+      'configuration',
+      {
+        planned: false,
+        presentOverride: memAccPresent,
       },
     ),
     Fls: makeModule(
@@ -1036,7 +1056,9 @@ function computeArchitectureModel(
       demPresent,
       nvmPresent,
       crcPresent: modules.Crc.present,
+      memIfPresent,
       feePresent,
+      memAccPresent,
       flsPresent,
       lsdurPresent,
       commPresent,
@@ -1088,6 +1110,8 @@ function computeArchitectureModel(
       wdgDevices,
       wdgSettings,
       gptChannels,
+      memAccAreas,
+      memAccSubAreas,
       dioChannels,
       adcGroups,
       pwmChannels,

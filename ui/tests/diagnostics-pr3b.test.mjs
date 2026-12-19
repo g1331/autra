@@ -1357,7 +1357,8 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
       activate(crcCard);
       expect(crcCard.classList.contains('path-origin')).toBe(true);
       expect(arch.container.querySelector('[data-edge="NvM->Crc"]')).toBeTruthy();
-      expect(arch.container.querySelector('[data-edge="NvM->Fee"]')).toBeTruthy();
+      expect(arch.container.querySelector('[data-edge="NvM->MemIf"]')).toBeTruthy();
+      expect(arch.container.querySelector('[data-edge="MemIf->Fee"]')).toBeTruthy();
       expect(arch.container.querySelector('[data-edge="Fls->VHOST"]')).toBeTruthy();
       deactivate(crcCard);
       expect(crcCard.classList.contains('path-origin')).toBe(false);

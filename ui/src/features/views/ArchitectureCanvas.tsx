@@ -908,7 +908,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               })}
             </div>
 
-            {/* Group 2: Memory Services (4) */}
+            {/* Group 2: Memory Services (5; R24-11 NvM -> MemIf -> Fee -> MemAcc + Crc) */}
             <div className="bsw-column bsw-col-memory">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Memory</span>
@@ -916,7 +916,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   className={
                     arch.modules.NvM.present ||
                     arch.modules.MemIf.present ||
-                    arch.modules.Fee.present
+                    arch.modules.Fee.present ||
+                    arch.modules.MemAcc.present
                       ? 'role-tag role-teal'
                       : 'role-tag'
                   }
@@ -929,19 +930,29 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   ? t('editor.arch.nvmMetric', { count: diag.nvm.blocks.length })
                   : t('editor.arch.notConfigured'),
               })}
+              {renderModuleCard('MemIf', {
+                metricOverride: arch.modules.MemIf.present
+                  ? arch.modules.MemIf.metric
+                  : t('editor.arch.notConfigured'),
+              })}
               {renderModuleCard('Fee', {
                 metricOverride: arch.modules.Fee.present
                   ? arch.modules.Fee.metric
                   : t('editor.arch.notConfigured'),
               })}
+              {renderModuleCard('MemAcc', {
+                metricOverride: arch.modules.MemAcc.present
+                  ? arch.counts.memAccSubAreas > 0
+                    ? t('editor.arch.memaccMetricFull', {
+                        areas: arch.counts.memAccAreas,
+                        subAreas: arch.counts.memAccSubAreas,
+                      })
+                    : t('editor.arch.memaccMetric', { count: arch.counts.memAccAreas })
+                  : t('editor.arch.notConfigured'),
+              })}
               {renderModuleCard('Crc', {
                 metricOverride: arch.modules.Crc.present
                   ? t('editor.arch.crcMetric')
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('MemIf', {
-                metricOverride: arch.modules.MemIf.present
-                  ? arch.modules.MemIf.metric
                   : t('editor.arch.notConfigured'),
               })}
             </div>
