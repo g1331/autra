@@ -2561,3 +2561,448 @@ for raw in sys.stdin:
     let _ = session.lock().stop();
     let _ = std::fs::remove_dir_all(&temp);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires an isolated Linux vcan interface (set AUTRA_TEST_VCAN_IFACE=<iface>, e.g. vcan0)"]
+fn linux_socketcan_vcan_two_peer_same_frame_echo_roundtrip() {
+    use super::bridge::VirtualBusBridgeHandle;
+    use super::socketcan::{
+        CANFD_MTU, CanBusFrame, decode_socketcan_packet, encode_can_frame_bytes,
+    };
+    use super::{
+        TestbenchBridgeTransport, VirtualEcuBridgeStartRequest, VirtualEcuSession,
+        VirtualEcuStartOptions,
+    };
+    use parking_lot::Mutex;
+    use std::ffi::CString;
+    use std::io;
+    use std::mem;
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::io::RawFd;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    struct RawCanPeer {
+        fd: RawFd,
+        interface: String,
+    }
+
+    impl RawCanPeer {
+        fn open(interface: &str) -> Self {
+            assert!(
+                !interface.is_empty() && interface.len() < libc::IFNAMSIZ,
+                "invalid AUTRA_TEST_VCAN_IFACE '{interface}'"
+            );
+            let c_iface = CString::new(interface)
+                .unwrap_or_else(|_| panic!("AUTRA_TEST_VCAN_IFACE contains NUL: '{interface}'"));
+
+            // SAFETY: `if_nametoindex` takes a valid NUL-terminated C string.
+            let ifindex = unsafe { libc::if_nametoindex(c_iface.as_ptr()) };
+            if ifindex == 0 {
+                let err = io::Error::last_os_error();
+                panic!(
+                    "isolated vcan interface '{interface}' not found ({err}); \
+                     create and bring it up first (e.g. sudo modprobe vcan && \
+                     sudo ip link add dev {interface} type vcan && sudo ip link set up {interface})"
+                );
+            }
+
+            if let Ok(flags_text) =
+                std::fs::read_to_string(format!("/sys/class/net/{interface}/flags"))
+            {
+                let trimmed = flags_text.trim();
+                let hex = trimmed
+                    .strip_prefix("0x")
+                    .or_else(|| trimmed.strip_prefix("0X"))
+                    .unwrap_or(trimmed);
+                if let Ok(flags) = u32::from_str_radix(hex, 16) {
+                    assert!(
+                        (flags & (libc::IFF_UP as u32)) != 0,
+                        "isolated vcan interface '{interface}' is down (flags={trimmed}); \
+                         bring it up with: sudo ip link set up {interface}"
+                    );
+                }
+            }
+
+            // SAFETY: standard Linux `PF_CAN` / `SOCK_RAW` socket creation.
+            let fd = unsafe {
+                libc::socket(
+                    libc::PF_CAN,
+                    libc::SOCK_RAW | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
+                    libc::CAN_RAW,
+                )
+            };
+            assert!(
+                fd >= 0,
+                "socket(PF_CAN, SOCK_RAW, CAN_RAW) failed for '{interface}': {}",
+                io::Error::last_os_error()
+            );
+
+            // SAFETY: `sockaddr_can` is plain-old-data zero-initializable.
+            let mut addr: libc::sockaddr_can = unsafe { mem::zeroed() };
+            addr.can_family = libc::AF_CAN as libc::sa_family_t;
+            addr.can_ifindex = ifindex as libc::c_int;
+
+            // SAFETY: valid fd and `sockaddr_can` pointer with exact struct size.
+            let bind_rc = unsafe {
+                libc::bind(
+                    fd,
+                    (&raw const addr).cast::<libc::sockaddr>(),
+                    mem::size_of::<libc::sockaddr_can>() as libc::socklen_t,
+                )
+            };
+            if bind_rc < 0 {
+                let err = io::Error::last_os_error();
+                // SAFETY: closing the socket we opened on bind failure.
+                unsafe {
+                    libc::close(fd);
+                }
+                panic!(
+                    "bind(PF_CAN, '{interface}') failed ({err}); \
+                     verify '{interface}' is an active Linux CAN/vcan interface"
+                );
+            }
+
+            let peer = Self {
+                fd,
+                interface: interface.to_owned(),
+            };
+            peer.drain_stale();
+            peer
+        }
+
+        fn drain_stale(&self) {
+            while self.try_recv_with_flags().is_some() {}
+        }
+
+        fn try_recv_with_flags(&self) -> Option<(CanBusFrame, libc::c_int)> {
+            loop {
+                let mut buf = [0u8; CANFD_MTU];
+                let mut iov = libc::iovec {
+                    iov_base: buf.as_mut_ptr().cast::<libc::c_void>(),
+                    iov_len: buf.len(),
+                };
+                // SAFETY: `msghdr` is plain-old-data zero-initializable.
+                let mut msg: libc::msghdr = unsafe { mem::zeroed() };
+                msg.msg_iov = &raw mut iov;
+                msg.msg_iovlen = 1;
+
+                // SAFETY: `self.fd` is a valid open non-blocking socket and `msg` points to `iov`.
+                let n = unsafe { libc::recvmsg(self.fd, &raw mut msg, 0) };
+                if n < 0 {
+                    let err = io::Error::last_os_error();
+                    if err.kind() == io::ErrorKind::WouldBlock {
+                        return None;
+                    }
+                    if err.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    panic!("peer recvmsg({}) failed: {err}", self.interface);
+                }
+                if n == 0 {
+                    return None;
+                }
+                let decoded = decode_socketcan_packet(&buf[..n as usize], 0)
+                    .expect("peer should decode valid SocketCAN packet");
+                if let Some(frame) = decoded {
+                    return Some((frame, msg.msg_flags));
+                }
+            }
+        }
+
+        fn recv_with_flags(&self, timeout: Duration) -> Option<(CanBusFrame, libc::c_int)> {
+            let deadline = Instant::now() + timeout;
+            loop {
+                if let Some(received) = self.try_recv_with_flags() {
+                    return Some(received);
+                }
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return None;
+                }
+                let timeout_ms = remaining.as_millis().clamp(1, i32::MAX as u128) as libc::c_int;
+                let mut pfd = libc::pollfd {
+                    fd: self.fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                // SAFETY: valid single-element `pollfd` slice.
+                let rc = unsafe { libc::poll(&raw mut pfd, 1, timeout_ms) };
+                if rc == 0 {
+                    return None;
+                }
+                if rc < 0 {
+                    let err = io::Error::last_os_error();
+                    if err.kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    panic!("peer poll({}) failed: {err}", self.interface);
+                }
+            }
+        }
+
+        fn send_classical(&self, frame: &CanBusFrame) {
+            let wire = encode_can_frame_bytes(frame).expect("encode peer classical CAN frame");
+            // SAFETY: `self.fd` is a valid bound `CAN_RAW` socket and `wire` is `CAN_MTU` bytes.
+            let n =
+                unsafe { libc::write(self.fd, wire.as_ptr().cast::<libc::c_void>(), wire.len()) };
+            assert!(
+                n >= 0,
+                "peer write({}) failed: {} (is the interface up?)",
+                self.interface,
+                io::Error::last_os_error()
+            );
+            assert_eq!(
+                n as usize,
+                wire.len(),
+                "short peer write on {}",
+                self.interface
+            );
+        }
+    }
+
+    impl Drop for RawCanPeer {
+        fn drop(&mut self) {
+            if self.fd >= 0 {
+                // SAFETY: `self.fd` is exclusively owned by this `RawCanPeer`.
+                unsafe {
+                    libc::close(self.fd);
+                }
+                self.fd = -1;
+            }
+        }
+    }
+
+    struct TempDirGuard(PathBuf);
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn read_rx_log_lines(path: &Path) -> Vec<String> {
+        match std::fs::read_to_string(path) {
+            Ok(content) => content
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(err) => panic!("failed to read mock ECU Rx log {}: {err}", path.display()),
+        }
+    }
+
+    let iface = std::env::var("AUTRA_TEST_VCAN_IFACE")
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .expect(
+            "AUTRA_TEST_VCAN_IFACE must be set to an active isolated Linux vcan interface \
+             (for example: AUTRA_TEST_VCAN_IFACE=vcan0)",
+        );
+
+    // Bind the independent peer before starting the bridge so it cannot miss the first ECU Tx.
+    let peer = RawCanPeer::open(&iface);
+
+    let temp_dir = TempDirGuard(std::env::temp_dir().join(format!(
+        "autra-vcan-echo-test-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    )));
+    std::fs::create_dir_all(&temp_dir.0).expect("create temp test directory");
+    let script_path = temp_dir.0.join("mock_ecu_vcan.py");
+    let rx_log_path = temp_dir.0.join("ecu_rx_log.txt");
+
+    let script = r#"#!/usr/bin/env python3
+import pathlib
+import sys
+
+rx_log = pathlib.Path(__file__).with_name("ecu_rx_log.txt")
+print("READY HostBatchV2", flush=True)
+batch = 0
+seq = 0
+epoch = 0
+pending_rx = []
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    parts = line.split()
+    cmd = parts[0]
+    if cmd == "PROTOCOL":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif cmd == "BEGIN":
+        epoch = int(parts[1])
+        pending_rx = []
+    elif cmd == "RX":
+        pending_rx.append(parts)
+    elif cmd == "MODE":
+        pass
+    elif cmd == "COMMIT":
+        batch += 1
+        if pending_rx:
+            with rx_log.open("a", encoding="utf-8") as fh:
+                for rx in pending_rx:
+                    fh.write(" ".join(rx[1:]) + "\n")
+                fh.flush()
+        if batch == 1:
+            seq += 1
+            print(
+                f"OUT epoch={epoch} sequence={seq} ticket={seq} pdu=0 channel=0 format=STANDARD fd=0 id=801 length=4 data=deadbeef",
+                flush=True,
+            )
+        seq += 1
+        print(
+            f"COMMIT_OK batch={batch} epoch={epoch} sequence={seq} input_first=1 inputs={len(pending_rx)} status=0 input_status=0 transport_status=0 transport_epoch=0 transport_count=0",
+            flush=True,
+        )
+"#;
+    std::fs::write(&script_path, script).expect("write mock ECU script");
+    let mut perms = std::fs::metadata(&script_path)
+        .expect("stat mock ECU script")
+        .permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&script_path, perms).expect("chmod mock ECU script");
+
+    let mut rx_frame = sample_frame(false, false, 0, 32, 4);
+    rx_frame.id = "/CanIf/RxEcho".into();
+    rx_frame.name = "EchoRx".into();
+    rx_frame.can_id = 0x321;
+
+    let mut tx_frame = sample_frame(false, false, 0, 32, 4);
+    tx_frame.id = "/CanIf/TxEcho".into();
+    tx_frame.name = "EchoTx".into();
+    tx_frame.direction = TestbenchDirection::Tx;
+    tx_frame.can_id = 0x321;
+
+    let catalog = TestbenchCatalog {
+        profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV2".into(),
+        default_step_ms: 10,
+        persistence_enabled: false,
+        channels: vec![TestbenchChannel {
+            controller_id: 0,
+            name: "CAN0".into(),
+            physical_channel: "/Cluster/CAN0".into(),
+            fd_enabled: false,
+            nominal_bitrate: 500_000,
+            data_bitrate: None,
+            brs: false,
+        }],
+        frames: vec![rx_frame, tx_frame],
+        diagnostic: None,
+        network_management: None,
+        lin_channels: Vec::new(),
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
+    };
+
+    let session = Arc::new(Mutex::new(
+        VirtualEcuSession::start_with_options(
+            script_path,
+            temp_dir.0.clone(),
+            temp_dir.0.clone(),
+            "fp-vcan-echo".into(),
+            catalog,
+            None,
+            VirtualEcuStartOptions::default(),
+        )
+        .expect("start mock ECU session"),
+    ));
+
+    let mut bridge = VirtualBusBridgeHandle::start(
+        Arc::clone(&session),
+        &VirtualEcuBridgeStartRequest {
+            transport: TestbenchBridgeTransport::SocketCan,
+            endpoint: iface.clone(),
+            channel_id: 0,
+            tick_ms: Some(10),
+        },
+    )
+    .unwrap_or_else(|err| panic!("failed to start SocketCAN bridge on '{iface}': {err}"));
+
+    let expected_frame = CanBusFrame {
+        channel_id: 0,
+        can_id: 0x321,
+        extended: false,
+        fd: false,
+        brs: false,
+        data: vec![0xDE, 0xAD, 0xBE, 0xEF],
+    };
+
+    // Scenario A: Autra emits one frame via LinuxSocketCan + VirtualBusBridgeHandle.
+    // The independent PF_CAN/SOCK_RAW peer must receive it exactly once with MSG_DONTROUTE set
+    // (the local-loopback flag that makes python-can 4.6.1 compute is_rx=False) and MSG_CONFIRM
+    // clear, while Autra must not self-receive its own transmitted frame.
+    let (observed, msg_flags) = peer
+        .recv_with_flags(Duration::from_secs(2))
+        .expect("independent peer must observe Autra's ECU Tx frame on vcan");
+    assert_eq!(observed, expected_frame);
+    assert_ne!(
+        msg_flags & libc::MSG_DONTROUTE,
+        0,
+        "same-host SocketCAN frame from Autra must carry MSG_DONTROUTE (python-can 4.6.1 is_rx=False)"
+    );
+    assert_eq!(
+        msg_flags & libc::MSG_CONFIRM,
+        0,
+        "frame sent by Autra must not carry MSG_CONFIRM on the independent peer socket"
+    );
+    assert_eq!(
+        peer.recv_with_flags(Duration::from_millis(80)),
+        None,
+        "independent peer must receive Autra's frame exactly once"
+    );
+
+    let status_after_tx = bridge.status();
+    assert_eq!(status_after_tx.last_error, None);
+    assert_eq!(status_after_tx.tx_frames, 1);
+    assert_eq!(
+        status_after_tx.rx_frames, 0,
+        "Autra LinuxSocketCan must not self-receive its own transmitted frame"
+    );
+    assert!(
+        read_rx_log_lines(&rx_log_path).is_empty(),
+        "virtual ECU must receive 0 frames before the independent peer echoes back"
+    );
+
+    // Scenario B: The independent peer transmits the exact same CAN ID and payload back onto vcan.
+    // Autra must deliver that returned frame to the virtual ECU exactly once (catching both
+    // self-receive bugs and naive CAN ID + payload deduplication that would drop a real echo).
+    peer.send_classical(&expected_frame);
+    assert_eq!(
+        peer.recv_with_flags(Duration::from_millis(50)),
+        None,
+        "independent peer with default CAN_RAW_RECV_OWN_MSGS=0 must not self-receive its own echo"
+    );
+
+    let wait_deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < wait_deadline && bridge.status().rx_frames < 1 {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Wait several additional bridge ticks to confirm no duplicate delivery occurs.
+    std::thread::sleep(Duration::from_millis(80));
+
+    let final_status = bridge.stop();
+    let _ = session.lock().stop();
+
+    assert_eq!(final_status.last_error, None);
+    assert_eq!(final_status.tx_frames, 1);
+    assert_eq!(
+        final_status.rx_frames, 1,
+        "Autra LinuxSocketCan must deliver the peer's identical echoed frame exactly once"
+    );
+    assert_eq!(
+        read_rx_log_lines(&rx_log_path),
+        vec!["0 STANDARD 0 801 4 deadbeef".to_owned()],
+        "mock virtual ECU must observe the echoed frame exactly once"
+    );
+}
