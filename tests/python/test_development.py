@@ -528,14 +528,7 @@ class CoverageTests(unittest.TestCase):
         ):
             coverage.check_table(official)
 
-    def test_readme_architecture_shows_delivered_persistence_and_network_management(self):
-        modules = (
-            "Crc", "Fee", "Fls", "Gpt", "NvM", "Dem", "ComM", "LSduR",
-            "CanSM", "CanNm", "Nm", "EcuM", "WdgM", "WdgIf", "Wdg", "CanTrcv",
-            "IoHwAb", "Dio", "Adc", "Pwm", "Lin", "LinTrcv", "LinIf", "LinSM",
-        )
-        for label in modules:
-            self.assertEqual(coverage.BY_LABEL[label].status, coverage.DELIVERED)
+    def test_architecture_roadmap_and_public_copy(self):
         self.assertNotIn("CanSM", coverage.SUBSTITUTES)
         self.assertNotIn("EcuM", coverage.SUBSTITUTES)
         expected_stages = {
@@ -552,8 +545,6 @@ class CoverageTests(unittest.TestCase):
                 self.assertEqual(coverage.BY_LABEL[label].note, stage)
         for render in (coverage.focused, coverage.full):
             svg = render({module.document: coverage.Tally(1, 1, 0, 0) for module in coverage.TABLE if module.status == coverage.DELIVERED})
-            for label in modules:
-                self.assertIn(f">{label}</text>", svg)
             self.assertNotRegex(svg, r"\bR\d{1,2}\b(?!-11)")
             self.assertNotIn("v0.2.0", svg)
             if render is coverage.full:
@@ -561,17 +552,15 @@ class CoverageTests(unittest.TestCase):
                 self.assertNotIn("v0.4.0", svg)
             self.assertIn("v1.0.0", svg)
             self.assertIn("entire R24-11 SWS document", svg)
-            self.assertIn("#868", svg)
+            for stale in ("#868", "#886", "Open CAN stack SVG", "CAN only"):
+                self.assertNotIn(stale, svg)
             if render is coverage.focused:
                 self.assertRegex(svg, r">Mcu · Port</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
-                self.assertIn(">Dio</text>", svg)
-                self.assertIn(">Adc</text>", svg)
-                self.assertIn(">Pwm</text>", svg)
-                self.assertIn(">IoHwAb</text>", svg)
                 self.assertIn(">CDD BusSM</text>", svg)
                 self.assertNotIn("CanSM substitute", svg)
 
-    def test_svg_module_boxes_never_overlap_and_stay_in_bounds(self):
+    def test_svg_delivered_modules_are_complete_non_overlapping_and_in_bounds(self):
+        delivered = [module for module in coverage.BSW if module.status == coverage.DELIVERED]
         ns = {"svg": "http://www.w3.org/2000/svg"}
         tallies = {module.document: coverage.Tally(200, 50, 10, 20) for module in coverage.TABLE if module.status == coverage.DELIVERED}
         for render in (coverage.focused, coverage.full):
@@ -580,11 +569,17 @@ class CoverageTests(unittest.TestCase):
                 width = float(root.attrib["width"])
                 height = float(root.attrib["height"])
                 boxes: list[tuple[str, float, float, float, float]] = []
+                rendered = []
                 for group in root.findall("svg:g", ns):
-                    rect = group.find("svg:rect", ns)
-                    if rect is None:
-                        continue
                     title = group.findtext("svg:title", default="", namespaces=ns)
+                    rect = group.find("svg:rect", ns)
+                    self.assertIsNotNone(rect, title)
+                    if group.find("svg:circle", ns) is not None:
+                        label = group.findtext("svg:text", default="", namespaces=ns)
+                        if "Runtime Environment" in label:
+                            self.assertIn("RTE", label)
+                            label = "RTE"
+                        rendered.append((label, title.split(",", 1)[0]))
                     x = float(rect.attrib["x"])
                     y = float(rect.attrib["y"])
                     w = float(rect.attrib["width"])
@@ -594,7 +589,10 @@ class CoverageTests(unittest.TestCase):
                     self.assertLessEqual(x + w, width, title)
                     self.assertLessEqual(y + h, height, title)
                     boxes.append((title, x, y, w, h))
-                self.assertGreater(len(boxes), 20)
+                expected = [*delivered, coverage.RTE]
+                if render is coverage.full:
+                    expected.extend(module for module in coverage.CROSS if module.status == coverage.DELIVERED)
+                self.assertCountEqual(rendered, [(m.label, f"{m.label}: SWS_{m.document}") for m in expected])
                 for index, (label_a, ax, ay, aw, ah) in enumerate(boxes):
                     for label_b, bx, by, bw, bh in boxes[index + 1:]:
                         overlaps = ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah

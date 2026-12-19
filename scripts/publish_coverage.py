@@ -1222,7 +1222,7 @@ def _render_architecture_section(site_root: Path) -> str:
 
     actions: list[str] = []
     if has_focused:
-        actions.append('<a class="btn" href="architecture.svg">Open CAN stack SVG</a>')
+        actions.append('<a class="btn" href="architecture.svg">Open delivered stack SVG</a>')
     if has_full:
         actions.append('<a class="btn" href="architecture-full.svg">Full R24-11 SWS matrix</a>')
     actions_html = f'<div class="panel-actions">{"".join(actions)}</div>' if actions else ""
@@ -1254,7 +1254,7 @@ def _render_architecture_section(site_root: Path) -> str:
       <div class="panel-head">
         <div class="panel-head-copy">
           <h2 id="arch-heading" class="section-title">AUTOSAR Classic R24-11 Requirement Accounting</h2>
-          <p class="section-note">Each ring's percentage uses the entire R24-11 SWS document (including FlexRay, multicore, and optional features outside the active profile) as its denominator; hover a module in the SVG for its in-scope share. Newly landed M2 modules (CanSM, CanNm, Nm, Fls) are scheduled for inline test requirement tagging in v0.3.0 (#868).</p>
+          <p class="section-note">Each ring's percentage uses the entire R24-11 SWS document (including FlexRay, multicore, and optional features outside the active profile) as its denominator. Open the SVG and hover over a module to see its in-scope share.</p>
         </div>
         {actions_html}
       </div>
