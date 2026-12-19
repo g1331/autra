@@ -211,7 +211,7 @@ export function PortAssemblyPanel({
     }
   }
 
-  // Observe available stage width for Mira §6 (< 760px narrow degradation)
+  // Below 760px of panel width, show the locked source above the candidates instead of beside them.
   useLayoutEffect(() => {
     const el = shellRef.current;
     if (!el) return;
@@ -345,7 +345,7 @@ export function PortAssemblyPanel({
     }
   };
 
-  // Esc step-by-step cancel (Mira §2 item 1)
+  // Esc clears the target and pending replacement first. With no target, it unlocks the source.
   const handleWorkspaceKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape') return;
     if (selectedTargetKey) {
@@ -1738,7 +1738,7 @@ export function PortAssemblyPanel({
         </div>
       </section>
 
-      {/* Legacy SWC Port & RTE Signal/DID Mapping Table (Preserved per Mira §1) */}
+      {/* Keep existing SWC port-to-signal and DID mappings accessible alongside assembly connectors. */}
       <section className="sched-sub-section" data-testid="asm-legacy-ports-section">
         <h3 className="sched-section-title">{t('editor.sched.portsHeading')}</h3>
         <div className="eng-table-wrap">

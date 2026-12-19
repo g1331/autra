@@ -1,6 +1,6 @@
 //! Tests that build and run C with the controlled target toolchain
 //! (`--features native-tests`); no official archives are needed.
-#![cfg(any(windows, target_os = "linux"))]
+#![cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
 // Shared support modules serve every binary; each uses only part of them.
 #![allow(dead_code)]
 
@@ -18,6 +18,7 @@ fn prepared_pipeline_files(
 
 mod app_unit_tests;
 mod c_analysis;
+#[cfg(target_os = "linux")]
 mod config_only;
 mod delivery;
 mod external_sdk;

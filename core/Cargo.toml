@@ -15,10 +15,6 @@ native-tests = []
 name = "official"
 required-features = ["official-oracles"]
 
-[[test]]
-name = "native"
-required-features = ["native-tests"]
-
 [dependencies]
 autosar-config-assets = { path = "../core-assets" }
 can-dbc = { version = "10.0.0", default-features = false, features = ["encodings"] }
