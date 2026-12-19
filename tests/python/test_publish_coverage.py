@@ -272,10 +272,12 @@ class PublishCoverageTests(unittest.TestCase):
             "86f2bc8",
             "2026-12-09 08:33 UTC",
             "entire R24-11 SWS document",
-            "CanSM, CanNm, Nm, Fls",
-            "v0.3.0 (#868)",
+            "in-scope share",
+            'href="architecture.svg">Open delivered stack SVG</a>',
         ):
             self.assertIn(expected, content)
+        for stale in ("#868", "#886", "Open CAN stack SVG", "Newly landed M2 modules"):
+            self.assertNotIn(stale, content)
 
         inspector = self._inspect_and_verify_html(index_path)
         for target in ("coverage/c/", "coverage/rust/", "coverage/ui/", "coverage/python/"):

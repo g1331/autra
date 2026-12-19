@@ -2,7 +2,7 @@
 
 Two SVG files come from one module table and one accounting run:
 
-- architecture.svg: the delivered CAN stack and its neighbours, for the README;
+- architecture.svg: the delivered stack, for the README;
 - architecture-full.svg: every SWS document of the pinned archive, grouped by layer and
   bus, with the roadmap stage that would take on each module not provided yet.
 
@@ -227,9 +227,13 @@ class Canvas:
             f"outside the supported configuration {outside}"
         )
 
-    def titled_ring(self, cx: float, cy: float, module: Module, r: float) -> None:
-        self.parts.append(f"<g><title>{self._delivered_title(module.label, module.document)}</title>")
-        self.ring(cx, cy, module.document, r)
+    def rte_panel(self, y: int, *, large: bool) -> None:
+        height = 56 if large else 34
+        cy = y + height / 2
+        self.parts.append(f"<g><title>{self._delivered_title(RTE.label, RTE.document)}</title>")
+        self.panel(20, y, self.width - 40, height, fill="#fff7f2", stroke="#f0b49a")
+        self.text(self.width / 2, cy + 5, "Runtime Environment (RTE + BSW Scheduler)", 16 if large else 13, weight="700", anchor="middle")
+        self.ring(self.width - (60 if large else 44), cy, RTE.document, 19 if large else 13)
         self.parts.append("</g>")
 
     def module(self, x: float, y: float, w: float, module: Module, large: bool) -> None:
@@ -279,7 +283,7 @@ class Canvas:
 
 def summary() -> str:
     delivered = sum(module.status == DELIVERED for module in BSW)
-    return f"Delivered: {delivered} of {len(BSW)} BSW modules (CAN only, host targets)."
+    return f"Delivered: {delivered} of {len(BSW)} BSW modules (host targets)."
 
 
 DISCLAIMER = "Not a conformance, certification or MISRA claim."
@@ -305,9 +309,7 @@ def full(tallies: dict[str, Tally]) -> str:
     )
     canvas.panel(20, 66, width - 40, 34)
     canvas.text(width / 2, 88, "Application Layer — multiple SWCs: sender/receiver, synchronous client/server", 13, weight="700", anchor="middle")
-    canvas.panel(20, 106, width - 40, 34, fill="#fff7f2", stroke="#f0b49a")
-    canvas.text(width / 2, 128, "Runtime Environment (RTE + BSW Scheduler)", 13, weight="700", anchor="middle")
-    canvas.titled_ring(width - 44, 123, RTE, 13)
+    canvas.rte_panel(106, large=False)
     x = 20.0
     for title, items in GROUPS:
         canvas.panel(x, body, column + 16, body_h, title)
@@ -327,13 +329,13 @@ def full(tallies: dict[str, Tally]) -> str:
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
     canvas.legend(
         cross + 92,
-        f"Versions follow docs/architecture/roadmap.md. Inline SWS accounting (#868, #886). {DISCLAIMER}",
+        f"Versions follow docs/architecture/roadmap.md. {DISCLAIMER}",
     )
     return canvas.svg()
 
 
 def focused(tallies: dict[str, Tally]) -> str:
-    width = 1440
+    width = 1654
     canvas = Canvas(width, 768, tallies)
 
     def place(label: str, x: float, y: float, w: float = 132) -> None:
@@ -342,34 +344,33 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.text(20, 26, summary(), 14, "#111827", "700")
     canvas.panel(20, 40, width - 40, 56)
     canvas.text(width / 2, 74, "Application Layer — multiple SWCs: sender/receiver, synchronous client/server", 16, weight="700", anchor="middle")
-    canvas.panel(20, 108, width - 40, 56, fill="#fff7f2", stroke="#f0b49a")
-    canvas.text(width / 2, 142, "Runtime Environment (RTE + BSW Scheduler)", 16, weight="700", anchor="middle")
-    canvas.titled_ring(width - 60, 136, RTE, 19)
+    canvas.rte_panel(108, large=True)
     top, row1, row2, bottom = 176, 432, 536, 640
-    canvas.panel(20, top, 320, bottom - top - 12, "System Services")
+    canvas.panel(20, top, 364, bottom - top - 12, "System Services")
     for label, x, y in (
         ("Os", 36, 36),
-        ("BswM", 184, 36),
+        ("BswM", 206, 36),
         ("Det", 36, 104),
-        ("EcuM", 184, 104),
+        ("EcuM", 206, 104),
         ("Dem", 36, 172),
-        ("WdgM", 184, 172),
-        ("WdgIf", 184, 240),
+        ("WdgM", 206, 172),
+        ("WdgIf", 206, 240),
     ):
-        place(label, x, top + y)
-    canvas.panel(30, row2, 300, 92, "Microcontroller Drivers", fill="#ffffff")
-    place("Gpt", 40, row2 + 30, 96)
-    canvas.module(142, row2 + 30, 92, Module("Mcu · Port", "", ABSENT, "v1.0.0"), True)
-    place("Wdg", 240, row2 + 30, 80)
-    x = 352
-    canvas.panel(x, top, 164, row1 - top - 12, "Memory Services & CRC")
+        place(label, x, top + y, 154)
+    canvas.panel(30, row2, 344, 92, "Microcontroller Drivers", fill="#ffffff")
+    place("Gpt", 40, row2 + 30, 100)
+    canvas.module(148, row2 + 30, 108, Module("Mcu · Port", "", ABSENT, "v1.0.0"), True)
+    place("Wdg", 264, row2 + 30, 100)
+    x = 396
+    canvas.panel(x, top, 312, 104, "Memory Services & CRC")
     place("NvM", x + 16, top + 36)
-    place("Crc", x + 16, top + 104)
-    canvas.panel(x, row1, 164, 92, "Memory HW Abstraction")
-    place("Fee", x + 16, row1 + 30)
-    canvas.panel(x, row2, 164, 92, "Memory Drivers")
-    place("Fls", x + 16, row2 + 30)
-    x = 528
+    place("Crc", x + 164, top + 36)
+    canvas.panel(x, top + 116, 312, row2 - top - 128, "Memory HW Abstraction")
+    for index, label in enumerate(("MemIf", "Fee", "MemAcc")):
+        place(label, x + 16, top + 148 + index * 68, 280)
+    canvas.panel(x, row2, 312, 92, "Memory Drivers")
+    place("Fls", x + 16, row2 + 30, 280)
+    x = 720
     canvas.panel(x, top, 600, row1 - top - 12, "Communication Services (CAN & LIN)")
     for index, label in enumerate(("Com", "PduR", "LSduR", "CanTp")):
         place(label, x + 16 + index * 146, top + 36)
@@ -386,13 +387,13 @@ def focused(tallies: dict[str, Tally]) -> str:
     place("Can", x + 16, row2 + 30)
     place("Lin", x + 162, row2 + 30)
     canvas.text(x + 314, row2 + 62, "virtual CAN & LIN controllers on the host", 12, "#6b7280")
-    x = 1140
-    canvas.panel(x, top, 130, bottom - top - 12, "I/O")
-    place("IoHwAb", x + 10, top + 36, 110)
-    place("Dio", x + 10, top + 172, 110)
-    place("Adc", x + 10, row1 + 30, 110)
-    place("Pwm", x + 10, row2 + 30, 110)
-    x = 1282
+    x = 1332
+    canvas.panel(x, top, 152, bottom - top - 12, "I/O")
+    place("IoHwAb", x + 10, top + 36, 132)
+    place("Dio", x + 10, top + 172, 132)
+    place("Adc", x + 10, row1 + 30, 132)
+    place("Pwm", x + 10, row2 + 30, 132)
+    x = 1496
     canvas.panel(x, top, 138, bottom - top - 12, "Complex Drivers")
     canvas.module(x + 10, top + 36, 118, Module("HostBusSM", "", SUBSTITUTE, "CDD BusSM"), True)
     canvas.panel(20, bottom, width - 40, 50, fill="#eef0f3", stroke="#9aa3af")
@@ -400,7 +401,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     canvas.legend(
         bottom + 82,
         "Rings use the entire R24-11 SWS document as denominator (hover for in-scope share). "
-        f"Inline SWS accounting (#868, #886). {DISCLAIMER}",
+        f"{DISCLAIMER}",
     )
     return canvas.svg()
 
