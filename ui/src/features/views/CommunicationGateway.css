@@ -653,7 +653,7 @@
   max-width: 56ch;
 }
 
-/* Responsive degradation using container queries on .comm-stage (Mira §6: 1080x720 / 1440x900 / 2560x1440) */
+/* Tighten columns at comm-stage widths up to 1080px. Stack filters and columns when the stage or viewport is 820px or narrower. */
 @container comm-stage (max-width: 1080px) {
   .gw-workspace-grid {
     grid-template-columns: minmax(0, 1fr) minmax(210px, 0.72fr) minmax(0, 1fr);

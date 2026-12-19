@@ -110,8 +110,19 @@ TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         "Windows user profile path",
         re.compile(r"(?i:C:(?:\\|/)+Users(?:\\|/)+(?![\\/]|(?:<[^>]+>|alice|user)(?:\\|/)))"),
     ),
-    ("internal orchestration handle", re.compile(r"(?i:bot:" + "Nolan)")),
-    ("internal orchestration handle", re.compile(r"(?i:bot:" + "Mira)")),
+    # ASCII boundaries also catch names adjacent to Chinese prose, without matching identifiers.
+    (
+        "internal orchestration handle",
+        re.compile(r"(?ai:\b(?:No" + r"lan|Mi" + r"ra)\b)"),
+    ),
+    # Match assigned roles, not worker threads, worker_id fields or instructions to review a file.
+    (
+        "internal orchestration role label",
+        re.compile(
+            r"(?a:\b(?i:worker|reviewer)(?:[ \t]+#?|[-_#])[A-Z0-9]\d*\b"
+            r"|评审员?[ \t]*[A-Z0-9]\d*[：:]|\[(?i:worker|reviewer|评审)\])"
+        ),
+    ),
     ("internal orchestration session ID", re.compile(r"(?i:orca_" + "session_id:)")),
     ("internal orchestration worker ID", re.compile(r"(?i:struct" + "worker_)")),
     ("colloquial metaphor in docs", re.compile("违章" + "抓拍")),

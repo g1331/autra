@@ -722,6 +722,32 @@ class QualityTests(unittest.TestCase):
         self.assertFalse(any("clean.md" in e or "binary.bin" in e for e in errors), errors)
         self.assertFalse(any("quality.py" in e for e in errors), errors)
 
+    def test_text_leak_gate_recognizes_bare_handles_and_assigned_roles(self):
+        for comment in (
+            "/* per Mi" + "ra §6 */",
+            "// 按NO" + "LAN的意见",
+            "{/* @mi" + "ra */}",
+            "Worker A: layout",
+            "Worker #12",
+            "reviewer-2: check",
+            "评审 B：通过",
+            "[Worker] done",
+            "[评审] 已确认",
+        ):
+            with self.subTest(comment=comment):
+                hits = quality.find_text_leaks("clean\n" + comment)
+                self.assertEqual([line for line, _ in hits], [2])
+
+    def test_text_leak_gate_allows_identifiers_and_ordinary_worker_and_review_text(self):
+        self.assertEqual(
+            quality.find_text_leaks(
+                "Miranda, admiral, Nolanville, Mira_Task, Rte_Nolan, Mira2\n"
+                "AUTOSAR OS worker thread, WorkerTask, worker_id, worker: Option<JoinHandle<()>>\n"
+                "Ask the reviewer to review a worker pool. 评审 AUTOSAR 规范和评审 C 代码。"
+            ),
+            [],
+        )
+
     def test_commit_msg_hook_strips_verbose_diff_and_comments_without_hiding_body_leaks(self):
         leaked_path = "/home/" + "developer/workspace"
         with tempfile.TemporaryDirectory() as temporary:

@@ -104,7 +104,6 @@ OS_MEMMAP StatusType GetElapsedValue(
     vec![external_sdk_dir.to_path_buf()]
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diagnostics() {
     let root = repo_root();
