@@ -27,9 +27,10 @@ export type DeliveredArchModuleId =
   | 'WdgM'
   | 'WdgIf'
   | 'NvM'
-  | 'Fee'
-  | 'Crc'
   | 'MemIf'
+  | 'Fee'
+  | 'MemAcc'
+  | 'Crc'
   | 'Com'
   | 'Dcm'
   | 'PduR'
@@ -63,11 +64,12 @@ export const DELIVERED_ARCH_MODULES: readonly DeliveredArchModuleId[] = [
   'Dem',
   'WdgM',
   'WdgIf',
-  // Memory (4)
+  // Memory (5; R24-11 layering NvM -> MemIf -> Fee -> MemAcc + Crc)
   'NvM',
-  'Fee',
-  'Crc',
   'MemIf',
+  'Fee',
+  'MemAcc',
+  'Crc',
   // Communication & Diagnostics · Common (6)
   'Com',
   'Dcm',
@@ -104,6 +106,8 @@ export const M4_ARCH_MODULES = new Set<string>([
   'WdgIf',
   'Wdg',
   'Gpt',
+  'MemIf',
+  'MemAcc',
   'IoHwAb',
   'Dio',
   'Adc',
@@ -123,6 +127,7 @@ export const ECUC_ROOT_M4_MODULES = new Set<string>([
   'WdgIf',
   'Wdg',
   'Gpt',
+  'MemAcc',
   'IoHwAb',
   'Dio',
   'Adc',
@@ -186,16 +191,30 @@ export const ARCH_MODULE_META: Readonly<Record<string, ModuleCatalogMeta>> = {
     aliases: ['nvm', 'nvram', 'non-volatile', 'storage', '掉电存储', '非易失存储'],
     roleClass: 'role-teal',
   },
+  MemIf: {
+    id: 'MemIf',
+    layerKey: 'editor.arch.col.memory',
+    aliases: ['memif', 'memory abstraction', 'device routing', '内存抽象接口'],
+    roleClass: 'role-teal',
+  },
   Fee: {
     id: 'Fee',
     layerKey: 'editor.arch.col.memory',
     aliases: ['fee', 'flash eeprom', 'eeprom emulation', '双bank'],
     roleClass: 'role-teal',
   },
-  MemIf: {
-    id: 'MemIf',
+  MemAcc: {
+    id: 'MemAcc',
     layerKey: 'editor.arch.col.memory',
-    aliases: ['memif', 'memory abstraction', 'device routing', '内存抽象接口'],
+    aliases: [
+      'memacc',
+      'memory access',
+      'address area',
+      'sub address area',
+      'storage',
+      '存储访问',
+      '地址区域',
+    ],
     roleClass: 'role-teal',
   },
   Crc: {
@@ -583,7 +602,7 @@ export function resolveModuleNavigation(
     };
   }
 
-  // 5. M4 ECUC-root modules: EcuM, WdgM, WdgIf, Wdg, Gpt, IoHwAb, Dio, Adc, Pwm, CanTrcv.
+  // 5. M4 ECUC-root modules: EcuM, WdgM, WdgIf, Wdg, Gpt, MemAcc, IoHwAb, Dio, Adc, Pwm, CanTrcv.
   if (ECUC_ROOT_M4_MODULES.has(moduleId)) {
     const root = findModuleRootObject(projection, moduleId);
     if (root) {

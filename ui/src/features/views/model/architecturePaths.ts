@@ -8,7 +8,9 @@ export type ArchPathInput = {
   demPresent: boolean;
   nvmPresent: boolean;
   crcPresent: boolean;
+  memIfPresent?: boolean;
   feePresent: boolean;
+  memAccPresent?: boolean;
   flsPresent: boolean;
   lsdurPresent: boolean;
   commPresent: boolean;
@@ -86,6 +88,8 @@ export function buildArchitecturePaths(
     nmPresent,
     canTrcvPresent,
   } = input;
+  const memIfPresent = Boolean(input.memIfPresent);
+  const memAccPresent = Boolean(input.memAccPresent);
 
   const hasLin = Boolean(
     input.linPresent || input.linIfPresent || input.linTrcvPresent || input.linSmPresent,
@@ -141,6 +145,57 @@ export function buildArchitecturePaths(
 
   const crcNodes = nvmPresent && crcPresent ? ['Crc'] : [];
   const crcEdges: ArchPathSpec['edges'] = nvmPresent && crcPresent ? [['NvM', 'Crc']] : [];
+
+  // R24-11 five-layer persistence chain: NvM -> MemIf -> Fee -> MemAcc -> Fls -> VHOST.
+  const nvmToFeeNodes = [
+    ...(nvmPresent && memIfPresent ? ['MemIf'] : []),
+    ...(feePresent ? ['Fee'] : []),
+  ];
+  const nvmToFeeEdges: ArchPathSpec['edges'] =
+    nvmPresent && memIfPresent && feePresent
+      ? [
+          ['NvM', 'MemIf'],
+          ['MemIf', 'Fee'],
+        ]
+      : nvmPresent && memIfPresent
+        ? [['NvM', 'MemIf']]
+        : nvmPresent && feePresent
+          ? [['NvM', 'Fee']]
+          : [];
+  const feeDownstreamNodes = feePresent
+    ? [...(memAccPresent ? ['MemAcc'] : []), ...(flsPresent ? ['Fls'] : []), 'VHOST']
+    : [];
+  const feeDownstreamEdges: ArchPathSpec['edges'] = !feePresent
+    ? []
+    : memAccPresent && flsPresent
+      ? [
+          ['Fee', 'MemAcc'],
+          ['MemAcc', 'Fls'],
+          ['Fls', 'VHOST'],
+        ]
+      : memAccPresent
+        ? [
+            ['Fee', 'MemAcc'],
+            ['MemAcc', 'VHOST'],
+          ]
+        : flsPresent
+          ? [
+              ['Fee', 'Fls'],
+              ['Fls', 'VHOST'],
+            ]
+          : [['Fee', 'VHOST']];
+  const memUpstreamNodes = [
+    ...(demPresent && nvmPresent ? ['Dem'] : []),
+    ...(nvmPresent ? ['NvM'] : []),
+    ...crcNodes,
+    ...(memIfPresent ? ['MemIf'] : []),
+  ];
+  const memUpstreamEdges: ArchPathSpec['edges'] = [
+    ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+    ...crcEdges,
+    ...nvmToFeeEdges,
+    ...(!nvmPresent && memIfPresent && feePresent ? [['MemIf', 'Fee'] as [string, string]] : []),
+  ];
   const nmBusNodes = canNmPresent && canPresent ? ['CanNm', 'CanIf', 'Can', 'VHOST'] : [];
   const nmBusEdges: ArchPathSpec['edges'] =
     canNmPresent && canPresent
@@ -323,24 +378,21 @@ export function buildArchitecturePaths(
               'RTE',
               'Dem',
               'Dcm',
-              ...(nvmPresent ? ['NvM'] : []),
-              ...crcNodes,
-              ...(feePresent ? ['Fee'] : []),
-              ...(flsPresent ? ['Fls'] : []),
+              ...(nvmPresent ? ['NvM', ...crcNodes, ...nvmToFeeNodes, ...feeDownstreamNodes] : []),
               'VHOST',
             ]),
             edges: uniqEdges([
               ...(swcIds[0] ? [[swcIds[0], 'RTE'] as [string, string]] : []),
               ['RTE', 'Dem'],
               ['Dem', 'Dcm'],
-              ...(nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
-              ...crcEdges,
-              ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
-              ...(feePresent && flsPresent
-                ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
-                : feePresent
-                  ? [['Fee', 'VHOST'] as [string, string]]
-                  : []),
+              ...(nvmPresent
+                ? [
+                    ['Dem', 'NvM'] as [string, string],
+                    ...crcEdges,
+                    ...nvmToFeeEdges,
+                    ...feeDownstreamEdges,
+                  ]
+                : []),
             ]),
           },
         }
@@ -353,21 +405,39 @@ export function buildArchitecturePaths(
               ...(demPresent ? ['Dem'] : []),
               'NvM',
               ...crcNodes,
-              ...(feePresent ? ['Fee'] : []),
-              ...(flsPresent ? ['Fls'] : []),
+              ...nvmToFeeNodes,
+              ...feeDownstreamNodes,
               'VHOST',
             ]),
             edges: uniqEdges([
               ...(demPresent ? [['Dem', 'NvM'] as [string, string]] : []),
               ...crcEdges,
+              ...nvmToFeeEdges,
               ...(feePresent
-                ? [
-                    ['NvM', 'Fee'] as [string, string],
-                    ...(flsPresent
-                      ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
-                      : [['Fee', 'VHOST'] as [string, string]]),
-                  ]
-                : [['NvM', 'VHOST'] as [string, string]]),
+                ? feeDownstreamEdges
+                : memIfPresent
+                  ? [['MemIf', 'VHOST'] as [string, string]]
+                  : [['NvM', 'VHOST'] as [string, string]]),
+            ]),
+          },
+        }
+      : {}),
+    ...(memIfPresent
+      ? {
+          MemIf: {
+            labelKey: 'editor.arch.flow.MemIf',
+            nodes: uniq([
+              ...(demPresent && nvmPresent ? ['Dem'] : []),
+              ...(nvmPresent ? ['NvM'] : []),
+              ...crcNodes,
+              'MemIf',
+              ...(feePresent ? ['Fee', ...feeDownstreamNodes] : []),
+            ]),
+            edges: uniqEdges([
+              ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
+              ...crcEdges,
+              ...(nvmPresent ? [['NvM', 'MemIf'] as [string, string]] : []),
+              ...(feePresent ? [['MemIf', 'Fee'] as [string, string], ...feeDownstreamEdges] : []),
             ]),
           },
         }
@@ -376,23 +446,39 @@ export function buildArchitecturePaths(
       ? {
           Fee: {
             labelKey: 'editor.arch.flow.Fee',
-            nodes: uniq([
-              ...(demPresent ? ['Dem'] : []),
-              ...(nvmPresent ? ['NvM'] : []),
-              ...crcNodes,
-              'Fee',
-              ...(flsPresent ? ['Fls'] : []),
-              'VHOST',
-            ]),
-            edges: uniqEdges([
-              ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
-              ...(nvmPresent ? [['NvM', 'Fee'] as [string, string]] : []),
-              ...crcEdges,
-              ...(flsPresent
-                ? [['Fee', 'Fls'] as [string, string], ['Fls', 'VHOST'] as [string, string]]
-                : [['Fee', 'VHOST'] as [string, string]]),
-            ]),
+            nodes: uniq([...memUpstreamNodes, 'Fee', ...feeDownstreamNodes]),
+            edges: uniqEdges([...memUpstreamEdges, ...feeDownstreamEdges]),
           },
+        }
+      : {}),
+    ...(memAccPresent
+      ? {
+          MemAcc:
+            !feePresent && !flsPresent
+              ? {
+                  labelKey: 'editor.arch.flow.MemAccStandalone',
+                  nodes: ['MemAcc'],
+                  edges: [],
+                }
+              : {
+                  labelKey: 'editor.arch.flow.MemAcc',
+                  nodes: uniq([
+                    ...(feePresent ? [...memUpstreamNodes, 'Fee'] : []),
+                    'MemAcc',
+                    ...(flsPresent ? ['Fls', 'VHOST'] : []),
+                  ]),
+                  edges: uniqEdges([
+                    ...(feePresent
+                      ? [...memUpstreamEdges, ['Fee', 'MemAcc'] as [string, string]]
+                      : []),
+                    ...(flsPresent
+                      ? [
+                          ['MemAcc', 'Fls'] as [string, string],
+                          ['Fls', 'VHOST'] as [string, string],
+                        ]
+                      : []),
+                  ]),
+                },
         }
       : {}),
     ...(flsPresent
@@ -400,18 +486,20 @@ export function buildArchitecturePaths(
           Fls: {
             labelKey: 'editor.arch.flow.Fls',
             nodes: uniq([
-              ...(demPresent ? ['Dem'] : []),
-              ...(nvmPresent ? ['NvM'] : []),
-              ...crcNodes,
-              ...(feePresent ? ['Fee'] : []),
+              ...(feePresent ? [...memUpstreamNodes, 'Fee'] : []),
+              ...(memAccPresent ? ['MemAcc'] : []),
               'Fls',
               'VHOST',
             ]),
             edges: uniqEdges([
-              ...(demPresent && nvmPresent ? [['Dem', 'NvM'] as [string, string]] : []),
-              ...(nvmPresent && feePresent ? [['NvM', 'Fee'] as [string, string]] : []),
-              ...crcEdges,
-              ...(feePresent ? [['Fee', 'Fls'] as [string, string]] : []),
+              ...(feePresent ? memUpstreamEdges : []),
+              ...(feePresent && memAccPresent
+                ? [['Fee', 'MemAcc'] as [string, string], ['MemAcc', 'Fls'] as [string, string]]
+                : memAccPresent
+                  ? [['MemAcc', 'Fls'] as [string, string]]
+                  : feePresent
+                    ? [['Fee', 'Fls'] as [string, string]]
+                    : []),
               ['Fls', 'VHOST'],
             ]),
           },

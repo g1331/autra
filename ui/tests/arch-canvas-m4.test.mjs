@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage, resources, translate } from '../src/i18n';
@@ -10,7 +12,10 @@ import { ExternalSdkSeamSection } from '../src/features/delivery/ExternalSdkSeam
 import { ConfigurationDocument } from '../src/features/editing/ContainerView';
 import { buildQuickOpenItems, filterQuickOpenItems } from '../src/app/quickOpen';
 import {
+  ARCH_MODULE_META,
   DELIVERED_ARCH_MODULES,
+  ECUC_ROOT_M4_MODULES,
+  M4_ARCH_MODULES,
   buildArchitecturePaths,
   executeModuleNavigation,
   resolveLinChannelTarget,
@@ -196,9 +201,34 @@ function makeLinChannel({
   };
 }
 
-describe('#995 (1): 34 unique module anchors, honest M4 config states, and copy/punctuation', () => {
-  test('renders exactly 34 unique delivered module anchors with Can/Lin/Fls exclusively in MCAL row, activates MemIf, keeps CDD, and has no total count badge', () => {
-    expect(DELIVERED_ARCH_MODULES).toHaveLength(34);
+function parseCoverageDeliveredBswModules() {
+  const coveragePath = resolve(process.cwd(), '../tools/python/src/autosar_tooling/coverage.py');
+  const src = readFileSync(coveragePath, 'utf8');
+  const groupsMatch = src.match(/GROUPS\s*:[^\n]*=\s*\[(.*?)\n\]/s);
+  const mcalMatch = src.match(/MCAL\s*=\s*\[(.*?)\n\]/s);
+  expect(groupsMatch, 'GROUPS block in coverage.py').not.toBeNull();
+  expect(mcalMatch, 'MCAL block in coverage.py').not.toBeNull();
+  const bswText = `${groupsMatch[1]}\n${mcalMatch[1]}`;
+  return [...bswText.matchAll(/\bd\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*\)/g)].map((m) => m[1]);
+}
+
+describe('#995/#1009 (1): delivered module parity with coverage.py, unique anchors, R24-11 memory order, and honest M4 config states', () => {
+  test('DELIVERED_ARCH_MODULES matches coverage.py DELIVERED BSW/MCAL set exactly with complete metadata', () => {
+    const coverageDelivered = parseCoverageDeliveredBswModules();
+    const coverageSet = new Set(coverageDelivered);
+    const uiSet = new Set(DELIVERED_ARCH_MODULES);
+
+    expect(DELIVERED_ARCH_MODULES.length).toBe(uiSet.size);
+    expect([...uiSet].sort()).toEqual([...coverageSet].sort());
+    expect(Object.keys(ARCH_MODULE_META).sort()).toEqual([...uiSet].sort());
+    expect(M4_ARCH_MODULES.has('MemAcc')).toBe(true);
+    expect(M4_ARCH_MODULES.has('MemIf')).toBe(true);
+    expect(ECUC_ROOT_M4_MODULES.has('MemAcc')).toBe(true);
+  });
+
+  test('renders unique delivered module anchors with Memory column in R24-11 order (NvM -> MemIf -> Fee -> MemAcc + Crc), Can/Lin/Fls in MCAL row, keeps CDD, and has no total count badge', () => {
+    const coverageDelivered = parseCoverageDeliveredBswModules();
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(coverageDelivered.length);
     const projection = mockProjection({
       objects: DELIVERED_ARCH_MODULES.map((name) => makeModuleObject(name)),
     });
@@ -215,6 +245,13 @@ describe('#995 (1): 34 unique module anchors, honest M4 config states, and copy/
       expect(matches, `unique anchor for ${id}`).toHaveLength(1);
     }
 
+    // Memory column follows R24-11 layering order: NvM -> MemIf -> Fee -> MemAcc (+ Crc)
+    const memoryCol = view.container.querySelector('.bsw-col-memory');
+    const memoryIds = [...(memoryCol?.querySelectorAll('.mod-card[data-mod]') ?? [])].map((el) =>
+      el.getAttribute('data-mod'),
+    );
+    expect(memoryIds).toEqual(['NvM', 'MemIf', 'Fee', 'MemAcc', 'Crc']);
+
     // MCAL shared bottom row holds exactly the 8 drivers including Can, Lin, Fls
     const mcalGrid = view.getByTestId('arch-mcal-grid');
     const mcalIds = [...mcalGrid.querySelectorAll('.mod-card[data-mod]')].map((el) =>
@@ -222,12 +259,14 @@ describe('#995 (1): 34 unique module anchors, honest M4 config states, and copy/
     );
     expect(mcalIds).toEqual(['Wdg', 'Gpt', 'Fls', 'Can', 'Lin', 'Dio', 'Adc', 'Pwm']);
 
-    // MemIf is delivered (not M5 planned); CDD retains extension entry; no fixed total badge
-    const memIf = view.container.querySelector('.mod-card[data-mod="MemIf"]');
-    expect(memIf?.classList.contains('planned')).toBe(false);
-    expect(memIf?.textContent).not.toContain('M5');
+    // MemIf and MemAcc are delivered (not M5 planned); CDD retains extension entry; no fixed total badge
+    for (const id of ['MemIf', 'MemAcc']) {
+      const card = view.container.querySelector(`.mod-card[data-mod="${id}"]`);
+      expect(card?.classList.contains('planned')).toBe(false);
+      expect(card?.textContent).not.toContain('M5');
+    }
     expect(view.container.querySelector('.mod-card[data-mod="CDD"]')).not.toBeNull();
-    expect(view.getByTestId('architecture-canvas').textContent).not.toMatch(/\b34\b/);
+    expect(view.getByTestId('architecture-canvas').textContent).not.toMatch(/\b35\b/);
   });
 
   test('Dio alone does NOT infer IoHwAb; unconfigured CanTrcv & IoHwAb use notConfigured with muted dot and zero plannedShort leftovers', () => {
@@ -621,13 +660,14 @@ describe('#995 (2): Four M4 dependency highlight paths (real evidence, broken se
   });
 });
 
-describe('#995 (3): Shared target resolver for all 14 M4 modules, Ctrl+P ranking/revalidation, and LIN fixes', () => {
+describe('#995/#1009 (3): Shared target resolver for M4 ECUC/LIN modules (including MemAcc), Ctrl+P ranking/revalidation, and LIN fixes', () => {
   const m4Modules = [
     'EcuM',
     'WdgM',
     'WdgIf',
     'Wdg',
     'Gpt',
+    'MemAcc',
     'IoHwAb',
     'Dio',
     'Adc',
@@ -639,7 +679,7 @@ describe('#995 (3): Shared target resolver for all 14 M4 modules, Ctrl+P ranking
     'LinSM',
   ];
 
-  test('all 14 M4 modules resolve identically between ArchitectureCanvas cards and Ctrl+P quick open', () => {
+  test('all M4 ECUC/LIN modules including MemAcc resolve identically between ArchitectureCanvas cards and Ctrl+P quick open', () => {
     const objects = m4Modules.map((name) => makeModuleObject(name));
     const singleLinChannel = makeLinChannel();
     const linProjection = { workspaceRevision: 3, channels: [singleLinChannel] };
@@ -647,17 +687,19 @@ describe('#995 (3): Shared target resolver for all 14 M4 modules, Ctrl+P ranking
 
     const quickItems = buildQuickOpenItems(projection, null, [], null, linProjection, 'ready');
 
+    const cardController = mockController({
+      workspace: mockWorkspace(),
+      projection,
+      linProjection,
+      linProjectionStatus: 'ready',
+      treeFilter: 'stale-filter',
+    });
+    const view = render(React.createElement(ArchitectureCanvas, { controller: cardController }));
+
     for (const modId of m4Modules) {
-      const cardController = mockController({
-        workspace: mockWorkspace(),
-        projection,
-        linProjection,
-        linProjectionStatus: 'ready',
-        treeFilter: 'stale-filter',
-      });
-      const view = render(React.createElement(ArchitectureCanvas, { controller: cardController }));
+      vi.clearAllMocks();
+      cardController.treeFilter = 'stale-filter';
       fireEvent.click(view.container.querySelector(`.mod-card[data-mod="${modId}"]`));
-      cleanup();
 
       const quickController = mockController({
         workspace: mockWorkspace(),
@@ -952,5 +994,296 @@ describe('#995 (3): Shared target resolver for all 14 M4 modules, Ctrl+P ranking
     );
     expect(view.getByTestId('lin-schedule-guard-notice')).toBeTruthy();
     expect(view.queryByTestId('lin-frames-tab')).toBeNull();
+  });
+});
+
+describe('#1009 (4): MemAcc projection, bilingual metrics, honest notConfigured state, Ctrl+P navigation, and R24-11 storage paths', () => {
+  test('MemAcc shows honest notConfigured state when absent even if NvM/MemIf/Fee/Fls & persistence plan exist, and navigates to unconfigured banner on click or Ctrl+P', () => {
+    const projection = mockProjection({
+      objects: ['NvM', 'MemIf', 'Fee', 'Fls'].map((name) => makeModuleObject(name)),
+    });
+    const inspection = {
+      profile: 'singlecore-ecu-v1',
+      diagnostics: [],
+      description: {
+        sources: [],
+        signals: [],
+        schedule: { entities: [] },
+        persistence: { blocks: 1 },
+      },
+    };
+
+    for (const lang of ['zh-CN', 'en']) {
+      previewLanguage(lang);
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection,
+        integrationInspection: inspection,
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+      const memAccCard = view.container.querySelector('.mod-card[data-mod="MemAcc"]');
+      expect(memAccCard).not.toBeNull();
+      expect(memAccCard?.getAttribute('data-present')).toBe('false');
+      expect(memAccCard?.getAttribute('data-config-state')).toBe('unconfigured');
+      expect(memAccCard?.classList.contains('planned')).toBe(false);
+      expect(memAccCard?.classList.contains('is-unconfigured')).toBe(true);
+      expect(memAccCard?.querySelector('.status-dot.muted')).not.toBeNull();
+      expect(memAccCard?.querySelector('.status-icon-ok')).toBeNull();
+      expect(memAccCard?.textContent).toContain(translate('editor.arch.notConfigured'));
+
+      fireEvent.click(memAccCard);
+      expect(controller.clearActiveObject).toHaveBeenCalledTimes(1);
+      expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
+        moduleId: 'MemAcc',
+        reason: 'notConfigured',
+      });
+      expect(controller.openDocument).not.toHaveBeenCalledWith({ kind: 'diagnostics' });
+      cleanup();
+    }
+
+    // Ctrl+P finds MemAcc as unconfigured and uses the shared target resolver
+    const items = buildQuickOpenItems(projection, inspection, [], null);
+    const hits = filterQuickOpenItems(items, 'MemAcc');
+    expect(hits.modules[0]?.moduleId).toBe('MemAcc');
+    expect(hits.modules[0]?.configState).toBe('unconfigured');
+    const resolved = resolveModuleNavigation(
+      { moduleId: 'MemAcc' },
+      { projection, linProjection: null },
+    );
+    expect(resolved).toEqual({
+      kind: 'unconfigured',
+      hint: { moduleId: 'MemAcc', reason: 'notConfigured' },
+    });
+  });
+
+  test('MemAcc shows configured address area & sub-area counts in both locales and routes card click & Ctrl+P to ECUC object', () => {
+    const memAccMod = makeModuleObject('MemAcc');
+    const area0 = makeContainer(
+      'memacc-area-0',
+      memAccMod.objectId,
+      '/Config/MemAcc/Area0',
+      '/AUTOSAR/EcucDefs/MemAcc/MemAccAddressAreaConfiguration',
+      'Area0',
+    );
+    const area1 = makeContainer(
+      'memacc-area-1',
+      memAccMod.objectId,
+      '/Config/MemAcc/Area1',
+      '/AUTOSAR/EcucDefs/MemAcc/MemAccAddressAreaConfiguration',
+      'Area1',
+    );
+    const sub0 = makeContainer(
+      'memacc-sub-0',
+      area0.objectId,
+      '/Config/MemAcc/Area0/Sub0',
+      '/AUTOSAR/EcucDefs/MemAcc/MemAccAddressAreaConfiguration/MemAccSubAddressAreaConfiguration',
+      'Sub0',
+    );
+    const sub1 = makeContainer(
+      'memacc-sub-1',
+      area0.objectId,
+      '/Config/MemAcc/Area0/Sub1',
+      '/AUTOSAR/EcucDefs/MemAcc/MemAccAddressAreaConfiguration/MemAccSubAddressAreaConfiguration',
+      'Sub1',
+    );
+    const sub2 = makeContainer(
+      'memacc-sub-2',
+      area1.objectId,
+      '/Config/MemAcc/Area1/Sub2',
+      '/AUTOSAR/EcucDefs/MemAcc/MemAccAddressAreaConfiguration/MemAccSubAddressAreaConfiguration',
+      'Sub2',
+    );
+
+    // 1. With areas + sub-areas
+    const fullProj = mockProjection({ objects: [memAccMod, area0, area1, sub0, sub1, sub2] });
+    for (const [lang, expectedText] of [
+      ['zh-CN', '2 区域 · 3 子区域'],
+      ['en', '2 area · 3 sub'],
+    ]) {
+      previewLanguage(lang);
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection: fullProj,
+        treeFilter: 'old-filter',
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+      const card = view.container.querySelector('.mod-card[data-mod="MemAcc"]');
+      expect(card?.getAttribute('data-present')).toBe('true');
+      expect(card?.getAttribute('data-role')).toBe('teal');
+      expect(card?.querySelector('.status-icon-ok')).not.toBeNull();
+      expect(card?.textContent).toContain(expectedText);
+
+      fireEvent.click(card);
+      expect(controller.setTreeFilter).toHaveBeenCalledWith('');
+      expect(controller.selectObject).toHaveBeenCalledWith(memAccMod.objectId);
+      cleanup();
+    }
+
+    // 2. With address areas only (0 sub-areas)
+    const areaOnlyProj = mockProjection({ objects: [memAccMod, area0] });
+    for (const [lang, expectedText] of [
+      ['zh-CN', '1 地址区域'],
+      ['en', '1 address area'],
+    ]) {
+      previewLanguage(lang);
+      const view = render(
+        React.createElement(ArchitectureCanvas, {
+          controller: mockController({ workspace: mockWorkspace(), projection: areaOnlyProj }),
+        }),
+      );
+      expect(view.container.querySelector('.mod-card[data-mod="MemAcc"]')?.textContent).toContain(
+        expectedText,
+      );
+      cleanup();
+    }
+
+    // 3. Ctrl+P bilingual alias search resolves to MemAcc ECUC object
+    const items = buildQuickOpenItems(fullProj, null, [], null);
+    for (const query of ['MemAcc', 'memory access', '地址区域']) {
+      const hits = filterQuickOpenItems(items, query);
+      expect(
+        hits.modules.some((m) => m.moduleId === 'MemAcc' && m.configState === 'configured'),
+        `Ctrl+P query "${query}"`,
+      ).toBe(true);
+    }
+    expect(
+      resolveModuleNavigation(
+        { moduleId: 'MemAcc' },
+        { projection: fullProj, linProjection: null },
+      ),
+    ).toEqual({
+      kind: 'select-object',
+      objectId: memAccMod.objectId,
+      clearTreeFilter: true,
+    });
+  });
+
+  test('R24-11 five-layer storage paths route NvM -> MemIf -> Fee -> MemAcc -> Fls -> VHOST and keep standalone MemAcc honest', () => {
+    const base = {
+      demPresent: true,
+      nvmPresent: true,
+      crcPresent: true,
+      memIfPresent: true,
+      feePresent: true,
+      memAccPresent: true,
+      flsPresent: true,
+      lsdurPresent: false,
+      commPresent: false,
+      canNmPresent: false,
+      nmPresent: false,
+      canTrcvPresent: false,
+      canPresent: false,
+    };
+
+    // Full five-layer R24-11 chain
+    const full = buildArchitecturePaths([], base);
+    for (const origin of ['NvM', 'MemIf', 'Fee', 'MemAcc', 'Fls']) {
+      expect(full[origin]?.edges, `full chain from ${origin}`).toEqual(
+        expect.arrayContaining([
+          ['NvM', 'MemIf'],
+          ['MemIf', 'Fee'],
+          ['Fee', 'MemAcc'],
+          ['MemAcc', 'Fls'],
+          ['Fls', 'VHOST'],
+          ['NvM', 'Crc'],
+        ]),
+      );
+    }
+    expect(full.MemIf.labelKey).toBe('editor.arch.flow.MemIf');
+    expect(full.MemAcc.labelKey).toBe('editor.arch.flow.MemAcc');
+
+    // Without MemAcc -> Fee -> Fls direct edge, no MemAcc path
+    const noMemAcc = buildArchitecturePaths([], { ...base, memAccPresent: false });
+    expect(noMemAcc.MemAcc).toBeUndefined();
+    expect(noMemAcc.Fee.edges).toContainEqual(['Fee', 'Fls']);
+    expect(noMemAcc.Fee.nodes).not.toContain('MemAcc');
+
+    // Standalone MemAcc without Fee or Fls -> honest isolated node
+    const standalone = buildArchitecturePaths([], {
+      ...base,
+      demPresent: false,
+      nvmPresent: false,
+      crcPresent: false,
+      memIfPresent: false,
+      feePresent: false,
+      flsPresent: false,
+      memAccPresent: true,
+    });
+    expect(standalone.MemAcc).toEqual({
+      labelKey: 'editor.arch.flow.MemAccStandalone',
+      nodes: ['MemAcc'],
+      edges: [],
+    });
+
+    // MemAcc + Fls without Fee
+    const memAccFls = buildArchitecturePaths([], {
+      ...base,
+      demPresent: false,
+      nvmPresent: false,
+      crcPresent: false,
+      memIfPresent: false,
+      feePresent: false,
+      memAccPresent: true,
+      flsPresent: true,
+    });
+    expect(memAccFls.MemAcc.edges).toEqual([
+      ['MemAcc', 'Fls'],
+      ['Fls', 'VHOST'],
+    ]);
+    expect(memAccFls.Fls.edges).toEqual([
+      ['MemAcc', 'Fls'],
+      ['Fls', 'VHOST'],
+    ]);
+
+    // Fee + MemAcc without Fls
+    const feeMemAccNoFls = buildArchitecturePaths([], {
+      ...base,
+      flsPresent: false,
+    });
+    expect(feeMemAccNoFls.Fee.edges).toContainEqual(['Fee', 'MemAcc']);
+    expect(feeMemAccNoFls.Fee.edges).toContainEqual(['MemAcc', 'VHOST']);
+
+    // NvM + MemIf without Fee
+    const nvmMemIfOnly = buildArchitecturePaths([], {
+      ...base,
+      feePresent: false,
+      memAccPresent: false,
+      flsPresent: false,
+    });
+    expect(nvmMemIfOnly.NvM.edges).toContainEqual(['NvM', 'MemIf']);
+    expect(nvmMemIfOnly.NvM.edges).toContainEqual(['MemIf', 'VHOST']);
+    expect(nvmMemIfOnly.MemIf.edges).toContainEqual(['NvM', 'MemIf']);
+    expect(nvmMemIfOnly.MemIf.nodes).not.toContain('Fee');
+
+    // Canvas hover on MemAcc renders Fee->MemAcc and MemAcc->Fls SVG connectors
+    const fullProj = mockProjection({
+      objects: ['Dem', 'NvM', 'MemIf', 'Fee', 'MemAcc', 'Crc', 'Fls'].map((n) =>
+        makeModuleObject(n),
+      ),
+    });
+    const view = render(
+      React.createElement(ArchitectureCanvas, {
+        controller: mockController({
+          workspace: mockWorkspace(),
+          projection: fullProj,
+          integrationInspection: {
+            profile: 'singlecore-ecu-v1',
+            diagnostics: [],
+            description: {
+              sources: [],
+              signals: [],
+              schedule: { entities: [] },
+              persistence: { blocks: 1 },
+            },
+          },
+        }),
+      }),
+    );
+    const memAccCard = view.container.querySelector('.mod-card[data-mod="MemAcc"]');
+    fireEvent.mouseEnter(memAccCard);
+    expect(view.container.querySelector('[data-edge="Fee->MemAcc"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-edge="MemAcc->Fls"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-edge="Fls->VHOST"]')).not.toBeNull();
+    fireEvent.mouseLeave(memAccCard);
   });
 });

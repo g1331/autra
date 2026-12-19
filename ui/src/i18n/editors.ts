@@ -206,6 +206,9 @@ export const editorResources: {
     'editor.arch.demMetric': '{{events}} 事件 · {{dtcs}} DTC',
     'editor.arch.nvmMetric_one': '{{count}} Block · CRC',
     'editor.arch.nvmMetric_other': '{{count}} Block · CRC',
+    'editor.arch.memaccMetric_one': '{{count}} 地址区域',
+    'editor.arch.memaccMetric_other': '{{count}} 地址区域',
+    'editor.arch.memaccMetricFull': '{{areas}} 区域 · {{subAreas}} 子区域',
     'editor.arch.dcmMetric_one': '{{services}} 服务 · {{count}} DID',
     'editor.arch.dcmMetric_other': '{{services}} 服务 · {{count}} DID',
     'editor.arch.cansmMetric': 'CDD 基础模式',
@@ -324,11 +327,17 @@ export const editorResources: {
     'editor.arch.flow.Dcm':
       'UDS 诊断通路：SWC ↔ RTE ↔ Dcm ↔ PduR ↔ CanTp ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.Dem':
-      '故障事件与存储链路：监控事件 (BSW / 应用) → Dem → Dcm / NvM → Fee → Fls → Virtual Host',
-    'editor.arch.flow.NvM': '掉电持久化链路：Dem / App → NvM → Fee → Fls → Virtual Host',
+      '故障事件与存储链路：监控事件 (BSW / 应用) → Dem → Dcm / NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
+    'editor.arch.flow.NvM':
+      '掉电持久化链路：Dem / App → NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
+    'editor.arch.flow.MemIf': '存储抽象接口：NvM → MemIf → Fee → MemAcc / Fls',
     'editor.arch.flow.Crc': '持久化校验链路：NvM 使用 Crc 计算数据块校验值',
-    'editor.arch.flow.Fee': '双 Bank Flash 仿真链路：NvM → Fee → Fls → Virtual Host',
-    'editor.arch.flow.Fls': '异步虚拟 NOR Flash 驱动：Dem / App → NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Fee':
+      '双 Bank Flash 仿真链路：NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
+    'editor.arch.flow.MemAcc': '存储访问仲裁链路：Fee → MemAcc → Fls → Virtual Host',
+    'editor.arch.flow.MemAccStandalone': '存储访问（独立配置）：当前工程未关联 Fee / Fls 存储链',
+    'editor.arch.flow.Fls':
+      '异步虚拟 NOR Flash 驱动：Dem / App → NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
     'editor.arch.flow.PduR':
       'I-PDU 路由与跨通道网关：Com / Dcm ↔ PduR ↔ CanTp / LSduR ↔ CanIf ↔ Can',
     'editor.arch.flow.CanTp':
@@ -2015,6 +2024,9 @@ export const editorResources: {
     'editor.arch.demMetric': '{{events}} ev · {{dtcs}} DTC',
     'editor.arch.nvmMetric_one': '{{count}} block · CRC',
     'editor.arch.nvmMetric_other': '{{count}} blocks · CRC',
+    'editor.arch.memaccMetric_one': '{{count}} address area',
+    'editor.arch.memaccMetric_other': '{{count}} address areas',
+    'editor.arch.memaccMetricFull': '{{areas}} area · {{subAreas}} sub',
     'editor.arch.dcmMetric_one': '{{services}} svc · {{count}} DID',
     'editor.arch.dcmMetric_other': '{{services}} svc · {{count}} DIDs',
     'editor.arch.cansmMetric': 'CDD basic mode',
@@ -2145,12 +2157,18 @@ export const editorResources: {
     'editor.arch.flow.Dcm':
       'UDS diagnostic path: SWC ↔ RTE ↔ Dcm ↔ PduR ↔ CanTp ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.Dem':
-      'Fault & DTC path: Monitor events (BSW / App) → Dem → Dcm / NvM → Fee → Fls → Virtual Host',
-    'editor.arch.flow.NvM': 'NV persistence path: Dem / App → NvM → Fee → Fls → Virtual Host',
+      'Fault & DTC path: Monitor events (BSW / App) → Dem → Dcm / NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
+    'editor.arch.flow.NvM':
+      'NV persistence path: Dem / App → NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
+    'editor.arch.flow.MemIf': 'Memory abstraction interface: NvM → MemIf → Fee → MemAcc / Fls',
     'editor.arch.flow.Crc': 'Persistence checksum path: NvM uses Crc to calculate block checksums',
-    'editor.arch.flow.Fee': 'Dual-bank flash emulation path: NvM → Fee → Fls → Virtual Host',
+    'editor.arch.flow.Fee':
+      'Dual-bank flash emulation path: NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
+    'editor.arch.flow.MemAcc': 'Memory access arbitration path: Fee → MemAcc → Fls → Virtual Host',
+    'editor.arch.flow.MemAccStandalone':
+      'Memory access (standalone): configured without Fee / Fls links in this project',
     'editor.arch.flow.Fls':
-      'Async virtual NOR flash driver: Dem / App → NvM → Fee → Fls → Virtual Host',
+      'Async virtual NOR flash driver: Dem / App → NvM → MemIf → Fee → MemAcc / Fls → Virtual Host',
     'editor.arch.flow.PduR':
       'I-PDU routing & gateway: Com / Dcm ↔ PduR ↔ CanTp / LSduR ↔ CanIf ↔ Can',
     'editor.arch.flow.CanTp':
