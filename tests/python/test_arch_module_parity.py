@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import unittest
-from pathlib import Path
 
 from autosar_tooling import ROOT, coverage
 
