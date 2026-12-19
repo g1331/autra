@@ -9,6 +9,7 @@ import {
   Database,
   FileCode2,
   HardDrive,
+  Layers,
   Network,
   Search,
   Shield,
@@ -231,6 +232,12 @@ export function CommandPalette({
                                   className="role-blue"
                                   aria-hidden="true"
                                 />
+                              ) : item.kind === 'lin-frame' ? (
+                                <Layers
+                                  size={iconSize.inline}
+                                  className="role-teal"
+                                  aria-hidden="true"
+                                />
                               ) : (
                                 <CalendarClock
                                   size={iconSize.inline}
@@ -240,13 +247,27 @@ export function CommandPalette({
                               )}
                               <span className="palette-item-title">{item.title}</span>
                             </span>
-                            <small className="palette-item-sub mono">{item.subtitle}</small>
+                            <small
+                              className={
+                                item.kind === 'lin-frame'
+                                  ? 'palette-item-sub'
+                                  : 'palette-item-sub mono'
+                              }
+                            >
+                              {item.subtitle}
+                            </small>
                             <span className="palette-item-meta">
-                              <span className="role-tag role-blue mono">{item.badge}</span>
+                              <span
+                                className={`role-tag ${item.kind === 'lin-frame' ? 'role-teal' : 'role-blue'} mono`}
+                              >
+                                {item.badge}
+                              </span>
                               <span className="role-tag">
                                 {item.kind === 'lin-channel'
                                   ? t('shell.palette.kindLinChannel')
-                                  : t('shell.palette.kindLinSchedule')}
+                                  : item.kind === 'lin-frame'
+                                    ? t('shell.palette.kindLinFrame')
+                                    : t('shell.palette.kindLinSchedule')}
                               </span>
                             </span>
                           </Palette.Item>

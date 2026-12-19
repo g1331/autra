@@ -26,6 +26,10 @@ function normalizeCommFocus(focus: CommFocusRequest | null | undefined): CommFoc
   const normalized: CommFocusRequest = {};
   if (focus.channel !== undefined) normalized.channel = focus.channel;
   if (focus.subTab !== undefined) normalized.subTab = focus.subTab;
+  if (focus.linChannelPath !== undefined) normalized.linChannelPath = focus.linChannelPath;
+  if (focus.linFramePath !== undefined) normalized.linFramePath = focus.linFramePath;
+  if (focus.linSchedulePath !== undefined) normalized.linSchedulePath = focus.linSchedulePath;
+  if (focus.linSubTab !== undefined) normalized.linSubTab = focus.linSubTab;
   if (focus.frameId !== undefined) normalized.frameId = focus.frameId;
   if (focus.signalId !== undefined) normalized.signalId = focus.signalId;
   if (focus.gwMode !== undefined) normalized.gwMode = focus.gwMode;
@@ -98,6 +102,10 @@ export function sameNavigationEntry(a: NavigationEntry, b: NavigationEntry): boo
     fb &&
     ((fa.channel ?? null) !== (fb.channel ?? null) ||
       (fa.subTab ?? null) !== (fb.subTab ?? null) ||
+      (fa.linChannelPath ?? null) !== (fb.linChannelPath ?? null) ||
+      (fa.linFramePath ?? null) !== (fb.linFramePath ?? null) ||
+      (fa.linSchedulePath ?? null) !== (fb.linSchedulePath ?? null) ||
+      (fa.linSubTab ?? null) !== (fb.linSubTab ?? null) ||
       (fa.frameId ?? null) !== (fb.frameId ?? null) ||
       (fa.signalId ?? null) !== (fb.signalId ?? null) ||
       (fa.gwMode ?? null) !== (fb.gwMode ?? null) ||

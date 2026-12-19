@@ -395,6 +395,7 @@ export type ModuleNavigationRequest = {
   moduleId: string;
   objectId?: string | null;
   linChannelPath?: string | null;
+  linFramePath?: string | null;
   linSchedulePath?: string | null;
   linSubTab?: 'frames' | 'schedules';
   targetView?:
@@ -470,6 +471,7 @@ export function resolveLinChannelTarget(
   linSubTab: 'frames' | 'schedules',
   context: ModuleNavigationContext,
   fallbackName?: string,
+  linFramePath?: string | null,
 ): ModuleNavigationTarget {
   const status = context.linProjectionStatus ?? 'idle';
   if (status === 'loading' && !context.linProjection) {
@@ -493,6 +495,21 @@ export function resolveLinChannelTarget(
         linChannelPath: channel.linIfChannelPath,
         linSubTab: 'schedules',
         linSchedulePath: table.path,
+      },
+      useFocusAction: true,
+    };
+  }
+  if (linFramePath) {
+    const frame = channel.frames.find((f) => f.path === linFramePath);
+    if (!frame) {
+      return { kind: 'stale-notice', targetName: fallbackName ?? linFramePath };
+    }
+    return {
+      kind: 'focus-communication',
+      focus: {
+        linChannelPath: channel.linIfChannelPath,
+        linSubTab: 'frames',
+        linFramePath: frame.path,
       },
       useFocusAction: true,
     };
@@ -535,7 +552,7 @@ export function resolveModuleNavigation(
     };
   }
 
-  // 2. Explicit LIN channel or schedule target (from Ctrl+P or picker selection).
+  // 2. Explicit LIN channel, frame, or schedule target (from Ctrl+P or picker selection).
   if (request.linChannelPath) {
     return resolveLinChannelTarget(
       request.linChannelPath,
@@ -543,6 +560,7 @@ export function resolveModuleNavigation(
       request.linSubTab ?? (moduleId === 'LinSM' ? 'schedules' : 'frames'),
       context,
       moduleId,
+      request.linFramePath,
     );
   }
 

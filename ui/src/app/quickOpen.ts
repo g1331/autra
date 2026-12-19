@@ -45,6 +45,18 @@ export type QuickOpenItem =
       searchText: string;
     }
   | {
+      kind: 'lin-frame';
+      id: string;
+      linChannelPath: string;
+      linFramePath: string;
+      channelName: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      direction: string;
+      searchText: string;
+    }
+  | {
       kind: 'lin-schedule';
       id: string;
       linChannelPath: string;
@@ -152,12 +164,16 @@ export type QuickOpenDiagnosticItem = Extract<
 
 export type GroupedQuickOpenResults = {
   modules: Extract<QuickOpenItem, { kind: 'module' }>[];
-  lin: Extract<QuickOpenItem, { kind: 'lin-channel' | 'lin-schedule' }>[];
+  lin: Extract<QuickOpenItem, { kind: 'lin-channel' | 'lin-frame' | 'lin-schedule' }>[];
   can: Extract<QuickOpenItem, { kind: 'can-frame' | 'can-signal' }>[];
   diagnostics: QuickOpenDiagnosticItem[];
   objects: Extract<QuickOpenItem, { kind: 'object' }>[];
   sources: Extract<QuickOpenItem, { kind: 'source' }>[];
 };
+
+function formatLinHexByte(value: number): string {
+  return `0x${value.toString(16).toUpperCase().padStart(2, '0')}`;
+}
 
 const emptyMarks: ReadonlyMap<string, ObjectMarks> = new Map();
 
@@ -245,7 +261,7 @@ function loweredQuickOpen(item: QuickOpenItem) {
   return cached;
 }
 
-/** Builds searchable Quick Open entries for modules, LIN channels/schedules, CAN frames/signals, diagnostics, ECUC objects, and source files. */
+/** Builds searchable Quick Open entries for modules, LIN channels/frames/schedules, CAN frames/signals, diagnostics, ECUC objects, and source files. */
 export function buildQuickOpenItems(
   projection: ProjectProjection | null,
   inspection: IntegrationInspection | null,
@@ -285,7 +301,7 @@ export function buildQuickOpenItems(
     });
   }
 
-  // 0b. LIN channels & schedule tables (deduplicated by full channel/table path).
+  // 0b. LIN channels, schedule tables & frames (deduplicated by full channel/item path).
   for (const ch of linProjection?.channels ?? []) {
     const chBadge = ch.linChannelId !== null ? `LIN #${ch.linChannelId}` : 'LIN';
     const baudText = ch.baudrate ? `${ch.baudrate} bps` : null;
@@ -338,6 +354,61 @@ export function buildQuickOpenItems(
           'LinSM',
           'schedule',
           '调度表',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      });
+    }
+  }
+  for (const ch of linProjection?.channels ?? []) {
+    for (const frame of ch.frames) {
+      const frameIdHex = frame.frameId !== null ? formatLinHexByte(frame.frameId) : null;
+      const pidHex = frame.pid !== null ? formatLinHexByte(frame.pid) : null;
+      const badge =
+        frameIdHex && pidHex
+          ? `${frameIdHex} · PID ${pidHex}`
+          : frameIdHex
+            ? frameIdHex
+            : pidHex
+              ? `PID ${pidHex}`
+              : 'LIN';
+      const publisher = frame.publisherNode?.trim() || null;
+      const frameSubParts = [
+        ch.shortName,
+        frame.direction || null,
+        frame.length !== null ? `${frame.length}B` : null,
+        publisher,
+      ].filter(Boolean);
+      pushUnique({
+        kind: 'lin-frame',
+        id: `lin-frame:${ch.linIfChannelPath}:${frame.path}`,
+        linChannelPath: ch.linIfChannelPath,
+        linFramePath: frame.path,
+        channelName: ch.shortName,
+        title: frame.shortName,
+        subtitle: frameSubParts.join(' · '),
+        badge,
+        direction: frame.direction,
+        searchText: [
+          frame.shortName,
+          frame.path,
+          ch.shortName,
+          ch.linIfChannelPath,
+          frameIdHex ?? '',
+          frameIdHex ? frameIdHex.slice(2) : '',
+          frame.frameId !== null ? frame.frameId.toString(16) : '',
+          frame.frameId !== null ? String(frame.frameId) : '',
+          pidHex ? `PID ${pidHex} ${pidHex} ${pidHex.slice(2)}` : '',
+          frame.pid !== null ? frame.pid.toString(16) : '',
+          frame.pid !== null ? String(frame.pid) : '',
+          frame.direction,
+          publisher ?? '',
+          frame.pduRef ?? '',
+          frame.frameType,
+          'LIN',
+          'LinIf',
+          'frame',
+          '帧',
         ]
           .filter(Boolean)
           .join(' '),
@@ -628,7 +699,7 @@ export function filterQuickOpenItems(
     exactTitle: boolean;
   }[] = [];
   const linHits: {
-    item: Extract<QuickOpenItem, { kind: 'lin-channel' | 'lin-schedule' }>;
+    item: Extract<QuickOpenItem, { kind: 'lin-channel' | 'lin-frame' | 'lin-schedule' }>;
     score: number;
     exactTitle: boolean;
   }[] = [];
@@ -674,7 +745,7 @@ export function filterQuickOpenItems(
     } else if (item.kind === 'module' && moduleHits.length >= limitPerGroup) {
       continue;
     } else if (
-      (item.kind === 'lin-channel' || item.kind === 'lin-schedule') &&
+      (item.kind === 'lin-channel' || item.kind === 'lin-frame' || item.kind === 'lin-schedule') &&
       linHits.length >= limitPerGroup
     ) {
       continue;
@@ -691,7 +762,11 @@ export function filterQuickOpenItems(
 
     if (item.kind === 'module') {
       moduleHits.push({ item, score, exactTitle });
-    } else if (item.kind === 'lin-channel' || item.kind === 'lin-schedule') {
+    } else if (
+      item.kind === 'lin-channel' ||
+      item.kind === 'lin-frame' ||
+      item.kind === 'lin-schedule'
+    ) {
       linHits.push({ item, score, exactTitle });
     } else if (item.kind === 'can-frame' || item.kind === 'can-signal') {
       canHits.push({ item, score, exactTitle });
