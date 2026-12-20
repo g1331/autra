@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.4.0
+
+### Highlights
+
+- **35 Classic AUTOSAR R24-11 BSW / MCAL modules + RTE** (combining M3 + M4 into a unified mainline release):
+  - **Multi-task preemptive SC1 OS & event-driven RTE**: Cat1/Cat2 ISRs, multiple hardware/software counters (including `Gpt`-backed OS counters), alarms, schedule tables, multi-SWC / multi-instance event-driven RTE, and visual multi-SWC port wiring, Runnable scheduling, and cross-channel gateway assembly.
+  - **Production CAN / CAN FD & LIN + LDF stacks**: `ComSignalGroup`, `BOOLEAN`/`FLOAT32`/`UINT8_N`, `QueuedReceiverComSpec`, `DIRECT`/`MIXED` Tx modes with `MDT`, Rx Deadline → `Dem`, `CanTp` `0x7DF` functional addressing & `BS > 0`, `CanIf` Tx buffering / Range-Mask filtering / CDD pass-through, incremental DBC channel import, and full `LinIf`/`LinSM`/`LinTrcv`/`Lin` with LDF import and schedule-table workbench.
+  - **System, Watchdog, I/O & 5-Layer Storage**: Standard `EcuM`, `WdgM`/`WdgIf`/`Wdg`, `CanTrcv`, `Gpt`, `IoHwAb`/`Dio`/`Adc`/`Pwm`, and complete `NvM → MemIf → Fee → MemAcc → Fls + Crc` persistence stack.
+  - **Production Diagnostics**: `Dem` freeze frames (`0x19 04`) & aging, UDS `0x28` CommunicationControl, `0x10 02 / 0x11` programming-session handoff, active UDS Client, and `ODX-D` export.
+  - **Open Virtual Bus, `autra` Headless CLI & Bare-Metal SDK Seam**: Real-time Linux `SocketCAN` / Windows `python-can` streaming bus bridge with fault switches and `.asc`/JSONL replay; `autra` headless CLI (`autra-cli` package/archive) with HTML/JSON/SARIF reports and `autra sdk-check`; `Config-Only / GenData` (`autra_gendata.cmake`), optional `app/` SWC unit-test scaffold, external chip SDK / MCAL import & verification wizard, and `arm-none-eabi-gcc` + `QEMU Cortex-M` bare-metal CI gates.
+
 ### Breaking
 
 - Regenerate CAN NM packages and rebuild direct consumers of CanIf, LSduR, PduR, CanNm and Nm. Initialize LSduR and PduR before CanNm, then initialize Nm. Supply the selected CanNm global and channel switches and the Nm PNC vector length. The passive configuration omits active transmit services. (#999)

@@ -79,7 +79,7 @@ fn code_user_vendor_input_reaches_only_rte_implementation_and_contract() {
                     "RteHostImplementation" if source_revision => "3.12.45",
                     "RteHostImplementation" => "0.0.0",
                     "ArtiHostImplementation" => "1.0.0",
-                    _ => "0.2.0",
+                    _ => "0.4.0",
                 }
             );
             if name == "RteHostImplementation" {
