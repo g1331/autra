@@ -206,6 +206,7 @@ jobs:
           import json
           import os
           import re
+          import tomllib
           from pathlib import Path
 
           channel = os.environ['RELEASE_CHANNEL']
@@ -230,9 +231,12 @@ jobs:
               win_conf_path.write_text(json.dumps(win_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
           tauri_conf_path.write_text(json.dumps(tauri_conf, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 
-          for manifest_rel in ('src-tauri/Cargo.toml', 'cli/Cargo.toml'):
+          lock_path = Path('Cargo.lock')
+          lock = lock_path.read_text(encoding='utf-8')
+          for manifest_rel in ('core/Cargo.toml', 'cli/Cargo.toml', 'src-tauri/Cargo.toml'):
               cargo_toml_path = Path(manifest_rel)
               cargo_toml = cargo_toml_path.read_text(encoding='utf-8')
+              package = tomllib.loads(cargo_toml)['package']['name']
               updated_cargo, count = re.subn(
                   r'(?m)^version = "[^"]+"$',
                   f'version = "{version}"',
@@ -242,6 +246,16 @@ jobs:
               if count != 1:
                   raise SystemExit(f'Failed to update version in {manifest_rel}')
               cargo_toml_path.write_text(updated_cargo, encoding='utf-8')
+
+              # Local packages have no source line. Keep every resolved dependency pinned.
+              lock, count = re.subn(
+                  rf'(?m)^(\[\[package\]\]\nname = "{re.escape(package)}"\n)version = "[^"]+"$(?!\nsource = )',
+                  rf'\g<1>version = "{version}"',
+                  lock,
+              )
+              if count != 1:
+                  raise SystemExit(f'Expected one local {package} in Cargo.lock, found {count}')
+          lock_path.write_text(lock, encoding='utf-8')
 
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
               out.write(f"signed={'true' if has_signing_key else 'false'}\n")
@@ -279,7 +293,7 @@ jobs:
           from pathlib import Path
 
           is_windows = os.environ['RUNNER_OS'] == 'Windows'
-          subprocess.run(['cargo', 'build', '--release', '--offline', '-p', 'autra-cli'], check=True)
+          subprocess.run(['cargo', 'build', '--release', '--locked', '--offline', '-p', 'autra-cli'], check=True)
           binary_name = 'autra.exe' if is_windows else 'autra'
           binary_path = Path('target') / 'release' / binary_name
           if not binary_path.is_file():
@@ -290,9 +304,12 @@ jobs:
               capture_output=True,
               text=True,
           ).stdout.strip()
+          version = os.environ['RELEASE_VERSION']
+          expected = f'autra {version}'
+          if version_out != expected:
+              raise SystemExit(f'CLI version mismatch: expected {expected!r}, got {version_out!r}')
           print(f'Verified headless CLI binary: {version_out}')
 
-          version = os.environ['RELEASE_VERSION']
           stage_dir = Path('target') / 'cli-release'
           stage_dir.mkdir(parents=True, exist_ok=True)
           if is_windows:
