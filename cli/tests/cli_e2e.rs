@@ -701,7 +701,7 @@ fn cli_generate_with_app_tests_opt_in_and_config_only_conflict() {
 #[cfg(unix)]
 #[test]
 fn cli_replay_and_bridge_execute_against_mock_ecu_binary() {
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpStream;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Stdio;
@@ -846,12 +846,24 @@ End TriggerBlock
     let mut writer = stream.try_clone().unwrap();
     let mut reader = BufReader::new(stream);
 
-    // Read hello banner from bridge.
-    let mut hello_line = String::new();
-    reader.read_line(&mut hello_line).unwrap();
-    let hello: serde_json::Value = serde_json::from_str(hello_line.trim()).unwrap();
-    assert_eq!(hello["type"], "hello");
-    assert_eq!(hello["protocol"], "autra-vbus-v1");
+    // The mock emits only a hello and one TX frame. Only their clocks vary.
+    fn expect_message(reader: &mut impl BufRead, prefix: &str, suffix: &str) {
+        const MAX_FRAME_BYTES: u64 = 512;
+        let mut line = String::new();
+        reader.take(MAX_FRAME_BYTES).read_line(&mut line).unwrap();
+        let clock = line
+            .strip_suffix('\n')
+            .and_then(|body| body.strip_prefix(prefix))
+            .and_then(|rest| rest.strip_suffix(suffix))
+            .unwrap_or_else(|| panic!("unexpected or incomplete bridge message: {line:?}"));
+        assert_eq!(clock.parse::<u64>().unwrap().to_string(), clock);
+    }
+
+    expect_message(
+        &mut reader,
+        r#"{"type":"hello","protocol":"autra-vbus-v1","channel":0,"tick_ms":10,"ecu_epoch_ms":"#,
+        "}",
+    );
 
     // Inject CAN frame 0x100 -> mock echoes 0x200.
     writeln!(
@@ -861,20 +873,11 @@ End TriggerBlock
     .unwrap();
     writer.flush().unwrap();
 
-    let mut echoed = None;
-    for _ in 0..20 {
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-            break;
-        }
-        let msg: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
-        if msg["type"] == "frame" && msg["can_id"] == 0x200 {
-            echoed = Some(msg);
-            break;
-        }
-    }
-    let echoed = echoed.expect("expected echoed 0x200 CAN frame from autra bridge");
-    assert_eq!(echoed["data"], "deadbeef");
+    expect_message(
+        &mut reader,
+        r#"{"type":"frame","direction":"tx","timestamp_ms":"#,
+        r#","channel":0,"can_id":512,"extended":false,"fd":false,"brs":false,"dlc":4,"data":"deadbeef"}"#,
+    );
     drop(reader);
     drop(writer);
 

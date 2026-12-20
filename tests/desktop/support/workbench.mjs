@@ -34,6 +34,26 @@ export const existing = (objectId) => ({ kind: 'existing', objectId });
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const json = JSON.stringify;
 
+// Fixed WebView functions. Command text travels only in WebDriver arguments.
+const setCommandSearch = `(command) => {
+  const input = document.querySelector('[role=dialog]:not([inert]) input[aria-label="搜索命令"]');
+  if (!input || input.disabled || input.readOnly || !input.getClientRects().length) return false;
+  input.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, command);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}`;
+
+const commandClickPoint = `((stable) => (command) => stable(() => {
+  const input = document.querySelector('[role=dialog]:not([inert]) input[aria-label="搜索命令"]');
+  if (input?.value !== command) return null;
+  return [...input.closest('[role=dialog]').querySelectorAll('[role=option]')].find(node =>
+    node.firstChild?.textContent.trim() === command &&
+    node.getAttribute('aria-disabled') !== 'true' &&
+    node.getClientRects().length && !node.closest('[hidden], [inert]')
+  );
+}))(${stableClickPoint.toString()})`;
+
 // A concurrent workspace commit can invalidate the fingerprint between the
 // capabilities and projection requests. Only transition polls use this sample.
 export async function sampleProjection(projection) {
@@ -318,13 +338,13 @@ export async function openWorkbench(name, options) {
       `document.activeElement?.closest('input, textarea, select, [role="combobox"]') ? document.activeElement.blur() : null; true`,
     );
     await key('k', { ctrl: true });
-    await until(`Boolean(document.querySelector('[aria-label="搜索命令"]'))`, 'command search');
-    await input(label('搜索命令'), command);
-    // Palette rows are cmdk options, not buttons.
-    const option = `[...document.querySelectorAll('[role=dialog] [role=option]')].filter(${visible}).find(node => node.firstChild?.textContent.trim() === ${json(command)} && node.getAttribute('aria-disabled') !== 'true')`;
+    await until(setCommandSearch, 'command search', 60000, evaluate, [command]);
     const point = await until(
-      `((stable) => stable(() => ${option}, document))(${stableClickPoint.toString()})`,
+      commandClickPoint,
       `actual command ready and stable: ${command}`,
+      60000,
+      evaluate,
+      [command],
     );
     await pointer(point.x, point.y);
   }
