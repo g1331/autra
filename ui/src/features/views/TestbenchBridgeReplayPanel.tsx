@@ -1,5 +1,5 @@
 import { type ChangeEvent, useId, useRef, useState } from 'react';
-import { ChevronDown, FileUp, Network, Play, Square } from 'lucide-react';
+import { ChevronDown, FileUp, Info, Network, Play, Square } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchBridgeStatus,
@@ -12,6 +12,11 @@ import type {
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import {
+  TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY,
+  readPersistedTestbenchPanelExpanded,
+  writePersistedTestbenchPanelExpanded,
+} from './testbenchPanelPersistence';
 
 export function TestbenchBridgeReplayPanel({
   channels,
@@ -33,7 +38,17 @@ export function TestbenchBridgeReplayPanel({
   const { t } = useLocale();
   const panelId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(
+    () => !readPersistedTestbenchPanelExpanded(TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY, false),
+  );
+
+  const handleToggle = () => {
+    setCollapsed((prev) => {
+      const nextCollapsed = !prev;
+      writePersistedTestbenchPanelExpanded(TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY, !nextCollapsed);
+      return nextCollapsed;
+    });
+  };
 
   // Segmented trace replay draft state
   const [traceContent, setTraceContent] = useState<string>('');
@@ -46,10 +61,39 @@ export function TestbenchBridgeReplayPanel({
   const [tickMsText, setTickMsText] = useState<string>('10');
 
   const isBridgeLive = Boolean(bridgeStatus?.running);
+  const activeTransport: TestbenchBridgeTransport =
+    isBridgeLive && bridgeStatus?.transport ? bridgeStatus.transport : transport;
+  const showSocketCanHint = activeTransport === 'socket_can';
+  const hasStagedTrace = traceContent.trim().length > 0;
   const parsedTick = Number.parseInt(tickMsText, 10);
   const tickValid = Number.isFinite(parsedTick) && parsedTick >= 1 && parsedTick <= 200;
   const canStartBridge = canInteract && !isBridgeLive && endpoint.trim().length > 0 && tickValid;
-  const canRunReplay = canInteract && traceContent.trim().length > 0;
+  const canRunReplay = canInteract && hasStagedTrace;
+  const bridgeStatusText = isBridgeLive
+    ? t('editor.testbench.bridge.statusLive', {
+        endpoint: bridgeStatus?.endpoint ?? endpoint,
+      })
+    : t('editor.testbench.bridge.statusIdle');
+  const protocolShortLabel =
+    activeTransport === 'socket_can'
+      ? t('editor.testbench.bridge.protocolShortSocketCan')
+      : t('editor.testbench.bridge.protocolShortTcp');
+  const replaySummaryTitle = lastReplaySummary
+    ? `${t('editor.testbench.bridge.replaySummary', {
+        source: lastReplaySummary.sourceLabel,
+        dispatched: lastReplaySummary.dispatchedFrames,
+        total: lastReplaySummary.totalFrames,
+        segments: lastReplaySummary.segmentsExecuted,
+        duration: lastReplaySummary.durationMs,
+        tx: lastReplaySummary.txFrames,
+      })}${
+        lastReplaySummary.mutedFrames > 0
+          ? t('editor.testbench.bridge.replayMutedSuffix', {
+              muted: lastReplaySummary.mutedFrames,
+            })
+          : ''
+      }`
+    : undefined;
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -79,15 +123,17 @@ export function TestbenchBridgeReplayPanel({
       data-collapsed={collapsed ? 'true' : undefined}
     >
       <div className="tb-pane-head">
-        <div className="tb-uds-inline">
+        <div className="tb-pane-head-main">
           <Network size={iconSize.inline} aria-hidden="true" />
-          <span className="tb-pane-title">{t('editor.testbench.bridge.paneTitle')}</span>
+          <span className="tb-pane-title" title={t('editor.testbench.bridge.paneTitle')}>
+            {t('editor.testbench.bridge.paneTitle')}
+          </span>
           <button
             type="button"
             className="ghost-button tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={panelId}
-            onClick={() => setCollapsed((prev) => !prev)}
+            onClick={handleToggle}
             data-testid="tb-bridge-toggle"
           >
             <ChevronDown
@@ -101,16 +147,33 @@ export function TestbenchBridgeReplayPanel({
               : t('editor.testbench.bridge.collapse')}
           </button>
         </div>
-        <span
-          className={`tb-rt-badge mono${isBridgeLive ? ' is-ok' : ''}`}
-          data-testid="tb-bridge-status-pill"
-        >
-          {isBridgeLive
-            ? t('editor.testbench.bridge.statusLive', {
-                endpoint: bridgeStatus?.endpoint ?? endpoint,
-              })
-            : t('editor.testbench.bridge.statusIdle')}
-        </span>
+        <div className="tb-pane-head-pills">
+          <span className="tb-rt-badge mono" data-testid="tb-bridge-protocol-pill">
+            {protocolShortLabel}
+          </span>
+          {lastReplaySummary ? (
+            <span
+              className="tb-rt-badge mono"
+              title={replaySummaryTitle}
+              data-testid="tb-bridge-replay-pill"
+            >
+              {t('editor.testbench.bridge.replayPillDone', {
+                count: lastReplaySummary.dispatchedFrames,
+              })}
+            </span>
+          ) : hasStagedTrace ? (
+            <span className="tb-rt-badge mono" data-testid="tb-bridge-replay-pill">
+              {t('editor.testbench.bridge.replayPillReady')}
+            </span>
+          ) : null}
+          <span
+            className={`tb-rt-badge mono is-endpoint${isBridgeLive ? ' is-ok' : ''}`}
+            title={bridgeStatusText}
+            data-testid="tb-bridge-status-pill"
+          >
+            {bridgeStatusText}
+          </span>
+        </div>
       </div>
 
       <CollapsiblePanel open={!collapsed} id={panelId}>
@@ -266,6 +329,12 @@ export function TestbenchBridgeReplayPanel({
                 data-testid="tb-bridge-tick-input"
               />
             </div>
+            {showSocketCanHint ? (
+              <p className="tb-br-inline-hint" role="note" data-testid="tb-bridge-socketcan-hint">
+                <Info size={13} aria-hidden="true" className="tb-br-inline-hint-icon" />
+                <span>{t('editor.testbench.bridge.socketCanLoopbackHint')}</span>
+              </p>
+            ) : null}
             {bridgeStatus ? (
               <div className="tb-br-summary mono" data-testid="tb-bridge-counters">
                 {t('editor.testbench.bridge.counters', {

@@ -23,6 +23,12 @@ import { withCommands } from './support/commands.mjs';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { computePipelineStages } from '../src/app/StagePipeline';
 import {
+  TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY,
+  TESTBENCH_FAULT_PANEL_EXPANDED_KEY,
+  readPersistedTestbenchPanelExpanded,
+  writePersistedTestbenchPanelExpanded,
+} from '../src/features/views/testbenchPanelPersistence';
+import {
   mockCapabilities,
   mockController,
   mockProjection,
@@ -31,6 +37,7 @@ import {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -1340,7 +1347,13 @@ describe('Virtual ECU Testbench', () => {
     fireEvent.click(getByTestId('tb-rt-refresh-dtc-btn'));
     expect(controller.refreshVirtualEcuDtcs).toHaveBeenCalledTimes(1);
 
-    // 2. Fault injection: Rx silence mute & Bus-Off inject
+    // 2. Fault injection panel starts collapsed with summary badge; expand before interacting
+    expect(getByTestId('tb-fault-panel').getAttribute('data-collapsed')).toBe('true');
+    expect(getByTestId('tb-fault-toggle').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(getByTestId('tb-fault-toggle'));
+    expect(getByTestId('tb-fault-panel').getAttribute('data-collapsed')).toBeNull();
+    expect(getByTestId('tb-fault-toggle').getAttribute('aria-expanded')).toBe('true');
+
     fireEvent.click(getByTestId('tb-fault-mute-btn-IngressRxFrame'));
     expect(controller.setVirtualEcuRxMute).toHaveBeenCalledWith({
       frameId: '/CanIf/RxPdu',
@@ -1358,7 +1371,15 @@ describe('Virtual ECU Testbench', () => {
     fireEvent.click(getByTestId('tb-fault-busoff-btn-CAN0'));
     expect(controller.setVirtualEcuChannelMode).toHaveBeenCalledWith(0, 'BUS_OFF');
 
-    // 3. Segmented trace replay & real-time bridge start
+    // 3. Segmented trace replay & real-time bridge panel starts collapsed with summary pills; expand before interacting
+    expect(getByTestId('tb-bridge-replay-panel').getAttribute('data-collapsed')).toBe('true');
+    expect(getByTestId('tb-bridge-toggle').getAttribute('aria-expanded')).toBe('false');
+    expect(getByTestId('tb-bridge-protocol-pill').textContent).toBe('TCP/JSONL');
+    expect(getByTestId('tb-bridge-replay-pill').textContent).toContain('60');
+    fireEvent.click(getByTestId('tb-bridge-toggle'));
+    expect(getByTestId('tb-bridge-replay-panel').getAttribute('data-collapsed')).toBeNull();
+    expect(getByTestId('tb-bridge-toggle').getAttribute('aria-expanded')).toBe('true');
+
     expect(getByTestId('tb-replay-summary').textContent).toContain('sample.asc');
     fireEvent.change(getByTestId('tb-replay-textarea'), {
       target: {
@@ -1686,6 +1707,302 @@ describe('Virtual ECU Testbench', () => {
         expect(view.getByTestId('tb-reset-not-configured').textContent).toBe(
           translate('editor.testbench.resetNotConfigured'),
         );
+      } finally {
+        previewLanguage('system');
+      }
+    },
+  );
+
+  test('fault and bridge panels default collapsed with summary capsules, persist user toggle state, and fall back safely when storage throws', () => {
+    previewLanguage('zh-CN');
+    try {
+      const controller = mockController({
+        workspace: mockWorkspace({ dirty: false }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        projection: mockProjection(),
+        testbenchSnapshot: runningSnapshot({
+          channelModes: { 0: 'BUS_OFF' },
+          runtimeObservation: {
+            epochMs: 250,
+            tickCount: 250,
+            osTasks: [],
+            rxTimeouts: [],
+            dtcSummary: {
+              available: false,
+              queriedEpochMs: null,
+              confirmedCount: 0,
+              pendingCount: 0,
+              totalConfigured: 0,
+              activeDtcs: [],
+            },
+            mutedRxFrames: ['/CanIf/RxPdu'],
+          },
+          bridgeStatus: {
+            running: true,
+            transport: 'socket_can',
+            endpoint: 'vcan0',
+            channelId: 0,
+            tickMs: 10,
+            connectedClients: 1,
+            rxFrames: 4,
+            txFrames: 4,
+            droppedFrames: 0,
+            lastError: null,
+          },
+          lastReplaySummary: null,
+        }),
+      });
+
+      const first = render(React.createElement(TestbenchView, { controller }));
+      expect(first.getByTestId('tb-fault-panel').getAttribute('data-collapsed')).toBe('true');
+      expect(first.getByTestId('tb-bridge-replay-panel').getAttribute('data-collapsed')).toBe(
+        'true',
+      );
+      expect(first.getByTestId('tb-fault-active-badge').textContent).toBe(
+        translate('editor.testbench.fault.activeCount', { count: 2 }),
+      );
+      expect(first.getByTestId('tb-fault-muted-summary').textContent).toBe(
+        translate('editor.testbench.fault.mutedSummary', { count: 1 }),
+      );
+      expect(first.getByTestId('tb-fault-busoff-summary').textContent).toBe(
+        translate('editor.testbench.fault.busOffSummary', { count: 1 }),
+      );
+      expect(first.getByTestId('tb-bridge-protocol-pill').textContent).toBe('SocketCAN');
+      expect(first.getByTestId('tb-bridge-status-pill').textContent).toContain('vcan0');
+      expect(first.queryByTestId('tb-bridge-replay-pill')).toBeNull();
+
+      // Expand fault panel only and persist choice across unmount/remount
+      fireEvent.click(first.getByTestId('tb-fault-toggle'));
+      expect(localStorage.getItem(TESTBENCH_FAULT_PANEL_EXPANDED_KEY)).toBe('true');
+      expect(localStorage.getItem(TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY)).toBeNull();
+      first.unmount();
+
+      const second = render(React.createElement(TestbenchView, { controller }));
+      expect(second.getByTestId('tb-fault-panel').getAttribute('data-collapsed')).toBeNull();
+      expect(second.getByTestId('tb-fault-toggle').getAttribute('aria-expanded')).toBe('true');
+      expect(second.getByTestId('tb-bridge-replay-panel').getAttribute('data-collapsed')).toBe(
+        'true',
+      );
+
+      // Expand bridge panel and stage a trace to verify staged replay pill
+      fireEvent.click(second.getByTestId('tb-bridge-toggle'));
+      expect(localStorage.getItem(TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY)).toBe('true');
+      fireEvent.change(second.getByTestId('tb-replay-textarea'), {
+        target: { value: '0.000 1 320 Rx d 4 01 02 03 04' },
+      });
+      expect(second.getByTestId('tb-bridge-replay-pill').textContent).toBe(
+        translate('editor.testbench.bridge.replayPillReady'),
+      );
+
+      // Collapse fault panel back and verify 'false' persistence
+      fireEvent.click(second.getByTestId('tb-fault-toggle'));
+      expect(localStorage.getItem(TESTBENCH_FAULT_PANEL_EXPANDED_KEY)).toBe('false');
+      expect(readPersistedTestbenchPanelExpanded(TESTBENCH_FAULT_PANEL_EXPANDED_KEY, true)).toBe(
+        false,
+      );
+
+      // Storage failures safely fall back to default without throwing
+      const getSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('storage blocked');
+      });
+      const setSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('storage blocked');
+      });
+      expect(readPersistedTestbenchPanelExpanded(TESTBENCH_FAULT_PANEL_EXPANDED_KEY, false)).toBe(
+        false,
+      );
+      expect(() =>
+        writePersistedTestbenchPanelExpanded(TESTBENCH_FAULT_PANEL_EXPANDED_KEY, true),
+      ).not.toThrow();
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    } finally {
+      previewLanguage('system');
+    }
+  });
+
+  test.each(['zh-CN', 'en'])(
+    '%s: bridge panel displays inline vcan0 loopback hint only when socket_can is active',
+    (language) => {
+      previewLanguage(language);
+      try {
+        const controller = mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          projection: mockProjection(),
+          testbenchSnapshot: runningSnapshot({
+            bridgeStatus: {
+              running: false,
+              transport: null,
+              endpoint: null,
+              channelId: 0,
+              tickMs: 10,
+              connectedClients: 0,
+              rxFrames: 0,
+              txFrames: 0,
+              droppedFrames: 0,
+              lastError: null,
+            },
+          }),
+        });
+
+        const view = render(React.createElement(TestbenchView, { controller }));
+        expect(view.container.querySelectorAll('select')).toHaveLength(0);
+
+        // Expand bridge panel; default transport is tcp_jsonl so hint is hidden
+        fireEvent.click(view.getByTestId('tb-bridge-toggle'));
+        expect(view.queryByTestId('tb-bridge-socketcan-hint')).toBeNull();
+        expect(view.getByTestId('tb-bridge-protocol-pill').textContent).toBe('TCP/JSONL');
+
+        // Select Linux SocketCAN via SelectField combobox
+        const vbusSection = view.getByTestId('tb-vbus-section');
+        const transportTrigger = within(vbusSection).getByRole('combobox', {
+          name: translate('editor.testbench.bridge.transportLabel'),
+        });
+        chooseSelectOption(
+          transportTrigger,
+          translate('editor.testbench.bridge.transportSocketCan'),
+        );
+
+        const hint = view.getByTestId('tb-bridge-socketcan-hint');
+        expect(hint.getAttribute('role')).toBe('note');
+        expect(hint.textContent).toContain('vcan0');
+        expect(hint.textContent).toContain('python-can');
+        expect(hint.textContent).toContain('is_rx');
+        expect(view.getByTestId('tb-bridge-protocol-pill').textContent).toBe('SocketCAN');
+        expect(view.getByTestId('tb-bridge-endpoint-input').value).toBe('vcan0');
+
+        // Switch back to TCP/JSONL -> hint disappears
+        chooseSelectOption(transportTrigger, translate('editor.testbench.bridge.transportTcp'));
+        expect(view.queryByTestId('tb-bridge-socketcan-hint')).toBeNull();
+        expect(view.getByTestId('tb-bridge-protocol-pill').textContent).toBe('TCP/JSONL');
+      } finally {
+        previewLanguage('system');
+      }
+    },
+  );
+
+  test.each(['zh-CN', 'en'])(
+    '%s: runtime panel distinguishes ComFirstTimeout=0 awaiting-first-frame state from armed, muted, and timed-out states',
+    (language) => {
+      previewLanguage(language);
+      try {
+        const makeController = (rxTimeouts) =>
+          mockController({
+            workspace: mockWorkspace({ dirty: false }),
+            capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+            projection: mockProjection(),
+            testbenchSnapshot: runningSnapshot({
+              runtimeObservation: {
+                epochMs: 420,
+                tickCount: 420,
+                osTasks: [],
+                rxTimeouts,
+                dtcSummary: {
+                  available: false,
+                  queriedEpochMs: null,
+                  confirmedCount: 0,
+                  pendingCount: 0,
+                  totalConfigured: 0,
+                  activeDtcs: [],
+                },
+                mutedRxFrames: [],
+              },
+            }),
+          });
+
+        const view = render(
+          React.createElement(TestbenchView, {
+            controller: makeController([
+              {
+                frameId: '/CanIf/WaitFirstRx',
+                frameName: 'WaitFirstRx',
+                channelId: 0,
+                channelName: 'CAN0',
+                canId: 0x320,
+                extended: false,
+                timeoutMs: 100,
+                firstTimeoutMs: 0,
+                muted: false,
+                lastRxEpochMs: null,
+                elapsedSinceRxMs: 420,
+                timedOut: false,
+              },
+              {
+                frameId: '/CanIf/ArmedFirstRx',
+                frameName: 'ArmedFirstRx',
+                channelId: 0,
+                channelName: 'CAN0',
+                canId: 0x322,
+                extended: false,
+                timeoutMs: 100,
+                firstTimeoutMs: 150,
+                muted: false,
+                lastRxEpochMs: null,
+                elapsedSinceRxMs: 80,
+                timedOut: false,
+              },
+              {
+                frameId: '/CanIf/MutedWaitRx',
+                frameName: 'MutedWaitRx',
+                channelId: 0,
+                channelName: 'CAN0',
+                canId: 0x324,
+                extended: false,
+                timeoutMs: 100,
+                firstTimeoutMs: 0,
+                muted: true,
+                lastRxEpochMs: null,
+                elapsedSinceRxMs: 420,
+                timedOut: false,
+              },
+            ]),
+          }),
+        );
+
+        const waitBadge = view.getByTestId('tb-rt-timeout-badge-WaitFirstRx');
+        expect(waitBadge.getAttribute('data-timeout-state')).toBe('awaiting-first-frame');
+        expect(waitBadge.className).toContain('is-awaiting');
+        expect(waitBadge.textContent).toBe(translate('editor.testbench.rt.rxTimeoutAwaitingFirst'));
+        expect(waitBadge.getAttribute('title')).toContain('ComFirstTimeout=0');
+        expect(waitBadge.getAttribute('title')).toContain('100 ms');
+
+        // Armed first timeout uses firstTimeoutMs (150 ms) before first frame arrives
+        const armedBadge = view.getByTestId('tb-rt-timeout-badge-ArmedFirstRx');
+        expect(armedBadge.getAttribute('data-timeout-state')).toBe('ok');
+        expect(armedBadge.textContent).toContain('80/150 ms');
+
+        // Muted still takes precedence over awaiting-first-frame
+        const mutedBadge = view.getByTestId('tb-rt-timeout-badge-MutedWaitRx');
+        expect(mutedBadge.getAttribute('data-timeout-state')).toBe('muted');
+        expect(mutedBadge.textContent).toBe(translate('editor.testbench.rt.rxTimeoutMuted'));
+
+        // Once first frame arrives (lastRxEpochMs != null), WaitFirstRx transitions to regular ok monitoring
+        view.rerender(
+          React.createElement(TestbenchView, {
+            controller: makeController([
+              {
+                frameId: '/CanIf/WaitFirstRx',
+                frameName: 'WaitFirstRx',
+                channelId: 0,
+                channelName: 'CAN0',
+                canId: 0x320,
+                extended: false,
+                timeoutMs: 100,
+                firstTimeoutMs: 0,
+                muted: false,
+                lastRxEpochMs: 390,
+                elapsedSinceRxMs: 30,
+                timedOut: false,
+              },
+            ]),
+          }),
+        );
+
+        const activeBadge = view.getByTestId('tb-rt-timeout-badge-WaitFirstRx');
+        expect(activeBadge.getAttribute('data-timeout-state')).toBe('ok');
+        expect(activeBadge.className).toContain('is-ok');
+        expect(activeBadge.textContent).toContain('30/100 ms');
       } finally {
         previewLanguage('system');
       }

@@ -186,7 +186,22 @@ export function TestbenchRuntimePanel({
               {rxTimeouts.length > 0 ? (
                 <div className="tb-rt-list">
                   {rxTimeouts.slice(0, 3).map((item) => {
-                    const limit = item.timeoutMs || item.firstTimeoutMs;
+                    const awaitingFirstFrame =
+                      !item.timedOut &&
+                      !item.muted &&
+                      item.lastRxEpochMs == null &&
+                      item.firstTimeoutMs === 0;
+                    const limit =
+                      item.lastRxEpochMs == null && item.firstTimeoutMs > 0
+                        ? item.firstTimeoutMs
+                        : item.timeoutMs || item.firstTimeoutMs;
+                    const timeoutState = item.timedOut
+                      ? 'timed-out'
+                      : item.muted
+                        ? 'muted'
+                        : awaitingFirstFrame
+                          ? 'awaiting-first-frame'
+                          : 'ok';
                     const idHex = formatHexIdentifier(item.canId, item.extended ? 8 : 3);
                     return (
                       <div
@@ -198,7 +213,22 @@ export function TestbenchRuntimePanel({
                           {item.frameName}
                         </span>
                         <span
-                          className={`tb-rt-badge${item.timedOut ? ' is-err' : item.muted ? ' is-warn' : ' is-ok'}`}
+                          className={`tb-rt-badge${
+                            item.timedOut
+                              ? ' is-err'
+                              : item.muted
+                                ? ' is-warn'
+                                : awaitingFirstFrame
+                                  ? ' is-awaiting'
+                                  : ' is-ok'
+                          }`}
+                          title={
+                            awaitingFirstFrame
+                              ? t('editor.testbench.rt.rxTimeoutAwaitingFirstHint', { limit })
+                              : undefined
+                          }
+                          data-testid={`tb-rt-timeout-badge-${item.frameName}`}
+                          data-timeout-state={timeoutState}
                         >
                           {item.timedOut
                             ? t('editor.testbench.rt.rxTimeoutTimedOut', {
@@ -207,10 +237,12 @@ export function TestbenchRuntimePanel({
                               })
                             : item.muted
                               ? t('editor.testbench.rt.rxTimeoutMuted')
-                              : t('editor.testbench.rt.rxTimeoutOk', {
-                                  elapsed: item.elapsedSinceRxMs,
-                                  limit,
-                                })}
+                              : awaitingFirstFrame
+                                ? t('editor.testbench.rt.rxTimeoutAwaitingFirst')
+                                : t('editor.testbench.rt.rxTimeoutOk', {
+                                    elapsed: item.elapsedSinceRxMs,
+                                    limit,
+                                  })}
                         </span>
                       </div>
                     );

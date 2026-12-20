@@ -10,6 +10,11 @@ import type {
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { formatHexIdentifier } from './bitLayout';
+import {
+  TESTBENCH_FAULT_PANEL_EXPANDED_KEY,
+  readPersistedTestbenchPanelExpanded,
+  writePersistedTestbenchPanelExpanded,
+} from './testbenchPanelPersistence';
 
 export function TestbenchFaultPanel({
   channels,
@@ -30,7 +35,17 @@ export function TestbenchFaultPanel({
 }) {
   const { t } = useLocale();
   const panelId = useId();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(
+    () => !readPersistedTestbenchPanelExpanded(TESTBENCH_FAULT_PANEL_EXPANDED_KEY, false),
+  );
+
+  const handleToggle = () => {
+    setCollapsed((prev) => {
+      const nextCollapsed = !prev;
+      writePersistedTestbenchPanelExpanded(TESTBENCH_FAULT_PANEL_EXPANDED_KEY, !nextCollapsed);
+      return nextCollapsed;
+    });
+  };
 
   const mutedSet = useMemo(() => new Set(mutedRxFrames), [mutedRxFrames]);
   const busOffCount = useMemo(
@@ -47,15 +62,17 @@ export function TestbenchFaultPanel({
       data-collapsed={collapsed ? 'true' : undefined}
     >
       <div className="tb-pane-head">
-        <div className="tb-uds-inline">
+        <div className="tb-pane-head-main">
           <ShieldAlert size={iconSize.inline} aria-hidden="true" />
-          <span className="tb-pane-title">{t('editor.testbench.fault.paneTitle')}</span>
+          <span className="tb-pane-title" title={t('editor.testbench.fault.paneTitle')}>
+            {t('editor.testbench.fault.paneTitle')}
+          </span>
           <button
             type="button"
             className="ghost-button tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={panelId}
-            onClick={() => setCollapsed((prev) => !prev)}
+            onClick={handleToggle}
             data-testid="tb-fault-toggle"
           >
             <ChevronDown
@@ -67,14 +84,26 @@ export function TestbenchFaultPanel({
             {collapsed ? t('editor.testbench.fault.expand') : t('editor.testbench.fault.collapse')}
           </button>
         </div>
-        <span
-          className={`tb-rt-badge mono${activeFaultCount > 0 ? ' is-err' : ' is-ok'}`}
-          data-testid="tb-fault-active-badge"
-        >
-          {activeFaultCount > 0
-            ? t('editor.testbench.fault.activeCount', { count: activeFaultCount })
-            : t('editor.testbench.fault.standby')}
-        </span>
+        <div className="tb-pane-head-pills">
+          {mutedSet.size > 0 ? (
+            <span className="tb-rt-badge mono is-warn" data-testid="tb-fault-muted-summary">
+              {t('editor.testbench.fault.mutedSummary', { count: mutedSet.size })}
+            </span>
+          ) : null}
+          {busOffCount > 0 ? (
+            <span className="tb-rt-badge mono is-err" data-testid="tb-fault-busoff-summary">
+              {t('editor.testbench.fault.busOffSummary', { count: busOffCount })}
+            </span>
+          ) : null}
+          <span
+            className={`tb-rt-badge mono${activeFaultCount > 0 ? ' is-err' : ''}`}
+            data-testid="tb-fault-active-badge"
+          >
+            {activeFaultCount > 0
+              ? t('editor.testbench.fault.activeCount', { count: activeFaultCount })
+              : t('editor.testbench.fault.standby')}
+          </span>
+        </div>
       </div>
 
       <CollapsiblePanel open={!collapsed} id={panelId}>
