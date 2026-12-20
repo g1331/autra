@@ -2,7 +2,7 @@
 
 ## 背景
 
-[ADR 0011](archive/0011-no-backward-compatibility-before-stable.md) 在早期采用“稳定版前不承诺向后兼容、旧格式显式拒绝”，并约定在 `v1.0.0` 前确立正式兼容与迁移契约。随着 `.autra` 清单、双交付模式（`standalone-virtual-ecu` / `config-only`）、`autra-cli` 报告、`ODX-D` 导出与 `HostBatchV2`/`V3` 协议稳定，需统一盘点全部持久化与交付契约面，确立无损读取、显式迁移、拒绝诊断与变更门禁。
+[ADR 0011](archive/0011-no-backward-compatibility-before-stable.md) 在早期采用“稳定版前不承诺向后兼容、旧格式显式拒绝”，并约定在 `v1.0.0` 前确立正式兼容与迁移契约。随着 `.autra` 清单、双交付模式（`standalone-virtual-ecu` / `config-only`）、CLI 报告、`ODX-D` 导出与 `HostBatchV2`/`V3` 协议稳定，需统一盘点全部持久化与交付契约面，确立无损读取、显式迁移、拒绝诊断与变更门禁。
 
 ## 契约面盘点与当前基线版本
 
@@ -17,7 +17,7 @@
 | GenData 清单 | `meta/gendata-manifest.json`（仅 `config-only`） | `format: "autosar-gendata-manifest-v1"` | 列出标准配置 `includeDirs`/`sources`/`headers`/`memmapHeaders`/`descriptions`/`templates` 与 SHA-256 |
 | 显式交接包 | `meta/handoff.json` + `inputs/workbench-project.json` | `format: "autosar-workbench-handoff-v5"` | 先验校验 `format`、`target.json`（`autosar-build-target-v4`）、规则/扩展身份与 `inputSnapshots` SHA-256，仅导入新空目录 |
 | 辅助交付元数据 | `target.json`、`meta/verification-inputs.json`、`.autra-build.json`、`catalog.json` | `autosar-build-target-v4`、`autosar-ecu-test-inputs-v2`、`formatVersion: 1`（`tool: "autra"`）、`formatVersion: 1`（`release: "R24-11"`） | 前两项仅 `standalone-virtual-ecu` 产出；`.autra-build.json` 保护受管构建缓存；`catalog.json` 校验成员 SHA-256 |
-| 校验与检视报告 | `autra-cli validate` / 桌面报告、`autra-cli inspect --json`、ODX-D | `autra-validation-report-v1`（`formatVersion: 1`）、SARIF `2.1.0`、`autra-project-inspect-v1`（`formatVersion: 1`）、ISO 22901-1 `ODX 2.2.0` | HTML 自包含零外链；JSON/SARIF 携带 `autraVersion`、`ruleSetIdentity`、`definitionFingerprint` 与输入 SHA-256 |
+| 校验与检视报告 | `autra validate <project>` / 桌面报告、`autra inspect <project> --json`、ODX-D | `autra-validation-report-v1`（`formatVersion: 1`）、SARIF `2.1.0`、`autra-project-inspect-v1`（`formatVersion: 1`）、ISO 22901-1 `ODX 2.2.0` | HTML 自包含零外链；JSON/SARIF 携带 `autraVersion`、`ruleSetIdentity`、`definitionFingerprint` 与输入 SHA-256 |
 | 主机仿真协议 | `ecu_host_batch` 标准输入/输出 | `HostBatchV2`、`HostBatchV3` | 须先 `PROTOCOL HostBatchV2|V3` → `PROTOCOL_OK`；含 CAN 通道目标发布 `READY HostBatchV3` 并兼容 V2 会话，新增 `COMM`、`BUS_OFF_HOLD`/`BUS_OFF_CLEAR` 与 `NM_STATE` |
 
 ## 决策与兼容规则

@@ -17,7 +17,17 @@
 
 - **`stable`**：推送 `v*.*.*` 标签（排除 `v*-nightly.*`）或手动 `channel=stable` 发布正式 Release（`latest`），客户端默认检测 `releases/latest/download/latest.json`。
 - **`nightly`**：每日两次巡检（`23 0,12 * * *`），仅当 `master` HEAD 相对最近已发布 `v*-nightly.*` 有新提交时触发。生成不可变版本 `<major>.<minor>.<patch+1>-nightly.<YYYYMMDD>.<run_number>`，先以 Draft 收集双平台产物后公开，再校验并更新固定 `nightly` OTA 指针的 `latest.json`（绝不删除或强推 `nightly` 标签），滚动保留最近 15 个已发布 Nightly。
-- **应用内签名更新**：配置仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（及可选口令）与 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`；未配置私钥时仅跳过 `.sig` 与 `latest.json`，照常构建安装包。正式发版须同步 `core/Cargo.toml`、`src-tauri/Cargo.toml`、`Cargo.lock`、`ui/package.json`、`ui/package-lock.json`、`pyproject.toml`、`uv.lock`、`src-tauri/tauri.conf.json`、`runtime/common/include/Autra_Version.h`（`AUTRA_SW_*`）及 `runtime/bsw/comm/ComM/src/ComM.c`（`COMM_C_SW_*` 源端快照）；`quality` 门禁会自动校验上述版本文件一致性并拦截旧代号头文件回潮。
+- **应用内签名更新**：配置仓库 Secret `TAURI_SIGNING_PRIVATE_KEY`（及可选口令）与 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`；未配置私钥时仅跳过 `.sig` 与 `latest.json`，照常构建安装包。
+
+### 版本同步
+
+正式升版时，以 `src-tauri/tauri.conf.json` 的数字版本 `X.Y.Z` 为准。`quality` 会核对以下版本，并拦截旧代号头文件回潮。
+
+- Rust 包清单 `core/Cargo.toml`、`cli/Cargo.toml` 和 `src-tauri/Cargo.toml`。
+- 前端和 Python 工具清单 `ui/package.json` 和 `pyproject.toml`。
+- `runtime/common/include/Autra_Version.h` 的 `AUTRA_SW_*` 和 `runtime/bsw/comm/ComM/src/ComM.c` 的 `COMM_C_SW_*` 源端快照。
+
+升版时还须同步提交 `Cargo.lock`、`ui/package-lock.json` 和 `uv.lock`。发版工作流在构建副本中将 Tauri 配置、上述三个 Rust 包及其 `Cargo.lock` 条目同步到本次发布版本。打包 CLI 前，`autra --version` 的输出去除首尾空白后必须等于 `autra <发布版本>`。
 
 ## 许可与分发
 

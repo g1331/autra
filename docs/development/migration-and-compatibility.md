@@ -6,16 +6,17 @@
 
 ## 1. 升级前备份与检查清单
 
-在升级桌面端或 `autra-cli` 版本前，建议按以下顺序完成保护与基线留存：
+Cargo 包名和发行压缩包前缀均为 `autra-cli`，解压后的可执行文件为 `autra`（Windows 上为 `autra.exe`）。升级桌面端或 CLI 前，建议按以下顺序备份并记录基线。
 
 1. **备份工程源码目录**
    - 若工程已纳入 Git 管理，确认 `git status` 为干净状态并打好 tag 或提交检查点。
    - 若未纳入 Git，直接完整复制工程根目录（包含 `<Name>.autra` 或 `workbench-project.json`、全部 `.arxml` 文件、`application/` 下的用户 C 源码以及 `.gitignore`）到独立备份位置。
 2. **记录升级前的工程指纹与校验基线**（可选，推荐用于团队交接或 CI 回归）
-   - 使用当前版本的 `autra-cli` 导出工程检视摘要与校验报告：
+   - 使用当前版本的 `autra` 导出工程检视摘要与校验报告。将下例中的工程路径换成实际路径，在备份目录中执行。
      ```sh
-     autra-cli inspect <project-path> --json > pre-upgrade-inspect.json
-     autra-cli validate <project-path> --format json --report pre-upgrade-validation.json
+     project="/path/to/project.autra"
+     autra inspect "$project" --json > pre-upgrade-inspect.json
+     autra validate "$project" --format json --report "$PWD/pre-upgrade-validation.json"
      ```
    - 保留输出中的 `inputFingerprint`、`ruleSetIdentity`、`definitionFingerprint` 与诊断汇总，升级后重新运行同一命令即可核对变更范围。
 3. **核对交付与构建目录边界**
@@ -57,7 +58,7 @@ Autra **不提供静默原地改写的自动升级命令**。若希望将历史 
 | `backend.arxml.project.manifest_release_or_inputs_invalid` | `declaredRelease` 不是 `"R24-11"`，或 `inputs` 数组为空 | Autra 当前固定支持 Classic AUTOSAR R24-11 且至少需要一个 `.arxml` 输入；核对清单内容后重新导入合法 R24-11 源文件 |
 | `backend.arxml.project.multiple_autra_manifests` | 打开工程目录时，该目录下同时存在多个 `*.autra` 文件 | 直接选择并打开目标 `.autra` 文件路径，或清理多余清单文件后再按目录打开 |
 | `backend.project.handoff_format_unsupported` | 导入交接包时，`meta/handoff.json` 的 `format` 不是 `"autosar-workbench-handoff-v5"`（过旧或更新版本生成） | 当前工作区与交接包原文件均未改动；请使用与当前版本一致的 Autra 重新导出显式交接包（`--handoff`），或直接从交接包内的 `inputs/` 提取原始 `.arxml` 重新导入 |
-| `backend.delivery.explicit_handoff_required` | 尝试以交接包方式导入未携带 `meta/handoff.json` 的普通源码输出目录 | 重新生成时启用显式交接（桌面端勾选交接选项或 `autra-cli generate ... --handoff`），再交由接收方导入 |
+| `backend.delivery.explicit_handoff_required` | 尝试以交接包方式导入未携带 `meta/handoff.json` 的普通源码输出目录 | 重新生成时启用显式交接（桌面端勾选交接选项或 `autra generate <project> --out <dir> --handoff`），再交由接收方导入 |
 | `backend.delivery.native_identity_unsupported` | 交接包 `target.json` 格式非 `autosar-build-target-v4`、`profileId` 不匹配或规则身份不兼容 | 确认发送方与接收方使用兼容的 Autra 版本，或在发送方重新生成交接包 |
 | `backend.integration.handoff.integration_format_unsupported` | 对已有交付目录执行构建/复验时，`meta/integration.json` 的 `format` 非 `autosar-ecu-integration-v4` 或 `plan.formatVersion` 非 `4` | 从原始工程重新生成交付目录后再构建或复验；既有交付包仍可直接独立使用 `cmake` 编译，但工作台不会复验旧元数据版本 |
 | `backend.definitions.extension.catalog_header_requirements` | 扩展定义目录 `catalog.json` 的 `formatVersion` 非 `1`、`release` 非 `R24-11` 或成员列表非法 | 使用符合 `formatVersion: 1` 与 `R24-11` 规范的扩展目录重新接受；若工程要求精确扩展版本，确认缓存中对应 SHA-256 目录完整 |
@@ -65,7 +66,7 @@ Autra **不提供静默原地改写的自动升级命令**。若希望将历史 
 
 ## 4. `standalone-virtual-ecu` ↔ `config-only` 交付切换与目录保护边界
 
-同一工程无需改动 ARXML 配置，即可在桌面端交付视图、工程清单 `delivery.mode` 或 `autra-cli generate <project> --out <dir> --mode <standalone-virtual-ecu|config-only>` 之间自由切换交付形态：
+同一工程无需改动 ARXML 配置，即可在桌面端交付视图、工程清单 `delivery.mode` 或 `autra generate <project> --out <dir> --mode <standalone-virtual-ecu|config-only>` 之间自由切换交付形态：
 
 ### 两种模式的受控产出差异
 
