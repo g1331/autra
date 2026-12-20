@@ -95,7 +95,7 @@ fn software_versions_are_published_by_the_selected_description() {
         let expected = match module {
             "Rte" => "0.0.0",
             "Arti" => "1.0.0",
-            _ => "0.2.0",
+            _ => "0.4.0",
         };
         assert_eq!(
             implementation

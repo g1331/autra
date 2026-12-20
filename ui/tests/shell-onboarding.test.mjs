@@ -242,27 +242,27 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
       'zh-CN',
       '开始使用',
       [
+        '35',
         '0x10–0x85',
-        'Dem/NvM/Fee/Fls/Crc',
-        'CanSM/CanNm/Nm',
-        'FreeRTOS SC1',
-        'SchM',
-        'CMake + Ninja + CTest',
+        'Dem/NvM/MemIf/Fee/MemAcc/Fls/Crc',
+        'LIN',
+        'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm',
+        'autra',
       ],
-      ['Host SIL', 'CanSM/CanNm', 'Dem/NvM/Fee/Fls', 'LIN'],
+      ['Host SIL', 'MCU'],
     ],
     [
       'en',
       'Get Started',
       [
+        '35',
         '0x10–0x85',
-        'Dem/NvM/Fee/Fls/Crc',
-        'CanSM/CanNm/Nm',
-        'FreeRTOS SC1',
-        'SchM',
-        'CMake + Ninja + CTest',
+        'Dem/NvM/MemIf/Fee/MemAcc/Fls/Crc',
+        'LIN',
+        'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm',
+        'autra',
       ],
-      ['Host SIL', 'CanSM/CanNm', 'Dem/NvM/Fee/Fls', 'LIN'],
+      ['Host SIL', 'MCU'],
     ],
   ]) {
     previewLanguage(language);
@@ -271,7 +271,7 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
       workspace: null,
       native: true,
       capabilities: {
-        appVersion: '0.2.0',
+        appVersion: '0.4.0',
         ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
         ruleError: null,
         recentProjects: [
@@ -321,6 +321,8 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
     expect(boundary.textContent).toContain(translate('editor.source.boundaryTitle'));
     expect(boundary.textContent).not.toContain('（M1）');
     expect(boundary.textContent).not.toContain('(M1)');
+    expect(boundary.textContent).not.toContain('通用多任务抢占式 OS、LIN 协议栈');
+    expect(boundary.textContent).not.toContain('general multi-task preemptive OS, LIN');
     for (const token of expectedDelivered) expect(boundary.textContent).toContain(token);
     for (const token of expectedBoundary) expect(boundary.textContent).toContain(token);
     cleanup();
@@ -335,7 +337,7 @@ test('Welcome screen unavailable entry actions preserve aria-describedby and eli
     workspace: null,
     native: true,
     capabilities: {
-      appVersion: '0.2.0',
+      appVersion: '0.4.0',
       ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
       ruleError: null,
       recentProjects: [],
