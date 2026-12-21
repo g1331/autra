@@ -3,6 +3,7 @@
 #define TEST_C_DEM_CFG_H
 
 #include "Dem.h"
+#define DEM_TRIGGER_FIM_REPORTS STD_OFF
 
 #define DEM_EVENT_COUNT            1u /**< Number of configured monitors. */
 #define DEM_RECORD_CAPACITY        2u /**< Configured snapshot record slots. */

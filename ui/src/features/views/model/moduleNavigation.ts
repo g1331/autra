@@ -24,6 +24,7 @@ export type DeliveredArchModuleId =
   | 'BswM'
   | 'Det'
   | 'Dem'
+  | 'FiM'
   | 'WdgM'
   | 'WdgIf'
   | 'NvM'
@@ -62,6 +63,7 @@ export const DELIVERED_ARCH_MODULES: readonly DeliveredArchModuleId[] = [
   'BswM',
   'Det',
   'Dem',
+  'FiM',
   'WdgM',
   'WdgIf',
   // Memory (5; R24-11 layering NvM -> MemIf -> Fee -> MemAcc + Crc)
@@ -171,6 +173,12 @@ export const ARCH_MODULE_META: Readonly<Record<string, ModuleCatalogMeta>> = {
     id: 'Dem',
     layerKey: 'editor.arch.col.system',
     aliases: ['dem', 'dtc', 'fault', 'diagnostic event', '故障记忆', '诊断事件'],
+    roleClass: 'role-gold',
+  },
+  FiM: {
+    id: 'FiM',
+    layerKey: 'editor.arch.col.system',
+    aliases: ['fim', 'function inhibition', '功能抑制'],
     roleClass: 'role-gold',
   },
   WdgM: {

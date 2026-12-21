@@ -850,12 +850,17 @@ pub(in crate::integration) fn inspect_events(
                 })?;
             graph.text(entry, "SHORT-NAME").unwrap_or("").to_owned()
         };
-        if symbol == "Dem_MainFunction"
+        let (general, time) = if symbol == "FiM_MainFunction" {
+            ("FiMGeneral", "FiMMainFunctionPeriod")
+        } else {
+            ("DemGeneral", "DemTaskTime")
+        };
+        if matches!(symbol.as_str(), "Dem_MainFunction" | "FiM_MainFunction")
             && graph
                 .of_kind("ECUC-CONTAINER-VALUE")
                 .into_iter()
-                .find(|index| definition_is(graph, *index, "DemGeneral"))
-                .and_then(|index| value(graph, index, "DemTaskTime", false))
+                .find(|index| definition_is(graph, *index, general))
+                .and_then(|index| value(graph, index, time, false))
                 .and_then(milliseconds)
                 != Some(period)
         {
@@ -1051,6 +1056,7 @@ pub(in crate::integration) fn inspect_events(
         ("Com", "Com_MainFunctionTx"),
         ("Dcm", "Dcm_MainFunction"),
         ("Dem", "Dem_MainFunction"),
+        ("FiM", "FiM_MainFunction"),
         ("NvM", "NvM_MainFunction"),
         ("Fee", "Fee_MainFunction"),
         ("Can", "Can_MainFunction_Read"),

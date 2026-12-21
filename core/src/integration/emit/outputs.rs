@@ -178,6 +178,7 @@ fn is_host_only_template(asset_path: &str) -> bool {
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::integration) struct OptionalModules {
     pub dem: bool,
+    pub fim: bool,
     pub gpt: bool,
     pub ecum: bool,
     pub persistence: bool,
@@ -274,7 +275,8 @@ impl EcuOutputs {
             let is_linsm =
                 name.starts_with("LinSM") || name == "SchM_LinSM_Host.c" || name == "BswM_LinSM.h";
             let any_lin = modules.lin || modules.lin_trcv || modules.lin_if || modules.lin_sm;
-            (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
+            (modules.fim || !(name.starts_with("FiM") || name == "SchM_FiM_Host.c"))
+                && (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
                 && (modules.can_nm
                     || !(name.starts_with("CanNm")
                         || name.starts_with("Nm")

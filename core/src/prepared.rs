@@ -978,6 +978,9 @@ fn finish<'a>(
         "-Werror",
         "-fexceptions",
     ];
+    if files.contains_key("integration/src/SchM_FiM_Host.c") {
+        compiler_flags.push("-DAUTRA_HOST_FIM=1");
+    }
     let mut kernel_sources = Vec::new();
     if linux {
         compiler_flags.push("-pthread");

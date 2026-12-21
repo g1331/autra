@@ -899,6 +899,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     })
                   : t('editor.arch.notConfigured'),
               })}
+              {renderModuleCard('FiM')}
               {renderModuleCard('WdgM', {
                 metricOverride: arch.modules.WdgM.present
                   ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })

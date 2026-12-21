@@ -758,6 +758,12 @@ function computeArchitectureModel(
         targetDiagTab: 'dem',
       },
     ),
+    FiM: makeModule(
+      'FiM',
+      info('FiM') ? 'gold' : 'neutral',
+      info('FiM') ? `${containersByDef.get('FiMFID')?.length ?? 0} FID` : '',
+      'configuration',
+    ),
     WdgM: makeModule(
       'WdgM',
       wdgMPresent ? 'teal' : 'neutral',

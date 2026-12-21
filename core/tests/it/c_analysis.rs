@@ -165,7 +165,7 @@ fn generated_c_analysis_samples() {
         ("production-can", "UINT16", "UINT16", 22),
         ("host-cantp", "UINT16", "UINT16", 22),
         ("host-persistence", "UINT16", "UINT16", 23),
-        ("host-dem", "UINT16", "UINT16", 24),
+        ("host-dem", "UINT16", "UINT16", 25),
         ("host-uds", "UINT16", "UINT16", 24),
         ("host-control", "UINT16", "UINT16", 27),
         ("host-nm", "UINT16", "UINT16", 27),
@@ -180,7 +180,7 @@ fn generated_c_analysis_samples() {
             host_mapping.is_file(),
             "{sample}: missing host bridge mapping"
         );
-        let mappings = std::fs::read_dir(include)
+        let mappings = std::fs::read_dir(&include)
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .filter(|path| {
@@ -244,6 +244,15 @@ fn generated_c_analysis_samples() {
             }
         }
         let flags = target["compilerFlags"].as_array().unwrap();
+        let fim = sample == "host-dem";
+        assert_eq!(flags.iter().any(|flag| flag == "-DAUTRA_HOST_FIM=1"), fim);
+        assert_eq!(include.join("FiM_Cfg.h").is_file(), fim);
+        assert_eq!(
+            sources
+                .iter()
+                .any(|path| path == "integration/src/SchM_FiM_Host.c"),
+            fim
+        );
         assert!(
             flags.iter().any(|flag| flag == "-fexceptions"),
             "{sample}: native unwind contract"

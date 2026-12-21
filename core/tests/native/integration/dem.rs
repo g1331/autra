@@ -2,6 +2,9 @@ use super::*;
 use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
 use std::{ffi::OsString, fs, path::Path, time::Duration};
 
+// Verifies: SWS_Dem_00029, 01189, 01325
+// Verifies: SWS_Fim_00090, 00094
+// Verifies: SWS_Fim_00006, 00011, 00018, 00020, 00021, 00025, 00064, 00069, 00077, 00082, 00102
 // Verifies: SWS_Dem_00579, 00219, 00412, 00787, 00599
 // Verifies: ECUC_Dem_00601, 00628, 00629, 00632, 00936, 00937
 // Verifies: SWS_Dem_00003, 00010, 00016, 00060, 00079, 00080, 00125, 00183, 00194, 00201
@@ -12,7 +15,10 @@ use std::{ffi::OsString, fs, path::Path, time::Duration};
 #[test]
 fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger() {
     let scratch = Scratch::new();
-    let plan = build(&crate::support::dem::with_callbacks()).unwrap();
+    let plan = build(&crate::support::dem::with_fim(
+        crate::support::dem::with_callbacks(),
+    ))
+    .unwrap();
     let project = scratch.0.join("project");
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bsw-contracts");
     autosar_config_core::prepare_ecu_project_with_applications(
@@ -92,6 +98,7 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
         assert!(errors.contains(expected), "{name}: {errors}");
         errors
     };
+    run("fim", "fim", true, "fim-permission-ok");
     let failed = run("failed-report", "report", true, "dem-callbacks-ok");
     assert_eq!(
         failed.matches("injected image write failure").count(),

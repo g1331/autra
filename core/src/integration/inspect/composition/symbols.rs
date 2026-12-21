@@ -62,6 +62,7 @@ pub(in crate::integration) fn runtime_namespace(name: &str) -> bool {
         "Rte_Call_OsService_",
         "Os_",
         "OS_",
+        "FiM_",
         "Dem_",
         "DEM_",
         "Ecu_",
@@ -127,6 +128,7 @@ pub(in crate::integration) fn reserved_memory_scope(name: &str) -> bool {
             | "MemIf"
             | "MemAcc"
             | "NvM"
+            | "FiM"
             | "Dem"
             | "EcuM"
             | "CRC"
@@ -503,21 +505,22 @@ fn register_plan_and_component_symbols(
         {
             return Err(fail(graph, index, "CONTRACT_NAME_COLLISION"));
         }
-        let dem_service = type_name == "Dem"
+        let diagnostic_service = matches!(type_name, "Dem" | "FiM")
             && !component.runnables.is_empty()
             && component.runnables.iter().all(|r| {
-                r.bsw_target
-                    .as_ref()
-                    .is_some_and(|t| t.entry.starts_with("/AUTOSAR_Dem/BswModuleEntrys/"))
+                r.bsw_target.as_ref().is_some_and(|t| {
+                    t.entry
+                        .starts_with(&format!("/AUTOSAR_{type_name}/BswModuleEntrys/"))
+                })
             });
         let iohwab_service =
             type_name == "IoHwAb" && graph.elements[index].tag == "SERVICE-SW-COMPONENT-TYPE";
         if first
             && (contracts::reserved_identifier(type_name)
-                || (reserved_memory_scope(type_name) && !dem_service && !iohwab_service)
+                || (reserved_memory_scope(type_name) && !diagnostic_service && !iohwab_service)
                 || !filenames.insert(component.header.to_uppercase())
                 || !filenames.insert(format!("INCLUDE/RTE_{}_TYPE.H", type_name.to_uppercase()))
-                || (!dem_service
+                || (!diagnostic_service
                     && !iohwab_service
                     && !filenames.insert(format!("INCLUDE/{}_MEMMAP.H", type_name.to_uppercase())))
                 || !names.insert(guard.clone()))

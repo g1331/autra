@@ -1,6 +1,7 @@
 /** HostBatch application observing the Dem service and cross-process state. */
 #include "Dem.h"
 #include "Dem_Cfg.h"
+#include "FiM.h"
 #include "Dem_Dcm.h"
 #include "Rte_Ingress.h"
 #include <stdio.h>
@@ -140,6 +141,18 @@ Ingress_CODE void Ingress_Periodic(void)
 {
     const char *const mode = getenv("AUTRA_TEST_DEM_OPERATION");
     if (phase == 0u) {
+        if ((mode != NULL) && (strcmp(mode, "fim") == 0)) {
+            boolean permission = FALSE;
+            expect(Rte_Call_Func_Drive_GetFunctionPermission(&permission) == E_OK && permission);
+            expect(Dem_SetEventStatus(2u, DEM_EVENT_STATUS_FAILED) == E_OK);
+            expect(Rte_Call_Func_Drive_GetFunctionPermission(&permission) == E_OK && !permission);
+            expect(FiM_GetFunctionPermission(17u, &permission) == E_OK && permission);
+            expect(Dem_SetEventStatus(2u, DEM_EVENT_STATUS_PASSED) == E_OK);
+            expect(Rte_Call_Func_Drive_GetFunctionPermission(&permission) == E_OK && permission);
+            (void)fprintf(stderr, "fim-permission-ok\n");
+            phase = 2u;
+            return;
+        }
         if ((read_status(1u) == 0x6cu) && (read_status(2u) == 0x6cu)) {
             check_order(
                 (mode != NULL && strcmp(mode, "restored-refail") == 0) ? 0x123456u : 0x654321u);

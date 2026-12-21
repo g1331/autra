@@ -287,7 +287,7 @@ pub(in crate::integration) fn bsw_catalog(
         "runtime/bsw/comm/Com/src/Com.c",
     );
     // Both scheduler headers are delivered as generated files.
-    let memory_modules = ["Fee", "NvM", "Dem"].into_iter().filter(|module| {
+    let memory_modules = ["Fee", "NvM", "Dem", "FiM"].into_iter().filter(|module| {
         if *module == "Dem" {
             return super::dem::configured(graph);
         }
@@ -331,6 +331,26 @@ pub(in crate::integration) fn bsw_catalog(
                 format!("include/SchM_{module}.h")
             },
             source,
+        );
+    }
+    if graph
+        .objects
+        .contains_key("/AUTOSAR_FiM/BswModuleEntrys/FiM_GetFunctionPermission")
+        && graph
+            .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
+            .into_iter()
+            .any(|m| super::schedule::definition_is(graph, m, "FiM"))
+    {
+        add(
+            "FiM_GetFunctionPermission",
+            "FiM",
+            "Std_ReturnType",
+            &[
+                ("FID", "FiM_FunctionIdType", "IN"),
+                ("Permission", "boolean *", "OUT"),
+            ],
+            "runtime/bsw/diag/fim/include/FiM.h",
+            "runtime/bsw/diag/fim/src/FiM.c",
         );
     }
     for (symbol, args) in [
@@ -548,6 +568,7 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "ComM" => Some(12),
         "Dcm" => Some(53),
         "Dem" => Some(54),
+        "FiM" => Some(11),
         "PduR" => Some(51),
         "Rte" => Some(2),
         "Os" => Some(1),
@@ -691,6 +712,7 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "ComM_GetMaxComMode"
                 | "ComM_EcuM_WakeUpIndication"
                 | "Dcm_GetSecurityLevel"
+                | "FiM_GetFunctionPermission"
                 | "Dem_ClearDTC"
                 | "Dem_GetEventMemoryOverflow"
                 | "Dem_GetNumberOfEventMemoryEntries"

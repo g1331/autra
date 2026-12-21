@@ -291,3 +291,139 @@ pub(crate) fn with_callbacks() -> Vec<InputSource> {
     );
     sources
 }
+
+pub(crate) fn with_fim(mut sources: Vec<InputSource>) -> Vec<InputSource> {
+    parameter(&mut sources, "General", "DemTriggerFiMReports", "true");
+    let nvm = sources
+        .iter()
+        .find(|s| s.logical_path() == "NvM.arxml")
+        .unwrap();
+    let xml = std::str::from_utf8(nvm.bytes())
+        .unwrap()
+        .replace("NvM", "FiM")
+        .replace("<MODULE-ID>20", "<MODULE-ID>11");
+    sources.push(InputSource::new("FiM.arxml", xml.into_bytes()).unwrap());
+    let mapping = subtree(&sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "Dem");
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        &mapping,
+        &format!("{mapping}{}", mapping.replace("Dem", "FiM")),
+    );
+    for (name, position) in [
+        ("FiM", "10"),
+        ("NvM", "11"),
+        ("Fee", "12"),
+        ("Can_MainFunction_Read", "13"),
+        ("Can_MainFunction_Write", "14"),
+        ("Can_MainFunction_Mode", "15"),
+        ("Can_MainFunction_BusOff", "16"),
+    ] {
+        parameter(&mut sources, name, "RteBswPositionInTask", position);
+    }
+    let general = container(
+        "FimGeneral",
+        "FiMGeneral",
+        &[
+            field("FiMGeneral", "FiMAvailabilitySupport", "BOOLEAN", "true"),
+            field("FiMGeneral", "FiMVersionInfoApi", "BOOLEAN", "true"),
+            field("FiMGeneral", "FiMDevErrorDetect", "BOOLEAN", "true"),
+            field(
+                "FiMGeneral",
+                "FiMEventUpdateTriggeredByDem",
+                "BOOLEAN",
+                "true",
+            ),
+            field("FiMGeneral", "FiMMainFunctionPeriod", "FLOAT", "0.002"),
+            field("FiMGeneral", "FiMMaxSummaryEvents", "INTEGER", "1"),
+        ]
+        .concat(),
+        "",
+    );
+    let fid = "FiMConfigSet/FiMFID";
+    let group = "FiMConfigSet/FiMSummaryEvent";
+    let rule = "FiMConfigSet/FiMInhibitionConfiguration";
+    let children = [
+        container(
+            "Drive",
+            fid,
+            &field(fid, "FiMFunctionId", "INTEGER", "42"),
+            "",
+        ),
+        container(
+            "Brake",
+            fid,
+            &field(fid, "FiMFunctionId", "INTEGER", "17"),
+            "",
+        ),
+        container(
+            "Summary",
+            group,
+            "",
+            &[
+                reference(
+                    group,
+                    "FiMInputEventRef",
+                    "Dem/Config/CounterMonitor",
+                    false,
+                ),
+                reference(
+                    group,
+                    "FiMInputEventRef",
+                    "Dem/Config/ShutdownMonitor",
+                    false,
+                ),
+            ]
+            .concat(),
+        ),
+        container(
+            "DisableDrive",
+            rule,
+            &field(
+                rule,
+                "FiMInhInhibitionMask",
+                "ENUMERATION",
+                "FIM_LAST_FAILED",
+            ),
+            &[
+                reference(rule, "FiMInhFunctionIdRef", "FiM/Set/Drive", false),
+                reference(rule, "FiMInhSumRef", "FiM/Set/Summary", false),
+            ]
+            .concat(),
+        ),
+        container(
+            "DisableBrake",
+            rule,
+            &field(
+                rule,
+                "FiMInhInhibitionMask",
+                "ENUMERATION",
+                "FIM_TESTED_AND_FAILED",
+            ),
+            &[
+                reference(rule, "FiMInhFunctionIdRef", "FiM/Set/Brake", false),
+                reference(rule, "FiMInhEventRef", "Dem/Config/CounterMonitor", false),
+            ]
+            .concat(),
+        ),
+    ]
+    .concat();
+    let set = container("Set", "FiMConfigSet", "", "").replace(
+        "</ECUC-CONTAINER-VALUE>",
+        &format!("<SUB-CONTAINERS>{children}</SUB-CONTAINERS></ECUC-CONTAINER-VALUE>"),
+    );
+    let dem = subtree(
+        &sources,
+        "ecuc.arxml",
+        "ECUC-MODULE-CONFIGURATION-VALUES",
+        "Dem",
+    );
+    let (prefix, _) = dem.split_once("<CONTAINERS>").unwrap();
+    let fim = format!(
+        "{}<CONTAINERS>{general}{set}</CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES>",
+        prefix.replace("Dem", "FiM")
+    )
+    .replace("/EcucDefs/Dem/", "/EcucDefs/FiM/");
+    change(&mut sources, "ecuc.arxml", &dem, &format!("{dem}{fim}"));
+    super::dem_services::with_permission(sources)
+}
