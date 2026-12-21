@@ -27,7 +27,7 @@ let preview;
 let userCode;
 
 check('application-initialization-and-create-only', async () => {
-  await create('DeliveryJourney');
+  await create('DeliveryJourney', { initAppScaffold: false });
   const before = await projection();
   manifestPath = before.projectPath;
   const root = path.dirname(manifestPath);
@@ -76,7 +76,7 @@ check('application-initialization-and-create-only', async () => {
   assert.deepEqual(await readFile(manifestPath), manifestBytes);
   await unlink(livePath);
 
-  await menu('初始化用户应用…');
+  await menu('初始化用户应用');
   await until(
     `Boolean([...document.querySelectorAll('[role=dialog]')].find(node=>node.textContent.includes(${json(SLOT)})))`,
     'reviewed application initialization dialog',

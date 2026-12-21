@@ -20,10 +20,13 @@ import {
   findButton,
   findSelectOption,
   isSelectTrigger,
+  readVirtualCodeWindow,
   sampleDomQuery,
   selectPopoverOpen,
+  splitSourceLines,
   stableClickPoint,
   standardInspectionReady,
+  virtualCodeWindowMatches,
 } from './readiness.mjs';
 
 export const explicit = (kind, lexeme) => ({
@@ -375,7 +378,7 @@ export async function openWorkbench(name, options) {
     );
     await evaluate('window.__BUILTIN_NATIVE_TRANSPORT__ = window.__TAURI_INTERNALS__.invoke');
     await until(
-      `Boolean([...document.querySelectorAll('.start-page button')].find(node => node.textContent.trim() === '打开工程…' && node.getAttribute('aria-disabled') !== 'true'))`,
+      `Boolean([...document.querySelectorAll('.start-page button')].find(node => node.textContent.trim() === '打开工程' && node.getAttribute('aria-disabled') !== 'true'))`,
       'native capabilities restored',
     );
     if (manifest) return openMember(manifest);
@@ -385,7 +388,7 @@ export async function openWorkbench(name, options) {
   }
   async function importSourcesFromWelcome(sources, description) {
     const pathLines = field('ARXML 路径（每行一份）');
-    await menu('导入 ARXML…');
+    await menu('导入 ARXML');
     await until(
       `!document.querySelector('[role=dialog]') && Boolean(${pathLines.expression})`,
       'ARXML import form ready',
@@ -561,8 +564,8 @@ export async function openWorkbench(name, options) {
     assert(found, `Actual backend descriptor missing: ${suffix}`);
     return found;
   }
-  async function create(name) {
-    await menu('新建工程…');
+  async function create(name, { initAppScaffold = true } = {}) {
+    await menu('新建工程');
     await until(`Boolean(${field('工程名称').expression})`, 'new project entry');
     await input(field('工程名称'), name);
     const directory = path.join(scratch, 'projects', name);
@@ -570,7 +573,7 @@ export async function openWorkbench(name, options) {
     await choose(
       'directory',
       directory,
-      () => click('选择…', "document.querySelector('.start-page')"),
+      () => click('选择', "document.querySelector('.start-page')"),
       async () => {
         await until(
           `document.querySelector(${json(label('新工程目录'))})?.value === ${json(directory)}`,
@@ -579,6 +582,27 @@ export async function openWorkbench(name, options) {
         return evaluate(`document.querySelector(${json(label('新工程目录'))}).value`);
       },
     );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('[data-testid="new-project-init-scaffold"]')?.checked`,
+      ),
+      true,
+      'New project form initializes user application scaffold by default',
+    );
+    if (!initAppScaffold) {
+      const togglePoint = await until(
+        `((stable) => () => stable(() => document.querySelector('[data-testid="new-project-init-scaffold"]')))(${stableClickPoint.toString()})`,
+        'init app scaffold checkbox ready',
+        60000,
+        evaluate,
+        [],
+      );
+      await pointer(togglePoint.x, togglePoint.y);
+      await until(
+        `document.querySelector('[data-testid="new-project-init-scaffold"]')?.checked === false`,
+        'init app scaffold checkbox unchecked',
+      );
+    }
     await click('预览工程文件');
     await until(`Boolean(${dialogNamed('确认新建工程')})`, 'original template preview');
     assert.deepEqual(await readdir(directory), [], 'Template preview must not create source files');
@@ -591,7 +615,13 @@ export async function openWorkbench(name, options) {
     const saved = JSON.parse(await readFile(manifest, 'utf8'));
     assert.equal(saved.name, name);
     assert.deepEqual(saved.acceptedExtensionDefinitions, []);
-    assert.deepEqual(saved.applicationInputs, []);
+    if (initAppScaffold) {
+      assert.equal(saved.applicationInputs.length, 1);
+      assert.equal(saved.applicationInputs[0].producerSlot, SLOT);
+      await access(path.join(directory, saved.applicationInputs[0].path));
+    } else {
+      assert.deepEqual(saved.applicationInputs, []);
+    }
     await access(path.join(directory, '.gitignore'));
     // A new project lands on architecture overview with the object tree grouped by category.
     await until(
@@ -648,7 +678,7 @@ export async function openWorkbench(name, options) {
     await choose(
       'file',
       manifest,
-      () => menu('打开工程…'),
+      () => menu('打开工程'),
       async () => {
         await until(
           `!document.querySelector('[role=dialog]') && Boolean(document.querySelector('.document-tabs'))`,
@@ -729,10 +759,21 @@ export async function openWorkbench(name, options) {
       sourceId: source.sourceId,
     });
     assert.deepEqual(Buffer.from(actual), await readFile(source.path));
-    const rendered = await evaluate(
-      `document.querySelector('[aria-label="完整源原文"]').textContent`,
+    const actualLines = splitSourceLines(actual);
+    await until(
+      `(${virtualCodeWindowMatches.toString()})(document, ${json(actualLines)})`,
+      'virtual code viewer renders exact source lines',
     );
-    assert.equal(rendered, actual.slice(0, 40000));
+    const rendered = await evaluate(`(${readVirtualCodeWindow.toString()})(document)`);
+    assert.equal(rendered.meta, `${actualLines.length} 行`);
+    assert(rendered.rows.length > 0, 'Virtual code viewer must render visible lines');
+    for (const row of rendered.rows) {
+      assert.equal(
+        row.text,
+        actualLines[row.line - 1],
+        `Rendered virtual line ${row.line} must match raw source`,
+      );
+    }
     if (view.sources.length > 1) {
       const otherDocuments = await evaluate(
         `[...document.querySelectorAll('.document-tabs button[aria-label^="关闭 "]')].map(node => node.getAttribute('aria-label')).filter(name => name !== ${json(`关闭 ${path.basename(source.path)}`)})`,
@@ -748,20 +789,25 @@ export async function openWorkbench(name, options) {
         sourceId: second.sourceId,
       });
       assert.notEqual(secondText, actual, 'Raw fallback requires two genuinely different sources');
+      const secondLines = splitSourceLines(secondText);
       await click(
         path.basename(second.path),
         "document.querySelector('aside[aria-label=" + json('工程树') + "]')",
       );
       await until(
-        `document.querySelector('[aria-label="完整源原文"]')?.textContent === ${json(secondText.slice(0, 40000))}`,
+        `(${virtualCodeWindowMatches.toString()})(document, ${json(secondLines)})`,
         'second raw source content',
       );
       await click(`关闭 ${path.basename(second.path)}`, "document.querySelector('.document-tabs')");
       await until(
-        `document.querySelector('.document-tabs [role=tab][aria-selected=true]')?.textContent === ${json(path.basename(source.path))} && document.querySelector('[aria-label="完整源原文"]')?.textContent === ${json(actual.slice(0, 40000))}`,
+        `document.querySelector('.document-tabs [role=tab][aria-selected=true]')?.textContent === ${json(path.basename(source.path))} && (${virtualCodeWindowMatches.toString()})(document, ${json(actualLines)})`,
         'closed active source restores actual fallback bytes and tab header',
       );
-      await clipboard(actual, "document.querySelector('.text-snapshot')", '复制');
+      await clipboard(
+        actual,
+        'document.querySelector(\'[data-testid="virtual-code-viewer"]\')',
+        '复制完整内容',
+      );
       await screenshot('source-fallback-raw-A.png');
     }
     await click(

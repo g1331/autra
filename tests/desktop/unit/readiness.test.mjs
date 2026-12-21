@@ -7,10 +7,13 @@ import {
   findSelectOption,
   isSelectTrigger,
   projectObjectsReady,
+  readVirtualCodeWindow,
   sampleDomQuery,
   selectPopoverOpen,
+  splitSourceLines,
   stableClickPoint,
   standardInspectionReady,
+  virtualCodeWindowMatches,
 } from '../support/readiness.mjs';
 
 function stubDocument(matches = {}, lists = {}) {
@@ -55,17 +58,86 @@ test('catalogResultReady checks row count and enabled accept button', () => {
   });
 
   assert.equal(catalogResultReady(null, 0), false);
-  assert.equal(catalogResultReady(makeSection([{}], [makeButton('接纳扩展定义…')]), 0), false);
+  assert.equal(catalogResultReady(makeSection([{}], [makeButton('接纳扩展定义')]), 0), false);
   assert.equal(
-    catalogResultReady(makeSection([], [makeButton('接纳扩展定义…', { ariaDisabled: 'true' })]), 0),
+    catalogResultReady(makeSection([], [makeButton('接纳扩展定义', { ariaDisabled: 'true' })]), 0),
     false,
   );
   assert.equal(
-    catalogResultReady(makeSection([], [makeButton('接纳扩展定义…', { disabled: true })]), 0),
+    catalogResultReady(makeSection([], [makeButton('接纳扩展定义', { disabled: true })]), 0),
     false,
   );
-  assert.equal(catalogResultReady(makeSection([], [makeButton('接纳扩展定义…')]), 0), true);
-  assert.equal(catalogResultReady(makeSection([{}], [makeButton('接纳扩展定义…')]), 1), true);
+  assert.equal(catalogResultReady(makeSection([], [makeButton('接纳扩展定义')]), 0), true);
+  assert.equal(catalogResultReady(makeSection([{}], [makeButton('接纳扩展定义')]), 1), true);
+});
+
+test('splitSourceLines and virtualCodeWindowMatches verify VirtualCodeViewer rows and line count', () => {
+  assert.deepEqual(splitSourceLines(''), ['']);
+  assert.deepEqual(splitSourceLines('<AR/>\r\n\r\n<END/>\r\n'), ['<AR/>', '', '<END/>']);
+
+  const makeRow = (line, codeText) => ({
+    dataset: { line: String(line) },
+    getAttribute: (name) => (name === 'data-line' ? String(line) : null),
+    querySelector: (selector) => (selector === '.vcv-code' ? { textContent: codeText } : null),
+  });
+  const makeViewerDoc = ({ meta = '3 行', rows = [] } = {}) => {
+    const viewer = {
+      querySelector: (selector) => (selector === '.vcv-meta' ? { textContent: meta } : null),
+    };
+    const viewport = {
+      closest: (selector) => (selector === '[data-testid="virtual-code-viewer"]' ? viewer : null),
+      querySelectorAll: (selector) => (selector === '.vcv-row' ? rows : []),
+    };
+    return {
+      querySelector: (selector) => (selector === '[aria-label="完整源原文"]' ? viewport : null),
+    };
+  };
+
+  const expected = ['<AR/>', '', '<END/>'];
+  const goodDoc = makeViewerDoc({
+    meta: '3 行',
+    rows: [makeRow(1, '<AR/>'), makeRow(2, '\u00a0'), makeRow(3, '<END/>')],
+  });
+  assert.deepEqual(readVirtualCodeWindow(goodDoc), {
+    meta: '3 行',
+    rows: [
+      { line: 1, text: '<AR/>' },
+      { line: 2, text: '' },
+      { line: 3, text: '<END/>' },
+    ],
+  });
+  assert.equal(virtualCodeWindowMatches(goodDoc, expected), true);
+  assert.equal(
+    virtualCodeWindowMatches(
+      makeViewerDoc({
+        meta: '3 行',
+        rows: [makeRow(1, '<AR/>'), makeRow(2, '\u00a0')],
+      }),
+      expected,
+    ),
+    true,
+  );
+  assert.equal(
+    virtualCodeWindowMatches(
+      makeViewerDoc({ meta: '2 行', rows: [makeRow(1, '<AR/>'), makeRow(2, '\u00a0')] }),
+      expected,
+    ),
+    false,
+  );
+  assert.equal(
+    virtualCodeWindowMatches(
+      makeViewerDoc({ meta: '3 行', rows: [makeRow(1, '<WRONG/>')] }),
+      expected,
+    ),
+    false,
+  );
+  assert.equal(
+    virtualCodeWindowMatches(
+      makeViewerDoc({ meta: '3 行', rows: [makeRow(2, '\u00a0')] }),
+      expected,
+    ),
+    false,
+  );
 });
 
 test('sampleDomQuery evaluates sync and async predicates and snapshots DOM state', async () => {

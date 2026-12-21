@@ -189,13 +189,27 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertFalse(selected["desktop"])
 
     def test_ui_change_runs_ui_and_desktop_without_core_or_native(self):
-        selected = select_changes([{"filename": "ui/src/App.tsx", "status": "modified"}])
-        self.assertTrue(selected["ui"])
-        self.assertTrue(selected["desktop"])
-        self.assertTrue(selected["desktop_windows"])
-        self.assertFalse(selected["core"])
-        self.assertFalse(selected["c_native"])
-        self.assertFalse(selected["python"])
+        for path in ("ui/src/App.tsx", "ui/src/i18n/actions.ts"):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["ui"])
+                self.assertTrue(selected["desktop"])
+                self.assertTrue(selected["desktop_windows"])
+                self.assertFalse(selected["core"])
+                self.assertFalse(selected["c_native"])
+                self.assertFalse(selected["python"])
+
+    def test_desktop_harness_change_runs_desktop_checks(self):
+        for path in (
+            "tests/desktop/support/workbench.mjs",
+            "tests/desktop/unit/ui-labels.test.mjs",
+        ):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["desktop"])
+                self.assertTrue(selected["desktop_windows"])
+                self.assertFalse(selected["core"])
+                self.assertFalse(selected["c_native"])
 
     def test_python_and_workflow_changes_select_their_areas(self):
         selected = select_changes([

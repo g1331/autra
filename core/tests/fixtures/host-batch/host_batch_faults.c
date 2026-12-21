@@ -18,6 +18,40 @@ static void require(int accepted);
 static size_t pipe_filled;
 static unsigned pipe_written;
 static volatile Os_Atomic32Type report_actor;
+
+/* Write complete diagnostic lines with a single native stderr write instead of
+ * unbuffered CRT stdio (which splits output byte-by-byte on MinGW) and without
+ * re-entering Os_HostWriteBytes (which HostFaultNativeWrite observes). */
+static void write_stderr_bytes(const char *data, size_t length)
+{
+    size_t offset = 0u;
+    while (offset < length) {
+#ifdef _WIN32
+        HANDLE handle = GetStdHandle(STD_ERROR_HANDLE);
+        const size_t remaining = length - offset;
+        const DWORD requested = (remaining > UINT32_MAX) ? UINT32_MAX : (DWORD)remaining;
+        DWORD written = 0u;
+        require(handle != NULL && handle != INVALID_HANDLE_VALUE);
+        require(
+            (WriteFile(handle, &data[offset], requested, &written, NULL) != 0) && (written > 0u) &&
+            (written <= requested));
+        offset += written;
+#else
+        ssize_t written = write(STDERR_FILENO, &data[offset], length - offset);
+        if ((written < 0) && (errno == EINTR)) {
+            continue;
+        }
+        require((written > 0) && ((size_t)written <= (length - offset)));
+        offset += (size_t)written;
+#endif
+    }
+}
+
+static void write_stderr_formatted(int length, const char *buffer, size_t capacity)
+{
+    require((length > 0) && ((size_t)length < capacity));
+    write_stderr_bytes(buffer, (size_t)length);
+}
 #ifdef _WIN32
 static HANDLE pipe_reader;
 static HANDLE pipe_writer;
@@ -32,31 +66,35 @@ static int saved_output;
 void HostFaultConfirm(uint64_t ticket, PduIdType pdu)
 {
     if (mode >= 7) {
-        require(
-            fprintf(
-                stderr,
-                "pipe_confirm ticket=%llu pdu=%u written=%u\n",
-                (unsigned long long)ticket,
-                pdu,
-                pipe_written) >= 0);
-        require(fflush(stderr) == 0);
+        char line[128];
+        int length = snprintf(
+            line,
+            sizeof(line),
+            "pipe_confirm ticket=%llu pdu=%u written=%u\n",
+            (unsigned long long)ticket,
+            pdu,
+            pipe_written);
+        write_stderr_formatted(length, line, sizeof(line));
         require(pipe_written != 0u);
     }
 }
 void HostFaultReport(StatusType reason)
 {
     if (mode >= 7) {
+        char line[64];
+        int length;
         (void)Os_HostAtomicExchange(&report_actor, (Os_Atomic32Type)Os_HostThreadIdentity());
-        require(fprintf(stderr, "pipe_report_enter reason=%u\n", reason) >= 0);
-        require(fflush(stderr) == 0);
+        length = snprintf(line, sizeof(line), "pipe_report_enter reason=%u\n", reason);
+        write_stderr_formatted(length, line, sizeof(line));
     }
 }
 void HostFaultNativeWrite(int stream)
 {
     if ((mode >= 7) &&
         (Os_HostAtomicLoad(&report_actor) == (Os_Atomic32Type)Os_HostThreadIdentity())) {
-        require(fprintf(stderr, "pipe_report_native_write stream=%d\n", stream) >= 0);
-        require(fflush(stderr) == 0);
+        char line[64];
+        int length = snprintf(line, sizeof(line), "pipe_report_native_write stream=%d\n", stream);
+        write_stderr_formatted(length, line, sizeof(line));
     }
 }
 
@@ -119,9 +157,16 @@ static void prepare_pipe(void)
     require((saved_output >= 0) && (dup2(pipe_writer, STDOUT_FILENO) == STDOUT_FILENO));
 #endif
     require(pipe_filled != 0u);
-    require(
-        fprintf(stderr, "pipe_full mode=%d bytes=%lu\n", mode, (unsigned long)pipe_filled) >= 0);
-    require(fflush(stderr) == 0);
+    {
+        char line[96];
+        int length = snprintf(
+            line,
+            sizeof(line),
+            "pipe_full mode=%d bytes=%lu\n",
+            mode,
+            (unsigned long)pipe_filled);
+        write_stderr_formatted(length, line, sizeof(line));
+    }
 }
 
 static Os_HostThreadResultType drain_pipe(void *argument)
@@ -208,41 +253,44 @@ static int sink(
     (void)status;
     (void)context;
     if (mode >= 7) {
-        require(
-            fprintf(
-                stderr,
-                "pipe_write_enter stage=%s ticket=%llu\n",
-                output == NULL ? "receipt" : "output",
-                output == NULL ? 0ull : (unsigned long long)output->ticket) >= 0);
-        require(fflush(stderr) == 0);
+        char line[128];
+        int length = snprintf(
+            line,
+            sizeof(line),
+            "pipe_write_enter stage=%s ticket=%llu\n",
+            output == NULL ? "receipt" : "output",
+            output == NULL ? 0ull : (unsigned long long)output->ticket);
+        write_stderr_formatted(length, line, sizeof(line));
         require(write_output(output, state, status, context) != 0);
         ++pipe_written;
-        require(
-            fprintf(
-                stderr,
-                "pipe_write_complete stage=%s\n",
-                output == NULL ? "receipt" : "output") >= 0);
-        require(fflush(stderr) == 0);
+        length = snprintf(
+            line,
+            sizeof(line),
+            "pipe_write_complete stage=%s\n",
+            output == NULL ? "receipt" : "output");
+        write_stderr_formatted(length, line, sizeof(line));
         return 1;
     }
     if (output != NULL) {
-        require(
-            fprintf(
-                stderr,
-                "fault_output ticket=%llu mode=%d\n",
-                (unsigned long long)output->ticket,
-                mode) >= 0);
-        require(fflush(stderr) == 0);
+        char line[128];
+        int length = snprintf(
+            line,
+            sizeof(line),
+            "fault_output ticket=%llu mode=%d\n",
+            (unsigned long long)output->ticket,
+            mode);
+        write_stderr_formatted(length, line, sizeof(line));
         if ((mode == 5) || (mode == 6)) {
             /* Use the exact production writer, with a real failed host stream. */
             int written = write_output(output, state, status, context);
             require(written == 0);
-            require(
-                fprintf(
-                    stderr,
-                    "physical_%s failed no_receipt ticket=%llu\n",
-                    (mode == 5) ? "write" : "closed",
-                    (unsigned long long)output->ticket) >= 0);
+            length = snprintf(
+                line,
+                sizeof(line),
+                "physical_%s failed no_receipt ticket=%llu\n",
+                (mode == 5) ? "write" : "closed",
+                (unsigned long long)output->ticket);
+            write_stderr_formatted(length, line, sizeof(line));
             return 0;
         }
         if (mode == 1) {
