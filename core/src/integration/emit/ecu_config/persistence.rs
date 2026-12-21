@@ -626,9 +626,19 @@ NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_C
         // A scan and each slot request can each traverse a bank and perform a rotation.
         // The per-page allowance covers Fee dispatch, MemAcc arbitration, reads, writes, retries and repair.
         let budget = (count + 1) * (16 * (bank_size / page) + 32);
-        let dem_header = dem.map_or("", |_| "#include \"Dem_Cfg.h\"\n");
-        let pre_init = dem.map_or("", |_| "    Dem_PreInit();\n");
-        let dem_init = dem.map_or("", |_| "    else {\n        Dem_Init(NULL_PTR);\n    }\n");
+        let (dem_header, pre_init, dem_init) = match dem {
+            Some(d) if d.fim.is_some() => (
+                "#include \"Dem_Cfg.h\"\n#include \"FiM.h\"\n",
+                "    Dem_PreInit();\n",
+                "    else {\n        FiM_Init(NULL_PTR);\n        Dem_Init(NULL_PTR);\n    }\n",
+            ),
+            Some(_) => (
+                "#include \"Dem_Cfg.h\"\n",
+                "    Dem_PreInit();\n",
+                "    else {\n        Dem_Init(NULL_PTR);\n    }\n",
+            ),
+            None => ("", "", ""),
+        };
         let dem_shutdown = dem.map_or("", |_| {
             r#"        if (Ecu_DrainDemWrite() != E_OK) {
             return E_NOT_OK;

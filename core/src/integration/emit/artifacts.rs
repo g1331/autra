@@ -39,6 +39,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "ComM" => Some("COMM_STATE"),
         "Dcm" => Some("DCM_STATE"),
         "Dem" => Some("DEM_STATE"),
+        "FiM" => Some("FIM_STATE"),
         "Det" => Some("DET_STATE"),
         "Fee" => Some("FEE_STATE"),
         "MemAcc" => Some("MEMACC_STATE"),
@@ -190,6 +191,11 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         "Fls", "MemAcc", "NvM",
     ]
     .into_iter()
+    .chain(
+        delivered
+            .contains_key("bsw/diag/fim/src/FiM.c")
+            .then_some("FiM"),
+    )
     .chain(
         delivered
             .contains_key("bsw/diag/Dem/src/Dem.c")
@@ -1204,6 +1210,7 @@ fn render_native_base_types(
             "Com_SignalIdType"
                 | "Com_SignalGroupIdType"
                 | "CbkHandleIdType"
+                | "FiM_FunctionIdType"
                 | "uint16_t"
                 | "Can_HwHandleType"
         ) {
@@ -1947,6 +1954,7 @@ fn render_module_resource_consumption(
             | "LinTrcv"
             | "LinIf"
             | "LinSM"
+            | "FiM"
             | "Dem"
     ) {
         let scope = module.to_ascii_uppercase();
@@ -2204,6 +2212,10 @@ impl ImplementationPackages {
                     vec!["NvM", "Crc", "Det", "MemIf"]
                 }
             }
+            "FiM" => vec!["FiM", "Dem", "Det"],
+            "Dem" if plan.dem.as_ref().is_some_and(|d| d.fim.is_some()) => {
+                vec!["Dem", "Det", "NvM", "FiM"]
+            }
             "Dem" => vec!["Dem", "Det", "NvM"],
             "EcuM" => {
                 if plan.ecum.is_some() {
@@ -2382,6 +2394,12 @@ pub(in crate::integration) fn files(
         .iter()
         .copied()
         .chain((plan.persistence.is_some() || plan.ecum.is_some()).then_some("EcuM"))
+        .chain(
+            plan.dem
+                .as_ref()
+                .and_then(|d| d.fim.as_ref())
+                .map(|_| "FiM"),
+        )
         .chain(plan.dem.as_ref().map(|_| "Dem"))
         .chain(plan.gpt.as_ref().map(|_| "Gpt"))
         .chain(plan.watchdog.wdg.as_ref().map(|_| "Wdg"))

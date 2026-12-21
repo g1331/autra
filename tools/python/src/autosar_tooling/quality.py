@@ -459,9 +459,10 @@ def module_capability_errors(
     runtime = base / "runtime"
     os_file = runtime / "os/src/Os.c"
     delivered_runtime = {
-        directory.parent.name
+        source.stem
         for directory in module_directories(runtime, "src")
-        if (directory / f"{directory.parent.name}.c").is_file()
+        for source in directory.glob("*.c")
+        if source.stem.casefold() == directory.parent.name.casefold() and source.is_file()
     }
     if os_file.is_file():
         delivered_runtime.add("Os")

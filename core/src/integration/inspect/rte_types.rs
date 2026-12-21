@@ -101,9 +101,9 @@ pub struct RteDataType {
     pub(in crate::integration) record_fields: Vec<(String, String)>,
 }
 
-fn dem_base(symbol: &str) -> Option<&'static str> {
+fn diagnostic_base(symbol: &str) -> Option<&'static str> {
     match symbol {
-        "Dem_EventIdType" => Some("uint16"),
+        "FiM_FunctionIdType" | "Dem_EventIdType" => Some("uint16"),
         "Dem_DTCFormatType"
         | "Dem_DebouncingStateType"
         | "Dem_MonitorStatusType"
@@ -191,11 +191,21 @@ pub(in crate::integration) fn inspect(
             && emitter == "Rte_Dem_Type.h"
             && super::dem::configured(graph);
         if emitter != "RTE" && !dem_array {
-            if matches!(emitter, "Rte_Dem_Type.h" | "Dem_Types.h") {
+            if matches!(emitter, "Rte_Dem_Type.h" | "Dem_Types.h" | "FiM_Types.h") {
+                let fim = emitter == "FiM_Types.h";
+                if (symbol == "FiM_FunctionIdType") != fim
+                    || (fim
+                        && !graph
+                            .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
+                            .into_iter()
+                            .any(|module| super::schedule::definition_is(graph, module, "FiM")))
+                {
+                    return Err(invalid(datatype));
+                }
                 let bases = graph.descendants(datatype, "BASE-TYPE-REF");
                 let valid = if let [reference] = bases.as_slice() {
                     let base = graph.index(&graph.elements[*reference].text)?;
-                    dem_base(symbol).is_some_and(|expected| {
+                    diagnostic_base(symbol).is_some_and(|expected| {
                         scalar_base(graph, base).is_some_and(|(native, _, _)| native == expected)
                     })
                 } else {
@@ -268,7 +278,7 @@ pub(in crate::integration) fn inspect(
             }
             continue;
         }
-        if dem_base(symbol).is_some()
+        if diagnostic_base(symbol).is_some()
             || symbol.starts_with("Rte_")
             || symbol.starts_with("SchM_")
             || matches!(
@@ -469,7 +479,7 @@ fn numeric_constant(native: &str, raw: &str) -> Option<String> {
     let native = match native {
         "ComM_UserHandleType" => "uint16",
         "ComM_ModeType" => "uint8",
-        other => dem_base(other).unwrap_or(other),
+        other => diagnostic_base(other).unwrap_or(other),
     };
     if native == "boolean" {
         return match raw {

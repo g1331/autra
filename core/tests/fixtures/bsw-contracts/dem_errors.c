@@ -3,6 +3,7 @@
 #include "Dem_Cfg.h"
 #include "Dem_Dcm.h"
 #include "Det.h"
+#include "FiM.h"
 #include "NvM.h"
 #include <assert.h>
 #include <stdio.h>
@@ -33,6 +34,7 @@ int main(int argc, char **argv)
     } else {
         NvM_Init(NULL_PTR);
         Dem_PreInit();
+        FiM_Init(NULL_PTR);
         if (strcmp(argv[1], "stale") == 0) {
             uint8 status = 0u;
             memset(Dem_NvRam, 0xff, DEM_IMAGE_SIZE);

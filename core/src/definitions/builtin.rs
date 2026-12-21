@@ -241,7 +241,7 @@ pub(super) fn populate(
     let mut a = Author(catalog);
     for module in [
         "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Gpt", "Os", "PduR", "Rte", "Mcu", "Dem",
-        "NvM",
+        "NvM", "FiM",
     ] {
         a.container(module, 0, if module == "Can" { None } else { Some(1) })?;
     }
@@ -253,6 +253,7 @@ pub(super) fn populate(
     io::populate(&mut a)?;
     lin::populate(&mut a)?;
     diagnostic(&mut a)?;
+    function_inhibition(&mut a)?;
     error_tracing(&mut a)?;
     gpt(&mut a)?;
     operating_system(&mut a)?;
@@ -273,6 +274,38 @@ pub(super) fn populate(
     a.default(general, "Crc32P76Mode", "CRC_32P76_TABLE");
     defaults(&mut a);
     Ok(())
+}
+
+fn function_inhibition(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
+    let general = "FiM/FiMGeneral";
+    a.container(general, 1, Some(1))?;
+    a.booleans(
+        general,
+        "FiMAvailabilitySupport FiMDevErrorDetect FiMEventUpdateTriggeredByDem FiMVersionInfoApi",
+        1,
+    )?;
+    a.floats(general, "FiMMainFunctionPeriod", None, 1)?;
+    a.integers(general, "FiMMaxSummaryEvents", "0", U16, 1)?;
+    a.integers(general, "FiMMaxEventsPerFidInhibitionConfiguration FiMMaxFiMInhibitionConfigurations FiMMaxInputEventsPerSummaryEvents FiMMaxSumEventsPerFidInhibitionConfiguration", "1", U16, 0)?;
+    let fid = "FiM/FiMConfigSet/FiMFID";
+    let summary = "FiM/FiMConfigSet/FiMSummaryEvent";
+    let rule = "FiM/FiMConfigSet/FiMInhibitionConfiguration";
+    let event = "Dem/DemConfigSet/DemEventParameter";
+    a.container("FiM/FiMConfigSet", 1, Some(1))?;
+    a.container(fid, 1, None)?;
+    a.integers(fid, "FiMFunctionId", "0", U16, 1)?;
+    a.container(summary, 0, None)?;
+    a.reference(summary, "FiMInputEventRef", event, 1, None)?;
+    a.container(rule, 1, None)?;
+    a.enumeration(
+        rule,
+        "FiMInhInhibitionMask",
+        "FIM_LAST_FAILED FIM_NOT_TESTED FIM_TESTED FIM_TESTED_AND_FAILED",
+        1,
+    )?;
+    a.reference(rule, "FiMInhFunctionIdRef", fid, 1, Some(1))?;
+    a.reference(rule, "FiMInhEventRef", event, 0, None)?;
+    a.reference(rule, "FiMInhSumRef", summary, 0, None)
 }
 
 fn error_tracing(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {

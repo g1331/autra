@@ -170,6 +170,18 @@ impl ValidatedIntegrationPlan {
                 files.push((format!("include/{name}"), asset.bytes.to_vec()));
             }
         }
+        if self
+            .description()
+            .dem
+            .as_ref()
+            .is_some_and(|d| d.fim.is_some())
+        {
+            for name in ["FiM_Types.h", "FiM_Version.h"] {
+                let asset =
+                    super::outputs::trusted_asset(&format!("runtime/bsw/diag/fim/include/{name}"))?;
+                files.push((format!("include/{name}"), asset.bytes.to_vec()));
+            }
+        }
         let symbolic = super::symbolic_names::Names::new(self.description())?;
         files.extend(self.contract_headers(composition, &symbolic)?);
         let mut sections = vec![
@@ -329,7 +341,14 @@ typedef {} {}{suffix};
             let width = dem.max_data_size();
             types.push_str(&format!("\n/** Largest configured event record, one byte for an empty selection. */\ntypedef uint8 Dem_MaxDataValueType[{width}];\n"));
         }
-        let additional_types = if self.description().dem.is_some() {
+        let additional_types = if self
+            .description()
+            .dem
+            .as_ref()
+            .is_some_and(|d| d.fim.is_some())
+        {
+            "\n#include \"Dem_Types.h\"\n#include \"FiM_Types.h\""
+        } else if self.description().dem.is_some() {
             "\n#include \"Dem_Types.h\""
         } else {
             ""
@@ -929,7 +948,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
             );
             files.push((component.header.clone(), application_header.into_bytes()));
             if name == "Dem" {
-                // The mapped service uses the Dem module's existing memory sections.
+                // The mapped service uses the diagnostic module's existing memory sections.
                 continue;
             }
             files.push((
@@ -947,8 +966,8 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     ),
                 ),
             ));
-            if name == "IoHwAb" {
-                // IoHwAb owns IoHwAb_MemMap.h via its delivered BSW module header.
+            if matches!(name, "IoHwAb" | "FiM") {
+                // The service uses its own delivered BSW memory sections.
                 continue;
             }
             files.push((

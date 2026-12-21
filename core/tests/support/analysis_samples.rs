@@ -145,7 +145,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         &plan,
     );
-    let plan = super::mainline::build(&super::dem::sources()).unwrap();
+    let plan = super::mainline::build(&super::dem::with_fim(super::dem::sources())).unwrap();
     super::mainline::single_component_project_into(
         &scratch.0,
         &output.join("host-dem"),

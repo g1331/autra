@@ -31,6 +31,16 @@ pub(super) fn emit(
         .max(1);
     let extra = image_size - events * crate::DEM_ENTRY_BYTES;
     let mut macros = c_layout::banner("Public Macros");
+    if let Some(fim) = &config.fim {
+        macros.push_str(
+            "#define DEM_TRIGGER_FIM_REPORTS STD_ON /**< ECUC_Dem_00719: Notify FiM. */\n",
+        );
+        super::fim::emit(fim, config, outputs)?;
+    } else {
+        macros.push_str(
+            "#define DEM_TRIGGER_FIM_REPORTS STD_OFF /**< ECUC_Dem_00719: No FiM configured. */\n",
+        );
+    }
     let mut types = c_layout::banner("Public Types");
     let mut declarations = String::new();
     let mut tables = String::new();

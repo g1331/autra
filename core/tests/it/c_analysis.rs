@@ -165,7 +165,7 @@ fn generated_c_analysis_samples() {
         ("production-can", "UINT16", "UINT16", 22),
         ("host-cantp", "UINT16", "UINT16", 22),
         ("host-persistence", "UINT16", "UINT16", 23),
-        ("host-dem", "UINT16", "UINT16", 24),
+        ("host-dem", "UINT16", "UINT16", 25),
         ("host-uds", "UINT16", "UINT16", 24),
         ("host-control", "UINT16", "UINT16", 27),
         ("host-nm", "UINT16", "UINT16", 27),

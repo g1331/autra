@@ -5,6 +5,9 @@
 /* === Includes =========================================================== */
 #include "Dem.h"
 #include "Dem_Cfg.h"
+#if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
+#include "FiM_Dem.h"
+#endif
 #include "Dem_Dcm.h"
 #include "NvM.h"
 #include "Det.h"
@@ -61,7 +64,23 @@
 #error "Dem.c -> Rte_DemCallbacks.h: incompatible AUTOSAR release"
 #endif
 
+#if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(FIM_AR_RELEASE_MAJOR_VERSION) || !defined(FIM_AR_RELEASE_MINOR_VERSION)
+#error "Dem.c -> FiM_Dem.h: missing AUTOSAR release"
+#elif (FIM_AR_RELEASE_MAJOR_VERSION != 4U) || (FIM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Dem.c -> FiM_Dem.h: incompatible AUTOSAR release"
+#endif
+#endif
+
 /* === Private Macros ===================================================== */
+#if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
+#define DEM_NOTIFY_FIM(id, previous, current) Dem_NotifyFiM((id), (previous), (current))
+#define DEM_INIT_FIM(error)                   Dem_InitFiM(error)
+#else
+#define DEM_NOTIFY_FIM(id, previous, current) ((void)0)
+#define DEM_INIT_FIM(error)                   ((void)0)
+#endif
 #define DEM_API_OCCURRENCE                 0x19u
 #define DEM_API_LOCK                       0x1au
 #define DEM_API_UNLOCK                     0x1bu
@@ -227,6 +246,31 @@ static DEM_VAR_CLEARED uint8 dem_protected[DEM_HISTORY_SIZE]; /**< Stable view w
 #endif
 
 /* === Private Functions ================================================== */
+#if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
+#define DEM_START_SEC_CODE
+#include "Dem_MemMap.h"
+static DEM_CODE void Dem_NotifyFiM(
+    Dem_EventIdType id,
+    Dem_MonitorStatusType previous,
+    Dem_MonitorStatusType current)
+{
+    if ((dem_phase == DEM_INITIALIZED) && (previous != current)) {
+        SchM_Exit_Dem_DEM_STATE();
+        FiM_DemTriggerOnMonitorStatus(id);
+        SchM_Enter_Dem_DEM_STATE();
+    }
+}
+
+static DEM_CODE void Dem_InitFiM(uint8 error)
+{
+    if (error == 0u) {
+        FiM_DemInit();
+    }
+}
+#define DEM_STOP_SEC_CODE
+#include "Dem_MemMap.h"
+#endif
+
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 static DEM_CODE Std_ReturnType Dem_Report(uint8 api, uint8 error, Std_ReturnType result)
@@ -501,6 +545,7 @@ static DEM_CODE void Dem_Notify(uint16 event, Dem_MonitorType before)
 {
     const Dem_EventConfigType *const config = &Dem_Events[event];
     const Dem_MonitorType after = dem_monitors[event];
+    DEM_NOTIFY_FIM(config->id, before.monitor, after.monitor);
     if ((dem_phase == DEM_INITIALIZED) && (before.monitor != after.monitor) &&
         (config->monitor_changed != NULL_PTR)) {
         SchM_Exit_Dem_DEM_STATE();
@@ -1590,6 +1635,7 @@ DEM_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr)
         Dem_Flush();
     }
     SchM_Exit_Dem_DEM_STATE();
+    DEM_INIT_FIM(error);
     (void)Dem_Report(DEM_API_INIT, error, E_OK);
 }
 

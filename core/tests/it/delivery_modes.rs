@@ -415,6 +415,10 @@ fn config_only_zero_host_dependencies_across_all_module_profiles() {
             super::mainline::build(&super::dem::sources()).unwrap(),
         ),
         (
+            "host-fim",
+            super::mainline::build(&super::dem::with_fim(super::dem::sources())).unwrap(),
+        ),
+        (
             "host-uds",
             super::mainline::build(&super::uds::snapshot_records(
                 super::uds::deadline_sources("1"),

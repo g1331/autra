@@ -512,7 +512,6 @@ fn testbench_catalog_exposes_dem_freeze_frame_aging_and_snapshot_support() {
 // Rejects: ECUC_Dem_00725, 00882 => SWS_Dem_00426–00435, 00656
 // Rejects: ECUC_Dem_00786 => SWS_Dem_00654, 00677
 // Rejects: ECUC_Dem_00685, 00686 => SWS_Dem_00422–00425, SWS_Dem_CONSTR_06152, 06153
-// Rejects: ECUC_Dem_00719 => SWS_Dem_00029
 // Rejects: ECUC_Dem_00740 => SWS_Dem_00024
 // Rejects: ECUC_Dem_00793 => SWS_Dem_01047, 91025
 // Rejects: ECUC_Dem_00878 => SWS_Dem_01080, 01302, 91040
@@ -1113,5 +1112,49 @@ fn dem_is_a_scheduled_service_in_both_deliveries() {
                 );
             }
         }
+    }
+}
+
+// Verifies: ECUC_FiM_00038–00040, 00085, 00086, 00087, 00091, 00094–00096, 00100, 00102
+// Verifies: ECUC_FiM_00601, 00603, 00604, 00610–00612
+// Verifies: SWS_Fim_00002, 00007, 00013, 00016, 00061, SWS_Fim_CONSTR_00001
+#[test]
+fn fim_generates_selected_tables_and_rejects_invalid_relations() {
+    let sources = crate::support::dem::with_fim(crate::support::dem::sources());
+    let plan = build(&sources).unwrap();
+    let files = prepared_pipeline_files(&plan);
+    let config = files
+        .iter()
+        .find(|(p, _)| p.ends_with("FiM_Cfg.h"))
+        .unwrap();
+    assert!(
+        std::str::from_utf8(&config.1)
+            .unwrap()
+            .contains("#define FIM_LINK_COUNT 3u")
+    );
+    for (before, after) in [
+        ("<VALUE>42</VALUE>", "<VALUE>17</VALUE>"),
+        ("FIM_LAST_FAILED", "FIM_UNKNOWN"),
+        (
+            "/Configuration/FiM/Set/Drive",
+            "/Configuration/FiM/Set/Summary",
+        ),
+        (
+            "/Configuration/FiM/Set/Summary",
+            "/Configuration/FiM/Set/Drive",
+        ),
+        (
+            "/Configuration/Dem/Config/CounterMonitor",
+            "/Configuration/FiM/Set/Summary",
+        ),
+    ] {
+        let mut invalid = sources.clone();
+        xml_edit(
+            &mut invalid,
+            "ecuc.arxml",
+            |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "FiM"),
+            |xml| xml.replacen(before, after, 1),
+        );
+        assert!(build(&invalid).is_err(), "accepted {after}");
     }
 }

@@ -6,6 +6,8 @@ use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(in crate::integration) mod fim;
+
 pub(super) const PARAMETERS: &str = "DemCallbackInitMForEFnc DemCallbackMonitorStatusChangedFnc DemCallbackEventUdsStatusChangedFnc DemAgingRequiresNotFailedCycle DemAgingRequiresTestedCycle DemAvailabilitySupport DemClearDTCBehavior DemClearDTCLimitation DemDataElementDefaultEndianness DemDebounceCounterBasedSupport DemDebounceTimeBasedSupport DemDevErrorDetect DemEventCombinationSupport DemGeneralInterfaceSupport DemMaxNumberPrestoredFF DemOBDSupport DemPTOSupport DemResetConfirmedBitOnOverflow DemResetPendingBitOnOverflow DemStatusBitHandlingTestFailedSinceLastClear DemStatusBitStorageTestFailed DemSuppressionSupport DemTaskTime DemTriggerFiMReports DemTriggerMonitorInitBeforeClearOk DemVersionInfoApi DemClientFunctionality DemClientId DemClientUsesRte DemMaxNumberEventEntryPermanent DemTypeOfDTCSupported DemDtcStatusAvailabilityMask DemEventDisplacementStrategy DemEventMemoryEntryStorageTrigger DemMaxNumberEventEntryPrimary DemOccurrenceCounterProcessing DemTypeOfFreezeFrameRecordNumeration DemOperationCycleId DemEnableConditionId DemEnableConditionStatus DemDebounceCounterFailedThreshold DemDebounceCounterPassedThreshold DemDebounceCounterIncrementStepSize DemDebounceCounterDecrementStepSize DemDebounceCounterJumpDown DemDebounceCounterJumpUp DemDebounceCounterStorage DemDebounceBehavior DemDTCPriority DemDtcValue DemNvStorageStrategy DemEventAvailable DemEventConfirmationThreshold DemEventId DemEventKind DemEventReportingType DemFFPrestorageSupported DemAgingCycleCounterThreshold DemDataElementArraySize DemDataElementDataType DemDataElementUsePort DemDataElementProvideMonitorData DemDataElementReadFnc DemDidIdentifier DemFreezeFrameRecordNumber DemFreezeFrameRecordTrigger DemFreezeFrameRecordUpdate";
 pub(super) const REFERENCES: &str = "DemEventMemorySetRef DemNvRamBlockIdRef DemMemoryDestinationRef DemDTCAttributesRef DemDTCRef DemOperationCycleRef DemEnableConditionGroupRef DemEnableConditionRef DemDebounceCounterBasedClassRef DemAgingCycleRef DemDidDataElementClassRef DemDidClassRef DemFreezeFrameRecordClassRef DemFreezeFrameClassRef DemFreezeFrameRecNumClassRef";
 
@@ -13,6 +15,8 @@ pub(super) const REFERENCES: &str = "DemEventMemorySetRef DemNvRamBlockIdRef Dem
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DemContract {
+    #[serde(skip)]
+    pub(in crate::integration) fim: Option<fim::FiMContract>,
     pub block_id: u16,
     #[serde(skip)]
     pub aging_requires_test: bool,
@@ -155,6 +159,7 @@ impl DemContract {
                 };
                 let symbol = target.contract.symbol.as_str();
                 let interface = match symbol {
+                    "FiM_GetFunctionPermission" => "FunctionInhibition",
                     "Dem_SetEventStatus" => "DiagnosticMonitor",
                     "Dem_GetEventUdsStatus"
                     | "Dem_GetDTCOfEvent"
@@ -175,6 +180,32 @@ impl DemContract {
                         [argument] => argument.value.strip_suffix('U')?.parse::<u16>().ok(),
                         _ => None,
                     });
+                if interface == "FunctionInhibition" {
+                    if !handle.is_some_and(|id| {
+                        self.fim
+                            .as_ref()
+                            .is_some_and(|config| config.functions.contains(&id))
+                    }) || super::short_name(&component.component) != "FiM"
+                        || super::short_name(&operation.interface) != interface
+                        || super::short_name(&operation.operation) != "GetFunctionPermission"
+                        || operation.application_errors.len() != 2
+                        || operation
+                            .application_errors
+                            .get("RTE_E_FunctionInhibition_E_OK")
+                            != Some(&0)
+                        || operation
+                            .application_errors
+                            .get("RTE_E_FunctionInhibition_E_NOT_OK")
+                            != Some(&1)
+                    {
+                        return Err(reject(
+                            graph,
+                            graph.index(&operation.port)?,
+                            "FIM_SERVICE_BINDING",
+                        ));
+                    }
+                    continue;
+                }
                 let valid = handle.is_some_and(|id| match interface {
                     "DiagnosticMonitor" | "DiagnosticInfo" => self.events.iter().any(|event| {
                         event.id == id
@@ -361,7 +392,15 @@ pub(super) fn inspect(
     catalog: &crate::definitions::DefinitionCatalog,
     persistence: Option<&PersistenceContract>,
 ) -> Result<Option<DemContract>, Vec<PlanDiagnostic>> {
+    let fim = select(
+        graph,
+        &graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES"),
+        "FiM",
+    );
     if !configured(graph) {
+        if let Some(module) = fim.first() {
+            return Err(reject(graph, *module, "FIM_DEM_REQUIRED"));
+        }
         return Ok(None);
     }
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
@@ -393,11 +432,12 @@ pub(super) fn inspect(
         "DemGeneralInterfaceSupport",
         "DemPTOSupport",
         "DemStatusBitStorageTestFailed",
-        "DemTriggerFiMReports",
         "DemTriggerMonitorInitBeforeClearOk",
         "DemVersionInfoApi",
     ];
-    if profile("DemAvailabilitySupport") != Some("DEM_NO_AVAILABILITY")
+    if matches!(profile("DemTriggerFiMReports"), Some("true" | "1")) != (fim.len() == 1)
+        || fim.len() > 1
+        || profile("DemAvailabilitySupport") != Some("DEM_NO_AVAILABILITY")
         || profile("DemStatusBitHandlingTestFailedSinceLastClear") != Some("DEM_STATUS_BIT_NORMAL")
         || number(graph, general, "DemMaxNumberPrestoredFF") != Some(0)
         || profile("DemClearDTCBehavior") != Some("DEM_CLRRESP_NONVOLATILE_FINISH")
@@ -511,7 +551,12 @@ pub(super) fn inspect(
     {
         return Err(reject(graph, block, "DEM_NVM_BLOCK_LAYOUT"));
     }
+    let fim = fim
+        .first()
+        .map(|m| fim::inspect(graph, catalog, *m, module, &events))
+        .transpose()?;
     Ok(Some(DemContract {
+        fim,
         block_id,
         aging_requires_test: matches!(profile("DemAgingRequiresTestedCycle"), Some("true" | "1")),
         aging_requires_clean: matches!(

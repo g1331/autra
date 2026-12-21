@@ -541,6 +541,13 @@ pub(super) fn emit_schm_and_target_headers(
         ("NvM", "NVM"),
     ]
     .into_iter()
+    .chain(
+        description
+            .dem
+            .as_ref()
+            .and_then(|d| d.fim.as_ref())
+            .map(|_| ("FiM", "FIM")),
+    )
     .chain(description.dem.as_ref().map(|_| ("Dem", "DEM")))
     .chain(description.gpt.as_ref().map(|_| ("Gpt", "GPT")))
     .chain(description.ecum.as_ref().map(|_| ("EcuM", "ECUM")))
@@ -569,6 +576,14 @@ pub(super) fn emit_schm_and_target_headers(
     .chain(description.lin.lin_sm.as_ref().map(|_| ("LinSM", "LINSM")))
     {
         let main = match module {
+            "FiM" => code_prototypes(
+                module,
+                &main_prototype(
+                    "FIM_CODE",
+                    "FiM_MainFunction",
+                    "Poll configured Dem monitors in cyclic mode.",
+                ),
+            ),
             "Dem" => code_prototypes(
                 module,
                 &main_prototype(
@@ -635,6 +650,13 @@ pub(super) fn emit_schm_and_target_headers(
         "Fls", "MemAcc", "NvM",
     ]
     .into_iter()
+    .chain(
+        description
+            .dem
+            .as_ref()
+            .and_then(|d| d.fim.as_ref())
+            .map(|_| "FiM"),
+    )
     .chain(description.dem.as_ref().map(|_| "Dem"))
     .chain(description.gpt.as_ref().map(|_| "Gpt"))
     .chain(description.ecum.as_ref().map(|_| "EcuM"))

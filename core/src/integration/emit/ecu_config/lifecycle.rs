@@ -391,6 +391,16 @@ pub(super) fn append_stack_lifecycle(
         ));
         source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"MemAcc.h\"\n#include \"MemIf.h\"\n#include \"NvM.h\"\n");
     }
+    if description.dem.as_ref().is_some_and(|d| d.fim.is_some()) {
+        source
+            .scheduler_includes
+            .push_str("#include \"SchM_FiM.h\"\n");
+        source.versions.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            "SchM_FiM.h",
+            "RTE",
+        ));
+    }
     if description.dem.is_some() {
         source
             .scheduler_includes

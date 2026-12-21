@@ -9,6 +9,7 @@ mod det;
 mod diagnostic;
 mod dio;
 mod ecum;
+mod fim;
 mod gpt;
 mod headers;
 mod iohwab;
@@ -48,6 +49,7 @@ pub(in crate::integration) fn files(
         delivery_mode,
         outputs::OptionalModules {
             dem: description.dem.is_some(),
+            fim: description.dem.as_ref().is_some_and(|d| d.fim.is_some()),
             gpt: description.gpt.is_some(),
             ecum: description.ecum.is_some(),
             persistence: description.persistence.is_some(),

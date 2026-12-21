@@ -182,88 +182,6 @@ fn bsw_arg(name: &str, base: &str) -> String {
 }
 
 pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
-    let mut entries = String::new();
-    let mut refs = String::new();
-    let mut entities = String::new();
-    let mut options = String::new();
-    let mut events = String::new();
-    let mut runnables = String::new();
-    let mut mappings = String::new();
-    let mut interfaces = String::new();
-    let mut provider_ports = String::new();
-    let mut client_ports = String::new();
-    let mut calls = String::new();
-    let mut connectors = String::new();
-    let mut rte_mappings = String::new();
-    for service in SERVICES {
-        let name = service.name;
-        let mut operations = String::new();
-        let mut servers = String::new();
-        let mut clients = String::new();
-        let mut errors = std::collections::BTreeMap::new();
-        for method in service.operations {
-            let op = method.name;
-            let symbol = format!("Dem_{op}");
-            let path = format!("/AUTOSAR_Dem/BswModuleEntrys/{symbol}");
-            let operation = format!("/DemServices/{name}/{op}");
-            let runnable = format!("/DemServices/Dem/Behavior/{op}");
-            let mut bsw_args = bsw_arg("Handle", service.handle_base);
-            let mut cs_args = String::new();
-            for &(argument, kind, base, direction) in method.args {
-                bsw_args
-                    .push_str(&bsw_arg(argument, base).replace(">IN<", &format!(">{direction}<")));
-                let package = if kind == "boolean" {
-                    "Services"
-                } else {
-                    "DemServices"
-                };
-                write!(cs_args, r#"<ARGUMENT-DATA-PROTOTYPE><SHORT-NAME>{argument}</SHORT-NAME><TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/{package}/{kind}</TYPE-TREF><DIRECTION>{direction}</DIRECTION></ARGUMENT-DATA-PROTOTYPE>"#).unwrap();
-            }
-            if !cs_args.is_empty() {
-                cs_args = format!("<ARGUMENTS>{cs_args}</ARGUMENTS>");
-            }
-            let synchronous = !matches!(op, "SetEnableCondition" | "RestartOperationCycle");
-            write!(entries, r#"<BSW-MODULE-ENTRY><SHORT-NAME>{symbol}</SHORT-NAME><IS-REENTRANT>true</IS-REENTRANT><IS-SYNCHRONOUS>{synchronous}</IS-SYNCHRONOUS><CALL-TYPE>REGULAR</CALL-TYPE><EXECUTION-CONTEXT>UNSPECIFIED</EXECUTION-CONTEXT><SW-SERVICE-IMPL-POLICY>STANDARD</SW-SERVICE-IMPL-POLICY><BSW-ENTRY-KIND>CONCRETE</BSW-ENTRY-KIND><RETURN-TYPE><SHORT-NAME>result</SHORT-NAME><CATEGORY>VALUE</CATEGORY>{}</RETURN-TYPE><ARGUMENTS>{bsw_args}</ARGUMENTS></BSW-MODULE-ENTRY>"#, properties("/SelectedBswTypes/Native1")).unwrap();
-            write!(refs, r#"<BSW-MODULE-ENTRY-REF-CONDITIONAL><BSW-MODULE-ENTRY-REF DEST="BSW-MODULE-ENTRY">{path}</BSW-MODULE-ENTRY-REF></BSW-MODULE-ENTRY-REF-CONDITIONAL>"#).unwrap();
-            write!(entities, r#"<BSW-CALLED-ENTITY><SHORT-NAME>{symbol}Entity</SHORT-NAME><IMPLEMENTED-ENTRY-REF DEST="BSW-MODULE-ENTRY">{path}</IMPLEMENTED-ENTRY-REF></BSW-CALLED-ENTITY>"#).unwrap();
-            write!(runnables, "<RUNNABLE-ENTITY><SHORT-NAME>{op}</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>true</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>{symbol}</SYMBOL></RUNNABLE-ENTITY>").unwrap();
-            write!(mappings, r#"<SWC-BSW-RUNNABLE-MAPPING><BSW-ENTITY-REF DEST="BSW-CALLED-ENTITY">/AUTOSAR_Dem/Dem/Behavior/{symbol}Entity</BSW-ENTITY-REF><SWC-RUNNABLE-REF DEST="RUNNABLE-ENTITY">{runnable}</SWC-RUNNABLE-REF></SWC-BSW-RUNNABLE-MAPPING>"#).unwrap();
-            let mut error_refs = String::new();
-            for &(error, code) in [("E_OK", 0), ("E_NOT_OK", 1)].iter().chain(method.errors) {
-                errors.insert(error, code);
-                write!(error_refs,r#"<POSSIBLE-ERROR-REF DEST="APPLICATION-ERROR">/DemServices/{name}/{error}</POSSIBLE-ERROR-REF>"#).unwrap();
-            }
-            write!(operations,r#"<CLIENT-SERVER-OPERATION><SHORT-NAME>{op}</SHORT-NAME>{cs_args}<POSSIBLE-ERROR-REFS>{error_refs}</POSSIBLE-ERROR-REFS></CLIENT-SERVER-OPERATION>"#).unwrap();
-            write!(servers, r#"<SERVER-COM-SPEC><OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</OPERATION-REF><QUEUE-LENGTH>1</QUEUE-LENGTH></SERVER-COM-SPEC>"#).unwrap();
-            write!(clients, r#"<CLIENT-COM-SPEC><OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</OPERATION-REF></CLIENT-COM-SPEC>"#).unwrap();
-            for &(suffix, _) in service.ports {
-                let p = format!("/DemServices/Dem/{name}{suffix}");
-                let r = format!("/Application/Ingress/{name}{suffix}");
-                let event = format!("/DemServices/Dem/Behavior/Invoke{op}{suffix}");
-                write!(events, r#"<OPERATION-INVOKED-EVENT><SHORT-NAME>Invoke{op}{suffix}</SHORT-NAME><START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">{runnable}</START-ON-EVENT-REF><OPERATION-IREF><CONTEXT-P-PORT-REF DEST="P-PORT-PROTOTYPE">{p}</CONTEXT-P-PORT-REF><TARGET-PROVIDED-OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</TARGET-PROVIDED-OPERATION-REF></OPERATION-IREF></OPERATION-INVOKED-EVENT>"#).unwrap();
-                write!(calls, r#"<SYNCHRONOUS-SERVER-CALL-POINT><SHORT-NAME>Call{op}{suffix}</SHORT-NAME><OPERATION-IREF><CONTEXT-R-PORT-REF DEST="R-PORT-PROTOTYPE">{r}</CONTEXT-R-PORT-REF><TARGET-REQUIRED-OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</TARGET-REQUIRED-OPERATION-REF></OPERATION-IREF></SYNCHRONOUS-SERVER-CALL-POINT>"#).unwrap();
-                write!(rte_mappings, r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{op}{suffix}</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping/RteEventIsMappedToTask</DEFINITION-REF><VALUE>false</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping/RteEventRef</DEFINITION-REF><VALUE-REF DEST="OPERATION-INVOKED-EVENT">{event}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#).unwrap();
-            }
-        }
-        let possible:String = errors.into_iter().map(|(error,code)|format!("<APPLICATION-ERROR><SHORT-NAME>{error}</SHORT-NAME><ERROR-CODE>{code}</ERROR-CODE></APPLICATION-ERROR>")).collect();
-        write!(interfaces, r#"<CLIENT-SERVER-INTERFACE><SHORT-NAME>{name}</SHORT-NAME><IS-SERVICE>true</IS-SERVICE><SERVICE-KIND>DIAGNOSTIC-EVENT-MANAGER</SERVICE-KIND><OPERATIONS>{operations}</OPERATIONS><POSSIBLE-ERRORS>{possible}</POSSIBLE-ERRORS></CLIENT-SERVER-INTERFACE>"#).unwrap();
-        for &(suffix, handle) in service.ports {
-            let p = format!("/DemServices/Dem/{name}{suffix}");
-            let r = format!("/Application/Ingress/{name}{suffix}");
-            write!(options, r#"<PORT-API-OPTION><PORT-ARG-VALUES><PORT-DEFINED-ARGUMENT-VALUE><VALUE><NUMERICAL-VALUE-SPECIFICATION><VALUE>{}</VALUE></NUMERICAL-VALUE-SPECIFICATION></VALUE><VALUE-TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/DemServices/{}</VALUE-TYPE-TREF></PORT-DEFINED-ARGUMENT-VALUE></PORT-ARG-VALUES><PORT-REF DEST="P-PORT-PROTOTYPE">{p}</PORT-REF></PORT-API-OPTION>"#, handle, service.handle_type).unwrap();
-            write!(provider_ports, r#"<P-PORT-PROTOTYPE><SHORT-NAME>{name}{suffix}</SHORT-NAME><PROVIDED-COM-SPECS>{servers}</PROVIDED-COM-SPECS><PROVIDED-INTERFACE-TREF DEST="CLIENT-SERVER-INTERFACE">/DemServices/{name}</PROVIDED-INTERFACE-TREF></P-PORT-PROTOTYPE>"#).unwrap();
-            write!(client_ports, r#"<R-PORT-PROTOTYPE><SHORT-NAME>{name}{suffix}</SHORT-NAME><REQUIRED-COM-SPECS>{clients}</REQUIRED-COM-SPECS><REQUIRED-INTERFACE-TREF DEST="CLIENT-SERVER-INTERFACE">/DemServices/{name}</REQUIRED-INTERFACE-TREF></R-PORT-PROTOTYPE>"#).unwrap();
-            write!(connectors, r#"<ASSEMBLY-SW-CONNECTOR><SHORT-NAME>Dem{name}{suffix}</SHORT-NAME><PROVIDER-IREF><CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/Pipeline/DemService</CONTEXT-COMPONENT-REF><TARGET-P-PORT-REF DEST="P-PORT-PROTOTYPE">{p}</TARGET-P-PORT-REF></PROVIDER-IREF><REQUESTER-IREF><CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/Pipeline/IngressInstance</CONTEXT-COMPONENT-REF><TARGET-R-PORT-REF DEST="R-PORT-PROTOTYPE">{r}</TARGET-R-PORT-REF></REQUESTER-IREF></ASSEMBLY-SW-CONNECTOR>"#).unwrap();
-        }
-    }
-    for (marker, append) in [("</IMPLEMENTED-ENTRYS>", refs), ("</ENTITYS>", entities)] {
-        change(
-            &mut sources,
-            "Dem.arxml",
-            marker,
-            &format!("{append}{marker}"),
-        );
-    }
     change(
         &mut sources,
         "Dem.arxml",
@@ -284,12 +202,6 @@ pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
             base("Dtc", "uint32 *", 64),
             base("Counter", "sint8 *", 64)
         ),
-    );
-    change(
-        &mut sources,
-        "Dem.arxml",
-        "<BSW-MODULE-ENTRY>",
-        &format!("{entries}<BSW-MODULE-ENTRY>"),
     );
     let types = [
         datatype("Dem_EventIdType", "/AUTOSAR_Dem/UInt16", "Rte_Dem_Type.h"),
@@ -325,11 +237,142 @@ pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
         datatype("uint8", "/SelectedBswTypes/Native7", "RTE"),
     ]
     .concat();
+    bind_services(sources, "Dem", SERVICES, types, "DIAGNOSTIC-EVENT-MANAGER")
+}
+
+pub(super) fn with_permission(mut sources: Vec<InputSource>) -> Vec<InputSource> {
+    change(
+        &mut sources,
+        "FiM.arxml",
+        "<ELEMENTS>",
+        &format!(
+            "<ELEMENTS>{}{}",
+            base("FunctionId", "FiM_FunctionIdType", 16),
+            base("Permission", "boolean *", 64)
+        ),
+    );
+    let types = datatype("FiM_FunctionIdType", "/AUTOSAR_Dem/UInt16", "FiM_Types.h");
+    let service = Service {
+        name: "FunctionInhibition",
+        handle_type: "FiM_FunctionIdType",
+        handle_base: "/AUTOSAR_FiM/FunctionId",
+        ports: &[("", 42)],
+        operations: &[Operation {
+            name: "GetFunctionPermission",
+            args: &[("Permission", "boolean", "/AUTOSAR_FiM/Permission", "OUT")],
+            errors: &[],
+        }],
+    };
+    bind_services(
+        sources,
+        "FiM",
+        &[service],
+        types,
+        "FUNCTION-INHIBITION-MANAGER",
+    )
+}
+
+fn bind_services(
+    mut sources: Vec<InputSource>,
+    module: &str,
+    services: &[Service],
+    types: String,
+    kind: &str,
+) -> Vec<InputSource> {
+    let package = format!("{module}Services");
+    let file = format!("{module}.arxml");
+    let mut entries = String::new();
+    let mut refs = String::new();
+    let mut entities = String::new();
+    let mut options = String::new();
+    let mut events = String::new();
+    let mut runnables = String::new();
+    let mut mappings = String::new();
+    let mut interfaces = String::new();
+    let mut provider_ports = String::new();
+    let mut client_ports = String::new();
+    let mut calls = String::new();
+    let mut connectors = String::new();
+    let mut rte_mappings = String::new();
+    for service in services {
+        let name = service.name;
+        let port = if module == "FiM" { "Func_Drive" } else { name };
+        let mut operations = String::new();
+        let mut servers = String::new();
+        let mut clients = String::new();
+        let mut errors = std::collections::BTreeMap::new();
+        for method in service.operations {
+            let op = method.name;
+            let symbol = format!("{module}_{op}");
+            let path = format!("/AUTOSAR_{module}/BswModuleEntrys/{symbol}");
+            let operation = format!("/{module}Services/{name}/{op}");
+            let runnable = format!("/{module}Services/{module}/Behavior/{op}");
+            let mut bsw_args = bsw_arg(
+                if module == "FiM" { "FID" } else { "Handle" },
+                service.handle_base,
+            );
+            let mut cs_args = String::new();
+            for &(argument, kind, base, direction) in method.args {
+                bsw_args
+                    .push_str(&bsw_arg(argument, base).replace(">IN<", &format!(">{direction}<")));
+                let argument_package = if kind == "boolean" {
+                    "Services"
+                } else {
+                    &package
+                };
+                write!(cs_args, r#"<ARGUMENT-DATA-PROTOTYPE><SHORT-NAME>{argument}</SHORT-NAME><TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/{argument_package}/{kind}</TYPE-TREF><DIRECTION>{direction}</DIRECTION></ARGUMENT-DATA-PROTOTYPE>"#).unwrap();
+            }
+            if !cs_args.is_empty() {
+                cs_args = format!("<ARGUMENTS>{cs_args}</ARGUMENTS>");
+            }
+            let synchronous = !matches!(op, "SetEnableCondition" | "RestartOperationCycle");
+            write!(entries, r#"<BSW-MODULE-ENTRY><SHORT-NAME>{symbol}</SHORT-NAME><IS-REENTRANT>true</IS-REENTRANT><IS-SYNCHRONOUS>{synchronous}</IS-SYNCHRONOUS><CALL-TYPE>REGULAR</CALL-TYPE><EXECUTION-CONTEXT>UNSPECIFIED</EXECUTION-CONTEXT><SW-SERVICE-IMPL-POLICY>STANDARD</SW-SERVICE-IMPL-POLICY><BSW-ENTRY-KIND>CONCRETE</BSW-ENTRY-KIND><RETURN-TYPE><SHORT-NAME>result</SHORT-NAME><CATEGORY>VALUE</CATEGORY>{}</RETURN-TYPE><ARGUMENTS>{bsw_args}</ARGUMENTS></BSW-MODULE-ENTRY>"#, properties("/SelectedBswTypes/Native1")).unwrap();
+            write!(refs, r#"<BSW-MODULE-ENTRY-REF-CONDITIONAL><BSW-MODULE-ENTRY-REF DEST="BSW-MODULE-ENTRY">{path}</BSW-MODULE-ENTRY-REF></BSW-MODULE-ENTRY-REF-CONDITIONAL>"#).unwrap();
+            write!(entities, r#"<BSW-CALLED-ENTITY><SHORT-NAME>{symbol}Entity</SHORT-NAME><IMPLEMENTED-ENTRY-REF DEST="BSW-MODULE-ENTRY">{path}</IMPLEMENTED-ENTRY-REF></BSW-CALLED-ENTITY>"#).unwrap();
+            write!(runnables, "<RUNNABLE-ENTITY><SHORT-NAME>{op}</SHORT-NAME><CAN-BE-INVOKED-CONCURRENTLY>true</CAN-BE-INVOKED-CONCURRENTLY><SYMBOL>{symbol}</SYMBOL></RUNNABLE-ENTITY>").unwrap();
+            write!(mappings, r#"<SWC-BSW-RUNNABLE-MAPPING><BSW-ENTITY-REF DEST="BSW-CALLED-ENTITY">/AUTOSAR_{module}/{module}/Behavior/{symbol}Entity</BSW-ENTITY-REF><SWC-RUNNABLE-REF DEST="RUNNABLE-ENTITY">{runnable}</SWC-RUNNABLE-REF></SWC-BSW-RUNNABLE-MAPPING>"#).unwrap();
+            let mut error_refs = String::new();
+            for &(error, code) in [("E_OK", 0), ("E_NOT_OK", 1)].iter().chain(method.errors) {
+                errors.insert(error, code);
+                write!(error_refs,r#"<POSSIBLE-ERROR-REF DEST="APPLICATION-ERROR">/{module}Services/{name}/{error}</POSSIBLE-ERROR-REF>"#).unwrap();
+            }
+            write!(operations,r#"<CLIENT-SERVER-OPERATION><SHORT-NAME>{op}</SHORT-NAME>{cs_args}<POSSIBLE-ERROR-REFS>{error_refs}</POSSIBLE-ERROR-REFS></CLIENT-SERVER-OPERATION>"#).unwrap();
+            write!(servers, r#"<SERVER-COM-SPEC><OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</OPERATION-REF><QUEUE-LENGTH>1</QUEUE-LENGTH></SERVER-COM-SPEC>"#).unwrap();
+            write!(clients, r#"<CLIENT-COM-SPEC><OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</OPERATION-REF></CLIENT-COM-SPEC>"#).unwrap();
+            for &(suffix, _) in service.ports {
+                let p = format!("/{module}Services/{module}/{port}{suffix}");
+                let r = format!("/Application/Ingress/{port}{suffix}");
+                let event = format!("/{module}Services/{module}/Behavior/Invoke{op}{suffix}");
+                write!(events, r#"<OPERATION-INVOKED-EVENT><SHORT-NAME>Invoke{op}{suffix}</SHORT-NAME><START-ON-EVENT-REF DEST="RUNNABLE-ENTITY">{runnable}</START-ON-EVENT-REF><OPERATION-IREF><CONTEXT-P-PORT-REF DEST="P-PORT-PROTOTYPE">{p}</CONTEXT-P-PORT-REF><TARGET-PROVIDED-OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</TARGET-PROVIDED-OPERATION-REF></OPERATION-IREF></OPERATION-INVOKED-EVENT>"#).unwrap();
+                write!(calls, r#"<SYNCHRONOUS-SERVER-CALL-POINT><SHORT-NAME>Call{op}{suffix}</SHORT-NAME><OPERATION-IREF><CONTEXT-R-PORT-REF DEST="R-PORT-PROTOTYPE">{r}</CONTEXT-R-PORT-REF><TARGET-REQUIRED-OPERATION-REF DEST="CLIENT-SERVER-OPERATION">{operation}</TARGET-REQUIRED-OPERATION-REF></OPERATION-IREF></SYNCHRONOUS-SERVER-CALL-POINT>"#).unwrap();
+                write!(rte_mappings, r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{op}{suffix}</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping/RteEventIsMappedToTask</DEFINITION-REF><VALUE>false</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance/RteEventToTaskMapping/RteEventRef</DEFINITION-REF><VALUE-REF DEST="OPERATION-INVOKED-EVENT">{event}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#).unwrap();
+            }
+        }
+        let possible:String = errors.into_iter().map(|(error,code)|format!("<APPLICATION-ERROR><SHORT-NAME>{error}</SHORT-NAME><ERROR-CODE>{code}</ERROR-CODE></APPLICATION-ERROR>")).collect();
+        write!(interfaces, r#"<CLIENT-SERVER-INTERFACE><SHORT-NAME>{name}</SHORT-NAME><IS-SERVICE>true</IS-SERVICE><SERVICE-KIND>{kind}</SERVICE-KIND><OPERATIONS>{operations}</OPERATIONS><POSSIBLE-ERRORS>{possible}</POSSIBLE-ERRORS></CLIENT-SERVER-INTERFACE>"#).unwrap();
+        for &(suffix, handle) in service.ports {
+            let p = format!("/{module}Services/{module}/{port}{suffix}");
+            let r = format!("/Application/Ingress/{port}{suffix}");
+            write!(options, r#"<PORT-API-OPTION><PORT-ARG-VALUES><PORT-DEFINED-ARGUMENT-VALUE><VALUE><NUMERICAL-VALUE-SPECIFICATION><VALUE>{}</VALUE></NUMERICAL-VALUE-SPECIFICATION></VALUE><VALUE-TYPE-TREF DEST="IMPLEMENTATION-DATA-TYPE">/{module}Services/{}</VALUE-TYPE-TREF></PORT-DEFINED-ARGUMENT-VALUE></PORT-ARG-VALUES><PORT-REF DEST="P-PORT-PROTOTYPE">{p}</PORT-REF></PORT-API-OPTION>"#, handle, service.handle_type).unwrap();
+            write!(provider_ports, r#"<P-PORT-PROTOTYPE><SHORT-NAME>{port}{suffix}</SHORT-NAME><PROVIDED-COM-SPECS>{servers}</PROVIDED-COM-SPECS><PROVIDED-INTERFACE-TREF DEST="CLIENT-SERVER-INTERFACE">/{module}Services/{name}</PROVIDED-INTERFACE-TREF></P-PORT-PROTOTYPE>"#).unwrap();
+            write!(client_ports, r#"<R-PORT-PROTOTYPE><SHORT-NAME>{port}{suffix}</SHORT-NAME><REQUIRED-COM-SPECS>{clients}</REQUIRED-COM-SPECS><REQUIRED-INTERFACE-TREF DEST="CLIENT-SERVER-INTERFACE">/{module}Services/{name}</REQUIRED-INTERFACE-TREF></R-PORT-PROTOTYPE>"#).unwrap();
+            write!(connectors, r#"<ASSEMBLY-SW-CONNECTOR><SHORT-NAME>{module}{name}{suffix}</SHORT-NAME><PROVIDER-IREF><CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/Pipeline/{module}Service</CONTEXT-COMPONENT-REF><TARGET-P-PORT-REF DEST="P-PORT-PROTOTYPE">{p}</TARGET-P-PORT-REF></PROVIDER-IREF><REQUESTER-IREF><CONTEXT-COMPONENT-REF DEST="SW-COMPONENT-PROTOTYPE">/Application/Pipeline/IngressInstance</CONTEXT-COMPONENT-REF><TARGET-R-PORT-REF DEST="R-PORT-PROTOTYPE">{r}</TARGET-R-PORT-REF></REQUESTER-IREF></ASSEMBLY-SW-CONNECTOR>"#).unwrap();
+        }
+    }
+    for (marker, append) in [("</IMPLEMENTED-ENTRYS>", refs), ("</ENTITYS>", entities)] {
+        change(&mut sources, &file, marker, &format!("{append}{marker}"));
+    }
+    change(
+        &mut sources,
+        &file,
+        "<BSW-MODULE-ENTRY>",
+        &format!("{entries}<BSW-MODULE-ENTRY>"),
+    );
     let service = format!(
-        r#"<AR-PACKAGE><SHORT-NAME>DemServices</SHORT-NAME><ELEMENTS>{types}{interfaces}
-<SERVICE-SW-COMPONENT-TYPE><SHORT-NAME>Dem</SHORT-NAME><PORTS>{provider_ports}</PORTS><INTERNAL-BEHAVIORS><SWC-INTERNAL-BEHAVIOR><SHORT-NAME>Behavior</SHORT-NAME><EVENTS>{events}</EVENTS><PORT-API-OPTIONS>{options}</PORT-API-OPTIONS><RUNNABLES>{runnables}</RUNNABLES><SUPPORTS-MULTIPLE-INSTANTIATION>false</SUPPORTS-MULTIPLE-INSTANTIATION></SWC-INTERNAL-BEHAVIOR></INTERNAL-BEHAVIORS></SERVICE-SW-COMPONENT-TYPE>
-<SWC-IMPLEMENTATION><SHORT-NAME>DemImplementation</SHORT-NAME><PROGRAMMING-LANGUAGE>C</PROGRAMMING-LANGUAGE><BEHAVIOR-REF DEST="SWC-INTERNAL-BEHAVIOR">/DemServices/Dem/Behavior</BEHAVIOR-REF></SWC-IMPLEMENTATION>
-<SWC-BSW-MAPPING><SHORT-NAME>DemMethods</SHORT-NAME><BSW-BEHAVIOR-REF DEST="BSW-INTERNAL-BEHAVIOR">/AUTOSAR_Dem/Dem/Behavior</BSW-BEHAVIOR-REF><RUNNABLE-MAPPINGS>{mappings}</RUNNABLE-MAPPINGS><SWC-BEHAVIOR-REF DEST="SWC-INTERNAL-BEHAVIOR">/DemServices/Dem/Behavior</SWC-BEHAVIOR-REF></SWC-BSW-MAPPING>
+        r#"<AR-PACKAGE><SHORT-NAME>{module}Services</SHORT-NAME><ELEMENTS>{types}{interfaces}
+<SERVICE-SW-COMPONENT-TYPE><SHORT-NAME>{module}</SHORT-NAME><PORTS>{provider_ports}</PORTS><INTERNAL-BEHAVIORS><SWC-INTERNAL-BEHAVIOR><SHORT-NAME>Behavior</SHORT-NAME><EVENTS>{events}</EVENTS><PORT-API-OPTIONS>{options}</PORT-API-OPTIONS><RUNNABLES>{runnables}</RUNNABLES><SUPPORTS-MULTIPLE-INSTANTIATION>false</SUPPORTS-MULTIPLE-INSTANTIATION></SWC-INTERNAL-BEHAVIOR></INTERNAL-BEHAVIORS></SERVICE-SW-COMPONENT-TYPE>
+<SWC-IMPLEMENTATION><SHORT-NAME>{module}Implementation</SHORT-NAME><PROGRAMMING-LANGUAGE>C</PROGRAMMING-LANGUAGE><BEHAVIOR-REF DEST="SWC-INTERNAL-BEHAVIOR">/{module}Services/{module}/Behavior</BEHAVIOR-REF></SWC-IMPLEMENTATION>
+<SWC-BSW-MAPPING><SHORT-NAME>{module}Methods</SHORT-NAME><BSW-BEHAVIOR-REF DEST="BSW-INTERNAL-BEHAVIOR">/AUTOSAR_{module}/{module}/Behavior</BSW-BEHAVIOR-REF><RUNNABLE-MAPPINGS>{mappings}</RUNNABLE-MAPPINGS><SWC-BEHAVIOR-REF DEST="SWC-INTERNAL-BEHAVIOR">/{module}Services/{module}/Behavior</SWC-BEHAVIOR-REF></SWC-BSW-MAPPING>
 </ELEMENTS></AR-PACKAGE>"#
     );
     change(
@@ -349,6 +392,12 @@ pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
         "ingress.arxml",
         |node| named(node, "RUNNABLE-ENTITY", "Periodic"),
         |xml| {
+            if xml.contains("</SERVER-CALL-POINTS>") {
+                return xml.replace(
+                    "</SERVER-CALL-POINTS>",
+                    &format!("{calls}</SERVER-CALL-POINTS>"),
+                );
+            }
             xml.replace(
                 "<SYMBOL>",
                 &format!("<SERVER-CALL-POINTS>{calls}</SERVER-CALL-POINTS><SYMBOL>"),
@@ -362,8 +411,11 @@ pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
         "DcmService",
     );
     let dem_instance = instance
-        .replace("DcmService", "DemService")
-        .replace("/Services/DemService", "/DemServices/Dem");
+        .replace("DcmService", &format!("{module}Service"))
+        .replace(
+            &format!("/Services/{module}Service"),
+            &format!("/{package}/{module}"),
+        );
     change(
         &mut sources,
         "composition.arxml",
@@ -385,7 +437,12 @@ pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
                     .descendants()
                     .any(|child| child.text() == Some("/Application/Pipeline/DcmService"))
         },
-        |xml| format!("{xml}{}", xml.replace("DcmService", "DemService")),
+        |xml| {
+            format!(
+                "{xml}{}",
+                xml.replace("DcmService", &format!("{module}Service"))
+            )
+        },
     );
     xml_edit(
         &mut sources,
@@ -396,11 +453,16 @@ pub(super) fn with_services(mut sources: Vec<InputSource>) -> Vec<InputSource> {
                     .descendants()
                     .any(|child| child.text() == Some("/Application/Pipeline/DcmService"))
         },
-        |xml| format!("{xml}{}", xml.replace("DcmService", "DemService")),
+        |xml| {
+            format!(
+                "{xml}{}",
+                xml.replace("DcmService", &format!("{module}Service"))
+            )
+        },
     );
     let dcm = subtree(&sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "DcmService");
     let boundary = dcm.find("<SUB-CONTAINERS>").unwrap();
-    let instance = dcm[..boundary].replace("DcmService", "DemService");
+    let instance = dcm[..boundary].replace("DcmService", &format!("{module}Service"));
     change(
         &mut sources,
         "ecuc.arxml",

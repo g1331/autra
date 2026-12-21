@@ -65,6 +65,7 @@ if(WIN32 OR UNIX)
     )
     add_library(runtime_ide_index OBJECT EXCLUDE_FROM_ALL ${runtime_ide_sources})
     target_link_libraries(runtime_ide_index PRIVATE bsw_reference)
+    target_compile_definitions(runtime_ide_index PRIVATE AUTRA_HOST_FIM=1)
     target_include_directories(runtime_ide_index PRIVATE
         "${bsw}/comm/CanTp/src"
         "${bsw}/comm/Com/src"
@@ -240,3 +241,12 @@ add_test(NAME dem_writes COMMAND test_dem_writes)
 add_executable(test_routing test_routing.c)
 target_link_libraries(test_routing PRIVATE bsw_reference unity)
 add_test(NAME routing COMMAND test_routing)
+
+add_executable(test_fim test_fim.c)
+target_link_libraries(test_fim PRIVATE bsw_reference unity)
+add_test(NAME fim COMMAND test_fim)
+
+add_executable(test_fim_polling test_fim.c)
+target_compile_definitions(test_fim_polling PRIVATE TEST_FIM_POLLING)
+target_link_libraries(test_fim_polling PRIVATE bsw_reference unity)
+add_test(NAME fim_polling COMMAND test_fim_polling)

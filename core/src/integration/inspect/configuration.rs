@@ -568,6 +568,10 @@ fn inspect_with_catalog(
     allowed.extend(super::persistence::NVM_PARAMETERS.split_ascii_whitespace());
     let mut allowed_references: BTreeSet<_> = SUPPORTED_REFERENCES.split_whitespace().collect();
     allowed_references.extend(RUNTIME_REFERENCES.split_ascii_whitespace());
+    allowed.extend("FiMAvailabilitySupport FiMDevErrorDetect FiMEventUpdateTriggeredByDem FiMVersionInfoApi FiMMainFunctionPeriod FiMMaxSummaryEvents FiMMaxEventsPerFidInhibitionConfiguration FiMMaxFiMInhibitionConfigurations FiMMaxInputEventsPerSummaryEvents FiMMaxSumEventsPerFidInhibitionConfiguration FiMFunctionId FiMInhInhibitionMask".split_ascii_whitespace());
+    allowed_references.extend(
+        "FiMInputEventRef FiMInhFunctionIdRef FiMInhEventRef FiMInhSumRef".split_ascii_whitespace(),
+    );
     allowed.extend(super::dem::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
     allowed.extend(super::network_management::PARAMETERS.split_ascii_whitespace());
@@ -695,6 +699,7 @@ fn inspect_with_catalog(
             || ["CanSM", "CanNm", "Nm"]
                 .iter()
                 .any(|module| definition_is(graph, *index, module))
+            || definition_is(graph, *index, "FiM")
             || (super::dem::configured(graph) && definition_is(graph, *index, "Dem"))
     }));
     // All configuration is generated before compilation; link-time and post-build

@@ -50,7 +50,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
     ("System Services", [
         d("Os", "OS"), d("BswM", "BSWModeManager"), d("Det", "DefaultErrorTracer"),
         d("EcuM", "ECUStateManager"), d("WdgM", "WatchdogManager"),
-        d("WdgIf", "WatchdogInterface"), m("FiM", "FunctionInhibitionManager"),
+        d("WdgIf", "WatchdogInterface"), d("FiM", "FunctionInhibitionManager"),
         m("HwTm", "HWTestManager"), m("StbM", "SynchronizedTimeBaseManager"),
         m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
         m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
@@ -353,6 +353,7 @@ def focused(tallies: dict[str, Tally]) -> str:
         ("Det", 36, 104),
         ("EcuM", 206, 104),
         ("Dem", 36, 172),
+        ("FiM", 36, 240),
         ("WdgM", 206, 172),
         ("WdgIf", 206, 240),
     ):

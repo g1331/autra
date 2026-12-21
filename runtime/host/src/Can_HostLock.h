@@ -40,6 +40,9 @@ typedef enum {
     CAN_HOST_AREA_LINIF,
     CAN_HOST_AREA_LINSM,
     CAN_HOST_AREA_RTE,
+#if (AUTRA_HOST_FIM == 1)
+    CAN_HOST_AREA_FIM,
+#endif
     CAN_HOST_AREA_COUNT
 } Can_HostAreaType;
 
