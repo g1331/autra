@@ -79,58 +79,115 @@ label.checkbox-field > input[type='checkbox'] {
 .delivery-testbench-cta {
   gap: 6px;
 }
-.delivery-mode-field {
+.delivery-mode-strip {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  margin-bottom: 14px;
+  min-width: 0;
 }
 .delivery-mode-label {
-  font-size: var(--font-label, 12px);
-  font-weight: 500;
-  color: var(--ink-muted, var(--muted));
+  font-size: var(--font-label, 11px);
+  font-weight: 600;
+  color: var(--secondary);
+}
+.delivery-mode-cards-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
 }
 .delivery-mode-group {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
-.delivery-mode-option {
+.delivery-mode-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
+  align-items: stretch;
+  justify-content: center;
   gap: 4px;
   min-width: 0;
   height: auto;
-  padding: 10px 12px;
+  padding: 9px 11px;
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
-  color: var(--ink, var(--text));
-  white-space: normal;
+  color: var(--text);
   transition:
-    border-color var(--motion-control) var(--motion-ease-out),
-    background-color var(--motion-control) var(--motion-ease-out),
-    box-shadow var(--motion-control) var(--motion-ease-out);
+    border-color var(--motion-instant) var(--motion-ease-out),
+    background-color var(--motion-instant) var(--motion-ease-out),
+    box-shadow var(--motion-instant) var(--motion-ease-out);
 }
-.delivery-mode-option:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--primary) 55%, var(--line));
+.delivery-mode-card:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-strong);
 }
-.delivery-mode-option.is-selected {
+.delivery-mode-card.is-selected {
   border-color: var(--primary);
-  background: var(--primary-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent);
+  background: var(--card);
+  box-shadow: inset 2px 0 0 var(--primary);
 }
-.delivery-mode-option-title {
+.delivery-mode-card.is-sdk-seam {
+  border-style: dashed;
+}
+.delivery-mode-card.is-sdk-seam.is-linked {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--teal) 52%, var(--line));
+  box-shadow: inset 2px 0 0 var(--teal);
+}
+.delivery-mode-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.delivery-mode-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-weight: 600;
-  font-size: 13px;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.delivery-mode-option-summary {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--ink-muted, var(--muted));
+.delivery-mode-card-title > svg {
+  flex: none;
+  color: var(--teal);
+}
+.delivery-mode-card-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  line-height: 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: var(--shell);
+  color: var(--secondary);
+  border: 1px solid var(--line);
+}
+.delivery-mode-card-tag.is-ready {
+  color: var(--success);
+  background: var(--success-bg);
+  border-color: color-mix(in srgb, var(--success) 32%, var(--line));
+}
+.delivery-mode-card-line {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .delivery-boundary-grid {
   display: grid;
@@ -462,8 +519,21 @@ label.checkbox-field > input[type='checkbox'] {
   margin: 0;
   min-width: 0;
 }
+@media (max-width: 960px) {
+  .delivery-mode-cards-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 640px) {
   .delivery-mode-group {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .delivery-mode-card {
+    transition: none;
+  }
+}
+:root[data-reduced-motion='true'] .delivery-mode-card {
+  transition: none;
 }

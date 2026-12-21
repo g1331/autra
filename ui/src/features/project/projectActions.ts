@@ -29,7 +29,12 @@ import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner'
 import type { DocumentTab } from './projectTypes';
 import { projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
-import type { CommFocusRequest, DiagFocusRequest, SchedFocusRequest } from '../../app/shellState';
+import type {
+  CommFocusRequest,
+  DiagFocusRequest,
+  SchedFocusRequest,
+  SystemIoFocusRequest,
+} from '../../app/shellState';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
 import { native } from '../../ipc/native';
@@ -1629,6 +1634,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
               ...(tab.kind === 'scheduling'
                 ? { schedFocus: current.schedFocus ?? { tab: 'tasks' } }
                 : {}),
+              ...(tab.kind === 'system-io'
+                ? { systemIoFocus: current.systemIoFocus ?? { moduleId: 'EcuM' } }
+                : {}),
             }),
           }
         : {}),
@@ -1837,6 +1845,33 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  function focusSystemIo(focus: SystemIoFocusRequest) {
+    const current = stateRef.current;
+    const tab: DocumentTab = { kind: 'system-io' };
+    const nextRequestId = (current.systemIoFocus?.requestId ?? 0) + 1;
+    const enriched: SystemIoFocusRequest = {
+      moduleId: focus.moduleId,
+      requestId: focus.requestId ?? nextRequestId,
+    };
+    patchState({
+      systemIoFocus: enriched,
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
+      activeDocument: tab,
+      ...(current.workspace
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: null,
+              systemIoFocus: { moduleId: enriched.moduleId },
+            }),
+          }
+        : {}),
+    });
+  }
+
   async function cycleDocumentTab(direction: 1 | -1) {
     const current = stateRef.current;
     if (!current.workspace || current.tabs.length <= 1) return;
@@ -1921,6 +1956,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           : {}),
         ...(entry.document.kind === 'scheduling'
           ? { schedFocus: entry.schedFocus ? { ...entry.schedFocus } : { tab: 'tasks' } }
+          : {}),
+        ...(entry.document.kind === 'system-io'
+          ? {
+              systemIoFocus: {
+                moduleId: entry.systemIoFocus?.moduleId ?? 'EcuM',
+                requestId: (current.systemIoFocus?.requestId ?? 0) + 1,
+              },
+            }
           : {}),
       });
     });
@@ -2510,6 +2553,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     focusCommunication,
     focusDiagnostics,
     focusScheduling,
+    focusSystemIo,
     cycleDocumentTab,
     navigateBack,
     navigateForward,

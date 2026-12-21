@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Ban,
@@ -11,6 +12,7 @@ import {
   Layers,
   LoaderCircle,
   RotateCcw,
+  Wrench,
 } from 'lucide-react';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -37,6 +39,8 @@ export function IntegrationDelivery({
   active: boolean;
 }) {
   const { t, text } = useLocale();
+  const [scrollToSdkSeq, setScrollToSdkSeq] = useState(0);
+  const deliveryPageRef = useRef<HTMLDivElement | null>(null);
   const {
     workspace,
     native,
@@ -53,9 +57,21 @@ export function IntegrationDelivery({
     changeEcuBuildDirectory: changeBuildDirectory,
     chooseDirectory,
   } = controller;
+  const configOnly = deliveryMode === 'config-only';
+  useEffect(() => {
+    if (scrollToSdkSeq === 0 || !configOnly) return;
+    const node = deliveryPageRef.current?.querySelector<HTMLElement>(
+      '[data-testid="delivery-external-sdk-seam"]',
+    );
+    if (!node || typeof node.scrollIntoView !== 'function') return;
+    const reduced =
+      document.documentElement.dataset.reducedMotion === 'true' ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    node.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+  }, [scrollToSdkSeq, configOnly]);
   if (!workspace) return null;
   const busy = Boolean(controller.busy);
-  const configOnly = deliveryMode === 'config-only';
   const sourceReady = !projectNeedsSave(controller) && !controller.unapplied;
   const command = (id: string) => commandById(controller, id);
   const handoff = controller.generationKind === 'handoff';
@@ -137,18 +153,33 @@ export function IntegrationDelivery({
     );
   const guidanceSuccess =
     !busy && !failed && Boolean((!configOnly && (verified?.passed || built)) || generated);
-  const deliveryModeOptions: { value: DeliveryMode; title: string; summary: string }[] = [
+  const deliveryModeOptions: {
+    value: DeliveryMode;
+    title: string;
+    tag: string;
+    oneLiner: string;
+  }[] = [
     {
       value: 'standalone-virtual-ecu',
       title: t('shell.delivery.modeStandalone'),
-      summary: t('shell.delivery.modeStandaloneSummary'),
+      tag: t('shell.delivery.modeCardHostSilTag'),
+      oneLiner: t('shell.delivery.modeCardHostSil'),
     },
     {
       value: 'config-only',
       title: t('shell.delivery.modeConfigOnly'),
-      summary: t('shell.delivery.modeConfigOnlySummary'),
+      tag: t('shell.delivery.modeCardConfigOnlyTag'),
+      oneLiner: t('shell.delivery.modeCardConfigOnly'),
     },
   ];
+  const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
+  const externalSdkReady = Boolean(controller.externalSdkProbe?.readyForConfigOnlyBuild);
+  const openExternalSdkSeam = () => {
+    if (!configOnly) {
+      void controller.changeDeliveryMode?.('config-only');
+    }
+    setScrollToSdkSeq((seq) => seq + 1);
+  };
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const canRestoreDefaults = Boolean(
     projectPaths &&
@@ -168,6 +199,7 @@ export function IntegrationDelivery({
   );
   return (
     <div
+      ref={deliveryPageRef}
       className="workflow-page stage-wide delivery-view"
       hidden={!active}
       data-testid="ecu-delivery"
@@ -193,6 +225,69 @@ export function IntegrationDelivery({
             </button>
           </div>
         ) : null}
+      </div>
+      <div className="delivery-mode-strip" data-testid="delivery-mode-cards">
+        <span className="delivery-mode-label" id="delivery-mode-heading">
+          {t('shell.delivery.modeLabel')}
+        </span>
+        <div className="delivery-mode-cards-grid">
+          <div
+            className="delivery-mode-group"
+            role="radiogroup"
+            aria-labelledby="delivery-mode-heading"
+            data-testid="delivery-mode-selector"
+          >
+            {deliveryModeOptions.map((option) => {
+              const selected = deliveryMode === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={busy || !native}
+                  className={`delivery-mode-card${selected ? ' is-selected' : ''}`}
+                  data-testid={`delivery-mode-${option.value}`}
+                  onClick={() => void controller.changeDeliveryMode?.(option.value)}
+                >
+                  <div className="delivery-mode-card-head">
+                    <span className="delivery-mode-card-title">{option.title}</span>
+                    <span className="delivery-mode-card-tag mono">{option.tag}</span>
+                  </div>
+                  <span className="delivery-mode-card-line" title={option.oneLiner}>
+                    {option.oneLiner}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={busy || !native}
+            className={`delivery-mode-card is-sdk-seam${configOnly && hasExternalSdkPath ? ' is-linked' : ''}`}
+            data-testid="delivery-mode-external-sdk"
+            data-sdk-bound={hasExternalSdkPath ? 'true' : 'false'}
+            onClick={openExternalSdkSeam}
+          >
+            <div className="delivery-mode-card-head">
+              <span className="delivery-mode-card-title">
+                <Wrench size={13} aria-hidden="true" />
+                <span>{t('shell.delivery.modeCardExternalSdkTitle')}</span>
+              </span>
+              <span className={`delivery-mode-card-tag mono${externalSdkReady ? ' is-ready' : ''}`}>
+                {externalSdkReady
+                  ? t('shell.delivery.externalSdkStatusReady')
+                  : t('shell.delivery.modeCardExternalSdkTag')}
+              </span>
+            </div>
+            <span
+              className="delivery-mode-card-line"
+              title={t('shell.delivery.modeCardExternalSdk')}
+            >
+              {t('shell.delivery.modeCardExternalSdk')}
+            </span>
+          </button>
+        </div>
       </div>
       <ol className="stage-list">
         {stages.map(([name, state, label], index) => {
@@ -238,36 +333,6 @@ export function IntegrationDelivery({
       <section className="delivery-step">
         <h3>{t('shell.stage.generate')}</h3>
         <div className="form-fields">
-          <div className="delivery-mode-field">
-            <span className="delivery-mode-label" id="delivery-mode-heading">
-              {t('shell.delivery.modeLabel')}
-            </span>
-            <div
-              className="delivery-mode-group"
-              role="radiogroup"
-              aria-labelledby="delivery-mode-heading"
-              data-testid="delivery-mode-selector"
-            >
-              {deliveryModeOptions.map((option) => {
-                const selected = deliveryMode === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={busy || !native}
-                    className={`delivery-mode-option${selected ? ' is-selected' : ''}`}
-                    data-testid={`delivery-mode-${option.value}`}
-                    onClick={() => void controller.changeDeliveryMode?.(option.value)}
-                  >
-                    <span className="delivery-mode-option-title">{option.title}</span>
-                    <span className="delivery-mode-option-summary">{option.summary}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
           {!configOnly ? (
             <label>
               {t('shell.delivery.target')}

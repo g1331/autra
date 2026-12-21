@@ -1153,12 +1153,12 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(view.container.querySelector('[data-edge="CanIf->CanTrcv"]')).toBeNull();
   fireEvent.mouseLeave(canIfCard);
 
-  // Delivered IoHwAb card opens ConfigurationView instead of planned help drawer
+  // Delivered IoHwAb card opens System & Peripheral I/O Overview instead of planned help drawer
   const ioHwAbCard = view.container.querySelector('[data-mod="IoHwAb"]');
   expect(ioHwAbCard.className).not.toContain('planned');
   expect(ioHwAbCard.textContent).not.toContain('M4');
   fireEvent.click(ioHwAbCard);
-  expect(c.openDocument).toHaveBeenCalledWith({ kind: 'configuration' });
+  expect(c.openDocument).toHaveBeenCalledWith({ kind: 'system-io' });
 
   // Delivered MemIf card opens DiagnosticsView focused on NvM instead of planned help drawer
   const memIfCard = view.container.querySelector('[data-mod="MemIf"]');

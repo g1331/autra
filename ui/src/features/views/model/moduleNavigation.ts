@@ -2,6 +2,7 @@ import { composedMessage, type Text } from '../../../i18n';
 import type {
   CommFocusRequest,
   DiagFocusRequest,
+  SystemIoFocusRequest,
   UnconfiguredModuleHint,
 } from '../../../app/shellState';
 import type {
@@ -126,6 +127,18 @@ export const M4_ARCH_MODULES = new Set<string>([
 ]);
 
 export const LIN_ARCH_MODULES = new Set<string>(['Lin', 'LinIf', 'LinTrcv', 'LinSM']);
+
+export const SYSTEM_IO_OVERVIEW_MODULES = new Set<string>([
+  'EcuM',
+  'WdgM',
+  'WdgIf',
+  'Wdg',
+  'Gpt',
+  'IoHwAb',
+  'Dio',
+  'Adc',
+  'Pwm',
+]);
 
 export const ECUC_ROOT_M4_MODULES = new Set<string>([
   'EcuM',
@@ -396,6 +409,7 @@ export type ModuleNavigationTarget =
   | { kind: 'select-object'; objectId: string; clearTreeFilter: boolean }
   | { kind: 'focus-communication'; focus: CommFocusRequest; useFocusAction: boolean }
   | { kind: 'focus-diagnostics'; focus: DiagFocusRequest | null }
+  | { kind: 'focus-system-io'; moduleId: string }
   | { kind: 'open-document'; document: DocumentTab }
   | { kind: 'planned-help'; name: string; descKey: string }
   | { kind: 'unconfigured'; hint: UnconfiguredModuleHint }
@@ -655,7 +669,12 @@ export function resolveModuleNavigation(
     };
   }
 
-  // 5. M4 ECUC-root modules: EcuM, WdgM, WdgIf, Wdg, Gpt, MemAcc, IoHwAb, Dio, Adc, Pwm, CanTrcv.
+  // 4b. M4 System & Peripheral I/O modules route to the lightweight client-side overview.
+  if (SYSTEM_IO_OVERVIEW_MODULES.has(moduleId)) {
+    return { kind: 'focus-system-io', moduleId };
+  }
+
+  // 5. Remaining M4 ECUC-root modules (MemAcc, CanTrcv).
   if (ECUC_ROOT_M4_MODULES.has(moduleId)) {
     const root = findModuleRootObject(projection, moduleId);
     if (root) {
@@ -776,6 +795,8 @@ export type ModuleNavigationController = {
   setCommFocus: (focus: CommFocusRequest | null) => void;
   focusCommunication?: (focus: CommFocusRequest) => void;
   setDiagFocus: (focus: DiagFocusRequest | null) => void;
+  setSystemIoFocus?: (focus: SystemIoFocusRequest | null) => void;
+  focusSystemIo?: (focus: SystemIoFocusRequest) => void;
   setNotice?: (notice: { tone: 'info' | 'warning' | 'error'; text: Text } | null) => void;
 };
 
@@ -858,6 +879,16 @@ export function executeModuleNavigation(
   if (target.kind === 'focus-diagnostics') {
     controller.setDiagFocus(target.focus);
     controller.openDocument({ kind: 'diagnostics' });
+    return;
+  }
+
+  if (target.kind === 'focus-system-io') {
+    if (typeof controller.focusSystemIo === 'function') {
+      controller.focusSystemIo({ moduleId: target.moduleId });
+    } else {
+      controller.setSystemIoFocus?.({ moduleId: target.moduleId });
+      controller.openDocument({ kind: 'system-io' });
+    }
     return;
   }
 

@@ -182,6 +182,13 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.modeStandaloneSummary': '含 FreeRTOS 主机仿真、完整 BSW 与交互测试台',
     'shell.delivery.modeConfigOnly': '纯配置层 (Config-Only / GenData)',
     'shell.delivery.modeConfigOnlySummary': '仅标准配置头、PBcfg、RTE、MemMap 与轻量 CMake',
+    'shell.delivery.modeCardHostSilTag': '主机 SIL',
+    'shell.delivery.modeCardHostSil': '主机 FreeRTOS 仿真与交互测试台 · 需 C/CMake 工具链',
+    'shell.delivery.modeCardConfigOnlyTag': '纯配置层',
+    'shell.delivery.modeCardConfigOnly': '仅标准 *_Cfg.h / PBcfg / RTE / MemMap · 无需主机运行时',
+    'shell.delivery.modeCardExternalSdkTitle': '外置芯片 SDK 接缝',
+    'shell.delivery.modeCardExternalSdkTag': 'SDK 校验',
+    'shell.delivery.modeCardExternalSdk': '探测并编译校验本地商业 MCAL 头 · 基于纯配置层与外置目录',
     'shell.delivery.configOnlyBoundaryTitle': '纯配置层产物边界',
     'shell.delivery.configOnlyIncludedTitle': '包含的标准配置层产物',
     'shell.delivery.configOnlyIncludedBody':
@@ -400,6 +407,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.document.communication': '通信与路由',
     'shell.document.diagnostics': '诊断与 DID',
     'shell.document.scheduling': '组件与调度',
+    'shell.document.system-io': '系统与外设 I/O',
     'shell.document.testbench': '交互测试台',
     'shell.document.configuration': '配置对象',
     'shell.document.delivery': '源码交付',
@@ -794,6 +802,16 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.modeConfigOnly': 'Config-Only / GenData',
     'shell.delivery.modeConfigOnlySummary':
       'Standard *_Cfg.h, *_PBcfg.c, RTE, MemMap, and minimal CMake only',
+    'shell.delivery.modeCardHostSilTag': 'Host SIL',
+    'shell.delivery.modeCardHostSil':
+      'Host FreeRTOS SIL & testbench · requires local C/CMake toolchain',
+    'shell.delivery.modeCardConfigOnlyTag': 'GenData',
+    'shell.delivery.modeCardConfigOnly':
+      'Target-neutral *_Cfg.h / PBcfg / RTE / MemMap · no host runtime needed',
+    'shell.delivery.modeCardExternalSdkTitle': 'External Chip SDK Seam',
+    'shell.delivery.modeCardExternalSdkTag': 'SDK Seam',
+    'shell.delivery.modeCardExternalSdk':
+      'Probe & compile-check local vendor MCAL headers · Config-Only + SDK dir',
     'shell.delivery.configOnlyBoundaryTitle': 'Config-Only artifact boundary',
     'shell.delivery.configOnlyIncludedTitle': 'Included standard configuration layer',
     'shell.delivery.configOnlyIncludedBody':
@@ -1023,6 +1041,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.document.communication': 'Communication',
     'shell.document.diagnostics': 'Diagnostics & DID',
     'shell.document.scheduling': 'Components & OS',
+    'shell.document.system-io': 'System & I/O',
     'shell.document.testbench': 'Interactive testbench',
     'shell.document.configuration': 'Configuration objects',
     'shell.document.delivery': 'Source delivery',

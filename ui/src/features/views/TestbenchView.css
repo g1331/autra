@@ -1970,6 +1970,27 @@
   font-size: 11px;
   color: var(--muted);
 }
+.tb-rt-subblock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.tb-rt-subblock.is-divider {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.tb-rt-sublabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.tb-rt-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
 .tb-mini-action,
 .tb-mini-btn {
   display: inline-flex;

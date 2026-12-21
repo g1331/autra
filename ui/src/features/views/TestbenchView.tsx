@@ -1288,6 +1288,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         nmChannels={nmChannelStates}
         canInteract={canInteract}
         onRefreshDtcs={() => c.refreshVirtualEcuDtcs()}
+        assemblyProjection={c.assemblyProjection}
+        linDroppedEvents={snapshot?.linDroppedEvents ?? 0}
+        bridgeDroppedFrames={snapshot?.bridgeStatus ? snapshot.bridgeStatus.droppedFrames : null}
       />
 
       {/* Balanced Left / Right Dual-Column Testbench */}

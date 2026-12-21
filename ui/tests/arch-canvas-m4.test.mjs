@@ -726,13 +726,20 @@ describe('#995/#1009 (3): Shared target resolver for M4 ECUC/LIN modules (includ
         };
         expect(cardController.focusCommunication).toHaveBeenCalledWith(expectedFocus);
         expect(quickController.focusCommunication).toHaveBeenCalledWith(expectedFocus);
+      } else if (
+        ['EcuM', 'WdgM', 'WdgIf', 'Wdg', 'Gpt', 'IoHwAb', 'Dio', 'Adc', 'Pwm'].includes(modId)
+      ) {
+        expect(cardController.focusSystemIo).toHaveBeenCalledWith({ moduleId: modId });
+        expect(quickController.focusSystemIo).toHaveBeenCalledWith({ moduleId: modId });
+        expect(cardController.focusCommunication).not.toHaveBeenCalled();
+        expect(cardController.openDocument).not.toHaveBeenCalledWith({ kind: 'scheduling' });
       } else {
         const expectedId = `mod-${modId.toLowerCase()}`;
         expect(cardController.setTreeFilter).toHaveBeenCalledWith('');
         expect(cardController.selectObject).toHaveBeenCalledWith(expectedId);
         expect(quickController.setTreeFilter).toHaveBeenCalledWith('');
         expect(quickController.selectObject).toHaveBeenCalledWith(expectedId);
-        // CanTrcv & Gpt never jump to communication NM or scheduling tasks
+        // CanTrcv & MemAcc never jump to communication NM or scheduling tasks
         expect(cardController.focusCommunication).not.toHaveBeenCalled();
         expect(cardController.openDocument).not.toHaveBeenCalledWith({ kind: 'scheduling' });
       }
@@ -787,15 +794,15 @@ describe('#995/#1009 (3): Shared target resolver for M4 ECUC/LIN modules (includ
     }
   });
 
-  test('unconfigured module opens configuration with old selection cleared and shows unconfigured banner (never planned help)', () => {
+  test('unconfigured ECUC-root module opens configuration with old selection cleared and shows unconfigured banner (never planned help)', () => {
     const projection = mockProjection({ objects: [makeModuleObject('Os')] });
     const controller = mockController({ workspace: mockWorkspace(), projection });
     const view = render(React.createElement(ArchitectureCanvas, { controller }));
 
-    fireEvent.click(view.container.querySelector('.mod-card[data-mod="WdgM"]'));
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="MemAcc"]'));
     expect(controller.clearActiveObject).toHaveBeenCalledTimes(1);
     expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'WdgM',
+      moduleId: 'MemAcc',
       reason: 'notConfigured',
     });
     expect(controller.setPlannedModuleHelp).toHaveBeenCalledWith(null);
@@ -807,13 +814,13 @@ describe('#995/#1009 (3): Shared target resolver for M4 ECUC/LIN modules (includ
       workspace: mockWorkspace(),
       projection,
       activeObjectId: null,
-      unconfiguredModuleHint: { moduleId: 'WdgM', reason: 'notConfigured' },
+      unconfiguredModuleHint: { moduleId: 'MemAcc', reason: 'notConfigured' },
     });
     const cfgView = render(
       React.createElement(ConfigurationDocument, { controller: cfgController }),
     );
     const banner = cfgView.getByTestId('unconfigured-module-banner');
-    expect(banner.textContent).toContain('WdgM');
+    expect(banner.textContent).toContain('MemAcc');
   });
 
   test('LIN loading does not treat as empty; stale target shows warning with zero navigation; multi-channel picker requires explicit selection', () => {

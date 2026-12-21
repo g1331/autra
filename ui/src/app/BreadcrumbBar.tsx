@@ -14,6 +14,7 @@ const documentLabels = {
   communication: 'shell.document.communication',
   diagnostics: 'shell.document.diagnostics',
   scheduling: 'shell.document.scheduling',
+  'system-io': 'shell.document.system-io',
   testbench: 'shell.document.testbench',
   configuration: 'shell.document.configuration',
   integration: 'shell.document.integration',
