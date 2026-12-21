@@ -222,13 +222,8 @@ fn read_ldf_bounded(path: &Path) -> Result<(String, String), LocalizedText> {
             "path" => path.display()
         ));
     }
-    let text = String::from_utf8(bytes).map_err(|_| {
-        crate::product_message!(
-            "backend.ldf.invalid_utf8",
-            "path" => path.display()
-        )
-    })?;
-    let sha = hex::encode(Sha256::digest(text.as_bytes()));
+    let sha = hex::encode(Sha256::digest(&bytes));
+    let text = crate::network_text::decode(&bytes).into_owned();
     Ok((text, sha))
 }
 

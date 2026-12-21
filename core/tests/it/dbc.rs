@@ -96,7 +96,12 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
     let scratch = Scratch::new();
     let chassis_path = scratch.0.join("chassis.dbc");
     let fd_path = scratch.0.join("powertrain_fd.dbc");
-    fs::write(&chassis_path, CHASSIS_DBC).unwrap();
+    let chassis = CHASSIS_DBC
+        .replace("Primary vehicle speed frame", "车辆速度报文")
+        .replace("Wheel speed", "车轮转速");
+    let (bytes, _, errors) = encoding_rs::GBK.encode(&chassis);
+    assert!(!errors);
+    fs::write(&chassis_path, &bytes).unwrap();
     fs::write(&fd_path, POWERTRAIN_FD_DBC).unwrap();
 
     let channel_inputs = vec![
@@ -157,6 +162,8 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
         .unwrap();
     assert!(extract_preview.contents.contains("SDG GID=\"DbcSource\""));
     assert!(extract_preview.contents.contains("dbc:channel:ChassisCan"));
+    assert!(extract_preview.contents.contains("车辆速度报文"));
+    assert!(extract_preview.contents.contains("车轮转速"));
     assert!(
         extract_preview
             .contents
@@ -204,6 +211,7 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
     let export_dir = scratch.0.join("exported_dbc");
     let export_report = workspace.export_dbc_to_directory(&export_dir).unwrap();
     assert_eq!(export_report.files.len(), 2);
+    assert_eq!(fs::read(&chassis_path).unwrap(), bytes.as_ref());
 
     let reimport_inputs: Vec<DbcChannelInput> = export_report
         .files
@@ -211,6 +219,10 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
         .map(|f| {
             // Confirm raw can-dbc parseability of every written file
             let text = fs::read_to_string(&f.path).unwrap();
+            if f.channel_name == "ChassisCan" {
+                assert!(text.contains("CM_ BO_ 256 \"车辆速度报文\";"));
+                assert!(text.contains("CM_ SG_ 256 SpeedKph \"车轮转速\";"));
+            }
             let parsed = can_dbc::Dbc::try_from(text.as_str()).unwrap();
             assert!(!parsed.messages.is_empty());
             DbcChannelInput {
