@@ -261,6 +261,32 @@ impl Workspace {
         Self::create_project_previewed(&preview)
     }
 
+    pub fn with_app_scaffold(mut self) -> Result<Self, crate::LocalizedText> {
+        let preview = self.preview_application_initialization()?;
+        self.initialize_application_previewed(&preview)?;
+        Ok(self)
+    }
+
+    /// Build on the standard ECU so the demo follows the same linked edits and
+    /// application ownership rules as an ordinary user project.
+    pub fn create_demo_ecu(directory: &Path) -> Result<Self, crate::LocalizedText> {
+        use diagnostics::{DemEventRequest, DiagnosticChange};
+
+        let preview = Self::preview_project_creation(directory, "DemoEcu", "demo-ecu")?;
+        let mut ecu = Self::create_project_previewed(&preview)?;
+        ecu.apply_diagnostic_change(
+            &DiagnosticChange::Event(DemEventRequest {
+                name: "DemoFault".into(),
+                dtc: "0x001234".into(),
+                ..Default::default()
+            }),
+            None,
+        )?;
+        ecu.save()?;
+        // Start the user's undo history at the saved demo baseline.
+        Self::open_project_manifest(directory, directory)?.with_app_scaffold()
+    }
+
     pub fn open(paths: Vec<PathBuf>) -> Result<Self, crate::message::LocalizedText> {
         load_sources(paths)
     }

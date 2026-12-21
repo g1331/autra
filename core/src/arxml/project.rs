@@ -562,7 +562,7 @@ fn template_files(
             "backend.arxml.project.project_name_constraints"
         ));
     }
-    if template != "standard-ecu" {
+    if !matches!(template, "standard-ecu" | "demo-ecu") {
         return Err(crate::product_message!(
             "backend.arxml.project.unknown_template_id"
         ));
@@ -605,6 +605,53 @@ fn template_files(
         let document = Document::parse(original).map_err(|error| error.to_string())?;
         let mut patches = Vec::new();
         for node in document.descendants().filter(|node| node.is_element()) {
+            if template == "demo-ecu" {
+                // Keep the reference echo SWC and Classical CAN diagnostic route.
+                // Only its TxValue frame uses the controller's FD data phase.
+                match node.tag_name().name() {
+                    "PARAMETER-VALUES"
+                        if node
+                            .parent()
+                            .and_then(definition)
+                            .is_some_and(|d| d.ends_with("/CanControllerBaudrateConfig")) =>
+                    {
+                        let end = node.range().end;
+                        patches.push(Patch {
+                            range: end..end,
+                            value: format!(
+                                concat!("\n", include_str!("../../resources/templates/can-fd.xml")),
+                                fd_kbps = 2000
+                            )
+                            .trim_end()
+                            .to_owned(),
+                        });
+                    }
+                    "CAN-FD-FRAME-SUPPORT"
+                        if node
+                            .parent()
+                            .and_then(|n| child_text(n, "SHORT-NAME"))
+                            .as_deref()
+                            == Some("TxValueTrigger") =>
+                    {
+                        patch_text(node, "true".into(), &mut patches)?;
+                    }
+                    "VALUE"
+                        if node
+                            .parent()
+                            .and_then(definition)
+                            .is_some_and(|d| d.ends_with("/CanIfTxPduCanIdType"))
+                            && node
+                                .ancestors()
+                                .find(|n| n.has_tag_name("ECUC-CONTAINER-VALUE"))
+                                .and_then(|n| child_text(n, "SHORT-NAME"))
+                                .as_deref()
+                                == Some("TxValue") =>
+                    {
+                        patch_text(node, "STANDARD_FD_CAN".into(), &mut patches)?;
+                    }
+                    _ => {}
+                }
+            }
             if node.tag_name().name() == "ECU-INSTANCE"
                 && child_text(node, "SHORT-NAME").as_deref() == Some("ReferenceEcu")
             {

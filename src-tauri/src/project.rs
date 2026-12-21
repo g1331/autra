@@ -8,6 +8,64 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::State;
 
+pub(super) fn initialize_new_project(
+    workspace: Workspace,
+    init_app_scaffold: Option<bool>,
+) -> Result<Workspace, autosar_config_core::LocalizedText> {
+    if init_app_scaffold.unwrap_or_default() {
+        workspace.with_app_scaffold()
+    } else {
+        Ok(workspace)
+    }
+}
+
+fn demo_root() -> PathBuf {
+    std::env::temp_dir().join("autra-demo")
+}
+
+pub(crate) fn is_demo_path(path: &Path) -> bool {
+    path.starts_with(demo_root())
+        || demo_root().canonicalize().is_ok_and(|root| {
+            path.starts_with(&root) || path.starts_with(display_path_string(&root))
+        })
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn open_demo_ecu_project(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<WorkspaceView>, autosar_config_core::LocalizedText> {
+    background(state, move |state| run_open_demo(&state, &fingerprint)).await
+}
+
+pub(crate) fn run_open_demo(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<WorkspaceView>, autosar_config_core::LocalizedText> {
+    // Open cancels the previous owner and stops the testbench before switching.
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.open"),
+        OperationKind::Open,
+    )?;
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let directory = demo_root().join(format!("{id:x}"));
+    std::fs::create_dir_all(demo_root()).map_err(|e| e.to_string())?;
+    std::fs::create_dir(&directory).map_err(|e| e.to_string())?;
+    let workspace = Workspace::create_demo_ecu(&directory)?;
+    let view = workspace.view();
+    operation.commit(move |session| {
+        session.invalidate()?;
+        state.restore_project_delivery_mode_locked(session, &workspace);
+        session.workspace = Some(Arc::new(workspace));
+        Ok(view)
+    })
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(super) async fn close_project(
@@ -31,6 +89,7 @@ pub(super) async fn create_project(
     fingerprint: String,
     directory: String,
     name: String,
+    init_app_scaffold: Option<bool>,
 ) -> Result<Reply<WorkspaceView>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
@@ -39,6 +98,7 @@ pub(super) async fn create_project(
             OperationKind::Open,
         )?;
         let workspace = Workspace::create(Path::new(&directory), &name)?;
+        let workspace = crate::project::initialize_new_project(workspace, init_app_scaffold)?;
         let view = workspace.view();
         operation.commit(move |session| {
             session.invalidate()?;
