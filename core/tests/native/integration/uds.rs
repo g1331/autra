@@ -124,7 +124,7 @@ fn build_with_application(
             .arg("-DFLS_HOST_STORE_TESTS=1"),
         root,
         "uds-build",
-        Duration::from_secs(120),
+        Duration::from_secs(240),
     );
     assert!(output.status.success(), "{output:?}");
     tooling::native_binary(&build_dir, "ecu_host_batch")

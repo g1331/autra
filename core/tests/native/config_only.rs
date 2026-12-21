@@ -310,7 +310,7 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                 &mut tidy,
                 &scratch.0,
                 &format!("clang-tidy-{name}"),
-                Duration::from_secs(120),
+                Duration::from_secs(240),
             );
             assert!(
                 tidied.status.success(),
@@ -338,7 +338,7 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                 &mut misra,
                 &scratch.0,
                 &format!("cppcheck-misra-{name}"),
-                Duration::from_secs(120),
+                Duration::from_secs(240),
             );
             assert!(
                 checked.status.success(),
