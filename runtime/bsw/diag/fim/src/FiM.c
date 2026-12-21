@@ -59,6 +59,7 @@ static FIM_VAR_CLEARED boolean fim_available[FIM_FID_COUNT]; /**< Independent av
 #include "FiM_MemMap.h"
 
 /* === Private Functions ================================================== */
+#if (FIM_DEV_ERROR_DETECT == STD_ON)
 #define FIM_START_SEC_CODE
 #include "FiM_MemMap.h"
 static FIM_CODE void FiM_Report(uint8 api, uint8 error)
@@ -69,6 +70,14 @@ static FIM_CODE void FiM_Report(uint8 api, uint8 error)
     }
 }
 
+#define FIM_STOP_SEC_CODE
+#include "FiM_MemMap.h"
+#else
+#define FiM_Report(api, error) ((void)(error))
+#endif
+
+#define FIM_START_SEC_CODE
+#include "FiM_MemMap.h"
 static FIM_CODE boolean FiM_Matches(FiM_MaskType mask, Dem_MonitorStatusType status)
 {
     const boolean failed = (status & DEM_MONITOR_STATUS_TF) != 0u;
@@ -181,14 +190,15 @@ FIM_CODE void FiM_DemInit(void)
 
 FIM_CODE Std_ReturnType FiM_GetFunctionPermission(FiM_FunctionIdType FID, boolean *Permission)
 {
-    uint8 error = FIM_E_PARAM_POINTER;
+    uint32 index = 0u;
+    SchM_Enter_FiM_FIM_STATE();
+    uint8 error = FiM_Find(FID, &index);
+    if ((error == 0u) && (Permission == NULL_PTR)) {
+        error = FIM_E_PARAM_POINTER;
+    }
+    const boolean permitted = (error == 0u) && (fim_counts[index] == 0u) && fim_available[index];
+    SchM_Exit_FiM_FIM_STATE();
     if (Permission != NULL_PTR) {
-        uint32 index = 0u;
-        SchM_Enter_FiM_FIM_STATE();
-        error = FiM_Find(FID, &index);
-        const boolean permitted =
-            (error == 0u) && (fim_counts[index] == 0u) && fim_available[index];
-        SchM_Exit_FiM_FIM_STATE();
         *Permission = permitted;
     }
     FiM_Report(1u, error);
@@ -248,9 +258,6 @@ FIM_CODE void FiM_MainFunction(void)
         }
     }
     SchM_Exit_FiM_FIM_STATE();
-    if (!ready) {
-        FiM_Report(5u, FIM_E_UNINIT);
-    }
 }
 
 #define FIM_STOP_SEC_CODE

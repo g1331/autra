@@ -1,6 +1,6 @@
 //! Static function inhibition tables indexed independently of sparse API handles.
 use super::super::outputs::{self, ECU};
-use super::super::{PlanDiagnostic, c_layout};
+use super::super::{PlanDiagnostic, c_layout, symbolic_names};
 use crate::integration::inspect::dem::{DemContract, fim::FiMContract};
 
 pub(super) fn emit(
@@ -9,20 +9,33 @@ pub(super) fn emit(
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let switch = |on| if on { "STD_ON" } else { "STD_OFF" };
+    let handles = config
+        .functions
+        .iter()
+        .map(|(name, id)| (symbolic_names::name("FiM", "FiMFID", name), id))
+        .collect::<Vec<_>>();
+    let defines = handles
+        .iter()
+        .map(|(symbol, id)| format!("#define {symbol} {id}u\n"))
+        .collect::<String>();
     let header = format!(
         r#"{includes}#include "FiM_Types.h"
 #include "Dem_Types.h"
 #include "MemMap_Version.h"
 
-{versions}{checks}{macros}/** ECUC_FiM_00610, ECUC_FiM_00094: public API switches.
+{versions}{checks}{macros}/** ECUC_FiM_00610, ECUC_FiM_00094, ECUC_FiM_00087: API and diagnostic switches.
  * SWS_Fim_00013: table sizes after expanding and deduplicating inhibition relations. */
+#define FIM_DEV_ERROR_DETECT {dev_error_detect}
 #define FIM_AVAILABILITY_SUPPORT {availability}
 #define FIM_VERSION_INFO_API {version}
 #define FIM_EVENT_COUNT {events}u
 #define FIM_FID_COUNT {functions}u
 #define FIM_LINK_COUNT {links}u
 
-{types}typedef enum {{
+/** SWS_BSW_00200: symbolic handles for the selected FiMFID containers. */
+{defines}
+{types}/** Monitor inhibition predicates. */
+typedef enum {{
     FIM_LAST_FAILED, /**< TF set. */
     FIM_NOT_TESTED, /**< TNCTOC set. */
     FIM_TESTED, /**< TNCTOC clear. */
@@ -53,6 +66,7 @@ extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LIN
         macros = c_layout::banner("Public Macros"),
         types = c_layout::banner("Public Types"),
         data = c_layout::banner("Public Data"),
+        dev_error_detect = switch(config.dev_error_detect),
         availability = switch(config.availability),
         version = switch(config.version),
         events = dem.events.len(),
@@ -70,10 +84,9 @@ extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LIN
         .map(|e| format!("{}u", e.id))
         .collect::<Vec<_>>()
         .join(", ");
-    let functions = config
-        .functions
+    let functions = handles
         .iter()
-        .map(|id| format!("{id}u"))
+        .map(|(symbol, _)| symbol.as_str())
         .collect::<Vec<_>>()
         .join(", ");
     let links = config

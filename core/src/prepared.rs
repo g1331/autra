@@ -519,14 +519,6 @@ fn cmake_lists(
                     .map(|path| format!("${{CMAKE_SOURCE_DIR}}/kernel/{path}")),
             ),
     );
-    let fim_lock = if sources
-        .iter()
-        .any(|path| path.as_str() == "integration/src/SchM_FiM_Host.c")
-    {
-        "target_compile_definitions(autra_ecu PRIVATE AUTRA_HOST_FIM=1)\n"
-    } else {
-        ""
-    };
     let flags = compiler_flags.join(" ");
     let libraries = spec.link_libraries.join(" ");
     let reserved_dirs = crate::generator::output::OWNED_DIRECTORIES.join(" ");
@@ -632,7 +624,7 @@ add_library(autra_crc STATIC{crc_units}
 )
 add_library(autra_ecu OBJECT{units}
 )
-{fim_lock}target_link_libraries(autra_ecu PUBLIC autra_crc)
+target_link_libraries(autra_ecu PUBLIC autra_crc)
 foreach(target IN ITEMS autra_crc autra_ecu)
   target_include_directories(${{target}} PUBLIC{includes}
     ${{AUTRA_EXTRA_INCLUDES}}
@@ -986,6 +978,9 @@ fn finish<'a>(
         "-Werror",
         "-fexceptions",
     ];
+    if files.contains_key("integration/src/SchM_FiM_Host.c") {
+        compiler_flags.push("-DAUTRA_HOST_FIM=1");
+    }
     let mut kernel_sources = Vec::new();
     if linux {
         compiler_flags.push("-pthread");

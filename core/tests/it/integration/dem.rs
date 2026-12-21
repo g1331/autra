@@ -1004,6 +1004,15 @@ fn dem_is_a_scheduled_service_in_both_deliveries() {
                 .unwrap();
         }
         for path in [
+            "generated/include/FiM_Cfg.h",
+            "generated/include/SchM_FiM.h",
+            "generated/src/FiM_PBcfg.c",
+            "bsw/diag/fim/src/FiM.c",
+            "integration/src/SchM_FiM_Host.c",
+        ] {
+            assert!(!root.join(path).exists(), "{name} {path}");
+        }
+        for path in [
             "generated/include/Rte_Dem.h",
             "generated/include/Rte_Dem_Type.h",
             "generated/include/Rte_DemCallbacks.h",
@@ -1131,6 +1140,53 @@ fn fim_generates_selected_tables_and_rejects_invalid_relations() {
         std::str::from_utf8(&config.1)
             .unwrap()
             .contains("#define FIM_LINK_COUNT 3u")
+    );
+    assert!(
+        std::str::from_utf8(&config.1)
+            .unwrap()
+            .contains("#define FiMConf_FiMFID_Drive 42u")
+    );
+    assert!(
+        !std::str::from_utf8(&config.1)
+            .unwrap()
+            .contains("MR12 RULE 2.5")
+    );
+    let mut polling = sources.clone();
+    xml_edit(
+        &mut polling,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "FiM"),
+        |xml| xml.replace("<VALUE>true</VALUE>", "<VALUE>false</VALUE>"),
+    );
+    let polling_files = prepared_pipeline_files(&build(&polling).unwrap());
+    let generated = |name: &str| {
+        let file = polling_files
+            .iter()
+            .find(|(p, _)| p.ends_with(name))
+            .unwrap();
+        std::str::from_utf8(&file.1).unwrap()
+    };
+    for option in [
+        "FIM_DEV_ERROR_DETECT",
+        "FIM_AVAILABILITY_SUPPORT",
+        "FIM_VERSION_INFO_API",
+    ] {
+        assert!(generated("FiM_Cfg.h").contains(&format!("#define {option} STD_OFF")));
+    }
+    assert!(generated("FiM_PBcfg.c").contains("FiM_Triggered = FALSE"));
+    let mut wrong_port = sources.clone();
+    xml_edit(
+        &mut wrong_port,
+        "services.arxml",
+        |node| named(node, "SERVICE-SW-COMPONENT-TYPE", "FiM"),
+        |xml| xml.replace("<VALUE>42</VALUE>", "<VALUE>17</VALUE>"),
+    );
+    assert!(
+        build(&wrong_port)
+            .err()
+            .unwrap()
+            .iter()
+            .any(|d| d.code == "FIM_SERVICE_BINDING")
     );
     for (before, after) in [
         ("<VALUE>42</VALUE>", "<VALUE>17</VALUE>"),

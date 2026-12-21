@@ -69,6 +69,10 @@ static void initialization_and_errors(void)
 {
     boolean permission = TRUE;
     Std_VersionInfoType info;
+    FiM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, last_error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, FiM_GetFunctionPermission(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
     FiM_GetVersionInfo(&info);
     TEST_ASSERT_EQUAL_UINT(11u, info.moduleID);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, FiM_GetFunctionPermission(0u, &permission));

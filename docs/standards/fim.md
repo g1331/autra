@@ -5,7 +5,7 @@
 ## 配置和运行
 
 - 选择活动 Dem 和 FiM 时启用 `DemTriggerFiMReports`，配置 FiM 主函数的 BSWMD 和 SchM 映射，周期与 `FiMMainFunctionPeriod` 一致。未选 FiM 的工程不需要 FiM 头、表、调用或调度项。配置交付模式由集成者提供启动与独占区。
-- `FiMConfigSet` 中的 `FiMFID` 使用唯一 uint16 句柄。每条 `FiMInhibitionConfiguration` 指定一个 FID 和一个掩码。可同时引用事件和 `FiMSummaryEvent`，后者仅可引用活动 Dem 的事件。生成器展开汇总并按事件、功能、掩码去重。同一功能的任一条件命中即抑制。
+- `FiMConfigSet` 中的 `FiMFID` 使用唯一 uint16 句柄。生成 `FiMConf_FiMFID_<短名>`。可选的 `FunctionInhibition` 服务端口 `Func_<短名>` 必须与同一功能的句柄一致。`FiMDevErrorDetect` 控制 Det 报告，关闭后依然保留失败返回与输出保护。每条 `FiMInhibitionConfiguration` 指定一个 FID 和一个掩码。可同时引用事件和 `FiMSummaryEvent`，后者仅可引用活动 Dem 的事件。生成器展开汇总并按事件、功能、掩码去重。同一功能的任一条件命中即抑制。
 - NvM 读取完成后调用 `FiM_Init(NULL_PTR)`，随后 `Dem_Init` 在监测状态可读时调用 `FiM_DemInit`。首次计算完成前查询返回 E_NOT_OK，并将有效输出置 FALSE。启用通知时 Dem 在监测状态改变后释放 DEM_STATE 再通知。轮询模式由主函数重读。FiM 在 FIM_STATE 外读取 Dem，重新入区时丢弃已被新通知取代的读结果。不可读事件不贡献抑制。
 - `FIM_LAST_FAILED` 检查 TF，`FIM_NOT_TESTED` 检查 TNCTOC，`FIM_TESTED` 检查 TNCTOC 清零，`FIM_TESTED_AND_FAILED` 同时要求 TF 置位与 TNCTOC 清零。可用性单独控制，恢复可用时仍需满足全部监测条件。
 - 已核对（FiM.c 的句柄查找、可用性与独立计数，FiM_Types.h 的预编译配置和导入类型，FiM_Dem.h 与 Det 的调用）：SWS_Fim_00003、00015、00022、00027、00043、00044、00065、00066、00079–00081、00092。

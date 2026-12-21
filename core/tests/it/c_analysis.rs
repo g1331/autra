@@ -244,6 +244,15 @@ fn generated_c_analysis_samples() {
             }
         }
         let flags = target["compilerFlags"].as_array().unwrap();
+        let fim = sample == "host-dem";
+        assert_eq!(flags.iter().any(|flag| flag == "-DAUTRA_HOST_FIM=1"), fim);
+        assert_eq!(include.join("FiM_Cfg.h").is_file(), fim);
+        assert_eq!(
+            sources
+                .iter()
+                .any(|path| path == "integration/src/SchM_FiM_Host.c"),
+            fim
+        );
         assert!(
             flags.iter().any(|flag| flag == "-fexceptions"),
             "{sample}: native unwind contract"

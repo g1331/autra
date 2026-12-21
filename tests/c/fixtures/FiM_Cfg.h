@@ -6,6 +6,7 @@
 #include "MemMap_Version.h"
 
 /** Generated API switches and dimensions for the selected FiMConfigSet. */
+#define FIM_DEV_ERROR_DETECT     STD_ON
 #define FIM_AVAILABILITY_SUPPORT STD_ON
 #define FIM_VERSION_INFO_API     STD_ON
 #define FIM_EVENT_COUNT          2u

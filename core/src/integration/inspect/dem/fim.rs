@@ -3,8 +3,9 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(in crate::integration) struct FiMContract {
-    pub functions: Vec<u16>,
+    pub functions: Vec<(String, u16)>,
     pub links: BTreeSet<(usize, usize, String)>,
+    pub dev_error_detect: bool,
     pub availability: bool,
     pub version: bool,
     pub triggered: bool,
@@ -36,9 +37,6 @@ pub(super) fn inspect(
         Some("false" | "0") => Ok(false),
         _ => Err(invalid(general)),
     };
-    if !flag("FiMDevErrorDetect")? {
-        return Err(invalid(general));
-    }
     let limit = |field, count: usize| {
         if number(graph, general, field).is_some_and(|max| count > max as usize) {
             Err(invalid(general))
@@ -49,14 +47,16 @@ pub(super) fn inspect(
     let fids = select(graph, &configs, "FiMFID");
     let mut functions = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut names = BTreeSet::new();
     for &fid in &fids {
         let id = number(graph, fid, "FiMFunctionId")
             .and_then(|v| u16::try_from(v).ok())
             .ok_or_else(|| invalid(fid))?;
-        if !seen.insert(id) {
+        let name = graph.text(fid, "SHORT-NAME").ok_or_else(|| invalid(fid))?;
+        if !seen.insert(id) || !names.insert(super::super::component::c_name(name)) {
             return Err(reject(graph, fid, "FIM_DUPLICATE_FID"));
         }
-        functions.push(id);
+        functions.push((name.to_owned(), id));
     }
     let dem_events = select(
         graph,
@@ -127,6 +127,7 @@ pub(super) fn inspect(
     Ok(FiMContract {
         functions,
         links,
+        dev_error_detect: flag("FiMDevErrorDetect")?,
         availability: flag("FiMAvailabilitySupport")?,
         version: flag("FiMVersionInfoApi")?,
         triggered: flag("FiMEventUpdateTriggeredByDem")?,

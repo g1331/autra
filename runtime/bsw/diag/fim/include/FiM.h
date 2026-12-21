@@ -98,18 +98,4 @@ FIM_CODE void FiM_GetVersionInfo(Std_VersionInfoType *versioninfo);
 #define FIM_STOP_SEC_CODE
 #include "FiM_MemMap.h"
 #endif
-#define FIM_START_SEC_CODE
-#include "FiM_MemMap.h"
-/** Refresh monitor states in polling mode.
- * @par Return
- * None.
- * Preconditions: After FiM_DemInit.
- * Context: Task context.
- * Reentrancy: Non-reentrant.
- * Ownership: No caller storage is retained.
- */
-FIM_CODE void FiM_MainFunction(void);
-
-#define FIM_STOP_SEC_CODE
-#include "FiM_MemMap.h"
 #endif

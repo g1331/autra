@@ -182,9 +182,13 @@ impl DemContract {
                     });
                 if interface == "FunctionInhibition" {
                     if !handle.is_some_and(|id| {
-                        self.fim
-                            .as_ref()
-                            .is_some_and(|config| config.functions.contains(&id))
+                        self.fim.as_ref().is_some_and(|config| {
+                            config.functions.iter().any(|(name, handle)| {
+                                *handle == id
+                                    && super::short_name(&operation.port).strip_prefix("Func_")
+                                        == Some(name.as_str())
+                            })
+                        })
                     }) || super::short_name(&component.component) != "FiM"
                         || super::short_name(&operation.interface) != interface
                         || super::short_name(&operation.operation) != "GetFunctionPermission"

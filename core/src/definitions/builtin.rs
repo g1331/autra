@@ -284,6 +284,13 @@ fn function_inhibition(a: &mut Author<'_>) -> Result<(), crate::message::Localiz
         "FiMAvailabilitySupport FiMDevErrorDetect FiMEventUpdateTriggeredByDem FiMVersionInfoApi",
         1,
     )?;
+    for field in [
+        "FiMAvailabilitySupport",
+        "FiMDevErrorDetect",
+        "FiMVersionInfoApi",
+    ] {
+        a.default(general, field, "false");
+    }
     a.floats(general, "FiMMainFunctionPeriod", None, 1)?;
     a.integers(general, "FiMMaxSummaryEvents", "0", U16, 1)?;
     a.integers(general, "FiMMaxEventsPerFidInhibitionConfiguration FiMMaxFiMInhibitionConfigurations FiMMaxInputEventsPerSummaryEvents FiMMaxSumEventsPerFidInhibitionConfiguration", "1", U16, 0)?;
