@@ -114,6 +114,10 @@ export function CommFrameDetailPane({
 
   const canMoveSelected = Boolean(selectedSignal?.startBitField?.writable && !editBlocked);
   const hasScalingMeta = frame.signals.some((sig) => Boolean(sig.scalingMeta));
+  const isRxFrame = frame.direction === 'RX';
+  const showFirstTimeoutColumn =
+    isRxFrame &&
+    frame.signals.some((sig) => Boolean(sig.firstTimeoutField) || sig.firstTimeoutMs !== null);
 
   const moveSignalToBit = (signal: CommSignalView, absBit: number) => {
     if (!signal.startBitField || !signal.startBitField.writable || editBlocked) return;
@@ -323,6 +327,13 @@ export function CommFrameDetailPane({
         </div>
       ) : null}
 
+      {showFirstTimeoutColumn ? (
+        <div className="comm-scale-note" data-testid="comm-first-timeout-guidance">
+          <Info size={iconSize.inline - 1} aria-hidden="true" />
+          <span>{t('editor.comm.firstTimeoutGuidance')}</span>
+        </div>
+      ) : null}
+
       <div
         ref={splitBodyRef}
         className="comm-detail-split-body"
@@ -367,6 +378,15 @@ export function CommFrameDetailPane({
                   <th scope="col" className="col-sig-init">
                     {t('editor.comm.initValue')}
                   </th>
+                  {showFirstTimeoutColumn ? (
+                    <th
+                      scope="col"
+                      className="col-sig-first-timeout"
+                      title={t('editor.comm.firstTimeoutGuidance')}
+                    >
+                      {t('editor.comm.firstTimeout')}
+                    </th>
+                  ) : null}
                   <th
                     scope="col"
                     className="col-sig-scale"
@@ -410,6 +430,9 @@ export function CommFrameDetailPane({
                       !editBlocked,
                     );
                     const canEditInit = Boolean(sig.initValueField?.writable && !editBlocked);
+                    const canEditFirstTimeout = Boolean(
+                      sig.firstTimeoutField?.writable && !editBlocked,
+                    );
 
                     const currentEndianLex = sig.endianField
                       ? effectiveFieldLexeme(sig.endianField, c.changes)
@@ -671,6 +694,67 @@ export function CommFrameDetailPane({
                             <span className="mono">{sig.initValue}</span>
                           )}
                         </td>
+                        {showFirstTimeoutColumn ? (
+                          <td
+                            onClick={(event) => event.stopPropagation()}
+                            title={t('editor.comm.firstTimeoutGuidance')}
+                          >
+                            {canEditFirstTimeout && sig.firstTimeoutField ? (
+                              <div className="comm-first-timeout-cell">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  className="cell-input cell-num comm-first-timeout-input"
+                                  aria-label={t('editor.comm.firstTimeoutAria', {
+                                    name: sig.name,
+                                  })}
+                                  placeholder="0"
+                                  data-testid={`comm-first-timeout-${sig.name}`}
+                                  data-field-id={sig.firstTimeoutField.fieldId}
+                                  value={equivDrafts.displayValue(sig.firstTimeoutField, c.changes)}
+                                  readOnly={Boolean(c.busy)}
+                                  onFocus={() => {
+                                    onSelectSignal(sig.id);
+                                    c.setActiveFieldId(sig.firstTimeoutField!.fieldId);
+                                  }}
+                                  onBlur={() => equivDrafts.clear(sig.firstTimeoutField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(sig.firstTimeoutField.fieldId)}
+                                  onChange={(event) => {
+                                    const raw = event.target.value;
+                                    if (raw === '') {
+                                      if (sig.firstTimeoutField!.lowerMultiplicity === 0) {
+                                        equivDrafts.clear(sig.firstTimeoutField!.fieldId);
+                                        clearFieldToAbsent(c, sig.firstTimeoutField!);
+                                      } else {
+                                        equivDrafts.stage(c, sig.firstTimeoutField!, '');
+                                      }
+                                      return;
+                                    }
+                                    if (/^\d*(?:\.\d*)?$/.test(raw)) {
+                                      equivDrafts.stage(c, sig.firstTimeoutField!, raw);
+                                    }
+                                  }}
+                                />
+                                {sig.firstTimeoutMs === 0 ? (
+                                  <span
+                                    className="comm-first-timeout-tag mono"
+                                    data-testid={`comm-first-timeout-zero-${sig.name}`}
+                                  >
+                                    {t('editor.comm.firstTimeoutZeroTag')}
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <span className="mono secondary">
+                                {sig.firstTimeoutMs === 0
+                                  ? `0 (${t('editor.comm.firstTimeoutZeroTag')})`
+                                  : sig.firstTimeoutMs !== null
+                                    ? `${Number((sig.firstTimeoutMs / 1000).toFixed(3))} s`
+                                    : '—'}
+                              </span>
+                            )}
+                          </td>
+                        ) : null}
                         <td
                           className="mono secondary cell-nowrap"
                           data-signal-scale={sig.id}
@@ -721,7 +805,7 @@ export function CommFrameDetailPane({
                   })
                 ) : (
                   <tr>
-                    <td colSpan={8} className="empty-table-cell">
+                    <td colSpan={showFirstTimeoutColumn ? 9 : 8} className="empty-table-cell">
                       {t('editor.comm.noSignals')}
                     </td>
                   </tr>

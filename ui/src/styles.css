@@ -31,6 +31,7 @@
 @import './features/views/CommunicationGateway.css';
 @import './features/views/LinChannelPane.css';
 @import './features/views/DomainViews.css';
+@import './features/views/SystemIoOverviewView.css';
 @import './features/views/AssemblyScheduling.css';
 @import './features/views/DiagnosticsAuthoring.css';
 @import './features/views/TestbenchView.css';

@@ -106,6 +106,11 @@ const SchedulingView = lazy(() =>
     default: m.SchedulingView,
   })),
 );
+const SystemIoOverviewView = lazy(() =>
+  import('../features/views/SystemIoOverviewView').then((m) => ({
+    default: m.SystemIoOverviewView,
+  })),
+);
 const TestbenchView = lazy(() =>
   import('../features/views/TestbenchView').then((m) => ({
     default: m.TestbenchView,
@@ -192,6 +197,7 @@ const documentLabels = {
   communication: 'shell.document.communication',
   diagnostics: 'shell.document.diagnostics',
   scheduling: 'shell.document.scheduling',
+  'system-io': 'shell.document.system-io',
   testbench: 'shell.document.testbench',
   configuration: 'shell.document.configuration',
   integration: 'shell.document.integration',
@@ -1645,6 +1651,9 @@ export default function App() {
                       ) : null}
                       {activeDocument.kind === 'scheduling' ? (
                         <SchedulingView controller={c} />
+                      ) : null}
+                      {activeDocument.kind === 'system-io' ? (
+                        <SystemIoOverviewView controller={c} />
                       ) : null}
                       {activeDocument.kind === 'testbench' ? (
                         <TestbenchView controller={c} />

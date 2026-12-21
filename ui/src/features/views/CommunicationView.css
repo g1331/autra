@@ -648,6 +648,31 @@
 .col-sig-name {
   min-width: 185px;
 }
+.col-sig-first-timeout {
+  min-width: 124px;
+}
+.comm-first-timeout-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.comm-first-timeout-input {
+  width: 58px;
+}
+.comm-first-timeout-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 17px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 9%, var(--card));
+  border: 1px dashed color-mix(in srgb, var(--blue) 45%, var(--line));
+}
 .col-sig-bit {
   width: 84px;
 }

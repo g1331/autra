@@ -9,6 +9,7 @@ export {
   ECUC_ROOT_M4_MODULES,
   LIN_ARCH_MODULES,
   M4_ARCH_MODULES,
+  SYSTEM_IO_OVERVIEW_MODULES,
   executeModuleNavigation,
   findModuleRootObject,
   matchingLinChannelsForModule,
@@ -135,4 +136,17 @@ export {
   parseDbcSignalMetadataFromArxml,
   type SignalScalingMeta,
 } from './model/signalScaling';
+export {
+  PERIPHERAL_IO_IDS,
+  SYSTEM_IO_MODULE_IDS,
+  SYSTEM_IO_MODULE_SET,
+  SYSTEM_WATCHDOG_IDS,
+  buildSystemIoModel,
+  type SystemIoDetailRow,
+  type SystemIoGroup,
+  type SystemIoKeyParam,
+  type SystemIoModel,
+  type SystemIoModuleId,
+  type SystemIoModuleOverview,
+} from './model/systemIo';
 export { parseCanIfIdType } from '../../shared/canIdType';

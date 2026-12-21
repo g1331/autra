@@ -56,6 +56,7 @@ export type CommSignalView = BitSignalInput & {
   scaleText: string;
   scalingMeta: SignalScalingMeta | null;
   timeoutMs: number | null;
+  firstTimeoutMs: number | null;
   startBitField: FieldDescriptor | null;
   bitLengthField: FieldDescriptor | null;
   signalLengthField: FieldDescriptor | null;
@@ -63,6 +64,7 @@ export type CommSignalView = BitSignalInput & {
   signalTypeField: FieldDescriptor | null;
   initValueField: FieldDescriptor | null;
   timeoutField: FieldDescriptor | null;
+  firstTimeoutField: FieldDescriptor | null;
   staged: boolean;
   modified: boolean;
 };
@@ -275,6 +277,9 @@ function computeCommunicationModel(
     const timeoutField =
       getField(lookup, sigObj.objectId, 'ComTimeout') ??
       (groupObj ? getField(lookup, groupObj.objectId, 'ComTimeout') : null);
+    const firstTimeoutField =
+      getField(lookup, sigObj.objectId, 'ComFirstTimeout') ??
+      (groupObj ? getField(lookup, groupObj.objectId, 'ComFirstTimeout') : null);
 
     const startBitLex = effectiveFieldLexeme(startBitField, changes);
     const bitLenLex = effectiveFieldLexeme(bitLengthField, changes);
@@ -283,6 +288,7 @@ function computeCommunicationModel(
     const sigTypeLex = effectiveFieldLexeme(signalTypeField, changes);
     const initLex = effectiveFieldLexeme(initValueField, changes);
     const timeoutLex = effectiveFieldLexeme(timeoutField, changes);
+    const firstTimeoutLex = effectiveFieldLexeme(firstTimeoutField, changes);
 
     const sigTypeUpper = (sigTypeLex || planSig?.nativeType || '').toUpperCase();
     const isByteArray = isByteArrayType(sigTypeLex, planSig?.nativeType);
@@ -327,15 +333,21 @@ function computeCommunicationModel(
       signalTypeField,
       initValueField,
       timeoutField,
+      firstTimeoutField,
     ].filter((f): f is FieldDescriptor => f !== null);
     const staged = fields.some((f) => Boolean(findStagedChange(changes, f.fieldId)));
     const modified = fields.some((f) => isFieldModified(f));
 
-    // AUTOSAR ComTimeout is always expressed in seconds (0 disables monitoring).
+    // AUTOSAR ComTimeout & ComFirstTimeout are always expressed in seconds (0 disables monitoring).
     let timeoutMs: number | null = planSig?.deadlineMs ?? null;
     const parsedTimeout = Number.parseFloat(timeoutLex);
     if (Number.isFinite(parsedTimeout)) {
       timeoutMs = parsedTimeout > 0 ? Math.round(parsedTimeout * 1000) : null;
+    }
+    let firstTimeoutMs: number | null = null;
+    const parsedFirstTimeout = Number.parseFloat(firstTimeoutLex);
+    if (Number.isFinite(parsedFirstTimeout) && parsedFirstTimeout >= 0) {
+      firstTimeoutMs = Math.round(parsedFirstTimeout * 1000);
     }
 
     const scalingMeta = lookupSignalScaling(scalingBySignal, sigObj.shortName, planSig);
@@ -361,6 +373,7 @@ function computeCommunicationModel(
       scaleText: formatSignalScaling(scalingMeta, planSig?.nativeType),
       scalingMeta,
       timeoutMs,
+      firstTimeoutMs,
       startBitField,
       bitLengthField,
       signalLengthField,
@@ -368,6 +381,7 @@ function computeCommunicationModel(
       signalTypeField,
       initValueField,
       timeoutField,
+      firstTimeoutField,
       staged,
       modified,
     };
@@ -554,6 +568,7 @@ function computeCommunicationModel(
           scaleText: formatSignalScaling(scalingMeta, pSig.nativeType),
           scalingMeta,
           timeoutMs: pSig.deadlineMs,
+          firstTimeoutMs: null,
           startBitField: null,
           bitLengthField: null,
           signalLengthField: null,
@@ -561,6 +576,7 @@ function computeCommunicationModel(
           signalTypeField: null,
           initValueField: null,
           timeoutField: null,
+          firstTimeoutField: null,
           staged: false,
           modified: false,
         });
@@ -675,6 +691,7 @@ function computeCommunicationModel(
           scaleText: formatSignalScaling(scalingMeta, sig.nativeType),
           scalingMeta,
           timeoutMs: sig.deadlineMs ?? null,
+          firstTimeoutMs: null,
           startBitField: null,
           bitLengthField: null,
           signalLengthField: null,
@@ -682,6 +699,7 @@ function computeCommunicationModel(
           signalTypeField: null,
           initValueField: null,
           timeoutField: null,
+          firstTimeoutField: null,
           staged: false,
           modified: false,
         };

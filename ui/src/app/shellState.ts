@@ -83,6 +83,11 @@ export type SchedFocusRequest = {
   returnContext?: SchedFocusReturnContext;
 };
 
+export type SystemIoFocusRequest = {
+  moduleId: string;
+  requestId?: number;
+};
+
 export type TreeRevealRequest = {
   kind: 'object' | 'source';
   id: string;
@@ -113,6 +118,7 @@ export type ShellState = {
   commFocus: CommFocusRequest | null;
   diagFocus: DiagFocusRequest | null;
   schedFocus: SchedFocusRequest | null;
+  systemIoFocus: SystemIoFocusRequest | null;
   navigationHistory: NavigationHistory;
   treeMode: 'objects' | 'files';
   treeFilter: string;
@@ -157,6 +163,7 @@ export function initialShellState(): ShellState {
     commFocus: null,
     diagFocus: null,
     schedFocus: null,
+    systemIoFocus: null,
     navigationHistory: emptyNavigationHistory(),
     treeMode: 'objects',
     treeFilter: '',

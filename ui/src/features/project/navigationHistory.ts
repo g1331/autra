@@ -1,4 +1,9 @@
-import type { CommFocusRequest, DiagFocusRequest, SchedFocusRequest } from '../../app/shellState';
+import type {
+  CommFocusRequest,
+  DiagFocusRequest,
+  SchedFocusRequest,
+  SystemIoFocusRequest,
+} from '../../app/shellState';
 import type { ProjectProjection } from '../../ipc/types';
 import type { DocumentTab } from './projectTypes';
 
@@ -10,6 +15,7 @@ export type NavigationEntry = {
   commFocus: CommFocusRequest | null;
   diagFocus?: DiagFocusRequest | null;
   schedFocus?: SchedFocusRequest | null;
+  systemIoFocus?: SystemIoFocusRequest | null;
 };
 
 export type NavigationHistory = {
@@ -87,6 +93,9 @@ export function normalizeNavigationEntry(entry: NavigationEntry): NavigationEntr
     ...(document.kind === 'scheduling' && entry.schedFocus
       ? { schedFocus: normalizeSchedFocus(entry.schedFocus) }
       : {}),
+    ...(document.kind === 'system-io' && entry.systemIoFocus?.moduleId
+      ? { systemIoFocus: { moduleId: entry.systemIoFocus.moduleId } }
+      : {}),
   };
 }
 
@@ -134,22 +143,28 @@ export function sameNavigationEntry(a: NavigationEntry, b: NavigationEntry): boo
   }
   const sa = a.schedFocus ?? null;
   const sb = b.schedFocus ?? null;
-  if (!sa && !sb) return true;
-  if (!sa || !sb) return false;
-  return (
-    sa.tab === sb.tab &&
-    (sa.composition ?? null) === (sb.composition ?? null) &&
-    (sa.instancePath ?? null) === (sb.instancePath ?? null) &&
-    (sa.typePath ?? null) === (sb.typePath ?? null) &&
-    (sa.portPath ?? null) === (sb.portPath ?? null) &&
-    (sa.portEndpoint?.context ?? null) === (sb.portEndpoint?.context ?? null) &&
-    (sa.portEndpoint?.port ?? null) === (sb.portEndpoint?.port ?? null) &&
-    (sa.connectorPath ?? null) === (sb.connectorPath ?? null) &&
-    (sa.eventPath ?? null) === (sb.eventPath ?? null) &&
-    (sa.taskPath ?? null) === (sb.taskPath ?? null) &&
-    (sa.delegation ?? null) === (sb.delegation ?? null) &&
-    (sa.legacyPortId ?? null) === (sb.legacyPortId ?? null)
-  );
+  if (Boolean(sa) !== Boolean(sb)) return false;
+  if (
+    sa &&
+    sb &&
+    (sa.tab !== sb.tab ||
+      (sa.composition ?? null) !== (sb.composition ?? null) ||
+      (sa.instancePath ?? null) !== (sb.instancePath ?? null) ||
+      (sa.typePath ?? null) !== (sb.typePath ?? null) ||
+      (sa.portPath ?? null) !== (sb.portPath ?? null) ||
+      (sa.portEndpoint?.context ?? null) !== (sb.portEndpoint?.context ?? null) ||
+      (sa.portEndpoint?.port ?? null) !== (sb.portEndpoint?.port ?? null) ||
+      (sa.connectorPath ?? null) !== (sb.connectorPath ?? null) ||
+      (sa.eventPath ?? null) !== (sb.eventPath ?? null) ||
+      (sa.taskPath ?? null) !== (sb.taskPath ?? null) ||
+      (sa.delegation ?? null) !== (sb.delegation ?? null) ||
+      (sa.legacyPortId ?? null) !== (sb.legacyPortId ?? null))
+  ) {
+    return false;
+  }
+  const sioA = a.systemIoFocus?.moduleId ?? null;
+  const sioB = b.systemIoFocus?.moduleId ?? null;
+  return sioA === sioB;
 }
 
 /** Appends a distinct entry, truncating any forward branch and capping history length. */

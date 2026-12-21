@@ -371,6 +371,7 @@ function useWorkbenchController() {
     setCommFocus: field('commFocus'),
     setDiagFocus: field('diagFocus'),
     setSchedFocus: field('schedFocus'),
+    setSystemIoFocus: field('systemIoFocus'),
     setActiveFieldId: field('activeFieldId'),
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),

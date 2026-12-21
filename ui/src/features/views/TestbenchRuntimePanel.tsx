@@ -1,7 +1,8 @@
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { Activity, ChevronDown, RefreshCw } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type {
+  AssemblyProjection,
   TestbenchChannel,
   TestbenchChannelMode,
   TestbenchNmChannelState,
@@ -13,6 +14,52 @@ import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { formatHexIdentifier } from './bitLayout';
 import { TESTBENCH_RUNTIME_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 
+type ConfiguredQueuedReceiver = {
+  id: string;
+  label: string;
+  depth: number | null;
+};
+
+function shortTail(path: string): string {
+  return path.split('/').at(-1) ?? path;
+}
+
+function collectConfiguredQueuedReceivers(
+  assembly: AssemblyProjection | null | undefined,
+): ConfiguredQueuedReceiver[] {
+  if (!assembly) return [];
+  const interfaceByPath = new Map(assembly.interfaces.map((iface) => [iface.path, iface]));
+  const out: ConfiguredQueuedReceiver[] = [];
+  for (const port of assembly.ports) {
+    if (port.direction !== 'required') continue;
+    const iface = port.interface ? interfaceByPath.get(port.interface) : undefined;
+    const queuedByMember = new Set(
+      (iface?.members ?? []).filter((m) => m.queued).map((m) => m.path),
+    );
+    const swc = shortTail(port.endpoint.context);
+    const portLabel = `${swc}.${port.endpoint.port}`;
+    let matchedSpec = false;
+    for (const spec of port.specs) {
+      if (spec.queueLength == null && !queuedByMember.has(spec.member)) continue;
+      matchedSpec = true;
+      const elem = shortTail(spec.member);
+      out.push({
+        id: `${port.endpoint.context}:${port.endpoint.port}:${spec.member}`,
+        label: elem ? `${portLabel}/${elem}` : portLabel,
+        depth: spec.queueLength ?? null,
+      });
+    }
+    if (!matchedSpec && queuedByMember.size > 0) {
+      out.push({
+        id: `${port.endpoint.context}:${port.endpoint.port}`,
+        label: portLabel,
+        depth: null,
+      });
+    }
+  }
+  return out;
+}
+
 export function TestbenchRuntimePanel({
   observation,
   channels,
@@ -20,6 +67,9 @@ export function TestbenchRuntimePanel({
   nmChannels,
   canInteract,
   onRefreshDtcs,
+  assemblyProjection = null,
+  linDroppedEvents = 0,
+  bridgeDroppedFrames = null,
 }: {
   observation: TestbenchRuntimeObservation | null;
   channels: readonly TestbenchChannel[];
@@ -27,10 +77,17 @@ export function TestbenchRuntimePanel({
   nmChannels: readonly TestbenchNmChannelState[];
   canInteract: boolean;
   onRefreshDtcs: () => void;
+  assemblyProjection?: AssemblyProjection | null;
+  linDroppedEvents?: number;
+  bridgeDroppedFrames?: number | null;
 }) {
   const { t } = useLocale();
   const panelId = useId();
   const { collapsed, toggle } = usePersistedCollapse(TESTBENCH_RUNTIME_PANEL_EXPANDED_KEY, true);
+  const queuedReceivers = useMemo(
+    () => collectConfiguredQueuedReceivers(assemblyProjection),
+    [assemblyProjection],
+  );
 
   const epochMs = observation?.epochMs ?? 0;
   const tickCount = observation?.tickCount ?? epochMs;
@@ -253,6 +310,71 @@ export function TestbenchRuntimePanel({
               ) : (
                 <p className="tb-rt-empty">{t('editor.testbench.rt.rxTimeoutNone')}</p>
               )}
+            </div>
+
+            {/* 4. Queues & Live Drop Telemetry (Honest Split: Configured RTE Queues vs Live Snapshot Drops) */}
+            <div className="tb-rt-card" data-testid="tb-rt-queue-card">
+              <div className="tb-rt-card-head">
+                <span className="tb-rt-card-title">{t('editor.testbench.rt.queueCardTitle')}</span>
+              </div>
+
+              <div className="tb-rt-subblock" data-testid="tb-rt-rte-queues">
+                <span className="tb-rt-sublabel">{t('editor.testbench.rt.rteQueueSection')}</span>
+                {queuedReceivers.length > 0 ? (
+                  <>
+                    <div className="tb-rt-list">
+                      {queuedReceivers.slice(0, 3).map((item) => (
+                        <div key={item.id} className="tb-rt-row mono">
+                          <span className="tb-rt-name" title={item.label}>
+                            {item.label}
+                          </span>
+                          <span className="tb-rt-badge">
+                            {item.depth !== null ? `Q=${item.depth}` : 'Queued'}
+                          </span>
+                        </div>
+                      ))}
+                      {queuedReceivers.length > 3 ? (
+                        <span className="tb-rt-tag">
+                          {t('editor.testbench.rt.rteQueueMore', {
+                            count: queuedReceivers.length - 3,
+                          })}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="tb-rt-note" data-testid="tb-rt-rte-overflow-note">
+                      {t('editor.testbench.rt.rteQueueOverflowHint')}
+                    </p>
+                  </>
+                ) : (
+                  <p className="tb-rt-empty">{t('editor.testbench.rt.rteQueueNone')}</p>
+                )}
+              </div>
+
+              <div className="tb-rt-subblock is-divider" data-testid="tb-rt-live-drops">
+                <span className="tb-rt-sublabel">{t('editor.testbench.rt.liveDropSection')}</span>
+                <div className="tb-rt-list">
+                  <div className="tb-rt-row mono" data-testid="tb-rt-lin-drops">
+                    <span className="tb-rt-name">{t('editor.testbench.rt.linDrops')}</span>
+                    <span className={`tb-rt-badge${linDroppedEvents > 0 ? ' is-err' : ' is-ok'}`}>
+                      {linDroppedEvents}
+                    </span>
+                  </div>
+                  <div className="tb-rt-row mono" data-testid="tb-rt-bridge-drops">
+                    <span className="tb-rt-name">{t('editor.testbench.rt.bridgeDrops')}</span>
+                    <span
+                      className={`tb-rt-badge${
+                        bridgeDroppedFrames === null
+                          ? ''
+                          : bridgeDroppedFrames > 0
+                            ? ' is-err'
+                            : ' is-ok'
+                      }`}
+                    >
+                      {bridgeDroppedFrames === null ? '—' : bridgeDroppedFrames}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
