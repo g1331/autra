@@ -43,6 +43,7 @@ typedef enum {
 #if (AUTRA_HOST_FIM == 1)
     CAN_HOST_AREA_FIM,
 #endif
+    CAN_HOST_AREA_XCP,
     CAN_HOST_AREA_COUNT
 } Can_HostAreaType;
 

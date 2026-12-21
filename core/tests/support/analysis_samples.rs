@@ -138,6 +138,13 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     .unwrap()
     .generate(&output.join("no-diagnostic"))
     .unwrap();
+    let plan = super::mainline::build(&super::nm::xcp_sources(false)).unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-xcp"),
+        target,
+        &plan,
+    );
     let plan = super::mainline::build(&super::persistence::sources()).unwrap();
     super::mainline::single_component_project_into(
         &scratch.0,
@@ -223,7 +230,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         &plan,
     );
-    assert_eq!(fs::read_dir(output).unwrap().count(), 24);
+    assert_eq!(fs::read_dir(output).unwrap().count(), 25);
 }
 
 /// The fixture application sources for each component slot of `plan`.

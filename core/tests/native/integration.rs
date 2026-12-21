@@ -18,6 +18,7 @@ mod sealed_sanitizers;
 mod single_component;
 mod symbolic_names;
 mod testbench;
+mod xcp;
 
 mod release_contracts;
 mod uds;

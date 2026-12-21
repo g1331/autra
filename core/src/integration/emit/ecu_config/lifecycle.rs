@@ -145,6 +145,9 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     PduR_Init(&PduR_Config);
 "#,
     );
+    if description.xcp.is_some() {
+        config.push_str("    Xcp_Init(&Xcp_Config);\n");
+    }
     if !mode.network.can_nm.is_empty() {
         config.push_str("    CanNm_Init(&CanNm_Config);\n    Nm_Init(NULL_PTR);\n");
     }
@@ -390,6 +393,18 @@ pub(super) fn append_stack_lifecycle(
             "RTE",
         ));
         source.includes.push_str("#include \"EcuM.h\"\n#include \"Ecu_HostGoDown.h\"\n#include \"Fee.h\"\n#include \"Fls.h\"\n#include \"MemAcc.h\"\n#include \"MemIf.h\"\n#include \"NvM.h\"\n");
+    }
+    if description.xcp.is_some() {
+        source
+            .includes
+            .push_str("#include \"Xcp.h\"\n#include \"Xcp_Cfg.h\"\n");
+        for header in ["Xcp.h", "Xcp_Cfg.h"] {
+            source.versions.push_str(&c_layout::release_check(
+                "Ecu_RuntimeConfig.c",
+                header,
+                "XCP",
+            ));
+        }
     }
     if description.dem.as_ref().is_some_and(|d| d.fim.is_some()) {
         source

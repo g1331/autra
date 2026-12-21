@@ -240,9 +240,9 @@ describe('Issue #1045: Day-0 Demo ECU, 2-step New Project, and .ldf drag-drop', 
   });
 });
 
-describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus toggle (37 modules), and Bug B pure-CAN LIN fix', () => {
-  test('4-step workflow guide highlights the single dynamic next step, remembers collapse state, and toggles configured vs all 37 modules', () => {
-    expect(DELIVERED_ARCH_MODULES.length).toBe(37);
+describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus toggle (38 modules), and Bug B pure-CAN LIN fix', () => {
+  test('4-step workflow guide highlights the single dynamic next step, remembers collapse state, and toggles configured vs all 38 modules', () => {
+    expect(DELIVERED_ARCH_MODULES.length).toBe(38);
 
     const projection = mockProjection({
       objects: [makeModuleObject('Os'), makeModuleObject('Com'), makeModuleObject('Can')],
@@ -264,9 +264,9 @@ describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus
     expect(recommended).toHaveLength(1);
     expect(recommended[0].dataset.stepId).toBe('bus');
 
-    // Dynamic total count uses DELIVERED_ARCH_MODULES.length (37), never hardcoded 35
+    // Dynamic total count uses DELIVERED_ARCH_MODULES.length (38), never hardcoded 35
     const allToggle = view.getByTestId('arch-scope-all');
-    expect(allToggle.textContent).toContain('37');
+    expect(allToggle.textContent).toContain('38');
     expect(allToggle.textContent).not.toContain('35');
 
     // Bug B: Pure CAN project NEVER shows "投影读取失败" on LinIf/LinSM/LinTrcv/Lin

@@ -16,7 +16,7 @@ pub enum CommunicationIntegerType {
     Uint32,
 }
 impl CommunicationIntegerType {
-    pub(super) fn maximum(self) -> u32 {
+    pub(in crate::integration) fn maximum(self) -> u32 {
         match self {
             Self::Uint8 => u32::from(u8::MAX),
             Self::Uint16 => u32::from(u16::MAX),
@@ -470,6 +470,8 @@ pub(in crate::integration) fn inspect<'a>(
     // Every configured handle must fit its actual public communication type.
     let identifiers = [
         "CanIfRxPduId",
+        "XcpRxPduId",
+        "XcpTxPduId",
         "CanIfTxPduId",
         "CanTpRxNPduId",
         "CanTpRxNSduId",

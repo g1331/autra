@@ -549,6 +549,7 @@ pub(super) fn emit_schm_and_target_headers(
             .map(|_| ("FiM", "FIM")),
     )
     .chain(description.dem.as_ref().map(|_| ("Dem", "DEM")))
+    .chain(description.xcp.as_ref().map(|_| ("Xcp", "XCP")))
     .chain(description.gpt.as_ref().map(|_| ("Gpt", "GPT")))
     .chain(description.ecum.as_ref().map(|_| ("EcuM", "ECUM")))
     .chain(description.watchdog.wdg.as_ref().map(|_| ("Wdg", "WDG")))
@@ -658,6 +659,7 @@ pub(super) fn emit_schm_and_target_headers(
             .map(|_| "FiM"),
     )
     .chain(description.dem.as_ref().map(|_| "Dem"))
+    .chain(description.xcp.as_ref().map(|_| "Xcp"))
     .chain(description.gpt.as_ref().map(|_| "Gpt"))
     .chain(description.ecum.as_ref().map(|_| "EcuM"))
     .chain(description.watchdog.wdg.as_ref().map(|_| "Wdg"))

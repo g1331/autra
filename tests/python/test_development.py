@@ -640,7 +640,7 @@ class CoverageTests(unittest.TestCase):
                 "RTE: SWS_RTE, 200 items; verified 50 (25% of full SWS, 62% of 80 in-scope items);",
                 svg,
             )
-        self.assertIn("Delivered: 37 of 123 BSW modules", svg)
+        self.assertIn("Delivered: 38 of 123 BSW modules", svg)
 
 
 class QualityScopeTests(unittest.TestCase):

@@ -863,7 +863,9 @@ fn finish_config_only<'a>(
         .collect();
     let descriptions: Vec<_> = files
         .keys()
-        .filter(|name| name.starts_with("generated/descriptions/"))
+        .filter(|name| {
+            name.starts_with("generated/descriptions/") || name.as_str() == "generated/Xcp.a2l"
+        })
         .cloned()
         .collect();
     let templates: Vec<_> = files

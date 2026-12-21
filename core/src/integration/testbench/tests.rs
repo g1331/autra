@@ -1817,6 +1817,7 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
         persistence: None,
         storage_lower: None,
         dem: None,
+        xcp: None,
         gpt: None,
         ecum: None,
         watchdog: Default::default(),

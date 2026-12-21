@@ -5,6 +5,7 @@
 /* === Includes =========================================================== */
 #include "PduR.h"
 #include "PduR_Com.h"
+#include "PduR_Xcp.h"
 #include "PduR_Dcm.h"
 #include "PduR_CanIf.h"
 #include "PduR_CanNm.h"
@@ -112,7 +113,8 @@ static PDUR_CODE boolean PduR_Valid(const PduR_PBConfigType *config)
             const PduR_TxRouteType *route = &config->transmit[i];
             /* CanTp confirms through the transport routes; IF routes confirm here. */
             if (((route->module != PDUR_UP_COM) && (route->module != PDUR_UP_DCM) &&
-                 (route->module != PDUR_UP_CDD)) ||
+                 (route->module != PDUR_UP_CDD) && (route->module != PDUR_UP_XCP)) ||
+                ((route->module == PDUR_UP_XCP) && (route->lower_module != PDUR_LO_LSDUR)) ||
                 ((route->lower_module != PDUR_LO_LSDUR) && (route->lower_module != PDUR_LO_CANTP) &&
                  (route->lower_module != PDUR_LO_LINIF) &&
                  (route->lower_module != PDUR_LO_CANNM)) ||
@@ -349,6 +351,11 @@ PDUR_CODE void PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initi
 {
     (void)id;
     (void)initialize;
+}
+
+PDUR_CODE Std_ReturnType PduR_XcpTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    return PduR_Transmit(PDUR_UP_XCP, TxPduId, PduInfoPtr);
 }
 
 PDUR_CODE Std_ReturnType PduR_ComTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)

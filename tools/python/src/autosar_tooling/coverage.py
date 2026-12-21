@@ -56,7 +56,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
     ("Diagnostics", [
         d("Dcm", "DiagnosticCommunicationManager"), d("Dem", "DiagnosticEventManager"),
-        m("Dlt", "DiagnosticLogAndTrace"), m("Xcp", "XCP"),
+        m("Dlt", "DiagnosticLogAndTrace"), d("Xcp", "XCP"),
         m("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager")]),
     ("Memory", [
         d("NvM", "NVRAMManager"), m("BulkNvM", "BulkNvDataManager"),
@@ -380,6 +380,7 @@ def focused(tallies: dict[str, Tally]) -> str:
     place("Nm", x + 16, top + 172)
     place("LinSM", x + 162, top + 172)
     place("E2E", x + 308, top + 172)
+    place("Xcp", x + 454, top + 172)
     canvas.panel(x, row1, 600, 92, "Communication HW Abstraction")
     place("CanIf", x + 16, row1 + 30)
     place("CanTrcv", x + 162, row1 + 30)

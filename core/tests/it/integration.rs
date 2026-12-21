@@ -26,6 +26,7 @@ mod symbolic_names;
 mod validation;
 mod workbench;
 mod workspace;
+mod xcp;
 
 #[test]
 fn input_sha256_preserves_lowercase_hex_and_leading_zero_bytes() {

@@ -51,6 +51,7 @@ typedef enum {
 typedef enum {
     PDUR_UP_COM = 0, /**< Source or destination is COM. */
     PDUR_UP_DCM = 1, /**< Source or destination is DCM. */
+    PDUR_UP_XCP = 3, /**< Measurement and calibration on CAN. */
     PDUR_UP_CDD = 2  /**< The configured upper IF or TP CDD. */
 } PduR_UpperType;
 

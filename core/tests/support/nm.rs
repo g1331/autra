@@ -40,7 +40,7 @@ fn group(tag: &str, body: &str) -> String {
 }
 
 fn container(def: &str, name: &str, parameters: &str, refs: &str, children: &str) -> String {
-    let kind = if def.ends_with("/NmBusType") {
+    let kind = if def.ends_with("/NmBusType") || def.ends_with("/XcpPdu") {
         "CHOICE"
     } else {
         "PARAM-CONF"
@@ -231,7 +231,13 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
     }
 }
 
-fn frame_routes(sources: &mut [InputSource], count: usize, passive: bool) -> Vec<(u16, u16)> {
+fn frame_routes(
+    sources: &mut [InputSource],
+    count: usize,
+    passive: bool,
+    kind: &str,
+    length: &str,
+) -> Vec<(u16, u16)> {
     let mut handles = Vec::new();
     for channel in 0..count {
         let suffix = if channel == 0 {
@@ -245,7 +251,8 @@ fn frame_routes(sources: &mut [InputSource], count: usize, passive: bool) -> Vec
                 continue;
             }
             let original = format!("{direction}Value{suffix}");
-            let nm = format!("{direction}Nm{channel}");
+            let nm = format!("{direction}{kind}{channel}");
+            let tag_name = format!("{}-PDU", kind.to_ascii_uppercase());
             for (tag, tail) in [
                 ("CAN-FRAME-TRIGGERING", "Trigger"),
                 ("PDU-TRIGGERING", "PduTrigger"),
@@ -255,7 +262,12 @@ fn frame_routes(sources: &mut [InputSource], count: usize, passive: bool) -> Vec
                 ("I-PDU-PORT", "PduPort"),
             ] {
                 let base = subtree(sources, "extract.arxml", tag, &format!("{original}{tail}"));
-                let clone = base.replace(&original, &nm);
+                let mut clone = base.replace(&original, &nm);
+                clone = clone.replace("LENGTH>4<", &format!("LENGTH>{length}<"));
+                if length == "12" {
+                    clone =
+                        clone.replace("<CAN-FD-FRAME-SUPPORT>false", "<CAN-FD-FRAME-SUPPORT>true");
+                }
                 let clone = if tag == "CAN-FRAME-TRIGGERING" {
                     replace_nodes(&clone, |node| {
                         node.has_tag_name("IDENTIFIER")
@@ -272,9 +284,9 @@ fn frame_routes(sources: &mut [InputSource], count: usize, passive: bool) -> Vec
                     .then(String::new)
                 });
                 let clone = if tag == "I-SIGNAL-I-PDU" {
-                    clone.replace("I-SIGNAL-I-PDU", "NM-PDU")
+                    clone.replace("I-SIGNAL-I-PDU", &tag_name)
                 } else {
-                    clone.replace("DEST=\"I-SIGNAL-I-PDU\"", "DEST=\"NM-PDU\"")
+                    clone.replace("DEST=\"I-SIGNAL-I-PDU\"", &format!("DEST=\"{tag_name}\""))
                 };
                 change(sources, "extract.arxml", &base, &format!("{base}{clone}"));
             }
@@ -342,6 +354,88 @@ fn frame_routes(sources: &mut [InputSource], count: usize, passive: bool) -> Vec
         handles.push(ids);
     }
     handles
+}
+
+pub(crate) fn xcp_sources(fd: bool) -> Vec<InputSource> {
+    let mut sources = super::multichannel::multichannel_sources(1);
+    let length = if fd { "12" } else { "8" };
+    if fd {
+        super::mainline::enable_can_fd(&mut sources, "");
+    }
+    frame_routes(&mut sources, 1, false, "Xcp", length);
+    for direction in ["Rx", "Tx"] {
+        parameter(
+            &mut sources,
+            &format!("{direction}Xcp0Pdu"),
+            "PduLength",
+            length,
+        );
+        if fd {
+            parameter(
+                &mut sources,
+                &format!("{direction}Xcp0"),
+                &format!("CanIf{direction}PduCanIdType"),
+                "STANDARD_FD_CAN",
+            );
+        }
+    }
+    parameter(&mut sources, "RxXcp0", "CanIfRxPduDataLength", length);
+    let general = "Xcp/XcpGeneral";
+    let settings = [
+        ("XcpOnCanEnabled", "BOOLEAN", "true"),
+        ("XcpDevErrorDetect", "BOOLEAN", "true"),
+        ("XcpFlashProgrammingEnabled", "BOOLEAN", "false"),
+        ("XcpMaxCto", "INTEGER", length),
+        ("XcpMaxDto", "INTEGER", length),
+    ]
+    .into_iter()
+    .map(|(field, kind, val)| param(general, field, kind, val))
+    .collect::<String>();
+    let mut children = String::new();
+    for direction in ["Rx", "Tx"] {
+        let def = format!("Xcp/XcpConfig/XcpPdu/Xcp{direction}Pdu");
+        let pdu = container(
+            &def,
+            direction,
+            &param(&def, &format!("Xcp{direction}PduId"), "INTEGER", "0"),
+            &reference(
+                &def,
+                &format!("Xcp{direction}PduRef"),
+                &format!("/Configuration/EcuC/Config/Pdus/{direction}Xcp0Pdu"),
+            ),
+            "",
+        );
+        children += &container(
+            "Xcp/XcpConfig/XcpPdu",
+            &format!("{direction}Choice"),
+            "",
+            "",
+            &pdu,
+        );
+    }
+    let ram = "Xcp/XcpConfig/XcpMemoryRegion";
+    for (name, address, write) in [("Gain", "8192", "true"), ("Speed", "4096", "false")] {
+        let params = param(ram, "XcpAddress", "INTEGER", address)
+            + &param(ram, "XcpSize", "INTEGER", "4")
+            + &param(ram, "XcpWritable", "BOOLEAN", write);
+        children += &container(ram, name, &params, "", "");
+    }
+    let config = container(general, "XcpGeneral", &settings, "", "")
+        + &container("Xcp/XcpConfig", "Config", "", "", &children);
+    let original = subtree(
+        &sources,
+        "ecuc.arxml",
+        "ECUC-MODULE-CONFIGURATION-VALUES",
+        "BswM",
+    );
+    let module = module("Xcp", &config);
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        &original,
+        &format!("{original}{module}"),
+    );
+    sources
 }
 
 fn cansm(channel: usize, dem: bool) -> String {
@@ -588,7 +682,7 @@ fn attach_network(
 ) -> Vec<InputSource> {
     configure_modes(&mut sources, passive, nm_count);
     schedule(&mut sources, channels, nm_count != 0, pn);
-    let handles = frame_routes(&mut sources, nm_count, passive);
+    let handles = frame_routes(&mut sources, nm_count, passive, "Nm", "4");
     let networks = (0..channels)
         .map(|channel| cansm(channel, dem))
         .collect::<String>();
