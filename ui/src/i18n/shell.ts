@@ -141,10 +141,12 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       '默认预填工程下的 generated 目录；纯配置层仅刷新受控 GenData 目录，保留用户应用与外部工程文件。',
     'shell.delivery.customPathHint': '已记住本机自定义目录（仅存于本机设置，不写入工程仓库）。',
     'shell.drop.title': '松开以打开或导入',
-    'shell.drop.subtitle': '支持 .autra 工程文件、workbench-project.json、.dbc 或 .arxml',
+    'shell.drop.subtitle': '支持 .autra 工程文件、workbench-project.json、.dbc、.ldf 或 .arxml',
     'shell.drop.unsupported':
-      '不支持拖入此类文件；请拖入 .autra 工程文件、workbench-project.json、.dbc 或 .arxml 文件。',
+      '不支持拖入此类文件；请拖入 .autra 工程文件、workbench-project.json、.dbc、.ldf 或 .arxml 文件。',
     'shell.drop.dbcLoaded': '已载入 {{count}} 份 DBC 文件，请核对本 ECU 节点后创建工程。',
+    'shell.drop.ldfLoaded': '已载入 LDF 文件 {{file}}，正在生成 LIN 导入预览。',
+    'shell.drop.ldfQueued': '已暂存 LDF 文件 {{file}}；新建或打开工程后将自动进入 LIN 导入向导。',
     'shell.drop.arxmlLoaded': '已载入 {{count}} 份 ARXML 文件，点击“导入”即可打开。',
     'shell.stage.pending': '尚未执行',
     'shell.stage.running': '正在执行',
@@ -745,11 +747,15 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.customPathHint':
       'Custom local directory remembered (stored locally, never written to the project repository).',
     'shell.drop.title': 'Drop to open or import',
-    'shell.drop.subtitle': 'Supports .autra projects, workbench-project.json, .dbc, or .arxml',
+    'shell.drop.subtitle':
+      'Supports .autra projects, workbench-project.json, .dbc, .ldf, or .arxml',
     'shell.drop.unsupported':
-      'Unsupported file dropped; drop a .autra project, workbench-project.json, .dbc, or .arxml file.',
+      'Unsupported file dropped; drop a .autra project, workbench-project.json, .dbc, .ldf, or .arxml file.',
     'shell.drop.dbcLoaded':
       'Loaded {{count}} DBC file(s); review the local ECU node to create the project.',
+    'shell.drop.ldfLoaded': 'Loaded LDF file {{file}}; generating LIN import preview.',
+    'shell.drop.ldfQueued':
+      'Queued LDF file {{file}}; the LIN import wizard will open automatically once a project is created or opened.',
     'shell.drop.arxmlLoaded': 'Loaded {{count}} ARXML file(s); click Import to open.',
     'shell.stage.pending': 'Not run',
     'shell.stage.running': 'Running',

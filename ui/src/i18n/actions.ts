@@ -6,6 +6,7 @@
 export const actionResources: Record<'zh-CN' | 'en', Record<string, string>> = {
   'zh-CN': {
     'action.newProject': '新建工程',
+    'action.tryDemoEcu': '一键体验演示 ECU',
     'action.importArxml': '导入 ARXML',
     'action.importDbc': '从 DBC 新建工程',
     'action.openProject': '打开工程',
@@ -105,6 +106,7 @@ export const actionResources: Record<'zh-CN' | 'en', Record<string, string>> = {
     'action.enableNotificationsDnd': '开启通知免打扰',
     'action.disableNotificationsDnd': '关闭通知免打扰',
     'activity.newProject': '新建工程',
+    'activity.openDemoEcu': '打开演示 ECU 工程',
     'activity.previewNewProject': '预览新建工程',
     'activity.createProject': '创建工程',
     'activity.importArxml': '导入 ARXML',
@@ -208,6 +210,7 @@ export const actionResources: Record<'zh-CN' | 'en', Record<string, string>> = {
   },
   en: {
     'action.newProject': 'New project',
+    'action.tryDemoEcu': 'Try demo ECU',
     'action.importArxml': 'Import ARXML',
     'action.importDbc': 'New project from DBC',
     'action.openProject': 'Open project',
@@ -307,6 +310,7 @@ export const actionResources: Record<'zh-CN' | 'en', Record<string, string>> = {
     'action.enableNotificationsDnd': 'Turn on Do Not Disturb',
     'action.disableNotificationsDnd': 'Turn off Do Not Disturb',
     'activity.newProject': 'Creating a new project',
+    'activity.openDemoEcu': 'Opening the demo ECU project',
     'activity.previewNewProject': 'Previewing the new project',
     'activity.createProject': 'Creating the project',
     'activity.importArxml': 'Importing ARXML',

@@ -73,6 +73,14 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       run: () => c.openProjectEntry('empty'),
     },
     {
+      id: 'try-demo-ecu',
+      group: 'open',
+      label: message('action.tryDemoEcu'),
+      menu: 'file',
+      reason: c.actionReason('create'),
+      run: () => c.openDemoEcuProject?.(),
+    },
+    {
       id: 'open',
       group: 'open',
       label: message('action.importArxml'),

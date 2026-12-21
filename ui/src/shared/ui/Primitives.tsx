@@ -52,6 +52,66 @@ export function CopyInline({
   );
 }
 
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  compact = false,
+  className,
+  testId,
+}: {
+  icon?: ReactNode;
+  title: ReactNode;
+  description?: ReactNode;
+  action?: {
+    label: string;
+    onClick: () => void;
+    variant?: 'primary' | 'secondary' | 'ghost';
+    disabled?: boolean;
+    testId?: string;
+  };
+  compact?: boolean;
+  className?: string;
+  testId?: string;
+}) {
+  const buttonClass =
+    action?.variant === 'primary'
+      ? 'primary-button empty-state-cta'
+      : action?.variant === 'ghost'
+        ? 'ghost-button empty-state-cta'
+        : 'empty-state-cta';
+  return (
+    <div
+      className={['empty-state', 'empty-state-guide', compact ? 'is-compact' : '', className]
+        .filter(Boolean)
+        .join(' ')}
+      data-testid={testId}
+    >
+      {icon ? (
+        <span className="empty-state-icon" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
+      <div className="empty-state-copy">
+        <p className="empty-state-title">{title}</p>
+        {description ? <p className="empty-state-desc">{description}</p> : null}
+      </div>
+      {action ? (
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={action.disabled}
+          data-testid={action.testId}
+          onClick={action.onClick}
+        >
+          {action.label}
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 export function FileQueue({
   files,
   formatPath,

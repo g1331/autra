@@ -1,5 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CircleCheck, Download, FileUp, FolderTree, GitFork } from 'lucide-react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronDown,
+  CircleCheck,
+  Download,
+  FileUp,
+  FolderTree,
+  GitFork,
+} from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale } from '../../i18n';
 import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
@@ -7,11 +15,15 @@ import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { Dialog } from '../../shared/ui/Dialog';
+import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { workspaceTitle, targetLabel } from '../../shared/ui/labels';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { LinChannelPickerDialog } from './LinChannelPickerDialog';
 import {
+  DELIVERED_ARCH_MODULES,
+  LIN_ARCH_MODULES,
   buildArchitectureModel,
   buildCommunicationModel,
   buildDiagnosticsModel,
@@ -24,10 +36,40 @@ import {
 } from './model';
 import type { ArchModuleNode, ArchSwcCard, LinChannelChoice } from './model';
 
+const ARCH_GUIDE_EXPANDED_KEY = 'autra.arch.guideExpanded';
+const ARCH_MODULE_SCOPE_KEY = 'autra.arch.moduleScope';
+type ArchModuleScope = 'all' | 'configured';
+
+function readPersistedModuleScope(): ArchModuleScope {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return 'all';
+    const saved = window.localStorage.getItem(ARCH_MODULE_SCOPE_KEY);
+    return saved === 'configured' ? 'configured' : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+function writePersistedModuleScope(scope: ArchModuleScope): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(ARCH_MODULE_SCOPE_KEY, scope);
+  } catch {
+    // Ignore storage quota or privacy mode errors.
+  }
+}
+
 type SvgConnector = { id: string; d: string };
 
 export function ArchitectureCanvas({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
+  const guidePanelId = useId();
+  const guide = usePersistedCollapse(ARCH_GUIDE_EXPANDED_KEY, true);
+  const [moduleScope, setModuleScopeState] = useState<ArchModuleScope>(readPersistedModuleScope);
+  const setModuleScope = (next: ArchModuleScope) => {
+    setModuleScopeState(next);
+    writePersistedModuleScope(next);
+  };
   const [hoveredMod, setHoveredMod] = useState<string | null>(null);
   const [focusedMod, setFocusedMod] = useState<string | null>(null);
   const [selectedSwcId, setSelectedSwcId] = useState<string | null>(null);
@@ -180,7 +222,14 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       ro?.disconnect();
       window.removeEventListener('resize', recomputeConnectors);
     };
-  }, [recomputeConnectors, hasProjection, c.treeVisible, c.inspectorVisible]);
+  }, [
+    recomputeConnectors,
+    hasProjection,
+    c.treeVisible,
+    c.inspectorVisible,
+    moduleScope,
+    guide.expanded,
+  ]);
 
   const openModuleInTree = (mod: ArchModuleNode | { objectId: string | null; id?: string }) => {
     c.setPlannedModuleHelp(null);
@@ -374,15 +423,24 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     return t('editor.arch.notConfigured');
   };
 
+  const isModVisible = (modId: string): boolean => {
+    const mod = arch.modules[modId];
+    if (!mod) return false;
+    if (moduleScope === 'all') return true;
+    return mod.present || mod.id === 'CDD';
+  };
+  const hasVisibleMod = (ids: readonly string[]) => ids.some((id) => isModVisible(id));
+
   const renderModuleCard = (
     modId: string,
     options?: { metricOverride?: string; wide?: boolean },
   ) => {
     const mod = arch.modules[modId];
-    if (!mod) return null;
+    if (!mod || !isModVisible(modId)) return null;
     const metric = options?.metricOverride ?? mod.metric;
     const canHover = !mod.planned && Boolean(arch.paths[modId]);
     const isUnconfigured = !mod.planned && !mod.present && mod.id !== 'CDD';
+    const isUnconfiguredLin = isUnconfigured && LIN_ARCH_MODULES.has(mod.id);
     const cardClass = [
       'mod-card',
       mod.planned ? 'planned' : '',
@@ -458,6 +516,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <ContextMenu.Item className="menu-item" onSelect={() => activateModule(mod)}>
               <span>{t('editor.arch.openBusinessView')}</span>
             </ContextMenu.Item>
+            {isUnconfiguredLin && c.openLdfImport ? (
+              <ContextMenu.Item className="menu-item" onSelect={() => c.openLdfImport?.()}>
+                <span>{t('action.importLdf')}</span>
+              </ContextMenu.Item>
+            ) : null}
             <ContextMenu.Item className="menu-item" onSelect={() => openModuleInTree(mod)}>
               <span>{t('editor.arch.openInEcucTree')}</span>
             </ContextMenu.Item>
@@ -522,6 +585,93 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         : t('editor.arch.iohwabMetricEmpty')
     : t('editor.arch.notConfigured');
 
+  const totalDeliveredCount = DELIVERED_ARCH_MODULES.length;
+  const configuredDeliveredCount = DELIVERED_ARCH_MODULES.filter((id) =>
+    Boolean(arch.modules[id]?.present),
+  ).length;
+
+  const guideSteps = [
+    {
+      id: 'bus' as const,
+      testId: 'arch-quick-comm',
+      title: t('editor.arch.guideStepBus'),
+      done: arch.summary.channels > 0 || arch.counts.hasLin,
+      summary:
+        arch.summary.channels > 0 || arch.counts.hasLin
+          ? t('editor.arch.guideBusSummary', {
+              channels: arch.summary.channels + arch.counts.linChannels,
+              frames: arch.summary.frames + arch.counts.linFrames,
+            })
+          : t('editor.arch.guideBusEmpty'),
+      onClick: () => {
+        c.setPlannedModuleHelp(null);
+        c.openDocument({ kind: 'communication' });
+      },
+    },
+    {
+      id: 'diag' as const,
+      testId: 'arch-quick-diag',
+      title: t('editor.arch.guideStepDiag'),
+      done: arch.summary.dids > 0 || diag.dem.events.length > 0 || diag.nvm.blocks.length > 0,
+      summary:
+        arch.summary.dids > 0 || diag.dem.events.length > 0 || diag.nvm.blocks.length > 0
+          ? t('editor.arch.guideDiagSummary', {
+              dids: arch.summary.dids,
+              dtcs: diag.dem.dtcCount,
+            })
+          : t('editor.arch.guideDiagEmpty'),
+      onClick: () => {
+        c.setPlannedModuleHelp(null);
+        c.setDiagFocus({ tab: 'did' });
+        c.openDocument({ kind: 'diagnostics' });
+      },
+    },
+    {
+      id: 'sched' as const,
+      testId: 'arch-quick-sched',
+      title: t('editor.arch.guideStepSched'),
+      done: arch.swcs.length > 0 && arch.summary.tasks > 0,
+      summary:
+        arch.swcs.length > 0 || arch.summary.tasks > 0
+          ? t('editor.arch.guideSchedSummary', {
+              swcs: arch.swcs.length,
+              tasks: arch.summary.tasks,
+            })
+          : t('editor.arch.guideSchedEmpty'),
+      onClick: () => {
+        navigateToScheduling({ tab: 'assembly' });
+      },
+    },
+    {
+      id: 'run' as const,
+      testId: 'arch-quick-testbench',
+      title: t('editor.arch.guideStepRun'),
+      done:
+        tb?.state === 'running' ||
+        tb?.freshness === 'fresh' ||
+        c.stages.build.state === 'done' ||
+        c.stages.virtual.state === 'done',
+      summary: hostStatusText,
+      onClick: () => {
+        c.setPlannedModuleHelp(null);
+        c.openDocument({ kind: 'testbench' });
+      },
+    },
+  ];
+  const recommendedStep = guideSteps.find((step) => !step.done) ?? null;
+
+  const systemIds = ['Os', 'EcuM', 'BswM', 'Det', 'Dem', 'FiM', 'WdgM', 'WdgIf'] as const;
+  const memoryIds = ['NvM', 'MemIf', 'Fee', 'MemAcc', 'Crc'] as const;
+  const commCommonIds = ['Com', 'E2E', 'Dcm', 'PduR', 'LSduR', 'ComM', 'Nm'] as const;
+  const commCanTopIds = ['CanSM', 'CanNm', 'CanTp'] as const;
+  const commCanBottomIds = ['CanIf', 'CanTrcv'] as const;
+  const commLinIds = ['LinSM', 'LinIf', 'LinTrcv'] as const;
+  const mcalIds = ['Wdg', 'Gpt', 'Fls', 'Can', 'Lin', 'Dio', 'Adc', 'Pwm'] as const;
+  const showCommCommon = hasVisibleMod(commCommonIds);
+  const showCommCan = hasVisibleMod(commCanTopIds) || hasVisibleMod(commCanBottomIds);
+  const showCommLin = hasVisibleMod(commLinIds);
+  const showMcal = hasVisibleMod(mcalIds);
+
   return (
     <div className="document-page stage-fluid arch-stage" data-testid="architecture-canvas">
       <header className="stage-header">
@@ -559,56 +709,117 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         </div>
       </header>
 
-      <div
-        className="arch-quick-strip"
-        role="group"
-        aria-label={t('editor.arch.quickActionsLabel')}
+      <section
+        className="arch-guide-panel"
+        aria-label={t('editor.arch.guideHeading')}
         data-testid="arch-quick-strip"
+        data-collapsed={guide.collapsed ? 'true' : undefined}
       >
-        <button
-          type="button"
-          className="arch-quick-chip"
-          data-testid="arch-quick-comm"
-          onClick={() => {
-            c.setPlannedModuleHelp(null);
-            c.openDocument({ kind: 'communication' });
-          }}
-        >
-          <span>{t('editor.arch.quickComm')}</span>
-          <span className="arch-quick-chip-arrow" aria-hidden="true">
-            →
-          </span>
-        </button>
-        <button
-          type="button"
-          className="arch-quick-chip"
-          data-testid="arch-quick-diag"
-          onClick={() => {
-            c.setPlannedModuleHelp(null);
-            c.setDiagFocus({ tab: 'did' });
-            c.openDocument({ kind: 'diagnostics' });
-          }}
-        >
-          <span>{t('editor.arch.quickDiag')}</span>
-          <span className="arch-quick-chip-arrow" aria-hidden="true">
-            →
-          </span>
-        </button>
-        <button
-          type="button"
-          className="arch-quick-chip"
-          data-testid="arch-quick-testbench"
-          onClick={() => {
-            c.setPlannedModuleHelp(null);
-            c.openDocument({ kind: 'testbench' });
-          }}
-        >
-          <span>{t('editor.arch.quickTestbench')}</span>
-          <span className="arch-quick-chip-arrow" aria-hidden="true">
-            →
-          </span>
-        </button>
-      </div>
+        <div className="arch-guide-head">
+          <div className="arch-guide-head-left">
+            <button
+              type="button"
+              className="ghost-button arch-guide-toggle"
+              aria-expanded={guide.expanded}
+              aria-controls={guidePanelId}
+              data-testid="arch-guide-toggle"
+              onClick={guide.toggle}
+            >
+              <ChevronDown
+                size={iconSize.inline}
+                className="collapsible-chevron is-flip"
+                data-open={guide.expanded ? 'true' : 'false'}
+                aria-hidden="true"
+              />
+              <span className="arch-guide-title">{t('editor.arch.guideHeading')}</span>
+            </button>
+            {guide.collapsed && recommendedStep ? (
+              <button
+                type="button"
+                className="ghost-button arch-guide-collapsed-next"
+                onClick={recommendedStep.onClick}
+              >
+                <span className="arch-guide-next-pill">{t('editor.arch.guideNextBadge')}</span>
+                <span>{recommendedStep.title}</span>
+                <ArrowRight size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+          <div
+            className="seg-group arch-scope-toggle"
+            role="group"
+            aria-label={t('editor.arch.scopeLabel')}
+            data-testid="arch-module-scope-toggle"
+          >
+            <button
+              type="button"
+              className={`seg-btn${moduleScope === 'configured' ? ' active' : ''}`}
+              aria-pressed={moduleScope === 'configured'}
+              data-testid="arch-scope-configured"
+              onClick={() => setModuleScope('configured')}
+            >
+              {t('editor.arch.scopeConfigured', {
+                configured: configuredDeliveredCount,
+                total: totalDeliveredCount,
+              })}
+            </button>
+            <button
+              type="button"
+              className={`seg-btn${moduleScope === 'all' ? ' active' : ''}`}
+              aria-pressed={moduleScope === 'all'}
+              data-testid="arch-scope-all"
+              onClick={() => setModuleScope('all')}
+            >
+              {t('editor.arch.scopeAll', { total: totalDeliveredCount })}
+            </button>
+          </div>
+        </div>
+        <CollapsiblePanel open={guide.expanded} id={guidePanelId}>
+          <div className="arch-guide-steps" role="list">
+            {guideSteps.map((step, index) => {
+              const isRecommended = recommendedStep?.id === step.id;
+              return (
+                <button
+                  key={step.id}
+                  type="button"
+                  role="listitem"
+                  className={`arch-guide-step${step.done ? ' is-done' : ''}${isRecommended ? ' is-recommended' : ''}`}
+                  data-testid={step.testId}
+                  data-step-id={step.id}
+                  data-recommended={isRecommended ? 'true' : 'false'}
+                  data-done={step.done ? 'true' : 'false'}
+                  onClick={step.onClick}
+                >
+                  <div className="arch-guide-step-head">
+                    <span className="arch-guide-step-index mono">
+                      {step.done ? (
+                        <CircleCheck
+                          size={13}
+                          className="arch-guide-done-icon"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        `${index + 1}`
+                      )}
+                    </span>
+                    <span className="arch-guide-step-title" title={step.title}>
+                      {step.title}
+                    </span>
+                    {isRecommended ? (
+                      <span className="arch-guide-next-pill" data-testid="arch-guide-next-badge">
+                        {t('editor.arch.guideNextBadge')}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="arch-guide-step-sub mono" title={step.summary}>
+                    {step.summary}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </CollapsiblePanel>
+      </section>
 
       <div
         className={`arch-flow-strip${activePath ? ' active' : ''}`}
@@ -865,214 +1076,242 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <span className="layer-label-sub">{t('editor.arch.layer.bsw')}</span>
           </div>
           <div className="bsw-grid">
-            {/* Group 1: System & Watchdog (7) */}
-            <div className="bsw-column bsw-col-system">
-              <div className="bsw-col-head">
-                <span className="bsw-col-title">System</span>
-                <span className="role-tag role-teal">{t('editor.arch.col.system')}</span>
-              </div>
-              {renderModuleCard('Os', {
-                metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
-              })}
-              {renderModuleCard('EcuM', {
-                metricOverride: arch.modules.EcuM.present
-                  ? arch.modules.Dem.present ||
-                    arch.modules.NvM.present ||
-                    arch.modules.CanNm.present
-                    ? t('editor.arch.ecumMetricGoDown')
-                    : t('editor.arch.ecumMetric')
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('BswM', {
-                metricOverride: t('editor.arch.bswmMetric', {
-                  count: c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
-                }),
-              })}
-              {renderModuleCard('Det', {
-                metricOverride: t('editor.arch.detMetric'),
-              })}
-              {renderModuleCard('Dem', {
-                metricOverride: arch.modules.Dem.present
-                  ? t('editor.arch.demMetric', {
-                      events: diag.dem.events.length,
-                      dtcs: diag.dem.dtcCount,
-                    })
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('FiM')}
-              {renderModuleCard('WdgM', {
-                metricOverride: arch.modules.WdgM.present
-                  ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('WdgIf', {
-                metricOverride: arch.modules.WdgIf.present
-                  ? t('editor.arch.wdgifMetric', { count: arch.counts.wdgDevices })
-                  : t('editor.arch.notConfigured'),
-              })}
-            </div>
-
-            {/* Group 2: Memory Services (5; R24-11 NvM -> MemIf -> Fee -> MemAcc + Crc) */}
-            <div className="bsw-column bsw-col-memory">
-              <div className="bsw-col-head">
-                <span className="bsw-col-title">Memory</span>
-                <span
-                  className={
-                    arch.modules.NvM.present ||
-                    arch.modules.MemIf.present ||
-                    arch.modules.Fee.present ||
-                    arch.modules.MemAcc.present
-                      ? 'role-tag role-teal'
-                      : 'role-tag'
-                  }
-                >
-                  {t('editor.arch.col.memory')}
-                </span>
-              </div>
-              {renderModuleCard('NvM', {
-                metricOverride: arch.modules.NvM.present
-                  ? t('editor.arch.nvmMetric', { count: diag.nvm.blocks.length })
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('MemIf', {
-                metricOverride: arch.modules.MemIf.present
-                  ? arch.modules.MemIf.metric
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('Fee', {
-                metricOverride: arch.modules.Fee.present
-                  ? arch.modules.Fee.metric
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('MemAcc', {
-                metricOverride: arch.modules.MemAcc.present
-                  ? arch.counts.memAccSubAreas > 0
-                    ? t('editor.arch.memaccMetricFull', {
-                        areas: arch.counts.memAccAreas,
-                        subAreas: arch.counts.memAccSubAreas,
+            {/* Group 1: System & Watchdog */}
+            {hasVisibleMod(systemIds) ? (
+              <div className="bsw-column bsw-col-system">
+                <div className="bsw-col-head">
+                  <span className="bsw-col-title">System</span>
+                  <span className="role-tag role-teal">{t('editor.arch.col.system')}</span>
+                </div>
+                {renderModuleCard('Os', {
+                  metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
+                })}
+                {renderModuleCard('EcuM', {
+                  metricOverride: arch.modules.EcuM.present
+                    ? arch.modules.Dem.present ||
+                      arch.modules.NvM.present ||
+                      arch.modules.CanNm.present
+                      ? t('editor.arch.ecumMetricGoDown')
+                      : t('editor.arch.ecumMetric')
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('BswM', {
+                  metricOverride: t('editor.arch.bswmMetric', {
+                    count: c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
+                  }),
+                })}
+                {renderModuleCard('Det', {
+                  metricOverride: t('editor.arch.detMetric'),
+                })}
+                {renderModuleCard('Dem', {
+                  metricOverride: arch.modules.Dem.present
+                    ? t('editor.arch.demMetric', {
+                        events: diag.dem.events.length,
+                        dtcs: diag.dem.dtcCount,
                       })
-                    : t('editor.arch.memaccMetric', { count: arch.counts.memAccAreas })
-                  : t('editor.arch.notConfigured'),
-              })}
-              {renderModuleCard('Crc', {
-                metricOverride: arch.modules.Crc.present
-                  ? t('editor.arch.crcMetric')
-                  : t('editor.arch.notConfigured'),
-              })}
-            </div>
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('FiM', {
+                  metricOverride: arch.modules.FiM.present
+                    ? arch.modules.FiM.metric
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('WdgM', {
+                  metricOverride: arch.modules.WdgM.present
+                    ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('WdgIf', {
+                  metricOverride: arch.modules.WdgIf.present
+                    ? t('editor.arch.wdgifMetric', { count: arch.counts.wdgDevices })
+                    : t('editor.arch.notConfigured'),
+                })}
+              </div>
+            ) : null}
 
-            {/* Group 3: Communication & Diagnostics (Common 6 + CAN 5 + LIN 3) */}
+            {/* Group 2: Memory Services (R24-11 NvM -> MemIf -> Fee -> MemAcc + Crc) */}
+            {hasVisibleMod(memoryIds) ? (
+              <div className="bsw-column bsw-col-memory">
+                <div className="bsw-col-head">
+                  <span className="bsw-col-title">Memory</span>
+                  <span
+                    className={
+                      arch.modules.NvM.present ||
+                      arch.modules.MemIf.present ||
+                      arch.modules.Fee.present ||
+                      arch.modules.MemAcc.present
+                        ? 'role-tag role-teal'
+                        : 'role-tag'
+                    }
+                  >
+                    {t('editor.arch.col.memory')}
+                  </span>
+                </div>
+                {renderModuleCard('NvM', {
+                  metricOverride: arch.modules.NvM.present
+                    ? t('editor.arch.nvmMetric', { count: diag.nvm.blocks.length })
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('MemIf', {
+                  metricOverride: arch.modules.MemIf.present
+                    ? arch.modules.MemIf.metric
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('Fee', {
+                  metricOverride: arch.modules.Fee.present
+                    ? arch.modules.Fee.metric
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('MemAcc', {
+                  metricOverride: arch.modules.MemAcc.present
+                    ? arch.counts.memAccSubAreas > 0
+                      ? t('editor.arch.memaccMetricFull', {
+                          areas: arch.counts.memAccAreas,
+                          subAreas: arch.counts.memAccSubAreas,
+                        })
+                      : t('editor.arch.memaccMetric', { count: arch.counts.memAccAreas })
+                    : t('editor.arch.notConfigured'),
+                })}
+                {renderModuleCard('Crc', {
+                  metricOverride: arch.modules.Crc.present
+                    ? t('editor.arch.crcMetric')
+                    : t('editor.arch.notConfigured'),
+                })}
+              </div>
+            ) : null}
+
+            {/* Group 3: Communication & Diagnostics */}
             <div className="bsw-column bsw-col-comm">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Communication &amp; Diagnostics</span>
                 <span className="role-tag role-blue">{t('editor.arch.col.comm')}</span>
               </div>
 
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.common')}</div>
-              <div className="comm-subrow cols-3-common">
-                {renderModuleCard('Com', {
-                  metricOverride: t('editor.arch.comMetric', {
-                    frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
-                    signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
-                  }),
-                })}
-                {renderModuleCard('E2E')}
-                {renderModuleCard('Dcm', {
-                  metricOverride: t('editor.arch.dcmMetric', {
-                    services: diag.enabledServiceCount,
-                    count: arch.summary.dids,
-                  }),
-                })}
-                {renderModuleCard('PduR', {
-                  metricOverride: t('editor.arch.pdurMetric', {
-                    count: comm.routes.length,
-                    gateways: comm.gatewayCount,
-                  }),
-                })}
-                {renderModuleCard('LSduR', {
-                  metricOverride: arch.modules.LSduR.present
-                    ? arch.modules.LSduR.metric
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('ComM', {
-                  metricOverride: arch.modules.ComM.present
-                    ? t('editor.arch.commMetric', {
-                        count: nm.comMCount || arch.counts.linSmChannels || 1,
-                        bus: commBusText,
-                      })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('Nm', {
-                  metricOverride: arch.modules.Nm.present
-                    ? t('editor.arch.nmMetric')
-                    : t('editor.arch.notConfigured'),
-                })}
-              </div>
+              {showCommCommon ? (
+                <>
+                  <div className="bsw-sublayer-label">{t('editor.arch.sub.common')}</div>
+                  <div className="comm-subrow cols-3-common">
+                    {renderModuleCard('Com', {
+                      metricOverride: t('editor.arch.comMetric', {
+                        frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
+                        signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
+                      }),
+                    })}
+                    {renderModuleCard('E2E', {
+                      metricOverride: arch.modules.E2E.present
+                        ? arch.modules.E2E.metric
+                        : t('editor.arch.notConfigured'),
+                    })}
+                    {renderModuleCard('Dcm', {
+                      metricOverride: t('editor.arch.dcmMetric', {
+                        services: diag.enabledServiceCount,
+                        count: arch.summary.dids,
+                      }),
+                    })}
+                    {renderModuleCard('PduR', {
+                      metricOverride: t('editor.arch.pdurMetric', {
+                        count: comm.routes.length,
+                        gateways: comm.gatewayCount,
+                      }),
+                    })}
+                    {renderModuleCard('LSduR', {
+                      metricOverride: arch.modules.LSduR.present
+                        ? arch.modules.LSduR.metric
+                        : t('editor.arch.notConfigured'),
+                    })}
+                    {renderModuleCard('ComM', {
+                      metricOverride: arch.modules.ComM.present
+                        ? t('editor.arch.commMetric', {
+                            count: nm.comMCount || arch.counts.linSmChannels || 1,
+                            bus: commBusText,
+                          })
+                        : t('editor.arch.notConfigured'),
+                    })}
+                    {renderModuleCard('Nm', {
+                      metricOverride: arch.modules.Nm.present
+                        ? t('editor.arch.nmMetric')
+                        : t('editor.arch.notConfigured'),
+                    })}
+                  </div>
+                </>
+              ) : null}
 
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
-              <div className="comm-subrow cols-3-can">
-                {renderModuleCard('CanSM', {
-                  metricOverride: nm.hasCanSm
-                    ? t('editor.arch.cansmMetricFull', {
-                        count: nm.canSmCount || comm.channels.length || 1,
-                      })
-                    : arch.modules.CanSM.present
-                      ? t('editor.arch.cansmMetricCdd')
-                      : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('CanNm', {
-                  metricOverride: arch.modules.CanNm.present
-                    ? t('editor.arch.cannmMetric', {
-                        count: nm.canNmCount || 1,
-                        variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
-                      })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('CanTp')}
-              </div>
-              <div className="comm-subrow cols-2">
-                {renderModuleCard('CanIf', {
-                  metricOverride: t('editor.arch.canifMetric', {
-                    channels: Math.max(1, arch.summary.channels),
-                    count: arch.summary.frames,
-                  }),
-                })}
-                {renderModuleCard('CanTrcv', {
-                  metricOverride: arch.modules.CanTrcv.present
-                    ? t('editor.arch.cantrcvMetric')
-                    : t('editor.arch.notConfigured'),
-                })}
-              </div>
+              {showCommCan ? (
+                <>
+                  <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
+                  {hasVisibleMod(commCanTopIds) ? (
+                    <div className="comm-subrow cols-3-can">
+                      {renderModuleCard('CanSM', {
+                        metricOverride: nm.hasCanSm
+                          ? t('editor.arch.cansmMetricFull', {
+                              count: nm.canSmCount || comm.channels.length || 1,
+                            })
+                          : arch.modules.CanSM.present
+                            ? t('editor.arch.cansmMetricCdd')
+                            : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('CanNm', {
+                        metricOverride: arch.modules.CanNm.present
+                          ? t('editor.arch.cannmMetric', {
+                              count: nm.canNmCount || 1,
+                              variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
+                            })
+                          : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('CanTp')}
+                    </div>
+                  ) : null}
+                  {hasVisibleMod(commCanBottomIds) ? (
+                    <div className="comm-subrow cols-2">
+                      {renderModuleCard('CanIf', {
+                        metricOverride: t('editor.arch.canifMetric', {
+                          channels: Math.max(1, arch.summary.channels),
+                          count: arch.summary.frames,
+                        }),
+                      })}
+                      {renderModuleCard('CanTrcv', {
+                        metricOverride: arch.modules.CanTrcv.present
+                          ? t('editor.arch.cantrcvMetric')
+                          : t('editor.arch.notConfigured'),
+                      })}
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
 
-              <div className="bsw-sublayer-label">{t('editor.arch.sub.lin')}</div>
-              <div className="comm-subrow cols-3-lin">
-                {renderModuleCard('LinSM', {
-                  metricOverride: arch.modules.LinSM.present
-                    ? t('editor.arch.linsmMetric', {
-                        channels: arch.counts.linSmChannels,
-                        schedules: arch.counts.linSchedules,
-                        count: arch.counts.linSchedules,
-                      })
-                    : statusFallbackMetric(arch.modules.LinSM),
-                })}
-                {renderModuleCard('LinIf', {
-                  metricOverride: arch.modules.LinIf.present
-                    ? t('editor.arch.linifMetric', {
-                        channels: Math.max(
-                          arch.counts.linChannels,
-                          c.linProjection?.channels.length ?? 0,
-                        ),
-                        frames: arch.counts.linFrames,
-                        count: arch.counts.linFrames,
-                      })
-                    : statusFallbackMetric(arch.modules.LinIf),
-                })}
-                {renderModuleCard('LinTrcv', {
-                  metricOverride: arch.modules.LinTrcv.present
-                    ? t('editor.arch.lintrcvMetric', { count: arch.counts.linTrcvChannels })
-                    : statusFallbackMetric(arch.modules.LinTrcv),
-                })}
-              </div>
+              {showCommLin ? (
+                <>
+                  <div className="bsw-sublayer-label">{t('editor.arch.sub.lin')}</div>
+                  <div className="comm-subrow cols-3-lin">
+                    {renderModuleCard('LinSM', {
+                      metricOverride: arch.modules.LinSM.present
+                        ? t('editor.arch.linsmMetric', {
+                            channels: arch.counts.linSmChannels,
+                            schedules: arch.counts.linSchedules,
+                            count: arch.counts.linSchedules,
+                          })
+                        : statusFallbackMetric(arch.modules.LinSM),
+                    })}
+                    {renderModuleCard('LinIf', {
+                      metricOverride: arch.modules.LinIf.present
+                        ? t('editor.arch.linifMetric', {
+                            channels: Math.max(
+                              arch.counts.linChannels,
+                              c.linProjection?.channels.length ?? 0,
+                            ),
+                            frames: arch.counts.linFrames,
+                            count: arch.counts.linFrames,
+                          })
+                        : statusFallbackMetric(arch.modules.LinIf),
+                    })}
+                    {renderModuleCard('LinTrcv', {
+                      metricOverride: arch.modules.LinTrcv.present
+                        ? t('editor.arch.lintrcvMetric', { count: arch.counts.linTrcvChannels })
+                        : statusFallbackMetric(arch.modules.LinTrcv),
+                    })}
+                  </div>
+                </>
+              ) : null}
             </div>
 
             {/* Group 4: I/O Abstraction & Complex Drivers (1 + CDD; no flexFill stretch) */}
@@ -1094,65 +1333,67 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         </section>
 
         {/* LAYER 4: Shared MCAL Bottom Row (8 drivers: Wdg, Gpt, Fls, Can, Lin, Dio, Adc, Pwm) */}
-        <section
-          className="arch-layer arch-layer-mcal"
-          aria-label={t('editor.arch.layer.mcal')}
-          data-testid="arch-layer-mcal"
-        >
-          <div className="layer-label">
-            <span className="layer-label-title">MCAL</span>
-            <span className="layer-label-sub">{t('editor.arch.layer.mcal')}</span>
-          </div>
-          <div className="mcal-grid" data-testid="arch-mcal-grid">
-            {renderModuleCard('Wdg', {
-              metricOverride: arch.modules.Wdg.present
-                ? t('editor.arch.wdgMetric', { count: Math.max(1, arch.counts.wdgSettings) })
-                : t('editor.arch.notConfigured'),
-            })}
-            {renderModuleCard('Gpt', {
-              metricOverride: arch.modules.Gpt.present
-                ? t('editor.arch.gptMetric', { count: arch.counts.gptChannels })
-                : t('editor.arch.notConfigured'),
-            })}
-            {renderModuleCard('Fls', {
-              metricOverride: arch.modules.Fls.present
-                ? arch.modules.Fls.metric
-                : t('editor.arch.notConfigured'),
-            })}
-            {renderModuleCard('Can', {
-              metricOverride: comm.channels.length
-                ? t('editor.arch.canMetric', {
-                    count: comm.channels.length,
-                    detail: comm.channels
-                      .map((ch) => `${ch.id} ${ch.fdEnabled ? 'FD' : 'Classic'} (${ch.maxDlc}B)`)
-                      .join(' · '),
-                  })
-                : arch.modules.Can.present
-                  ? t('editor.arch.canMetricEmpty')
+        {showMcal ? (
+          <section
+            className="arch-layer arch-layer-mcal"
+            aria-label={t('editor.arch.layer.mcal')}
+            data-testid="arch-layer-mcal"
+          >
+            <div className="layer-label">
+              <span className="layer-label-title">MCAL</span>
+              <span className="layer-label-sub">{t('editor.arch.layer.mcal')}</span>
+            </div>
+            <div className="mcal-grid" data-testid="arch-mcal-grid">
+              {renderModuleCard('Wdg', {
+                metricOverride: arch.modules.Wdg.present
+                  ? t('editor.arch.wdgMetric', { count: Math.max(1, arch.counts.wdgSettings) })
                   : t('editor.arch.notConfigured'),
-            })}
-            {renderModuleCard('Lin', {
-              metricOverride: arch.modules.Lin.present
-                ? t('editor.arch.linMetric', { count: arch.counts.linChannels })
-                : statusFallbackMetric(arch.modules.Lin),
-            })}
-            {renderModuleCard('Dio', {
-              metricOverride: arch.modules.Dio.present
-                ? t('editor.arch.dioMetric', { count: arch.counts.dioChannels })
-                : t('editor.arch.notConfigured'),
-            })}
-            {renderModuleCard('Adc', {
-              metricOverride: arch.modules.Adc.present
-                ? t('editor.arch.adcMetric', { count: arch.counts.adcGroups })
-                : t('editor.arch.notConfigured'),
-            })}
-            {renderModuleCard('Pwm', {
-              metricOverride: arch.modules.Pwm.present
-                ? t('editor.arch.pwmMetric', { count: arch.counts.pwmChannels })
-                : t('editor.arch.notConfigured'),
-            })}
-          </div>
-        </section>
+              })}
+              {renderModuleCard('Gpt', {
+                metricOverride: arch.modules.Gpt.present
+                  ? t('editor.arch.gptMetric', { count: arch.counts.gptChannels })
+                  : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('Fls', {
+                metricOverride: arch.modules.Fls.present
+                  ? arch.modules.Fls.metric
+                  : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('Can', {
+                metricOverride: comm.channels.length
+                  ? t('editor.arch.canMetric', {
+                      count: comm.channels.length,
+                      detail: comm.channels
+                        .map((ch) => `${ch.id} ${ch.fdEnabled ? 'FD' : 'Classic'} (${ch.maxDlc}B)`)
+                        .join(' · '),
+                    })
+                  : arch.modules.Can.present
+                    ? t('editor.arch.canMetricEmpty')
+                    : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('Lin', {
+                metricOverride: arch.modules.Lin.present
+                  ? t('editor.arch.linMetric', { count: arch.counts.linChannels })
+                  : statusFallbackMetric(arch.modules.Lin),
+              })}
+              {renderModuleCard('Dio', {
+                metricOverride: arch.modules.Dio.present
+                  ? t('editor.arch.dioMetric', { count: arch.counts.dioChannels })
+                  : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('Adc', {
+                metricOverride: arch.modules.Adc.present
+                  ? t('editor.arch.adcMetric', { count: arch.counts.adcGroups })
+                  : t('editor.arch.notConfigured'),
+              })}
+              {renderModuleCard('Pwm', {
+                metricOverride: arch.modules.Pwm.present
+                  ? t('editor.arch.pwmMetric', { count: arch.counts.pwmChannels })
+                  : t('editor.arch.notConfigured'),
+              })}
+            </div>
+          </section>
+        ) : null}
 
         {/* LAYER 5: Virtual Host Runtime Base */}
         <section className="arch-layer" aria-label={t('editor.arch.layer.host')}>

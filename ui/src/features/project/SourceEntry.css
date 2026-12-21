@@ -122,6 +122,89 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+/* Day-0 One-Click Demo ECU Banner */
+.welcome-demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--primary);
+  border-radius: 7px;
+  min-width: 0;
+}
+.welcome-demo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.welcome-demo-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.welcome-demo-head strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.welcome-demo-copy p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--secondary);
+  line-height: 1.45;
+}
+.welcome-demo-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 5px 14px;
+}
+.welcome-drop-hint {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.new-project-scaffold-option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.new-project-scaffold-option .field-help {
+  margin: 0;
+  padding-left: 22px;
+}
+.pending-ldf-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  font-size: 12px;
+  color: var(--text);
+  min-width: 0;
+}
+.pending-ldf-chip > svg {
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.pending-ldf-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Three prominent onboarding entry cards */
 .entry-grid {
   display: grid;

@@ -84,7 +84,7 @@
   width: 15%;
 }
 .problems-table .col-actions {
-  width: 224px;
+  width: 286px;
 }
 .sort-button {
   display: inline-flex;
@@ -151,12 +151,15 @@ td.severity-info > svg,
 .problem-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  white-space: nowrap;
 }
 .problem-actions button {
   font-size: 11px;
   padding: 2px 6px;
   min-height: 24px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Validation report export popover (Radix Popover.Portal) */

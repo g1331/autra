@@ -460,6 +460,14 @@ export function matchingLinChannelsForModule(
   return matches;
 }
 
+export function hasAnyLinModuleInProjection(projection: ProjectProjection | null): boolean {
+  if (!projection?.objects?.length) return false;
+  for (const modId of LIN_ARCH_MODULES) {
+    if (findModuleRootObject(projection, modId)) return true;
+  }
+  return false;
+}
+
 export function moduleConfigurationState(
   moduleId: string,
   projection: ProjectProjection | null,
@@ -471,6 +479,8 @@ export function moduleConfigurationState(
     const hasRoot = Boolean(findModuleRootObject(projection, moduleId));
     const hasChannels = matchingLinChannelsForModule(linProjection, moduleId).length > 0;
     if (hasChannels || hasRoot) return 'configured';
+    // Pure CAN projects without any LIN module root are cleanly unconfigured — never show a projection load error.
+    if (!hasAnyLinModuleInProjection(projection)) return 'unconfigured';
     if (linProjectionStatus === 'loading') return 'loading';
     if (linProjectionStatus === 'error') return 'error';
     return 'unconfigured';
@@ -627,11 +637,12 @@ export function resolveModuleNavigation(
         clearTreeFilter: true,
       };
     }
+    const hasAnyLinRoot = hasAnyLinModuleInProjection(projection);
     return {
       kind: 'unconfigured',
       hint: {
         moduleId,
-        reason: linStatus === 'error' ? 'linError' : 'notConfigured',
+        reason: hasAnyLinRoot && linStatus === 'error' ? 'linError' : 'notConfigured',
       },
     };
   }

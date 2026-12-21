@@ -9,7 +9,13 @@ import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import { fieldName } from './batchEditing';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
-import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
+import {
+  CopyInline,
+  Disclosure,
+  EmptyState,
+  KeyValueList,
+  KeyValueRow,
+} from '../../shared/ui/Primitives';
 import { labelFromPath } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { CommandActions, CommandButton, CommandReasons } from '../../app/CommandActions';
@@ -343,7 +349,15 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
             <CommandReasons commands={[previewChanges]} id={reasonsId} />
           </>
         ) : (
-          <p className="empty-state">{t('shell.app.noPendingChanges')}</p>
+          <EmptyState
+            compact
+            title={t('shell.app.noPendingChanges')}
+            action={{
+              label: t('shell.document.architecture'),
+              variant: 'ghost',
+              onClick: () => c.openDocument({ kind: 'architecture' }),
+            }}
+          />
         )}
         {dirty ? (
           <div className="drawer-unsaved-box">
@@ -502,16 +516,32 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                 );
               })}
               {!references.length ? (
-                <p className="empty-state">{t('editor.objects.noReferences')}</p>
+                <EmptyState
+                  compact
+                  title={t('editor.objects.noReferences')}
+                  action={{
+                    label: t('shell.document.architecture'),
+                    variant: 'ghost',
+                    onClick: () => c.openDocument({ kind: 'architecture' }),
+                  }}
+                />
               ) : null}
             </div>
           )}
         </>
       ) : (
         <div className="drawer-empty-state">
-          <p className="empty-state">
-            {activeTab === 'references' ? t('editor.objects.empty') : t('shell.app.helpEmpty')}
-          </p>
+          <EmptyState
+            compact
+            title={
+              activeTab === 'references' ? t('editor.objects.empty') : t('shell.app.helpEmpty')
+            }
+            action={{
+              label: t('shell.command.tree'),
+              variant: 'ghost',
+              onClick: () => c.setTreeVisible(true),
+            }}
+          />
           {activeTab === 'help' ? (
             <KeyValueList className="inspector-meta">
               <KeyValueRow label="Ctrl+P">

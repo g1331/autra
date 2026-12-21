@@ -35,11 +35,13 @@ import { useObjectMarks } from '../editing/ObjectMarks';
 import { targetLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Dialog, OwnedLog } from '../../shared/ui/Dialog';
-import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { CollapsiblePanel, EmptyState } from '../../shared/ui/Primitives';
+import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
+import { TESTBENCH_CAN_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
 import { TestbenchNmConsole } from './TestbenchNmConsole';
 import { TestbenchRuntimePanel } from './TestbenchRuntimePanel';
@@ -466,7 +468,10 @@ function sessionLabel(
 export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
   const canPanelId = useId();
-  const [canCollapsed, setCanCollapsed] = useState<boolean>(false);
+  const { collapsed: canCollapsed, toggle: toggleCanCollapsed } = usePersistedCollapse(
+    TESTBENCH_CAN_PANEL_EXPANDED_KEY,
+    true,
+  );
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
   const [selectedFrameId, setSelectedFrameId] = useState<string>('');
   const [signalDrafts, setSignalDrafts] = useState<Record<string, SignalDraftValue>>({});
@@ -922,7 +927,18 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   if (!c.workspace) {
     return (
       <div className="document-page stage-fluid testbench-stage">
-        <p className="empty-state">{t('shell.reason.noProject')}</p>
+        <EmptyState
+          title={t('shell.reason.noProject')}
+          action={
+            c.openProjectEntry
+              ? {
+                  label: t('action.newProject'),
+                  variant: 'primary',
+                  onClick: () => c.openProjectEntry('empty'),
+                }
+              : undefined
+          }
+        />
       </div>
     );
   }
@@ -1189,31 +1205,35 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       </section>
 
-      {/* Transparent Environment / Prerequisite / Build Error Notices */}
-      {nativeBlocked ? (
-        <div className="tb-alert-box is-warning" role="status" data-testid="tb-env-notice">
-          <div className="tb-alert-head">
-            <span className="tb-alert-title">
+      {/* Single consolidated prerequisite strip (replaces stacked warning/error banners) */}
+      {nativeBlocked || appNotInitialized || configErrorCount > 0 ? (
+        <div
+          className={`tb-prereq-strip${configErrorCount > 0 ? ' is-error' : ''}`}
+          role={configErrorCount > 0 ? 'alert' : 'status'}
+          data-testid="tb-prereq-strip"
+        >
+          {nativeBlocked ? (
+            <span className="tb-prereq-item" data-testid="tb-env-notice">
               <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-              {t('editor.testbench.envUnavailable', {
-                reason: text(c.executionReason) || t('shell.app.noNativeExecution'),
-              })}
+              <span>
+                {t('editor.testbench.envUnavailable', {
+                  reason: text(c.executionReason) || t('shell.app.noNativeExecution'),
+                })}
+              </span>
             </span>
-          </div>
-        </div>
-      ) : null}
-
-      {appNotInitialized ? (
-        <div className="tb-alert-box is-warning" role="status">
-          <p className="tb-alert-text">{t('editor.testbench.appInitRequired')}</p>
-        </div>
-      ) : null}
-
-      {configErrorCount > 0 ? (
-        <div className="tb-alert-box" role="alert" data-testid="tb-blocking-errors">
-          <p className="tb-alert-text">
-            {t('editor.testbench.blockingErrors', { count: configErrorCount })}
-          </p>
+          ) : null}
+          {appNotInitialized ? (
+            <span className="tb-prereq-item" data-testid="tb-app-init-notice">
+              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+              <span>{t('editor.testbench.appInitRequired')}</span>
+            </span>
+          ) : null}
+          {configErrorCount > 0 ? (
+            <span className="tb-prereq-item is-error" data-testid="tb-blocking-errors">
+              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+              <span>{t('editor.testbench.blockingErrors', { count: configErrorCount })}</span>
+            </span>
+          ) : null}
         </div>
       ) : null}
 
@@ -1287,7 +1307,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   className="ghost-button tb-collapse-btn"
                   aria-expanded={!canCollapsed}
                   aria-controls={canPanelId}
-                  onClick={() => setCanCollapsed((prev) => !prev)}
+                  onClick={toggleCanCollapsed}
                   data-testid="tb-can-toggle"
                 >
                   <ChevronDown

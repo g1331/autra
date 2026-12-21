@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import { Dialog } from '../../shared/ui/Dialog';
+import { EmptyState } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
 import type { LinChannelChoice } from './model';
 
@@ -84,9 +85,20 @@ export function LinChannelPickerDialog({
             );
           })
         ) : (
-          <p className="empty-state" data-testid="lin-channel-picker-empty">
-            {t('editor.arch.pickLinChannelEmpty')}
-          </p>
+          <EmptyState
+            compact
+            testId="lin-channel-picker-empty"
+            title={t('editor.arch.pickLinChannelEmpty')}
+            action={
+              query
+                ? {
+                    label: t('editor.problems.resetFilters'),
+                    variant: 'ghost',
+                    onClick: () => setQuery(''),
+                  }
+                : undefined
+            }
+          />
         )}
       </div>
     </Dialog>

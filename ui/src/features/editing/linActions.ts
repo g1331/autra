@@ -9,6 +9,7 @@ import type {
   LinScheduleEditApplyOutcome,
   LinScheduleEditPreview,
   LinScheduleEditRequest,
+  ProjectProjection,
 } from '../../ipc/types';
 import { openNativeDialog } from '../../ipc/dialog';
 import { native } from '../../ipc/native';
@@ -16,6 +17,16 @@ import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline } from '../../shared/ui/forms';
 import type { WorkbenchSession } from '../../app/session';
 import type { CommFocusRequest } from '../../app/shellState';
+import { moduleLabel } from '../project/projectGroups';
+import { LIN_ARCH_MODULES } from '../views/model/moduleNavigation';
+
+export function hasAnyLinModuleRoot(projection: ProjectProjection | null | undefined): boolean {
+  if (!projection?.objects?.length) return false;
+  return projection.objects.some(
+    (obj) =>
+      obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES' && LIN_ARCH_MODULES.has(moduleLabel(obj)),
+  );
+}
 
 interface Dependencies {
   invalidateAfterEdit: () => void;
@@ -86,13 +97,14 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       return linProjection;
     } catch {
       if (generation === epoch.current) {
-        patchState({ linProjectionStatus: 'error' });
+        const hasLin = hasAnyLinModuleRoot(stateRef.current.projection);
+        patchState({ linProjectionStatus: hasLin ? 'error' : 'idle' });
       }
       return null;
     }
   }
 
-  function openLdfImport() {
+  function openLdfImport(initialPath?: string) {
     const current = stateRef.current;
     if (!native || running.current || !current.workspace) return;
     if (current.changes.length > 0 || current.integrationUnapplied) {
@@ -101,15 +113,22 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
     }
     rememberDialogOpener();
     ldfPreviewSeq += 1;
+    const trimmedPath = initialPath?.trim() ?? '';
+    const nextRequest: LdfWorkspaceImportRequest = trimmedPath
+      ? { ...emptyLdfImportRequest(), ldfPath: trimmedPath }
+      : emptyLdfImportRequest();
     patchState({
       ldfImportOpen: true,
-      ldfImportRequest: emptyLdfImportRequest(),
+      ldfImportRequest: nextRequest,
       ldfImportPreview: null,
       ldfImportPreviewKey: '',
       ldfImportDiffPath: '',
       ldfImportReloadNeeded: false,
       notice: null,
     });
+    if (trimmedPath) {
+      void previewLdfImport(nextRequest);
+    }
   }
 
   function closeLdfImport() {
@@ -473,6 +492,7 @@ export function useSyncLinProjection(
   const fingerprint = state.projection?.inputFingerprint ?? null;
   const hasWorkspace = Boolean(state.workspace);
   const hasCapabilities = Boolean(state.capabilities?.hasWorkspace);
+  const hasLinModules = hasAnyLinModuleRoot(state.projection);
   const needsLin =
     state.activeDocument.kind === 'communication' || state.activeDocument.kind === 'architecture';
   const triggerLoad = useEffectEvent(() => {
@@ -489,7 +509,11 @@ export function useSyncLinProjection(
       if (!hasWorkspace) clearProjection();
       return;
     }
+    if (!hasLinModules) {
+      clearProjection();
+      return;
+    }
     if (!needsLin) return;
     triggerLoad();
-  }, [hasWorkspace, hasCapabilities, fingerprint, needsLin]);
+  }, [hasWorkspace, hasCapabilities, fingerprint, hasLinModules, needsLin]);
 }

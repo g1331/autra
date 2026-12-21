@@ -5,7 +5,6 @@ import { invoke } from '../../ipc';
 import { openNativeDialog, saveNativeDialog } from '../../ipc/dialog';
 import type {
   DbcChannelInput,
-  ExternalOpenRequest,
   IntegrationInspection,
   OdxExportOutcome,
   ProjectProjection,
@@ -21,7 +20,7 @@ import {
   type DbcAddPreviewInputs,
   type DbcDialogMode,
 } from './dbcDialogHelpers';
-import { isProjectManifestPath } from './externalOpen';
+import { isProjectManifestPath, type DroppedOpenRequest } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
@@ -52,6 +51,21 @@ interface Dependencies {
   saveProject: () => void;
   directSaveIntegration: () => Promise<void> | void;
   directSaveProject: () => Promise<void> | void;
+  openLdfImport?: (initialPath?: string) => void;
+}
+
+export const DEFAULT_NEW_PROJECT_NAME = 'StandardEcu';
+
+export function buildProjectDirectoryFromParent(parentDir: string, name: string): string {
+  const trimmedParent = parentDir.trim().replace(/[\\/]+$/, '');
+  if (!trimmedParent) return '';
+  const leaf =
+    name
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/^\.+|\.+$/g, '') || DEFAULT_NEW_PROJECT_NAME;
+  const sep = trimmedParent.includes('\\') && !trimmedParent.includes('/') ? '\\' : '/';
+  return `${trimmedParent}${sep}${leaf}`;
 }
 
 export function createProjectActions(session: WorkbenchSession, dependencies: Dependencies) {
@@ -67,6 +81,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     saveProject,
     directSaveIntegration,
     directSaveProject,
+    openLdfImport,
   } = dependencies;
   const {
     stateRef,
@@ -1250,17 +1265,28 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     decide?.(accepted);
   }
 
-  /** Opening lands on architecture overview; reopening the same project keeps the active view. */
-  function applyProject(view: WorkspaceView, reopened = false) {
+  /** Opening lands on architecture overview (or explicit initialDocument); reopening keeps active view. */
+  function applyProject(
+    view: WorkspaceView,
+    reopened = false,
+    options?: { initialDocument?: DocumentTab },
+  ) {
     const previousKind = stateRef.current.activeDocument.kind;
     const keepIntegration = reopened && view.integrationCandidate && previousKind === 'integration';
     const keepConfiguration = reopened && previousKind === 'configuration';
+    const queuedLdfPath = !reopened ? stateRef.current.pendingLdfPath : null;
     setIntegrationUnapplied(false);
     invalidateOperation();
     setIntegrationProcessing(false);
-    const initialActiveDocument: DocumentTab = {
+    const initialActiveDocument: DocumentTab = options?.initialDocument ?? {
       kind: keepIntegration ? 'integration' : keepConfiguration ? 'configuration' : 'architecture',
     };
+    const baseTabs: DocumentTab[] = view.integrationCandidate
+      ? [{ kind: 'architecture' }, { kind: 'configuration' }, { kind: 'integration' }]
+      : [{ kind: 'architecture' }, { kind: 'configuration' }];
+    const initialTabs = baseTabs.some((tab) => sameTab(tab, initialActiveDocument))
+      ? baseTabs
+      : [baseTabs[0]!, initialActiveDocument, ...baseTabs.slice(1)];
     const resolvedPaths = session.capabilitiesRef.current?.projectPaths;
     patchState({
       integrationInspection: null,
@@ -1297,14 +1323,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       commFocus: null,
       diagFocus: null,
       schedFocus: null,
+      pendingLdfPath: null,
       navigationHistory: pushNavigationHistory(emptyNavigationHistory(), {
         document: initialActiveDocument,
         activeObjectId: null,
         commFocus: null,
       }),
-      tabs: view.integrationCandidate
-        ? [{ kind: 'architecture' }, { kind: 'configuration' }, { kind: 'integration' }]
-        : [{ kind: 'architecture' }, { kind: 'configuration' }],
+      tabs: initialTabs,
       activeDocument: initialActiveDocument,
       preflight: null,
       memberProjectPath: null,
@@ -1348,7 +1373,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     setOperationIssues([]);
     setBuildDirectory(resolvedPaths?.buildDirectory ?? '');
     acceptView(view);
-    void refreshProjection();
+    void refreshProjection().then(() => {
+      if (queuedLdfPath && openLdfImport && stateRef.current.workspace) {
+        openLdfImport(queuedLdfPath);
+      }
+    });
   }
 
   function openProjectEntry(nextSource: WorkbenchState['source']) {
@@ -1456,10 +1485,45 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  function resolveStandardProjectInputs() {
+    const current = stateRef.current;
+    const name = current.projectName.trim() || DEFAULT_NEW_PROJECT_NAME;
+    const lastParent = session.capabilitiesRef.current?.dialogDirectories?.project ?? '';
+    const directory =
+      current.projectDirectory.trim() || buildProjectDirectoryFromParent(lastParent, name);
+    return { name, directory, initAppScaffold: current.initAppScaffold };
+  }
+
+  function createProjectDirect() {
+    void replaceProject(message('activity.newProject'), async () => {
+      const { name, directory, initAppScaffold } = resolveStandardProjectInputs();
+      if (!directory || !name) {
+        setNotice({ tone: 'error', text: message('workflow.project.requireNameDirectory') });
+        return;
+      }
+      await run(
+        { kind: 'action', label: message('activity.createProject') },
+        () =>
+          call('create_project', {
+            directory,
+            name,
+            initAppScaffold,
+          }),
+        (view) => {
+          applyProject(view);
+          setNotice({
+            tone: 'success',
+            text: message('workflow.project.created', { name: view.name, directory }),
+          });
+        },
+      );
+    });
+  }
+
   function createProject() {
     void replaceProject(message('activity.newProject'), async () => {
-      const current = stateRef.current;
-      if (!current.projectDirectory || !current.projectName.trim()) {
+      const { name, directory } = resolveStandardProjectInputs();
+      if (!directory || !name) {
         setNotice({ tone: 'error', text: message('workflow.project.requireNameDirectory') });
         return;
       }
@@ -1467,13 +1531,64 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         { kind: 'action', label: message('activity.previewNewProject') },
         () =>
           call('preview_project_creation', {
-            directory: current.projectDirectory,
-            name: current.projectName.trim(),
+            directory,
+            name,
             templateId: 'standard-ecu',
           }),
         (projectPreview) => patchState({ projectPreview, projectPreviewKind: 'create' }),
       );
     });
+  }
+
+  async function openDemoEcuProject() {
+    await replaceProject(message('activity.openDemoEcu'), () =>
+      run(
+        { kind: 'action', label: message('activity.openDemoEcu') },
+        () => call('open_demo_ecu_project'),
+        (view) => {
+          applyProject(view, false, { initialDocument: { kind: 'testbench' } });
+          setNotice({
+            tone: 'success',
+            text: message('workflow.project.demoOpened', { name: view.name }),
+          });
+        },
+      ),
+    );
+  }
+
+  async function chooseLdfEntryFile() {
+    if (!native || busy) return;
+    if (stateRef.current.workspace) {
+      openLdfImport?.();
+      return;
+    }
+    try {
+      const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.dbc ?? undefined;
+      const picked = await openNativeDialog(
+        {
+          multiple: false,
+          ...(defaultPath ? { defaultPath } : {}),
+          filters: [{ name: 'LIN Description File', extensions: ['ldf'] }],
+          title: translate('workflow.ldf.dialogChooseTitle'),
+        },
+        Boolean(session.capabilitiesRef.current?.verificationMode),
+      );
+      if (typeof picked !== 'string' || !picked.trim()) return;
+      const fileName = picked.trim().split(/[\\/]/).at(-1) || picked.trim();
+      openProjectEntry('empty');
+      patchState({
+        pendingLdfPath: picked,
+        notice: {
+          tone: 'info',
+          text: message('shell.drop.ldfQueued', { file: fileName }),
+        },
+      });
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('workflow.ldf.errorChooseFile', { error: errorText(error) }),
+      });
+    }
   }
 
   function importProject() {
@@ -2123,10 +2238,33 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
-  async function handleExternalOpen(request: ExternalOpenRequest) {
+  async function handleExternalOpen(request: DroppedOpenRequest) {
     if (!request.paths.length) return;
     if (request.kind === 'project') {
       await openMemberProjectPath(request.paths[0]);
+      return;
+    }
+    if (request.kind === 'ldf') {
+      const ldfPath = request.paths[0]!;
+      const fileName = ldfPath.trim().split(/[\\/]/).at(-1) || ldfPath.trim();
+      if (stateRef.current.workspace) {
+        openLdfImport?.(ldfPath);
+        if (!stateRef.current.notice) {
+          setNotice({
+            tone: 'info',
+            text: message('shell.drop.ldfLoaded', { file: fileName }),
+          });
+        }
+      } else {
+        openProjectEntry('empty');
+        patchState({
+          pendingLdfPath: ldfPath,
+          notice: {
+            tone: 'info',
+            text: message('shell.drop.ldfQueued', { file: fileName }),
+          },
+        });
+      }
       return;
     }
     if (request.kind === 'dbc') {
@@ -2278,12 +2416,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       () =>
         isDbc && dbcPreview
           ? call('create_dbc_project_previewed', { preview: dbcPreview })
-          : call(
-              current.projectPreviewKind === 'create'
-                ? 'create_project_previewed'
-                : 'save_as_project_previewed',
-              { preview },
-            ),
+          : current.projectPreviewKind === 'create'
+            ? call('create_project_previewed', {
+                preview,
+                initAppScaffold: current.initAppScaffold,
+              })
+            : call('save_as_project_previewed', { preview }),
       (view) => {
         const manifest = preview.files.find((file) => isProjectManifestPath(file.path));
         patchState({ projectPreview: null, dbcProjectPreview: null });
@@ -2358,7 +2496,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     applyProject,
     openProjectEntry,
     startProject,
+    createProjectDirect,
     createProject,
+    openDemoEcuProject,
+    chooseLdfEntryFile,
     importProject,
     openDocument,
     closeDocument,

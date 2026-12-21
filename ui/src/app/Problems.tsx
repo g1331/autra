@@ -20,6 +20,7 @@ import { editorCategoryKeys, editorSeverityKeys } from '../i18n/editors';
 import { displayPath } from '../pathDisplay';
 import type { Workbench } from './useWorkbench';
 import { CopyText } from '../shared/ui/Dialog';
+import { EmptyState } from '../shared/ui/Primitives';
 import { SelectField } from '../shared/ui/SelectField';
 import { Tooltip } from '../shared/ui/Tooltip';
 import { distinct } from '../shared/ui/forms';
@@ -29,7 +30,8 @@ import { iconSize } from '../shared/ui/icons';
 import { moduleName } from '../features/project/projectGroups';
 import { tabId } from '../features/project/Tabs';
 import { CommandButton } from './CommandActions';
-import { deriveProblemGuidance } from './problemGuidance';
+import { deriveProblemGuidance, resolveSmartFixRoute, type SmartFixRoute } from './problemGuidance';
+import { buildCommunicationModel, buildDiagnosticsModel } from '../features/views/model';
 import type { FieldDescriptor, ReportFormat } from '../ipc/types';
 
 type ProblemsView = Workbench;
@@ -241,6 +243,7 @@ type Row = {
   defaultFixValue: { kind: NonNullable<FieldDescriptor['kind']>; lexeme: string } | null;
   file: string;
   locate: LocateTarget | null;
+  smartFix: SmartFixRoute | null;
   detail: unknown;
 };
 type SortKey = 'severity' | 'module' | 'target' | 'message' | 'file';
@@ -260,14 +263,59 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
     ascending: true,
   });
   const [current, setCurrent] = useState<string | null>(null);
+  const canDomainRoute = Boolean(
+    typeof c.focusCommunication === 'function' ||
+    typeof c.focusDiagnostics === 'function' ||
+    typeof c.focusScheduling === 'function',
+  );
+  const commModel = useMemo(
+    () =>
+      canDomainRoute && c.projection
+        ? buildCommunicationModel(
+            c.projection,
+            c.integrationInspection ?? null,
+            c.changes ?? [],
+            new Map(),
+            c.savedValues ?? null,
+          )
+        : null,
+    [canDomainRoute, c.projection, c.integrationInspection, c.changes, c.savedValues],
+  );
+  const diagModel = useMemo(
+    () =>
+      canDomainRoute && c.projection
+        ? buildDiagnosticsModel(c.projection, c.integrationInspection ?? null, c.changes ?? [])
+        : null,
+    [canDomainRoute, c.projection, c.integrationInspection, c.changes],
+  );
+  const supportsRoute = (route: SmartFixRoute | null): SmartFixRoute | null => {
+    if (!route) return null;
+    if (route.domain === 'communication' && typeof c.focusCommunication === 'function')
+      return route;
+    if (route.domain === 'diagnostics' && typeof c.focusDiagnostics === 'function') return route;
+    if (route.domain === 'scheduling' && typeof c.focusScheduling === 'function') return route;
+    return null;
+  };
+  const navigateSmartFix = async (route: SmartFixRoute) => {
+    await c.guardContext(message('activity.locate'), () => {
+      if (route.domain === 'communication') {
+        c.focusCommunication(route.focus);
+      } else if (route.domain === 'diagnostics') {
+        c.focusDiagnostics(route.focus);
+      } else {
+        c.focusScheduling(route.focus);
+      }
+    });
+  };
   const moduleOf = (objectId: string | null) =>
     (objectId ? moduleName(targets.objects.get(objectId) ?? { definitionId: null }) : null) ?? '';
   const rows: Row[] = [];
   c.diagnostics.forEach((issue, index) => {
     const located = resolve(issue);
     const field = issue.fieldId ? targets.fields.get(issue.fieldId) : undefined;
-    const path =
-      issue.path ?? (located?.objectId ? targets.objects.get(located.objectId)?.path : '');
+    const obj = located?.objectId ? targets.objects.get(located.objectId) : undefined;
+    const path = issue.path ?? obj?.path ?? '';
+    const mod = moduleOf(located?.objectId ?? null);
     const remedyText = text(issue.remedy);
     const guidance = deriveProblemGuidance({
       severity: issue.severity,
@@ -276,11 +324,21 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       field,
       t,
     });
+    const smartFix = supportsRoute(
+      resolveSmartFixRoute({
+        module: mod,
+        object: obj,
+        path,
+        comm: commModel,
+        diag: diagModel,
+        linProjection: c.linProjection ?? null,
+      }),
+    );
     rows.push({
       key: `diagnostic-${index}`,
       severity: issue.severity,
       code: issue.code,
-      module: moduleOf(located?.objectId ?? null),
+      module: mod,
       target: field ? `${path ?? ''} · ${fieldName(field)}` : (path ?? ''),
       message: text(issue.message),
       remedy: remedyText,
@@ -290,17 +348,30 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       defaultFixValue: guidance.defaultFixValue,
       file: displayPath(issue.file ?? ''),
       locate: located,
+      smartFix,
       detail: issue,
     });
   });
   c.issues.forEach((issue, index) => {
     const located = resolve({ path: issue.path, file: issue.file });
+    const obj = located?.objectId ? targets.objects.get(located.objectId) : undefined;
+    const mod = moduleOf(located?.objectId ?? null);
     const guidance = deriveProblemGuidance({ severity: issue.severity, t });
+    const smartFix = supportsRoute(
+      resolveSmartFixRoute({
+        module: mod,
+        object: obj,
+        path: issue.path,
+        comm: commModel,
+        diag: diagModel,
+        linProjection: c.linProjection ?? null,
+      }),
+    );
     rows.push({
       key: `workspace-${index}`,
       severity: issue.severity,
       code: issue.code,
-      module: moduleOf(located?.objectId ?? null),
+      module: mod,
       target: issue.path ?? '',
       message: text(issue.message),
       remedy: '',
@@ -309,11 +380,14 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       defaultFixValue: null,
       file: displayPath(issue.file ?? ''),
       locate: located,
+      smartFix,
       detail: issue,
     });
   });
   distinct(c.integrationIssues).forEach((issue, index) => {
     const located = resolve({ path: issue.object, file: issue.file });
+    const obj = located?.objectId ? targets.objects.get(located.objectId) : undefined;
+    const mod = moduleOf(located?.objectId ?? null);
     const remedyText = text(issue.remedy);
     const guidance = deriveProblemGuidance({
       severity: 'error',
@@ -321,11 +395,21 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       remedy: remedyText,
       t,
     });
+    const smartFix = supportsRoute(
+      resolveSmartFixRoute({
+        module: mod,
+        object: obj,
+        path: issue.object,
+        comm: commModel,
+        diag: diagModel,
+        linProjection: c.linProjection ?? null,
+      }),
+    );
     rows.push({
       key: `standard-${index}`,
       severity: 'error',
       code: `${issue.code} · ${t(editorCategoryKeys[issue.category])}`,
-      module: moduleOf(located?.objectId ?? null),
+      module: mod,
       target: issue.object ?? '',
       message: text(issue.message),
       remedy: remedyText,
@@ -334,6 +418,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       defaultFixValue: null,
       file: displayPath(issue.file ?? ''),
       locate: located,
+      smartFix,
       detail: issue,
     });
   });
@@ -455,9 +540,17 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
             <tbody>
               {visible.map((row) => {
                 const Icon = severityIcons[row.severity];
-                const go = () => {
+                const goTree = () => {
                   setCurrent(row.key);
                   if (row.locate) void locate(row.locate);
+                };
+                const goPrimary = () => {
+                  setCurrent(row.key);
+                  if (row.smartFix) {
+                    void navigateSmartFix(row.smartFix);
+                  } else if (row.locate) {
+                    void locate(row.locate);
+                  }
                 };
                 return (
                   <tr
@@ -467,11 +560,11 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                     tabIndex={0}
                     aria-current={current === row.key ? 'true' : undefined}
                     onClick={() => setCurrent(row.key)}
-                    onDoubleClick={go}
+                    onDoubleClick={goPrimary}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' && event.target === event.currentTarget) {
                         event.preventDefault();
-                        go();
+                        goPrimary();
                       }
                     }}
                   >
@@ -502,8 +595,35 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                       {row.file}
                     </td>
                     <td className="problem-actions">
-                      {row.locate ? (
-                        <button type="button" onClick={go}>
+                      {row.smartFix ? (
+                        <>
+                          <button
+                            type="button"
+                            data-testid="problem-smart-fix-btn"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              goPrimary();
+                            }}
+                          >
+                            {t(row.smartFix.labelKey)}
+                          </button>
+                          {row.locate ? (
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              data-testid="problem-ecuc-tree-btn"
+                              title={t('editor.problems.viewInEcucTree')}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                goTree();
+                              }}
+                            >
+                              {t('editor.problems.inEcucTree')}
+                            </button>
+                          ) : null}
+                        </>
+                      ) : row.locate ? (
+                        <button type="button" onClick={goTree}>
                           {row.locate.objectId ? t('action.locate') : t('editor.common.viewSource')}
                         </button>
                       ) : (
@@ -538,7 +658,21 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
               })}
             </tbody>
           </table>
-          {!visible.length ? <p className="empty-state">{t('editor.problems.noMatch')}</p> : null}
+          {!visible.length ? (
+            <EmptyState
+              compact
+              title={t('editor.problems.noMatch')}
+              action={{
+                label: t('editor.problems.resetFilters'),
+                variant: 'ghost',
+                onClick: () => {
+                  setShown(new Set(severities));
+                  setModule('');
+                  setQuery('');
+                },
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
     </>
