@@ -408,6 +408,70 @@ describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus
       files: [],
     });
   });
+
+  test('useWorkbenchSession ignores stale mid-operation capabilities on same fingerprint when already idle', async () => {
+    const idleCaps = mockCapabilities({
+      hasWorkspace: true,
+      fingerprint: '1:1',
+      operation: null,
+      actions: [
+        { action: 'open', available: true, reason: null },
+        { action: 'create', available: true, reason: null },
+        { action: 'edit', available: true, reason: null },
+      ],
+    });
+    const transientBusyCaps = mockCapabilities({
+      hasWorkspace: true,
+      fingerprint: '1:1',
+      operation: { id: 7, stage: { key: 'backend.assembly.edit', params: {} }, cancellable: false },
+      actions: [
+        {
+          action: 'open',
+          available: false,
+          reason: { key: 'backend.workbench.cancel_first', params: {} },
+        },
+        {
+          action: 'create',
+          available: false,
+          reason: { key: 'backend.workbench.rules_or_operation_unavailable', params: {} },
+        },
+        {
+          action: 'edit',
+          available: false,
+          reason: { key: 'backend.workbench.edit_unavailable', params: {} },
+        },
+      ],
+    });
+    let resolveProjection;
+    native.invoke.mockImplementation((cmd) => {
+      if (cmd === 'workbench_capabilities') return Promise.resolve(idleCaps);
+      if (cmd === 'project_projection') {
+        return new Promise((resolve) => {
+          resolveProjection = resolve;
+        });
+      }
+      return Promise.resolve({ inputFingerprint: '1:1', capabilities: idleCaps, value: null });
+    });
+
+    const { result } = renderHook(() => useWorkbench());
+    await waitFor(() => expect(result.current.capabilities?.fingerprint).toBe('1:1'));
+    expect(result.current.actionReason('edit')).toBe('');
+
+    const pendingProjection = result.current.refreshProjection();
+    await waitFor(() => expect(typeof resolveProjection).toBe('function'));
+    await act(async () => {
+      resolveProjection({
+        inputFingerprint: '1:1',
+        capabilities: transientBusyCaps,
+        value: mockProjection({ inputFingerprint: '1:1' }),
+      });
+      await pendingProjection;
+    });
+
+    // Out-of-order mid-operation capabilities from project_projection must not poison idle edit availability.
+    expect(result.current.capabilities?.operation).toBeNull();
+    expect(result.current.actionReason('edit')).toBe('');
+  });
 });
 
 describe('Issue #1045: Problems Smart Fix Routing, shared EmptyState CTA, and usePersistedCollapse Testbench', () => {

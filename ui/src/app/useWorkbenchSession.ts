@@ -88,6 +88,23 @@ export function useWorkbenchSession(): WorkbenchSession & {
           return false;
         }
       }
+      // A transient capabilities snapshot captured while a concurrent backend
+      // operation was active (`operation !== null`, which temporarily disables
+      // `edit`/`save`/`validate`) must not clobber an idle snapshot of the
+      // same fingerprint/definitionFingerprint when an out-of-order read reply
+      // (such as `project_projection`) arrives after that operation finishes.
+      if (
+        previous &&
+        previous.fingerprint === capabilities.fingerprint &&
+        previous.definitionFingerprint === capabilities.definitionFingerprint &&
+        previous.operation === null &&
+        capabilities.operation !== null
+      ) {
+        if (options?.patch && Object.keys(options.patch).length > 0) {
+          patchState(options.patch);
+        }
+        return false;
+      }
       capabilitiesVersion.current++;
       capabilitiesRef.current = capabilities;
       patchState({

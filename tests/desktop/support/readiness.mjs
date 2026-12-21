@@ -21,7 +21,7 @@ export function projectObjectsReady(document) {
 // Closing the confirmation starts a transaction; it does not publish its reply.
 export function catalogResultReady(settings, count) {
   const accept = [...(settings?.querySelectorAll('button') ?? [])].find(
-    (button) => button.textContent.trim() === '接纳扩展定义…',
+    (button) => button.textContent.trim() === '接纳扩展定义',
   );
   return Boolean(
     settings?.querySelectorAll('.catalog-row').length === count &&
@@ -73,6 +73,53 @@ export function findSelectOption(document, value) {
 
 export function selectPopoverOpen(document) {
   return Boolean(document.querySelector('.select-content[role=listbox]'));
+}
+
+// Mirrors VirtualCodeViewer's splitSourceLines so desktop assertions compare
+// rendered virtual rows against the exact lines of the source file.
+export function splitSourceLines(text) {
+  if (!text) return [''];
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  if (lines.length > 1 && lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  return lines;
+}
+
+export function readVirtualCodeWindow(document, ariaLabel = '完整源原文') {
+  const viewport = document?.querySelector?.(`[aria-label=${JSON.stringify(ariaLabel)}]`);
+  if (!viewport) return null;
+  const viewer = viewport.closest?.('[data-testid="virtual-code-viewer"]') ?? null;
+  const meta = viewer?.querySelector?.('.vcv-meta')?.textContent?.trim() ?? null;
+  const rows = [...viewport.querySelectorAll('.vcv-row')].map((row) => {
+    const raw = row.querySelector?.('.vcv-code')?.textContent ?? '';
+    return {
+      line: Number(row.getAttribute?.('data-line') ?? row.dataset?.line),
+      text: raw === '\u00a0' ? '' : raw,
+    };
+  });
+  return { meta, rows };
+}
+
+export function virtualCodeWindowMatches(document, expectedLines, ariaLabel = '完整源原文') {
+  const viewport = document?.querySelector?.(`[aria-label=${JSON.stringify(ariaLabel)}]`);
+  if (!viewport || !Array.isArray(expectedLines) || expectedLines.length === 0) return false;
+  const viewer = viewport.closest?.('[data-testid="virtual-code-viewer"]') ?? null;
+  const meta = viewer?.querySelector?.('.vcv-meta')?.textContent?.trim() ?? null;
+  if (meta !== `${expectedLines.length} 行`) return false;
+  const rows = [...viewport.querySelectorAll('.vcv-row')];
+  if (rows.length === 0) return false;
+  let sawFirstLine = false;
+  for (const row of rows) {
+    const line = Number(row.getAttribute?.('data-line') ?? row.dataset?.line);
+    if (!Number.isInteger(line) || line < 1 || line > expectedLines.length) return false;
+    if (line === 1) sawFirstLine = true;
+    const raw = row.querySelector?.('.vcv-code')?.textContent ?? '';
+    const text = raw === '\u00a0' ? '' : raw;
+    if (text !== expectedLines[line - 1]) return false;
+  }
+  return sawFirstLine;
 }
 
 export function findButton(root, text) {

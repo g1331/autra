@@ -1108,7 +1108,7 @@ void Ecu_TargetAbortNative(StatusType reason)
     Os_BackendRequestShutdown(failure);
     /* Fault controllers normally close first; blocked host IO must not keep
      * this failed process alive after the native watchdog has expired. */
-    Os_HostSleepMs(600u);
+    Os_HostSleepMs(1200u);
     Os_HostExit((uint32_t)failure);
 }
 

@@ -109,6 +109,9 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - if: needs.changes.outputs.ui == 'true' || needs.changes.outputs.desktop == 'true'
         run: npm ci --prefix ui
+      - name: Desktop harness unit tests
+        if: needs.changes.outputs.ui == 'true' || needs.changes.outputs.desktop == 'true'
+        run: node --test tests/desktop/unit/*.test.mjs
       - name: Select baseline
         id: baseline
         shell: python
