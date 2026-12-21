@@ -1,23 +1,31 @@
-/* Unified Import / Update DBC modal styling — strictly uses Autra dual-theme tokens. */
+/* Unified Import / Update DBC modal styling — flat hairline layering with Autra dual-theme tokens. */
+.workbench-dialog.dbc-delta-dialog.is-compact {
+  width: min(880px, 96vw);
+  height: auto;
+}
+.workbench-dialog.dbc-delta-dialog.is-compact > .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 22px 14px;
+}
 .dbc-mode-bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
   flex: none;
   min-width: 0;
   flex-wrap: wrap;
 }
 .dbc-mode-bar > .seg-group,
-.dbc-add-bus-item > .seg-group {
+.dbc-add-advanced-grid .seg-group {
   --seg-hover: color-mix(in srgb, var(--control) 50%, var(--shell));
-  background: var(--shell);
+  background: var(--well);
 }
 .dbc-mode-bar > .seg-group > .seg-btn.active,
-.dbc-add-bus-item > .seg-group > .seg-btn.active {
+.dbc-add-advanced-grid .seg-group > .seg-btn.active {
   background: var(--control);
   color: var(--text);
 }
@@ -128,6 +136,8 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 .dbc-delta-blocking-banner {
   display: flex;
@@ -435,10 +445,8 @@
   color: var(--muted);
 }
 .dbc-delta-preserved {
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -479,45 +487,46 @@
 .dbc-add-config {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   flex: none;
   min-width: 0;
 }
-.dbc-add-controls-row {
+.dbc-add-core-row {
   display: grid;
-  grid-template-columns: minmax(240px, 1.35fr) minmax(170px, 0.85fr) minmax(240px, 1.15fr);
-  gap: 10px 12px;
+  grid-template-columns: minmax(260px, 1.35fr) minmax(280px, 1.15fr);
+  gap: 12px 16px;
   align-items: start;
   min-width: 0;
 }
-.dbc-add-controls-row input,
-.dbc-add-controls-row .select-trigger,
-.dbc-add-controls-row .path-picker button,
-.dbc-add-controls-row .dbc-delta-ecu-row button {
+.dbc-add-core-row input,
+.dbc-add-core-row .select-trigger,
+.dbc-add-core-row .path-picker button,
+.dbc-add-core-row .dbc-delta-ecu-row button,
+.dbc-add-advanced-grid input {
   height: 32px;
   min-height: 32px;
   box-sizing: border-box;
 }
-.dbc-add-controls-row .path-picker {
+.dbc-add-core-row .path-picker {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
   margin-top: 0;
 }
-.dbc-add-controls-row .path-picker input {
+.dbc-add-core-row .path-picker input {
   flex: 1;
   min-width: 0;
 }
-.dbc-add-controls-row .path-picker button,
-.dbc-add-controls-row .dbc-delta-ecu-row button {
+.dbc-add-core-row .path-picker button,
+.dbc-add-core-row .dbc-delta-ecu-row button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
   flex-shrink: 0;
 }
-.dbc-add-controls-row input.is-invalid {
+.dbc-add-advanced-grid input.is-invalid {
   border-color: var(--error);
   background: var(--error-bg);
 }
@@ -550,42 +559,46 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.dbc-add-bus-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px 12px;
-  flex-wrap: wrap;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  min-width: 0;
+.dbc-add-advanced {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
 }
-.dbc-add-bus-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.dbc-add-advanced > .disclosure-trigger {
+  min-height: 32px;
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.dbc-add-advanced > .disclosure-trigger:hover:not(:disabled) {
+  color: var(--text);
+}
+.dbc-add-advanced .disclosure-panel {
+  padding: 8px 0 4px;
+}
+.dbc-add-advanced-grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.1fr) auto minmax(118px, 0.75fr) minmax(118px, 0.75fr);
+  gap: 10px 14px;
+  align-items: start;
   min-width: 0;
-  flex-shrink: 0;
 }
 .dbc-add-bitrate-select {
   min-width: 108px;
 }
-.dbc-add-ctrl-summary {
+.dbc-add-ctrl-inline {
+  grid-column: 1 / -1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--canvas);
-  border: 1px solid var(--line);
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
   font-size: 11.5px;
   color: var(--secondary);
   white-space: nowrap;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
-.dbc-add-ctrl-summary svg {
+.dbc-add-ctrl-inline svg {
   color: var(--primary);
   flex-shrink: 0;
 }
@@ -625,19 +638,17 @@
   border-color: color-mix(in srgb, var(--warning) 45%, var(--line));
 }
 .dbc-add-remap-section .disclosure {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  overflow: hidden;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 .dbc-add-remap-section .disclosure-trigger {
-  padding: 7px 10px;
+  padding: 7px 2px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text);
 }
 .dbc-add-remap-section .disclosure-panel {
-  padding: 0 10px 10px;
+  padding: 2px 0 10px;
 }
 .dbc-add-remap-table {
   min-width: 560px;
@@ -669,16 +680,22 @@
   font-size: 11.5px;
   color: var(--secondary);
 }
+.dbc-delta-footer-guide {
+  color: var(--muted) !important;
+}
 .dbc-delta-footer-err {
   color: var(--error) !important;
   font-weight: 600;
 }
-@media (max-width: 1120px) {
+@media (max-width: 960px) {
   .dbc-delta-controls {
     grid-template-columns: minmax(170px, 210px) minmax(200px, 1fr) minmax(190px, 240px);
   }
-  .dbc-add-controls-row {
-    grid-template-columns: minmax(200px, 1.25fr) minmax(150px, 0.85fr) minmax(200px, 1.1fr);
+  .dbc-add-core-row {
+    grid-template-columns: 1fr;
+  }
+  .dbc-add-advanced-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dbc-add-bitrate-select {
     min-width: 102px;

@@ -20,6 +20,7 @@ import type {
   GatewaySignalEndpoint,
   PduRGatewayRouteProjection,
 } from '../../ipc/types';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import {
   formatBitRange,
@@ -527,34 +528,45 @@ export function CommunicationGatewayPanel({
 
         <div className="gw-mode-actions">
           {c.native ? (
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <DisabledTooltip
               disabled={reloading || Boolean(c.busy)}
-              data-testid="gw-reload-projection-btn"
-              onClick={() => {
-                setReloading(true);
-                void c.loadGatewayProjection().finally(() => setReloading(false));
-              }}
+              reason={
+                c.busy
+                  ? t('shell.busy', { operation: text(c.busy) })
+                  : t('editor.comm.gw.reloadingHint')
+              }
             >
-              <RefreshCw size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.gw.reloadView')}</span>
-            </button>
+              <button
+                type="button"
+                className="ghost-button gw-mini-btn"
+                disabled={reloading || Boolean(c.busy)}
+                data-testid="gw-reload-projection-btn"
+                onClick={() => {
+                  setReloading(true);
+                  void c.loadGatewayProjection().finally(() => setReloading(false));
+                }}
+              >
+                <RefreshCw size={iconSize.inline - 2} aria-hidden="true" />
+                <span>{t('editor.comm.gw.reloadView')}</span>
+              </button>
+            </DisabledTooltip>
           ) : null}
           {gwMode !== 'other' ? (
-            <button
-              type="button"
-              className="primary-button gw-primary-cta"
-              disabled={!canCreateCurrent}
-              title={createBlockedTitle}
-              data-testid={gwMode === 'pdur' ? 'gw-add-pdur-btn' : 'gw-add-com-btn'}
-              onClick={openCreateFromCurrent}
-            >
-              <Plus size={iconSize.inline} aria-hidden="true" />
-              <span>
-                {gwMode === 'pdur' ? t('editor.comm.gw.addPduR') : t('editor.comm.gw.addCom')}
-              </span>
-            </button>
+            <DisabledTooltip disabled={!canCreateCurrent} reason={createBlockedTitle}>
+              <button
+                type="button"
+                className="primary-button gw-primary-cta"
+                disabled={!canCreateCurrent}
+                title={createBlockedTitle}
+                data-testid={gwMode === 'pdur' ? 'gw-add-pdur-btn' : 'gw-add-com-btn'}
+                onClick={openCreateFromCurrent}
+              >
+                <Plus size={iconSize.inline} aria-hidden="true" />
+                <span>
+                  {gwMode === 'pdur' ? t('editor.comm.gw.addPduR') : t('editor.comm.gw.addCom')}
+                </span>
+              </button>
+            </DisabledTooltip>
           ) : null}
         </div>
       </div>
@@ -589,17 +601,19 @@ export function CommunicationGatewayPanel({
             </div>
           </div>
           <div className="gw-notice-actions">
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
-              disabled={Boolean(dbcActionReasonText)}
-              title={dbcActionReasonText}
-              data-testid="gw-single-channel-add-btn"
-              onClick={onOpenAddChannel}
-            >
-              <Plus size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.addChannel')}</span>
-            </button>
+            <DisabledTooltip disabled={Boolean(dbcActionReasonText)} reason={dbcActionReasonText}>
+              <button
+                type="button"
+                className="ghost-button gw-mini-btn"
+                disabled={Boolean(dbcActionReasonText)}
+                title={dbcActionReasonText}
+                data-testid="gw-single-channel-add-btn"
+                onClick={onOpenAddChannel}
+              >
+                <Plus size={iconSize.inline - 2} aria-hidden="true" />
+                <span>{t('editor.comm.addChannel')}</span>
+              </button>
+            </DisabledTooltip>
           </div>
         </div>
       ) : null}

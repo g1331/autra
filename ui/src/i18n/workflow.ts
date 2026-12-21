@@ -176,6 +176,14 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.addControllerIds': '分配控制器 ID',
     'workflow.dbc.addControllerIdsValue': 'CanControllerId #{{ctrl}} · CanIfCtrlId #{{canIf}}',
     'workflow.dbc.addControllerIdsPending': '解析预览后自动分配',
+    'workflow.dbc.addAdvancedHeading': '高级通道参数（自动识别：{{summary}}）',
+    'workflow.dbc.addAdvancedProtocolAuto': '自动协议',
+    'workflow.dbc.addAdvancedBitrateAuto': '自动波特率',
+    'workflow.dbc.addConfirmNeedPreview': '请先选择 .dbc 文件并生成通道预览',
+    'workflow.dbc.addConfirmInputsChanged': '参数已调整，请重新生成预览后再确认',
+    'workflow.dbc.deltaConfirmNeedPreview': '请先选择目标通道与 .dbc 文件并生成差量预览',
+    'workflow.dbc.deltaConfirmInputsChanged': '输入参数已变更，请重新生成差量预览后再确认',
+    'workflow.dbc.browseDesktopOnly': '仅桌面客户端支持系统文件选择框，可直接输入路径',
     'workflow.dbc.addEmptyPrompt':
       '选择 .dbc 文件并设置通道短名后，将自动解析报文/信号、检测同名重映射并生成 ARXML 红绿差异预览。',
     'workflow.dbc.addRequireInputs': '请先选择 .dbc 文件并输入有效的通道短名。',
@@ -670,6 +678,17 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.addControllerIds': 'Assigned controller IDs',
     'workflow.dbc.addControllerIdsValue': 'CanControllerId #{{ctrl}} · CanIfCtrlId #{{canIf}}',
     'workflow.dbc.addControllerIdsPending': 'Auto-assigned on preview',
+    'workflow.dbc.addAdvancedHeading': 'Advanced channel settings (Auto: {{summary}})',
+    'workflow.dbc.addAdvancedProtocolAuto': 'Auto protocol',
+    'workflow.dbc.addAdvancedBitrateAuto': 'Auto bitrate',
+    'workflow.dbc.addConfirmNeedPreview': 'Select a .dbc file and generate a preview first',
+    'workflow.dbc.addConfirmInputsChanged': 'Inputs changed; generate a fresh preview first',
+    'workflow.dbc.deltaConfirmNeedPreview':
+      'Select a target channel and .dbc file to generate a delta preview first',
+    'workflow.dbc.deltaConfirmInputsChanged':
+      'Inputs changed; generate a fresh delta preview before merging',
+    'workflow.dbc.browseDesktopOnly':
+      'Native file picker requires the desktop app; enter a path directly',
     'workflow.dbc.addEmptyPrompt':
       'Select a .dbc file and channel SHORT-NAME to inspect frames, cross-channel name remappings, and red/green ARXML diff.',
     'workflow.dbc.addRequireInputs':

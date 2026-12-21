@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { Dialog } from '../../shared/ui/Dialog';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { DbcChannelAddPane, type DbcChannelAddPaneController } from './DbcChannelAddPane';
 import {
   DbcDeltaUpdatePane,
@@ -33,7 +34,7 @@ export function DbcDeltaDialog({
   controller: DbcDeltaController;
   locale: ReturnType<typeof useLocale>;
 }) {
-  const { t } = locale;
+  const { t, text } = locale;
   const [deltaTab, setDeltaTab] = useState<DbcPreviewTab>('summary');
   const [addTab, setAddTab] = useState<DbcPreviewTab>('summary');
 
@@ -41,11 +42,14 @@ export function DbcDeltaDialog({
 
   const hasExistingChannels = c.dbcDeltaChannels.length > 0;
   const mode = !hasExistingChannels ? 'add' : c.dbcDialogMode;
+  const hasPreview = mode === 'delta' ? Boolean(c.dbcDeltaPreview) : Boolean(c.dbcAddPreview);
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
 
   // Compute footer state for active mode
   let footerText = '';
   let footerBlocked = false;
   let canConfirm = false;
+  let confirmDisabledReason: string | null = null;
 
   if (mode === 'delta') {
     const preview = c.dbcDeltaPreview;
@@ -64,7 +68,7 @@ export function DbcDeltaDialog({
 
     footerBlocked = blockingCount > 0;
     footerText = !preview
-      ? ''
+      ? t('workflow.dbc.deltaEmptyPrompt')
       : blockingCount > 0
         ? t('workflow.dbc.deltaFooterBlocked', { count: blockingCount })
         : !preview.hasChanges
@@ -79,6 +83,19 @@ export function DbcDeltaDialog({
       preview.hasChanges &&
       blockingCount === 0,
     );
+    if (!canConfirm) {
+      confirmDisabledReason =
+        busyReason ??
+        (!preview
+          ? t('workflow.dbc.deltaConfirmNeedPreview')
+          : !previewMatchesInputs
+            ? t('workflow.dbc.deltaConfirmInputsChanged')
+            : blockingCount > 0
+              ? t('workflow.dbc.deltaFooterBlocked', { count: blockingCount })
+              : !preview.hasChanges
+                ? t('workflow.dbc.deltaFooterNoChanges')
+                : t('workflow.dbc.deltaConfirmNeedPreview'));
+    }
   } else {
     const preview = c.dbcAddPreview;
     const bound = c.dbcAddPreviewInputs;
@@ -101,7 +118,7 @@ export function DbcDeltaDialog({
 
     footerBlocked = blockingCount > 0;
     footerText = !preview
-      ? ''
+      ? t('workflow.dbc.addEmptyPrompt')
       : blockingCount > 0
         ? t('workflow.dbc.addFooterBlocked', { count: blockingCount })
         : t('workflow.dbc.addFooterReady', {
@@ -112,12 +129,31 @@ export function DbcDeltaDialog({
     canConfirm = Boolean(
       !c.busy && preview && previewMatchesInputs && preview.canApply && blockingCount === 0,
     );
+    if (!canConfirm) {
+      confirmDisabledReason =
+        busyReason ??
+        (!preview
+          ? t('workflow.dbc.addConfirmNeedPreview')
+          : !previewMatchesInputs
+            ? t('workflow.dbc.addConfirmInputsChanged')
+            : blockingCount > 0
+              ? t('workflow.dbc.addFooterBlocked', { count: blockingCount })
+              : t('workflow.dbc.addConfirmNeedPreview'));
+    }
   }
+
+  const deltaModeDisabled = Boolean(c.busy) || !hasExistingChannels;
+  const deltaModeDisabledReason =
+    busyReason ?? (!hasExistingChannels ? t('workflow.dbc.modeDeltaDisabledHint') : null);
 
   return (
     <Dialog
       size="preview"
-      className="preview-split-dialog dbc-delta-dialog"
+      className={
+        hasPreview
+          ? 'preview-split-dialog dbc-delta-dialog has-preview'
+          : 'dbc-delta-dialog is-compact'
+      }
       busy={c.busy}
       onCancelBusy={c.cancelOperation}
       notice={c.notice}
@@ -125,30 +161,46 @@ export function DbcDeltaDialog({
       onClose={c.closeDbcDeltaUpdate}
       footer={
         <>
-          <span className={footerBlocked ? 'dbc-delta-footer-err' : undefined}>{footerText}</span>
-          <button type="button" disabled={Boolean(c.busy)} onClick={c.closeDbcDeltaUpdate}>
-            {t('action.cancel')}
-          </button>
+          <span
+            className={
+              footerBlocked
+                ? 'dbc-delta-footer-err'
+                : !hasPreview
+                  ? 'dbc-delta-footer-guide'
+                  : undefined
+            }
+          >
+            {footerText}
+          </span>
+          <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason} side="top">
+            <button type="button" disabled={Boolean(c.busy)} onClick={c.closeDbcDeltaUpdate}>
+              {t('action.cancel')}
+            </button>
+          </DisabledTooltip>
           {mode === 'delta' ? (
-            <button
-              type="button"
-              className="primary-button"
-              data-testid="dbc-delta-confirm-btn"
-              disabled={!canConfirm}
-              onClick={() => void c.confirmDbcDeltaUpdate()}
-            >
-              {t('action.confirmMerge')}
-            </button>
+            <DisabledTooltip disabled={!canConfirm} reason={confirmDisabledReason} side="top">
+              <button
+                type="button"
+                className="primary-button"
+                data-testid="dbc-delta-confirm-btn"
+                disabled={!canConfirm}
+                onClick={() => void c.confirmDbcDeltaUpdate()}
+              >
+                {t('action.confirmMerge')}
+              </button>
+            </DisabledTooltip>
           ) : (
-            <button
-              type="button"
-              className="primary-button"
-              data-testid="dbc-add-confirm-btn"
-              disabled={!canConfirm}
-              onClick={() => void c.confirmDbcChannelAddition()}
-            >
-              {t('action.confirmAddChannel')}
-            </button>
+            <DisabledTooltip disabled={!canConfirm} reason={confirmDisabledReason} side="top">
+              <button
+                type="button"
+                className="primary-button"
+                data-testid="dbc-add-confirm-btn"
+                disabled={!canConfirm}
+                onClick={() => void c.confirmDbcChannelAddition()}
+              >
+                {t('action.confirmAddChannel')}
+              </button>
+            </DisabledTooltip>
           )}
         </>
       }
@@ -160,29 +212,33 @@ export function DbcDeltaDialog({
           aria-label={t('workflow.dbc.modeSwitchAria')}
           data-testid="dbc-mode-switcher"
         >
-          <button
-            type="button"
-            role="tab"
-            className={`seg-btn${mode === 'delta' ? ' active' : ''}`}
-            aria-selected={mode === 'delta'}
-            data-testid="dbc-mode-delta"
-            disabled={Boolean(c.busy) || !hasExistingChannels}
-            title={!hasExistingChannels ? t('workflow.dbc.modeDeltaDisabledHint') : undefined}
-            onClick={() => c.setDbcDialogMode('delta')}
-          >
-            {t('workflow.dbc.modeDelta')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={`seg-btn${mode === 'add' ? ' active' : ''}`}
-            aria-selected={mode === 'add'}
-            data-testid="dbc-mode-add"
-            disabled={Boolean(c.busy)}
-            onClick={() => c.setDbcDialogMode('add')}
-          >
-            {t('workflow.dbc.modeAddChannel')}
-          </button>
+          <DisabledTooltip disabled={deltaModeDisabled} reason={deltaModeDisabledReason}>
+            <button
+              type="button"
+              role="tab"
+              className={`seg-btn${mode === 'delta' ? ' active' : ''}`}
+              aria-selected={mode === 'delta'}
+              data-testid="dbc-mode-delta"
+              disabled={deltaModeDisabled}
+              title={deltaModeDisabledReason ?? undefined}
+              onClick={() => c.setDbcDialogMode('delta')}
+            >
+              {t('workflow.dbc.modeDelta')}
+            </button>
+          </DisabledTooltip>
+          <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason}>
+            <button
+              type="button"
+              role="tab"
+              className={`seg-btn${mode === 'add' ? ' active' : ''}`}
+              aria-selected={mode === 'add'}
+              data-testid="dbc-mode-add"
+              disabled={Boolean(c.busy)}
+              onClick={() => c.setDbcDialogMode('add')}
+            >
+              {t('workflow.dbc.modeAddChannel')}
+            </button>
+          </DisabledTooltip>
         </div>
 
         <p

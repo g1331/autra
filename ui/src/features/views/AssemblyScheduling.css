@@ -62,8 +62,48 @@
 .asm-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+}
+/* Focused Master-Detail Two-Column Split for Tasks & Events on wide screens */
+.sched-tasks-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(256px, 0.75fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+.sched-tasks-single,
+.sched-tasks-primary,
+.sched-tasks-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.sched-tasks-aside .sched-sub-section {
+  margin-top: 0;
+}
+.sched-side-table {
+  min-width: 0;
+  width: 100%;
+  table-layout: auto;
+}
+.sched-side-table th,
+.sched-side-table td {
+  padding: 6px 8px;
+}
+.sched-side-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
+@container sched-stage (max-width: 960px) {
+  .sched-tasks-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .sched-toolbar {
   display: flex;
@@ -183,8 +223,9 @@
 }
 .sched-task-seq-panel {
   background: var(--canvas);
-  padding: 8px 10px;
+  padding: 6px 8px;
   min-width: 0;
+  overflow-x: auto;
 }
 .sched-filter-order-bar {
   display: flex;
@@ -200,6 +241,15 @@
 }
 .sched-seq-table {
   margin: 0;
+  min-width: 0;
+}
+.sched-seq-table th,
+.sched-seq-table td {
+  padding: 5px 5px;
+}
+.sched-seq-table .gw-mini-btn {
+  padding: 0 4px;
+  gap: 3px;
 }
 .sched-seq-empty {
   margin: 0;
@@ -269,9 +319,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: 8px 12px;
   flex-wrap: wrap;
-  padding: 9px 12px;
+  padding: 7px 10px;
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -293,14 +343,15 @@
   flex-shrink: 0;
 }
 .asm-comp-select {
-  min-width: 200px;
-  max-width: 360px;
+  min-width: 168px;
+  max-width: 260px;
 }
 .asm-stat-pills {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 .asm-top-actions {
   display: inline-flex;
@@ -310,10 +361,10 @@
   flex-shrink: 0;
 }
 
-/* Dual-Column Lock-Source + Center Orthogonal SVG Wire Trough (~96px fixed) */
+/* Dual-Column Lock-Source + Center Orthogonal SVG Wire Trough (Master 44% / Detail 56%) */
 .asm-dual-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr);
+  grid-template-columns: minmax(260px, 0.92fr) 88px minmax(340px, 1.18fr);
   gap: 0;
   align-items: stretch;
   min-width: 0;
@@ -355,10 +406,12 @@
 .asm-pane-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  max-height: 460px;
+  gap: 7px;
+  padding: 7px;
+  min-height: 220px;
+  max-height: clamp(280px, 42vh, 520px);
   overflow-y: auto;
+  scrollbar-gutter: stable;
   min-width: 0;
 }
 .asm-pane-empty {
@@ -579,17 +632,29 @@
   padding-top: 3px;
 }
 
-/* Center Orthogonal Wire Trough (fixed 96px, never stretches decorative lines) */
+/* Center Orthogonal Wire Trough (fixed 88px, never stretches decorative lines) */
 .asm-wire-trough {
   position: relative;
-  width: 96px;
-  min-width: 96px;
-  max-width: 96px;
+  width: 88px;
+  min-width: 88px;
+  max-width: 88px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: visible;
+}
+.asm-legacy-disclosure {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+.asm-legacy-disclosure > .disclosure-trigger {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.asm-legacy-disclosure > .disclosure-trigger:hover:not(:disabled) {
+  color: var(--text);
 }
 .asm-wire-svg {
   position: absolute;

@@ -39,32 +39,35 @@ export function CollapsiblePanel({
 export function Disclosure({
   label,
   meta,
+  open: controlledOpen,
   defaultOpen = false,
   onOpenChange,
   variant = 'default',
   className,
   triggerClassName,
   panelClassName,
+  testId,
   children,
 }: {
   label: ReactNode;
   meta?: ReactNode;
+  open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   variant?: 'default' | 'inline';
   className?: string;
   triggerClassName?: string;
   panelClassName?: string;
+  testId?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const open = controlledOpen !== undefined ? controlledOpen : uncontrolledOpen;
   const panelId = useId();
   const toggle = () => {
-    setOpen((current) => {
-      const next = !current;
-      onOpenChange?.(next);
-      return next;
-    });
+    const next = !open;
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
   };
   return (
     <div
@@ -72,6 +75,7 @@ export function Disclosure({
         .filter(Boolean)
         .join(' ')}
       data-open={open ? 'true' : 'false'}
+      data-testid={testId}
     >
       <button
         type="button"
