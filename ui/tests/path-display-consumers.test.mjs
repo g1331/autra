@@ -438,13 +438,15 @@ test('real ECU preview and confirmation retain raw directories and revision acro
   expect(dialog.getByText(String.raw`C:\工作目录\output`).textContent).toBe(
     String.raw`C:\工作目录\output`,
   );
-  expect(dialog.getByLabelText(translate('workflow.generation.snapshotAfter')).textContent).toBe(
-    rawLog,
-  );
+  expect(dialog.getByTestId('gen-diff-view').textContent).toContain(rawLog);
   await act(async () => {
-    fireEvent.click(dialog.getByRole('button', { name: translate('action.copy') }));
+    fireEvent.click(dialog.getByRole('button', { name: translate('editor.codeViewer.copyFull') }));
   });
   expect(clipboard).toHaveBeenLastCalledWith(rawLog);
+  fireEvent.click(dialog.getByTestId('gen-mode-source'));
+  expect(
+    dialog.getByLabelText(translate('workflow.generation.snapshotAfter')).textContent,
+  ).toContain(rawLog);
   act(() => current().setLanguageDraft('zh-CN'));
   expect(view.getByLabelText(translate('shell.delivery.output')).value).toBe(
     String.raw`C:\工作目录\output`,
@@ -694,7 +696,7 @@ test.each(['zh-CN', 'en'])(
     for (const file of preview.files) {
       fireEvent.click(view.getByRole('button', { name: file.path }));
       expect(view.getByLabelText(translate('workflow.application.seedSnapshot')).textContent).toBe(
-        file.contents,
+        file.contents.trimEnd(),
       );
     }
     fireEvent.click(view.getByRole('button', { name: translate('action.confirmInitialize') }));

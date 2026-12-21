@@ -27,14 +27,32 @@ export type SplitDiffRow = {
 
 export type DiffHunk = {
   header: string;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
   rows: DiffRow[];
   splitRows: SplitDiffRow[];
+};
+
+export type DiffDegradedReason = 'size-limit' | 'timeout';
+
+export type ComputeDiffOptions = {
+  /** Combined before+after char budget before gracefully degrading to full-source viewer. */
+  maxChars?: number;
+  /** Time budget in ms for Myers structuredPatch to prevent blocking the UI thread. */
+  timeoutMs?: number;
+  /** Maximum Myers edit distance before aborting. */
+  maxEditLength?: number;
 };
 
 export type FileDiffResult = {
   additions: number;
   deletions: number;
   hunks: DiffHunk[];
+  totalOldLines: number;
+  totalNewLines: number;
+  degraded?: DiffDegradedReason;
 };
 
 export type SemanticChange = {
@@ -46,9 +64,25 @@ export type SemanticChange = {
   kind: 'changed' | 'added' | 'removed';
 };
 
+export const DEFAULT_DIFF_MAX_CHARS = 1_500_000;
+export const DEFAULT_DIFF_TIMEOUT_MS = 250;
+export const DEFAULT_DIFF_MAX_EDIT_LENGTH = 8_000;
+const INLINE_DIFF_MAX_LINE_CHARS = 2_000;
+
 function normalizeText(text: string | null): string {
   if (text === null || text === '') return '';
-  return text.replace(/\r\n/g, '\n');
+  return text.replace(/\r\n?/g, '\n');
+}
+
+export function splitNormalizedLines(text: string | null): string[] {
+  const normalized = normalizeText(text);
+  if (!normalized) return [];
+  const lines = normalized.split('\n');
+  // Avoid creating a phantom empty trailing line when file ends with '\n'.
+  if (lines.length > 1 && lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  return lines;
 }
 
 function splitLines(text: string | null): string[] {
@@ -63,6 +97,12 @@ export function computeInlineTokens(
   oldText: string,
   newText: string,
 ): { left: InlineToken[]; right: InlineToken[] } {
+  if (oldText.length + newText.length > INLINE_DIFF_MAX_LINE_CHARS) {
+    return {
+      left: [{ text: oldText, changed: false }],
+      right: [{ text: newText, changed: false }],
+    };
+  }
   const singleIdentifier = /^[^\s<>="':/]+$/;
   if (singleIdentifier.test(oldText) && singleIdentifier.test(newText)) {
     return {
@@ -70,7 +110,13 @@ export function computeInlineTokens(
       right: [{ text: newText, changed: true }],
     };
   }
-  const changes = diffWordsWithSpace(oldText, newText);
+  const changes = diffWordsWithSpace(oldText, newText, { timeout: 25, maxEditLength: 400 });
+  if (!changes) {
+    return {
+      left: [{ text: oldText, changed: false }],
+      right: [{ text: newText, changed: false }],
+    };
+  }
   const left: InlineToken[] = [];
   const right: InlineToken[] = [];
   for (const part of changes) {
@@ -145,22 +191,55 @@ function buildSplitRows(rows: DiffRow[]): SplitDiffRow[] {
 }
 
 /**
- * Computes Git-style unified and split diff hunks using jsdiff's Myers O(ND) structuredPatch.
+ * Computes Git-style unified and split diff hunks using jsdiff's Myers O(ND) structuredPatch,
+ * guarded by size and time budgets so giant files never block the main UI thread.
  */
 export function computeFileDiff(
   before: string | null,
   after: string | null,
   contextLines = 3,
+  options?: ComputeDiffOptions,
 ): FileDiffResult {
   const oldStr = normalizeText(before);
   const newStr = normalizeText(after);
+  const totalOldLines = splitNormalizedLines(oldStr).length;
+  const totalNewLines = splitNormalizedLines(newStr).length;
+
   if (oldStr === newStr) {
-    return { additions: 0, deletions: 0, hunks: [] };
+    return { additions: 0, deletions: 0, hunks: [], totalOldLines, totalNewLines };
   }
+
+  const maxChars = options?.maxChars ?? DEFAULT_DIFF_MAX_CHARS;
+  if (oldStr.length + newStr.length > maxChars) {
+    return {
+      additions: 0,
+      deletions: 0,
+      hunks: [],
+      totalOldLines,
+      totalNewLines,
+      degraded: 'size-limit',
+    };
+  }
+
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_DIFF_TIMEOUT_MS;
+  const maxEditLength = options?.maxEditLength ?? DEFAULT_DIFF_MAX_EDIT_LENGTH;
 
   const patch = structuredPatch('before', 'after', oldStr, newStr, '', '', {
     context: contextLines,
+    timeout: timeoutMs,
+    maxEditLength,
   });
+
+  if (!patch) {
+    return {
+      additions: 0,
+      deletions: 0,
+      hunks: [],
+      totalOldLines,
+      totalNewLines,
+      degraded: 'timeout',
+    };
+  }
 
   let additions = 0;
   let deletions = 0;
@@ -188,12 +267,16 @@ export function computeFileDiff(
     const rows = attachInlineDiffs(rawRows);
     return {
       header: `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`,
+      oldStart: hunk.oldStart,
+      oldLines: hunk.oldLines,
+      newStart: hunk.newStart,
+      newLines: hunk.newLines,
       rows,
       splitRows: buildSplitRows(rows),
     };
   });
 
-  return { additions, deletions, hunks };
+  return { additions, deletions, hunks, totalOldLines, totalNewLines };
 }
 
 function extractXmlTagValue(line: string, tag: string): string | null {
@@ -231,6 +314,7 @@ export function extractSemanticChanges(
   after: string | null,
   diff: FileDiffResult,
 ): SemanticChange[] {
+  if (diff.degraded || diff.hunks.length === 0) return [];
   const oldLines = splitLines(before);
   const newLines = splitLines(after);
   const entries: SemanticChange[] = [];

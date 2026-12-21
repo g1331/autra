@@ -1,13 +1,34 @@
+.source-document {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+}
+
 .source-heading {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-bottom: 8px;
+  flex-wrap: nowrap;
+  gap: 8px 10px;
+  margin-bottom: 0;
+  min-width: 0;
+  flex: none;
 }
+
 .source-heading > h2 {
   margin: 0;
+  font-size: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
+
+.source-heading > .role-tag,
+.source-heading > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .source-path {
   flex: 1;
   min-width: 0;
@@ -15,4 +36,9 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--secondary);
+}
+
+.source-help {
+  margin: 0;
+  flex: none;
 }

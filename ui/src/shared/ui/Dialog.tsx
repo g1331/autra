@@ -1,12 +1,16 @@
-import { isMessage, message, useLocale } from '../../i18n';
+import { useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AlertDialog, Dialog as RadixDialog } from 'radix-ui';
 import type { ReactNode, RefObject } from 'react';
-import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import { Disclosure } from './Collapsible';
+import { CopyText } from './CopyText';
 import { iconSize } from './icons';
 import type { Notice } from './forms';
+import { VirtualCodeViewer } from './VirtualCodeViewer';
+
+export { CopyText };
 
 const noticeIcons = {
   error: CircleAlert,
@@ -319,41 +323,6 @@ export function Dialog({
   );
 }
 
-export function CopyText({
-  text,
-  label = message('action.copy'),
-}: {
-  text: string | (() => string);
-  label?: Text;
-}) {
-  const { text: renderText } = useLocale();
-  const [result, setResult] = useState<Text>('');
-  useEffect(() => {
-    if (!result) return;
-    const timer = window.setTimeout(() => setResult(''), 2000);
-    return () => window.clearTimeout(timer);
-  }, [result]);
-  const copied = isMessage(result) && result.key === 'editor.dialog.copied';
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          void navigator.clipboard
-            .writeText(typeof text === 'function' ? text() : text)
-            .then(() => setResult(message('editor.dialog.copied')))
-            .catch(() => setResult(message('editor.dialog.copyFailed')));
-        }}
-      >
-        {copied ? <Check size={iconSize.inline} aria-hidden="true" /> : null}
-        {renderText(copied ? result : label)}
-      </button>
-      <span role="status" className={result && !copied ? 'error-text' : 'visually-hidden'}>
-        {renderText(result)}
-      </span>
-    </>
-  );
-}
 export function OwnedLog({ text, label }: { text: Text; label: Text }) {
   const { t, text: renderText } = useLocale();
   const content = renderText(text);
@@ -374,58 +343,24 @@ export function TextSnapshot({
   label,
   title,
   titleText,
+  filePath,
   className,
 }: {
   text: string;
   label: Text;
   title?: ReactNode;
   titleText?: string;
+  filePath?: string;
   className?: string;
 }) {
-  const { t, text: renderText } = useLocale();
-  const [offset, setOffset] = useState(0);
-  const pageSize = 40000;
-  const start = Math.min(offset, Math.floor(Math.max(0, text.length - 1) / pageSize) * pageSize);
-  const resolvedTitleText = titleText ?? (typeof title === 'string' ? title : undefined);
   return (
-    <section className={['text-snapshot', className].filter(Boolean).join(' ')}>
-      <div className="snapshot-header">
-        {title ? (
-          <span className="snapshot-title mono" title={resolvedTitleText}>
-            {title}
-          </span>
-        ) : null}
-        <div className="snapshot-actions">
-          {text.length > pageSize ? (
-            <div className="snapshot-pager">
-              <button
-                type="button"
-                disabled={!start}
-                onClick={() => setOffset(Math.max(0, start - pageSize))}
-              >
-                {t('editor.dialog.previous')}
-              </button>
-              <button
-                type="button"
-                disabled={start + pageSize >= text.length}
-                onClick={() => setOffset(start + pageSize)}
-              >
-                {t('editor.dialog.next')}
-              </button>
-            </div>
-          ) : null}
-          <CopyText text={text} />
-        </div>
-      </div>
-      {text.length > pageSize ? (
-        <p className="field-help snapshot-segment-help">
-          {t('editor.dialog.segmentHelp', {
-            start: start + 1,
-            end: Math.min(start + pageSize, text.length),
-          })}
-        </p>
-      ) : null}
-      <pre aria-label={renderText(label)}>{text.slice(start, start + pageSize)}</pre>
-    </section>
+    <VirtualCodeViewer
+      text={text}
+      label={label}
+      title={title}
+      titleText={titleText}
+      filePath={filePath}
+      className={className}
+    />
   );
 }

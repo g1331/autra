@@ -1,0 +1,292 @@
+/* Lightweight fixed-row-height virtual scroll code viewer (strictly theme-token driven). */
+.vcv-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  overflow: hidden;
+}
+
+.vcv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+  min-width: 0;
+}
+
+.vcv-header-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.vcv-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vcv-meta {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vcv-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.vcv-actions button {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vcv-actions .vcv-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
+.vcv-search-toggle {
+  color: var(--secondary);
+}
+
+.vcv-search-panel {
+  flex: none;
+}
+
+.vcv-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--well);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.vcv-search-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.vcv-search-input {
+  flex: 1 1 200px;
+  min-width: 120px;
+  max-width: 380px;
+  height: 26px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.vcv-search-count {
+  font-size: 11.5px;
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.vcv-search-count.is-empty {
+  color: var(--warning);
+}
+
+.vcv-search-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.vcv-search-nav .vcv-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+
+.vcv-large-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 7px 12px;
+  background: var(--warning-bg);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  flex: none;
+}
+
+.vcv-large-banner > svg {
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+.vcv-large-banner-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.vcv-large-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vcv-large-banner-actions button {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+.vcv-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  background: var(--canvas);
+  outline: none;
+}
+
+.vcv-viewport:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+
+.vcv-spacer {
+  position: relative;
+  min-width: 100%;
+  width: max-content;
+}
+
+.vcv-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 100%;
+  width: max-content;
+  will-change: transform;
+}
+
+.vcv-row {
+  display: flex;
+  align-items: stretch;
+  height: 20px;
+  line-height: 20px;
+  white-space: pre;
+}
+
+.vcv-row:hover {
+  background: var(--hover);
+}
+
+.vcv-row.is-active-match {
+  background: var(--primary-soft);
+}
+
+.vcv-ln {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: calc(var(--vcv-gutter-ch, 4ch) + 22px);
+  padding: 0 10px 0 8px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.vcv-ln::before {
+  content: attr(data-ln);
+}
+
+.vcv-row.is-active-match > .vcv-ln {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.vcv-code {
+  flex: 1;
+  padding: 0 16px 0 12px;
+  font-size: 12px;
+  color: var(--text);
+  white-space: pre;
+}
+
+/* Syntax token colors strictly bound to Autra dual-theme semantic tokens. */
+.vcv-tok-comment {
+  color: var(--muted);
+}
+
+.vcv-tok-keyword,
+.vcv-tok-tag {
+  color: var(--blue);
+}
+
+.vcv-tok-attr,
+.vcv-tok-type {
+  color: var(--teal);
+}
+
+.vcv-tok-string {
+  color: var(--success);
+}
+
+.vcv-tok-number {
+  color: var(--gold);
+}
+
+.vcv-tok-preprocessor {
+  color: var(--purple);
+}
+
+.vcv-tok-punctuation {
+  color: var(--secondary);
+}
+
+/* Search match highlights */
+.vcv-match {
+  background: var(--warning-bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--warning);
+  border-radius: 2px;
+}
+
+.vcv-match.is-active {
+  background: var(--primary);
+  color: var(--primary-text);
+  box-shadow: none;
+}
