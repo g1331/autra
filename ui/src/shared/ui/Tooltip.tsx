@@ -55,3 +55,29 @@ export function Tooltip({
     </Primitive.Provider>
   );
 }
+
+/**
+ * Wraps a button or control with a hoverable/focusable span when disabled so
+ * users always receive a clear explanation tooltip instead of a silent disabled control.
+ */
+export function DisabledTooltip({
+  reason,
+  disabled,
+  side = 'bottom',
+  children,
+}: {
+  reason?: string | null;
+  disabled?: boolean;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  children: ReactElement;
+}) {
+  const label = reason?.trim();
+  if (!disabled || !label) return children;
+  return (
+    <Tooltip label={label} side={side}>
+      <span className="disabled-tooltip-wrap" tabIndex={0} data-disabled-reason={label}>
+        {children}
+      </span>
+    </Tooltip>
+  );
+}

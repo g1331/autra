@@ -1,0 +1,828 @@
+import { useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { CircleCheck, GitFork, Info, Layers } from 'lucide-react';
+import { useLocale } from '../../i18n';
+import type { Workbench } from '../../app/useWorkbench';
+import { SelectField } from '../../shared/ui/SelectField';
+import { iconSize } from '../../shared/ui/icons';
+import { formatIdentifier, parseNonNegativeInt } from './bitLayout';
+import type { IdentifierRadix } from './bitLayout';
+import {
+  clearFieldToAbsent,
+  effectiveFieldLexeme,
+  findStagedChange,
+  stageFieldLexeme,
+} from './model';
+import type { CommFrameView, CommSignalView } from './model';
+import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
+import { CommSignalBitGrid } from './CommSignalBitGrid';
+
+const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
+const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
+const DEFAULT_SIGNAL_RATIO = 0.37;
+const MIN_SIGNAL_RATIO = 0.22;
+const MAX_SIGNAL_RATIO = 0.72;
+
+function endianOptionLabel(lexeme: string): string {
+  const upper = lexeme.toUpperCase();
+  if (upper === 'OPAQUE') return 'Opaque';
+  if (upper.includes('LITTLE') || upper.includes('INTEL')) return 'Intel (LE)';
+  if (upper.includes('BIG') || upper.includes('MOTOROLA')) return 'Motorola (BE)';
+  return lexeme;
+}
+
+function signalTypeOptionLabel(lexeme: string): string {
+  const map: Record<string, string> = {
+    BOOLEAN: 'Boolean',
+    FLOAT32: 'Float32',
+    FLOAT64: 'Float64',
+    UINT8: 'Uint8',
+    UINT16: 'Uint16',
+    UINT32: 'Uint32',
+    UINT64: 'Uint64',
+    UINT8_N: 'Uint8_N',
+    UINT8_DYN: 'Uint8_DYN',
+    SINT8: 'Sint8',
+    SINT16: 'Sint16',
+    SINT32: 'Sint32',
+    SINT64: 'Sint64',
+  };
+  return map[lexeme.toUpperCase()] ?? lexeme;
+}
+
+export function CommFrameDetailPane({
+  controller: c,
+  frame,
+  selectedSignal,
+  onSelectSignal,
+  compactEmptyBytes,
+  onToggleCompactEmpty,
+  editBlocked,
+  handleFieldKeyDown,
+  equivDrafts,
+  idRadix,
+  narrowDetail,
+  onOpenGatewayForRxFrame,
+}: {
+  controller: Workbench;
+  frame: CommFrameView;
+  selectedSignal: CommSignalView | null;
+  onSelectSignal: (signalId: string) => void;
+  compactEmptyBytes: boolean;
+  onToggleCompactEmpty: () => void;
+  editBlocked: boolean;
+  handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
+  equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
+  idRadix: IdentifierRadix;
+  narrowDetail: boolean;
+  onOpenGatewayForRxFrame: (frame: CommFrameView) => void;
+}) {
+  const { t } = useLocale();
+  const analysis = frame.analysis;
+  const splitBodyRef = useRef<HTMLDivElement>(null);
+  const [signalRatio, setSignalRatio] = useState(DEFAULT_SIGNAL_RATIO);
+  const [resizingSplit, setResizingSplit] = useState(false);
+  const [narrowTab, setNarrowTab] = useState<'signals' | 'bitgrid'>('signals');
+  const dragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startRatio: number;
+    height: number;
+  } | null>(null);
+
+  const overlapIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const ov of analysis.overlaps) {
+      for (const sig of ov.signals) ids.add(sig.id);
+    }
+    return ids;
+  }, [analysis.overlaps]);
+
+  const overflowIds = useMemo(
+    () => new Set(analysis.overflows.map((of) => of.signal.id)),
+    [analysis.overflows],
+  );
+
+  const hasOverlap = analysis.overlaps.length > 0;
+  const hasOverflow = analysis.overflows.length > 0;
+  const canEditDlc = Boolean(frame.dlcField?.writable && !editBlocked);
+  const dlcChoices = (frame.isFd ? FD_DLC_OPTIONS : CLASSIC_DLC_OPTIONS).includes(frame.dlc)
+    ? frame.isFd
+      ? FD_DLC_OPTIONS
+      : CLASSIC_DLC_OPTIONS
+    : [...(frame.isFd ? FD_DLC_OPTIONS : CLASSIC_DLC_OPTIONS), frame.dlc].sort((a, b) => a - b);
+
+  const canMoveSelected = Boolean(selectedSignal?.startBitField?.writable && !editBlocked);
+  const hasScalingMeta = frame.signals.some((sig) => Boolean(sig.scalingMeta));
+
+  const moveSignalToBit = (signal: CommSignalView, absBit: number) => {
+    if (!signal.startBitField || !signal.startBitField.writable || editBlocked) return;
+    const targetBit = signal.isByteArray ? Math.floor(absBit / 8) * 8 : absBit;
+    stageFieldLexeme(c, signal.startBitField, String(targetBit));
+    onSelectSignal(signal.id);
+  };
+
+  const handleSignalTypeChange = (sig: CommSignalView, nextType: string) => {
+    if (!sig.signalTypeField) return;
+    stageFieldLexeme(c, sig.signalTypeField, nextType);
+    const nextUpper = nextType.toUpperCase();
+    const nextIsByteArray = nextUpper === 'UINT8_N' || nextUpper === 'UINT8_DYN';
+
+    if (nextIsByteArray) {
+      if (
+        sig.endianField?.writable &&
+        sig.endianField.enumeration.some((choice) => choice.toUpperCase() === 'OPAQUE')
+      ) {
+        stageFieldLexeme(c, sig.endianField, 'OPAQUE');
+      }
+      if (sig.startBitField?.writable && sig.startBit % 8 !== 0) {
+        stageFieldLexeme(c, sig.startBitField, String(Math.floor(sig.startBit / 8) * 8));
+      }
+      if (
+        sig.signalLengthField?.writable &&
+        !effectiveFieldLexeme(sig.signalLengthField, c.changes)
+      ) {
+        stageFieldLexeme(
+          c,
+          sig.signalLengthField,
+          String(Math.max(1, Math.ceil(sig.bitLength / 8))),
+        );
+      }
+      if (sig.bitLengthField?.writable && sig.bitLengthField.lowerMultiplicity === 0) {
+        clearFieldToAbsent(c, sig.bitLengthField);
+      }
+    } else {
+      if (
+        sig.endianField?.writable &&
+        effectiveFieldLexeme(sig.endianField, c.changes).toUpperCase() === 'OPAQUE'
+      ) {
+        const fallbackEndian =
+          sig.endianField.enumeration.find((choice) => choice.toUpperCase() === 'LITTLE_ENDIAN') ??
+          sig.endianField.enumeration.find((choice) => choice.toUpperCase() !== 'OPAQUE');
+        if (fallbackEndian) stageFieldLexeme(c, sig.endianField, fallbackEndian);
+      }
+      if (sig.signalLengthField?.writable && sig.signalLengthField.lowerMultiplicity === 0) {
+        clearFieldToAbsent(c, sig.signalLengthField);
+      }
+      if (sig.bitLengthField?.writable) {
+        const defaultScalarBits: Record<string, string> = {
+          BOOLEAN: '1',
+          UINT8: '8',
+          SINT8: '8',
+          UINT16: '16',
+          SINT16: '16',
+          UINT32: '32',
+          SINT32: '32',
+          FLOAT32: '32',
+          UINT64: '64',
+          SINT64: '64',
+          FLOAT64: '64',
+        };
+        const currentBits = effectiveFieldLexeme(sig.bitLengthField, c.changes);
+        if (nextUpper === 'FLOAT32' || nextUpper === 'FLOAT64') {
+          const fixedBits = defaultScalarBits[nextUpper];
+          if (currentBits !== fixedBits) {
+            stageFieldLexeme(c, sig.bitLengthField, fixedBits);
+          }
+        } else if (!currentBits && defaultScalarBits[nextUpper]) {
+          stageFieldLexeme(c, sig.bitLengthField, defaultScalarBits[nextUpper]);
+        }
+      }
+    }
+  };
+
+  const clampRatio = (r: number) => Math.max(MIN_SIGNAL_RATIO, Math.min(MAX_SIGNAL_RATIO, r));
+
+  return (
+    <section
+      className={`comm-detail-pane${resizingSplit ? ' is-resizing' : ''}${narrowDetail ? ' is-narrow' : ''}`}
+      data-testid="comm-detail-pane"
+    >
+      {/* Selected Frame Header Bar */}
+      <div className="comm-detail-head">
+        <div className="comm-detail-head-left">
+          <span className="mono cell-strong comm-detail-frame-name" title={frame.name}>
+            {frame.name}
+          </span>
+          <span className={`dir-badge ${frame.direction.toLowerCase()}`}>{frame.direction}</span>
+          <span className="role-tag mono">
+            {formatIdentifier(frame.canIdRaw, idRadix, frame.idType === '29-bit' ? 8 : 3)}
+          </span>
+          <span
+            className="role-tag mono"
+            title={!frame.isFd && frame.acceptsFd ? t('editor.comm.rxAcceptsFdHint') : undefined}
+          >
+            {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
+          </span>
+          <div className="comm-detail-dlc">
+            <span className="comm-detail-meta-label">DLC</span>
+            {canEditDlc && frame.dlcField ? (
+              <SelectField
+                variant="cell"
+                className="comm-select-dlc"
+                ariaLabel={`${frame.name} DLC`}
+                value={String(frame.dlc)}
+                disabled={Boolean(c.busy)}
+                onFocus={() => c.setActiveFieldId(frame.dlcField!.fieldId)}
+                onKeyDown={handleFieldKeyDown(frame.dlcField.fieldId)}
+                onValueChange={(next) => stageFieldLexeme(c, frame.dlcField!, next)}
+                options={dlcChoices.map((bytes) => ({
+                  value: String(bytes),
+                  label: `${bytes} B`,
+                }))}
+              />
+            ) : (
+              <span className="mono">{frame.dlc} B</span>
+            )}
+          </div>
+          {frame.periodText && frame.periodText !== '—' ? (
+            <span className="mono secondary comm-detail-period">{frame.periodText}</span>
+          ) : null}
+          {frame.signalGroups.length > 0 ? (
+            <span
+              className="role-tag role-teal comm-group-summary-tag"
+              data-testid="comm-frame-groups-badge"
+              title={frame.signalGroups.map((g) => g.name).join(', ')}
+            >
+              <Layers size={11} aria-hidden="true" />
+              <span>
+                {frame.signalGroups.length === 1
+                  ? t('editor.comm.signalGroupSummarySingle', {
+                      name: frame.signalGroups[0].name,
+                    })
+                  : t('editor.comm.signalGroupSummaryMulti', {
+                      count: frame.signalGroups.length,
+                    })}
+              </span>
+            </span>
+          ) : null}
+        </div>
+
+        <div className="comm-detail-head-right">
+          {hasOverlap ? (
+            <span className="status-pill-err">{t('editor.comm.statusOverlap')}</span>
+          ) : hasOverflow ? (
+            <span className="status-pill-err">{t('editor.comm.statusOverflow')}</span>
+          ) : frame.ecucErrors > 0 ? (
+            <span className="status-pill-err">
+              {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
+            </span>
+          ) : (
+            <span className="status-ok-inline">
+              <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
+              <span>{t('editor.comm.statusNormal')}</span>
+            </span>
+          )}
+          {frame.direction === 'RX' ? (
+            <button
+              type="button"
+              className="ghost-button comm-rx-gw-btn"
+              data-testid={`comm-rx-view-gw-${frame.name}`}
+              onClick={() => onOpenGatewayForRxFrame(frame)}
+            >
+              <GitFork size={iconSize.inline - 2} aria-hidden="true" />
+              <span>{t('editor.comm.viewGateway')}</span>
+            </button>
+          ) : null}
+          {narrowDetail ? (
+            <div
+              className="seg-group comm-detail-tabs"
+              role="tablist"
+              aria-label={t('editor.comm.detailTabsAria')}
+              data-testid="comm-detail-tabs"
+            >
+              <button
+                type="button"
+                role="tab"
+                className={`seg-btn${narrowTab === 'signals' ? ' active' : ''}`}
+                aria-selected={narrowTab === 'signals'}
+                data-testid="comm-detail-tab-signals"
+                onClick={() => setNarrowTab('signals')}
+              >
+                {t('editor.comm.detailTabSignals', { count: frame.signals.length })}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className={`seg-btn${narrowTab === 'bitgrid' ? ' active' : ''}`}
+                aria-selected={narrowTab === 'bitgrid'}
+                data-testid="comm-detail-tab-bitgrid"
+                onClick={() => setNarrowTab('bitgrid')}
+              >
+                {t('editor.comm.detailTabBitgrid', { dlc: frame.dlc })}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {hasScalingMeta ? (
+        <div className="comm-scale-note" data-testid="comm-scale-readonly-note">
+          <Info size={iconSize.inline - 1} aria-hidden="true" />
+          <span>{t('editor.comm.scaleReadonlyHint')}</span>
+        </div>
+      ) : null}
+
+      <div
+        ref={splitBodyRef}
+        className="comm-detail-split-body"
+        style={
+          !narrowDetail
+            ? ({
+                '--comm-signals-ratio': `${(signalRatio * 100).toFixed(2)}%`,
+              } as React.CSSProperties)
+            : undefined
+        }
+      >
+        {/* Top Split: Signals Table */}
+        <div
+          className={`comm-signals-pane${narrowDetail && narrowTab !== 'signals' ? ' is-tab-hidden' : ''}`}
+          data-testid="comm-signals-pane"
+        >
+          <div className="comm-subhead">
+            <span className="secondary">{t('editor.comm.signalsSubtitle')}</span>
+            {canMoveSelected ? (
+              <span className="comm-subhead-hint">{t('editor.comm.placeBitHint')}</span>
+            ) : null}
+          </div>
+          <div className="eng-table-wrap comm-signals-table-wrap">
+            <table className="eng-table comm-signals-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="col-sig-name">
+                    {t('editor.comm.signalName')}
+                  </th>
+                  <th scope="col" className="col-sig-bit">
+                    {t('editor.comm.startBit')}
+                  </th>
+                  <th scope="col" className="col-sig-len">
+                    {t('editor.comm.bitLength')}
+                  </th>
+                  <th scope="col" className="col-sig-endian">
+                    {t('editor.comm.endianness')}
+                  </th>
+                  <th scope="col" className="col-sig-type">
+                    {t('editor.comm.signalType')}
+                  </th>
+                  <th scope="col" className="col-sig-init">
+                    {t('editor.comm.initValue')}
+                  </th>
+                  <th
+                    scope="col"
+                    className="col-sig-scale"
+                    title={t('editor.comm.scaleReadonlyHint')}
+                  >
+                    {t('editor.comm.scaleUnit')}
+                  </th>
+                  <th scope="col" className="col-sig-pos">
+                    {t('editor.comm.posStatus')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {frame.signals.length ? (
+                  frame.signals.map((sig, idx) => {
+                    const paletteIdx = idx % 8;
+                    const isOverlap = overlapIds.has(sig.id);
+                    const isOverflow = overflowIds.has(sig.id);
+                    const isUnaligned = sig.isByteArray && sig.startBit % 8 !== 0;
+                    const isEndianMismatch =
+                      (sig.isByteArray && sig.endian !== 'Opaque') ||
+                      (!sig.isByteArray && sig.endian === 'Opaque');
+                    const isErr = isOverlap || isOverflow || isUnaligned || isEndianMismatch;
+                    const isSel = selectedSignal?.id === sig.id;
+                    const sigTypeUpper = sig.signalTypeLexeme.toUpperCase();
+                    const isFixedFloat = sigTypeUpper === 'FLOAT32' || sigTypeUpper === 'FLOAT64';
+
+                    const canEditStartBit = Boolean(sig.startBitField?.writable && !editBlocked);
+                    const canEditBitLength = Boolean(sig.bitLengthField?.writable && !editBlocked);
+                    const canEditByteLength = Boolean(
+                      sig.signalLengthField?.writable && !editBlocked,
+                    );
+                    const canEditEndian = Boolean(
+                      sig.endianField?.writable &&
+                      sig.endianField.enumeration.length &&
+                      !editBlocked,
+                    );
+                    const canEditType = Boolean(
+                      sig.signalTypeField?.writable &&
+                      sig.signalTypeField.enumeration.length &&
+                      !editBlocked,
+                    );
+                    const canEditInit = Boolean(sig.initValueField?.writable && !editBlocked);
+
+                    const currentEndianLex = sig.endianField
+                      ? effectiveFieldLexeme(sig.endianField, c.changes)
+                      : '';
+                    const endianChoices = sig.endianField
+                      ? sig.endianField.enumeration.filter((choice) => {
+                          const upper = choice.toUpperCase();
+                          if (sig.isByteArray) {
+                            return upper === 'OPAQUE' || choice === currentEndianLex;
+                          }
+                          return upper !== 'OPAQUE' || choice === currentEndianLex;
+                        })
+                      : [];
+                    const endianLockedOpaque =
+                      sig.isByteArray &&
+                      endianChoices.length === 1 &&
+                      currentEndianLex.toUpperCase() === 'OPAQUE';
+
+                    const hasExplicitBitSize = Boolean(
+                      sig.bitLengthField &&
+                      (Boolean(findStagedChange(c.changes, sig.bitLengthField.fieldId)) ||
+                        sig.bitLengthField.current.state === 'explicit'),
+                    );
+                    const byteCount = sig.byteLength ?? Math.max(1, Math.ceil(sig.bitLength / 8));
+
+                    return (
+                      <tr
+                        key={sig.id}
+                        data-signal-row={sig.id}
+                        data-signal-group={sig.signalGroupName ?? undefined}
+                        className={[
+                          isSel ? 'selected' : '',
+                          isErr ? 'row-error' : sig.staged || sig.modified ? 'row-modified' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        onClick={() => onSelectSignal(sig.id)}
+                      >
+                        <td
+                          title={
+                            sig.signalGroupName
+                              ? `${sig.comSignalPath ?? sig.name} · ${t('editor.comm.signalGroupMemberHint', { group: sig.signalGroupName })}`
+                              : (sig.comSignalPath ?? sig.name)
+                          }
+                        >
+                          <div className="sig-name-cell">
+                            <span
+                              className={`sig-swatch sig-palette-${paletteIdx}`}
+                              aria-hidden="true"
+                            />
+                            <div className="sig-name-stack">
+                              <span className="mono cell-ellipsis">{sig.name}</span>
+                              {sig.signalGroupName ? (
+                                <span
+                                  className="comm-sig-group-tag mono"
+                                  data-signal-group-badge={sig.signalGroupName}
+                                  title={t('editor.comm.signalGroupMemberHint', {
+                                    group: sig.signalGroupName,
+                                  })}
+                                >
+                                  <Layers size={10} aria-hidden="true" />
+                                  <span className="cell-ellipsis">{sig.signalGroupName}</span>
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+                        <td onClick={(event) => event.stopPropagation()}>
+                          {canEditStartBit && sig.startBitField ? (
+                            <input
+                              type="number"
+                              min={0}
+                              max={
+                                sig.isByteArray
+                                  ? Math.max(0, (frame.dlc - 1) * 8)
+                                  : frame.dlc * 8 - 1
+                              }
+                              step={sig.isByteArray ? 8 : 1}
+                              className={`cell-input cell-num${isOverlap || isOverflow || isUnaligned ? ' is-error' : ''}`}
+                              aria-label={`${sig.name} ${t('editor.comm.startBit')}`}
+                              data-field-id={sig.startBitField.fieldId}
+                              value={equivDrafts.displayValue(sig.startBitField, c.changes)}
+                              readOnly={Boolean(c.busy)}
+                              onFocus={() => {
+                                onSelectSignal(sig.id);
+                                c.setActiveFieldId(sig.startBitField!.fieldId);
+                              }}
+                              onBlur={() => equivDrafts.clear(sig.startBitField!.fieldId)}
+                              onKeyDown={handleFieldKeyDown(sig.startBitField.fieldId)}
+                              onChange={(event) => {
+                                const val = event.target.value;
+                                if (val === '' || parseNonNegativeInt(val) !== null) {
+                                  equivDrafts.stage(c, sig.startBitField!, val);
+                                }
+                              }}
+                            />
+                          ) : (
+                            <span
+                              className={`mono${isOverlap || isOverflow || isUnaligned ? ' status-error' : ''}`}
+                            >
+                              {sig.startBit}
+                            </span>
+                          )}
+                        </td>
+                        <td onClick={(event) => event.stopPropagation()}>
+                          {sig.isByteArray ? (
+                            canEditByteLength && sig.signalLengthField ? (
+                              <div
+                                className="comm-byte-len-cell"
+                                title={t('editor.comm.byteLengthHint', {
+                                  bytes: byteCount,
+                                  bits: sig.bitLength,
+                                })}
+                              >
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={64}
+                                  className={`cell-input cell-num comm-byte-len-input${isOverflow ? ' is-error' : ''}`}
+                                  aria-label={`${sig.name} ${t('editor.comm.byteLength')}`}
+                                  data-field-id={sig.signalLengthField.fieldId}
+                                  value={equivDrafts.displayValue(sig.signalLengthField, c.changes)}
+                                  readOnly={Boolean(c.busy)}
+                                  onFocus={() => {
+                                    onSelectSignal(sig.id);
+                                    c.setActiveFieldId(sig.signalLengthField!.fieldId);
+                                  }}
+                                  onBlur={() => equivDrafts.clear(sig.signalLengthField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(sig.signalLengthField.fieldId)}
+                                  onChange={(event) => {
+                                    const val = event.target.value;
+                                    if (val === '' || parseNonNegativeInt(val) !== null) {
+                                      equivDrafts.stage(c, sig.signalLengthField!, val);
+                                    }
+                                  }}
+                                />
+                                <span className="mono secondary comm-byte-len-unit">B</span>
+                              </div>
+                            ) : (
+                              <span
+                                className="mono"
+                                title={t('editor.comm.byteLengthHint', {
+                                  bytes: byteCount,
+                                  bits: sig.bitLength,
+                                })}
+                              >
+                                {byteCount} B
+                              </span>
+                            )
+                          ) : isFixedFloat && !hasExplicitBitSize ? (
+                            <span
+                              className="mono comm-fixed-num"
+                              title={t('editor.comm.floatFixedWidthHint', {
+                                type: sigTypeUpper,
+                                bits: sig.bitLength,
+                              })}
+                            >
+                              {sig.bitLength}
+                            </span>
+                          ) : canEditBitLength && sig.bitLengthField ? (
+                            <input
+                              type="number"
+                              min={1}
+                              max={64}
+                              className={`cell-input cell-num${isOverflow ? ' is-error' : ''}`}
+                              aria-label={`${sig.name} ${t('editor.comm.bitLength')}`}
+                              data-field-id={sig.bitLengthField.fieldId}
+                              value={equivDrafts.displayValue(sig.bitLengthField, c.changes)}
+                              readOnly={Boolean(c.busy)}
+                              onFocus={() => {
+                                onSelectSignal(sig.id);
+                                c.setActiveFieldId(sig.bitLengthField!.fieldId);
+                              }}
+                              onBlur={() => equivDrafts.clear(sig.bitLengthField!.fieldId)}
+                              onKeyDown={handleFieldKeyDown(sig.bitLengthField.fieldId)}
+                              onChange={(event) => {
+                                const val = event.target.value;
+                                if (val === '' || parseNonNegativeInt(val) !== null) {
+                                  equivDrafts.stage(c, sig.bitLengthField!, val);
+                                }
+                              }}
+                            />
+                          ) : (
+                            <span className="mono">{sig.bitLength}</span>
+                          )}
+                        </td>
+                        <td
+                          onClick={(event) => event.stopPropagation()}
+                          title={
+                            endianLockedOpaque ? t('editor.comm.uint8nOpaqueOnlyHint') : undefined
+                          }
+                        >
+                          {canEditEndian && sig.endianField && endianChoices.length > 0 ? (
+                            <SelectField
+                              variant="cell"
+                              className="comm-select-endian"
+                              ariaLabel={`${sig.name} ${t('editor.comm.endianness')}`}
+                              dataFieldId={sig.endianField.fieldId}
+                              value={currentEndianLex}
+                              disabled={Boolean(c.busy) || endianLockedOpaque}
+                              onFocus={() => c.setActiveFieldId(sig.endianField!.fieldId)}
+                              onKeyDown={handleFieldKeyDown(sig.endianField.fieldId)}
+                              onValueChange={(next) => stageFieldLexeme(c, sig.endianField!, next)}
+                              options={endianChoices.map((choice) => ({
+                                value: choice,
+                                label: endianOptionLabel(choice),
+                              }))}
+                            />
+                          ) : (
+                            <span className="mono secondary">
+                              {sig.endian === 'Opaque'
+                                ? 'Opaque'
+                                : sig.endian === 'Intel'
+                                  ? 'Intel (LE)'
+                                  : 'Motorola (BE)'}
+                            </span>
+                          )}
+                        </td>
+                        <td onClick={(event) => event.stopPropagation()}>
+                          {canEditType && sig.signalTypeField ? (
+                            <SelectField
+                              variant="cell"
+                              className="comm-select-type"
+                              ariaLabel={`${sig.name} ${t('editor.comm.signalType')}`}
+                              dataFieldId={sig.signalTypeField.fieldId}
+                              value={effectiveFieldLexeme(sig.signalTypeField, c.changes)}
+                              disabled={Boolean(c.busy)}
+                              onFocus={() => c.setActiveFieldId(sig.signalTypeField!.fieldId)}
+                              onKeyDown={handleFieldKeyDown(sig.signalTypeField.fieldId)}
+                              onValueChange={(next) => handleSignalTypeChange(sig, next)}
+                              options={sig.signalTypeField.enumeration.map((choice) => ({
+                                value: choice,
+                                label: signalTypeOptionLabel(choice),
+                              }))}
+                            />
+                          ) : (
+                            <span className="mono secondary">
+                              {signalTypeOptionLabel(sig.signalTypeLexeme)}
+                            </span>
+                          )}
+                        </td>
+                        <td onClick={(event) => event.stopPropagation()}>
+                          {canEditInit && sig.initValueField ? (
+                            <input
+                              type="text"
+                              className="cell-input cell-num"
+                              aria-label={`${sig.name} ${t('editor.comm.initValue')}`}
+                              data-field-id={sig.initValueField.fieldId}
+                              value={equivDrafts.displayValue(sig.initValueField, c.changes)}
+                              readOnly={Boolean(c.busy)}
+                              onFocus={() => c.setActiveFieldId(sig.initValueField!.fieldId)}
+                              onBlur={() => equivDrafts.clear(sig.initValueField!.fieldId)}
+                              onKeyDown={handleFieldKeyDown(sig.initValueField.fieldId)}
+                              onChange={(event) =>
+                                equivDrafts.stage(c, sig.initValueField!, event.target.value)
+                              }
+                            />
+                          ) : (
+                            <span className="mono">{sig.initValue}</span>
+                          )}
+                        </td>
+                        <td
+                          className="mono secondary cell-nowrap"
+                          data-signal-scale={sig.id}
+                          title={
+                            sig.scalingMeta
+                              ? `${sig.scaleText}${
+                                  sig.scalingMeta.min || sig.scalingMeta.max
+                                    ? ` [${sig.scalingMeta.min ?? '—'}..${sig.scalingMeta.max ?? '—'}]`
+                                    : ''
+                                } — ${t('editor.comm.scaleReadonlyHint')}`
+                              : t('editor.comm.scaleReadonlyHint')
+                          }
+                        >
+                          {sig.scaleText}
+                        </td>
+                        <td className="cell-nowrap">
+                          {isOverlap ? (
+                            <span className="status-pill-err">
+                              {t('editor.comm.statusOverlap')}
+                            </span>
+                          ) : isOverflow ? (
+                            <span className="status-pill-err">
+                              {t('editor.comm.statusOverflow')}
+                            </span>
+                          ) : isUnaligned ? (
+                            <span className="status-pill-err">
+                              {t('editor.comm.statusUnaligned')}
+                            </span>
+                          ) : isEndianMismatch ? (
+                            <span className="status-pill-err">
+                              {sig.isByteArray
+                                ? t('editor.comm.statusOpaqueRequired')
+                                : t('editor.comm.statusEndianConflict')}
+                            </span>
+                          ) : sig.isByteArray && byteCount > 1 ? (
+                            <span className="mono secondary">
+                              Byte {Math.floor(sig.startBit / 8)}–
+                              {Math.floor(sig.startBit / 8) + byteCount - 1}
+                            </span>
+                          ) : (
+                            <span className="mono secondary">
+                              Byte {Math.floor(sig.startBit / 8)}.{sig.startBit % 8}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={8} className="empty-table-cell">
+                      {t('editor.comm.noSignals')}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Draggable Horizontal Splitter (Desktop >= 1200px) */}
+        {!narrowDetail ? (
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="horizontal"
+            aria-label={t('editor.comm.resizeDetailSplit')}
+            aria-valuemin={Math.round(MIN_SIGNAL_RATIO * 100)}
+            aria-valuemax={Math.round(MAX_SIGNAL_RATIO * 100)}
+            aria-valuenow={Math.round(signalRatio * 100)}
+            title={t('editor.comm.resizeDetailSplit')}
+            data-testid="comm-detail-split-handle"
+            className={`comm-split-handle is-horizontal${resizingSplit ? ' is-dragging' : ''}`}
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !event.isPrimary) return;
+              const container = splitBodyRef.current;
+              if (!container) return;
+              const height = container.getBoundingClientRect().height;
+              if (height <= 0) return;
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              dragRef.current = {
+                pointerId: event.pointerId,
+                startY: event.clientY,
+                startRatio: signalRatio,
+                height,
+              };
+              setResizingSplit(true);
+            }}
+            onPointerMove={(event) => {
+              const active = dragRef.current;
+              if (!active || active.pointerId !== event.pointerId) return;
+              const deltaRatio = (event.clientY - active.startY) / active.height;
+              setSignalRatio(clampRatio(active.startRatio + deltaRatio));
+            }}
+            onPointerUp={(event) => {
+              if (dragRef.current?.pointerId === event.pointerId) {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  event.currentTarget.releasePointerCapture(event.pointerId);
+                }
+                dragRef.current = null;
+                setResizingSplit(false);
+              }
+            }}
+            onPointerCancel={(event) => {
+              if (dragRef.current?.pointerId === event.pointerId) {
+                setSignalRatio(dragRef.current.startRatio);
+                dragRef.current = null;
+                setResizingSplit(false);
+              }
+            }}
+            onDoubleClick={() => setSignalRatio(DEFAULT_SIGNAL_RATIO)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setSignalRatio((r) => clampRatio(r + 0.05));
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setSignalRatio((r) => clampRatio(r - 0.05));
+              } else if (event.key === 'Home') {
+                event.preventDefault();
+                setSignalRatio(MIN_SIGNAL_RATIO);
+              } else if (event.key === 'End') {
+                event.preventDefault();
+                setSignalRatio(MAX_SIGNAL_RATIO);
+              } else if (event.key === 'Enter') {
+                event.preventDefault();
+                setSignalRatio(DEFAULT_SIGNAL_RATIO);
+              }
+            }}
+          />
+        ) : null}
+
+        {/* Bottom Split: 8 / 64-Byte Colored Signal Bit Grid */}
+        <div
+          className={`comm-bitgrid-pane${narrowDetail && narrowTab !== 'bitgrid' ? ' is-tab-hidden' : ''}`}
+          data-testid="comm-bitgrid-pane"
+        >
+          <CommSignalBitGrid
+            frame={frame}
+            selectedSignal={selectedSignal}
+            onSelectSignal={onSelectSignal}
+            overlapIds={overlapIds}
+            overflowIds={overflowIds}
+            compactEmptyBytes={compactEmptyBytes}
+            onToggleCompactEmpty={onToggleCompactEmpty}
+            canMoveSelected={canMoveSelected}
+            editBlocked={editBlocked}
+            onMoveSignalToBit={moveSignalToBit}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

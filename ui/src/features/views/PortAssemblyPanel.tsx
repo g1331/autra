@@ -39,8 +39,9 @@ import type {
   PortEndpoint,
   SwcInstance,
 } from '../../ipc/types';
-import { CollapsiblePanel } from '../../shared/ui/Collapsible';
+import { CollapsiblePanel, Disclosure } from '../../shared/ui/Collapsible';
 import { SelectField } from '../../shared/ui/SelectField';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { errorText } from '../../shared/ui/forms';
 import {
   endpointKey,
@@ -242,6 +243,28 @@ export function PortAssemblyPanel({
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const writeBlocked =
     c.disabled || Boolean(c.busy) || hasDraftChanges || Boolean(model.readOnlyReason);
+  const writeBlockedReason = c.busy
+    ? t('shell.busy', { operation: text(c.busy) })
+    : c.disabled
+      ? t('editor.sched.events.writeBlockedBackend')
+      : hasDraftChanges
+        ? t('editor.sched.events.writeBlockedDrafts')
+        : model.readOnlyReason
+          ? text(model.readOnlyReason)
+          : null;
+  const addInstanceDisabled =
+    writeBlocked || model.compositions.length === 0 || model.applicationTypes.length === 0;
+  const addInstanceReason =
+    writeBlockedReason ??
+    (model.compositions.length === 0
+      ? t('editor.sched.assembly.noCompositionDisabled')
+      : model.applicationTypes.length === 0
+        ? t('editor.sched.assembly.noAppTypesDisabled')
+        : null);
+  const addPortDisabled = writeBlocked || model.applicationTypes.length === 0;
+  const addPortReason =
+    writeBlockedReason ??
+    (model.applicationTypes.length === 0 ? t('editor.sched.assembly.noAppTypesDisabled') : null);
 
   const existingConnectorNames = useMemo(
     () => new Set(model.connectors.map((conn) => conn.shortName)),
@@ -937,16 +960,18 @@ export function PortAssemblyPanel({
               <MapPin size={11} aria-hidden="true" />
               <span>{t('editor.sched.assembly.locateConnection')}</span>
             </button>
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn is-danger"
-              disabled={writeBlocked}
-              data-testid={`asm-disconnect-cand-${existingConnected.shortName}`}
-              onClick={() => setRemoveTarget({ kind: 'connector', connector: existingConnected })}
-            >
-              <Link2Off size={11} aria-hidden="true" />
-              <span>{t('editor.sched.assembly.disconnectAction')}</span>
-            </button>
+            <DisabledTooltip disabled={writeBlocked} reason={writeBlockedReason}>
+              <button
+                type="button"
+                className="ghost-button gw-mini-btn is-danger"
+                disabled={writeBlocked}
+                data-testid={`asm-disconnect-cand-${existingConnected.shortName}`}
+                onClick={() => setRemoveTarget({ kind: 'connector', connector: existingConnected })}
+              >
+                <Link2Off size={11} aria-hidden="true" />
+                <span>{t('editor.sched.assembly.disconnectAction')}</span>
+              </button>
+            </DisabledTooltip>
           </div>
         ) : null}
       </div>
@@ -1038,27 +1063,29 @@ export function PortAssemblyPanel({
             </button>
           </div>
 
-          <button
-            type="button"
-            disabled={
-              writeBlocked || model.compositions.length === 0 || model.applicationTypes.length === 0
-            }
-            onClick={() => setAddInstanceOpen(true)}
-            data-testid="asm-add-instance-btn"
-          >
-            <Plus size={13} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.addInstanceAction')}</span>
-          </button>
-          <button
-            type="button"
-            className="primary-button gw-primary-cta"
-            disabled={writeBlocked || model.applicationTypes.length === 0}
-            onClick={() => setAddPortOpen(true)}
-            data-testid="asm-add-port-btn"
-          >
-            <Plus size={13} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.addPortAction')}</span>
-          </button>
+          <DisabledTooltip disabled={addInstanceDisabled} reason={addInstanceReason}>
+            <button
+              type="button"
+              disabled={addInstanceDisabled}
+              onClick={() => setAddInstanceOpen(true)}
+              data-testid="asm-add-instance-btn"
+            >
+              <Plus size={13} aria-hidden="true" />
+              <span>{t('editor.sched.assembly.addInstanceAction')}</span>
+            </button>
+          </DisabledTooltip>
+          <DisabledTooltip disabled={addPortDisabled} reason={addPortReason}>
+            <button
+              type="button"
+              className="primary-button gw-primary-cta"
+              disabled={addPortDisabled}
+              onClick={() => setAddPortOpen(true)}
+              data-testid="asm-add-port-btn"
+            >
+              <Plus size={13} aria-hidden="true" />
+              <span>{t('editor.sched.assembly.addPortAction')}</span>
+            </button>
+          </DisabledTooltip>
         </div>
       </div>
 
@@ -1121,17 +1148,17 @@ export function PortAssemblyPanel({
       ) : model.instances.length === 0 ? (
         <div className="gw-empty-box" data-testid="asm-empty-instances">
           <p>{t('editor.sched.assembly.noInstancesGuide')}</p>
-          <button
-            type="button"
-            className="primary-button"
-            disabled={
-              writeBlocked || model.compositions.length === 0 || model.applicationTypes.length === 0
-            }
-            onClick={() => setAddInstanceOpen(true)}
-          >
-            <Plus size={14} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.addInstanceAction')}</span>
-          </button>
+          <DisabledTooltip disabled={addInstanceDisabled} reason={addInstanceReason}>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={addInstanceDisabled}
+              onClick={() => setAddInstanceOpen(true)}
+            >
+              <Plus size={14} aria-hidden="true" />
+              <span>{t('editor.sched.assembly.addInstanceAction')}</span>
+            </button>
+          </DisabledTooltip>
         </div>
       ) : (
         <>
@@ -1279,30 +1306,38 @@ export function PortAssemblyPanel({
                               >
                                 {t('editor.sched.assembly.viewTriggers')}
                               </button>
-                              <button
-                                type="button"
-                                className="icon-button asm-icon-mini"
-                                title={t('editor.sched.assembly.renameAction')}
-                                aria-label={t('editor.sched.assembly.renameAction')}
-                                disabled={writeBlocked}
-                                data-testid={`asm-rename-inst-${inst.shortName}`}
-                                onClick={() => setRenameTarget(inst.instance)}
-                              >
-                                <Pencil size={11} aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                className="icon-button asm-icon-mini is-danger"
-                                title={t('editor.sched.assembly.deleteAction')}
-                                aria-label={t('editor.sched.assembly.deleteAction')}
-                                disabled={writeBlocked}
-                                data-testid={`asm-delete-inst-${inst.shortName}`}
-                                onClick={() =>
-                                  setRemoveTarget({ kind: 'instance', instance: inst.instance })
-                                }
-                              >
-                                <Trash2 size={11} aria-hidden="true" />
-                              </button>
+                              <DisabledTooltip disabled={writeBlocked} reason={writeBlockedReason}>
+                                <button
+                                  type="button"
+                                  className="icon-button asm-icon-mini"
+                                  title={
+                                    writeBlockedReason ?? t('editor.sched.assembly.renameAction')
+                                  }
+                                  aria-label={t('editor.sched.assembly.renameAction')}
+                                  disabled={writeBlocked}
+                                  data-testid={`asm-rename-inst-${inst.shortName}`}
+                                  onClick={() => setRenameTarget(inst.instance)}
+                                >
+                                  <Pencil size={11} aria-hidden="true" />
+                                </button>
+                              </DisabledTooltip>
+                              <DisabledTooltip disabled={writeBlocked} reason={writeBlockedReason}>
+                                <button
+                                  type="button"
+                                  className="icon-button asm-icon-mini is-danger"
+                                  title={
+                                    writeBlockedReason ?? t('editor.sched.assembly.deleteAction')
+                                  }
+                                  aria-label={t('editor.sched.assembly.deleteAction')}
+                                  disabled={writeBlocked}
+                                  data-testid={`asm-delete-inst-${inst.shortName}`}
+                                  onClick={() =>
+                                    setRemoveTarget({ kind: 'instance', instance: inst.instance })
+                                  }
+                                >
+                                  <Trash2 size={11} aria-hidden="true" />
+                                </button>
+                              </DisabledTooltip>
                             </div>
                           </div>
                           <CollapsiblePanel open={!collapsed} id={groupId}>
@@ -1573,29 +1608,46 @@ export function PortAssemblyPanel({
                     data-testid="asm-connector-name-input"
                   />
                 </label>
-                <button
-                  type="button"
-                  disabled={!buildConnectRequest() || writeBlocked || busyAction}
-                  onClick={() => void handlePreviewConnection()}
-                  data-testid="asm-preview-connect-btn"
-                >
-                  <FileDiff size={13} aria-hidden="true" />
-                  <span>{t('editor.sched.assembly.previewDiff')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="primary-button"
-                  disabled={!buildConnectRequest() || writeBlocked || busyAction}
-                  onClick={() => void handleDirectConnect()}
-                  data-testid="asm-apply-connect-btn"
-                >
-                  <Link2 size={13} aria-hidden="true" />
-                  <span>
-                    {replaceConnector
-                      ? t('editor.sched.assembly.replaceAction')
-                      : t('editor.sched.assembly.connectAction')}
-                  </span>
-                </button>
+                {(() => {
+                  const canConnect = Boolean(buildConnectRequest()) && !writeBlocked && !busyAction;
+                  const connectDisabledReason = busyAction
+                    ? t('editor.sched.events.reorderingBusy')
+                    : (writeBlockedReason ??
+                      (!buildConnectRequest()
+                        ? t('editor.sched.assembly.invalidConnectorName')
+                        : null));
+                  return (
+                    <>
+                      <DisabledTooltip disabled={!canConnect} reason={connectDisabledReason}>
+                        <button
+                          type="button"
+                          disabled={!canConnect}
+                          onClick={() => void handlePreviewConnection()}
+                          data-testid="asm-preview-connect-btn"
+                        >
+                          <FileDiff size={13} aria-hidden="true" />
+                          <span>{t('editor.sched.assembly.previewDiff')}</span>
+                        </button>
+                      </DisabledTooltip>
+                      <DisabledTooltip disabled={!canConnect} reason={connectDisabledReason}>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={!canConnect}
+                          onClick={() => void handleDirectConnect()}
+                          data-testid="asm-apply-connect-btn"
+                        >
+                          <Link2 size={13} aria-hidden="true" />
+                          <span>
+                            {replaceConnector
+                              ? t('editor.sched.assembly.replaceAction')
+                              : t('editor.sched.assembly.connectAction')}
+                          </span>
+                        </button>
+                      </DisabledTooltip>
+                    </>
+                  );
+                })()}
                 <button
                   type="button"
                   className="ghost-button"
@@ -1711,16 +1763,20 @@ export function PortAssemblyPanel({
                           >
                             {t('editor.sched.assembly.viewTriggers')}
                           </button>
-                          <button
-                            type="button"
-                            className="ghost-button gw-mini-btn is-danger"
-                            disabled={writeBlocked}
-                            data-testid={`asm-detail-disconnect-${conn.shortName}`}
-                            onClick={() => setRemoveTarget({ kind: 'connector', connector: conn })}
-                          >
-                            <Link2Off size={11} aria-hidden="true" />
-                            <span>{t('editor.sched.assembly.disconnectAction')}</span>
-                          </button>
+                          <DisabledTooltip disabled={writeBlocked} reason={writeBlockedReason}>
+                            <button
+                              type="button"
+                              className="ghost-button gw-mini-btn is-danger"
+                              disabled={writeBlocked}
+                              data-testid={`asm-detail-disconnect-${conn.shortName}`}
+                              onClick={() =>
+                                setRemoveTarget({ kind: 'connector', connector: conn })
+                              }
+                            >
+                              <Link2Off size={11} aria-hidden="true" />
+                              <span>{t('editor.sched.assembly.disconnectAction')}</span>
+                            </button>
+                          </DisabledTooltip>
                         </div>
                       </td>
                     </tr>
@@ -1738,71 +1794,79 @@ export function PortAssemblyPanel({
         </div>
       </section>
 
-      {/* Keep existing SWC port-to-signal and DID mappings accessible alongside assembly connectors. */}
-      <section className="sched-sub-section" data-testid="asm-legacy-ports-section">
-        <h3 className="sched-section-title">{t('editor.sched.portsHeading')}</h3>
-        <div className="eng-table-wrap">
-          <table className="eng-table">
-            <thead>
-              <tr>
-                <th scope="col" className="col-swc-name">
-                  {t('editor.sched.swcColumn')}
-                </th>
-                <th scope="col" className="col-port-name">
-                  {t('editor.sched.portColumn')}
-                </th>
-                <th scope="col" className="col-port-dir">
-                  {t('editor.overview.direction')}
-                </th>
-                <th scope="col">{t('editor.sched.boundObject')}</th>
-                <th scope="col" className="col-port-runnable">
-                  Runnable
-                </th>
-                <th scope="col" className="col-port-jump">
-                  {t('editor.comm.routeAction')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {sched.ports.length ? (
-                sched.ports.map((row) => (
-                  <tr key={row.id} data-port-row={row.id}>
-                    <td className="mono cell-strong" title={row.swcName}>
-                      <span className="cell-ellipsis">{row.swcName}</span>
-                    </td>
-                    <td className="mono" title={row.portName}>
-                      <span className="cell-ellipsis">{row.portName}</span>
-                    </td>
-                    <td className="cell-nowrap">
-                      <span className="role-tag role-purple">{row.direction}</span>
-                    </td>
-                    <td className="mono secondary" title={row.targetLabel}>
-                      {row.targetLabel}
-                    </td>
-                    <td className="mono secondary" title={row.runnableName}>
-                      {row.runnableName}
-                    </td>
-                    <td className="cell-nowrap">
-                      <button
-                        type="button"
-                        className="ghost-button comm-locate-btn"
-                        onClick={() => onLocateLegacyPort(row)}
-                      >
-                        {t('action.locate')} →
-                      </button>
+      {/* Keep existing SWC port-to-signal and DID mappings accessible in a lightweight Disclosure when connectors are active. */}
+      <section
+        className="sched-sub-section asm-legacy-ports-wrap"
+        data-testid="asm-legacy-ports-section"
+      >
+        <Disclosure
+          defaultOpen={model.connectors.length === 0}
+          className="asm-legacy-disclosure"
+          label={t('editor.sched.assembly.legacyPortsToggle', { count: sched.ports.length })}
+        >
+          <div className="eng-table-wrap">
+            <table className="eng-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="col-swc-name">
+                    {t('editor.sched.swcColumn')}
+                  </th>
+                  <th scope="col" className="col-port-name">
+                    {t('editor.sched.portColumn')}
+                  </th>
+                  <th scope="col" className="col-port-dir">
+                    {t('editor.overview.direction')}
+                  </th>
+                  <th scope="col">{t('editor.sched.boundObject')}</th>
+                  <th scope="col" className="col-port-runnable">
+                    Runnable
+                  </th>
+                  <th scope="col" className="col-port-jump">
+                    {t('editor.comm.routeAction')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sched.ports.length ? (
+                  sched.ports.map((row) => (
+                    <tr key={row.id} data-port-row={row.id}>
+                      <td className="mono cell-strong" title={row.swcName}>
+                        <span className="cell-ellipsis">{row.swcName}</span>
+                      </td>
+                      <td className="mono" title={row.portName}>
+                        <span className="cell-ellipsis">{row.portName}</span>
+                      </td>
+                      <td className="cell-nowrap">
+                        <span className="role-tag role-purple">{row.direction}</span>
+                      </td>
+                      <td className="mono secondary" title={row.targetLabel}>
+                        {row.targetLabel}
+                      </td>
+                      <td className="mono secondary" title={row.runnableName}>
+                        {row.runnableName}
+                      </td>
+                      <td className="cell-nowrap">
+                        <button
+                          type="button"
+                          className="ghost-button comm-locate-btn"
+                          onClick={() => onLocateLegacyPort(row)}
+                        >
+                          {t('action.locate')} →
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="empty-table-cell">
+                      {t('editor.sched.noPorts')}
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="empty-table-cell">
-                    {t('editor.sched.noPorts')}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Disclosure>
       </section>
 
       {/* Authoring Dialogs */}

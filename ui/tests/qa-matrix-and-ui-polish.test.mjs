@@ -1119,7 +1119,7 @@ test('P2-03 & P2-02 & P2-01: DBC long channel rows constrain width, dark 64B emp
 
   const commCss = readFileSync('src/features/views/CommunicationView.css', 'utf8');
   expect(commCss).toMatch(
-    /:root\[data-theme='dark'\]\s+\.bit-cell\.empty\s*\{[^}]*color:\s*#a8adb8;/,
+    /:root\[data-theme='dark'\]\s+\.bit-cell\.empty\s*\{[^}]*color:\s*color-mix\(in srgb,\s*var\(--text\)\s*20%,\s*var\(--secondary\)\);/,
   );
 
   const responsiveCss = readFileSync('src/app/Responsive.css', 'utf8');

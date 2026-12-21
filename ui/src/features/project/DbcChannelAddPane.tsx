@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,6 +15,7 @@ import type { DbcMessageSummary, DbcNameRemap } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
@@ -224,10 +226,59 @@ export function DbcChannelAddPane({
     void c.previewDbcChannelAddition();
   };
 
+  const hasAdvancedError = Boolean(
+    channelNameError ||
+    errorFindings.some(
+      (item) => item.code === 'invalidFrameLength' || item.code === 'duplicateChannelName',
+    ),
+  );
+  const [advancedUserOpen, setAdvancedUserOpen] = useState<boolean | null>(null);
+  const advancedOpen = advancedUserOpen ?? hasAdvancedError;
+
+  const nominalKbps =
+    Number.parseInt(c.dbcAddNominalBitrate, 10) ||
+    (preview?.effectiveNominalBitrate ? Math.round(preview.effectiveNominalBitrate / 1000) : 0);
+  const dataKbps =
+    Number.parseInt(c.dbcAddDataBitrate, 10) ||
+    (preview?.effectiveDataBitrate ? Math.round(preview.effectiveDataBitrate / 1000) : 0);
+
+  const protocolSummary =
+    c.dbcAddFdMode === 'fd'
+      ? t('workflow.dbc.addBusFd')
+      : c.dbcAddFdMode === 'classic'
+        ? t('workflow.dbc.addBusClassic')
+        : preview
+          ? preview.effectiveFdEnabled
+            ? t('workflow.dbc.addBusFd')
+            : t('workflow.dbc.addBusClassic')
+          : t('workflow.dbc.addAdvancedProtocolAuto');
+
+  const bitrateSummary =
+    nominalKbps > 0
+      ? effectiveFd && dataKbps > 0
+        ? `${formatBitrateKbpsLabel(nominalKbps)} / ${formatBitrateKbpsLabel(dataKbps)}`
+        : formatBitrateKbpsLabel(nominalKbps)
+      : t('workflow.dbc.addAdvancedBitrateAuto');
+
+  const autoSummaryParts = [
+    trimmedName || t('workflow.dbc.addChannelNamePlaceholder'),
+    protocolSummary,
+    bitrateSummary,
+    preview ? `#${preview.assignedControllerId}` : null,
+  ].filter(Boolean);
+
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
+  const browseDisabled = !c.native || Boolean(c.busy);
+  const browseReason = busyReason ?? (!c.native ? t('workflow.dbc.browseDesktopOnly') : null);
+  const previewBtnDisabled = Boolean(c.busy) || !c.dbcAddPath.trim();
+  const previewBtnReason =
+    busyReason ?? (!c.dbcAddPath.trim() ? t('workflow.dbc.addRequireInputs') : null);
+
   return (
     <>
       <div className="dbc-add-config" data-testid="dbc-add-controls">
-        <div className="dbc-add-controls-row">
+        {/* Core 3-action primary row: DBC File + Local ECU Node + Generate Preview */}
+        <div className="dbc-add-core-row">
           <div className="dbc-delta-field dbc-delta-field-path">
             <label htmlFor="dbc-add-path-input" className="dbc-delta-label">
               {t('workflow.dbc.addFilePath')}
@@ -247,49 +298,18 @@ export function DbcChannelAddPane({
                   }
                 }}
               />
-              <button
-                type="button"
-                data-testid="dbc-add-browse-btn"
-                disabled={!c.native || Boolean(c.busy)}
-                onClick={() => void c.chooseDbcAddFile()}
-              >
-                <FolderOpen size={iconSize.control} aria-hidden="true" />
-                {t('action.browse')}
-              </button>
+              <DisabledTooltip disabled={browseDisabled} reason={browseReason}>
+                <button
+                  type="button"
+                  data-testid="dbc-add-browse-btn"
+                  disabled={browseDisabled}
+                  onClick={() => void c.chooseDbcAddFile()}
+                >
+                  <FolderOpen size={iconSize.control} aria-hidden="true" />
+                  {t('action.browse')}
+                </button>
+              </DisabledTooltip>
             </div>
-          </div>
-
-          <div className="dbc-delta-field">
-            <label htmlFor="dbc-add-channel-name-input" className="dbc-delta-label">
-              {t('workflow.dbc.addChannelName')}
-            </label>
-            <input
-              id="dbc-add-channel-name-input"
-              data-testid="dbc-add-channel-name-input"
-              className={channelNameError ? 'is-invalid' : undefined}
-              aria-invalid={Boolean(channelNameError) || undefined}
-              aria-describedby={channelNameError ? 'dbc-add-channel-name-error' : undefined}
-              value={c.dbcAddChannelName}
-              placeholder={t('workflow.dbc.addChannelNamePlaceholder')}
-              disabled={Boolean(c.busy)}
-              onChange={(event) => c.setDbcAddChannelName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && c.dbcAddPath.trim()) {
-                  event.preventDefault();
-                  triggerPreview();
-                }
-              }}
-            />
-            {channelNameError ? (
-              <span
-                id="dbc-add-channel-name-error"
-                className="dbc-add-inline-err"
-                data-testid="dbc-add-channel-name-error"
-                role="alert"
-              >
-                {channelNameError}
-              </span>
-            ) : null}
           </div>
 
           <div className="dbc-delta-field dbc-delta-field-ecu">
@@ -319,125 +339,172 @@ export function DbcChannelAddPane({
                   }
                 }}
               />
-              <button
-                type="button"
-                data-testid="dbc-add-preview-btn"
-                disabled={Boolean(c.busy) || !c.dbcAddPath.trim()}
-                onClick={triggerPreview}
-              >
-                <RefreshCw size={iconSize.control} aria-hidden="true" />
-                {t('action.previewAddChannel')}
-              </button>
+              <DisabledTooltip disabled={previewBtnDisabled} reason={previewBtnReason}>
+                <button
+                  type="button"
+                  className={!preview ? 'primary-button' : undefined}
+                  data-testid="dbc-add-preview-btn"
+                  disabled={previewBtnDisabled}
+                  onClick={triggerPreview}
+                >
+                  <RefreshCw size={iconSize.control} aria-hidden="true" />
+                  {t('action.previewAddChannel')}
+                </button>
+              </DisabledTooltip>
             </div>
           </div>
         </div>
 
-        <div className="dbc-add-bus-strip">
-          <div className="dbc-add-bus-item">
-            <span className="dbc-delta-label">{t('workflow.dbc.addBusFormat')}</span>
-            <div
-              className="seg-group"
-              role="group"
-              aria-label={t('workflow.dbc.addBusFormat')}
-              data-testid="dbc-add-fd-toggle"
-            >
-              <button
-                type="button"
-                className={`seg-btn${!effectiveFd ? ' active' : ''}`}
-                aria-pressed={!effectiveFd}
-                data-testid="dbc-add-bus-classic"
+        {/* Collapsible low-frequency channel settings (flat hairline Disclosure, zero nested boxes) */}
+        <Disclosure
+          testId="dbc-add-advanced-disclosure"
+          className="dbc-add-advanced"
+          open={advancedOpen}
+          onOpenChange={setAdvancedUserOpen}
+          label={t('workflow.dbc.addAdvancedHeading', {
+            summary: autoSummaryParts.join(' · '),
+          })}
+        >
+          <div className="dbc-add-advanced-grid">
+            <div className="dbc-delta-field">
+              <label htmlFor="dbc-add-channel-name-input" className="dbc-delta-label">
+                {t('workflow.dbc.addChannelName')}
+              </label>
+              <input
+                id="dbc-add-channel-name-input"
+                data-testid="dbc-add-channel-name-input"
+                className={channelNameError ? 'is-invalid' : undefined}
+                aria-invalid={Boolean(channelNameError) || undefined}
+                aria-describedby={channelNameError ? 'dbc-add-channel-name-error' : undefined}
+                value={c.dbcAddChannelName}
+                placeholder={t('workflow.dbc.addChannelNamePlaceholder')}
                 disabled={Boolean(c.busy)}
-                onClick={() => {
-                  c.setDbcAddFdMode('classic');
-                  if (c.dbcAddPath.trim()) {
-                    void c.previewDbcChannelAddition({ fdMode: 'classic', dataBitrate: '' });
+                onChange={(event) => c.setDbcAddChannelName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && c.dbcAddPath.trim()) {
+                    event.preventDefault();
+                    triggerPreview();
                   }
                 }}
+              />
+              {channelNameError ? (
+                <span
+                  id="dbc-add-channel-name-error"
+                  className="dbc-add-inline-err"
+                  data-testid="dbc-add-channel-name-error"
+                  role="alert"
+                >
+                  {channelNameError}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="dbc-delta-field">
+              <span className="dbc-delta-label">{t('workflow.dbc.addBusFormat')}</span>
+              <div
+                className="seg-group"
+                role="group"
+                aria-label={t('workflow.dbc.addBusFormat')}
+                data-testid="dbc-add-fd-toggle"
               >
-                {t('workflow.dbc.addBusClassic')}
-              </button>
-              <button
-                type="button"
-                className={`seg-btn${effectiveFd ? ' active' : ''}`}
-                aria-pressed={effectiveFd}
-                data-testid="dbc-add-bus-fd"
+                <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason}>
+                  <button
+                    type="button"
+                    className={`seg-btn${!effectiveFd ? ' active' : ''}`}
+                    aria-pressed={!effectiveFd}
+                    data-testid="dbc-add-bus-classic"
+                    disabled={Boolean(c.busy)}
+                    onClick={() => {
+                      c.setDbcAddFdMode('classic');
+                      if (c.dbcAddPath.trim()) {
+                        void c.previewDbcChannelAddition({ fdMode: 'classic', dataBitrate: '' });
+                      }
+                    }}
+                  >
+                    {t('workflow.dbc.addBusClassic')}
+                  </button>
+                </DisabledTooltip>
+                <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason}>
+                  <button
+                    type="button"
+                    className={`seg-btn${effectiveFd ? ' active' : ''}`}
+                    aria-pressed={effectiveFd}
+                    data-testid="dbc-add-bus-fd"
+                    disabled={Boolean(c.busy)}
+                    onClick={() => {
+                      c.setDbcAddFdMode('fd');
+                      if (c.dbcAddPath.trim()) {
+                        void c.previewDbcChannelAddition({ fdMode: 'fd' });
+                      }
+                    }}
+                  >
+                    {t('workflow.dbc.addBusFd')}
+                  </button>
+                </DisabledTooltip>
+              </div>
+            </div>
+
+            <div className="dbc-delta-field">
+              <span className="dbc-delta-label">{t('workflow.dbc.addNominalBitrate')}</span>
+              <SelectField
+                variant="compact"
+                className="dbc-add-bitrate-select"
+                name="dbcAddNominalBitrate"
+                ariaLabel={t('workflow.dbc.addNominalBitrate')}
+                placeholder={t('workflow.dbc.addBitrateAuto')}
+                value={c.dbcAddNominalBitrate}
+                options={nominalOptions}
                 disabled={Boolean(c.busy)}
-                onClick={() => {
-                  c.setDbcAddFdMode('fd');
+                onValueChange={(nextNominal) => {
+                  c.setDbcAddNominalBitrate(nextNominal);
                   if (c.dbcAddPath.trim()) {
-                    void c.previewDbcChannelAddition({ fdMode: 'fd' });
+                    void c.previewDbcChannelAddition({ nominalBitrate: nextNominal });
                   }
                 }}
-              >
-                {t('workflow.dbc.addBusFd')}
-              </button>
+              />
+            </div>
+
+            <div className="dbc-delta-field">
+              <span className="dbc-delta-label">{t('workflow.dbc.addDataBitrate')}</span>
+              <SelectField
+                variant="compact"
+                className="dbc-add-bitrate-select"
+                name="dbcAddDataBitrate"
+                ariaLabel={t('workflow.dbc.addDataBitrate')}
+                placeholder={
+                  effectiveFd ? t('workflow.dbc.addBitrateAuto') : t('workflow.dbc.addBitrateNa')
+                }
+                value={effectiveFd ? c.dbcAddDataBitrate : ''}
+                options={
+                  effectiveFd ? dataOptions : [{ value: '', label: t('workflow.dbc.addBitrateNa') }]
+                }
+                disabled={Boolean(c.busy) || !effectiveFd}
+                onValueChange={(nextData) => {
+                  c.setDbcAddDataBitrate(nextData);
+                  if (c.dbcAddPath.trim()) {
+                    void c.previewDbcChannelAddition({ dataBitrate: nextData });
+                  }
+                }}
+              />
+            </div>
+
+            <div className="dbc-add-ctrl-inline" data-testid="dbc-add-controller-ids">
+              <Cpu size={iconSize.inline} aria-hidden="true" />
+              <span className="dbc-add-ctrl-label">{t('workflow.dbc.addControllerIds')}</span>
+              <span className="mono dbc-add-ctrl-val">
+                {preview
+                  ? t('workflow.dbc.addControllerIdsValue', {
+                      ctrl: preview.assignedControllerId,
+                      canIf: preview.assignedCanIfCtrlId,
+                    })
+                  : t('workflow.dbc.addControllerIdsPending')}
+              </span>
             </div>
           </div>
-
-          <div className="dbc-add-bus-item">
-            <span className="dbc-delta-label">{t('workflow.dbc.addNominalBitrate')}</span>
-            <SelectField
-              variant="compact"
-              className="dbc-add-bitrate-select"
-              name="dbcAddNominalBitrate"
-              ariaLabel={t('workflow.dbc.addNominalBitrate')}
-              placeholder={t('workflow.dbc.addBitrateAuto')}
-              value={c.dbcAddNominalBitrate}
-              options={nominalOptions}
-              disabled={Boolean(c.busy)}
-              onValueChange={(nextNominal) => {
-                c.setDbcAddNominalBitrate(nextNominal);
-                if (c.dbcAddPath.trim()) {
-                  void c.previewDbcChannelAddition({ nominalBitrate: nextNominal });
-                }
-              }}
-            />
-          </div>
-
-          <div className="dbc-add-bus-item">
-            <span className="dbc-delta-label">{t('workflow.dbc.addDataBitrate')}</span>
-            <SelectField
-              variant="compact"
-              className="dbc-add-bitrate-select"
-              name="dbcAddDataBitrate"
-              ariaLabel={t('workflow.dbc.addDataBitrate')}
-              placeholder={
-                effectiveFd ? t('workflow.dbc.addBitrateAuto') : t('workflow.dbc.addBitrateNa')
-              }
-              value={effectiveFd ? c.dbcAddDataBitrate : ''}
-              options={
-                effectiveFd ? dataOptions : [{ value: '', label: t('workflow.dbc.addBitrateNa') }]
-              }
-              disabled={Boolean(c.busy) || !effectiveFd}
-              onValueChange={(nextData) => {
-                c.setDbcAddDataBitrate(nextData);
-                if (c.dbcAddPath.trim()) {
-                  void c.previewDbcChannelAddition({ dataBitrate: nextData });
-                }
-              }}
-            />
-          </div>
-
-          <div className="dbc-add-ctrl-summary" data-testid="dbc-add-controller-ids">
-            <Cpu size={iconSize.inline} aria-hidden="true" />
-            <span className="dbc-add-ctrl-label">{t('workflow.dbc.addControllerIds')}</span>
-            <span className="mono dbc-add-ctrl-val">
-              {preview
-                ? t('workflow.dbc.addControllerIdsValue', {
-                    ctrl: preview.assignedControllerId,
-                    canIf: preview.assignedCanIfCtrlId,
-                  })
-                : t('workflow.dbc.addControllerIdsPending')}
-            </span>
-          </div>
-        </div>
+        </Disclosure>
       </div>
 
-      {!preview ? (
-        <div className="dbc-delta-empty-state" data-testid="dbc-add-empty">
-          <p>{t('workflow.dbc.addEmptyPrompt')}</p>
-        </div>
-      ) : (
+      {!preview ? null : (
         <div className="dbc-delta-preview-body" data-testid="dbc-add-preview">
           {blockingCount > 0 ? (
             <div

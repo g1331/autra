@@ -12,6 +12,7 @@ import type { DbcFieldDiff, DbcMessageDelta } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
@@ -164,6 +165,17 @@ export function DbcDeltaUpdatePane({
     preview?.files[0]?.path ??
     '';
 
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
+  const browseDisabled = !c.native || Boolean(c.busy);
+  const browseReason = busyReason ?? (!c.native ? t('workflow.dbc.browseDesktopOnly') : null);
+  const compareDisabled =
+    Boolean(c.busy) || !c.dbcDeltaTargetChannel.trim() || !c.dbcDeltaPath.trim();
+  const compareReason =
+    busyReason ??
+    (!c.dbcDeltaTargetChannel.trim() || !c.dbcDeltaPath.trim()
+      ? t('workflow.dbc.deltaRequireInputs')
+      : null);
+
   return (
     <>
       <div className="dbc-delta-controls">
@@ -198,14 +210,16 @@ export function DbcDeltaUpdatePane({
               disabled={Boolean(c.busy)}
               onChange={(event) => c.setDbcDeltaPath(event.target.value)}
             />
-            <button
-              type="button"
-              disabled={!c.native || Boolean(c.busy)}
-              onClick={() => void c.chooseDbcDeltaFile()}
-            >
-              <FolderOpen size={iconSize.control} aria-hidden="true" />
-              {t('action.browse')}
-            </button>
+            <DisabledTooltip disabled={browseDisabled} reason={browseReason}>
+              <button
+                type="button"
+                disabled={browseDisabled}
+                onClick={() => void c.chooseDbcDeltaFile()}
+              >
+                <FolderOpen size={iconSize.control} aria-hidden="true" />
+                {t('action.browse')}
+              </button>
+            </DisabledTooltip>
           </div>
         </div>
 
@@ -226,26 +240,23 @@ export function DbcDeltaUpdatePane({
                 }
               }}
             />
-            <button
-              type="button"
-              data-testid="dbc-delta-compare-btn"
-              disabled={
-                Boolean(c.busy) || !c.dbcDeltaTargetChannel.trim() || !c.dbcDeltaPath.trim()
-              }
-              onClick={() => void c.previewDbcDeltaUpdate()}
-            >
-              <GitCompareArrows size={iconSize.control} aria-hidden="true" />
-              {t('action.compareDbcDelta')}
-            </button>
+            <DisabledTooltip disabled={compareDisabled} reason={compareReason}>
+              <button
+                type="button"
+                className={!preview ? 'primary-button' : undefined}
+                data-testid="dbc-delta-compare-btn"
+                disabled={compareDisabled}
+                onClick={() => void c.previewDbcDeltaUpdate()}
+              >
+                <GitCompareArrows size={iconSize.control} aria-hidden="true" />
+                {t('action.compareDbcDelta')}
+              </button>
+            </DisabledTooltip>
           </div>
         </div>
       </div>
 
-      {!preview ? (
-        <div className="dbc-delta-empty-state" data-testid="dbc-delta-empty">
-          <p>{t('workflow.dbc.deltaEmptyPrompt')}</p>
-        </div>
-      ) : (
+      {!preview ? null : (
         <div className="dbc-delta-preview-body" data-testid="dbc-delta-preview">
           {blockingCount > 0 ? (
             <div
