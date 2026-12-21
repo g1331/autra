@@ -1,8 +1,10 @@
+import { FolderOpen } from 'lucide-react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { CopyText, Dialog, TextSnapshot } from '../../shared/ui/Dialog';
 import { Disclosure } from '../../shared/ui/Primitives';
+import { iconSize } from '../../shared/ui/icons';
 import { targetLabel } from '../../shared/ui/labels';
 import { GenerationPreviewViewer } from './GenerationPreviewViewer';
 import { GitDiffViewer } from './GitDiffViewer';
@@ -372,7 +374,8 @@ export function renderHandoffImport(
                 disabled={Boolean(c.busy)}
                 onClick={() => void c.chooseDirectory(c.setEcuImportDirectory)}
               >
-                {t('action.browse')}
+                <FolderOpen size={iconSize.inline} aria-hidden="true" />
+                <span>{t('action.browse')}</span>
               </button>
             </div>
           </label>
@@ -389,7 +392,8 @@ export function renderHandoffImport(
                 disabled={Boolean(c.busy)}
                 onClick={() => void c.chooseDirectory(c.setHandoffImportDestination)}
               >
-                {t('action.browse')}
+                <FolderOpen size={iconSize.inline} aria-hidden="true" />
+                <span>{t('action.browse')}</span>
               </button>
             </div>
           </label>

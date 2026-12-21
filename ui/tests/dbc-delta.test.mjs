@@ -1103,11 +1103,11 @@ test('File menu disambiguates New project from DBC vs Import / Update DBC and Co
 
   // 1. Copy disambiguation in both zh-CN and en
   previewLanguage('zh-CN');
-  expect(translate('action.importDbc')).toBe('从 DBC 新建工程…');
-  expect(translate('action.dbcDeltaUpdate')).toBe('导入 / 更新 DBC…');
+  expect(translate('action.importDbc')).toBe('从 DBC 新建工程');
+  expect(translate('action.dbcDeltaUpdate')).toBe('导入 / 更新 DBC');
   previewLanguage('en');
-  expect(translate('action.importDbc')).toBe('New project from DBC…');
-  expect(translate('action.dbcDeltaUpdate')).toBe('Import / Update DBC…');
+  expect(translate('action.importDbc')).toBe('New project from DBC');
+  expect(translate('action.dbcDeltaUpdate')).toBe('Import / Update DBC');
   previewLanguage('zh-CN');
 
   // 2. CommunicationView channel tab bar has "+ 新增通道" before Gateway tab and dispatches mode correctly

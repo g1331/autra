@@ -130,6 +130,83 @@
   display: flex;
   flex-direction: column;
 }
+.tree-scroll-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tree-sticky-headers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--text) 7%, transparent);
+}
+:root[data-theme='dark'] .tree-sticky-headers {
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.34);
+}
+.tree-sticky-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 6px;
+  background: var(--surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tree-sticky-row:last-child {
+  border-bottom: 0;
+}
+.tree-sticky-row:hover {
+  background: var(--hover);
+}
+.tree-sticky-row.is-group {
+  font-weight: 600;
+  color: var(--secondary);
+}
+.tree-sticky-chevron-btn {
+  width: 14px;
+  min-height: 20px;
+  height: 20px;
+  padding: 0;
+  flex: none;
+  color: var(--secondary);
+}
+.tree-sticky-chevron-btn:hover {
+  color: var(--text);
+}
+.tree-sticky-jump-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0 2px;
+  justify-content: flex-start;
+  gap: 5px;
+  border-radius: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+  overflow: hidden;
+}
+.tree-sticky-jump-btn:hover {
+  background: transparent;
+}
+.tree-sticky-jump-btn > small {
+  margin-left: auto;
+  flex: none;
+}
+.tree-chevron.is-expanded {
+  transform: rotate(90deg);
+}
 .tree-content {
   flex: 1;
   overflow: auto;
@@ -159,11 +236,50 @@
   color: var(--selection-text);
   box-shadow: inset 2px 0 var(--primary);
 }
-.tree-row > button {
+.tree-row > button.tree-toggle-btn {
   padding: 0;
   width: 14px;
   flex: none;
   min-height: 22px;
+}
+.tree-subtree-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-instant) var(--motion-ease-out),
+    max-width var(--motion-instant) var(--motion-ease-out);
+}
+.tree-row:hover .tree-subtree-actions,
+.tree-row:focus-within .tree-subtree-actions {
+  max-width: 44px;
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .tree-subtree-actions {
+    max-width: 44px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.tree-subtree-btn {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--muted);
+  flex: none;
+}
+.tree-subtree-btn:hover {
+  color: var(--text);
+  background: var(--active);
 }
 .tree-chevron {
   transition: transform var(--motion-control) var(--motion-ease-out);

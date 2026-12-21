@@ -1,7 +1,7 @@
 import { isMessage, message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import { Download, ExternalLink, Shield, Sun, Wrench } from 'lucide-react';
+import { Download, ExternalLink, FolderOpen, Shield, Sun, Wrench } from 'lucide-react';
 import type {
   Appearance,
   ExecutionTools,
@@ -646,7 +646,8 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                           })
                         }
                       >
-                        {t('action.browse')}
+                        <FolderOpen size={iconSize.inline} aria-hidden="true" />
+                        <span>{t('action.browse')}</span>
                       </button>
                     </div>
                     {c.toolErrors[key] ? (

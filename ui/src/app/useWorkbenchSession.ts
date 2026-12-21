@@ -13,6 +13,7 @@ import { useLanguagePreview } from '../features/settings/useLanguagePreview';
 import { normalizeToolDraft } from '../features/settings/state';
 import { useWindowTitle } from './useWindowTitle';
 import { writePersistedNotifications } from './notifications';
+import { shouldRecordOperationLog } from './operationLog';
 import { applyUiZoom } from './uiZoom';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
@@ -188,29 +189,30 @@ export function useWorkbenchSession(): WorkbenchSession & {
         },
       });
       const value = typeof reply.value === 'object' && reply.value !== null ? reply.value : null;
-      const detail: Text =
-        value && 'log' in value
+      const detail: Text | null =
+        value && 'log' in value && value.log
           ? errorText(value.log)
-          : value && 'logs' in value && Array.isArray(value.logs)
+          : value && 'logs' in value && Array.isArray(value.logs) && value.logs.length > 0
             ? (value.logs as Text[])
-            : command;
+            : null;
       const failed = Boolean(
         value &&
         (('status' in value && value.status === 'failed') ||
           ('passed' in value && value.passed === false) ||
           ('exitCode' in value && typeof value.exitCode === 'number' && value.exitCode !== 0)),
       );
-      field('operationLog')((logs) => [
-        ...logs,
-        { command, outcome: failed ? 'failed' : 'done', detail },
-      ]);
+      const outcome = failed ? 'failed' : 'done';
+      if (shouldRecordOperationLog(command, outcome)) {
+        field('operationLog')((logs) => [...logs, { command, outcome, detail }]);
+      }
       return reply.value;
     } catch (error) {
-      if (generation === epoch.current)
+      if (generation === epoch.current && shouldRecordOperationLog(command, 'failed')) {
         field('operationLog')((logs) => [
           ...logs,
           { command, outcome: 'failed', detail: errorText(error) },
         ]);
+      }
       if (generation === epoch.current) {
         const expectedVersion = capabilitiesVersion.current;
         const current = await invoke('workbench_capabilities');

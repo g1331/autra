@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  FolderPlus,
   Layers,
   Play,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Square,
   StepForward,
   Trash2,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import { isMessage, message, useLocale } from '../../i18n';
@@ -1159,7 +1161,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               disabled={Boolean(c.busy)}
               onClick={() => void c.previewApplicationInitialization()}
             >
-              {t('action.initializeApplication')}
+              <FolderPlus size={iconSize.inline} aria-hidden="true" />
+              <span>{t('action.initializeApplication')}</span>
             </button>
           ) : null}
           {configErrorCount > 0 ? (
@@ -1179,7 +1182,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 c.setSettingsOpen(true);
               }}
             >
-              {t('action.executionTools')}
+              <Wrench size={iconSize.inline} aria-hidden="true" />
+              <span>{t('action.executionTools')}</span>
             </button>
           ) : null}
         </div>
@@ -1239,7 +1243,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   c.setSettingsOpen(true);
                 }}
               >
-                {t('action.executionTools')}
+                <Wrench size={iconSize.inline} aria-hidden="true" />
+                <span>{t('action.executionTools')}</span>
               </button>
             </div>
             <p className="tb-alert-text">{t('editor.testbench.buildFailureHint')}</p>

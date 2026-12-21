@@ -5,8 +5,11 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
+  FolderPlus,
   Layers,
   Network,
+  PackageOpen,
+  Save,
   Settings,
   X,
 } from 'lucide-react';
@@ -68,35 +71,42 @@ export function SourceEntry({
         aria-pressed={c.source === 'empty'}
         onClick={() => c.openProjectEntry('empty')}
       >
-        {t('action.newProject')}
+        <FolderPlus size={iconSize.inline} aria-hidden="true" />
+        <span>{t('action.newProject')}</span>
       </button>
       <button
         type="button"
         aria-pressed={c.source === 'import'}
         onClick={() => c.openProjectEntry('import')}
       >
-        {t('action.importArxml')}
+        <FileCode2 size={iconSize.inline} aria-hidden="true" />
+        <span>{t('action.importArxml')}</span>
       </button>
       <button
         type="button"
         aria-pressed={c.source === 'dbc'}
         onClick={() => c.openProjectEntry('dbc')}
       >
-        {t('action.importDbc')}
+        <Network size={iconSize.inline} aria-hidden="true" />
+        <span>{t('action.importDbc')}</span>
       </button>
       {c.workspace ? (
         <button type="button" aria-pressed={saveAs} onClick={() => c.openProjectEntry('save-as')}>
-          {t('action.saveAs')}
+          <Save size={iconSize.inline} aria-hidden="true" />
+          <span>{t('action.saveAs')}</span>
         </button>
       ) : null}
       <span className="toolbar-separator" />
-      {(['member', 'ecu-package'] as const).map((id) => (
-        <CommandButton
-          key={id}
-          command={commandById(c, id)}
-          reasonId={reasonId(commandById(c, id))}
-        />
-      ))}
+      {(['member', 'ecu-package'] as const).map((id) => {
+        const entry = commandById(c, id);
+        const CmdIcon = id === 'member' ? FolderOpen : PackageOpen;
+        return (
+          <CommandButton key={id} command={entry} reasonId={reasonId(entry)}>
+            <CmdIcon size={iconSize.inline} aria-hidden="true" />
+            <span>{text(entry.label)}</span>
+          </CommandButton>
+        );
+      })}
     </div>
   );
 
@@ -123,7 +133,8 @@ export function SourceEntry({
               onClick={() => void c.chooseDbcFiles()}
               disabled={Boolean(createReason)}
             >
-              {t('action.chooseDbc')}
+              <FolderOpen size={iconSize.inline} aria-hidden="true" />
+              <span>{t('action.chooseDbc')}</span>
             </button>
           </div>
           {c.dbcChannels.length ? (
@@ -367,7 +378,8 @@ export function SourceEntry({
               onClick={() => void c.chooseFiles()}
               disabled={Boolean(openReason)}
             >
-              {t('action.chooseArxml')}
+              <FolderOpen size={iconSize.inline} aria-hidden="true" />
+              <span>{t('action.chooseArxml')}</span>
             </button>
           </div>
           <FileQueue
@@ -535,7 +547,13 @@ export function SourceEntry({
                   {(['member', 'ecu-package'] as const).map((id) => {
                     const entry = commandById(c, id);
                     const unavailableReason = text(entry.reason);
-                    const button = <CommandButton command={entry} reasonId={reasonId(entry)} />;
+                    const CmdIcon = id === 'member' ? FolderOpen : PackageOpen;
+                    const button = (
+                      <CommandButton command={entry} reasonId={reasonId(entry)}>
+                        <CmdIcon size={iconSize.inline} aria-hidden="true" />
+                        <span>{text(entry.label)}</span>
+                      </CommandButton>
+                    );
                     return unavailableReason ? (
                       <Tooltip key={id} label={unavailableReason}>
                         {button}

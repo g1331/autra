@@ -12,6 +12,7 @@ import {
   type NotificationItem,
 } from './notifications';
 import { readPersistedUiZoom, type UiZoomPercent } from './uiZoom';
+import type { OperationLogEntry } from './operationLog';
 
 export type ToolWindow = 'problems' | 'generation' | 'build' | 'host' | 'log';
 
@@ -99,7 +100,7 @@ export type ShellState = {
   activeNoticeId: string | null;
   activeNoticeSeq: number;
   rejectionNoticeId: string | null;
-  operationLog: { command: string; outcome: 'done' | 'failed'; detail: Text }[];
+  operationLog: OperationLogEntry[];
   toolWindow: ToolWindow | null;
   lastToolWindow: ToolWindow;
   treeVisible: boolean;
