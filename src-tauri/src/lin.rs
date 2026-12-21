@@ -302,6 +302,9 @@ Schedule_tables {
         let opened = op.publish(workspace, true, ()).unwrap();
         let fp1 = opened.capabilities.fingerprint;
 
+        let empty = run_lin_communication_projection(&state, &fp1, None).unwrap();
+        assert!(empty.value.channels.is_empty());
+
         let ldf_path = root.join("body.ldf");
         fs::write(&ldf_path, DESKTOP_SAMPLE_LDF).unwrap();
         let req = LdfWorkspaceImportRequest {

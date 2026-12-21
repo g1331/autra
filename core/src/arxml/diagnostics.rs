@@ -73,7 +73,7 @@ pub struct SecurityRequest {
     pub get_seed: Option<String>,
     pub compare_key: Option<String>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DemEventRequest {

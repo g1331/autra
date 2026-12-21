@@ -12,6 +12,17 @@ use autosar_config_core::ldf::{
 use std::fs;
 use std::path::PathBuf;
 
+#[test]
+fn standard_can_ecu_has_an_empty_lin_projection() {
+    let scratch = Scratch::new();
+    let ecu = Workspace::create(&scratch.0, "CanOnly").unwrap();
+    for channel in [None, Some("/Missing")] {
+        let view = project_lin_communication(&ecu, channel).unwrap();
+        assert!(view.channels.is_empty());
+        assert_eq!(view.workspace_revision, ecu.revision());
+    }
+}
+
 fn open_standard_ecu_workspace(scratch: &Scratch) -> (Workspace, PathBuf) {
     let project_dir = scratch.0.join("ecu");
     fs::create_dir_all(&project_dir).unwrap();

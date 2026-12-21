@@ -219,6 +219,7 @@ pub(crate) async fn create_project_previewed(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     preview: ProjectCreationPreview,
+    init_app_scaffold: Option<bool>,
 ) -> Result<Reply<WorkspaceView>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
@@ -228,6 +229,7 @@ pub(crate) async fn create_project_previewed(
         )?;
         operation.commit(move |session| {
             let workspace = Workspace::create_project_previewed(&preview)?;
+            let workspace = crate::project::initialize_new_project(workspace, init_app_scaffold)?;
             let view = workspace.view();
             let manifest = workspace
                 .project_manifest_path()

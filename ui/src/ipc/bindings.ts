@@ -43,10 +43,15 @@ export const commands = {
       name,
       templateId,
     }),
-  createProjectPreviewed: (fingerprint: string, preview: ProjectCreationPreview) =>
+  createProjectPreviewed: (
+    fingerprint: string,
+    preview: ProjectCreationPreview,
+    initAppScaffold: boolean | null,
+  ) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('create_project_previewed', {
       fingerprint,
       preview,
+      initAppScaffold,
     }),
   inspectDbcImport: (fingerprint: string, channels: DbcChannelInput[], ecuNode: string | null) =>
     __TAURI_INVOKE<Reply<DbcInspectionReport>>('inspect_dbc_import', {
@@ -284,12 +289,20 @@ export const commands = {
     __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('undo_workspace', { fingerprint }),
   redoWorkspace: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('redo_workspace', { fingerprint }),
-  createProject: (fingerprint: string, directory: string, name: string) =>
+  createProject: (
+    fingerprint: string,
+    directory: string,
+    name: string,
+    initAppScaffold: boolean | null,
+  ) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('create_project', {
       fingerprint,
       directory,
       name,
+      initAppScaffold,
     }),
+  openDemoEcuProject: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('open_demo_ecu_project', { fingerprint }),
   openProject: (fingerprint: string, paths: string[]) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('open_project', { fingerprint, paths }),
   openHandoffProject: (
@@ -4281,6 +4294,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.createProjectPreviewed>[0];
       preview: Parameters<typeof commands.createProjectPreviewed>[1];
+      initAppScaffold?: Parameters<typeof commands.createProjectPreviewed>[2];
     };
     result: Awaited<ReturnType<typeof commands.createProjectPreviewed>>;
   };
@@ -4676,8 +4690,13 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.createProject>[0];
       directory: Parameters<typeof commands.createProject>[1];
       name: Parameters<typeof commands.createProject>[2];
+      initAppScaffold?: Parameters<typeof commands.createProject>[3];
     };
     result: Awaited<ReturnType<typeof commands.createProject>>;
+  };
+  open_demo_ecu_project: {
+    args: { fingerprint: Parameters<typeof commands.openDemoEcuProject>[0] };
+    result: Awaited<ReturnType<typeof commands.openDemoEcuProject>>;
   };
   open_project: {
     args: {

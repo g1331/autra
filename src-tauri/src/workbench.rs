@@ -1187,6 +1187,14 @@ impl AppState {
     }
 
     pub(crate) fn record_recent_locked(&self, session: &mut Session, entry: StoredRecentProject) {
+        if crate::project::is_demo_path(Path::new(&entry.path))
+            || entry
+                .paths
+                .iter()
+                .any(|path| crate::project::is_demo_path(Path::new(path)))
+        {
+            return;
+        }
         let mut settings = session.settings.clone();
         push_recent(&mut settings.recent_projects, entry);
         self.save_local_settings_best_effort(session, settings);
@@ -1585,6 +1593,67 @@ mod language_tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn standard_project_scaffold_is_opt_in() {
+        let fixture = Fixture::new();
+        for (name, flag) in [
+            ("Legacy", None),
+            ("Empty", Some(false)),
+            ("Ready", Some(true)),
+        ] {
+            let dir = fixture.0.join(name);
+            let workspace = Workspace::create(&dir, name).unwrap();
+            let workspace = crate::project::initialize_new_project(workspace, flag).unwrap();
+            assert_eq!(workspace.view().application_initialized, flag == Some(true));
+            assert_eq!(dir.join("application").is_dir(), flag == Some(true));
+        }
+    }
+
+    #[test]
+    fn demo_opens_initialized_without_recording_a_recent_project() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let reply =
+            crate::project::run_open_demo(&state, &state.capabilities().unwrap().fingerprint)
+                .unwrap();
+        assert!(reply.value.application_initialized);
+        assert!(!reply.value.dirty);
+        assert!(reply.capabilities.recent_projects.is_empty());
+        let workspace = state.session.lock().workspace.clone().unwrap();
+        let root = workspace.project_root().unwrap();
+        assert!(crate::project::is_demo_path(root));
+        let snapshot = workspace.generation_snapshot().unwrap();
+        assert!(!snapshot.manifest.application_inputs.is_empty());
+        for member in &snapshot.manifest.application_inputs {
+            assert!(member.path.starts_with("application/"));
+            assert!(root.join(&member.path).is_file());
+        }
+        assert!(workspace.saved_integration_plan().is_ok());
+        let xml = fs::read_to_string(root.join("ecuc.arxml")).unwrap();
+        assert!(xml.contains("STANDARD_FD_CAN"));
+        assert!(xml.contains("DemDtcValue"));
+        assert!(xml.contains("DcmDspDidIdentifier"));
+        state.record_recent_locked(
+            &mut state.session.lock(),
+            StoredRecentProject {
+                name: reply.value.name,
+                kind: RecentProjectKind::Manifest,
+                path: display_path_string(workspace.project_manifest_path().unwrap()),
+                paths: vec![],
+            },
+        );
+        state.close(&reply.capabilities.fingerprint).unwrap();
+        assert!(
+            AppState::new(fixture.settings())
+                .unwrap()
+                .capabilities()
+                .unwrap()
+                .recent_projects
+                .is_empty()
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 
     fn generated_ecu(fixture: &Fixture) -> (Operation, PathBuf) {

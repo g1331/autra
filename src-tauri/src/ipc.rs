@@ -26,8 +26,13 @@ impl LanguageExt for Bindings {
                 output.push('{');
                 for (index, (name, _)) in command.args().iter().enumerate() {
                     output.push_str(&format!(
-                        " {}: Parameters<typeof commands.{function}>[{index}];",
-                        name.to_lower_camel_case()
+                        " {}{}: Parameters<typeof commands.{function}>[{index}];",
+                        name.to_lower_camel_case(),
+                        if name.to_lower_camel_case() == "initAppScaffold" {
+                            "?"
+                        } else {
+                            ""
+                        }
                     ));
                 }
                 output.push('}');
@@ -60,6 +65,8 @@ fn ipc_bindings_export_succeeds() {
     let generated = std::fs::read_to_string(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
     assert!(generated.contains("export type CommandMap = {"));
+    assert!(generated.contains("open_demo_ecu_project:"));
+    assert_eq!(generated.matches("initAppScaffold?:").count(), 2);
     assert!(generated.contains("verification_metrics:"));
     assert!(generated.contains("verification_owned_failure:"));
     assert!(generated.contains("open_in_file_manager:"));
