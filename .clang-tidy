@@ -32,7 +32,8 @@ CheckOptions:
   readability-identifier-naming.EnumConstantCase: UPPER_CASE
   readability-identifier-naming.TypedefSuffix: Type
   # VoidPtr and ConstVoidPtr are public R24-11 types (SWS_Platform_91001/91002).
-  readability-identifier-naming.TypedefIgnoredRegexp: 'boolean|u?int(8|16|32|64)(_least)?|sint(8|16|32|64)(_least)?|float(32|64)|BOOL|DWORD|HANDLE|U?LONG|ULONG_PTR|SIZE_T|CONTEXT|LP[A-Z_]+|VoidPtr|ConstVoidPtr'
+  # SWS_E2E_00200 names the P01 inclusion mode without a Type suffix.
+  readability-identifier-naming.TypedefIgnoredRegexp: 'boolean|u?int(8|16|32|64)(_least)?|sint(8|16|32|64)(_least)?|float(32|64)|BOOL|DWORD|HANDLE|U?LONG|ULONG_PTR|SIZE_T|CONTEXT|LP[A-Z_]+|VoidPtr|ConstVoidPtr|E2E_P01DataIDMode'
   readability-identifier-naming.FunctionCase: lower_case
   # R24-11 SWS_Os_91034 specifies the isOsStarted spelling (draft API).
   readability-identifier-naming.FunctionIgnoredRegexp: '[A-Z][A-Za-z0-9]*(_[A-Za-z0-9]+)*|isOsStarted'

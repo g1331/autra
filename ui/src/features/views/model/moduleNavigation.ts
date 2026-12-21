@@ -32,6 +32,7 @@ export type DeliveredArchModuleId =
   | 'Fee'
   | 'MemAcc'
   | 'Crc'
+  | 'E2E'
   | 'Com'
   | 'Dcm'
   | 'PduR'
@@ -74,6 +75,7 @@ export const DELIVERED_ARCH_MODULES: readonly DeliveredArchModuleId[] = [
   'Crc',
   // Communication & Diagnostics · Common (6)
   'Com',
+  'E2E',
   'Dcm',
   'PduR',
   'LSduR',
@@ -230,6 +232,12 @@ export const ARCH_MODULE_META: Readonly<Record<string, ModuleCatalogMeta>> = {
     layerKey: 'editor.arch.col.memory',
     aliases: ['crc', 'checksum', '校验'],
     roleClass: 'role-teal',
+  },
+  E2E: {
+    id: 'E2E',
+    layerKey: 'editor.arch.col.comm',
+    aliases: ['e2e', 'end-to-end', '端到端保护'],
+    roleClass: 'role-blue',
   },
   Com: {
     id: 'Com',
@@ -720,6 +728,7 @@ function defaultViewForModule(
     return 'diagnostics';
   }
   if (
+    moduleId === 'E2E' ||
     moduleId === 'Com' ||
     moduleId === 'PduR' ||
     moduleId === 'LSduR' ||

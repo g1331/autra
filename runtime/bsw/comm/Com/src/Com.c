@@ -9,7 +9,7 @@
 #include "Ecu_ProfileConfig.h"
 #include "Com_Cfg.h"
 #if (COM_EXTENDED == STD_ON)
-#include "Crc.h"
+#include "E2E.h"
 #endif
 #include "Com_Internal.h"
 #include <float.h>
@@ -26,10 +26,10 @@
 #endif
 
 #if (COM_EXTENDED == STD_ON)
-#if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
-#error "Com.c -> Crc.h: missing AUTOSAR release"
-#elif (CRC_AR_RELEASE_MAJOR_VERSION != 4U) || (CRC_AR_RELEASE_MINOR_VERSION != 10U)
-#error "Com.c -> Crc.h: incompatible AUTOSAR release"
+#if !defined(E2E_AR_RELEASE_MAJOR_VERSION) || !defined(E2E_AR_RELEASE_MINOR_VERSION)
+#error "Com.c -> E2E.h: missing AUTOSAR release"
+#elif (E2E_AR_RELEASE_MAJOR_VERSION != 4U) || (E2E_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Com.c -> E2E.h: incompatible AUTOSAR release"
 #endif
 #endif
 
@@ -86,7 +86,7 @@ typedef struct {
     boolean protect;           /**< The remaining fields are valid only when set. */
     Com_ProtectionType format; /**< Copied wire layout. */
     uint8 ids[16];             /**< Private copy of the P02 identifier list. */
-    uint8 counter;             /**< Reserved wire counter. */
+    uint8 counter;             /**< Private protection state. */
 } Com_SendContextType;
 #endif
 
@@ -1335,100 +1335,98 @@ static COM_CODE boolean Com_Due(uint16 index, boolean explicit_send)
     return ready;
 }
 
-/* All CRC library calls operate on private snapshots outside COM_STATE. */
-static COM_CODE uint16
-Com_Checksum(const Com_ProtectionType *format, const uint8 *data, uint32 length, uint8 counter)
+/* Caller-owned snapshots keep E2E and Crc outside COM_STATE. */
+static COM_CODE E2E_P01ConfigType Com_P01(const Com_ProtectionType *format, uint16 bits)
 {
-    const uint8 id[2] = {(uint8)(format->data_id & 255u), (uint8)(format->data_id >> 8u)};
-    const uint32 offset = format->crc_byte;
-    uint16 crc;
+    const E2E_P01ConfigType config = {
+        .DataLength = bits,
+        .DataID = format->data_id,
+        .CRCOffset = (uint16)format->crc_byte * 8u,
+        .CounterOffset = format->counter_bit,
+        .DataIDMode = E2E_P01_DATAID_BOTH};
+    return config;
+}
+static COM_CODE E2E_P02ConfigType Com_P02(const Com_ProtectionType *format, uint16 bits)
+{
+    E2E_P02ConfigType config = {.DataLength = bits};
+    (void)memcpy(config.DataIDList, format->ids, sizeof(config.DataIDList));
+    return config;
+}
+static COM_CODE E2E_P05ConfigType Com_P05(const Com_ProtectionType *format, uint16 bits)
+{
+    const E2E_P05ConfigType config = {
+        .DataLength = bits,
+        .DataID = format->data_id,
+        .Offset = (uint16)format->crc_byte * 8u,
+        .MaxDeltaCounter = format->delta};
+    return config;
+}
+static COM_CODE boolean
+Com_Protect(const Com_ProtectionType *format, uint8 *data, uint16 length, uint8 *counter)
+{
+    const uint16 bits = length * 8u;
+    Std_ReturnType result;
     if (format->profile == COM_P01) {
-        /* PRS E2E 6.5: zero start and zero final XOR with the R24 CRC API. */
-        uint8 value = Crc_CalculateCRC8(id, 2u, 255u, FALSE);
-        if (offset != 0u) {
-            value = Crc_CalculateCRC8(data, offset, value, FALSE);
-        }
-        if ((offset + 1u) < length) {
-            value = Crc_CalculateCRC8(&data[offset + 1u], length - offset - 1u, value, FALSE);
-        }
-        crc = (uint16)value ^ 255u;
+        const E2E_P01ConfigType config = Com_P01(format, bits);
+        E2E_P01ProtectStateType tx = {*counter};
+        result = E2E_P01Protect(&config, &tx, data);
+        *counter = tx.Counter;
     } else if (format->profile == COM_P02) {
-        const uint8 value = Crc_CalculateCRC8H2F(&data[1], length - 1u, 0u, TRUE);
-        crc = Crc_CalculateCRC8H2F(&format->ids[counter], 1u, value, FALSE);
+        const E2E_P02ConfigType config = Com_P02(format, bits);
+        E2E_P02ProtectStateType tx = {*counter};
+        result = E2E_P02Protect(&config, &tx, data);
+        *counter = tx.Counter;
     } else {
-        uint16 value = 65535u;
-        if (offset != 0u) {
-            value = Crc_CalculateCRC16(data, offset, 0u, TRUE);
-        }
-        value = Crc_CalculateCRC16(&data[offset + 2u], length - offset - 2u, value, FALSE);
-        crc = Crc_CalculateCRC16(id, 2u, value, FALSE);
+        const E2E_P05ConfigType config = Com_P05(format, bits);
+        E2E_P05ProtectStateType tx = {*counter};
+        result = E2E_P05Protect(&config, &tx, data, length);
+        *counter = tx.Counter;
     }
-    return crc;
+    return result == E2E_E_OK;
 }
-
-static COM_CODE uint16 Com_Modulus(Com_ProfileType profile)
-{
-    return (profile == COM_P05) ? 256u : ((profile == COM_P01) ? 15u : 16u);
-}
-
-static COM_CODE void Com_Protect(
-    const Com_ProtectionType *format,
-    uint8 *data,
-    uint32 length,
-    uint8 counter)
-{
-    const uint16 byte = format->counter_bit / 8u;
-    const uint16 shift = format->counter_bit % 8u;
-    const uint8 offset = format->crc_byte;
-    if (format->profile == COM_P05) {
-        data[byte] = counter;
-    } else {
-        const uint32 mask = (uint32)15u << shift;
-        data[byte] = (uint8)(((uint32)data[byte] & ~mask) | ((uint32)counter << shift));
-    }
-    const uint16 crc = Com_Checksum(format, data, length, counter);
-    data[offset] = (uint8)(crc & 255u);
-    if (format->profile == COM_P05) {
-        data[offset + 1u] = (uint8)(crc >> 8u);
-    }
-}
-
 static COM_CODE Com_CheckType Com_Check(
     const Com_ProtectionType *format,
     const uint8 *data,
-    uint32 length,
+    uint16 length,
     Com_ScheduleType *state)
 {
-    const uint16 modulus = Com_Modulus(format->profile);
-    const uint8 offset = format->crc_byte;
-    const uint16 shift = format->counter_bit % 8u;
-    const uint8 raw = data[format->counter_bit / 8u];
-    const uint8 counter =
-        (format->profile == COM_P05) ? raw : (uint8)(((uint32)raw >> shift) & 15u);
-    uint16 crc = data[offset];
+    const uint16 bits = length * 8u;
+    E2E_PCheckStatusType status;
     if (format->profile == COM_P05) {
-        crc |= (uint16)((uint16)data[offset + 1u] << 8u);
-    }
-    const uint16 expected = Com_Checksum(format, data, length, counter);
-    Com_CheckType result = COM_E2E_ERROR;
-    if ((counter < modulus) && (crc == expected)) {
-        const uint16 distance = ((uint16)counter + modulus - state->counter) % modulus;
-        result = COM_E2E_OK;
-        if (state->seen || (format->profile == COM_P05)) {
-            if (distance == 0u) {
-                result = COM_E2E_REPEATED;
-            } else if (distance > format->delta) {
-                result = COM_E2E_WRONG_SEQUENCE;
-            } else {
-                /* Accept a forward step inside the configured window. */
-            }
+        const E2E_P05ConfigType config = Com_P05(format, bits);
+        E2E_P05CheckStateType rx = {.Counter = state->counter};
+        const Std_ReturnType result = E2E_P05Check(&config, &rx, data, length);
+        status = E2E_P05MapStatusToSM(result, rx.Status);
+        state->counter = rx.Counter;
+    } else {
+        /* Com uses a fixed gap per frame. P01/P02 increment tolerance before checking. */
+        E2E_P01CheckStateType rx = {
+            .LastValidCounter = state->counter,
+            .WaitForFirstData = !state->seen,
+            .NewDataAvailable = TRUE,
+            .MaxDeltaCounter = format->delta - 1u};
+        if (format->profile == COM_P01) {
+            const E2E_P01ConfigType config = Com_P01(format, bits);
+            const Std_ReturnType result = E2E_P01Check(&config, &rx, data);
+            status = E2E_P01MapStatusToSM(result, rx.Status, FALSE);
+        } else {
+            const E2E_P02ConfigType config = Com_P02(format, bits);
+            const Std_ReturnType result = E2E_P02Check(&config, &rx, data);
+            status = E2E_P02MapStatusToSM(result, rx.Status, FALSE);
         }
-        if ((result == COM_E2E_OK) || (format->profile == COM_P05)) {
-            state->seen = TRUE;
-            state->counter = counter;
-        }
+        state->counter = rx.LastValidCounter;
+        state->seen = !rx.WaitForFirstData;
     }
-    return result;
+    Com_CheckType check = COM_E2E_ERROR;
+    if (status == E2E_P_OK) {
+        check = COM_E2E_OK;
+    } else if (status == E2E_P_REPEATED) {
+        check = COM_E2E_REPEATED;
+    } else if (status == E2E_P_WRONGSEQUENCE) {
+        check = COM_E2E_WRONG_SEQUENCE;
+    } else { /* Reject CRC and API errors. */
+    }
+    return check;
 }
 static COM_CODE boolean Com_Prepare(uint16 row, boolean manual, Com_SendContextType *context)
 {
@@ -1452,7 +1450,7 @@ static COM_CODE boolean Com_Prepare(uint16 row, boolean manual, Com_SendContextT
 }
 
 static COM_CODE boolean
-Com_AllowSend(const Com_SendContextType *context, uint16 row, PduIdType id, PduInfoType *info)
+Com_AllowSend(Com_SendContextType *context, uint16 row, PduIdType id, PduInfoType *info)
 {
     boolean allowed = TRUE;
     if (context->hook != NULL_PTR) {
@@ -1462,7 +1460,11 @@ Com_AllowSend(const Com_SendContextType *context, uint16 row, PduIdType id, PduI
         allowed = allowed && (info->SduDataPtr == bytes) && (info->SduLength == length);
     }
     if (allowed && context->protect) {
-        Com_Protect(&context->format, info->SduDataPtr, info->SduLength, context->counter);
+        allowed = Com_Protect(
+            &context->format,
+            info->SduDataPtr,
+            (uint16)info->SduLength,
+            &context->counter);
     }
     SchM_Enter_Com_COM_STATE();
     if (com_generation != context->generation) {
@@ -1472,8 +1474,7 @@ Com_AllowSend(const Com_SendContextType *context, uint16 row, PduIdType id, PduI
         if (allowed) {
             schedules[row].delay = com_configuration->policies[row].delay;
             if (context->protect) {
-                const uint16 modulus = Com_Modulus(context->format.profile);
-                schedules[row].counter = (uint8)(((uint16)context->counter + 1u) % modulus);
+                schedules[row].counter = context->counter;
             }
         }
     } else {
@@ -1574,8 +1575,7 @@ static COM_CODE void Com_StartSchedule(const Com_ConfigType *config, uint16 inde
         const Com_ProfileType profile = config->policies[index].protection->profile;
         if (pdu->receive && (profile == COM_P05)) {
             schedules[index].counter = 255u;
-        } else if (!pdu->receive && (profile == COM_P02)) {
-            schedules[index].counter = 1u;
+
         } else {
             /* Zero is the initial counter. */
         }

@@ -546,6 +546,7 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "Nm" => Some(29),
         "CanTp" => Some(35),
         "Crc" => Some(201),
+        "E2E" => Some(207),
         "Fee" => Some(21),
         "MemIf" => Some(22),
         "MemAcc" => Some(41),
@@ -640,7 +641,10 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
     if nm_callback(symbol) {
         return (true, false);
     }
-    if symbol.starts_with("Crc_CalculateCRC") || symbol == "Crc_GetVersionInfo" {
+    if symbol.starts_with("Crc_CalculateCRC")
+        || symbol == "Crc_GetVersionInfo"
+        || symbol.starts_with("E2E_")
+    {
         return (true, true);
     }
     (

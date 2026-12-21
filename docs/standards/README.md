@@ -74,6 +74,7 @@ uv run --locked python -m autosar_tooling requirements
 | [COM](com.md)、[PduR](pdur.md)、[LSduR](lsdur.md) | 信号与 PDU 路由 |
 | [CanIf](canif.md)、[Can](can.md)、[CanTp](cantp.md)、[CanTrcv](cantrcv.md) | CAN 接口、驱动、传输层与收发器状态机 |
 | [LinIf](linif.md)、[LinSM](linsm.md)、[LinTrcv](lintrcv.md)、[Lin](lin.md) | LIN 主节点调度、状态管理、收发器与虚拟总线驱动 |
+| [E2E](e2e.md) | P01、P02、P05、通信监督与 Com 委托 |
 | [Crc](crc.md) | CRC 计算与供应方发布缺口 |
 | [MemIf](memif.md)、[Fee](fee.md)、[MemAcc](memacc.md)、[Fls](fls.md) | 持久化下层存储链（设备路由、双 Bank 仿真、地址区段仲裁与主机虚拟 NOR 扇区） |
 | [Gpt](gpt.md) | 通用定时器通道驱动与 OS 硬件计数器绑定 |

@@ -824,6 +824,7 @@ class QualityTests(unittest.TestCase):
             for rel in (
                 "runtime/bsw/comm/Com/src/Com.c",
                 "runtime/bsw/comm/LSduR/src/LSduR.c",
+                "runtime/bsw/lib/E2E/src/E2E.c",
                 "runtime/mcal/Can/src/Can.c",
                 "runtime/mcal/Fls/src/Fls.c",
                 "runtime/os/src/Os.c",
@@ -842,6 +843,8 @@ class QualityTests(unittest.TestCase):
                 "    Os: makeModule('Os', 'teal', '', 'scheduling'),\n"
                 "    EcuM: makeModule('EcuM', 'teal', '', 'configuration'),\n"
                 "    Com: makeModule('Com', 'blue', '', 'communication'),\n"
+                "    // Library used by Com\n"
+                "    E2E: makeModule('E2E', 'blue', '', 'communication'),\n"
                 "    LSduR: makeModule('LSduR', 'blue', '', 'communication', { planned: false }),\n"
                 "    Can: makeModule('Can', 'blue', '', 'communication'),\n"
                 "    Fls: makeModule('Fls', 'teal', '', 'diagnostics', { planned: false }),\n"
@@ -856,6 +859,7 @@ class QualityTests(unittest.TestCase):
             bsw = [
                 coverage.d("Com", "COM"),
                 coverage.d("LSduR", "LSduRouter"),
+                coverage.d("E2E", "E2ELibrary"),
                 coverage.d("Can", "CANDriver"),
                 coverage.d("Fls", "FlashDriver"),
                 coverage.d("Os", "OS"),
@@ -866,6 +870,11 @@ class QualityTests(unittest.TestCase):
                 quality.module_capability_errors(root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"}),
                 [],
             )
+
+            model_file.write_text(clean_model.replace("E2E:", "Removed:"), encoding="utf-8")
+            self.assertTrue(any("missing delivered runtime module E2E" in error for error in
+                                quality.module_capability_errors(root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"})))
+            model_file.write_text(clean_model, encoding="utf-8")
 
             # Drift 1: coverage.py misses a delivered runtime module and claims an undelivered one
             drifted_bsw = [

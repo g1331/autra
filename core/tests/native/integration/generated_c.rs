@@ -1700,6 +1700,7 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
         ("ComM_Internal.h", "ComM"),
         ("Det_Platform.h", "Det"),
         ("Crc.h", "Crc"),
+        ("E2E.h", "E2E"),
         ("Fee.h", "Fee"),
         ("NvM.h", "NvM"),
         ("SchM_BswM.h", "BswM"),
@@ -2726,4 +2727,65 @@ fn multi_instance_application_routes_only_the_connected_prototype() {
         assert_eq!(mutated.len(), expected.len());
         assert_ne!(mutated, expected, "queued={queued}");
     }
+}
+
+#[test]
+fn generated_e2e_target_supplies_crc_without_ecu_objects() {
+    use std::{fs, process::Command, time::Duration};
+
+    let scratch = Scratch::new();
+    let project = scratch.0.join("project");
+    crate::support::com_protection::generate(
+        &project,
+        &scratch,
+        tooling::native_target(),
+        crate::support::com_protection::PROFILES[0],
+    );
+    let cmake_file = project.join("CMakeLists.txt");
+    let mut cmake = fs::read_to_string(&cmake_file).unwrap();
+    cmake.push_str("\nadd_executable(receiver receiver.c)\ntarget_link_libraries(receiver PRIVATE autra_e2e)\n");
+    fs::write(cmake_file, cmake).unwrap();
+    fs::write(
+        project.join("receiver.c"),
+        r#"#include "E2E_P01.h"
+int main(void)
+{
+    const E2E_P01ConfigType config = { .CounterOffset = 8u, .DataID = 0x123u, .DataLength = 64u };
+    const uint8 frame[8] = {0x51u, 0u, 0u, 0u, 1u, 0u, 0u, 0u};
+    E2E_P01CheckStateType rx;
+    return ((E2E_P01CheckInit(&rx) == E_OK) && (E2E_P01Check(&config, &rx, frame) == E_OK)
+        && (rx.Status == E2E_P01STATUS_INITIAL)) ? 0 : 1;
+}
+"#,
+    )
+    .unwrap();
+    let build_dir = scratch.0.join("build");
+    let run = |command: &mut Command, label: &str| {
+        let out = tooling::run_public_command(command, &scratch.0, label, Duration::from_secs(60));
+        assert!(out.status.success(), "{label}: {out:?}");
+    };
+    let tool = tooling::cmake_executable();
+    run(
+        Command::new(&tool)
+            .args(["-G", "Ninja", "-S"])
+            .arg(&project)
+            .arg("-B")
+            .arg(&build_dir)
+            .arg(format!(
+                "-DCMAKE_C_COMPILER={}",
+                tooling::execution_settings().compiler.display()
+            )),
+        "configure",
+    );
+    run(
+        Command::new(&tool)
+            .arg("--build")
+            .arg(&build_dir)
+            .args(["--target", "receiver"]),
+        "link",
+    );
+    run(
+        &mut Command::new(tooling::native_binary(&build_dir, "receiver")),
+        "execute",
+    );
 }

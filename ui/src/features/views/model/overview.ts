@@ -841,6 +841,14 @@ function computeArchitectureModel(
       presentOverride: Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length),
       targetDiagTab: 'nvm',
     }),
+    E2E: makeModule('E2E', 'blue', 'P01 / P02 / P05', 'communication', {
+      presentOverride: projection?.fields.some(
+        (field) =>
+          shortDefName(field.definitionId) === 'ComIPduCallout' &&
+          field.current.state === 'explicit' &&
+          /^E2E_P0[125]_/.test(field.current.value.lexeme),
+      ),
+    }),
     Com: makeModule('Com', 'blue', `${comm.totalFrames} / ${comm.totalSignals}`, 'communication', {
       extraErrors: comm.totalBitIssues,
     }),

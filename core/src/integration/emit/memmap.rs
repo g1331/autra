@@ -142,6 +142,7 @@ pub(in crate::integration) fn persistence_sections()
 -> impl Iterator<Item = (&'static str, &'static str)> {
     [
         ("CRC", "CODE"),
+        ("E2E", "CODE"),
         ("FEE", "CODE"),
         ("FEE", "VAR_CLEARED_UNSPECIFIED"),
         ("FEE", "CONFIG_DATA_PREBUILD_UNSPECIFIED"),

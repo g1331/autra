@@ -199,6 +199,7 @@ pub(in crate::integration) fn declarations(
             .trim_start_matches("DCM_CODE ")
             .trim_start_matches("DET_CODE ")
             .trim_start_matches("CRC_CODE ")
+            .trim_start_matches("E2E_CODE ")
             .trim_start_matches("FEE_CODE ")
             .trim_start_matches("FLS_CODE ")
             .trim_start_matches("MEMIF_CODE ")

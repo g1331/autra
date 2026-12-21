@@ -35,6 +35,14 @@ fn software_versions_are_published_by_the_selected_description() {
     let document =
         roxmltree::Document::parse(text("generated/descriptions/Host_Implementation.arxml"))
             .unwrap();
+    let e2e = document
+        .descendants()
+        .find(|n| named(*n, "BSW-MODULE-DESCRIPTION", "E2E"))
+        .unwrap();
+    assert!(
+        e2e.children()
+            .any(|n| n.has_tag_name("MODULE-ID") && n.text() == Some("207"))
+    );
     let crc = document
         .descendants()
         .find(|n| named(*n, "BSW-MODULE-DESCRIPTION", "Crc"))
