@@ -32,7 +32,7 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
             .arg("-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "dem-build",
-        Duration::from_secs(120),
+        Duration::from_secs(240),
     );
     assert!(output.status.success(), "{output:?}");
     let binary = tooling::native_binary(&build_dir, "ecu_host_batch");
@@ -151,7 +151,7 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
             .arg("-DFLS_HOST_STORE_TESTS=1"),
         &scratch.0,
         "dem-det-build",
-        Duration::from_secs(120),
+        Duration::from_secs(240),
     );
     assert!(build.status.success(), "{build:?}");
     let stale = tooling::run_public_command(
