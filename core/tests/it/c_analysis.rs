@@ -180,7 +180,7 @@ fn generated_c_analysis_samples() {
             host_mapping.is_file(),
             "{sample}: missing host bridge mapping"
         );
-        let mappings = std::fs::read_dir(include)
+        let mappings = std::fs::read_dir(&include)
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .filter(|path| {
