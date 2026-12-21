@@ -17,7 +17,7 @@ class HostBoundaryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         coverage = sys.platform == "linux" and os.environ.get("AUTOSAR_C_COVERAGE") == "1"
-        # Coverage owns TMPDIR and collects the notes after this test process exits.
+        # Coverage owns TMPDIR and collects the binary after this test process exits.
         temporary = tempfile.TemporaryDirectory(prefix="host-lock-", delete=not coverage)
         if not coverage:
             cls.addClassCleanup(temporary.cleanup)
@@ -63,7 +63,7 @@ class HostBoundaryTests(unittest.TestCase):
         coverage_flags = []
         if coverage:
             coverage_flags = [
-                "--coverage", "-fprofile-update=atomic", "-fprofile-abs-path",
+                "-fprofile-instr-generate", "-fprofile-update=atomic", "-fcoverage-mapping",
                 "-DAUTOSAR_GCOV_FATAL_EXIT", "-Wl,--wrap=_exit",
                 str(ROOT / "core/tests/fixtures/os/gcov_exit.c"),
             ]

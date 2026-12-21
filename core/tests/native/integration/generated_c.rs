@@ -832,7 +832,10 @@ int main(void) { return test_process() || test_ingress() || test_observe() || te
             assert!(!symbols.contains(&format!("Rte_Inst_{component}").as_str()));
             assert!(symbols.contains(&format!("Rte_Instance_{component}").as_str()));
         }
-        std::fs::remove_dir_all(directory).unwrap();
+        // Scratch owns cleanup. Coverage still needs the linked typed consumer.
+        if !tooling::c_coverage() {
+            std::fs::remove_dir_all(directory).unwrap();
+        }
     }
 }
 

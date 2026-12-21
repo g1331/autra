@@ -1,7 +1,10 @@
-"""Source provenance checks for the GCC coverage report."""
+"""Source provenance checks for the LLVM coverage report."""
 
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -78,13 +81,86 @@ class CoverageSourceTests(unittest.TestCase):
         source.rename(mutation)
         self.assertIsNone(report_source(mutation, self.scratch))
 
-    @unittest.skipUnless(sys.platform == "linux", "gcovr collection uses Linux paths")
-    def test_render_collects_flat_copies_and_separates_branch_layouts(self):
+    def test_os_test_harness_is_not_runtime(self):
+        self.assertIsNone(report_source(ROOT / "runtime/os/tests/lifecycle.c", self.scratch))
+
+    def test_nested_macro_identity_uses_call_sites_not_local_file_ids(self):
+        outer = self.scratch / "outer.h"
+        inner = self.scratch / "inner.h"
+        outer.write_text("#define OUTER(x) INNER(x)", encoding="utf-8")
+        inner.write_text("#define INNER(x) ((x) > 0)", encoding="utf-8")
+
+        def variant(offset, call, count):
+            return {
+                "filenames": ["unit.c", *(["unused.h"] * offset), str(outer), str(inner)],
+                "regions": [[call, 4, call, 8, count, 0, 1 + offset, 1],
+                            [3, 8, 3, 12, count, 1 + offset, 2 + offset, 1]],
+                "branches": [[1, 2, 1, 7, count, 1 - count, 2 + offset, 0, 4]],
+            }
+
+        files = c_coverage.target_coverage({}, [variant(0, 4, 1), variant(1, 4, 0), variant(0, 7, 0)])
+        self.assertEqual(len(files["unit.c"].branches), 4)
+        self.assertEqual(sum(files["unit.c"].branches.values()), 3)
+        other = self.scratch / "variant/inner.h"
+        other.parent.mkdir()
+        other.write_text("#define INNER(x) ((x) < 0)", encoding="utf-8")
+        changed = variant(0, 4, 0)
+        changed["filenames"][-1] = str(other)
+        files = c_coverage.target_coverage({}, [variant(0, 4, 1), changed])
+        self.assertEqual(len(files["unit.c"].branches), 4)
+
+    def test_range_layout_and_direction_survive_source_union(self):
+        combined = c_coverage.Coverage()
+        for target, lines, branches in (
+            ("a", {4: True, 5: False}, [(4, 1, 0), (4, 0, 0)]),
+            ("b", {4: False, 5: True, 6: False}, [(4, 0, 1), (8, 0, 1)]),
+        ):
+            function = {"filenames": ["unit.c"], "regions": [], "branches": [
+                [4, column, 4, column + 2, yes, no, 0, 0, 4] for column, yes, no in branches
+            ]}
+            variant = c_coverage.target_coverage({"unit.c": lines}, [function])["unit.c"]
+            combined.include(target, variant)
+        self.assertEqual(combined.lines, {4: True, 5: True, 6: False})
+        self.assertEqual(len(combined.branches), 6)
+        self.assertEqual(sum(combined.branches.values()), 3)
+        self.assertIn("5", combined.gaps["a"])
+        self.assertIn("4", combined.gaps["b"])
+
+    @unittest.skipUnless(sys.platform == "linux", "ELF profiling requires Linux")
+    def test_two_real_macro_builds_export_independently(self):
+        for tool in ("clang-18", "llvm-profdata-18", "llvm-cov-18", "readelf"):
+            if not shutil.which(tool):
+                self.skipTest(f"{tool} is not installed")
+        resource = subprocess.check_output(["clang-18", "-print-resource-dir"], text=True).strip()
+        if not list(Path(resource).glob("lib/linux/libclang_rt.profile-*.a")):
+            self.skipTest("Clang profile runtime is not installed")
+        source = self.scratch / "unit.c"
+        source.write_text(
+            "#define TEST(x) ((x) > 1)\nint main(int argc, char **argv) {\n"
+            "#ifdef EXTRA\n if (argc == 3) return 1;\n#endif\n"
+            " if (TEST(argc)) return 0;\n return 0;\n}\n", encoding="utf-8",
+        )
+        for name, defines, args in (("one", [], []), ("two", ["-DEXTRA"], ["arg"])):
+            binary = self.scratch / name
+            subprocess.run(["clang-18", "-fprofile-instr-generate", "-fcoverage-mapping",
+                            *defines, source, "-o", binary], check=True)
+            subprocess.run([binary, *args], check=True,
+                           env={**os.environ, "LLVM_PROFILE_FILE": str(self.scratch / "%p-%m.profraw")})
+        builds = list(c_coverage.coverage_builds(self.scratch, self.scratch))
+        self.assertEqual(len(builds), 2)
+        combined = c_coverage.Coverage()
+        for binary, _, profiles in builds:
+            files = c_coverage.target_coverage(*c_coverage.collect(binary, profiles, self.scratch / "merged"))
+            combined.include(binary.name, files[str(source)])
+        self.assertTrue(combined.lines[4])
+        self.assertTrue(combined.lines[7])
+        self.assertEqual(len(combined.branches), 4)
+        self.assertEqual(sum(combined.branches.values()), 3)
+
+    def test_report_separates_generated_and_preserves_unity_and_fatal_guards(self):
         first = self.copy_source("runtime/mcal/Can/src/Can.c", "native/chain-a/src/Can.c")
         second = self.copy_source("runtime/mcal/Can/src/Can.c", "native/chain-b/src/Can.c")
-        host_batch = self.copy_source(
-            "runtime/ecu/src/Ecu_HostBatch.c", "native/delivery/integration/src/Ecu_HostBatch.c",
-        )
+        host = self.copy_source("runtime/ecu/src/Ecu_HostBatch.c", "native/delivery/integration/src/Ecu_HostBatch.c")
         metadata = self.scratch / "native/delivery/meta/integration.json"
         metadata.parent.mkdir()
         metadata.write_text(json.dumps({"originalBswSources": {
@@ -93,48 +169,38 @@ class CoverageSourceTests(unittest.TestCase):
         generated = self.scratch / "native/delivery/generated/src/SchM_Main.c"
         generated.parent.mkdir(parents=True)
         generated.write_text("void SchM_Init(void) {}\n", encoding="utf-8")
+        unity = self.scratch / "unity/test_can"
         inputs = {
-            str(self.scratch / "native/chain-a/consumer.gcda"): [
-                (first, [1, 0]), (ROOT / "runtime/host/src/Can_HostLock.c", []),
-                (ROOT / "runtime/os/src/Os.c", []), (ROOT / "runtime/bsw/mem/Crc/src/Crc.c", []),
-            ],
-            str(self.scratch / "native/chain-b/consumer.gcda"): [(second, [0, 1, 2])],
-            str(self.scratch / "native/delivery/consumer.gcda"): [(host_batch, []), (generated, [])],
-            str(self.scratch / "unity/CMakeFiles/bsw_reference.dir/Crc.c.gcda"): [
-                (ROOT / "runtime/bsw/mem/Crc/src/Crc.c", []),
-                *[(source, []) for source in module_sources(ROOT / "runtime")
-                  if source.name not in {"Can.c", "Crc.c"}],
-            ],
+            unity: {first: {1: True, 2: False}},
+            self.scratch / "production-lock": {ROOT / "runtime/host/src/Can_HostLock.c": {1: True}},
+            self.scratch / "native/test": {
+                **{source: {1: True} for source in module_sources(ROOT / "runtime") if source.name != "Can.c"},
+                second: {1: False, 2: True}, ROOT / "runtime/os/src/Os.c": {1: True},
+                ROOT / "runtime/host/src/Can_HostLock.c": {1: True}, host: {1: True}, generated: {1: True, 2: False},
+            },
         }
-
-        def collect(_scratch, root, source_filter, paths):
-            entries = [
-                {"file": source.relative_to(root).as_posix(), "lines": [{
-                    "line_number": 677, "count": 1, "branches": [
-                        {"branchno": number, "count": count} for number, count in enumerate(branches)
-                    ],
-                }]}
-                for source, branches in inputs[paths[0]]
-                if re.match(source_filter, str(source))
-            ]
-            return {"gcovr/format_version": "0.14", "files": entries}, []
-
-        with (patch.object(c_coverage, "coverage_builds", return_value=[[path] for path in inputs]),
-              patch.object(c_coverage, "collect", side_effect=collect),
-              patch.object(c_coverage, "gcovr")):
-            c_coverage.render(self.scratch, self.scratch)
-
-        merged = json.loads((self.scratch / "merged.json").read_text(encoding="utf-8"))
-        can = [entry for entry in merged["files"] if Path(entry["file"]).name == "Can.c"]
-        self.assertEqual(len({entry["file"] for entry in can}), 2)
-        self.assertEqual(
-            [[branch["count"] for branch in entry["lines"][0]["branches"]] for entry in can],
-            [[1, 0], [0, 1, 2]],
-        )
-        for entry in can:
-            self.assertTrue(entry["file"].startswith("runtime/mcal/Can/src/Can/"))
-        crc = [entry["file"] for entry in merged["files"] if Path(entry["file"]).name == "Crc.c"]
-        self.assertEqual(crc, ["runtime/bsw/mem/Crc/src/Crc.c"] * 2)
+        listing = {"tests": [{"command": [str(unity)]}]}
+        with (patch.object(c_coverage.subprocess, "check_output", return_value=json.dumps(listing)),
+              patch.object(c_coverage, "coverage_builds", return_value=[(p, p.name, []) for p in inputs]),
+              patch.object(c_coverage, "collect", side_effect=lambda p, *_: (inputs[p], []))):
+            c_coverage.render(self.scratch, self.scratch, self.scratch)
+            summary = json.loads((self.scratch / "coverage-summary.json").read_text(encoding="utf-8"))
+            index = (self.scratch / "index.html").read_text(encoding="utf-8")
+            self.assertIn("generated/ · 1 files", index)
+            self.assertEqual(index.count("runtime/mcal/Can/src/Can.c"), 1)
+            self.assertEqual(summary["runtime"]["line_percent"], 100)
+            self.assertEqual(summary["generated"]["line_percent"], 50)
+            details = json.loads((self.scratch / "coverage.json").read_text(encoding="utf-8"))
+            self.assertEqual(details["runtime/mcal/Can/src/Can.c"]["lines"], {"1": True, "2": True})
+            for target, message in ((unity, "Unity"), (self.scratch / "production-lock", "fatal production")):
+                original = inputs[target]
+                inputs[target] = {}
+                with self.assertRaisesRegex(ValueError, message):
+                    c_coverage.render(self.scratch, self.scratch, self.scratch)
+                inputs[target] = original
+            inputs[self.scratch / "native/test"][generated] = {1: False}
+            with self.assertRaisesRegex(ValueError, "generated/"):
+                c_coverage.render(self.scratch, self.scratch, self.scratch)
 
     def test_each_bsw_and_mcal_module_requires_executed_lines(self):
         modules = {
@@ -167,21 +233,9 @@ class CoverageSourceTests(unittest.TestCase):
             with self.subTest(module=module), self.assertRaisesRegex(ValueError, re.escape(module)):
                 c_coverage.require_runtime_module_coverage(modules - {module})
 
-    def test_unlinked_unity_archive_members_do_not_add_a_configuration(self):
-        objects = self.scratch / "unity/CMakeFiles/bsw_reference.dir"
-        objects.mkdir(parents=True)
-        compiler_probe = self.scratch / "unity/CMakeFiles/4.4/CompilerIdC"
-        compiler_probe.mkdir(parents=True)
-        (compiler_probe / "a-CMakeCCompilerId.gcno").touch()
-        (objects / "Can.c.gcno").touch()
-        (objects / "Crc.c.gcno").touch()
-        linked = objects / "Crc.c.gcda"
-        linked.touch()
-        self.assertEqual(c_coverage.coverage_builds(self.scratch), [[str(linked)]])
-
     def test_default_entry_runs_behavioral_native_suites_and_instrumented_unity(self):
         with patch.object(c_coverage.subprocess, "run", return_value=CompletedProcess([], 0)) as run:
-            status = c_coverage.run_tests(self.scratch, self.scratch / "profiles", self.scratch / "errors")
+            status = c_coverage.run_tests(self.scratch, self.scratch / "profiles")
         self.assertEqual(status, 0)
         cargo, _, host_lock, configure, build, ctest = [call.args[0] for call in run.call_args_list]
         self.assertEqual(cargo[cargo.index("--") + 1:], [
@@ -190,10 +244,14 @@ class CoverageSourceTests(unittest.TestCase):
             "--skip", "integration::sealed_sanitizers::",
             "--skip", "integration::protocol::capture::",
         ])
+        for call in run.call_args_list:
+            env = call.kwargs["env"]
+            self.assertEqual(Path(env["AUTOSAR_CC"]).name, "clang-18")
+            self.assertTrue(env["LLVM_PROFILE_FILE"].endswith("%p-%m.profraw"))
         self.assertEqual(host_lock[-4:], [
             "-p", "test_host_boundaries.py",
             "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup",
         ])
-        self.assertIn("-DCMAKE_C_FLAGS=-O0 -g --coverage", configure)
+        self.assertIn("-DCMAKE_C_FLAGS=-O0 -g -fprofile-instr-generate -fcoverage-mapping -fprofile-update=atomic", configure)
         self.assertEqual(build[:2], ["cmake", "--build"])
         self.assertEqual(ctest[:2], ["ctest", "--test-dir"])

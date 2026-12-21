@@ -23,7 +23,7 @@ IGNORE_PATTERNS = shutil.ignore_patterns("*.json", "lcov*", "gcov-warnings.txt")
 
 # Baseline: master coverage run 48447367455. The first metric is shown on the card.
 COVERAGE_FLOORS = {
-    "c": {"line_percent": 71.0, "branch_percent": 49.2},
+    "c": {"line_percent": 89.0, "branch_percent": 74.5},
     "rust": {"lines_percent": 83.0, "functions_percent": 78.0},
     "ui": {"lines_percent": 80.0, "branches_percent": 72.0},
     "python": {"combined_percent": 73.0, "branches_percent": 68.0},
@@ -850,8 +850,8 @@ def _inspect_c_suite(
     source = reports / "coverage-c-linux"
     summary_path = source / "coverage-summary.json"
     entry = source / "index.html"
-    title = "C Runtime & Generated C"
-    subtitle = "gcovr · BSW, MCAL, OS, host & generated C"
+    title = "C Runtime"
+    subtitle = "llvm-cov · Handwritten runtime only · Generated C reported separately"
     managed_badges = ("c-lines", "c-branches")
 
     if not summary_path.is_file() or not entry.is_file():
@@ -865,7 +865,7 @@ def _inspect_c_suite(
         missing = summary_path if not summary_path.is_file() else entry
         raise FileNotFoundError(missing)
 
-    totals = read_json(summary_path)
+    totals = read_json(summary_path)["runtime"]
     line_pct = float(totals["line_percent"])
     branch_pct = float(totals["branch_percent"])
     rows = [
@@ -876,14 +876,6 @@ def _inspect_c_suite(
             _format_ratio(totals.get("branch_covered"), totals.get("branch_total")),
         ),
     ]
-    if "function_percent" in totals:
-        rows.append(
-            MetricRow(
-                "Functions",
-                f"{float(totals['function_percent']):.1f}%",
-                _format_ratio(totals.get("function_covered"), totals.get("function_total")),
-            )
-        )
 
     suite = SuiteReport(
         slug="c",

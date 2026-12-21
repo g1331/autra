@@ -59,9 +59,9 @@ pub(crate) fn c_compiler() -> Command {
             .args(["-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g"]);
     } else if c_coverage() {
         command.args([
-            "--coverage",
+            "-fprofile-instr-generate",
             "-fprofile-update=atomic",
-            "-fprofile-abs-path",
+            "-fcoverage-mapping",
         ]);
     }
     command
