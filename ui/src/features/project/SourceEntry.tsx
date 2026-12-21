@@ -1,5 +1,6 @@
 import { Fragment, useId, useState } from 'react';
 import {
+  Cable,
   CheckCircle2,
   ExternalLink,
   FileCode2,
@@ -9,6 +10,7 @@ import {
   Layers,
   Network,
   PackageOpen,
+  Play,
   Save,
   Settings,
   X,
@@ -24,6 +26,7 @@ import { iconSize } from '../../shared/ui/icons';
 import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { FALLBACK_APP_VERSION } from '../../app/appVersion';
+import { buildProjectDirectoryFromParent, DEFAULT_NEW_PROJECT_NAME } from './projectActions';
 
 type SourceEntryView = Workbench;
 
@@ -45,6 +48,15 @@ export function SourceEntry({
   const recentAll = c.capabilities?.recentProjects ?? [];
   const hasMissingRecent = recentAll.some((entry) => entry.exists === false);
   const projectDialogDefault = c.projectDirectory || c.capabilities?.dialogDirectories?.project;
+  const lastProjectParent = c.capabilities?.dialogDirectories?.project ?? '';
+  const effectiveProjectName = c.projectName || (saveAs ? '' : DEFAULT_NEW_PROJECT_NAME);
+  const effectiveProjectDirectory =
+    c.projectDirectory ||
+    (saveAs ? '' : buildProjectDirectoryFromParent(lastProjectParent, effectiveProjectName));
+  const initAppScaffold = c.initAppScaffold ?? true;
+  const pendingLdfName = c.pendingLdfPath
+    ? c.pendingLdfPath.trim().split(/[\\/]/).at(-1) || c.pendingLdfPath.trim()
+    : '';
   const query = recentFilter.trim().toLocaleLowerCase();
   const recent = recentAll.filter(
     (entry) =>
@@ -89,6 +101,14 @@ export function SourceEntry({
       >
         <Network size={iconSize.inline} aria-hidden="true" />
         <span>{t('action.importDbc')}</span>
+      </button>
+      <button
+        type="button"
+        disabled={Boolean(c.workspace ? c.disabled || c.unapplied : openReason)}
+        onClick={() => void (c.workspace ? c.openLdfImport?.() : c.chooseLdfEntryFile?.())}
+      >
+        <Cable size={iconSize.inline} aria-hidden="true" />
+        <span>{t('action.importLdf')}</span>
       </button>
       {c.workspace ? (
         <button type="button" aria-pressed={saveAs} onClick={() => c.openProjectEntry('save-as')}>
@@ -324,7 +344,8 @@ export function SourceEntry({
             <label>
               {t('editor.source.name')}
               <input
-                value={c.projectName}
+                value={effectiveProjectName}
+                placeholder={DEFAULT_NEW_PROJECT_NAME}
                 onChange={(event) => c.setProjectName(event.target.value)}
                 autoComplete="off"
               />
@@ -334,7 +355,7 @@ export function SourceEntry({
             {t('editor.source.directory')}
             <div className="path-picker">
               <input
-                value={displayPath(c.projectDirectory)}
+                value={displayPath(saveAs ? c.projectDirectory : effectiveProjectDirectory)}
                 readOnly
                 aria-label={t('editor.source.directory')}
               />
@@ -348,15 +369,69 @@ export function SourceEntry({
               </button>
             </div>
           </label>
+          {!saveAs ? (
+            <div className="new-project-scaffold-option">
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  data-testid="new-project-init-scaffold"
+                  checked={initAppScaffold}
+                  onChange={(event) => c.setInitAppScaffold?.(event.target.checked)}
+                />
+                <span>{t('editor.source.initAppScaffold')}</span>
+              </label>
+              <p className="field-help">{t('editor.source.initAppScaffoldHelp')}</p>
+            </div>
+          ) : null}
+          {!saveAs && pendingLdfName ? (
+            <div className="pending-ldf-chip" data-testid="pending-ldf-banner">
+              <Cable size={iconSize.inline} aria-hidden="true" />
+              <span className="pending-ldf-text" title={displayPath(c.pendingLdfPath ?? '')}>
+                {t('editor.source.pendingLdfNotice', { file: pendingLdfName })}
+              </span>
+              <button
+                type="button"
+                className="ghost-button icon-button"
+                aria-label={t('editor.source.removeFile', { name: pendingLdfName })}
+                onClick={() => c.setPendingLdfPath?.(null)}
+              >
+                <X size={iconSize.inline} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
           <div className="start-form-submit">
-            <button
-              className="primary-button"
-              type="button"
-              onClick={() => (saveAs ? void c.previewSaveAs() : c.createProject())}
-              disabled={Boolean(saveAs ? c.actionReason('save') : createReason)}
-            >
-              {saveAs ? t('editor.source.previewSaveAs') : t('editor.source.previewFiles')}
-            </button>
+            {saveAs ? (
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => void c.previewSaveAs()}
+                disabled={Boolean(c.actionReason('save'))}
+              >
+                {t('editor.source.previewSaveAs')}
+              </button>
+            ) : (
+              <>
+                <button
+                  className="primary-button"
+                  type="button"
+                  data-testid="new-project-create-btn"
+                  onClick={() =>
+                    c.createProjectDirect ? c.createProjectDirect() : c.createProject()
+                  }
+                  disabled={Boolean(createReason)}
+                >
+                  {t('editor.source.createNow')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="new-project-preview-btn"
+                  onClick={() => c.createProject()}
+                  disabled={Boolean(createReason)}
+                >
+                  {t('editor.source.previewFiles')}
+                </button>
+              </>
+            )}
           </div>
           {saveAs ? (
             c.actionReason('save') ? (
@@ -504,6 +579,30 @@ export function SourceEntry({
                 ) : null}
               </header>
 
+              <section
+                className="welcome-demo-banner"
+                data-testid="welcome-demo-banner"
+                aria-label={t('action.tryDemoEcu')}
+              >
+                <div className="welcome-demo-copy">
+                  <div className="welcome-demo-head">
+                    <strong>{t('editor.source.demoTitle')}</strong>
+                    <span className="role-tag mono">CAN · UDS · FreeRTOS SC1</span>
+                  </div>
+                  <p>{t('editor.source.demoDesc')}</p>
+                </div>
+                <button
+                  type="button"
+                  className="primary-button welcome-demo-btn"
+                  data-testid="welcome-demo-btn"
+                  disabled={Boolean(createReason)}
+                  onClick={() => void c.openDemoEcuProject?.()}
+                >
+                  <Play size={iconSize.inline} aria-hidden="true" />
+                  <span>{t('action.tryDemoEcu')}</span>
+                </button>
+              </section>
+
               <section className="entry-grid" aria-label={t('editor.source.heading')}>
                 {entryCards.map(({ id, actionKey, descKey, meta, badge, Icon }) => {
                   const selected = c.source === id;
@@ -562,6 +661,18 @@ export function SourceEntry({
                       <Fragment key={id}>{button}</Fragment>
                     );
                   })}
+                  <button
+                    type="button"
+                    data-testid="welcome-import-ldf"
+                    disabled={Boolean(openReason)}
+                    onClick={() => void c.chooseLdfEntryFile?.()}
+                  >
+                    <Cable size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('action.importLdf')}</span>
+                  </button>
+                  <span className="welcome-drop-hint mono" data-testid="welcome-drop-formats">
+                    {t('editor.source.dropHint')}
+                  </span>
                   <CommandReasons
                     commands={entryCommands}
                     id={reasonsId}

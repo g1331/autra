@@ -11,12 +11,9 @@ import type {
 } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { SelectField } from '../../shared/ui/SelectField';
-import {
-  TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY,
-  readPersistedTestbenchPanelExpanded,
-  writePersistedTestbenchPanelExpanded,
-} from './testbenchPanelPersistence';
+import { TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 
 export function TestbenchBridgeReplayPanel({
   channels,
@@ -38,17 +35,10 @@ export function TestbenchBridgeReplayPanel({
   const { t } = useLocale();
   const panelId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [collapsed, setCollapsed] = useState<boolean>(
-    () => !readPersistedTestbenchPanelExpanded(TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY, false),
+  const { collapsed, toggle: handleToggle } = usePersistedCollapse(
+    TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY,
+    false,
   );
-
-  const handleToggle = () => {
-    setCollapsed((prev) => {
-      const nextCollapsed = !prev;
-      writePersistedTestbenchPanelExpanded(TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY, !nextCollapsed);
-      return nextCollapsed;
-    });
-  };
 
   // Segmented trace replay draft state
   const [traceContent, setTraceContent] = useState<string>('');

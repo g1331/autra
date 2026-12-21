@@ -13,7 +13,7 @@ import { useLanguagePreview } from '../features/settings/useLanguagePreview';
 import { normalizeToolDraft } from '../features/settings/state';
 import { useWindowTitle } from './useWindowTitle';
 import { writePersistedNotifications } from './notifications';
-import { shouldRecordOperationLog } from './operationLog';
+import { isSilentOperationCommand, shouldRecordOperationLog } from './operationLog';
 import { applyUiZoom } from './uiZoom';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
@@ -215,6 +215,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
       }
       if (generation === epoch.current) {
         const expectedVersion = capabilitiesVersion.current;
+        const previous = capabilitiesRef.current;
         const current = await invoke('workbench_capabilities');
         if (generation === epoch.current) {
           const presentationOnly =
@@ -226,9 +227,14 @@ export function useWorkbenchSession(): WorkbenchSession & {
             command === 'prune_missing_recent_projects' ||
             command === 'update_project_preferences' ||
             command === 'reset_project_preferences';
+          const fingerprintChanged =
+            previous?.fingerprint !== current.fingerprint ||
+            previous?.definitionFingerprint !== current.definitionFingerprint;
+          const preservePreviews =
+            presentationOnly || (!fingerprintChanged && isSilentOperationCommand(command));
           applyCapabilities(current, {
             expectedVersion,
-            patch: presentationOnly
+            patch: preservePreviews
               ? {}
               : { changePreview: null, preparedChangeSet: null, applicationPreview: null },
           });

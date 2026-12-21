@@ -12,7 +12,9 @@ import type {
 } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { formatHexIdentifier } from './bitLayout';
+import { TESTBENCH_NM_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 
 const NM_FIVE_STATES: {
   id: TestbenchNmState;
@@ -85,7 +87,7 @@ export function TestbenchNmConsole({
 }) {
   const { t } = useLocale();
   const nmPanelId = useId();
-  const [collapsed, setCollapsed] = useState(false);
+  const { collapsed, toggle } = usePersistedCollapse(TESTBENCH_NM_PANEL_EXPANDED_KEY, true);
   const [selectedChannelId, setSelectedChannelId] = useState<number>(
     () => nmCatalog.channels[0]?.commChannelId ?? 0,
   );
@@ -203,7 +205,7 @@ export function TestbenchNmConsole({
             className="ghost-button tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={nmPanelId}
-            onClick={() => setCollapsed((prev) => !prev)}
+            onClick={toggle}
             data-testid="tb-nm-toggle"
           >
             <ChevronDown

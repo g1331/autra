@@ -65,6 +65,30 @@
   color: var(--error);
   background: var(--error-bg);
 }
+.unconfigured-module-guidance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 14px;
+  max-height: none;
+}
+.unconfigured-module-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.unconfigured-module-copy .field-help {
+  margin: 4px 0 0;
+}
+.unconfigured-module-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .workspace-name {
   min-width: 0;
   overflow: hidden;

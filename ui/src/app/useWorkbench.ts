@@ -78,6 +78,7 @@ function useWorkbenchController() {
       saveProject: () => delivery.saveProject(),
       directSaveIntegration: () => delivery.directSaveIntegration(),
       directSaveProject: () => delivery.directSaveProject(),
+      openLdfImport: (initialPath?: string) => lin.openLdfImport(initialPath),
     });
   const unapplied = state.integrationUnapplied || state.changes.length > 0;
   const delivery = createDeliveryActions(session, {
@@ -441,6 +442,8 @@ function useWorkbenchController() {
     setIntegrationUnapplied: field('integrationUnapplied'),
     setProjectName: field('projectName'),
     setProjectDirectory: field('projectDirectory'),
+    setInitAppScaffold: field('initAppScaffold'),
+    setPendingLdfPath: field('pendingLdfPath'),
     setImportPaths: field('importPaths'),
     setImportPathText: field('importPathText'),
     setGenerationPreview: field('generationPreview'),

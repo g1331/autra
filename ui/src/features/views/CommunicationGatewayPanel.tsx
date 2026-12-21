@@ -20,6 +20,7 @@ import type {
   GatewaySignalEndpoint,
   PduRGatewayRouteProjection,
 } from '../../ipc/types';
+import { EmptyState } from '../../shared/ui/Primitives';
 import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import {
@@ -1199,7 +1200,15 @@ export function CommunicationGatewayPanel({
           </div>
         )
       ) : model.otherRoutes.length === 0 ? (
-        <p className="empty-state">{t('editor.comm.gw.emptyOther')}</p>
+        <EmptyState
+          compact
+          title={t('editor.comm.gw.emptyOther')}
+          action={{
+            label: t('editor.comm.gw.addPduR'),
+            variant: 'ghost',
+            onClick: () => onChangeGwMode('pdur'),
+          }}
+        />
       ) : (
         <div className="eng-table-wrap" data-testid="gw-other-routes-table">
           <table className="eng-table">

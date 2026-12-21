@@ -30,10 +30,12 @@ import {
 import { BatchBar, ObjectEditor } from './ObjectEditor';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { profileLabel } from '../../shared/ui/labels';
+import { EmptyState } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import {
   fieldReferenceCandidates,
   indexProjection,
+  LIN_ARCH_MODULES,
   parentInstanceDefinitionOptions,
 } from '../views/model';
 
@@ -171,37 +173,68 @@ function ModuleOverview({
   const descendants = (node: TreeNode): number =>
     node.children.reduce((sum, child) => sum + 1 + descendants(child), 0);
   const unconfiguredHint = c.unconfiguredModuleHint ?? null;
+  const isUnconfiguredLin = Boolean(
+    unconfiguredHint && LIN_ARCH_MODULES.has(unconfiguredHint.moduleId),
+  );
   const unconfiguredBanner = unconfiguredHint ? (
     <section
-      className="page-guidance"
+      className="page-guidance unconfigured-module-guidance"
       role="status"
       data-testid="unconfigured-module-banner"
       data-unconfigured-module={unconfiguredHint.moduleId}
     >
-      <div>
+      <div className="unconfigured-module-copy">
         <strong>
-          {t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
+          {isUnconfiguredLin
+            ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
+            : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
         </strong>
         <p className="field-help">
-          {unconfiguredHint.reason === 'linError'
-            ? t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId })
-            : t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId })}
+          {isUnconfiguredLin
+            ? t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId })
+            : unconfiguredHint.reason === 'linError'
+              ? t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId })
+              : t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId })}
         </p>
       </div>
-      <button
-        type="button"
-        className="ghost-button"
-        onClick={() => c.setUnconfiguredModuleHint?.(null)}
-      >
-        {t('action.close')}
-      </button>
+      <div className="unconfigured-module-actions">
+        {isUnconfiguredLin && c.openLdfImport ? (
+          <button
+            type="button"
+            className="primary-button"
+            data-testid="unconfigured-lin-import-ldf"
+            disabled={Boolean(c.disabled || c.unapplied)}
+            onClick={() => c.openLdfImport?.()}
+          >
+            {t('action.importLdf')}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="ghost-button"
+          onClick={() => c.setUnconfiguredModuleHint?.(null)}
+        >
+          {t('action.close')}
+        </button>
+      </div>
     </section>
   ) : null;
   if (!modules.length) {
     return (
       <div className="overview-stack">
         {unconfiguredBanner}
-        <p className="empty-state">{t('editor.objects.empty')}</p>
+        <EmptyState
+          title={t('editor.objects.empty')}
+          action={
+            c.openProjectEntry
+              ? {
+                  label: t('action.importDbc'),
+                  variant: 'primary',
+                  onClick: () => c.openProjectEntry('dbc'),
+                }
+              : undefined
+          }
+        />
       </div>
     );
   }
@@ -784,9 +817,25 @@ function ParameterGrid({
           </table>
         </div>
       ) : (
-        <p className="empty-state">
-          {allFields.length ? t('editor.container.noFilterMatch') : t('editor.objects.noFields')}
-        </p>
+        <EmptyState
+          compact
+          title={
+            allFields.length ? t('editor.container.noFilterMatch') : t('editor.objects.noFields')
+          }
+          action={
+            allFields.length
+              ? {
+                  label: t('editor.problems.resetFilters'),
+                  variant: 'ghost',
+                  onClick: () => setFilter('all'),
+                }
+              : {
+                  label: t('shell.document.architecture'),
+                  variant: 'ghost',
+                  onClick: () => c.openDocument({ kind: 'architecture' }),
+                }
+          }
+        />
       )}
     </section>
   );

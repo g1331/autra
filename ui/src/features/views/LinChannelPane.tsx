@@ -11,6 +11,7 @@ import type {
   LinScheduleTableProjection,
 } from '../../ipc/types';
 import { Disclosure } from '../../shared/ui/Primitives';
+import { EmptyState } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
@@ -561,11 +562,32 @@ export function LinChannelPane({
                 </tbody>
               </table>
             ) : (
-              <p className="empty-state">
-                {channel.frames.length === 0
-                  ? t('editor.comm.lin.emptyFrames')
-                  : t('editor.comm.lin.emptyFilteredFrames')}
-              </p>
+              <EmptyState
+                compact
+                title={
+                  channel.frames.length === 0
+                    ? t('editor.comm.lin.emptyFrames')
+                    : t('editor.comm.lin.emptyFilteredFrames')
+                }
+                action={
+                  channel.frames.length === 0
+                    ? c.openLdfImport
+                      ? {
+                          label: t('action.importLdf'),
+                          variant: 'ghost',
+                          onClick: () => c.openLdfImport?.(),
+                        }
+                      : undefined
+                    : {
+                        label: t('editor.problems.resetFilters'),
+                        variant: 'ghost',
+                        onClick: () => {
+                          setFrameSearch('');
+                          setPublisherFilter('ALL');
+                        },
+                      }
+                }
+              />
             )}
 
             {activeFrame ? (
@@ -689,7 +711,15 @@ export function LinChannelPane({
                       </button>
                     ))
                   ) : (
-                    <p className="empty-state">{t('editor.arch.pickLinScheduleEmpty')}</p>
+                    <EmptyState
+                      compact
+                      title={t('editor.arch.pickLinScheduleEmpty')}
+                      action={{
+                        label: t('editor.problems.resetFilters'),
+                        variant: 'ghost',
+                        onClick: () => setSchedulePickerQuery(''),
+                      }}
+                    />
                   )}
                 </div>
               </div>
@@ -1070,7 +1100,19 @@ export function LinChannelPane({
               </div>
             </>
           ) : (
-            <p className="empty-state">{t('editor.comm.lin.noSchedules')}</p>
+            <EmptyState
+              compact
+              title={t('editor.comm.lin.noSchedules')}
+              action={
+                c.openLdfImport
+                  ? {
+                      label: t('action.importLdf'),
+                      variant: 'ghost',
+                      onClick: () => c.openLdfImport?.(),
+                    }
+                  : undefined
+              }
+            />
           )}
         </div>
       )}

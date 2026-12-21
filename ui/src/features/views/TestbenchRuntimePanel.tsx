@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { Activity, ChevronDown, RefreshCw } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type {
@@ -9,7 +9,9 @@ import type {
 } from '../../ipc/types';
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { formatHexIdentifier } from './bitLayout';
+import { TESTBENCH_RUNTIME_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 
 export function TestbenchRuntimePanel({
   observation,
@@ -28,7 +30,7 @@ export function TestbenchRuntimePanel({
 }) {
   const { t } = useLocale();
   const panelId = useId();
-  const [collapsed, setCollapsed] = useState(false);
+  const { collapsed, toggle } = usePersistedCollapse(TESTBENCH_RUNTIME_PANEL_EXPANDED_KEY, true);
 
   const epochMs = observation?.epochMs ?? 0;
   const tickCount = observation?.tickCount ?? epochMs;
@@ -53,7 +55,7 @@ export function TestbenchRuntimePanel({
             className="ghost-button tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={panelId}
-            onClick={() => setCollapsed((prev) => !prev)}
+            onClick={toggle}
             data-testid="tb-runtime-toggle"
           >
             <ChevronDown

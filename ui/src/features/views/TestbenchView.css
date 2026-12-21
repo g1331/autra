@@ -138,6 +138,40 @@
   white-space: nowrap;
 }
 
+/* Consolidated Prerequisite Strip (replaces stacked warning/error boxes) */
+.tb-prereq-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 7px 12px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line));
+  background: var(--warning-bg);
+  color: var(--text);
+  font-size: 12px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.tb-prereq-strip.is-error {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--line));
+  background: var(--error-bg);
+}
+.tb-prereq-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 1.45;
+}
+.tb-prereq-item > svg {
+  flex-shrink: 0;
+  color: var(--warning);
+}
+.tb-prereq-item.is-error > svg {
+  color: var(--error);
+}
+
 /* Environment / Error / Rejection Callout */
 .tb-alert-box {
   display: flex;

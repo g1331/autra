@@ -136,8 +136,6 @@ export function AddInstanceDialog({
       });
       if (outcome) onApplied(outcome.result.path);
     } catch (error) {
-      setPreview(null);
-      setDiffOpen(false);
       setNotice({ tone: 'error', text: errorText(error) });
     } finally {
       setSubmitting(false);
@@ -397,8 +395,6 @@ export function AddPortDialog({
       });
       if (outcome) onApplied(outcome.result.path);
     } catch (error) {
-      setPreview(null);
-      setDiffOpen(false);
       setNotice({ tone: 'error', text: errorText(error) });
     } finally {
       setSubmitting(false);
@@ -712,6 +708,7 @@ export function RenameInstanceDialog({
   const [previewing, setPreviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const seqRef = useRef(0);
 
   const trimmed = name.trim();
   const valid =
@@ -726,18 +723,21 @@ export function RenameInstanceDialog({
 
   const handlePreview = async () => {
     if (!valid) return;
+    const seq = ++seqRef.current;
     setPreviewing(true);
     setNotice(null);
     try {
       const next = await c.previewAssemblyChange(request);
+      if (seq !== seqRef.current) return;
       setPreview(next);
       setDiffPath(next.files[0]?.path ?? '');
       setDiffOpen(true);
     } catch (error) {
+      if (seq !== seqRef.current) return;
       setPreview(null);
       setNotice({ tone: 'error', text: errorText(error) });
     } finally {
-      setPreviewing(false);
+      if (seq === seqRef.current) setPreviewing(false);
     }
   };
 
@@ -752,8 +752,6 @@ export function RenameInstanceDialog({
       });
       if (outcome) onApplied(outcome.result.path);
     } catch (error) {
-      setPreview(null);
-      setDiffOpen(false);
       setNotice({ tone: 'error', text: errorText(error) });
     } finally {
       setSubmitting(false);
@@ -807,6 +805,7 @@ export function RenameInstanceDialog({
             className="mono"
             value={name}
             onChange={(e) => {
+              seqRef.current += 1;
               setName(e.target.value);
               setPreview(null);
               setDiffOpen(false);

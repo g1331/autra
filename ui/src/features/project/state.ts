@@ -48,6 +48,8 @@ export type ProjectState = {
   source: 'empty' | 'import' | 'dbc' | 'save-as';
   projectName: string;
   projectDirectory: string;
+  initAppScaffold: boolean;
+  pendingLdfPath: string | null;
   importPaths: string[];
   importPathText: string;
   dbcChannels: DbcChannelInput[];
@@ -127,6 +129,8 @@ export function initialProjectState(): ProjectState {
     source: 'empty',
     projectName: '',
     projectDirectory: '',
+    initAppScaffold: true,
+    pendingLdfPath: null,
     importPaths: [],
     importPathText: '',
     dbcChannels: [],

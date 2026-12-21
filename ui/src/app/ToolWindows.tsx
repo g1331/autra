@@ -24,7 +24,7 @@ import {
   RejectionDetails,
 } from './Problems';
 import { CopyText, OwnedLog } from '../shared/ui/Dialog';
-import { Disclosure } from '../shared/ui/Primitives';
+import { Disclosure, EmptyState } from '../shared/ui/Primitives';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
 import { commandLabel } from '../shared/ui/labels';
 import { iconSize } from '../shared/ui/icons';
@@ -111,6 +111,8 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
   const open = c.toolWindow !== null;
   const isMaximized = open && maximized;
   const recentLogs = (c.operationLog ?? []).slice(-100);
+  const validateCommand = c.commands?.find((entry) => entry.id === 'validate');
+  const canRunValidate = Boolean(validateCommand && !validateCommand.reason);
   return (
     <section
       className={`bottom-tools${open ? ' is-open' : ''}${isMaximized ? ' is-maximized' : ''}`}
@@ -219,7 +221,19 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                 <RejectionDetails controller={c} />
                 <ProblemsTable controller={c} />
                 {!c.problemCount ? (
-                  <p className="empty-state">{t('editor.tools.noProblems')}</p>
+                  <EmptyState
+                    compact
+                    title={t('editor.tools.noProblems')}
+                    action={
+                      canRunValidate && validateCommand
+                        ? {
+                            label: text(validateCommand.label),
+                            variant: 'ghost',
+                            onClick: () => void validateCommand.run(),
+                          }
+                        : undefined
+                    }
+                  />
                 ) : null}
               </div>
             ) : null}
@@ -327,7 +341,19 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                   ) : null}
                 </div>
                 {recentLogs.length === 0 ? (
-                  <p className="empty-state">{t('editor.tools.logEmpty')}</p>
+                  <EmptyState
+                    compact
+                    title={t('editor.tools.logEmpty')}
+                    action={
+                      canRunValidate && validateCommand
+                        ? {
+                            label: text(validateCommand.label),
+                            variant: 'ghost',
+                            onClick: () => void validateCommand.run(),
+                          }
+                        : undefined
+                    }
+                  />
                 ) : (
                   recentLogs.map((entry, index) => {
                     const detailText = entry.detail ? text(entry.detail).trim() : '';

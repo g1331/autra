@@ -1,5 +1,7 @@
 import type { ExternalOpenRequest } from '../../ipc/types';
 
+export type DroppedOpenRequest = ExternalOpenRequest | { kind: 'ldf'; paths: string[] };
+
 function fileBaseName(filePath: string): string {
   const trimmed = filePath.trim().replace(/[\\/]+$/, '');
   const parts = trimmed.split(/[\\/]/);
@@ -13,7 +15,7 @@ export function isProjectManifestPath(filePath: string): boolean {
   );
 }
 
-export function classifyDroppedPaths(paths: readonly string[]): ExternalOpenRequest | null {
+export function classifyDroppedPaths(paths: readonly string[]): DroppedOpenRequest | null {
   const cleaned = paths.map((item) => item.trim()).filter(Boolean);
   if (!cleaned.length) return null;
 
@@ -27,6 +29,11 @@ export function classifyDroppedPaths(paths: readonly string[]): ExternalOpenRequ
     return { kind: 'dbc', paths: dbcPaths };
   }
 
+  const ldfPaths = cleaned.filter((item) => fileBaseName(item).toLowerCase().endsWith('.ldf'));
+  if (ldfPaths.length) {
+    return { kind: 'ldf', paths: ldfPaths };
+  }
+
   const arxmlPaths = cleaned.filter((item) => fileBaseName(item).toLowerCase().endsWith('.arxml'));
   if (arxmlPaths.length) {
     return { kind: 'arxml', paths: arxmlPaths };
@@ -35,10 +42,15 @@ export function classifyDroppedPaths(paths: readonly string[]): ExternalOpenRequ
   return null;
 }
 
-export function isExternalOpenRequest(value: unknown): value is ExternalOpenRequest {
+export function isExternalOpenRequest(value: unknown): value is DroppedOpenRequest {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
-  if (candidate.kind !== 'project' && candidate.kind !== 'dbc' && candidate.kind !== 'arxml') {
+  if (
+    candidate.kind !== 'project' &&
+    candidate.kind !== 'dbc' &&
+    candidate.kind !== 'ldf' &&
+    candidate.kind !== 'arxml'
+  ) {
     return false;
   }
   return (

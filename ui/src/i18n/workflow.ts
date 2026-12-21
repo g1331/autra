@@ -3,6 +3,8 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.project.requireDirectory': '请选择新工程目录。',
     'workflow.project.savedAs': '已另存为工程：{{directory}}',
     'workflow.project.created': '已创建工程 {{name}}：{{directory}}',
+    'workflow.project.demoOpened':
+      '演示 ECU 工程 {{name}} 已就绪（含预初始化应用骨架）：可直接构建并启动虚拟 ECU 测试台。',
     'workflow.validation.summary': '校验完成：{{errors}} 个阻断错误，{{warnings}} 个警告。',
     'workflow.save.saved': '已保存：写入 {{count}} 个文件。',
     'workflow.save.noChanges': '没有需要写入的更改。',
@@ -1010,5 +1012,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       'LDF was written to the project, but view refresh failed: {{error, bare}}. Reload the view.',
     'workflow.ldf.reloadView': 'Reload view',
     'workflow.ldf.errorChooseFile': 'Failed to choose LDF file: {{error, bare}}',
+    'workflow.project.demoOpened':
+      'Demo ECU project {{name}} is ready with pre-initialized application scaffold; build and start the virtual ECU testbench.',
   },
 };
