@@ -288,7 +288,7 @@ def write_report(output: Path, records: dict, sources: dict) -> None:
             link = f"source-{len(details)}.html"
             index.append(f'<tr><td><a href="{link}">{name}</a></td><td>{ratios(summarize([file]))}</td></tr>')
             branches = {branch_label(key): hit for key, hit in sorted(file.branches.items())}
-            details[str(path)] = {"lines": file.lines, "branches": branches, "gaps": file.gaps}
+            details[path.as_posix()] = {"lines": file.lines, "branches": branches, "gaps": file.gaps}
             page = [PAGE, '<a href="index.html">All files</a>', f"<h2>{name}</h2>",
                     "<details><summary>Uncovered lines and outcomes by executable</summary>"]
             for target, gaps in file.gaps.items():

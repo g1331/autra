@@ -21,7 +21,7 @@ class CoverageSourceTests(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
-        self.scratch = Path(scratch.name)
+        self.scratch = Path(scratch.name).resolve()
 
     def copy_source(self, original: str, destination: str, suffix: bytes = b"") -> Path:
         path = self.scratch / destination
