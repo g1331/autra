@@ -286,7 +286,7 @@ RTE_CanSM_CALLOUT_CODE void {function}(NetworkHandleType network, uint8 *delayCy
     Ok(())
 }
 
-fn append_route(
+pub(super) fn append_route(
     description: &PlanDescription,
     routing: &mut RoutingTables,
     pdu: &str,

@@ -20,6 +20,7 @@ mod network_management;
 mod persistence;
 mod pwm;
 mod watchdog;
+mod xcp;
 
 use super::{PlanDiagnostic, ValidatedIntegrationPlan, outputs, symbolic_names};
 use crate::target::BuildTarget;
@@ -48,6 +49,7 @@ pub(in crate::integration) fn files(
         target,
         delivery_mode,
         outputs::OptionalModules {
+            xcp: description.xcp.is_some(),
             dem: description.dem.is_some(),
             fim: description.dem.as_ref().is_some_and(|d| d.fim.is_some()),
             gpt: description.gpt.is_some(),
@@ -155,6 +157,9 @@ pub(in crate::integration) fn files(
     let mut routing =
         build_signal_and_gateway_routes(description, com, delivery_mode, &mut config)?;
     append_diagnostic_transport_config(description, mode, &symbolic, &mut routing, &mut config)?;
+    if let Some(xcp) = &description.xcp {
+        xcp::emit(description, xcp, &mut routing, &mut outputs)?;
+    }
     network_management::emit(description, mode, &mut routing, &mut config, &mut outputs)?;
     emit_post_build_modules(
         description,

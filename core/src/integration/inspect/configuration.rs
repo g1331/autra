@@ -574,6 +574,8 @@ fn inspect_with_catalog(
     );
     allowed.extend(super::dem::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
+    allowed.extend("XcpOnCanEnabled XcpFlashProgrammingEnabled XcpDevErrorDetect XcpMaxCto XcpMaxDto XcpRxPduId XcpTxPduId XcpAddress XcpSize XcpWritable".split_ascii_whitespace());
+    allowed_references.extend(["XcpRxPduRef", "XcpTxPduRef"]);
     allowed.extend(super::network_management::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::network_management::REFERENCES.split_ascii_whitespace());
     allowed_references.extend(super::persistence::NVM_REFERENCES.split_ascii_whitespace());
@@ -700,6 +702,7 @@ fn inspect_with_catalog(
                 .iter()
                 .any(|module| definition_is(graph, *index, module))
             || definition_is(graph, *index, "FiM")
+            || definition_is(graph, *index, "Xcp")
             || (super::dem::configured(graph) && definition_is(graph, *index, "Dem"))
     }));
     // All configuration is generated before compilation; link-time and post-build

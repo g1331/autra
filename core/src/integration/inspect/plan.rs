@@ -47,6 +47,8 @@ pub struct PlanDescription {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dem: Option<super::dem::DemContract>,
     #[serde(skip)]
+    pub xcp: Option<super::xcp::XcpContract>,
+    #[serde(skip)]
     pub gpt: Option<super::gpt::GptContract>,
     #[serde(skip)]
     pub ecum: Option<super::ecum::EcuMContract>,
@@ -192,6 +194,7 @@ pub(in crate::integration) struct CompositionInputs {
     persistence: Option<super::persistence::PersistenceContract>,
     storage_lower: Option<super::persistence::StorageLowerContract>,
     dem: Option<super::dem::DemContract>,
+    xcp: Option<super::xcp::XcpContract>,
     gpt: Option<super::gpt::GptContract>,
     ecum: Option<super::ecum::EcuMContract>,
     watchdog: super::watchdog::WatchdogStackContract,
@@ -800,6 +803,7 @@ pub(in crate::integration) fn inspect_composition(
     }
     let mut can_ids = BTreeSet::new();
     let mut can_handles = BTreeSet::new();
+    let xcp = super::xcp::inspect(graph, &communication_runtime)?;
     let signal_endpoints = super::signals::pdus(&signals)
         .map(|signal| {
             let trigger = graph.index(&signal.trigger)?;
@@ -887,6 +891,20 @@ pub(in crate::integration) fn inspect_composition(
                 )
             })
     });
+    let xcp_endpoints = xcp
+        .iter()
+        .flat_map(|x| [(&x.rx, true), (&x.tx, false)])
+        .map(|(p, rx)| {
+            (
+                p.can_if_pdu.as_str(),
+                p.channel.as_str(),
+                p.can_id,
+                p.handle,
+                rx,
+                false,
+                p.fd_trigger,
+            )
+        });
     let mut cdd_filters = BTreeSet::new();
     let mut cdd_endpoints = Vec::new();
     for route in &routes {
@@ -917,6 +935,7 @@ pub(in crate::integration) fn inspect_composition(
         .into_iter()
         .chain(diagnostic_endpoints)
         .chain(gateway_endpoints)
+        .chain(xcp_endpoints)
         .chain(nm_endpoints)
         .chain(cdd_endpoints)
     {
@@ -952,8 +971,14 @@ pub(in crate::integration) fn inspect_composition(
             )]);
         }
     }
-    communication_runtime.tx_buffer_routes =
-        can_if_buffer_routes(graph, &signals, transports(), &routes, &mode_runtime)?;
+    communication_runtime.tx_buffer_routes = can_if_buffer_routes(
+        graph,
+        &signals,
+        transports(),
+        &routes,
+        &mode_runtime,
+        xcp.as_ref(),
+    )?;
     symbols.sort_by(|left, right| left.symbol.cmp(&right.symbol));
     Ok(CompositionInputs {
         com_runtime,
@@ -963,6 +988,7 @@ pub(in crate::integration) fn inspect_composition(
         persistence,
         storage_lower,
         dem,
+        xcp,
         gpt,
         ecum,
         watchdog,
@@ -992,6 +1018,7 @@ fn can_if_buffer_routes<'a>(
     transport: impl Iterator<Item = &'a diagnostic::DiagnosticTransportContract> + Clone,
     routes: &[PduRoute],
     mode: &super::mode::ModeRuntimeContract,
+    xcp: Option<&super::xcp::XcpContract>,
 ) -> Result<Vec<super::can_runtime::TxBufferRoute>, Vec<PlanDiagnostic>> {
     let mut buffers = Vec::new();
     for receive in [true, false] {
@@ -1046,6 +1073,10 @@ fn can_if_buffer_routes<'a>(
                 })
                 .map(|endpoint| (endpoint.handle, endpoint.can_if_pdu.as_str())),
         );
+        if let Some(x) = xcp {
+            let endpoint = if receive { &x.rx } else { &x.tx };
+            handles.push((endpoint.handle, &endpoint.can_if_pdu));
+        }
         handles.sort_unstable();
         handles.dedup();
         let count = handles.len();
@@ -1095,6 +1126,7 @@ fn assemble_composition(
         persistence,
         storage_lower,
         dem,
+        xcp,
         gpt,
         ecum,
         watchdog,
@@ -1138,6 +1170,7 @@ fn assemble_composition(
             persistence,
             storage_lower,
             dem,
+            xcp,
             gpt,
             ecum,
             watchdog,

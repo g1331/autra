@@ -570,6 +570,7 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "Dcm" => Some(53),
         "Dem" => Some(54),
         "FiM" => Some(11),
+        "Xcp" => Some(212),
         "PduR" => Some(51),
         "Rte" => Some(2),
         "Os" => Some(1),

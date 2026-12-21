@@ -266,6 +266,9 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
     }) {
         modules.push("E2E".to_owned());
     }
+    if d.xcp.is_some() {
+        modules.push("Xcp".to_owned());
+    }
     if d.ecum.is_some() {
         modules.push("EcuM".to_owned());
     }

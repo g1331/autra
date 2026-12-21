@@ -457,7 +457,10 @@ fn destination_allowed(node: Node<'_, '_>, dest: &str) -> bool {
         "COMM-CONTROLLER-REF" => dest == "CAN-COMMUNICATION-CONTROLLER",
         "FRAME-REF" => dest == "CAN-FRAME",
         "I-PDU-REF" | "PDU-REF" => {
-            matches!(dest, "I-SIGNAL-I-PDU" | "N-PDU" | "NM-PDU" | "DCM-I-PDU")
+            matches!(
+                dest,
+                "I-SIGNAL-I-PDU" | "N-PDU" | "NM-PDU" | "XCP-PDU" | "DCM-I-PDU"
+            )
         }
         "BEHAVIOR-REF" => matches!(dest, "BSW-INTERNAL-BEHAVIOR" | "SWC-INTERNAL-BEHAVIOR"),
         _ => name

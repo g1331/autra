@@ -1,9 +1,10 @@
 """Independent R24-11 ARTI consumer. Writes only a caller-owned temporary C header."""
-import re
 import os
+import re
 import sys
 from pathlib import Path
 from zipfile import ZipFile
+
 from lxml import etree
 
 NS = "http://autosar.org/schema/r4.0"
@@ -120,7 +121,7 @@ def check(project, root, os_name, header):
     mandatory = ["OsTask_" + name for name in ("Activate", "Start", "Preempt", "Wait", "Release", "Terminate")]
     mandatory += ["OsCat2Isr_Start", "OsCat2Isr_Stop"]
     mandatory += [f"OsHook_{hook}_{edge}" for hook in ("ErrorHook", "PreTaskHook", "PostTaskHook", "StartupHook", "ShutdownHook") for edge in ("Start", "Return")]
-    services = ("GetISRID GetCoreID ControlIdle isOsStarted GetTaskID GetTaskState ActivateTask TerminateTask ChainTask GetResource ReleaseResource Schedule WaitEvent ClearEvent SetEvent GetEvent ShutdownOS StartOS GetActiveApplicationMode IncrementCounter GetCounterValue GetElapsedValue GetAlarmBase GetAlarm SetRelAlarm SetAbsAlarm CancelAlarm StartScheduleTableRel StartScheduleTableAbs StopScheduleTable NextScheduleTable GetScheduleTableStatus DisableInterruptSource EnableInterruptSource ClearPendingInterrupt EnableAllInterrupts DisableAllInterrupts ResumeAllInterrupts SuspendAllInterrupts ResumeOSInterrupts SuspendOSInterrupts").split()
+    services = ["GetISRID", "GetCoreID", "ControlIdle", "isOsStarted", "GetTaskID", "GetTaskState", "ActivateTask", "TerminateTask", "ChainTask", "GetResource", "ReleaseResource", "Schedule", "WaitEvent", "ClearEvent", "SetEvent", "GetEvent", "ShutdownOS", "StartOS", "GetActiveApplicationMode", "IncrementCounter", "GetCounterValue", "GetElapsedValue", "GetAlarmBase", "GetAlarm", "SetRelAlarm", "SetAbsAlarm", "CancelAlarm", "StartScheduleTableRel", "StartScheduleTableAbs", "StopScheduleTable", "NextScheduleTable", "GetScheduleTableStatus", "DisableInterruptSource", "EnableInterruptSource", "ClearPendingInterrupt", "EnableAllInterrupts", "DisableAllInterrupts", "ResumeAllInterrupts", "SuspendAllInterrupts", "ResumeOSInterrupts", "SuspendOSInterrupts"]
     mandatory += [f"OsServiceCall_{service}_{edge}" for service in services for edge in ("Start", "Return") if not (service in ("StartOS", "ShutdownOS") and edge == "Return")]
     assert set(events) == set(mandatory), ("missing/extra hook", set(mandatory) - set(events), set(events) - set(mandatory))
     binding = (project / "generated/src/Os_Arti.c").read_text()

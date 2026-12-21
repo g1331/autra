@@ -758,6 +758,7 @@ function computeArchitectureModel(
         targetDiagTab: 'dem',
       },
     ),
+    Xcp: makeModule('Xcp', info('Xcp') ? 'gold' : 'neutral', '', 'configuration'),
     FiM: makeModule(
       'FiM',
       info('FiM') ? 'gold' : 'neutral',

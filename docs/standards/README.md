@@ -83,6 +83,7 @@ uv run --locked python -m autosar_tooling requirements
 | [IoHwAb](iohwab.md)、[Dio](dio.md)、[Adc](adc.md)、[Pwm](pwm.md) | I/O 硬件抽象与数字/模拟/PWM 基础片上外设驱动 |
 | [Dcm](dcm/README.md) | 诊断通信 |
 | [FiM](fim.md) | 监测状态、汇总事件与功能许可 |
+| [Xcp](xcp.md) | CAN 单通道标定、测量白名单与 A2L |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
 | [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |
 | [Det](det.md) | 开发错误跟踪 |

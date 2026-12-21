@@ -38,6 +38,7 @@ pub(in crate::integration) mod schedule;
 pub(in crate::integration) mod signals;
 pub(in crate::integration) mod symbolic_names;
 pub(in crate::integration) mod watchdog;
+pub(in crate::integration) mod xcp;
 
 // Re-exports and shared integration items used by inspection submodules.
 use super::{

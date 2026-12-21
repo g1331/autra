@@ -241,7 +241,7 @@ pub(super) fn populate(
     let mut a = Author(catalog);
     for module in [
         "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Gpt", "Os", "PduR", "Rte", "Mcu", "Dem",
-        "NvM", "FiM",
+        "NvM", "FiM", "Xcp",
     ] {
         a.container(module, 0, if module == "Can" { None } else { Some(1) })?;
     }
@@ -254,6 +254,7 @@ pub(super) fn populate(
     lin::populate(&mut a)?;
     diagnostic(&mut a)?;
     function_inhibition(&mut a)?;
+    xcp(&mut a)?;
     error_tracing(&mut a)?;
     gpt(&mut a)?;
     operating_system(&mut a)?;
@@ -274,6 +275,31 @@ pub(super) fn populate(
     a.default(general, "Crc32P76Mode", "CRC_32P76_TABLE");
     defaults(&mut a);
     Ok(())
+}
+
+fn xcp(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
+    let general = "Xcp/XcpGeneral";
+    a.container(general, 1, Some(1))?;
+    a.booleans(
+        general,
+        "XcpOnCanEnabled XcpFlashProgrammingEnabled XcpDevErrorDetect",
+        1,
+    )?;
+    a.integers(general, "XcpMaxCto XcpMaxDto", "8", "12", 1)?;
+    a.container("Xcp/XcpConfig", 1, Some(1))?;
+    a.choice("Xcp/XcpConfig/XcpPdu", 2, Some(2))?;
+    for direction in ["Rx", "Tx"] {
+        let path = format!("Xcp/XcpConfig/XcpPdu/Xcp{direction}Pdu");
+        a.container(&path, 0, Some(1))?;
+        a.integers(&path, &format!("Xcp{direction}PduId"), "0", U16, 1)?;
+        a.reference(&path, &format!("Xcp{direction}PduRef"), PDU, 1, Some(1))?;
+    }
+    // Vendor extension: the container short name identifies the generated RAM symbol.
+    let ram = "Xcp/XcpConfig/XcpMemoryRegion";
+    a.container(ram, 1, Some(65535))?;
+    a.integers(ram, "XcpAddress", "0", U32, 1)?;
+    a.integers(ram, "XcpSize", "1", U16, 1)?;
+    a.booleans(ram, "XcpWritable", 1)
 }
 
 fn function_inhibition(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {

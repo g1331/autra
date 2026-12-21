@@ -660,7 +660,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   ];
   const recommendedStep = guideSteps.find((step) => !step.done) ?? null;
 
-  const systemIds = ['Os', 'EcuM', 'BswM', 'Det', 'Dem', 'FiM', 'WdgM', 'WdgIf'] as const;
+  const systemIds = ['Os', 'EcuM', 'BswM', 'Det', 'Dem', 'FiM', 'Xcp', 'WdgM', 'WdgIf'] as const;
   const memoryIds = ['NvM', 'MemIf', 'Fee', 'MemAcc', 'Crc'] as const;
   const commCommonIds = ['Com', 'E2E', 'Dcm', 'PduR', 'LSduR', 'ComM', 'Nm'] as const;
   const commCanTopIds = ['CanSM', 'CanNm', 'CanTp'] as const;
@@ -1116,6 +1116,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     ? arch.modules.FiM.metric
                     : t('editor.arch.notConfigured'),
                 })}
+                {arch.modules.Xcp.present && renderModuleCard('Xcp')}
                 {renderModuleCard('WdgM', {
                   metricOverride: arch.modules.WdgM.present
                     ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })

@@ -72,7 +72,7 @@ pub(super) struct RoutingTables {
     pub(super) transmit: Vec<Item>,
     pub(super) ls_rx: Vec<Item>,
     pub(super) ls_tx: Vec<Item>,
-    pd_rx: Vec<Item>,
+    pub(super) pd_rx: Vec<Item>,
     pub(super) pd_tx: Vec<Item>,
     pub(super) tp_routes: Vec<Item>,
 }
@@ -316,6 +316,9 @@ pub(super) fn build_signal_and_gateway_routes(
 {routing_headers}"#,
         includes = c_layout::banner("Includes"),
     );
+    if description.xcp.is_some() {
+        pd_configuration.push_str("#include \"Xcp_CanIf.h\"\n");
+    }
     let mut ls_configuration = format!(
         r#"/** @file Source-derived selected LSduR configuration. */
 #define RTE_CORE
@@ -366,6 +369,13 @@ pub(super) fn build_signal_and_gateway_routes(
         "CAN",
     ));
     pd_configuration.push_str(&c_layout::banner("Version Checks"));
+    if description.xcp.is_some() {
+        pd_configuration.push_str(&c_layout::release_check(
+            "PduR_PBcfg.c",
+            "Xcp_CanIf.h",
+            "XCP",
+        ));
+    }
     for (header, prefix) in [
         ("Com_Cfg.h", "COM"),
         ("CanIf_Cfg.h", "CANIF"),
@@ -1192,6 +1202,15 @@ pub(super) fn emit_host_frame_policy(
                 "{}u, {channel}, {}u, FALSE, FALSE, FALSE",
                 tp.encoded_response_id(),
                 tp.tx_dl
+            )));
+        }
+    }
+    if let Some(xcp) = &description.xcp {
+        for (route, receive) in [(&xcp.rx, "TRUE"), (&xcp.tx, "FALSE")] {
+            let channel = channel_name(&route.channel)?;
+            frame_policies.push(row(&format!(
+                "{}u, {channel}, {}u, {receive}, FALSE, FALSE",
+                route.can_id, route.length
             )));
         }
     }

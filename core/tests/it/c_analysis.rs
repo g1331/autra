@@ -166,6 +166,7 @@ fn generated_c_analysis_samples() {
         ("host-cantp", "UINT16", "UINT16", 23),
         ("host-persistence", "UINT16", "UINT16", 24),
         ("host-dem", "UINT16", "UINT16", 26),
+        ("host-xcp", "UINT16", "UINT16", 24),
         ("host-uds", "UINT16", "UINT16", 25),
         ("host-control", "UINT16", "UINT16", 28),
         ("host-nm", "UINT16", "UINT16", 28),
@@ -245,6 +246,9 @@ fn generated_c_analysis_samples() {
             }
         }
         let flags = target["compilerFlags"].as_array().unwrap();
+        let xcp = sample == "host-xcp";
+        assert_eq!(include.join("Xcp_Cfg.h").is_file(), xcp);
+        assert_eq!(output.join(sample).join("generated/Xcp.a2l").is_file(), xcp);
         let fim = sample == "host-dem";
         assert_eq!(flags.iter().any(|flag| flag == "-DAUTRA_HOST_FIM=1"), fim);
         assert_eq!(include.join("FiM_Cfg.h").is_file(), fim);

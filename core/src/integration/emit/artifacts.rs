@@ -39,6 +39,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "ComM" => Some("COMM_STATE"),
         "Dcm" => Some("DCM_STATE"),
         "Dem" => Some("DEM_STATE"),
+        "Xcp" => Some("XCP_STATE"),
         "FiM" => Some("FIM_STATE"),
         "Det" => Some("DET_STATE"),
         "Fee" => Some("FEE_STATE"),
@@ -191,6 +192,11 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
         "Fls", "MemAcc", "NvM",
     ]
     .into_iter()
+    .chain(
+        delivered
+            .contains_key("bsw/diag/Xcp/src/Xcp.c")
+            .then_some("Xcp"),
+    )
     .chain(
         delivered
             .contains_key("bsw/diag/FiM/src/FiM.c")
@@ -1643,6 +1649,16 @@ fn render_module_dependencies(
         ],
         _ => vec![],
     };
+    if plan.xcp.is_some() {
+        match module {
+            "Xcp" => imported_entries.push(("PduR", "PduR_XcpTransmit")),
+            "PduR" => imported_entries.extend([
+                ("Xcp", "Xcp_CanIfRxIndication"),
+                ("Xcp", "Xcp_CanIfTxConfirmation"),
+            ]),
+            _ => {}
+        }
+    }
     if let Some(mode) = plan.mode_runtime.as_ref()
         && let Some(general) = mode.network.can_sm.first()
     {
@@ -1963,6 +1979,7 @@ fn render_module_resource_consumption(
             | "LinIf"
             | "LinSM"
             | "FiM"
+            | "Xcp"
             | "Dem"
     ) {
         let scope = module.to_ascii_uppercase();
@@ -2221,6 +2238,7 @@ impl ImplementationPackages {
                     vec!["NvM", "Crc", "Det", "MemIf"]
                 }
             }
+            "Xcp" => vec!["Xcp", "PduR", "Det"],
             "FiM" => vec!["FiM", "Dem", "Det"],
             "Dem" if plan.dem.as_ref().is_some_and(|d| d.fim.is_some()) => {
                 vec!["Dem", "Det", "NvM", "FiM"]
@@ -2411,6 +2429,7 @@ pub(in crate::integration) fn files(
                 .map(|_| "FiM"),
         )
         .chain(plan.dem.as_ref().map(|_| "Dem"))
+        .chain(plan.xcp.as_ref().map(|_| "Xcp"))
         .chain(plan.gpt.as_ref().map(|_| "Gpt"))
         .chain(plan.watchdog.wdg.as_ref().map(|_| "Wdg"))
         .chain(plan.watchdog.wdg_if.as_ref().map(|_| "WdgIf"))
