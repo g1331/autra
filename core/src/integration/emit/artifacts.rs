@@ -1061,6 +1061,12 @@ fn merge_delivered_header_contracts(
                     }
                 } else if name.starts_with("Crc_CalculateCRC") {
                     format!("bsw/mem/Crc/src/{name}.c")
+                } else if module == "E2E" && name != "E2E_GetVersionInfo" {
+                    let unit = ["P01", "P02", "P05", "SM"]
+                        .into_iter()
+                        .find(|unit| name.starts_with(&format!("E2E_{unit}")))
+                        .ok_or_else(|| PlanDiagnostic::plan_premise(&name))?;
+                    format!("bsw/lib/E2E/src/E2E_{unit}.c")
                 } else if name == "EcuM_StartupTwo" && !full_ecum {
                     "generated/src/NvM_PBcfg.c".into()
                 } else if name == "EcuM_DeterminePbConfiguration" {
@@ -1335,6 +1341,7 @@ fn select_module_sources(
                     || (module == "Det"
                         && matches!(name, "Det_Callouts.c" | "Det_Externals.h" | "Det_Host.c"))
                     || (module == "Crc" && p.starts_with("bsw/mem/Crc/src/"))
+                    || (module == "E2E" && p.starts_with("bsw/lib/E2E/src/"))
                     || *name == format!("{module}.c")
                     || *name == format!("{module}_PBcfg.c")
                     || *name == format!("{module}_Cfg.h")
@@ -1935,6 +1942,7 @@ fn render_module_resource_consumption(
     } else if matches!(
         module,
         "Crc"
+            | "E2E"
             | "Fee"
             | "Fls"
             | "MemIf"
@@ -2184,6 +2192,7 @@ impl ImplementationPackages {
         let mapping_owners = match module {
             "Arti" => vec!["Os"],
             "Crc" => vec!["Crc"],
+            "E2E" => vec!["E2E", "Crc"],
             "Fee" => vec!["Fee", "Det", "MemAcc"],
             "Fls" => vec!["Fls", "Det"],
             "MemIf" => vec!["MemIf", "Det", "Fee"],
@@ -2365,6 +2374,7 @@ pub(in crate::integration) fn files(
     let modules: &[&str] = &[
         "Can",
         "Crc",
+        "E2E",
         "Fee",
         "Fls",
         "MemIf",

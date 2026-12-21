@@ -259,6 +259,13 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
         "BswM".to_owned(),
         "Crc".to_owned(),
     ];
+    if d.ecu_com().is_ok_and(|com| {
+        com.policies
+            .values()
+            .any(|policy| policy.protection.is_some())
+    }) {
+        modules.push("E2E".to_owned());
+    }
     if d.ecum.is_some() {
         modules.push("EcuM".to_owned());
     }

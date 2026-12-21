@@ -502,6 +502,13 @@ fn cmake_lists(
     );
     // SWS_Crc_00013: archive each algorithm separately, even without linker GC.
     let crc_dir = "bsw/mem/Crc/src/";
+    let e2e_dir = "bsw/lib/E2E/src/";
+    let e2e_units = quoted(
+        &mut sources
+            .iter()
+            .filter(|path| path.starts_with(e2e_dir))
+            .map(|path| format!("${{CMAKE_SOURCE_DIR}}/{path}")),
+    );
     let crc_units = quoted(
         &mut sources
             .iter()
@@ -511,7 +518,7 @@ fn cmake_lists(
     let units = quoted(
         &mut sources
             .iter()
-            .filter(|path| !path.starts_with(crc_dir))
+            .filter(|path| !path.starts_with(crc_dir) && !path.starts_with(e2e_dir))
             .map(|path| format!("${{CMAKE_SOURCE_DIR}}/{path}"))
             .chain(
                 kernel_sources
@@ -622,10 +629,13 @@ else()
 endif()
 add_library(autra_crc STATIC{crc_units}
 )
+add_library(autra_e2e STATIC{e2e_units}
+)
+target_link_libraries(autra_e2e PUBLIC autra_crc)
 add_library(autra_ecu OBJECT{units}
 )
-target_link_libraries(autra_ecu PUBLIC autra_crc)
-foreach(target IN ITEMS autra_crc autra_ecu)
+target_link_libraries(autra_ecu PUBLIC autra_e2e)
+foreach(target IN ITEMS autra_crc autra_e2e autra_ecu)
   target_include_directories(${{target}} PUBLIC{includes}
     ${{AUTRA_EXTRA_INCLUDES}}
   )

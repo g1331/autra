@@ -123,6 +123,7 @@ pub(in crate::integration) fn reserved_memory_scope(name: &str) -> bool {
             | "CanIf"
             | "CanTp"
             | "Crc"
+            | "E2E"
             | "Fee"
             | "Fls"
             | "MemIf"
@@ -371,6 +372,22 @@ pub(in crate::integration) fn seed_reserved_namespace(
             .and_then(|value| value.parse().ok())
         {
             names.insert(comm_service::channels_name(handle));
+        }
+    }
+    names.extend(
+        "E2E_GetVersionInfo E2E_SMCheckInit E2E_SMCheck E2E_CheckSequence"
+            .split_whitespace()
+            .map(str::to_owned),
+    );
+    for profile in ["P01", "P02", "P05"] {
+        for service in [
+            "ProtectInit",
+            "Protect",
+            "CheckInit",
+            "Check",
+            "MapStatusToSM",
+        ] {
+            names.insert(format!("E2E_{profile}{service}"));
         }
     }
     names.extend("COM_EXTENDED COM_P01 COM_P02 COM_P05 COM_E2E_ERROR COM_E2E_OK COM_E2E_REPEATED COM_E2E_WRONG_SEQUENCE Com_ProfileType Com_CheckType Com_ProtectionType Com_PolicyType Com_TransferType Com_RxCalloutType Com_TxCalloutType Rte_COMCbkTAck Ecu_ComTxAcknowledged com_policies com_transfers".split_whitespace().map(str::to_owned));

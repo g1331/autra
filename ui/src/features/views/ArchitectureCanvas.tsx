@@ -976,6 +976,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
                   }),
                 })}
+                {renderModuleCard('E2E')}
                 {renderModuleCard('Dcm', {
                   metricOverride: t('editor.arch.dcmMetric', {
                     services: diag.enabledServiceCount,

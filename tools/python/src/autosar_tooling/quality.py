@@ -434,7 +434,7 @@ def _extract_ui_arch_modules(source: str) -> dict[str, bool] | None:
         return None
     result: dict[str, bool] = {}
     for raw in entries:
-        chunk = raw.strip()
+        chunk = re.sub(r"^(?:\s*//[^\n]*\n)*", "", raw).strip()
         if not chunk:
             continue
         entry_match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:(.*)$", chunk, re.DOTALL)
@@ -505,6 +505,8 @@ def module_capability_errors(
             f"{UI_ARCH_MODEL_PATH.as_posix()}: could not parse ArchModuleNode map in buildArchitectureModel"
         )
         return errors
+    for mod_id in sorted(delivered_runtime - arch_modules.keys()):
+        errors.append(f"{UI_ARCH_MODEL_PATH.as_posix()}: missing delivered runtime module {mod_id}")
     for mod_id, is_planned in sorted(arch_modules.items()):
         if mod_id in delivered_runtime and is_planned:
             errors.append(

@@ -109,6 +109,10 @@ foreach(suite IN ITEMS crc crc_runtime)
 endforeach()
 target_compile_definitions(test_crc_runtime PRIVATE CRC_TEST_MODE=CRC_RUNTIME)
 
+add_executable(test_e2e test_e2e.c)
+target_link_libraries(test_e2e PRIVATE bsw_reference unity)
+add_test(NAME e2e COMMAND test_e2e)
+
 add_executable(test_det test_det.c)
 target_include_directories(test_det PRIVATE "${bsw}/diag/Det/src")
 target_link_libraries(test_det PRIVATE bsw_reference unity)

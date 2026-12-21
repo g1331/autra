@@ -51,7 +51,7 @@ R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COM
 | `E2E_P02_00112233445566778899aabbccddeeff_0_8_1` | 第 0 字节 CRC8H2F，第 1 字节低半字节计数器，先递增再选 16 个 ID 中的一个追加计算。示例列表仅作测试。 |
 | `E2E_P05_0123_0_16_1` | CRC16 低字节在前，紧接 8 位计数器。CRC 输入跳过 CRC 字段，在数据之后附加两字节 Data ID。 |
 
-以 R24-11 FO PRS E2EProtocol §6.5、§6.6、§6.8 和 CP SWS E2ELibrary §8.3 为依据。仅选用上述线上格式和逐帧增量窗，未提供独立 E2E Library 全套 API、无新数据轮询、同步状态机或安全认证。P01、P02 以首个有效帧建立基准，P05 以 255 为初值。CRC 错误不推进计数器。重复或超窗帧不进入 COM 信号存储，P05 对 CRC 正确的超窗帧刷新序号基准。内部 `Ecu_ComCheckStatus` 可读最近的检查结果。
+以 R24-11 FO PRS E2EProtocol §6.5、§6.6、§6.8 和 CP SWS E2ELibrary §8.3 为依据。Com 直接调用[独立 E2E 库](e2e.md)，仅选用上述线上格式和逐帧增量窗。应用自行选择通信监督门限。P01、P02 以首个有效帧建立基准，P05 以 255 为初值。CRC 错误不推进计数器。重复或超窗帧不进入 COM 信号存储，P05 对 CRC 正确的超窗帧刷新序号基准。内部 `Ecu_ComCheckStatus` 可读最近的检查结果。
 
 `tests/c/test_com.c` 检查 P01 规范表 6.6、6.7 向量、三种格式的故障注入及计时与重入。`generated_protected_mixed_frames_and_confirmation` 用生成工程验证路由、保护、回调与确认。
 

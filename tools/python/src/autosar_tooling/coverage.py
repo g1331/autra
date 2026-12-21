@@ -103,7 +103,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         m("CnV2xSec", "ChineseV2XSecurity"), m("ISO15118", "ISO15118Charging")]),
     ("I/O", [d("IoHwAb", "IOHardwareAbstraction")]),
     ("Libraries", [
-        d("Crc", "CRCLibrary"), m("E2E", "E2ELibrary", "v0.3.0"), m("Bfx", "BFXLibrary", "—"),
+        d("Crc", "CRCLibrary"), d("E2E", "E2ELibrary"), m("Bfx", "BFXLibrary", "—"),
         m("Efx", "EFXLibrary", "—"), m("Ifl", "IFLLibrary", "—"), m("Ifx", "IFXLibrary", "—"),
         m("Mfl", "MFLLibrary", "—"), m("Mfx", "MFXLibrary", "—"), m("Msfl", "MSFLibrary", "—"),
         m("McLib", "BSWMulticoreLibrary")]),
@@ -379,6 +379,7 @@ def focused(tallies: dict[str, Tally]) -> str:
         place(label, x + 16 + index * 146, top + 104)
     place("Nm", x + 16, top + 172)
     place("LinSM", x + 162, top + 172)
+    place("E2E", x + 308, top + 172)
     canvas.panel(x, row1, 600, 92, "Communication HW Abstraction")
     place("CanIf", x + 16, row1 + 30)
     place("CanTrcv", x + 162, row1 + 30)
