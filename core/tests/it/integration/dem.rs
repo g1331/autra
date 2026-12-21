@@ -1007,7 +1007,7 @@ fn dem_is_a_scheduled_service_in_both_deliveries() {
             "generated/include/FiM_Cfg.h",
             "generated/include/SchM_FiM.h",
             "generated/src/FiM_PBcfg.c",
-            "bsw/diag/fim/src/FiM.c",
+            "bsw/diag/FiM/src/FiM.c",
             "integration/src/SchM_FiM_Host.c",
         ] {
             assert!(!root.join(path).exists(), "{name} {path}");
@@ -1132,6 +1132,9 @@ fn fim_generates_selected_tables_and_rejects_invalid_relations() {
     let sources = crate::support::dem::with_fim(crate::support::dem::sources());
     let plan = build(&sources).unwrap();
     let files = prepared_pipeline_files(&plan);
+    for path in ["bsw/diag/FiM/src/FiM.c", "bsw/diag/FiM/include/FiM.h"] {
+        assert!(files.iter().any(|(name, _)| name == path), "{path}");
+    }
     let config = files
         .iter()
         .find(|(p, _)| p.ends_with("FiM_Cfg.h"))

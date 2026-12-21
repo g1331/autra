@@ -349,8 +349,8 @@ pub(in crate::integration) fn bsw_catalog(
                 ("FID", "FiM_FunctionIdType", "IN"),
                 ("Permission", "boolean *", "OUT"),
             ],
-            "runtime/bsw/diag/fim/include/FiM.h",
-            "runtime/bsw/diag/fim/src/FiM.c",
+            "runtime/bsw/diag/FiM/include/FiM.h",
+            "runtime/bsw/diag/FiM/src/FiM.c",
         );
     }
     for (symbol, args) in [

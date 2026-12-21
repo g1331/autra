@@ -178,7 +178,7 @@ impl ValidatedIntegrationPlan {
         {
             for name in ["FiM_Types.h", "FiM_Version.h"] {
                 let asset =
-                    super::outputs::trusted_asset(&format!("runtime/bsw/diag/fim/include/{name}"))?;
+                    super::outputs::trusted_asset(&format!("runtime/bsw/diag/FiM/include/{name}"))?;
                 files.push((format!("include/{name}"), asset.bytes.to_vec()));
             }
         }

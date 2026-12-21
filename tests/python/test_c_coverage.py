@@ -215,7 +215,7 @@ class CoverageSourceTests(unittest.TestCase):
         self.assertIn("runtime/bsw/mem/MemIf/src/MemIf.c", modules)
         self.assertIn("runtime/bsw/mem/MemAcc/src/MemAcc.c", modules)
         self.assertIn("runtime/bsw/diag/Dem/src/Dem.c", modules)
-        self.assertIn("runtime/bsw/diag/fim/src/FiM.c", modules)
+        self.assertIn("runtime/bsw/diag/FiM/src/FiM.c", modules)
         self.assertIn("runtime/mcal/Fls/src/Fls.c", modules)
         self.assertIn("runtime/mcal/Gpt/src/Gpt.c", modules)
         self.assertIn("runtime/bsw/sys/EcuM/src/EcuM.c", modules)

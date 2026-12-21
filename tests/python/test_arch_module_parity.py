@@ -1,13 +1,29 @@
-"""Mechanical parity guard between coverage.py and workbench DELIVERED_ARCH_MODULES."""
+"""Keep delivered modules in sync across the workbench, runtime and Cortex-M budget."""
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from autosar_tooling import ROOT, coverage
 
 MODULE_NAVIGATION_TS = ROOT / "ui/src/features/views/model/moduleNavigation.ts"
+DELIVERED_MODULES = {module.label for module in coverage.BSW if module.status == coverage.DELIVERED}
+RUNTIME_MODULES = DELIVERED_MODULES - {"Os"}
+
+
+def runtime_module_names(runtime: Path) -> set[str]:
+    # Compare entry names as strings even on case-insensitive filesystems.
+    groups = [group for group in (runtime / "bsw").iterdir() if group.is_dir()]
+    return {
+        module.name
+        for parent in [*groups, runtime / "mcal"]
+        for module in parent.iterdir()
+        if module.is_dir()
+    }
 
 
 def strip_ts_comments(source: str) -> str:
@@ -57,6 +73,23 @@ def diff_module_sets(expected: set[str], actual: set[str]) -> tuple[list[str], l
 
 
 class ArchModuleParityTests(unittest.TestCase):
+    def test_delivered_modules_have_exact_runtime_directory_names(self):
+        self.assertSetEqual(RUNTIME_MODULES - runtime_module_names(ROOT / "runtime"), set())
+
+    def test_lowercase_runtime_directory_does_not_match(self):
+        with TemporaryDirectory() as directory:
+            runtime = Path(directory)
+            (runtime / "bsw/diag" / "fim").mkdir(parents=True)
+            (runtime / "mcal").mkdir()
+            names = runtime_module_names(runtime)
+            self.assertIn("fim", names)
+            self.assertNotIn("FiM", names)
+
+    def test_cortex_m_budget_requires_delivered_modules(self):
+        budget = ROOT / "tests/baremetal/cortex-m/budget.json"
+        required = json.loads(budget.read_text(encoding="utf-8"))["requiredModules"]
+        self.assertSetEqual(RUNTIME_MODULES - set(required), set())
+
     def test_delivered_bsw_mcal_modules_match_workbench_registry(self):
         self.assertTrue(MODULE_NAVIGATION_TS.is_file(), f"missing {MODULE_NAVIGATION_TS}")
         source = MODULE_NAVIGATION_TS.read_text(encoding="utf-8")
@@ -79,12 +112,9 @@ class ArchModuleParityTests(unittest.TestCase):
         # coverage.BSW holds all BSW (GROUPS) + MCAL modules; RTE (Layer 2) and CROSS specs
         # (StdTypes/PlatformTypes/ComStackTypes/MemMap) are deliberately separated in coverage.py.
         self.assertEqual(coverage.RTE.status, coverage.DELIVERED)
-        coverage_delivered = {
-            module.label for module in coverage.BSW if module.status == coverage.DELIVERED
-        }
         ui_delivered = set(ui_modules_list)
 
-        missing_from_ui, extra_in_ui = diff_module_sets(coverage_delivered, ui_delivered)
+        missing_from_ui, extra_in_ui = diff_module_sets(DELIVERED_MODULES, ui_delivered)
         self.assertEqual(
             (missing_from_ui, extra_in_ui),
             ([], []),
@@ -104,15 +134,12 @@ class ArchModuleParityTests(unittest.TestCase):
         )
 
     def test_parity_check_detects_missing_or_extra_module(self):
-        coverage_delivered = {
-            module.label for module in coverage.BSW if module.status == coverage.DELIVERED
-        }
-        self.assertIn("MemAcc", coverage_delivered)
-        missing, extra = diff_module_sets(coverage_delivered, coverage_delivered - {"MemAcc"})
+        self.assertIn("MemAcc", DELIVERED_MODULES)
+        missing, extra = diff_module_sets(DELIVERED_MODULES, DELIVERED_MODULES - {"MemAcc"})
         self.assertEqual(missing, ["MemAcc"])
         self.assertEqual(extra, [])
 
-        missing, extra = diff_module_sets(coverage_delivered, coverage_delivered | {"PhantomMod"})
+        missing, extra = diff_module_sets(DELIVERED_MODULES, DELIVERED_MODULES | {"PhantomMod"})
         self.assertEqual(missing, [])
         self.assertEqual(extra, ["PhantomMod"])
 

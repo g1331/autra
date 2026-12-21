@@ -10,8 +10,7 @@ pub fn unity_assets() -> &'static [AssetEntry] {
 
 /// Repository-relative implementation asset for a BSW or MCAL module.
 pub(crate) fn runtime_module_source(module: &str) -> Option<&'static AssetEntry> {
-    let directory = if module == "FiM" { "fim" } else { module };
-    let suffix = format!("/{directory}/src/{module}.c");
+    let suffix = format!("/{module}/src/{module}.c");
     EMBEDDED_ASSETS.iter().find(|asset| {
         let path = asset.relative_path;
         (path.starts_with("runtime/bsw/") || path.starts_with("runtime/mcal/"))
