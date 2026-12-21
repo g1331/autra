@@ -25,5 +25,5 @@
 
 | 规则 | 位置 | 依据 | 处置 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 2.5 | `runtime/bsw/diag/fim/include/FiM_Version.h` 中 `FIM_AR_RELEASE_REVISION_VERSION`、`FIM_SW_MAJOR_VERSION`、`FIM_SW_MINOR_VERSION`、`FIM_SW_PATCH_VERSION` | 公开发布固定版本身份，依据 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
-| MISRA C:2012 Directive 4.10 | `runtime/bsw/diag/fim/include/FiM_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 要求逐次处理同一头的 START／STOP，拒绝未知请求、嵌套和错配。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Rule 2.5 | `runtime/bsw/diag/FiM/include/FiM_Version.h` 中 `FIM_AR_RELEASE_REVISION_VERSION`、`FIM_SW_MAJOR_VERSION`、`FIM_SW_MINOR_VERSION`、`FIM_SW_PATCH_VERSION` | 公开发布固定版本身份，依据 SWS_BSW_00059／00256。 | 维护者 原用户决定，ADR 0023 |
+| MISRA C:2012 Directive 4.10 | `runtime/bsw/diag/FiM/include/FiM_MemMap.h` 中 `@file` | SWS_MemMap_00003／00011 要求逐次处理同一头的 START／STOP，拒绝未知请求、嵌套和错配。 | 维护者 原用户决定，ADR 0023 |

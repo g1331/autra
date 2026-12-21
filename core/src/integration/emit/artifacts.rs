@@ -193,7 +193,7 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
     .into_iter()
     .chain(
         delivered
-            .contains_key("bsw/diag/fim/src/FiM.c")
+            .contains_key("bsw/diag/FiM/src/FiM.c")
             .then_some("FiM"),
     )
     .chain(
