@@ -31,7 +31,7 @@ impl Drop for Scratch {
         if std::thread::panicking() {
             eprintln!("scratch retained at {}", self.0.display());
         } else if !super::tooling::c_coverage() {
-            // gcov still needs the compiler notes and generated sources after the test.
+            // llvm-cov still needs the binaries and generated sources after the test.
             let _ = fs::remove_dir_all(&self.0);
         }
     }

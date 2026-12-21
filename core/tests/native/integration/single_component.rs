@@ -237,6 +237,11 @@ fn contract_headers_refuse_mismatched_consumers() {
         let output = compile(name);
         assert!(!output.status.success(), "{name} unexpectedly compiled");
         let diagnostic = String::from_utf8_lossy(&output.stderr);
+        let expected = match (tooling::c_coverage(), expected) {
+            (true, "implicit declaration") => "-Wimplicit-function-declaration",
+            (true, "incompatible pointer") => "-Wincompatible-function-pointer-types",
+            _ => expected,
+        };
         assert!(diagnostic.contains(expected), "{name}: {diagnostic}");
     }
 }

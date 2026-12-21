@@ -189,7 +189,10 @@ def compiler(target: str | None = None) -> str:
     run_native([cc, "--version"], capture_output=True, text=True, check=True, timeout=30)
     machine = run_native([cc, "-dumpmachine"], capture_output=True, text=True, check=True, timeout=30)
     expected_triple = "x86_64-linux-gnu" if target == "linux-x64-controlled-v1" else "x86_64-w64-mingw32"
-    if machine.stdout.strip() != expected_triple:
+    triple = machine.stdout.strip()
+    if os.environ.get("AUTOSAR_C_COVERAGE") == "1":
+        triple = triple.replace("x86_64-pc-linux-gnu", "x86_64-linux-gnu")
+    if triple != expected_triple:
         raise ValueError(f"native OS compiler target triple mismatch: got {machine.stdout.strip()}, expected {expected_triple}")
     return cc
 
@@ -329,7 +332,7 @@ def compile_runtime_objects(
         target, copied, linux, defines, host_failure_injection, harness,
     )
     coverage_flags = (
-        ["--coverage", "-fprofile-update=atomic", "-fprofile-abs-path"]
+        ["-fprofile-instr-generate", "-fprofile-update=atomic", "-fcoverage-mapping"]
         if linux and target == TARGET and os.environ.get("AUTOSAR_C_COVERAGE") == "1"
         else []
     )
@@ -375,7 +378,7 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
         "-o", str(binary),
     ]
     if linux and target == TARGET and os.environ.get("AUTOSAR_C_COVERAGE") == "1":
-        command[1:1] = ["--coverage", "-fprofile-update=atomic", "-fprofile-abs-path", "-Wl,--wrap=_exit",
+        command[1:1] = ["-fprofile-instr-generate", "-fprofile-update=atomic", "-fcoverage-mapping", "-Wl,--wrap=_exit",
                         str(ROOT / "core/tests/fixtures/os/gcov_exit.c")]
         if harness == "lifecycle.c":
             command.insert(1, "-DAUTOSAR_GCOV_DISABLED_FIRST_START")

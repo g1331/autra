@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path
@@ -277,7 +278,10 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
     header.write_text(disconnected, encoding="utf-8")
     print(f"counter_service counter={counter} stage=disconnected compile", flush=True)
     rejected = os_suites.run_native(client_command)
-    os_suites.require(rejected.returncode != 0 and "implicit declaration" in rejected.stderr
+    # Clang reports "call to undeclared function" with the C99 diagnostic ID.
+    coverage = os.environ.get("AUTOSAR_C_COVERAGE") == "1"
+    missing = "-Wimplicit-function-declaration" if coverage else "implicit declaration"
+    os_suites.require(rejected.returncode != 0 and missing in rejected.stderr
             and "Rte_Call_OsService_GetCounterValue" in rejected.stderr
             and "counter_client.c:4:" in rejected.stderr, rejected)
     header.write_text(original_header, encoding="utf-8")
@@ -287,9 +291,12 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
                       encoding="utf-8")
     print(f"counter_service counter={counter} stage=signature-negative compile", flush=True)
     signature = os_suites.run_native(signature_command)
+    # GCC prints the include stack. Clang points directly at the conflicting definition.
+    function = f"OsService_{counter}_GetCounterValue"
+    location = original.count("\n", 0, original.index(function)) + 1 if coverage else 4
     os_suites.require(signature.returncode != 0 and "conflicting types" in signature.stderr
-            and f"OsService_{counter}_GetCounterValue" in signature.stderr
-            and "Rte_OsService.c:4:" in signature.stderr, signature)
+            and function in signature.stderr
+            and f"Rte_OsService.c:{location}:" in signature.stderr, signature)
     print(f"counter_service counter={counter} stage=complete", flush=True)
 
 

@@ -20,7 +20,6 @@ include = ["autosar_tooling*"]
 build = ["cmake==4.4.5", "ninja==1.13.2"]
 coverage = [
     "coverage[toml]==7.17.5",
-    "gcovr==8.8",
 ]
 quality = [
     "clang-format==22.1.8",
