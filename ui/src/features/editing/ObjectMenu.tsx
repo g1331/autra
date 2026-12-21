@@ -1,10 +1,12 @@
 import { ContextMenu } from 'radix-ui';
+import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { commandById } from '../../app/commands';
 import type { InstanceDefinitionOption, ObjectProjection } from '../../ipc/types';
+import { iconSize } from '../../shared/ui/icons';
 import { indexProjection, parentInstanceDefinitionOptions } from '../views/model';
 
 type MenuController = Pick<
@@ -136,37 +138,70 @@ export function ObjectContextMenu({
   );
 }
 
+export type TreeSubtreeContextActions = {
+  canExpand: (treeKey: string) => boolean;
+  canCollapse: (treeKey: string) => boolean;
+  expandSubtree: (treeKey: string) => void;
+  collapseSubtree: (treeKey: string) => void;
+};
+
 /** One menu owner for a tree, rather than global keyboard listeners per row. */
 export function ObjectTreeContextMenu({
   controller,
   objects,
+  subtreeActions,
   children,
 }: {
   controller: MenuController | (() => MenuController);
   objects: ReadonlyMap<string, ObjectProjection> | null;
+  subtreeActions?: TreeSubtreeContextActions | null;
   children: ReactNode;
 }) {
-  const [objectId, setObjectId] = useState<string | null>(null);
+  const { t } = useLocale();
+  const [target, setTarget] = useState<{ objectId: string | null; treeKey: string | null }>({
+    objectId: null,
+    treeKey: null,
+  });
   const [open, setOpen] = useState(false);
-  const current = objectId ? objects?.get(objectId) : null;
-  const available = Boolean(current && (current.writable || isAtomicComponent(current)));
-  if (objectId !== null && !available) {
-    setObjectId(null);
+  const current = target.objectId ? (objects?.get(target.objectId) ?? null) : null;
+  const hasObjectActions = Boolean(current && (current.writable || isAtomicComponent(current)));
+  const canExpandBranch = Boolean(
+    target.treeKey && objects !== null && subtreeActions?.canExpand(target.treeKey),
+  );
+  const canCollapseBranch = Boolean(
+    target.treeKey && objects !== null && subtreeActions?.canCollapse(target.treeKey),
+  );
+  const hasBranchActions = canExpandBranch || canCollapseBranch;
+  const available = hasObjectActions || hasBranchActions;
+  if ((target.objectId !== null || target.treeKey !== null) && !available) {
+    setTarget({ objectId: null, treeKey: null });
     setOpen(false);
   }
   function selectTarget(event: SyntheticEvent<HTMLElement>) {
     const row =
       event.target instanceof Element
-        ? event.target.closest<HTMLElement>('[data-object-id]')
+        ? event.target.closest<HTMLElement>('[data-tree-key], [data-object-id]')
         : null;
-    const candidate = row && objects?.get(row.dataset.objectId ?? '');
-    if (!candidate || (!candidate.writable && !isAtomicComponent(candidate))) {
+    const treeKey = row?.dataset.treeKey ?? null;
+    const objectId = row?.dataset.objectId ?? null;
+    const candidate = objectId ? (objects?.get(objectId) ?? null) : null;
+    const nextObjectOk = Boolean(candidate && (candidate.writable || isAtomicComponent(candidate)));
+    const nextBranchOk = Boolean(
+      treeKey &&
+      objects !== null &&
+      subtreeActions &&
+      (subtreeActions.canExpand(treeKey) || subtreeActions.canCollapse(treeKey)),
+    );
+    if (!nextObjectOk && !nextBranchOk) {
       event.preventDefault();
-      setObjectId(null);
+      setTarget({ objectId: null, treeKey: null });
       setOpen(false);
       return;
     }
-    setObjectId(candidate.objectId);
+    setTarget({
+      objectId: nextObjectOk && candidate ? candidate.objectId : null,
+      treeKey: nextBranchOk ? treeKey : null,
+    });
   }
   return (
     <ContextMenu.Root open={open && available} onOpenChange={setOpen}>
@@ -181,7 +216,38 @@ export function ObjectTreeContextMenu({
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className="menu-popup" loop>
-          {current ? <ObjectMenuItems controller={controller} object={current} /> : null}
+          {hasObjectActions && current ? (
+            <ObjectMenuItems controller={controller} object={current} />
+          ) : null}
+          {hasObjectActions && hasBranchActions ? <ContextMenu.Separator /> : null}
+          {hasBranchActions && target.treeKey && subtreeActions ? (
+            <>
+              {canExpandBranch ? (
+                <ContextMenu.Item
+                  className="menu-item"
+                  data-testid="tree-menu-expand-branch"
+                  onSelect={() => subtreeActions.expandSubtree(target.treeKey!)}
+                >
+                  <span className="menu-item-label">
+                    <ChevronsUpDown size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('editor.tree.expandBranchAll')}</span>
+                  </span>
+                </ContextMenu.Item>
+              ) : null}
+              {canCollapseBranch ? (
+                <ContextMenu.Item
+                  className="menu-item"
+                  data-testid="tree-menu-collapse-branch"
+                  onSelect={() => subtreeActions.collapseSubtree(target.treeKey!)}
+                >
+                  <span className="menu-item-label">
+                    <ChevronsDownUp size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('editor.tree.collapseBranchAll')}</span>
+                  </span>
+                </ContextMenu.Item>
+              ) : null}
+            </>
+          ) : null}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

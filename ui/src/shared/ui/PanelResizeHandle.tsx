@@ -28,13 +28,20 @@ const panels = {
 type Panel = keyof typeof panels;
 
 function geometry(handle: HTMLElement, kind: Panel) {
-  const panel =
-    kind === 'tools'
-      ? handle.parentElement?.querySelector<HTMLElement>('.tool-content')
-      : handle.parentElement;
-  const container = panel?.closest<HTMLElement>(
+  const container = handle.closest<HTMLElement>(
     kind === 'tools' ? '.central-workspace' : '.workspace-frame',
   );
+  const panel =
+    kind === 'tools'
+      ? (handle.closest('.bottom-tools')?.querySelector<HTMLElement>('.tool-content') ??
+        handle.parentElement?.querySelector<HTMLElement>('.tool-content'))
+      : kind === 'tree'
+        ? (handle.closest<HTMLElement>('.project-tree') ??
+          container?.querySelector<HTMLElement>('.project-tree') ??
+          handle.parentElement)
+        : (handle.closest<HTMLElement>('.inspector-pane') ??
+          container?.querySelector<HTMLElement>('.inspector-pane') ??
+          handle.parentElement);
   if (!panel || !container || !panel.getClientRects().length) return null;
   if (!container.clientWidth || !container.clientHeight) return null;
   const root = panel.closest<HTMLElement>('.app-shell') ?? container;

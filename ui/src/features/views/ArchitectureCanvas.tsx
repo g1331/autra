@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CircleCheck, GitFork } from 'lucide-react';
+import { ArrowRight, CircleCheck, Download, FileUp, FolderTree, GitFork } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale } from '../../i18n';
 import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
@@ -545,13 +545,16 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         </div>
         <div className="stage-actions">
           <button type="button" disabled={!canImportDbc} onClick={() => c.openProjectEntry('dbc')}>
-            {t('action.importDbc')}
+            <FileUp size={iconSize.inline} aria-hidden="true" />
+            <span>{t('action.importDbc')}</span>
           </button>
           <button type="button" disabled={!canExportDbc} onClick={() => void c.previewExportDbc()}>
-            {t('action.exportDbc')}
+            <Download size={iconSize.inline} aria-hidden="true" />
+            <span>{t('action.exportDbc')}</span>
           </button>
           <button type="button" onClick={() => c.openDocument({ kind: 'configuration' })}>
-            {t('editor.views.ecucTree')}
+            <FolderTree size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.views.ecucTree')}</span>
           </button>
         </div>
       </header>

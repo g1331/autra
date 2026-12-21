@@ -393,6 +393,7 @@ test('the tree context menu offers allowed children, rename and removal', async 
     'Add CanIfInitHohCfg',
     'Rename',
     translate('editor.objects.removeInstance'),
+    translate('editor.tree.collapseBranchAll'),
   ]);
   fireEvent.click(menu.getByRole('menuitem', { name: translate('editor.objects.removeInstance') }));
   expect(c.stageChange).toHaveBeenCalledWith({
@@ -402,13 +403,15 @@ test('the tree context menu offers allowed children, rename and removal', async 
     expectedShortName: 'CanIfInitCfg',
   });
   cleanup();
-  // While changes cannot be prepared, the items stay readable but do nothing.
+  // While changes cannot be prepared, the editing items stay readable but do nothing (view-only branch toggle remains available).
   const busy = controller({ setTreeRevealId: vi.fn(), actionReason: () => 'Busy' });
   const blocked = render(createElement(ProjectTree, { controller: busy }));
   fireEvent.contextMenu(blocked.getByRole('treeitem', { name: 'CanIfInitCfg' }));
   const items = within(await blocked.findByRole('menu')).getAllByRole('menuitem');
-  expect(items.every((item) => item.getAttribute('aria-disabled') === 'true')).toBe(true);
-  fireEvent.click(items[0]);
+  const editItems = items.filter((item) => !item.dataset.testid?.startsWith('tree-menu-'));
+  expect(editItems.length).toBeGreaterThan(0);
+  expect(editItems.every((item) => item.getAttribute('aria-disabled') === 'true')).toBe(true);
+  fireEvent.click(editItems[0]);
   expect(busy.stageChange).not.toHaveBeenCalled();
 });
 
@@ -455,7 +458,9 @@ test('the tree menu reads availability when it opens, not when the rows were mem
   view.rerender(createElement(ProjectTree, { controller: busy }));
   fireEvent.contextMenu(view.getByRole('treeitem', { name: 'CanIfInitCfg' }));
   const items = within(await view.findByRole('menu')).getAllByRole('menuitem');
-  expect(items.every((item) => item.getAttribute('aria-disabled') === 'true')).toBe(true);
+  const editItems = items.filter((item) => !item.dataset.testid?.startsWith('tree-menu-'));
+  expect(editItems.length).toBeGreaterThan(0);
+  expect(editItems.every((item) => item.getAttribute('aria-disabled') === 'true')).toBe(true);
 });
 
 test('Enter while an input method composes text does not apply', () => {

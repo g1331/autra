@@ -11,6 +11,8 @@ import {
   CircleX,
   History,
   LoaderCircle,
+  Maximize2,
+  Minimize2,
   TriangleAlert,
 } from 'lucide-react';
 import type { Workbench } from './useWorkbench';
@@ -90,8 +92,12 @@ function ToolStatusIcon({ status }: { status: string }) {
 export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) {
   const { t, text } = useLocale();
   const [retainedWindow, setRetainedWindow] = useState<ToolWindow | null>(c.toolWindow);
+  const [maximized, setMaximized] = useState(false);
   if (c.toolWindow !== null && c.toolWindow !== retainedWindow) {
     setRetainedWindow(c.toolWindow);
+  }
+  if (c.toolWindow === null && maximized) {
+    setMaximized(false);
   }
   useEffect(() => {
     if (c.toolWindow !== null || retainedWindow === null) return;
@@ -103,9 +109,74 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
   }, [c.toolWindow, retainedWindow]);
   const visibleWindow = c.toolWindow ?? retainedWindow;
   const open = c.toolWindow !== null;
+  const isMaximized = open && maximized;
+  const recentLogs = (c.operationLog ?? []).slice(-100);
   return (
-    <section className="bottom-tools" aria-label={t('editor.tools.heading')}>
-      {open ? <PanelResizeHandle kind="tools" /> : null}
+    <section
+      className={`bottom-tools${open ? ' is-open' : ''}${isMaximized ? ' is-maximized' : ''}`}
+      aria-label={t('editor.tools.heading')}
+    >
+      {open && !isMaximized ? <PanelResizeHandle kind="tools" /> : null}
+      <nav className="tool-tabs" aria-label={t('editor.tools.bottom')}>
+        <div className="tool-tabs-list">
+          {(Object.keys(toolLabels) as ToolWindow[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="ghost-button"
+              aria-pressed={c.toolWindow === key}
+              onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
+            >
+              {text(toolLabels[key])}
+              {key === 'problems' ? <small>{c.problemCount}</small> : null}
+            </button>
+          ))}
+        </div>
+        <div className="tool-tabs-actions">
+          {open && visibleWindow === 'problems' ? (
+            <div className="tool-header-actions">
+              <ProblemsExportReportAction controller={c} />
+              <ProblemsValidateAction controller={c} />
+            </div>
+          ) : null}
+          {open ? (
+            <Tooltip
+              label={t(isMaximized ? 'editor.tools.restoreHeight' : 'editor.tools.maximize')}
+            >
+              <button
+                type="button"
+                className="ghost-button icon-button tool-tabs-maximize"
+                data-testid="bottom-panel-maximize"
+                aria-label={t(isMaximized ? 'editor.tools.restoreHeight' : 'editor.tools.maximize')}
+                aria-pressed={isMaximized}
+                onClick={() => setMaximized((previous) => !previous)}
+              >
+                {isMaximized ? (
+                  <Minimize2 size={iconSize.inline} aria-hidden="true" />
+                ) : (
+                  <Maximize2 size={iconSize.inline} aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
+          ) : null}
+          <Tooltip label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}>
+            <button
+              type="button"
+              className="ghost-button icon-button tool-tabs-toggle"
+              data-testid="bottom-panel-toggle"
+              aria-label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}
+              aria-expanded={open}
+              onClick={() => c.setToolWindow(open ? null : (c.lastToolWindow ?? 'problems'))}
+            >
+              {open ? (
+                <ChevronDown size={iconSize.control} aria-hidden="true" />
+              ) : (
+                <ChevronUp size={iconSize.control} aria-hidden="true" />
+              )}
+            </button>
+          </Tooltip>
+        </div>
+      </nav>
       <div
         className={`tool-content${open ? '' : ' is-collapsed'}`}
         role={open ? 'region' : undefined}
@@ -115,17 +186,6 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
       >
         {visibleWindow ? (
           <>
-            <header>
-              <strong>{text(toolLabels[visibleWindow])}</strong>
-              <div className="tool-header-actions">
-                {visibleWindow === 'problems' ? (
-                  <>
-                    <ProblemsExportReportAction controller={c} />
-                    <ProblemsValidateAction controller={c} />
-                  </>
-                ) : null}
-              </div>
-            </header>
             {visibleWindow === 'problems' ? (
               <div>
                 <div className="validation-scopes">
@@ -248,73 +308,76 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
               </div>
             ) : null}
             {visibleWindow === 'log' ? (
-              <div>
-                <CopyText
-                  text={() =>
-                    c.operationLog
-                      .map(
-                        (entry) =>
-                          `${commandLabel(entry.command)} (${entry.command}) · ${t(editorStatusKeys[entry.outcome])}\n${text(entry.detail)}`,
-                      )
-                      .join('\n\n')
-                  }
-                  label={t('action.copyLog')}
-                />
-                <p className="field-help">{t('editor.tools.sessionHelp')}</p>
-                {c.operationLog.slice(-100).map((entry, index) => (
-                  <Disclosure
-                    key={`${entry.command}-${index}`}
-                    variant="inline"
-                    className="tool-log-entry"
-                    label={
-                      <span className="tool-log-summary">
-                        <ToolStatusIcon status={entry.outcome} />
-                        <span>
-                          {commandLabel(entry.command)} · {t(editorStatusKeys[entry.outcome])}
-                        </span>
-                      </span>
+              <div className="tool-log-panel">
+                <div className="tool-log-bar">
+                  <p className="field-help">{t('editor.tools.sessionHelp')}</p>
+                  {recentLogs.length > 0 ? (
+                    <CopyText
+                      text={() =>
+                        c.operationLog
+                          .map((entry) => {
+                            const head = `${commandLabel(entry.command)} · ${t(editorStatusKeys[entry.outcome])}`;
+                            const body = entry.detail ? text(entry.detail).trim() : '';
+                            return body ? `${head}\n${body}` : head;
+                          })
+                          .join('\n\n')
+                      }
+                      label={t('action.copyLog')}
+                    />
+                  ) : null}
+                </div>
+                {recentLogs.length === 0 ? (
+                  <p className="empty-state">{t('editor.tools.logEmpty')}</p>
+                ) : (
+                  recentLogs.map((entry, index) => {
+                    const detailText = entry.detail ? text(entry.detail).trim() : '';
+                    const entryLabel = `${commandLabel(entry.command)} · ${t(editorStatusKeys[entry.outcome])}`;
+                    if (!detailText) {
+                      return (
+                        <div
+                          key={`${entry.command}-${index}`}
+                          className={`tool-log-entry tool-log-plain${entry.outcome === 'failed' ? ' is-failed' : ''}`}
+                        >
+                          <span className="tool-log-summary">
+                            <ToolStatusIcon status={entry.outcome} />
+                            <span>{entryLabel}</span>
+                          </span>
+                        </div>
+                      );
                     }
-                  >
-                    <OwnedLog text={entry.detail} label={t('editor.dialog.details')} />
-                  </Disclosure>
-                ))}
+                    return (
+                      <div
+                        key={`${entry.command}-${index}`}
+                        className={`tool-log-entry${entry.outcome === 'failed' ? ' is-failed' : ''}`}
+                      >
+                        <div className="tool-log-disclosure-row">
+                          <Disclosure
+                            variant="inline"
+                            className="tool-log-disclosure"
+                            label={
+                              <span className="tool-log-summary">
+                                <ToolStatusIcon status={entry.outcome} />
+                                <span>{entryLabel}</span>
+                              </span>
+                            }
+                          >
+                            <OwnedLog text={entry.detail!} label={t('editor.dialog.details')} />
+                          </Disclosure>
+                          {entry.outcome === 'failed' ? (
+                            <div className="tool-log-error-copy">
+                              <CopyText text={detailText} label={t('action.copyDetails')} />
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             ) : null}
           </>
         ) : null}
       </div>
-      <nav className="tool-tabs" aria-label={t('editor.tools.bottom')}>
-        <div className="tool-tabs-list">
-          {(Object.keys(toolLabels) as ToolWindow[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="ghost-button"
-              aria-pressed={c.toolWindow === key}
-              onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
-            >
-              {text(toolLabels[key])}
-              {key === 'problems' ? <small>{c.problemCount}</small> : null}
-            </button>
-          ))}
-        </div>
-        <Tooltip label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}>
-          <button
-            type="button"
-            className="ghost-button icon-button tool-tabs-toggle"
-            data-testid="bottom-panel-toggle"
-            aria-label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}
-            aria-expanded={open}
-            onClick={() => c.setToolWindow(open ? null : (c.lastToolWindow ?? 'problems'))}
-          >
-            {open ? (
-              <ChevronDown size={iconSize.control} aria-hidden="true" />
-            ) : (
-              <ChevronUp size={iconSize.control} aria-hidden="true" />
-            )}
-          </button>
-        </Tooltip>
-      </nav>
     </section>
   );
 }

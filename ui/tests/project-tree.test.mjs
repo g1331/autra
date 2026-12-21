@@ -243,7 +243,7 @@ test('a wide tree shares global menu keyboard listeners across its object rows',
   }
 });
 
-test('the shared tree menu resolves nested targets, refuses groups and restores row focus', async () => {
+test('the shared tree menu resolves nested targets, offers branch toggles on groups, refuses readonly leaves, and restores row focus', async () => {
   const first = object('first', null, 'IMPLEMENTATION-DATA-TYPE', 'First');
   const second = object('second', null, 'IMPLEMENTATION-DATA-TYPE', 'Second');
   const readonly = {
@@ -260,7 +260,11 @@ test('the shared tree menu resolves nested targets, refuses groups and restores 
   });
   const view = render(createElement(ProjectTree, { controller: c }));
   fireEvent.contextMenu(view.getByRole('treeitem', { name: 'Types' }));
-  expect(view.queryByRole('menu')).toBeNull();
+  const groupMenu = await view.findByRole('menu');
+  expect(within(groupMenu).getByTestId('tree-menu-collapse-branch')).toBeTruthy();
+  expect(within(groupMenu).queryByRole('menuitem', { name: /Remove|Rename/ })).toBeNull();
+  fireEvent.keyDown(groupMenu, { key: 'Escape' });
+  await waitFor(() => expect(view.queryByRole('menu')).toBeNull());
   fireEvent.contextMenu(view.getByRole('treeitem', { name: 'Readonly' }));
   expect(view.queryByRole('menu')).toBeNull();
   const firstRow = view.getByRole('treeitem', { name: 'First' });
@@ -285,7 +289,7 @@ test.each(['removed', 'readonly', 'files'])(
   async (change) => {
     const c = controllerFor({ actionReason: () => null });
     const view = render(createElement(ProjectTree, { controller: c }));
-    fireEvent.contextMenu(view.getByRole('treeitem', { name: 'Can' }));
+    fireEvent.contextMenu(view.getByRole('treeitem', { name: 'CanGeneral' }));
     await view.findByRole('menu');
     const invalid =
       change === 'files'
@@ -296,9 +300,9 @@ test.each(['removed', 'readonly', 'files'])(
               ...c.projection,
               objects:
                 change === 'removed'
-                  ? c.projection.objects.filter((item) => item.objectId !== 'can')
+                  ? c.projection.objects.filter((item) => item.objectId !== 'canGeneral')
                   : c.projection.objects.map((item) =>
-                      item.objectId === 'can' ? { ...item, writable: false } : item,
+                      item.objectId === 'canGeneral' ? { ...item, writable: false } : item,
                     ),
             },
           };
@@ -306,7 +310,7 @@ test.each(['removed', 'readonly', 'files'])(
     await waitFor(() => expect(view.queryByRole('menu')).toBeNull());
     view.rerender(createElement(ProjectTree, { controller: c }));
     expect(view.queryByRole('menu')).toBeNull();
-    fireEvent.contextMenu(view.getByRole('treeitem', { name: 'Can' }));
+    fireEvent.contextMenu(view.getByRole('treeitem', { name: 'CanGeneral' }));
     expect(await view.findByRole('menu')).toBeTruthy();
   },
 );

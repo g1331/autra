@@ -50,12 +50,25 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
     if (state.integrationInspection) acceptIntegration(state.integrationInspection);
   }
 
-  function inspectIntegration() {
+  function runInspectIntegration(recordLog: boolean) {
     void run(
       { kind: 'action', label: message('activity.validate') },
       () => call('inspect_integration'),
       (report) => {
         acceptIntegration(report);
+        const validationDetail = report.description
+          ? message('workflow.stage.integrationValidated')
+          : message('workflow.stage.blockingErrors', { count: report.diagnostics.length });
+        if (recordLog || !report.description) {
+          field('operationLog')((logs) => [
+            ...logs,
+            {
+              command: 'inspect_integration',
+              outcome: report.description ? 'done' : 'failed',
+              detail: validationDetail,
+            },
+          ]);
+        }
         setIntegrationNotice(
           message(
             report.description
@@ -64,15 +77,17 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
           ),
         );
         // Standard inputs are validated by this inspection; every surface reads this stage.
-        markStage(
-          'validate',
-          report.description ? 'done' : 'failed',
-          report.description
-            ? message('workflow.stage.integrationValidated')
-            : message('workflow.stage.blockingErrors', { count: report.diagnostics.length }),
-        );
+        markStage('validate', report.description ? 'done' : 'failed', validationDetail);
       },
     );
+  }
+
+  function inspectIntegration() {
+    runInspectIntegration(true);
+  }
+
+  function inspectIntegrationAuto() {
+    runInspectIntegration(false);
   }
 
   function applyIntegration() {
@@ -126,6 +141,7 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
     previewVariantSelection,
     acceptIntegration,
     inspectIntegration,
+    inspectIntegrationAuto,
     applyIntegration,
     restoreIntegrationDraft,
   };

@@ -38,6 +38,7 @@
   .collapsible-grid,
   .collapsible-chevron,
   .tree-chevron,
+  .tree-subtree-actions,
   .seg-btn,
   .panel-tabs [role='tab'],
   .palette-mode-btn,
@@ -87,6 +88,7 @@
 :root[data-reduced-motion='true'] .collapsible-grid,
 :root[data-reduced-motion='true'] .collapsible-chevron,
 :root[data-reduced-motion='true'] .tree-chevron,
+:root[data-reduced-motion='true'] .tree-subtree-actions,
 :root[data-reduced-motion='true'] .seg-btn,
 :root[data-reduced-motion='true'] .panel-tabs [role='tab'],
 :root[data-reduced-motion='true'] .palette-mode-btn,
@@ -195,6 +197,10 @@
   }
   .workspace-frame.is-islands > .inspector-pane .inspector-pane-inner {
     width: 100%;
+  }
+  /* Overlay drawer uses fixed narrow width; hide desktop flex-gutter inspector sash. */
+  .workspace-frame.is-islands > .panel-resize-inspector {
+    display: none;
   }
 }
 @media (max-width: 1250px) {

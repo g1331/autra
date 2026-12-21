@@ -102,7 +102,7 @@ function useWorkbenchController() {
     refreshTestbenchStatus: testbench.refreshTestbenchStatus,
   });
 
-  useInspectIntegration(session, integration.inspectIntegration);
+  useInspectIntegration(session, integration.inspectIntegrationAuto);
   useSyncAssemblyProjection(session, assembly.loadAssemblyProjection);
   useSyncGatewayProjection(session, gateway.loadGatewayProjection);
   useSyncLinProjection(session, lin.loadLinProjection);

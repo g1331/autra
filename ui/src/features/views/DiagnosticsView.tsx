@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { AlertTriangle, CircleCheck } from 'lucide-react';
+import { AlertTriangle, CircleCheck, Cpu, Download, FolderTree } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { DiagFocusTab } from '../../app/shellState';
 import { BatchBar } from '../editing/ObjectEditor';
 import { SelectField } from '../../shared/ui/SelectField';
+import { iconSize } from '../../shared/ui/icons';
 import { formatDecIdentifier } from './bitLayout';
 import {
   buildDiagnosticsModel,
@@ -259,17 +260,20 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
             onClick={() => void c.exportOdxD?.()}
             data-testid="diag-export-odx"
           >
-            {t('action.exportOdx')}
+            <Download size={iconSize.inline} aria-hidden="true" />
+            <span>{t('action.exportOdx')}</span>
           </button>
           <button
             type="button"
             onClick={() => c.openDocument({ kind: 'testbench' })}
             data-testid="diag-open-testbench"
           >
-            {t('editor.diag.openTestbench')}
+            <Cpu size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.diag.openTestbench')}</span>
           </button>
           <button type="button" onClick={jumpToModuleTree} data-testid="diag-open-ecuc">
-            {t('editor.views.openInEcuc')}
+            <FolderTree size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.views.openInEcuc')}</span>
           </button>
         </div>
       </header>

@@ -6,6 +6,9 @@ import {
   ChevronDown,
   ChevronUp,
   CircleCheck,
+  Download,
+  FileUp,
+  FolderTree,
   GitFork,
   Grid3x3,
   Info,
@@ -623,7 +626,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             title={dbcActionReasonText}
             onClick={openUnifiedDbcDialog}
           >
-            {t('action.dbcDeltaUpdate')}
+            <FileUp size={iconSize.inline} aria-hidden="true" />
+            <span>{t('action.dbcDeltaUpdate')}</span>
           </button>
           <button
             type="button"
@@ -632,13 +636,16 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             title={ldfActionReasonText}
             onClick={() => c.openLdfImport()}
           >
-            {t('action.importLdf')}
+            <FileUp size={iconSize.inline} aria-hidden="true" />
+            <span>{t('action.importLdf')}</span>
           </button>
           <button type="button" disabled={!canExportDbc} onClick={() => void c.previewExportDbc()}>
-            {t('editor.comm.exportChannelDbc')}
+            <Download size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.comm.exportChannelDbc')}</span>
           </button>
           <button type="button" onClick={jumpToEcucTree}>
-            {t('editor.views.openInEcuc')}
+            <FolderTree size={iconSize.inline} aria-hidden="true" />
+            <span>{t('editor.views.openInEcuc')}</span>
           </button>
         </div>
       </header>
@@ -855,7 +862,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               title={ldfActionReasonText}
               onClick={() => c.openLdfImport()}
             >
-              <Plus size={iconSize.inline} aria-hidden="true" />
+              <FileUp size={iconSize.inline} aria-hidden="true" />
               <span>{t('action.importLdf')}</span>
             </button>
           </div>

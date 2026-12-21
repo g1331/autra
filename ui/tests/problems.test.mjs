@@ -341,7 +341,8 @@ test('Problems drawer header exposes a compact 1-click Validate button that resp
   });
 
   const view = render(createElement(ToolWindows, { controller: activeCtrl }));
-  const header = view.container.querySelector('.tool-content > header');
+  const header = view.container.querySelector('.tool-tabs');
+  expect(view.container.querySelector('.tool-content > header')).toBeNull();
   const validateBtn = within(header).getByRole('button', { name: translate('action.validate') });
   expect(validateBtn.getAttribute('aria-disabled')).toBeNull();
   fireEvent.click(validateBtn);

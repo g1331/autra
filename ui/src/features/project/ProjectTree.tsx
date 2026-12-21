@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   Cpu,
   ExternalLink,
@@ -24,7 +25,6 @@ import type { LucideIcon } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import type { Workbench } from '../../app/useWorkbench';
 import { labelFromPath } from '../../shared/ui/forms';
-import { PanelResizeHandle } from '../../shared/ui/PanelResizeHandle';
 import { workspaceTitle } from '../../shared/ui/labels';
 import { Tabs, tabPanelProps } from './Tabs';
 import { iconSize } from '../../shared/ui/icons';
@@ -38,6 +38,8 @@ import { Tooltip } from '../../shared/ui/Tooltip';
 type ProjectTreeView = Workbench;
 
 const rowHeight = 30;
+const stickyRowHeight = 26;
+const maxStickyLevels = 3;
 const overscan = 8;
 
 const moduleIcons = new Map<string, LucideIcon>([
@@ -144,13 +146,22 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
   const scroller = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  const [viewport, setViewport] = useState({ top: 0, height: window.innerHeight });
+  const [viewport, setViewport] = useState({
+    top: 0,
+    height: window.innerHeight,
+    scrollbarWidth: 0,
+  });
   useLayoutEffect(() => {
     const tree = scroller.current;
     if (!tree) return;
-    const observer = new ResizeObserver(() =>
-      setViewport({ top: tree.scrollTop, height: tree.clientHeight || window.innerHeight }),
-    );
+    const syncViewport = () =>
+      setViewport({
+        top: tree.scrollTop,
+        height: tree.clientHeight || window.innerHeight,
+        scrollbarWidth: Math.max(0, tree.offsetWidth - tree.clientWidth),
+      });
+    syncViewport();
+    const observer = new ResizeObserver(syncViewport);
     observer.observe(tree);
     return () => observer.disconnect();
   }, []);
@@ -216,16 +227,23 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     }
     const parents = new Map<string, string>();
     const collapsibleKeys: string[] = [];
-    const link = (node: TreeNode) => {
-      if (node.children.length > 0) collapsibleKeys.push(node.key);
+    const subtreeCollapsible = new Map<string, string[]>();
+    const link = (node: TreeNode): string[] => {
+      const keys: string[] = [];
+      if (node.children.length > 0) {
+        collapsibleKeys.push(node.key);
+        keys.push(node.key);
+      }
       node.children.forEach((child) => {
         parents.set(child.key, node.key);
-        link(child);
+        keys.push(...link(child));
       });
+      if (keys.length > 0) subtreeCollapsible.set(node.key, keys);
+      return keys;
     };
     tree.forEach(link);
     const byId = new Map(objects.map((object) => [object.objectId, object]));
-    return { tree, searchText, paths, parents, collapsibleKeys, byId };
+    return { tree, searchText, paths, parents, collapsibleKeys, subtreeCollapsible, byId };
   }, [c.projection]);
   const marks = useObjectMarks(c, index.tree);
   const effectiveObjectRevealId =
@@ -248,6 +266,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       siblings: number;
     }[] = [];
     const rowIndexByKey = new Map<string, number>();
+    const lastDescendantByKey = new Map<string, number>();
     let hasExpandedCollapsible = false;
 
     if (!query) {
@@ -268,6 +287,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             siblings,
           });
           if (hasChildren && expanded) visitAll(node.children, depth + 1, node.key);
+          lastDescendantByKey.set(node.key, rows.length - 1);
         }
       };
       visitAll(index.tree, 1, null);
@@ -299,16 +319,77 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             siblings,
           });
           if (node.children.length > 0) visitFiltered(node.children, depth + 1, node.key);
+          lastDescendantByKey.set(node.key, rows.length - 1);
         }
       };
       visitFiltered(index.tree, 1, null);
     }
-    return { rows, rowIndexByKey, hasExpandedCollapsible };
+    return { rows, rowIndexByKey, lastDescendantByKey, hasExpandedCollapsible };
   }, [index, c.treeFilter, effectiveObjectRevealId, collapsed]);
+  const isFiltered = c.treeFilter.trim().length > 0;
   const activeInRows = c.activeObjectId ? model.rowIndexByKey.has(c.activeObjectId) : false;
-  const canCollapseAll =
-    c.treeMode === 'objects' && !c.treeFilter.trim() && model.hasExpandedCollapsible;
+  const canCollapseAll = c.treeMode === 'objects' && !isFiltered && model.hasExpandedCollapsible;
   const selectionSet = useMemo(() => new Set(c.objectSelection), [c.objectSelection]);
+  const expandSubtree = useCallback(
+    (key: string) => {
+      const keys = index.subtreeCollapsible.get(key);
+      if (!keys?.length) return;
+      actions.current.setTreeRevealId(null);
+      markExpandedParent(key);
+      setCollapsed((previous) => {
+        const next = new Set(previous);
+        for (const entry of keys) next.delete(entry);
+        return next;
+      });
+    },
+    [index.subtreeCollapsible, markExpandedParent],
+  );
+  const collapseSubtree = useCallback(
+    (key: string) => {
+      const keys = index.subtreeCollapsible.get(key);
+      if (!keys?.length) return;
+      actions.current.setTreeRevealId(null);
+      clearJustExpanded();
+      setCollapsed((previous) => {
+        const next = new Set(previous);
+        for (const entry of keys) next.add(entry);
+        return next;
+      });
+    },
+    [index.subtreeCollapsible, clearJustExpanded],
+  );
+  const toggleSingle = useCallback(
+    (key: string, expanded: boolean) => {
+      actions.current.setTreeRevealId(null);
+      if (expanded) clearJustExpanded();
+      else markExpandedParent(key);
+      setCollapsed((previous) => {
+        const next = new Set(previous);
+        if (expanded) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
+    [clearJustExpanded, markExpandedParent],
+  );
+  const subtreeContextActions = useMemo(
+    () =>
+      c.treeMode !== 'objects' || isFiltered
+        ? null
+        : {
+            canExpand: (treeKey: string) => {
+              const keys = index.subtreeCollapsible.get(treeKey);
+              return Boolean(keys?.some((entry) => collapsed.has(entry)));
+            },
+            canCollapse: (treeKey: string) => {
+              const keys = index.subtreeCollapsible.get(treeKey);
+              return Boolean(keys?.some((entry) => !collapsed.has(entry)));
+            },
+            expandSubtree,
+            collapseSubtree,
+          },
+    [c.treeMode, isFiltered, index.subtreeCollapsible, collapsed, expandSubtree, collapseSubtree],
+  );
   function collapseAll() {
     if (!canCollapseAll) return;
     c.setTreeRevealId(null);
@@ -318,6 +399,36 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     viewport.top,
     Math.max(0, model.rows.length * rowHeight - viewport.height),
   );
+  const stickyRows = useMemo(() => {
+    if (c.treeMode !== 'objects' || scrollTop <= 0 || model.rows.length === 0) return [];
+    const baseIdx = Math.min(model.rows.length - 1, Math.floor(scrollTop / rowHeight));
+    const baseRow = model.rows[baseIdx];
+    const chain: number[] = [];
+    let parentKey = baseRow.parent;
+    while (parentKey) {
+      const parentIdx = model.rowIndexByKey.get(parentKey);
+      if (parentIdx === undefined) break;
+      chain.push(parentIdx);
+      parentKey = model.rows[parentIdx].parent;
+    }
+    chain.reverse();
+    if (baseIdx * rowHeight < scrollTop && baseRow.node.children.length > 0 && baseRow.expanded) {
+      chain.push(baseIdx);
+    }
+    const kept: { rowIndex: number; row: (typeof model.rows)[number] }[] = [];
+    for (const candidateIdx of chain) {
+      if (kept.length >= maxStickyLevels) break;
+      const row = model.rows[candidateIdx];
+      const lastDescIdx = model.lastDescendantByKey.get(row.node.key) ?? candidateIdx;
+      const topCovered = candidateIdx * rowHeight < scrollTop + kept.length * stickyRowHeight;
+      const hasVisibleContentBelow =
+        (lastDescIdx + 1) * rowHeight > scrollTop + (kept.length + 1) * stickyRowHeight;
+      if (topCovered && hasVisibleContentBelow) {
+        kept.push({ rowIndex: candidateIdx, row });
+      }
+    }
+    return kept;
+  }, [c.treeMode, scrollTop, model]);
   const start = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
   const end = Math.min(
     model.rows.length,
@@ -338,14 +449,39 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     if (!tree || position < 0) return;
     const top = position * rowHeight;
     const height = tree.clientHeight || viewport.height;
+    const row = model.rows[position];
+    let ancestors = 0;
+    let cursor = row?.parent ?? null;
+    while (cursor && ancestors < maxStickyLevels) {
+      ancestors += 1;
+      const parentIdx = model.rowIndexByKey.get(cursor);
+      cursor = parentIdx !== undefined ? model.rows[parentIdx].parent : null;
+    }
+    const stickyOffset = top > 0 ? ancestors * stickyRowHeight : 0;
     const next =
-      top < tree.scrollTop
-        ? top
+      top - stickyOffset < tree.scrollTop
+        ? Math.max(0, top - stickyOffset)
         : top + rowHeight > tree.scrollTop + height
           ? top + rowHeight - height
           : tree.scrollTop;
     tree.scrollTop = next;
-    setViewport({ top: next, height });
+    setViewport((prev) => ({ ...prev, top: next, height }));
+  }
+  function scrollToStickyAncestor(rowIndex: number, stickyIndex: number) {
+    const tree = scroller.current;
+    const targetRow = model.rows[rowIndex];
+    if (!tree || !targetRow) return;
+    const nextTop = Math.max(0, rowIndex * rowHeight - stickyIndex * stickyRowHeight);
+    tree.scrollTop = nextTop;
+    setViewport((prev) => ({
+      ...prev,
+      top: nextTop,
+      height: tree.clientHeight || prev.height,
+    }));
+    pendingFocus.current = targetRow.node.key;
+    if (targetRow.node.type === 'object') {
+      void actions.current.selectObject(targetRow.node.object.objectId, false);
+    }
   }
   function focusRow(position: number) {
     const row = model.rows[position];
@@ -379,17 +515,6 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
   }, [revealPosition, c.treeMode, c.treeVisible, revealSeq]);
   const objectRows = useMemo(() => {
     if (c.treeMode !== 'objects') return null;
-    const toggle = (key: string, expanded: boolean) => {
-      actions.current.setTreeRevealId(null);
-      if (expanded) clearJustExpanded();
-      else markExpandedParent(key);
-      setCollapsed((previous) => {
-        const next = new Set(previous);
-        if (expanded) next.add(key);
-        else next.delete(key);
-        return next;
-      });
-    };
     return mounted.map((position) => {
       const {
         node,
@@ -417,7 +542,12 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       const select = (multiple: boolean) =>
         object
           ? void actions.current.selectObject(object.objectId, multiple)
-          : toggle(node.key, expanded);
+          : toggleSingle(node.key, expanded);
+      const subtreeKeys = node.children.length ? index.subtreeCollapsible.get(node.key) : undefined;
+      const canExpandSubtree = Boolean(
+        !isFiltered && subtreeKeys?.some((entry) => collapsed.has(entry)),
+      );
+      const canCollapseSubtree = Boolean(!isFiltered && node.children.length > 0 && expanded);
       const row = (
         <div
           key={node.key}
@@ -468,7 +598,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           {node.children.length ? (
             <button
               type="button"
-              className="ghost-button"
+              className="ghost-button tree-toggle-btn"
               tabIndex={-1}
               aria-label={t(expanded ? 'editor.tree.collapseObject' : 'editor.tree.expandObject', {
                 name,
@@ -476,7 +606,12 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
               })}
               onClick={(event) => {
                 event.stopPropagation();
-                toggle(node.key, expanded);
+                if (event.altKey) {
+                  if (expanded) collapseSubtree(node.key);
+                  else expandSubtree(node.key);
+                } else {
+                  toggleSingle(node.key, expanded);
+                }
               }}
             >
               <ChevronRight size={iconSize.inline} className="tree-chevron" aria-hidden="true" />
@@ -488,6 +623,44 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             <Icon size={iconSize.inline} aria-hidden="true" className={objectRoleClass(object)} />
           ) : null}
           <span className="tree-name">{name}</span>
+          {canExpandSubtree || canCollapseSubtree ? (
+            <span className="tree-subtree-actions">
+              {canExpandSubtree ? (
+                <Tooltip label={t('editor.tree.expandSubtree', { lng: language })}>
+                  <button
+                    type="button"
+                    className="ghost-button tree-subtree-btn"
+                    tabIndex={-1}
+                    data-testid={`tree-expand-subtree-${node.key}`}
+                    aria-label={t('editor.tree.expandSubtree', { lng: language })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      expandSubtree(node.key);
+                    }}
+                  >
+                    <ChevronsUpDown size={iconSize.inline - 1} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              ) : null}
+              {canCollapseSubtree ? (
+                <Tooltip label={t('editor.tree.collapseSubtree', { lng: language })}>
+                  <button
+                    type="button"
+                    className="ghost-button tree-subtree-btn"
+                    tabIndex={-1}
+                    data-testid={`tree-collapse-subtree-${node.key}`}
+                    aria-label={t('editor.tree.collapseSubtree', { lng: language })}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      collapseSubtree(node.key);
+                    }}
+                  >
+                    <ChevronsDownUp size={iconSize.inline - 1} aria-hidden="true" />
+                  </button>
+                </Tooltip>
+              ) : null}
+            </span>
+          ) : null}
           {node.type === 'group' ? <small>{node.children.length}</small> : null}
           <MarkIcons mark={mark} />
         </div>
@@ -506,8 +679,11 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     language,
     t,
     justExpandedParentKey,
-    clearJustExpanded,
-    markExpandedParent,
+    isFiltered,
+    collapsed,
+    toggleSingle,
+    expandSubtree,
+    collapseSubtree,
   ]);
   const sourceQuery = c.treeFilter.trim().toLocaleLowerCase();
   const sources =
@@ -595,7 +771,6 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       aria-hidden={!c.treeVisible || undefined}
       inert={!c.treeVisible || undefined}
     >
-      {c.treeVisible ? <PanelResizeHandle kind="tree" /> : null}
       <div className="project-tree-inner">
         <header>
           <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
@@ -668,91 +843,176 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           <ObjectTreeContextMenu
             controller={() => actions.current}
             objects={c.treeMode === 'objects' ? index.byId : null}
+            subtreeActions={subtreeContextActions}
           >
-            <div
-              ref={scroller}
-              className="tree-content"
-              onScroll={(event) => {
-                if (justExpandedParentKey !== null) clearJustExpanded();
-                setViewport({
-                  top: event.currentTarget.scrollTop,
-                  height: event.currentTarget.clientHeight || window.innerHeight,
-                });
-              }}
-              onFocusCapture={(event) =>
-                setFocusedKey(
-                  event.target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey ?? null,
-                )
-              }
-              role="tree"
-              aria-label={
-                c.treeMode === 'objects'
-                  ? t('editor.objects.heading')
-                  : t('editor.tree.sourceFiles')
-              }
-              aria-multiselectable
-              onKeyDown={keyboard}
-            >
-              {c.treeMode === 'objects' ? (
+            <div className="tree-scroll-host">
+              {stickyRows.length > 0 ? (
                 <div
-                  role="presentation"
-                  style={{ position: 'relative', height: model.rows.length * rowHeight }}
+                  className="tree-sticky-headers"
+                  data-testid="tree-sticky-headers"
+                  role="region"
+                  aria-label={t('editor.tree.stickyHeaders')}
+                  style={
+                    viewport.scrollbarWidth > 0 ? { right: viewport.scrollbarWidth } : undefined
+                  }
                 >
-                  {objectRows}
-                </div>
-              ) : (
-                sources.map((source, index) => {
-                  const fileName = labelFromPath(source.path);
-                  const isRevealed = revealedSourceId === source.sourceId;
-                  return (
-                    <div key={source.sourceId} className="tree-file-entry">
-                      <button
-                        type="button"
-                        role="treeitem"
-                        data-source-id={source.sourceId}
-                        data-revealed={isRevealed ? 'true' : undefined}
-                        tabIndex={
-                          c.activeSourceId === source.sourceId ||
-                          (!activeSourceInRows && index === 0)
-                            ? 0
-                            : -1
-                        }
-                        aria-level={1}
-                        aria-selected={c.activeSourceId === source.sourceId}
-                        className={
-                          isRevealed ? 'tree-row ghost-button is-revealed' : 'tree-row ghost-button'
-                        }
-                        onClick={() => {
-                          c.setTreeRevealId(null);
-                          void c.readSource(source.sourceId);
-                        }}
+                  {stickyRows.map(({ rowIndex, row }, stickyIdx) => {
+                    const { node, depth } = row;
+                    const name =
+                      node.type === 'group'
+                        ? t(groupLabelKeys[node.group], { lng: language })
+                        : moduleLabel(node.object);
+                    const object = node.type === 'object' ? node.object : null;
+                    const Icon = object
+                      ? ((object.kind === 'ECUC-MODULE-CONFIGURATION-VALUES'
+                          ? moduleIcons.get(name)
+                          : undefined) ??
+                        objectIcons.get(object.kind) ??
+                        FileCode2)
+                      : null;
+                    const mark = marks.get(node.key);
+                    return (
+                      <div
+                        key={node.key}
+                        className={`tree-sticky-row${node.type === 'group' ? ' is-group' : ''}`}
+                        data-testid={`tree-sticky-row-${node.key}`}
+                        data-tree-key={node.key}
+                        data-object-id={object?.objectId}
+                        style={{ paddingLeft: `${depth * 12}px`, height: stickyRowHeight }}
                       >
-                        <FileCode2 size={iconSize.inline} aria-hidden="true" />
-                        <span className="tree-name" title={displayPath(source.path)}>
-                          {fileName}
-                        </span>
-                        <small>
-                          {source.readonly ? t('editor.common.readonly') : t('editor.tree.source')}
-                        </small>
-                      </button>
-                      {c.native ? (
-                        <Tooltip label={t('editor.tree.revealFile', { name: fileName })}>
-                          <button
-                            type="button"
-                            className="ghost-button icon-button tree-file-reveal"
-                            tabIndex={-1}
-                            aria-label={t('editor.tree.revealFile', { name: fileName })}
-                            onClick={() => void c.openInFileManager(source.path)}
-                          >
-                            <ExternalLink size={iconSize.inline - 1} aria-hidden="true" />
-                          </button>
-                        </Tooltip>
-                      ) : null}
-                    </div>
-                  );
-                })
-              )}
-              {!c.projection ? <p className="empty-state">{t('editor.tree.loading')}</p> : null}
+                        <button
+                          type="button"
+                          className="ghost-button tree-sticky-chevron-btn"
+                          tabIndex={-1}
+                          aria-label={t('editor.tree.collapseObject', { name, lng: language })}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            scrollToStickyAncestor(rowIndex, stickyIdx);
+                            if (event.altKey) collapseSubtree(node.key);
+                            else toggleSingle(node.key, true);
+                          }}
+                        >
+                          <ChevronRight
+                            size={iconSize.inline}
+                            className="tree-chevron is-expanded"
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost-button tree-sticky-jump-btn"
+                          title={t('editor.tree.jumpToParent', { name, lng: language })}
+                          onClick={() => scrollToStickyAncestor(rowIndex, stickyIdx)}
+                        >
+                          {Icon && object ? (
+                            <Icon
+                              size={iconSize.inline}
+                              aria-hidden="true"
+                              className={objectRoleClass(object)}
+                            />
+                          ) : null}
+                          <span className="tree-name">{name}</span>
+                          {node.type === 'group' ? <small>{node.children.length}</small> : null}
+                          <MarkIcons mark={mark} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div
+                ref={scroller}
+                className="tree-content"
+                onScroll={(event) => {
+                  if (justExpandedParentKey !== null) clearJustExpanded();
+                  setViewport({
+                    top: event.currentTarget.scrollTop,
+                    height: event.currentTarget.clientHeight || window.innerHeight,
+                    scrollbarWidth: Math.max(
+                      0,
+                      event.currentTarget.offsetWidth - event.currentTarget.clientWidth,
+                    ),
+                  });
+                }}
+                onFocusCapture={(event) =>
+                  setFocusedKey(
+                    event.target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey ?? null,
+                  )
+                }
+                role="tree"
+                aria-label={
+                  c.treeMode === 'objects'
+                    ? t('editor.objects.heading')
+                    : t('editor.tree.sourceFiles')
+                }
+                aria-multiselectable
+                onKeyDown={keyboard}
+              >
+                {c.treeMode === 'objects' ? (
+                  <div
+                    role="presentation"
+                    style={{ position: 'relative', height: model.rows.length * rowHeight }}
+                  >
+                    {objectRows}
+                  </div>
+                ) : (
+                  sources.map((source, index) => {
+                    const fileName = labelFromPath(source.path);
+                    const isRevealed = revealedSourceId === source.sourceId;
+                    return (
+                      <div key={source.sourceId} className="tree-file-entry">
+                        <button
+                          type="button"
+                          role="treeitem"
+                          data-source-id={source.sourceId}
+                          data-revealed={isRevealed ? 'true' : undefined}
+                          tabIndex={
+                            c.activeSourceId === source.sourceId ||
+                            (!activeSourceInRows && index === 0)
+                              ? 0
+                              : -1
+                          }
+                          aria-level={1}
+                          aria-selected={c.activeSourceId === source.sourceId}
+                          className={
+                            isRevealed
+                              ? 'tree-row ghost-button is-revealed'
+                              : 'tree-row ghost-button'
+                          }
+                          onClick={() => {
+                            c.setTreeRevealId(null);
+                            void c.readSource(source.sourceId);
+                          }}
+                        >
+                          <FileCode2 size={iconSize.inline} aria-hidden="true" />
+                          <span className="tree-name" title={displayPath(source.path)}>
+                            {fileName}
+                          </span>
+                          <small>
+                            {source.readonly
+                              ? t('editor.common.readonly')
+                              : t('editor.tree.source')}
+                          </small>
+                        </button>
+                        {c.native ? (
+                          <Tooltip label={t('editor.tree.revealFile', { name: fileName })}>
+                            <button
+                              type="button"
+                              className="ghost-button icon-button tree-file-reveal"
+                              tabIndex={-1}
+                              aria-label={t('editor.tree.revealFile', { name: fileName })}
+                              onClick={() => void c.openInFileManager(source.path)}
+                            >
+                              <ExternalLink size={iconSize.inline - 1} aria-hidden="true" />
+                            </button>
+                          </Tooltip>
+                        ) : null}
+                      </div>
+                    );
+                  })
+                )}
+                {!c.projection ? <p className="empty-state">{t('editor.tree.loading')}</p> : null}
+              </div>
             </div>
           </ObjectTreeContextMenu>
         </div>

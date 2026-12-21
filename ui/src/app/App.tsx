@@ -1479,6 +1479,7 @@ export default function App() {
                 <ProjectTree controller={c} />
               </div>
             ) : null}
+            {c.workspace && c.treeVisible ? <PanelResizeHandle kind="tree" /> : null}
             <section className="central-workspace" data-testid="central-workspace">
               {c.workspace ? (
                 <>
@@ -1716,6 +1717,7 @@ export default function App() {
               ) : null}
               {c.workspace ? <ToolWindows controller={c} /> : null}
             </section>
+            {c.workspace && c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
             {c.workspace && inspectorPhase !== 'unmounted' ? (
               <aside
                 ref={inspectorRef}
@@ -1725,7 +1727,6 @@ export default function App() {
                 aria-hidden={!c.inspectorVisible || undefined}
                 inert={!c.inspectorVisible || undefined}
               >
-                {c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
                 <div className="inspector-pane-inner">
                   <div className="panel-tabs">
                     <Tabs
