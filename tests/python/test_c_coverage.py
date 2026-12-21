@@ -207,7 +207,9 @@ class CoverageSourceTests(unittest.TestCase):
             source.relative_to(ROOT).as_posix()
             for source in module_sources(ROOT / "runtime")
         }
-        self.assertEqual(len(modules), 43)
+        self.assertEqual(len(modules), 48)
+        for source in ("E2E", "E2E_P01", "E2E_P02", "E2E_P05", "E2E_SM"):
+            self.assertIn(f"runtime/bsw/lib/E2E/src/{source}.c", modules)
         for routine in ("8", "8H2F", "16", "16ARC", "32", "32P4", "32P76", "64"):
             self.assertIn(f"runtime/bsw/mem/Crc/src/Crc_CalculateCRC{routine}.c", modules)
         self.assertIn("runtime/bsw/mem/MemIf/src/MemIf.c", modules)
