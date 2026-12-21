@@ -3,7 +3,8 @@ import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { CopyText, Dialog, TextSnapshot } from '../../shared/ui/Dialog';
 import { Disclosure } from '../../shared/ui/Primitives';
-import { fileStatusLabel, ownerLabel, targetLabel } from '../../shared/ui/labels';
+import { targetLabel } from '../../shared/ui/labels';
+import { GenerationPreviewViewer } from './GenerationPreviewViewer';
 import { GitDiffViewer } from './GitDiffViewer';
 
 export function renderApplicationPreview(
@@ -110,6 +111,7 @@ export function renderApplicationPreview(
                 key={selected.path}
                 title={selected.path}
                 titleText={selected.path}
+                filePath={selected.path}
                 text={selected.contents}
                 label={t('workflow.application.seedSnapshot')}
               />
@@ -125,6 +127,7 @@ export function renderApplicationPreview(
             <section>
               <TextSnapshot
                 title={t('workflow.application.before')}
+                filePath="project.autra"
                 text={preview.manifestBefore}
                 label={t('workflow.application.manifestBefore')}
               />
@@ -132,6 +135,7 @@ export function renderApplicationPreview(
             <section>
               <TextSnapshot
                 title={t('workflow.application.manifestAfter')}
+                filePath="project.autra"
                 text={preview.manifestAfter}
                 label={t('workflow.application.manifestAfter')}
               />
@@ -299,100 +303,11 @@ export function renderGenerationPreview(
               : t('workflow.generation.explanation')}
           </p>
         </div>
-        <div className="preview-layout">
-          <nav aria-label={t('workflow.generation.files')}>
-            {preview.files.map((item) => (
-              <button
-                type="button"
-                key={item.path}
-                className="ghost-button"
-                aria-current={file?.path === item.path ? 'true' : undefined}
-                onClick={() => c.setGenerationPreviewPath(item.path)}
-              >
-                {item.path}
-                <small>
-                  {fileStatusLabel(item.status)} ·{' '}
-                  {item.owner ? ownerLabel(item.owner) : t('workflow.generation.ownerUnavailable')}
-                </small>
-              </button>
-            ))}
-          </nav>
-          <section>
-            {file ? (
-              <>
-                <div className="preview-file-meta">
-                  <span className="preview-file-meta-path mono" title={file.path}>
-                    {file.path}
-                  </span>
-                  <dl className="preview-file-meta-dl">
-                    <div className="preview-file-meta-item">
-                      <dt>{t('workflow.generation.owner')}</dt>
-                      <dd>
-                        {file.owner
-                          ? ownerLabel(file.owner)
-                          : t('workflow.generation.backendUnavailable')}
-                      </dd>
-                    </div>
-                    <div className="preview-file-meta-item">
-                      <dt>{t('workflow.generation.producer')}</dt>
-                      <dd className="mono">
-                        {file.producerId ?? t('workflow.generation.backendUnavailable')}
-                      </dd>
-                    </div>
-                    {file.snapshotOf ? (
-                      <div className="preview-file-meta-item">
-                        <dt>{t('workflow.generation.snapshotSource')}</dt>
-                        <dd className="mono">{file.snapshotOf}</dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </div>
-                <div className="preview-compare">
-                  <div>
-                    {file.before !== null ? (
-                      <TextSnapshot
-                        key={file.path + ':before'}
-                        title={t('workflow.generation.before')}
-                        text={file.before}
-                        label={t('workflow.generation.snapshotBefore')}
-                      />
-                    ) : (
-                      <section className="text-snapshot is-empty">
-                        <div className="snapshot-header">
-                          <span className="snapshot-title">{t('workflow.generation.before')}</span>
-                        </div>
-                        <p className="snapshot-empty-body">
-                          {t('workflow.generation.newOrBinary')}
-                        </p>
-                      </section>
-                    )}
-                  </div>
-                  <div>
-                    {file.after !== null ? (
-                      <TextSnapshot
-                        key={file.path + ':after'}
-                        title={t('workflow.generation.after')}
-                        text={file.after}
-                        label={t('workflow.generation.snapshotAfter')}
-                      />
-                    ) : (
-                      <section className="text-snapshot is-empty">
-                        <div className="snapshot-header">
-                          <span className="snapshot-title">{t('workflow.generation.after')}</span>
-                        </div>
-                        <p className="snapshot-empty-body">
-                          {file.status === 'removed'
-                            ? t('workflow.generation.removed')
-                            : t('workflow.generation.binary')}
-                        </p>
-                      </section>
-                    )}
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </section>
-        </div>
+        <GenerationPreviewViewer
+          files={preview.files}
+          selectedPath={file?.path ?? ''}
+          onSelectPath={c.setGenerationPreviewPath}
+        />
       </Dialog>
     );
   }

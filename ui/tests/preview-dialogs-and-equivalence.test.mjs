@@ -291,12 +291,12 @@ test('ProjectPreview uses full-width banner, single-row snapshot header, and rea
   expect(dialog.classList.contains('preview-split-dialog')).toBe(true);
   expect(dialog.querySelector('.preview-banner')).not.toBeNull();
 
-  // Single-row snapshot header contains both filename and Copy button.
+  // Single-row snapshot header contains both filename and Copy full content button.
   const snapshotHeader = dialog.querySelector('.text-snapshot .snapshot-header');
   expect(snapshotHeader).not.toBeNull();
   expect(snapshotHeader.querySelector('.snapshot-title').textContent).toBe('extract.arxml');
   expect(
-    within(snapshotHeader).getByRole('button', { name: translate('action.copy') }),
+    within(snapshotHeader).getByRole('button', { name: translate('editor.codeViewer.copyFull') }),
   ).toBeTruthy();
 
   // Accepted extensions render cleanly in a collapsed Disclosure, never raw JSON.stringify.
@@ -530,7 +530,8 @@ test('all split preview dialogs (DBC export, generation, save, application) use 
   expect(genDialog.classList.contains('preview-split-dialog')).toBe(true);
   expect(genDialog.querySelector('.preview-banner')).not.toBeNull();
   expect(genDialog.querySelector('.preview-file-meta-path').textContent).toBe('src/Rte.c');
-  expect(genDialog.querySelectorAll('.preview-compare .snapshot-header')).toHaveLength(2);
+  expect(genDialog.querySelector('[data-testid="generation-preview-viewer"]')).not.toBeNull();
+  expect(genDialog.querySelector('[data-testid="gen-diff-view"]')).not.toBeNull();
   cleanup();
 
   // 3. Save preview
@@ -1102,11 +1103,13 @@ test('IntegrationPanel accepts equivalent hex/decimal CAN IDs, keeps decimal-onl
   expect(fieldTitleRule).not.toContain('overflow-wrap: anywhere');
 });
 
-test('Dialog.css scopes TextSnapshot max-height: none to preview dialogs without removing source-document height cap', () => {
+test('VirtualCodeViewer and SourceDocument CSS provide bounded virtual scroll viewport without 40k pre paging', () => {
   const css = workbenchStyles();
-  const baseBlock = css.match(/\.text-snapshot\s*>\s*pre\s*\{[^}]*\}/)?.[0] ?? '';
-  const previewBlock =
-    css.match(/\.workbench-dialog\.preview\s+\.text-snapshot\s*>\s*pre\s*\{[^}]*\}/)?.[0] ?? '';
-  expect(baseBlock).not.toContain('max-height: none');
-  expect(previewBlock).toContain('max-height: none');
+  const viewportBlock = css.match(/\.vcv-viewport\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(viewportBlock).toContain('overflow: auto');
+  expect(viewportBlock).toContain('flex: 1');
+  expect(viewportBlock).toContain('min-height: 0');
+  const sourceDocBlock = css.match(/\.source-document\s*\{[^}]*\}/)?.[0] ?? '';
+  expect(sourceDocBlock).toContain('display: flex');
+  expect(sourceDocBlock).toContain('height: 100%');
 });

@@ -211,6 +211,7 @@ export function renderProjectPreview(
                 key={selected.path}
                 title={selected.path}
                 titleText={selected.path}
+                filePath={selected.path}
                 text={selected.contents}
                 label={t('workflow.project.snapshot')}
               />
@@ -394,6 +395,7 @@ export function renderDbcExportPreview(
               key={selected.channelName}
               title={selected.suggestedFileName}
               titleText={selected.suggestedFileName}
+              filePath={selected.suggestedFileName}
               text={selected.contents}
               label={t('workflow.dbc.exportSnapshot')}
             />

@@ -53,7 +53,8 @@ import { IntegrationDelivery } from '../features/delivery/IntegrationDelivery';
 import { computeProgressPercent, updatePhaseLabelKey } from '../features/settings/updateFormat';
 import { ProjectTree } from '../features/project/ProjectTree';
 import { ObjectInspector } from '../features/editing/ObjectEditor';
-import { CopyText, Dialog, rememberDialogOpener, TextSnapshot } from '../shared/ui/Dialog';
+import { CopyText, Dialog, rememberDialogOpener } from '../shared/ui/Dialog';
+import { VirtualCodeViewer } from '../shared/ui/VirtualCodeViewer';
 import { KeyValueList, KeyValueRow } from '../shared/ui/Primitives';
 import { NotificationCenter } from './NotificationCenter';
 import { WorkspaceNoticeToast } from './NoticeToast';
@@ -1663,6 +1664,7 @@ export default function App() {
                         <div className="source-document stage-fluid">
                           <header className="source-heading">
                             <h2>{labelFromPath(source?.path ?? '')}</h2>
+                            <span className="role-tag">{t('editor.common.readonly')}</span>
                             <span
                               className="mono source-path"
                               title={displayPath(source?.path ?? '')}
@@ -1675,9 +1677,8 @@ export default function App() {
                                 label={t('action.copyPath')}
                               />
                             ) : null}
-                            <span className="role-tag">{t('editor.common.readonly')}</span>
                           </header>
-                          <p className="field-help">
+                          <p className="field-help source-help">
                             {source?.readonly
                               ? t('shell.app.sourceReadonly')
                               : t('shell.app.sourceTransaction')}
@@ -1685,10 +1686,16 @@ export default function App() {
                           {source &&
                           c.activeSourceId === source.sourceId &&
                           c.sourceText !== null ? (
-                            <TextSnapshot
-                              key={source?.sourceId}
+                            <VirtualCodeViewer
+                              key={source.sourceId}
                               text={c.sourceText}
+                              filePath={source.path}
                               label={t('shell.app.fullSource')}
+                              onOpenExternal={
+                                c.native && c.openInFileManager
+                                  ? () => void c.openInFileManager(source.path)
+                                  : undefined
+                              }
                             />
                           ) : (
                             <p>{t('shell.app.noSource')}</p>
