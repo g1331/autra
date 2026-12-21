@@ -1,4 +1,4 @@
-//! Hand-written zero-dependency LIN 2.1 / 2.2 LDF lexer and recursive-descent parser.
+//! Hand-written LIN 2.1 / 2.2 LDF lexer and recursive-descent parser.
 
 use super::{
     LdfDiagnostic, LdfDiagnosticSeverity, LdfEncodingRule, LdfFrame, LdfFrameDirection,
@@ -33,7 +33,7 @@ fn lex(source: &str) -> Result<Vec<Token>, LdfDiagnostic> {
     let mut i = 0usize;
     let mut line = 1usize;
     let mut tokens = Vec::new();
-    while i < bytes.len() {
+    while let Some(character) = source[i..].chars().next() {
         let ch = bytes[i];
         if ch == b'\n' {
             line += 1;
@@ -73,24 +73,22 @@ fn lex(source: &str) -> Result<Vec<Token>, LdfDiagnostic> {
             i += 1;
             let mut text = String::new();
             let mut closed = false;
-            while i < bytes.len() {
-                let c = bytes[i];
-                if c == b'"' {
-                    i += 1;
+            let mut escaped = false;
+            for c in source[i..].chars() {
+                i += c.len_utf8();
+                if c == '\n' {
+                    line += 1;
+                }
+                if escaped {
+                    escaped = false;
+                } else if c == '\\' {
+                    escaped = true;
+                    continue;
+                } else if c == '"' {
                     closed = true;
                     break;
                 }
-                if c == b'\n' {
-                    line += 1;
-                }
-                if c == b'\\' && i + 1 < bytes.len() {
-                    i += 1;
-                    text.push(bytes[i] as char);
-                    i += 1;
-                } else {
-                    text.push(c as char);
-                    i += 1;
-                }
+                text.push(c);
             }
             if !closed {
                 return Err(LdfDiagnostic {
@@ -165,7 +163,7 @@ fn lex(source: &str) -> Result<Vec<Token>, LdfDiagnostic> {
                 severity: LdfDiagnosticSeverity::Error,
                 code: "LDF_UNEXPECTED_CHAR".into(),
                 line,
-                message: format!("unexpected character '{}'", ch as char),
+                message: format!("unexpected character '{character}'"),
             });
         }
     }
@@ -1078,17 +1076,17 @@ impl Parser {
 
 /// Parse an LDF 2.1 / 2.2 document from UTF-8 text.
 pub fn parse_ldf(source: &str) -> Result<ParsedLdf, LdfDiagnostic> {
-    let tokens = lex(source)?;
+    let tokens = lex(source.strip_prefix('\u{feff}').unwrap_or(source))?;
     Parser::new(tokens).parse_file()
 }
 
 /// Read and parse an LDF 2.1 / 2.2 file from disk.
 pub fn parse_ldf_file(path: &Path) -> Result<ParsedLdf, LdfDiagnostic> {
-    let text = fs::read_to_string(path).map_err(|err| LdfDiagnostic {
+    let bytes = fs::read(path).map_err(|err| LdfDiagnostic {
         severity: LdfDiagnosticSeverity::Error,
         code: "LDF_IO_ERROR".into(),
         line: 0,
         message: format!("failed to read LDF '{}': {err}", path.display()),
     })?;
-    parse_ldf(&text)
+    parse_ldf(&crate::network_text::decode(&bytes))
 }

@@ -50,6 +50,39 @@ fn default_ldf_request(ldf_path: String) -> LdfWorkspaceImportRequest {
 }
 
 #[test]
+fn ldf_file_and_workspace_preserve_chinese_descriptions_and_source_bytes() {
+    use autosar_config_core::ldf::{LdfEncodingRule, parse_ldf_file};
+    use sha2::{Digest, Sha256};
+
+    let scratch = Scratch::new();
+    let (ws, _) = open_standard_ecu_workspace(&scratch);
+    let path = scratch.0.join("body.ldf");
+    let source = format!(
+        "// 后视镜\n{}",
+        SAMPLE_LIN22_LDF.replace("Unfolded", "已展开")
+    );
+    let (gbk, _, errors) = encoding_rs::GBK.encode(&source);
+    assert!(!errors);
+    for bytes in [
+        source.as_bytes().to_vec(),
+        format!("\u{feff}{source}").into_bytes(),
+        gbk.into_owned(),
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        let parsed = parse_ldf_file(&path).unwrap();
+        assert!(matches!(
+            &parsed.signal_encodings[1].rules[0],
+            LdfEncodingRule::Logical { description: Some(text), .. } if text == "已展开"
+        ));
+        let request = default_ldf_request(path.to_string_lossy().into_owned());
+        let preview = preview_ldf_workspace_import(&ws, &request).unwrap();
+        assert_eq!(preview.source_lines[0], "// 后视镜");
+        assert_eq!(preview.ldf_sha256, hex::encode(Sha256::digest(&bytes)));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
 fn ldf_import_auto_creates_comm_channel_commits_atomically_and_undoes_in_one_step() {
     let scratch = Scratch::new();
     let (mut ws, _dir) = open_standard_ecu_workspace(&scratch);

@@ -150,21 +150,11 @@ pub(crate) fn read_channel_inputs(
     Ok(inputs)
 }
 
-fn decode_dbc_bytes(bytes: &[u8]) -> Result<String, LocalizedText> {
-    if bytes.is_empty() {
+fn parse_single_dbc(input: &DbcTextInput) -> Result<Dbc, LocalizedText> {
+    if input.bytes.is_empty() {
         return Err(crate::product_message!("backend.dbc.empty_file"));
     }
-    let text = match std::str::from_utf8(bytes) {
-        Ok(utf8) => utf8.to_owned(),
-        Err(_) => can_dbc::decode_cp1252(bytes)
-            .ok_or_else(|| crate::product_message!("backend.dbc.encoding_unsupported"))?
-            .into_owned(),
-    };
-    Ok(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
-}
-
-fn parse_single_dbc(input: &DbcTextInput) -> Result<Dbc, LocalizedText> {
-    let text = decode_dbc_bytes(&input.bytes)?;
+    let text = crate::network_text::decode(&input.bytes);
     if text.trim().is_empty() {
         return Err(crate::product_message!(
             "backend.dbc.parse_failed",
@@ -172,7 +162,7 @@ fn parse_single_dbc(input: &DbcTextInput) -> Result<Dbc, LocalizedText> {
             "error" => "empty file"
         ));
     }
-    let dbc = Dbc::try_from(text.as_str()).map_err(|error| {
+    let dbc = Dbc::try_from(text.as_ref()).map_err(|error| {
         crate::product_message!(
             "backend.dbc.parse_failed",
             "file" => &input.file_name,
@@ -1420,5 +1410,41 @@ pub(crate) fn format_f64(value: f64) -> String {
         format!("{}", value.trunc() as i64)
     } else {
         format!("{value}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_and_delta_preserve_frame_and_signal_comments() {
+        let source = r#"VERSION ""
+BS_:
+BU_: Ecu Peer
+BO_ 256 Speed: 8 Peer
+ SG_ Rpm : 0|16@1+ (1,0) [0|65535] "rpm" Ecu
+CM_ BO_ 256 "电机状态";
+CM_ SG_ 256 Rpm "电机转速𠀀";
+"#;
+        let (gb, _, errors) = encoding_rs::GB18030.encode(source);
+        assert!(!errors);
+        for bytes in [
+            source.as_bytes().to_vec(),
+            format!("\u{feff}{source}").into_bytes(),
+            gb.into_owned(),
+        ] {
+            let inputs = [DbcTextInput {
+                channel_name: "Bus".into(),
+                file_name: "motor.dbc".into(),
+                bytes,
+            }];
+            for parse in [parse_dbc_bundle, parse_dbc_bundle_for_delta] {
+                let bundle = parse(&inputs, Some("Ecu")).unwrap();
+                let frame = &bundle.channels[0].messages[0];
+                assert_eq!(frame.comment.as_deref(), Some("电机状态"));
+                assert_eq!(frame.signals[0].comment.as_deref(), Some("电机转速𠀀"));
+            }
+        }
     }
 }

@@ -234,17 +234,13 @@ pub(crate) fn required_defines<N: AsRef<str>, V: AsRef<str>>(
     purpose: &str,
     requirement: &str,
 ) -> String {
-    let mut output = String::new();
-    for (name, value) in entries {
-        output.push_str(&format!(
-            "/** MR12 RULE 2.5 VIOLATION: {requirement} requires this macro even when unused. */\n"
-        ));
-        output.push_str(&commented_defines(
-            &[(name.as_ref(), value.as_ref())],
-            purpose,
-        ));
+    if entries.is_empty() {
+        return String::new();
     }
-    output
+    format!(
+        "/* MR12 RULE 2.5 VIOLATION: {requirement} requires these macros even when unused. */\n{}",
+        commented_defines(entries, purpose)
+    )
 }
 
 /// Keep selected public preprocessing interfaces without inventing a use.
@@ -254,12 +250,15 @@ pub(crate) fn retained_defines<N: AsRef<str>, V: AsRef<str>>(
     retained: &[&str],
 ) -> String {
     let mut output = String::new();
+    let mut retaining = false;
     for (name, value) in entries {
-        if retained.contains(&name.as_ref()) {
+        let retain = retained.contains(&name.as_ref());
+        if retain && !retaining {
             output.push_str(
-                "/* MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused. */\n",
+                "/* MR12 RULE 2.5 VIOLATION: retain public macros even when unused. */\n",
             );
         }
+        retaining = retain;
         output.push_str(&format!(
             "#define {} {} /**< {purpose} */\n",
             name.as_ref(),
@@ -326,6 +325,21 @@ pub(crate) fn release_check(consumer: &str, header: &str, prefix: &str) -> Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rule_2_5_is_documented_once_per_macro_group() {
+        let entries = [("A", "1u"), ("B", "2u"), ("C", "3u")];
+        let macros = commented_defines(&entries, "Handle.");
+        for group in [
+            required_defines(&entries, "Handle.", "TPS_ECUC_02108"),
+            retained_defines(&entries, "Handle.", &["A", "B"]),
+        ] {
+            assert_eq!(group.matches("MR12 RULE 2.5").count(), 1);
+            assert!(group.ends_with(&macros));
+        }
+        assert!(required_defines(&entries[..0], "Handle.", "TPS_ECUC_02108").is_empty());
+        assert_eq!(retained_defines(&entries, "Handle.", &[]), macros);
+    }
 
     fn strings(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()

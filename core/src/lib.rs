@@ -8,6 +8,7 @@ pub mod integration;
 pub mod ldf;
 pub mod message;
 pub mod model;
+mod network_text;
 pub mod odx;
 pub mod prepared;
 pub mod project_model;

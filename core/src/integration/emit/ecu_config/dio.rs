@@ -62,17 +62,23 @@ pub(super) fn emit(
     ));
 
     let mut group_decls = String::new();
+    let mut group_handles = Vec::new();
     for grp in &config.channel_groups {
-        let sym = symbolic_names::name("Dio", "DioChannelGroup", &grp.path);
-        macros.push_str(&format!(
-            "/* cppcheck-suppress misra-c2012-2.5 ; MR12 RULE 2.5 VIOLATION: TPS_ECUC_02108 symbolic channel group handle. */\n#define {sym} (&Dio_ChannelGroup_{ident}) /**< Generated Dio channel group pointer. */\n",
-            ident = grp.identification
+        group_handles.push((
+            symbolic_names::name("Dio", "DioChannelGroup", &grp.path),
+            format!("(&Dio_ChannelGroup_{})", grp.identification),
         ));
         group_decls.push_str(&format!(
             "/** Configured Dio channel group {ident}. */\nextern const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelGroupType Dio_ChannelGroup_{ident};\n",
             ident = grp.identification
         ));
     }
+
+    macros.push_str(&c_layout::required_defines(
+        &group_handles,
+        "Generated Dio channel group pointer.",
+        "TPS_ECUC_02108",
+    ));
 
     let header_body = format!(
         r#"{includes}#include "Dio.h"
