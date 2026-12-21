@@ -73,7 +73,15 @@ static FIM_CODE void FiM_Report(uint8 api, uint8 error)
 #define FIM_STOP_SEC_CODE
 #include "FiM_MemMap.h"
 #else
-#define FiM_Report(api, error) ((void)(error))
+#define FIM_START_SEC_CODE
+#include "FiM_MemMap.h"
+static FIM_CODE void FiM_Report(uint8 api, uint8 error)
+{
+    (void)api;
+    (void)error;
+}
+#define FIM_STOP_SEC_CODE
+#include "FiM_MemMap.h"
 #endif
 
 #define FIM_START_SEC_CODE
