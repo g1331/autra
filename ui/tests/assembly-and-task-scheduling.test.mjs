@@ -604,8 +604,9 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     expect(detailText).toContain('调用');
     expect(detailText).toContain('Delegation');
 
-    // Lock Ingress.P_SpeedOut on the left
-    fireEvent.click(view.getByTestId('asm-left-port-Ingress-P_SpeedOut'));
+    // Lock Ingress.P_SpeedOut on demand via Connect Port composer
+    fireEvent.click(view.getByTestId('asm-instance-item-Ingress'));
+    fireEvent.click(view.getByTestId('asm-connect-port-toggle-btn'));
     await waitFor(() => expect(candidatesMock).toHaveBeenCalledTimes(1));
 
     // Left.R_SpeedIn is Connected, Right.R_SpeedIn is Connectable (independent!), Right.R_QueuedIn is Blocked with visible inline reason
@@ -644,7 +645,7 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
       ),
     );
 
-    // Switch to Delegation mode: left column shows composition boundary port P_ExtSpeed with inner->outer flow
+    // Switch to Delegation mode: left rail shows composition boundary port P_ExtSpeed with inner->outer flow
     fireEvent.click(view.getByTestId('asm-mode-delegation'));
     const boundaryPort = view.getByTestId('asm-left-port-Pipeline-P_ExtSpeed');
     expect(boundaryPort.textContent).toContain('数据由内向外');
@@ -816,24 +817,20 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     const view = render(React.createElement(SchedulingView, { controller: c }));
     expect(view.container.querySelectorAll('select').length).toBe(0);
 
-    // Task_A expanded shows TimingEvent (10 ms) at #1 and DataReceivedEvent (R_SpeedIn / Speed) at #2
+    // Task_A selected by default shows TimingEvent (10 ms) at #1 and DataReceivedEvent (R_SpeedIn) at #2
     const taskASeq = view.getByTestId('task-seq-Task_A');
     expect(taskASeq.textContent).toContain('TimingEvent');
     expect(taskASeq.textContent).toContain('10 ms');
-    expect(taskASeq.textContent).toContain('DataReceivedEvent');
     expect(taskASeq.textContent).toContain('R_SpeedIn');
 
-    // Task_B expanded shows OperationInvokedEvent (P_CalibSrv / ReadOffset)
-    const taskBSeq = view.getByTestId('task-seq-Task_B');
-    expect(taskBSeq.textContent).toContain('OperationInvokedEvent');
-    expect(taskBSeq.textContent).toContain('P_CalibSrv');
-
-    // Unbound and Mapping Unknown are strictly separated
-    expect(view.getByTestId('sched-unbound-events').textContent).toContain('Right');
-    expect(view.getByTestId('sched-unknown-events').textContent).toContain('映射未知');
-
-    // First row Move Up is disabled; second row Move Down is disabled
+    // First row Move Up is disabled while #1 is selected
     expect(view.getByTestId('event-move-up-Left-Ev_Timing10ms').disabled).toBe(true);
+
+    // Selecting #2 shows DataReceivedEvent in detail bar; Move Down is disabled; Move Up reorders to #1
+    fireEvent.click(view.getByTestId('sched-seq-row-Left-Ev_SpeedRx'));
+    expect(view.getByTestId('sched-selected-event-detail').textContent).toContain(
+      'DataReceivedEvent',
+    );
     expect(view.getByTestId('event-move-down-Left-Ev_SpeedRx').disabled).toBe(true);
 
     // Clicking Move Up on #2 invokes atomic reorder to slot #1
@@ -860,6 +857,7 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     expect(view.queryByTestId('sched-filtered-order-notice')).toBeNull();
 
     // Open Move To dialog -> verify 0 native <select>, preview diff & sequence comparison
+    fireEvent.click(view.getByTestId('sched-seq-row-Left-Ev_SpeedRx'));
     fireEvent.click(view.getByTestId('event-move-to-Left-Ev_SpeedRx'));
     expect(view.getByTestId('event-bind-dialog-body').querySelectorAll('select').length).toBe(0);
     fireEvent.click(view.getByTestId('event-bind-preview-diff-btn'));
@@ -867,6 +865,19 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     expect(view.getByTestId('event-bind-sequence-compare').textContent).toContain('Task_A');
     expect(view.getByTestId('event-bind-sequence-compare').textContent).toContain('Task_B');
     expect(view.getByTestId('event-bind-diff-viewer')).toBeTruthy();
+    fireEvent.click(within(document.body).getByRole('button', { name: '取消' }));
+
+    // Switching to Task_B in master rail shows OperationInvokedEvent (P_CalibSrv)
+    fireEvent.click(view.getByTestId('task-rail-Task_B'));
+    const taskBSeq = view.getByTestId('task-seq-Task_B');
+    expect(taskBSeq.textContent).toContain('OperationInvokedEvent');
+    expect(taskBSeq.textContent).toContain('P_CalibSrv');
+
+    // Unbound and Mapping Unknown are strictly separated in master rail
+    fireEvent.click(view.getByTestId('task-rail-unbound'));
+    expect(view.getByTestId('sched-unbound-events').textContent).toContain('Right');
+    fireEvent.click(view.getByTestId('task-rail-unknown'));
+    expect(view.getByTestId('sched-unknown-events').textContent).toContain('映射未知');
   });
 
   test('Model helpers enforce reserved BSW slots and atomic replacement eligibility', () => {
@@ -1020,7 +1031,8 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     });
     const view = render(React.createElement(SchedulingView, { controller: c }));
 
-    // From Tasks & Events, click "View port" on Left DataReceivedEvent -> jumps to Port Assembly
+    // From Tasks & Events, select Left DataReceivedEvent and click "View port" -> jumps to Port Assembly
+    fireEvent.click(view.getByTestId('sched-seq-row-Left-Ev_SpeedRx'));
     fireEvent.click(view.getByTestId('event-inspect-port-Left-Ev_SpeedRx'));
     await waitFor(() => expect(view.getByTestId('port-assembly-panel')).toBeTruthy());
 
@@ -1111,7 +1123,8 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
       applyAssemblyChange: applyMock,
     });
     const view = render(React.createElement(SchedulingView, { controller: c }));
-    fireEvent.click(view.getByTestId('asm-left-port-Ingress-P_SpeedOut'));
+    fireEvent.click(view.getByTestId('asm-instance-item-Ingress'));
+    fireEvent.click(view.getByTestId('asm-connect-port-toggle-btn'));
     await waitFor(() =>
       expect(
         view.getByTestId('asm-right-port-Right-R_SpeedIn').getAttribute('data-candidate-status'),
@@ -1257,13 +1270,18 @@ describe('Multi-instance authoring and task mapping', () => {
   });
 
   test.each([
-    ['asm-delete-inst-Right', { deleteInstance: { path: RIGHT } }],
-    ['asm-detail-disconnect-DelExtSpeed', { disconnect: { path: COMP + '/DelExtSpeed' } }],
-    ['asm-detail-disconnect-IngressToLeft', { disconnect: { path: COMP + '/IngressToLeft' } }],
+    ['Right', 'asm-delete-inst-Right', { deleteInstance: { path: RIGHT } }],
+    [null, 'asm-detail-disconnect-DelExtSpeed', { disconnect: { path: COMP + '/DelExtSpeed' } }],
+    [
+      null,
+      'asm-detail-disconnect-IngressToLeft',
+      { disconnect: { path: COMP + '/IngressToLeft' } },
+    ],
   ])(
-    '%s requires a successful impact scan, then allows cancellation or confirmation',
-    async (button, request) => {
+    '%s %s requires a successful impact scan, then allows cancellation or confirmation',
+    async (instanceToSelect, button, request) => {
       const c = open();
+      if (instanceToSelect) click('asm-instance-item-' + instanceToSelect);
       c.previewAssemblyChange.mockRejectedValueOnce(new Error('Scan failed'));
       click(button);
       await body.findByText('Scan failed');
@@ -1284,11 +1302,11 @@ describe('Multi-instance authoring and task mapping', () => {
   );
 
   test.each([
-    ['assembly', 'Right-P_SpeedOut', 'Left-R_SpeedIn', 0],
-    ['delegation', 'Pipeline-P_ExtSpeed', 'Ingress-P_SpeedOut', 2],
+    ['assembly', 'Right', 'Right-P_SpeedOut', 'Left-R_SpeedIn', 0],
+    ['delegation', null, 'Pipeline-P_ExtSpeed', 'Ingress-P_SpeedOut', 2],
   ])(
     '%s replacement is a single connect request with the occupied connector path',
-    async (mode, source, target, index) => {
+    async (mode, instanceName, source, target, index) => {
       const projection = buildMultiInstanceAssemblyProjection();
       const old = projection.connectors[index];
       const endpoint = mode === 'assembly' ? old.to : projection.connectors[0].from;
@@ -1308,8 +1326,13 @@ describe('Multi-instance authoring and task mapping', () => {
         },
       ]);
       const c = open('assembly', { loadAssemblyCandidates, assemblyProjection: projection });
-      if (mode === 'delegation') click('asm-mode-delegation');
-      click('asm-left-port-' + source);
+      if (mode === 'delegation') {
+        click('asm-mode-delegation');
+        click('asm-left-port-' + source);
+      } else {
+        click('asm-instance-item-' + instanceName);
+        click('asm-connect-port-toggle-btn');
+      }
       fireEvent.click(await body.findByTestId('asm-replace-btn-' + target));
       expect(byId('asm-replace-diff-summary').textContent).toContain('Speed');
       change(byId('asm-connector-name-input'), 'Replacement');
@@ -1345,9 +1368,11 @@ describe('Multi-instance authoring and task mapping', () => {
     const bounds = vi.spyOn(panel, 'getBoundingClientRect');
     bounds.mockReturnValue({ width: 759 });
     fireEvent.resize(window);
-    click('asm-left-port-Ingress-P_SpeedOut');
-    expect(body.queryByTestId('asm-left-pane')).toBeNull();
+    click('asm-instance-item-Ingress');
+    click('asm-connect-port-toggle-btn');
+    expect(body.queryByTestId('asm-origin-picker')).toBeNull();
     click('asm-narrow-change-source-btn');
+    click('asm-instance-item-Left');
     click('asm-left-port-Left-P_SpeedOut');
     await body.findByText('Cannot load targets');
     await act(async () => pending.resolve([]));
@@ -1361,6 +1386,7 @@ describe('Multi-instance authoring and task mapping', () => {
 
   test('moving from extended to basic clears OS event and a rejected apply keeps the edited position', async () => {
     const c = open('tasks');
+    click('sched-seq-row-Left-Ev_SpeedRx');
     click('event-move-to-Left-Ev_SpeedRx');
     const position = document.getElementById('sched-bind-position-input');
     for (const value of ['0', '-1', '65536']) {
@@ -1408,55 +1434,114 @@ describe('Multi-instance authoring and task mapping', () => {
   });
 
   test.each([
-    ['Left', 'Ev_Timing10ms', 0],
-    ['Left', 'Ev_SpeedRx', 1],
-    ['CalibServer', 'Ev_ReadOffset', 2],
-  ])('bind and unbind %s.%s by instance and event path', async (instance, name, index) => {
-    const projection = buildMultiInstanceAssemblyProjection();
-    const event = projection.events[index];
-    const c = open('tasks');
-    click('event-unbind-' + instance + '-' + name);
-    previewDiff();
-    await body.findByText(/NEW/);
-    click('event-unbind-confirm-btn');
-    await waitFor(() => expect(body.queryByTestId('event-unbind-confirm-btn')).toBeNull());
-    expect(c.applyAssemblyChange).toHaveBeenCalledWith(
-      { unbind: { instance: event.instance, event: event.event } },
-      expect.objectContaining({ revision }),
-    );
-    cleanup();
-    const unbound = {
-      ...event,
-      state: 'unbound',
-      task: null,
-      osEvent: null,
-      position: null,
-      timingSource: null,
-      mapping: null,
-    };
-    projection.events[index] = unbound;
-    const reopened = open('tasks', { assemblyProjection: projection });
-    click('event-bind-' + instance + '-' + name);
-    if (event.kind === 'TIMING-EVENT')
-      select('sched-bind-timing-source', projection.timingSources[1]);
-    select('sched-bind-os-event', '/Configuration/Os/Ev_Rx');
-    change(document.getElementById('sched-bind-position-input'), '3');
-    click('event-bind-preview-diff-btn');
-    await waitFor(() => expect(byId('event-bind-apply-btn').disabled).toBe(false));
-    click('event-bind-apply-btn');
-    await waitFor(() => expect(body.queryByTestId('event-bind-dialog-body')).toBeNull());
-    expect(reopened.applyAssemblyChange).toHaveBeenCalledWith(
-      {
-        bind: {
-          instance: event.instance,
-          event: event.event,
-          task: taskA,
-          osEvent: '/Configuration/Os/Ev_Rx',
-          position: 3,
-          timingSource: index === 0 ? projection.timingSources[1] : null,
+    ['Task_A', 'Left', 'Ev_Timing10ms', 0],
+    ['Task_A', 'Left', 'Ev_SpeedRx', 1],
+    ['Task_B', 'CalibServer', 'Ev_ReadOffset', 2],
+  ])(
+    'bind and unbind %s %s.%s by instance and event path',
+    async (taskShort, instance, name, index) => {
+      const projection = buildMultiInstanceAssemblyProjection();
+      const event = projection.events[index];
+      const c = open('tasks');
+      click('task-rail-' + taskShort);
+      click('sched-seq-row-' + instance + '-' + name);
+      click('event-unbind-' + instance + '-' + name);
+      previewDiff();
+      await body.findByText(/NEW/);
+      click('event-unbind-confirm-btn');
+      await waitFor(() => expect(body.queryByTestId('event-unbind-confirm-btn')).toBeNull());
+      expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+        { unbind: { instance: event.instance, event: event.event } },
+        expect.objectContaining({ revision }),
+      );
+      cleanup();
+      const unbound = {
+        ...event,
+        state: 'unbound',
+        task: null,
+        osEvent: null,
+        position: null,
+        timingSource: null,
+        mapping: null,
+      };
+      projection.events[index] = unbound;
+      const reopened = open('tasks', { assemblyProjection: projection });
+      click('task-rail-unbound');
+      click('sched-seq-row-' + instance + '-' + name);
+      click('event-bind-' + instance + '-' + name);
+      if (event.kind === 'TIMING-EVENT')
+        select('sched-bind-timing-source', projection.timingSources[1]);
+      select('sched-bind-os-event', '/Configuration/Os/Ev_Rx');
+      change(document.getElementById('sched-bind-position-input'), '3');
+      click('event-bind-preview-diff-btn');
+      await waitFor(() => expect(byId('event-bind-apply-btn').disabled).toBe(false));
+      click('event-bind-apply-btn');
+      await waitFor(() => expect(body.queryByTestId('event-bind-dialog-body')).toBeNull());
+      expect(reopened.applyAssemblyChange).toHaveBeenCalledWith(
+        {
+          bind: {
+            instance: event.instance,
+            event: event.event,
+            task: taskA,
+            osEvent: '/Configuration/Os/Ev_Rx',
+            position: 3,
+            timingSource: index === 0 ? projection.timingSources[1] : null,
+          },
         },
-      },
-      expect.objectContaining({ revision }),
+        expect.objectContaining({ revision }),
+      );
+    },
+  );
+
+  test('on-demand Timeline toggle switches to periodic ticks and clicking a task returns to execution sequence', () => {
+    open('tasks');
+    expect(body.queryByTestId('sched-timeline-view')).toBeNull();
+    click('sched-timeline-toggle-btn');
+    expect(byId('sched-timeline-view')).toBeTruthy();
+    click('sched-tl-row-Task_B');
+    expect(body.queryByTestId('sched-timeline-view')).toBeNull();
+    expect(byId('task-seq-Task_B')).toBeTruthy();
+  });
+
+  test('bidirectional Runnable <-> Instance navigation preserves exact selection and records history', () => {
+    const c = open('tasks');
+    click('sched-seq-row-Left-Ev_Timing10ms');
+    click('event-inspect-port-Left-Ev_Timing10ms');
+    expect(byId('port-assembly-panel')).toBeTruthy();
+    expect(c.focusScheduling).toHaveBeenCalledWith(
+      expect.objectContaining({ tab: 'assembly', instancePath: LEFT }),
     );
+    // Candidates composer stays closed by default when jumping from a TimingEvent without sourcePort
+    expect(byId('asm-connect-port-toggle-btn').getAttribute('aria-expanded')).toBe('false');
+    // Related execution sequence chip jumps directly back to FilterRunnable inside Task_A
+    click('asm-related-runnable-FilterRunnable');
+    expect(byId('task-seq-Task_A')).toBeTruthy();
+    expect(byId('sched-selected-event-detail').textContent).toContain('FilterRunnable');
+    expect(c.focusScheduling).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tab: 'tasks',
+        instancePath: LEFT,
+        taskPath: taskA,
+        eventPath: '/Application/Observe/IB/Ev_SpeedRx',
+      }),
+    );
+  });
+
+  test('keyboard navigation moves across execution sequence rows and Escape steps back in Port Assembly composer', () => {
+    open('tasks');
+    const row1 = byId('sched-seq-row-Left-Ev_Timing10ms');
+    const row2 = byId('sched-seq-row-Left-Ev_SpeedRx');
+    act(() => row1.focus());
+    fireEvent.keyDown(row1, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row2);
+    expect(byId('sched-selected-event-detail').textContent).toContain('FilterRunnable');
+
+    click('sched-tab-assembly');
+    click('asm-connect-port-toggle-btn');
+    expect(byId('asm-connect-port-toggle-btn').getAttribute('aria-expanded')).toBe('true');
+    // First Escape unlocks source, second Escape closes composer
+    fireEvent.keyDown(byId('port-assembly-panel'), { key: 'Escape' });
+    fireEvent.keyDown(byId('port-assembly-panel'), { key: 'Escape' });
+    expect(byId('asm-connect-port-toggle-btn').getAttribute('aria-expanded')).toBe('false');
   });
 });

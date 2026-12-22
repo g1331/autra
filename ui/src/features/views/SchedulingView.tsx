@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, GitFork, ListOrdered, X } from 'lucide-react';
+import { AlertTriangle, BarChart3, Clock, GitFork, ListOrdered, Menu, X } from 'lucide-react';
 import { useLocale } from '../../i18n';
-import type { SchedFocusTab } from '../../app/shellState';
+import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
 import type { Workbench } from '../../app/useWorkbench';
-import type { PortEndpoint } from '../../ipc/types';
+import type { InstanceEvent, PortEndpoint } from '../../ipc/types';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -19,23 +19,38 @@ import type { SwcPortMappingRow } from './model';
 import { SchedulingTasksPanel } from './SchedulingTasksPanel';
 import { PortAssemblyPanel } from './PortAssemblyPanel';
 
+export const UNBOUND_BUCKET_ID = '__unbound__';
+export const UNKNOWN_BUCKET_ID = '__unknown__';
+
 export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
   const [activeTab, setActiveTab] = useState<SchedFocusTab>(() => c.schedFocus?.tab ?? 'tasks');
+  const [timelineMode, setTimelineMode] = useState(false);
+  const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [selectedComposition, setSelectedComposition] = useState<string>(
     () => c.schedFocus?.composition ?? '',
   );
   const [delegationMode, setDelegationMode] = useState<boolean>(() =>
     Boolean(c.schedFocus?.delegation),
   );
+  const [selectedTaskBucket, setSelectedTaskBucket] = useState<string | null>(
+    () => c.schedFocus?.taskPath ?? null,
+  );
   const [taskInstanceFilter, setTaskInstanceFilter] = useState<string | null>(() =>
-    c.schedFocus?.tab === 'tasks' ? (c.schedFocus.instancePath ?? null) : null,
+    c.schedFocus?.tab === 'tasks' && !c.schedFocus.taskPath && !c.schedFocus.eventPath
+      ? (c.schedFocus.instancePath ?? null)
+      : null,
   );
   const [highlightedEventPath, setHighlightedEventPath] = useState<string | null>(
     () => c.schedFocus?.eventPath ?? null,
   );
-  const [assemblyInstanceFilter, setAssemblyInstanceFilter] = useState<string | null>(() =>
+  const [selectedInstancePath, setSelectedInstancePath] = useState<string | null>(() =>
     c.schedFocus?.tab === 'assembly' ? (c.schedFocus.instancePath ?? null) : null,
+  );
+  const [assemblyInstanceFilter, setAssemblyInstanceFilter] = useState<string | null>(() =>
+    c.schedFocus?.tab === 'assembly' && !c.schedFocus.portEndpoint && !c.schedFocus.connectorPath
+      ? (c.schedFocus.instancePath ?? null)
+      : null,
   );
   const [lockedPortEndpoint, setLockedPortEndpoint] = useState<PortEndpoint | null>(
     () => c.schedFocus?.portEndpoint ?? null,
@@ -73,19 +88,44 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     [c.assemblyProjection, c.projection, selectedComposition],
   );
 
-  // Sync incoming cross-page focus requests (without creating dirty state)
+  // Sync incoming cross-page or history focus requests (without creating dirty state)
   if (c.schedFocus !== appliedFocus) {
     setAppliedFocus(c.schedFocus);
     const focus = c.schedFocus;
     if (focus) {
       setActiveTab(focus.tab);
+      setTimelineMode(false);
+      setMobileRailOpen(false);
       if (focus.composition) setSelectedComposition(focus.composition);
       if (focus.delegation !== undefined) setDelegationMode(focus.delegation);
       if (focus.tab === 'tasks') {
-        setTaskInstanceFilter(focus.instancePath ?? null);
+        if (focus.taskPath) {
+          setSelectedTaskBucket(focus.taskPath);
+        } else if (focus.eventPath) {
+          const matchedEv = assembly.allEvents.find(
+            (ev) =>
+              ev.event === focus.eventPath &&
+              (!focus.instancePath || ev.instance === focus.instancePath),
+          );
+          if (matchedEv) {
+            setSelectedTaskBucket(
+              matchedEv.state === 'bound' && matchedEv.task
+                ? matchedEv.task
+                : matchedEv.state === 'unbound'
+                  ? UNBOUND_BUCKET_ID
+                  : UNKNOWN_BUCKET_ID,
+            );
+          }
+        }
         setHighlightedEventPath(focus.eventPath ?? null);
+        setTaskInstanceFilter(
+          !focus.taskPath && !focus.eventPath ? (focus.instancePath ?? null) : null,
+        );
       } else {
-        setAssemblyInstanceFilter(focus.instancePath ?? null);
+        setSelectedInstancePath(focus.instancePath ?? null);
+        setAssemblyInstanceFilter(
+          !focus.portEndpoint && !focus.connectorPath ? (focus.instancePath ?? null) : null,
+        );
         setLockedPortEndpoint(focus.portEndpoint ?? null);
         setHighlightedConnectorPath(focus.connectorPath ?? null);
       }
@@ -102,6 +142,14 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   }
 
   const effectiveComposition = selectedComposition || assembly.selectedComposition || '';
+
+  const recordSchedulingNavigation = (focus: SchedFocusRequest) => {
+    if (typeof c.focusScheduling === 'function') {
+      c.focusScheduling(focus);
+    } else if (c.schedFocus) {
+      c.setSchedFocus(null);
+    }
+  };
 
   const jumpToOsTree = () => {
     const targetId = sched.osObjectId ?? sched.rteObjectId;
@@ -128,37 +176,90 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     }
   };
 
-  const handleInspectPortFromEvent = (instancePath: string, portPath: string) => {
-    const endpoint: PortEndpoint = { context: instancePath, port: portPath };
-    const portView = assembly.portByKey.get(endpointKey(endpoint));
-    const feedingConn = assembly.connectors.find(
-      (conn) =>
-        endpointKey(conn.connector.to) === endpointKey(endpoint) ||
-        endpointKey(conn.connector.from) === endpointKey(endpoint),
-    );
-    if (portView?.isAssemblyOrigin) {
-      setDelegationMode(false);
-      setLockedPortEndpoint(endpoint);
-      setHighlightedConnectorPath(feedingConn?.connector.path ?? null);
-      setAssemblyInstanceFilter(null);
-    } else if (feedingConn) {
-      setDelegationMode(feedingConn.connector.delegation);
-      setLockedPortEndpoint(feedingConn.connector.from);
-      setHighlightedConnectorPath(feedingConn.connector.path);
-      setAssemblyInstanceFilter(null);
-    } else {
-      setAssemblyInstanceFilter(instancePath);
-      setLockedPortEndpoint(null);
-      setHighlightedConnectorPath(null);
+  const handleInspectPortFromEvent = (instancePath: string, portPath: string | null) => {
+    let nextDelegation = false;
+    let nextLockedEndpoint: PortEndpoint | null = null;
+    let nextConnectorPath: string | null = null;
+
+    if (portPath) {
+      const endpoint: PortEndpoint = { context: instancePath, port: portPath };
+      const portView = assembly.portByKey.get(endpointKey(endpoint));
+      const feedingConn = assembly.connectors.find(
+        (conn) =>
+          endpointKey(conn.connector.to) === endpointKey(endpoint) ||
+          endpointKey(conn.connector.from) === endpointKey(endpoint),
+      );
+      if (portView?.isAssemblyOrigin) {
+        nextDelegation = false;
+        nextLockedEndpoint = endpoint;
+        nextConnectorPath = feedingConn?.connector.path ?? null;
+      } else if (feedingConn) {
+        nextDelegation = feedingConn.connector.delegation;
+        nextLockedEndpoint = feedingConn.connector.from;
+        nextConnectorPath = feedingConn.connector.path;
+      }
     }
+
+    setDelegationMode(nextDelegation);
+    setSelectedInstancePath(instancePath);
+    setAssemblyInstanceFilter(null);
+    setLockedPortEndpoint(nextLockedEndpoint);
+    setHighlightedConnectorPath(nextConnectorPath);
+    setTimelineMode(false);
+    setMobileRailOpen(false);
     setActiveTab('assembly');
-    if (c.schedFocus) c.setSchedFocus(null);
+
+    recordSchedulingNavigation({
+      tab: 'assembly',
+      composition: effectiveComposition || undefined,
+      instancePath,
+      portEndpoint: nextLockedEndpoint ?? undefined,
+      connectorPath: nextConnectorPath ?? undefined,
+      delegation: nextDelegation,
+    });
+  };
+
+  const handleJumpToRunnableFromAssembly = (ev: InstanceEvent) => {
+    const targetBucket =
+      ev.state === 'bound' && ev.task
+        ? ev.task
+        : ev.state === 'unbound'
+          ? UNBOUND_BUCKET_ID
+          : UNKNOWN_BUCKET_ID;
+    setSelectedTaskBucket(targetBucket);
+    setTaskInstanceFilter(null);
+    setHighlightedEventPath(ev.event);
+    setTimelineMode(false);
+    setMobileRailOpen(false);
+    setActiveTab('tasks');
+
+    recordSchedulingNavigation({
+      tab: 'tasks',
+      composition: effectiveComposition || undefined,
+      instancePath: ev.instance,
+      taskPath: ev.task ?? undefined,
+      eventPath: ev.event,
+    });
   };
 
   const handleInspectTriggersFromAssembly = (instancePath: string) => {
     setTaskInstanceFilter(instancePath);
     setHighlightedEventPath(null);
+    setTimelineMode(false);
+    setMobileRailOpen(false);
     setActiveTab('tasks');
+
+    recordSchedulingNavigation({
+      tab: 'tasks',
+      composition: effectiveComposition || undefined,
+      instancePath,
+    });
+  };
+
+  const switchTab = (nextTab: SchedFocusTab) => {
+    setActiveTab(nextTab);
+    setTimelineMode(false);
+    setMobileRailOpen(false);
     if (c.schedFocus) c.setSchedFocus(null);
   };
 
@@ -172,78 +273,107 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
 
   return (
     <div className="document-page stage-fluid sched-stage" data-testid="scheduling-view">
-      <header className="stage-header">
-        <div className="stage-title-group">
-          <h1>
-            <span className="stage-title-text">{t('editor.sched.title')}</span>
-            <span className="role-tag role-purple">SWC · RTE · Os (SC1)</span>
-          </h1>
-          <p className="stage-subtitle">{t('editor.sched.subtitle')}</p>
+      {/* Compact Unified Scheduling Header & Inline Dual Sub-Tab Strip */}
+      <header className="sched-header-bar">
+        <div className="sched-header-left">
+          <button
+            type="button"
+            className="ghost-button icon-button sched-mobile-rail-btn"
+            aria-label={t('editor.sched.master.openListAria')}
+            aria-expanded={mobileRailOpen}
+            onClick={() => setMobileRailOpen((open) => !open)}
+            data-testid="sched-mobile-rail-toggle"
+          >
+            <Menu size={15} aria-hidden="true" />
+          </button>
+          <div className="sched-title-inline">
+            <h1 className="sched-heading-title" title={t('editor.sched.subtitle')}>
+              {t('editor.sched.title')}
+            </h1>
+            <span className="role-tag role-purple sched-sc1-pill">SWC · RTE · Os (SC1)</span>
+          </div>
+          <div
+            className="sched-subtab-bar"
+            role="tablist"
+            aria-label={t('editor.sched.subTabsLabel')}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'tasks'}
+              className={`sched-subtab-btn${activeTab === 'tasks' ? ' is-active' : ''}`}
+              data-testid="sched-tab-tasks"
+              onClick={() => switchTab('tasks')}
+            >
+              <Clock size={13} aria-hidden="true" />
+              <span>{t('editor.sched.tab.tasks')}</span>
+              {assembly.available ? (
+                <span className="sched-subtab-count mono">{assembly.allEvents.length}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'assembly'}
+              className={`sched-subtab-btn${activeTab === 'assembly' ? ' is-active' : ''}`}
+              data-testid="sched-tab-assembly"
+              onClick={() => switchTab('assembly')}
+            >
+              <GitFork size={13} aria-hidden="true" />
+              <span>{t('editor.sched.tab.assembly')}</span>
+              {assembly.available ? (
+                <span className="sched-subtab-count mono">{assembly.stats.connectorCount}</span>
+              ) : null}
+            </button>
+          </div>
         </div>
-        <div className="stage-actions">
-          <button type="button" onClick={jumpToOsTree}>
+
+        <div className="sched-header-right">
+          {activeTab === 'tasks' && (sched.tasks.length > 0 || assembly.tasks.length > 0) ? (
+            <button
+              type="button"
+              className={`sched-timeline-toggle${timelineMode ? ' is-active' : ''}`}
+              aria-pressed={timelineMode}
+              data-testid="sched-timeline-toggle-btn"
+              onClick={() => setTimelineMode((v) => !v)}
+            >
+              {timelineMode ? (
+                <ListOrdered size={13} aria-hidden="true" />
+              ) : (
+                <BarChart3 size={13} aria-hidden="true" />
+              )}
+              <span>
+                {timelineMode ? t('editor.sched.sequenceToggle') : t('editor.sched.timelineToggle')}
+              </span>
+            </button>
+          ) : null}
+          <button type="button" className="ghost-button sched-ecuc-btn" onClick={jumpToOsTree}>
             {t('editor.views.openInEcuc')}
           </button>
         </div>
       </header>
 
-      {/* Dual Sub-Tab Strip: Tasks & Events (default) | Port Assembly */}
-      <div className="sched-subtab-bar" role="tablist" aria-label={t('editor.sched.subTabsLabel')}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'tasks'}
-          className={`sched-subtab-btn${activeTab === 'tasks' ? ' is-active' : ''}`}
-          data-testid="sched-tab-tasks"
-          onClick={() => {
-            setActiveTab('tasks');
-            if (c.schedFocus) c.setSchedFocus(null);
-          }}
-        >
-          <ListOrdered size={14} aria-hidden="true" />
-          <span>{t('editor.sched.tab.tasks')}</span>
-          {assembly.available ? (
-            <span className="sched-subtab-count mono">{assembly.allEvents.length}</span>
-          ) : null}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'assembly'}
-          className={`sched-subtab-btn${activeTab === 'assembly' ? ' is-active' : ''}`}
-          data-testid="sched-tab-assembly"
-          onClick={() => {
-            setActiveTab('assembly');
-            if (c.schedFocus) c.setSchedFocus(null);
-          }}
-        >
-          <GitFork size={14} aria-hidden="true" />
-          <span>{t('editor.sched.tab.assembly')}</span>
-          {assembly.available ? (
-            <span className="sched-subtab-count mono">{assembly.stats.connectorCount}</span>
-          ) : null}
-        </button>
-      </div>
-
       {staleReferencePath ? (
-        <div className="gw-notice-strip is-warning" data-testid="sched-stale-ref-notice">
-          <div className="gw-notice-main">
-            <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
-            <span>
-              {t('editor.sched.staleReferenceNotice', {
-                target: shortPathName(staleReferencePath),
-                path: staleReferencePath,
-              })}
-            </span>
+        <div className="sched-top-alert">
+          <div className="gw-notice-strip is-warning" data-testid="sched-stale-ref-notice">
+            <div className="gw-notice-main">
+              <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
+              <span>
+                {t('editor.sched.staleReferenceNotice', {
+                  target: shortPathName(staleReferencePath),
+                  path: staleReferencePath,
+                })}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t('editor.dialog.dismiss')}
+              onClick={() => setStaleReferencePath(null)}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
           </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t('editor.dialog.dismiss')}
-            onClick={() => setStaleReferencePath(null)}
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
         </div>
       ) : null}
 
@@ -252,8 +382,19 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           controller={c}
           sched={sched}
           assembly={assembly}
+          timelineMode={timelineMode}
+          onChangeTimelineMode={setTimelineMode}
+          mobileRailOpen={mobileRailOpen}
+          onCloseMobileRail={() => setMobileRailOpen(false)}
+          selectedBucket={selectedTaskBucket}
+          onSelectBucket={(bucket) => {
+            setSelectedTaskBucket(bucket);
+            setTimelineMode(false);
+            setMobileRailOpen(false);
+          }}
           instanceFilter={taskInstanceFilter}
           highlightedEventPath={highlightedEventPath}
+          onSelectEventPath={setHighlightedEventPath}
           onClearInstanceFilter={() => {
             setTaskInstanceFilter(null);
             setHighlightedEventPath(null);
@@ -265,14 +406,22 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           controller={c}
           model={assembly}
           sched={sched}
+          mobileRailOpen={mobileRailOpen}
+          onCloseMobileRail={() => setMobileRailOpen(false)}
           delegationMode={delegationMode}
           onChangeDelegationMode={setDelegationMode}
           selectedComposition={effectiveComposition}
           onChangeComposition={setSelectedComposition}
+          selectedInstancePath={selectedInstancePath}
+          onSelectInstancePath={(instPath) => {
+            setSelectedInstancePath(instPath);
+            setMobileRailOpen(false);
+          }}
           initialLockEndpoint={lockedPortEndpoint}
           initialHighlightConnector={highlightedConnectorPath}
           initialInstanceFilter={assemblyInstanceFilter}
           onClearLocateFilter={() => setAssemblyInstanceFilter(null)}
+          onJumpToRunnable={handleJumpToRunnableFromAssembly}
           onInspectTriggers={handleInspectTriggersFromAssembly}
           onLocateLegacyPort={locatePortTarget}
         />

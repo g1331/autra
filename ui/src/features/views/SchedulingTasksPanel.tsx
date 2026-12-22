@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
   AlertTriangle,
@@ -6,17 +6,20 @@ import {
   ArrowRightLeft,
   ArrowUp,
   ChevronRight,
+  Clock,
+  GitFork,
   Link2,
   Link2Off,
+  ListChecks,
   MapPin,
   Plus,
   Search,
   X,
+  Zap,
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { InstanceEvent } from '../../ipc/types';
-import { CollapsiblePanel } from '../../shared/ui/Collapsible';
 import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { errorText } from '../../shared/ui/forms';
 import {
@@ -27,6 +30,7 @@ import {
   shortPathName,
   stageFieldLexeme,
   type AssemblyViewModel,
+  type ScheduledTaskRow,
   type SchedulingModel,
   type TaskScheduleGroup,
 } from './model';
@@ -35,27 +39,94 @@ import {
   EventUnbindDialog,
   type EventBindDialogMode,
 } from './TaskEventDialogs';
+import { UNBOUND_BUCKET_ID, UNKNOWN_BUCKET_ID } from './SchedulingView';
+
+function eventIdentityKey(ev: Pick<InstanceEvent, 'instance' | 'event'>): string {
+  return `${ev.instance}::${ev.event}`;
+}
+
+function formatCompactPeriodMs(rawSeconds: string | null | undefined): string | null {
+  if (!rawSeconds) return null;
+  const parsed = Number.parseFloat(rawSeconds);
+  if (!Number.isFinite(parsed) || parsed <= 0) return rawSeconds;
+  const ms = parsed * 1000;
+  const msStr = Number.isInteger(ms) ? String(ms) : Number(ms.toFixed(3)).toString();
+  return `${msStr} ms`;
+}
+
+function deriveTaskMeta(
+  group: TaskScheduleGroup,
+  sched: SchedulingModel,
+  priorityByTaskObjectId: Map<string, number>,
+): {
+  matchedSched: ScheduledTaskRow | null;
+  periodMs: number | null;
+  priority: number | null;
+} {
+  const matchedSched =
+    sched.tasks.find(
+      (st) =>
+        st.name === group.shortName ||
+        st.name.startsWith(`${group.shortName} `) ||
+        (group.objectId !== null && st.objectId === group.objectId),
+    ) ?? null;
+
+  let periodMs: number | null = matchedSched?.periodMs ?? null;
+  if (periodMs === null || periodMs <= 0) {
+    const firstTiming = group.boundEvents.find(
+      (ev) => ev.kind === 'TIMING-EVENT' && ev.periodSeconds,
+    );
+    if (firstTiming?.periodSeconds) {
+      const parsed = Number.parseFloat(firstTiming.periodSeconds);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        periodMs = Math.round(parsed * 1000);
+      }
+    }
+  }
+
+  const explicitPriority =
+    group.objectId !== null ? priorityByTaskObjectId.get(group.objectId) : undefined;
+  const priority = explicitPriority ?? matchedSched?.priority ?? null;
+
+  return { matchedSched, periodMs, priority };
+}
 
 export function SchedulingTasksPanel({
   controller: c,
   sched,
   assembly,
+  timelineMode,
+  onChangeTimelineMode,
+  mobileRailOpen,
+  onCloseMobileRail,
+  selectedBucket,
+  onSelectBucket,
   instanceFilter,
   highlightedEventPath,
+  onSelectEventPath,
   onClearInstanceFilter,
   onInspectPort,
 }: {
   controller: Workbench;
   sched: SchedulingModel;
   assembly: AssemblyViewModel;
+  timelineMode: boolean;
+  onChangeTimelineMode: (open: boolean) => void;
+  mobileRailOpen: boolean;
+  onCloseMobileRail: () => void;
+  selectedBucket: string | null;
+  onSelectBucket: (bucket: string) => void;
   instanceFilter: string | null;
   highlightedEventPath: string | null;
+  onSelectEventPath: (eventPath: string | null) => void;
   onClearInstanceFilter: () => void;
-  onInspectPort: (instancePath: string, portPath: string) => void;
+  onInspectPort: (instancePath: string, portPath: string | null) => void;
 }) {
   const { t, text } = useLocale();
+  const railRef = useRef<HTMLElement | null>(null);
+  const seqListRef = useRef<HTMLDivElement | null>(null);
   const [searchText, setSearchText] = useState('');
-  const [expandedTasks, setExpandedTasks] = useState<Record<string, boolean>>({});
+  const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
   const [bindDialog, setBindDialog] = useState<EventBindDialogMode | null>(null);
   const [unbindTarget, setUnbindTarget] = useState<InstanceEvent | null>(null);
   const [reorderingKey, setReorderingKey] = useState<string | null>(null);
@@ -84,6 +155,25 @@ export function SchedulingTasksPanel({
       : assembly.allEvents.filter((e) => e.state !== 'unknown').length === 0
         ? t('editor.sched.events.noEventsDisabled')
         : null);
+
+  // Extract explicit OsTaskPriority fields from projection so each task shows accurate priority.
+  const priorityByTaskObjectId = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!c.projection) return map;
+    for (const field of c.projection.fields) {
+      if (
+        field.definitionId !== 'OsTaskPriority' &&
+        !field.definitionId.endsWith('/OsTaskPriority')
+      )
+        continue;
+      const lex = field.current.state === 'explicit' ? field.current.value.lexeme : null;
+      if (lex) {
+        const parsed = Number.parseInt(lex, 10);
+        if (Number.isFinite(parsed)) map.set(field.objectId, parsed);
+      }
+    }
+    return map;
+  }, [c.projection]);
 
   const query = searchText.trim().toLowerCase();
   const isFiltered = Boolean(query || instanceFilter);
@@ -118,25 +208,117 @@ export function SchedulingTasksPanel({
     [assembly.unknownEvents, query, instanceFilter],
   );
 
-  const taskGroupByShortName = useMemo(() => {
-    const map = new Map<string, TaskScheduleGroup>();
-    for (const group of assembly.tasks) {
-      map.set(group.shortName, group);
-      map.set(group.task.path, group);
+  const taskMetaList = useMemo(
+    () =>
+      assembly.tasks.map((group) => ({
+        group,
+        ...deriveTaskMeta(group, sched, priorityByTaskObjectId),
+      })),
+    [assembly.tasks, sched, priorityByTaskObjectId],
+  );
+
+  const visibleRailTasks = useMemo(() => {
+    return taskMetaList.filter(({ group }) => {
+      const matchingEvents = group.boundEvents.filter(matchesEventFilter);
+      if (instanceFilter) return matchingEvents.length > 0;
+      if (!query) return true;
+      return (
+        group.shortName.toLowerCase().includes(query) ||
+        group.task.path.toLowerCase().includes(query) ||
+        matchingEvents.length > 0
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskMetaList, query, instanceFilter]);
+
+  const showUnboundInRail =
+    !query ||
+    t('editor.sched.master.unboundLabel').toLowerCase().includes(query) ||
+    filteredUnbound.length > 0;
+  const showUnknownInRail =
+    assembly.unknownEvents.length > 0 &&
+    (!query ||
+      t('editor.sched.master.unknownLabel').toLowerCase().includes(query) ||
+      filteredUnknown.length > 0);
+
+  // Resolve active bucket cleanly
+  const defaultTaskPath = useMemo(() => {
+    if (highlightedEventPath) {
+      const hit = assembly.allEvents.find((ev) => ev.event === highlightedEventPath);
+      if (hit) {
+        if (hit.state === 'bound' && hit.task) return hit.task;
+        if (hit.state === 'unbound') return UNBOUND_BUCKET_ID;
+        return UNKNOWN_BUCKET_ID;
+      }
     }
-    return map;
-  }, [assembly.tasks]);
+    if (instanceFilter) {
+      const taskWithInst = assembly.tasks.find((g) =>
+        g.boundEvents.some((ev) => ev.instance === instanceFilter),
+      );
+      if (taskWithInst) return taskWithInst.task.path;
+      if (filteredUnbound.length > 0) return UNBOUND_BUCKET_ID;
+      if (filteredUnknown.length > 0) return UNKNOWN_BUCKET_ID;
+    }
+    if (assembly.tasks.length === 0) return UNBOUND_BUCKET_ID;
+    // Pick the primary task with the most bound events (ties keep deterministic sorted order).
+    let best = assembly.tasks[0];
+    for (const candidate of assembly.tasks) {
+      if (candidate.boundEvents.length > best.boundEvents.length) {
+        best = candidate;
+      }
+    }
+    return best.task.path;
+  }, [
+    assembly.tasks,
+    assembly.allEvents,
+    highlightedEventPath,
+    instanceFilter,
+    filteredUnbound.length,
+    filteredUnknown.length,
+  ]);
 
-  const isTaskExpanded = (taskPath: string, group: TaskScheduleGroup) => {
-    if (Object.hasOwn(expandedTasks, taskPath)) return expandedTasks[taskPath];
-    // Expand tasks that have real bound events by default so execution sequences are immediately visible.
-    return group.boundEvents.length > 0;
-  };
+  const activeBucket = useMemo(() => {
+    if (selectedBucket === UNBOUND_BUCKET_ID || selectedBucket === UNKNOWN_BUCKET_ID) {
+      return selectedBucket;
+    }
+    if (selectedBucket && assembly.tasks.some((g) => g.task.path === selectedBucket)) {
+      return selectedBucket;
+    }
+    return defaultTaskPath;
+  }, [selectedBucket, assembly.tasks, defaultTaskPath]);
 
-  const toggleTaskExpanded = (taskPath: string, group: TaskScheduleGroup) => {
-    const current = isTaskExpanded(taskPath, group);
-    setExpandedTasks((prev) => ({ ...prev, [taskPath]: !current }));
-  };
+  const activeTaskEntry = useMemo(
+    () => taskMetaList.find((entry) => entry.group.task.path === activeBucket) ?? null,
+    [taskMetaList, activeBucket],
+  );
+  const activeTaskGroup = activeTaskEntry?.group ?? null;
+
+  const displayedEvents: InstanceEvent[] = useMemo(() => {
+    if (activeBucket === UNBOUND_BUCKET_ID) return filteredUnbound;
+    if (activeBucket === UNKNOWN_BUCKET_ID) return filteredUnknown;
+    if (!activeTaskGroup) return [];
+    return activeTaskGroup.boundEvents.filter(matchesEventFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBucket, activeTaskGroup, filteredUnbound, filteredUnknown, query, instanceFilter]);
+
+  // Resolve currently selected event inside the active list
+  const selectedEvent: InstanceEvent | null = useMemo(() => {
+    if (displayedEvents.length === 0) return null;
+    if (highlightedEventPath) {
+      const byHighlight = displayedEvents.find((ev) => ev.event === highlightedEventPath);
+      if (byHighlight) return byHighlight;
+    }
+    if (selectedEventKey) {
+      const byKey = displayedEvents.find((ev) => eventIdentityKey(ev) === selectedEventKey);
+      if (byKey) return byKey;
+    }
+    return displayedEvents[0];
+  }, [displayedEvents, highlightedEventPath, selectedEventKey]);
+
+  const selectedFullIndex =
+    activeTaskGroup && selectedEvent ? activeTaskGroup.boundEvents.indexOf(selectedEvent) : -1;
+  const selectedRowKey = selectedEvent ? eventIdentityKey(selectedEvent) : null;
+  const selectedBusy = selectedRowKey !== null && reorderingKey === selectedRowKey;
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
     const staged = findStagedChange(c.changes, fieldId);
@@ -151,6 +333,40 @@ export function SchedulingTasksPanel({
     }
   };
 
+  const handleRailKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const container = railRef.current;
+    if (!container) return;
+    const items = Array.from(container.querySelectorAll<HTMLElement>('[data-rail-item="true"]'));
+    const idx = items.indexOf(event.currentTarget);
+    if (idx < 0) return;
+    const nextIdx = event.key === 'ArrowDown' ? idx + 1 : idx - 1;
+    if (nextIdx >= 0 && nextIdx < items.length) {
+      event.preventDefault();
+      items[nextIdx].focus();
+    }
+  };
+
+  const handleSeqRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, rowIndex: number) => {
+    const container = seqListRef.current;
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-event-row]'));
+    let nextIdx = -1;
+    if (event.key === 'ArrowDown') nextIdx = Math.min(rows.length - 1, rowIndex + 1);
+    else if (event.key === 'ArrowUp') nextIdx = Math.max(0, rowIndex - 1);
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = rows.length - 1;
+    if (nextIdx >= 0 && nextIdx !== rowIndex && rows[nextIdx]) {
+      event.preventDefault();
+      const targetEv = displayedEvents[nextIdx];
+      if (targetEv) {
+        setSelectedEventKey(eventIdentityKey(targetEv));
+        onSelectEventPath(targetEv.event);
+      }
+      rows[nextIdx].focus();
+    }
+  };
+
   const handleAdjacentReorder = async (
     group: TaskScheduleGroup,
     event: InstanceEvent,
@@ -160,7 +376,7 @@ export function SchedulingTasksPanel({
     if (isFiltered || assemblyWriteBlocked || !event.task) return;
     const nextPos = adjacentReorderPosition(group.boundEvents, index, delta);
     if (nextPos === null) return;
-    const rowKey = `${event.instance}::${event.event}`;
+    const rowKey = eventIdentityKey(event);
     setReorderingKey(rowKey);
     try {
       await c.applyAssemblyChange(
@@ -186,755 +402,941 @@ export function SchedulingTasksPanel({
     }
   };
 
-  const renderEventSourceCell = (ev: InstanceEvent) => {
+  const renderTriggerBadge = (ev: InstanceEvent) => {
     if (ev.kind === 'TIMING-EVENT') {
-      const period = formatPeriodSeconds(ev.periodSeconds) ?? '—';
-      const src = shortPathName(ev.timingSource);
+      const compactPeriod = formatCompactPeriodMs(ev.periodSeconds) ?? '—';
       return (
-        <div className="cell-stack">
-          <span className="asm-event-inline">
-            <span className="role-tag role-teal">{t('editor.sched.events.kindTiming')}</span>
-            <span className="mono">{period}</span>
-          </span>
-          {src ? (
-            <span className="cell-hint-sub mono" title={ev.timingSource ?? undefined}>
-              {src}
-            </span>
-          ) : null}
-        </div>
+        <span
+          className="sched-trigger-chip is-timing"
+          title={`${t('editor.sched.events.kindTiming')} · ${formatPeriodSeconds(ev.periodSeconds) ?? '—'}${ev.timingSource ? ` · ${ev.timingSource}` : ''}`}
+        >
+          <Clock size={12} aria-hidden="true" />
+          <span className="mono">{compactPeriod}</span>
+        </span>
       );
     }
-    const portShort = shortPathName(ev.sourcePort);
-    const memberShort = shortPathName(ev.member);
-    const badgeKey = eventKindLabelKey(ev.kind);
+    const label =
+      shortPathName(ev.sourcePort) || shortPathName(ev.member) || t(eventKindLabelKey(ev.kind));
     return (
-      <div className="cell-stack">
-        <span className="asm-event-inline">
-          <span className="role-tag role-purple">{t(badgeKey)}</span>
-          <span className="mono" title={ev.sourcePort ?? undefined}>
-            {portShort || '—'}
-          </span>
-        </span>
-        {memberShort ? (
-          <span className="cell-hint-sub mono" title={ev.member ?? undefined}>
-            {memberShort}
-          </span>
-        ) : null}
-      </div>
-    );
-  };
-
-  const renderSequenceTable = (group: TaskScheduleGroup) => {
-    const visibleEvents = group.boundEvents.filter(matchesEventFilter);
-    return (
-      <div className="sched-task-seq-panel" data-testid={`task-seq-${group.shortName}`}>
-        {isFiltered && group.boundEvents.length > 0 ? (
-          <div className="sched-filter-order-bar" data-testid="sched-filtered-order-notice">
-            <span>{t('editor.sched.events.filteredOrderDisabled')}</span>
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
-              data-testid="sched-show-full-order-btn"
-              onClick={() => {
-                setSearchText('');
-                onClearInstanceFilter();
-              }}
-            >
-              {t('editor.sched.events.showFullOrder')}
-            </button>
-          </div>
-        ) : null}
-        {visibleEvents.length > 0 ? (
-          <table className="eng-table sched-seq-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('editor.sched.events.colInstanceRunnable')}</th>
-                <th scope="col">{t('editor.sched.events.colEventSource')}</th>
-                <th scope="col">{t('editor.sched.events.colOsTask')}</th>
-                <th scope="col">{t('editor.sched.events.colOsEvent')}</th>
-                <th scope="col" className="col-seq-pos">
-                  {t('editor.sched.events.colPosition')}
-                </th>
-                <th scope="col" className="col-seq-actions">
-                  {t('editor.sched.events.colActions')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleEvents.map((ev) => {
-                const fullIndex = group.boundEvents.indexOf(ev);
-                const rowKey = `${ev.instance}::${ev.event}`;
-                const isFirst = fullIndex <= 0;
-                const isLast = fullIndex >= group.boundEvents.length - 1;
-                const busyRow = reorderingKey === rowKey;
-                const isHighlighted = highlightedEventPath === ev.event;
-                return (
-                  <tr
-                    key={rowKey}
-                    data-event-row={rowKey}
-                    className={isHighlighted ? 'diag-row-highlight' : undefined}
-                  >
-                    <td>
-                      <div className="cell-stack">
-                        <span className="mono cell-strong" title={ev.instance}>
-                          {shortPathName(ev.instance)}
-                        </span>
-                        <span className="mono cell-hint-sub" title={ev.runnable}>
-                          {shortPathName(ev.runnable) || '—'}
-                        </span>
-                      </div>
-                    </td>
-                    <td>{renderEventSourceCell(ev)}</td>
-                    <td className="mono cell-nowrap" title={ev.task ?? undefined}>
-                      {shortPathName(ev.task) || '—'}
-                    </td>
-                    <td className="mono secondary cell-nowrap" title={ev.osEvent ?? undefined}>
-                      {shortPathName(ev.osEvent) || '—'}
-                    </td>
-                    <td className="mono cell-nowrap col-seq-pos">
-                      <span className="sched-pos-badge">{ev.position ?? '—'}</span>
-                    </td>
-                    <td className="cell-nowrap col-seq-actions">
-                      <div className="sched-row-actions">
-                        {(() => {
-                          const moveUpDisabled =
-                            isFirst || isFiltered || assemblyWriteBlocked || busyRow;
-                          const moveUpReason = busyRow
-                            ? t('editor.sched.events.reorderingBusy')
-                            : (assemblyWriteBlockedReason ??
-                              (isFiltered
-                                ? t('editor.sched.events.filteredOrderDisabled')
-                                : isFirst
-                                  ? t('editor.sched.events.moveUpFirstDisabled')
-                                  : null));
-                          const moveDownDisabled =
-                            isLast || isFiltered || assemblyWriteBlocked || busyRow;
-                          const moveDownReason = busyRow
-                            ? t('editor.sched.events.reorderingBusy')
-                            : (assemblyWriteBlockedReason ??
-                              (isFiltered
-                                ? t('editor.sched.events.filteredOrderDisabled')
-                                : isLast
-                                  ? t('editor.sched.events.moveDownLastDisabled')
-                                  : null));
-                          return (
-                            <>
-                              <DisabledTooltip disabled={moveUpDisabled} reason={moveUpReason}>
-                                <button
-                                  type="button"
-                                  className="ghost-button gw-mini-btn"
-                                  disabled={moveUpDisabled}
-                                  aria-label={t('editor.sched.events.moveUpAria', {
-                                    name: `${shortPathName(ev.instance)}.${shortPathName(ev.runnable)}`,
-                                  })}
-                                  title={moveUpReason ?? t('editor.sched.events.moveUp')}
-                                  data-testid={`event-move-up-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
-                                  onClick={() =>
-                                    void handleAdjacentReorder(group, ev, fullIndex, -1)
-                                  }
-                                >
-                                  <ArrowUp size={12} aria-hidden="true" />
-                                  <span>{t('editor.sched.events.moveUp')}</span>
-                                </button>
-                              </DisabledTooltip>
-                              <DisabledTooltip disabled={moveDownDisabled} reason={moveDownReason}>
-                                <button
-                                  type="button"
-                                  className="ghost-button gw-mini-btn"
-                                  disabled={moveDownDisabled}
-                                  aria-label={t('editor.sched.events.moveDownAria', {
-                                    name: `${shortPathName(ev.instance)}.${shortPathName(ev.runnable)}`,
-                                  })}
-                                  title={moveDownReason ?? t('editor.sched.events.moveDown')}
-                                  data-testid={`event-move-down-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
-                                  onClick={() =>
-                                    void handleAdjacentReorder(group, ev, fullIndex, 1)
-                                  }
-                                >
-                                  <ArrowDown size={12} aria-hidden="true" />
-                                  <span>{t('editor.sched.events.moveDown')}</span>
-                                </button>
-                              </DisabledTooltip>
-                              <DisabledTooltip
-                                disabled={assemblyWriteBlocked}
-                                reason={assemblyWriteBlockedReason}
-                              >
-                                <button
-                                  type="button"
-                                  className="ghost-button gw-mini-btn"
-                                  disabled={assemblyWriteBlocked}
-                                  data-testid={`event-move-to-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
-                                  onClick={() => setBindDialog({ kind: 'move', event: ev })}
-                                >
-                                  <ArrowRightLeft size={12} aria-hidden="true" />
-                                  <span>{t('editor.sched.events.moveTo')}</span>
-                                </button>
-                              </DisabledTooltip>
-                              <DisabledTooltip
-                                disabled={assemblyWriteBlocked}
-                                reason={assemblyWriteBlockedReason}
-                              >
-                                <button
-                                  type="button"
-                                  className="ghost-button gw-mini-btn is-danger"
-                                  disabled={assemblyWriteBlocked}
-                                  data-testid={`event-unbind-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
-                                  onClick={() => setUnbindTarget(ev)}
-                                >
-                                  <Link2Off size={12} aria-hidden="true" />
-                                  <span>{t('editor.sched.events.unbind')}</span>
-                                </button>
-                              </DisabledTooltip>
-                            </>
-                          );
-                        })()}
-                        {ev.sourcePort ? (
-                          <button
-                            type="button"
-                            className="ghost-button gw-mini-btn"
-                            data-testid={`event-inspect-port-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
-                            onClick={() => onInspectPort(ev.instance, ev.sourcePort!)}
-                          >
-                            <MapPin size={12} aria-hidden="true" />
-                            <span>{t('editor.sched.events.viewPort')}</span>
-                          </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        ) : (
-          <p className="sched-seq-empty">
-            {isFiltered
-              ? t('editor.sched.events.noFilteredTaskEvents')
-              : t('editor.sched.events.noBoundEventsInTask')}
-          </p>
-        )}
-      </div>
-    );
-  };
-
-  return (
-    <div className="sched-tasks-shell" data-testid="sched-tasks-panel">
-      {/* Controlled SC1 Profile Capability Boundary Notice */}
-      <div className="scope-notice" data-testid="sched-boundary-notice">
-        <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
-        <span>{t('editor.sched.boundaryText')}</span>
-      </div>
-
-      {assembly.readOnlyReason ? (
-        <div className="gw-notice-strip is-warning" data-testid="sched-assembly-readonly-notice">
-          <div className="gw-notice-main">
-            <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
-            <span>{text(assembly.readOnlyReason)}</span>
-          </div>
-        </div>
-      ) : null}
-
-      {instanceFilter ? (
-        <div className="gw-notice-strip is-info" data-testid="sched-locate-filter-banner">
-          <div className="gw-notice-main">
-            <MapPin size={14} className="gw-notice-icon" aria-hidden="true" />
-            <div className="gw-notice-copy">
-              <span className="gw-notice-title">
-                {t('editor.sched.locateActiveBanner', { target: shortPathName(instanceFilter) })}
-              </span>
-              <span className="gw-notice-desc mono">{instanceFilter}</span>
-            </div>
-          </div>
-          <div className="gw-notice-actions">
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
-              data-testid="sched-clear-temp-filter-btn"
-              onClick={() => {
-                setSearchText('');
-                onClearInstanceFilter();
-              }}
-            >
-              <X size={12} aria-hidden="true" />
-              <span>{t('editor.sched.clearTempFilter')}</span>
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Visual SC1 Schedule Beat Ruler */}
-      {sched.tasks.length > 0 ? (
-        <section className="timeline-bar" aria-label={t('editor.sched.timelineHeading')}>
-          <div className="timeline-head">
-            <strong>{t('editor.sched.timelineWindow', { windowMs: sched.windowMs })}</strong>
-            <span className="mono">{t('editor.sched.tickSummary', { tickMs: sched.tickMs })}</span>
-          </div>
-          {sched.tasks.map((task) => {
-            const pulses: { left: number; width: number }[] = [];
-            if (task.periodMs && task.periodMs > 0) {
-              const step = Math.max(task.periodMs, 1);
-              for (let ms = 0; ms < sched.windowMs; ms += step) {
-                const left = (ms / sched.windowMs) * 100;
-                const width = Math.max(
-                  1.5,
-                  (Math.min(task.periodMs * 0.25, 2) / sched.windowMs) * 100,
-                );
-                pulses.push({ left, width });
-                if (pulses.length >= 48) break;
-              }
-            }
-            return (
-              <div key={task.id} className="tl-row">
-                <span className="mono cell-ellipsis" title={task.name}>
-                  {task.name}
-                </span>
-                <div
-                  className="tl-track"
-                  title={
-                    task.periodMs
-                      ? t('editor.sched.periodicTrackTitle', { periodMs: task.periodMs })
-                      : t('editor.sched.eventTrackTitle')
-                  }
-                >
-                  {pulses.map((pulse, idx) => (
-                    <span
-                      key={idx}
-                      className={`tl-pulse${task.isApplicationPeriodic ? ' is-app' : ''}`}
-                      style={{ left: `${pulse.left}%`, width: `${pulse.width}%` }}
-                    />
-                  ))}
-                </div>
-                <span className="mono secondary tl-period">
-                  {task.periodMs ? `${task.periodMs} ms` : 'Event'}
-                </span>
-              </div>
-            );
-          })}
-        </section>
-      ) : null}
-
-      {/* Focused Two-Column Workspace: Primary OS Tasks + Secondary Unbound / Unknown Events */}
-      <div
-        className={assembly.available ? 'sched-tasks-workspace' : 'sched-tasks-single'}
-        data-testid="sched-tasks-workspace"
+      <span
+        className="sched-trigger-chip is-event"
+        title={`${t(eventKindLabelKey(ev.kind))} · ${ev.sourcePort ?? ev.event}`}
       >
-        <div className="sched-tasks-primary">
-          {/* Task & Event Toolbar */}
-          <div className="sched-toolbar">
-            <div className="sched-toolbar-left">
-              <h2 className="sched-section-title">{t('editor.sched.tasksHeading')}</h2>
-              {assembly.available ? (
-                <div className="sched-search-wrap">
-                  <Search size={13} className="sched-search-icon" aria-hidden="true" />
-                  <input
-                    type="search"
-                    className="sched-search-input"
-                    value={searchText}
-                    onChange={(e) => setSearchText(e.target.value)}
-                    placeholder={t('editor.sched.events.searchPlaceholder')}
-                    aria-label={t('editor.sched.events.searchPlaceholder')}
-                    data-testid="sched-events-search"
-                  />
-                </div>
-              ) : null}
-            </div>
-            {assembly.available ? (
-              <div className="sched-toolbar-actions">
-                <DisabledTooltip disabled={bindActionDisabled} reason={bindActionDisabledReason}>
-                  <button
-                    type="button"
-                    className="primary-button gw-primary-cta"
-                    disabled={bindActionDisabled}
-                    onClick={() => setBindDialog({ kind: 'bind' })}
-                    data-testid="sched-bind-event-btn"
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    <span>{t('editor.sched.events.bindAction')}</span>
-                  </button>
-                </DisabledTooltip>
-              </div>
-            ) : null}
-          </div>
+        <Zap size={12} aria-hidden="true" />
+        <span className="mono cell-ellipsis">{label}</span>
+      </span>
+    );
+  };
 
-          {/* OS Task Table with In-Place Expanded Execution Sequences */}
-          {assembly.available && assembly.tasks.length > 0 ? (
-            <div className="sched-task-cards" data-testid="sched-assembly-task-list">
-              {assembly.tasks.map((group) => {
-                const expanded = isTaskExpanded(group.task.path, group);
-                const matchedSched = sched.tasks.find(
-                  (st) => st.name === group.shortName || st.name.startsWith(`${group.shortName} `),
-                );
-                const canEditPeriod = Boolean(
-                  matchedSched?.isApplicationPeriodic &&
-                  matchedSched.periodField?.writable &&
-                  !editBlocked,
-                );
-                const panelId = `task-seq-panel-${group.shortName}`;
-                return (
-                  <section
-                    key={group.task.path}
-                    className={`sched-task-group${matchedSched?.staged ? ' row-modified' : ''}`}
-                    data-task-group={group.task.path}
+  const renderTriggerDetailText = (ev: InstanceEvent) => {
+    const inst = shortPathName(ev.instance);
+    if (ev.kind === 'TIMING-EVENT') {
+      const src = shortPathName(ev.timingSource);
+      const period = formatPeriodSeconds(ev.periodSeconds);
+      const right = [src, period].filter(Boolean).join(' · ') || shortPathName(ev.event);
+      return `${inst} / ${right}`;
+    }
+    const port = shortPathName(ev.sourcePort);
+    const member = shortPathName(ev.member);
+    const right = [port, member].filter(Boolean).join(' · ') || shortPathName(ev.event);
+    return `${inst} / ${right}`;
+  };
+
+  // Timeline view (on-demand replacement for right detail pane)
+  const timelineWindowMs = useMemo(() => {
+    const periods = assembly.available
+      ? taskMetaList.map((item) => item.periodMs ?? 0)
+      : sched.tasks.map((task) => task.periodMs ?? 0);
+    const maxPeriod = periods.reduce((acc, p) => Math.max(acc, p), 0);
+    if (maxPeriod >= 100) return Math.min(200, Math.ceil(maxPeriod / 50) * 50);
+    if (maxPeriod > 0) return Math.max(sched.windowMs, 100);
+    return Math.max(sched.windowMs, 100);
+  }, [assembly.available, taskMetaList, sched.tasks, sched.windowMs]);
+
+  const renderTimelineView = () => {
+    const rows = assembly.available
+      ? taskMetaList.map(({ group, periodMs, priority }) => ({
+          id: group.task.path,
+          name: group.shortName,
+          periodMs: periodMs && periodMs > 0 ? periodMs : null,
+          priority,
+          isApp: true,
+          onSelect: () => {
+            onSelectBucket(group.task.path);
+            onChangeTimelineMode(false);
+          },
+        }))
+      : sched.tasks.map((task) => ({
+          id: task.id,
+          name: task.name,
+          periodMs: task.periodMs && task.periodMs > 0 ? task.periodMs : null,
+          priority: task.priority,
+          isApp: task.isApplicationPeriodic,
+          onSelect: () => onChangeTimelineMode(false),
+        }));
+
+    return (
+      <section className="sched-timeline-panel" data-testid="sched-timeline-view">
+        <div className="sched-detail-bar">
+          <div className="sched-detail-bar-copy">
+            <h2 className="sched-detail-title">{t('editor.sched.timeline.title')}</h2>
+            <p className="sched-detail-subtitle">
+              {t('editor.sched.timeline.subtitle', { windowMs: timelineWindowMs })}
+            </p>
+          </div>
+          <span className="mono secondary sched-tick-meta">
+            {t('editor.sched.tickSummary', { tickMs: sched.tickMs })}
+          </span>
+        </div>
+
+        <div className="sched-table-card">
+          <div className="sched-tl-row is-head">
+            <span>{t('editor.sched.timeline.colTask')}</span>
+            <div className="sched-tl-scale mono">
+              <span>0</span>
+              <span>{Math.round(timelineWindowMs / 2)}</span>
+              <span>{timelineWindowMs} ms</span>
+            </div>
+            <span className="sched-tl-period-head">{t('editor.sched.timeline.colPeriod')}</span>
+          </div>
+          {rows.length > 0 ? (
+            rows.map((row) => {
+              const ticks: number[] = [];
+              if (row.periodMs) {
+                const step = Math.max(row.periodMs, 1);
+                for (let ms = 0; ms < timelineWindowMs; ms += step) {
+                  ticks.push((ms / timelineWindowMs) * 100);
+                  if (ticks.length >= 48) break;
+                }
+              }
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  className="sched-tl-row is-interactive"
+                  data-testid={`sched-tl-row-${row.name}`}
+                  onClick={row.onSelect}
+                >
+                  <span className="sched-tl-task-cell">
+                    <strong className="mono cell-ellipsis" title={row.name}>
+                      {row.name}
+                    </strong>
+                    {row.priority !== null ? (
+                      <small className="mono">
+                        {t('editor.sched.master.priorityShort', { priority: row.priority })}
+                      </small>
+                    ) : null}
+                  </span>
+                  <div
+                    className="sched-tl-track"
+                    title={
+                      row.periodMs
+                        ? t('editor.sched.periodicTrackTitle', { periodMs: row.periodMs })
+                        : t('editor.sched.eventTrackTitle')
+                    }
                   >
-                    <div className="sched-task-group-head">
-                      <button
-                        type="button"
-                        className="sched-task-expand-btn"
-                        aria-expanded={expanded}
-                        aria-controls={panelId}
-                        onClick={() => toggleTaskExpanded(group.task.path, group)}
-                        data-testid={`task-expand-${group.shortName}`}
-                      >
-                        <ChevronRight
-                          size={14}
-                          className="collapsible-chevron"
-                          data-open={expanded ? 'true' : 'false'}
-                          aria-hidden="true"
+                    {row.periodMs ? (
+                      ticks.map((left, idx) => (
+                        <i
+                          key={idx}
+                          className={`sched-tl-tick${row.isApp ? ' is-app' : ''}`}
+                          style={{ left: `${left}%` }}
                         />
-                        <span className="mono cell-strong" title={group.task.path}>
-                          {group.shortName}
-                        </span>
-                        <span className="role-tag role-teal">
-                          {group.task.extended
-                            ? t('editor.sched.events.taskExtended')
-                            : t('editor.sched.events.taskBasic')}
-                        </span>
-                        <span className="sched-task-count mono">
-                          {t('editor.sched.events.boundCount', { count: group.boundEvents.length })}
-                        </span>
-                      </button>
-                      <div className="sched-task-head-meta">
-                        {matchedSched?.priority != null ? (
-                          <span className="mono secondary">Prio {matchedSched.priority}</span>
-                        ) : null}
-                        {canEditPeriod && matchedSched?.periodField ? (
-                          <label className="sched-inline-period">
-                            <span className="secondary">{t('editor.sched.periodMs')}</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={60000}
-                              className="cell-input cell-num"
-                              aria-label={`${group.shortName} ${t('editor.sched.periodMs')}`}
-                              data-field-id={matchedSched.periodField.fieldId}
-                              value={matchedSched.periodMs ?? ''}
-                              readOnly={Boolean(c.busy)}
-                              onFocus={() => c.setActiveFieldId(matchedSched.periodField!.fieldId)}
-                              onKeyDown={handleFieldKeyDown(matchedSched.periodField.fieldId)}
-                              onChange={(event) => {
-                                const ms = Number.parseFloat(event.target.value);
-                                if (!Number.isFinite(ms) || ms <= 0) return;
-                                const lexeme =
-                                  matchedSched.periodUnit === 's'
-                                    ? (ms / 1000).toFixed(3)
-                                    : String(Math.round(ms));
-                                stageFieldLexeme(c, matchedSched.periodField!, lexeme);
-                              }}
-                            />
-                          </label>
-                        ) : null}
-                        {group.task.osEvents.length > 0 ? (
-                          <span
-                            className="mono secondary sched-os-events-hint"
-                            title={group.task.osEvents.join(', ')}
-                          >
-                            {t('editor.sched.events.osEventCount', {
-                              count: group.task.osEvents.length,
-                            })}
-                          </span>
-                        ) : null}
-                        {group.objectId ? (
-                          <button
-                            type="button"
-                            className="ghost-button gw-mini-btn"
-                            onClick={() => void c.selectObject(group.objectId!)}
-                          >
-                            {t('action.locate')}
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                    <CollapsiblePanel open={expanded} id={panelId}>
-                      {renderSequenceTable(group)}
-                    </CollapsiblePanel>
-                  </section>
-                );
-              })}
-            </div>
+                      ))
+                    ) : (
+                      <span className="sched-tl-event-note">
+                        {t('editor.sched.timeline.eventActivated')}
+                      </span>
+                    )}
+                  </div>
+                  <code className="sched-tl-period-val">
+                    {row.periodMs ? `${row.periodMs} ms` : '—'}
+                  </code>
+                </button>
+              );
+            })
           ) : (
-            <div className="eng-table-wrap sched-table-gap">
-              <table className="eng-table">
-                <thead>
-                  <tr>
-                    <th scope="col" className="col-sched-task">
-                      {t('editor.sched.taskName')}
-                    </th>
-                    <th scope="col" className="col-sched-period">
-                      {t('editor.sched.periodMs')}
-                    </th>
-                    <th scope="col" className="col-sched-prio">
-                      {t('editor.sched.priorityReadonly')}
-                    </th>
-                    <th scope="col" className="col-sched-type">
-                      {t('editor.sched.scheduleType')}
-                    </th>
-                    <th scope="col">{t('editor.sched.runnables')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sched.tasks.length ? (
-                    sched.tasks.map((task) => {
-                      const canEditPeriod = Boolean(
-                        task.isApplicationPeriodic && task.periodField?.writable && !editBlocked,
-                      );
-                      const matchedGroup = taskGroupByShortName.get(task.name) ?? null;
-                      return (
-                        <Fragment key={task.id}>
-                          <tr
-                            data-task-row={task.id}
-                            className={task.staged ? 'row-modified' : undefined}
-                          >
-                            <td className="mono cell-strong" title={task.name}>
-                              <span className="cell-ellipsis">{task.name}</span>
-                            </td>
-                            <td onClick={(event) => event.stopPropagation()}>
-                              {canEditPeriod && task.periodField ? (
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={60000}
-                                  className="cell-input cell-num"
-                                  aria-label={`${task.name} ${t('editor.sched.periodMs')}`}
-                                  data-field-id={task.periodField.fieldId}
-                                  value={task.periodMs ?? ''}
-                                  readOnly={Boolean(c.busy)}
-                                  onFocus={() => c.setActiveFieldId(task.periodField!.fieldId)}
-                                  onKeyDown={handleFieldKeyDown(task.periodField.fieldId)}
-                                  onChange={(event) => {
-                                    const ms = Number.parseFloat(event.target.value);
-                                    if (!Number.isFinite(ms) || ms <= 0) return;
-                                    const lexeme =
-                                      task.periodUnit === 's'
-                                        ? (ms / 1000).toFixed(3)
-                                        : String(Math.round(ms));
-                                    stageFieldLexeme(c, task.periodField!, lexeme);
-                                  }}
-                                />
-                              ) : (
-                                <span
-                                  className="mono secondary"
-                                  title={t('editor.sched.fixedPeriodHint')}
-                                >
-                                  {task.periodMs
-                                    ? t('editor.sched.fixedPeriodMs', { periodMs: task.periodMs })
-                                    : t('editor.sched.eventDriven')}
-                                </span>
-                              )}
-                            </td>
-                            <td
-                              className="mono secondary"
-                              title={t('editor.sched.priorityReadonlyHint')}
-                            >
-                              {task.priority ?? '—'}
-                            </td>
-                            <td className="cell-nowrap">
-                              <span className="role-tag role-teal">{task.scheduleType}</span>
-                            </td>
-                            <td className="mono secondary" title={task.runnables.join(', ')}>
-                              {matchedGroup
-                                ? matchedGroup.boundEvents
-                                    .map(
-                                      (e) =>
-                                        `${shortPathName(e.instance)}.${shortPathName(e.runnable)}`,
-                                    )
-                                    .join(', ') || '—'
-                                : task.runnables.length
-                                  ? task.runnables.join(', ')
-                                  : '—'}
-                            </td>
-                          </tr>
-                        </Fragment>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={5} className="empty-table-cell">
-                        {t('editor.sched.noTasks')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <div className="sched-empty-state">{t('editor.sched.noTasks')}</div>
           )}
         </div>
+      </section>
+    );
+  };
 
-        {/* Secondary Aside: Unbound Events + Mapping Unknown side-by-side on wide screens */}
-        {assembly.available ? (
-          <aside className="sched-tasks-aside">
-            <section className="sched-sub-section" data-testid="sched-unbound-events">
-              <div className="sched-sub-head">
-                <h3 className="sched-section-title">
-                  {t('editor.sched.events.unboundHeading')}
-                  <span className="diag-subtab-count mono">({filteredUnbound.length})</span>
-                </h3>
+  // Fallback when assemblyProjection is not loaded (e.g., pure ECUC / integration inspection view)
+  if (!assembly.available) {
+    return (
+      <div className="sched-fallback-shell" data-testid="sched-tasks-panel">
+        <div className="sched-md-inner">
+          {timelineMode ? (
+            renderTimelineView()
+          ) : (
+            <>
+              <div className="sched-detail-bar">
+                <div className="sched-detail-bar-copy">
+                  <h2 className="sched-detail-title">{t('editor.sched.tasksHeading')}</h2>
+                  <p className="sched-detail-subtitle">{t('editor.sched.subtitle')}</p>
+                </div>
               </div>
-              <div className="eng-table-wrap">
-                <table className="eng-table sched-side-table">
+              <div className="eng-table-wrap sched-table-gap">
+                <table className="eng-table">
                   <thead>
                     <tr>
-                      <th scope="col">{t('editor.sched.events.colEventSource')}</th>
-                      <th scope="col" className="col-seq-actions">
-                        {t('editor.sched.events.colActions')}
+                      <th scope="col" className="col-sched-task">
+                        {t('editor.sched.taskName')}
                       </th>
+                      <th scope="col" className="col-sched-period">
+                        {t('editor.sched.periodMs')}
+                      </th>
+                      <th scope="col" className="col-sched-prio">
+                        {t('editor.sched.priorityReadonly')}
+                      </th>
+                      <th scope="col" className="col-sched-type">
+                        {t('editor.sched.scheduleType')}
+                      </th>
+                      <th scope="col">{t('editor.sched.runnables')}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredUnbound.length > 0 ? (
-                      filteredUnbound.map((ev) => {
-                        const rowKey = `${ev.instance}::${ev.event}`;
-                        const bindRowDisabled = assemblyWriteBlocked || assembly.tasks.length === 0;
-                        const bindRowReason =
-                          assemblyWriteBlockedReason ??
-                          (assembly.tasks.length === 0
-                            ? t('editor.sched.events.noTasksDisabled')
-                            : null);
+                    {sched.tasks.length ? (
+                      sched.tasks.map((task) => {
+                        const canEditPeriod = Boolean(
+                          task.isApplicationPeriodic && task.periodField?.writable && !editBlocked,
+                        );
                         return (
-                          <tr key={rowKey} data-unbound-event-row={rowKey}>
-                            <td>
-                              <div className="cell-stack">
-                                <span
-                                  className="mono cell-strong cell-ellipsis"
-                                  title={`${ev.instance} · ${ev.runnable}`}
-                                >
-                                  {shortPathName(ev.instance)}
-                                  {shortPathName(ev.runnable)
-                                    ? ` · ${shortPathName(ev.runnable)}`
-                                    : ''}
-                                </span>
-                                {renderEventSourceCell(ev)}
-                              </div>
-                            </td>
-                            <td className="cell-nowrap">
-                              <div className="sched-side-actions">
-                                <DisabledTooltip disabled={bindRowDisabled} reason={bindRowReason}>
-                                  <button
-                                    type="button"
-                                    className="ghost-button gw-mini-btn"
-                                    disabled={bindRowDisabled}
-                                    data-testid={`event-bind-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
-                                    onClick={() =>
-                                      setBindDialog({ kind: 'bind', initialEvent: ev })
-                                    }
+                          <Fragment key={task.id}>
+                            <tr
+                              data-task-row={task.id}
+                              className={task.staged ? 'row-modified' : undefined}
+                            >
+                              <td className="mono cell-strong" title={task.name}>
+                                <span className="cell-ellipsis">{task.name}</span>
+                              </td>
+                              <td onClick={(event) => event.stopPropagation()}>
+                                {canEditPeriod && task.periodField ? (
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={60000}
+                                    className="cell-input cell-num"
+                                    aria-label={`${task.name} ${t('editor.sched.periodMs')}`}
+                                    data-field-id={task.periodField.fieldId}
+                                    value={task.periodMs ?? ''}
+                                    readOnly={Boolean(c.busy)}
+                                    onFocus={() => c.setActiveFieldId(task.periodField!.fieldId)}
+                                    onKeyDown={handleFieldKeyDown(task.periodField.fieldId)}
+                                    onChange={(event) => {
+                                      const ms = Number.parseFloat(event.target.value);
+                                      if (!Number.isFinite(ms) || ms <= 0) return;
+                                      const lexeme =
+                                        task.periodUnit === 's'
+                                          ? (ms / 1000).toFixed(3)
+                                          : String(Math.round(ms));
+                                      stageFieldLexeme(c, task.periodField!, lexeme);
+                                    }}
+                                  />
+                                ) : (
+                                  <span
+                                    className="mono secondary"
+                                    title={t('editor.sched.fixedPeriodHint')}
                                   >
-                                    <Link2 size={12} aria-hidden="true" />
-                                    <span>{t('editor.sched.events.bindRowAction')}</span>
-                                  </button>
-                                </DisabledTooltip>
-                                {ev.sourcePort ? (
-                                  <button
-                                    type="button"
-                                    className="ghost-button gw-mini-btn"
-                                    onClick={() => onInspectPort(ev.instance, ev.sourcePort!)}
-                                  >
-                                    <MapPin size={12} aria-hidden="true" />
-                                    <span>{t('editor.sched.events.viewPort')}</span>
-                                  </button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
+                                    {task.periodMs
+                                      ? t('editor.sched.fixedPeriodMs', { periodMs: task.periodMs })
+                                      : t('editor.sched.eventDriven')}
+                                  </span>
+                                )}
+                              </td>
+                              <td
+                                className="mono secondary"
+                                title={t('editor.sched.priorityReadonlyHint')}
+                              >
+                                {task.priority ?? '—'}
+                              </td>
+                              <td className="cell-nowrap">
+                                <span className="role-tag role-teal">{task.scheduleType}</span>
+                              </td>
+                              <td className="mono secondary" title={task.runnables.join(', ')}>
+                                {task.runnables.length ? task.runnables.join(', ') : '—'}
+                              </td>
+                            </tr>
+                          </Fragment>
                         );
                       })
                     ) : (
                       <tr>
-                        <td colSpan={2} className="empty-table-cell">
-                          {t('editor.sched.events.noUnboundEvents')}
+                        <td colSpan={5} className="empty-table-cell">
+                          {t('editor.sched.noTasks')}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
-            </section>
+            </>
+          )}
+          <div className="scope-notice sched-boundary-footer" data-testid="sched-boundary-notice">
+            <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
+            <span>{t('editor.sched.boundaryText')}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-            {/* Mapping Unknown Section (strictly separated from Unbound, read-only) */}
-            {filteredUnknown.length > 0 ? (
-              <section className="sched-sub-section" data-testid="sched-unknown-events">
-                <div className="sched-sub-head">
-                  <h3 className="sched-section-title">
-                    {t('editor.sched.events.unknownHeading')}
-                    <span className="role-tag role-gold">
-                      {t('editor.sched.events.unknownBadge', { count: filteredUnknown.length })}
+  // Reorder button availability for currently selected bound event
+  const isTaskView = activeTaskGroup !== null;
+  const isUnboundView = activeBucket === UNBOUND_BUCKET_ID;
+  const isUnknownView = activeBucket === UNKNOWN_BUCKET_ID;
+
+  const isFirstSelected = selectedFullIndex <= 0;
+  const isLastSelected =
+    !activeTaskGroup ||
+    selectedFullIndex < 0 ||
+    selectedFullIndex >= activeTaskGroup.boundEvents.length - 1;
+
+  const moveUpDisabled =
+    !selectedEvent ||
+    !activeTaskGroup ||
+    isFirstSelected ||
+    isFiltered ||
+    assemblyWriteBlocked ||
+    selectedBusy;
+  const moveUpReason = selectedBusy
+    ? t('editor.sched.events.reorderingBusy')
+    : (assemblyWriteBlockedReason ??
+      (isFiltered
+        ? t('editor.sched.events.filteredOrderDisabled')
+        : isFirstSelected
+          ? t('editor.sched.events.moveUpFirstDisabled')
+          : null));
+
+  const moveDownDisabled =
+    !selectedEvent ||
+    !activeTaskGroup ||
+    isLastSelected ||
+    isFiltered ||
+    assemblyWriteBlocked ||
+    selectedBusy;
+  const moveDownReason = selectedBusy
+    ? t('editor.sched.events.reorderingBusy')
+    : (assemblyWriteBlockedReason ??
+      (isFiltered
+        ? t('editor.sched.events.filteredOrderDisabled')
+        : isLastSelected
+          ? t('editor.sched.events.moveDownLastDisabled')
+          : null));
+
+  const moveToDisabled = !selectedEvent || assemblyWriteBlocked;
+  const canEditTaskPeriod = Boolean(
+    activeTaskEntry?.matchedSched?.isApplicationPeriodic &&
+    activeTaskEntry.matchedSched.periodField?.writable &&
+    !editBlocked,
+  );
+
+  const detailTitle = activeTaskGroup
+    ? activeTaskGroup.shortName
+    : isUnboundView
+      ? t('editor.sched.master.unboundLabel')
+      : t('editor.sched.master.unknownLabel');
+
+  const detailSubtitle = activeTaskGroup
+    ? [
+        activeTaskEntry?.periodMs
+          ? t('editor.sched.master.periodShort', { periodMs: activeTaskEntry.periodMs })
+          : t('editor.sched.eventDriven'),
+        activeTaskEntry?.priority !== null && activeTaskEntry?.priority !== undefined
+          ? t('editor.sched.master.priorityShort', { priority: activeTaskEntry.priority })
+          : null,
+        activeTaskGroup.task.extended
+          ? t('editor.sched.events.taskExtended')
+          : t('editor.sched.events.taskBasic'),
+        t('editor.sched.master.eventCountShort', { count: activeTaskGroup.boundEvents.length }),
+      ]
+        .filter(Boolean)
+        .join('  /  ')
+    : isUnboundView
+      ? t('editor.sched.master.unboundDesc')
+      : t('editor.sched.master.unknownDesc');
+
+  const railHasAnyItem = visibleRailTasks.length > 0 || showUnboundInRail || showUnknownInRail;
+
+  return (
+    <div className="sched-md-shell" data-testid="sched-tasks-panel">
+      {/* Left Master Rail: Search + OS Tasks vs Pending (Unbound / Mapping Unknown) */}
+      <aside
+        ref={railRef}
+        className={`sched-md-aside${mobileRailOpen ? ' is-open' : ''}`}
+        aria-label={t('editor.sched.master.osTasksSection')}
+        data-testid="sched-master-rail"
+      >
+        <div className="sched-rail-search">
+          <Search size={13} className="sched-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="sched-search-input"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder={t('editor.sched.master.searchPlaceholder')}
+            aria-label={t('editor.sched.events.searchPlaceholder')}
+            data-testid="sched-events-search"
+          />
+        </div>
+
+        <div className="sched-rail-scroll" data-testid="sched-assembly-task-list">
+          {visibleRailTasks.length > 0 ? (
+            <>
+              <div className="sched-rail-section">{t('editor.sched.master.osTasksSection')}</div>
+              {visibleRailTasks.map(({ group, periodMs, priority }) => {
+                const isActive = !timelineMode && activeBucket === group.task.path;
+                const matchingCount = isFiltered
+                  ? group.boundEvents.filter(matchesEventFilter).length
+                  : group.boundEvents.length;
+                const subDesc = [
+                  periodMs ? `${periodMs} ms` : t('editor.sched.eventDriven'),
+                  priority !== null
+                    ? t('editor.sched.master.priorityShort', { priority })
+                    : group.task.extended
+                      ? t('editor.sched.events.taskExtended')
+                      : t('editor.sched.events.taskBasic'),
+                ].join(' · ');
+                return (
+                  <button
+                    key={group.task.path}
+                    type="button"
+                    data-rail-item="true"
+                    data-task-group={group.task.path}
+                    data-testid={`task-rail-${group.shortName}`}
+                    aria-current={isActive ? 'true' : undefined}
+                    className={`sched-rail-item${isActive ? ' is-active' : ''}`}
+                    onKeyDown={handleRailKeyDown}
+                    onClick={() => {
+                      setSelectedEventKey(null);
+                      onSelectEventPath(null);
+                      onSelectBucket(group.task.path);
+                    }}
+                  >
+                    <span className={`sched-rail-icon${periodMs ? '' : ' is-event'}`}>
+                      {periodMs ? (
+                        <Clock size={14} aria-hidden="true" />
+                      ) : (
+                        <Zap size={14} aria-hidden="true" />
+                      )}
                     </span>
-                  </h3>
-                  <span className="sched-sub-hint">{t('editor.sched.events.unknownHint')}</span>
+                    <span className="sched-rail-copy">
+                      <strong className="mono cell-ellipsis" title={group.task.path}>
+                        {group.shortName}
+                      </strong>
+                      <small className="cell-ellipsis">{subDesc}</small>
+                    </span>
+                    <span className="sched-rail-badge mono">{matchingCount}</span>
+                  </button>
+                );
+              })}
+            </>
+          ) : null}
+
+          {showUnboundInRail || showUnknownInRail ? (
+            <>
+              <div className="sched-rail-section">{t('editor.sched.master.pendingSection')}</div>
+              {showUnboundInRail ? (
+                <button
+                  type="button"
+                  data-rail-item="true"
+                  data-testid="task-rail-unbound"
+                  aria-current={!timelineMode && isUnboundView ? 'true' : undefined}
+                  className={`sched-rail-item${!timelineMode && isUnboundView ? ' is-active' : ''}`}
+                  onKeyDown={handleRailKeyDown}
+                  onClick={() => {
+                    setSelectedEventKey(null);
+                    onSelectEventPath(null);
+                    onSelectBucket(UNBOUND_BUCKET_ID);
+                  }}
+                >
+                  <span className="sched-rail-icon is-warn">
+                    <ListChecks size={14} aria-hidden="true" />
+                  </span>
+                  <span className="sched-rail-copy">
+                    <strong className="cell-ellipsis">
+                      {t('editor.sched.master.unboundLabel')}
+                    </strong>
+                  </span>
+                  <span className="sched-rail-badge mono">{filteredUnbound.length}</span>
+                </button>
+              ) : null}
+
+              {showUnknownInRail ? (
+                <button
+                  type="button"
+                  data-rail-item="true"
+                  data-testid="task-rail-unknown"
+                  aria-current={!timelineMode && isUnknownView ? 'true' : undefined}
+                  className={`sched-rail-item${!timelineMode && isUnknownView ? ' is-active' : ''}`}
+                  onKeyDown={handleRailKeyDown}
+                  onClick={() => {
+                    setSelectedEventKey(null);
+                    onSelectEventPath(null);
+                    onSelectBucket(UNKNOWN_BUCKET_ID);
+                  }}
+                >
+                  <span className="sched-rail-icon is-warn">
+                    <AlertTriangle size={14} aria-hidden="true" />
+                  </span>
+                  <span className="sched-rail-copy">
+                    <strong className="cell-ellipsis">
+                      {t('editor.sched.master.unknownLabel')}
+                    </strong>
+                  </span>
+                  <span className="sched-rail-badge mono">{filteredUnknown.length}</span>
+                </button>
+              ) : null}
+            </>
+          ) : null}
+
+          {!railHasAnyItem ? (
+            <div className="sched-empty-state">{t('editor.sched.master.noMatches')}</div>
+          ) : null}
+        </div>
+      </aside>
+
+      {mobileRailOpen ? (
+        <div className="sched-mobile-backdrop" aria-hidden="true" onClick={onCloseMobileRail} />
+      ) : null}
+
+      {/* Right Detail Canvas */}
+      <div className="sched-md-main">
+        <div className="sched-md-inner">
+          {assembly.readOnlyReason ? (
+            <div
+              className="gw-notice-strip is-warning sched-inline-alert"
+              data-testid="sched-assembly-readonly-notice"
+            >
+              <div className="gw-notice-main">
+                <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
+                <span>{text(assembly.readOnlyReason)}</span>
+              </div>
+            </div>
+          ) : null}
+
+          {instanceFilter ? (
+            <div
+              className="gw-notice-strip is-info sched-inline-alert"
+              data-testid="sched-locate-filter-banner"
+            >
+              <div className="gw-notice-main">
+                <MapPin size={14} className="gw-notice-icon" aria-hidden="true" />
+                <div className="gw-notice-copy">
+                  <span className="gw-notice-title">
+                    {t('editor.sched.locateActiveBanner', {
+                      target: shortPathName(instanceFilter),
+                    })}
+                  </span>
+                  <span className="gw-notice-desc mono">{instanceFilter}</span>
                 </div>
-                <div className="eng-table-wrap">
-                  <table className="eng-table sched-side-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">{t('editor.sched.events.colInstanceRunnable')}</th>
-                        <th scope="col">{t('editor.sched.events.colMappingEvidence')}</th>
-                        <th scope="col" className="col-port-jump">
-                          {t('editor.sched.events.colActions')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredUnknown.map((ev) => {
-                        const rowKey = `${ev.instance}::${ev.event}`;
+              </div>
+              <div className="gw-notice-actions">
+                <button
+                  type="button"
+                  className="ghost-button gw-mini-btn"
+                  data-testid="sched-clear-temp-filter-btn"
+                  onClick={() => {
+                    setSearchText('');
+                    onClearInstanceFilter();
+                  }}
+                >
+                  <X size={12} aria-hidden="true" />
+                  <span>{t('editor.sched.clearTempFilter')}</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {timelineMode ? (
+            renderTimelineView()
+          ) : (
+            <div
+              className="sched-seq-workspace"
+              data-testid={
+                activeTaskGroup
+                  ? `task-seq-${activeTaskGroup.shortName}`
+                  : isUnboundView
+                    ? 'sched-unbound-events'
+                    : 'sched-unknown-events'
+              }
+            >
+              {/* Task / Bucket Header Bar */}
+              <div className="sched-detail-bar">
+                <div className="sched-detail-bar-copy">
+                  <div className="sched-detail-title-row">
+                    <h2 className="sched-detail-title mono" title={activeTaskGroup?.task.path}>
+                      {detailTitle}
+                    </h2>
+                    {isUnknownView ? (
+                      <span className="role-tag role-gold">
+                        {t('editor.sched.events.unknownBadge', { count: filteredUnknown.length })}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="sched-detail-subtitle">{detailSubtitle}</p>
+                </div>
+
+                <div className="sched-detail-bar-actions">
+                  {canEditTaskPeriod && activeTaskEntry?.matchedSched?.periodField ? (
+                    <label className="sched-inline-period">
+                      <span className="secondary">{t('editor.sched.periodMs')}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60000}
+                        className="cell-input cell-num"
+                        aria-label={`${activeTaskGroup!.shortName} ${t('editor.sched.periodMs')}`}
+                        data-field-id={activeTaskEntry.matchedSched.periodField.fieldId}
+                        value={activeTaskEntry.matchedSched.periodMs ?? ''}
+                        readOnly={Boolean(c.busy)}
+                        onFocus={() =>
+                          c.setActiveFieldId(activeTaskEntry.matchedSched!.periodField!.fieldId)
+                        }
+                        onKeyDown={handleFieldKeyDown(
+                          activeTaskEntry.matchedSched.periodField.fieldId,
+                        )}
+                        onChange={(event) => {
+                          const ms = Number.parseFloat(event.target.value);
+                          if (!Number.isFinite(ms) || ms <= 0) return;
+                          const lexeme =
+                            activeTaskEntry.matchedSched!.periodUnit === 's'
+                              ? (ms / 1000).toFixed(3)
+                              : String(Math.round(ms));
+                          stageFieldLexeme(c, activeTaskEntry.matchedSched!.periodField!, lexeme);
+                        }}
+                      />
+                    </label>
+                  ) : null}
+
+                  {activeTaskGroup?.objectId ? (
+                    <button
+                      type="button"
+                      className="ghost-button"
+                      onClick={() => void c.selectObject(activeTaskGroup.objectId!)}
+                    >
+                      {t('action.locate')}
+                    </button>
+                  ) : null}
+
+                  {!isUnknownView ? (
+                    <DisabledTooltip
+                      disabled={bindActionDisabled}
+                      reason={bindActionDisabledReason}
+                    >
+                      <button
+                        type="button"
+                        className="primary-button gw-primary-cta"
+                        disabled={bindActionDisabled}
+                        onClick={() =>
+                          setBindDialog({
+                            kind: 'bind',
+                            initialEvent: isUnboundView ? selectedEvent : null,
+                          })
+                        }
+                        data-testid="sched-bind-event-btn"
+                      >
+                        <Plus size={13} aria-hidden="true" />
+                        <span>{t('editor.sched.events.bindAction')}</span>
+                      </button>
+                    </DisabledTooltip>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* Execution Sequence Section Header & Inline Reorder Tools */}
+              <div className="sched-seq-toolbar">
+                <span className="sched-seq-heading">
+                  {isTaskView
+                    ? t('editor.sched.seq.heading')
+                    : t('editor.sched.seq.eventListHeading')}
+                </span>
+                {isTaskView ? (
+                  <div className="sched-seq-tools">
+                    <DisabledTooltip disabled={moveUpDisabled} reason={moveUpReason}>
+                      <button
+                        type="button"
+                        className="ghost-button sched-tool-btn"
+                        disabled={moveUpDisabled}
+                        aria-label={
+                          selectedEvent
+                            ? t('editor.sched.events.moveUpAria', {
+                                name: `${shortPathName(selectedEvent.instance)}.${shortPathName(selectedEvent.runnable)}`,
+                              })
+                            : t('editor.sched.events.moveUp')
+                        }
+                        data-testid={
+                          selectedEvent
+                            ? `event-move-up-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`
+                            : 'sched-toolbar-move-up'
+                        }
+                        onClick={() => {
+                          if (activeTaskGroup && selectedEvent && selectedFullIndex >= 0) {
+                            void handleAdjacentReorder(
+                              activeTaskGroup,
+                              selectedEvent,
+                              selectedFullIndex,
+                              -1,
+                            );
+                          }
+                        }}
+                      >
+                        <ArrowUp size={13} aria-hidden="true" />
+                        <span>{t('editor.sched.events.moveUp')}</span>
+                      </button>
+                    </DisabledTooltip>
+
+                    <DisabledTooltip disabled={moveDownDisabled} reason={moveDownReason}>
+                      <button
+                        type="button"
+                        className="ghost-button sched-tool-btn"
+                        disabled={moveDownDisabled}
+                        aria-label={
+                          selectedEvent
+                            ? t('editor.sched.events.moveDownAria', {
+                                name: `${shortPathName(selectedEvent.instance)}.${shortPathName(selectedEvent.runnable)}`,
+                              })
+                            : t('editor.sched.events.moveDown')
+                        }
+                        data-testid={
+                          selectedEvent
+                            ? `event-move-down-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`
+                            : 'sched-toolbar-move-down'
+                        }
+                        onClick={() => {
+                          if (activeTaskGroup && selectedEvent && selectedFullIndex >= 0) {
+                            void handleAdjacentReorder(
+                              activeTaskGroup,
+                              selectedEvent,
+                              selectedFullIndex,
+                              1,
+                            );
+                          }
+                        }}
+                      >
+                        <ArrowDown size={13} aria-hidden="true" />
+                        <span>{t('editor.sched.events.moveDown')}</span>
+                      </button>
+                    </DisabledTooltip>
+
+                    <DisabledTooltip disabled={moveToDisabled} reason={assemblyWriteBlockedReason}>
+                      <button
+                        type="button"
+                        className="ghost-button sched-tool-btn"
+                        disabled={moveToDisabled}
+                        data-testid={
+                          selectedEvent
+                            ? `event-move-to-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`
+                            : 'sched-toolbar-move-to'
+                        }
+                        onClick={() => {
+                          if (selectedEvent) {
+                            setBindDialog({ kind: 'move', event: selectedEvent });
+                          }
+                        }}
+                      >
+                        <ArrowRightLeft size={13} aria-hidden="true" />
+                        <span>{t('editor.sched.events.moveTo')}</span>
+                      </button>
+                    </DisabledTooltip>
+                  </div>
+                ) : null}
+              </div>
+
+              {isTaskView && isFiltered && activeTaskGroup.boundEvents.length > 0 ? (
+                <div className="sched-filter-order-bar" data-testid="sched-filtered-order-notice">
+                  <span>{t('editor.sched.events.filteredOrderDisabled')}</span>
+                  <button
+                    type="button"
+                    className="ghost-button gw-mini-btn"
+                    data-testid="sched-show-full-order-btn"
+                    onClick={() => {
+                      setSearchText('');
+                      onClearInstanceFilter();
+                    }}
+                  >
+                    {t('editor.sched.events.showFullOrder')}
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Execution Sequence Table with Numbered Vertical Timeline Stem */}
+              <div ref={seqListRef} className="sched-table-card">
+                <div className="sched-seq-row is-head">
+                  <span className="sched-seq-head-num">{t('editor.sched.seq.colOrder')}</span>
+                  <span>{t('editor.sched.seq.colRunnable')}</span>
+                  <span>{t('editor.sched.seq.colInstance')}</span>
+                  <span>{t('editor.sched.seq.colTrigger')}</span>
+                  <span />
+                </div>
+
+                {displayedEvents.length > 0 ? (
+                  displayedEvents.map((ev, idx) => {
+                    const rowKey = eventIdentityKey(ev);
+                    const isSelected = selectedRowKey === rowKey;
+                    const displayPos =
+                      isTaskView && typeof ev.position === 'number' ? ev.position : idx + 1;
+                    return (
+                      <button
+                        key={rowKey}
+                        type="button"
+                        data-event-row={rowKey}
+                        data-testid={`sched-seq-row-${shortPathName(ev.instance)}-${shortPathName(ev.event)}`}
+                        aria-current={isSelected ? 'true' : undefined}
+                        className={`sched-seq-row is-item${isSelected ? ' is-active' : ''}${displayedEvents.length === 1 ? ' is-single' : ''}`}
+                        onKeyDown={(e) => handleSeqRowKeyDown(e, idx)}
+                        onClick={() => {
+                          setSelectedEventKey(rowKey);
+                          onSelectEventPath(ev.event);
+                        }}
+                      >
+                        <span className="sched-seq-stem" aria-hidden="true">
+                          <b className="mono">{displayPos}</b>
+                        </span>
+                        <span className="sched-seq-runnable">
+                          <strong className="mono cell-ellipsis" title={ev.runnable}>
+                            {shortPathName(ev.runnable) || shortPathName(ev.event)}
+                          </strong>
+                        </span>
+                        <span className="sched-seq-inst" title={ev.instance}>
+                          <GitFork size={13} className="sched-seq-inst-icon" aria-hidden="true" />
+                          <span className="mono cell-ellipsis">{shortPathName(ev.instance)}</span>
+                        </span>
+                        <span className="sched-seq-trigger">{renderTriggerBadge(ev)}</span>
+                        <ChevronRight size={14} className="sched-seq-chevron" aria-hidden="true" />
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="sched-empty-state">
+                    {isTaskView
+                      ? isFiltered
+                        ? t('editor.sched.events.noFilteredTaskEvents')
+                        : t('editor.sched.events.noBoundEventsInTask')
+                      : isUnboundView
+                        ? t('editor.sched.events.noUnboundEvents')
+                        : t('editor.sched.seq.noEvents')}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Event Detail Bar directly below the sequence table */}
+              {selectedEvent ? (
+                <div className="sched-event-detail-card" data-testid="sched-selected-event-detail">
+                  <div className="sched-event-detail-info">
+                    <div className="sched-event-detail-top">
+                      <strong className="mono" title={selectedEvent.runnable}>
+                        {shortPathName(selectedEvent.runnable) ||
+                          shortPathName(selectedEvent.event)}
+                      </strong>
+                      <code className="sched-event-kind-code">
+                        {t(eventKindLabelKey(selectedEvent.kind))}
+                      </code>
+                      {selectedEvent.osEvent ? (
+                        <span className="gw-pill neutral mono" title={selectedEvent.osEvent}>
+                          {shortPathName(selectedEvent.osEvent)}
+                        </span>
+                      ) : null}
+                      {isUnknownView ? (
+                        <span className="gw-pill warn">
+                          {t('editor.sched.events.mappingUnknown')}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="sched-event-detail-sub">
+                      <span>{t('editor.sched.seq.triggerSource')}</span>
+                      <span className="mono" title={selectedEvent.event}>
+                        {renderTriggerDetailText(selectedEvent)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="sched-event-detail-actions">
+                    {!isUnknownView ? (
+                      <button
+                        type="button"
+                        data-testid={`event-inspect-port-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`}
+                        onClick={() =>
+                          onInspectPort(selectedEvent.instance, selectedEvent.sourcePort)
+                        }
+                      >
+                        <GitFork size={13} aria-hidden="true" />
+                        <span>{t('editor.sched.events.viewPort')}</span>
+                      </button>
+                    ) : null}
+
+                    {isUnboundView ? (
+                      <DisabledTooltip
+                        disabled={assemblyWriteBlocked || assembly.tasks.length === 0}
+                        reason={
+                          assemblyWriteBlockedReason ??
+                          (assembly.tasks.length === 0
+                            ? t('editor.sched.events.noTasksDisabled')
+                            : null)
+                        }
+                      >
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={assemblyWriteBlocked || assembly.tasks.length === 0}
+                          data-testid={`event-bind-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`}
+                          onClick={() =>
+                            setBindDialog({ kind: 'bind', initialEvent: selectedEvent })
+                          }
+                        >
+                          <Link2 size={13} aria-hidden="true" />
+                          <span>{t('editor.sched.events.bindRowAction')}</span>
+                        </button>
+                      </DisabledTooltip>
+                    ) : isTaskView ? (
+                      <DisabledTooltip
+                        disabled={assemblyWriteBlocked}
+                        reason={assemblyWriteBlockedReason}
+                      >
+                        <button
+                          type="button"
+                          className="ghost-button is-danger-ghost"
+                          disabled={assemblyWriteBlocked}
+                          data-testid={`event-unbind-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`}
+                          onClick={() => setUnbindTarget(selectedEvent)}
+                        >
+                          <Link2Off size={13} aria-hidden="true" />
+                          <span>{t('editor.sched.events.unbind')}</span>
+                        </button>
+                      </DisabledTooltip>
+                    ) : (
+                      (() => {
                         const objId =
-                          (ev.mapping ? assembly.objectIdByPath.get(ev.mapping) : null) ??
-                          (ev.owner ? assembly.objectIdByPath.get(ev.owner) : null) ??
-                          assembly.objectIdByPath.get(ev.instance) ??
+                          (selectedEvent.mapping
+                            ? assembly.objectIdByPath.get(selectedEvent.mapping)
+                            : null) ??
+                          (selectedEvent.owner
+                            ? assembly.objectIdByPath.get(selectedEvent.owner)
+                            : null) ??
+                          assembly.objectIdByPath.get(selectedEvent.instance) ??
                           null;
-                        return (
-                          <tr key={rowKey} data-unknown-event-row={rowKey}>
-                            <td>
-                              <div className="cell-stack">
-                                <span
-                                  className="mono cell-strong cell-ellipsis"
-                                  title={ev.instance}
-                                >
-                                  {shortPathName(ev.instance)}
-                                </span>
-                                <span
-                                  className="mono cell-hint-sub cell-ellipsis"
-                                  title={ev.runnable}
-                                >
-                                  {shortPathName(ev.runnable) || '—'}
-                                </span>
-                              </div>
-                            </td>
-                            <td>
-                              <span className="gw-pill warn">
-                                {t('editor.sched.events.mappingUnknown')}
-                              </span>
-                            </td>
-                            <td className="cell-nowrap">
-                              {objId ? (
-                                <button
-                                  type="button"
-                                  className="ghost-button gw-mini-btn"
-                                  onClick={() => void c.selectObject(objId)}
-                                >
-                                  {t('action.locate')}
-                                </button>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                        return objId ? (
+                          <button type="button" onClick={() => void c.selectObject(objId)}>
+                            <MapPin size={13} aria-hidden="true" />
+                            <span>{t('action.locate')}</span>
+                          </button>
+                        ) : null;
+                      })()
+                    )}
+                  </div>
                 </div>
-              </section>
-            ) : null}
-          </aside>
-        ) : null}
+              ) : null}
+            </div>
+          )}
+
+          {/* Compact SC1 Capability Boundary Notice */}
+          <div className="scope-notice sched-boundary-footer" data-testid="sched-boundary-notice">
+            <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
+            <span>{t('editor.sched.boundaryText')}</span>
+          </div>
+        </div>
       </div>
 
       {bindDialog ? (
@@ -943,9 +1345,11 @@ export function SchedulingTasksPanel({
           controller={c}
           model={assembly}
           onClose={() => setBindDialog(null)}
-          onApplied={(taskPath) => {
+          onApplied={(taskPath, appliedEvent) => {
             setBindDialog(null);
-            setExpandedTasks((prev) => ({ ...prev, [taskPath]: true }));
+            onSelectBucket(taskPath);
+            setSelectedEventKey(eventIdentityKey(appliedEvent));
+            onSelectEventPath(appliedEvent.event);
           }}
         />
       ) : null}
