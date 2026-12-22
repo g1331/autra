@@ -130,10 +130,6 @@
     box-shadow var(--motion-instant) var(--motion-ease-out);
 }
 
-.sysio-card.is-configured {
-  box-shadow: inset 2px 0 0 var(--teal);
-}
-
 .sysio-card.is-unconfigured {
   border-style: dashed;
   background: var(--surface);
@@ -142,9 +138,12 @@
 .sysio-card.is-focused {
   border-color: var(--primary);
   border-style: solid;
-  box-shadow:
-    inset 2px 0 0 var(--primary),
-    0 0 0 1px color-mix(in srgb, var(--primary) 26%, transparent);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 26%, transparent);
+}
+
+.sysio-card.is-focused.is-unconfigured {
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
 }
 
 .sysio-card-head {

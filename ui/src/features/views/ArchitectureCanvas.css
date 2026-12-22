@@ -144,9 +144,15 @@
   border-color: var(--border-strong);
   background: var(--hover);
 }
-.arch-guide-step.is-recommended {
+.arch-guide-step.is-recommended,
+:root:not([data-theme='dark']) .arch-guide-step.is-recommended {
   border-color: var(--primary);
-  box-shadow: inset 2px 0 0 var(--primary);
+  background: var(--primary-soft);
+}
+.arch-guide-step.is-recommended:hover:not(:disabled),
+:root:not([data-theme='dark']) .arch-guide-step.is-recommended:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, var(--canvas));
 }
 .arch-guide-step-head {
   display: flex;
@@ -632,38 +638,11 @@
   min-width: 0;
 }
 
-/* Subtle 2px role accent gutter */
-.mod-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  width: 2px;
-  border-radius: 1px;
-  background: transparent;
-}
-.mod-card[data-role='blue']::before {
-  background: var(--blue);
-}
-.mod-card[data-role='gold']::before {
-  background: var(--gold);
-}
-.mod-card[data-role='purple']::before {
-  background: var(--purple);
-}
-.mod-card[data-role='teal']::before {
-  background: var(--teal);
-}
-
 /* Planned / M5 Low-Profile Dashed Card */
 .mod-card.planned {
   background: transparent;
   border: 1px dashed var(--border-control);
   opacity: 0.68;
-}
-.mod-card.planned::before {
-  background: transparent;
 }
 .mod-card.planned:hover:not(:disabled) {
   opacity: 0.94;
@@ -672,9 +651,6 @@
 }
 .mod-card.is-unconfigured {
   opacity: 0.72;
-}
-.mod-card.is-unconfigured::before {
-  background: var(--border-control);
 }
 .mod-card.is-unconfigured .mod-name {
   color: var(--secondary);
