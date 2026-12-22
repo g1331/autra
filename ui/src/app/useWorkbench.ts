@@ -216,6 +216,15 @@ function useWorkbenchController() {
     cancelOperation,
     applyCurrentDrafts: applyDrafts,
     restoreAllDrafts: discardDrafts,
+    focusExternalSdkInput: () => {
+      project.openDocument({ kind: 'delivery' });
+      if (session.stateRef.current.deliveryMode !== 'config-only') {
+        void delivery.changeDeliveryMode('config-only');
+      }
+      session.patchState({
+        externalSdkFocusSeq: session.stateRef.current.externalSdkFocusSeq + 1,
+      });
+    },
     setApplicationPreview: field('applicationPreview'),
     setHandoffImportOpen: field('handoffImportOpen'),
     setHandoffImportDestination: field('handoffImportDestination'),

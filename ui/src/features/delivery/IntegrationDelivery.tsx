@@ -28,6 +28,7 @@ import { iconSize } from '../../shared/ui/icons';
 import { projectNeedsSave } from '../project/state';
 import type { Workbench } from '../../app/useWorkbench';
 import { ExternalSdkSeamSection } from './ExternalSdkSeamSection';
+import { deriveExternalSdkStatus } from './externalSdkStatus';
 
 type DeliveryView = Workbench;
 
@@ -173,7 +174,20 @@ export function IntegrationDelivery({
     },
   ];
   const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
-  const externalSdkReady = Boolean(controller.externalSdkProbe?.readyForConfigOnlyBuild);
+  const externalSdkStatus = deriveExternalSdkStatus({
+    directory: controller.externalSdkDirectory ?? '',
+    probe: controller.externalSdkProbe ?? null,
+    probeError: controller.externalSdkProbeError ?? null,
+  });
+  const externalSdkCardTag = controller.externalSdkProbing
+    ? t('shell.delivery.externalSdkStatusProbing')
+    : externalSdkStatus === 'probe-passed'
+      ? t('shell.delivery.externalSdkStatusPassed')
+      : externalSdkStatus === 'probe-failed'
+        ? t('shell.delivery.externalSdkStatusFailed')
+        : externalSdkStatus === 'unprobed'
+          ? t('shell.delivery.externalSdkStatusUnprobed')
+          : t('shell.delivery.externalSdkStatusUnbound');
   const openExternalSdkSeam = () => {
     if (!configOnly) {
       void controller.changeDeliveryMode?.('config-only');
@@ -252,7 +266,9 @@ export function IntegrationDelivery({
                 >
                   <div className="delivery-mode-card-head">
                     <span className="delivery-mode-card-title">{option.title}</span>
-                    <span className="delivery-mode-card-tag mono">{option.tag}</span>
+                    <span className="delivery-mode-card-tag is-secondary-tag mono">
+                      {option.tag}
+                    </span>
                   </div>
                   <span className="delivery-mode-card-line" title={option.oneLiner}>
                     {option.oneLiner}
@@ -264,22 +280,22 @@ export function IntegrationDelivery({
           <button
             type="button"
             disabled={busy || !native}
-            className={`delivery-mode-card is-sdk-seam${configOnly && hasExternalSdkPath ? ' is-linked' : ''}`}
+            className={`delivery-mode-card is-sdk-seam is-sdk-${externalSdkStatus}`}
             data-testid="delivery-mode-external-sdk"
             data-sdk-bound={hasExternalSdkPath ? 'true' : 'false'}
+            data-sdk-status={externalSdkStatus}
             onClick={openExternalSdkSeam}
           >
-            <div className="delivery-mode-card-head">
-              <span className="delivery-mode-card-title">
-                <Wrench size={13} aria-hidden="true" />
-                <span>{t('shell.delivery.modeCardExternalSdkTitle')}</span>
-              </span>
-              <span className={`delivery-mode-card-tag mono${externalSdkReady ? ' is-ready' : ''}`}>
-                {externalSdkReady
-                  ? t('shell.delivery.externalSdkStatusReady')
-                  : t('shell.delivery.modeCardExternalSdkTag')}
-              </span>
-            </div>
+            <span className="delivery-mode-card-title">
+              <Wrench size={13} aria-hidden="true" />
+              <span>{t('shell.delivery.modeCardExternalSdkTitle')}</span>
+            </span>
+            <span
+              className={`delivery-mode-card-tag is-sdk-status is-status-${externalSdkStatus} mono`}
+              data-testid="delivery-mode-external-sdk-status"
+            >
+              {externalSdkCardTag}
+            </span>
             <span
               className="delivery-mode-card-line"
               title={t('shell.delivery.modeCardExternalSdk')}
@@ -456,7 +472,7 @@ export function IntegrationDelivery({
             </div>
             <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
           </section>
-          <ExternalSdkSeamSection controller={controller} />
+          <ExternalSdkSeamSection controller={controller} active={active} />
         </>
       ) : (
         <>

@@ -16,6 +16,7 @@ import type {
 } from '../../ipc/types';
 import type { Stage, StageRecord } from './stages';
 import type { ApplicationInitializationPreview } from '../../ipc/types';
+import type { ExternalSdkProbeFailure } from './externalSdkStatus';
 import { stageDefaults } from './stages';
 
 export type DeliveryState = {
@@ -37,7 +38,10 @@ export type DeliveryState = {
   ecuImportDirectory: string;
   externalSdkDirectory: string;
   externalSdkProbe: ExternalSdkProbeReport | null;
+  externalSdkProbeError: ExternalSdkProbeFailure | null;
+  externalSdkProbing: boolean;
   externalSdkBuild: ExternalSdkBuildReport | null;
+  externalSdkFocusSeq: number;
   handoffImportOpen: boolean;
   handoffImportDestination: string;
   preflight: PreflightReport | null;
@@ -72,7 +76,10 @@ export function initialDeliveryState(): DeliveryState {
     ecuImportDirectory: '',
     externalSdkDirectory: '',
     externalSdkProbe: null,
+    externalSdkProbeError: null,
+    externalSdkProbing: false,
     externalSdkBuild: null,
+    externalSdkFocusSeq: 0,
     handoffImportOpen: false,
     handoffImportDestination: '',
     preflight: null,

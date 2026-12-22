@@ -19,6 +19,7 @@ export interface WorkbenchSession {
   smokeSeq?: RefObject<number>;
   draftDoctorSeq?: RefObject<number>;
   draftSmokeSeq?: RefObject<number>;
+  externalSdkSeq?: RefObject<number>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;
   changeConfirmation: RefObject<((applied: boolean) => void) | null>;

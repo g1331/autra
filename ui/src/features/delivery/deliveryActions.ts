@@ -11,13 +11,18 @@ import type {
 
 type ProjectSaveOutcome = Value<'save_project'>;
 import type { Stage, StageState } from './stages';
-import { distinct } from '../../shared/ui/forms';
+import { distinct, headline } from '../../shared/ui/forms';
 import type { RunOperation } from '../../app/operationRunner';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { native } from '../../ipc/native';
 import type { WorkbenchSession } from '../../app/session';
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
+import {
+  buildExternalSdkProbeFailure,
+  hasRealConfigBlockingDiagnostics,
+  isExternalSdkOnlyDiagnostic,
+} from './externalSdkStatus';
 
 interface Dependencies {
   run: RunOperation;
@@ -45,7 +50,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     guardContext,
     replaceProject,
   } = dependencies;
-  const { call, stateRef, field, state, patchState, running } = session;
+  const { call, stateRef, field, state, patchState, running, epoch } = session;
+  const fallbackExternalSdkSeq = { current: 0 };
+  const externalSdkSeq = session.externalSdkSeq ?? fallbackExternalSdkSeq;
   const {
     savePreview,
     stages,
@@ -332,9 +339,12 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   }
 
   function changeExternalSdkDirectory(path: string, persist = false) {
+    externalSdkSeq.current += 1;
     patchState({
       externalSdkDirectory: path,
       externalSdkProbe: null,
+      externalSdkProbeError: null,
+      externalSdkProbing: false,
       externalSdkBuild: null,
     });
     if (persist) {
@@ -348,9 +358,12 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   }
 
   function clearExternalSdkDirectory() {
+    externalSdkSeq.current += 1;
     patchState({
       externalSdkDirectory: '',
       externalSdkProbe: null,
+      externalSdkProbeError: null,
+      externalSdkProbing: false,
       externalSdkBuild: null,
     });
     void persistProjectPaths({
@@ -363,14 +376,28 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
 
   function probeExternalSdk(overridePath?: string) {
     const sdkDirectory = (overridePath ?? stateRef.current.externalSdkDirectory).trim();
-    if (!native || running.current || !sdkDirectory) return;
-    void run(
-      { kind: 'action', label: message('activity.probeExternalSdk') },
-      () => call('probe_external_sdk', { sdkDirectory }),
-      (report) => {
+    if (!native || !sdkDirectory) return;
+    if (stateRef.current.changes.length) {
+      setNotice({ tone: 'error', text: message('controller.error.batchDraft') });
+      return;
+    }
+    const seq = ++externalSdkSeq.current;
+    const generation = epoch.current;
+    patchState({
+      externalSdkProbing: true,
+      externalSdkProbe: null,
+      externalSdkProbeError: null,
+      externalSdkBuild: null,
+    });
+    void (async () => {
+      try {
+        const report = await call('probe_external_sdk', { sdkDirectory });
+        if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
         patchState({
           externalSdkDirectory: report.sdkRoot,
           externalSdkProbe: report,
+          externalSdkProbeError: null,
+          externalSdkProbing: false,
           externalSdkBuild: null,
         });
         setNotice({
@@ -383,17 +410,46 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
                 headers: report.missingRequiredHeaders.join(', '),
               }),
         });
-      },
-    );
+      } catch (error) {
+        if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
+        const failure = buildExternalSdkProbeFailure(sdkDirectory, error);
+        const realConfigBlocking = hasRealConfigBlockingDiagnostics(error);
+        patchState({
+          externalSdkProbe: null,
+          externalSdkProbeError: failure,
+          externalSdkProbing: false,
+          externalSdkBuild: null,
+          ...(stateRef.current.workspace?.integrationCandidate && realConfigBlocking
+            ? {
+                integrationIssues: error.filter((issue) => !isExternalSdkOnlyDiagnostic(issue)),
+                integrationNotice: composedMessage('controller.operation.failedLabel', {
+                  label: message('activity.probeExternalSdk'),
+                }),
+              }
+            : {}),
+        });
+        setNotice({
+          tone: 'error',
+          text: composedMessage('controller.operation.failed', {
+            label: message('activity.probeExternalSdk'),
+            error: headline(error),
+          }),
+          detail: failure.detail,
+          ...(!realConfigBlocking ? { focusAction: 'external-sdk-input' as const } : {}),
+        });
+      }
+    })();
   }
 
   function verifyExternalSdkBuild(overridePath?: string) {
     const sdkDirectory = (overridePath ?? stateRef.current.externalSdkDirectory).trim();
     if (!native || running.current || !sdkDirectory) return;
+    const seq = ++externalSdkSeq.current;
     void run(
-      { kind: 'action', label: message('activity.verifyExternalSdkBuild') },
+      { kind: 'externalSdk', label: message('activity.verifyExternalSdkBuild') },
       () => call('verify_external_sdk_build', { sdkDirectory }),
       (report) => {
+        if (seq !== externalSdkSeq.current) return;
         patchState({
           externalSdkDirectory: report.sdkRoot,
           externalSdkBuild: report,
@@ -474,6 +530,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       { kind: 'action', label: message('activity.restoreProjectPaths') },
       () => call('reset_project_preferences'),
       () => {
+        externalSdkSeq.current += 1;
         const caps = session.capabilitiesRef.current;
         const paths = caps?.projectPaths;
         patchState({
@@ -484,6 +541,8 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           dbcExportDirectory: paths?.defaultDbcExportDirectory ?? '',
           externalSdkDirectory: paths?.defaultExternalSdkDirectory ?? '',
           externalSdkProbe: null,
+          externalSdkProbeError: null,
+          externalSdkProbing: false,
           externalSdkBuild: null,
           generationPreview: null,
           generated: null,

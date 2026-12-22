@@ -1885,6 +1885,7 @@ export default function App() {
               onClearAll={() => c.clearNotifications?.()}
               onOpenProblems={() => c.setToolWindow('problems')}
               onOpenLog={() => c.setToolWindow('log')}
+              onFocusExternalSdkInput={c.focusExternalSdkInput}
               onOpenRejectionDetails={openRejectionDetails}
             />
           </footer>
@@ -1905,6 +1906,7 @@ export default function App() {
               }}
               onOpenProblems={() => c.setToolWindow('problems')}
               onOpenLog={() => c.setToolWindow('log')}
+              onFocusExternalSdkInput={c.focusExternalSdkInput}
               onDetails={c.notice.rejected && c.rejection ? openRejectionDetails : undefined}
             />
           ) : null}

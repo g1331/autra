@@ -6,10 +6,10 @@ use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
-    ExternalSdkBuildReport, ExternalSdkProbeReport, FORMAT_VERSION, INTEGRATION_FORMAT,
-    INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan, build_ecu_project,
-    probe_external_sdk as core_probe_external_sdk, relative_built_binary_path, verify_ecu_project,
-    verify_external_sdk_config_only_build,
+    DiagnosticCategory, ExternalSdkBuildReport, ExternalSdkProbeReport, FORMAT_VERSION,
+    INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan,
+    build_ecu_project, probe_external_sdk as core_probe_external_sdk, relative_built_binary_path,
+    verify_ecu_project, verify_external_sdk_config_only_build,
 };
 use autosar_config_core::target::BuildTarget;
 use autosar_config_core::{BuildReport, GenerationPreview, GenerationReport, RunReport};
@@ -393,6 +393,19 @@ pub(super) async fn verify_ecu(
     .await
 }
 
+fn external_sdk_failure(
+    message: impl Into<autosar_config_core::LocalizedText>,
+) -> Vec<PlanDiagnostic> {
+    vec![PlanDiagnostic {
+        category: DiagnosticCategory::Tool,
+        code: "EXTERNAL_SDK_DIRECTORY".into(),
+        file: None,
+        object: None,
+        message: message.into(),
+        remedy: autosar_config_core::product_message!("backend.external_sdk.directory_remedy"),
+    }]
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(super) async fn probe_external_sdk(
@@ -414,7 +427,7 @@ pub(super) async fn probe_external_sdk(
             Path::new(sdk_directory.trim()),
             operation.snapshot.tools.as_deref(),
         )
-        .map_err(integration_failure)?;
+        .map_err(external_sdk_failure)?;
         operation
             .commit(|session| {
                 operation.snapshot.workspace()?.verify_saved_sources()?;
@@ -469,7 +482,7 @@ pub(super) async fn verify_external_sdk_build(
             tools,
             owner,
         )
-        .map_err(integration_failure)?;
+        .map_err(external_sdk_failure)?;
         operation
             .commit(|session| {
                 operation.snapshot.workspace()?.verify_saved_sources()?;
@@ -486,4 +499,53 @@ pub(super) async fn verify_external_sdk_build(
             .map_err(integration_failure)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_sdk_failure_uses_sdk_code_remedy_and_interpolated_paths() {
+        let missing_a = autosar_config_core::product_message!(
+            "backend.external_sdk.directory_missing",
+            "path" => "/opt/vendor/missing-a"
+        );
+        let missing_b = autosar_config_core::product_message!(
+            "backend.external_sdk.directory_missing",
+            "path" => "/opt/vendor/missing-b"
+        );
+        let diag_a = external_sdk_failure(missing_a);
+        let diag_b = external_sdk_failure(missing_b);
+
+        assert_eq!(diag_a.len(), 1);
+        assert_eq!(diag_a[0].category, DiagnosticCategory::Tool);
+        assert_eq!(diag_a[0].code, "EXTERNAL_SDK_DIRECTORY");
+        assert!(
+            diag_a[0]
+                .message
+                .to_string()
+                .contains("/opt/vendor/missing-a")
+        );
+        assert!(!diag_a[0].message.to_string().contains("{path}"));
+        assert!(
+            diag_b[0]
+                .message
+                .to_string()
+                .contains("/opt/vendor/missing-b")
+        );
+        assert_ne!(diag_a[0].message.to_string(), diag_b[0].message.to_string());
+        assert!(
+            diag_a[0]
+                .remedy
+                .to_string()
+                .contains("external chip SDK / MCAL directory")
+        );
+        assert!(
+            !diag_a[0]
+                .remedy
+                .to_string()
+                .contains("stale-operation conflict")
+        );
+    }
 }

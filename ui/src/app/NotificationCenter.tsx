@@ -87,6 +87,7 @@ export function NotificationCenter({
   onClearAll,
   onOpenProblems,
   onOpenLog,
+  onFocusExternalSdkInput,
   onOpenRejectionDetails,
 }: {
   items: readonly NotificationItem[];
@@ -103,6 +104,7 @@ export function NotificationCenter({
   onClearAll: () => void;
   onOpenProblems: () => void;
   onOpenLog: () => void;
+  onFocusExternalSdkInput?: () => void;
   onOpenRejectionDetails: () => void;
 }) {
   const { t } = useLocale();
@@ -471,6 +473,20 @@ export function NotificationCenter({
                           }}
                         >
                           {t('action.viewDetails')}
+                        </button>
+                      ) : item.focusAction === 'external-sdk-input' &&
+                        hasWorkspace &&
+                        onFocusExternalSdkInput ? (
+                        <button
+                          type="button"
+                          data-testid="notification-item-focus-sdk"
+                          onClick={() => {
+                            handleMarkItemRead(item.id);
+                            handleClose();
+                            onFocusExternalSdkInput();
+                          }}
+                        >
+                          {t('action.focusExternalSdkInput')}
                         </button>
                       ) : alertItem && hasWorkspace && hasProblems ? (
                         <button

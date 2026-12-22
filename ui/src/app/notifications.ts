@@ -1,5 +1,5 @@
 import { i18n, localize, type Text } from '../i18n';
-import type { Notice, NoticeTone } from '../shared/ui/forms';
+import type { Notice, NoticeFocusAction, NoticeTone } from '../shared/ui/forms';
 
 export const NOTIFICATIONS_STORAGE_KEY = 'autra.shell.notifications.v1';
 export const NOTIFICATIONS_MUTED_STORAGE_KEY = 'autra.shell.notificationsMuted';
@@ -31,6 +31,7 @@ export type NotificationItem = {
   fallbackText: string;
   detailSource?: Text;
   fallbackDetail?: string;
+  focusAction?: NoticeFocusAction;
   rejected?: true;
   /** Consecutive duplicate merge count (default 1, displayed up to x99+). */
   count: number;
@@ -187,6 +188,7 @@ export function recordNotification(
       fallbackText: renderedText || head.fallbackText,
       ...(detailSource !== undefined ? { detailSource } : {}),
       ...(renderedDetail !== undefined ? { fallbackDetail: renderedDetail } : {}),
+      ...(notice.focusAction ? { focusAction: notice.focusAction } : {}),
       ...(notice.rejected ? { rejected: true as const } : {}),
       count: Math.min(MAX_REPEAT_COUNT, head.count + 1),
       updatedAt: now,
@@ -213,6 +215,7 @@ export function recordNotification(
     fallbackText: renderedText,
     ...(detailSource !== undefined ? { detailSource } : {}),
     ...(renderedDetail !== undefined ? { fallbackDetail: renderedDetail } : {}),
+    ...(notice.focusAction ? { focusAction: notice.focusAction } : {}),
     ...(notice.rejected ? { rejected: true as const } : {}),
     count: 1,
     createdAt: now,
@@ -298,6 +301,7 @@ function sanitizeItemForPersistence(item: NotificationItem): NotificationItem {
     ...(item.fallbackDetail !== undefined
       ? { fallbackDetail: item.fallbackDetail.slice(0, MAX_FALLBACK_DETAIL_LENGTH) }
       : {}),
+    ...(item.focusAction === 'external-sdk-input' ? { focusAction: item.focusAction } : {}),
     ...(item.rejected ? { rejected: true as const } : {}),
     count: Math.max(1, Math.min(MAX_REPEAT_COUNT, Math.floor(item.count))),
     createdAt: item.createdAt,
@@ -364,6 +368,9 @@ function parsePersistedNotificationItem(raw: unknown): NotificationItem | null {
     ...(detailSource !== undefined ? { detailSource } : {}),
     ...(typeof raw.fallbackDetail === 'string'
       ? { fallbackDetail: raw.fallbackDetail.slice(0, MAX_FALLBACK_DETAIL_LENGTH) }
+      : {}),
+    ...(raw.focusAction === 'external-sdk-input'
+      ? { focusAction: 'external-sdk-input' as const }
       : {}),
     ...(raw.rejected === true ? { rejected: true as const } : {}),
     count: Math.max(1, Math.min(MAX_REPEAT_COUNT, Math.floor(raw.count))),

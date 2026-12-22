@@ -248,8 +248,44 @@ fn probe_reports_missing_required_headers_and_refuses_nonexistent_dir() {
     let workspace = standard_named(&scratch.0.join("Project"), "MissingHdrEcu");
     let plan = workspace.saved_integration_plan().unwrap();
 
-    let missing_dir = scratch.0.join("does-not-exist");
-    assert!(probe_external_sdk(&plan, &missing_dir, None).is_err());
+    let missing_a = scratch.0.join("does-not-exist-a");
+    let err_a = probe_external_sdk(&plan, &missing_a, None).unwrap_err();
+    let msg_a = err_a.to_string();
+    assert!(
+        msg_a.contains(&missing_a.display().to_string()),
+        "expected interpolated path in error: {msg_a}"
+    );
+    assert!(
+        !msg_a.contains("{path}"),
+        "must not leave literal {{path}} placeholder: {msg_a}"
+    );
+
+    let missing_b = scratch.0.join("does-not-exist-b");
+    let err_b = probe_external_sdk(&plan, &missing_b, None).unwrap_err();
+    let msg_b = err_b.to_string();
+    assert!(
+        msg_b.contains(&missing_b.display().to_string()),
+        "expected interpolated path B in error: {msg_b}"
+    );
+    assert_ne!(msg_a, msg_b);
+
+    #[cfg(unix)]
+    {
+        let real_target = scratch.0.join("real-target");
+        fs::create_dir_all(&real_target).unwrap();
+        let symlink_path = scratch.0.join("sdk-symlink");
+        std::os::unix::fs::symlink(&real_target, &symlink_path).unwrap();
+        let sym_err = probe_external_sdk(&plan, &symlink_path, None).unwrap_err();
+        let sym_msg = sym_err.to_string();
+        assert!(
+            sym_msg.contains(&symlink_path.display().to_string()),
+            "expected interpolated symlink path: {sym_msg}"
+        );
+        assert!(
+            !sym_msg.contains("{path}"),
+            "must not leave literal {{path}} placeholder in symlink error: {sym_msg}"
+        );
+    }
 
     let incomplete_sdk = scratch.0.join("incomplete-sdk");
     populate_mock_sdk(&incomplete_sdk);
