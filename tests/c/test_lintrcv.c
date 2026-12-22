@@ -48,6 +48,7 @@ void setUp(void)
 
 void tearDown(void) { TEST_ASSERT_EQUAL_UINT32(0u, area_depth); }
 
+/* Verifies: SWS_LinTrcv_00066, 00119, 00121, 00126, 00131, 00167 */
 static void test_lintrcv_modes_and_wakeup(void)
 {
     const LinTrcv_ChannelConfigType channels[1] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
@@ -57,6 +58,10 @@ static void test_lintrcv_modes_and_wakeup(void)
     Std_VersionInfoType ver;
     LinTrcv_GetVersionInfo(&ver);
     TEST_ASSERT_EQUAL_UINT16(LINTRCV_MODULE_ID, ver.moduleID);
+    TEST_ASSERT_EQUAL_UINT16(0u, ver.vendorID);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_SW_MAJOR_VERSION, ver.sw_major_version);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_SW_MINOR_VERSION, ver.sw_minor_version);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_SW_PATCH_VERSION, ver.sw_patch_version);
 
     LinTrcv_TrcvModeType mode = LINTRCV_TRCV_MODE_NORMAL;
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_GetOpMode(0u, &mode));
@@ -93,9 +98,89 @@ static void test_lintrcv_modes_and_wakeup(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_CheckWakeup(0u));
 }
 
+/* Verifies: SWS_LinTrcv_00117, 00124, 00125, 00129, 00130, 00134, 00140 */
+/* Verifies: SWS_LinTrcv_00145 */
+static void test_invalid_network_and_null_outputs(void)
+{
+    LinTrcv_TrcvModeType mode;
+    LinTrcv_TrcvWakeupReasonType reason;
+    static const LinTrcv_ChannelConfigType channels[] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
+    static const LinTrcv_ConfigType cfg = {channels, 1u, TRUE, TRUE};
+    LinTrcv_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_SetOpMode(2u, LINTRCV_TRCV_MODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT32(1u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_INVALID_LIN_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_GetOpMode(2u, &mode));
+    TEST_ASSERT_EQUAL_UINT32(2u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_INVALID_LIN_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_GetBusWuReason(2u, &reason));
+    TEST_ASSERT_EQUAL_UINT32(3u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_INVALID_LIN_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_SetWakeupMode(2u, LINTRCV_WUMODE_ENABLE));
+    TEST_ASSERT_EQUAL_UINT32(4u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_INVALID_LIN_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_CheckWakeup(2u));
+    TEST_ASSERT_EQUAL_UINT32(5u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_INVALID_LIN_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_GetOpMode(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(6u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_PARAM_POINTER, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_GetBusWuReason(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(7u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_PARAM_POINTER, last_det_error);
+    LinTrcv_GetVersionInfo(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT32(8u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_PARAM_POINTER, last_det_error);
+}
+
+/* Verifies: SWS_LinTrcv_00108, 00109, 00110, 00147, 00157 */
+static void test_all_mode_transitions(void)
+{
+    static const LinTrcv_ChannelConfigType channels[] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
+    static const LinTrcv_ConfigType cfg = {channels, 1u, TRUE, TRUE};
+    LinTrcv_Init(&cfg);
+    static const LinTrcv_TrcvModeType modes[] = {
+        LINTRCV_TRCV_MODE_NORMAL,
+        LINTRCV_TRCV_MODE_STANDBY,
+        LINTRCV_TRCV_MODE_SLEEP};
+    for (uint8 from = 0u; from < 3u; ++from) {
+        for (uint8 to = 0u; to < 3u; ++to) {
+            LinTrcv_TrcvModeType actual;
+            TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_SetOpMode(0u, modes[from]));
+            TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_SetOpMode(0u, modes[to]));
+            TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_GetOpMode(0u, &actual));
+            TEST_ASSERT_EQUAL_INT(modes[to], actual);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT32(0u, det_count);
+}
+
+/* Verifies: SWS_LinTrcv_00074, 00075, 00137 */
+static void test_clear_latched_event_while_disabled(void)
+{
+    static const LinTrcv_ChannelConfigType channels[] = {
+        {0u, TRUE, TRUE, 0x20u, &on_wakeup},
+        {1u, TRUE, FALSE, 0x40u, &on_wakeup}};
+    static const LinTrcv_ConfigType disabled = {channels, 2u, TRUE, FALSE};
+    static const LinTrcv_ConfigType enabled = {channels, 2u, TRUE, TRUE};
+    LinTrcv_Init(&disabled);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_HostTriggerWakeup(0u, LINTRCV_WU_BY_BUS));
+    LinTrcv_Init(&enabled);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_HostTriggerWakeup(1u, LINTRCV_WU_BY_BUS));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_HostTriggerWakeup(0u, LINTRCV_WU_BY_BUS));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_SetWakeupMode(0u, LINTRCV_WUMODE_DISABLE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_SetWakeupMode(0u, LINTRCV_WUMODE_CLEAR));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinTrcv_SetWakeupMode(0u, LINTRCV_WUMODE_ENABLE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_CheckWakeup(0u));
+    TEST_ASSERT_EQUAL_UINT32(0u, wakeup_notified_mask);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_lintrcv_modes_and_wakeup);
+    RUN_TEST(test_invalid_network_and_null_outputs);
+    RUN_TEST(test_all_mode_transitions);
+    RUN_TEST(test_clear_latched_event_while_disabled);
     return UNITY_END();
 }

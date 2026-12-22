@@ -12,6 +12,8 @@
 #include "SchM_LinTrcv.h"
 #include "unity.h"
 
+static uint32 det_count;
+static uint8 last_det_error;
 static uint32 area_depth = 0u;
 static uint32 runtime_errors = 0u;
 static uint32 comm_ind_count = 0u;
@@ -62,10 +64,11 @@ Std_ReturnType Nm_EnableCommunication(NetworkHandleType network)
 
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
-    (void)ModuleId;
     (void)InstanceId;
     (void)ApiId;
-    (void)ErrorId;
+    TEST_ASSERT_EQUAL_UINT16(LINSM_MODULE_ID, ModuleId);
+    last_det_error = ErrorId;
+    ++det_count;
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
     return E_OK;
 }
@@ -75,7 +78,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     (void)ModuleId;
     (void)InstanceId;
     (void)ApiId;
-    (void)ErrorId;
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_CONFIRMATION_TIMEOUT, ErrorId);
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
     ++runtime_errors;
     return E_OK;
@@ -91,6 +94,7 @@ static void on_comm_ind(NetworkHandleType ch, ComM_ModeType mode)
 
 void setUp(void)
 {
+    det_count = 0u;
     area_depth = 0u;
     runtime_errors = 0u;
     comm_ind_count = 0u;
@@ -99,6 +103,8 @@ void setUp(void)
 
 void tearDown(void) { TEST_ASSERT_EQUAL_UINT32(0u, area_depth); }
 
+/* Verifies: SWS_LinSM_00027, 00033, 00049, 00079, 00180, 00181, 00192 */
+/* Verifies: SWS_LinSM_00193, 00206, 10211 */
 static void test_linsm_full_com_schedule_sleep_and_timeout(void)
 {
     const NetworkHandleType bswm_channels[1] = {0u};
@@ -165,6 +171,7 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetCurrentComMode(0u, &cur));
     TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, cur);
     TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, last_comm_mode);
+    TEST_ASSERT_EQUAL_UINT32(1u, comm_ind_count);
 
     LinSM_ModeType bswm_state = LINSM_NO_COM;
     TEST_ASSERT_EQUAL_UINT8(E_OK, BswM_GetLinSMState(0u, &bswm_state));
@@ -198,6 +205,8 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
     LinSM_MainFunction();
     LinSM_MainFunction(); /* Timeout exhausted -> runtime error + NO_COM */
     TEST_ASSERT_EQUAL_UINT32(1u, runtime_errors);
+    TEST_ASSERT_EQUAL_UINT32(2u, comm_ind_count);
+    TEST_ASSERT_EQUAL_UINT8(COMM_NO_COMMUNICATION, last_comm_mode);
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetCurrentComMode(0u, &cur));
     TEST_ASSERT_EQUAL_UINT8(COMM_NO_COMMUNICATION, cur);
     TEST_ASSERT_EQUAL_UINT8(E_OK, BswM_GetLinSMState(0u, &bswm_state));
@@ -206,9 +215,101 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
     TEST_ASSERT_EQUAL_UINT8(LINIF_NULL_SCHEDULE, bswm_sched);
 }
 
+/* Verifies: SWS_LinSM_00019, 00021, 00025, 00114, 00115, 00123, 00124 */
+/* Verifies: SWS_LinSM_00127, 00130, 00133, 00136, 00152, 00160, 00191 */
+/* Verifies: SWS_LinSM_00216 */
+static void test_independent_networks_and_reinitialization(void)
+{
+    static const LinSM_ChannelConfigType channels[] = {{0u, 2u, FALSE, 1u}, {1u, 2u, FALSE, 1u}};
+    static const LinSM_ConfigType cfg =
+        {channels, 2u, 1u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
+    ComM_ModeType mode;
+    LinSM_ChannelDiagStateType state;
+    LinSM_Init(&cfg);
+    LinSM_WakeupConfirmation(0u, TRUE);
+    LinSM_ScheduleRequestConfirmation(0u, 1u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetCurrentComMode(0u, &mode));
+    TEST_ASSERT_EQUAL_UINT8(COMM_FULL_COMMUNICATION, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetCurrentComMode(1u, &mode));
+    TEST_ASSERT_EQUAL_UINT8(COMM_NO_COMMUNICATION, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(2u, 0u));
+    TEST_ASSERT_EQUAL_UINT32(1u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_NONEXISTENT_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_GetCurrentComMode(2u, &mode));
+    TEST_ASSERT_EQUAL_UINT32(2u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_NONEXISTENT_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_RequestComMode(2u, COMM_FULL_COMMUNICATION));
+    TEST_ASSERT_EQUAL_UINT32(3u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_NONEXISTENT_NETWORK, last_det_error);
+    LinSM_ScheduleRequestConfirmation(2u, 0u);
+    TEST_ASSERT_EQUAL_UINT32(4u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_NONEXISTENT_NETWORK, last_det_error);
+    LinSM_GotoSleepConfirmation(2u, TRUE);
+    TEST_ASSERT_EQUAL_UINT32(5u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_NONEXISTENT_NETWORK, last_det_error);
+    LinSM_WakeupConfirmation(2u, TRUE);
+    TEST_ASSERT_EQUAL_UINT32(6u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_NONEXISTENT_NETWORK, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_GetCurrentComMode(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT32(7u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_PARAM_POINTER, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_RequestComMode(0u, (ComM_ModeType)99u));
+    TEST_ASSERT_EQUAL_UINT32(8u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_PARAMETER, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, 2u));
+    TEST_ASSERT_EQUAL_UINT32(9u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_PARAMETER, last_det_error);
+
+    LinSM_Init(&cfg);
+    for (NetworkHandleType i = 0u; i < 2u; ++i) {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(i, &state));
+        TEST_ASSERT_EQUAL_UINT8(LINSM_NO_COM, state.mode);
+        TEST_ASSERT_EQUAL_UINT8(LINIF_NULL_SCHEDULE, state.active_schedule);
+        TEST_ASSERT_FALSE(state.schedule_pending);
+        TEST_ASSERT_FALSE(state.sleep_pending);
+        TEST_ASSERT_FALSE(state.wakeup_pending);
+    }
+}
+
+/* Verifies: SWS_LinSM_00102, 00154, 00162, 00175 */
+static void test_independent_wakeup_timers(void)
+{
+    static const LinIf_ChannelConfigType networks[] = {
+        {0u, 0u, FALSE, 0u, 0u, 0u, 0u, 0u},
+        {1u, 1u, FALSE, 0u, 0u, 0u, 0u, 0u}};
+    static const LinIf_ConfigType interface_cfg = {
+        .channels = networks,
+        .channel_count = 2u,
+        .dev_error_detect = TRUE};
+    static const LinSM_ChannelConfigType channels[] = {{0u, 2u, FALSE, 1u}, {1u, 3u, FALSE, 1u}};
+    static const LinSM_ConfigType cfg =
+        {channels, 2u, 0u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
+    LinSM_ChannelDiagStateType state;
+    LinIf_Init(&interface_cfg);
+    LinSM_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, COMM_FULL_COMMUNICATION));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(1u, COMM_FULL_COMMUNICATION));
+    LinSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, runtime_errors);
+    LinSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, runtime_errors);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &state));
+    TEST_ASSERT_FALSE(state.wakeup_pending);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(1u, &state));
+    TEST_ASSERT_TRUE(state.wakeup_pending);
+    LinSM_WakeupConfirmation(1u, TRUE);
+    LinSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, runtime_errors);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(1u, &state));
+    TEST_ASSERT_FALSE(state.wakeup_pending);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, state.mode);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_linsm_full_com_schedule_sleep_and_timeout);
+    RUN_TEST(test_independent_networks_and_reinitialization);
+    RUN_TEST(test_independent_wakeup_timers);
     return UNITY_END();
 }

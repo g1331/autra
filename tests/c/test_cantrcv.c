@@ -64,6 +64,7 @@ void setUp(void) { (void)memset(&obs, 0, sizeof(obs)); }
 
 void tearDown(void) { TEST_ASSERT_FALSE(obs.held); }
 
+/* Verifies: SWS_CanTrcv_00102, 00106, 00148 */
 static void test_version_info_and_mode_transitions(void)
 {
     Std_VersionInfoType ver = {0};
@@ -88,6 +89,8 @@ static void test_version_info_and_mode_transitions(void)
 
     /* STANDBY -> NORMAL -> STANDBY -> SLEEP succeeds; NORMAL -> SLEEP rejected. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_GetOpMode(0u, &mode));
+    TEST_ASSERT_EQUAL_UINT8(CANTRCV_TRCVMODE_NORMAL, mode);
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_GetBusWuReason(0u, &reason));
     TEST_ASSERT_EQUAL_UINT8(CANTRCV_WU_INTERNALLY, reason);
 
@@ -100,6 +103,7 @@ static void test_version_info_and_mode_transitions(void)
     TEST_ASSERT_EQUAL_UINT8(CANTRCV_TRCVMODE_SLEEP, mode);
 }
 
+/* Verifies: SWS_CanTrcv_00093, 00094, 00095, 00107, 00111, 00150 */
 static void test_wakeup_latch_disable_enable_clear_and_polling(void)
 {
     CanTrcv_TrcvWakeupReasonType reason = CANTRCV_WU_ERROR;
@@ -123,16 +127,101 @@ static void test_wakeup_latch_disable_enable_clear_and_polling(void)
     TEST_ASSERT_EQUAL_UINT(2u, obs.ecum_wakeup_hits);
 
     /* Clearing resets stored event and reason. */
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetWakeupMode(0u, CANTRCV_WUMODE_DISABLE));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetWakeupMode(0u, CANTRCV_WUMODE_CLEAR));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_CheckWakeup(0u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_GetBusWuReason(0u, &reason));
     TEST_ASSERT_EQUAL_UINT8(CANTRCV_WU_RESET, reason);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetWakeupMode(0u, CANTRCV_WUMODE_ENABLE));
+    TEST_ASSERT_EQUAL_UINT(2u, obs.ecum_wakeup_hits);
+}
+
+/* Verifies: SWS_CanTrcv_00122, 00124, 00125, 00127, 00144 */
+static void test_uninitialized_driver(void)
+{
+    CanTrcv_TrcvModeType mode;
+    CanTrcv_TrcvWakeupReasonType reason;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(1u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(CANTRCV_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_GetOpMode(0u, &mode));
+    TEST_ASSERT_EQUAL_UINT(2u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(CANTRCV_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_GetBusWuReason(0u, &reason));
+    TEST_ASSERT_EQUAL_UINT(3u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(CANTRCV_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetWakeupMode(0u, CANTRCV_WUMODE_ENABLE));
+    TEST_ASSERT_EQUAL_UINT(4u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(CANTRCV_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_CheckWakeup(0u));
+    TEST_ASSERT_EQUAL_UINT(5u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(CANTRCV_E_UNINIT, obs.last_error);
+}
+
+/* Verifies: SWS_CanTrcv_00087, 00120, 00121, 00123, 00129, 00130, 00131 */
+/* Verifies: SWS_CanTrcv_00132, 00133, 00145 */
+static void test_invalid_requests_with_and_without_det(void)
+{
+    CanTrcv_TrcvModeType mode;
+    CanTrcv_TrcvWakeupReasonType reason;
+    CanTrcv_ConfigType cfg = test_config;
+    for (uint8 pass = 0u; pass < 2u; ++pass) {
+        cfg.dev_error_detect = (pass == 0u) ? TRUE : FALSE;
+        CanTrcv_Init(&cfg);
+        obs.det_dev = 0u;
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(2u, CANTRCV_TRCVMODE_NORMAL));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_INVALID_TRANSCEIVER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_GetOpMode(2u, &mode));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_INVALID_TRANSCEIVER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_GetBusWuReason(2u, &reason));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_INVALID_TRANSCEIVER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetWakeupMode(2u, CANTRCV_WUMODE_ENABLE));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_INVALID_TRANSCEIVER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_CheckWakeup(2u));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_INVALID_TRANSCEIVER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_GetOpMode(0u, NULL_PTR));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_PARAM_POINTER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_GetBusWuReason(0u, NULL_PTR));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_PARAM_POINTER : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(0u, (CanTrcv_TrcvModeType)99u));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_PARAM_TRCV_OPMODE : 0u, obs.last_error);
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(1u, CANTRCV_TRCVMODE_STANDBY));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_TRCV_NOT_NORMAL : 0u, obs.last_error);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+        obs.last_error = 0u;
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_SLEEP));
+        TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_TRCV_NOT_STANDBY : 0u, obs.last_error);
+        TEST_ASSERT_EQUAL_UINT((pass == 0u) ? 10u : 0u, obs.det_dev);
+    }
+}
+
+/* Verifies: SWS_CanTrcv_00161 */
+static void test_repeat_current_mode(void)
+{
+    CanTrcv_Init(&test_config);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_STANDBY));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(1u, CANTRCV_TRCVMODE_SLEEP));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(0u, obs.det_dev);
 }
 
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_uninitialized_driver);
     RUN_TEST(test_version_info_and_mode_transitions);
     RUN_TEST(test_wakeup_latch_disable_enable_clear_and_polling);
+    RUN_TEST(test_invalid_requests_with_and_without_det);
+    RUN_TEST(test_repeat_current_mode);
     return UNITY_END();
 }
