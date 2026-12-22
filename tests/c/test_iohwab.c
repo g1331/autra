@@ -164,6 +164,7 @@ void setUp(void)
 
 void tearDown(void) { assert_no_lock(); }
 
+/* Verifies: SWS_IoHwAb_00059 */
 static void test_iohwab_digital_analog_pwm_end_to_end(void)
 {
     Std_VersionInfoType ver = {0};

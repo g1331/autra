@@ -1,15 +1,20 @@
 //! Integration, dual-mode generation, and ARXML rejection tests for Dio, Adc, Pwm, and IoHwAb.
+use super::single_component::{add_to_container, rejected_at, rejected_with};
 use super::*;
 use crate::support::io_mcal::{
     adc_module_xml, dio_module_xml, full_io_stack_variant, iohwab_module_xml, pwm_module_xml,
 };
-use crate::support::mainline::build;
+use crate::support::mainline::{build, named, parameter, xml_edit};
 use crate::support::os_variants::{counter_variant, file, insert_ecuc_module, project};
 use autosar_config_core::arxml::DeliveryMode;
 use autosar_config_core::integration::InputSource;
 use autosar_config_core::prepared::prepare_ecu_project_for_mode;
 use autosar_config_core::target::BuildTarget;
 
+// Verifies: SWS_IoHwAb_00068, 00069, 00070, 00075
+// Verifies: SWS_Dio_00026, ECUC_Dio_00145, 00147
+// Verifies: SWS_Adc_00090, 00315, ECUC_Adc_00014, 00398, 00399
+// Verifies: ECUC_Pwm_00122, 00124, 00125, 00136, 00137, 00138, 00147
 #[test]
 fn io_mcal_and_iohwab_dual_mode_generation_and_rte_contracts() {
     let scratch = Scratch::new();
@@ -88,8 +93,30 @@ fn io_mcal_and_iohwab_dual_mode_generation_and_rte_contracts() {
     assert!(runtime_cfg.contains("IoHwAb_Init(&IoHwAb_Config);"));
 
     let dio_cfg = file(&standalone_files, "generated/include/Dio_Cfg.h");
-    assert!(dio_cfg.contains("DioConf_DioChannel_ChIn0"));
-    assert!(dio_cfg.contains("DioConf_DioChannelGroup_GrpLow4"));
+    for handle in [
+        "DioConf_DioPort_PortA 0u",
+        "DioConf_DioChannel_ChIn0 0u",
+        "DioConf_DioChannel_ChOut1 1u",
+        "DioConf_DioChannel_ChOut2 2u",
+        "DioConf_DioChannelGroup_GrpLow4 (&Dio_ChannelGroup_DioGrpLow4)",
+    ] {
+        assert!(dio_cfg.contains(handle), "{handle}: {dio_cfg}");
+    }
+    assert!(dio_cfg.contains("#define DIO_DEV_ERROR_DETECT STD_ON"));
+    let adc_cfg = file(&standalone_files, "generated/include/Adc_Cfg.h");
+    assert!(adc_cfg.contains("AdcConf_AdcGroup_AdcGrp0 0u"));
+    let adc_table = file(&standalone_files, "generated/src/Adc_PBcfg.c");
+    assert!(adc_table.contains("adc_group_0_channels[2u] = { 0u, 1u }"));
+    assert!(adc_table.contains(concat!(
+        "ADC_CONV_MODE_ONESHOT, ADC_ACCESS_MODE_SINGLE, ",
+        "ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_LINEAR, 1u, NULL_PTR"
+    )));
+    let pwm_cfg = file(&standalone_files, "generated/include/Pwm_Cfg.h");
+    assert!(pwm_cfg.contains("PwmConf_PwmChannel_PwmCh0 0u"));
+    assert!(pwm_cfg.contains("PwmConf_PwmChannel_PwmCh1 1u"));
+    let pwm_table = file(&standalone_files, "generated/src/Pwm_PBcfg.c");
+    assert!(pwm_table.contains("PWM_VARIABLE_PERIOD, 80000u, 0x4000u, PWM_HIGH, PWM_LOW"));
+    assert!(pwm_table.contains("PWM_FIXED_PERIOD, 160000u, 0x2000u, PWM_LOW, PWM_HIGH"));
 
     let iohwab_pbcfg = file(&standalone_files, "generated/src/IoHwAb_PBcfg.c");
     assert!(iohwab_pbcfg.contains("&Dio_ReadChannel"));
@@ -169,38 +196,7 @@ fn io_mcal_and_iohwab_rejection_boundaries() {
         );
     };
 
-    // 1. Dio unsupported DioMaskedWritePortApi = true.
-    {
-        let mut s = counter_variant(false, 65535);
-        insert_ecuc_module(&mut s, &dio_module_xml(true));
-        assert_code(&s, "TARGET_PARAMETER_UNSUPPORTED");
-    }
-
-    // 2. Adc unsupported extensions: limit check, queuing, HW trigger API, priority, HW trig src.
-    for (limit, queue, hw_api, prio, trig) in [
-        (true, false, false, "ADC_PRIORITY_NONE", "ADC_TRIGG_SRC_SW"),
-        (false, true, false, "ADC_PRIORITY_NONE", "ADC_TRIGG_SRC_SW"),
-        (false, false, true, "ADC_PRIORITY_NONE", "ADC_TRIGG_SRC_SW"),
-        (false, false, false, "ADC_PRIORITY_HW", "ADC_TRIGG_SRC_SW"),
-        (false, false, false, "ADC_PRIORITY_NONE", "ADC_TRIGG_SRC_HW"),
-    ] {
-        let mut s = counter_variant(false, 65535);
-        insert_ecuc_module(&mut s, &adc_module_xml(limit, queue, hw_api, prio, trig));
-        assert_code(&s, "TARGET_PARAMETER_UNSUPPORTED");
-    }
-
-    // 3. Pwm unsupported extensions: shifted fixed period, notifications, low-power states.
-    for (class, notif, low_power) in [
-        ("PWM_FIXED_PERIOD_SHIFTED", false, false),
-        ("PWM_VARIABLE_PERIOD", true, false),
-        ("PWM_VARIABLE_PERIOD", false, true),
-    ] {
-        let mut s = counter_variant(false, 65535);
-        insert_ecuc_module(&mut s, &pwm_module_xml(class, notif, low_power));
-        assert_code(&s, "TARGET_PARAMETER_UNSUPPORTED");
-    }
-
-    // 4. IoHwAb out-of-range AdcChannelIndex (group has 2 channels -> index 2 rejected).
+    // IoHwAb out-of-range AdcChannelIndex (group has 2 channels -> index 2 rejected).
     {
         let mut s = counter_variant(false, 65535);
         insert_ecuc_module(&mut s, &dio_module_xml(false));
@@ -222,7 +218,7 @@ fn io_mcal_and_iohwab_rejection_boundaries() {
         assert_code(&s, "IOHWAB_ADC_CHANNEL_INDEX");
     }
 
-    // 5. IoHwAb dangling Dio channel reference (no Dio module).
+    // IoHwAb dangling Dio channel reference (no Dio module).
     {
         let mut s = counter_variant(false, 65535);
         insert_ecuc_module(
@@ -243,7 +239,7 @@ fn io_mcal_and_iohwab_rejection_boundaries() {
         assert_code(&s, "REFERENCE_UNRESOLVED");
     }
 
-    // 6. IoHwAb unresolved S/R RTE port name when no IoHwAb service SWC exists.
+    // IoHwAb unresolved S/R RTE port name when no IoHwAb service SWC exists.
     {
         let mut s = counter_variant(false, 65535);
         insert_ecuc_module(&mut s, &dio_module_xml(false));
@@ -264,4 +260,287 @@ fn io_mcal_and_iohwab_rejection_boundaries() {
         );
         assert_code(&s, "IOHWAB_RTE_PORT_UNRESOLVED");
     }
+}
+
+#[test]
+fn io_drivers_reject_unsupported_options_at_the_owning_container() {
+    let check = |module: String, owner: &str| {
+        let mut sources = counter_variant(false, 65535);
+        insert_ecuc_module(&mut sources, &module);
+        rejected_at(
+            &sources,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "ecuc.arxml",
+            owner,
+        );
+    };
+
+    // Rejects: ECUC_Dio_00155 => SWS_Dio_00200–00204, 00300
+    check(dio_module_xml(true), "/Configuration/Dio/DioGeneral");
+
+    // Rejects: ECUC_Adc_00452 => SWS_Adc_00445–00451
+    // Rejects: ECUC_Adc_00391 => SWS_Adc_00333, 00351, 00428
+    // Rejects: ECUC_Adc_00408 => SWS_Adc_91001, 91002
+    // Rejects: ECUC_Adc_00393 => SWS_Adc_00340, 00341
+    for (limit, queue, hw_api, priority) in [
+        (true, false, false, "ADC_PRIORITY_NONE"),
+        (false, true, false, "ADC_PRIORITY_NONE"),
+        (false, false, true, "ADC_PRIORITY_NONE"),
+        (false, false, false, "ADC_PRIORITY_HW"),
+        (false, false, false, "ADC_PRIORITY_HW_SW"),
+    ] {
+        check(
+            adc_module_xml(limit, queue, hw_api, priority, "ADC_TRIGG_SRC_SW"),
+            "/Configuration/Adc/AdcGeneral",
+        );
+    }
+    // Rejects: ECUC_Adc_00399 => SWS_Adc_00357, 00133, 00164
+    check(
+        adc_module_xml(false, false, false, "ADC_PRIORITY_NONE", "ADC_TRIGG_SRC_HW"),
+        "/Configuration/Adc/AdcConfigSet/Unit0/AdcGrp0",
+    );
+
+    // Rejects: ECUC_Pwm_00136
+    check(
+        pwm_module_xml("PWM_FIXED_PERIOD_SHIFTED", false, false),
+        "/Configuration/Pwm/PwmChannelConfigSet/PwmCh0",
+    );
+    // Rejects: ECUC_Pwm_00133 => SWS_Pwm_91003, 91004
+    check(
+        pwm_module_xml("PWM_VARIABLE_PERIOD", true, false),
+        "/Configuration/Pwm/PwmGeneral",
+    );
+    // Rejects: ECUC_Pwm_00142 => SWS_Pwm_00154–00164
+    check(
+        pwm_module_xml("PWM_VARIABLE_PERIOD", false, true),
+        "/Configuration/Pwm/PwmGeneral",
+    );
+}
+
+#[test]
+fn io_drivers_reject_power_and_limit_switches_individually() {
+    for (owner, definition, parameter, object) in [
+        // Rejects: ECUC_Adc_00457 => SWS_Adc_00462–00467, 00469–00473
+        (
+            "AdcGeneral",
+            "Adc/AdcGeneral",
+            "AdcLowPowerStatesSupport",
+            "Adc/AdcGeneral",
+        ),
+        // Rejects: ECUC_Adc_00458 => SWS_Adc_00479, 00480
+        (
+            "AdcGeneral",
+            "Adc/AdcGeneral",
+            "AdcPowerStateAsynchTransitionMode",
+            "Adc/AdcGeneral",
+        ),
+        // Rejects: ECUC_Pwm_00143 => SWS_Pwm_00189–00193
+        (
+            "PwmGeneral",
+            "Pwm/PwmGeneral",
+            "PwmPowerStateAsynchTransitionMode",
+            "Pwm/PwmGeneral",
+        ),
+        // Rejects: ECUC_Adc_00453 => SWS_Adc_00524
+        (
+            "AdcCh0",
+            "Adc/AdcConfigSet/AdcHwUnit/AdcChannel",
+            "AdcChannelLimitCheck",
+            "Adc/AdcConfigSet/Unit0/AdcCh0",
+        ),
+    ] {
+        let mut sources = full_io_stack_variant();
+        add_to_container(
+            &mut sources,
+            owner,
+            &format!("/AUTOSAR/EcucDefs/{definition}"),
+            parameter,
+            "BOOLEAN:true",
+            "",
+        );
+        rejected_at(
+            &sources,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "ecuc.arxml",
+            &format!("/Configuration/{object}"),
+        );
+    }
+}
+
+// Verifies: SWS_Dio_00205, SWS_Adc_00531, SWS_Pwm_00203
+// Rejects: ECUC_Dio_00156, 00157, 00158, 00159
+// Rejects: ECUC_Adc_00463, 00464, 00465
+// Rejects: ECUC_Pwm_00149, 00150, 00151
+#[test]
+fn io_drivers_reject_partition_mappings_before_generation() {
+    for (definition, object, reference) in [
+        ("Dio/DioGeneral", "Dio/DioGeneral", "DioEcucPartitionRef"),
+        (
+            "Dio/DioConfig/DioPort",
+            "Dio/DioConfig/PortA",
+            "DioPortEcucPartitionRef",
+        ),
+        (
+            "Dio/DioConfig/DioPort/DioChannel",
+            "Dio/DioConfig/PortA/ChIn0",
+            "DioChannelEcucPartitionRef",
+        ),
+        (
+            "Dio/DioConfig/DioPort/DioChannelGroup",
+            "Dio/DioConfig/PortA/GrpLow4",
+            "DioChannelGroupEcucPartitionRef",
+        ),
+        ("Adc/AdcGeneral", "Adc/AdcGeneral", "AdcEcucPartitionRef"),
+        (
+            "Adc/AdcGeneral",
+            "Adc/AdcGeneral",
+            "AdcKernelEcucPartitionRef",
+        ),
+        (
+            "Adc/AdcConfigSet/AdcHwUnit/AdcGroup",
+            "Adc/AdcConfigSet/Unit0/AdcGrp0",
+            "AdcGroupEcucPartitionRef",
+        ),
+        ("Pwm/PwmGeneral", "Pwm/PwmGeneral", "PwmEcucPartitionRef"),
+        (
+            "Pwm/PwmGeneral",
+            "Pwm/PwmGeneral",
+            "PwmKernelEcucPartitionRef",
+        ),
+        (
+            "Pwm/PwmChannelConfigSet/PwmChannel",
+            "Pwm/PwmChannelConfigSet/PwmCh0",
+            "PwmChannelEcucPartitionRef",
+        ),
+    ] {
+        let mut sources = full_io_stack_variant();
+        add_to_container(
+            &mut sources,
+            object.rsplit('/').next().unwrap(),
+            &format!("/AUTOSAR/EcucDefs/{definition}"),
+            reference,
+            "REFERENCE:/Configuration/EcuC/Partitions/OwnerPartition",
+            "",
+        );
+        rejected_with(
+            &sources,
+            ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
+            "ecuc.arxml",
+            &format!("/Configuration/{object}"),
+        );
+    }
+}
+
+// Verifies: ECUC_Adc_00317, 00397, 00316, 00292, 00402
+#[test]
+fn adc_streaming_settings_and_notification_reach_the_group_table() {
+    let mut sources = full_io_stack_variant();
+    for (field, value) in [
+        ("AdcGroupAccessMode", "ADC_ACCESS_MODE_STREAMING"),
+        ("AdcGroupConversionMode", "ADC_CONV_MODE_CONTINUOUS"),
+        ("AdcStreamingBufferMode", "ADC_STREAM_BUFFER_CIRCULAR"),
+        ("AdcStreamingNumSamples", "3"),
+    ] {
+        parameter(&mut sources, "AdcGrp0", field, value);
+    }
+    add_to_container(
+        &mut sources,
+        "AdcGrp0",
+        "/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcGroup",
+        "AdcNotification",
+        "FUNCTION-NAME:SampleReady",
+        "",
+    );
+    let scratch = Scratch::new();
+    let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
+    let table = file(&files, "generated/src/Adc_PBcfg.c");
+    assert!(table.contains("extern ADC_CODE void SampleReady(void);"));
+    assert!(table.contains(concat!(
+        "ADC_CONV_MODE_CONTINUOUS, ADC_ACCESS_MODE_STREAMING, ",
+        "ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_CIRCULAR, 3u, &SampleReady"
+    )));
+}
+
+// Verifies: SWS_Adc_00092, 00138, 00277
+#[test]
+fn adc_groups_may_share_channels_only_inside_their_hardware_unit() {
+    let mut sources = full_io_stack_variant();
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-CONTAINER-VALUE", "Unit0"),
+        |unit| {
+            let second = unit
+                .replace("Unit0", "Unit1")
+                .replace("AdcGrp0", "AdcGrp1")
+                .replace("AdcCh0", "AdcCh2")
+                .replace("AdcCh1", "AdcCh3");
+            format!("{unit}{second}")
+        },
+    );
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-CONTAINER-VALUE", "AdcGrp0"),
+        |group| {
+            let shared = group.replace("AdcGrp0", "AdcGrp2");
+            format!("{group}{shared}")
+        },
+    );
+    parameter(&mut sources, "AdcCh2", "AdcChannelId", "2");
+    parameter(&mut sources, "AdcCh3", "AdcChannelId", "3");
+    parameter(&mut sources, "AdcGrp1", "AdcGroupId", "1");
+    parameter(&mut sources, "AdcGrp2", "AdcGroupId", "2");
+    let plan = build(&sources).unwrap();
+    let groups = &plan.description().adc.as_ref().unwrap().groups;
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0].channel_ids, vec![0, 1]);
+    assert_eq!(groups[1].channel_ids, vec![2, 3]);
+    assert_eq!(groups[2].channel_ids, groups[0].channel_ids);
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-CONTAINER-VALUE", "AdcGrp2"),
+        |group| group.replace("/Unit0/AdcCh1", "/Unit1/AdcCh3"),
+    );
+    rejected_at(
+        &sources,
+        "ADC_GROUP_CHANNELS",
+        "ecuc.arxml",
+        "/Configuration/Adc/AdcConfigSet/Unit0/AdcGrp2",
+    );
+}
+
+// Rejects: ECUC_Adc_00444
+// Rejects: ECUC_Adc_00410
+#[test]
+fn adc_rejects_left_alignment_and_signed_samples() {
+    for (owner, field, value) in [
+        ("AdcGeneral", "AdcResultAlignment", "ADC_ALIGN_LEFT"),
+        ("AdcPublishedInformation", "AdcChannelValueSigned", "true"),
+    ] {
+        let mut sources = full_io_stack_variant();
+        parameter(&mut sources, owner, field, value);
+        rejected_at(
+            &sources,
+            "TARGET_PARAMETER_UNSUPPORTED",
+            "ecuc.arxml",
+            &format!("/Configuration/Adc/{owner}"),
+        );
+    }
+}
+
+// Verifies: ECUC_Dio_00142
+#[test]
+fn dio_disabling_det_reaches_the_driver_configuration() {
+    let mut sources = full_io_stack_variant();
+    parameter(&mut sources, "DioGeneral", "DioDevErrorDetect", "false");
+    let scratch = Scratch::new();
+    let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
+    assert!(
+        file(&files, "generated/include/Dio_Cfg.h")
+            .contains("#define DIO_DEV_ERROR_DETECT STD_OFF")
+    );
+    let table = file(&files, "generated/src/Dio_PBcfg.c");
+    assert!(table.contains("DIO_CHANNEL_COUNT,\n    FALSE,\n    TRUE,\n    TRUE"));
 }
