@@ -113,6 +113,7 @@ export function NotificationCenter({
   const [prevOpen, setPrevOpen] = useState(open);
   const [unreadSnapshotIds, setUnreadSnapshotIds] = useState<ReadonlySet<string>>(() => new Set());
   const prevOpenRef = useRef(open);
+  const skipCloseAutoFocusRef = useRef(false);
   const onMarkAllReadRef = useRef(onMarkAllRead);
   useLayoutEffect(() => {
     onMarkAllReadRef.current = onMarkAllRead;
@@ -265,6 +266,12 @@ export function NotificationCenter({
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => {
+            if (skipCloseAutoFocusRef.current) {
+              skipCloseAutoFocusRef.current = false;
+              event.preventDefault();
+            }
           }}
         >
           <header className="notification-center-head">
@@ -481,6 +488,7 @@ export function NotificationCenter({
                           type="button"
                           data-testid="notification-item-focus-sdk"
                           onClick={() => {
+                            skipCloseAutoFocusRef.current = true;
                             handleMarkItemRead(item.id);
                             handleClose();
                             onFocusExternalSdkInput();

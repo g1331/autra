@@ -544,6 +544,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           externalSdkProbeError: null,
           externalSdkProbing: false,
           externalSdkBuild: null,
+          externalSdkFocusRequestId: null,
           generationPreview: null,
           generated: null,
           built: null,

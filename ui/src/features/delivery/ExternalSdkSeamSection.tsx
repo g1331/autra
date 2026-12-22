@@ -34,7 +34,8 @@ export function ExternalSdkSeamSection({
     externalSdkProbe: probe,
     externalSdkProbeError: probeError = null,
     externalSdkProbing: probing = false,
-    externalSdkFocusSeq = 0,
+    externalSdkFocusRequestId = null,
+    consumeExternalSdkFocus,
     externalSdkBuild: build,
     chooseDirectory,
     changeExternalSdkDirectory,
@@ -43,7 +44,7 @@ export function ExternalSdkSeamSection({
     verifyExternalSdkBuild,
     persistProjectPaths,
   } = controller;
-  const lastFocusSeqRef = useRef(externalSdkFocusSeq);
+  const handledFocusIdRef = useRef<number | null>(null);
   const busy = Boolean(controller.busy);
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const hasPath = Boolean(externalSdkDirectory.trim());
@@ -71,10 +72,19 @@ export function ExternalSdkSeamSection({
   }, []);
 
   useEffect(() => {
-    if (!active || externalSdkFocusSeq <= lastFocusSeqRef.current) return;
-    lastFocusSeqRef.current = externalSdkFocusSeq;
+    if (
+      !active ||
+      externalSdkFocusRequestId === null ||
+      handledFocusIdRef.current === externalSdkFocusRequestId
+    ) {
+      return;
+    }
+    const input = inputRef.current;
+    if (!input) return;
+    handledFocusIdRef.current = externalSdkFocusRequestId;
     focusSdkInput();
-  }, [active, externalSdkFocusSeq, focusSdkInput]);
+    consumeExternalSdkFocus?.(externalSdkFocusRequestId);
+  }, [active, externalSdkFocusRequestId, consumeExternalSdkFocus, focusSdkInput]);
 
   const body = (
     <div className="sdk-seam-body">

@@ -42,6 +42,7 @@ export type DeliveryState = {
   externalSdkProbing: boolean;
   externalSdkBuild: ExternalSdkBuildReport | null;
   externalSdkFocusSeq: number;
+  externalSdkFocusRequestId: number | null;
   handoffImportOpen: boolean;
   handoffImportDestination: string;
   preflight: PreflightReport | null;
@@ -80,6 +81,7 @@ export function initialDeliveryState(): DeliveryState {
     externalSdkProbing: false,
     externalSdkBuild: null,
     externalSdkFocusSeq: 0,
+    externalSdkFocusRequestId: null,
     handoffImportOpen: false,
     handoffImportDestination: '',
     preflight: null,

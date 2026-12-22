@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
 import { readFileSync } from 'node:fs';
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { previewLanguage, translate } from '../src/i18n';
 import { createWorkbenchStore } from '../src/app/workbenchStore';
 import { createDeliveryActions } from '../src/features/delivery/deliveryActions';
@@ -14,12 +14,43 @@ import { computePipelineStages } from '../src/app/StagePipeline';
 import { createOperationRunner } from '../src/app/operationRunner';
 import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { recordNotification } from '../src/app/notifications';
+import App from '../src/app/App';
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
+const nativeMock = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: nativeMock.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+  }),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: nativeMock.open, confirm: vi.fn() }));
+
+window.matchMedia ??= () => ({
+  matches: false,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+});
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
+
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/app/PreviewDialogs'),
+    import('../src/features/views/ArchitectureCanvas'),
+  ]);
+});
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  nativeMock.invoke.mockReset();
+  nativeMock.open.mockReset();
   previewLanguage('en');
 });
 
@@ -566,4 +597,370 @@ describe('#1062 External SDK 4-state model, interpolation, isolation & race safe
     expect(toastBlockMatch[0]).not.toMatch(/border-left\s*:/);
     expect(toastBlockMatch[0]).toMatch(/border:\s*1px\s+solid/);
   });
+
+  test('Focus SDK input on initial cross-page mount focuses SDK input strictly once and never re-steals focus when revisiting Delivery', () => {
+    previewLanguage('en');
+    const harness = createHarness(async () => null);
+    const consumeExternalSdkFocus = (requestId) => {
+      if (harness.stateRef.current.externalSdkFocusRequestId === requestId) {
+        harness.session.patchState({ externalSdkFocusRequestId: null });
+      }
+    };
+    const focusExternalSdkInput = () => {
+      const nextSeq = harness.stateRef.current.externalSdkFocusSeq + 1;
+      harness.session.patchState({
+        externalSdkFocusSeq: nextSeq,
+        externalSdkFocusRequestId: nextSeq,
+      });
+    };
+    const makeController = () => ({
+      ...harness.stateRef.current,
+      ...harness.actions,
+      native: true,
+      unapplied: false,
+      busy: null,
+      consumeExternalSdkFocus,
+      focusExternalSdkInput,
+      commands: ['preview', 'preflight', 'build-ecu', 'verify-ecu'].map((id) => ({
+        id,
+        label: id,
+        available: true,
+        reason: '',
+        run: vi.fn(),
+      })),
+      chooseDirectory: vi.fn(),
+      openDocument: vi.fn(),
+      changeTarget: vi.fn(),
+      setGenerationKind: vi.fn(),
+    });
+
+    // Trigger Focus SDK input BEFORE IntegrationDelivery / ExternalSdkSeamSection is mounted
+    // (simulates clicking Focus SDK input from another document tab or after toast closes).
+    focusExternalSdkInput();
+    expect(harness.stateRef.current.externalSdkFocusRequestId).toBe(1);
+
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    // Fresh initial mount of Delivery view with the pending focusRequestId
+    const view = render(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          'div',
+          null,
+          createElement('button', { type: 'button', 'data-testid': 'outside-control' }, 'Outside'),
+          createElement(IntegrationDelivery, { controller: makeController(), active: true }),
+        ),
+      ),
+    );
+    const sdkInput = view.getByTestId('external-sdk-path-input');
+    expect(view.getByTestId('ecu-delivery').hidden).toBe(false);
+    expect(document.activeElement).toBe(sdkInput);
+    expect(scrollSpy).toHaveBeenCalled();
+    // Request was consumed strictly once after mounting and focusing the input
+    expect(harness.stateRef.current.externalSdkFocusRequestId).toBeNull();
+
+    // Leave Delivery (unmount it) and focus an outside control
+    const outsideBtn = view.getByTestId('outside-control');
+    view.rerender(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          'div',
+          null,
+          createElement('button', { type: 'button', 'data-testid': 'outside-control' }, 'Outside'),
+        ),
+      ),
+    );
+    outsideBtn.focus();
+    expect(document.activeElement).toBe(outsideBtn);
+
+    // Revisit Delivery (fresh remount) -> MUST NOT re-steal focus once consumed
+    scrollSpy.mockClear();
+    view.rerender(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          'div',
+          null,
+          createElement('button', { type: 'button', 'data-testid': 'outside-control' }, 'Outside'),
+          createElement(IntegrationDelivery, { controller: makeController(), active: true }),
+        ),
+      ),
+    );
+    expect(document.activeElement).toBe(outsideBtn);
+    expect(scrollSpy).not.toHaveBeenCalled();
+
+    // Triggering Focus SDK input a second time issues a new requestId and focuses again
+    focusExternalSdkInput();
+    expect(harness.stateRef.current.externalSdkFocusRequestId).toBe(2);
+    view.rerender(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          'div',
+          null,
+          createElement('button', { type: 'button', 'data-testid': 'outside-control' }, 'Outside'),
+          createElement(IntegrationDelivery, { controller: makeController(), active: true }),
+        ),
+      ),
+    );
+    expect(document.activeElement).toBe(view.getByTestId('external-sdk-path-input'));
+    expect(harness.stateRef.current.externalSdkFocusRequestId).toBeNull();
+  });
+
+  test('Cross-mode Focus SDK input in Standalone Virtual ECU preserves mode and existing generation/build/run results', async () => {
+    previewLanguage('en');
+    localStorage.setItem('autra.language', 'en');
+    let opened = false;
+    let deliveryMode = 'config-only';
+    const capabilities = () => ({
+      fingerprint: 'fp-cross-mode',
+      target: 'linux-x64-controlled-v1',
+      targets: ['linux-x64-controlled-v1'],
+      nativeExecution: true,
+      hasWorkspace: opened,
+      settingsError: null,
+      executionTools: {
+        cmake: '/usr/bin/cmake',
+        ninja: '/usr/bin/ninja',
+        compiler: '/usr/bin/gcc',
+      },
+      configuredExecutionTools: null,
+      toolError: null,
+      environmentOverrides: [],
+      operation: null,
+      ruleSetIdentity: null,
+      ruleError: null,
+      ruleCoverage: [],
+      definitionFingerprint: 'def-cross',
+      appearance: 'light',
+      language: 'en',
+      deliveryMode,
+      withAppTests: false,
+      projectPaths: {
+        projectRoot: '/tmp/demo',
+        defaultEcuOutputDirectory: '/tmp/demo/generated',
+        ecuOutputDirectory: '/tmp/demo/generated',
+        defaultBuildDirectory: '/tmp/demo/build',
+        buildDirectory: '/tmp/demo/build',
+        defaultDbcExportDirectory: '/tmp/demo/dbc',
+        dbcExportDirectory: '/tmp/demo/dbc',
+        defaultExternalSdkDirectory: '',
+        externalSdkDirectory: null,
+        hasLocalOverride: false,
+      },
+      actions: ['open', 'create', 'edit', 'save', 'validate', 'generate', 'build', 'verify'].map(
+        (action) => ({ action, available: true, reason: null }),
+      ),
+      verificationMode: false,
+    });
+    const reply = (value) => ({
+      value,
+      capabilities: capabilities(),
+      inputFingerprint: 'fp-cross-mode',
+    });
+    nativeMock.invoke.mockImplementation(async (command, args) => {
+      if (command === 'workbench_capabilities') return capabilities();
+      if (command === 'take_pending_external_open') return null;
+      if (command === 'list_recent_projects') return [];
+      if (command === 'open_demo_ecu_project') {
+        opened = true;
+        return reply({
+          integrationCandidate: true,
+          applicationInitialized: true,
+          name: 'DemoEcu',
+          dirty: false,
+          files: [],
+          issues: [],
+        });
+      }
+      if (command === 'project_projection') {
+        return reply({
+          workspaceEpoch: 'epoch-1',
+          profile: 'singlecore-ecu-v1',
+          release: 'R24-11',
+          inputFingerprint: 'fp-cross-mode',
+          definitionFingerprint: 'def-cross',
+          projectPath: '/tmp/demo',
+          dirty: false,
+          sources: [],
+          objects: [],
+          fields: [],
+          references: [],
+          diagnostics: [],
+          validation: [],
+          capabilities: [],
+          referenceCandidates: [],
+          instanceDefinitions: [],
+          extensionDefinitions: [],
+        });
+      }
+      if (command === 'inspect_integration') {
+        return reply({
+          profile: 'singlecore-ecu-v1',
+          diagnostics: [],
+          description: {
+            sources: [],
+            composition: { components: [{ component: '/App/Demo', instance: '/App/Comp/Demo' }] },
+            schedule: { entities: [{ application: true, periodMs: 10 }] },
+            signals: [{ port: '/App/Demo/Rx', canId: 0x320, receive: true, dlc: 8 }],
+          },
+        });
+      }
+      if (command === 'testbench_status') {
+        return reply({ state: 'stopped', freshness: 'missing', log: '', channels: [] });
+      }
+      if (command === 'select_delivery_mode') {
+        deliveryMode = args.mode;
+        return reply(null);
+      }
+      if (command === 'probe_external_sdk') {
+        throw makeMissingSdkDiagnostic(args.sdkDirectory);
+      }
+      if (command === 'preview_ecu_project') {
+        return reply({
+          outputDirectory: '/tmp/demo/generated',
+          revision: 'rev-1',
+          files: [{ path: 'generated/src/Com_PBcfg.c', status: 'added', before: null, after: '' }],
+        });
+      }
+      if (command === 'generate_ecu_project') {
+        return reply({
+          outputDirectory: '/tmp/demo/generated',
+          files: ['generated/src/Com_PBcfg.c'],
+          issues: [],
+        });
+      }
+      if (command === 'build_ecu') {
+        return reply({
+          binaryPath: '/tmp/demo/build/ecu_host',
+          log: 'Built ecu_host cleanly',
+        });
+      }
+      if (command === 'verify_ecu') {
+        return reply({
+          passed: true,
+          log: 'Verified virtual ECU cleanly',
+        });
+      }
+      return reply(null);
+    });
+
+    Element.prototype.scrollIntoView = vi.fn();
+    const view = render(createElement(App));
+    const demoBtn = await waitFor(() => view.getByTestId('welcome-demo-btn'));
+    fireEvent.click(demoBtn);
+    await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
+
+    // Open Source delivery (starts in config-only)
+    fireEvent.click(
+      within(view.getByTestId('stage-pipeline')).getByRole('button', {
+        name: translate('action.confirmGenerate'),
+      }),
+    );
+    await waitFor(() => expect(view.getByTestId('external-sdk-path-input')).toBeTruthy());
+
+    // Trigger an SDK probe error in Config-Only -> recorded in notifications with focusAction
+    fireEvent.change(view.getByTestId('external-sdk-path-input'), {
+      target: { value: '/opt/vendor/missing-cross-mode' },
+    });
+    fireEvent.click(view.getByTestId('external-sdk-probe-btn'));
+    await waitFor(() => expect(view.getByTestId('notice-toast-focus-sdk')).toBeTruthy());
+
+    // First verify cross-page Focus SDK input in Config-Only mode: navigate away to Architecture,
+    // click Focus SDK input on the toast, and verify initial mount focuses external-sdk-path-input!
+    fireEvent.click(
+      within(view.container.querySelector('.tool-rail')).getByRole('button', {
+        name: translate('shell.document.architecture'),
+      }),
+    );
+    await waitFor(() => expect(view.queryByTestId('ecu-delivery')).toBeNull());
+    fireEvent.click(view.getByTestId('notice-toast-focus-sdk'));
+    await waitFor(() => {
+      const input = view.getByTestId('external-sdk-path-input');
+      expect(document.activeElement).toBe(input);
+    });
+
+    // Switch to Standalone Virtual ECU and complete generate + build + verify
+    fireEvent.click(view.getByTestId('delivery-mode-standalone-virtual-ecu'));
+    await waitFor(() =>
+      expect(
+        view.getByTestId('delivery-mode-standalone-virtual-ecu').getAttribute('aria-checked'),
+      ).toBe('true'),
+    );
+    fireEvent.click(
+      within(view.getByTestId('ecu-delivery')).getByRole('button', {
+        name: translate('action.previewSource'),
+      }),
+    );
+    const previewDialog = await waitFor(
+      () => {
+        const dialog = document.querySelector('[role="dialog"]');
+        expect(dialog).not.toBeNull();
+        return dialog;
+      },
+      { timeout: 5000 },
+    );
+    fireEvent.click(
+      within(previewDialog).getByRole('button', { name: translate('action.confirmExport') }),
+    );
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+
+    fireEvent.click(
+      within(view.getByTestId('ecu-delivery')).getByRole('button', {
+        name: translate('action.build'),
+      }),
+    );
+    await waitFor(() =>
+      expect(view.getByTestId('ecu-delivery').textContent).toContain('Built ecu_host cleanly'),
+    );
+
+    fireEvent.click(
+      within(view.getByTestId('ecu-delivery')).getByRole('button', {
+        name: translate('action.verifyHost'),
+      }),
+    );
+    await waitFor(() =>
+      expect(view.getByTestId('ecu-delivery').textContent).toContain(
+        'Verified virtual ECU cleanly',
+      ),
+    );
+
+    // Navigate away to Architecture so Delivery is unmounted
+    fireEvent.click(
+      within(view.container.querySelector('.tool-rail')).getByRole('button', {
+        name: translate('shell.document.architecture'),
+      }),
+    );
+    await waitFor(() => expect(view.queryByTestId('ecu-delivery')).toBeNull());
+
+    // Open Notification Center and click Focus SDK input on the earlier SDK probe error
+    const selectModeCallsBefore = nativeMock.invoke.mock.calls.filter(
+      ([cmd]) => cmd === 'select_delivery_mode',
+    ).length;
+    fireEvent.click(view.getByTestId('statusbar-notifications-trigger'));
+    const focusFromCenter = await waitFor(() => view.getByTestId('notification-item-focus-sdk'));
+    fireEvent.click(focusFromCenter);
+
+    // Delivery opens WITHOUT switching mode and WITHOUT wiping generate/build/verify results
+    await waitFor(() => expect(view.getByTestId('ecu-delivery')).toBeTruthy());
+    expect(
+      nativeMock.invoke.mock.calls.filter(([cmd]) => cmd === 'select_delivery_mode').length,
+    ).toBe(selectModeCallsBefore);
+    expect(
+      view.getByTestId('delivery-mode-standalone-virtual-ecu').getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(view.getByTestId('delivery-mode-config-only').getAttribute('aria-checked')).toBe(
+      'false',
+    );
+    expect(view.getByTestId('ecu-delivery').textContent).toContain('Built ecu_host cleanly');
+    expect(view.getByTestId('ecu-delivery').textContent).toContain('Verified virtual ECU cleanly');
+    expect(document.activeElement).toBe(view.getByTestId('delivery-mode-external-sdk'));
+  }, 30_000);
 });

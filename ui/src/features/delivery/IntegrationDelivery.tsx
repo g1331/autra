@@ -42,6 +42,8 @@ export function IntegrationDelivery({
   const { t, text } = useLocale();
   const [scrollToSdkSeq, setScrollToSdkSeq] = useState(0);
   const deliveryPageRef = useRef<HTMLDivElement | null>(null);
+  const sdkModeCardRef = useRef<HTMLButtonElement | null>(null);
+  const handledModeCardFocusIdRef = useRef<number | null>(null);
   const {
     workspace,
     native,
@@ -59,6 +61,8 @@ export function IntegrationDelivery({
     chooseDirectory,
   } = controller;
   const configOnly = deliveryMode === 'config-only';
+  const externalSdkFocusRequestId = controller.externalSdkFocusRequestId ?? null;
+  const consumeExternalSdkFocus = controller.consumeExternalSdkFocus;
   useEffect(() => {
     if (scrollToSdkSeq === 0 || !configOnly) return;
     const node = deliveryPageRef.current?.querySelector<HTMLElement>(
@@ -71,6 +75,33 @@ export function IntegrationDelivery({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     node.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
   }, [scrollToSdkSeq, configOnly]);
+  // Non-destructive cross-mode focus: when in Standalone Virtual ECU, focus the External Chip SDK
+  // card so the user explicitly chooses whether to switch modes without wiping build/run results.
+  useEffect(() => {
+    if (
+      !active ||
+      configOnly ||
+      externalSdkFocusRequestId === null ||
+      handledModeCardFocusIdRef.current === externalSdkFocusRequestId
+    ) {
+      return;
+    }
+    const card = sdkModeCardRef.current;
+    if (!card) return;
+    handledModeCardFocusIdRef.current = externalSdkFocusRequestId;
+    const strip = deliveryPageRef.current?.querySelector<HTMLElement>(
+      '[data-testid="delivery-mode-cards"]',
+    );
+    if (strip && typeof strip.scrollIntoView === 'function') {
+      const reduced =
+        document.documentElement.dataset.reducedMotion === 'true' ||
+        (typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      strip.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    card.focus();
+    consumeExternalSdkFocus?.(externalSdkFocusRequestId);
+  }, [active, configOnly, externalSdkFocusRequestId, consumeExternalSdkFocus]);
   if (!workspace) return null;
   const busy = Boolean(controller.busy);
   const sourceReady = !projectNeedsSave(controller) && !controller.unapplied;
@@ -278,6 +309,7 @@ export function IntegrationDelivery({
             })}
           </div>
           <button
+            ref={sdkModeCardRef}
             type="button"
             disabled={busy || !native}
             className={`delivery-mode-card is-sdk-seam is-sdk-${externalSdkStatus}`}
