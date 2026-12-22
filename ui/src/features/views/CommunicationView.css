@@ -238,6 +238,9 @@
   flex: none;
   max-height: 220px;
 }
+.comm-master-detail.is-narrow .comm-frame-table-wrap {
+  flex: 0 1 auto;
+}
 .comm-master-toolbar {
   display: flex;
   flex-direction: column;
@@ -310,11 +313,19 @@
   background: var(--hover);
 }
 .comm-master-row.selected {
-  background: var(--selection);
+  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
   color: var(--selection-text);
 }
-.comm-master-row.selected .comm-master-cell {
-  box-shadow: inset 2px 0 0 var(--primary);
+.comm-master-row.selected:hover {
+  background: color-mix(in srgb, var(--primary) 15%, var(--canvas));
+}
+.comm-master-row.selected .comm-master-id-input,
+.comm-master-row.selected .comm-master-id-static {
+  font-weight: 600;
+  color: var(--selection-text);
+}
+.comm-master-row.selected .comm-master-row-meta {
+  color: var(--secondary);
 }
 .comm-master-row.row-error .comm-master-cell {
   box-shadow: inset 2px 0 0 var(--error);
@@ -588,11 +599,14 @@
   background: var(--hover);
 }
 .eng-table tbody tr.selected {
-  background: var(--selection);
+  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
   color: var(--selection-text);
 }
+.eng-table tbody tr.selected:hover {
+  background: color-mix(in srgb, var(--primary) 15%, var(--canvas));
+}
 .eng-table tbody tr.selected td:first-child {
-  box-shadow: inset 2px 0 0 var(--primary);
+  font-weight: 600;
 }
 .eng-table tbody tr.row-error td:first-child {
   box-shadow: inset 2px 0 0 var(--error);

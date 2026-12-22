@@ -266,8 +266,11 @@
   line-height: 1.35;
 }
 .diag-row-highlight {
-  background: var(--selection);
-  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
+  color: var(--selection-text);
+}
+.diag-row-highlight td:first-child {
+  font-weight: 600;
 }
 .diag-warn-icon {
   color: var(--warning);
@@ -527,7 +530,6 @@
   margin-bottom: 0;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-left: 2px solid var(--teal);
   border-radius: 5px;
   font-size: 11.5px;
   line-height: 1.45;

@@ -601,7 +601,6 @@ svg {
 /* Calm monochrome selection; rounded navigation tabs stay clean without curved inset bars. */
 .tree-row[aria-selected='true'],
 .tree-row[aria-selected='true']:hover,
-tr[aria-current='true'],
 nav > button[aria-current='true'],
 nav > button[aria-current='true']:not(:disabled):not([aria-disabled='true']):hover {
   background: var(--selection);
@@ -613,6 +612,10 @@ nav > button[aria-current='true']:not(:disabled):not([aria-disabled='true']):hov
   color: var(--selection-text);
   font-weight: 500;
 }
+tr[aria-current='true'] {
+  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
+  color: var(--selection-text);
+}
 tr[aria-current='true'] > td:first-child {
-  box-shadow: inset 2px 0 var(--primary);
+  font-weight: 600;
 }

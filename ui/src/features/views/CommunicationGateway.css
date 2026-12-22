@@ -271,14 +271,12 @@
   background: var(--hover);
 }
 .gw-item-card.is-selected {
-  background: var(--selection);
-  border-color: var(--border-strong);
-  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-color: var(--primary);
 }
 .gw-item-card.is-selected-target {
-  background: var(--selection);
-  border-color: var(--border-strong);
-  box-shadow: inset 3px 0 0 var(--teal);
+  background: color-mix(in srgb, var(--teal) 10%, var(--card));
+  border-color: var(--teal);
 }
 .gw-item-card.has-error {
   border-color: var(--error);
