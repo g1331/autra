@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from autosar_tooling import requirements
 
@@ -18,7 +19,7 @@ class InlineRequirementsTests(unittest.TestCase):
         for path, source in [
             ("tests/c/demo.c", "static void test_SWS_Demo_00001_sws_demo_00002(void) {}"),
             ("core/tests/demo.rs", "fn test_SWS_Demo_00001_sws_demo_00002() {}"),
-            ("core/tests/demo.rs", "#[test]\n#[ignore]\nfn checks_SWS_Demo_00001_SWS_Demo_00002() {}"),
+            ("core/tests/demo.rs", "#[test]\n#[inline]\nfn checks_SWS_Demo_00001_SWS_Demo_00002() {}"),
             ("tests/python/demo.py", "    def test_SWS_Demo_00001_sws_demo_00002(self):\n        pass"),
         ]:
             with self.subTest(path=path, source=source):
@@ -116,7 +117,7 @@ class InlineRequirementsTests(unittest.TestCase):
                     "#[allow(dead_code, clippy::all)]\n"
                     "fn checks_SWS_Demo_00001() {}\n"
                 ),
-                [("SWS_DEMO_00001", "verified")],
+                [("SWS_DEMO_00001", None)],
             ),
             (
                 (
@@ -134,7 +135,7 @@ class InlineRequirementsTests(unittest.TestCase):
                     "#[test] #[ignore] #[allow(unused)]\n"
                     "fn checks_SWS_Demo_00001() {}\n"
                 ),
-                [("SWS_DEMO_00001", "verified")],
+                [("SWS_DEMO_00001", None)],
             ),
             (
                 (
@@ -194,3 +195,65 @@ class InlineRequirementsTests(unittest.TestCase):
                     ("tests/python/test_other.py", "CONSTR_00003", "verified"),
                 ],
             )
+
+    def test_ignored_markers_and_ignored_function_names_cannot_prove_requirements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "core/tests/suite.rs"
+            path.parent.mkdir(parents=True)
+            for source in (
+                '// Verifies: SWS_Demo_00001\n#[ignore = "later"]\n#[test]\nfn demo() {}',
+                '#[test]\n// Rejects: ECUC_Demo_00002 => SWS_Demo_00001\n#[ignore]\nfn demo() {}',
+                '#[test] #[ignore] fn demo() { // Verifies: SWS_Demo_00001\n}',
+            ):
+                path.write_text(source, encoding="utf-8")
+                self.assertIn("ignored test", next(requirements.evidence_errors(root)))
+                found = self.scan(source, "core/tests/suite.rs")
+                self.assertFalse(found.rejected)
+                self.assertFalse(any(c.category for c in found.citations))
+            path.write_text('#[ignore] fn old() {}\n// Verifies: SWS_Demo_00001\n#[test] fn ok() {}', encoding="utf-8")
+            self.assertEqual(list(requirements.evidence_errors(root)), [])
+
+    def test_markers_must_be_in_reachable_suites(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in ("core/tests/it/case.rs", "core/tests/fixtures/bsw-contracts/probe.c",
+                             "tests/c/demo.c", "tests/python/native/helper.py"):
+                path = root / relative
+                path.parent.mkdir(parents=True)
+                path.write_text("Rejects: ECUC_Demo_00001 => SWS_Demo_00001", encoding="utf-8")
+            self.assertEqual(len(list(requirements.evidence_errors(root))), 4)
+            (root / "core/tests/it/main.rs").write_text('mod case;\nconst INPUT: &str = "probe.c";', encoding="utf-8")
+            (root / "tests/c/CMakeLists.txt").write_text(
+                "add_executable(demo demo.c)\nadd_test(NAME demo COMMAND demo)", encoding="utf-8")
+            (root / "tests/python/native/test_suite.py").write_text("import helper", encoding="utf-8")
+            self.assertEqual(list(requirements.evidence_errors(root)), [])
+            (root / "core/tests/it/main.rs").write_text("// mod case;", encoding="utf-8")
+            self.assertEqual(len(list(requirements.evidence_errors(root))), 2)
+
+    def test_shared_review_counts_only_named_modules_and_splits_test_percentage(self):
+        spec = requirements.Specification({key: (key, "valid") for key in ["SWS_DEMO_00001", "SWS_DEMO_00002"]}, frozenset())
+        found = self.scan("已核对（demo.c）[A,B]：SWS_Demo_00001、00002", "docs/standards/demo.md")
+        found.citations.extend(self.scan("// Verifies[A]: SWS_Demo_00001").citations)
+        self.assertEqual(len(requirements.account(spec, found, "C")[1]), 2)
+        self.assertEqual(requirements.account(spec, found, "B")[0]["inspected"], 2)
+        with patch("builtins.print") as output:
+            self.assertEqual(requirements.report("Demo", spec, found, False, "A"), 0)
+        self.assertIn("verified 50.00%; inspected 50.00%", output.call_args.args[0])
+
+    def test_github_gap_check_is_opt_in_and_deduplicated(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(requirements.subprocess, "run") as run:
+            root = Path(directory)
+            docs = root / requirements.STANDARDS
+            docs.mkdir(parents=True)
+            (docs / "demo.md").write_text("差距 #7[A,B]：SWS_Demo_00001\n差距 #7：SWS_Demo_00002", encoding="utf-8")
+            with patch.object(requirements, "check_catalogs", return_value=0), patch.object(requirements, "delivered_errors", return_value=[]):
+                self.assertEqual(requirements.check_all(root), 0)
+                run.assert_not_called()
+                run.return_value.stdout = "open\n"
+                self.assertEqual(requirements.check_all(root, check_gaps_github=True), 0)
+                run.assert_called_once()
+                run.return_value.stdout = "closed\n"
+                self.assertIn("gap #7 is closed", next(requirements.github_gap_errors(root)))
+                run.side_effect = OSError("offline")
+                self.assertIn("cannot check #7", next(requirements.github_gap_errors(root)))

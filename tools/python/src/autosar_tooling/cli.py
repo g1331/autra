@@ -66,6 +66,9 @@ def main() -> int:
         nargs="?",
         help="Specification document name, such as SWS_CANInterface; without it, check every committed catalog offline",
     )
+    requirement.add_argument(
+        "--check-gaps-github", action="store_true", help="Check all gap issues online via gh (default: offline)"
+    )
     mode = requirement.add_mutually_exclusive_group()
     mode.add_argument(
         "--stale-only", action="store_true", help="Fail only on stale citations, for a module whose rework is still open"
@@ -111,11 +114,13 @@ def main() -> int:
     if args.command == "requirements":
         from autosar_tooling import requirements
 
+        if args.document and args.check_gaps_github:
+            parser.error("--check-gaps-github checks all catalogs; omit the document")
         if args.document:
             return requirements.check(args.document, stale_only=args.stale_only, update=args.update, module=args.module)
         if args.stale_only or args.update or args.module:
             parser.error("--stale-only, --update and --module require a document")
-        return requirements.check_catalogs()
+        return requirements.check_all(check_gaps_github=args.check_gaps_github)
     if args.command == "quality":
         from autosar_tooling.quality import main as check_quality
 

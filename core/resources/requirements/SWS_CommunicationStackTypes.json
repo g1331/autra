@@ -1,0 +1,29 @@
+{
+  "archive": "d598e866ee481c6f16605ce6241a30674201c57ebaf231b2746d5ff6d21dd04e",
+  "items": {
+    "SWS_Comtype_00004": "valid",
+    "SWS_COMTYPE_00005": "valid",
+    "SWS_Comtype_00006": "valid",
+    "SWS_Comtype_00007": "valid",
+    "SWS_COMTYPE_00008": "valid",
+    "SWS_Comtype_00010": "valid",
+    "SWS_COMTYPE_00011": "valid",
+    "SWS_COMTYPE_00012": "valid",
+    "SWS_Comtype_00014": "valid",
+    "SWS_Comtype_00015": "valid",
+    "SWS_Comtype_00017": "valid",
+    "SWS_COMTYPE_00027": "valid",
+    "SWS_Comtype_00030": "valid",
+    "SWS_COMTYPE_00031": "valid",
+    "SWS_COMTYPE_00036": "valid",
+    "SWS_COMTYPE_00037": "valid",
+    "SWS_COMTYPE_00038": "valid",
+    "SWS_COMTYPE_91001": "draft",
+    "SWS_COMTYPE_91002": "draft",
+    "SWS_COMTYPE_91003": "draft",
+    "SWS_COMTYPE_91004": "draft",
+    "SWS_COMTYPE_91005": "draft",
+    "SWS_Comtype_NA": "valid"
+  },
+  "elsewhere": []
+}

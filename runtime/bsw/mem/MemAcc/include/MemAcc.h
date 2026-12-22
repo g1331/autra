@@ -24,7 +24,7 @@
 #endif
 
 /* === Public Macros ====================================================== */
-/* Development errors (SWS_MemAcc_00010). */
+/* Development errors (SWS_MemAcc_10038). */
 #define MEMACC_E_UNINIT                0x01u /**< Service called prior to MemAcc_Init. */
 #define MEMACC_E_PARAM_POINTER         0x02u /**< Service called with a NULL pointer parameter. */
 #define MEMACC_E_PARAM_ADDRESS_AREA_ID 0x03u /**< Unknown or unconfigured AddressAreaId. */
@@ -62,7 +62,7 @@ typedef struct {
     uint16 sub_area_count;                            /**< Positive sub-area count. */
 } MemAcc_AddressAreaConfigType;
 
-/** Immutable MemAcc module configuration passed to MemAcc_Init (SWS_MemAcc_10003). */
+/** Immutable MemAcc module configuration passed to MemAcc_Init (SWS_MemAcc_10002). */
 typedef struct {
     const MemAcc_AddressAreaConfigType *areas; /**< Array of configured address areas. */
     uint16 area_count;                         /**< Positive count <= MEMACC_MAX_ADDRESS_AREAS. */
@@ -80,7 +80,7 @@ extern const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Co
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
 
-/** Initialize MemAcc and bind its configured address areas (SWS_MemAcc_00043).
+/** Initialize MemAcc and bind its configured address areas (SWS_MemAcc_10015).
  * @param[in] ConfigPtr Immutable configuration borrowed until MemAcc_DeInit.
  * @par Return
  * None.
@@ -91,7 +91,7 @@ extern const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Co
  */
 MEMACC_CODE void MemAcc_Init(const MemAcc_ConfigType *ConfigPtr);
 
-/** De-initialize MemAcc and release address area bindings (SWS_MemAcc_00083).
+/** De-initialize MemAcc and release address area bindings (SWS_MemAcc_10041).
  * @par Return
  * None.
  * Preconditions: No active lower driver job in flight.
@@ -101,7 +101,7 @@ MEMACC_CODE void MemAcc_Init(const MemAcc_ConfigType *ConfigPtr);
  */
 MEMACC_CODE void MemAcc_DeInit(void);
 
-/** Cancel an ongoing asynchronous job on the given address area (SWS_MemAcc_00048).
+/** Cancel an ongoing asynchronous job on the given address area (SWS_MemAcc_10018).
  * @param[in] AddressAreaId Configured address area identifier.
  * @par Return
  * None.
@@ -112,7 +112,7 @@ MEMACC_CODE void MemAcc_DeInit(void);
  */
 MEMACC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId);
 
-/** Return the consolidated result of the last job on an address area (SWS_MemAcc_00050).
+/** Return the consolidated result of the last job on an address area (SWS_MemAcc_10019).
  * @param[in] AddressAreaId Configured address area identifier.
  * @return Most recent MemAcc_JobResultType, or MEMACC_FAILED on invalid state/ID.
  * Preconditions: MemAcc initialized.
@@ -122,7 +122,7 @@ MEMACC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId);
  */
 MEMACC_CODE MemAcc_JobResultType MemAcc_GetJobResult(MemAcc_AddressAreaIdType AddressAreaId);
 
-/** Return whether an address area currently has a pending job (SWS_MemAcc_00080).
+/** Return whether an address area currently has a pending job (SWS_MemAcc_10040).
  * @param[in] AddressAreaId Configured address area identifier.
  * @return MEMACC_JOB_PENDING if busy, otherwise MEMACC_JOB_IDLE.
  * Preconditions: MemAcc initialized.
@@ -132,7 +132,7 @@ MEMACC_CODE MemAcc_JobResultType MemAcc_GetJobResult(MemAcc_AddressAreaIdType Ad
  */
 MEMACC_CODE MemAcc_JobStatusType MemAcc_GetJobStatus(MemAcc_AddressAreaIdType AddressAreaId);
 
-/** Return the number of bytes processed in the current or last job (SWS_MemAcc_00053).
+/** Return the number of bytes processed in the current or last job (SWS_MemAcc_10021).
  * @param[in] AddressAreaId Configured address area identifier.
  * @return Processed byte count, or 0u on error.
  * Preconditions: MemAcc initialized.
@@ -142,7 +142,7 @@ MEMACC_CODE MemAcc_JobStatusType MemAcc_GetJobStatus(MemAcc_AddressAreaIdType Ad
  */
 MEMACC_CODE MemAcc_LengthType MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType AddressAreaId);
 
-/** Query geometry and hardware binding of the sub-area containing Address (SWS_MemAcc_00051).
+/** Query geometry and hardware binding of the sub-area containing Address (SWS_MemAcc_10020).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] Address Logical address inside the address area.
  * @param[out] MemoryInfoPtr Destination structure receiving memory geometry.
@@ -157,7 +157,7 @@ MEMACC_CODE Std_ReturnType MemAcc_GetMemoryInfo(
     MemAcc_AddressType Address,
     MemAcc_MemoryInfoType *MemoryInfoPtr);
 
-/** Query full runtime job metadata for an address area (SWS_MemAcc_00054).
+/** Query full runtime job metadata for an address area (SWS_MemAcc_10022).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[out] JobInfoPtr Destination structure receiving current job info.
  * @par Return
@@ -171,7 +171,7 @@ MEMACC_CODE void MemAcc_GetJobInfo(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_JobInfoType *JobInfoPtr);
 
-/** Trigger an asynchronous read from a logical address area (SWS_MemAcc_00055).
+/** Trigger an asynchronous read from a logical address area (SWS_MemAcc_10023).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] SourceAddress Logical byte address to read from.
  * @param[out] DestinationDataPtr Caller buffer receiving Length bytes.
@@ -188,7 +188,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Read(
     MemAcc_DataType *DestinationDataPtr,
     MemAcc_LengthType Length);
 
-/** Trigger an asynchronous write to a logical address area (SWS_MemAcc_00056).
+/** Trigger an asynchronous write to a logical address area (SWS_MemAcc_10024).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] TargetAddress Logical byte address aligned to write_page_size.
  * @param[in] SourceDataPtr Caller source buffer containing Length bytes.
@@ -205,7 +205,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Write(
     const MemAcc_DataType *SourceDataPtr,
     MemAcc_LengthType Length);
 
-/** Trigger an asynchronous sector erase on a logical address area (SWS_MemAcc_00057).
+/** Trigger an asynchronous sector erase on a logical address area (SWS_MemAcc_10025).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] TargetAddress Logical byte address aligned to sector_size.
  * @param[in] Length Nonzero byte count aligned to sector_size.
@@ -220,7 +220,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Erase(
     MemAcc_AddressType TargetAddress,
     MemAcc_LengthType Length);
 
-/** Trigger an asynchronous comparison between memory and caller data (SWS_MemAcc_00058).
+/** Trigger an asynchronous comparison between memory and caller data (SWS_MemAcc_10026).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] SourceAddress Logical byte address to compare.
  * @param[in] DataPtr Reference bytes to compare against.
@@ -237,7 +237,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Compare(
     const MemAcc_DataType *DataPtr,
     MemAcc_LengthType Length);
 
-/** Trigger an asynchronous erased-state check on a logical address range (SWS_MemAcc_00059).
+/** Trigger an asynchronous erased-state check on a logical address range (SWS_MemAcc_10027).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] TargetAddress Logical byte address to check.
  * @param[in] Length Nonzero byte count within the sub-address area.
@@ -252,7 +252,7 @@ MEMACC_CODE Std_ReturnType MemAcc_BlankCheck(
     MemAcc_AddressType TargetAddress,
     MemAcc_LengthType Length);
 
-/** Trigger a hardware-specific service on the bound memory driver (SWS_MemAcc_00060).
+/** Trigger a hardware-specific service on the bound memory driver (SWS_MemAcc_10028).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] HwId Hardware instance ID matching a sub-area of AddressAreaId.
  * @param[in] HwServiceId Lower driver hardware service identifier.
@@ -271,7 +271,7 @@ MEMACC_CODE Std_ReturnType MemAcc_HwSpecificService(
     MemAcc_DataType *DataPtr,
     MemAcc_LengthType *LengthPtr);
 
-/** Request an exclusive application lock on an address range (SWS_MemAcc_00081).
+/** Request an exclusive application lock on an address range (SWS_MemAcc_10030).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] Address Logical start address to lock.
  * @param[in] Length Byte length of the locked range.
@@ -288,7 +288,7 @@ MEMACC_CODE Std_ReturnType MemAcc_RequestLock(
     MemAcc_LengthType Length,
     MemAcc_ApplicationLockNotificationType LockNotificationFctPtr);
 
-/** Release a previously granted application lock on an address range (SWS_MemAcc_00082).
+/** Release a previously granted application lock on an address range (SWS_MemAcc_10031).
  * @param[in] AddressAreaId Configured address area identifier.
  * @param[in] Address Logical start address matching the active lock.
  * @param[in] Length Byte length matching the active lock.
@@ -303,7 +303,7 @@ MEMACC_CODE Std_ReturnType MemAcc_ReleaseLock(
     MemAcc_AddressType Address,
     MemAcc_LengthType Length);
 
-/** Activate a configured hardware driver instance (SWS_MemAcc_00084).
+/** Activate a configured hardware driver instance (SWS_MemAcc_10033).
  * @param[in] HeaderAddress Driver header address (0u for statically linked drivers).
  * @param[in] HwId Configured hardware instance identifier.
  * @return E_OK when recognized and active, or E_NOT_OK on invalid HwId.
@@ -315,7 +315,7 @@ MEMACC_CODE Std_ReturnType MemAcc_ReleaseLock(
 MEMACC_CODE Std_ReturnType
 MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 
-/** Deactivate a configured hardware driver instance (SWS_MemAcc_00085).
+/** Deactivate a configured hardware driver instance (SWS_MemAcc_10034).
  * @param[in] HeaderAddress Driver header address (0u for statically linked drivers).
  * @param[in] HwId Configured hardware instance identifier.
  * @return E_OK when recognized and idle, or E_NOT_OK on invalid HwId or busy driver.
@@ -327,7 +327,7 @@ MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 MEMACC_CODE Std_ReturnType
 MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 
-/** Advance active MemAcc address-area jobs and arbitration (SWS_MemAcc_00086).
+/** Advance active MemAcc address-area jobs and arbitration (SWS_MemAcc_10017).
  * @par Return
  * None.
  * Preconditions: Outside all exclusive areas. Call cyclically alongside Fee and Fls main functions.

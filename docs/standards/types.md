@@ -164,3 +164,19 @@ callback-parameter旧7处R2.4均为匿名类型误报；新增xSTATIC_TIMER为�
   "formalStatus": "pending"
 }
 <!-- source-assessment-context-end -->
+
+## R24-11 公共类型核算
+
+本节限定于 runtime/common/include 和受控 x64 主机。宽度别名不证明所有调用者都正确使用了类型。
+
+- 已核对（Std_Types.h 的保护宏、返回类型与取值、逻辑及电平常量、版本结构和空指针，ComStack_Types.h 导入链）：SWS_Std_00005–00007、00010、00011、00013–00015、00030、00031。
+- 差距 #1068：SWS_Std_00004、00017、00019、00021–00026、00028、00029、91001–91003。存在工程发布头依赖，未发布标准转换器、消息结果及协议头提取类型。
+- 不适用（归属：规范自身排除项）：SWS_Std_NA_00999。
+- 不适用（归属：规范自身排除项）：SWS_Platform_NA_00063。
+- 不适用（归属：规范自身排除项）：SWS_Comtype_NA。
+- 已核对（Platform_Types.h 的 stdint 精确宽度和 least 别名、浮点与指针别名、C99 _Bool 和真假宏）：SWS_Platform_00002、00013–00018、00020–00027、00041、00042、00054、00056、00061、00066、00067、91001、91002。
+- 已核对（Platform_Types.h 的 CPU_TYPE_64、LSB_FIRST、LOW_BYTE_FIRST 选择）：SWS_Platform_00038、00039、00043–00046、00049、00051、00064。
+- 不适用（归属：大端 CPU 或存储器目标移植，当前 x64 小端）：SWS_Platform_00048、00050。
+- 差距 #1068：SWS_Platform_00034、00055。尚无全调用面布尔使用约束证明。
+- 已核对（inspect/can_runtime.rs 派生 ComStack_Cfg.h 的 PDU 编号与长度类型，ComStack_Types.h 引入并用于 SDU 与重试结构）：SWS_Comtype_00005、00006、00010–00012、00014、00015、00017、00027、00030、00036–00038、91001。
+- 差距 #1068：SWS_Comtype_00004、00007、00031、91002–91005。独立版本头依赖及模块内稠密编号缺完整证明，未提供 TPParameterType 与时间戳、链表草案类型。

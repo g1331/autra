@@ -22,22 +22,22 @@
 #endif
 
 /* === Public Types ======================================================= */
-/** Unique numeric address area identifier (SWS_MemAcc_10001). */
+/** Unique numeric address area identifier (SWS_MemAcc_10000). */
 typedef uint16 MemAcc_AddressAreaIdType;
 
-/** Logical memory address in the 32-bit controlled profile (SWS_MemAcc_10002). */
+/** Logical memory address in the 32-bit controlled profile (SWS_MemAcc_10001). */
 typedef uint32 MemAcc_AddressType;
 
-/** Job transfer length in bytes (SWS_MemAcc_10008). */
+/** Job transfer length in bytes (SWS_MemAcc_10007). */
 typedef uint32 MemAcc_LengthType;
 
 /** General byte data type for MemAcc buffers (SWS_MemAcc_10004). */
 typedef uint8 MemAcc_DataType;
 
-/** Unique numeric identifier of a configured memory hardware instance (SWS_MemAcc_10011). */
+/** Unique numeric identifier of a configured memory hardware instance (SWS_MemAcc_10010). */
 typedef uint32 MemAcc_HwIdType;
 
-/** Consolidated result of the last asynchronous MemAcc job (SWS_MemAcc_10005). */
+/** Consolidated result of the last asynchronous MemAcc job (SWS_MemAcc_10039). */
 typedef enum {
     MEMACC_OK = 0x00u,              /**< Last job finished successfully. */
     MEMACC_FAILED = 0x01u,          /**< Last job failed with a general error. */
@@ -47,13 +47,13 @@ typedef enum {
     MEMACC_ECC_CORRECTED = 0x05u    /**< Correctable ECC error repaired during read. */
 } MemAcc_JobResultType;
 
-/** Current asynchronous job execution status for an address area (SWS_MemAcc_10006). */
+/** Current asynchronous job execution status for an address area (SWS_MemAcc_10009). */
 typedef enum {
     MEMACC_JOB_IDLE = 0x00u,   /**< No job currently pending on the address area. */
     MEMACC_JOB_PENDING = 0x01u /**< A job is queued or actively running on the address area. */
 } MemAcc_JobStatusType;
 
-/** Classification of the active MemAcc job (SWS_MemAcc_10007). */
+/** Classification of the active MemAcc job (SWS_MemAcc_10011). */
 typedef enum {
     MEMACC_NO_JOB = 0x00u,            /**< No job pending. */
     MEMACC_WRITE_JOB = 0x01u,         /**< Write operation pending. */
@@ -65,7 +65,7 @@ typedef enum {
     MEMACC_REQUESTLOCK_JOB = 0x07u    /**< Exclusive address area lock request pending. */
 } MemAcc_JobType;
 
-/** Physical and logical geometry of a configured sub-address area (SWS_MemAcc_10009). */
+/** Physical and logical geometry of a configured sub-address area (SWS_MemAcc_10012). */
 typedef struct {
     MemAcc_AddressType LogicalStartAddress;  /**< Logical start address of the sub-area. */
     MemAcc_AddressType PhysicalStartAddress; /**< Physical start address on the memory device. */
@@ -78,7 +78,7 @@ typedef struct {
     MemAcc_HwIdType HwId;                    /**< Hardware driver instance identifier. */
 } MemAcc_MemoryInfoType;
 
-/** Detailed runtime snapshot of the current or latest job on an address area (SWS_MemAcc_10010). */
+/** Detailed runtime snapshot of the current or latest job on an address area (SWS_MemAcc_10013). */
 typedef struct {
     MemAcc_AddressType LogicalAddress; /**< Logical start address of the job. */
     MemAcc_LengthType Length;          /**< Requested total length in bytes. */
@@ -90,7 +90,7 @@ typedef struct {
     MemAcc_JobResultType MemResult;    /**< Last consolidated job result. */
 } MemAcc_JobInfoType;
 
-/** Notification invoked when an address area lock request is granted (SWS_MemAcc_10032). */
+/** Notification invoked when an address area lock request is granted (SWS_MemAcc_91021). */
 typedef void (*MemAcc_ApplicationLockNotificationType)(void);
 
 /** Notification invoked when an asynchronous job on an address area completes. */

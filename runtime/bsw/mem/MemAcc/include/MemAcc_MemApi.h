@@ -14,22 +14,22 @@
 #endif
 
 /* === Public Types ======================================================= */
-/** Physical memory device address type (SWS_MemAcc_10013). */
+/** Physical memory device address type (SWS_MemAcc_91013). */
 typedef MemAcc_AddressType MemAcc_MemAddressType;
 
-/** Physical memory device length type (SWS_MemAcc_10018). */
+/** Physical memory device length type (SWS_MemAcc_91014). */
 typedef MemAcc_LengthType MemAcc_MemLengthType;
 
-/** General lower driver byte type (SWS_MemAcc_10015). */
+/** General lower driver byte type (SWS_MemAcc_91020). */
 typedef uint8 MemAcc_MemDataType;
 
-/** Lower memory driver instance identifier (SWS_MemAcc_10016). */
+/** Lower memory driver instance identifier (SWS_MemAcc_91011). */
 typedef uint32 MemAcc_MemInstanceIdType;
 
-/** Hardware-specific service identifier passed to lower drivers (SWS_MemAcc_10019). */
+/** Hardware-specific service identifier passed to lower drivers (SWS_MemAcc_10008). */
 typedef uint32 MemAcc_MemHwServiceIdType;
 
-/** Result code reported by an underlying Mem driver (SWS_MemAcc_10017). */
+/** Result code reported by an underlying Mem driver (SWS_MemAcc_91016). */
 typedef enum {
     MEM_JOB_OK = 0x00u,          /**< Underlying driver finished successfully. */
     MEM_JOB_PENDING = 0x01u,     /**< Underlying driver job is still in progress. */
@@ -39,47 +39,47 @@ typedef enum {
     MEM_ECC_CORRECTED = 0x05u    /**< Underlying driver corrected ECC error. */
 } MemAcc_MemJobResultType;
 
-/** Lower driver Read function pointer (SWS_MemAcc_10026). */
+/** Lower driver Read function pointer (SWS_MemAcc_91003). */
 typedef Std_ReturnType (*MemAcc_MemReadFuncType)(
     MemAcc_MemInstanceIdType InstanceId,
     MemAcc_MemAddressType SourceAddress,
     MemAcc_MemDataType *DestinationDataPtr,
     MemAcc_MemLengthType Length);
 
-/** Lower driver Write function pointer (SWS_MemAcc_10027). */
+/** Lower driver Write function pointer (SWS_MemAcc_91004). */
 typedef Std_ReturnType (*MemAcc_MemWriteFuncType)(
     MemAcc_MemInstanceIdType InstanceId,
     MemAcc_MemAddressType TargetAddress,
     const MemAcc_MemDataType *SourceDataPtr,
     MemAcc_MemLengthType Length);
 
-/** Lower driver Erase function pointer (SWS_MemAcc_10028). */
+/** Lower driver Erase function pointer (SWS_MemAcc_91005). */
 typedef Std_ReturnType (*MemAcc_MemEraseFuncType)(
     MemAcc_MemInstanceIdType InstanceId,
     MemAcc_MemAddressType TargetAddress,
     MemAcc_MemLengthType Length);
 
-/** Lower driver BlankCheck function pointer (SWS_MemAcc_10029). */
+/** Lower driver BlankCheck function pointer (SWS_MemAcc_91007). */
 typedef Std_ReturnType (*MemAcc_MemBlankCheckFuncType)(
     MemAcc_MemInstanceIdType InstanceId,
     MemAcc_MemAddressType TargetAddress,
     MemAcc_MemLengthType Length);
 
-/** Lower driver GetJobResult function pointer (SWS_MemAcc_10022). */
+/** Lower driver GetJobResult function pointer (SWS_MemAcc_91002). */
 typedef MemAcc_MemJobResultType (*MemAcc_MemGetJobResultFuncType)(
     MemAcc_MemInstanceIdType InstanceId);
 
-/** Lower driver PropagateError / cancel notification function pointer (SWS_MemAcc_10025). */
+/** Lower driver PropagateError / cancel notification function pointer (SWS_MemAcc_91006). */
 typedef void (*MemAcc_MemPropagateErrorFuncType)(MemAcc_MemInstanceIdType InstanceId);
 
-/** Lower driver HwSpecificService function pointer (SWS_MemAcc_10030). */
+/** Lower driver HwSpecificService function pointer (SWS_MemAcc_91010). */
 typedef Std_ReturnType (*MemAcc_MemHwSpecificServiceFuncType)(
     MemAcc_MemInstanceIdType InstanceId,
     MemAcc_MemHwServiceIdType HwServiceId,
     MemAcc_MemDataType *DataPtr,
     MemAcc_MemLengthType *LengthPtr);
 
-/** Lower driver MainFunction pointer (SWS_MemAcc_10031). */
+/** Lower driver MainFunction pointer (SWS_MemAcc_91001). */
 typedef void (*MemAcc_MemMainFuncType)(void);
 
 /** Function table binding a custom lower Mem driver to MemAcc. */
