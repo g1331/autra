@@ -1585,6 +1585,10 @@ fn gpt_and_os_driver_rejection_boundaries() {
     );
 
     // 11. Unsupported wakeup / predef timer parameters are rejected at owning container.
+    // Rejects: ECUC_Gpt_00311 => SWS_Gpt_00127
+    // Rejects: ECUC_Gpt_00320 => SWS_Gpt_00289, 00290
+    // Rejects: ECUC_Gpt_00322 => SWS_Gpt_00328
+    // Rejects: ECUC_Gpt_00334, ECUC_Gpt_00335 => SWS_Gpt_00394
     for (wakeup, wakeup_api, predef_100us, predef_1us, report_wakeup, object) in [
         (
             "true",

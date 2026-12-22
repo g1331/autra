@@ -1,0 +1,32 @@
+{
+  "archive": "d598e866ee481c6f16605ce6241a30674201c57ebaf231b2746d5ff6d21dd04e",
+  "items": {
+    "ECUC_WdgIf_00001": "valid",
+    "ECUC_WdgIf_00002": "valid",
+    "ECUC_WdgIf_00003": "valid",
+    "ECUC_WdgIf_00005": "valid",
+    "ECUC_WdgIf_00006": "valid",
+    "ECUC_WdgIf_00007": "valid",
+    "ECUC_WdgIf_00033": "valid",
+    "SWS_WdgIf_00003": "valid",
+    "SWS_WdgIf_00006": "valid",
+    "SWS_WdgIf_00013": "valid",
+    "SWS_WdgIf_00016": "valid",
+    "SWS_WdgIf_00017": "valid",
+    "SWS_WdgIf_00018": "valid",
+    "SWS_WdgIf_00019": "valid",
+    "SWS_WdgIf_00020": "valid",
+    "SWS_WdgIf_00026": "valid",
+    "SWS_WdgIf_00028": "valid",
+    "SWS_WdgIf_00041": "valid",
+    "SWS_WdgIf_00042": "valid",
+    "SWS_WdgIf_00044": "valid",
+    "SWS_WdgIf_00046": "valid",
+    "SWS_WdgIf_00047": "valid",
+    "SWS_WdgIf_00048": "valid",
+    "SWS_WdgIf_00057": "valid",
+    "SWS_WdgIf_00061": "valid",
+    "SWS_WdgIf_NA_00999": "valid"
+  },
+  "elsewhere": []
+}
