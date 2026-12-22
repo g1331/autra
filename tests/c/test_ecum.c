@@ -151,6 +151,28 @@ static void test_version_info_and_init_validation(void)
     TEST_ASSERT_EQUAL_UINT8(ECUM_E_INIT_FAILED, obs.error);
 }
 
+/* Verifies: SWS_EcuM_04126, 03025, 03026 */
+static void test_users_hold_independent_requests(void)
+{
+    EcuM_StateType state = 0u;
+    EcuM_Init();
+    EcuM_StartupTwo();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_RequestRUN(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_RequestRUN(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_ReleaseRUN(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_RUN, state);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_RequestPOST_RUN(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, EcuM_RequestPOST_RUN(1u));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_E_MULTIPLE_RUN_REQUESTS, obs.error);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_ReleaseRUN(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, EcuM_ReleasePOST_RUN(0u));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_E_MISMATCHED_RUN_RELEASE, obs.error);
+    TEST_ASSERT_EQUAL_UINT(2u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_ReleasePOST_RUN(1u));
+}
+
+/* Verifies: SWS_EcuM_03024, 03023, 00624, 02585 */
 static void test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
 {
     EcuM_StateType state = 0u;
@@ -195,6 +217,12 @@ static void test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
     /* Shutdown target selection (invalid rejected, OFF/RESET accepted). */
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, EcuM_SelectShutdownTarget(ECUM_SHUTDOWN_TARGET_SLEEP, 99u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_SelectShutdownTarget(ECUM_SHUTDOWN_TARGET_RESET, 256u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetShutdownTarget(&target, &mode));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_SHUTDOWN_TARGET_RESET, target);
+    TEST_ASSERT_EQUAL_UINT16(256u, mode);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.go_down_hits);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_SLEEP, state);
     TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GoDownHaltPoll(0u));
     TEST_ASSERT_EQUAL_UINT(1u, obs.go_down_hits);
     TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
@@ -205,6 +233,32 @@ static void test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
     TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_RESET, state);
 }
 
+/* Verifies: SWS_EcuM_02867, 02868, 02683, 02625 */
+static void test_mixed_unknown_mask_is_rejected_atomically_and_clear_is_selective(void)
+{
+    const EcuM_WakeupSourceType mixed = TEST_WK_CAN_TIMED | (UINT32_C(1) << 20u);
+    EcuM_Init();
+    EcuM_StartupTwo();
+    TEST_ASSERT_EQUAL_UINT32(ECUM_WKSOURCE_RESET, EcuM_GetValidatedWakeupEvents());
+    EcuM_SetWakeupEvent(mixed);
+    TEST_ASSERT_EQUAL_UINT8(ECUM_E_UNKNOWN_WAKEUP_SOURCE, obs.error);
+    TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetPendingWakeupEvents());
+    EcuM_SetWakeupEvent(TEST_WK_CAN_TIMED | ECUM_WKSOURCE_STANDARD_MASK);
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetPendingWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT32(ECUM_WKSOURCE_STANDARD_MASK, EcuM_GetValidatedWakeupEvents());
+    EcuM_ValidateWakeupEvent(mixed);
+    TEST_ASSERT_EQUAL_UINT(2u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(ECUM_E_UNKNOWN_WAKEUP_SOURCE, obs.error);
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetPendingWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT32(ECUM_WKSOURCE_STANDARD_MASK, EcuM_GetValidatedWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT(0u, obs.comm_wake_hits);
+    EcuM_ClearWakeupEvent(TEST_WK_CAN_TIMED | ECUM_WKSOURCE_POWER);
+    TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetPendingWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT32(0x1eu, EcuM_GetValidatedWakeupEvents());
+}
+
+/* Verifies: SWS_EcuM_04148, 02566, 02565, 04081, 02496, 02709, 02710, 02707
+ * Verifies: SWS_EcuM_01156, 03003, 02533, 04076, 02645 */
 static void test_wakeup_validation_timeout_and_clear(void)
 {
     EcuM_StateType state = 0u;
@@ -231,6 +285,12 @@ static void test_wakeup_validation_timeout_and_clear(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
     TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_RUN, state);
 
+    EcuM_MainFunction();
+    EcuM_MainFunction();
+    EcuM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetExpiredWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT(0u, obs.det_runtime);
+
     /* Unvalidated timed wakeup expires after 3 MainFunction cycles with runtime error. */
     EcuM_ClearWakeupEvent(TEST_WK_CAN_TIMED);
     EcuM_SetWakeupEvent(TEST_WK_CAN_TIMED);
@@ -256,6 +316,8 @@ static void test_wakeup_validation_timeout_and_clear(void)
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_users_hold_independent_requests);
+    RUN_TEST(test_mixed_unknown_mask_is_rejected_atomically_and_clear_is_selective);
     RUN_TEST(test_version_info_and_init_validation);
     RUN_TEST(test_full_lifecycle_startup_run_postrun_sleep_shutdown);
     RUN_TEST(test_wakeup_validation_timeout_and_clear);

@@ -23,6 +23,7 @@ mod rte_vendor;
 mod scheduling;
 mod single_component;
 mod symbolic_names;
+mod system_profile;
 mod validation;
 mod workbench;
 mod workspace;

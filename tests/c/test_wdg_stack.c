@@ -210,6 +210,76 @@ void tearDown(void)
     TEST_ASSERT_FALSE(obs.wdg_held);
 }
 
+/* Verifies: SWS_Wdg_00090 */
+static void test_invalid_config_does_not_replace_active_driver(void)
+{
+    static const Wdg_ConfigType invalid[] = {
+        {WDGIF_FAST_MODE, 501u, 500u, TRUE, TRUE},
+        {WDGIF_FAST_MODE, 0u, 0u, TRUE, TRUE},
+        {(WdgIf_ModeType)99u, 10u, 500u, TRUE, TRUE},
+    };
+    Wdg_HostStateType state = {0};
+    Wdg_HostAdvanceMs(20u);
+    for (unsigned i = 0u; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        Wdg_Init(&invalid[i]);
+        TEST_ASSERT_EQUAL_UINT(i + 1u, obs.det_dev);
+        TEST_ASSERT_EQUAL_UINT8(WDG_E_PARAM_CONFIG, obs.last_error);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+        TEST_ASSERT_EQUAL_UINT8(WDGIF_SLOW_MODE, state.mode);
+        TEST_ASSERT_EQUAL_UINT16(480u, state.remaining_timeout_ms);
+    }
+}
+
+/* Verifies: SWS_Wdg_00091, 00146, 00174, 00140, 00100
+ * Verifies: SWS_WdgIf_00057 */
+static void test_driver_rejects_without_reloading_and_reinitializes(void)
+{
+    Wdg_HostStateType state = {0};
+    WdgIf_SetTriggerCondition(0u, 2000u);
+    Wdg_HostAdvanceMs(1u);
+    WdgIf_SetTriggerCondition(0u, 2001u);
+    TEST_ASSERT_EQUAL_UINT8(WDG_E_PARAM_TIMEOUT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgIf_SetMode(0u, (WdgIf_ModeType)99u));
+    TEST_ASSERT_EQUAL_UINT8(WDG_E_PARAM_MODE, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_SLOW_MODE, state.mode);
+    TEST_ASSERT_EQUAL_UINT16(1999u, state.remaining_timeout_ms);
+    TEST_ASSERT_EQUAL_UINT32(1u, state.trigger_count);
+
+    Wdg_GetVersionInfo(NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT8(WDG_E_PARAM_POINTER, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(3u, obs.det_dev);
+    Wdg_SetTriggerCondition(0u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_TRUE(state.reset_triggered);
+    Wdg_Init(&wdg_cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_FALSE(state.reset_triggered);
+    TEST_ASSERT_EQUAL_UINT32(0u, state.trigger_count);
+    TEST_ASSERT_EQUAL_UINT16(500u, state.remaining_timeout_ms);
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_SLOW_MODE, state.mode);
+}
+
+/* Verifies: SWS_Wdg_00031, 00160, 00103 */
+static void test_off_stops_countdown_until_reenabled(void)
+{
+    Wdg_HostStateType state = {0};
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_SetMode(WDGIF_OFF_MODE));
+    Wdg_HostAdvanceMs(501u);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_OFF_MODE, state.mode);
+    TEST_ASSERT_FALSE(state.reset_triggered);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_SetMode(WDGIF_FAST_MODE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_FAST_MODE, state.mode);
+    TEST_ASSERT_EQUAL_UINT16(500u, state.remaining_timeout_ms);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_SetMode(WDGIF_SLOW_MODE));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_SLOW_MODE, state.mode);
+}
+
+/* Verifies: SWS_WdgIf_00003, 00026, 00016, 00017, 00028
+ * Verifies: SWS_Wdg_00001, 00136, 00138 */
 static void test_wdg_and_wdgif_driver_and_routing(void)
 {
     Std_VersionInfoType ver = {0};
@@ -234,10 +304,22 @@ static void test_wdg_and_wdgif_driver_and_routing(void)
     TEST_ASSERT_EQUAL_UINT8(WDGIF_SLOW_MODE, obs.mock_dev1_mode);
     TEST_ASSERT_EQUAL_UINT16(120u, obs.mock_dev1_timeout);
 
+    TEST_ASSERT_EQUAL_UINT(1u, obs.mock_dev1_triggers);
+    WdgIf_SetTriggerCondition(1u, 0u);
+    TEST_ASSERT_EQUAL_UINT16(0u, obs.mock_dev1_timeout);
+    WdgIf_SetTriggerCondition(1u, UINT16_MAX);
+    TEST_ASSERT_EQUAL_UINT16(UINT16_MAX, obs.mock_dev1_timeout);
+    TEST_ASSERT_EQUAL_UINT(3u, obs.mock_dev1_triggers);
+
     /* Invalid device index reports DET. */
-    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgIf_SetMode(9u, WDGIF_FAST_MODE));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgIf_SetMode(9u, WDGIF_OFF_MODE));
     TEST_ASSERT_EQUAL_UINT16(WDGIF_MODULE_ID, obs.last_module);
     TEST_ASSERT_EQUAL_UINT8(WDGIF_E_PARAM_DEVICE, obs.last_error);
+
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_SLOW_MODE, obs.mock_dev1_mode);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(WDGIF_FAST_MODE, state.mode);
+    TEST_ASSERT_EQUAL_UINT16(250u, state.remaining_timeout_ms);
 
     /* Virtual watchdog countdown and timeout reset latch. */
     Wdg_HostAdvanceMs(100u);
@@ -251,16 +333,121 @@ static void test_wdg_and_wdgif_driver_and_routing(void)
     TEST_ASSERT_TRUE(state.reset_triggered);
 }
 
+/* Verifies: SWS_WdgM_00348, 00288, 00021, 00253, 00279, 00173, 00270 */
+static void test_wdgm_before_first_initialization(void)
+{
+    WdgM_ModeType mode = 99u;
+    WdgM_LocalStatusType local = 99u;
+    WdgM_SupervisedEntityIdType first = 99u;
+    Wdg_HostStateType state = {0};
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetFirstExpiredSEID(&first));
+    TEST_ASSERT_EQUAL_UINT(0u, obs.det_dev);
+    WdgM_DeInit();
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(0x01u, obs.last_api);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_SetMode(1u));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(0x03u, obs.last_api);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetMode(&mode));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(0x0bu, obs.last_api);
+    TEST_ASSERT_EQUAL_UINT8(99u, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_CheckpointReached(0u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(0x0eu, obs.last_api);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetLocalStatus(0u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(0x0cu, obs.last_api);
+    TEST_ASSERT_EQUAL_UINT8(99u, local);
+    WdgM_PerformReset();
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_UNINIT, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(0x0fu, obs.last_api);
+    TEST_ASSERT_EQUAL_UINT(6u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_FALSE(state.reset_triggered);
+    TEST_ASSERT_EQUAL_UINT16(500u, state.remaining_timeout_ms);
+}
+
+/* Verifies: SWS_WdgM_00020, 00254, 00257, 00258, 00344, 00347, 00278, 00284, 00172, 00286 */
+static void test_wdgm_invalid_arguments_preserve_active_mode_and_outputs(void)
+{
+    WdgM_ModeType mode = 99u;
+    WdgM_LocalStatusType local = 99u;
+    WdgM_GlobalStatusType global = 99u;
+    WdgM_Init(&wdgm_cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_SetMode(99u));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_PARAM_MODE, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetMode(&mode));
+    TEST_ASSERT_EQUAL_UINT8(0u, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_CheckpointReached(99u, 0u));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_PARAM_SEID, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_CheckpointReached(0u, 10u));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_CPID, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetLocalStatus(99u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_PARAM_SEID, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(99u, local);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetMode(NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_INV_POINTER, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetLocalStatus(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_INV_POINTER, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetGlobalStatus(NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_INV_POINTER, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_GetFirstExpiredSEID(NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_E_INV_POINTER, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(8u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_OK, global);
+    WdgM_DeInit();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_DEACTIVATED, global);
+}
+
+/* Verifies: SWS_WdgM_00403, 00404 */
+static void test_wdgm_missing_end_expires_only_after_deadline(void)
+{
+    WdgM_LocalStatusType local = 99u;
+    WdgM_GlobalStatusType global = 99u;
+    WdgM_Init(&wdgm_cfg);
+    obs.counter_ticks = 100u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 1u));
+    obs.counter_ticks = 120u;
+    WdgM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(0u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_OK, local);
+    obs.counter_ticks = 121u;
+    WdgM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(0u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_EXPIRED, local);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_EXPIRED, global);
+}
+
+static void assert_global_status(WdgM_GlobalStatusType expected)
+{
+    WdgM_GlobalStatusType global = 99u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
+    TEST_ASSERT_EQUAL_UINT8(expected, global);
+}
+
+static void assert_feeding(uint32 expected_triggers)
+{
+    Wdg_HostStateType state = {0};
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
+    TEST_ASSERT_EQUAL_UINT32(expected_triggers, state.trigger_count);
+    TEST_ASSERT_EQUAL_UINT16(100u, state.remaining_timeout_ms);
+    TEST_ASSERT_FALSE(state.reset_triggered);
+}
+
+/* Verifies: SWS_WdgM_00285, 00201, 00203, 00205, 00206, 00076, 00078, 00218
+ * Verifies: SWS_WdgM_00321, 00324, 00171, 00119, 00120, 00121, 00122, 00221 */
 static void test_wdgm_alive_healing_expiry_and_stop_feeding(void)
 {
     WdgM_LocalStatusType local = 0u;
-    WdgM_GlobalStatusType global = 0u;
     WdgM_SupervisedEntityIdType expired_se = 99u;
     Wdg_HostStateType wdg_state = {0};
 
     WdgM_Init(&wdgm_cfg);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
-    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_OK, global);
+    assert_global_status(WDGM_GLOBAL_STATUS_OK);
 
     /* Healthy reference cycle (2 checkpoints across 2 MainFunction cycles). */
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 0u));
@@ -269,17 +456,16 @@ static void test_wdgm_alive_healing_expiry_and_stop_feeding(void)
     WdgM_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(0u, &local));
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_OK, local);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&wdg_state));
-    TEST_ASSERT_EQUAL_UINT32(2u, wdg_state.trigger_count);
-    TEST_ASSERT_FALSE(wdg_state.reset_triggered);
+    assert_feeding(2u);
+    assert_global_status(WDGM_GLOBAL_STATUS_OK);
 
     /* Missed checkpoints -> FAILED (tolerance = 1), then healed back to OK. */
     WdgM_MainFunction();
     WdgM_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(0u, &local));
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_FAILED, local);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
-    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_FAILED, global);
+    assert_feeding(4u);
+    assert_global_status(WDGM_GLOBAL_STATUS_FAILED);
 
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 0u));
     WdgM_MainFunction();
@@ -287,6 +473,7 @@ static void test_wdgm_alive_healing_expiry_and_stop_feeding(void)
     WdgM_MainFunction();
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(0u, &local));
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_OK, local);
+    assert_global_status(WDGM_GLOBAL_STATUS_OK);
 
     /* Two consecutive failed reference cycles -> EXPIRED, then global STOPPED after tol=2. */
     WdgM_MainFunction();
@@ -297,19 +484,20 @@ static void test_wdgm_alive_healing_expiry_and_stop_feeding(void)
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_EXPIRED, local);
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetFirstExpiredSEID(&expired_se));
     TEST_ASSERT_EQUAL_UINT16(0u, expired_se);
-    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
-    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_EXPIRED, global);
+    assert_feeding(10u);
+    assert_global_status(WDGM_GLOBAL_STATUS_EXPIRED);
 
     WdgM_MainFunction();
-    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
-    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_EXPIRED, global);
+    assert_global_status(WDGM_GLOBAL_STATUS_EXPIRED);
     WdgM_MainFunction();
-    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
-    TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_STOPPED, global);
+    assert_global_status(WDGM_GLOBAL_STATUS_STOPPED);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&wdg_state));
     TEST_ASSERT_TRUE(wdg_state.reset_triggered);
+    WdgM_MainFunction();
+    assert_global_status(WDGM_GLOBAL_STATUS_STOPPED);
 }
 
+/* Verifies: SWS_WdgM_00232, 00323 */
 static void test_wdgm_deadline_logical_and_perform_reset(void)
 {
     WdgM_LocalStatusType local = 0u;
@@ -352,6 +540,7 @@ static void test_wdgm_deadline_logical_and_perform_reset(void)
     TEST_ASSERT_TRUE(wdg_state.reset_triggered);
 }
 
+/* Verifies: SWS_WdgM_00135, 00179, 00207, 00319, 00208 */
 static void test_wdgm_mode_switch_and_deactivated_se(void)
 {
     WdgM_ModeType mode = 99u;
@@ -360,6 +549,8 @@ static void test_wdgm_mode_switch_and_deactivated_se(void)
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetMode(&mode));
     TEST_ASSERT_EQUAL_UINT8(0u, mode);
 
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(1u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_OK, local);
     /* Switch to mode 1 where SE1 is deactivated. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_SetMode(1u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetMode(&mode));
@@ -368,11 +559,21 @@ static void test_wdgm_mode_switch_and_deactivated_se(void)
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_DEACTIVATED, local);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, WdgM_CheckpointReached(1u, 10u));
     TEST_ASSERT_EQUAL_UINT8(WDGM_E_SEDEACTIVATED, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(1u, obs.det_runtime);
+    WdgM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(1u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_DEACTIVATED, local);
 }
 
 int main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_wdgm_before_first_initialization);
+    RUN_TEST(test_invalid_config_does_not_replace_active_driver);
+    RUN_TEST(test_wdgm_missing_end_expires_only_after_deadline);
+    RUN_TEST(test_wdgm_invalid_arguments_preserve_active_mode_and_outputs);
+    RUN_TEST(test_driver_rejects_without_reloading_and_reinitializes);
+    RUN_TEST(test_off_stops_countdown_until_reenabled);
     RUN_TEST(test_wdg_and_wdgif_driver_and_routing);
     RUN_TEST(test_wdgm_alive_healing_expiry_and_stop_feeding);
     RUN_TEST(test_wdgm_deadline_logical_and_perform_reset);
