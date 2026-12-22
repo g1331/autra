@@ -544,10 +544,10 @@ test('ProblemsTable dispatches focusSystemIo for System & I/O modules and uses d
 
   const view = render(createElement(ProblemsTable, { controller: c }));
 
-  // System & I/O rows expose Fix in System & I/O + secondary ECUC tree button
+  // System & I/O rows expose View in System & I/O + secondary ECUC tree button
   const wdgmRow = view.container.querySelector('[data-problem-code="WDGM_ERR"]');
   const smartBtn = within(wdgmRow).getByTestId('problem-smart-fix-btn');
-  expect(smartBtn.textContent).toBe('Fix in System & I/O');
+  expect(smartBtn.textContent).toBe('View in System & I/O');
   fireEvent.click(smartBtn);
   await vi.waitFor(() => expect(focusSystemIo).toHaveBeenCalledWith({ moduleId: 'WdgM' }));
   expect(c.guardContext).toHaveBeenCalled();
@@ -575,12 +575,12 @@ test('ProblemsTable dispatches focusSystemIo for System & I/O modules and uses d
   expect(focusDiagnostics).not.toHaveBeenCalled();
   expect(focusCommunication).not.toHaveBeenCalled();
 
-  // Chinese localization renders 系统外设视图修复
+  // Chinese localization renders 在系统与外设中查看
   cleanup();
   previewLanguage('zh-CN');
   const zhView = render(createElement(ProblemsTable, { controller: c }));
   const zhRow = zhView.container.querySelector('[data-problem-code="WDGM_ERR"]');
-  expect(within(zhRow).getByTestId('problem-smart-fix-btn').textContent).toBe('系统外设视图修复');
+  expect(within(zhRow).getByTestId('problem-smart-fix-btn').textContent).toBe('在系统与外设中查看');
 
   // Without focusSystemIo handler, System & I/O rows fall back cleanly to Locate
   cleanup();
