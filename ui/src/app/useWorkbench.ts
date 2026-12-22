@@ -216,6 +216,19 @@ function useWorkbenchController() {
     cancelOperation,
     applyCurrentDrafts: applyDrafts,
     restoreAllDrafts: discardDrafts,
+    focusExternalSdkInput: () => {
+      const nextSeq = session.stateRef.current.externalSdkFocusSeq + 1;
+      project.openDocument({ kind: 'delivery' });
+      session.patchState({
+        externalSdkFocusSeq: nextSeq,
+        externalSdkFocusRequestId: nextSeq,
+      });
+    },
+    consumeExternalSdkFocus: (requestId: number) => {
+      if (session.stateRef.current.externalSdkFocusRequestId === requestId) {
+        session.patchState({ externalSdkFocusRequestId: null });
+      }
+    },
     setApplicationPreview: field('applicationPreview'),
     setHandoffImportOpen: field('handoffImportOpen'),
     setHandoffImportDestination: field('handoffImportDestination'),

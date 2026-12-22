@@ -61,6 +61,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const smokeSeq = useRef(0);
   const draftDoctorSeq = useRef(0);
   const draftSmokeSeq = useRef(0);
+  const externalSdkSeq = useRef(0);
 
   const applyCapabilities = useCallback(
     (
@@ -132,6 +133,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     const smokeSequence = smokeSeq;
     const draftDoctorSequence = draftDoctorSeq;
     const draftSmokeSequence = draftSmokeSeq;
+    const externalSdkSequence = externalSdkSeq;
     const expectedVersion = capabilitiesVersion.current;
     void invoke('workbench_capabilities')
       .then((capabilities) => {
@@ -157,6 +159,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
       smokeSequence.current++;
       draftDoctorSequence.current++;
       draftSmokeSequence.current++;
+      externalSdkSequence.current++;
     };
   }, [applyCapabilities, patchState]);
 
@@ -433,6 +436,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     smokeSeq,
     draftDoctorSeq,
     draftSmokeSeq,
+    externalSdkSeq,
     pendingGuard,
     pendingReplacement,
     changeConfirmation,

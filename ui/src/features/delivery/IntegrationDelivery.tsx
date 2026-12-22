@@ -28,6 +28,7 @@ import { iconSize } from '../../shared/ui/icons';
 import { projectNeedsSave } from '../project/state';
 import type { Workbench } from '../../app/useWorkbench';
 import { ExternalSdkSeamSection } from './ExternalSdkSeamSection';
+import { deriveExternalSdkStatus } from './externalSdkStatus';
 
 type DeliveryView = Workbench;
 
@@ -41,6 +42,8 @@ export function IntegrationDelivery({
   const { t, text } = useLocale();
   const [scrollToSdkSeq, setScrollToSdkSeq] = useState(0);
   const deliveryPageRef = useRef<HTMLDivElement | null>(null);
+  const sdkModeCardRef = useRef<HTMLButtonElement | null>(null);
+  const handledModeCardFocusIdRef = useRef<number | null>(null);
   const {
     workspace,
     native,
@@ -58,6 +61,8 @@ export function IntegrationDelivery({
     chooseDirectory,
   } = controller;
   const configOnly = deliveryMode === 'config-only';
+  const externalSdkFocusRequestId = controller.externalSdkFocusRequestId ?? null;
+  const consumeExternalSdkFocus = controller.consumeExternalSdkFocus;
   useEffect(() => {
     if (scrollToSdkSeq === 0 || !configOnly) return;
     const node = deliveryPageRef.current?.querySelector<HTMLElement>(
@@ -70,6 +75,33 @@ export function IntegrationDelivery({
         window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     node.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
   }, [scrollToSdkSeq, configOnly]);
+  // Non-destructive cross-mode focus: when in Standalone Virtual ECU, focus the External Chip SDK
+  // card so the user explicitly chooses whether to switch modes without wiping build/run results.
+  useEffect(() => {
+    if (
+      !active ||
+      configOnly ||
+      externalSdkFocusRequestId === null ||
+      handledModeCardFocusIdRef.current === externalSdkFocusRequestId
+    ) {
+      return;
+    }
+    const card = sdkModeCardRef.current;
+    if (!card) return;
+    handledModeCardFocusIdRef.current = externalSdkFocusRequestId;
+    const strip = deliveryPageRef.current?.querySelector<HTMLElement>(
+      '[data-testid="delivery-mode-cards"]',
+    );
+    if (strip && typeof strip.scrollIntoView === 'function') {
+      const reduced =
+        document.documentElement.dataset.reducedMotion === 'true' ||
+        (typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      strip.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    card.focus();
+    consumeExternalSdkFocus?.(externalSdkFocusRequestId);
+  }, [active, configOnly, externalSdkFocusRequestId, consumeExternalSdkFocus]);
   if (!workspace) return null;
   const busy = Boolean(controller.busy);
   const sourceReady = !projectNeedsSave(controller) && !controller.unapplied;
@@ -173,7 +205,20 @@ export function IntegrationDelivery({
     },
   ];
   const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
-  const externalSdkReady = Boolean(controller.externalSdkProbe?.readyForConfigOnlyBuild);
+  const externalSdkStatus = deriveExternalSdkStatus({
+    directory: controller.externalSdkDirectory ?? '',
+    probe: controller.externalSdkProbe ?? null,
+    probeError: controller.externalSdkProbeError ?? null,
+  });
+  const externalSdkCardTag = controller.externalSdkProbing
+    ? t('shell.delivery.externalSdkStatusProbing')
+    : externalSdkStatus === 'probe-passed'
+      ? t('shell.delivery.externalSdkStatusPassed')
+      : externalSdkStatus === 'probe-failed'
+        ? t('shell.delivery.externalSdkStatusFailed')
+        : externalSdkStatus === 'unprobed'
+          ? t('shell.delivery.externalSdkStatusUnprobed')
+          : t('shell.delivery.externalSdkStatusUnbound');
   const openExternalSdkSeam = () => {
     if (!configOnly) {
       void controller.changeDeliveryMode?.('config-only');
@@ -252,7 +297,9 @@ export function IntegrationDelivery({
                 >
                   <div className="delivery-mode-card-head">
                     <span className="delivery-mode-card-title">{option.title}</span>
-                    <span className="delivery-mode-card-tag mono">{option.tag}</span>
+                    <span className="delivery-mode-card-tag is-secondary-tag mono">
+                      {option.tag}
+                    </span>
                   </div>
                   <span className="delivery-mode-card-line" title={option.oneLiner}>
                     {option.oneLiner}
@@ -262,24 +309,25 @@ export function IntegrationDelivery({
             })}
           </div>
           <button
+            ref={sdkModeCardRef}
             type="button"
             disabled={busy || !native}
-            className={`delivery-mode-card is-sdk-seam${configOnly && hasExternalSdkPath ? ' is-linked' : ''}`}
+            className={`delivery-mode-card is-sdk-seam is-sdk-${externalSdkStatus}`}
             data-testid="delivery-mode-external-sdk"
             data-sdk-bound={hasExternalSdkPath ? 'true' : 'false'}
+            data-sdk-status={externalSdkStatus}
             onClick={openExternalSdkSeam}
           >
-            <div className="delivery-mode-card-head">
-              <span className="delivery-mode-card-title">
-                <Wrench size={13} aria-hidden="true" />
-                <span>{t('shell.delivery.modeCardExternalSdkTitle')}</span>
-              </span>
-              <span className={`delivery-mode-card-tag mono${externalSdkReady ? ' is-ready' : ''}`}>
-                {externalSdkReady
-                  ? t('shell.delivery.externalSdkStatusReady')
-                  : t('shell.delivery.modeCardExternalSdkTag')}
-              </span>
-            </div>
+            <span className="delivery-mode-card-title">
+              <Wrench size={13} aria-hidden="true" />
+              <span>{t('shell.delivery.modeCardExternalSdkTitle')}</span>
+            </span>
+            <span
+              className={`delivery-mode-card-tag is-sdk-status is-status-${externalSdkStatus} mono`}
+              data-testid="delivery-mode-external-sdk-status"
+            >
+              {externalSdkCardTag}
+            </span>
             <span
               className="delivery-mode-card-line"
               title={t('shell.delivery.modeCardExternalSdk')}
@@ -456,7 +504,7 @@ export function IntegrationDelivery({
             </div>
             <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
           </section>
-          <ExternalSdkSeamSection controller={controller} />
+          <ExternalSdkSeamSection controller={controller} active={active} />
         </>
       ) : (
         <>

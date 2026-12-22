@@ -87,6 +87,7 @@ export function NotificationCenter({
   onClearAll,
   onOpenProblems,
   onOpenLog,
+  onFocusExternalSdkInput,
   onOpenRejectionDetails,
 }: {
   items: readonly NotificationItem[];
@@ -103,6 +104,7 @@ export function NotificationCenter({
   onClearAll: () => void;
   onOpenProblems: () => void;
   onOpenLog: () => void;
+  onFocusExternalSdkInput?: () => void;
   onOpenRejectionDetails: () => void;
 }) {
   const { t } = useLocale();
@@ -111,6 +113,7 @@ export function NotificationCenter({
   const [prevOpen, setPrevOpen] = useState(open);
   const [unreadSnapshotIds, setUnreadSnapshotIds] = useState<ReadonlySet<string>>(() => new Set());
   const prevOpenRef = useRef(open);
+  const skipCloseAutoFocusRef = useRef(false);
   const onMarkAllReadRef = useRef(onMarkAllRead);
   useLayoutEffect(() => {
     onMarkAllReadRef.current = onMarkAllRead;
@@ -263,6 +266,12 @@ export function NotificationCenter({
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => {
+            if (skipCloseAutoFocusRef.current) {
+              skipCloseAutoFocusRef.current = false;
+              event.preventDefault();
+            }
           }}
         >
           <header className="notification-center-head">
@@ -471,6 +480,21 @@ export function NotificationCenter({
                           }}
                         >
                           {t('action.viewDetails')}
+                        </button>
+                      ) : item.focusAction === 'external-sdk-input' &&
+                        hasWorkspace &&
+                        onFocusExternalSdkInput ? (
+                        <button
+                          type="button"
+                          data-testid="notification-item-focus-sdk"
+                          onClick={() => {
+                            skipCloseAutoFocusRef.current = true;
+                            handleMarkItemRead(item.id);
+                            handleClose();
+                            onFocusExternalSdkInput();
+                          }}
+                        >
+                          {t('action.focusExternalSdkInput')}
                         </button>
                       ) : alertItem && hasWorkspace && hasProblems ? (
                         <button

@@ -130,6 +130,7 @@ export function WorkspaceNoticeToast({
   onDetails,
   onOpenProblems,
   onOpenLog,
+  onFocusExternalSdkInput,
   hasProblems = false,
 }: {
   notice: NonNullable<Notice>;
@@ -143,6 +144,7 @@ export function WorkspaceNoticeToast({
   onDetails?: () => void;
   onOpenProblems?: () => void;
   onOpenLog?: () => void;
+  onFocusExternalSdkInput?: () => void;
   hasProblems?: boolean;
 }) {
   const { t, text } = useLocale();
@@ -321,6 +323,14 @@ export function WorkspaceNoticeToast({
         {notice.rejected && onDetails ? (
           <button type="button" onClick={onDetails}>
             {t('action.viewDetails')}
+          </button>
+        ) : notice.focusAction === 'external-sdk-input' && onFocusExternalSdkInput ? (
+          <button
+            type="button"
+            data-testid="notice-toast-focus-sdk"
+            onClick={onFocusExternalSdkInput}
+          >
+            {t('action.focusExternalSdkInput')}
           </button>
         ) : isErrorOrWarning && hasProblems && onOpenProblems ? (
           <button type="button" onClick={onOpenProblems}>

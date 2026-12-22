@@ -1,10 +1,13 @@
+import { useCallback, useEffect, useRef } from 'react';
 import {
   AlertTriangle,
   CircleCheck,
+  CircleDashed,
   CircleX,
   FolderOpen,
   Hammer,
   Info,
+  LoaderCircle,
   Search,
   X,
 } from 'lucide-react';
@@ -13,13 +16,26 @@ import { iconSize } from '../../shared/ui/icons';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import type { Workbench } from '../../app/useWorkbench';
+import { deriveExternalSdkStatus } from './externalSdkStatus';
 
-export function ExternalSdkSeamSection({ controller }: { controller: Workbench }) {
-  const { t } = useLocale();
+export function ExternalSdkSeamSection({
+  controller,
+  active = true,
+}: {
+  controller: Workbench;
+  active?: boolean;
+}) {
+  const { t, text } = useLocale();
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const {
     native,
     externalSdkDirectory,
     externalSdkProbe: probe,
+    externalSdkProbeError: probeError = null,
+    externalSdkProbing: probing = false,
+    externalSdkFocusRequestId = null,
+    consumeExternalSdkFocus,
     externalSdkBuild: build,
     chooseDirectory,
     changeExternalSdkDirectory,
@@ -28,10 +44,47 @@ export function ExternalSdkSeamSection({ controller }: { controller: Workbench }
     verifyExternalSdkBuild,
     persistProjectPaths,
   } = controller;
+  const handledFocusIdRef = useRef<number | null>(null);
   const busy = Boolean(controller.busy);
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const hasPath = Boolean(externalSdkDirectory.trim());
+  const sdkStatus = deriveExternalSdkStatus({
+    directory: externalSdkDirectory,
+    probe: probe ?? null,
+    probeError: probeError ?? null,
+  });
   const foundOptionalHeaders = probe?.optionalHeaders.filter((item) => item.found) ?? [];
+
+  const focusSdkInput = useCallback(() => {
+    const section = sectionRef.current;
+    if (section && typeof section.scrollIntoView === 'function') {
+      const reduced =
+        document.documentElement.dataset.reducedMotion === 'true' ||
+        (typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      section.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    }
+    const input = inputRef.current;
+    if (input) {
+      input.focus();
+      if (typeof input.select === 'function') input.select();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      !active ||
+      externalSdkFocusRequestId === null ||
+      handledFocusIdRef.current === externalSdkFocusRequestId
+    ) {
+      return;
+    }
+    const input = inputRef.current;
+    if (!input) return;
+    handledFocusIdRef.current = externalSdkFocusRequestId;
+    focusSdkInput();
+    consumeExternalSdkFocus?.(externalSdkFocusRequestId);
+  }, [active, externalSdkFocusRequestId, consumeExternalSdkFocus, focusSdkInput]);
 
   const body = (
     <div className="sdk-seam-body">
@@ -41,6 +94,7 @@ export function ExternalSdkSeamSection({ controller }: { controller: Workbench }
           {t('shell.delivery.externalSdkPathLabel')}
           <div className="path-picker">
             <input
+              ref={inputRef}
               aria-label={t('shell.delivery.externalSdkPathLabel')}
               data-testid="external-sdk-path-input"
               placeholder={t('shell.delivery.externalSdkPathPlaceholder')}
@@ -85,17 +139,21 @@ export function ExternalSdkSeamSection({ controller }: { controller: Workbench }
       <div className="section-actions sdk-seam-actions">
         <button
           type="button"
-          disabled={busy || !native || !hasPath}
+          disabled={busy || probing || !native || !hasPath}
           data-testid="external-sdk-probe-btn"
           onClick={() => probeExternalSdk?.()}
         >
-          <Search size={iconSize.control} aria-hidden="true" />
+          {probing ? (
+            <LoaderCircle size={iconSize.control} className="sdk-spin" aria-hidden="true" />
+          ) : (
+            <Search size={iconSize.control} aria-hidden="true" />
+          )}
           {t('action.probeExternalSdk')}
         </button>
         <button
           type="button"
           className="primary-button"
-          disabled={busy || !native || !hasPath}
+          disabled={busy || probing || !native || !hasPath}
           data-testid="external-sdk-verify-btn"
           onClick={() => verifyExternalSdkBuild?.()}
         >
@@ -104,35 +162,100 @@ export function ExternalSdkSeamSection({ controller }: { controller: Workbench }
         </button>
       </div>
 
+      <div
+        className="sdk-probe-summary-bar"
+        data-testid="external-sdk-status-bar"
+        data-sdk-status={sdkStatus}
+      >
+        <span
+          className={`sdk-status-badge ${
+            probing
+              ? 'is-neutral'
+              : sdkStatus === 'probe-passed'
+                ? 'is-ready'
+                : sdkStatus === 'probe-failed'
+                  ? probeError
+                    ? 'is-failed'
+                    : 'is-missing'
+                  : 'is-neutral'
+          }`}
+          data-testid="external-sdk-status-badge"
+          data-sdk-status={sdkStatus}
+        >
+          {probing ? (
+            <LoaderCircle size={iconSize.inline} className="sdk-spin" aria-hidden="true" />
+          ) : sdkStatus === 'probe-passed' ? (
+            <CircleCheck size={iconSize.inline} aria-hidden="true" />
+          ) : sdkStatus === 'probe-failed' ? (
+            probeError ? (
+              <CircleX size={iconSize.inline} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+            )
+          ) : (
+            <CircleDashed size={iconSize.inline} aria-hidden="true" />
+          )}
+          <span>
+            {probing
+              ? t('shell.delivery.externalSdkStatusProbing')
+              : sdkStatus === 'probe-passed'
+                ? t('shell.delivery.externalSdkStatusPassedDetail')
+                : sdkStatus === 'probe-failed'
+                  ? probeError
+                    ? t('shell.delivery.externalSdkStatusFailed')
+                    : `${t('shell.delivery.externalSdkStatusFailed')} · ${t(
+                        'shell.delivery.externalSdkStatusMissing',
+                        { count: probe?.missingRequiredHeaders.length ?? 0 },
+                      )}`
+                  : sdkStatus === 'unprobed'
+                    ? t('shell.delivery.externalSdkStatusUnprobedDetail')
+                    : t('shell.delivery.externalSdkStatusUnbound')}
+          </span>
+        </span>
+        {probe ? (
+          <span className="sdk-scan-meta">
+            {t('shell.delivery.externalSdkScanSummary', {
+              entries: probe.scannedEntries,
+              symlinks: probe.skippedSymlinks,
+            })}
+            {probe.truncated ? ` · ${t('shell.delivery.externalSdkTruncated')}` : ''}
+          </span>
+        ) : null}
+      </div>
+
+      {!probing && sdkStatus === 'unprobed' ? (
+        <p className="field-help sdk-unprobed-hint" data-testid="external-sdk-unprobed-hint">
+          {t('shell.delivery.externalSdkUnprobedHint')}
+        </p>
+      ) : null}
+
+      {!probing && probeError ? (
+        <div className="sdk-error-callout" role="alert" data-testid="external-sdk-probe-error">
+          <div className="sdk-error-head">
+            <CircleX size={iconSize.inline} aria-hidden="true" />
+            <strong>{t('shell.delivery.externalSdkProbeFailedTitle')}</strong>
+          </div>
+          <p className="sdk-error-path mono" data-testid="external-sdk-probe-error-path">
+            {t('shell.delivery.externalSdkProbeFailedPath', {
+              path: displayPath(probeError.path),
+            })}
+          </p>
+          <p className="sdk-error-message">{text(probeError.message)}</p>
+          {probeError.remedy ? <p className="sdk-error-remedy">{text(probeError.remedy)}</p> : null}
+          <div className="sdk-error-actions">
+            <button
+              type="button"
+              data-testid="external-sdk-error-focus-btn"
+              onClick={focusSdkInput}
+            >
+              {t('action.focusExternalSdkInput')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {probe ? (
         <div className="sdk-probe-panel" data-testid="external-sdk-probe-result">
-          <div className="sdk-probe-summary-bar">
-            <span
-              className={`sdk-status-badge ${probe.readyForConfigOnlyBuild ? 'is-ready' : 'is-missing'}`}
-              data-testid="external-sdk-status-badge"
-            >
-              {probe.readyForConfigOnlyBuild ? (
-                <CircleCheck size={iconSize.inline} aria-hidden="true" />
-              ) : (
-                <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-              )}
-              <span>
-                {probe.readyForConfigOnlyBuild
-                  ? t('shell.delivery.externalSdkStatusReady')
-                  : t('shell.delivery.externalSdkStatusMissing', {
-                      count: probe.missingRequiredHeaders.length,
-                    })}
-              </span>
-            </span>
-            <span className="sdk-scan-meta">
-              {t('shell.delivery.externalSdkScanSummary', {
-                entries: probe.scannedEntries,
-                symlinks: probe.skippedSymlinks,
-              })}
-              {probe.truncated ? ` · ${t('shell.delivery.externalSdkTruncated')}` : ''}
-            </span>
-          </div>
-
           {probe.missingRequiredHeaders.length > 0 ? (
             <div
               className="sdk-missing-callout"
@@ -330,6 +453,7 @@ export function ExternalSdkSeamSection({ controller }: { controller: Workbench }
 
   return (
     <section
+      ref={sectionRef}
       className="delivery-step delivery-sdk-section"
       data-testid="delivery-external-sdk-seam"
     >

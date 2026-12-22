@@ -7,11 +7,15 @@ export type NoticeTone = 'error' | 'warning' | 'info' | 'success';
  * `text` is the sentence shown to the user; `detail` keeps the original backend
  * reply for copying. `fieldId` ties a rejection to the field that caused it.
  */
+export type NoticeFocusAction = 'external-sdk-input';
+
 export type Notice = {
   tone: NoticeTone;
   text: Text;
   detail?: Text;
   fieldId?: string;
+  /** Optional direct focus jump replacing generic "Open Problems" for scoped errors. */
+  focusAction?: NoticeFocusAction;
   /** A rejected change: the banner gives one line and the problems window the split details. */
   rejected?: true;
 } | null;

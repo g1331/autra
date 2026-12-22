@@ -217,6 +217,17 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkPathLabel': '本地外置芯片 SDK / MCAL 目录',
     'shell.delivery.externalSdkPathPlaceholder':
       '选择或输入本地芯片 SDK 根目录（如 /opt/vendor/s32k3-sdk）',
+    'shell.delivery.externalSdkStatusUnbound': '未绑定',
+    'shell.delivery.externalSdkStatusUnprobed': '待探测',
+    'shell.delivery.externalSdkStatusUnprobedDetail': '已填路径（未探测）',
+    'shell.delivery.externalSdkStatusFailed': '探测失败',
+    'shell.delivery.externalSdkStatusPassed': '探测通过',
+    'shell.delivery.externalSdkStatusPassedDetail': '探测通过 · 必选头就绪（仅目录探测）',
+    'shell.delivery.externalSdkStatusProbing': '探测中…',
+    'shell.delivery.externalSdkProbeFailedTitle': '外置芯片 SDK 目录探测失败',
+    'shell.delivery.externalSdkProbeFailedPath': '目标路径：{{path}}',
+    'shell.delivery.externalSdkUnprobedHint':
+      '已填写本地目录路径，尚未执行探测；请点击“探测外置 SDK”核验目录与必选标准头文件。',
     'shell.delivery.externalSdkStatusReady': '必选头文件就绪',
     'shell.delivery.externalSdkStatusMissing': '缺失 {{count}} 项必选头',
     'shell.delivery.externalSdkScanSummary':
@@ -841,6 +852,18 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkPathLabel': 'Local external chip SDK / MCAL directory',
     'shell.delivery.externalSdkPathPlaceholder':
       'Select or enter a local vendor SDK root (e.g. /opt/vendor/s32k3-sdk)',
+    'shell.delivery.externalSdkStatusUnbound': 'Unbound',
+    'shell.delivery.externalSdkStatusUnprobed': 'Unprobed',
+    'shell.delivery.externalSdkStatusUnprobedDetail': 'Path entered (unprobed)',
+    'shell.delivery.externalSdkStatusFailed': 'Probe failed',
+    'shell.delivery.externalSdkStatusPassed': 'Probe passed',
+    'shell.delivery.externalSdkStatusPassedDetail':
+      'Probe passed · Required headers found (probe only)',
+    'shell.delivery.externalSdkStatusProbing': 'Probing…',
+    'shell.delivery.externalSdkProbeFailedTitle': 'External chip SDK directory probe failed',
+    'shell.delivery.externalSdkProbeFailedPath': 'Target path: {{path}}',
+    'shell.delivery.externalSdkUnprobedHint':
+      'Local directory path entered but not yet probed. Run Probe external SDK to check the directory and required headers.',
     'shell.delivery.externalSdkStatusReady': 'Required headers ready',
     'shell.delivery.externalSdkStatusMissing': 'Missing {{count}} required header(s)',
     'shell.delivery.externalSdkScanSummary':

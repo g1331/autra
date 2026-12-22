@@ -4,6 +4,7 @@ import { native } from '../ipc/native';
 import type { PlanDiagnostic } from '../ipc/types';
 import { rememberDialogOpener } from '../shared/ui/Dialog';
 import { errorText, headline } from '../shared/ui/forms';
+import { isExternalSdkOnlyDiagnostic } from '../features/delivery/externalSdkStatus';
 import type { Stage, StageState } from '../features/delivery/stages';
 import type { WorkbenchOperation } from './operation';
 import type { WorkbenchSession } from './session';
@@ -86,15 +87,29 @@ export function createOperationRunner(
     } catch (error) {
       if (generation !== epoch.current) return;
       const text = errorText(error);
+      const externalSdkOp = operation.kind === 'externalSdk';
+      const diagnostics = isPlanDiagnostics(error) ? error : null;
+      const realConfigDiagnostics = diagnostics
+        ? externalSdkOp
+          ? diagnostics.filter((issue) => !isExternalSdkOnlyDiagnostic(issue))
+          : diagnostics
+        : null;
+      const isScopedExternalSdkError =
+        externalSdkOp && (!diagnostics || (realConfigDiagnostics?.length ?? 0) === 0);
       setNotice({
         tone: 'error',
         text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
         detail: text,
+        ...(isScopedExternalSdkError ? { focusAction: 'external-sdk-input' as const } : {}),
       });
       if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
       if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });
-      if (workspace?.integrationCandidate && isPlanDiagnostics(error)) {
-        setIntegrationIssues(error);
+      if (
+        workspace?.integrationCandidate &&
+        realConfigDiagnostics &&
+        realConfigDiagnostics.length > 0
+      ) {
+        setIntegrationIssues(realConfigDiagnostics);
         setIntegrationNotice(
           operation.kind === 'integrationEdit'
             ? message('controller.integration.editRejected')
