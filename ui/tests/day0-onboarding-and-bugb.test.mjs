@@ -523,6 +523,17 @@ describe('Issue #1045: Problems Smart Fix Routing, shared EmptyState CTA, and us
           writable: true,
           reason: null,
         },
+        {
+          objectId: 'det-root',
+          parentId: null,
+          sourceId: 's1',
+          path: '/Config/Det',
+          shortName: 'Det',
+          kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+          definitionId: '/AUTOSAR/EcucDefs/Det',
+          writable: true,
+          reason: null,
+        },
       ],
       sources: [{ sourceId: 's1', path: 'Ecuc.arxml', readonly: false }],
     });
@@ -580,6 +591,18 @@ describe('Issue #1045: Problems Smart Fix Routing, shared EmptyState CTA, and us
           objectId: 'wdg-root',
           fieldId: null,
         },
+        {
+          scope: 'definition',
+          severity: 'warning',
+          code: 'DET_WARN',
+          message: 'Det advisory',
+          remedy: null,
+          file: 'Ecuc.arxml',
+          path: '/Config/Det',
+          sourceId: 's1',
+          objectId: 'det-root',
+          fieldId: null,
+        },
       ],
       issues: [],
       integrationIssues: [],
@@ -608,11 +631,18 @@ describe('Issue #1045: Problems Smart Fix Routing, shared EmptyState CTA, and us
       expect.objectContaining({ tab: 'assembly', instancePath: '/Comp/Top/CtrlInst' }),
     );
 
-    // 4. WdgM (ECUC-only module) keeps standard Locate button without domain smart-fix button
+    // 4. WdgM (System & I/O module) routes to System & I/O overview while keeping ECUC tree fallback
     const wdgRow = view.container.querySelector('[data-problem-code="WDGM_WARN"]');
-    expect(within(wdgRow).queryByTestId('problem-smart-fix-btn')).toBeNull();
-    fireEvent.click(within(wdgRow).getByRole('button', { name: translate('action.locate') }));
+    fireEvent.click(within(wdgRow).getByTestId('problem-smart-fix-btn'));
+    expect(c.focusSystemIo).toHaveBeenCalledWith({ moduleId: 'WdgM' });
+    fireEvent.click(within(wdgRow).getByTestId('problem-ecuc-tree-btn'));
     await waitFor(() => expect(c.selectObject).toHaveBeenCalledWith('wdg-root'));
+
+    // 5. Det (ECUC-only module) keeps standard Locate button without domain smart-fix button
+    const detRow = view.container.querySelector('[data-problem-code="DET_WARN"]');
+    expect(within(detRow).queryByTestId('problem-smart-fix-btn')).toBeNull();
+    fireEvent.click(within(detRow).getByRole('button', { name: translate('action.locate') }));
+    await waitFor(() => expect(c.selectObject).toHaveBeenCalledWith('det-root'));
   });
 
   test('shared EmptyState renders actionable CTA and usePersistedCollapse persists Testbench panel state + consolidates prerequisite strip', () => {

@@ -1,5 +1,10 @@
 import type { FieldDescriptor, LinCommunicationProjection, ObjectProjection } from '../ipc/types';
-import type { CommFocusRequest, DiagFocusRequest, SchedFocusRequest } from './shellState';
+import type {
+  CommFocusRequest,
+  DiagFocusRequest,
+  SchedFocusRequest,
+  SystemIoFocusRequest,
+} from './shellState';
 import type { CommunicationModel } from '../features/views/model/communication';
 import type { DiagnosticsModel } from '../features/views/model/diagnostics';
 
@@ -28,6 +33,11 @@ export type SmartFixRoute =
       domain: 'scheduling';
       labelKey: string;
       focus: SchedFocusRequest;
+    }
+  | {
+      domain: 'system-io';
+      labelKey: string;
+      focus: SystemIoFocusRequest;
     };
 
 const COMM_MODULES = new Set([
@@ -48,6 +58,22 @@ const DIAG_DCM_MODULES = new Set(['Dcm', 'CanTp']);
 const DIAG_DEM_MODULES = new Set(['Dem']);
 const DIAG_NVM_MODULES = new Set(['NvM', 'Fee', 'MemIf', 'Fls', 'Crc']);
 const SCHED_MODULES = new Set(['Os', 'Rte', 'BswM']);
+// Mirrors SYSTEM_IO_OVERVIEW_MODULES in features/views/model/moduleNavigation.ts
+// without adding a runtime view-layer import into the shell bundle.
+const SYSTEM_IO_MODULES = new Set([
+  'EcuM',
+  'WdgM',
+  'WdgIf',
+  'Wdg',
+  'Gpt',
+  'IoHwAb',
+  'Dio',
+  'Adc',
+  'Pwm',
+]);
+// Modules without dedicated domain-view projections (MemAcc, FiM, CanTrcv, Xcp)
+// intentionally resolve to `null` here so Problems offers direct 1-click Locate
+// to the exact ECUC container/parameter instead of jumping to an unrelated tab.
 const ASSEMBLY_KINDS = new Set([
   'APPLICATION-SW-COMPONENT-TYPE',
   'COMPOSITION-SW-COMPONENT-TYPE',
@@ -275,6 +301,14 @@ export function resolveSmartFixRoute(input: {
         tab: 'tasks',
         ...(targetPath ? { taskPath: targetPath } : {}),
       },
+    };
+  }
+
+  if (SYSTEM_IO_MODULES.has(module)) {
+    return {
+      domain: 'system-io',
+      labelKey: 'editor.problems.fixInSystemIo',
+      focus: { moduleId: module },
     };
   }
 

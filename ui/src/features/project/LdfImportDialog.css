@@ -201,15 +201,22 @@
 }
 
 .ldf-diag-row.is-error {
-  border-left: 3px solid var(--error);
+  border-color: color-mix(in srgb, var(--error) 35%, var(--line));
+  background: color-mix(in srgb, var(--error) 6%, var(--canvas));
+}
+
+.ldf-banner .ldf-diag-row.is-error {
+  background: var(--canvas);
 }
 
 .ldf-diag-row.is-warning {
-  border-left: 3px solid var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--line));
+  background: color-mix(in srgb, var(--warning) 7%, var(--canvas));
 }
 
 .ldf-diag-row.is-info {
-  border-left: 3px solid var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 32%, var(--line));
+  background: color-mix(in srgb, var(--primary) 6%, var(--canvas));
 }
 
 .ldf-diag-body {
@@ -295,8 +302,12 @@
 }
 
 .ldf-source-line.is-highlighted {
-  background: var(--primary-soft);
-  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--canvas));
+}
+
+.ldf-source-line.is-highlighted .ldf-source-lineno {
+  color: var(--primary);
+  font-weight: 600;
 }
 
 .ldf-source-lineno {

@@ -266,7 +266,8 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
   const canDomainRoute = Boolean(
     typeof c.focusCommunication === 'function' ||
     typeof c.focusDiagnostics === 'function' ||
-    typeof c.focusScheduling === 'function',
+    typeof c.focusScheduling === 'function' ||
+    typeof c.focusSystemIo === 'function',
   );
   const commModel = useMemo(
     () =>
@@ -294,6 +295,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       return route;
     if (route.domain === 'diagnostics' && typeof c.focusDiagnostics === 'function') return route;
     if (route.domain === 'scheduling' && typeof c.focusScheduling === 'function') return route;
+    if (route.domain === 'system-io' && typeof c.focusSystemIo === 'function') return route;
     return null;
   };
   const navigateSmartFix = async (route: SmartFixRoute) => {
@@ -302,6 +304,8 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
         c.focusCommunication(route.focus);
       } else if (route.domain === 'diagnostics') {
         c.focusDiagnostics(route.focus);
+      } else if (route.domain === 'system-io') {
+        c.focusSystemIo(route.focus);
       } else {
         c.focusScheduling(route.focus);
       }
