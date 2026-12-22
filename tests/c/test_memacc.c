@@ -243,6 +243,9 @@ void tearDown(void)
     }
 }
 
+/* Verifies: SWS_MemAcc_00015, 00020, 00092, 00104, 00105, 00106, 00118, 00119, 00120
+ * Verifies: SWS_MemAcc_10019, 10020, 10021, 10022, 10023, 10024, 10025, 10026, 10027, 10040
+ */
 static void test_logical_to_physical_translation_and_memory_info(void)
 {
     const uint8 tx[4] = {0x11u, 0x22u, 0x33u, 0x44u};
@@ -296,6 +299,22 @@ static void test_logical_to_physical_translation_and_memory_info(void)
     TEST_ASSERT_EQUAL_UINT(0u, det_log.count);
 }
 
+/* Verifies: SWS_MemAcc_00017, 00018, 00047, 00112, 00113, 00114 */
+static void test_pending_area_rejects_read_and_preserves_compare(void)
+{
+    uint8 data[4] = {0u};
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_IDLE, MemAcc_GetJobStatus(1u));
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, MemAcc_GetJobResult(1u));
+    data[0] = (uint8)(fls_image[32] ^ 0xFFu);
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_Compare(1u, 0x2000u, data, sizeof(data)));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, MemAcc_Read(1u, 0x2000u, data, sizeof(data)));
+    TEST_ASSERT_EQUAL_HEX8(MEMACC_E_BUSY, det_log.error_id);
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(1u));
+    pump(8u);
+    TEST_ASSERT_EQUAL_INT(MEMACC_INCONSISTENT, MemAcc_GetJobResult(1u));
+}
+
+/* Verifies: SWS_MemAcc_00006, 00008, 00014, 00021 */
 static void test_priority_arbitration_and_cancel(void)
 {
     const uint8 data_low[4] = {0xAAu, 0xBBu, 0xCCu, 0xDDu};
@@ -316,6 +335,7 @@ static void test_priority_arbitration_and_cancel(void)
     TEST_ASSERT_EQUAL_INT(MEMACC_CANCELED, cb_log.last_result);
 }
 
+/* Verifies: SWS_MemAcc_00100, 10028 */
 static void test_retries_lock_activate_and_hw_specific(void)
 {
     const uint8 data[4] = {1u, 2u, 3u, 4u};
@@ -347,6 +367,7 @@ static void test_retries_lock_activate_and_hw_specific(void)
     TEST_ASSERT_EQUAL_HEX8(MEMACC_E_PARAM_HW_ID, det_log.error_id);
 }
 
+/* Verifies: SWS_MemAcc_00004, 00043, 00044, 00045, 00051, 00055, 00126 */
 static void test_det_checks_on_uninit_and_invalid_arguments(void)
 {
     uint8 buf[4] = {0u};
@@ -369,6 +390,7 @@ int main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_logical_to_physical_translation_and_memory_info);
+    RUN_TEST(test_pending_area_rejects_read_and_preserves_compare);
     RUN_TEST(test_priority_arbitration_and_cancel);
     RUN_TEST(test_retries_lock_activate_and_hw_specific);
     RUN_TEST(test_det_checks_on_uninit_and_invalid_arguments);

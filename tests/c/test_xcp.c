@@ -92,6 +92,7 @@ static void transfers(void)
     CTO(0xfe, 0x20, 0xd2);
     CTO(0xff, 0, 0xfe);
 }
+/* Verifies: SWS_Xcp_00813, 00814, 00863 */
 static void lifecycle(void)
 {
     uint8 request[8] = {0xff};

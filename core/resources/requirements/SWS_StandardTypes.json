@@ -1,0 +1,31 @@
+{
+  "archive": "d598e866ee481c6f16605ce6241a30674201c57ebaf231b2746d5ff6d21dd04e",
+  "items": {
+    "SWS_Std_00004": "valid",
+    "SWS_Std_00005": "valid",
+    "SWS_Std_00006": "valid",
+    "SWS_Std_00007": "valid",
+    "SWS_Std_00010": "valid",
+    "SWS_Std_00011": "valid",
+    "SWS_Std_00013": "valid",
+    "SWS_Std_00014": "valid",
+    "SWS_Std_00015": "valid",
+    "SWS_Std_00017": "valid",
+    "SWS_Std_00019": "valid",
+    "SWS_Std_00021": "valid",
+    "SWS_Std_00022": "valid",
+    "SWS_Std_00023": "valid",
+    "SWS_Std_00024": "valid",
+    "SWS_Std_00025": "valid",
+    "SWS_Std_00026": "valid",
+    "SWS_Std_00028": "draft",
+    "SWS_Std_00029": "draft",
+    "SWS_Std_00030": "valid",
+    "SWS_Std_00031": "valid",
+    "SWS_Std_91001": "valid",
+    "SWS_Std_91002": "valid",
+    "SWS_Std_91003": "valid",
+    "SWS_Std_NA_00999": "valid"
+  },
+  "elsewhere": []
+}

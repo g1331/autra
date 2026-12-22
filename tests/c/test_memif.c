@@ -136,6 +136,7 @@ void setUp(void)
 
 void tearDown(void) {}
 
+/* Verifies: SWS_MemIf_00017, 00039, 00040, 00041, 00042, 00043, 00044, 00046 */
 static void test_routes_all_services_by_device_index(void)
 {
     uint8 buf[4] = {1u, 2u, 3u, 4u};
@@ -184,6 +185,7 @@ static void test_broadcast_status_follows_r24_11_precedence(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, MemIf_GetStatus(1u));
 }
 
+/* Verifies: SWS_MemIf_00022, 00023, 00024, 00048 */
 static void test_invalid_device_reports_det_and_rejects(void)
 {
     uint8 buf[4] = {0u};

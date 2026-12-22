@@ -349,6 +349,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
     };
     assert!(text("generated/include/MemIf_Cfg.h").contains("#define MEMIF_NUMBER_OF_DEVICES 1u"));
     assert!(text("generated/src/MemIf_PBcfg.c").contains("Fee_EraseImmediateBlock"));
+    // Verifies: ECUC_MemAcc_00006, 00027
     assert!(text("generated/include/MemAcc_Cfg.h").contains("#define MEMACC_COMPARE_API STD_ON"));
     assert!(text("generated/src/MemAcc_PBcfg.c").contains("Fee_MemAccJobEndNotification"));
     assert!(text("generated/include/Fee_Cfg.h").contains("#define FEE_POLLING_MODE STD_OFF"));
@@ -367,7 +368,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
     assert!(text("generated/src/NvM_PBcfg.c").contains("MemAcc_MainFunction()"));
 
     for (container, param, val, code) in [
-        // Rejects: ECUC_MemIf_00032 => ECUC_MemIf_00032
+        // Rejects: ECUC_MemIf_00032 => ECUC_MemIf_00032, SWS_MemIf_00045
         (
             "MemIfGeneral",
             "MemIfVersionInfoApi",
@@ -395,7 +396,21 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             "48",
             "FEE_CONFIGURATION",
         ),
-        // Rejects: ECUC_MemAcc_00024 => ECUC_MemAcc_00024
+        // Rejects: ECUC_MemAcc_00018 => SWS_MemAcc_00087, ECUC_MemAcc_00018
+        (
+            "SubArea0",
+            "MemAccUseEraseBurst",
+            "true",
+            "MEMACC_CONFIGURATION",
+        ),
+        // Rejects: ECUC_MemAcc_00019 => SWS_MemAcc_00102, ECUC_MemAcc_00019
+        (
+            "SubArea0",
+            "MemAccUseWriteBurst",
+            "true",
+            "MEMACC_CONFIGURATION",
+        ),
+        // Rejects: ECUC_MemAcc_00024 => ECUC_MemAcc_00024, SWS_MemAcc_00081
         (
             "MemAccGeneral",
             "MemAcc64BitSupport",
@@ -416,7 +431,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             "true",
             "FLS_CONFIGURATION",
         ),
-        // Rejects: ECUC_Fls_00284 => SWS_Fls_00211
+        // Rejects: ECUC_Fls_00284 => ECUC_Fls_00284
         (
             "FlsGeneral",
             "FlsAcLoadOnJobStart",
@@ -430,8 +445,9 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             "true",
             "FLS_CONFIGURATION",
         ),
-        // Rejects: ECUC_Fls_00279 => SWS_Fls_00205
+        // Rejects: ECUC_Fls_00279 => ECUC_Fls_00279
         ("FlsConfigSet", "FlsProtection", "1", "FLS_CONFIGURATION"),
+        // Verifies: SWS_Fls_00205
         // Rejects: ECUC_Fls_00281 => SWS_Fls_00268
         ("Sector0", "FlsPageSize", "48", "FLS_CONFIGURATION"),
     ] {
@@ -462,7 +478,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             .any(|d| d.code == "FLS_CONFIGURATION")
     );
 
-    // Rejects: ECUC_MemAcc_00029 => ECUC_MemAcc_00029
+    // Rejects: ECUC_MemAcc_00029 => ECUC_MemAcc_00029, 00030, 00031
     let mut sync_grp = base.clone();
     change(
         &mut sync_grp,

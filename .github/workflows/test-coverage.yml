@@ -1,17 +1,56 @@
 name: Coverage reports
 # Coverage ratchet runs independently of Development checks and CI required.
 on:
+  push:
+    branches: [master]
+    paths:
+      - tools/python/src/autosar_tooling/coverage.py
+      - docs/standards/**
+      - core/resources/requirements/**
   schedule:
     # Daily 03:30 Asia/Shanghai
     - cron: '30 19 * * *'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: ${{ github.ref == 'refs/heads/master' && 'pages' || format('{0}-{1}', github.workflow, github.ref) }}
   cancel-in-progress: false
 jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      reused: ${{ steps.save.outcome == 'success' }}
+    steps:
+      # Reuse only a complete portal from the latest successful master run.
+      - name: Validate snapshot or fall back to full measurement
+        id: restore
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-coverage.yml/runs?branch=master&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          test -n "$run"
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n coverage-snapshot
+          sha256sum --check snapshot.sha256
+          tar -xf snapshot.tar
+          for page in index.html coverage/{,c/,rust/,ui/,python/}index.html; do test -s "$page"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: save
+        if: steps.restore.outcome == 'success'
+        continue-on-error: true
+        with:
+          name: restored-portal
+          path: snapshot.tar
+          if-no-files-found: error
+          retention-days: 1
   rust:
+    needs: restore
+    if: needs.restore.outputs.reused != 'true'
     name: Rust workspace coverage (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -74,6 +113,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   ui:
+    needs: restore
+    if: needs.restore.outputs.reused != 'true'
     name: Vitest V8 coverage (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -96,6 +137,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   python:
+    needs: restore
+    if: needs.restore.outputs.reused != 'true'
     name: Python branch coverage (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -121,8 +164,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   c:
+    needs: restore
+    if: needs.restore.outputs.reused != 'true' && github.ref == 'refs/heads/master'
     name: Runtime and generated C coverage (Linux)
-    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -175,11 +219,13 @@ jobs:
           retention-days: 14
   assemble-pages:
     if: >-
-      ${{ !cancelled() && needs.rust.result == 'success' && needs.ui.result == 'success'
-          && needs.python.result == 'success'
-          && (github.ref != 'refs/heads/master'
-              || (needs.c.result == 'success' && needs.diagrams.result == 'success')) }}
-    needs: [c, rust, ui, python, diagrams]
+      ${{ !cancelled() && needs.restore.result == 'success'
+          && (github.ref != 'refs/heads/master' || needs.diagrams.result == 'success')
+          && (needs.restore.outputs.reused == 'true'
+              || (needs.rust.result == 'success' && needs.ui.result == 'success'
+                  && needs.python.result == 'success'
+                  && (github.ref != 'refs/heads/master' || needs.c.result == 'success'))) }}
+    needs: [restore, c, rust, ui, python, diagrams]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -187,6 +233,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.restore.outputs.reused != 'true'
         with:
           pattern: coverage-*-linux
           path: reports
@@ -195,8 +242,15 @@ jobs:
         with:
           name: architecture-diagrams
           path: site
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.restore.outputs.reused == 'true'
+        with:
+          name: restored-portal
+      - if: needs.restore.outputs.reused == 'true'
+        run: tar -xf snapshot.tar -C site
       - name: Assemble the reports and check coverage floors
         id: assemble
+        if: needs.restore.outputs.reused != 'true'
         run: |
           options=()
           if [[ "$GITHUB_REF" != refs/heads/master ]]; then
@@ -211,12 +265,29 @@ jobs:
           name: coverage-portal
           path: site
           retention-days: 14
+      - name: Require a complete Pages site and retain it for the next redraw
+        if: github.ref == 'refs/heads/master'
+        working-directory: site
+        run: |
+          for page in architecture.svg index.html coverage/{,c/,rust/,ui/,python/}index.html; do test -s "$page"; done
+          tar -cf ../snapshot.tar index.html coverage
+          cd ..
+          sha256sum snapshot.tar > snapshot.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/master'
+        with:
+          name: coverage-snapshot
+          path: |
+            snapshot.tar
+            snapshot.sha256
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.ref == 'refs/heads/master'
         with:
           path: site
   publish:
-    if: github.ref == 'refs/heads/master'
+    if: ${{ !cancelled() && needs.assemble-pages.result == 'success' && github.ref == 'refs/heads/master' }}
     needs: assemble-pages
     runs-on: ubuntu-24.04
     timeout-minutes: 10

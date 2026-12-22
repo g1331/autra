@@ -45,6 +45,7 @@ fn xcp_generated_contract() {
             .iter()
             .any(|v| v == "generated/Xcp.a2l")
     );
+    // Verifies: SWS_Xcp_00853, ECUC_Xcp_00004, 00005
     assert!(a2l.contains("/begin IF_DATA XCP") && a2l.contains("1000 8 8"));
     assert!(!a2l.contains("OPTIONAL_CMD SHORT_DOWNLOAD"));
     assert!(a2l.contains("CAN_ID_MASTER 0x510") && a2l.contains("CAN_ID_SLAVE 0x511"));
@@ -56,6 +57,7 @@ fn xcp_generated_contract() {
     for (name, key, value, code) in [
         ("Gain", "XcpAddress", "4097", "XCP_MEMORY_REGION"),
         ("Gain", "XcpAddress", "4294967294", "XCP_MEMORY_REGION"),
+        // Rejects: ECUC_Xcp_00181 => ECUC_Xcp_00181, SWS_Xcp_00855, 00856
         (
             "XcpGeneral",
             "XcpFlashProgrammingEnabled",

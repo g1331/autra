@@ -1244,3 +1244,21 @@ class ClangTidyReportTests(unittest.TestCase):
                 {'rule': 'check-one', 'file': 'runtime/Test.c', 'line': 1, 'column': 3, 'message': 'Other column', 'sample': 'sample'},
                 {'rule': 'check-one', 'file': 'runtime/Test.c', 'line': 1, 'column': 2, 'message': 'Runtime message', 'sample': 'sample'},
             ])
+
+
+class DeliveredCatalogTests(unittest.TestCase):
+    def test_missing_delivered_catalog_and_bsw_registration(self):
+        from autosar_tooling import coverage, requirements
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalogs = root / requirements.CATALOGS
+            catalogs.mkdir(parents=True)
+            bsw = coverage.d("Demo", "DemoDriver")
+            with patch.object(coverage, "TABLE", [bsw, coverage.RTE, coverage.m("Later", "Later")]), patch.object(coverage, "BSW", [bsw]):
+                self.assertEqual(len(list(requirements.delivered_errors(root))), 3)
+                for document in ("DemoDriver", "RTE"):
+                    (catalogs / f"SWS_{document}.json").touch()
+                self.assertEqual(list(requirements.delivered_errors(root)), ["Demo: missing from SWS_BSWGeneral.json"])
+                (catalogs / "SWS_BSWGeneral.json").write_text('{"modules":["Demo"]}', encoding="utf-8")
+                self.assertEqual(list(requirements.delivered_errors(root)), [])

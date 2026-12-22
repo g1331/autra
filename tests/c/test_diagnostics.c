@@ -987,6 +987,7 @@ static void passed_cycle(void)
 }
 
 /* Verifies: SWS_Dem_00074, 00270, 00271, 00630, 00996, 01270, 01271, 01348, 01389, 00233, 00234 */
+/* Verifies: SWS_Dem_00071, 00236, 00238, 01268, 01269, 91015, 01075 */
 static void dem_record_selection_protects_a_consistent_view(void)
 {
     Std_ReturnType (*lock)(uint8) = Dem_DisableDTCRecordUpdate;
@@ -1099,6 +1100,7 @@ static void expect_reply(const uint8 *expected, uint32 length)
 }
 
 /* Verifies: SWS_Dem_00019, 00489, 00493, 00494, 00498, 00802, 00803, 00826, 00985, 01214 */
+/* Verifies: SWS_Dem_00039, 00582, 00261 */
 static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
 {
     static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};

@@ -9,6 +9,70 @@ from autosar_tooling import ROOT
 class BswSourceContracts(unittest.TestCase):
     bsw = ROOT / "runtime" / "bsw"
 
+    def test_module_implementation_headers_and_sections(self):
+        # Verifies[Adc]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[CanTrcv]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Crc]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Dio]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[E2E]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[EcuM]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[FiM]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Gpt]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[IoHwAb]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Lin]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[LinIf]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[LinSM]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[LinTrcv]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[MemAcc]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[MemIf]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Nm]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Pwm]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Wdg]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[WdgIf]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[WdgM]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        # Verifies[Xcp]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
+        for relative in (
+            "mcal/Adc",
+            "bsw/comm/CanTrcv",
+            "bsw/mem/Crc",
+            "mcal/Dio",
+            "bsw/lib/E2E",
+            "bsw/sys/EcuM",
+            "bsw/diag/FiM",
+            "mcal/Gpt",
+            "bsw/io/IoHwAb",
+            "mcal/Lin",
+            "bsw/comm/LinIf",
+            "bsw/comm/LinSM",
+            "bsw/comm/LinTrcv",
+            "bsw/mem/MemAcc",
+            "bsw/mem/MemIf",
+            "bsw/comm/Nm",
+            "mcal/Pwm",
+            "mcal/Wdg",
+            "bsw/sys/WdgIf",
+            "bsw/sys/WdgM",
+            "bsw/diag/Xcp",
+        ):
+            with self.subTest(module=relative):
+                directory = ROOT / "runtime" / relative
+                name = directory.name
+                header = directory / "include" / f"{name}.h"
+                source = (directory / "src" / f"{name}.c").read_text(encoding="utf-8")
+                self.assertIn(f"{name}_", header.read_text(encoding="utf-8"))
+                if f'#include "{name}.h"' not in source:
+                    self.assertIn(f'#include "{name}_Cbk.h"', source)
+                    callback = header.with_name(f"{name}_Cbk.h").read_text(encoding="utf-8")
+                    self.assertIn(f'#include "{name}.h"', callback)
+                self.assertIn(f'#include "{name}_MemMap.h"', source)
+                self.assertTrue(header.with_name(f"{name}_MemMap.h").is_file())
+                for folder in (directory / "src", directory / "include"):
+                    names = [path.name for path in folder.iterdir()]
+                    self.assertEqual(len(names), len({item.casefold() for item in names}))
+                    for path in folder.glob("*.h"):
+                        if not path.name.endswith("_MemMap.h"):
+                            self.assertRegex(path.read_text(encoding="utf-8"), r"(?ms)^#ifndef (\w+)\s+#define \1\b.*^#endif")
+
     def test_CP_SWS_LSduR_00002_CP_SWS_LSduR_91015_imports_det_runtime_service(self):
         self.assertRegex(
             (self.bsw / "comm/LSduR/src/LSduR.c").read_text(encoding="utf-8"),

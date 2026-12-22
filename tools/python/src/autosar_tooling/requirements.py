@@ -24,8 +24,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 import sys
 import zipfile
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,9 +59,11 @@ CONTINUATION = re.compile(r"(?:\s*[,，、／/]\s*(?:(?://|\*|#)\s*)?|\s*([–-]
 # Tests prove behaviour and the standards documents record review, inapplicability and
 # gaps, so each marker counts only in its own kind of source.
 TEST_MARKER = re.compile(rf"(?P<verified>Verifies){QUALIFIER}:[ \t]*`?")
+# A shared review may enumerate its exact scope, without binding future modules.
+DOCUMENT_SCOPE = rf"(?:\[(?P<module>{MODULE.pattern}(?:,{MODULE.pattern})*|\*)\])?"
 DOCUMENT_MARKER = re.compile(
     r"(?:(?P<inspected>已核对（[^）\n]+）)|(?P<configuration>不适用（配置[：:][ \t]*(?P<governing>[^）\n]+)）)"
-    rf"|(?P<owner>不适用（归属[：:][ \t]*[^）\n]+）)|(?P<gap>差距[ \t]*#\d+)){QUALIFIER}[：:][ \t]*`?"
+    rf"|(?P<owner>不适用（归属[：:][ \t]*[^）\n]+）)|(?P<gap>差距[ \t]*#\d+)){DOCUMENT_SCOPE}[：:][ \t]*`?"
 )
 # A Rejects: test proves that the product refuses a configuration before generation.
 REJECTS = re.compile(rf"Rejects{QUALIFIER}:[ \t]*`?")
@@ -301,6 +305,10 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
         return text.count("\n", 0, position) + 1
 
     categories, conditions, rejected = {}, [], set()
+    if path.endswith(".rs") and "ignore" in text:
+        for start, end in ignored_ranges(text):
+            # Keep stale citations visible, but strip evidence from disabled tests.
+            text = text[:start] + re.sub(r"[^\n]", " ", text[start:end]) + text[end:]
 
     def list_ids(position: int) -> list[int]:
         listed = []
@@ -344,9 +352,11 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
                     categories.update(dict.fromkeys(listed, ("configuration", marker.group("module"))))
                     conditions.append(Condition(path, line(marker.start()), tuple(parameters)))
     citations = [
-        Citation(identifier, path, line(start), interior, *categories.get(start, (None, None)))
+        Citation(identifier, path, line(start), interior, category, module)
         for start, (_, identifiers, interiors) in groups.items()
         if start in relevant
+        for category, scope in [categories.get(start, (None, None))]
+        for module in (scope.split(",") if scope else [None])
         for identifier, interior in zip(identifiers, interiors, strict=True)
     ]
     return Scan(citations, conditions, rejected)
@@ -381,10 +391,13 @@ def account(
         for citation in cited
         if citation.category and (module is None or citation.module in (module, EVERY_MODULE))
     ]
-    counts = {
-        category: len({item.identifier for item in disposals if item.category == category} & specification.items.keys())
+    by_category = {
+        category: {item.identifier for item in disposals if item.category == category} & specification.items.keys()
         for category in CATEGORIES
     }
+    # Static inspection is counted only where executable evidence is absent.
+    by_category["inspected"] -= by_category["verified"]
+    counts = {category: len(items) for category, items in by_category.items()}
     disposed = {citation.identifier for citation in disposals}
     undisposed = [specification.items[key][0] for key in sorted(specification.items.keys() - disposed)]
     stale = [
@@ -428,13 +441,18 @@ def pinned(root: Path) -> dict:
     return next(item for item in records if item["environment"] == ARCHIVE_VARIABLE)
 
 
-def report(document: str, specification: Specification, found: Scan, stale_only: bool, module: str | None = None) -> int:
+def report(document: str, specification: Specification, found: Scan, stale_only: bool, module: str | None = None,
+           *, totals: Counter | None = None) -> int:
     counts, undisposed, stale, unproven = account(specification, found, module)
+    if totals is not None:
+        totals.update(counts)
+        totals["items"] += len(specification.items)
     scope = "" if module is None else " for every module" if module == EVERY_MODULE else f" for {module}"
     print(
         f"{document}{scope}: {len(specification.items)} official items; "
         + ", ".join(f"{CATEGORIES[category]} {count}" for category, count in counts.items())
         + f", undisposed {len(undisposed)}; {len(stale)} stale citations"
+        + "".join(f"; {kind} {counts[kind] / len(specification.items):.2%}" for kind in ("verified", "inspected"))
     )
     if undisposed and not stale_only:
         print("\nUndisposed items:")
@@ -501,6 +519,7 @@ def check_catalogs(root: Path = ROOT) -> int:
     if not catalogs:
         print(f"No requirement catalogs in {CATALOGS}.")
     status = 0
+    totals = Counter()
     for path in catalogs:
         try:
             specification, source, modules = parse(path.read_text(encoding="utf-8"))
@@ -508,16 +527,148 @@ def check_catalogs(root: Path = ROOT) -> int:
             print(f"error: {CATALOGS}/{path.name} is not a requirement catalog: {error!r}", file=sys.stderr)
             status = 1
             continue
+        if not specification.items:
+            print(f"error: empty catalog {path.name}", file=sys.stderr)
+            status = 1
+            continue
         if source != digest:
             print(f"error: {CATALOGS}/{path.name} comes from archive {source}, but official.json pins {digest}; run `python -m autosar_tooling requirements --update {path.stem}`", file=sys.stderr)
             status = 1
         found = collect(root, {prefix(key) for key in specification.items})
         if path.stem not in GENERAL:
-            status |= report(path.stem, specification, found, stale_only=False)
+            status |= report(path.stem, specification, found, stale_only=False, totals=totals)
             continue
         if not modules:
             print(f"error: {CATALOGS}/{path.name} registers no module", file=sys.stderr)
             status = 1
         for module in modules:
-            status |= report(path.stem, specification, found, stale_only=False, module=module)
+            status |= report(path.stem, specification, found, stale_only=False, module=module, totals=totals)
+    if items := totals["items"]:
+        print(f"Total across accounting scopes: {items} items; " + ", ".join(
+            f"{kind} {totals[kind]} ({totals[kind] / items:.2%})" for kind in ("verified", "inspected")
+        ))
     return status
+
+
+def delivered_errors(root: Path) -> Iterable[str]:
+    from autosar_tooling import coverage
+
+    directory = root / CATALOGS
+    general = directory / "SWS_BSWGeneral.json"
+    registered = set()
+    if general.is_file():
+        registered.update(json.loads(general.read_text(encoding="utf-8"))["modules"])
+    for module in coverage.TABLE:
+        if module.status != coverage.DELIVERED:
+            continue
+        name = f"SWS_{module.document}.json"
+        if not (directory / name).is_file():
+            yield f"{module.label}: missing {name}"
+        if module in coverage.BSW and module.label not in registered:
+            yield f"{module.label}: missing from {general.name}"
+
+
+def _test_sources(root: Path) -> set[Path]:
+    """Follow Cargo integration roots, native C fixtures, CTest and unittest discovery."""
+    core = root / "core/tests"
+    pending = [*core.glob("*.rs"), *core.glob("*/main.rs")]
+    linked = set()
+    while pending:
+        path = pending.pop()
+        if path in linked or not path.is_file() or not path.is_relative_to(core):
+            continue
+        linked.add(path)
+        source = path.read_text(encoding="utf-8")
+        base = path.parent if path.stem in {"main", "mod"} or path.parent == core else path.with_suffix("")
+        code = RUST_NON_CODE.sub(" ", source)
+        for name in re.findall(r"\bmod\s+(\w+)\s*;", code):
+            pending.extend([base / f"{name}.rs", base / name / "mod.rs"])
+        literals = RUST_NON_CODE.sub(lambda m: " " if m.group().startswith("/") else m.group(), source)
+        for relative in re.findall(r'#\[path\s*=\s*"([^"]+)"\]\s*(?:pub\s+)?mod\s+\w+\s*;', literals):
+            pending.append((path.parent / relative).resolve())
+        for fixture in re.findall(r'"(?:[^"\n]*/)?([\w.-]+\.c)"', literals):
+            linked.add(core / "fixtures/bsw-contracts" / fixture)
+
+    suites = root / "tests/c"
+    manifest = suites / "CMakeLists.txt"
+    if manifest.is_file():
+        cmake = re.sub(r"#[^\n]*", "", manifest.read_text(encoding="utf-8"))
+        for target, args in re.findall(r"add_executable\(\s*(\S+)\s+([^)]*)\)", cmake):
+            if re.search(r"add_test\([^)]*\bCOMMAND\s+" + re.escape(target) + r"(?=[\s)])", cmake):
+                linked.update(suites / name for name in re.findall(r'(?<![\w/])([\w.-]+\.c)\b', args))
+
+    for directory in (root / "tests/python", root / "tests/python/native"):
+        pending = list(directory.glob("test*.py"))
+        while pending:
+            path = pending.pop()
+            if path in linked or not path.is_file():
+                continue
+            linked.add(path)
+            for name in re.findall(r"(?m)^\s*(?:from|import)\s+(\w+)", path.read_text(encoding="utf-8")):
+                pending.append(directory / f"{name}.py")
+    return linked
+
+
+def ignored_ranges(source: str) -> Iterable[tuple[int, int]]:
+    """Include leading marker comments, attributes (in either order) and the test body."""
+    code = RUST_NON_CODE.sub(lambda m: " " * len(m.group()), source)
+    for match in re.finditer(r"#\s*\[\s*ignore\b", code):
+        start = max(code.rfind("}", 0, match.start()), code.rfind(";", 0, match.start())) + 1
+        depth = 0
+        for brace in re.finditer(r"[{}]", code[match.end():]):
+            depth += 1 if brace.group() == "{" else -1
+            if depth == 0:
+                yield start, match.end() + brace.end()
+                break
+
+
+def evidence_errors(root: Path) -> Iterable[str]:
+    linked = _test_sources(root)
+    for folder in SOURCES[1:]:
+        for path in sorted((root / folder).rglob("*")):
+            relative = path.relative_to(root).as_posix()
+            if not path.is_file() or relative in SCANNER_SELF_TESTS or path.suffix == ".pyc":
+                continue
+            source = path.read_bytes().decode("utf-8", errors="replace")
+            if not (TEST_MARKER.search(source) or REJECTS.search(source)):
+                continue
+            if path not in linked:
+                yield f"{relative}: requirement marker outside test suites"
+            elif path.suffix == ".rs":
+                for start, end in ignored_ranges(source):
+                    if TEST_MARKER.search(source, start, end) or REJECTS.search(source, start, end):
+                        line = source.count("\n", 0, start) + 1
+                        yield f"{relative}:{line}: requirement marker on ignored test"
+
+
+def github_gap_errors(root: Path) -> Iterable[str]:
+    numbers = {}
+    for path in sorted((root / STANDARDS).rglob("*.md")):
+        for line, value in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for marker in DOCUMENT_MARKER.finditer(value):
+                if gap := marker.group("gap"):
+                    numbers.setdefault(gap.split("#")[1], f"{path.relative_to(root)}:{line}")
+    for number, location in numbers.items():
+        try:
+            result = subprocess.run(
+                ["gh", "api", f"repos/g1331/autra/issues/{number}", "--jq", ".state"],
+                capture_output=True, text=True, check=True, timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            yield f"{location}: cannot check #{number}: {error}"
+            return
+        state = result.stdout.strip()
+        if state != "open":
+            yield f"{location}: gap #{number} is {state or 'unknown'}"
+
+
+def check_all(root: Path = ROOT, *, check_gaps_github: bool = False) -> int:
+    errors = list(evidence_errors(root))
+    status = check_catalogs(root)
+    if not status:
+        errors.extend(delivered_errors(root))
+    if check_gaps_github:
+        errors.extend(github_gap_errors(root))
+    for error in errors:
+        print(f"error: {error}", file=sys.stderr)
+    return status | int(bool(errors))

@@ -2,6 +2,7 @@
 use super::*;
 
 #[test]
+// Verifies: SWS_Xcp_00708, 00713, 00715, 00862, 00864
 fn xcp_can_roundtrip() {
     let scratch = Scratch::new();
     let plan = build(&crate::support::nm::xcp_sources(false)).unwrap();

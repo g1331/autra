@@ -46,6 +46,8 @@ R24-11 中标记为 DRAFT 的条款（例如 LSduR 全文，`SWS_Com_91019／910
 - 生成前拒绝的配置使用 `Rejects: ECUC_<编号> => <受控条款列表>`，由原位测试同时记录拒绝条件和受控条款。
 - 模块篇记录归属、开放差距、规范冲突裁决和 MISRA 记录。旧模块的源码核对与配置表行仍由工具读取，迁移时以可执行证据替换。
 - 通用义务使用 `Verifies[CanIf]:`、`Rejects[CanIf]:` 等模块限定。覆盖全部已交付模块的检查用 `[*]`。
+- 多个模块具有相同文档处置时可逐一列名，如 `已核对（公共头）[Adc,Dio]：`。仅列出的模块计入，见[分组核算](bsw-general/delivered.md)。
+- 默认 `requirements` 离线检查已交付目录、BSW 注册及测试来源。比例分母为当前目录全部条款，既有测试又有审查的条款只计入 verified，单纯审查计入 inspected。用已认证的 gh 执行 `uv run --locked python -m autosar_tooling requirements --check-gaps-github` 可在线复核差距，Issue 已关闭或查询失败时返回非零。
 
 ```powershell
 uv run --locked python -m autosar_tooling requirements SWS_CANInterface
