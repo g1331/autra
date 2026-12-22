@@ -142,6 +142,7 @@ fn ldf_import_preview_and_apply_follow_arxml_single_source_of_truth() {
     assert_eq!(disk_text, preview.generated_arxml);
 }
 
+// Verifies: SWS_Lin_00011
 #[test]
 fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
     let scratch = Scratch::new();
@@ -189,6 +190,8 @@ fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
         );
     }
 
+    let driver_cfg = file(&standalone_files, "generated/src/Lin_PBcfg.c");
+    assert!(driver_cfg.contains(", 19200u, "));
     let runtime_cfg = file(&standalone_files, "generated/src/Ecu_RuntimeConfig.c");
     assert!(runtime_cfg.contains("Lin_Init(&Lin_Config);"));
     assert!(runtime_cfg.contains("LinTrcv_Init(&LinTrcv_Config);"));
@@ -245,49 +248,110 @@ fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
 fn lin_stack_rejects_unconsumed_slave_tp_and_sporadic_parameters() {
     let base = full_lin_stack_variant();
 
-    let mutate = |needle: &str, replacement: &str, expected_code: &str| {
+    build(&base).expect("valid master profile");
+
+    // Rejects: ECUC_Lin_00191 => SWS_Lin_00272
+    // Rejects: ECUC_LinSM_00211 => SWS_LinSM_00243
+    // Rejects: ECUC_LinIf_00045 => SWS_LinIf_00561
+    // Rejects: ECUC_LinIf_00657 => SWS_LinIf_00872
+    // Rejects: ECUC_LinIf_00017 => SWS_LinIf_00588, SWS_LinIf_00470
+    // Rejects: ECUC_LinIf_00649 => SWS_LinIf_00763
+    let source = base
+        .iter()
+        .find(|s| s.logical_path() == "lin_ecuc.arxml")
+        .unwrap();
+    let xml = std::str::from_utf8(source.bytes()).unwrap();
+    let mutate = |needle: &str, replacement: &str| {
+        assert!(xml.contains(needle), "missing needle {needle}");
         let mut modified = base.clone();
         let lin_file = modified
             .iter_mut()
-            .find(|s| s.logical_path() == "lin_ecuc.arxml")
+            .find(|s| s.logical_path() == source.logical_path())
             .unwrap();
-        let xml = String::from_utf8(lin_file.bytes().to_vec()).unwrap();
-        assert!(xml.contains(needle), "missing needle {needle}");
         *lin_file = InputSource::new(
-            "lin_ecuc.arxml",
+            source.logical_path(),
             xml.replacen(needle, replacement, 1).into_bytes(),
         )
         .unwrap();
-        let err = build(&modified).err().expect("expected rejection");
+        let errors = build(&modified).err().expect("expected rejection");
         assert!(
-            err.iter().any(|d| d.code == expected_code),
-            "expected {expected_code} for {replacement}, got {err:#?}"
+            errors
+                .iter()
+                .any(|d| d.code == "TARGET_PARAMETER_UNSUPPORTED"),
+            "expected unsupported parameter for {replacement}, got {errors:#?}"
         );
     };
 
-    mutate(
-        "<DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">/AUTOSAR/EcucDefs/Lin/LinGlobalConfig/LinChannel/LinNodeType</DEFINITION-REF>\n                  <VALUE>MASTER</VALUE>",
-        "<DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">/AUTOSAR/EcucDefs/Lin/LinGlobalConfig/LinChannel/LinNodeType</DEFINITION-REF>\n                  <VALUE>SLAVE</VALUE>",
-        "TARGET_PARAMETER_UNSUPPORTED",
+    let change_value = |param: &str, original: &str, new: &str| {
+        let field = format!("/{param}</DEFINITION-REF>\n                  <VALUE>");
+        mutate(
+            &format!("{field}{original}</VALUE>"),
+            &format!("{field}{new}</VALUE>"),
+        );
+    };
+    for param in ["LinNodeType", "LinSMNodeType"] {
+        change_value(param, "MASTER", "SLAVE");
+    }
+    for switch in [
+        "LinIfTpSupported",
+        "LinIfBusMirroringSupported",
+        "LinIfMultipleDriversSupported",
+        "LinIfMultipleTrcvDriverSupported",
+        "LinIfNcOptionalRequestSupported",
+    ] {
+        change_value(switch, "false", "true");
+    }
+    for frame in [
+        "EVENT_TRIGGERED",
+        "SPORADIC",
+        "ASSIGN",
+        "ASSIGN_FRAME_ID_RANGE",
+        "ASSIGN_NAD",
+        "CONDITIONAL",
+        "FREE",
+        "SAVE_CONFIGURATION",
+        "UNASSIGN",
+    ] {
+        change_value("LinIfFrameType", "UNCONDITIONAL", frame);
+    }
+
+    // Replace the whole choice, including the master-only jitter parameter.
+    let start = xml.find("<SHORT-NAME>LinIfMaster</SHORT-NAME>").unwrap();
+    let master = xml[start..].split_once("</PARAMETER-VALUES>").unwrap().0;
+    let (head, _) = master.split_once("<PARAMETER-VALUES>").unwrap();
+    let slave = format!(
+        r#"{}<PARAMETER-VALUES>
+          <ECUC-TEXTUAL-PARAM-VALUE>
+            <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfNodeType/LinIfSlave/LinIfLinProtocolVersion</DEFINITION-REF>
+            <VALUE>LIN22</VALUE>
+          </ECUC-TEXTUAL-PARAM-VALUE>
+"#,
+        head.replace("LinIfMaster", "LinIfSlave")
     );
-    mutate(
-        "<DEFINITION-REF DEST=\"ECUC-BOOLEAN-PARAM-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGeneral/LinIfTpSupported</DEFINITION-REF>\n                  <VALUE>false</VALUE>",
-        "<DEFINITION-REF DEST=\"ECUC-BOOLEAN-PARAM-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGeneral/LinIfTpSupported</DEFINITION-REF>\n                  <VALUE>true</VALUE>",
-        "TARGET_PARAMETER_UNSUPPORTED",
-    );
-    mutate(
-        "<DEFINITION-REF DEST=\"ECUC-BOOLEAN-PARAM-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGeneral/LinIfBusMirroringSupported</DEFINITION-REF>\n                  <VALUE>false</VALUE>",
-        "<DEFINITION-REF DEST=\"ECUC-BOOLEAN-PARAM-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGeneral/LinIfBusMirroringSupported</DEFINITION-REF>\n                  <VALUE>true</VALUE>",
-        "TARGET_PARAMETER_UNSUPPORTED",
-    );
-    mutate(
-        "<DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfFrameType</DEFINITION-REF>\n                  <VALUE>UNCONDITIONAL</VALUE>",
-        "<DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfFrameType</DEFINITION-REF>\n                  <VALUE>EVENT_TRIGGERED</VALUE>",
-        "TARGET_PARAMETER_UNSUPPORTED",
-    );
-    mutate(
-        "<DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">/AUTOSAR/EcucDefs/LinSM/LinSMConfigSet/LinSMChannel/LinSMNodeType</DEFINITION-REF>\n                  <VALUE>MASTER</VALUE>",
-        "<DEFINITION-REF DEST=\"ECUC-ENUMERATION-PARAM-DEF\">/AUTOSAR/EcucDefs/LinSM/LinSMConfigSet/LinSMChannel/LinSMNodeType</DEFINITION-REF>\n                  <VALUE>SLAVE</VALUE>",
-        "TARGET_PARAMETER_UNSUPPORTED",
-    );
+    mutate(master, &slave);
+}
+
+#[test]
+fn mixed_bus_profile_rejects_selective_wakeup_and_power_control() {
+    use crate::support::ecum_wdg_cantrcv::cantrcv_module_xml;
+    use crate::support::os_variants::insert_ecuc_module;
+
+    // Rejects: ECUC_CanTrcv_00160 => SWS_CanTrcv_00177
+    for (power, pn) in [(false, false), (false, true), (true, false)] {
+        let mut sources = full_lin_stack_variant();
+        insert_ecuc_module(&mut sources, &cantrcv_module_xml(power, pn, None));
+        let result = build(&sources);
+        if power || pn {
+            let errors = result.err().expect("unsupported transceiver option");
+            assert!(
+                errors
+                    .iter()
+                    .any(|d| d.code == "TARGET_PARAMETER_UNSUPPORTED"),
+                "{errors:#?}"
+            );
+        } else {
+            let plan = result.expect("LIN and CAN transceivers together");
+            assert!(plan.description().cantrcv.is_some());
+        }
+    }
 }

@@ -55,7 +55,7 @@ fn emit_lin(
         (
             "LIN_CHANNEL_COUNT",
             &format!("{}u", config.channels.len()),
-            "ECUC_Lin_00182: Number of configured LinChannel instances.",
+            "ECUC_Lin_00069: Number of configured LinChannel instances.",
         ),
     ] {
         macros.push_str(&format!("#define {name} {value} /**< {ecuc} */\n"));
@@ -166,12 +166,12 @@ fn emit_lin_trcv(
         (
             "LINTRCV_VERSION_INFO_API",
             std_switch(config.version_info_api),
-            "ECUC_LinTrcv_00002: LinTrcvVersionInfoApi.",
+            "ECUC_LinTrcv_00003: LinTrcvVersionInfoApi.",
         ),
         (
             "LINTRCV_CHANNEL_COUNT",
             &format!("{}u", config.channels.len()),
-            "ECUC_LinTrcv_00005: Number of configured LinTrcvChannel instances.",
+            "ECUC_LinTrcv_00091: Number of configured LinTrcvChannel instances.",
         ),
     ] {
         macros.push_str(&format!("#define {name} {value} /**< {ecuc} */\n"));
@@ -303,22 +303,22 @@ fn emit_lin_if(
         (
             "LINIF_DEV_ERROR_DETECT",
             std_switch(config.dev_error_detect),
-            "ECUC_LinIf_00630: LinIfDevErrorDetect.",
+            "ECUC_LinIf_00010: LinIfDevErrorDetect.",
         ),
         (
             "LINIF_VERSION_INFO_API",
             std_switch(config.version_info_api),
-            "ECUC_LinIf_00632: LinIfVersionInfoApi.",
+            "ECUC_LinIf_00053: LinIfVersionInfoApi.",
         ),
         (
             "LINIF_TRCV_DRIVER_SUPPORTED",
             std_switch(config.trcv_driver_supported),
-            "ECUC_LinIf_00631: LinIfTrcvDriverSupported.",
+            "ECUC_LinIf_00635: LinIfTrcvDriverSupported.",
         ),
         (
             "LINIF_CHANNEL_COUNT",
             &format!("{}u", config.channels.len()),
-            "ECUC_LinIf_00599: Number of configured LinIfChannel instances.",
+            "ECUC_LinIf_00364: Number of configured LinIfChannel instances.",
         ),
     ] {
         macros.push_str(&format!("#define {name} {value} /**< {ecuc} */\n"));
@@ -546,12 +546,12 @@ fn emit_lin_sm(
         (
             "LINSM_DEV_ERROR_DETECT",
             std_switch(config.dev_error_detect),
-            "ECUC_LinSM_00105: LinSMDevErrorDetect.",
+            "ECUC_LinSM_00206: LinSMDevErrorDetect.",
         ),
         (
             "LINSM_VERSION_INFO_API",
             std_switch(config.version_info_api),
-            "ECUC_LinSM_00106: LinSMVersionInfoApi.",
+            "ECUC_LinSM_00140: LinSMVersionInfoApi.",
         ),
         (
             "LINSM_CHANNEL_COUNT",

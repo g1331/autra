@@ -14,12 +14,12 @@ pub(super) fn emit(
         (
             "CANTRCV_DEV_ERROR_DETECT",
             std_switch(config.dev_error_detect),
-            "ECUC_CanTrcv_00001: CanTrcvDevErrorDetect.",
+            "ECUC_CanTrcv_00152: CanTrcvDevErrorDetect.",
         ),
         (
             "CANTRCV_VERSION_INFO_API",
             std_switch(config.version_info_api),
-            "ECUC_CanTrcv_00016: CanTrcvVersionInfoApi.",
+            "ECUC_CanTrcv_00153: CanTrcvVersionInfoApi.",
         ),
         (
             "CANTRCV_CHANNEL_COUNT",
