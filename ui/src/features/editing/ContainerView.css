@@ -162,11 +162,12 @@
   background: var(--hover);
 }
 .parameter-grid tr.is-locate-highlight {
-  background: var(--warning-bg);
-  box-shadow: inset 3px 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
+  color: var(--selection-text);
 }
 .parameter-grid tr.is-locate-highlight > th:first-child {
-  box-shadow: inset 3px 0 var(--primary);
+  font-weight: 600;
+  color: var(--selection-text);
 }
 /* Precision signal path schematic and flat CAN matrix overview (zero card nesting). */
 .overview-stack {

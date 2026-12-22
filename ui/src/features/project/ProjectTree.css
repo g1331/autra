@@ -232,9 +232,9 @@
   background: var(--hover);
 }
 .tree-row.is-revealed {
-  background: var(--selection);
+  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
   color: var(--selection-text);
-  box-shadow: inset 2px 0 var(--primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, transparent);
 }
 .tree-row > button.tree-toggle-btn {
   padding: 0;

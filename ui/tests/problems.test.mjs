@@ -9,6 +9,8 @@ import { ToolWindows } from '../src/app/ToolWindows';
 import { initialState } from './support/workbench-state.mjs';
 import { withCommands } from './support/commands.mjs';
 import { ProblemsTable, RejectionDetails } from '../src/app/Problems';
+import { resolveSmartFixRoute } from '../src/app/problemGuidance';
+import { SYSTEM_IO_OVERVIEW_MODULES } from '../src/features/views/model/moduleNavigation';
 import { workbenchStyles } from './support/workbench-styles.mjs';
 import { chooseSelectOption } from './support/select.mjs';
 
@@ -464,4 +466,134 @@ test('Problems drawer header exposes Export validation report popover for HTML, 
   fireEvent.click(busyTrigger);
   expect(view.queryByTestId('problems-export-report-popover')).toBeNull();
   expect(exportValidationReport).not.toHaveBeenCalled();
+});
+
+test('resolveSmartFixRoute routes all 9 System & I/O modules to system-io and keeps ECUC-only M4/v0.5.0 modules on honest Locate fallback', () => {
+  const systemIoModules = ['EcuM', 'WdgM', 'WdgIf', 'Wdg', 'Gpt', 'IoHwAb', 'Dio', 'Adc', 'Pwm'];
+  expect([...SYSTEM_IO_OVERVIEW_MODULES]).toEqual(systemIoModules);
+
+  for (const mod of systemIoModules) {
+    const obj = object(`obj-${mod.toLowerCase()}`, `${mod}Config`, mod);
+    expect(resolveSmartFixRoute({ module: mod, object: obj, path: obj.path })).toEqual({
+      domain: 'system-io',
+      labelKey: 'editor.problems.fixInSystemIo',
+      focus: { moduleId: mod },
+    });
+  }
+
+  // Even with populated comm/diag models, modules without dedicated domain-view projections
+  // return null so Problems offers direct 1-click Locate to the exact ECUC container/field.
+  const populatedComm = {
+    channels: [{ id: 'CAN0', name: 'CAN0' }],
+    frames: [{ id: 'f1', name: 'Frame1', channelId: 'CAN0', signals: [] }],
+  };
+  const populatedDiag = {
+    available: true,
+    dids: [],
+    routines: [],
+    securityRows: [],
+    dem: { available: true, events: [] },
+    nvm: { available: true, blocks: [] },
+  };
+  for (const ecucOnlyMod of ['MemAcc', 'FiM', 'CanTrcv', 'Xcp']) {
+    const obj = object(`obj-${ecucOnlyMod.toLowerCase()}`, `${ecucOnlyMod}Config`, ecucOnlyMod);
+    expect(
+      resolveSmartFixRoute({
+        module: ecucOnlyMod,
+        object: obj,
+        path: obj.path,
+        comm: populatedComm,
+        diag: populatedDiag,
+      }),
+    ).toBeNull();
+  }
+});
+
+test('ProblemsTable dispatches focusSystemIo for System & I/O modules and uses direct Locate for ECUC-only modules', async () => {
+  const focusSystemIo = vi.fn();
+  const focusDiagnostics = vi.fn();
+  const focusCommunication = vi.fn();
+  const focusScheduling = vi.fn();
+  const c = controller({
+    projection: {
+      objects: [
+        object('wdgm', 'WdgMGeneral', 'WdgM'),
+        object('dio', 'DioPortA', 'Dio'),
+        object('memacc', 'MemAccArea0', 'MemAcc'),
+        object('fim', 'FiMFID0', 'FiM'),
+        object('cantrcv', 'CanTrcvCh0', 'CanTrcv'),
+        object('xcp', 'XcpConfig', 'Xcp'),
+      ],
+      fields: [],
+      sources: [{ sourceId: 'source', path: 'Ecuc.arxml' }],
+    },
+    diagnostics: [
+      diagnostic('WDGM_ERR', 'error', { objectId: 'wdgm' }),
+      diagnostic('DIO_WARN', 'warning', { objectId: 'dio' }),
+      diagnostic('MEMACC_ERR', 'error', { objectId: 'memacc' }),
+      diagnostic('FIM_ERR', 'error', { objectId: 'fim' }),
+      diagnostic('CANTRCV_ERR', 'error', { objectId: 'cantrcv' }),
+      diagnostic('XCP_ERR', 'error', { objectId: 'xcp' }),
+    ],
+    integrationIssues: [],
+    focusSystemIo,
+    focusDiagnostics,
+    focusCommunication,
+    focusScheduling,
+  });
+
+  const view = render(createElement(ProblemsTable, { controller: c }));
+
+  // System & I/O rows expose Fix in System & I/O + secondary ECUC tree button
+  const wdgmRow = view.container.querySelector('[data-problem-code="WDGM_ERR"]');
+  const smartBtn = within(wdgmRow).getByTestId('problem-smart-fix-btn');
+  expect(smartBtn.textContent).toBe('Fix in System & I/O');
+  fireEvent.click(smartBtn);
+  await vi.waitFor(() => expect(focusSystemIo).toHaveBeenCalledWith({ moduleId: 'WdgM' }));
+  expect(c.guardContext).toHaveBeenCalled();
+
+  fireEvent.click(within(wdgmRow).getByTestId('problem-ecuc-tree-btn'));
+  await vi.waitFor(() => expect(c.selectObject).toHaveBeenCalledWith('wdgm'));
+
+  // Double-clicking a Dio row also dispatches focusSystemIo
+  const dioRow = view.container.querySelector('[data-problem-code="DIO_WARN"]');
+  fireEvent.doubleClick(dioRow);
+  await vi.waitFor(() => expect(focusSystemIo).toHaveBeenCalledWith({ moduleId: 'Dio' }));
+
+  // ECUC-only modules (MemAcc, FiM, CanTrcv, Xcp) offer direct Locate without bogus domain-tab smart-fix
+  for (const [code, id] of [
+    ['MEMACC_ERR', 'memacc'],
+    ['FIM_ERR', 'fim'],
+    ['CANTRCV_ERR', 'cantrcv'],
+    ['XCP_ERR', 'xcp'],
+  ]) {
+    const row = view.container.querySelector(`[data-problem-code="${code}"]`);
+    expect(within(row).queryByTestId('problem-smart-fix-btn')).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: translate('action.locate') }));
+    await vi.waitFor(() => expect(c.selectObject).toHaveBeenCalledWith(id));
+  }
+  expect(focusDiagnostics).not.toHaveBeenCalled();
+  expect(focusCommunication).not.toHaveBeenCalled();
+
+  // Chinese localization renders 系统外设视图修复
+  cleanup();
+  previewLanguage('zh-CN');
+  const zhView = render(createElement(ProblemsTable, { controller: c }));
+  const zhRow = zhView.container.querySelector('[data-problem-code="WDGM_ERR"]');
+  expect(within(zhRow).getByTestId('problem-smart-fix-btn').textContent).toBe('系统外设视图修复');
+
+  // Without focusSystemIo handler, System & I/O rows fall back cleanly to Locate
+  cleanup();
+  previewLanguage('en');
+  const noSysIoCtrl = controller({
+    projection: c.projection,
+    diagnostics: [diagnostic('WDGM_ERR', 'error', { objectId: 'wdgm' })],
+    integrationIssues: [],
+  });
+  const fallbackView = render(createElement(ProblemsTable, { controller: noSysIoCtrl }));
+  const fallbackRow = fallbackView.container.querySelector('[data-problem-code="WDGM_ERR"]');
+  expect(within(fallbackRow).queryByTestId('problem-smart-fix-btn')).toBeNull();
+  expect(
+    within(fallbackRow).getByRole('button', { name: translate('action.locate') }),
+  ).toBeTruthy();
 });
