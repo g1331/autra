@@ -616,6 +616,3 @@ tr[aria-current='true'] {
   background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
   color: var(--selection-text);
 }
-tr[aria-current='true'] > td:first-child {
-  font-weight: 600;
-}
