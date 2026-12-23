@@ -33,9 +33,11 @@ label.checkbox-field > input[type='checkbox'] {
   align-items: center;
   gap: 8px;
   margin-top: 6px;
+  min-width: 0;
 }
 .path-picker > input {
   flex: 1;
+  min-width: 0;
 }
 .path-picker > button {
   flex: none;

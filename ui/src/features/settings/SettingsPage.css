@@ -118,6 +118,9 @@
   color: var(--text);
   white-space: nowrap;
 }
+.settings-tool-field {
+  min-width: 0;
+}
 .settings-tool-field .path-picker {
   margin-top: 0;
 }
@@ -127,12 +130,15 @@
   gap: 6px;
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 .catalog-row-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
 }
 .catalog-row-actions {
   display: flex;

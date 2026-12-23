@@ -1324,13 +1324,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   min-width: 0;
 }
 .asm-summary-title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .asm-summary-meta {
@@ -1341,11 +1343,14 @@
   flex-wrap: wrap;
   font-size: 11.5px;
   color: var(--secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .asm-inline-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 7px 10px;
   border-radius: 5px;
@@ -1353,6 +1358,12 @@
   background: var(--surface);
   font-size: 12px;
   color: var(--text);
+  min-width: 0;
+}
+.asm-inline-banner > span {
+  min-width: 0;
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
 }
 .asm-inline-banner.is-warning {
   border-color: var(--warning);
@@ -1373,12 +1384,18 @@
   background: var(--warning-bg);
   font-size: 12px;
   color: var(--text);
+  min-width: 0;
 }
 .asm-shared-impact-head {
   display: flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asm-shared-impact-head > svg {
+  flex-shrink: 0;
 }
 .asm-interface-members {
   display: flex;
@@ -1388,6 +1405,7 @@
   border-radius: 5px;
   border: 1px solid var(--line);
   background: var(--surface);
+  min-width: 0;
 }
 .asm-member-row {
   display: flex;
@@ -1400,6 +1418,7 @@
   background: var(--card);
   border: 1px solid var(--line);
   font-size: 11.5px;
+  min-width: 0;
 }
 .asm-member-main {
   display: inline-flex;
@@ -1407,6 +1426,7 @@
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .asm-queue-len-input {
   display: inline-flex;
@@ -1427,6 +1447,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+.asm-blocker-row > span {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
 }
 .asm-seq-compare {
   display: flex;
@@ -1436,6 +1462,7 @@
   border-radius: 5px;
   border: 1px solid var(--line);
   background: var(--surface);
+  min-width: 0;
 }
 .asm-seq-compare-title {
   font-size: 12px;
@@ -1450,11 +1477,13 @@
   border-radius: 4px;
   background: var(--card);
   border: 1px solid var(--line);
+  min-width: 0;
 }
 .asm-seq-task-name {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 .asm-seq-sides {
   display: flex;
@@ -1462,6 +1491,7 @@
   gap: 8px;
   flex-wrap: wrap;
   font-size: 11.5px;
+  min-width: 0;
 }
 .asm-seq-list {
   display: inline-flex;
@@ -1469,6 +1499,8 @@
   gap: 6px;
   flex-wrap: wrap;
   color: var(--secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .asm-seq-list.is-after {
   color: var(--text);
