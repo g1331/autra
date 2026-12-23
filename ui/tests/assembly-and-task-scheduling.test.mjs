@@ -9,6 +9,7 @@ import { SchedulingView } from '../src/features/views/SchedulingView';
 import {
   buildAssemblyViewModel,
   findReplaceableConnector,
+  formatReservedPositions,
   nextAvailableTaskPosition,
 } from '../src/features/views/model/assembly';
 import {
@@ -1543,5 +1544,82 @@ describe('Multi-instance authoring and task mapping', () => {
     fireEvent.keyDown(byId('port-assembly-panel'), { key: 'Escape' });
     fireEvent.keyDown(byId('port-assembly-panel'), { key: 'Escape' });
     expect(byId('asm-connect-port-toggle-btn').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('formatReservedPositions sorts numerically ascending, deduplicates, and compacts contiguous runs', () => {
+    expect(formatReservedPositions([])).toEqual({
+      sorted: [],
+      compact: '',
+      full: '',
+      compressed: false,
+    });
+    expect(formatReservedPositions([0])).toEqual({
+      sorted: [0],
+      compact: '0',
+      full: '0',
+      compressed: false,
+    });
+    expect(formatReservedPositions([1, 9, 10, 11, 12, 2, 3, 7, 8, 0])).toEqual({
+      sorted: [0, 1, 2, 3, 7, 8, 9, 10, 11, 12],
+      compact: '0–3, 7–12',
+      full: '0, 1, 2, 3, 7, 8, 9, 10, 11, 12',
+      compressed: true,
+    });
+    // Duplicates and non-finite inputs are cleaned before range formatting
+    expect(formatReservedPositions([15, 3, 1, 2, 2, 0, 3, 8, 9, 5, Number.NaN])).toEqual({
+      sorted: [0, 1, 2, 3, 5, 8, 9, 15],
+      compact: '0–3, 5, 8–9, 15',
+      full: '0, 1, 2, 3, 5, 8, 9, 15',
+      compressed: true,
+    });
+    // Non-contiguous slots stay uncompressed with compressed: false
+    expect(formatReservedPositions([20, 4, 0, 12, 8])).toEqual({
+      sorted: [0, 4, 8, 12, 20],
+      compact: '0, 4, 8, 12, 20',
+      full: '0, 4, 8, 12, 20',
+      compressed: false,
+    });
+  });
+
+  test('EventBindingDialog renders 10+ unsorted BSW reserved slots cleanly below the position input with compact ranges, full tooltip, and intact label in zh-CN & EN', () => {
+    const unsortedSlots = [1, 9, 10, 11, 12, 2, 3, 7, 8, 0];
+    const makeProjectionWithSlots = (slots) => {
+      const projection = buildMultiInstanceAssemblyProjection();
+      projection.tasks[0].reservedPositions = slots;
+      return projection;
+    };
+
+    // zh-CN with contiguous runs -> compact range + full sorted tooltip
+    open('tasks', { assemblyProjection: makeProjectionWithSlots(unsortedSlots) });
+    click('sched-bind-event-btn');
+    const posInputZh = document.getElementById('sched-bind-position-input');
+    const posLabelZh = document.querySelector('label[for="sched-bind-position-input"]');
+    const hintZh = byId('event-bind-reserved-slots');
+    expect(posLabelZh.textContent).toBe('任务内位置（RtePositionInTask）');
+    expect(posLabelZh.contains(hintZh)).toBe(false);
+    expect(posInputZh.getAttribute('aria-describedby')).toBe('sched-bind-reserved-slots');
+    expect(hintZh.textContent).toBe('BSW 占用槽：0–3, 7–12');
+    expect(hintZh.getAttribute('title')).toBe('BSW 占用槽：0, 1, 2, 3, 7, 8, 9, 10, 11, 12');
+
+    // Validation still rejects reserved slots and accepts free slots (e.g., 4)
+    change(posInputZh, '10');
+    expect(byId('event-bind-apply-btn').disabled).toBe(true);
+    change(posInputZh, '4');
+    expect(byId('event-bind-apply-btn').disabled).toBe(false);
+    cleanup();
+
+    // EN with 16 non-contiguous unsorted slots -> sorted list without redundant tooltip
+    previewLanguage('en');
+    const nonContig = [30, 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28];
+    open('tasks', { assemblyProjection: makeProjectionWithSlots(nonContig) });
+    click('sched-bind-event-btn');
+    const posLabelEn = document.querySelector('label[for="sched-bind-position-input"]');
+    const hintEn = byId('event-bind-reserved-slots');
+    expect(posLabelEn.textContent).toBe('Position in task (RtePositionInTask)');
+    expect(posLabelEn.contains(hintEn)).toBe(false);
+    expect(hintEn.textContent).toBe(
+      'BSW reserved: 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30',
+    );
+    expect(hintEn.getAttribute('title')).toBeNull();
   });
 });

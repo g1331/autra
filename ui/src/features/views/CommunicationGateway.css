@@ -608,10 +608,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   font-size: 11px;
   color: var(--error);
   line-height: 1.4;
+  min-width: 0;
+}
+.gw-candidate-reason > span {
+  min-width: 0;
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
 }
 .gw-candidate-reason.is-warn {
   color: var(--warning);

@@ -473,6 +473,51 @@ export function nextAvailableTaskPosition(
   return candidate;
 }
 
+export type FormattedReservedPositions = {
+  /** Deduplicated finite integer positions sorted ascending. */
+  sorted: number[];
+  /** Compact range notation (e.g. "0–3, 7–12") using en-dash for contiguous runs. */
+  compact: string;
+  /** Full comma-separated sorted list (e.g. "0, 1, 2, 3, 7, 8, 9, 10, 11, 12"). */
+  full: string;
+  /** True when compact notation compressed at least one contiguous run. */
+  compressed: boolean;
+};
+
+export function formatReservedPositions(positions: readonly number[]): FormattedReservedPositions {
+  const sorted = Array.from(
+    new Set(positions.filter((n) => Number.isFinite(n) && Number.isInteger(n))),
+  ).sort((a, b) => a - b);
+
+  if (sorted.length === 0) {
+    return { sorted: [], compact: '', full: '', compressed: false };
+  }
+
+  const runs: string[] = [];
+  let start = sorted[0];
+  let end = sorted[0];
+  for (let i = 1; i < sorted.length; i += 1) {
+    const cur = sorted[i];
+    if (cur === end + 1) {
+      end = cur;
+    } else {
+      runs.push(end > start ? `${start}–${end}` : String(start));
+      start = cur;
+      end = cur;
+    }
+  }
+  runs.push(end > start ? `${start}–${end}` : String(start));
+
+  const compact = runs.join(', ');
+  const full = sorted.join(', ');
+  return {
+    sorted,
+    compact,
+    full,
+    compressed: compact !== full,
+  };
+}
+
 export function firstFreeSlotFrom(task: AssemblyTask, startAt = 0): number {
   const reserved = new Set(task.reservedPositions);
   let pos = Math.max(0, startAt);

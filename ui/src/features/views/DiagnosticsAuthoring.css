@@ -108,16 +108,19 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 .diag-form-stack {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 .diag-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
+  min-width: 0;
 }
 .diag-form-grid-4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -128,6 +131,9 @@
   gap: 5px;
   min-width: 0;
 }
+.diag-field .select-trigger {
+  min-width: 0;
+}
 .diag-field-full {
   grid-column: 1 / -1;
 }
@@ -135,21 +141,32 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   font-size: 12px;
   color: var(--secondary);
   min-width: 0;
 }
 .diag-field-label > span:first-child {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .diag-field-hint {
   font-size: 11px;
   color: var(--muted);
-  white-space: nowrap;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.diag-field-subhint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .diag-field input[type='text'] {
   width: 100%;
@@ -264,6 +281,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 .diag-delete-target {
   display: flex;
@@ -299,6 +317,7 @@
   border-radius: 6px;
   background: var(--error-bg);
   border: 1px solid var(--error);
+  min-width: 0;
 }
 .diag-delete-blocked-head {
   display: flex;
@@ -306,11 +325,13 @@
   gap: 6px;
   color: var(--error);
   font-size: 12.5px;
+  min-width: 0;
 }
 .diag-delete-ready {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 .diag-path-list {
   margin: 0;

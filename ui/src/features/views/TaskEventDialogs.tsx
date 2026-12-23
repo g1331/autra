@@ -12,6 +12,7 @@ import {
   eventKindLabelKey,
   firstFreeSlotFrom,
   formatPeriodSeconds,
+  formatReservedPositions,
   nextAvailableTaskPosition,
   shortPathName,
   type AssemblyViewModel,
@@ -95,6 +96,10 @@ export function EventBindingDialog({
   const targetTaskGroup = useMemo(
     () => model.tasks.find((tk) => tk.task.path === targetTaskPath) ?? null,
     [model.tasks, targetTaskPath],
+  );
+  const reservedSlots = useMemo(
+    () => formatReservedPositions(targetTaskGroup?.task.reservedPositions ?? []),
+    [targetTaskGroup],
   );
 
   const [osEventPath, setOsEventPath] = useState<string>(() => {
@@ -531,25 +536,35 @@ export function EventBindingDialog({
             <div className="diag-field">
               <label className="diag-field-label" htmlFor="sched-bind-position-input">
                 <span>{t('editor.sched.events.positionLabel')}</span>
-                {targetTaskGroup?.task.reservedPositions.length ? (
-                  <span className="diag-field-hint mono">
-                    {t('editor.sched.events.reservedSlots', {
-                      slots: targetTaskGroup.task.reservedPositions.join(', '),
-                    })}
-                  </span>
-                ) : null}
               </label>
               <input
                 id="sched-bind-position-input"
                 type="text"
                 inputMode="numeric"
                 className={`mono${positionValid ? '' : ' is-invalid'}`}
+                aria-describedby={
+                  reservedSlots.sorted.length > 0 ? 'sched-bind-reserved-slots' : undefined
+                }
                 value={positionText}
                 onChange={(e) => {
                   setPositionText(e.target.value);
                   invalidatePreview();
                 }}
               />
+              {reservedSlots.sorted.length > 0 ? (
+                <span
+                  id="sched-bind-reserved-slots"
+                  className="diag-field-subhint mono"
+                  data-testid="event-bind-reserved-slots"
+                  title={
+                    reservedSlots.compressed
+                      ? t('editor.sched.events.reservedSlots', { slots: reservedSlots.full })
+                      : undefined
+                  }
+                >
+                  {t('editor.sched.events.reservedSlots', { slots: reservedSlots.compact })}
+                </span>
+              ) : null}
               {!positionValid ? (
                 <span className="cell-hint-err">{t('editor.sched.events.positionInvalid')}</span>
               ) : null}

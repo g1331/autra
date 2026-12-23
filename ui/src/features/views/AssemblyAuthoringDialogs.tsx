@@ -603,7 +603,9 @@ export function AddPortDialog({
                     ? t('editor.sched.assembly.operationsHeading')
                     : t('editor.sched.assembly.dataElementsHeading')}
                 </span>
-                <span className="mono diag-field-hint">{selectedInterface.path}</span>
+                <span className="mono diag-field-hint" title={selectedInterface.path}>
+                  {selectedInterface.path}
+                </span>
               </div>
               {selectedInterface.members.map((member) => (
                 <div key={member.path} className="asm-member-row">
