@@ -1,11 +1,12 @@
-use autosar_config_core::Workspace;
 use autosar_config_core::arxml::diagnostics::DiagnosticChange;
 use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
 use autosar_config_core::ldf::{
-    LdfWorkspaceImportRequest, apply_ldf_workspace_import, preview_ldf_workspace_import,
+    LdfEncodingRule, LdfImportOptions, LdfWorkspaceImportRequest, apply_ldf_workspace_import,
+    parse_ldf_file, preview_ldf_import, preview_ldf_workspace_import,
 };
 use autosar_config_core::odx::{ODX_MODEL_VERSION, validate_odx_d_xml};
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
+use autosar_config_core::{Workspace, decode_network_text};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -1205,6 +1206,460 @@ Schedule_tables {
                 && item["required"] == true
                 && item["found"] == true)
     );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn build_ldf_bytes(
+    header_comment: &[u8],
+    logical_zero_desc: &[u8],
+    logical_one_desc: &[u8],
+    temp_unit: &[u8],
+    delay_unit: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.extend_from_slice(header_comment);
+    out.extend_from_slice(
+        br#"LIN_description_file;
+LIN_protocol_version = "2.2";
+LIN_language_version = "2.2";
+LIN_speed = 19.2 kbps;
+Channel_name = "LinBody";
+
+Nodes {
+  Master: BodyMaster, 10 ms, 0.5 ms;
+  Slaves: MirrorSlave;
+}
+
+Signals {
+  MirrorCmd: 8, 0, BodyMaster, MirrorSlave;
+  MirrorTemp: 8, 0, MirrorSlave, BodyMaster;
+}
+
+Frames {
+  MirrorCmdFrame: 1, BodyMaster, 1 {
+    MirrorCmd, 0;
+  }
+  MirrorTempFrame: 2, MirrorSlave, 1 {
+    MirrorTemp, 0;
+  }
+}
+
+Schedule_tables {
+  MainTable {
+    MirrorCmdFrame delay 20 ms;
+    MirrorTempFrame delay 20 ms;
+  }
+}
+
+Signal_encoding_types {
+  MirrorStateEnc {
+    logical_value, 0, ""#,
+    );
+    out.extend_from_slice(logical_zero_desc);
+    out.extend_from_slice(
+        br#"";
+    logical_value, 1, ""#,
+    );
+    out.extend_from_slice(logical_one_desc);
+    out.extend_from_slice(
+        br#"";
+  }
+  SensorUnitEnc {
+    physical_value, 0, 255, 0.5, -40, ""#,
+    );
+    out.extend_from_slice(temp_unit);
+    out.extend_from_slice(
+        br#"";
+    physical_value, 0, 100, 1, 0, ""#,
+    );
+    out.extend_from_slice(delay_unit);
+    out.extend_from_slice(
+        br#"";
+  }
+}
+
+Signal_representation {
+  MirrorStateEnc: MirrorCmd;
+  SensorUnitEnc: MirrorTemp;
+}
+"#,
+    );
+    out
+}
+
+#[test]
+fn cli_import_ldf_supports_gb18030_preview_and_write() {
+    let dir = temp_dir("import-ldf-gb18030");
+    let (manifest, ws) = create_dbc_project(&dir.join("proj"), "CliLdfGb18030Ecu", false);
+
+    // Raw GB18030 bytes (invalid UTF-8):
+    //   comment: "// 车身后视镜控制\n"
+    //   logical 0: "已折叠"
+    //   logical 1: "已展开"
+    //   temp_unit: "电机转速𠀀" (includes 4-byte GB18030 code point)
+    let gb18030_bytes = build_ldf_bytes(
+        b"// \xb3\xb5\xc9\xed\xba\xf3\xca\xd3\xbe\xb5\xbf\xd8\xd6\xc6\n",
+        b"\xd2\xd1\xd5\xdb\xb5\xfe",
+        b"\xd2\xd1\xd5\xb9\xbf\xaa",
+        b"\xb5\xe7\xbb\xfa\xd7\xaa\xcb\xd9\x95\x32\x82\x36",
+        b"ms",
+    );
+    assert!(
+        std::str::from_utf8(&gb18030_bytes).is_err(),
+        "fixture must be non-UTF-8 GB18030"
+    );
+
+    let ldf_path = dir.join("body_gb18030.ldf");
+    fs::write(&ldf_path, &gb18030_bytes).unwrap();
+
+    // Shared core decoder and parse_ldf_file preserve the GB18030 text losslessly.
+    let decoded = decode_network_text(&gb18030_bytes);
+    assert!(decoded.starts_with("// 车身后视镜控制\n"));
+    let parsed = parse_ldf_file(&ldf_path).unwrap();
+    assert!(matches!(
+        &parsed.signal_encodings[0].rules[0],
+        LdfEncodingRule::Logical {
+            description: Some(text),
+            ..
+        } if text == "已折叠"
+    ));
+    assert!(matches!(
+        &parsed.signal_encodings[0].rules[1],
+        LdfEncodingRule::Logical {
+            description: Some(text),
+            ..
+        } if text == "已展开"
+    ));
+    assert!(matches!(
+        &parsed.signal_encodings[1].rules[0],
+        LdfEncodingRule::Physical {
+            unit: Some(text),
+            ..
+        } if text == "电机转速𠀀"
+    ));
+
+    // Matches desktop workspace LDF preview on the same file.
+    let desktop_preview = preview_ldf_workspace_import(
+        &ws,
+        &LdfWorkspaceImportRequest {
+            ldf_path: ldf_path.to_string_lossy().into_owned(),
+            include_trcv: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(desktop_preview.source_lines[0], "// 车身后视镜控制");
+    assert_eq!(desktop_preview.stats.in_file_frame_count, 2);
+    assert_eq!(desktop_preview.stats.in_file_signal_count, 2);
+
+    // 1. Standalone --check --json succeeds and matches core preview_ldf_import.
+    let check_out = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            ldf_path.to_str().unwrap(),
+            "--check",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        check_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&check_out.stderr)
+    );
+    let check_json: serde_json::Value = serde_json::from_slice(&check_out.stdout).unwrap();
+    let expected_preview = preview_ldf_import(&decoded, &LdfImportOptions::default()).unwrap();
+    assert_eq!(check_json["written"], false);
+    assert_eq!(check_json["stats"]["channelName"], "LinBody");
+    assert_eq!(check_json["stats"]["protocolVersion"], "2.2");
+    assert_eq!(check_json["stats"]["speedBps"], 19200);
+    assert_eq!(check_json["stats"]["frameCount"], 2);
+    assert_eq!(check_json["stats"]["signalCount"], 2);
+    assert_eq!(check_json["stats"]["scheduleTableCount"], 1);
+    assert_eq!(
+        check_json["files"][0]["after"].as_str().unwrap(),
+        expected_preview.generated_arxml
+    );
+
+    // 2. --out <dir> --write writes ARXML cleanly without modifying source LDF bytes.
+    let out_dir = dir.join("out-gb18030");
+    let write_out = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            ldf_path.to_str().unwrap(),
+            "--out",
+            out_dir.to_str().unwrap(),
+            "--write",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        write_out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&write_out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&write_out.stdout).contains("LDF WROTE:"));
+    let out_file = out_dir.join(&expected_preview.files[0].path);
+    assert_eq!(
+        fs::read_to_string(&out_file).unwrap(),
+        expected_preview.generated_arxml
+    );
+    assert_eq!(fs::read(&ldf_path).unwrap(), gb18030_bytes);
+
+    // 3. --project <manifest> --check --json previews without writing; --write persists to project.
+    let proj_check = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            ldf_path.to_str().unwrap(),
+            "--project",
+            manifest.to_str().unwrap(),
+            "--check",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        proj_check.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&proj_check.stderr)
+    );
+    let proj_check_json: serde_json::Value = serde_json::from_slice(&proj_check.stdout).unwrap();
+    assert_eq!(proj_check_json["written"], false);
+    let proj_lin_file = manifest
+        .parent()
+        .unwrap()
+        .join(&expected_preview.files[0].path);
+    assert!(!proj_lin_file.exists());
+
+    let proj_write = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            ldf_path.to_str().unwrap(),
+            "--project",
+            manifest.to_str().unwrap(),
+            "--write",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        proj_write.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&proj_write.stderr)
+    );
+    let proj_write_json: serde_json::Value = serde_json::from_slice(&proj_write.stdout).unwrap();
+    assert_eq!(proj_write_json["written"], true);
+    assert_eq!(
+        fs::read_to_string(&proj_lin_file).unwrap(),
+        proj_check_json["files"][0]["after"].as_str().unwrap()
+    );
+
+    // 4. Syntax error after GB18030 comments returns exit 1 (parse error), not exit 3 (UTF-8 IO error).
+    let mut bad_gb18030 = b"// \xb3\xb5\xc9\xed\xba\xf3\xca\xd3\xbe\xb5\xbf\xd8\xd6\xc6\n".to_vec();
+    bad_gb18030.extend_from_slice(b"LIN_description_file;\nLIN_speed = 999 kbps;\n");
+    let bad_path = dir.join("bad_gb18030.ldf");
+    fs::write(&bad_path, &bad_gb18030).unwrap();
+    let bad_out = Command::new(autra_bin())
+        .args(["import-ldf", bad_path.to_str().unwrap(), "--check"])
+        .output()
+        .unwrap();
+    assert_eq!(bad_out.status.code(), Some(1));
+    let bad_stderr = String::from_utf8_lossy(&bad_out.stderr);
+    assert!(
+        bad_stderr.contains("LDF_INVALID_SPEED"),
+        "stderr: {bad_stderr}"
+    );
+    assert!(bad_stderr.contains("line 3"), "stderr: {bad_stderr}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_import_ldf_supports_windows_1252_and_utf8_bom_preview_and_write() {
+    let dir = temp_dir("import-ldf-cp1252");
+    let (manifest, ws) = create_dbc_project(&dir.join("proj"), "CliLdfCp1252Ecu", false);
+
+    // Case A: Isolated Windows-1252 unit symbols (°C = 0xB0 'C', µs = 0xB5 's').
+    let cp1252_units_bytes = build_ldf_bytes(
+        b"// Sensor unit \xb0C, timeout \xb5s\n",
+        b"Off",
+        b"On",
+        b"\xb0C",
+        b"\xb5s",
+    );
+    assert!(std::str::from_utf8(&cp1252_units_bytes).is_err());
+    let units_path = dir.join("units_cp1252.ldf");
+    fs::write(&units_path, &cp1252_units_bytes).unwrap();
+
+    let parsed_units = parse_ldf_file(&units_path).unwrap();
+    assert!(matches!(
+        &parsed_units.signal_encodings[1].rules[0],
+        LdfEncodingRule::Physical {
+            unit: Some(text),
+            ..
+        } if text == "°C"
+    ));
+    assert!(matches!(
+        &parsed_units.signal_encodings[1].rules[1],
+        LdfEncodingRule::Physical {
+            unit: Some(text),
+            ..
+        } if text == "µs"
+    ));
+
+    // Preview (--check --json) and implicit write (--out <dir>) both succeed.
+    let units_check = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            units_path.to_str().unwrap(),
+            "--check",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        units_check.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&units_check.stderr)
+    );
+    let units_check_json: serde_json::Value = serde_json::from_slice(&units_check.stdout).unwrap();
+    assert_eq!(units_check_json["written"], false);
+    assert_eq!(units_check_json["stats"]["channelName"], "LinBody");
+    assert_eq!(units_check_json["stats"]["frameCount"], 2);
+
+    let units_out_dir = dir.join("out-cp1252-units");
+    let units_write = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            units_path.to_str().unwrap(),
+            "--out",
+            units_out_dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        units_write.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&units_write.stderr)
+    );
+    let units_arxml = units_out_dir.join(units_check_json["files"][0]["path"].as_str().unwrap());
+    assert_eq!(
+        fs::read_to_string(&units_arxml).unwrap(),
+        units_check_json["files"][0]["after"].as_str().unwrap()
+    );
+    assert_eq!(fs::read(&units_path).unwrap(), cp1252_units_bytes);
+
+    // Case B: Windows-1252 Latin-1 accented comment + description ("Activé") + units (°C / µs).
+    let cp1252_latin_bytes = build_ldf_bytes(
+        b"// Temp\xe9rature moteur (\xb0C) - d\xe9lai \xb5s - relais command\xe9\n",
+        b"Arr\xeat",
+        b"Activ\xe9",
+        b"\xb0C",
+        b"\xb5s",
+    );
+    assert!(std::str::from_utf8(&cp1252_latin_bytes).is_err());
+    let latin_path = dir.join("latin_cp1252.ldf");
+    fs::write(&latin_path, &cp1252_latin_bytes).unwrap();
+
+    let parsed_latin = parse_ldf_file(&latin_path).unwrap();
+    assert!(matches!(
+        &parsed_latin.signal_encodings[0].rules[1],
+        LdfEncodingRule::Logical {
+            description: Some(text),
+            ..
+        } if text == "Activé"
+    ));
+    let desktop_latin = preview_ldf_workspace_import(
+        &ws,
+        &LdfWorkspaceImportRequest {
+            ldf_path: latin_path.to_string_lossy().into_owned(),
+            include_trcv: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        desktop_latin.source_lines[0],
+        "// Température moteur (°C) - délai µs - relais commandé"
+    );
+
+    let latin_write = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            latin_path.to_str().unwrap(),
+            "--project",
+            manifest.to_str().unwrap(),
+            "--write",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        latin_write.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&latin_write.stderr)
+    );
+    let latin_json: serde_json::Value = serde_json::from_slice(&latin_write.stdout).unwrap();
+    assert_eq!(latin_json["written"], true);
+    assert_eq!(latin_json["stats"]["frameCount"], 2);
+    let proj_lin_file = manifest
+        .parent()
+        .unwrap()
+        .join(latin_json["files"][0]["path"].as_str().unwrap());
+    assert_eq!(
+        fs::read_to_string(&proj_lin_file).unwrap(),
+        latin_json["files"][0]["after"].as_str().unwrap()
+    );
+
+    // Case C: UTF-8 with BOM succeeds cleanly.
+    let mut bom_bytes = vec![0xEF, 0xBB, 0xBF];
+    bom_bytes.extend_from_slice(&build_ldf_bytes(
+        "// UTF-8 BOM °C / 后视镜\n".as_bytes(),
+        "已折叠".as_bytes(),
+        "Activé".as_bytes(),
+        "°C".as_bytes(),
+        "µs".as_bytes(),
+    ));
+    let bom_path = dir.join("utf8_bom.ldf");
+    fs::write(&bom_path, &bom_bytes).unwrap();
+    let bom_check = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            bom_path.to_str().unwrap(),
+            "--check",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        bom_check.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&bom_check.stderr)
+    );
+    let bom_json: serde_json::Value = serde_json::from_slice(&bom_check.stdout).unwrap();
+    assert_eq!(bom_json["written"], false);
+    assert_eq!(bom_json["stats"]["frameCount"], 2);
+
+    // Missing LDF file still returns deterministic runtime exit code 3.
+    let missing = Command::new(autra_bin())
+        .args([
+            "import-ldf",
+            dir.join("missing.ldf").to_str().unwrap(),
+            "--check",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("failed to read LDF"));
 
     let _ = fs::remove_dir_all(&dir);
 }

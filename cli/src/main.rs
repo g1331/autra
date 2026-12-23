@@ -27,7 +27,7 @@ use autosar_config_core::prepared::{
 };
 use autosar_config_core::report::{AUTRA_VERSION, ProjectInspectSummary, ValidationReport};
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
-use autosar_config_core::{DeliveryMode, Workspace};
+use autosar_config_core::{DeliveryMode, Workspace, decode_network_text};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -1056,8 +1056,8 @@ fn run_import_ldf(
     write: bool,
     json: bool,
 ) -> ExitCode {
-    let source = match fs::read_to_string(ldf) {
-        Ok(text) => text,
+    let bytes = match fs::read(ldf) {
+        Ok(bytes) => bytes,
         Err(err) => {
             let _ = writeln!(
                 io::stderr(),
@@ -1067,6 +1067,7 @@ fn run_import_ldf(
             return ExitCode::from(EXIT_RUNTIME_ERROR);
         }
     };
+    let source = decode_network_text(&bytes);
     let should_write = !check && (write || out.is_some());
     let options = LdfImportOptions::default();
 

@@ -26,6 +26,7 @@ pub use model::{
     BuildReport, GenerationPreview, GenerationPreviewFile, GenerationReport, Issue, RunReport,
     SavePreview, SavePreviewFile, WorkspaceHistoryState, WorkspaceView,
 };
+pub use network_text::decode as decode_network_text;
 pub use prepared::{
     ApplicationSource, DeliveryOptions, PreparedProject, prepare_ecu_project,
     prepare_ecu_project_for_mode, prepare_ecu_project_for_workspace_with_options,
