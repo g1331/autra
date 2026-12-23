@@ -171,6 +171,8 @@ Autra follows a strict **"what you see is real, verified capability"** policy.
 
 Each ring summarizes every item in the module's R24-11 SWS (verified, known gaps, not yet reviewed, and outside supported configuration). It is generated from repository requirement accounting on `master` and is **not** a conformance claim.
 
+For the full 123-module Classic AUTOSAR R24-11 BSW/MCAL classification (**38 delivered** on `master`, **7 core planned** around `v1.0.0`, **36 `v1.x+` extensions**, and **42 out-of-scope / vendor-boundary** modules), see the [full R24-11 SWS matrix](https://g1331.github.io/autra/architecture-full.svg) and [Roadmap](docs/architecture/roadmap.md).
+
 ### Boundaries & Independence Notice
 
 - **Host SIL & software-emulation scope**: Current execution targets are controlled Windows and Linux host environments plus `arm-none-eabi-gcc` / `QEMU Cortex-M` software bare-metal gates. Host deterministic SIL, open virtual bus bridges, and QEMU runs validate protocol behavior, state machines, logical timing, and Cortex-M interrupt preemption; they do **not** replace physical MCU electrical sign-off, on-chip flash RWW stalls, hardware watchdog resets, sleep/wake-up current, functional safety certification, or official AUTOSAR conformance certification. Native macOS virtual ECU builds and IPC have not been verified.

@@ -27,6 +27,36 @@ from xml.sax.saxutils import escape
 from autosar_tooling import ROOT, archive_path, requirements
 
 DELIVERED, SUBSTITUTE, ABSENT = "delivered", "substitute", "absent"
+PLANNED_CORE = "planned_core"
+PLANNED_EXTENSION = "planned_extension"
+OUT_OF_SCOPE = "out_of_scope"
+CROSS_CUTTING = "cross_cutting"
+ABSENT_TIERS = (PLANNED_CORE, PLANNED_EXTENSION, OUT_OF_SCOPE)
+
+TIER_META: dict[str, tuple[str, str, str, str, str, str, str]] = {
+    # tier: (legend_label, badge, fill, stroke, label_ink, badge_ink, label_weight)
+    PLANNED_CORE: ("planned (v1.0.0)", "v1.0.0", "#eef2ff", "#6366f1", "#312e81", "#4338ca", "600"),
+    PLANNED_EXTENSION: ("planned (v1.x+)", "v1.x+", "#fffbeb", "#e0a243", "#78350f", "#b45309", "500"),
+    OUT_OF_SCOPE: ("out of scope", "out", "#f3f4f6", "#d1d5db", "#6b7280", "#9ca3af", "400"),
+    CROSS_CUTTING: ("cross-cutting", "per module", "#f8fafc", "#94a3b8", "#475569", "#64748b", "500"),
+}
+
+NOTE_CORE_IPDUM = "v1.0.0 — multiplexed I-PDU host BSW"
+NOTE_CORE_MCAL = "v1.0.0 — real-MCU vendor MCAL seam"
+NOTE_EXT_ETH = "v1.x+ — automotive Ethernet / SOA ecosystem"
+NOTE_EXT_SEC = "v1.x+ — onboard security & crypto stack"
+NOTE_EXT_TIME = "v1.x+ — time sync & timing extension"
+NOTE_EXT_DLT = "v1.x+ — diagnostic log & trace extension"
+NOTE_EXT_MEM = "v1.x+ — bulk NV / EEPROM / memory extension"
+NOTE_EXT_COM = "v1.x+ — large-data, mirroring & transformer extension"
+NOTE_EXT_MCLIB = "v1.x+ — multicore BSW library extension"
+NOTE_OOS_V2X = "out of scope — V2X & EV charging stack"
+NOTE_OOS_FLEXRAY = "out of scope — FlexRay legacy bus stack"
+NOTE_OOS_J1939 = "out of scope — SAE J1939 heavy-duty stack"
+NOTE_OOS_SPECIAL_BUS = "out of scope — CAN XL / TTCAN / wireless Ethernet"
+NOTE_OOS_HW_TEST = "out of scope — vendor MCU hardware self-test"
+NOTE_OOS_SWCLUC = "out of scope — software cluster connection"
+NOTE_OOS_MATH_LIB = "out of scope — fixed-point / interpolation / bit math library"
 
 
 @dataclass(frozen=True)
@@ -34,15 +64,32 @@ class Module:
     label: str
     document: str  # SWS document name without the SWS_ prefix
     status: str = ABSENT
-    note: str = ""  # roadmap stage (docs/architecture/roadmap.md) or what substitutes the module
+    note: str = ""  # concise human-readable roadmap stage, rationale, or substitute label
+    tier: str = ""  # explicit tier for ABSENT modules: PLANNED_CORE / PLANNED_EXTENSION / OUT_OF_SCOPE / CROSS_CUTTING
 
 
-def m(label: str, document: str, note: str = "", status: str = ABSENT) -> Module:
-    return Module(label, document, status, note)
+def m(label: str, document: str, note: str = "", status: str = ABSENT, tier: str = "") -> Module:
+    return Module(label, document, status, note, tier)
 
 
 def d(label: str, document: str) -> Module:
     return Module(label, document, DELIVERED)
+
+
+def planned_core(label: str, document: str, note: str) -> Module:
+    return Module(label, document, ABSENT, note, PLANNED_CORE)
+
+
+def planned_ext(label: str, document: str, note: str) -> Module:
+    return Module(label, document, ABSENT, note, PLANNED_EXTENSION)
+
+
+def out_of_scope(label: str, document: str, note: str) -> Module:
+    return Module(label, document, ABSENT, note, OUT_OF_SCOPE)
+
+
+def cross_spec(label: str, document: str, note: str, tier: str = CROSS_CUTTING) -> Module:
+    return Module(label, document, ABSENT, note, tier)
 
 
 # Every SWS document of R24-11 CP exactly once; load_documents() refuses any difference.
@@ -51,73 +98,119 @@ GROUPS: list[tuple[str, list[Module]]] = [
         d("Os", "OS"), d("BswM", "BSWModeManager"), d("Det", "DefaultErrorTracer"),
         d("EcuM", "ECUStateManager"), d("WdgM", "WatchdogManager"),
         d("WdgIf", "WatchdogInterface"), d("FiM", "FunctionInhibitionManager"),
-        m("HwTm", "HWTestManager"), m("StbM", "SynchronizedTimeBaseManager"),
-        m("Tm", "TimeService"), m("IdsM", "IntrusionDetectionSystemManager"),
-        m("Firewall", "Firewall"), m("SwCluC", "SoftwareClusterConnection", "—")]),
+        out_of_scope("HwTm", "HWTestManager", NOTE_OOS_HW_TEST),
+        planned_ext("StbM", "SynchronizedTimeBaseManager", NOTE_EXT_TIME),
+        planned_ext("Tm", "TimeService", NOTE_EXT_TIME),
+        planned_ext("IdsM", "IntrusionDetectionSystemManager", NOTE_EXT_SEC),
+        planned_ext("Firewall", "Firewall", NOTE_EXT_SEC),
+        out_of_scope("SwCluC", "SoftwareClusterConnection", NOTE_OOS_SWCLUC)]),
     ("Diagnostics", [
         d("Dcm", "DiagnosticCommunicationManager"), d("Dem", "DiagnosticEventManager"),
-        m("Dlt", "DiagnosticLogAndTrace"), d("Xcp", "XCP"),
-        m("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager")]),
+        planned_ext("Dlt", "DiagnosticLogAndTrace", NOTE_EXT_DLT), d("Xcp", "XCP"),
+        out_of_scope("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager", NOTE_OOS_J1939)]),
     ("Memory", [
-        d("NvM", "NVRAMManager"), m("BulkNvM", "BulkNvDataManager"),
+        d("NvM", "NVRAMManager"), planned_ext("BulkNvM", "BulkNvDataManager", NOTE_EXT_MEM),
         d("MemIf", "MemoryAbstractionInterface"), d("MemAcc", "MemoryAccess"),
-        d("Fee", "FlashEEPROMEmulation"), m("Ea", "EEPROMAbstraction")]),
+        d("Fee", "FlashEEPROMEmulation"), planned_ext("Ea", "EEPROMAbstraction", NOTE_EXT_MEM)]),
     ("Communication", [
         d("Com", "COM"), d("PduR", "PDURouter"), d("LSduR", "LSduRouter"), d("ComM", "COMManager"),
-        d("Nm", "NetworkManagementInterface"), m("IpduM", "IPDUMultiplexer"),
-        m("LdCom", "LargeDataCOM"), m("SecOC", "SecureOnboardCommunication"),
-        m("Mirror", "BusMirroring"), m("ComXf", "COMBasedTransformer"),
-        m("E2EXf", "E2ETransformer"), m("SomeIpXf", "SOMEIPTransformer")]),
+        d("Nm", "NetworkManagementInterface"),
+        planned_core("IpduM", "IPDUMultiplexer", NOTE_CORE_IPDUM),
+        planned_ext("LdCom", "LargeDataCOM", NOTE_EXT_COM),
+        planned_ext("SecOC", "SecureOnboardCommunication", NOTE_EXT_SEC),
+        planned_ext("Mirror", "BusMirroring", NOTE_EXT_COM),
+        planned_ext("ComXf", "COMBasedTransformer", NOTE_EXT_COM),
+        planned_ext("E2EXf", "E2ETransformer", NOTE_EXT_COM),
+        planned_ext("SomeIpXf", "SOMEIPTransformer", NOTE_EXT_ETH)]),
     ("CAN", [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
         d("CanSM", "CANStateManager"), d("CanNm", "CANNetworkManagement"),
-        d("CanTrcv", "CANTransceiverDriver"), m("CanXLTrcv", "CANXLTransceiverDriver", "—"),
-        m("CanTSyn", "TimeSyncOverCAN"), m("J1939Tp", "SAEJ1939TransportLayer"),
-        m("J1939Nm", "SAEJ1939NetworkManagement"), m("J1939Rm", "SAEJ1939RequestManager"),
-        m("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol"), m("TtcanIf", "TTCANInterface", "—")]),
+        d("CanTrcv", "CANTransceiverDriver"),
+        out_of_scope("CanXLTrcv", "CANXLTransceiverDriver", NOTE_OOS_SPECIAL_BUS),
+        planned_ext("CanTSyn", "TimeSyncOverCAN", NOTE_EXT_TIME),
+        out_of_scope("J1939Tp", "SAEJ1939TransportLayer", NOTE_OOS_J1939),
+        out_of_scope("J1939Nm", "SAEJ1939NetworkManagement", NOTE_OOS_J1939),
+        out_of_scope("J1939Rm", "SAEJ1939RequestManager", NOTE_OOS_J1939),
+        out_of_scope("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol", NOTE_OOS_J1939),
+        out_of_scope("TtcanIf", "TTCANInterface", NOTE_OOS_SPECIAL_BUS)]),
     ("LIN", [
         d("LinIf", "LINInterface"), d("LinSM", "LINStateManager"),
         d("LinTrcv", "LINTransceiverDriver")]),
     ("FlexRay", [
-        m("FrIf", "FlexRayInterface"), m("FrSM", "FlexRayStateManager"),
-        m("FrNm", "FlexRayNetworkManagement"), m("FrTp", "FlexRayISOTransportLayer"),
-        m("FrArTp", "FlexRayARTransportLayer"), m("FrTrcv", "FlexRayTransceiverDriver"),
-        m("FrTSyn", "TimeSyncOverFlexRay")]),
+        out_of_scope("FrIf", "FlexRayInterface", NOTE_OOS_FLEXRAY),
+        out_of_scope("FrSM", "FlexRayStateManager", NOTE_OOS_FLEXRAY),
+        out_of_scope("FrNm", "FlexRayNetworkManagement", NOTE_OOS_FLEXRAY),
+        out_of_scope("FrTp", "FlexRayISOTransportLayer", NOTE_OOS_FLEXRAY),
+        out_of_scope("FrArTp", "FlexRayARTransportLayer", NOTE_OOS_FLEXRAY),
+        out_of_scope("FrTrcv", "FlexRayTransceiverDriver", NOTE_OOS_FLEXRAY),
+        out_of_scope("FrTSyn", "TimeSyncOverFlexRay", NOTE_OOS_FLEXRAY)]),
     ("Ethernet", [
-        m("EthIf", "EthernetInterface"), m("EthSM", "EthernetStateManager"),
-        m("EthSwt", "EthernetSwitchDriver"), m("EthTrcv", "EthernetTransceiverDriver"),
-        m("TcpIp", "TcpIp"), m("SoAd", "SocketAdaptor"), m("DoIP", "DiagnosticOverIP"),
-        m("Sd", "ServiceDiscovery"), m("SomeIpTp", "SOMEIPTransportProtocol"),
-        m("UdpNm", "UDPNetworkManagement"), m("EthTSyn", "TimeSyncOverEthernet"),
-        m("MACsec", "MACsecKeyAgreement"), m("1722Tp", "IEEE1722TransportLayer"),
-        m("DDS", "DataDistributionService"),
-        m("WEthTrcv", "WirelessEthernetTransceiverDriver")]),
+        planned_ext("EthIf", "EthernetInterface", NOTE_EXT_ETH),
+        planned_ext("EthSM", "EthernetStateManager", NOTE_EXT_ETH),
+        planned_ext("EthSwt", "EthernetSwitchDriver", NOTE_EXT_ETH),
+        planned_ext("EthTrcv", "EthernetTransceiverDriver", NOTE_EXT_ETH),
+        planned_ext("TcpIp", "TcpIp", NOTE_EXT_ETH),
+        planned_ext("SoAd", "SocketAdaptor", NOTE_EXT_ETH),
+        planned_ext("DoIP", "DiagnosticOverIP", NOTE_EXT_ETH),
+        planned_ext("Sd", "ServiceDiscovery", NOTE_EXT_ETH),
+        planned_ext("SomeIpTp", "SOMEIPTransportProtocol", NOTE_EXT_ETH),
+        planned_ext("UdpNm", "UDPNetworkManagement", NOTE_EXT_ETH),
+        planned_ext("EthTSyn", "TimeSyncOverEthernet", NOTE_EXT_ETH),
+        planned_ext("MACsec", "MACsecKeyAgreement", NOTE_EXT_ETH),
+        planned_ext("1722Tp", "IEEE1722TransportLayer", NOTE_EXT_ETH),
+        planned_ext("DDS", "DataDistributionService", NOTE_EXT_ETH),
+        out_of_scope("WEthTrcv", "WirelessEthernetTransceiverDriver", NOTE_OOS_SPECIAL_BUS)]),
     ("Crypto", [
-        m("Csm", "CryptoServiceManager"), m("CryIf", "CryptoInterface"),
-        m("KeyM", "KeyManager")]),
+        planned_ext("Csm", "CryptoServiceManager", NOTE_EXT_SEC),
+        planned_ext("CryIf", "CryptoInterface", NOTE_EXT_SEC),
+        planned_ext("KeyM", "KeyManager", NOTE_EXT_SEC)]),
     ("V2X / Charging", [
-        m("V2xM", "V2XManagement"), m("V2xBtp", "V2XBasicTransport"),
-        m("V2xGn", "V2XGeoNetworking"), m("V2xFac", "V2XFacilities"),
-        m("V2xDm", "V2XDataManager"), m("CnV2xM", "ChineseV2XManagement"),
-        m("CnV2xMsg", "ChineseV2XMessage"), m("CnV2xNet", "ChineseV2XNetwork"),
-        m("CnV2xSec", "ChineseV2XSecurity"), m("ISO15118", "ISO15118Charging")]),
+        out_of_scope("V2xM", "V2XManagement", NOTE_OOS_V2X),
+        out_of_scope("V2xBtp", "V2XBasicTransport", NOTE_OOS_V2X),
+        out_of_scope("V2xGn", "V2XGeoNetworking", NOTE_OOS_V2X),
+        out_of_scope("V2xFac", "V2XFacilities", NOTE_OOS_V2X),
+        out_of_scope("V2xDm", "V2XDataManager", NOTE_OOS_V2X),
+        out_of_scope("CnV2xM", "ChineseV2XManagement", NOTE_OOS_V2X),
+        out_of_scope("CnV2xMsg", "ChineseV2XMessage", NOTE_OOS_V2X),
+        out_of_scope("CnV2xNet", "ChineseV2XNetwork", NOTE_OOS_V2X),
+        out_of_scope("CnV2xSec", "ChineseV2XSecurity", NOTE_OOS_V2X),
+        out_of_scope("ISO15118", "ISO15118Charging", NOTE_OOS_V2X)]),
     ("I/O", [d("IoHwAb", "IOHardwareAbstraction")]),
     ("Libraries", [
-        d("Crc", "CRCLibrary"), d("E2E", "E2ELibrary"), m("Bfx", "BFXLibrary", "—"),
-        m("Efx", "EFXLibrary", "—"), m("Ifl", "IFLLibrary", "—"), m("Ifx", "IFXLibrary", "—"),
-        m("Mfl", "MFLLibrary", "—"), m("Mfx", "MFXLibrary", "—"), m("Msfl", "MSFLibrary", "—"),
-        m("McLib", "BSWMulticoreLibrary")]),
+        d("Crc", "CRCLibrary"), d("E2E", "E2ELibrary"),
+        out_of_scope("Bfx", "BFXLibrary", NOTE_OOS_MATH_LIB),
+        out_of_scope("Efx", "EFXLibrary", NOTE_OOS_MATH_LIB),
+        out_of_scope("Ifl", "IFLLibrary", NOTE_OOS_MATH_LIB),
+        out_of_scope("Ifx", "IFXLibrary", NOTE_OOS_MATH_LIB),
+        out_of_scope("Mfl", "MFLLibrary", NOTE_OOS_MATH_LIB),
+        out_of_scope("Mfx", "MFXLibrary", NOTE_OOS_MATH_LIB),
+        out_of_scope("Msfl", "MSFLibrary", NOTE_OOS_MATH_LIB),
+        planned_ext("McLib", "BSWMulticoreLibrary", NOTE_EXT_MCLIB)]),
 ]
 MCAL = [
-    d("Can", "CANDriver"), m("CanXL", "CANXLDriver", "—"), m("Ttcan", "TTCANDriver", "—"),
-    d("Lin", "LINDriver"), m("Fr", "FlexRayDriver"), m("Eth", "EthernetDriver"),
-    m("WEth", "WirelessEthernetDriver"), m("CV2x", "CellularV2XDriver"),
-    m("Crypto", "CryptoDriver"), m("Mcu", "MCUDriver", "v1.0.0"), m("Port", "PortDriver", "v1.0.0"),
+    d("Can", "CANDriver"),
+    out_of_scope("CanXL", "CANXLDriver", NOTE_OOS_SPECIAL_BUS),
+    out_of_scope("Ttcan", "TTCANDriver", NOTE_OOS_SPECIAL_BUS),
+    d("Lin", "LINDriver"),
+    out_of_scope("Fr", "FlexRayDriver", NOTE_OOS_FLEXRAY),
+    planned_ext("Eth", "EthernetDriver", NOTE_EXT_ETH),
+    out_of_scope("WEth", "WirelessEthernetDriver", NOTE_OOS_SPECIAL_BUS),
+    out_of_scope("CV2x", "CellularV2XDriver", NOTE_OOS_V2X),
+    planned_ext("Crypto", "CryptoDriver", NOTE_EXT_SEC),
+    planned_core("Mcu", "MCUDriver", NOTE_CORE_MCAL),
+    planned_core("Port", "PortDriver", NOTE_CORE_MCAL),
     d("Dio", "DIODriver"), d("Adc", "ADCDriver"), d("Gpt", "GPTDriver"),
-    d("Pwm", "PWMDriver"), m("Icu", "ICUDriver", "v1.0.0"), m("Ocu", "OCUDriver", "v1.0.0"),
-    m("Spi", "SPIHandlerDriver", "v1.0.0"), m("I2c", "I2CDriver", "v1.0.0"), d("Wdg", "WatchdogDriver"),
-    d("Fls", "FlashDriver"), m("Eep", "EEPROMDriver"), m("Mem", "MemoryDriver"),
-    m("CorTst", "CoreTest"), m("FlsTst", "FlashTest"), m("RamTst", "RAMTest"),
+    d("Pwm", "PWMDriver"),
+    planned_core("Icu", "ICUDriver", NOTE_CORE_MCAL),
+    planned_core("Ocu", "OCUDriver", NOTE_CORE_MCAL),
+    planned_core("Spi", "SPIHandlerDriver", NOTE_CORE_MCAL),
+    planned_core("I2c", "I2CDriver", NOTE_CORE_MCAL),
+    d("Wdg", "WatchdogDriver"), d("Fls", "FlashDriver"),
+    planned_ext("Eep", "EEPROMDriver", NOTE_EXT_MEM),
+    planned_ext("Mem", "MemoryDriver", NOTE_EXT_MEM),
+    out_of_scope("CorTst", "CoreTest", NOTE_OOS_HW_TEST),
+    out_of_scope("FlsTst", "FlashTest", NOTE_OOS_HW_TEST),
+    out_of_scope("RamTst", "RAMTest", NOTE_OOS_HW_TEST),
 ]
 # The project code that stands in for a standard module on the host targets.
 SUBSTITUTES: dict[str, str] = {}
@@ -126,7 +219,8 @@ RTE = d("RTE", "RTE")
 CROSS = [
     d("StdTypes", "StandardTypes"), d("PlatformTypes", "PlatformTypes"),
     d("ComStackTypes", "CommunicationStackTypes"), d("MemMap", "MemoryMapping"),
-    m("ARTI", "ARTI"), m("BSW General", "BSWGeneral", "per module"),
+    cross_spec("ARTI", "ARTI", "v1.x+ — OS hooks active; cross-BSW tracing in v1.x+", PLANNED_EXTENSION),
+    cross_spec("BSW General", "BSWGeneral", "per module — accounted on each delivered BSW module", CROSS_CUTTING),
 ]
 BSW = [module for _, modules in GROUPS for module in modules] + MCAL
 TABLE = [*BSW, RTE, *CROSS]
@@ -171,6 +265,43 @@ def tally(archive: Path, root: Path, document: str) -> Tally:
     found = requirements.collect(root, {requirements.prefix(key) for key in specification.items})
     counts, undisposed, _, _ = requirements.account(specification, found)
     return Tally(len(specification.items), counts["verified"] + counts["inspected"], counts["gap"], len(undisposed))
+
+
+def tier_counts(modules: list[Module] | None = None) -> dict[str, int]:
+    source = BSW if modules is None else modules
+    return {
+        DELIVERED: sum(module.status == DELIVERED for module in source),
+        PLANNED_CORE: sum(module.status == ABSENT and module.tier == PLANNED_CORE for module in source),
+        PLANNED_EXTENSION: sum(module.status == ABSENT and module.tier == PLANNED_EXTENSION for module in source),
+        OUT_OF_SCOPE: sum(module.status == ABSENT and module.tier == OUT_OF_SCOPE for module in source),
+    }
+
+
+def check_classifications() -> None:
+    problems: list[str] = []
+    for module in BSW:
+        if module.status != ABSENT:
+            continue
+        if module.tier not in ABSENT_TIERS:
+            problems.append(f"{module.label}: missing or invalid tier {module.tier!r}")
+        if not module.note.strip() or module.note.strip() == "—":
+            problems.append(f"{module.label}: missing human-readable note")
+    for module in CROSS:
+        if module.status != ABSENT:
+            continue
+        if module.tier not in (*ABSENT_TIERS, CROSS_CUTTING):
+            problems.append(f"{module.label}: missing or invalid cross-cutting tier {module.tier!r}")
+        if not module.note.strip() or module.note.strip() == "—":
+            problems.append(f"{module.label}: missing human-readable note")
+    counts = tier_counts(BSW)
+    absent_total = sum(module.status == ABSENT for module in BSW)
+    classified_total = counts[PLANNED_CORE] + counts[PLANNED_EXTENSION] + counts[OUT_OF_SCOPE]
+    if classified_total != absent_total:
+        problems.append(f"classified absent BSW count ({classified_total}) != total ABSENT ({absent_total})")
+    if problems:
+        raise requirements.RequirementError(
+            "undelivered module classification errors: " + "; ".join(problems)
+        )
 
 
 def check_table(official: set[str]) -> None:
@@ -246,24 +377,33 @@ class Canvas:
             self.parts.append("</g>")
             return
         substitute = module.status == SUBSTITUTE
-        fill, stroke, ink = ("#eef4ff", "#6b8fd6", "#1e3a8a") if substitute else ("#f3f4f6", "#d1d5db", "#6b7280")
         h = 56 if large else 22
-        status_text = "host substitute" if substitute else "not provided"
-        if module.note and module.note != "—":
-            status_text = f"{status_text}, planned {module.note}"
         doc_prefix = f"SWS_{module.document}, " if module.document else ""
-        self.parts.append(f"<g><title>{escape(module.label)}: {doc_prefix}{escape(status_text)}</title>")
-        self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-dasharray="3 2"/>')
-        if large:
-            if substitute:
-                note = f"host: {SUBSTITUTES[module.label]}" if module.label in SUBSTITUTES else module.note
+        if large or substitute or module.tier not in TIER_META:
+            fill, stroke, ink = ("#eef4ff", "#6b8fd6", "#1e3a8a") if substitute else ("#f3f4f6", "#d1d5db", "#6b7280")
+            status_text = "host substitute" if substitute else "not provided"
+            if module.note and module.note != "—":
+                status_text = f"{status_text}, planned {module.note}"
+            self.parts.append(f"<g><title>{escape(module.label)}: {doc_prefix}{escape(status_text)}</title>")
+            self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-dasharray="3 2"/>')
+            if large:
+                if substitute:
+                    note = f"host: {SUBSTITUTES[module.label]}" if module.label in SUBSTITUTES else module.note
+                else:
+                    note = "not on the roadmap" if module.note in ("", "—") else f"planned ({module.note})"
+                self.text(x + 10, y + 25, module.label, 15, ink, "700" if substitute else "400")
+                self.text(x + 10, y + 43, note, 11, ink)
             else:
-                note = "not on the roadmap" if module.note in ("", "—") else f"planned ({module.note})"
-            self.text(x + 10, y + 25, module.label, 15, ink, "700" if substitute else "400")
-            self.text(x + 10, y + 43, note, 11, ink)
-        else:
-            self.text(x + 7, y + 15, module.label, 11.5, ink)
-            self.text(x + w - 6, y + 15, module.note, 10, "#3b5bab" if substitute else "#9ca3af", "600", "end")
+                self.text(x + 7, y + 15, module.label, 11.5, ink)
+                self.text(x + w - 6, y + 15, module.note, 10, "#3b5bab" if substitute else "#9ca3af", "600", "end")
+            self.parts.append("</g>")
+            return
+        tier_label, badge, fill, stroke, ink, badge_ink, weight = TIER_META[module.tier]
+        tooltip = f"{tier_label} ({module.note})" if module.note else tier_label
+        self.parts.append(f"<g><title>{escape(module.label)}: {doc_prefix}{escape(tooltip)}</title>")
+        self.parts.append(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h}" rx="6" fill="{fill}" stroke="{stroke}" stroke-dasharray="3 2"/>')
+        self.text(x + 7, y + 15, module.label, 11, ink, weight)
+        self.text(x + w - 6, y + 15, badge, 9.5, badge_ink, "600", "end")
         self.parts.append("</g>")
 
     def legend(self, y: float, note: str) -> None:
@@ -277,6 +417,36 @@ class Canvas:
             x += 140
         self.text(20, y + 30, note, 11.5, "#6b7280")
 
+    def full_legend(self, y: float, note: str) -> None:
+        self.text(20, y + 4, "Ring segments:", 12, "#374151", "700")
+        x = 122.0
+        for key, colour in LEGEND:
+            self.parts.append(f'<rect x="{x:g}" y="{y - 7:g}" width="20" height="12" rx="3" fill="{colour}"/>')
+            self.text(x + 26, y + 4, LEGEND_TEXT[key], 12)
+            x += 40 + 7 * len(LEGEND_TEXT[key])
+        row2 = y + 32.0
+        self.text(20, row2 + 4, "Module status:", 12, "#374151", "700")
+        x = 122.0
+        delivered_w = 104.0
+        self.parts.append(f'<rect x="{x:g}" y="{row2 - 11:g}" width="{delivered_w:g}" height="22" rx="6" fill="#ffffff" stroke="#9ca3af"/>')
+        self.parts.append(f'<rect x="{x + 8:g}" y="{row2 - 4:g}" width="8" height="8" rx="2" fill="#2f9e5b"/>')
+        self.text(x + 22, row2 + 4, "delivered", 11, "#111827", "700")
+        x += delivered_w + 12.0
+        for tier, width in (
+            (PLANNED_CORE, 134.0),
+            (PLANNED_EXTENSION, 128.0),
+            (OUT_OF_SCOPE, 114.0),
+            (CROSS_CUTTING, 116.0),
+        ):
+            tier_label, _badge, fill, stroke, ink, _badge_ink, weight = TIER_META[tier]
+            self.parts.append(
+                f'<rect x="{x:g}" y="{row2 - 11:g}" width="{width:g}" height="22" rx="6" '
+                f'fill="{fill}" stroke="{stroke}" stroke-dasharray="3 2"/>'
+            )
+            self.text(x + width / 2, row2 + 4, tier_label, 11, ink, weight, "middle")
+            x += width + 12.0
+        self.text(20, row2 + 30, note, 11.5, "#6b7280")
+
     def svg(self) -> str:
         return "\n".join([*self.parts, "</svg>"]) + "\n"
 
@@ -286,30 +456,41 @@ def summary() -> str:
     return f"Delivered: {delivered} of {len(BSW)} BSW modules (host targets)."
 
 
+def full_summary() -> str:
+    counts = tier_counts(BSW)
+    return (
+        f"{counts[DELIVERED]} delivered · "
+        f"{counts[PLANNED_CORE]} core planned · "
+        f"{counts[PLANNED_EXTENSION]} v1.x+ extensions · "
+        f"{counts[OUT_OF_SCOPE]} out of scope ({len(BSW)} total)"
+    )
+
+
 DISCLAIMER = "Not a conformance, certification or MISRA claim."
 
 
 def full(tallies: dict[str, Tally]) -> str:
-    width, gap, column = 1712, 8, 116
+    width, gap, column = 1784, 8, 122
     heights = [32 + sum(42 if item.status == DELIVERED else 26 for item in items) for _, items in GROUPS]
-    body, body_h = 150, max(heights)
+    body, body_h = 166, max(heights)
     mcal = body + body_h + 12
     per_row = (width - 56) // (column + 6)
     mcal_h = 28 + math.ceil(len(MCAL) / per_row) * 42
     micro = mcal + mcal_h + 12
     cross = micro + 54
-    canvas = Canvas(width, cross + 160, tallies)
-    canvas.text(20, 30, "AUTOSAR Classic Platform R24-11 — module coverage", 18, "#111827", "700")
+    canvas = Canvas(width, cross + 168, tallies)
+    canvas.text(20, 28, "AUTOSAR Classic Platform R24-11 — module coverage", 18, "#111827", "700")
+    canvas.text(20, 49, f"{summary()} {full_summary()}", 13, "#1f2937", "600")
     canvas.text(
         20,
-        52,
-        f"{summary()} Each ring's percentage uses the entire R24-11 SWS document as its denominator (hover for in-scope share).",
-        13,
+        67,
+        "Each ring's percentage uses the entire R24-11 SWS document as its denominator (hover any module for tier rationale or in-scope share).",
+        12,
         "#4b5563",
     )
-    canvas.panel(20, 66, width - 40, 34)
-    canvas.text(width / 2, 88, "Application Layer — multiple SWCs: sender/receiver, synchronous client/server", 13, weight="700", anchor="middle")
-    canvas.rte_panel(106, large=False)
+    canvas.panel(20, 82, width - 40, 34)
+    canvas.text(width / 2, 104, "Application Layer — multiple SWCs: sender/receiver, synchronous client/server", 13, weight="700", anchor="middle")
+    canvas.rte_panel(122, large=False)
     x = 20.0
     for title, items in GROUPS:
         canvas.panel(x, body, column + 16, body_h, title)
@@ -321,15 +502,15 @@ def full(tallies: dict[str, Tally]) -> str:
     canvas.panel(20, mcal, width - 40, mcal_h, "Microcontroller Abstraction Layer (MCAL)")
     for index, item in enumerate(MCAL):
         row, col = divmod(index, per_row)
-        canvas.module(28 + col * (column + 6), mcal + 28 + row * 42, column, item, False)
+        canvas.module(28 + col * (column + 10), mcal + 28 + row * 42, column, item, False)
     canvas.panel(20, micro, width - 40, 42, fill="#eef0f3", stroke="#9aa3af")
     canvas.text(width / 2, micro + 26, "Microcontroller — currently a Linux / Windows host process (FreeRTOS host port); first MCU target in v1.0.0", 13, weight="700", anchor="middle")
     canvas.panel(20, cross, width - 40, 62, "Cross-cutting specifications")
     for index, item in enumerate(CROSS):
         canvas.module(28 + index * (column + 50), cross + 24, column + 42, item, False)
-    canvas.legend(
-        cross + 92,
-        f"Versions follow docs/architecture/roadmap.md. {DISCLAIMER}",
+    canvas.full_legend(
+        cross + 86,
+        f"Versions and scope boundaries follow docs/architecture/roadmap.md. {DISCLAIMER}",
     )
     return canvas.svg()
 
@@ -417,6 +598,7 @@ def generate(output: Path, root: Path = ROOT) -> int:
                 f"{archive} is missing; run `python -m autosar_tooling fetch-official` or set {requirements.ARCHIVE_VARIABLE}"
             )
         check_table(documents(archive))
+        check_classifications()
         tallies = {item.document: tally(archive, root, item.document) for item in TABLE if item.status == DELIVERED}
     except (requirements.RequirementError, zipfile.BadZipFile) as error:
         print(f"error: {error}", file=sys.stderr)

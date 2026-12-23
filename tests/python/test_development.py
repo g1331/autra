@@ -531,17 +531,13 @@ class CoverageTests(unittest.TestCase):
     def test_architecture_roadmap_and_public_copy(self):
         self.assertNotIn("CanSM", coverage.SUBSTITUTES)
         self.assertNotIn("EcuM", coverage.SUBSTITUTES)
-        expected_stages = {
-            "Mcu": "v1.0.0",
-            "Port": "v1.0.0",
-            "Icu": "v1.0.0",
-            "Ocu": "v1.0.0",
-            "Spi": "v1.0.0",
-            "I2c": "v1.0.0",
-        }
-        for label, stage in expected_stages.items():
+        expected_core = ("IpduM", "Mcu", "Port", "Icu", "Ocu", "Spi", "I2c")
+        for label in expected_core:
             with self.subTest(module=label):
-                self.assertEqual(coverage.BY_LABEL[label].note, stage)
+                module = coverage.BY_LABEL[label]
+                self.assertEqual(module.status, coverage.ABSENT)
+                self.assertEqual(module.tier, coverage.PLANNED_CORE)
+                self.assertTrue(module.note.startswith("v1.0.0"), module.note)
         for render in (coverage.focused, coverage.full):
             svg = render({module.document: coverage.Tally(1, 1, 0, 0) for module in coverage.TABLE if module.status == coverage.DELIVERED})
             self.assertNotRegex(svg, r"\bR\d{1,2}\b(?!-11)")
@@ -550,6 +546,9 @@ class CoverageTests(unittest.TestCase):
                 self.assertNotIn("v0.3.0", svg)
                 self.assertIn("E2E: SWS_E2ELibrary", svg)
                 self.assertNotIn("v0.4.0", svg)
+                self.assertIn("38 delivered · 7 core planned · 36 v1.x+ extensions · 42 out of scope (123 total)", svg)
+                for legend_label in ("delivered", "planned (v1.0.0)", "planned (v1.x+)", "out of scope", "cross-cutting"):
+                    self.assertIn(f">{legend_label}</text>", svg)
             self.assertIn("v1.0.0", svg)
             self.assertIn("entire R24-11 SWS document", svg)
             for stale in ("#868", "#886", "Open CAN stack SVG", "CAN only"):
@@ -558,6 +557,66 @@ class CoverageTests(unittest.TestCase):
                 self.assertRegex(svg, r">Mcu · Port</text>\s*<text[^>]*>planned \(v1\.0\.0\)</text>")
                 self.assertIn(">CDD BusSM</text>", svg)
                 self.assertNotIn("CanSM substitute", svg)
+
+    def test_all_absent_modules_have_explicit_tier_non_empty_note_and_exact_totals(self):
+        coverage.check_classifications()
+        counts = coverage.tier_counts()
+        absent_bsw = [module for module in coverage.BSW if module.status == coverage.ABSENT]
+        self.assertEqual(len(coverage.BSW), 123)
+        self.assertEqual(counts[coverage.DELIVERED], 38)
+        self.assertEqual(counts[coverage.PLANNED_CORE], 7)
+        self.assertEqual(counts[coverage.PLANNED_EXTENSION], 36)
+        self.assertEqual(counts[coverage.OUT_OF_SCOPE], 42)
+        self.assertEqual(
+            counts[coverage.PLANNED_CORE] + counts[coverage.PLANNED_EXTENSION] + counts[coverage.OUT_OF_SCOPE],
+            len(absent_bsw),
+        )
+        self.assertEqual(counts[coverage.DELIVERED] + len(absent_bsw), len(coverage.BSW))
+
+        for module in absent_bsw:
+            with self.subTest(bsw_absent=module.label):
+                self.assertIn(module.tier, coverage.ABSENT_TIERS)
+                self.assertTrue(module.note.strip())
+                self.assertNotEqual(module.note.strip(), "—")
+
+        for module in coverage.CROSS:
+            if module.status == coverage.ABSENT:
+                with self.subTest(cross_absent=module.label):
+                    self.assertIn(module.tier, (*coverage.ABSENT_TIERS, coverage.CROSS_CUTTING))
+                    self.assertTrue(module.note.strip())
+                    self.assertNotEqual(module.note.strip(), "—")
+
+        # Negative tests: check_classifications rejects missing tier or empty/placeholder note.
+        with (
+            patch.object(coverage, "BSW", [*coverage.BSW[:-1], coverage.m("Unclassified", "FakeDoc", "some note", tier="")]),
+            self.assertRaisesRegex(requirements.RequirementError, "Unclassified: missing or invalid tier"),
+        ):
+            coverage.check_classifications()
+        with (
+            patch.object(coverage, "BSW", [*coverage.BSW[:-1], coverage.out_of_scope("BlankNote", "FakeDoc", "")]),
+            self.assertRaisesRegex(requirements.RequirementError, "BlankNote: missing human-readable note"),
+        ):
+            coverage.check_classifications()
+        with (
+            patch.object(coverage, "BSW", [*coverage.BSW[:-1], coverage.out_of_scope("DashNote", "FakeDoc", "—")]),
+            self.assertRaisesRegex(requirements.RequirementError, "DashNote: missing human-readable note"),
+        ):
+            coverage.check_classifications()
+        with (
+            patch.object(coverage, "CROSS", [*coverage.CROSS[:-1], coverage.m("BadCross", "FakeCross", "", tier="")]),
+            self.assertRaisesRegex(requirements.RequirementError, "BadCross: missing or invalid cross-cutting tier"),
+        ):
+            coverage.check_classifications()
+
+        # Verify architecture-full.svg renders every absent module with its tier tooltip and stays synchronized with roadmap.md.
+        tallies = {module.document: coverage.Tally(10, 5, 0, 0) for module in coverage.TABLE if module.status == coverage.DELIVERED}
+        svg = coverage.full(tallies)
+        ElementTree.fromstring(svg)
+        roadmap = (ROOT / "docs/architecture/roadmap.md").read_text(encoding="utf-8")
+        for module in absent_bsw:
+            tier_label = coverage.TIER_META[module.tier][0]
+            self.assertIn(f"{module.label}: SWS_{module.document}, {tier_label}", svg)
+            self.assertIn(f"`{module.label}`", roadmap)
 
     def test_svg_delivered_modules_are_complete_non_overlapping_and_in_bounds(self):
         delivered = [module for module in coverage.BSW if module.status == coverage.DELIVERED]
