@@ -1,8 +1,9 @@
 use encoding_rs::{GB18030, WINDOWS_1252};
 use std::borrow::Cow;
 
-/// Decode a DBC or LDF without changing the source bytes used for import identity.
-pub(crate) fn decode(bytes: &[u8]) -> Cow<'_, str> {
+/// Decode DBC or LDF text (UTF-8 / BOM -> GB18030 -> Windows-1252) without
+/// changing the source bytes used for import identity.
+pub fn decode(bytes: &[u8]) -> Cow<'_, str> {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Cow::Borrowed(text.strip_prefix('\u{feff}').unwrap_or(text));
     }
