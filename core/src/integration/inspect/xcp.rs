@@ -31,7 +31,7 @@ fn endpoint(
     owner: usize,
     bus: &CommunicationRuntimeContract,
     receive: bool,
-) -> Result<(GatewayEndpoint, u16), Vec<PlanDiagnostic>> {
+) -> Result<(GatewayEndpoint, u16, usize), Vec<PlanDiagnostic>> {
     let invalid = || fail(graph, owner, "XCP_PDU");
     let direction = if receive { "Rx" } else { "Tx" };
     let nodes = containers(graph, &format!("Xcp{direction}Pdu"));
@@ -70,7 +70,7 @@ fn endpoint(
     {
         return Err(invalid());
     }
-    Ok((endpoint, id))
+    Ok((endpoint, id, *node))
 }
 
 pub(super) fn inspect(
@@ -101,8 +101,17 @@ pub(super) fn inspect(
     {
         return Err(invalid());
     }
-    let (rx, rx_id) = endpoint(graph, *owner, bus, true)?;
-    let (tx, tx_id) = endpoint(graph, *owner, bus, false)?;
+    let (rx, rx_id, rx_node) = endpoint(graph, *owner, bus, true)?;
+    let (tx, tx_id, tx_node) = endpoint(graph, *owner, bus, false)?;
+    let pdus = containers(graph, "XcpPdu");
+    if pdus.len() > 2
+        || pdus.iter().any(|pdu| {
+            !graph.within(*pdu, *owner)
+                || (!graph.within(rx_node, *pdu) && !graph.within(tx_node, *pdu))
+        })
+    {
+        return Err(fail(graph, *owner, "XCP_PDU"));
+    }
     if rx.channel != tx.channel
         || rx.can_id == tx.can_id
         || rx.length != tx.length
@@ -116,17 +125,17 @@ pub(super) fn inspect(
     }
     let mut regions = Vec::new();
     let mut names = std::collections::BTreeSet::new();
-    for node in containers(graph, "XcpMemoryRegion") {
+    for node in containers(graph, "AutraXcpMemoryRegion") {
         let bad = || fail(graph, node, "XCP_MEMORY_REGION");
         let field = |k| value(graph, node, k, false);
         let symbol = short_name(&graph.elements[node].object);
-        let address: u32 = field("XcpAddress")
+        let address: u32 = field("AutraXcpAddress")
             .and_then(|s| s.parse().ok())
             .ok_or_else(bad)?;
-        let size: u16 = field("XcpSize")
+        let size: u16 = field("AutraXcpSize")
             .and_then(|s| s.parse().ok())
             .ok_or_else(bad)?;
-        let writable = match field("XcpWritable") {
+        let writable = match field("AutraXcpWritable") {
             Some("true" | "1") => true,
             Some("false" | "0") => false,
             _ => return Err(bad()),

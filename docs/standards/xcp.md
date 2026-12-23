@@ -5,7 +5,7 @@
 依据 AUTOSAR CP R24-11 AUTOSAR_CP_SWS_XCP 第 7、8、9、10 章。模块 ID 212。单个 XcpConfig 选择一对 XcpRxPdu、XcpTxPdu，经各自的 PduRef 指向 EcuC 全局 PDU。每个方向必须有唯一的 CanIf 配置，系统描述中的 XCP-PDU、帧、触发、控制器与长度必须一致。使用同一物理通道和不同 CAN ID。XcpGeneral 必须开启 XcpOnCanEnabled 和 XcpDevErrorDetect，关闭 XcpFlashProgrammingEnabled。XcpMaxCto 与 XcpMaxDto 等于固定帧长，支持 8 字节和 CAN FD 12 字节，未使用字节填零。
 
 - SWS_Xcp_00813、00814、00863。CanIf 通过 LSduR、PduR 和 Xcp_CanIfRxIndication 调用 Xcp_RxIndication。响应从 PduR_XcpTransmit 经 LSduR 到 CanIf_Transmit，确认经 Xcp_CanIfTxConfirmation 回到 Xcp_TxConfirmation。上次请求尚未确认时不覆盖响应。拒发或负确认释放请求并断开，已写入的 RAM 不回滚。XCP_STATE 内只处理会话和 RAM，区外调用路由和 DET。
-- ECUC_Xcp_00020、00100。XcpConfig 下的 XcpMemoryRegion 是项目扩展。短名 Gain 对应生成的字节数组 Xcp_Ram_Gain。XcpAddress 为扩展号 0 的逻辑起始地址，XcpSize 为字节数，XcpWritable 区分只读测量和可读写标定。区域不允许重叠或回绕。应用通过 Xcp_Cfg.h 访问这些静态对象，并与协议栈使用相同的 SchM 独占区同步。对象在启动时清零，不提供持久化。
+- ECUC_Xcp_00020、00100。XcpConfig 下的 AutraXcpMemoryRegion 是项目扩展（参数 AutraXcpAddress、AutraXcpSize、AutraXcpWritable）。短名 Gain 对应生成的字节数组 Xcp_Ram_Gain。AutraXcpAddress 为扩展号 0 的逻辑起始地址，AutraXcpSize 为字节数，AutraXcpWritable 区分只读测量和可读写标定。区域不允许重叠或回绕。应用通过 Xcp_Cfg.h 访问这些静态对象，并与协议栈使用相同的 SchM 独占区同步。对象在启动时清零，不提供持久化。
 - Xcp_PBcfg.c 与 generated/Xcp.a2l 按同一地址顺序生成。A2L 使用 UBYTE 和字节粒度，MEASUREMENT 对应只读区，CHARACTERISTIC 对应可写区。CAN_ID_MASTER 是 ECU 接收 ID，CAN_ID_SLAVE 是 ECU 响应 ID。导出地址不能用作 CPU 指针。
 
 ## 协议范围与验证
