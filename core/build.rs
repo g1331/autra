@@ -1,7 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "build_support/message_catalog.rs"]
+mod message_catalog;
 #[path = "build_support/software_version.rs"]
 mod software_version;
 
@@ -63,33 +65,11 @@ fn build_message_templates(core: &Path, out: &Path) {
     let resources: BTreeMap<String, BTreeMap<String, String>> =
         serde_json::from_slice(&fs::read(path).expect("backend message catalog"))
             .expect("valid backend message catalog");
-    let chinese = resources.get("zh-CN").expect("Chinese backend messages");
-    let english = resources.get("en").expect("English backend messages");
-    assert_eq!(resources.len(), 2, "unexpected backend catalog language");
-    assert_eq!(
-        chinese.keys().collect::<Vec<_>>(),
-        english.keys().collect::<Vec<_>>(),
-        "backend catalog language keys differ",
-    );
-    fn placeholders(template: &str) -> BTreeSet<&str> {
-        template
-            .split("{{")
-            .skip(1)
-            .map(|part| part.split_once("}}").expect("closed interpolation").0)
-            .collect()
-    }
+    message_catalog::validate_catalog(&resources)
+        .unwrap_or_else(|error| panic!("invalid backend message catalog: {error}"));
+    let english = &resources["en"];
     let mut generated = String::from("const ENGLISH_TEMPLATES: &[(&str, &str)] = &[\n");
     for (key, template) in english {
-        assert!(key.starts_with("backend."), "namespace: {key}");
-        assert!(
-            !template.is_empty() && !chinese[key].is_empty(),
-            "empty: {key}"
-        );
-        assert_eq!(
-            placeholders(&chinese[key]),
-            placeholders(template),
-            "placeholders: {key}"
-        );
         generated.push_str(&format!("({key:?}, {template:?}),\n"));
     }
     generated.push_str("];\n");
