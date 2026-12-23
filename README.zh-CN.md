@@ -171,6 +171,8 @@ Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当�
 
 每个环覆盖对应模块 R24-11 SWS 的全部条目（已核对、已知差距、尚未核对以及当前所支持配置以外的条目）。该图由 `master` 分支条款核算自动生成，**不代表**官方符合性认证结论。
 
+关于 Classic AUTOSAR R24-11 全部 123 个 BSW / MCAL 模块的完整边界归类（当前 `master` **38 个已交付**、**7 个 `v1.0.0` 核心规划**、**36 个 `v1.x+` 生态扩展**、**42 个明确不做／芯片原厂边界**），请参阅 [完整 R24-11 SWS 模块矩阵](https://g1331.github.io/autra/architecture-full.svg) 与 [产品与技术路线](docs/architecture/roadmap.md)。
+
 ### 边界与独立声明
 
 - **主机仿真与软件门禁边界**：当前运行目标为受控 Windows 与 Linux 主机环境，并配套 `arm-none-eabi-gcc`／`QEMU Cortex-M` 软件裸机门禁。主机确定性虚拟 ECU、开放虚拟总线桥与 QEMU 运行仅验证协议行为、状态机逻辑、受控逻辑时序与 Cortex-M 中断抢占，**不替代**物理 MCU 电气特性、片上 Flash RWW 总线停顿、硬件看门狗复位、低功耗休眠唤醒电流、功能安全认证或官方 AUTOSAR 符合性认证。macOS 原生虚拟 ECU 构建与 IPC 尚未验证。

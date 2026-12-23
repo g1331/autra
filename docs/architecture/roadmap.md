@@ -56,6 +56,43 @@
 - 在 `v0.4.0` 验通的裸机与外置芯片 SDK 接缝上，将 35 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、低功耗休眠唤醒电流与硬实时中断端到端取证（`#170`、`#200`、`#202`）。
 - 完成 Windows / Linux 正式代码签名、Windows 11 原生窗口体验打磨与 `v1.0.0` 正式版发布（`#67`、`#69`）。
 
+## Classic AUTOSAR R24-11 123 模块覆盖与三档边界
+
+Classic AUTOSAR R24-11 固定规范归档共包含 **123 个 BSW / MCAL 模块**（另含第 2 层 `RTE` 与 6 份跨层规范 `StdTypes`、`PlatformTypes`、`ComStackTypes`、`MemMap`、`ARTI`、`BSW General`）。为避免全景矩阵出现模糊灰块，仓库在 `tools/python/src/autosar_tooling/coverage.py` 与 `architecture-full.svg` 中将 123 个 BSW / MCAL 模块严格划分为以下四类，并由 Python 单元测试机械锁定 100% 闭合（**38 + 7 + 36 + 42 = 123**，0 未分类）：
+
+| 类别 | `architecture-full.svg` 图例 | 数量 | 定位与演进边界 |
+| --- | --- | ---: | --- |
+| **已交付** | `delivered` | **38** | 当前 `master` 主线已落地并纳入 R24-11 条款核算的 38 个 BSW / MCAL 模块（含 `v0.4.0` 35 模块基线及 `v0.5.0` 周期已并入的 `E2E`、`FiM`、`Xcp`）及 `RTE` |
+| **核心规划（`v1.0.0` 前后）** | `planned (v1.0.0)` | **7** | 主线通用复用 BSW 与真实车规 MCU 开发板原厂 MCAL 接缝，围绕 `v1.0.0` 实板闭环补齐 |
+| **`v1.x+` 生态扩展** | `planned (v1.x+)` | **36** | 车载以太网 / SOA、信息安全、时间同步与中阶 BSW / 存储扩展，在 `v1.0.0` 稳固后按生态需求分批推进 |
+| **明确不做 / 原厂边界** | `out of scope` | **42** | 垂直专用或退场总线、芯片原厂安全自检库、软件集群及应用级定点数学库，设计阶段明确划出核心运行时边界 |
+
+### 1. 核心规划（`planned (v1.0.0)`，7 项）
+
+- **主机通用 BSW（1 项）**：`IpduM`（多路复用 I-PDU 编解码与网关扩展，服务常见量产 CAN 报文复用场景）。
+- **真板芯片原厂 MCAL 接缝（6 项）**：`Mcu`、`Port`、`Icu`、`Ocu`、`Spi`、`I2c`（配合外置芯片原厂 SDK / MCAL 接缝，在真实车规 MCU 实板阶段对齐时钟、引脚、输入捕获、输出比较及片外总线配置契约）。
+
+### 2. `v1.x+` 生态扩展（`planned (v1.x+)`，36 项）
+
+- **车载以太网 / SOA 生态（16 项，不含无线以太网 `WEth*`）**：`EthIf`、`EthSM`、`EthSwt`、`EthTrcv`、`TcpIp`、`SoAd`、`DoIP`、`Sd`、`SomeIpTp`、`SomeIpXf`、`UdpNm`、`EthTSyn`、`MACsec`、`1722Tp`、`DDS`、`Eth`。
+- **信息安全栈（7 项）**：`SecOC`、`Csm`、`CryIf`、`Crypto`、`KeyM`、`IdsM`、`Firewall`。
+- **时间同步与中阶扩展（13 项）**：`StbM`、`Tm`、`CanTSyn`（全局时间同步与时间服务）；`Dlt`（诊断日志与追踪）；`BulkNvM`、`Ea`、`Eep`、`Mem`（大容量非易失存储与外部 EEPROM / 通用存储驱动扩展）；`LdCom`、`Mirror`、`ComXf`、`E2EXf`（大数据通信、总线镜像与 Transformer 序列化扩展）；`McLib`（多核 BSW 辅助库）。
+
+### 3. 明确不做 / 原厂边界（`out of scope`，42 项）
+
+- **V2X 与充电通信（11 项）**：`V2xM`、`V2xBtp`、`V2xGn`、`V2xFac`、`V2xDm`、`CnV2xM`、`CnV2xMsg`、`CnV2xNet`、`CnV2xSec`、`ISO15118`、`CV2x`（垂直领域专用协议栈，超出通用车控基础软件定位）。
+- **FlexRay 全家桶（8 项）**：`FrIf`、`FrSM`、`FrNm`、`FrTp`、`FrArTp`、`FrTrcv`、`FrTSyn`、`Fr`（传统逐步退场总线，研发资源聚焦 CAN / LIN 与后续车载以太网）。
+- **SAE J1939 全家桶（5 项）**：`J1939Dcm`、`J1939Tp`、`J1939Nm`、`J1939Rm`、`J1939FSP`（商用车专用协议簇）。
+- **CAN XL / TTCAN / 无线以太网（6 项）**：`CanXLTrcv`、`CanXL`、`TtcanIf`、`Ttcan`、`WEthTrcv`、`WEth`（小众或演进中的专用物理层，不纳入核心通用栈）。
+- **硬件自检与软件集群（5 项）**：`HwTm`、`CorTst`、`FlsTst`、`RamTst`（芯片微架构强绑定的硬件安全自检库，属于芯片原厂安全包边界）；`SwCluC`（跨软件集群编排，超出当前单核 SC1 控制器定位）。
+- **定点数学 / 插值 / 位操作库（7 项）**：`Bfx`、`Efx`、`Ifl`、`Ifx`、`Mfl`、`Mfx`、`Msfl`（应用算法辅助数学与位操作库，不纳入核心 BSW 运行时）。
+
+### 4. 跨层规范说明（`CROSS`，6 项，不计入 123 项 BSW / MCAL）
+
+- `StdTypes`、`PlatformTypes`、`ComStackTypes`、`MemMap` 已交付并接入 R24-11 条款核算；
+- `ARTI` 当前已在 `Os` 侧落地追踪钩子，跨 BSW 独立追踪归入 `v1.x+`；
+- `BSW General`（`SWS_BSWGeneral`）按每个已交付 BSW 模块逐一核算（`per module`）。
+
 ## 平台与合规边界
 
 - **平台支持范围**：当前聚焦 **Windows 与 Linux 双平台**（原生主机目标、离线 CMake 工程交付、`autra` CLI 与桌面工作台），**暂不支持 macOS**。
