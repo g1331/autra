@@ -133,9 +133,9 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
     let mut defaults = 0;
     let mut without_defaults = 0;
     // The fixed MOD leaves controller ISR binding, inline host ROM default bytes,
-    // direct Com Rx timeout-to-Dem event binding, and vendor-specific IoHwAb ECUC
-    // mappings (SWS_IOHardwareAbstraction has no standardized ECUC-MODULE-DEF in MOD)
-    // up to the implementation.
+    // direct Com Rx timeout-to-Dem event binding, allowlisted host XCP RAM windows,
+    // and vendor-specific IoHwAb ECUC mappings (SWS_IOHardwareAbstraction has no
+    // standardized ECUC-MODULE-DEF in MOD) up to the implementation.
     let autra_host_extension = |id: &str| {
         id == "/AUTOSAR/EcucDefs/IoHwAb"
             || id.starts_with("/AUTOSAR/EcucDefs/IoHwAb/")
@@ -147,6 +147,10 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
                     | "/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/AutraNvMRomDefaultHex"
                     | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/AutraComTimeoutEventRef"
                     | "/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/AutraComTimeoutEventRef"
+                    | "/AUTOSAR/EcucDefs/Xcp/XcpConfig/AutraXcpMemoryRegion"
+                    | "/AUTOSAR/EcucDefs/Xcp/XcpConfig/AutraXcpMemoryRegion/AutraXcpAddress"
+                    | "/AUTOSAR/EcucDefs/Xcp/XcpConfig/AutraXcpMemoryRegion/AutraXcpSize"
+                    | "/AUTOSAR/EcucDefs/Xcp/XcpConfig/AutraXcpMemoryRegion/AutraXcpWritable"
             )
     };
     for expected in catalog.definitions().filter(|entry| {

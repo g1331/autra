@@ -285,21 +285,25 @@ fn xcp(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {
         "XcpOnCanEnabled XcpFlashProgrammingEnabled XcpDevErrorDetect",
         1,
     )?;
-    a.integers(general, "XcpMaxCto XcpMaxDto", "8", "12", 1)?;
+    a.default(general, "XcpDevErrorDetect", "false");
+    a.integers(general, "XcpMaxCto", "8", U8, 1)?;
+    a.integers(general, "XcpMaxDto", "8", U16, 1)?;
     a.container("Xcp/XcpConfig", 1, Some(1))?;
-    a.choice("Xcp/XcpConfig/XcpPdu", 2, Some(2))?;
+    a.choice("Xcp/XcpConfig/XcpPdu", 1, None)?;
     for direction in ["Rx", "Tx"] {
         let path = format!("Xcp/XcpConfig/XcpPdu/Xcp{direction}Pdu");
         a.container(&path, 0, Some(1))?;
         a.integers(&path, &format!("Xcp{direction}PduId"), "0", U16, 1)?;
         a.reference(&path, &format!("Xcp{direction}PduRef"), PDU, 1, Some(1))?;
     }
-    // Vendor extension: the container short name identifies the generated RAM symbol.
-    let ram = "Xcp/XcpConfig/XcpMemoryRegion";
-    a.container(ram, 1, Some(65535))?;
-    a.integers(ram, "XcpAddress", "0", U32, 1)?;
-    a.integers(ram, "XcpSize", "1", U16, 1)?;
-    a.booleans(ram, "XcpWritable", 1)
+    // Autra host extension: the container short name identifies the generated RAM symbol.
+    // Multiplicity starts at 0 so standard R24-11 Xcp configs stay valid; inspect::xcp
+    // enforces at least one allowlisted region for the Autra host profile.
+    let ram = "Xcp/XcpConfig/AutraXcpMemoryRegion";
+    a.container(ram, 0, Some(65535))?;
+    a.integers(ram, "AutraXcpAddress", "0", U32, 1)?;
+    a.integers(ram, "AutraXcpSize", "1", U16, 1)?;
+    a.booleans(ram, "AutraXcpWritable", 1)
 }
 
 fn function_inhibition(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText> {

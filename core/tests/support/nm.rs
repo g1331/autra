@@ -413,11 +413,11 @@ pub(crate) fn xcp_sources(fd: bool) -> Vec<InputSource> {
             &pdu,
         );
     }
-    let ram = "Xcp/XcpConfig/XcpMemoryRegion";
+    let ram = "Xcp/XcpConfig/AutraXcpMemoryRegion";
     for (name, address, write) in [("Gain", "8192", "true"), ("Speed", "4096", "false")] {
-        let params = param(ram, "XcpAddress", "INTEGER", address)
-            + &param(ram, "XcpSize", "INTEGER", "4")
-            + &param(ram, "XcpWritable", "BOOLEAN", write);
+        let params = param(ram, "AutraXcpAddress", "INTEGER", address)
+            + &param(ram, "AutraXcpSize", "INTEGER", "4")
+            + &param(ram, "AutraXcpWritable", "BOOLEAN", write);
         children += &container(ram, name, &params, "", "");
     }
     let config = container(general, "XcpGeneral", &settings, "", "")

@@ -574,7 +574,7 @@ fn inspect_with_catalog(
     );
     allowed.extend(super::dem::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::dem::REFERENCES.split_ascii_whitespace());
-    allowed.extend("XcpOnCanEnabled XcpFlashProgrammingEnabled XcpDevErrorDetect XcpMaxCto XcpMaxDto XcpRxPduId XcpTxPduId XcpAddress XcpSize XcpWritable".split_ascii_whitespace());
+    allowed.extend("XcpOnCanEnabled XcpFlashProgrammingEnabled XcpDevErrorDetect XcpMaxCto XcpMaxDto XcpRxPduId XcpTxPduId AutraXcpAddress AutraXcpSize AutraXcpWritable".split_ascii_whitespace());
     allowed_references.extend(["XcpRxPduRef", "XcpTxPduRef"]);
     allowed.extend(super::network_management::PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::network_management::REFERENCES.split_ascii_whitespace());
