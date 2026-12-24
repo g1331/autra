@@ -2,6 +2,9 @@
   "cmake.sourceDirectory": "${workspaceFolder}/tests/c",
   "cmake.buildDirectory": "${workspaceFolder}/build/c-tests",
   "cmake.configureOnOpen": true,
+  "cmake.preRunCoverageTarget": "coverage-prepare",
+  "cmake.postRunCoverageTarget": "coverage-report",
+  "cmake.coverageInfoFiles": ["${workspaceFolder}/build/c-tests/coverage/lcov.info"],
   "clangd.arguments": ["--compile-commands-dir=${workspaceFolder}/build/c-tests"],
   "C_Cpp.intelliSenseEngine": "disabled"
 }

@@ -17,6 +17,27 @@ else()
 endif()
 
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+option(AUTRA_FULL_COVERAGE "Run the complete Linux C coverage workflow" OFF)
+if(AUTRA_FULL_COVERAGE)
+    enable_testing()
+    set(lcov "${repo}/build/c-tests/coverage/lcov.info")
+    set(report "${repo}/build/c-coverage-full/report")
+    if(WIN32)
+        set(linux_runner wsl.exe -d Ubuntu-24.04 --exec)
+    endif()
+    add_custom_target(coverage-prepare
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${lcov}" "${report}/coverage.json"
+        VERBATIM)
+    add_test(NAME ci_c_coverage
+        COMMAND ${linux_runner} bash tests/c/coverage-full.sh
+        WORKING_DIRECTORY "${repo}")
+    add_custom_target(coverage-report
+        COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${repo}/tools/python/src"
+            python -m autosar_tooling.c_coverage_local export "${report}"
+        WORKING_DIRECTORY "${repo}"
+        VERBATIM USES_TERMINAL)
+    return()
+endif()
 set(bsw "${repo}/runtime/bsw")
 set(mcal "${repo}/runtime/mcal")
 set(common "${repo}/runtime/common/include")
@@ -100,6 +121,21 @@ add_library(unity STATIC "${unity}/unity.c")
 target_include_directories(unity PUBLIC "${unity}")
 
 enable_testing()
+option(AUTRA_COVERAGE_BUILD "Build the instrumented Unity executables for CMake Tools" OFF)
+if(NOT AUTRA_COVERAGE_BUILD)
+    configure_file(coverage.cmake "${CMAKE_CURRENT_BINARY_DIR}/coverage.cmake" COPYONLY)
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_BINARY_DIR}/coverage.cmake")
+    add_custom_target(coverage-reset
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${CMAKE_CURRENT_BINARY_DIR}/coverage/active"
+        VERBATIM)
+    foreach(action IN ITEMS prepare report)
+        add_custom_target(coverage-${action}
+            COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${repo}/tools/python/src"
+                python -m autosar_tooling.c_coverage_local ${action} "${CMAKE_CURRENT_BINARY_DIR}/coverage"
+            WORKING_DIRECTORY "${repo}"
+            VERBATIM USES_TERMINAL)
+    endforeach()
+endif()
 file(GLOB crc_sources CONFIGURE_DEPENDS "${bsw}/mem/Crc/src/*.c")
 foreach(suite IN ITEMS crc crc_runtime)
     add_executable(test_${suite} test_crc.c ${crc_sources})
@@ -262,3 +298,12 @@ add_test(NAME xcp COMMAND test_xcp)
 add_executable(test_xcp_header test_xcp_header.c)
 target_link_libraries(test_xcp_header PRIVATE bsw_reference unity)
 add_test(NAME xcp_header COMMAND test_xcp_header)
+
+# CTest checks the original executable dependency even when the test
+# command is redirected to the instrumented binary (e.g. on a clean tree).
+if(TARGET coverage-prepare)
+    get_property(unity_tests DIRECTORY PROPERTY TESTS)
+    foreach(suite IN LISTS unity_tests)
+        add_dependencies(coverage-prepare test_${suite})
+    endforeach()
+endif()

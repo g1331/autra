@@ -18,6 +18,7 @@ from pathlib import Path
 from autosar_tooling.c_runtime import module_directories, module_sources
 
 ROOT = Path(__file__).resolve().parents[4]
+UNITY_FLAGS = "-O0 -g -fprofile-instr-generate -fcoverage-mapping -fprofile-update=atomic"
 # Select whole behavioral suites so new cases in them are measured automatically.
 NATIVE_SUITES = ("runtime_contracts::", "host::", "integration::")
 NATIVE_SKIPS = (
@@ -65,7 +66,7 @@ def run_tests(scratch: Path, profiles: Path) -> int:
     unity_build = scratch / "unity"
     unity_commands = [
         ["cmake", "-S", "tests/c", "-B", str(unity_build), "-G", "Ninja",
-         f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}", "-DCMAKE_C_FLAGS=-O0 -g -fprofile-instr-generate -fcoverage-mapping -fprofile-update=atomic",
+         f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}", f"-DCMAKE_C_FLAGS={UNITY_FLAGS}",
          "-DCMAKE_BUILD_TYPE=Debug"],
         ["cmake", "--build", str(unity_build)],
         ["ctest", "--test-dir", str(unity_build), "--output-on-failure"],
@@ -167,13 +168,14 @@ def coverage_builds(scratch: Path, profiles: Path):
         raise ValueError(f"Missing coverage binaries for profiles: {[paths[0].name for paths in groups.values()]}")
 
 
-def collect(binary: Path, raws: list[Path], merged: Path):
-    subprocess.run(["llvm-profdata-18", "merge", "-sparse", "-j=1", "-o", merged, *raws], check=True)
+def collect(binary: Path, raws: list[Path], merged: Path, *,
+            profdata="llvm-profdata-18", cov="llvm-cov-18"):
+    subprocess.run([profdata, "merge", "-sparse", "-j=1", "-o", merged, *raws], check=True)
     # Never pass multiple objects: LLVM 18 can discard a function with a different hash.
-    command = ["llvm-cov-18", "export", binary, f"-instr-profile={merged}", "-num-threads=1"]
+    command = [cov, "export", binary, f"-instr-profile={merged}", "-num-threads=1"]
     # Use LLVM's own line iterator (including multi-line and skipped regions).
     lines = defaultdict(dict)
-    for record in subprocess.check_output([*command, "-format=lcov"], text=True).splitlines():
+    for record in subprocess.check_output([*command, "-format=lcov"], encoding="utf-8").splitlines():
         if record.startswith("SF:"):
             source = record[3:]
         elif record.startswith("DA:"):
