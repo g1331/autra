@@ -618,7 +618,7 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
                 shutil.copytree(TARGET, target)
                 source = target / "src/Os_Time.c"
                 original = source.read_text(encoding="utf-8")
-                declaration = "OS_MEMMAP static uint32 configured_counter_index(CounterType id)"
+                declaration = "OS_MEMMAP static uint32\nconfigured_counter_index(CounterType id)"
                 lookup = "const uint32 index = counter_index(id);"
                 guard = "configASSERT(index < OS_MAX_COUNTERS);"
                 require(all(original.count(anchor) == 1 for anchor in (declaration, lookup, guard)),

@@ -43,10 +43,10 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 shutil.copytree(os_suites.TARGET, target)
                 native = target / "src/host/linux/Os_LinuxNative.c"
                 text = native.read_text(encoding="utf-8")
-                declaration = "OS_MEMMAP static long native_call("
+                declaration = "OS_MEMMAP static long\nnative_call("
                 self.assertEqual(text.count(declaration), 1)
-                text = text.replace(declaration, "OS_MEMMAP long Os_TestRealNativeCall(")
-                anchor = "OS_MEMMAP int Os_LinuxFutexWait("
+                text = text.replace(declaration, "OS_MEMMAP long\nOs_TestRealNativeCall(")
+                anchor = "OS_MEMMAP int\nOs_LinuxFutexWait("
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor,
                     "extern long Os_TestNativeCall(long number, const volatile void *first, "
@@ -57,10 +57,10 @@ class NativeFacilitySyncTests(unittest.TestCase):
                     text = text.replace("if (result < 0)", "(void)result;\n    if (0)")
                 native.write_text(text, encoding="utf-8")
                 for filename, before, after, selected in (
-                    ("Os_HostLinux.c", "OS_MEMMAP static void futex_wait(",
-                     "OS_MEMMAP void Os_TestFutexWait(", "wait-unchecked"),
-                    ("Os_StackLinux.c", "OS_MEMMAP static void fault_park_forever(",
-                     "OS_MEMMAP void Os_TestFutexPark(", "park-unchecked"),
+                    ("Os_HostLinux.c", "OS_MEMMAP static void\nfutex_wait(",
+                     "OS_MEMMAP void\nOs_TestFutexWait(", "wait-unchecked"),
+                    ("Os_StackLinux.c", "OS_MEMMAP static void\nfault_park_forever(",
+                     "OS_MEMMAP void\nOs_TestFutexPark(", "park-unchecked"),
                 ):
                     source = target / "src/host/linux" / filename
                     text = source.read_text(encoding="utf-8")
@@ -71,7 +71,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
                     text = text.replace(old_name, new_name)
                     if variant == selected:
                         pattern = (r"if \(\(result != 0\)\s*&&\s*\(result != -EAGAIN\)\s*&&\s*"
-                                   r"\(result != -EINTR\)\s*&&\s*\(result != -ETIMEDOUT\)\) \{")
+                                   r"\(result != -EINTR\)\s*&&\s*\(result != -ETIMEDOUT\)\)\s*\{")
                         start = text.index(after)
                         end = text.index("\n}", start) + 2
                         body = text[start:end]
@@ -213,8 +213,8 @@ class NativeFacilitySyncTests(unittest.TestCase):
         import os_suites
 
         for name, before, after, refused in (
-            ("unowned", "} else if (owner != 0) {", "} else if (owner == 0) {", 28),
-            ("capacity", "if (held_depth < 32u) {", "if (held_depth < 31u) {", 27),
+            ("unowned", "}\n            else if (owner != 0)\n            {", "}\n            else if (owner == 0)\n            {", 28),
+            ("capacity", "if (held_depth < 32u)\n    {", "if (held_depth < 31u)\n    {", 27),
         ):
             with self.subTest(mutant=name), tempfile.TemporaryDirectory() as temporary, os_suites.host_target():
                 directory = Path(temporary)
@@ -246,9 +246,8 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 if scenario.startswith("wrap"):
                     # Seed only the test copy; exercise real signals across the reserved stop value.
                     for field in ("requested", "acknowledged", "resumed"):
-                        old = f"thread->{field} = 0;"
-                        self.assertEqual(text.count(old), 1)
-                        text = text.replace(old, f"thread->{field} = INT32_MAX - 2;")
+                        text, hits = re.subn(rf"thread->{field}\s*=\s*0;", f"thread->{field} = INT32_MAX - 2;", text)
+                        self.assertEqual(hits, 1)
                 if scenario == "wrap-mutant":
                     old = "generation = (previous == (INT32_MAX - 1)) ? 1 : (previous + 1);"
                     self.assertEqual(text.count(old), 1)
@@ -266,7 +265,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
                     # Deterministically publish stop immediately before the competing request CAS.
                     matches = list(re.finditer(
                         r"(?m)^\s*if \(__atomic_compare_exchange_n\(\s*&thread->requested,\s*"
-                        r"&previous,\s*generation,\s*false,\s*__ATOMIC_SEQ_CST,\s*__ATOMIC_SEQ_CST\)\) \{",
+                        r"&previous,\s*generation,\s*false,\s*__ATOMIC_SEQ_CST,\s*__ATOMIC_SEQ_CST\)\)\s*\{",
                         text,
                     ))
                     self.assertEqual(len(matches), 1)
@@ -350,7 +349,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
             "        __atomic_store_n(&thread->mutex_wait_address, "
             "&mutex->mutex_generation, __ATOMIC_SEQ_CST);"
         )
-        signal = "result = (pthread_kill(pthread_self(), signal_number) == 0) ? -EINTR : -EINVAL;"
+        signal = "result                  = (pthread_kill(pthread_self(), signal_number) == 0) ? -EINTR : -EINVAL;"
         budget = "if ((result == 0) && (acknowledged != acknowledged_before))"
         variants = (
             ("control", None, None, (
@@ -382,7 +381,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 source = target / "src/host/linux/Os_HostLinux.c"
                 text = source.read_text(encoding="utf-8")
                 if name == "missing-stop-invalidation":
-                    start = text.index("OS_MEMMAP int Os_HostStopActor(")
+                    start = text.index("OS_MEMMAP int\nOs_HostStopActor(")
                     prefix, text = text[:start], text[start:]
                 else:
                     prefix = ""
@@ -390,7 +389,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
                     self.assertEqual(text.count(before), 1)
                     text = text.replace(before, after)
                 text = prefix + text
-                marker = "OS_MEMMAP static int interruptible_mutex_wait("
+                marker = "OS_MEMMAP static int\ninterruptible_mutex_wait("
                 self.assertEqual(text.count(marker), 1)
                 text = text.replace(marker, (
                     "void fixture_before_mutex_registration(volatile int32_t *address);\n" + marker
@@ -398,7 +397,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
                 self.assertEqual(text.count(publication), 0 if name == "missing-publication" else 1)
                 hook = "        fixture_before_mutex_registration(&mutex->mutex_generation);\n"
                 # The test hook fixes the scheduling window without changing the production ABI.
-                anchor = "    if (thread != NULL) {\n"
+                anchor = "    if (thread != NULL)\n    {\n"
                 start = text.index(marker)
                 end = text.index("/* Take the generation", start)
                 prefix, tail, suffix = text[:start], text[start:end], text[end:]
@@ -460,8 +459,8 @@ class NativeFacilitySyncTests(unittest.TestCase):
                         self.assertEqual(text.count(old), 1)
                         text = text.replace(old, old + "\n                end = after + milliseconds;")
                     elif name == "missing-mutex-invalidation":
-                        begin = text.index("OS_MEMMAP DWORD SuspendThread(")
-                        end = text.index("OS_MEMMAP DWORD ResumeThread(", begin)
+                        begin = text.index("OS_MEMMAP DWORD\nSuspendThread(")
+                        end = text.index("OS_MEMMAP DWORD\nResumeThread(", begin)
                         body = text[begin:end]
                         old = "invalidate_mutex_wait(thread);"
                         self.assertEqual(body.count(old), 1)
@@ -495,15 +494,15 @@ class NativeFacilitySyncTests(unittest.TestCase):
         snapshot = (
             "        const int32_t generation = "
             "__atomic_load_n(&handle->mutex_generation, __ATOMIC_SEQ_CST);\n"
-            "        outcome = try_wait_mutex(handle);"
+            "        outcome                  = try_wait_mutex(handle);"
         )
         variants = (
             ("control", None, None, ("before-wait", "during-wait", "wait-error"), 0),
             ("missing-generation",
              "const bool waiting = advance_mutex_epoch(&mutex->mutex_generation, true);",
              "const bool waiting = false;", ("before-wait",), 52),
-            ("unconditional-wake", "if (waiting) {",
-             "if (waiting || (released == 0)) {", ("before-wait",), 41),
+            ("unconditional-wake", "if (waiting)\n                    {",
+             "if (waiting || (released == 0))\n                    {", ("before-wait",), 41),
             ("missing-wake", "Os_LinuxFutexWake(&mutex->mutex_generation);",
              "(void)mutex;", ("during-wait",), 52),
             ("late-snapshot", snapshot,
@@ -682,7 +681,7 @@ class NativeFacilitySyncTests(unittest.TestCase):
     def test_signal_context_reads_only_kernel_control_fields(self):
         import os_suites
 
-        prefix = "const size_t prefix = offsetof(struct ucontext, uc_sigmask) + sizeof(uint64_t);"
+        prefix = "const size_t    prefix = offsetof(struct ucontext, uc_sigmask) + sizeof(uint64_t);"
         sp_extent = "offsetof(struct ucontext, uc_mcontext.rsp) + sizeof(kernel.uc_mcontext.rsp)"
         variants = (
             ("control", None, None, 0, ""),
@@ -725,16 +724,16 @@ class NativeFacilitySyncTests(unittest.TestCase):
         import os_suites
 
         for name, before, after, code, stage in (
-            ("rsp", "destination->Rsp = kernel.uc_mcontext.rsp;", "destination->Rsp = 0u;", 9, "rsp"),
+            ("rsp", "destination->Rsp          = kernel.uc_mcontext.rsp;", "destination->Rsp = 0u;", 9, "rsp"),
             ("flags", "destination->ContextFlags = CONTEXT_CONTROL;", "destination->ContextFlags = 0u;", 9, "flags"),
             ("signal-sp", "return kernel.uc_mcontext.rsp;", "return 0u;", 9, "signal-sp"),
             ("fp-content", "sizeof(snapshot.__fpregs_mem));", "1u);", 9, "fp"),
             ("fp-owner", "void *copied = &destination->native.__fpregs_mem;",
              "void *copied = kernel.uc_mcontext.fpstate;", 11, "fp-owner"),
-            ("self-copy", "if (kernel.uc_mcontext.fpstate != NULL) {",
-             "destination->native = snapshot;\n    if (kernel.uc_mcontext.fpstate != NULL) {", 10, "self-copy"),
-            ("absent-fp", "unsigned char *native = (unsigned char *)&snapshot;",
-             ("unsigned char *native = (unsigned char *)&snapshot;\n"
+            ("self-copy", "if (kernel.uc_mcontext.fpstate != NULL)\n    {",
+             "destination->native = snapshot;\n    if (kernel.uc_mcontext.fpstate != NULL)\n    {", 10, "self-copy"),
+            ("absent-fp", "unsigned char  *native   = (unsigned char *)&snapshot;",
+             ("unsigned char  *native   = (unsigned char *)&snapshot;\n"
               "    (void)memset(&snapshot.__fpregs_mem, 0xa5, sizeof(snapshot.__fpregs_mem));"), 45, "absent-fp"),
         ):
             with self.subTest(variant=name), tempfile.TemporaryDirectory() as temporary, os_suites.host_target():
@@ -892,14 +891,14 @@ class NativeFacilitySyncTests(unittest.TestCase):
             mutations = (
                 (
                     "context",
-                    "if (thread == NULL) {\n        ExitProcess(1u);\n    }\n    current_thread = thread;",
-                    "if (thread == NULL) {\n        thread = &host_handles[0];\n    }\n    current_thread = thread;",
+                    "if (thread == NULL)\n    {\n        ExitProcess(1u);\n    }\n    current_thread = thread;",
+                    "if (thread == NULL)\n    {\n        thread = &host_handles[0];\n    }\n    current_thread = thread;",
                     (("context-error", 0, "actor_context_rejected\n"),),
                 ),
                 (
                     "registration",
-                    "if (registered == 0) {\n        ExitProcess(1u);",
-                    "if (registered == 0) {\n        result = UINT32_MAX;",
+                    "if (registered == 0)\n    {\n        ExitProcess(1u);",
+                    "if (registered == 0)\n    {\n        result = UINT32_MAX;",
                     (("registration-error", 5, "registration_rejected role=H\n"),),
                 ),
                 (

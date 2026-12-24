@@ -13,10 +13,10 @@ fn generated_cycle_preserves_event_groups_order_and_flush_failures() {
         .unwrap();
     let source = std::str::from_utf8(&source.1).unwrap();
     let cycle = source
-        .split_once("RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)")
+        .split_once("RTE_Ecu_CODE Std_ReturnType\nEcu_StackRunCycle(EventMaskType events)")
         .unwrap()
         .1
-        .split_once("RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire")
+        .split_once("RTE_Ecu_CODE Std_ReturnType\nEcu_StackRetire")
         .unwrap()
         .0;
     let scratch = Scratch::new();

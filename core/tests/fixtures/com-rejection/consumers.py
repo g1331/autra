@@ -114,9 +114,9 @@ def run_case(name, mode, mutation=None, *, killed=False, output_failure=False, i
     observer = project / "integration/src/Ecu_ComRejection.c"
     text = observer.read_text()
     text = '#include "Com.h"\n#include <assert.h>\n' + text
-    assert text.count("void Ecu_ComRecordRejection(PduIdType id, Std_ReturnType result)\n{") == 1
-    text = text.replace("void Ecu_ComRecordRejection(PduIdType id, Std_ReturnType result)\n{",
-                        "void Ecu_ComRecordRejection(PduIdType id, Std_ReturnType result)\n{\n    assert(Com_GetStatus() == COM_INIT);")
+    entry = "void\nEcu_ComRecordRejection(PduIdType id, Std_ReturnType result)\n{"
+    assert text.count(entry) == 1
+    text = text.replace(entry, entry + "\n    assert(Com_GetStatus() == COM_INIT);")
     observer.write_text(text)
     if mutation:
         mutation(project)
@@ -155,9 +155,14 @@ def run_case(name, mode, mutation=None, *, killed=False, output_failure=False, i
 def record_from_tick_isr(project):
     path = project / "os/src/Os_Time.c"
     text = '#include "Ecu_ComRejection.h"\n' + path.read_text()
-    needle = "OS_MEMMAP void vApplicationTickHook(void) { Os_TimeTick(); }"
+    needle = "OS_MEMMAP void\nvApplicationTickHook(void)\n{\n    Os_TimeTick();\n}"
     assert text.count(needle) == 1
-    path.write_text(text.replace(needle, "OS_MEMMAP void vApplicationTickHook(void) { Ecu_ComRecordRejection(7u, 3u); Os_TimeTick(); }"))
+    path.write_text(
+        text.replace(
+            needle,
+            "OS_MEMMAP void\nvApplicationTickHook(void)\n{\n    Ecu_ComRecordRejection(7u, 3u);\n    Os_TimeTick();\n}",
+        )
+    )
 
 
 def fill_capacity(project):

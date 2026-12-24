@@ -146,7 +146,7 @@ def check_arti_native(directory: Path) -> None:
             os_suites.require("nested_entry " not in result["stderr"], result)
     for name, source, old, new, compile_failure in [
         ("missing-start", "Os_Arti.c", "0u, OsTask_Start,", "0u, OsTask_Activate,", False),
-        ("wrong-signature", "Arti.c", "uint32_t event_parameter)\n", "uint16_t event_parameter)\n", True),
+        ("wrong-signature", "Arti.c", "uint32_t    event_parameter)\n", "uint16_t    event_parameter)\n", True),
         ("foreign-stack-slot", "Os_Stack.h", "return OS_NATIVE_STACKS;", "return 0u;", False),
         ("wrong-stack-slot", "Os_Stack.h", "return index;",
          "return (index + 1u) % OS_NATIVE_STACKS;", False),
@@ -771,7 +771,7 @@ def check_memory_mapping(directory: Path) -> None:
     header.write_text(original, encoding="utf-8")
     interface = headers / "Os.h"
     original_interface = interface.read_text(encoding="utf-8")
-    service = re.search(r"OS_MEMMAP static inline StatusType Os_SetEvent\([^;{}]+\)\n\{.*?\n\}",
+    service = re.search(r"OS_MEMMAP static inline StatusType\s+Os_SetEvent\([^;{}]+\)\n\{.*?\n\}",
                         original_interface, re.DOTALL)
     os_suites.require(service is not None, "missing real inline SetEvent consumer")
     body = service.group()
