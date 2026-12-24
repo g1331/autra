@@ -372,6 +372,140 @@ describe('581 -> 579 -> 581 px same-name Runnable round-trip regression', () => 
       globalThis.ResizeObserver = origResizeObserver;
     }
   });
+
+  test('subsequent Tasks -> Port Assembly -> Tasks tab switch and Inspect Triggers after a round-trip do not steal focus from the tab button', () => {
+    const assemblyProjection = buildSameNameRunnableProjection();
+    const controller = mockController({
+      workspace: mockWorkspace({ name: 'MultiInstanceEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection({
+        objects: [
+          {
+            objectId: 'obj-task-main',
+            path: TASK_MAIN,
+            shortName: 'Task_AppControl_10ms',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Os/OsTask',
+            parentId: null,
+            sourceId: 's1',
+          },
+        ],
+      }),
+      assemblyProjection,
+      schedFocus: { tab: 'tasks' },
+    });
+
+    const view = render(React.createElement(SchedulingView, { controller }));
+    const rowBId = 'sched-seq-row-SensorFrontLeftWheelSpeed_Instance_B-Ev_WheelSpeedDataReceived';
+
+    // Perform an initial round-trip so focusRestore has previously been armed and consumed
+    fireEvent.click(view.getByTestId(rowBId));
+    fireEvent.click(
+      view.getByTestId(
+        'event-inspect-port-SensorFrontLeftWheelSpeed_Instance_B-Ev_WheelSpeedDataReceived',
+      ),
+    );
+    fireEvent.click(view.getByTestId('asm-related-runnable-FilterWheelSpeedRunnable'));
+    expect(document.activeElement).toBe(view.getByTestId(rowBId));
+
+    // Switch to Port Assembly, then activate the Tasks tab button directly
+    const assemblyTab = view.getByTestId('sched-tab-assembly');
+    const tasksTab = view.getByTestId('sched-tab-tasks');
+    fireEvent.click(assemblyTab);
+    expect(view.getByTestId('port-assembly-panel')).toBeTruthy();
+
+    act(() => tasksTab.focus());
+    fireEvent.click(tasksTab);
+    expect(view.getByTestId('sched-tasks-panel')).toBeTruthy();
+    expect(document.activeElement).toBe(tasksTab);
+
+    // Switch to Port Assembly and click Inspect Triggers -> must not steal focus onto a sequence row
+    fireEvent.click(assemblyTab);
+    const triggersBtn = view.getByTestId('asm-view-triggers-SensorFrontLeftWheelSpeed_Instance_B');
+    act(() => triggersBtn.focus());
+    fireEvent.click(triggersBtn);
+    expect(view.getByTestId('sched-tasks-panel')).toBeTruthy();
+    expect(document.activeElement).not.toBe(view.getByTestId(rowBId));
+  });
+
+  test('focus restore consumes unconditionally when filtered out and never steals focus from search input or onto an unrelated sibling row when the target instance was deleted', () => {
+    const assemblyProjection = buildSameNameRunnableProjection();
+    const baseController = mockController({
+      workspace: mockWorkspace({ name: 'MultiInstanceEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection({
+        objects: [
+          {
+            objectId: 'obj-task-main',
+            path: TASK_MAIN,
+            shortName: 'Task_AppControl_10ms',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Os/OsTask',
+            parentId: null,
+            sourceId: 's1',
+          },
+        ],
+      }),
+      assemblyProjection,
+      schedFocus: { tab: 'tasks' },
+    });
+
+    const view = render(React.createElement(SchedulingView, { controller: baseController }));
+    const searchInput = view.getByTestId('sched-events-search');
+    act(() => searchInput.focus());
+    fireEvent.change(searchInput, { target: { value: 'NoSuchRunnableMatchesFilter' } });
+    expect(document.activeElement).toBe(searchInput);
+
+    // Trigger a schedFocus restore while the search filter hides all rows (selectedRowKey === null)
+    view.rerender(
+      React.createElement(SchedulingView, {
+        controller: {
+          ...baseController,
+          schedFocus: {
+            tab: 'tasks',
+            composition: COMP,
+            instancePath: INST_B,
+            taskPath: TASK_MAIN,
+            eventPath: EV_RX,
+          },
+        },
+      }),
+    );
+    expect(document.activeElement).toBe(searchInput);
+
+    // Clearing the search filter later must NOT allow a stale armed nonce to steal focus from search
+    fireEvent.change(searchInput, { target: { value: '' } });
+    expect(document.activeElement).toBe(searchInput);
+
+    // Now simulate Instance B deleted while sibling Instance A still shares EV_RX
+    const deletedBProjection = {
+      ...assemblyProjection,
+      instances: assemblyProjection.instances.filter((i) => i.path !== INST_B),
+      events: assemblyProjection.events.filter((e) => e.instance !== INST_B),
+    };
+    const rowAId = 'sched-seq-row-SensorFrontLeftWheelSpeed_Instance_A-Ev_WheelSpeedDataReceived';
+    const tasksTab = view.getByTestId('sched-tab-tasks');
+    act(() => tasksTab.focus());
+
+    view.rerender(
+      React.createElement(SchedulingView, {
+        controller: {
+          ...baseController,
+          assemblyProjection: deletedBProjection,
+          schedFocus: {
+            tab: 'tasks',
+            composition: COMP,
+            instancePath: INST_B,
+            taskPath: TASK_MAIN,
+            eventPath: EV_RX,
+          },
+        },
+      }),
+    );
+    // Focus must NOT be stolen onto unrelated sibling Instance A
+    expect(document.activeElement).toBe(tasksTab);
+    expect(document.activeElement).not.toBe(view.getByTestId(rowAId));
+  });
 });
 
 describe('Modal stress geometry & long same-prefix distinguishability guards', () => {

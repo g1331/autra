@@ -105,6 +105,7 @@ export function SchedulingTasksPanel({
   highlightedEventPath,
   highlightedEventInstance,
   focusRestoreNonce = 0,
+  onFocusRestoreConsumed,
   onSelectEvent,
   onClearInstanceFilter,
   onInspectPort,
@@ -122,6 +123,7 @@ export function SchedulingTasksPanel({
   highlightedEventPath: string | null;
   highlightedEventInstance: string | null;
   focusRestoreNonce?: number;
+  onFocusRestoreConsumed?: (consumedNonce: number) => void;
   onSelectEvent: (ev: Pick<InstanceEvent, 'instance' | 'event'> | null) => void;
   onClearInstanceFilter: () => void;
   onInspectPort: (
@@ -345,16 +347,32 @@ export function SchedulingTasksPanel({
   const lastRestoredNonceRef = useRef(0);
   useEffect(() => {
     if (focusRestoreNonce <= 0 || focusRestoreNonce === lastRestoredNonceRef.current) return;
-    if (!selectedRowKey || timelineMode) return;
+    // Consume unconditionally on the first effect run so an empty bucket, active search filter,
+    // timeline mode, or missing instance never leaves a stale focus trigger armed.
+    lastRestoredNonceRef.current = focusRestoreNonce;
+    onFocusRestoreConsumed?.(focusRestoreNonce);
+    if (!assembly.available || timelineMode || !selectedEvent || !highlightedEventPath) return;
+    const matchesTarget =
+      selectedEvent.event === highlightedEventPath &&
+      (!highlightedEventInstance || selectedEvent.instance === highlightedEventInstance);
+    if (!matchesTarget) return;
     const container = seqListRef.current;
     if (!container) return;
+    const targetRowKey = eventIdentityKey(selectedEvent);
     const rows = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-event-row]'));
-    const target = rows.find((row) => row.dataset.eventRow === selectedRowKey);
+    const target = rows.find((row) => row.dataset.eventRow === targetRowKey);
     if (target) {
-      lastRestoredNonceRef.current = focusRestoreNonce;
       target.focus({ preventScroll: false });
     }
-  }, [focusRestoreNonce, selectedRowKey, timelineMode]);
+  }, [
+    focusRestoreNonce,
+    onFocusRestoreConsumed,
+    assembly.available,
+    timelineMode,
+    selectedEvent,
+    highlightedEventPath,
+    highlightedEventInstance,
+  ]);
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
     const staged = findStagedChange(c.changes, fieldId);
