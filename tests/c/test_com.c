@@ -2,6 +2,10 @@
 #include "Com.h"
 #include "Com_Internal.h"
 #include "SchM_Com.h"
+#include "PduR.h"
+#include "PduR_Com.h"
+#include "PduR_CanIf.h"
+#include "SchM_PduR.h"
 #include "unity.h"
 #include <string.h>
 
@@ -209,8 +213,8 @@ test_group_shadow_separates_pdu_and_member_access(void)
     };
     const Com_SignalGroupConfigType groups[]   = {{0u, 0u, 2u}, {1u, 2u, 2u}};
     const Com_PolicyType            policies[] = {
-        {0u, 0u, 0u, TRUE, 0u, NULL_PTR, NULL_PTR, NULL_PTR},
-        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, NULL_PTR}};
+        {0u, 0u, 0u, TRUE, 0u, NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR},
+        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR}};
     const Com_TransferType bindings[] =
         {{TRUE, acknowledge_group}, {FALSE, NULL_PTR}, {FALSE, NULL_PTR}, {FALSE, NULL_PTR}};
     const Com_ConfigType config =
@@ -407,8 +411,8 @@ static void
 test_direct_mixed_mdt_and_confirmations(void)
 {
     Com_PolicyType policies[] = {
-        {0u, 2u, 1u, TRUE, 1u, tx_filter, NULL_PTR, NULL_PTR},
-        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, rx_filter, NULL_PTR}};
+        {0u, 2u, 1u, TRUE, 1u, tx_filter, NULL_PTR, NULL_PTR, NULL_PTR},
+        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, rx_filter, NULL_PTR, NULL_PTR}};
     Com_TransferType     bindings[] = {{TRUE, acknowledged}, {FALSE, NULL_PTR}};
     const Com_ConfigType config =
         {pair, 2u, payload, 2u, 0u, notify, unexpected_timeout, capture, reject_tx, NULL_PTR, 0u, policies, bindings};
@@ -527,8 +531,8 @@ test_protection_and_injected_frames(void)
     for (index = 0; index < 3; ++index)
     {
         const Com_PolicyType policies[] = {
-            {1u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index]},
-            {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index]}};
+            {1u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index], NULL_PTR},
+            {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index], NULL_PTR}};
         Com_PduConfigType    pdus[] = {pair[0], pair[1]};
         const Com_ConfigType config = {
             pdus,
@@ -716,10 +720,259 @@ test_group_and_signal_share_pdu_deadline(void)
     Com_DeInit();
 }
 
+/* The router and COM must never hold nested state areas. */
+void
+SchM_Enter_PduR_PDUR_STATE(void)
+{
+    TEST_ASSERT_EQUAL_UINT(0u, locked);
+    locked = 2u;
+}
+
+void
+SchM_Exit_PduR_PDUR_STATE(void)
+{
+    TEST_ASSERT_EQUAL_UINT(2u, locked);
+    locked = 0u;
+}
+
+static unsigned refusals;
+static unsigned cancelled;
+static unsigned rejected;
+
+static Std_ReturnType
+mailbox(PduIdType id, const PduInfoType *info)
+{
+    TEST_ASSERT_EQUAL_UINT(42u, id);
+    TEST_ASSERT_EQUAL_UINT(E_OK, capture(0u, info));
+    return (sent <= refusals) ? E_NOT_OK : E_OK;
+}
+
+static void
+observe_refusal(PduIdType id, Std_ReturnType result)
+{
+    TEST_ASSERT_EQUAL_UINT(0u, locked);
+    TEST_ASSERT_EQUAL_UINT(0u, id);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, result);
+    ++rejected;
+}
+
+static Std_ReturnType
+cancel_tx(PduIdType id)
+{
+    TEST_ASSERT_EQUAL_UINT(0u, locked);
+    TEST_ASSERT_EQUAL_UINT(0u, id);
+    ++cancelled;
+    return E_NOT_OK;
+}
+
+static void
+start_mailbox(const Com_PolicyType *policy, unsigned busy)
+{
+    static const Com_TransferType binding = {TRUE, acknowledged};
+    static const PduR_TxRouteType route =
+        {PDUR_UP_COM, 0u, PDUR_LO_LSDUR, 42u, mailbox, Com_TxConfirmation, Com_TriggerTransmit};
+    static const PduR_PBConfigType router = {1u, NULL_PTR, 0u, &route, 1u, NULL_PTR, 0u};
+    static Com_ConfigType          config;
+    PduR_Init(&router);
+    config = (Com_ConfigType){
+        pair,
+        1u,
+        payload,
+        1u,
+        0u,
+        NULL_PTR,
+        NULL_PTR,
+        PduR_ComTransmit,
+        observe_refusal,
+        NULL_PTR,
+        0u,
+        policy,
+        &binding};
+    sent             = 0u;
+    refusals         = busy;
+    rejected         = 0u;
+    cancelled        = 0u;
+    acknowledgements = 0u;
+    Com_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(COM_INIT, Com_GetStatus());
+}
+
+/* Verifies: SWS_Com_00773, 00776, 00828
+ * SWS_Com_00475, 00469, 00124: DIRECT, MIXED and PERIODIC. Only the first two
+ * have an event source, so the cyclic case cannot pass by scheduling a second event. */
+static void
+test_retry_latest_and_mdt(void)
+{
+    static const Com_ProtectionType protection = {COM_P01, 0u, 8u, 1u, 0x123u, NULL_PTR};
+    static const Com_PolicyType     policies[] = {
+        {.direct = TRUE, .delay = 3u},
+        {.direct = TRUE, .period = 5u, .delay = 3u},
+        {.period = 5u, .delay = 3u, .protection = &protection}};
+    for (unsigned i = 0u; i < 3u; ++i)
+    {
+        uint8       value = 1u;
+        uint8       bytes[8];
+        PduInfoType copy = {bytes, NULL_PTR, 8u};
+        start_mailbox(&policies[i], 1u);
+        TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(1u, rejected);
+        TEST_ASSERT_EQUAL_UINT(0xf1u, wire_frame[4]);
+        const uint8 crc     = wire_frame[0];
+        const uint8 counter = wire_frame[1];
+        value               = 7u;
+        TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+        TEST_ASSERT_EQUAL_UINT(E_OK, PduR_CanIfTriggerTransmit(42u, &copy));
+        TEST_ASSERT_EQUAL_UINT(0xf7u, bytes[4]);
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(2u, sent);
+        TEST_ASSERT_EQUAL_UINT(0xf7u, wire_frame[4]);
+        if (policies[i].protection != NULL_PTR)
+        {
+            TEST_ASSERT_EQUAL_UINT(counter, wire_frame[1]);
+            TEST_ASSERT_NOT_EQUAL(crc, wire_frame[0]);
+        }
+        PduR_CanIfTxConfirmation(42u, E_NOT_OK);
+        Ecu_ComMainFunctionTx();
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(2u, sent);
+        TEST_ASSERT_EQUAL_UINT(0u, acknowledgements);
+        TEST_ASSERT_EQUAL_UINT(E_OK, Com_TriggerIPDUSend(0u));
+        TEST_ASSERT_EQUAL_UINT(2u, sent);
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(3u, sent);
+        Com_DeInit();
+    }
+}
+
+/* Verifies: SWS_Com_00774, 00775, 00304, 00708, 00878, 00879, 00880, 00392, 00308
+ * SWS_Com_00124: negative confirmation is silent and leaves the original timer running. */
+static void
+test_retry_expires_and_async_failure_does_not_retry(void)
+{
+    static const Com_TxDeadlineType dm     = {3u, 2u, 17u, notify, cancel_tx};
+    static const Com_PolicyType     policy = {.direct = TRUE, .delay = 5u, .deadline = &dm};
+    uint8                           value  = 3u;
+    start_mailbox(&policy, 3u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(3u, rejected);
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(3u, sent);
+    TEST_ASSERT_EQUAL_UINT(1u, notifications);
+    TEST_ASSERT_EQUAL_UINT(1u, cancelled);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_TriggerIPDUSend(0u));
+    PduR_CanIfTxConfirmation(42u, E_NOT_OK);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, notifications);
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(4u, sent);
+    TEST_ASSERT_EQUAL_UINT(2u, notifications);
+    TEST_ASSERT_EQUAL_UINT(2u, cancelled);
+    TEST_ASSERT_EQUAL_UINT(0u, acknowledgements);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_TriggerIPDUSend(0u));
+    PduR_CanIfTxConfirmation(42u, E_OK);
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, acknowledgements);
+    TEST_ASSERT_EQUAL_UINT(2u, notifications);
+}
+
+/* SWS_Com_00773, 00835, 00475: pending retry survives NONE and uses the latest
+ * PENDING data. No new DIRECT event or running deadline can cause another request. */
+static void
+test_retry_survives_none(void)
+{
+    static const Com_TxDeadlineType dm     = {1u, 1u, 17u, notify, cancel_tx};
+    static const Com_PolicyType     policy = {.direct = TRUE, .deadline = &dm};
+    uint8                           value  = 5u;
+    start_mailbox(&policy, 1u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_TriggerIPDUSend(0u));
+    Com_SwitchIpduTxMode(0u, FALSE);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(0xf5u, wire_frame[4]);
+    PduR_CanIfTxConfirmation(42u, E_NOT_OK);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    TEST_ASSERT_EQUAL_UINT(0u, cancelled);
+}
+
+/* Verifies: SWS_Com_00308, 00392, 00739 */
+static void
+test_direct_sequence_deadline(void)
+{
+    static const Com_TxDeadlineType dm     = {4u, 4u, 17u, notify, cancel_tx};
+    static const Com_PolicyType     policy = {.direct = TRUE, .repetition = 2u, .count = 1u, .deadline = &dm};
+    uint8                           value  = 2u;
+    start_mailbox(&policy, 0u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    PduR_CanIfTxConfirmation(42u, E_OK);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    PduR_CanIfTxConfirmation(42u, E_OK);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(3u, sent);
+    PduR_CanIfTxConfirmation(42u, E_NOT_OK);
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, notifications);
+    TEST_ASSERT_EQUAL_UINT(1u, cancelled);
+    TEST_ASSERT_EQUAL_UINT(0u, acknowledgements);
+    TEST_ASSERT_EQUAL_UINT(3u, sent);
+}
+
+/* SWS_Com_00305, 00494, 00773, 00776: retry on tick 2 does not shift tick 4.
+ * The retry reuses the unconsumed E2E P01 counter. */
+static void
+test_retry_keeps_repetition_phase_and_protection(void)
+{
+    static const Com_ProtectionType protection = {COM_P01, 0u, 8u, 1u, 0x123u, NULL_PTR};
+    static const Com_PolicyType     policy =
+        {.direct = TRUE, .period = 6u, .repetition = 3u, .count = 1u, .protection = &protection};
+    uint8 value = 1u;
+    start_mailbox(&policy, 1u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, rejected);
+    const uint8 counter = wire_frame[1];
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+    TEST_ASSERT_EQUAL_UINT(counter, wire_frame[1]);
+    PduR_CanIfTxConfirmation(42u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(0u, acknowledgements);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(3u, sent);
+    TEST_ASSERT_NOT_EQUAL(counter, wire_frame[1]);
+    PduR_CanIfTxConfirmation(42u, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, acknowledgements);
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(3u, sent);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(4u, sent);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_retry_latest_and_mdt);
+    RUN_TEST(test_retry_survives_none);
+    RUN_TEST(test_direct_sequence_deadline);
+    RUN_TEST(test_retry_expires_and_async_failure_does_not_retry);
+    RUN_TEST(test_retry_keeps_repetition_phase_and_protection);
     RUN_TEST(test_wait_for_first_reception);
     RUN_TEST(test_monitor_first_reception);
     RUN_TEST(test_group_and_signal_share_pdu_deadline);

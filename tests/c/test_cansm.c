@@ -2,6 +2,9 @@
 #include "BswM_CanSM.h"
 #include "CanIf.h"
 #include "CanSM_CanIf.h"
+#include "CanTrcv.h"
+#include "CanTrcv_Cbk.h"
+#include "SchM_CanTrcv.h"
 #include "ComM.h"
 #include "Det.h"
 #include "SchM_CanSM.h"
@@ -181,7 +184,8 @@ setUp(void)
     reject         = FALSE;
     direct         = FALSE;
     confirmed      = FALSE;
-    network        = (CanSM_NetworkType){NETWORK, 0u, 2u, 2u, 2u, 4u, 3u, EVENT, report_bus_off, 0u, FALSE, NULL_PTR};
+    network =
+        (CanSM_NetworkType){NETWORK, 0u, 2u, 2u, 2u, 4u, 3u, EVENT, report_bus_off, 0u, FALSE, NULL_PTR, NULL_PTR};
     for (uint8 i = 0u; i < 2u; ++i)
     {
         actual[i] = CAN_CS_STOPPED;
@@ -336,6 +340,7 @@ test_shutdown(void)
 static void
 test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(void)
 {
+    uint8 count   = 0u;
     network.delay = delay;
     online();
     /* Verifies: SWS_CanSM_00496, 00498, 00514 */
@@ -352,6 +357,8 @@ test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(void)
             DEM + DEM_EVENT_STATUS_PREFAILED,
             STOP + 1);
         expect_current_mode(COMM_SILENT_COMMUNICATION);
+        TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_GetBusOffCount(NETWORK, &count));
+        TEST_ASSERT_EQUAL_UINT(incident + 1u, count);
         both(CAN_CS_STOPPED);
         EXPECT(START, START + 1);
         both(CAN_CS_STARTED);
@@ -367,11 +374,17 @@ test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(void)
             BSW + CANSM_BSWM_FULL_COMMUNICATION,
             COMM + COMM_FULL_COMMUNICATION);
     }
+    /* SWS_CanSM_00496, 00498, 00514, 00515: a stale STOPPED cannot restart TxEnsured. */
     CanSM_MainFunction();
+    CanSM_ControllerModeIndication(SECOND, CAN_CS_STOPPED);
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, effect_count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_GetBusOffCount(NETWORK, &count));
+    TEST_ASSERT_EQUAL_UINT(2u, count);
     CanSM_MainFunction();
     EXPECT(DEM + DEM_EVENT_STATUS_PASSED);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_GetBusOffCount(NETWORK, &count));
+    TEST_ASSERT_EQUAL_UINT(0u, count);
     TEST_ASSERT_EQUAL_UINT(0u, runtime_errors);
 }
 
@@ -456,6 +469,12 @@ test_guards(void)
 {
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, errors);
+    CanSM_TransceiverModeIndication(0u, CANTRCV_TRCVMODE_NORMAL);
+    TEST_ASSERT_EQUAL_UINT(1u, error_id);
+    TEST_ASSERT_EQUAL_UINT(9u, service_id);
+    CanSM_CheckTransceiverWakeFlagIndication(0u);
+    TEST_ASSERT_EQUAL_UINT(1u, error_id);
+    TEST_ASSERT_EQUAL_UINT(10u, service_id);
     CanSM_ControllerBusOff(CONTROLLER);
     TEST_ASSERT_EQUAL_UINT(1u, error_id);
     CanSM_ControllerModeIndication(CONTROLLER, CAN_CS_STARTED);
@@ -473,6 +492,10 @@ test_guards(void)
     CanSM_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanSM_GetCurrentComMode(NETWORK, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT(2u, error_id);
+    CanSM_TransceiverModeIndication(0u, CANTRCV_TRCVMODE_NORMAL);
+    TEST_ASSERT_EQUAL_UINT(5u, error_id);
+    CanSM_CheckTransceiverWakeFlagIndication(0u);
+    TEST_ASSERT_EQUAL_UINT(5u, error_id);
     CanSM_ControllerBusOff(99u);
     TEST_ASSERT_EQUAL_UINT(4u, error_id);
     CanSM_ControllerModeIndication(99u, CAN_CS_STOPPED);
@@ -661,6 +684,157 @@ test_silent_during_restart_never_enables_tx(void)
     expect_current_mode(COMM_SILENT_COMMUNICATION);
 }
 
+/* SWS_CanSM_00396, 00468–00471, 00487–00494. A duplicate must not undo an
+ * accepted response or postpone the missing controller's repeat deadline. */
+static void
+test_late_controller_indications(void)
+{
+    CanSM_Init(&config);
+    CanSM_ControllerModeIndication(CONTROLLER, CAN_CS_SLEEP);
+    CanSM_MainFunction();
+    EXPECT(SLEEP, SLEEP + 1);
+    indicate(CONTROLLER, CAN_CS_SLEEP);
+    CanSM_ControllerModeIndication(CONTROLLER, CAN_CS_STOPPED);
+    CanSM_ControllerModeIndication(SECOND, CAN_CS_STARTED);
+    CanSM_ControllerModeIndication(SECOND, CAN_CS_SLEEP);
+    CanSM_ControllerBusOff(SECOND);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, effect_count);
+    CanSM_MainFunction();
+    EXPECT(SLEEP + 1);
+    indicate(SECOND, CAN_CS_SLEEP);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_RequestComMode(NETWORK, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    EXPECT(STOP, STOP + 1);
+    both(CAN_CS_STOPPED);
+    EXPECT(START, START + 1);
+    indicate(SECOND, CAN_CS_STARTED);
+    CanSM_ControllerModeIndication(SECOND, CAN_CS_SLEEP);
+    indicate(CONTROLLER, CAN_CS_STARTED);
+    CanSM_MainFunction();
+    EXPECT(PDU + CANIF_ONLINE, PDU + CANIF_ONLINE, COMM + COMM_FULL_COMMUNICATION, BSW + CANSM_BSWM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(0u, runtime_errors);
+}
+
+static boolean  trcv_locked;
+static boolean  deferred;
+static unsigned indications;
+static unsigned wakeups;
+
+void
+SchM_Enter_CanTrcv_CANTRCV_STATE(void)
+{
+    TEST_ASSERT_FALSE(locked || trcv_locked);
+    trcv_locked = TRUE;
+}
+
+void
+SchM_Exit_CanTrcv_CANTRCV_STATE(void)
+{
+    TEST_ASSERT_TRUE(trcv_locked);
+    trcv_locked = FALSE;
+}
+
+static void
+mode_indicated(uint8 id, CanTrcv_TrcvModeType mode)
+{
+    TEST_ASSERT_FALSE(trcv_locked || locked);
+    TEST_ASSERT_EQUAL_UINT(7u, id);
+    ++indications;
+    if (!deferred)
+    {
+        CanSM_TransceiverModeIndication(id, mode);
+    }
+}
+
+static void
+wakeup(uint32 source)
+{
+    TEST_ASSERT_FALSE(trcv_locked || locked);
+    TEST_ASSERT_EQUAL_UINT(4u, source);
+    ++wakeups;
+}
+
+static Std_ReturnType
+request_mode(uint8 id, CanTrcv_TrcvModeType mode)
+{
+    record(100u + mode);
+    return reject ? E_NOT_OK : CanTrcv_SetOpMode(id, mode);
+}
+
+/* Verifies: SWS_CanSM_00399–00401, 00416–00418, 00472–00479, 00483–00486
+ * SWS_CanSM_00385, 00560 and SWS_CanTrcv_00158, 00161, 00093, 00111, 00146. */
+static void
+test_non_pn_deferred_modes_and_wakeup(void)
+{
+    static const CanSM_TransceiverType     binding = {7u, request_mode};
+    static const CanTrcv_ChannelConfigType channel = {7u, TRUE, CANTRCV_TRCVMODE_SLEEP, 1u, TRUE, 4u, wakeup};
+    static const CanTrcv_ConfigType        driver  = {&channel, 1u, TRUE, TRUE, mode_indicated};
+    network.transceiver                            = &binding;
+    deferred                                       = TRUE;
+    indications                                    = 0u;
+    wakeups                                        = 0u;
+    CanTrcv_Init(&driver);
+    CanSM_Init(&config);
+    CanSM_MainFunction();
+    EXPECT(SLEEP, SLEEP + 1);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_NORMAL);
+    both(CAN_CS_SLEEP);
+    EXPECT(100u);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_STANDBY);
+    CanSM_CheckTransceiverWakeFlagIndication(7u);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, effect_count);
+    CanSM_MainFunction();
+    EXPECT(100u);
+    TEST_ASSERT_EQUAL_UINT(2u, indications);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_NORMAL);
+    reject = TRUE;
+    CanSM_MainFunction();
+    EXPECT(102u);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_STANDBY);
+    reject = FALSE;
+    CanSM_MainFunction();
+    EXPECT(102u);
+    TEST_ASSERT_EQUAL_UINT(0u, runtime_errors);
+    TEST_ASSERT_EQUAL_UINT(3u, indications);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, effect_count);
+    CanSM_MainFunction();
+    EXPECT(102u);
+    TEST_ASSERT_EQUAL_UINT(1u, runtime_errors);
+    TEST_ASSERT_EQUAL_UINT(4u, indications);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetWakeupMode(7u, CANTRCV_WUMODE_DISABLE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_IndicateWakeup(7u, CANTRCV_WU_BY_BUS));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(7u, CANTRCV_TRCVMODE_SLEEP));
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_SLEEP);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanSM_RequestComMode(NETWORK, COMM_FULL_COMMUNICATION));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetWakeupMode(7u, CANTRCV_WUMODE_ENABLE));
+    TEST_ASSERT_EQUAL_UINT(1u, wakeups);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_STANDBY);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_RequestComMode(NETWORK, COMM_FULL_COMMUNICATION));
+    CanSM_MainFunction();
+    EXPECT(100u);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_STANDBY);
+    CanSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, effect_count);
+    deferred = FALSE;
+    CanSM_MainFunction();
+    EXPECT(100u, STOP, STOP + 1);
+    TEST_ASSERT_EQUAL_UINT(7u, indications);
+    TEST_ASSERT_EQUAL_UINT(1u, runtime_errors);
+    CanTrcv_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, wakeups);
+    both(CAN_CS_STOPPED);
+    EXPECT(START, START + 1);
+    both(CAN_CS_STARTED);
+    expect_current_mode(COMM_FULL_COMMUNICATION);
+    TEST_ASSERT_EQUAL_UINT(0u, errors);
+}
+
 int
 main(void)
 {
@@ -671,6 +845,8 @@ main(void)
     RUN_TEST(test_SWS_CanSM_00187_unknown_network_cannot_change_mode);
     RUN_TEST(test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx);
     RUN_TEST(test_shutdown);
+    RUN_TEST(test_late_controller_indications);
+    RUN_TEST(test_non_pn_deferred_modes_and_wakeup);
     RUN_TEST(test_shutdown_interrupts_bus_off_wait);
     RUN_TEST(test_silent_during_restart_never_enables_tx);
     RUN_TEST(test_retries);

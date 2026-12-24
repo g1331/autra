@@ -2970,13 +2970,6 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
         ),
         // Rejects: ECUC_Com_10004
         ("General", "ComMetaDataSupport", "BOOLEAN:false", unknown),
-        // Rejects: ECUC_Com_00780
-        (
-            "General",
-            "ComRetryFailedTransmitRequests",
-            "BOOLEAN:false",
-            unknown,
-        ),
         // Rejects: ECUC_Com_10001
         ("General", "ComUserCbkHeaderFile", "STRING:User.h", unknown),
         // Rejects: ECUC_Com_10041
@@ -3143,6 +3136,45 @@ fn com_features_outside_the_selection_are_refused_at_their_source() {
             (*object).to_owned()
         };
         rejected_with(&sources, codes, "ecuc.arxml", &object);
+    }
+}
+
+// Verifies: ECUC_Com_00780
+#[test]
+fn com_retry_selects_scheduling_only_when_enabled() {
+    for (setting, expected) in [
+        (None, "STD_OFF"),
+        (Some("BOOLEAN:false"), "STD_OFF"),
+        (Some("BOOLEAN:true"), "STD_ON"),
+    ] {
+        let mut sources = single_component_sources();
+        if let Some(value) = setting {
+            add_to_container(
+                &mut sources,
+                "General",
+                "/AUTOSAR/EcucDefs/Com/ComGeneral",
+                "ComRetryFailedTransmitRequests",
+                value,
+                "",
+            );
+        }
+        let plan = build(&sources).unwrap();
+        let files = prepared_pipeline_files(&plan);
+        let header = &files
+            .iter()
+            .find(|(path, _)| path == "generated/include/Com_Cfg.h")
+            .unwrap()
+            .1;
+        let words = std::str::from_utf8(header)
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>();
+        for name in ["COM_RETRY_FAILED_TRANSMIT_REQUESTS", "COM_EXTENDED"] {
+            assert!(
+                words.windows(3).any(|w| w == ["#define", name, expected]),
+                "{setting:?}: {name}"
+            );
+        }
     }
 }
 

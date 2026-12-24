@@ -558,7 +558,7 @@ pub(super) fn build_signal_and_gateway_routes(
             };
             let direct = if policy.direct { "TRUE" } else { "FALSE" };
             policies.push(row(&format!(
-                "{}u, {}u, {}u, {direct}, {}u, {tx}, {rx}, {binding}",
+                "{}u, {}u, {}u, {direct}, {}u, {tx}, {rx}, {binding}, NULL_PTR",
                 policy.period, policy.delay, policy.repetition, policy.count
             )));
         }

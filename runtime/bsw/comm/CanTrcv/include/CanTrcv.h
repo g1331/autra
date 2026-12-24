@@ -91,6 +91,7 @@ typedef struct
     uint8                            channel_count;     /**< Number of configured channels (1..8). */
     boolean                          dev_error_detect;  /**< TRUE when DET reporting is enabled. */
     boolean                          wakeup_by_polling; /**< TRUE for CANTRCV_WAKEUP_BY_POLLING. */
+    void (*mode_indication)(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode); /**< Optional CanIf binding. */
 } CanTrcv_ConfigType;
 
 /* ============================================================================

@@ -62,6 +62,8 @@ impl ComReception {
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ComRuntimeContract {
     #[serde(skip)]
+    pub(in crate::integration) retry_failed: bool,
+    #[serde(skip)]
     pub(in crate::integration) policies: BTreeMap<String, Policy>,
     #[serde(skip)]
     pub(in crate::integration) triggers: BTreeSet<String>,
@@ -607,7 +609,12 @@ pub(in crate::integration) fn inspect(
     if tx_ack.is_some() && acknowledgements.is_empty() {
         return Err(fail(graph, user, "COM_CALLBACK"));
     }
-    if triggers.is_empty()
+    let retry_failed = matches!(
+        value(graph, general, "ComRetryFailedTransmitRequests", false),
+        Some("true" | "1")
+    );
+    if !retry_failed
+        && triggers.is_empty()
         && acknowledgements.is_empty()
         && policies
             .values()
@@ -621,6 +628,7 @@ pub(in crate::integration) fn inspect(
     receptions.sort_by(|left, right| left.signal.cmp(&right.signal));
     first_ticks.retain(|_, ticks| *ticks != 0);
     Ok(Some(ComRuntimeContract {
+        retry_failed,
         first_ticks,
         callback_header: value(graph, user, "ComUserHeaderInclude", false)
             .ok_or_else(|| fail(graph, user, "COM_CALLBACK"))?

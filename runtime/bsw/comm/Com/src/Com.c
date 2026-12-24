@@ -94,6 +94,9 @@ typedef struct
 /** State of one I-PDU, reset on Init/DeInit. */
 typedef struct
 {
+    uint32        deadline;  /**< Tx ticks remaining, zero when inactive. */
+    boolean       monitored; /**< First deadline has already been used since start. */
+    boolean       retry;     /**< Synchronous refusal only, independent of the selected mode. */
     uint32        cycle;     /**< Calls to the next cyclic deadline. */
     uint32        delay;     /**< Remaining MDT, including across mode changes. */
     uint32        repeat;    /**< Calls to the next repeated request. */
@@ -223,6 +226,35 @@ static boolean publishing COM_VAR_CLEARED; /**< Callback in flight; Init preserv
  * ============================================================================ */
 
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if (COM_EXTENDED == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* SWS_Com_00685, 00777: stop pending requests, timers and retries. */
+static COM_CODE void
+Com_StopTx(void)
+{
+    ++com_generation;
+    for (uint16 i = 0u; i < com_configuration->pdu_count; ++i)
+    {
+        if (!com_configuration->pdus[i].receive)
+        {
+            schedules[i] = (Com_ScheduleType){.counter = schedules[i].counter};
+        }
+    }
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+static inline COM_CODE void
+Com_StopTx(void)
+{
+    /* No scheduled requests in the compact periodic profile. */
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 static COM_CODE void
@@ -230,6 +262,10 @@ Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
 {
     if ((com_configuration != NULL_PTR) && (id == 1u))
     {
+        if (stopped && !transmit_stopped)
+        {
+            Com_StopTx();
+        }
         transmit_stopped = stopped;
     }
 }
@@ -1483,6 +1519,53 @@ Com_ValidateConfig(const Com_ConfigType *config)
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
+/* SWS_Com_00878, 00879, 00774: start once, even on an immediate refusal. */
+static COM_CODE void
+Com_StartTxDeadline(uint16 index)
+{
+    Com_ScheduleType         *state = &schedules[index];
+    const Com_TxDeadlineType *dm    = com_configuration->policies[index].deadline;
+    if (!tx_mode_false[index] && (dm != NULL_PTR) && (dm->timeout != 0u) && (state->deadline == 0u))
+    {
+        state->deadline  = state->monitored ? dm->timeout : dm->first;
+        state->monitored = TRUE;
+    }
+}
+
+/* SWS_Com_00304, 00392, 00708, 00775. Detach the expired sequence before callbacks. */
+static COM_CODE void
+Com_TickTxDeadline(uint16 index)
+{
+    Com_TxDeadlineType expired = {0};
+    PduIdType          id      = 0u;
+    SchM_Enter_Com_COM_STATE();
+    if ((com_configuration != NULL_PTR) && !transmit_stopped && (index < com_configuration->pdu_count) &&
+        (schedules[index].deadline != 0u))
+    {
+        Com_ScheduleType *state = &schedules[index];
+        --state->deadline;
+        if (state->deadline == 0u)
+        {
+            expired          = *com_configuration->policies[index].deadline;
+            id               = com_configuration->pdus[index].pdu;
+            state->retry     = FALSE;
+            state->remaining = 0u;
+            state->repeat    = 0u;
+            state->delay     = 0u;
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+    if (expired.cancel != NULL_PTR)
+    {
+        /* SWS_Com_00708 specifies that cancellation status does not affect notification. */
+        (void)expired.cancel(id);
+    }
+    if (expired.notify != NULL_PTR)
+    {
+        expired.notify(expired.handle);
+    }
+}
+
 /** Event requests replace outstanding repetitions; cyclic phase is independent. */
 static COM_CODE void
 Com_Request(uint16 row)
@@ -1497,9 +1580,16 @@ Com_Request(uint16 row)
                 !tx_mode_false[index] && com_configuration->policies[index].direct)
             {
                 Com_ScheduleType *state = &schedules[index];
-                state->event            = TRUE;
-                state->remaining        = 0u;
-                state->repeat           = 0u;
+                /* SWS_Com_00739: a new DIRECT N-times sequence replaces the old deadline. */
+                const Com_PolicyType *policy = &com_configuration->policies[index];
+                if ((policy->count != 0u) && (policy->period == 0u) && !transmit_stopped)
+                {
+                    state->deadline = 0u;
+                    Com_StartTxDeadline(index);
+                }
+                state->event     = TRUE;
+                state->remaining = 0u;
+                state->repeat    = 0u;
                 break;
             }
         }
@@ -1541,12 +1631,15 @@ Com_Due(uint16 index, boolean explicit_send)
     }
     const boolean due =
         state->manual || state->cyclic || state->event || ((state->remaining != 0u) && (state->repeat == 0u));
-    const boolean ready = due && !state->busy && (state->delay == 0u);
+    const boolean ready = (due || state->retry) && !state->busy && (state->delay == 0u);
     if (ready)
     {
         state->busy   = TRUE;
         state->manual = FALSE;
-        if (!explicit_send)
+        state->retry  = FALSE;
+        Com_StartTxDeadline(index);
+        /* SWS_Com_00773, 00776: a retry alone never rephases a regular send. */
+        if (!explicit_send && due)
         {
             state->cyclic = FALSE;
             if (state->event)
@@ -1718,21 +1811,13 @@ Com_AllowSend(Com_SendContextType *context, uint16 row, PduIdType id, PduInfoTyp
         allowed = Com_Protect(&context->format, info->SduDataPtr, (uint16)info->SduLength, &context->counter);
     }
     SchM_Enter_Com_COM_STATE();
-    if (com_generation != context->generation)
+    if ((com_generation != context->generation) || transmit_stopped)
     {
         allowed = FALSE;
     }
     else if (com_configuration->policies != NULL_PTR)
     {
-        schedules[row].busy = FALSE;
-        if (allowed)
-        {
-            schedules[row].delay = com_configuration->policies[row].delay;
-            if (context->protect)
-            {
-                schedules[row].counter = context->counter;
-            }
-        }
+        schedules[row].busy = allowed;
     }
     else
     {
@@ -1792,6 +1877,30 @@ Com_AllowReceive(uint16 index, PduIdType id, const PduInfoType *info)
     return allowed;
 }
 
+/* SWS_Com_00828, 00698: reserve the snapshot until the synchronous return.
+ * Com_TxConfirmation may already have run inside transmit. */
+static COM_CODE void
+Com_Submitted(const Com_SendContextType *context, uint16 row, Std_ReturnType result)
+{
+    SchM_Enter_Com_COM_STATE();
+    if ((context->generation == com_generation) && (com_configuration != NULL_PTR) &&
+        (com_configuration->policies != NULL_PTR))
+    {
+        Com_ScheduleType *state = &schedules[row];
+        state->busy             = FALSE;
+        state->retry            = (COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON) && (result != E_OK);
+        if (!state->retry)
+        {
+            state->delay = com_configuration->policies[row].delay;
+            if (context->protect)
+            {
+                state->counter = context->counter;
+            }
+        }
+    }
+    SchM_Exit_Com_COM_STATE();
+}
+
 /* Snapshot once, then run application and lower callbacks without COM_STATE. */
 static COM_CODE Std_ReturnType
 Com_Dispatch(PduIdType requested, uint16 position, boolean manual)
@@ -1836,6 +1945,7 @@ Com_Dispatch(PduIdType requested, uint16 position, boolean manual)
         if (allowed)
         {
             const Std_ReturnType result = transmit(id, &info);
+            Com_Submitted(&context, row, result);
             if (result != E_OK)
             {
                 observer(id, result);
@@ -1868,7 +1978,10 @@ Com_ChangeMode(uint16 index, boolean Mode)
 {
     if ((tx_mode_false[index] == Mode) && (com_configuration->policies != NULL_PTR))
     {
-        Com_ScheduleType *state      = &schedules[index];
+        Com_ScheduleType *state = &schedules[index];
+        /* SWS_Com_00835, 00773: NONE disables supervision but does not withdraw a refusal. */
+        state->deadline              = 0u;
+        state->monitored             = FALSE;
         state->cycle                 = 0u;
         state->cyclic                = FALSE;
         state->remaining             = 0u;
@@ -2469,7 +2582,9 @@ Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     uint16               count = 0u;
     uint16               row;
     SchM_Enter_Com_COM_STATE();
-    if ((result == E_OK) && (com_configuration != NULL_PTR) && (com_configuration->policies != NULL_PTR))
+    /* SWS_Com_00124, 00304: failed confirmation neither retries nor cancels supervision. */
+    if ((result == E_OK) && !transmit_stopped && (com_configuration != NULL_PTR) &&
+        (com_configuration->policies != NULL_PTR))
     {
         const uint16 index = Com_FindPdu(TxPduId, FALSE);
         if ((index < COM_PDU_CAPACITY) && (index < com_configuration->pdu_count))
@@ -2482,6 +2597,11 @@ Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
             if (state->remaining != 0u)
             {
                 --state->remaining;
+            }
+            if (state->remaining == 0u)
+            {
+                /* SWS_Com_00880, 00308: wait for all N+1 successful confirmations. */
+                state->deadline = 0u;
             }
             if ((state->remaining == 0u) && (com_configuration->transfers != NULL_PTR))
             {
@@ -2608,6 +2728,7 @@ Ecu_ComMainFunctionTx(void)
     uint16 index = 0u;
     while (index < COM_PDU_CAPACITY)
     {
+        Com_TickTxDeadline(index);
         if (Com_Dispatch(0u, index, FALSE) != E_OK)
         {
             break;

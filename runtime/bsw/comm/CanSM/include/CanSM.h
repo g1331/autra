@@ -83,6 +83,13 @@ typedef enum
 /** Standard Dem event status provider when a monitored network is selected. */
 typedef Std_ReturnType (*CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
 
+/** Non-PN CanIf binding. The abstract handle is unique across networks. */
+typedef struct
+{
+    uint8 id;                                                                              /**< CanSMTransceiverId. */
+    Std_ReturnType (*set_mode)(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode); /**< CanIf_SetTrcvMode. */
+} CanSM_TransceiverType;
+
 /** One CAN network with a slice of the controller table. Timing is expressed in main periods. */
 typedef struct
 {
@@ -98,6 +105,7 @@ typedef struct
     Dem_EventIdType       timeout_event;   /**< Optional request timeout event. */
     boolean               polling;         /**< Use real Tx confirmation instead of TxEnsured. */
     void (*delay)(NetworkHandleType network, uint8 *delayCyclesPtr); /**< Optional extra BOR ticks. */
+    const CanSM_TransceiverType *transceiver;                        /**< NULL selects SWS_CanSM_00560 bypass. */
 } CanSM_NetworkType;
 
 /** Selected immutable network and time configuration. */
@@ -149,6 +157,29 @@ CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_M
  * Ownership: No pointer retained.
  */
 CANSM_CODE Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
+
+/** Notify a completed CanIf mode request (SWS_CanSM_00399).
+ * @param[in] TransceiverId Abstract CanIf handle.
+ * @param[in] TransceiverMode Reached mode.
+ * @par Return
+ * None.
+ * Preconditions: Initialized network.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for different transceivers.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode);
+
+/** Validate a wake flag completion (SWS_CanSM_00416). Non-PN networks never wait for one.
+ * @param[in] Transceiver Abstract CanIf handle.
+ * @par Return
+ * None.
+ * Preconditions: Initialized network.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant for different transceivers.
+ * Ownership: No pointer retained.
+ */
+CANSM_CODE void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver);
 
 /** Record bus-off after CanIf has blocked transmission.
  * @param[in] ControllerId Configured abstract CanIf controller.
