@@ -1,13 +1,34 @@
-/** @file Pulse Width Modulation (Pwm) MCAL driver interface (R24-11 SWS_PWMDriver). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Pwm.h
+ *  @module    Pwm  (MCAL)
+ *  @brief     Pulse Width Modulation (Pwm) MCAL driver interface (R24-11
+ *             SWS_PWMDriver).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef PWM_H
 #define PWM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Pwm_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PWM_AR_RELEASE_MAJOR_VERSION) || !defined(PWM_AR_RELEASE_MINOR_VERSION)
 #error "Pwm.h -> Pwm_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "Pwm.h -> Pwm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_Pwm_20002 / SWS_Pwm_50002). */
 #define PWM_E_INIT_FAILED         0x10u /**< Pwm_Init called with invalid configuration. */
 #define PWM_E_UNINIT              0x11u /**< API service called prior to Pwm_Init. */
@@ -45,7 +69,10 @@
 /* Static driver capacity bound. */
 #define PWM_MAX_CHANNELS 16u /**< Maximum configured PWM channels. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Numeric identifier of a PWM channel (SWS_Pwm_00106). */
 typedef uint16 Pwm_ChannelType;
 
@@ -88,7 +115,10 @@ typedef struct {
     boolean version_info_api;        /**< TRUE when PwmVersionInfoApi is enabled. */
 } Pwm_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 

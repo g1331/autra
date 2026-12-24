@@ -1,13 +1,34 @@
-/** @file AUTOSAR R24-11 NVRAM Manager (NvM) public types, configuration and services. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      NvM.h
+ *  @module    NvM  (BSW / Memory)
+ *  @brief     AUTOSAR R24-11 NVRAM Manager (NvM) public types, configuration
+ *             and services.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef NVM_H
 #define NVM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "NvM_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
 #error "NvM.h -> NvM_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "NvM.h -> NvM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define NVM_API_CONFIG_CLASS_1 1u /**< Multi-block and status API class. */
 #define NVM_API_CONFIG_CLASS_2 2u /**< Single-block read, write, restore, dataset, cancel. */
 #define NVM_API_CONFIG_CLASS_3 3u /**< Full API with protection, erase, invalidate, init. */
@@ -64,7 +88,10 @@
 #define NVM_DEM_EVENT_PASSED 0u /**< Passed status value matching DEM_EVENT_STATUS_PASSED. */
 #define NVM_DEM_EVENT_FAILED 1u /**< Failed status value matching DEM_EVENT_STATUS_FAILED. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Logical application block identifier (SWS_NvM_00471). */
 typedef uint16 NvM_BlockIdType;
 
@@ -151,7 +178,10 @@ typedef struct {
     NvM_DemEventsType dem;                     /**< Optional Dem production error bindings. */
 } NvM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
 

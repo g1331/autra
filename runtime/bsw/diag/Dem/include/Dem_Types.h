@@ -1,13 +1,34 @@
-/** @file Diagnostic event monitor and DTC types for the selected Dem profile. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dem_Types.h
+ *  @module    Dem  (BSW / Diagnostic)
+ *  @brief     Diagnostic event monitor and DTC types for the selected Dem
+ *             profile.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DEM_TYPES_H
 #define DEM_TYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dem_Version.h"
 #include "Std_Types.h"
 #include "Rte_Type.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Dem_Types.h -> Std_Types.h: missing AUTOSAR release"
@@ -22,7 +43,10 @@
 #error "Dem_Types.h -> Rte_Type.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define DEM_FIRST_FAILED_DTC           1u        /**< Earliest failure in primary memory. */
 #define DEM_MOST_RECENT_FAILED_DTC     2u        /**< Latest failure in primary memory. */
 #define DEM_FIRST_DET_CONFIRMED_DTC    3u        /**< Earliest confirmation. */
@@ -67,7 +91,10 @@
 #define DEM_E_NO_DTC_AVAILABLE     10u /**< No DTC in this format. */
 #define DEM_E_NO_FDC_AVAILABLE     14u /**< No monitor-provided counter. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Pre-compile configuration selector. */
 typedef uint8 Dem_ConfigType;
 

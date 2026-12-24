@@ -1,4 +1,18 @@
-/** @file Controlled x64 host adapter; no automotive time or scheduling. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Det_Host.c
+ *  @module    Det  (Host / Simulation Adapter)
+ *  @brief     Controlled x64 host adapter; no automotive time or scheduling.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
 #if defined(_MSC_VER)
 /* Omit RPC headers so the platform boolean typedef remains owned by AUTOSAR. */
@@ -7,7 +21,10 @@
 #endif
 #endif
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Det_Platform.h"
 #include "Autra_Compiler.h"
 #if defined(_MSC_VER)
@@ -20,10 +37,16 @@
 #include <unistd.h>
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [02] PRIVATE MACROS
+ * ============================================================================ */
+
 #define DET_HOST_FATAL_STATUS 134
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [03] PRIVATE DATA
+ * ============================================================================ */
+
 /* Same native TLS mechanism as the delivered OS hook context.
  * Each reporting thread has its own recursion boundary; independent threads
  * may report concurrently. Development reporting never returns to clear it.
@@ -37,7 +60,10 @@ DET_VAR_CLEARED_8 static AUTRA_THREAD_LOCAL boolean
 #define DET_STOP_SEC_VAR_CLEARED_8
 #include "Det_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
 DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)

@@ -1,14 +1,35 @@
-/** @file Hardware-specific configuration for the controlled host CAN target. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_CfgTypes.h
+ *  @module    Can  (MCAL)
+ *  @brief     Hardware-specific configuration for the controlled host CAN
+ *             target.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CAN_CFGTYPES_H
 #define CAN_CFGTYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_Version.h"
 #include "Can_GeneralTypes.h"
 #include "Platform_Types.h"
 #include "Ecu_Status.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "Can_CfgTypes.h -> Can_GeneralTypes.h: missing AUTOSAR release"
@@ -23,12 +44,18 @@
 #error "Can_CfgTypes.h -> Platform_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define CAN_HOH_ID_STANDARD 0u /**< Standard identifiers. */
 #define CAN_HOH_ID_EXTENDED 1u /**< Extended identifiers. */
 #define CAN_HOH_ID_MIXED    2u /**< Standard and extended identifiers. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** @brief Host callback that emits one CAN frame.
  * @param[in] id Encoded CAN identifier.
  * @param[in] dlc Number of valid bytes in data, 0 to 64.

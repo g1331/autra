@@ -1,4 +1,19 @@
-/** @file Native port re-entry, hardware shadow-stack and detector cleanup consumer. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      port_restart_probe.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     Native port re-entry, hardware shadow-stack and detector cleanup
+ *             consumer.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_PortRestart.h"
 #include "Os_Backend.h"
 #include <stdint.h>

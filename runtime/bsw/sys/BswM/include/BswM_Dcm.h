@@ -1,14 +1,35 @@
-/** @file Dcm communication mode indication entry of BswM for the single configured channel. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      BswM_Dcm.h
+ *  @module    BswM  (BSW / System)
+ *  @brief     Dcm communication mode indication entry of BswM for the single
+ *             configured channel.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef BSWM_DCM_H
 #define BSWM_DCM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "BswM_Version.h"
 #include "BswM.h"
 #include "Dcm_DspTypes.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DCM_AR_RELEASE_MAJOR_VERSION) || !defined(DCM_AR_RELEASE_MINOR_VERSION)
 #error "BswM_Dcm.h -> Dcm_DspTypes.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "BswM_Dcm.h -> BswM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 

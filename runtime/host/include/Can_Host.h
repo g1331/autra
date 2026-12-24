@@ -1,11 +1,31 @@
-/** @file Explicit host injection and output adapter; no driver storage. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_Host.h
+ *  @module    Can  (Host / Simulation Adapter)
+ *  @brief     Explicit host injection and output adapter; no driver storage.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CAN_HOST_H
 #define CAN_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can.h"
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [02] PUBLIC TYPES
+ * ============================================================================ */
+
 /** @brief State of the host virtual CAN controller. */
 typedef enum {
     CAN_STOPPED = 0, /**< Controller is stopped. */
@@ -14,7 +34,10 @@ typedef enum {
     CAN_SLEEP = 3    /**< Logical sleep state for the virtual controller. */
 } Can_HostModeType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 

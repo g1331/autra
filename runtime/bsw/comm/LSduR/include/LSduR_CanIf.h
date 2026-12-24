@@ -1,13 +1,33 @@
-/** @file Standard configured CanIf callbacks to LSduR. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LSduR_CanIf.h
+ *  @module    LSduR  (BSW / Communication)
+ *  @brief     Standard configured CanIf callbacks to LSduR.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LSDUR_CANIF_H
 #define LSDUR_CANIF_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LSduR_Version.h"
 #include "LSduR.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "LSduR_CanIf.h -> LSduR_MemMap.h: missing AUTOSAR release"
@@ -15,7 +35,10 @@
 #error "LSduR_CanIf.h -> LSduR_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
 

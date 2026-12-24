@@ -1,6 +1,24 @@
-/** @file Host driver lock and strict SchM exclusive areas with nesting detection. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_HostLock.c
+ *  @module    Can  (Host / Simulation Adapter)
+ *  @brief     Host driver lock and strict SchM exclusive areas with nesting
+ *             detection.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_HostLock.h"
 #include "Autra_Compiler.h"
 #include <stddef.h>
@@ -11,12 +29,18 @@
 #include <unistd.h>
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [02] PRIVATE MACROS
+ * ============================================================================ */
+
 #define CAN_HOST_FATAL_STATUS    134
 #define CAN_HOST_DRIVER_OWNER    1u
 #define CAN_HOST_AREA_OWNER_BASE 2u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [03] PRIVATE TYPES
+ * ============================================================================ */
+
 #if !defined(_WIN32)
 typedef struct {
     pthread_mutex_t mutex;
@@ -24,7 +48,10 @@ typedef struct {
 } Can_HostLockType;
 #endif
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 /* SchM exclusive-area accounting. A strict area (driver, Det, ...) protects
  * module data only: a thread holding one must not enter another area. */
 static AUTRA_THREAD_LOCAL unsigned
@@ -41,7 +68,10 @@ static Can_HostLockType
     area_locks[CAN_HOST_AREA_COUNT]; /**< Once-initialized area mutexes; no ECU Init reset. */
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 /* Every unrecoverable lock state stops here: a void caller must not continue. */
 static void Can_Fatal(void)
 {
@@ -134,7 +164,10 @@ static void Can_LeaveLock(Can_HostLockType *lock)
 }
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #if defined(_WIN32)
 void Can_Lock(void)
 {

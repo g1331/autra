@@ -1,4 +1,19 @@
-/** @file Public AUTOSAR OS API for the single-core target, with OSEK compatibility macros. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Public AUTOSAR OS API for the single-core target, with OSEK
+ *             compatibility macros.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_H
 #define AUTOSAR_OS_H
 #include "Os_Version.h"

@@ -1,8 +1,26 @@
-/** @file Policy row types used by the ECU target and its host configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostPolicyTypes.h
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Policy row types used by the ECU target and its host
+ *             configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef ECU_HOST_POLICY_TYPES_H
 #define ECU_HOST_POLICY_TYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_GeneralTypes.h"
 #include "Ecu_ProfileConfig.h"
 #include <stdint.h>
@@ -10,7 +28,10 @@
 #include "ComM.h"
 #endif
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [02] PRIVATE TYPES
+ * ============================================================================ */
+
 /** One route used to admit native CAN traffic. */
 typedef struct {
     Can_IdType id;    /**< Encoded configured identifier. */

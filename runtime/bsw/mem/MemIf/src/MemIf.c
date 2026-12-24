@@ -1,10 +1,31 @@
-/** @file Memory Abstraction Interface (MemIf) static device router implementation. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemIf.c
+ *  @module    MemIf  (BSW / Memory)
+ *  @brief     Memory Abstraction Interface (MemIf) static device router
+ *             implementation.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "MemIf.h"
 #include "Det.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMIF_AR_RELEASE_MAJOR_VERSION) || !defined(MEMIF_AR_RELEASE_MINOR_VERSION)
 #error "MemIf.c -> MemIf.h: missing AUTOSAR release"
@@ -19,7 +40,10 @@
 #error "MemIf.c -> Det.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define MEMIF_INSTANCE_ID          0u
 #define MEMIF_API_READ             0x02u
 #define MEMIF_API_WRITE            0x03u
@@ -29,7 +53,10 @@
 #define MEMIF_API_INVALIDATE_BLOCK 0x07u
 #define MEMIF_API_ERASE_IMMEDIATE  0x09u
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [04] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define MEMIF_START_SEC_CODE
 #include "MemIf_MemMap.h"
 
@@ -88,7 +115,10 @@ static MEMIF_CODE MemIf_StatusType memif_broadcast_status(void)
 #error "MemIf.c -> MemIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define MEMIF_START_SEC_CODE
 #include "MemIf_MemMap.h"
 

@@ -1,10 +1,27 @@
-/** @file Immediate COM with real Rx group and PDU-level reception DM.
- * Com enters only its own COM_STATE area and calls PduR and its users outside it:
- * a transmission is packed in the area and sent after leaving it; notifications are
- * recorded in the area and published in order by one context at a time.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Com.c
+ *  @module    Com  (BSW / Communication)
+ *  @brief     Immediate COM with real Rx group and PDU-level reception DM.
+ *  @details   Com enters only its own COM_STATE area and calls PduR and its
+ *             users outside it: a transmission is packed in the area and sent
+ *             after leaving it; notifications are recorded in the area and
+ *             published in order by one context at a time.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Com.h"
 #include "Ecu_ProfileConfig.h"
 #include "Com_Cfg.h"
@@ -17,7 +34,10 @@
 #include <string.h>
 #include "SchM_Com.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "Com.c -> SchM_Com.h: missing AUTOSAR release"
@@ -33,14 +53,20 @@
 #endif
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define COM_BITS_PER_BYTE       8u
 #define COM_UINT32_BITS         32u
 #define COM_BYTE_LAST_BIT       7u
 #define COM_UINT32_MAX          0xffffffffu
 #define COM_STORAGE_SIZE(bytes) (((bytes) > 0u) ? (bytes) : 1u)
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef uint8 Com_FloatRepresentationType
     [((sizeof(float32) == sizeof(uint32)) && (FLT_RADIX == 2) && (FLT_MANT_DIG == 24) &&
       (FLT_MAX_EXP == 128))
@@ -90,7 +116,10 @@ typedef struct {
 } Com_SendContextType;
 #endif
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
@@ -192,7 +221,10 @@ static boolean publishing COM_VAR_CLEARED; /**< Callback in flight; Init preserv
 #error "Com.c -> Com_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
@@ -1647,7 +1679,10 @@ static COM_CODE inline void Com_Request(uint16 row) { (void)row; }
 #include "Com_MemMap.h"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 COM_CODE void Com_Init(const Com_ConfigType *config)

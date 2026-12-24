@@ -1,13 +1,33 @@
-/** @file Private driver operations; state remains in Can.c. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_Internal.h
+ *  @module    Can  (MCAL)
+ *  @brief     Private driver operations; state remains in Can.c.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CAN_INTERNAL_H
 #define CAN_INTERNAL_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_Version.h"
 #include "Can_Host.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Can_Internal.h -> Can_MemMap.h: missing AUTOSAR release"
@@ -15,7 +35,10 @@
 #error "Can_Internal.h -> Can_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 

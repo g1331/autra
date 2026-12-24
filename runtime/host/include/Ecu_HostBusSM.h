@@ -1,17 +1,38 @@
-/** @file Explicit CDD provider for configured controlled-host CAN channels.
- * Full completion requires actual STARTED indication and ONLINE PDU mode.
- * Bus-off cannot be recovered by an ordinary ComM request. The normal host
- * CAN mode command remains the explicit recovery boundary.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostBusSM.h
+ *  @module    Ecu  (Host / Simulation Adapter)
+ *  @brief     Explicit CDD provider for configured controlled-host CAN
+ *             channels.
+ *  @details   Full completion requires actual STARTED indication and ONLINE
+ *             PDU mode. Bus-off cannot be recovered by an ordinary ComM
+ *             request. The normal host CAN mode command remains the explicit
+ *             recovery boundary.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef ECU_HOSTBUSSM_H
 #define ECU_HOSTBUSSM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComM.h"
 #include "CanIf.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION)
 #error "Ecu_HostBusSM.h -> ComM.h: missing AUTOSAR release"
@@ -33,7 +54,10 @@
 #error "Ecu_HostBusSM.h -> Ecu_HostBusSM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** One immutable ComM channel to CanIf controller mapping. */
 typedef struct {
     NetworkHandleType channel; /**< ComM channel (ComMChannelId). */
@@ -46,7 +70,10 @@ typedef struct {
     uint16 channel_count;                            /**< Number of mappings. */
 } Ecu_HostBusSM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define ECU_HOSTBUSSM_START_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"
 

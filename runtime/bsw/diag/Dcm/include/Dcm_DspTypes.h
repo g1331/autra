@@ -1,12 +1,33 @@
-/** @file Dcm pre-compile DSP configuration tables and synchronous RTE adapters. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dcm_DspTypes.h
+ *  @module    Dcm  (BSW / Diagnostic)
+ *  @brief     Dcm pre-compile DSP configuration tables and synchronous RTE
+ *             adapters.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DCM_DSPTYPES_H
 #define DCM_DSPTYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dcm_Version.h"
 #include "Rte_Dcm_Type.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DCM_AR_RELEASE_MAJOR_VERSION) || !defined(DCM_AR_RELEASE_MINOR_VERSION)
 #error "Dcm_DspTypes.h -> Rte_Dcm_Type.h: missing AUTOSAR release"
@@ -14,7 +35,10 @@
 #error "Dcm_DspTypes.h -> Rte_Dcm_Type.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Access masks use the configured UDS session number and AUTOSAR security level as bit positions.
  * Zero permits every session or security level, respectively.
  */

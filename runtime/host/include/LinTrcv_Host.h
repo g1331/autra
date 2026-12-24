@@ -1,12 +1,33 @@
-/** @file Controlled host wakeup stimulus bridge for the virtual LinTrcv driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LinTrcv_Host.h
+ *  @module    LinTrcv  (Host / Simulation Adapter)
+ *  @brief     Controlled host wakeup stimulus bridge for the virtual LinTrcv
+ *             driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LINTRCV_HOST_H
 #define LINTRCV_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LinTrcv.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LINTRCV_AR_RELEASE_MAJOR_VERSION) || !defined(LINTRCV_AR_RELEASE_MINOR_VERSION)
 #error "LinTrcv_Host.h -> LinTrcv.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "LinTrcv_Host.h -> LinTrcv_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define LINTRCV_START_SEC_CODE
 #include "LinTrcv_MemMap.h"
 

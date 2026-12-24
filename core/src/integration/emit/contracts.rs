@@ -257,7 +257,7 @@ typedef uint8 Rte_ModeType_{group};
             )
         );
         let asset = super::outputs::trusted_asset("runtime/common/include/Rte_Dcm_Type.h")?;
-        super::outputs::render(
+        let rendered = super::outputs::render(
             &String::from_utf8_lossy(asset.bytes),
             "include/Rte_Dcm_Type.h",
             &[
@@ -266,16 +266,19 @@ typedef uint8 Rte_ModeType_{group};
                     "#include \"Std_Types.h\"\n#include \"Rte_Type.h\"",
                 ),
                 super::outputs::Edit::Once(
-                    c_layout::banner("Public Macros").trim_end(),
+                    c_layout::section_divider(3, "Public Macros").trim_end(),
                     &format!(
                         "{}{}",
                         c_layout::release_check("Rte_Dcm_Type.h", "Rte_Type.h", "RTE"),
-                        c_layout::banner("Public Macros").trim_end()
+                        c_layout::section_divider(3, "Public Macros").trim_end()
                     ),
                 ),
                 super::outputs::Edit::Once(
-                    c_layout::banner("Public Types").trim_end(),
-                    &format!("{macros}{}", c_layout::banner("Public Types").trim_end()),
+                    c_layout::section_divider(4, "Public Types").trim_end(),
+                    &format!(
+                        "{macros}{}",
+                        c_layout::section_divider(4, "Public Types").trim_end()
+                    ),
                 ),
                 super::outputs::Edit::Once(
                     "/** SWS_Dcm_00984: standard public Dcm_OpStatusType. */",
@@ -291,7 +294,13 @@ typedef uint8 Rte_ModeType_{group};
                 ),
                 super::outputs::Edit::BeforeGuardEnd(&types),
             ],
-        )
+        )?;
+        Ok(c_layout::stamp_generated_file(
+            "include/Rte_Dcm_Type.h",
+            Some("Rte / Dcm"),
+            Some(super::short_name(&composition.composition)),
+            &rendered,
+        ))
     }
 
     /// Component headers, shared RTE types and provenance. The ECU variant of
@@ -982,6 +991,15 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                     .bytes
                     .to_vec(),
             ));
+        }
+        let project = super::short_name(&composition.composition);
+        for (path, bytes) in &mut files {
+            if (path.ends_with(".c") || path.ends_with(".h"))
+                && let Ok(text) = std::str::from_utf8(bytes)
+            {
+                *bytes =
+                    c_layout::stamp_generated_file(path, None, Some(project), text).into_bytes();
+            }
         }
         let provenance = serde_json::json!({ "format": "autosar-component-contract-v2", "profile": description.profile,
             "sources": description.sources, "validationDependencies": description.validation_dependencies,

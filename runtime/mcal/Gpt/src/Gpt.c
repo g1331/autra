@@ -1,15 +1,34 @@
-/** @file Deterministic General Purpose Timer (GPT) MCAL channel driver.
- * GPT_STATE serializes channel state transitions; DET and notification callbacks always run
- * outside GPT_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Gpt.c
+ *  @module    Gpt  (MCAL)
+ *  @brief     Deterministic General Purpose Timer (GPT) MCAL channel driver.
+ *  @details   GPT_STATE serializes channel state transitions; DET and
+ *             notification callbacks always run outside GPT_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Gpt.h"
 #include "Gpt_Host.h"
 #include "Det.h"
 #include "SchM_Gpt.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Gpt.c -> Det.h: missing AUTOSAR release"
@@ -22,7 +41,10 @@
 #error "Gpt.c -> SchM_Gpt.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define GPT_INSTANCE_ID             0u
 #define GPT_VENDOR_ID               0u
 #define GPT_ERROR_NONE              0u
@@ -39,7 +61,10 @@
 #define GPT_NS_PER_SECOND           UINT64_C(1000000000)
 #define GPT_MAX_FREQUENCY_HZ        1000000000u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     GPT_CH_STATE_INITIALIZED = 0u, /**< Configured and never started since Gpt_Init. */
     GPT_CH_STATE_RUNNING = 1u,     /**< Actively counting toward target ticks. */
@@ -55,7 +80,10 @@ typedef struct {
     boolean notification_enabled; /**< TRUE when expiry notifications are enabled for this slot. */
 } Gpt_ChannelRuntimeType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define GPT_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Gpt_MemMap.h"
 /** Active driver configuration pointer; protected by GPT_STATE, set by Init, cleared by DeInit. */
@@ -74,7 +102,10 @@ static Gpt_ChannelRuntimeType gpt_channel_states[GPT_MAX_CHANNELS] GPT_VAR_CLEAR
 #error "Gpt.c -> Gpt_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define GPT_START_SEC_CODE
 #include "Gpt_MemMap.h"
 
@@ -206,7 +237,10 @@ static GPT_CODE void gpt_advance_slot_ticks(uint32 slot, uint64 ticks)
     }
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 GPT_CODE void Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 {
     if (VersionInfoPtr == NULL_PTR) {

@@ -1,13 +1,34 @@
-/** @file Single-channel XCP slave. XCP_STATE protects the session and bound RAM accesses. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Xcp.c
+ *  @module    Xcp  (BSW / Diagnostic)
+ *  @brief     Single-channel XCP slave.
+ *  @details   XCP_STATE protects the session and bound RAM accesses.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Xcp.h"
 #include "Xcp_CanIf.h"
 #include "PduR_Xcp.h"
 #include "Det.h"
 #include "SchM_Xcp.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(XCP_AR_RELEASE_MAJOR_VERSION) || !defined(XCP_AR_RELEASE_MINOR_VERSION)
 #error "Xcp.c -> Xcp.h: missing AUTOSAR release"
@@ -43,13 +64,19 @@
 #error "Xcp.c -> SchM_Xcp.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define XCP_ERR_RANGE   0x22u
 #define XCP_ERR_ACCESS  0x24u
 #define XCP_ERR_UNKNOWN 0x20u
 #define XCP_MAX_CTO     12u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     const Xcp_ConfigType *config; /**< NULL until successful initialization. */
     boolean connected;            /**< Only CONNECT accepted until true. */
@@ -60,14 +87,20 @@ typedef struct {
     uint8 response[XCP_MAX_CTO];  /**< Stable until the lower layer completes. */
 } Xcp_SessionType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define XCP_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Xcp_MemMap.h"
 static XCP_VAR_CLEARED Xcp_SessionType xcp_session; /**< One outstanding CTO at most. */
 #define XCP_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Xcp_MemMap.h"
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define XCP_START_SEC_CODE
 #include "Xcp_MemMap.h"
 static XCP_CODE void Xcp_Report(uint8 api, uint8 error)
@@ -233,7 +266,10 @@ static XCP_CODE void Xcp_Command(const uint8 *cmd)
 #define XCP_STOP_SEC_CODE
 #include "Xcp_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define XCP_START_SEC_CODE
 #include "Xcp_MemMap.h"
 XCP_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr)

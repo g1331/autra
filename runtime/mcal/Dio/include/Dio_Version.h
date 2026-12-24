@@ -1,4 +1,18 @@
-/** @file Dio AUTOSAR release identity shared by its delivered headers. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dio_Version.h
+ *  @module    Dio  (MCAL)
+ *  @brief     Dio AUTOSAR release identity shared by its delivered headers.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DIO_VERSION_H
 #define DIO_VERSION_H
 #include "Autra_Version.h"

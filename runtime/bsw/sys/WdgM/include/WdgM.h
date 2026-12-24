@@ -1,13 +1,34 @@
-/** @file Watchdog Manager (WdgM) Alive, Deadline, and Logical supervision interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      WdgM.h
+ *  @module    WdgM  (BSW / System)
+ *  @brief     Watchdog Manager (WdgM) Alive, Deadline, and Logical supervision
+ *             interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef WDGM_H
 #define WDGM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "WdgM_Version.h"
 #include "WdgIf_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(WDGM_AR_RELEASE_MAJOR_VERSION) || !defined(WDGM_AR_RELEASE_MINOR_VERSION)
 #error "WdgM.h -> WdgM_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "WdgM.h -> WdgM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define WDGM_MAX_SUPERVISED_ENTITIES 16u /**< Maximum configured supervised entities. */
 #define WDGM_MAX_ALIVE_SUPERVISIONS  16u /**< Maximum alive supervision rules per mode. */
 #define WDGM_MAX_DEADLINES           16u /**< Maximum deadline supervision rules per mode. */
@@ -66,7 +90,10 @@
 #define WDGM_E_SEDEACTIVATED 0x19u /**< Checkpoint reached for a deactivated SE. */
 #define WDGM_E_SET_MODE      0x1Du /**< Lower-layer WdgIf_SetMode failed. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Numeric identifier of a Supervised Entity (SWS_WdgM_91001). */
 typedef uint16 WdgM_SupervisedEntityIdType;
 
@@ -193,7 +220,10 @@ typedef struct {
     WdgM_GetElapsedValueFnType get_elapsed_value;    /**< OS GetElapsedValue hook. */
 } WdgM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define WDGM_START_SEC_CODE
 #include "WdgM_MemMap.h"
 

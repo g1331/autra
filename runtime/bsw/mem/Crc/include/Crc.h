@@ -1,13 +1,33 @@
-/** @file AUTOSAR CP R24-11 CRC runtime calculation interfaces. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Crc.h
+ *  @module    Crc  (BSW / Memory)
+ *  @brief     AUTOSAR CP R24-11 CRC runtime calculation interfaces.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CRC_H
 #define CRC_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Crc_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CRC_AR_RELEASE_MAJOR_VERSION) || !defined(CRC_AR_RELEASE_MINOR_VERSION)
 #error "Crc.h -> Crc_Version.h: missing AUTOSAR release"
@@ -29,7 +49,10 @@
 #error "Crc.h -> Crc_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
 

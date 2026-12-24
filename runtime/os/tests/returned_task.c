@@ -1,4 +1,19 @@
-/** @file A Task returning without TerminateTask raises E_OS_MISSINGEND and is cleaned up. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      returned_task.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     A Task returning without TerminateTask raises E_OS_MISSINGEND
+ *             and is cleaned up.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Target.h"
 #include "Os_Backend.h"
 #include <stdbool.h>

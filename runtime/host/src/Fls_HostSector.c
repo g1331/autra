@@ -1,6 +1,23 @@
-/** @file Raw file and RAM mirror for the controlled virtual NOR flash. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fls_HostSector.c
+ *  @module    Fls  (Host / Simulation Adapter)
+ *  @brief     Raw file and RAM mirror for the controlled virtual NOR flash.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fls_HostSector.h"
 
 #include <errno.h>
@@ -8,26 +25,38 @@
 #include <string.h>
 #include "SchM_Fls.h"
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [02] PRIVATE MACROS
+ * ============================================================================ */
+
 #define FLS_HOST_ERASED_16                                                                   \
     FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED,     \
         FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
         FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
         FLS_HOST_ERASED
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [03] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     boolean armed;    /**< Active for the current mutation. */
     uint32 remaining; /**< Committed bytes left before the test cut. */
 } Fls_HostCutType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 static boolean cut_armed;        /**< A test cut is armed; protected by FLS_STATE. */
 static uint32 bytes_until_cut;   /**< Countdown protected by FLS_STATE. */
 static uint8 *interrupted_image; /**< RAM-only mirror borrowed across a simulated power cycle. */
 static uint32 image_size; /**< Size of the last successful open, including across a test cut. */
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 static boolean can_program(const uint8 *current, const uint8 *source, uint32 length)
 {
     boolean valid = TRUE;
@@ -107,7 +136,10 @@ static void retain_cut(uint32 remaining)
     SchM_Exit_Fls_FLS_STATE();
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
 {
     SchM_Enter_Fls_FLS_STATE();

@@ -1,12 +1,33 @@
-/** @file Controlled host pin stimulus and observation bridge for the virtual Dio driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dio_Host.h
+ *  @module    Dio  (Host / Simulation Adapter)
+ *  @brief     Controlled host pin stimulus and observation bridge for the
+ *             virtual Dio driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DIO_HOST_H
 #define DIO_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dio.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DIO_AR_RELEASE_MAJOR_VERSION) || !defined(DIO_AR_RELEASE_MINOR_VERSION)
 #error "Dio_Host.h -> Dio.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "Dio_Host.h -> Dio_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define DIO_START_SEC_CODE
 #include "Dio_MemMap.h"
 

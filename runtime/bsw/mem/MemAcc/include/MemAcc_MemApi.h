@@ -1,11 +1,32 @@
-/** @file Standard R24-11 MemAcc lower-layer memory driver interface types. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemAcc_MemApi.h
+ *  @module    MemAcc  (BSW / Memory)
+ *  @brief     Standard R24-11 MemAcc lower-layer memory driver interface
+ *             types.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef MEMACC_MEMAPI_H
 #define MEMACC_MEMAPI_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "MemAcc_GeneralTypes.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMACC_AR_RELEASE_MAJOR_VERSION) || !defined(MEMACC_AR_RELEASE_MINOR_VERSION)
 #error "MemAcc_MemApi.h -> MemAcc_GeneralTypes.h: missing AUTOSAR release"
@@ -13,7 +34,10 @@
 #error "MemAcc_MemApi.h -> MemAcc_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Physical memory device address type (SWS_MemAcc_91013). */
 typedef MemAcc_AddressType MemAcc_MemAddressType;
 

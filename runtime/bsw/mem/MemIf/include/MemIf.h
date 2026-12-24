@@ -1,14 +1,35 @@
-/** @file Memory Abstraction Interface (MemIf) device-indexed routing APIs (R24-11). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemIf.h
+ *  @module    MemIf  (BSW / Memory)
+ *  @brief     Memory Abstraction Interface (MemIf) device-indexed routing APIs
+ *             (R24-11).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef MEMIF_H
 #define MEMIF_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "MemIf_Version.h"
 #include "MemIf_Types.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMIF_AR_RELEASE_MAJOR_VERSION) || !defined(MEMIF_AR_RELEASE_MINOR_VERSION)
 #error "MemIf.h -> MemIf_Version.h: missing AUTOSAR release"
@@ -37,12 +58,18 @@
 #error "MemIf.h -> MemIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_MemIf_00006). */
 #define MEMIF_E_PARAM_DEVICE  0x01u /**< API service called with an invalid device index. */
 #define MEMIF_E_PARAM_POINTER 0x02u /**< API service called with a NULL pointer parameter. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Lower-layer memory abstraction Read entry point. */
 typedef Std_ReturnType (
     *MemIf_ReadFnType)(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
@@ -85,7 +112,10 @@ typedef struct {
     boolean dev_error_detect;              /**< TRUE when MemIfDevErrorDetect is enabled. */
 } MemIf_ConfigType;
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [05] PUBLIC DATA
+ * ============================================================================ */
+
 #define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 /** Active pre-compile routing table provided by MemIf_PBcfg.c or test fixture. */
@@ -93,7 +123,10 @@ extern const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Confi
 #define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define MEMIF_START_SEC_CODE
 #include "MemIf_MemMap.h"
 

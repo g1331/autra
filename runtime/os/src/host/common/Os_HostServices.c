@@ -1,4 +1,19 @@
-/** @file Host primitives (atomics, threads, events, exit) over Win32 or the Linux shim. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_HostServices.c
+ *  @module    Os  (OS / Host Common)
+ *  @brief     Host primitives (atomics, threads, events, exit) over Win32 or
+ *             the Linux shim.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Host.h"
 
 #define OS_START_SEC_CODE

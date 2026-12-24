@@ -1,14 +1,35 @@
-/** @file R24-11 LSduR: immutable one-to-one, no-metadata intra-partition routes. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LSduR.h
+ *  @module    LSduR  (BSW / Communication)
+ *  @brief     R24-11 LSduR: immutable one-to-one, no-metadata intra-partition
+ *             routes.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LSDUR_H
 #define LSDUR_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LSduR_Version.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "LSduR.h -> LSduR_MemMap.h: missing AUTOSAR release"
@@ -16,7 +37,10 @@
 #error "LSduR.h -> LSduR_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Configuration identity (CP_SWS_LSduR_91004). */
 typedef uint16 LSduR_PBConfigIdType;
 
@@ -79,7 +103,10 @@ typedef struct {
     uint16 transmit_count; /**< Tx route count. */
 } LSduR_PBConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
 

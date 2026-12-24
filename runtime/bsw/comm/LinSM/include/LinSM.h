@@ -1,14 +1,34 @@
-/** @file LIN State Manager (LinSM) public state machine interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LinSM.h
+ *  @module    LinSM  (BSW / Communication)
+ *  @brief     LIN State Manager (LinSM) public state machine interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LINSM_H
 #define LINSM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LinSM_Version.h"
 #include "LinIf.h"
 #include "Rte_ComM_Type.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LINIF_AR_RELEASE_MAJOR_VERSION) || !defined(LINIF_AR_RELEASE_MINOR_VERSION)
 #error "LinSM.h -> LinIf.h: missing AUTOSAR release"
@@ -30,7 +50,10 @@
 #error "LinSM.h -> LinSM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define LINSM_MAX_CHANNELS 8u /**< Maximum configured LIN state manager channels. */
 
 /* Standard LinSM_ModeType values (SWS_LinSM_00220). */
@@ -45,7 +68,10 @@
 #define LINSM_E_INIT_FAILED          0x50u /**< Invalid configuration passed to LinSM_Init. */
 #define LINSM_E_CONFIRMATION_TIMEOUT 0x00u /**< Runtime timeout awaiting LinIf confirmation. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** LinSM communication state reported to BswM (SWS_LinSM_00220). */
 typedef uint8 LinSM_ModeType;
 
@@ -91,7 +117,10 @@ typedef struct {
     boolean sleep_pending;                /**< TRUE while awaiting sleep confirmation. */
 } LinSM_ChannelDiagStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define LINSM_START_SEC_CODE
 #include "LinSM_MemMap.h"
 

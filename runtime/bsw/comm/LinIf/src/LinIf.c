@@ -1,14 +1,35 @@
-/** @file LIN Interface (LinIf) master schedule table engine and frame router.
- * LINIF_STATE serializes channel state, schedule cursors, and staged TX buffers; all Lin,
- * LinTrcv, PduR, LinSM, and DET calls execute strictly outside LINIF_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LinIf.c
+ *  @module    LinIf  (BSW / Communication)
+ *  @brief     LIN Interface (LinIf) master schedule table engine and frame
+ *             router.
+ *  @details   LINIF_STATE serializes channel state, schedule cursors, and
+ *             staged TX buffers; all Lin, LinTrcv, PduR, LinSM, and DET calls
+ *             execute strictly outside LINIF_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LinIf.h"
 #include "Det.h"
 #include "SchM_LinIf.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "LinIf.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "LinIf.c -> SchM_LinIf.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define LINIF_INSTANCE_ID           0u
 #define LINIF_VENDOR_ID             0u
 #define LINIF_ERROR_NONE            0u
@@ -38,7 +62,10 @@
 #define LINIF_TRANSMIT_ID           0x49u
 #define LINIF_MAIN_FUNCTION_ID      0x80u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     LINIF_CHANNEL_SLEEP = 0u,      /**< Channel asleep; schedule processing halted. */
     LINIF_CHANNEL_OPERATIONAL = 1u /**< Channel active; schedule processing enabled. */
@@ -84,7 +111,10 @@ typedef struct {
     uint16 executed_entry;                  /**< Entry index of the slot selected to run. */
 } LinIf_SlotActionType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define LINIF_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinIf_MemMap.h"
 /** Active LinIf configuration; protected by LINIF_STATE, set by LinIf_Init. */
@@ -103,7 +133,10 @@ static LinIf_TxBufferType linif_tx_buffers[LINIF_MAX_TX_BUFFERS] LINIF_VAR_CLEAR
 #error "LinIf.c -> LinIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 
@@ -519,7 +552,10 @@ static LINIF_CODE void linif_execute_slot_action(
 #define LINIF_STOP_SEC_CODE
 #include "LinIf_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 

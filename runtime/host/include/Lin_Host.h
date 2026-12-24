@@ -1,12 +1,33 @@
-/** @file Controlled host virtual LIN bus adapter delegating to pure-C Lin_Cbk.h. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Lin_Host.h
+ *  @module    Lin  (Host / Simulation Adapter)
+ *  @brief     Controlled host virtual LIN bus adapter delegating to pure-C
+ *             Lin_Cbk.h.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LIN_HOST_H
 #define LIN_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Lin_Cbk.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LIN_AR_RELEASE_MAJOR_VERSION) || !defined(LIN_AR_RELEASE_MINOR_VERSION)
 #error "Lin_Host.h -> Lin_Cbk.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "Lin_Host.h -> Lin_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define LIN_START_SEC_CODE
 #include "Lin_MemMap.h"
 

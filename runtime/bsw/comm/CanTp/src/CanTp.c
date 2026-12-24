@@ -1,11 +1,29 @@
-/** @file CanTp for physical, padded Classical CAN and CAN FD N-SDUs.
- * Reception and transmission are independent (full duplex, SWS_CanTp_00057) and share the
- * Tx N-PDU, which its TxConfirmation serializes (SWS_CanTp_00248). CanTp enters only its
- * own CANTP_STATE area and calls PduR, LSduR and Det outside it: events are
- * recorded in the area, and one context at a time makes the calls they require.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanTp.c
+ *  @module    CanTp  (BSW / Communication)
+ *  @brief     CanTp for physical, padded Classical CAN and CAN FD N-SDUs.
+ *  @details   Reception and transmission are independent (full duplex,
+ *             SWS_CanTp_00057) and share the Tx N-PDU, which its
+ *             TxConfirmation serializes (SWS_CanTp_00248). CanTp enters only
+ *             its own CANTP_STATE area and calls PduR, LSduR and Det outside
+ *             it: events are recorded in the area, and one context at a time
+ *             makes the calls they require.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanTp_Internal.h"
 #include "PduR_CanTp.h"
 #include "LSduR_CanTp.h"
@@ -14,7 +32,10 @@
 #include "SchM_CanTp.h"
 #include "Det.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PDUR_AR_RELEASE_MAJOR_VERSION) || !defined(PDUR_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.c -> PduR_CanTp.h: missing AUTOSAR release"
@@ -46,7 +67,10 @@
 #error "CanTp.c -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 /* Runtime error values (SWS_CanTp_00352); zero means none. */
 #define CANTP_E_PADDING        0x70u
 #define CANTP_E_INVALID_TATYPE 0x90u
@@ -70,7 +94,10 @@
 #define CANTP_RX_QUEUE  4u
 #define CANTP_TIMER_MIN 2u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     CANTP_TX_IDLE,
     CANTP_TX_COPY,
@@ -177,7 +204,10 @@ typedef struct {
 } CanTp_StartType;
 typedef enum { CANTP_TX_SDU, CANTP_RX_SDU, CANTP_RX_PDU } CanTp_IdDomainType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"
 static CanTp_ConnectionType
@@ -197,7 +227,10 @@ static CanTp_ReceiveOrderType receive_order CANTP_VAR_CLEARED; /**< Owner's rece
 #error "CanTp.c -> CanTp_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h"
 static CANTP_CODE void CanTp_Report(uint8 ApiId, uint8 ErrorId)
@@ -1023,7 +1056,10 @@ static CANTP_CODE CanTp_ConnectionType *CanTp_Find(PduIdType id, CanTp_IdDomainT
 #define CANTP_STOP_SEC_CODE
 #include "CanTp_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */

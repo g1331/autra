@@ -1,17 +1,35 @@
-/** @file
- * @brief HostBatchV2 and HostBatchV3 staging; no automotive state access.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostBatch.h
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     HostBatchV2 and HostBatchV3 staging; no automotive state access.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef ECU_HOST_BATCH_H
 #define ECU_HOST_BATCH_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Os_Types.h"
 #include "Ecu_Status.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define ECU_BATCH_PROTOCOL      "HostBatchV2"  /**< Exact protocol handshake token. */
 #define ECU_BATCH_PROTOCOL_NM   "HostBatchV3"  /**< Version providing NM controls and state. */
 #define ECU_BATCH_VERSION_2     2u             /**< Legacy frame and controller commands. */
@@ -20,7 +38,10 @@
 #define ECU_BATCH_MAX_SPAN      UINT64_C(1000) /**< Maximum batch time advance, ms. */
 #define ECU_BATCH_LINE_CAPACITY 160u           /**< Maximum command length in bytes. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Operation staged for the ECU owner. */
 typedef enum {
     ECU_BATCH_FRAME = 0,     /**< Receive a CAN frame. */
@@ -84,7 +105,10 @@ typedef struct {
     Ecu_BatchFrameType frames[ECU_BATCH_CAPACITY]; /**< Native-owned copied frame storage. */
 } Ecu_HostBatchType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 /** Initialize caller-owned native staging with epoch/id/sequence zero.
  * @param[out] batch Caller-owned staging; NULL is ignored.
  * @par Return

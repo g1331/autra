@@ -212,8 +212,19 @@ pub(in crate::integration) fn rte(
     code_section: Option<&str>,
     mode_scope: &str,
 ) -> String {
-    let mut mapping = String::from(
-        "/** @file Source-derived RTE scopes; controlled x64 section placement.\n * MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n * consume the request, reject nested or mismatched RTE scopes, and clear\n * section attributes at STOP.\n */\n#include \"MemMap_Compiler.h\"\n#include \"MemMap_Version.h\"\n",
+    let mut mapping = format!(
+        "{}#include \"MemMap_Compiler.h\"\n#include \"MemMap_Version.h\"\n",
+        c_layout::generated_file_header(
+            "Rte_MemMap.h",
+            "Rte",
+            None,
+            Some(
+                "Source-derived RTE scopes; controlled x64 section placement.\n\
+                 MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n\
+                 consume the request, reject nested or mismatched RTE scopes, and clear\n\
+                 section attributes at STOP."
+            ),
+        )
     );
     for (index, (scope, segment)) in scopes.iter().enumerate() {
         let class = if *segment == "VAR_CLEARED_UNSPECIFIED" {
@@ -290,8 +301,19 @@ pub(in crate::integration) fn rte(
 /// The default SWC sections (SWS_MemMap_00027/00029, SWS_Rte_07194).
 /// The controlled target places runnable code beside RTE code; ownership stays with the SWC.
 pub(in crate::integration) fn component(scope: &str) -> String {
-    let mut output = String::from(
-        "/** @file Default SWC sections for the controlled x64 target.\n * MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n * consume the request, reject nested or mismatched component sections, and\n * clear section attributes at STOP.\n */\n#include \"MemMap_Compiler.h\"\n#include \"MemMap_Version.h\"\n",
+    let mut output = format!(
+        "{}#include \"MemMap_Compiler.h\"\n#include \"MemMap_Version.h\"\n",
+        c_layout::generated_file_header(
+            &format!("{scope}_MemMap.h"),
+            scope,
+            None,
+            Some(
+                "Default SWC sections for the controlled x64 target.\n\
+                 MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;\n\
+                 consume the request, reject nested or mismatched component sections, and\n\
+                 clear section attributes at STOP."
+            ),
+        )
     );
     for (index, (segment, mapping_macro, placement)) in [
         ("CODE", "MEMMAP_CODE", ".rte_code"),

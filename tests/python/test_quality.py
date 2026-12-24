@@ -14,25 +14,77 @@ from unittest.mock import patch
 from autosar_tooling import c_layout, quality
 
 
+def _runtime_banner(filename: str, module: str = "Own  (BSW)") -> str:
+    return (
+        "/**\n"
+        " * ============================================================================\n"
+        " *      ___     __  __  ______   ____     ___\n"
+        " *     /   |   / / / / /_  __/  / __ \\   /   |\n"
+        " *    / /| |  / / / /   / /    / /_/ /  / /| |\n"
+        " *   / ___ | / /_/ /   / /    / _, _/  / ___ |\n"
+        " *  /_/  |_| \\____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime\n"
+        " * ----------------------------------------------------------------------------\n"
+        f" *  @file      {filename}\n"
+        f" *  @module    {module}\n"
+        " *  @brief     Test module summary.\n"
+        " *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012\n"
+        " *  @license   SPDX-License-Identifier: Apache-2.0\n"
+        " * ============================================================================\n"
+        " */\n"
+    )
+
+
+def _generated_banner(filename: str, module: str = "Own") -> str:
+    return (
+        "/**\n"
+        " * ============================================================================\n"
+        " *      ___     __  __  ______   ____     ___\n"
+        " *     /   |   / / / / /_  __/  / __ \\   /   |\n"
+        " *    / /| |  / / / /   / /    / /_/ /  / /| |\n"
+        " *   / ___ | / /_/ /   / /    / _, _/  / ___ |\n"
+        " *  /_/  |_| \\____/   /_/    /_/ |_|  /_/  |_|   AUTO-GENERATED  |  DO NOT EDIT\n"
+        " * ----------------------------------------------------------------------------\n"
+        f" *  @file       {filename}\n"
+        f" *  @module     {module}\n"
+        " *  @generator  Autra v0.4.0\n"
+        " *  @standard   AUTOSAR CP R24-11  |  MISRA C:2012\n"
+        " * ============================================================================\n"
+        " */\n"
+    )
+
+
+def _divider(number: int, title: str) -> str:
+    return (
+        "/* ============================================================================\n"
+        f" *  [{number:02d}] {title}\n"
+        " * ============================================================================ */"
+    )
+
+
 class CSectionLayoutTests(unittest.TestCase):
-    INCLUDES = "/* === Includes =========================================================== */"
-    VERSIONS = "/* === Version Checks ===================================================== */"
-    DATA = "/* === Private Data ======================================================= */"
+    INCLUDES = _divider(1, "INCLUDES")
+    VERSIONS = _divider(2, "VERSION CHECKS")
+    DATA = _divider(3, "PRIVATE DATA")
 
     def test_optional_includes_and_version_checks_with_mapped_data(self):
         source = f"""\
 {self.INCLUDES}
+
 #include "Own.h"
 #if OPTIONAL
 #include "Dependency.h"
 #endif
+
 {self.VERSIONS}
+
 #if OPTIONAL
 #if !defined(DEPENDENCY_AR_RELEASE_MAJOR_VERSION)
 #error "Missing release"
 #endif
 #endif
+
 {self.DATA}
+
 #define OWN_START_SEC_VAR_CLEARED_8
 #include "Own_MemMap.h"
 /* This comment mentions typedef. */
@@ -46,51 +98,81 @@ static uint8 state OWN_VAR_CLEARED_8;
         self.assertTrue(any("#error before the last ordinary include" in error for error in errors))
 
     def test_banners_have_exact_shape_and_nonempty_ordered_bodies(self):
-        malformed = self.DATA.replace("== */", "= */")
-        source = f'{self.INCLUDES}\n#include "Own.h"\n{self.DATA}\n/* empty */\n{malformed}\n{self.VERSIONS}\n#error "Wrong release"\n'
+        malformed = _divider(2, "PRIVATE DATA").replace("== */", "= */")
+        legacy = "/* === Private Data ======================================================= */"
+        source = (
+            f'{self.INCLUDES}\n\n#include "Own.h"\n'
+            f'{_divider(2, "PRIVATE DATA")}\n\n/* empty */\n'
+            f'{malformed}\n\n'
+            f'{legacy}\n\n'
+            f'{_divider(5, "VERSION CHECKS")}\n#error "Wrong release"\n'
+        )
         errors = c_layout.section_errors("Own.c", source, banners=True)
-        for expected in ("empty Private Data", "canonical 78-column", "Version Checks section is out of order"):
+        for expected in (
+            "empty PRIVATE DATA",
+            "canonical 3-line numbered",
+            "legacy single-line section divider",
+            "expected section number [03], found [05]",
+            "followed by one blank line",
+            "VERSION CHECKS section is out of order",
+        ):
             self.assertTrue(any(expected in error for error in errors), errors)
 
     def test_header_sections_omit_empty_headings_and_separate_dependencies(self):
-        macros = "/* === Public Macros ====================================================== */"
-        types = "/* === Public Types ======================================================= */"
+        macros = _divider(3, "PUBLIC MACROS & CONSTANTS")
+        types = _divider(4, "PUBLIC TYPES")
         version_check = '#if !defined(DEP_AR_RELEASE_MAJOR_VERSION)\n#error "missing AUTOSAR release"\n#endif'
         source = f"""\
 #ifndef OWN_H
 #define OWN_H
+
 {self.INCLUDES}
+
 #if OPTIONAL
 #include "Dependency.h"
 #endif
+
 {self.VERSIONS}
+
 #if OPTIONAL
 {version_check}
 #endif
+
 #ifdef __cplusplus
 extern "C" {{
 #endif
+
 {macros}
+
 #define OWN_VALUE 1
+
 {types}
+
 typedef unsigned char State;
+
 #ifdef __cplusplus
 }}
 #endif
 #endif
 """
         self.assertEqual(c_layout.section_errors("Own.h", source, banners=True), [])
-        out_of_order = source.replace(macros, types).replace("#define OWN_VALUE 1", "typedef int Count;")
-        self.assertIn("Own.h:18: Public Types section is out of order",
-                      c_layout.section_errors("Own.h", out_of_order, banners=True))
+        out_of_order = source.replace(macros, _divider(3, "PUBLIC TYPES")).replace(
+            "#define OWN_VALUE 1", "typedef int Count;"
+        )
+        self.assertTrue(
+            any("PUBLIC TYPES section is out of order" in e for e in c_layout.section_errors("Own.h", out_of_order, banners=True))
+        )
         interleaved = source.replace('#include "Dependency.h"', f'{version_check}\n#include "Dependency.h"')
         errors = c_layout.section_errors("Own.h", interleaved, banners=True)
-        self.assertIn("Own.h:6: #error outside the Version Checks section", errors)
-        self.assertIn("Own.h:6: Includes accepts only ordinary includes and their conditional guards", errors)
+        self.assertTrue(any("#error outside the VERSION CHECKS section" in e for e in errors), errors)
+        self.assertTrue(any("INCLUDES accepts only ordinary includes and their conditional guards" in e for e in errors), errors)
         outside = source.replace(version_check, "").replace("#define OWN_VALUE 1", version_check)
-        self.assertTrue(any("#error outside the Version Checks section" in error
+        self.assertTrue(any("#error outside the VERSION CHECKS section" in error
                             for error in c_layout.section_errors("Own.h", outside, banners=True)))
-        self.assertEqual(c_layout.section_errors("Own.h", f"{macros}\n#define X 1\n", banners=True), [])
+        self.assertEqual(
+            c_layout.section_errors("Own.h", f"{_divider(1, 'PUBLIC MACROS & CONSTANTS')}\n\n#define X 1\n", banners=True),
+            [],
+        )
 
     def test_typedef_is_rejected_inside_all_memory_classes_even_in_inactive_branches(self):
         for segment in ("CODE", "CONST_UNSPECIFIED", "VAR_INIT_8", "CONFIG_DATA_PREBUILD_64"):
@@ -122,21 +204,21 @@ typedef unsigned char State;
                     path = root / "runtime" / layer / directory
                     path.mkdir(parents=True)
                     for name in ("Own.h", "Own_MemMap.h", "Own_Version.h"):
-                        (path / name).write_text("#define OWN_GUARD\n", encoding="utf-8")
+                        (path / name).write_text(_runtime_banner(name) + "#define OWN_GUARD\n", encoding="utf-8")
                     paths.append(path / "Own.h")
             self.assertEqual(
                 c_layout.runtime_errors(root),
                 [
-                    f"{path.relative_to(root).as_posix()}:1: missing canonical C header section banner"
+                    f"{path.relative_to(root).as_posix()}:1: missing canonical C header section divider"
                     for path in sorted(paths)
                 ],
             )
             (paths[0].parent / "Own_MemMap.h").write_text(
-                "#if defined(OWN_START_SEC_CODE)\ntypedef int Type;\n#endif\n",
+                _runtime_banner("Own_MemMap.h") + "#if defined(OWN_START_SEC_CODE)\ntypedef int Type;\n#endif\n",
                 encoding="utf-8",
             )
             self.assertIn(
-                "runtime/bsw/comm/Own/include/Own_MemMap.h:2: typedef inside a MemMap section",
+                "runtime/bsw/comm/Own/include/Own_MemMap.h:17: typedef inside a MemMap section",
                 c_layout.runtime_errors(root),
             )
 
@@ -147,18 +229,23 @@ typedef unsigned char State;
             source = project / "generated/src/Own.c"
             source.parent.mkdir(parents=True)
             (project / "target.json").write_text("{}", encoding="utf-8")
-            source.write_text('#include "Own.h"\n', encoding="utf-8")
+            source.write_text(_generated_banner("Own.c") + '#include "Own.h"\n', encoding="utf-8")
             include = project / "generated/include"
             include.mkdir()
             for name in ("Own.h", "Own_MemMap.h", "Own_Version.h"):
-                (include / name).write_text("#define OWN_GUARD\n", encoding="utf-8")
+                (include / name).write_text(_generated_banner(name) + "#define OWN_GUARD\n", encoding="utf-8")
             self.assertEqual(
                 c_layout.generated_errors(samples),
                 [
-                    "profile/generated/include/Own.h:1: missing canonical C header section banner",
-                    "profile/generated/src/Own.c:1: ordinary include outside the Includes section",
-                    "profile/generated/src/Own.c:1: missing canonical Includes section",
+                    "profile/generated/include/Own.h:1: missing canonical C header section divider",
+                    "profile/generated/src/Own.c:15: ordinary include outside the INCLUDES section",
+                    "profile/generated/src/Own.c:1: missing canonical INCLUDES section",
                 ],
+            )
+            # Generated files must not carry the hand-written runtime subtitle.
+            source.write_text(_runtime_banner("Own.c") + f"{self.INCLUDES}\n\n#include \"Own.h\"\n", encoding="utf-8")
+            self.assertTrue(
+                any("AUTO-GENERATED  |  DO NOT EDIT" in e for e in c_layout.generated_errors(samples))
             )
 
 
@@ -637,11 +724,16 @@ class QualityTests(unittest.TestCase):
         self.assertTrue(errors[2].startswith(f"docs/adr/0001-record.md: {adr_limit + 1} bytes exceeds"), errors)
 
     def test_runtime_c_files_open_with_the_file_description(self):
+        valid_c = _runtime_banner("valid.c").encode("utf-8") + b"int x;\n"
+        valid_h = _runtime_banner("valid.h").replace("\n", "\r\n").encode("utf-8")
         files = {
-            "runtime/one_line.c": b"/** @file Owns the state. */\nint x;\n",
-            "runtime/block.h": b"/** @file\r\n * @brief Declares it.\r\n */\r\n",
-            "runtime/missing.c": b"#include <stdint.h>\n/** @file Too late. */\n",
-            "runtime/named.c": b"/** @filed */\n",
+            "runtime/valid.c": valid_c,
+            "runtime/valid.h": valid_h,
+            "runtime/legacy.c": b"/** @file Owns the state. */\nint x;\n",
+            "runtime/generated.c": _generated_banner("generated.c").encode("utf-8"),
+            "runtime/non_ascii.c": _runtime_banner("non_ascii.c").replace("Test", "T\u00e9st").encode("utf-8"),
+            "runtime/misra_r3_1.c": _runtime_banner("misra_r3_1.c").replace("Test", "http://x").encode("utf-8"),
+            "runtime/missing.c": b"#include <stdint.h>\n",
         }
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -650,7 +742,16 @@ class QualityTests(unittest.TestCase):
                 (root / name).write_bytes(content)
             with patch.object(quality, "ROOT", root):
                 failing = [name for name in files if quality.file_header_errors(Path(name))]
-        self.assertEqual(failing, ["runtime/missing.c", "runtime/named.c"])
+        self.assertEqual(
+            failing,
+            [
+                "runtime/legacy.c",
+                "runtime/generated.c",
+                "runtime/non_ascii.c",
+                "runtime/misra_r3_1.c",
+                "runtime/missing.c",
+            ],
+        )
 
     def test_diff_hunk_counts_added_lines(self):
         diff = "@@ -2,0 +3,2 @@\n+a\n+b\n@@ -8 +10,0 @@\n-old\n"

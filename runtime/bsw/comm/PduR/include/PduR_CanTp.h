@@ -1,13 +1,33 @@
-/** @file Selected unbuffered CanTp-to-Dcm transport routes. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      PduR_CanTp.h
+ *  @module    PduR  (BSW / Communication)
+ *  @brief     Selected unbuffered CanTp-to-Dcm transport routes.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef PDUR_CANTP_H
 #define PDUR_CANTP_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "PduR_Version.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -24,7 +44,10 @@
 #error "PduR_CanTp.h -> PduR_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
 

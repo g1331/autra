@@ -187,12 +187,20 @@ pub(in crate::integration) fn files(
         "Rte_MemMap.h",
         "MEMMAP",
     ));
+    let project = plan
+        .composition
+        .as_ref()
+        .map(|composition| super::short_name(&composition.composition));
+    let header_path = format!("include/{HEADER}");
+    let header = c_layout::stamp_generated_file(&header_path, Some("Rte / Os"), project, &header);
+    let source =
+        c_layout::stamp_generated_file("src/Rte_OsService.c", Some("Rte / Os"), project, &source);
     Ok(BTreeMap::from([
         (
             "generated/descriptions/Os_Service.arxml".into(),
             xml.into_bytes(),
         ),
-        (format!("include/{HEADER}"), header.into_bytes()),
+        (header_path, header.into_bytes()),
         ("src/Rte_OsService.c".into(), source.into_bytes()),
     ]))
 }

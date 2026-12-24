@@ -1,10 +1,31 @@
-/** @file ARTI trace context and event emission for OS tasks, ISRs, hooks and services. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Arti.c
+ *  @module    Os  (OS / Runtime)
+ *  @brief     ARTI trace context and event emission for OS tasks, ISRs, hooks
+ *             and services.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Os_Arti.h"
 #include <assert.h>
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [02] PRIVATE DATA
+ * ============================================================================ */
+
 #define OS_START_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 OS_MEMMAP static OS_THREAD_LOCAL uint32
@@ -28,7 +49,10 @@ OS_MEMMAP static OS_THREAD_LOCAL StatusType
 #error "Os_Arti.c -> Os_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP static boolean os_arti_start_core_task(OSServiceIdType service, uint32 p)
@@ -684,7 +708,10 @@ OS_MEMMAP static boolean os_arti_return_os_interrupts(OSServiceIdType service, u
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP void Os_ArtiAccessResult(StatusType status) { os_arti_access_status = status; }

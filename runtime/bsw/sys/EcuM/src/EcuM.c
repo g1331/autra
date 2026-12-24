@@ -1,14 +1,35 @@
-/** @file ECU State Manager (EcuM) Flex lifecycle and wakeup validation implementation.
- * ECUM_STATE serializes lifecycle state, user requests, and wakeup event masks; DET, ComM wakeup
- * notifications, and phase callouts always execute outside ECUM_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      EcuM.c
+ *  @module    EcuM  (BSW / System)
+ *  @brief     ECU State Manager (EcuM) Flex lifecycle and wakeup validation
+ *             implementation. ECUM_STATE serializes lifecycle state, user
+ *             requests, and wakeup event masks; DET, ComM wakeup
+ *             notifications, and phase callouts always execute outside
+ *             ECUM_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "EcuM.h"
 #include "Det.h"
 #include "SchM_EcuM.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "EcuM.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "EcuM.c -> SchM_EcuM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define ECUM_INSTANCE_ID             0u
 #define ECUM_VENDOR_ID               0u
 #define ECUM_ERROR_NONE              0u
@@ -45,7 +69,10 @@
 #define ECUM_GODOWN_HALT_POLL_ID     0x2Cu
 #define ECUM_GET_STATE_ID            0x2Du
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     boolean initialized;                               /**< TRUE after valid EcuM_Init. */
     EcuM_StateType state;                              /**< Current ECU lifecycle state. */
@@ -60,7 +87,10 @@ typedef struct {
     uint16 validation_timers[ECUM_MAX_WAKEUP_SOURCES]; /**< Remaining cycles per source slot. */
 } EcuM_RuntimeStateType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define ECUM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "EcuM_MemMap.h"
 /** Active post-build config pointer; protected by ECUM_STATE, set by EcuM_Init. */
@@ -77,7 +107,10 @@ static EcuM_RuntimeStateType ecum_state ECUM_VAR_CLEARED;
 #error "EcuM.c -> EcuM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
 
@@ -188,7 +221,10 @@ static ECUM_CODE uint8 ecum_collect_comm_channels(
     return count;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 ECUM_CODE void EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR) {

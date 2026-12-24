@@ -1,6 +1,21 @@
-/** @file Repeated section protocol for controlled GCC/Clang/MSVC targets.
- * Explicit .text/.bss/.rodata mapping; no MCU linker placement is implied.
- * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fls_MemMap.h
+ *  @module    Fls  (MCAL)
+ *  @brief     Repeated section protocol for controlled GCC/Clang/MSVC targets.
+ *  @details   Explicit .text/.bss/.rodata mapping; no MCU linker placement is
+ *             implied.
+ *             MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed
+ *             attributes only.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"

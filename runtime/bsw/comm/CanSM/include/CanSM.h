@@ -1,8 +1,25 @@
-/** @file CAN state management and network recovery configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanSM.h
+ *  @module    CanSM  (BSW / Communication)
+ *  @brief     CAN state management and network recovery configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CANSM_H
 #define CANSM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanSM_Version.h"
 #include "Std_Types.h"
 #include "CanIf.h"
@@ -10,7 +27,10 @@
 #include "Rte_ComM_Type.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.h -> Std_Types.h: missing AUTOSAR release"
@@ -46,7 +66,10 @@
 #error "CanSM.h -> CanSM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** CanSM bus state indication (SWS_CanSM_00598). */
 typedef enum {
     CANSM_BSWM_NO_COMMUNICATION,     /**< Controller and data path unavailable. */
@@ -86,7 +109,10 @@ typedef struct {
     uint8 retry_max;                   /**< Allowed repetitions before reporting timeout. */
 } CanSM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
 

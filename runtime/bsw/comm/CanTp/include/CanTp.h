@@ -1,18 +1,38 @@
-/** @file Padded Classical CAN and CAN FD transport connections.
- * The receiver asks for the whole N-SDU with BS 0 and STmin 0; while the upper buffer is
- * short it waits up to N_Br and then sends at most wait_frame_max FC(WAIT).
- * Timer values are counts of the configured main-function period, never host time.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanTp.h
+ *  @module    CanTp  (BSW / Communication)
+ *  @brief     Padded Classical CAN and CAN FD transport connections.
+ *  @details   The receiver asks for the whole N-SDU with BS 0 and STmin 0;
+ *             while the upper buffer is short it waits up to N_Br and then
+ *             sends at most wait_frame_max FC(WAIT). Timer values are counts
+ *             of the configured main-function period, never host time.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef CANTP_H
 #define CANTP_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanTp_Version.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "CanTp.h -> Std_Types.h: missing AUTOSAR release"
@@ -36,13 +56,19 @@
 #error "CanTp.h -> CanTp_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define CANTP_SID_MAIN_FUNCTION   0x06u /**< SWS_CanTp_00213: service ID. */
 #define CANTP_SID_RX_INDICATION   0x42u /**< SWS_CanTp_00214: service ID. */
 #define CANTP_SID_CANCEL_TRANSMIT 0x4au /**< SWS_CanTp_00246: service ID. */
 #define CANTP_SID_CANCEL_RECEIVE  0x4cu /**< SWS_CanTp_00257: service ID. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** One padded, normal-addressed connection. N-SDU IDs belong to CanTp,
  * N-PDU IDs to the CanTp/LSduR interface, and upper IDs to PduR. The N-PDU IDs
  * identify routes including their physical channel. Each row maps Rx data and Rx FC
@@ -80,7 +106,10 @@ typedef struct {
     uint32 connection_count;                       /**< Number of entries in connections. */
 } CanTp_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h"
 

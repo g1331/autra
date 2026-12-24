@@ -1,15 +1,35 @@
-/** @file Standard CanIf for one CAN controller and immutable routes. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanIf.h
+ *  @module    CanIf  (BSW / Communication)
+ *  @brief     Standard CanIf for one CAN controller and immutable routes.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CANIF_H
 #define CANIF_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanIf_Version.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "Can_GeneralTypes.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.h -> Std_Types.h: missing AUTOSAR release"
@@ -40,7 +60,10 @@
 #error "CanIf.h -> CanIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define CANIF_SID_TRANSMIT      0x49u /**< SWS_CANIF_00005: service ID. */
 #define CANIF_SID_RX_INDICATION 0x14u /**< SWS_CANIF_00006: service ID. */
 /* Runtime errors reported to Det (SWS_CANIF_91007). */
@@ -49,7 +72,10 @@
 #define CANIF_E_STOPPED               70u /**< Transmit requested on an offline PDU channel. */
 #define CANIF_E_TXPDU_LENGTH_EXCEEDED 90u /**< Transmit length exceeds the configured PDU. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 typedef enum {
     CANIF_NO_NOTIFICATION,   /**< No frame confirmed since the last start. */
     CANIF_TX_RX_NOTIFICATION /**< A frame has been confirmed. */
@@ -149,7 +175,10 @@ typedef struct {
     uint16 filter_count;                           /**< Number of entries in filters. */
 } CanIf_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 

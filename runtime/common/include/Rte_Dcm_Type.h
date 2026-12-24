@@ -1,13 +1,33 @@
-/** @file Selected Dcm service types and fixed mode declarations of the host
- * RTE. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Rte_Dcm_Type.h
+ *  @module    Rte / Dcm  (Common / Types)
+ *  @brief     Selected Dcm service types and fixed mode declarations of the
+ *             host RTE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef RTE_DCM_TYPE_H
 #define RTE_DCM_TYPE_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dcm_Version.h"
 #include "Std_Types.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Rte_Dcm_Type.h -> Std_Types.h: missing AUTOSAR release"
@@ -15,7 +35,10 @@
 #error "Rte_Dcm_Type.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** SWS_Dcm_00984: First invocation of an operation.
  * MR12 RULE 2.5 VIOLATION: retain the public preprocessing contract when unused.
  */
@@ -492,7 +515,10 @@
  */
 #define RTE_TRANSITION_DcmSecurityAccess 255u
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_Dcm_00984: standard public Dcm_OpStatusType. */
 typedef uint8 Dcm_OpStatusType;
 

@@ -1,15 +1,34 @@
-/** @file Deterministic Watchdog Driver (Wdg) MCAL implementation.
- * WDG_STATE serializes mode, timeout, and reset latch updates; DET calls always run outside
- * WDG_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Wdg.c
+ *  @module    Wdg  (MCAL)
+ *  @brief     Deterministic Watchdog Driver (Wdg) MCAL implementation.
+ *  @details   WDG_STATE serializes mode, timeout, and reset latch updates; DET
+ *             calls always run outside WDG_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Wdg.h"
 #include "Wdg_Host.h"
 #include "Det.h"
 #include "SchM_Wdg.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Wdg.c -> Det.h: missing AUTOSAR release"
@@ -22,7 +41,10 @@
 #error "Wdg.c -> SchM_Wdg.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define WDG_INSTANCE_ID         0u
 #define WDG_VENDOR_ID           0u
 #define WDG_ERROR_NONE          0u
@@ -31,7 +53,10 @@
 #define WDG_SET_TRIGGER_ID      0x03u
 #define WDG_GET_VERSION_INFO_ID 0x04u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     boolean initialized;         /**< TRUE after successful Wdg_Init. */
     WdgIf_ModeType mode;         /**< Active driver operating mode. */
@@ -40,7 +65,10 @@ typedef struct {
     boolean reset_triggered;     /**< TRUE once timeout expired or zero trigger forced reset. */
 } Wdg_RuntimeStateType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define WDG_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Wdg_MemMap.h"
 /** Active driver configuration pointer; protected by WDG_STATE, set by Wdg_Init. */
@@ -57,7 +85,10 @@ static Wdg_RuntimeStateType wdg_state WDG_VAR_CLEARED;
 #error "Wdg.c -> Wdg_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define WDG_START_SEC_CODE
 #include "Wdg_MemMap.h"
 
@@ -73,7 +104,10 @@ static WDG_CODE void wdg_report_det(boolean enabled, uint8 api_id, uint8 error_i
     }
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 WDG_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr)
 {
     uint8 det_error = WDG_ERROR_NONE;

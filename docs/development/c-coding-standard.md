@@ -1,6 +1,6 @@
 # C 编码规范
 
-适用于 `runtime/` 的 C99 源码、头文件及 emitter 生成 C（`third_party/` 与生成工程 `app/` 保持各自风格）。格式（`.clang-format`）、函数长度（≤ 60 行）、命名格式（`.clang-tidy`）、文件头 `/** @file`、C 源码与接口头文件的 78 列分区和公共头自包含由 `quality` 与 `clang-tidy` 自动强制，本篇只记录架构所有权、接口契约与非显而易见的边界。
+适用于 `runtime/` 的 C99 源码、头文件及 emitter 生成 C（`third_party/` 与生成工程 `app/` 保持各自风格）。格式（`.clang-format`）、函数长度（≤ 60 行）、命名格式（`.clang-tidy`）、纯 7-bit ASCII 文件头横幅、3 行编号分区和公共头自包含由 `quality` 与 `clang-tidy` 自动强制，本篇只记录架构所有权、接口契约与非显而易见的边界。
 
 ## 所有权、分层与头文件边界
 
@@ -12,6 +12,16 @@
 | 编译开关 | `SWS_BSW_00123` | 一律比较定义值（`#if (X == STD_ON)`），不用 `#ifdef` |
 | 独占区协议 | [ADR 0018](../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md) | 模块只进入自身 `<MODULE>_STATE`；持区期间严禁调用其他模块、`Det`、回调或平台 API；区不嵌套、不重入 |
 | 命名与去编号 | [ADR 0015](../adr/0015-repository-code-organization.md) | 标准接口用规范原名；主机适配用 `<Mip>_Host<Name>`；禁止计划编号与 `multi`/`legacy`/`new` 词根 |
+
+## 文件头横幅与编号分区
+
+- **纯 7-bit ASCII 与 MISRA Rule 3.1**：文件头横幅与分区注释仅使用 7-bit ASCII 字符，单行不超过 80 列（分区底线 82 列以内），注释体内严禁出现 `//`、嵌套 `/*`、提前 `*/` 或行尾 `\`。
+- **手写 `runtime/` 与生成 C 区分**：
+  - `runtime/` 下所有手写 `.c`/`.h` 文件以 5 行斜体 `AUTRA` 标牌 + `Classic AUTOSAR R24-11 Runtime` 开篇，携带 `@file`、`@module`、`@brief`（可选 `@details`）、`@standard  AUTOSAR CP R24-11  |  MISRA C:2012` 与 `@license   SPDX-License-Identifier: Apache-2.0`。
+  - `core/` 生成器产出的 `generated/` C/H 文件统一经 `c_layout` 助手输出 5 行斜体 `AUTRA` 标牌 + `AUTO-GENERATED  |  DO NOT EDIT`，携带 `@file`、`@module`、`@generator  Autra v<CARGO_PKG_VERSION>`（可选 `@project` / `@details`）与 `@standard   AUTOSAR CP R24-11  |  MISRA C:2012`。
+- **3 行顺序编号分区**：使用非 Doxygen 的 3 行分隔框，框后紧跟 **1 个空行**，禁用旧式单行 `/* === ... === */` 分区；按文件实际存在的分区从 `[01]` 起顺序编号（`[01]`、`[02]`、…），保持规范顺序：
+  - `.c`：`INCLUDES` → `VERSION CHECKS` → `PRIVATE MACROS` → `PRIVATE TYPES` → `PRIVATE DATA` → `PUBLIC DATA` → `PRIVATE FUNCTIONS` → `PUBLIC API`。
+  - 公开 `.h`：`INCLUDES` → `VERSION CHECKS` → `PUBLIC MACROS & CONSTANTS` → `PUBLIC TYPES` → `PUBLIC DATA` → `PUBLIC API`；`src/` 下私有 `.h` 使用 `PRIVATE *` 序列。
 
 ## 接口契约与源码注释
 

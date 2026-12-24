@@ -1,15 +1,39 @@
-/** @file Process-lifetime COM lower-refusal records and sole native stderr reader. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_ComRejection.h
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Process-lifetime COM lower-refusal records and sole native
+ *             stderr reader.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef ECU_COM_REJECTION_H
 #define ECU_COM_REJECTION_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComStack_Types.h"
 #include "Std_Types.h"
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define ECU_COM_REJECTION_CAPACITY 4096u /**< Append-only process-lifetime slots; never reused. */
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 /** Copy one actual lower refusal into independently published immutable storage.
  * @param[in] id Original COM PDU handle.
  * @param[in] result Original non-E_OK lower result.

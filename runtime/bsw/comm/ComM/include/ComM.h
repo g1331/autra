@@ -1,16 +1,36 @@
-/** @file ComM communication arbitration for configured CAN and CDD channels.
- * Configuration remains immutable for the initialized lifetime.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      ComM.h
+ *  @module    ComM  (BSW / Communication)
+ *  @brief     ComM communication arbitration for configured CAN and CDD
+ *             channels.
+ *  @details   Configuration remains immutable for the initialized lifetime.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef COMM_H
 #define COMM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComM_Version.h"
 #include "ComStack_Types.h"
 #include "Rte_ComM_Type.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -34,7 +54,10 @@
 #error "ComM.h -> ComM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** SWS_ComM_91027: Std_ReturnType extension of ComM. */
 /* MR12 RULE 2.5 VIOLATION: standard return code (SWS_ComM_91027) without mode limitation in
  * the selected profile; see the ComM deviation record. */
@@ -52,7 +75,10 @@
 #define COMM_FULL_COM_READY_SLEEP       3u /**< FULL without demand; NM NONE stays here. */
 #define COMM_SILENT_COM                 4u /**< NM Prepare Bus-Sleep communication state. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_ComM_00668: initialization status reported by ComM_GetStatus. */
 typedef enum {
     COMM_UNINIT = 0, /**< Not initialized, or deinitialized. */
@@ -120,7 +146,10 @@ typedef struct {
     const ComM_NmFunctionsType *nm;         /**< Required for FULL/PASSIVE channels. */
 } ComM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 

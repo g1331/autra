@@ -1,4 +1,19 @@
-/** @file ControlIdle modes and wakeup of a waiting Task by an ISR from the idle loop. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      idle_state.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     ControlIdle modes and wakeup of a waiting Task by an ISR from
+ *             the idle loop.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Target.h"
 #include "Os_Backend.h"
 #include <stdbool.h>

@@ -1,15 +1,35 @@
-/** @file Explicit CDD bus state manager for controlled-host CAN channels.
- * Its own strict area protects module data only: CanIf and ComM are called
- * outside it. A controller transition is registered before CanIf is asked for it, so
- * a completion indicated from within that call finds it.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostBusSM.c
+ *  @module    Ecu  (Host / Simulation Adapter)
+ *  @brief     Explicit CDD bus state manager for controlled-host CAN channels.
+ *  @details   Its own strict area protects module data only: CanIf and ComM
+ *             are called outside it. A controller transition is registered
+ *             before CanIf is asked for it, so a completion indicated from
+ *             within that call finds it.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_HostBusSM.h"
 #include "Can_HostLock.h"
 #include "Ecu_ProfileConfig.h"
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [02] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     ComM_ModeType requested; /**< Last accepted request. */
     boolean pending;         /**< Controller transition. */
@@ -23,7 +43,10 @@ typedef struct {
     Ecu_HostBusSM_StateType *state;                /**< Mutable state under CAN_HOST_AREA_BUSSM. */
 } Ecu_HostBusSM_BindingType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [03] PRIVATE DATA
+ * ============================================================================ */
+
 #define ECU_HOSTBUSSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Ecu_HostBusSM_MemMap.h"
 /* All CAN_HOST_AREA_BUSSM. Init keeps an in-flight publisher so that no second one
@@ -36,7 +59,10 @@ static Ecu_HostBusSM_StateType bussm_channels[COMM_CHANNEL_CAPACITY] ECU_HOSTBUS
 #define ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Ecu_HostBusSM_MemMap.h"
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [04] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define ECU_HOSTBUSSM_START_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"
 static ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_Enter(void) { Can_HostAreaEnter(CAN_HOST_AREA_BUSSM); }
@@ -214,7 +240,10 @@ static ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_Request(
 #define ECU_HOSTBUSSM_STOP_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define ECU_HOSTBUSSM_START_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"
 ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_QueueModePublication(NetworkHandleType Channel)

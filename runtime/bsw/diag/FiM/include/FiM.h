@@ -1,14 +1,34 @@
-/** @file Function permission and availability services. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      FiM.h
+ *  @module    FiM  (BSW / Diagnostic)
+ *  @brief     Function permission and availability services.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef FIM_H
 #define FIM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "FiM_Version.h"
 #include "FiM_Types.h"
 #include "FiM_Cfg.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(FIM_AR_RELEASE_MAJOR_VERSION) || !defined(FIM_AR_RELEASE_MINOR_VERSION)
 #error "FiM.h -> FiM_Types.h: missing AUTOSAR release"
@@ -30,14 +50,20 @@
 #error "FiM.h -> FiM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define FIM_E_UNINIT               1u /**< Initialization incomplete. */
 #define FIM_E_FID_OUT_OF_RANGE     2u /**< Unknown function. */
 #define FIM_E_EVENTID_OUT_OF_RANGE 3u /**< Unknown monitor. */
 #define FIM_E_PARAM_POINTER        4u /**< Missing output. */
 #define FIM_E_INIT_FAILED          5u /**< Invalid configuration selection. */
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define FIM_START_SEC_CODE
 #include "FiM_MemMap.h"
 /** Prepare function state before Dem_Init.

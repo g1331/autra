@@ -1,12 +1,33 @@
-/** @file Controlled deterministic clock advancement bridge for the virtual GPT driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Gpt_Host.h
+ *  @module    Gpt  (Host / Simulation Adapter)
+ *  @brief     Controlled deterministic clock advancement bridge for the
+ *             virtual GPT driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef GPT_HOST_H
 #define GPT_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Gpt.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(GPT_AR_RELEASE_MAJOR_VERSION) || !defined(GPT_AR_RELEASE_MINOR_VERSION)
 #error "Gpt_Host.h -> Gpt.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "Gpt_Host.h -> Gpt_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define GPT_START_SEC_CODE
 #include "Gpt_MemMap.h"
 

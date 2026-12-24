@@ -1,8 +1,26 @@
-/** @file R24-11 LSduR routing PDUs one-to-one over immutable configured routes.
- * LSDUR_STATE protects one-time configuration publication and pointer reads.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LSduR.c
+ *  @module    LSduR  (BSW / Communication)
+ *  @brief     R24-11 LSduR routing PDUs one-to-one over immutable configured
+ *             routes.
+ *  @details   LSDUR_STATE protects one-time configuration publication and
+ *             pointer reads.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LSduR.h"
 #include "LSduR_PduR.h"
 #include "LSduR_CanTp.h"
@@ -12,7 +30,10 @@
 #include "SchM_LSduR.h"
 #include "Det.h"
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [02] PRIVATE DATA
+ * ============================================================================ */
+
 #define LSDUR_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LSduR_MemMap.h"
 /* LSDUR_STATE protects pointer publication and reads. The accepted objects are immutable. Init
@@ -22,7 +43,10 @@ static const LSduR_PBConfigType *lsdur_configuration
 #define LSDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LSduR_MemMap.h"
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
 static LSDUR_CODE boolean LSduR_Valid(const LSduR_PBConfigType *config)
@@ -94,7 +118,10 @@ LSduR_Transmit(LSduR_UpperType module, PduIdType id, const PduInfoType *info)
 #define LSDUR_STOP_SEC_CODE
 #include "LSduR_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
 /* Only LSDUR_UNINIT accepts a configuration: the state machine has no LSDUR_ONLINE ->

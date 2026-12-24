@@ -1,14 +1,35 @@
-/** @file Memory Access (MemAcc) address-area abstraction and driver arbitration APIs (R24-11). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemAcc.h
+ *  @module    MemAcc  (BSW / Memory)
+ *  @brief     Memory Access (MemAcc) address-area abstraction and driver
+ *             arbitration APIs (R24-11).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef MEMACC_H
 #define MEMACC_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "MemAcc_Version.h"
 #include "MemAcc_GeneralTypes.h"
 #include "MemAcc_MemApi.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMACC_AR_RELEASE_MAJOR_VERSION) || !defined(MEMACC_AR_RELEASE_MINOR_VERSION)
 #error "MemAcc.h -> MemAcc_Version.h: missing AUTOSAR release"
@@ -23,7 +44,10 @@
 #error "MemAcc.h -> MemAcc_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_MemAcc_10038). */
 #define MEMACC_E_UNINIT                0x01u /**< Service called prior to MemAcc_Init. */
 #define MEMACC_E_PARAM_POINTER         0x02u /**< Service called with a NULL pointer parameter. */
@@ -33,7 +57,10 @@
 #define MEMACC_E_BUSY                  0x06u /**< Address area already has a pending job. */
 #define MEMACC_E_MEM_INIT_FAILED       0x07u /**< Lower driver activation or init failed. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Logical-to-physical sub-address area mapping and driver binding. */
 typedef struct {
     MemAcc_AddressType logical_start;  /**< Start address in the area logical space. */
@@ -68,7 +95,10 @@ typedef struct {
     uint16 area_count;                         /**< Positive count <= MEMACC_MAX_ADDRESS_AREAS. */
 } MemAcc_ConfigType;
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [05] PUBLIC DATA
+ * ============================================================================ */
+
 #define MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 /** Active pre-compile configuration provided by MemAcc_PBcfg.c when generated. */
@@ -76,7 +106,10 @@ extern const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Co
 #define MEMACC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
 

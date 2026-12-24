@@ -1,6 +1,24 @@
-/** @file Single-owner ECU target: lifecycle, input mailbox and output tickets on native hosts. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_Target.c
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Single-owner ECU target: lifecycle, input mailbox and output
+ *             tickets on native hosts.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_Execution.h"
@@ -50,7 +68,10 @@
 #endif
 #include "SchM_Can.h"
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [02] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     uint64_t epoch;
     uint64_t output_ticket;
@@ -79,7 +100,10 @@ typedef struct {
 } Ecu_LinFrameSlotType;
 #endif
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [03] PRIVATE DATA
+ * ============================================================================ */
+
 /* Process-local target: zero-initialized once; Prepare never resets these queues.
  * Atomic lifecycle/native-owner and slot states publish cross-thread payloads.
  * Native identity is immutable after native_owner reaches 2. Output slots advance
@@ -125,7 +149,10 @@ static volatile Os_Atomic32Type
     lin_frames_dropped; /**< Count of LIN frames dropped on queue saturation. */
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [04] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 static void fail(void)
 {
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
@@ -741,7 +768,10 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
     }
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 void Ecu_TargetReportTransportTimeout(void)
 {
     if (Ecu_TargetIsOwner() == 0) {

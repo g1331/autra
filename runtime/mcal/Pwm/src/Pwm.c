@@ -1,14 +1,33 @@
-/** @file Pulse Width Modulation (Pwm) MCAL driver implementation.
- * PWM_STATE serializes per-channel period, duty cycle, and idle state; DET reporting always runs
- * outside PWM_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Pwm.c
+ *  @module    Pwm  (MCAL)
+ *  @brief     Pulse Width Modulation (Pwm) MCAL driver implementation.
+ *  @details   PWM_STATE serializes per-channel period, duty cycle, and idle
+ *             state; DET reporting always runs outside PWM_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Pwm_Cbk.h"
 #include "Det.h"
 #include "SchM_Pwm.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Pwm.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +40,10 @@
 #error "Pwm.c -> SchM_Pwm.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define PWM_INSTANCE_ID             0u
 #define PWM_VENDOR_ID               0u
 #define PWM_ERROR_NONE              0u
@@ -33,7 +55,10 @@
 #define PWM_SID_GET_OUTPUT_STATE    0x05u
 #define PWM_SID_GET_VERSION_INFO    0x08u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     Pwm_PeriodType period;            /**< Current active period in ticks. */
     uint16 duty_cycle;                /**< Current clamped duty cycle in [0x0000..0x8000]. */
@@ -41,7 +66,10 @@ typedef struct {
     boolean in_idle;                  /**< TRUE when forced idle or period == 0u. */
 } Pwm_ChannelRuntimeType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define PWM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Pwm_MemMap.h"
 /** Active driver configuration pointer; protected by PWM_STATE, set by Init, cleared by DeInit. */
@@ -58,7 +86,10 @@ static Pwm_ChannelRuntimeType pwm_channels[PWM_MAX_CHANNELS] PWM_VAR_CLEARED;
 #error "Pwm.c -> Pwm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 
@@ -126,7 +157,10 @@ static PWM_CODE void pwm_report_det(boolean enabled, uint8 api_id, uint8 error_i
     }
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 PWM_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr)
 {
     boolean det_enabled = TRUE;

@@ -1,4 +1,18 @@
-/** @file Native synchronization cells, handles and actor callback types. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_HostTypes.h
+ *  @module    Os  (OS / Host Common)
+ *  @brief     Native synchronization cells, handles and actor callback types.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_HOST_TYPES_H
 #define AUTOSAR_OS_HOST_TYPES_H
 #include "Os_Version.h"

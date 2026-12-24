@@ -1,13 +1,33 @@
-/** @file LIN Transceiver Driver (LinTrcv) public state machine interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LinTrcv.h
+ *  @module    LinTrcv  (BSW / Communication)
+ *  @brief     LIN Transceiver Driver (LinTrcv) public state machine interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LINTRCV_H
 #define LINTRCV_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LinTrcv_Version.h"
 #include "Lin_GeneralTypes.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LIN_AR_RELEASE_MAJOR_VERSION) || !defined(LIN_AR_RELEASE_MINOR_VERSION)
 #error "LinTrcv.h -> Lin_GeneralTypes.h: missing AUTOSAR release"
@@ -22,7 +42,10 @@
 #error "LinTrcv.h -> LinTrcv_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define LINTRCV_MAX_CHANNELS 8u /**< Maximum configured LIN transceiver channels. */
 
 /* Development errors (SWS_LinTrcv_00050). */
@@ -33,7 +56,10 @@
 #define LINTRCV_E_TRCV_NOT_NORMAL     0x22u /**< NORMAL mode required for this operation. */
 #define LINTRCV_E_INVALID_TRCV_OPMODE 0x25u /**< Invalid LinTrcv_TrcvModeType value. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Optional wakeup event notification callback (compatible with EcuM_SetWakeupEvent). */
 typedef void (*LinTrcv_WakeupNotificationType)(uint32 WakeupSource);
 
@@ -54,7 +80,10 @@ typedef struct {
     boolean wakeup_support;                    /**< TRUE when LinTrcvWakeUpSupport is enabled. */
 } LinTrcv_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define LINTRCV_START_SEC_CODE
 #include "LinTrcv_MemMap.h"
 

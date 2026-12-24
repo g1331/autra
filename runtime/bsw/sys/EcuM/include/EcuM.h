@@ -1,13 +1,34 @@
-/** @file ECU State Manager (EcuM) Flex lifecycle and wakeup validation interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      EcuM.h
+ *  @module    EcuM  (BSW / System)
+ *  @brief     ECU State Manager (EcuM) Flex lifecycle and wakeup validation
+ *             interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef ECUM_H
 #define ECUM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "EcuM_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(ECUM_AR_RELEASE_MAJOR_VERSION) || !defined(ECUM_AR_RELEASE_MINOR_VERSION)
 #error "EcuM.h -> EcuM_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "EcuM.h -> EcuM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define ECUM_MAX_USERS          32u /**< Maximum configured EcuM Flex users. */
 #define ECUM_MAX_SLEEP_MODES    16u /**< Maximum configured EcuM sleep modes. */
 #define ECUM_MAX_RESET_MODES    16u /**< Maximum configured EcuM reset modes. */
@@ -74,7 +98,10 @@
 #define ECUM_E_INIT_FAILED            0x18u /**< EcuM_Init configuration validation failed. */
 #define ECUM_E_WAKEUP_TIMEOUT         0x20u /**< Wakeup validation timed out before validation. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** ECU lifecycle state value (SWS_EcuM_02664). */
 typedef uint8 EcuM_StateType;
 
@@ -134,7 +161,10 @@ typedef struct {
     EcuM_ComMWakeupCallbackType comm_wakeup_indication; /**< Optional ComM wakeup callback. */
 } EcuM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
 

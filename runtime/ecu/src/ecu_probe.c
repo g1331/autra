@@ -1,6 +1,24 @@
-/** @file Host probe executable that confirms every output during a selected tick window. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      ecu_probe.c
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Host probe executable that confirms every output during a
+ *             selected tick window.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ComRejection.h"
@@ -11,14 +29,20 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [02] PRIVATE DATA
+ * ============================================================================ */
+
 static uint32_t probe_ticks = 20u; /**< Main sets before the control thread starts. */
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
 static unsigned
     failure_stage; /**< Main initializes before OS startup; hooks only read; no Init reset. */
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 static void probe_require(boolean condition)
 {
     if (condition == FALSE) {
@@ -90,7 +114,10 @@ static Os_HostThreadResultType probe_control(void *argument)
     return 0u;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
 int Ecu_TargetTestFailStage(unsigned stage) { return (stage == failure_stage) ? 1 : 0; }
 

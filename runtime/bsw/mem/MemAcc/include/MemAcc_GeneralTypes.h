@@ -1,12 +1,33 @@
-/** @file Standard R24-11 Memory Access (MemAcc) public general data types. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemAcc_GeneralTypes.h
+ *  @module    MemAcc  (BSW / Memory)
+ *  @brief     Standard R24-11 Memory Access (MemAcc) public general data
+ *             types.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef MEMACC_GENERALTYPES_H
 #define MEMACC_GENERALTYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "MemAcc_Version.h"
 #include "Std_Types.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMACC_AR_RELEASE_MAJOR_VERSION) || !defined(MEMACC_AR_RELEASE_MINOR_VERSION)
 #error "MemAcc_GeneralTypes.h -> MemAcc_Version.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "MemAcc_GeneralTypes.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Unique numeric address area identifier (SWS_MemAcc_10000). */
 typedef uint16 MemAcc_AddressAreaIdType;
 

@@ -1,19 +1,41 @@
-/** @file
- * @brief HostBatchV2 execution and receipt on the sole native producer.
- * The codec (Ecu_HostBatch.h) stages a batch; this bridge admits it, drives
- * the target owner tick by tick and publishes outputs and the final receipt.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostBridge.h
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     HostBatchV2 execution and receipt on the sole native producer.
+ *  @details   The codec (Ecu_HostBatch.h) stages a batch; this bridge admits
+ *             it, drives the target owner tick by tick and publishes outputs
+ *             and the final receipt.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef ECU_HOST_BRIDGE_H
 #define ECU_HOST_BRIDGE_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_HostBatch.h"
 #include "Ecu_Target.h"
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define ECU_BATCH_WATCHDOG_MS 5000u /**< Maximum native progress wait, host milliseconds. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Native output operation: nonzero means the actual write/flush succeeded.
  * A NULL output is the final completed/error batch receipt.
  * @param[in] output Immutable copied frame, or NULL for final receipt.
@@ -39,7 +61,10 @@ typedef int (*Ecu_HostLinSinkType)(
     const Ecu_HostBatchType *batch,
     void *context);
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 /** Execute one previously decoded complete batch on its sole native producer.
  * @param[in,out] batch Valid initialized staging in executing state.
  * @param[in] sink Actual output/receipt writer; called outside automotive tasks.

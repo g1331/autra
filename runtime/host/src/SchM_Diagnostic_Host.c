@@ -1,11 +1,31 @@
-/** @file Independent, non-recursive Dcm area with nesting detection. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      SchM_Diagnostic_Host.c
+ *  @module    SchM / Diagnostic  (Host / Simulation Adapter)
+ *  @brief     Independent, non-recursive Dcm area with nesting detection.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComStack_Cfg.h"
 #include "Can_HostLock.h"
 #include "SchM_Dcm.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [02] PUBLIC API
+ * ============================================================================ */
+
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Enter_Dcm_DCM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_DCM); }

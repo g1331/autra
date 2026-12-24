@@ -1,15 +1,36 @@
-/** @file LIN Interface (LinIf) master schedule table and frame routing interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LinIf.h
+ *  @module    LinIf  (BSW / Communication)
+ *  @brief     LIN Interface (LinIf) master schedule table and frame routing
+ *             interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LINIF_H
 #define LINIF_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LinIf_Version.h"
 #include "ComStack_Types.h"
 #include "Lin.h"
 #include "LinTrcv.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -40,7 +61,10 @@
 #error "LinIf.h -> LinIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define LINIF_MAX_CHANNELS   8u  /**< Maximum configured LIN interface channels. */
 #define LINIF_MAX_TX_BUFFERS 32u /**< Maximum staged TX frame buffers across channels. */
 #define LINIF_NULL_SCHEDULE  0u  /**< Standard NULL_SCHEDULE table handle (SWS_LinIf_00197). */
@@ -55,7 +79,10 @@
 #define LINIF_E_TRCV_INV_MODE          0x53u /**< Invalid transceiver mode parameter. */
 #define LINIF_E_RESPONSE               0x60u /**< Runtime LIN frame response error. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Schedule table handle (0 = NULL_SCHEDULE, 1..255 = configured tables, SWS_LinIf_00197). */
 typedef uint8 LinIf_SchHandleType;
 
@@ -189,7 +216,10 @@ typedef struct {
     uint16 remaining_ticks;            /**< Remaining ticks before the next slot boundary. */
 } LinIf_ChannelRuntimeStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 

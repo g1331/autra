@@ -1,4 +1,19 @@
-/** @file Public AUTOSAR OS scalar types and constants for the single-core target. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Types.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Public AUTOSAR OS scalar types and constants for the single-core
+ *             target.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_TYPES_H
 #define AUTOSAR_OS_TYPES_H
 #include "Os_Version.h"

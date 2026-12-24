@@ -1,5 +1,18 @@
-/** @file Atomic checkpoints of the host Fls RAM image.
- * The ECU owner serializes checkpoints of the process image.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fls_HostStore.c
+ *  @module    Fls  (Host / Simulation Adapter)
+ *  @brief     Atomic checkpoints of the host Fls RAM image.
+ *  @details   The ECU owner serializes checkpoints of the process image.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
 #ifndef _WIN32
@@ -11,7 +24,10 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fls_HostStoreControl.h"
 #include "Fls_HostSector.h"
 #include "Ecu_ProfileConfig.h"
@@ -31,10 +47,16 @@
 #include <unistd.h>
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [02] PRIVATE MACROS
+ * ============================================================================ */
+
 #define FLS_IMAGE_NAME "host_fee_image.bin"
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [03] PRIVATE DATA
+ * ============================================================================ */
+
 static const char
     *store_directory;      /**< Borrowed process-lifetime directory or NULL for volatile storage. */
 static uint8 *store_image; /**< Generated process image selected by the startup task. */
@@ -42,7 +64,10 @@ static uint32 store_size;  /**< Configured byte length of the process image. */
 static char store_path[4096];               /**< Resolved image path, set before processing jobs. */
 static char store_temp[sizeof(store_path)]; /**< Scratch path for the serialized checkpoint. */
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [04] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 static void report(const char *status)
 {
     (void)fprintf(stderr, "host-emulated-nv-store: %s\n", status);
@@ -100,7 +125,10 @@ static int publish(const char *temp, const char *destination)
 #endif
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 void Fls_HostStoreDirectory(const char *directory) { store_directory = directory; }
 
 void Fls_HostStoreLoad(uint8 *image, uint32 size)

@@ -1,14 +1,35 @@
-/** @file Classical CAN network management services and selected-channel configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanNm.h
+ *  @module    CanNm  (BSW / Communication)
+ *  @brief     Classical CAN network management services and selected-channel
+ *             configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CANNM_H
 #define CANNM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanNm_Version.h"
 #include "CanNm_Api_Cfg.h"
 #include "Nm.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(NM_AR_RELEASE_MAJOR_VERSION) || !defined(NM_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.h -> Nm.h: missing AUTOSAR release"
@@ -23,10 +44,16 @@
 #error "CanNm.h -> CanNm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define CANNM_PDU_CAPACITY 8u /**< Largest selected Classical CAN PDU. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Position encoding of CanNmPduNidPosition and CanNmPduCbvPosition. */
 typedef enum {
     CANNM_PDU_BYTE_0, /**< Position at offset zero. */
@@ -87,7 +114,10 @@ typedef struct {
     boolean passive;                         /**< CanNmPassiveModeEnabled for the entire ECU. */
 } CanNm_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
 /** Select the configuration and reset channels to Bus-Sleep.

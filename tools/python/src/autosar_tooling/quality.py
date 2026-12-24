@@ -984,13 +984,11 @@ def c_syntax_errors() -> list[str]:
 
 
 def file_header_errors(path: Path) -> list[str]:
-    """Runtime C files open with the file description of the C coding standard."""
-    with (ROOT / path).open("rb") as source:
-        first = source.readline()
-    # Either the one-line form or a block whose next line is the @brief.
-    if first.startswith(b"/** @file ") or first.rstrip(b"\r\n") == b"/** @file":
-        return []
-    return [f"{path.as_posix()}:1: runtime C file must start with a /** @file <responsibility> comment"]
+    """Runtime C files open with the standardized pure-ASCII AUTRA file header banner."""
+    from autosar_tooling import c_layout
+
+    source = (ROOT / path).read_text(encoding="utf-8", errors="replace")
+    return c_layout.file_banner_errors(path.as_posix(), source, generated=False)
 
 
 # Runtime sources need the generated configuration headers. The FreeRTOS
@@ -1232,10 +1230,12 @@ def check(
         errors.extend(changed_format_errors(path, source, formatted, changed))
     if changed_c or scope == "runtime" or all_format:
         errors.extend(c_syntax_errors())
-    if scope in {"all", "runtime"} or c_samples is not None or all_format:
+    if scope in {"all", "runtime", "core"} or c_samples is not None or all_format:
         from autosar_tooling import c_layout
 
-        errors.extend(c_layout.runtime_errors(ROOT))
+        if scope in {"all", "runtime"} or c_samples is not None or all_format:
+            errors.extend(c_layout.runtime_errors(ROOT))
+        errors.extend(c_layout.template_audit_errors(ROOT))
         if c_samples is not None:
             errors.extend(c_layout.generated_errors(c_samples))
     if changed_c or scope == "runtime" or c_samples is not None or all_format:

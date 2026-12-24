@@ -1,8 +1,26 @@
-/** @file CanNm channel timing, wake-up, repeat requests and cyclic transmission.
- * CANNM_STATE serializes channel state and cyclic transmission decisions.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanNm.c
+ *  @module    CanNm  (BSW / Communication)
+ *  @brief     CanNm channel timing, wake-up, repeat requests and cyclic
+ *             transmission.
+ *  @details   CANNM_STATE serializes channel state and cyclic transmission
+ *             decisions.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanNm.h"
 #include "Ecu_ProfileConfig.h"
 #include "CanNm_Cfg.h"
@@ -12,7 +30,10 @@
 #include "Det.h"
 #include "SchM_CanNm.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "CanNm.c -> CanNm.h: missing AUTOSAR release"
@@ -54,7 +75,10 @@
 #error "CanNm.c -> SchM_CanNm.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define CANNM_SID_SET_USER       0x04u
 #define CANNM_SID_GET_USER       0x05u
 #define CANNM_SID_DEINIT         0x10u
@@ -85,7 +109,10 @@
 #define CANNM_REPEAT_BIT         0x01u
 #define CANNM_UNUSED_BYTE        0xffu
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     Nm_StateType state;       /**< Updated only by main function after Init. */
     uint32 state_time;        /**< Repeat Message or Prepare Bus-Sleep time remaining. */
@@ -124,7 +151,10 @@ typedef enum {
     CANNM_NOTICE_TIMEOUT
 } CanNm_NoticeType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define CANNM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanNm_MemMap.h"
 static CANNM_VAR_CLEARED const CanNm_ConfigType
@@ -141,7 +171,10 @@ static CANNM_VAR_CLEARED CanNm_ChannelStateType
 #error "CanNm.c -> CanNm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (CANNM_DEV_ERROR_DETECT == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
@@ -668,7 +701,10 @@ CanNm_Single(NetworkHandleType network, boolean ready, boolean synchronize)
 
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
 CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)

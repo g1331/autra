@@ -1,14 +1,34 @@
-/** @file I/O Hardware Abstraction (IoHwAb) implementation.
- * IOHWAB_STATE protects only the active configuration pointer snapshot; all Det reports and
- * lower-layer Dio, Adc, and Pwm driver calls run strictly outside IOHWAB_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      IoHwAb.c
+ *  @module    IoHwAb  (BSW / I/O)
+ *  @brief     I/O Hardware Abstraction (IoHwAb) implementation.
+ *  @details   IOHWAB_STATE protects only the active configuration pointer
+ *             snapshot; all Det reports and lower-layer Dio, Adc, and Pwm
+ *             driver calls run strictly outside IOHWAB_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "IoHwAb.h"
 #include "Det.h"
 #include "SchM_IoHwAb.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "IoHwAb.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +41,10 @@
 #error "IoHwAb.c -> SchM_IoHwAb.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define IOHWAB_INSTANCE_ID             0u
 #define IOHWAB_VENDOR_ID               0u
 #define IOHWAB_ERROR_NONE              0u
@@ -35,7 +58,10 @@
 #define IOHWAB_SID_SET_PWM_PERIOD_DUTY 0x31u
 #define IOHWAB_SID_SET_PWM_IDLE        0x32u
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 #define IOHWAB_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "IoHwAb_MemMap.h"
 /** Active immutable configuration pointer; protected by IOHWAB_STATE, reset by DeInit. */
@@ -50,7 +76,10 @@ static const IoHwAb_ConfigType *iohwab_config IOHWAB_VAR_CLEARED;
 #error "IoHwAb.c -> IoHwAb_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define IOHWAB_START_SEC_CODE
 #include "IoHwAb_MemMap.h"
 
@@ -146,7 +175,10 @@ static IOHWAB_CODE IoHwAb_LevelType iohwab_apply_polarity(IoHwAb_LevelType raw, 
     return result;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 IOHWAB_CODE void IoHwAb_Init(const IoHwAb_ConfigType *ConfigPtr)
 {
     const boolean config_ok = iohwab_valid_config(ConfigPtr);

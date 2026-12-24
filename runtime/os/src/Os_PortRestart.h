@@ -1,4 +1,19 @@
-/** @file Private native Task-entry unwind boundary, shared by the sole OS port. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_PortRestart.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Private native Task-entry unwind boundary, shared by the sole OS
+ *             port.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_PORT_RESTART_H
 #define AUTOSAR_OS_PORT_RESTART_H
 #include "Autra_Compiler.h"

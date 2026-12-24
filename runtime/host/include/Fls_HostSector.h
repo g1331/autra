@@ -1,14 +1,37 @@
-/** @file Storage and fault injection for the virtual NOR flash driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fls_HostSector.h
+ *  @module    Fls  (Host / Simulation Adapter)
+ *  @brief     Storage and fault injection for the virtual NOR flash driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef FLS_HOST_SECTOR_H
 #define FLS_HOST_SECTOR_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fls.h"
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define FLS_HOST_ERASED 0xFFu /**< Erased NOR byte. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Storage for the virtual flash target. */
 struct Fls_Storage {
     uint8 *image;             /**< Exclusive mirror with at least total_size bytes. */
@@ -23,7 +46,10 @@ typedef enum {
     FLS_HOST_POWER_LOSS    /**< Test cut triggered after the committed prefix. */
 } Fls_HostResultType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 /** Load or initialize the exclusive RAM mirror.
  * @param[in] storage Target mirror and optional file.
  * @param[in] size Configured flash size.

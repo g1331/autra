@@ -1,14 +1,32 @@
-/** @file
- * @brief R24-11 Can Driver public types for the bounded host profile.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_GeneralTypes.h
+ *  @module    Can  (MCAL)
+ *  @brief     R24-11 Can Driver public types for the bounded host profile.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef CAN_GENERALTYPES_H
 #define CAN_GENERALTYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_Version.h"
 #include "ComStack_Types.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -18,7 +36,10 @@
 #error "Can_GeneralTypes.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** Can_IdType layout (SWS_Can_00416). Bit 29 is reserved. */
 #define CAN_ID_EXTENDED_FLAG     0x80000000u
 #define CAN_ID_FD_FLAG           0x40000000u
@@ -32,7 +53,10 @@
 /** SWS_Can_91020: an already received frame was overwritten before CanIf took it. */
 #define CAN_E_DATALOST 0x01u
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_Can_00416; CAN identifier with width and FD flags. */
 typedef uint32 Can_IdType;
 
@@ -95,7 +119,10 @@ typedef enum {
     CANTRCV_WU_BY_SYSERR = 0x07      /**< Hardware system error triggered wakeup. */
 } CanTrcv_TrcvWakeupReasonType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 /** Check an encoded Classical CAN identifier at a driver or host boundary.
  * @param[in] id Encoded CAN identifier.
  * @return TRUE for standard or extended Classical CAN, FALSE for other encodings.

@@ -1,4 +1,19 @@
-/** @file Event set, wait and clear semantics, task wakeup and external input mailbox. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      event_wakeup.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     Event set, wait and clear semantics, task wakeup and external
+ *             input mailbox.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Backend.h"
 #include <stdbool.h>
 #include <stdio.h>

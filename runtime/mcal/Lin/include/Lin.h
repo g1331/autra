@@ -1,13 +1,33 @@
-/** @file LIN MCAL Driver (Lin) public interface and protocol helpers. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Lin.h
+ *  @module    Lin  (MCAL)
+ *  @brief     LIN MCAL Driver (Lin) public interface and protocol helpers.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LIN_H
 #define LIN_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Lin_Version.h"
 #include "Lin_GeneralTypes.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Lin.h -> Lin_MemMap.h: missing AUTOSAR release"
@@ -15,7 +35,10 @@
 #error "Lin.h -> Lin_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define LIN_MAX_CHANNELS   8u    /**< Maximum configured LIN driver channels. */
 #define LIN_MAX_SDU_LENGTH 8u    /**< Maximum LIN frame payload length in bytes. */
 #define LIN_FRAME_ID_MASK  0x3Fu /**< 6-bit LIN frame identifier mask (0..63). */
@@ -27,7 +50,10 @@
 #define LIN_E_STATE_TRANSITION 0x04u /**< Invalid state transition for current channel state. */
 #define LIN_E_PARAM_POINTER    0x05u /**< Null pointer argument passed to API. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Optional wakeup event notification callback (compatible with EcuM_SetWakeupEvent). */
 typedef void (*Lin_WakeupNotificationType)(uint32 WakeupSource);
 
@@ -47,7 +73,10 @@ typedef struct {
     boolean dev_error_detect;              /**< TRUE when DET reporting is enabled. */
 } Lin_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define LIN_START_SEC_CODE
 #include "Lin_MemMap.h"
 

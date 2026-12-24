@@ -1,8 +1,25 @@
-/** @file CAN controller communication modes and bus-off recovery for configured networks.
- * CANSM_STATE serializes recovery and mode transitions for each configured network.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanSM.c
+ *  @module    CanSM  (BSW / Communication)
+ *  @brief     CAN controller communication modes and bus-off recovery for
+ *             configured networks. CANSM_STATE serializes recovery and mode
+ *             transitions for each configured network.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanSM.h"
 #include "CanSM_Cfg.h"
 #include "BswM_CanSM.h"
@@ -13,7 +30,10 @@
 #include "CanNm.h"
 #endif
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 #if (CANSM_PNC_SUPPORT == STD_ON)
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "CanSM.c -> CanNm.h: missing AUTOSAR release"
@@ -58,7 +78,10 @@
 #error "CanSM.c -> SchM_CanSM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define CANSM_SID_INIT                 0x00u
 #define CANSM_SID_REQUEST              0x02u
 #define CANSM_SID_GET                  0x03u
@@ -81,7 +104,10 @@
 #define CANSM_E_NOT_IN_NO_COM        0x0Bu
 #define CANSM_E_MODE_REQUEST_TIMEOUT 0x0Au
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     CANSM_SHUTDOWN,
     CANSM_SLEEP,
@@ -124,7 +150,10 @@ typedef struct {
     uint8 pending_bus_off;   /**< Incidents awaiting main function processing. */
 } CanSM_StateType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h"
 static CANSM_VAR_CLEARED const CanSM_ConfigType *sm_config; /**< Selected at startup. */
@@ -144,7 +173,10 @@ static CANSM_VAR_CLEARED boolean
 #error "CanSM.c -> CanSM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
 static CANSM_CODE void CanSM_Report(uint8 service, uint8 error)
@@ -650,7 +682,10 @@ static CANSM_CODE boolean CanSM_Valid(const CanSM_ConfigType *cfg)
 #define CANSM_STOP_SEC_CODE
 #include "CanSM_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
 CANSM_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr)

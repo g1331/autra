@@ -1,17 +1,41 @@
-/** @file HostBatchV2 line parser and bounded staging, with no automotive state access. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostBatch.c
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     HostBatchV2 line parser and bounded staging, with no automotive
+ *             state access.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_HostBatch.h"
 #include "Can_GeneralTypes.h"
 #include <string.h>
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [02] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     const char *data;
     size_t length;
 } Ecu_BatchTokenType;
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 static int equals(Ecu_BatchTokenType token, const char *word, size_t length)
 {
     int result = 0;
@@ -394,7 +418,10 @@ static StatusType dispatch_batch_command(
     return status;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
 StatusType Ecu_HostBatchParse(
     Ecu_HostBatchType *batch,

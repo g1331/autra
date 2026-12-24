@@ -1,16 +1,36 @@
-/** @file Memory Access (MemAcc) address-area translation, arbitration and driver dispatch.
- * MEMACC_STATE protects job admission and per-area state; lower driver calls and
- * upper job-end notifications always execute outside MEMACC_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemAcc.c
+ *  @module    MemAcc  (BSW / Memory)
+ *  @brief     Memory Access (MemAcc) address-area translation, arbitration and
+ *             driver dispatch. MEMACC_STATE protects job admission and
+ *             per-area state; lower driver calls and upper job-end
+ *             notifications always execute outside MEMACC_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "MemAcc.h"
 #include "MemAcc_Cfg.h"
 #include "Det.h"
 #include "Fls.h"
 #include "SchM_MemAcc.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMACC_AR_RELEASE_MAJOR_VERSION) || !defined(MEMACC_AR_RELEASE_MINOR_VERSION)
 #error "MemAcc.c -> MemAcc.h: missing AUTOSAR release"
@@ -39,7 +59,10 @@
 #error "MemAcc.c -> SchM_MemAcc.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define MEMACC_INSTANCE_ID           0u
 #define MEMACC_API_INIT              0x01u
 #define MEMACC_API_CANCEL            0x04u
@@ -61,7 +84,10 @@
 #define MEMACC_API_DEACTIVATE_MEM    0x15u
 #define MEMACC_NO_AREA               0xFFFFu
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     MemAcc_JobType job_type;              /**< Active or last job classification. */
     MemAcc_JobStatusType status;          /**< IDLE or PENDING for this address area. */
@@ -107,7 +133,10 @@ typedef struct {
     MemAcc_ApplicationLockNotificationType lock_cb;
 } MemAcc_FinishOutType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 static const MemAcc_ConfigType *memacc_config MEMACC_VAR_CLEARED; /**< NULL_PTR when uninit. */
@@ -128,7 +157,10 @@ static boolean memacc_running MEMACC_VAR_CLEARED;   /**< Reentrancy guard for Ma
 #error "MemAcc.c -> MemAcc_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (MEMACC_DEV_ERROR_DETECT == STD_ON)
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
@@ -565,7 +597,10 @@ static MEMACC_CODE void memacc_release_running(boolean hw_issued, boolean consum
 #define MEMACC_STOP_SEC_CODE
 #include "MemAcc_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
 

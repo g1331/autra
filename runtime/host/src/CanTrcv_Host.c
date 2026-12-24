@@ -1,10 +1,31 @@
-/** @file Host wakeup stimulus bridge delegating to CanTrcv_IndicateWakeup. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanTrcv_Host.c
+ *  @module    CanTrcv  (Host / Simulation Adapter)
+ *  @brief     Host wakeup stimulus bridge delegating to
+ *             CanTrcv_IndicateWakeup.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanTrcv_Host.h"
 #include "CanTrcv_Cbk.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [02] PUBLIC API
+ * ============================================================================ */
+
 #define CANTRCV_START_SEC_CODE
 #include "CanTrcv_MemMap.h"
 

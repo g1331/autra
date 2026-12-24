@@ -1,7 +1,24 @@
-/** @file One UDS protocol with configured physical connections; state in DCM_STATE, calls and
- * publication outside it. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dcm.c
+ *  @module    Dcm  (BSW / Diagnostic)
+ *  @brief     One UDS protocol with configured physical connections; state in
+ *             DCM_STATE, calls and publication outside it.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dcm.h"
 #include "Dcm_ComM.h"
 #include "PduR_Dcm.h"
@@ -15,7 +32,10 @@
 #endif
 #include "SchM_Dcm.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PDUR_AR_RELEASE_MAJOR_VERSION) || !defined(PDUR_AR_RELEASE_MINOR_VERSION)
 #error "Dcm.c -> PduR_Dcm.h: missing AUTOSAR release"
@@ -49,7 +69,10 @@
 #endif
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #ifndef DCM_DEM_SUPPORT
 #define DCM_DEM_SUPPORT STD_OFF
 #endif
@@ -108,7 +131,10 @@
 #define DCM_SILENT_COM            1u
 #define DCM_FULL_COM              2u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     DCM_IDLE,
     DCM_RESETTING,
@@ -187,7 +213,10 @@ typedef struct {
     boolean published_active;            /**< Last demand state. */
 } Dcm_ActorsType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define DCM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dcm_MemMap.h"
 /* All fields below are protected by DCM_STATE. Init resets the connection, but
@@ -260,7 +289,10 @@ static Dcm_ActorsType dcm_actors DCM_VAR_CLEARED;  /**< DCM_STATE; preserved by 
 #error "Dcm.c -> Dcm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (DCM_DEV_ERROR_DETECT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
@@ -1694,7 +1726,10 @@ static DCM_CODE void Dcm_WarmStart(const Dcm_ProgConditionsType *prog)
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */

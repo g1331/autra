@@ -1,4 +1,19 @@
-/** @file Counter IDs beyond 8 and 16 bits are never truncated into other counters. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      counter_types.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     Counter IDs beyond 8 and 16 bits are never truncated into other
+ *             counters.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Rte_Os_Type.h"
 #include "Os_Target.h"
 #include "Os_Backend.h"

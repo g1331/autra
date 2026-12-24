@@ -1,8 +1,26 @@
-/** @file Standard PduR with immutable one-to-one local and direct IF gateway routes.
- * PDUR_STATE protects one-time configuration publication and pointer reads.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      PduR.c
+ *  @module    PduR  (BSW / Communication)
+ *  @brief     Standard PduR with immutable one-to-one local and direct IF
+ *             gateway routes.
+ *  @details   PDUR_STATE protects one-time configuration publication and
+ *             pointer reads.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "PduR.h"
 #include "PduR_Com.h"
 #include "PduR_Xcp.h"
@@ -20,7 +38,10 @@
 #include "PduR_Cfg.h"
 #endif
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
 #error "PduR.c -> SchM_PduR.h: missing AUTOSAR release"
@@ -34,13 +55,19 @@
 #error "PduR.c -> Det.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #if !(ECU_CDD_TX_ENABLED == STD_ON)
 /** Standalone configurations retain the interface-only CDD contract. */
 #define PDUR_CDD_LOWER_MODULE PDUR_LO_LSDUR
 #endif
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 #define PDUR_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "PduR_MemMap.h"
 /* PDUR_STATE protects pointer publication and reads. The accepted objects are immutable. Init
@@ -57,7 +84,10 @@ static const PduR_PBConfigType *pdur_configuration
 #error "PduR.c -> PduR_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
 static PDUR_CODE boolean PduR_ValidTransport(const PduR_PBConfigType *config)
@@ -270,7 +300,10 @@ PDUR_CODE Std_ReturnType PduR_LinIfTriggerTransmit(PduIdType TxPduId, PduInfoTyp
 #endif
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
 PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(

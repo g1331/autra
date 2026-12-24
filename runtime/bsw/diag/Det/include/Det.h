@@ -1,13 +1,34 @@
-/** @file R24-11 Default Error Tracer; no DLT, persistent log or version API. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Det.h
+ *  @module    Det  (BSW / Diagnostic)
+ *  @brief     R24-11 Default Error Tracer; no DLT, persistent log or version
+ *             API.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DET_H
 #define DET_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Det_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Det.h -> Det_MemMap.h: missing AUTOSAR release"
@@ -15,7 +36,10 @@
 #error "Det.h -> Det_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_Det_00180/00181/00184: synchronous, reentrant report notification.
  * Callouts receive the original identity and should return E_OK. Det ignores
  * their return values, so a misbehaving callout cannot suppress later ones.
@@ -33,7 +57,10 @@ typedef struct {
     uint16 runtime_callout_count;              /**< Number of runtime callouts, 0..65535. */
 } Det_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
 

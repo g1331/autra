@@ -1,8 +1,21 @@
-/** @file Native-only synchronization, actor, time and fault primitives.
- *
- * This host boundary does not advance the automotive logical clock. Windows
- * and Linux implementations preserve the same bounded OS service contract;
- * an unsupported host must fail compilation rather than select a fallback.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Host.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Native-only synchronization, actor, time and fault primitives.
+ *  @details   This host boundary does not advance the automotive logical
+ *             clock. Windows and Linux implementations preserve the same
+ *             bounded OS service contract; an unsupported host must fail
+ *             compilation rather than select a fallback.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef AUTOSAR_OS_HOST_H
 #define AUTOSAR_OS_HOST_H

@@ -673,6 +673,28 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
             document.write_text(record, encoding="utf-8")
             source.write_text(code, encoding="utf-8")
             self.assertEqual(c_standard.deviation_findings(root), {})
+            banner_code = (
+                "/**\n"
+                " * ============================================================================\n"
+                " *      ___     __  __  ______   ____     ___\n"
+                " *     /   |   / / / / /_  __/  / __ \\   /   |\n"
+                " *    / /| |  / / / /   / /    / /_/ /  / /| |\n"
+                " *   / ___ | / /_/ /   / /    / _, _/  / ___ |\n"
+                " *  /_/  |_| \\____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime\n"
+                " * ----------------------------------------------------------------------------\n"
+                " *  @file      Test_MemMap.h\n"
+                " *  @module    Test  (OS)\n"
+                " *  @brief     Re-entrant mapping.\n"
+                " *  @details   " + marker + "\n"
+                " *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012\n"
+                " *  @license   SPDX-License-Identifier: Apache-2.0\n"
+                " * ============================================================================\n"
+                " */\n"
+                "#if defined(START)\n#undef START\n#endif\n"
+            )
+            source.write_text(banner_code, encoding="utf-8")
+            self.assertEqual(c_standard.deviation_findings(root), {})
+            source.write_text(code, encoding="utf-8")
             cases = (
                 ("unapproved", record.replace("Approved by maintainer", "Pending"), code,
                  "deviation-unrecorded"),

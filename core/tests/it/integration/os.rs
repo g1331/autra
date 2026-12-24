@@ -492,13 +492,21 @@ fn public_os_headers_are_delivered_unchanged_and_rte_types_have_an_includes_bann
         );
     }
     // The RTE-generated header (SWS_Rte_07120) retains the exact declarations
-    // from the OS template with a canonical Includes banner added at emission.
+    // from the OS template with the generated AUTRA banner and canonical [01] INCLUDES divider.
     let template = std::fs::read_to_string(runtime.join("Rte_Os_Type.h")).unwrap();
-    let expected = template.replace(
+    let generated = file(&files, "generated/include/Rte_Os_Type.h");
+    assert!(generated.contains("AUTO-GENERATED  |  DO NOT EDIT"));
+    assert!(generated.contains("@file       Rte_Os_Type.h"));
+    assert!(generated.contains(
+        "/* ============================================================================\n *  [01] INCLUDES\n * ============================================================================ */\n\n#include \"Rte_Version.h\""
+    ));
+    let template_body = template.split_once("*/\n").unwrap().1;
+    let generated_body = generated.split_once("*/\n").unwrap().1;
+    let expected_body = template_body.replace(
         "#include \"Rte_Version.h\"",
-        "\n/* === Includes =========================================================== */\n#include \"Rte_Version.h\"",
+        "\n/* ============================================================================\n *  [01] INCLUDES\n * ============================================================================ */\n\n#include \"Rte_Version.h\"",
     );
-    assert_eq!(file(&files, "generated/include/Rte_Os_Type.h"), expected);
+    assert_eq!(generated_body, expected_body);
 }
 
 /// Every generated Task (and ISR) body is wrapped in the OS code section markers,

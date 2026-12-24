@@ -1,4 +1,19 @@
-/** @file Resource ownership, priority ceiling protocol and internal resource scheduling. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Resource.c
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Resource ownership, priority ceiling protocol and internal
+ *             resource scheduling.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_BackendInternal.h"
 
 #define OS_START_SEC_VAR_CLEARED_8

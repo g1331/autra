@@ -1,13 +1,33 @@
-/** @file Watchdog Driver (Wdg) MCAL interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Wdg.h
+ *  @module    Wdg  (MCAL)
+ *  @brief     Watchdog Driver (Wdg) MCAL interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef WDG_H
 #define WDG_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Wdg_Version.h"
 #include "WdgIf_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(WDG_AR_RELEASE_MAJOR_VERSION) || !defined(WDG_AR_RELEASE_MINOR_VERSION)
 #error "Wdg.h -> Wdg_Version.h: missing AUTOSAR release"
@@ -29,7 +49,10 @@
 #error "Wdg.h -> Wdg_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_Wdg_00010). */
 #define WDG_E_DRIVER_STATE  0x10u /**< API service called in an invalid driver state. */
 #define WDG_E_PARAM_MODE    0x11u /**< API service called with an invalid or disallowed mode. */
@@ -38,7 +61,10 @@
 #define WDG_E_PARAM_POINTER 0x14u /**< Null pointer passed to API service. */
 #define WDG_E_INIT_FAILED   0x15u /**< Initialization failed with invalid configuration set. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Driver configuration set passed to Wdg_Init (SWS_Wdg_00171). */
 typedef struct {
     WdgIf_ModeType default_mode; /**< Initial watchdog mode applied by Wdg_Init. */
@@ -48,7 +74,10 @@ typedef struct {
     boolean dev_error_detect;    /**< TRUE when DET reporting is enabled for this driver. */
 } Wdg_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define WDG_START_SEC_CODE
 #include "Wdg_MemMap.h"
 

@@ -1,4 +1,19 @@
-/** @file Static target configuration and host-process preparation for the OS. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Target.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Static target configuration and host-process preparation for the
+ *             OS.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_TARGET_H
 #define AUTOSAR_OS_TARGET_H
 #include "Os_Version.h"

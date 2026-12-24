@@ -1,13 +1,33 @@
-/** @file R24-11 memory abstraction status and job result types. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      MemIf_Types.h
+ *  @module    MemIf  (Common / Types)
+ *  @brief     R24-11 memory abstraction status and job result types.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef MEMIF_TYPES_H
 #define MEMIF_TYPES_H
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [01] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION 4U  /**< R24-11 release major. */
 #define MEMIF_TYPES_AR_RELEASE_MINOR_VERSION 10U /**< R24-11 release minor. */
 #define MEMIF_BROADCAST_ID 0xFFu                 /**< Broadcast device index for MemIf_GetStatus. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [02] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Select normal or fast processing budgets. */
 typedef enum {
     MEMIF_MODE_SLOW, /**< Normal processing budget. */
