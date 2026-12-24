@@ -1071,6 +1071,7 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         "ComEnableSecurityEventReporting ComEnableSignalGroupArrayApi ComVersionInfoApi",
         1,
     )?;
+    a.booleans(general, "ComRetryFailedTransmitRequests", 0)?;
     a.integers(general, "ComSupportedIPduGroups", "0", U16, 1)?;
     Ok(())
 }
@@ -2208,7 +2209,7 @@ fn defaults(a: &mut Author<'_>) {
         (
             "Com/ComGeneral",
             "false",
-            "ComEnableSecurityEventReporting ComEnableSignalGroupArrayApi ComVersionInfoApi",
+            "ComEnableSecurityEventReporting ComEnableSignalGroupArrayApi ComVersionInfoApi ComRetryFailedTransmitRequests",
         ),
         (
             "Dcm/DcmGeneral",

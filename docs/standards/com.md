@@ -6,13 +6,13 @@
 
 ## 所选配置
 
-主线只接受 `VARIANT-PRE-COMPILE` 的 Com 配置。`ComGeneral` 的三个开关（安全事件、信号组数组 API、版本信息 API）均为 `false`，`ComSupportedIPduGroups` 默认为 1，启用 Dcm 0x28 时为 2（接收组 0、发送组 1）；其余 `ComGeneral` 参数不在所选目录中。
+主线只接受 `VARIANT-PRE-COMPILE` 的 Com 配置。`ComGeneral` 的三个必选开关（安全事件、信号组数组 API、版本信息 API）均为 `false`，`ComSupportedIPduGroups` 默认为 1，启用 Dcm 0x28 时为 2（接收组 0、发送组 1）；可选 `ComRetryFailedTransmitRequests` 省略时为 `false`，其余 `ComGeneral` 参数不在所选目录中。
 
 - S/R 支持 Intel／Motorola 整数、单比特 `BOOLEAN` 和 32 位 `FLOAT32`，浮点保留 IEEE 754 位模式。定长 `UINT8_N` 由 `ComSignalLength` 指定，要求字节对齐和 `OPAQUE` 端序，随逻辑 I-PDU 限于 64 字节。生成器按配置分配句柄和容量。仅接受恒等映射，越界整数发送返回 `E_NOT_OK` 并保留旧值。
 - 按实际位集合验证两级映射。LE 起点 8、BE 起点 15 均从 Frame 第 1 字节开始（图 6.11／6.12）。PDU 未用位取 `ComTxIPduUnusedAreasDefault`。
 - `ComSignalGroup` 支持映射到平坦结构体的成员，组可配置 `PENDING` 或发送侧 `TRIGGERED`。Tx 的 shadow buffer 与 I-PDU 分开提交。Rx 先确认全部组员在帧内，再更新组值并只登记一次通知。0 位宽、64 位整数、双精度、动态数组、更新位和数值转换在生成前拒绝。
 - 全部 Rx I-PDU 属于唯一的 I-PDU group（句柄 0），在未配置更新位时共享各自 I-PDU 的计时器。接收期限见下文。
-- Tx I-PDU 由 `Com_Init` 启动，不属于任何 group。只配置 `ComTxModeTrue`，`Com_SwitchIpduTxMode(…, FALSE)` 选中缺省的 NONE。发送信号不做截止监控。
+- Tx I-PDU 由 `Com_Init` 启动，不属于任何 group。只配置 `ComTxModeTrue`，`Com_SwitchIpduTxMode(…, FALSE)` 选中缺省的 NONE。生成配置不接受发送信号截止监控。
 - RTE 按 `ComUserCbkHandleId` 区分信号或组。保留 `COM_RX_ACK`、`COM_RX_TOUT`，发送侧可选 `COM_TX_ACK`。在 `Rte/RteComUser/ComUserModuleCnf` 中配置 `Rte_COMCbkTAck` 并引用对应映射。应用按生成的 `Rte_Com.h` 实现 `Ecu_ComTxAcknowledged`，在确认上下文中接收句柄。
 - 各有一个 `ComMainFunctionRx` 与 `ComMainFunctionTx`，生成为 `Com_MainFunctionRx_<名>`／`Com_MainFunctionTx_<名>`（声明在 `SchM_Com.h`），每个 I-PDU 由其 `ComIPduMainFunctionRef` 引用的主函数处理。
 
@@ -38,8 +38,14 @@ R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COM
 
 - `PERIODIC` 沿用每次 Tx 主函数发送一次的配置。默认工程不生成扩展表和定时器。`DIRECT` 在信号写入或组提交后最迟下个 Tx 主函数发起请求。`MIXED` 另按主函数周期的整数倍计时，同拍只发一次。`NONE` 只更新缓冲，仍允许显式发送。
 - `ComTxModeNumberOfRepetitions` 为 N，N 大于 0 时必须配置 `ComTxModeRepetitionPeriod`。收到 N+1 次成功确认后发布一次通知。新事件替代旧序列，失败确认不计数。N 为 0 时只请求一次。
-- `ComMinimumDelayTime` 与重发周期按秒配置，向上取整到 Tx 主函数调用次数。MDT 覆盖周期和重发，交给 PduR 时开始计时，成功确认只重装仍在运行的计时器。冷却期间合并请求，到期打包最新值。`Com_TriggerTransmit` 只复制缓冲内容。
+- `ComMinimumDelayTime` 与重发周期按秒配置，向上取整到 Tx 主函数调用次数。MDT 覆盖周期和重发，默认在交给 PduR 时开始计时，启用重试时仅在 PduR 同步接受后启动，成功确认只重装仍在运行的计时器。冷却期间合并请求，到期打包最新值。`Com_TriggerTransmit` 只复制缓冲内容。
 - `ComIPduCallout` 使用 `Rte_Com.h` 声明的应用函数。Tx 在完成端序转换和填充后调用，允许原位修改数据。Rx 在解包、延迟入队和重置截止监控前调用。返回 `FALSE` 终止本次处理。
+
+### 同步拒绝与确认
+
+- `ECUC_Com_00780、SWS_Com_00773、00776、00828`。启用重试时每个 I-PDU 保留一个待重试标志。下层同步拒绝后，下一次 Tx 主函数重新读取当前信号、执行发送钩子并计算 E2E，拒绝不消耗保护计数。重试与到期请求合并，单独重试不改变周期和重复相位。切换到 NONE 仍保留重试，停止发送组清除重试。默认关闭时沿用紧凑周期路径或原有扩展策略。
+- `SWS_Com_00124、00304、00305、00308、00392、00739、00774、00775、00835、00878–00880`。异步失败不发布 ACK、不触发拒绝重试、不重启或取消运行中的截止计时。运行时 C 策略可指定一个受监控的发送信号或组、首次和后续期限。DIRECT 多次发送的新请求清除旧期限，等 MDT 允许实际发送时才开始新计时。连续写入不消耗首次期限。该 C 策略以零首次期限表示沿用后续期限。同步拒绝照常启动监控，重试不延长首个窗口。超时清除重试、重复和 MDT，按配置调用取消与超时通知。NONE 与其他模式共存时停用监控。停止组的 TxErr 回调与发送超时通知用途不同。
+- `tests/c/test_com.c` 通过实际 PduR 路由检测三种模式的帧内容、确认数、重试与计时。取消返回失败不影响超时通知（`SWS_Com_00708`）。该 C 策略未开放为生成端 Tx DM 或取消配置，未覆盖一个 I-PDU 内多发送期限的归并。
 
 ### E2E 配置
 
@@ -70,14 +76,13 @@ R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COM
 | 初始化与位布局 | 已核对（`Com_Init` 按信号装入配置初值，`Com_Pack` 从配置填充字节生成未用位）：SWS_Com_00217、00015；已核对（`signals.rs` 使用实际占用位集合，检查交叠及 PDU、Frame 边界）：SWS_Com_00102、00785；已核对（配置模型：整数初值解析后按网络宽度校验）：SWS_Com_00790 |
 | 传输属性与发送模式 | 不适用（配置：ECUC_Com_00560=TRIGGERED_ON_CHANGE 等）：SWS_Com_00767、00734、00768、00762；已核对（配置模型：仅 DIRECT／MIXED 可配 TRIGGERED）：SWS_Com_00238；已核对（配置模型：每个 Tx PDU 都有 ComTxModeTrue，FALSE 分支缺省为 NONE）：SWS_Com_00465、00497 |
 | 显式模式切换 | 不适用（配置：ECUC_Com_00180）：SWS_Com_00881 |
-| 发送失败重试 | 不适用（配置：ECUC_Com_00780）：SWS_Com_00773、00774、00775、00776 |
 | 无效值 | 不适用（配置：ECUC_Com_00391、ECUC_Com_00314）：SWS_Com_00099、00680、00681、00717、00642、00859 |
 | I-PDU group | 已核对（配置模型：每个 Rx I-PDU 恰属于唯一的 group，group 只含 Rx I-PDU）：SWS_Com_00771、00871、00534 |
 | 不属于 group 的 Tx I-PDU | 已核对（配置模型：Tx I-PDU 不属于任何 group，初始化后一直处于启动状态，没有停止、未写入信号或按内容选模式的情形）：SWS_Com_00223、00228、00334、00777、00800、00884 |
 | 停止与截止监控 | 不适用（配置：ECUC_Com_10034=COM_TX_ERR）：SWS_Com_00479 |
 | 接收截止监控 | 不适用（配置：ECUC_Com_00412=REPLACE／SUBSTITUTE）：SWS_Com_00470、00875、00744 |
-| 发送截止监控 | 不适用（配置：ECUC_Com_00263、ECUC_Com_00183）：SWS_Com_00481、00445、00878、00879、00880、00696、00835、00697、00304、00308、00739、00392、00115；不适用（配置：ECUC_Com_00709）：SWS_Com_00708 |
-| 最小发送间隔 | 不适用（配置：ECUC_Com_00780）：SWS_Com_00828；不适用（配置：ECUC_Com_00183）：SWS_Com_00812；不适用（配置：ECUC_Com_00788=false）：SWS_Com_00789 |
+| 发送截止监控 | 不适用（配置：ECUC_Com_00263、ECUC_Com_00183）：SWS_Com_00481、00445、00696、00835、00697、00115 |
+| 最小发送间隔 | 不适用（配置：ECUC_Com_00183）：SWS_Com_00812；不适用（配置：ECUC_Com_00788=false）：SWS_Com_00789 |
 | 解包 | 不适用（配置：ECUC_Com_00158=0）：SWS_Com_00870 |
 | 更新位 | 不适用（配置：ECUC_Com_00257、ECUC_Com_00576）：SWS_Com_00117、00794、00292、00055、00059、00061、00801、00062、00577、00578、00324、00802、00067、00310 |
 | 大型与 TP I-PDU | 不适用（配置：ECUC_Com_00761=TP）：SWS_Com_00662、00863、00838、00882、00760、00713、00714、00867、91015、00650、00725、00691、00654、00655、00657、00721、00818、00874、00692、00782、00693、00783 |
@@ -104,7 +109,7 @@ R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COM
 | 主函数 | 已核对（配置模型与生成样本：时基须等于 OS 中该主函数的调度周期，分区引用指向唯一的 `EcucPartition`）：ECUC_Com_10011、10018、10017、10014、10010、10019 |
 | 发送参数 | 已核对（配置模型：仅接受 ComTxModeTrue，ComTxModeFalse 缺省）：ECUC_Com_00496、00351、00178、00455、00454 |
 | Com 用户 | 已核对（配置模型：`ComUserModuleCnf` 只接受 `Rte/RteComUser` 下的定义位置，即该目的 URI 的唯一目的；头文件为 `Rte_Com.h`，回调类型与名字固定，每个接收信号恰有一个 `ComUserSignal`）：ECUC_Com_10039、10040、10030、10032、10028、10033、10035、10025、10038、10036、10034 |
-| 未选的通用参数 | 不适用（配置：ECUC_Com_10000、ECUC_Com_00141、ECUC_Com_00788、ECUC_Com_10004、ECUC_Com_00780、ECUC_Com_10001、ECUC_Com_00783、ECUC_Com_00782）：ECUC_Com_10000、00141、00788、10004、00780、10001、00783、00782 |
+| 未选的通用参数 | 不适用（配置：ECUC_Com_10000、ECUC_Com_00141、ECUC_Com_00788、ECUC_Com_10004、ECUC_Com_10001、ECUC_Com_00783、ECUC_Com_00782）：ECUC_Com_10000、00141、00788、10004、10001、00783、00782 |
 | 安全事件 | 不适用（配置：ECUC_Com_10041）：ECUC_Com_10041、10043 |
 | 信号网关与路由主函数 | 不适用（配置：ECUC_Com_00544、ECUC_Com_10013）：ECUC_Com_00544、00545、00548、00546、00549、00232、00257、00550、00551、00547、10013、10016、10015、10021 |
 | 过滤器 | 不适用（配置：ECUC_Com_00339）：ECUC_Com_00339、00146、00235、00317、00318、00313、00312、00147 |
@@ -146,7 +151,7 @@ R21.15（AMD1，Required、C99，页6／PDF14；AMD2增加C11适用性）的复�
 ## 已知差距
 
 - Com_Version.h 已发布规范与软件版本；正式供应商身份仍由 #59 承接。
-- D4.7：Com_TriggerIPDUSend／Ecu_ComMainFunctionTx 在真实非E_OK返回后、COM_STATE外通知同次快照的类型化observer；ECU逐槽发布给两个正常程序与工具，保留返回、周期和无重试。4096条容量、incomplete／END及输出失败合同与具体证据见[人工记录](os/native-facilities/storage-interrupts.md#人工评估的配置与证据范围)及[#399](https://github.com/g1331/autra/issues/399)。这不是标准COM错误callback或整体符合性声明。
+- D4.7：Com_TriggerIPDUSend／Ecu_ComMainFunctionTx 在真实非E_OK返回后、COM_STATE外通知同次快照的类型化observer；ECU逐槽发布给两个正常程序与工具，保留返回和周期，重试由预编译开关选择。4096条容量、incomplete／END及输出失败合同与具体证据见[人工记录](os/native-facilities/storage-interrupts.md#人工评估的配置与证据范围)及[#399](https://github.com/g1331/autra/issues/399)。这不是标准COM错误callback或整体符合性声明。
 - Com_Cfg.h 导出 ComSignal、ComIPdu 与 ComIPduGroup 符号；Tx 配置使用 PduR 提供的源句柄，Rx 回调映射使用 COM 提供的 PDU 句柄。
 - 生成 C 的 MISRA 诊断裁决与人工评估未完成（#58）。
 

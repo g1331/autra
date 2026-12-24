@@ -179,6 +179,16 @@ typedef enum
     COM_E2E_WRONG_SEQUENCE /**< Forward distance exceeds the window. */
 } Com_CheckType;
 
+/** Shared Tx supervision for the configured signal or group (ticks in Tx main calls). */
+typedef struct
+{
+    uint32               first;             /**< First Tx window after start. Zero selects timeout. */
+    uint32               timeout;           /**< Subsequent transmissions. */
+    CbkHandleIdType      handle;            /**< ComUserCbkHandleId of the monitored sender. */
+    Com_NotificationType notify;            /**< Optional ComUser_CbkTxTOut. */
+    Std_ReturnType (*cancel)(PduIdType id); /**< Optional PduR_ComCancelTransmit. */
+} Com_TxDeadlineType;
+
 /** Optional policy per PDU, indexed in the same order as pdus. */
 typedef struct
 {
@@ -190,6 +200,7 @@ typedef struct
     Com_TxCalloutType         tx;         /**< Optional transmit veto. */
     Com_RxCalloutType         rx;         /**< Optional receive filter. */
     const Com_ProtectionType *protection; /**< Optional E2E wire format. */
+    const Com_TxDeadlineType *deadline;   /**< NULL when Tx deadline monitoring is disabled. */
 } Com_PolicyType;
 
 /** Transfer property and acknowledgement for a signal or group leader. */
@@ -381,7 +392,7 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
  * @param[in] PduId A configured Tx I-PDU handle; selected Tx PDUs have no group and are started by
  * Init.
  * @return E_OK for an initialized Tx PDU; E_NOT_OK otherwise. The lower refusal is not reported
- * here because retry is disabled. Preconditions: Initialized; otherwise E_NOT_OK. Context: task,
+ * here. Retry is selected by ECUC_Com_00780. Preconditions: Initialized; otherwise E_NOT_OK. Context: task,
  * interrupt or upper-layer callback; not inside an exclusive area. Reentrancy: not reentrant.
  * Ownership: The configured-length snapshot is borrowed by the lower transmit callback only until
  * it returns, outside COM_STATE. Each non-E_OK lower result is synchronously observed after lower

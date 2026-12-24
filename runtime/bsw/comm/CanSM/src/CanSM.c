@@ -88,6 +88,9 @@
 #define CANSM_SID_BUS_OFF              0x04u
 #define CANSM_SID_MAIN                 0x05u
 #define CANSM_SID_INDICATION           0x07u
+#define CANSM_SID_TRCV                 0x09u
+#define CANSM_SID_CHECK_WUF            0x0Au
+#define CANSM_E_PARAM_TRANSCEIVER      0x05u
 #define CANSM_SID_DEINIT               0x14u
 #define CANSM_SID_TIMEOUT              0x0Bu
 #define CANSM_SID_BAUD                 0x0Du
@@ -112,6 +115,9 @@ typedef enum
 {
     CANSM_SHUTDOWN,
     CANSM_SLEEP,
+    CANSM_NORMAL,
+    CANSM_STANDBY,
+    CANSM_PRE_FULL,
     CANSM_NO,
     CANSM_WAKE,
     CANSM_START,
@@ -129,15 +135,20 @@ typedef enum
 
 typedef struct
 {
-    Can_ControllerStateType mode;     /**< Last indication, independent of request acceptance. */
+    Can_ControllerStateType mode;     /**< Confirmed target or CanIf bus-off readback. */
     Can_ControllerStateType target;   /**< Pending request, UNINIT when idle. */
     uint32                  wait;     /**< Main cycles until the next request. */
+    boolean                 armed;    /**< Only a pending request accepts an indication. */
     uint8                   repeats;  /**< Repetitions since the last timeout report. */
     uint32                  revision; /**< Detect a concurrent indication during a bus-off lookup. */
 } CanSM_ControllerType;
 
 typedef struct
 {
+    uint32          trcv_wait;       /**< Cycles until the next transceiver attempt. */
+    uint16          trcv_repeats;    /**< Consecutive retries in this phase. */
+    boolean         trcv_pending;    /**< Waiting for the requested phase's mode. */
+    boolean         trcv_done;       /**< Matching indication received since submission. */
     CanSM_PhaseType phase;           /**< Main function owns phase changes. */
     ComM_ModeType   requested;       /**< Latest accepted request, valid when requested_once. */
     ComM_ModeType   indicated;       /**< Current externally observable mode. */
@@ -263,6 +274,7 @@ CanSM_RequestController(
     if (cc->mode == mode)
     {
         cc->target = CAN_CS_UNINIT;
+        cc->armed  = FALSE;
     }
     else if (cc->target != mode)
     {
@@ -292,7 +304,8 @@ CanSM_RequestController(
     }
     if (issue)
     {
-        cc->wait = cfg->retry_ticks;
+        cc->wait  = cfg->retry_ticks;
+        cc->armed = TRUE;
     }
     SchM_Exit_CanSM_CANSM_STATE();
     if (expired)
@@ -305,7 +318,8 @@ CanSM_RequestController(
         if (CanIf_SetControllerMode(cfg->controllers[index], mode) != E_OK)
         {
             SchM_Enter_CanSM_CANSM_STATE();
-            cc->wait = 0u;
+            cc->wait  = 0u;
+            cc->armed = FALSE;
             SchM_Exit_CanSM_CANSM_STATE();
         }
     }
@@ -665,6 +679,64 @@ CanSM_Restart(
     }
 }
 
+/* SWS_CanSM_00472–00479, 00483–00486. Only the main function advances the phase. */
+static CANSM_CODE void
+CanSM_Transceiver(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state)
+{
+    const CanSM_TransceiverType *binding = net->transceiver;
+    SchM_Enter_CanSM_CANSM_STATE();
+    const CanSM_PhaseType      phase = state->phase;
+    const CanTrcv_TrcvModeType mode  = (phase == CANSM_STANDBY) ? CANTRCV_TRCVMODE_STANDBY : CANTRCV_TRCVMODE_NORMAL;
+    if (state->trcv_wait != 0u)
+    {
+        --state->trcv_wait;
+    }
+    const boolean issue   = (binding != NULL_PTR) && !state->trcv_done && (state->trcv_wait == 0u);
+    boolean       expired = FALSE;
+    if (issue)
+    {
+        expired             = state->trcv_repeats > cfg->retry_max;
+        state->trcv_repeats = expired ? 1u : (uint16)(state->trcv_repeats + 1u);
+        state->trcv_pending = TRUE;
+        state->trcv_wait    = cfg->retry_ticks;
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    if (expired)
+    {
+        (void)Det_ReportRuntimeError(CANSM_MODULE_ID, 0u, CANSM_SID_MAIN, CANSM_E_MODE_REQUEST_TIMEOUT);
+        CanSM_Event(net, net->timeout_event, DEM_EVENT_STATUS_PREFAILED);
+    }
+    if (issue)
+    {
+        if (binding->set_mode(binding->id, mode) != E_OK)
+        {
+            SchM_Enter_CanSM_CANSM_STATE();
+            state->trcv_wait    = 0u;
+            state->trcv_pending = FALSE;
+            state->trcv_done    = FALSE;
+            SchM_Exit_CanSM_CANSM_STATE();
+        }
+    }
+    SchM_Enter_CanSM_CANSM_STATE();
+    const boolean done = (binding == NULL_PTR) || state->trcv_done;
+    if (done)
+    {
+        state->trcv_repeats = 0u;
+        state->trcv_wait    = 0u;
+        state->trcv_done    = FALSE;
+        state->trcv_pending = FALSE;
+        if (phase != CANSM_STANDBY)
+        {
+            state->phase = (phase == CANSM_NORMAL) ? CANSM_STANDBY : CANSM_WAKE;
+        }
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    if (done && (phase == CANSM_STANDBY))
+    {
+        CanSM_No(net, state);
+    }
+}
+
 static CANSM_CODE void
 CanSM_Step(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state, const CanSM_StateType *s)
 {
@@ -679,13 +751,18 @@ CanSM_Step(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_Stat
         case CANSM_SLEEP:
             if (CanSM_Controllers(cfg, net, CAN_CS_SLEEP))
             {
-                CanSM_No(net, state);
+                CanSM_Phase(state, CANSM_NORMAL);
             }
+            break;
+        case CANSM_NORMAL:
+        case CANSM_STANDBY:
+        case CANSM_PRE_FULL:
+            CanSM_Transceiver(cfg, net, state);
             break;
         case CANSM_NO:
             if (s->requested == COMM_FULL_COMMUNICATION)
             {
-                CanSM_Phase(state, CANSM_WAKE);
+                CanSM_Phase(state, CANSM_PRE_FULL);
             }
             break;
         case CANSM_WAKE:
@@ -711,6 +788,14 @@ CanSM_Step(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_Stat
     }
 }
 
+/* SWS_CanSM_00500, 00600: late faults during shutdown must not reset mode waits. */
+static CANSM_CODE boolean
+CanSM_BusOffActive(CanSM_PhaseType phase)
+{
+    return (phase != CANSM_NO) && (phase != CANSM_SHUTDOWN) && (phase != CANSM_SLEEP) && (phase != CANSM_NORMAL) &&
+        (phase != CANSM_STANDBY) && (phase != CANSM_PRE_FULL) && (phase != CANSM_WAKE) && (phase != CANSM_START);
+}
+
 static CANSM_CODE void
 CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot)
 {
@@ -723,8 +808,7 @@ CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot)
     {
         --state->remaining;
     }
-    const boolean active =
-        (state->phase != CANSM_NO) && (state->phase != CANSM_SHUTDOWN) && (state->phase != CANSM_SLEEP);
+    const boolean active = CanSM_BusOffActive(state->phase);
     SchM_Exit_CanSM_CANSM_STATE();
     if ((faults != 0u) && active)
     {
@@ -747,22 +831,37 @@ CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot)
         }
     }
 }
+
+/* SWS_CanSM_00399, SWS_CanSM_00400. Require an unambiguous network for each bound transceiver ID. */
+static CANSM_CODE boolean
+CanSM_ValidTransceiver(const CanSM_NetworkType *networks, uint16 index)
+{
+    const CanSM_TransceiverType *trcv  = networks[index].transceiver;
+    boolean                      valid = trcv->set_mode != NULL_PTR;
+    for (uint16 j = 0u; valid && (j < index); ++j)
+    {
+        const CanSM_TransceiverType *other = networks[j].transceiver;
+        valid                              = (other == NULL_PTR) || (other->id != trcv->id);
+    }
+    return valid;
+}
+
 static CANSM_CODE boolean
 CanSM_Valid(const CanSM_ConfigType *cfg)
 {
     boolean valid = (cfg != NULL_PTR) && (cfg->network_count == CANSM_NETWORK_CAPACITY) &&
         (cfg->networks != NULL_PTR) && (cfg->controllers != NULL_PTR);
     uint32 next = 0u;
-    if (valid)
+    for (uint16 i = 0u; valid && (i < CANSM_NETWORK_CAPACITY); ++i)
     {
-        for (uint16 i = 0u; i < CANSM_NETWORK_CAPACITY; ++i)
+        const CanSM_NetworkType *net = &cfg->networks[i];
+        valid                        = (net->first == next) && (net->count != 0u);
+        if (valid && (net->transceiver != NULL_PTR))
         {
-            const CanSM_NetworkType *net = &cfg->networks[i];
-            if ((net->first != next) || (net->count == 0u))
-            {
-                valid = FALSE;
-                break;
-            }
+            valid = CanSM_ValidTransceiver(cfg->networks, i);
+        }
+        if (valid)
+        {
             next += net->count;
         }
     }
@@ -853,19 +952,90 @@ CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType Contr
     uint8  error = 0u;
     uint16 index = CANSM_CONTROLLER_CAPACITY;
     SchM_Enter_CanSM_CANSM_STATE();
-    const uint16 slot = CanSM_Network(ControllerId, &index, &error);
+    const uint16            slot   = CanSM_Network(ControllerId, &index, &error);
+    const CanSM_ConfigType *config = sm_config;
     if ((slot < CANSM_NETWORK_CAPACITY) && (index < CANSM_CONTROLLER_CAPACITY))
     {
-        CanSM_ControllerType *cc = &sm_controllers[index];
-        cc->mode                 = ControllerMode;
-        ++cc->revision;
-        if (cc->target == ControllerMode)
+        CanSM_ControllerType *cc       = &sm_controllers[index];
+        const uint32          revision = cc->revision;
+        SchM_Exit_CanSM_CANSM_STATE();
+        /* SWS_CanSM_00638: preserve real unsolicited changes, including wakeup, but
+         * never replace a newer indication with a delayed notification. */
+        Can_ControllerStateType actual = CAN_CS_UNINIT;
+        const Std_ReturnType    result = CanIf_GetControllerMode(ControllerId, &actual);
+        SchM_Enter_CanSM_CANSM_STATE();
+        if ((sm_config == config) && (cc->revision == revision) && (result == E_OK) && (ControllerMode == actual) &&
+            (actual != CAN_CS_UNINIT) && (cc->armed || (cc->target != actual)))
         {
-            cc->target = CAN_CS_UNINIT;
+            cc->mode = actual;
+            ++cc->revision;
+            if (cc->target == actual)
+            {
+                cc->armed  = FALSE;
+                cc->target = CAN_CS_UNINIT;
+            }
         }
     }
     SchM_Exit_CanSM_CANSM_STATE();
     CanSM_Report(CANSM_SID_INDICATION, error);
+}
+
+/* SWS_CanSM_00400, 00401, 00417, 00418. Caller holds CANSM_STATE. */
+static CANSM_CODE uint16
+CanSM_TrcvNetwork(uint8 id, uint8 *error)
+{
+    uint16 slot = CANSM_NETWORK_CAPACITY;
+    if (sm_config == NULL_PTR)
+    {
+        *error = CANSM_E_UNINIT;
+    }
+    else
+    {
+        *error = CANSM_E_PARAM_TRANSCEIVER;
+        for (uint16 i = 0u; i < CANSM_NETWORK_CAPACITY; ++i)
+        {
+            const CanSM_TransceiverType *binding = sm_config->networks[i].transceiver;
+            if ((binding != NULL_PTR) && (binding->id == id))
+            {
+                *error = 0u;
+                slot   = i;
+                break;
+            }
+        }
+    }
+    return slot;
+}
+
+CANSM_CODE void
+CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode)
+{
+    uint8 error;
+    SchM_Enter_CanSM_CANSM_STATE();
+    const uint16 slot = CanSM_TrcvNetwork(TransceiverId, &error);
+    if (slot < CANSM_NETWORK_CAPACITY)
+    {
+        /* SWS_CanSM_00399: integration owns SLEEP. Only the requested mode completes the wait. */
+        CanSM_StateType           *state = &sm_states[slot];
+        const CanTrcv_TrcvModeType expected =
+            (state->phase == CANSM_STANDBY) ? CANTRCV_TRCVMODE_STANDBY : CANTRCV_TRCVMODE_NORMAL;
+        if (state->trcv_pending && (TransceiverMode == expected))
+        {
+            state->trcv_done = TRUE;
+        }
+    }
+    SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_TRCV, error);
+}
+
+CANSM_CODE void
+CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver)
+{
+    /* SWS_CanSM_00416: a non-PN network never issues a wake flag request. */
+    uint8 error;
+    SchM_Enter_CanSM_CANSM_STATE();
+    (void)CanSM_TrcvNetwork(Transceiver, &error);
+    SchM_Exit_CanSM_CANSM_STATE();
+    CanSM_Report(CANSM_SID_CHECK_WUF, error);
 }
 
 CANSM_CODE void
@@ -880,7 +1050,7 @@ CanSM_ControllerBusOff(uint8 ControllerId)
     {
         CanSM_StateType *state = &sm_states[slot];
         revision               = sm_controllers[index].revision;
-        if (state->pending_bus_off < CANSM_BUS_OFF_COUNT_MAX)
+        if (CanSM_BusOffActive(state->phase) && (state->pending_bus_off < CANSM_BUS_OFF_COUNT_MAX))
         {
             ++state->pending_bus_off;
         }
@@ -896,10 +1066,13 @@ CanSM_ControllerBusOff(uint8 ControllerId)
         if (CanIf_GetControllerMode(ControllerId, &actual) == E_OK)
         {
             SchM_Enter_CanSM_CANSM_STATE();
-            if ((sm_config != NULL_PTR) && (sm_controllers[index].revision == revision))
+            if ((sm_config != NULL_PTR) && CanSM_BusOffActive(sm_states[slot].phase) &&
+                (sm_controllers[index].revision == revision))
             {
+                ++sm_controllers[index].revision;
                 sm_controllers[index].mode   = actual;
                 sm_controllers[index].target = CAN_CS_UNINIT;
+                sm_controllers[index].armed  = FALSE;
             }
             SchM_Exit_CanSM_CANSM_STATE();
         }

@@ -222,16 +222,58 @@ test_invalid_requests_with_and_without_det(void)
     }
 }
 
-/* Verifies: SWS_CanTrcv_00161 */
+static unsigned confirmed;
+
+static void
+confirm_mode(uint8 id, CanTrcv_TrcvModeType mode)
+{
+    CanTrcv_TrcvModeType actual;
+    TEST_ASSERT_FALSE(obs.held);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_GetOpMode(id, &actual));
+    TEST_ASSERT_EQUAL_UINT(mode, actual);
+    ++confirmed;
+}
+
+/* Verifies: SWS_CanTrcv_00158, 00161 */
 static void
 test_repeat_current_mode(void)
 {
-    CanTrcv_Init(&test_config);
+    CanTrcv_ConfigType driver = test_config;
+    driver.mode_indication    = confirm_mode;
+    confirmed                 = 0u;
+    CanTrcv_Init(&driver);
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_STANDBY));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(1u, CANTRCV_TRCVMODE_SLEEP));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
     TEST_ASSERT_EQUAL_UINT8(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
     TEST_ASSERT_EQUAL_UINT(0u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT(4u, confirmed);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_SLEEP));
+    TEST_ASSERT_EQUAL_UINT(4u, confirmed);
+    TEST_ASSERT_EQUAL_UINT(1u, obs.det_dev);
+}
+
+/* Verifies: SWS_CanTrcv_00112, 00146 */
+static void
+test_poll_only_low_power_channels(void)
+{
+    static const CanTrcv_ChannelConfigType channels[] = {
+        {5u, TRUE, CANTRCV_TRCVMODE_STANDBY, 1u, TRUE, 1u, on_ecum_wakeup},
+        {3u, TRUE, CANTRCV_TRCVMODE_SLEEP, 1u, TRUE, 2u, on_ecum_wakeup}};
+    static const CanTrcv_ConfigType config = {channels, 2u, TRUE, TRUE, NULL_PTR};
+    CanTrcv_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_HostTriggerWakeup(5u, CANTRCV_WU_BY_BUS));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_HostTriggerWakeup(3u, CANTRCV_WU_BY_BUS));
+    CanTrcv_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, obs.ecum_wakeup_hits);
+    TEST_ASSERT_EQUAL_UINT(2u, obs.last_wakeup_mask);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(3u, CANTRCV_TRCVMODE_NORMAL));
+    CanTrcv_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, obs.ecum_wakeup_hits);
+    TEST_ASSERT_EQUAL_UINT(1u, obs.last_wakeup_mask);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetWakeupMode(5u, CANTRCV_WUMODE_CLEAR));
+    CanTrcv_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, obs.ecum_wakeup_hits);
 }
 
 int
@@ -243,5 +285,6 @@ main(void)
     RUN_TEST(test_wakeup_latch_disable_enable_clear_and_polling);
     RUN_TEST(test_invalid_requests_with_and_without_det);
     RUN_TEST(test_repeat_current_mode);
+    RUN_TEST(test_poll_only_low_power_channels);
     return UNITY_END();
 }

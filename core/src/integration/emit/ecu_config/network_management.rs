@@ -143,7 +143,7 @@ fn emit_can_sm(
                     .map(|path| c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", path))),
             );
             row(&format!(
-                "{}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {}, {}u, {}, {}",
+                "{}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {}, {}u, {}, {}, NULL_PTR",
                 channel(&network.network),
                 first,
                 network.controllers.len(),

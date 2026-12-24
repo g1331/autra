@@ -134,6 +134,7 @@ extern const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv
     CANTRCV_CHANNEL_COUNT,
     {det},
     {polling},
+    NULL_PTR,
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

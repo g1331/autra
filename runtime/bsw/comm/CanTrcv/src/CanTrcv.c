@@ -220,9 +220,10 @@ CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 CANTRCV_CODE Std_ReturnType
 CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
 {
-    Std_ReturnType status      = E_NOT_OK;
-    uint8          det_error   = CANTRCV_ERROR_NONE;
-    boolean        det_enabled = TRUE;
+    CanTrcv_ModeIndicationType indicate    = NULL_PTR;
+    Std_ReturnType             status      = E_NOT_OK;
+    uint8                      det_error   = CANTRCV_ERROR_NONE;
+    boolean                    det_enabled = TRUE;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
     if (cantrcv_config == NULL_PTR)
     {
@@ -283,7 +284,16 @@ CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
             }
         }
     }
+    /* SWS_CanTrcv_00158, SWS_CanTrcv_00161: also confirm same-mode requests. */
+    if (status == E_OK)
+    {
+        indicate = cantrcv_config->mode_indication;
+    }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
+    if (indicate != NULL_PTR)
+    {
+        indicate(Transceiver, OpMode);
+    }
     cantrcv_report_det(det_enabled, CANTRCV_SET_OP_MODE_ID, det_error);
     return status;
 }
@@ -466,7 +476,9 @@ CanTrcv_MainFunction(void)
     {
         for (uint8 i = 0u; i < cantrcv_config->channel_count; ++i)
         {
-            if ((cantrcv_config->channels[i].channel_used == TRUE) &&
+            /* SWS_CanTrcv_00112: a retained reason in NORMAL is not a polling source. */
+            if ((cantrcv_states[i].op_mode != CANTRCV_TRCVMODE_NORMAL) &&
+                (cantrcv_config->channels[i].channel_used == TRUE) &&
                 (cantrcv_config->channels[i].wakeup_by_bus_used == TRUE) && (cantrcv_states[i].wakeup_pending == TRUE))
             {
                 channel_ids[count] = cantrcv_config->channels[i].channel_id;

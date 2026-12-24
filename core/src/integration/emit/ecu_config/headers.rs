@@ -475,11 +475,12 @@ pub(super) fn emit_os_and_cfg_headers(
                     "COM_RX_DM",
                     com.receptions.iter().any(|rx| rx.timeout_ms != 0),
                 ),
+                ("COM_RETRY_FAILED_TRANSMIT_REQUESTS", com.retry_failed),
                 ("COM_FIRST_TIMEOUT", !com.first_ticks.is_empty()),
             ] {
                 let switch = if enabled { "STD_ON" } else { "STD_OFF" };
                 body.push_str(&format!(
-                    "#define {name} {switch} /**< Rx deadline configuration. */\n"
+                    "#define {name} {switch} /**< COM scheduling configuration. */\n"
                 ));
             }
             let deferred_capacity: u64 = signals::pdus(signals)

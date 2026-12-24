@@ -72,6 +72,9 @@
 /** Optional wakeup event notification callback (compatible with EcuM_SetWakeupEvent). */
 typedef void (*CanTrcv_WakeupNotificationType)(uint32 WakeupSource);
 
+/** Optional CanIf mode indication (SWS_CanTrcv_00158, SWS_CanTrcv_00161). */
+typedef void (*CanTrcv_ModeIndicationType)(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode);
+
 /** Immutable configuration for one CAN transceiver channel. */
 typedef struct
 {
@@ -91,6 +94,7 @@ typedef struct
     uint8                            channel_count;     /**< Number of configured channels (1..8). */
     boolean                          dev_error_detect;  /**< TRUE when DET reporting is enabled. */
     boolean                          wakeup_by_polling; /**< TRUE for CANTRCV_WAKEUP_BY_POLLING. */
+    CanTrcv_ModeIndicationType       mode_indication;   /**< Optional CanIf binding. */
 } CanTrcv_ConfigType;
 
 /* ============================================================================
