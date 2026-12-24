@@ -67,6 +67,8 @@ export type ArchSwcCard = {
 };
 
 export type ArchModuleCounts = {
+  xcpPdus: number;
+  xcpRegions: number;
   wdgEntities: number;
   wdgDevices: number;
   wdgSettings: number;
@@ -518,6 +520,9 @@ function computeArchitectureModel(
   const canSmPresent = Boolean(canSmFull || (canPresent && plan?.modeRuntime));
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
   const canTrcvPresent = Boolean(info('CanTrcv'));
+  const xcpPresent = Boolean(info('Xcp'));
+  const crcPresent = Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length);
+  const nmPresent = Boolean(info('Nm') || nm.hasCanNm);
 
   // M4 honest presence checks: never infer IoHwAb from Dio / Adc / Pwm!
   const wdgMPresent = Boolean(info('WdgM'));
@@ -685,6 +690,11 @@ function computeArchitectureModel(
     ecuMPresent && linTrcvPresent && hasModuleRef('LinTrcv', 'EcuM', 'Wakeup');
 
   // Module container / projection counts for honest card subtitles
+  const xcpPdus =
+    (containersByDef.get('XcpRxPdu')?.length ?? 0) +
+      (containersByDef.get('XcpTxPdu')?.length ?? 0) ||
+    (containersByDef.get('XcpPdu')?.length ?? 0);
+  const xcpRegions = containersByDef.get('AutraXcpMemoryRegion')?.length ?? 0;
   const wdgEntities = containersByDef.get('WdgMSupervisedEntity')?.length ?? 0;
   const wdgDevices = containersByDef.get('WdgIfDevice')?.length ?? 0;
   const wdgSettings = containersByDef.get('WdgSettingsConfig')?.length ?? 0;
@@ -758,7 +768,13 @@ function computeArchitectureModel(
         targetDiagTab: 'dem',
       },
     ),
-    Xcp: makeModule('Xcp', info('Xcp') ? 'gold' : 'neutral', '', 'configuration'),
+    Xcp: makeModule(
+      'Xcp',
+      xcpPresent ? 'gold' : 'neutral',
+      xcpPresent ? (xcpRegions > 0 ? `${xcpPdus} PDU · ${xcpRegions} RAM` : `${xcpPdus} PDU`) : '',
+      'configuration',
+      { presentOverride: xcpPresent },
+    ),
     FiM: makeModule(
       'FiM',
       info('FiM') ? 'gold' : 'neutral',
@@ -837,11 +853,17 @@ function computeArchitectureModel(
         targetDiagTab: 'nvm',
       },
     ),
-    Crc: makeModule('Crc', 'teal', '', 'diagnostics', {
-      // The generated persistence layout uses Crc even without a separate ECUC module.
-      presentOverride: Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length),
-      targetDiagTab: 'nvm',
-    }),
+    Crc: makeModule(
+      'Crc',
+      crcPresent ? 'teal' : 'neutral',
+      crcPresent ? 'CRC' : '',
+      'diagnostics',
+      {
+        // The generated persistence layout uses Crc even without a separate ECUC module.
+        presentOverride: crcPresent,
+        targetDiagTab: 'nvm',
+      },
+    ),
     E2E: makeModule('E2E', 'blue', 'P01 / P02 / P05', 'communication', {
       presentOverride: projection?.fields.some(
         (field) =>
@@ -897,11 +919,17 @@ function computeArchitectureModel(
         targetCommSubTab: 'nm',
       },
     ),
-    Nm: makeModule('Nm', 'blue', '', 'communication', {
-      // The CAN network-management configuration also generates the Nm facade.
-      presentOverride: Boolean(info('Nm') || nm.hasCanNm),
-      targetCommSubTab: 'nm',
-    }),
+    Nm: makeModule(
+      'Nm',
+      nmPresent ? 'blue' : 'neutral',
+      nmPresent ? 'NM Interface' : '',
+      'communication',
+      {
+        // The CAN network-management configuration also generates the Nm facade.
+        presentOverride: nmPresent,
+        targetCommSubTab: 'nm',
+      },
+    ),
     PduR: makeModule(
       'PduR',
       'blue',
@@ -931,10 +959,16 @@ function computeArchitectureModel(
       `${comm.channels.length || 1} ch · ${comm.totalFrames}`,
       'communication',
     ),
-    CanTrcv: makeModule('CanTrcv', canTrcvPresent ? 'blue' : 'neutral', '', 'configuration', {
-      planned: false,
-      presentOverride: canTrcvPresent,
-    }),
+    CanTrcv: makeModule(
+      'CanTrcv',
+      canTrcvPresent ? 'blue' : 'neutral',
+      canTrcvPresent ? 'Virtual Host · Normal' : '',
+      'configuration',
+      {
+        planned: false,
+        presentOverride: canTrcvPresent,
+      },
+    ),
     LinSM: makeModule(
       'LinSM',
       linSmPresent ? 'blue' : 'neutral',
@@ -986,7 +1020,13 @@ function computeArchitectureModel(
     IoHwAb: makeModule(
       'IoHwAb',
       ioHwAbPresent ? 'teal' : 'neutral',
-      ioHwAbPresent ? ioLinkedDrivers.join(' · ') : '',
+      ioHwAbPresent
+        ? ioLinkedDrivers.length > 0
+          ? ioLinkedDrivers.join(' · ')
+          : ioSignalCount > 0
+            ? `${ioSignalCount} Sig`
+            : 'Configured'
+        : '',
       'configuration',
       {
         planned: false,
@@ -1121,6 +1161,8 @@ function computeArchitectureModel(
     modules,
     paths,
     counts: {
+      xcpPdus,
+      xcpRegions,
       wdgEntities,
       wdgDevices,
       wdgSettings,

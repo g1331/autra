@@ -16,11 +16,17 @@ import {
   DELIVERED_ARCH_MODULES,
   ECUC_ROOT_M4_MODULES,
   M4_ARCH_MODULES,
+  buildArchitectureModel,
   buildArchitecturePaths,
+  buildCommunicationModel,
+  buildDiagnosticsModel,
+  buildNetworkManagementModel,
+  buildSchedulingModel,
   executeModuleNavigation,
   resolveLinChannelTarget,
   resolveModuleNavigation,
 } from '../src/features/views/model';
+import { groupedObjectTree } from '../src/features/project/projectGroups';
 import { mockController, mockProjection, mockWorkspace } from './support/workbench-state.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
@@ -1462,5 +1468,161 @@ describe('#1009 (4): MemAcc projection, bilingual metrics, honest notConfigured 
     expect(view.container.querySelector('[data-edge="MemAcc->Fls"]')).not.toBeNull();
     expect(view.container.querySelector('[data-edge="Fls->VHOST"]')).not.toBeNull();
     fireEvent.mouseLeave(memAccCard);
+  });
+});
+
+describe('#1112: Xcp ArchitectureCanvas all-modules parity, truthful localized metric, and 38-module configured metric sweep', () => {
+  test('configured Xcp displays truthful localized metric in both zh-CN and en, stays visible in both scopes, and navigates cleanly', () => {
+    for (const lang of ['zh-CN', 'en']) {
+      for (const key of [
+        'editor.arch.xcpMetric_one',
+        'editor.arch.xcpMetric_other',
+        'editor.arch.xcpMetricFull_one',
+        'editor.arch.xcpMetricFull_other',
+      ]) {
+        expect(resources[lang].translation[key], `${lang}:${key}`).toBeTruthy();
+      }
+    }
+
+    const xcpRoot = makeModuleObject('Xcp');
+    const xcpCfg = makeContainer(
+      'xcp-cfg',
+      xcpRoot.objectId,
+      '/Config/Xcp/Config',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig',
+    );
+    const rxChoice = makeContainer(
+      'xcp-rx-ch',
+      xcpCfg.objectId,
+      '/Config/Xcp/Config/RxChoice',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig/XcpPdu',
+    );
+    const rxPdu = makeContainer(
+      'xcp-rx',
+      rxChoice.objectId,
+      '/Config/Xcp/Config/RxChoice/Rx',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig/XcpPdu/XcpRxPdu',
+    );
+    const txChoice = makeContainer(
+      'xcp-tx-ch',
+      xcpCfg.objectId,
+      '/Config/Xcp/Config/TxChoice',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig/XcpPdu',
+    );
+    const txPdu = makeContainer(
+      'xcp-tx',
+      txChoice.objectId,
+      '/Config/Xcp/Config/TxChoice/Tx',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig/XcpPdu/XcpTxPdu',
+    );
+    const ram1 = makeContainer(
+      'xcp-ram-1',
+      xcpCfg.objectId,
+      '/Config/Xcp/Config/Gain',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig/AutraXcpMemoryRegion',
+    );
+    const ram2 = makeContainer(
+      'xcp-ram-2',
+      xcpCfg.objectId,
+      '/Config/Xcp/Config/Speed',
+      '/AUTOSAR/EcucDefs/Xcp/XcpConfig/AutraXcpMemoryRegion',
+    );
+
+    const pduOnlyProjection = mockProjection({
+      objects: [makeModuleObject('Os'), xcpRoot, xcpCfg, rxChoice, rxPdu, txChoice, txPdu],
+    });
+    const fullXcpProjection = mockProjection({
+      objects: [
+        makeModuleObject('Os'),
+        xcpRoot,
+        xcpCfg,
+        rxChoice,
+        rxPdu,
+        txChoice,
+        txPdu,
+        ram1,
+        ram2,
+      ],
+    });
+
+    const expectedCases = [
+      { lang: 'zh-CN', projection: pduOnlyProjection, metric: '2 标定 PDU' },
+      { lang: 'en', projection: pduOnlyProjection, metric: '2 XCP PDUs' },
+      { lang: 'zh-CN', projection: fullXcpProjection, metric: '2 PDU · 2 内存区' },
+      { lang: 'en', projection: fullXcpProjection, metric: '2 PDU · 2 regions' },
+    ];
+
+    for (const item of expectedCases) {
+      localStorage.clear();
+      previewLanguage(item.lang);
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection: item.projection,
+        treeFilter: 'old-filter',
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+
+      // Visible in arch-scope-all with truthful localized metric
+      fireEvent.click(view.getByTestId('arch-scope-all'));
+      const cardAll = view.container.querySelector('.mod-card[data-mod="Xcp"]');
+      expect(cardAll, `${item.lang} Xcp under all`).not.toBeNull();
+      expect(cardAll?.getAttribute('data-present')).toBe('true');
+      expect(cardAll?.querySelector('.mod-metric')?.textContent?.trim()).toBe(item.metric);
+
+      // Stays visible in arch-scope-configured with the same truthful metric
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      const cardCfg = view.container.querySelector('.mod-card[data-mod="Xcp"]');
+      expect(cardCfg, `${item.lang} Xcp under configured`).not.toBeNull();
+      expect(cardCfg?.querySelector('.mod-metric')?.textContent?.trim()).toBe(item.metric);
+
+      // Clicking configured Xcp navigates cleanly to its ECUC root
+      fireEvent.click(cardCfg);
+      expect(controller.setTreeFilter).toHaveBeenCalledWith('');
+      expect(controller.selectObject).toHaveBeenCalledWith('mod-xcp');
+      cleanup();
+    }
+  });
+
+  test('every one of the 38 delivered modules has a non-empty metric in both overview model and rendered DOM when configured', () => {
+    const comRoot = makeModuleObject('Com');
+    const comIpdu = makeContainer(
+      'com-ipdu',
+      comRoot.objectId,
+      '/Config/Com/ComConfig/Ipdu0',
+      '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+    );
+    const projection = mockProjection({
+      objects: [...DELIVERED_ARCH_MODULES.map((name) => makeModuleObject(name)), comIpdu],
+      fields: [makeStringField('f-e2e', comIpdu.objectId, 'ComIPduCallout', 'E2E_P01_Protect')],
+    });
+    const tree = groupedObjectTree(projection.objects);
+    const marks = new Map();
+    const comm = buildCommunicationModel(projection, null, [], marks, {});
+    const diag = buildDiagnosticsModel(projection, null, []);
+    const sched = buildSchedulingModel(projection, null, [], comm, diag);
+    const nm = buildNetworkManagementModel(projection, null, [], comm, diag);
+    const arch = buildArchitectureModel(projection, tree, marks, null, comm, diag, sched, [], nm);
+
+    for (const id of DELIVERED_ARCH_MODULES) {
+      expect(arch.modules[id]?.present, `model present for ${id}`).toBe(true);
+      expect(arch.modules[id]?.metric.trim(), `model metric for ${id}`).not.toBe('');
+    }
+
+    for (const lang of ['zh-CN', 'en']) {
+      localStorage.clear();
+      previewLanguage(lang);
+      const controller = mockController({ workspace: mockWorkspace(), projection });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      for (const id of DELIVERED_ARCH_MODULES) {
+        const card = view.container.querySelector(`.mod-card[data-mod="${id}"]`);
+        expect(card, `${lang} rendered card for ${id}`).not.toBeNull();
+        expect(
+          card?.querySelector('.mod-metric')?.textContent?.trim(),
+          `${lang} metric for ${id}`,
+        ).not.toBe('');
+      }
+      cleanup();
+    }
   });
 });

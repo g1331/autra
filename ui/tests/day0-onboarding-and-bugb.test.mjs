@@ -269,6 +269,18 @@ describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus
     expect(allToggle.textContent).toContain('38');
     expect(allToggle.textContent).not.toContain('35');
 
+    // Issue #1112: All 38 entries of DELIVERED_ARCH_MODULES render in DOM under arch-scope-all
+    // even on a default workspace without Xcp.
+    for (const modId of DELIVERED_ARCH_MODULES) {
+      const modCard = view.container.querySelector(`.mod-card[data-mod="${modId}"]`);
+      expect(modCard, `delivered module ${modId} rendered under arch-scope-all`).not.toBeNull();
+    }
+    const xcpCard = view.container.querySelector('.mod-card[data-mod="Xcp"]');
+    expect(xcpCard?.getAttribute('data-present')).toBe('false');
+    expect(xcpCard?.getAttribute('data-config-state')).toBe('unconfigured');
+    expect(xcpCard?.textContent).toContain(translate('editor.arch.notConfigured'));
+    expect(xcpCard?.querySelector('.status-dot.muted')).not.toBeNull();
+
     // Bug B: Pure CAN project NEVER shows "投影读取失败" on LinIf/LinSM/LinTrcv/Lin
     for (const linId of ['LinSM', 'LinIf', 'LinTrcv', 'Lin']) {
       const card = view.container.querySelector(`.mod-card[data-mod="${linId}"]`);
@@ -280,8 +292,9 @@ describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus
       expect(card.querySelector('.status-dot.muted')).not.toBeNull();
     }
 
-    // Switching to Focused mode hides unconfigured modules (e.g. LIN cards) and persists choice
+    // Switching to Focused mode hides unconfigured modules (including Xcp and LIN cards) and persists choice
     fireEvent.click(view.getByTestId('arch-scope-configured'));
+    expect(view.container.querySelector('.mod-card[data-mod="Xcp"]')).toBeNull();
     expect(view.container.querySelector('.mod-card[data-mod="LinIf"]')).toBeNull();
     expect(view.container.querySelector('.mod-card[data-mod="Os"]')).not.toBeNull();
     expect(localStorage.getItem('autra.arch.moduleScope')).toBe('configured');
@@ -291,8 +304,13 @@ describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus
     expect(localStorage.getItem('autra.arch.guideExpanded')).toBe('false');
     expect(view.getByTestId('arch-quick-strip').dataset.collapsed).toBe('true');
 
-    // Clicking unconfigured LinIf navigates with friendly notConfigured hint (never linError)
+    // Clicking unconfigured Xcp & LinIf under arch-scope-all navigates with friendly notConfigured hint
     fireEvent.click(allToggle);
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="Xcp"]'));
+    expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
+      moduleId: 'Xcp',
+      reason: 'notConfigured',
+    });
     fireEvent.click(view.container.querySelector('.mod-card[data-mod="LinIf"]'));
     expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
       moduleId: 'LinIf',
