@@ -93,23 +93,25 @@ typedef Std_ReturnType (*MemIf_InvalidateBlockFnType)(uint16 BlockNumber);
 typedef Std_ReturnType (*MemIf_EraseImmediateBlockFnType)(uint16 BlockNumber);
 
 /** Static routing descriptor binding one MemIf device index to an underlying abstraction module. */
-typedef struct {
-    uint8 device_index;                           /**< Zero-based MemIf device index. */
-    MemIf_ReadFnType read;                        /**< Target Read dispatch. */
-    MemIf_WriteFnType write;                      /**< Target Write dispatch. */
-    MemIf_CancelFnType cancel;                    /**< Target Cancel dispatch. */
-    MemIf_GetStatusFnType get_status;             /**< Target GetStatus dispatch. */
-    MemIf_GetJobResultFnType get_job_result;      /**< Target GetJobResult dispatch. */
+typedef struct
+{
+    uint8                       device_index;     /**< Zero-based MemIf device index. */
+    MemIf_ReadFnType            read;             /**< Target Read dispatch. */
+    MemIf_WriteFnType           write;            /**< Target Write dispatch. */
+    MemIf_CancelFnType          cancel;           /**< Target Cancel dispatch. */
+    MemIf_GetStatusFnType       get_status;       /**< Target GetStatus dispatch. */
+    MemIf_GetJobResultFnType    get_job_result;   /**< Target GetJobResult dispatch. */
     MemIf_InvalidateBlockFnType invalidate_block; /**< Target InvalidateBlock dispatch. */
     MemIf_EraseImmediateBlockFnType
         erase_immediate_block; /**< Target EraseImmediateBlock dispatch. */
 } MemIf_DeviceConfigType;
 
 /** Static pre-compile routing configuration for MemIf. */
-typedef struct {
+typedef struct
+{
     const MemIf_DeviceConfigType *devices; /**< Array of device_count device routing entries. */
-    uint8 device_count;                    /**< Configured MemIfNumberOfDevices count. */
-    boolean dev_error_detect;              /**< TRUE when MemIfDevErrorDetect is enabled. */
+    uint8                         device_count; /**< Configured MemIfNumberOfDevices count. */
+    boolean dev_error_detect;                   /**< TRUE when MemIfDevErrorDetect is enabled. */
 } MemIf_ConfigType;
 
 /* ============================================================================

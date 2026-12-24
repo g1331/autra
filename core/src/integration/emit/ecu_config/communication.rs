@@ -201,7 +201,7 @@ pub(super) fn init_runtime_config_and_can(
         config_callbacks(
             &mut config.private_data,
             "Ecu",
-            "static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
+            "static RTE_Ecu_CODE Std_ReturnType\nEcu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
         );
     }
     let mut baudrates = Vec::new();

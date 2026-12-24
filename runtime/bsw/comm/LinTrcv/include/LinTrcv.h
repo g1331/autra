@@ -64,20 +64,22 @@
 typedef void (*LinTrcv_WakeupNotificationType)(uint32 WakeupSource);
 
 /** Immutable configuration for one LIN transceiver channel. */
-typedef struct {
-    uint8 channel_id;                                   /**< Configured LinTrcvChannelId. */
-    boolean channel_used;                               /**< TRUE when channel is active. */
-    boolean wakeup_by_bus_used;                         /**< TRUE when bus wakeup is enabled. */
-    uint32 wakeup_source_mask;                          /**< Associated EcuM wakeup bitmask. */
+typedef struct
+{
+    uint8                          channel_id;          /**< Configured LinTrcvChannelId. */
+    boolean                        channel_used;        /**< TRUE when channel is active. */
+    boolean                        wakeup_by_bus_used;  /**< TRUE when bus wakeup is enabled. */
+    uint32                         wakeup_source_mask;  /**< Associated EcuM wakeup bitmask. */
     LinTrcv_WakeupNotificationType wakeup_notification; /**< Optional EcuM callback, or NULL_PTR. */
 } LinTrcv_ChannelConfigType;
 
 /** Immutable configuration set passed to LinTrcv_Init (SWS_LinTrcv_00167). */
-typedef struct {
-    const LinTrcv_ChannelConfigType *channels; /**< Array of channel_count descriptors. */
-    uint8 channel_count;                       /**< Number of configured channels (1..8). */
-    boolean dev_error_detect;                  /**< TRUE when DET reporting is enabled. */
-    boolean wakeup_support;                    /**< TRUE when LinTrcvWakeUpSupport is enabled. */
+typedef struct
+{
+    const LinTrcv_ChannelConfigType *channels;         /**< Array of channel_count descriptors. */
+    uint8                            channel_count;    /**< Number of configured channels (1..8). */
+    boolean                          dev_error_detect; /**< TRUE when DET reporting is enabled. */
+    boolean wakeup_support; /**< TRUE when LinTrcvWakeUpSupport is enabled. */
 } LinTrcv_ConfigType;
 
 /* ============================================================================

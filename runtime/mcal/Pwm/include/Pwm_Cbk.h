@@ -39,12 +39,13 @@
  * ============================================================================ */
 
 /** Observable runtime snapshot of one virtual PWM channel. */
-typedef struct {
-    boolean initialized;                /**< TRUE while the PWM driver is initialized. */
-    boolean in_idle;                    /**< TRUE when channel is forced to idle state. */
-    Pwm_PeriodType period;              /**< Active channel period in ticks. */
-    uint16 duty_cycle;                  /**< Active clamped duty cycle in [0x0000..0x8000]. */
-    Pwm_OutputStateType output_state;   /**< Current effective output level. */
+typedef struct
+{
+    boolean              initialized;   /**< TRUE while the PWM driver is initialized. */
+    boolean              in_idle;       /**< TRUE when channel is forced to idle state. */
+    Pwm_PeriodType       period;        /**< Active channel period in ticks. */
+    uint16               duty_cycle;    /**< Active clamped duty cycle in [0x0000..0x8000]. */
+    Pwm_OutputStateType  output_state;  /**< Current effective output level. */
     Pwm_ChannelClassType channel_class; /**< Configured channel period mutability class. */
 } Pwm_ChannelStateType;
 

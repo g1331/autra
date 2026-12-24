@@ -5,21 +5,21 @@
 #include "SchM_Dem.h"
 #include "unity.h"
 
-const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
-    .dtc = 0x123456u,
-    .id = 1u,
+const Dem_EventConfigType     Dem_Events[DEM_EVENT_COUNT]                        = {{
+    .dtc          = 0x123456u,
+    .id           = 1u,
     .confirmation = 1u,
-    .policy = DEM_IMMEDIATE_AT_FIRST_OCCURRENCE,
+    .policy       = DEM_IMMEDIATE_AT_FIRST_OCCURRENCE,
 }};
-const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {{0}};
-const uint8 Dem_Cycles[DEM_CYCLE_COUNT] = {0u};
-const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY] = {{0u, TRUE}};
-const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
-uint8 Dem_NvRam[DEM_IMAGE_SIZE];
-static boolean held;
-static uint8 attempts;
-static Std_ReturnType admission;
-static NvM_RequestResultType completion;
+const Dem_HistoryConfigType   Dem_History[DEM_EVENT_COUNT]                       = {{0}};
+const uint8                   Dem_Cycles[DEM_CYCLE_COUNT]                        = {0u};
+const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY]             = {{0u, TRUE}};
+const uint16                  Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
+uint8                         Dem_NvRam[DEM_IMAGE_SIZE];
+static boolean                held;
+static uint8                  attempts;
+static Std_ReturnType         admission;
+static NvM_RequestResultType  completion;
 
 void SchM_Enter_Dem_DEM_STATE(void)
 {
@@ -73,15 +73,18 @@ Std_ReturnType Dem_CommitNvStore(void)
 
 void setUp(void)
 {
-    attempts = 0u;
-    admission = E_OK;
+    attempts   = 0u;
+    admission  = E_OK;
     completion = NVM_REQ_OK;
     Dem_PreInit();
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SelectDTC(0u, 0x123456u, 1u, 1u));
 }
 
-void tearDown(void) { TEST_ASSERT_FALSE(held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(held);
+}
 
 /* Verifies: SWS_Dem_00579 */
 static void rejected_submission_is_consumed_once(void)

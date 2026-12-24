@@ -39,19 +39,20 @@
  *  [03] PRIVATE TYPES
  * ============================================================================ */
 
-typedef struct {
-    boolean armed;    /**< Active for the current mutation. */
-    uint32 remaining; /**< Committed bytes left before the test cut. */
+typedef struct
+{
+    boolean armed;     /**< Active for the current mutation. */
+    uint32  remaining; /**< Committed bytes left before the test cut. */
 } Fls_HostCutType;
 
 /* ============================================================================
  *  [04] PRIVATE DATA
  * ============================================================================ */
 
-static boolean cut_armed;        /**< A test cut is armed; protected by FLS_STATE. */
-static uint32 bytes_until_cut;   /**< Countdown protected by FLS_STATE. */
-static uint8 *interrupted_image; /**< RAM-only mirror borrowed across a simulated power cycle. */
-static uint32 image_size; /**< Size of the last successful open, including across a test cut. */
+static boolean cut_armed;         /**< A test cut is armed; protected by FLS_STATE. */
+static uint32  bytes_until_cut;   /**< Countdown protected by FLS_STATE. */
+static uint8  *interrupted_image; /**< RAM-only mirror borrowed across a simulated power cycle. */
+static uint32  image_size; /**< Size of the last successful open, including across a test cut. */
 
 /* ============================================================================
  *  [05] PRIVATE FUNCTIONS
@@ -60,7 +61,8 @@ static uint32 image_size; /**< Size of the last successful open, including acros
 static boolean can_program(const uint8 *current, const uint8 *source, uint32 length)
 {
     boolean valid = TRUE;
-    for (uint32 i = 0u; (i < length) && valid; ++i) {
+    for (uint32 i = 0u; (i < length) && valid; ++i)
+    {
         valid = (current[i] & source[i]) == source[i];
     }
     return valid;
@@ -88,10 +90,11 @@ static boolean write_erased(FILE *file, uint32 length)
         FLS_HOST_ERASED_16,
     };
     boolean written = TRUE;
-    while ((length != 0u) && written) {
+    while ((length != 0u) && written)
+    {
         const uint32 capacity = (uint32)sizeof(erased);
-        const uint32 chunk = (length < capacity) ? length : capacity;
-        written = fwrite(erased, 1u, chunk, file) == chunk;
+        const uint32 chunk    = (length < capacity) ? length : capacity;
+        written               = fwrite(erased, 1u, chunk, file) == chunk;
         length -= chunk;
     }
     return written;
@@ -100,15 +103,19 @@ static boolean write_erased(FILE *file, uint32 length)
 static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint32 length)
 {
     boolean written = TRUE;
-    if ((path != NULL_PTR) && (length != 0u)) {
+    if ((path != NULL_PTR) && (length != 0u))
+    {
         FILE *file = fopen(path, "r+b");
-        written = FALSE;
-        if (file != NULL) {
-            if (seek_offset(file, offset) == 0) {
+        written    = FALSE;
+        if (file != NULL)
+        {
+            if (seek_offset(file, offset) == 0)
+            {
                 written = (bytes == NULL_PTR) ? write_erased(file, length)
                                               : (fwrite(bytes, 1u, length, file) == length);
             }
-            if (fclose(file) != 0) {
+            if (fclose(file) != 0)
+            {
                 written = FALSE;
             }
         }
@@ -120,7 +127,7 @@ static Fls_HostCutType take_cut(void)
 {
     SchM_Enter_Fls_FLS_STATE();
     const Fls_HostCutType cut = {cut_armed, bytes_until_cut};
-    cut_armed = FALSE;
+    cut_armed                 = FALSE;
     SchM_Exit_Fls_FLS_STATE();
     return cut;
 }
@@ -129,8 +136,9 @@ static void retain_cut(uint32 remaining)
 {
     SchM_Enter_Fls_FLS_STATE();
     /* An injection made during this step applies to the next mutation. */
-    if (!cut_armed) {
-        cut_armed = TRUE;
+    if (!cut_armed)
+    {
+        cut_armed       = TRUE;
         bytes_until_cut = remaining;
     }
     SchM_Exit_Fls_FLS_STATE();
@@ -143,48 +151,62 @@ static void retain_cut(uint32 remaining)
 void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
 {
     SchM_Enter_Fls_FLS_STATE();
-    cut_armed = TRUE;
+    cut_armed       = TRUE;
     bytes_until_cut = remaining_bytes;
     SchM_Exit_Fls_FLS_STATE();
 }
 
 Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
 {
-    const char *path = storage->backing_file;
-    uint8 *image = storage->image;
+    const char    *path   = storage->backing_file;
+    uint8         *image  = storage->image;
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_Fls_FLS_STATE();
     cut_armed = FALSE;
     SchM_Exit_Fls_FLS_STATE();
-    if (path == NULL_PTR) {
-        if ((image != interrupted_image) || (size != image_size)) {
+    if (path == NULL_PTR)
+    {
+        if ((image != interrupted_image) || (size != image_size))
+        {
             (void)memset(image, FLS_HOST_ERASED, size);
         }
         result = E_OK;
-    } else {
+    }
+    else
+    {
         FILE *file = fopen(path, "rb");
-        if (file != NULL) {
+        if (file != NULL)
+        {
             if ((fread(image, 1u, size, file) == size) && (fgetc(file) == EOF) &&
-                (ferror(file) == 0)) {
+                (ferror(file) == 0))
+            {
                 result = E_OK;
             }
-        } else if (errno == ENOENT) {
+        }
+        else if (errno == ENOENT)
+        {
             file = fopen(path, "wb");
-            if (file != NULL) {
+            if (file != NULL)
+            {
                 (void)memset(image, FLS_HOST_ERASED, size);
-                if (fwrite(image, 1u, size, file) == size) {
+                if (fwrite(image, 1u, size, file) == size)
+                {
                     result = E_OK;
                 }
             }
-        } else {
+        }
+        else
+        {
             /* Preserve existing data on access failure. */
         }
-        if ((file != NULL) && (fclose(file) != 0)) {
+        if ((file != NULL) && (fclose(file) != 0))
+        {
             result = E_NOT_OK;
         }
     }
     interrupted_image = NULL_PTR;
-    if (result == E_OK) {
+    if (result == E_OK)
+    {
         image_size = size;
     }
     return result;
@@ -192,36 +214,47 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
 
 Fls_HostResultType Fls_HostSectorCommit(
     const Fls_StorageType *storage,
-    uint32 offset,
-    const uint8 *source,
-    uint32 length)
+    uint32                 offset,
+    const uint8           *source,
+    uint32                 length)
 {
-    const char *path = storage->backing_file;
-    uint8 *image = storage->image;
-    uint8 *target = &image[offset];
+    const char           *path      = storage->backing_file;
+    uint8                *image     = storage->image;
+    uint8                *target    = &image[offset];
     const Fls_HostCutType injection = take_cut();
-    const boolean cut = injection.armed && (injection.remaining <= length);
-    const uint32 count = cut ? injection.remaining : length;
-    Fls_HostResultType result;
-    if ((source != NULL_PTR) && !can_program(target, source, count)) {
+    const boolean         cut       = injection.armed && (injection.remaining <= length);
+    const uint32          count     = cut ? injection.remaining : length;
+    Fls_HostResultType    result;
+    if ((source != NULL_PTR) && !can_program(target, source, count))
+    {
         result = FLS_HOST_FAILED;
-    } else if (!persist(path, source, offset, count)) {
+    }
+    else if (!persist(path, source, offset, count))
+    {
         result = FLS_HOST_MEDIA_FAILED;
-    } else {
-        if (source == NULL_PTR) {
+    }
+    else
+    {
+        if (source == NULL_PTR)
+        {
             (void)memset(target, FLS_HOST_ERASED, count);
-        } else {
+        }
+        else
+        {
             (void)memcpy(target, source, count);
         }
         result = FLS_HOST_COMMITTED;
-        if (cut) {
-            if (path == NULL_PTR) {
+        if (cut)
+        {
+            if (path == NULL_PTR)
+            {
                 interrupted_image = image;
             }
             result = FLS_HOST_POWER_LOSS;
         }
     }
-    if (injection.armed && (result != FLS_HOST_POWER_LOSS)) {
+    if (injection.armed && (result != FLS_HOST_POWER_LOSS))
+    {
         const uint32 committed = (result == FLS_HOST_COMMITTED) ? count : 0u;
         retain_cut(injection.remaining - committed);
     }

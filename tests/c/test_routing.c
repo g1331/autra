@@ -11,14 +11,20 @@
 #include "SchM_PduR.h"
 #include "unity.h"
 
-enum { COM_TX = 7u, ROUTER_TX = 8u, CAN_TX = 9u, UNKNOWN_TX = 10u };
+enum
+{
+    COM_TX     = 7u,
+    ROUTER_TX  = 8u,
+    CAN_TX     = 9u,
+    UNKNOWN_TX = 10u
+};
 
-static boolean held;
-static uint8 sent;
-static uint8 confirmed;
-static Std_ReturnType lower_result;
-static uint8 payload[] = {0xB2u, 0xA1u};
-static const PduInfoType frame = {.SduDataPtr = payload, .SduLength = sizeof(payload)};
+static boolean           held;
+static uint8             sent;
+static uint8             confirmed;
+static Std_ReturnType    lower_result;
+static uint8             payload[] = {0xB2u, 0xA1u};
+static const PduInfoType frame     = {.SduDataPtr = payload, .SduLength = sizeof(payload)};
 
 static void enter_area(void)
 {
@@ -32,10 +38,22 @@ static void exit_area(void)
     held = FALSE;
 }
 
-void SchM_Enter_LSduR_LSDUR_STATE(void) { enter_area(); }
-void SchM_Exit_LSduR_LSDUR_STATE(void) { exit_area(); }
-void SchM_Enter_PduR_PDUR_STATE(void) { enter_area(); }
-void SchM_Exit_PduR_PDUR_STATE(void) { exit_area(); }
+void SchM_Enter_LSduR_LSDUR_STATE(void)
+{
+    enter_area();
+}
+void SchM_Exit_LSduR_LSDUR_STATE(void)
+{
+    exit_area();
+}
+void SchM_Enter_PduR_PDUR_STATE(void)
+{
+    enter_area();
+}
+void SchM_Exit_PduR_PDUR_STATE(void)
+{
+    exit_area();
+}
 
 Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *info)
 {
@@ -62,61 +80,64 @@ static Std_ReturnType transmit_to_lsdur(PduIdType id, const PduInfoType *info)
 }
 
 static const LSduR_TxRouteType lower_route = {
-    .module = LSDUR_UP_PDUR,
-    .upper = ROUTER_TX,
-    .lower = CAN_TX,
+    .module       = LSDUR_UP_PDUR,
+    .upper        = ROUTER_TX,
+    .lower        = CAN_TX,
     .confirmation = PduR_CanIfTxConfirmation,
 };
 static const LSduR_PBConfigType lsdu_config = {
-    .id = 1u,
-    .transmit = &lower_route,
+    .id             = 1u,
+    .transmit       = &lower_route,
     .transmit_count = 1u,
 };
 static const PduR_TxRouteType upper_route = {
-    .module = PDUR_UP_COM,
-    .upper = COM_TX,
+    .module       = PDUR_UP_COM,
+    .upper        = COM_TX,
     .lower_module = PDUR_LO_LSDUR,
-    .lower = ROUTER_TX,
-    .transmit = transmit_to_lsdur,
+    .lower        = ROUTER_TX,
+    .transmit     = transmit_to_lsdur,
     .confirmation = com_confirmation,
 };
 static const PduR_PBConfigType pdu_config = {
-    .id = 1u,
-    .transmit = &upper_route,
+    .id             = 1u,
+    .transmit       = &upper_route,
     .transmit_count = 1u,
 };
 
 void setUp(void)
 {
-    sent = 0u;
-    confirmed = 0u;
+    sent         = 0u;
+    confirmed    = 0u;
     lower_result = E_OK;
 }
 
-void tearDown(void) { TEST_ASSERT_FALSE(held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(held);
+}
 
 static void routing_rejects_invalid_configs_without_publishing_them(void)
 {
     static const LSduR_TxRouteType no_lower_callback = {
         .module = LSDUR_UP_PDUR,
-        .upper = ROUTER_TX,
-        .lower = CAN_TX,
+        .upper  = ROUTER_TX,
+        .lower  = CAN_TX,
     };
     static const LSduR_PBConfigType bad_lower = {
-        .id = 2u,
-        .transmit = &no_lower_callback,
+        .id             = 2u,
+        .transmit       = &no_lower_callback,
         .transmit_count = 1u,
     };
     static const PduR_TxRouteType no_upper_callback = {
-        .module = PDUR_UP_COM,
-        .upper = COM_TX,
+        .module       = PDUR_UP_COM,
+        .upper        = COM_TX,
         .lower_module = PDUR_LO_LSDUR,
-        .lower = ROUTER_TX,
-        .transmit = transmit_to_lsdur,
+        .lower        = ROUTER_TX,
+        .transmit     = transmit_to_lsdur,
     };
     static const PduR_PBConfigType bad_upper = {
-        .id = 2u,
-        .transmit = &no_upper_callback,
+        .id             = 2u,
+        .transmit       = &no_upper_callback,
         .transmit_count = 1u,
     };
 

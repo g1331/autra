@@ -18,10 +18,10 @@ static const Dio_ChannelConfigType test_channels[] = {
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {
-    .ports = test_ports,
-    .port_count = 2u,
-    .channels = test_channels,
-    .channel_count = 3u,
+    .ports            = test_ports,
+    .port_count       = 2u,
+    .channels         = test_channels,
+    .channel_count    = 3u,
     .dev_error_detect = TRUE,
     .flip_channel_api = TRUE,
     .version_info_api = TRUE,
@@ -29,11 +29,12 @@ const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {
 #define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 
-static struct {
+static struct
+{
     unsigned det_count;
-    uint8 last_api;
-    uint8 last_error;
-    boolean held;
+    uint8    last_api;
+    uint8    last_error;
+    boolean  held;
 } obs;
 
 void SchM_Enter_Dio_DIO_STATE(void)
@@ -54,7 +55,7 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT16(DIO_MODULE_ID, ModuleId);
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     ++obs.det_count;
-    obs.last_api = ApiId;
+    obs.last_api   = ApiId;
     obs.last_error = ErrorId;
     return E_OK;
 }
@@ -65,13 +66,16 @@ void setUp(void)
     Dio_HostReset();
 }
 
-void tearDown(void) { TEST_ASSERT_FALSE(obs.held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(obs.held);
+}
 
 /* Verifies: SWS_Dio_00006, 00011, 00027, 00028, 00089, 00189, 00191 */
 static void test_version_channel_and_flip(void)
 {
-    Std_VersionInfoType ver = {0};
-    Dio_LevelType observed = STD_LOW;
+    Std_VersionInfoType ver      = {0};
+    Dio_LevelType       observed = STD_LOW;
 
     Dio_GetVersionInfo(&ver);
     TEST_ASSERT_EQUAL_UINT16(DIO_MODULE_ID, ver.moduleID);
@@ -101,10 +105,10 @@ static void test_version_channel_and_flip(void)
  * Verifies: SWS_Dio_00051, 00084, 00090, 00091, 00092, 00093 */
 static void test_ports_channel_groups_and_det(void)
 {
-    const Dio_ChannelGroupType nibble = {0x000000F0u, 4u, 0u};
-    const Dio_ChannelGroupType bad_port = {0x0000000Fu, 0u, 99u};
+    const Dio_ChannelGroupType nibble     = {0x000000F0u, 4u, 0u};
+    const Dio_ChannelGroupType bad_port   = {0x0000000Fu, 0u, 99u};
     const Dio_ChannelGroupType bad_offset = {0x0000000Fu, 32u, 0u};
-    Dio_PortLevelType port_val = 0u;
+    Dio_PortLevelType          port_val   = 0u;
 
     Dio_WritePort(0u, 0x00000009u);
     TEST_ASSERT_EQUAL_UINT32(0x00000009u, Dio_ReadPort(0u));

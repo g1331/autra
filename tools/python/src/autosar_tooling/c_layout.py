@@ -70,7 +70,7 @@ LEGACY_SECTION_BANNER = re.compile(r"/\*\s*===\s+.+?===\s*\*/")
 CONDITIONAL = re.compile(r"#\s*(?:if|ifdef|ifndef|elif|else|endif)\b")
 ERROR = re.compile(r"#\s*error\b")
 MAPPING = re.compile(r"#\s*define\s+(\w+)_(START|STOP)_SEC_(\w+)\b")
-LINKAGE = re.compile(r'#ifdef __cplusplus\n(?:extern "C" \{|\})\n#endif\b')
+LINKAGE = re.compile(r'#ifdef __cplusplus\n(?:extern "C"\s*\{|\})\n#endif\b')
 
 
 def _comment_misra_r3_1_errors(path: str, comment: str) -> list[str]:

@@ -48,9 +48,9 @@
 #include "Crc_MemMap.h"
 CRC_CODE uint32 Crc_CalculateCRC32P4(
     const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint32 Crc_StartValue32,
-    boolean Crc_IsFirstCall)
+    uint32       Crc_Length,
+    uint32       Crc_StartValue32,
+    boolean      Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0xFFFFFFFFu : (Crc_StartValue32 ^ 0xFFFFFFFFu);
     /* Four shifts per entry. The 16 remainders are local to this call. */
@@ -71,9 +71,11 @@ CRC_CODE uint32 Crc_CalculateCRC32P4(
         0x4F43B179u,
         0x3237CD4Bu,
         0x191BE6A5u};
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint32)Crc_DataPtr[index];
-        for (uint32 nibble = 0u; nibble < 2u; ++nibble) {
+        for (uint32 nibble = 0u; nibble < 2u; ++nibble)
+        {
             crc = (crc >> 4u) ^ table[crc & 0x0Fu];
         }
     }
@@ -86,16 +88,18 @@ CRC_CODE uint32 Crc_CalculateCRC32P4(
 #include "Crc_MemMap.h"
 CRC_CODE uint32 Crc_CalculateCRC32P4(
     const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint32 Crc_StartValue32,
-    boolean Crc_IsFirstCall)
+    uint32       Crc_Length,
+    uint32       Crc_StartValue32,
+    boolean      Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0xFFFFFFFFu : (Crc_StartValue32 ^ 0xFFFFFFFFu);
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint32)Crc_DataPtr[index];
-        for (uint32 bit = 0u; bit < 8u; ++bit) {
+        for (uint32 bit = 0u; bit < 8u; ++bit)
+        {
             const uint32 feedback = ((crc & 1u) != 0u) ? 0xC8DF352Fu : 0u;
-            crc = (crc >> 1u) ^ feedback;
+            crc                   = (crc >> 1u) ^ feedback;
         }
     }
     return (crc ^ 0xFFFFFFFFu);

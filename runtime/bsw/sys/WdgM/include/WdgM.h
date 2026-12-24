@@ -122,102 +122,112 @@ typedef Std_ReturnType (
 /** OS elapsed counter tick hook compatible with AUTOSAR OS GetElapsedValue. */
 typedef Std_ReturnType (*WdgM_GetElapsedValueFnType)(
     WdgM_CounterIdType CounterID,
-    WdgM_TickType *Value,
-    WdgM_TickType *ElapsedValue);
+    WdgM_TickType     *Value,
+    WdgM_TickType     *ElapsedValue);
 
 /** Static descriptor for one Supervised Entity and its valid checkpoints. */
-typedef struct {
-    WdgM_SupervisedEntityIdType se_id;        /**< Unique numeric SE identifier. */
+typedef struct
+{
+    WdgM_SupervisedEntityIdType  se_id;       /**< Unique numeric SE identifier. */
     const WdgM_CheckpointIdType *checkpoints; /**< Array of valid checkpoint IDs for this SE. */
-    uint16 checkpoint_count;                  /**< Number of checkpoints in this SE (>= 1). */
+    uint16                       checkpoint_count; /**< Number of checkpoints in this SE (>= 1). */
 } WdgM_SupervisedEntityConfigType;
 
 /** Per-mode local status activation and alive failure tolerance for one SE. */
-typedef struct {
+typedef struct
+{
     WdgM_SupervisedEntityIdType se_id; /**< Target supervised entity ID. */
     uint8 failed_alive_ref_cycle_tol;  /**< Allowed consecutive failed alive ref cycles. */
 } WdgM_LocalStatusParamType;
 
 /** Per-mode Alive Supervision rule bound to one checkpoint. */
-typedef struct {
-    WdgM_SupervisedEntityIdType se_id;   /**< Target supervised entity ID. */
-    WdgM_CheckpointIdType checkpoint_id; /**< Monitored checkpoint ID. */
-    uint16 expected_indications;         /**< Expected checkpoint count per reference cycle. */
-    uint8 min_margin;                    /**< Allowed count below expected_indications. */
-    uint8 max_margin;                    /**< Allowed count above expected_indications. */
+typedef struct
+{
+    WdgM_SupervisedEntityIdType se_id;         /**< Target supervised entity ID. */
+    WdgM_CheckpointIdType       checkpoint_id; /**< Monitored checkpoint ID. */
+    uint16 expected_indications;  /**< Expected checkpoint count per reference cycle. */
+    uint8  min_margin;            /**< Allowed count below expected_indications. */
+    uint8  max_margin;            /**< Allowed count above expected_indications. */
     uint16 supervision_ref_cycle; /**< Number of MainFunction cycles per evaluation (>= 1). */
 } WdgM_AliveSupervisionConfigType;
 
 /** Per-mode Deadline Supervision rule between a start and stop checkpoint pair. */
-typedef struct {
-    WdgM_SupervisedEntityIdType se_id; /**< Target supervised entity ID. */
-    WdgM_CheckpointIdType start_cp_id; /**< Checkpoint starting the deadline measurement. */
-    WdgM_CheckpointIdType stop_cp_id;  /**< Checkpoint stopping the deadline measurement. */
-    WdgM_CounterIdType os_counter_id;  /**< OS counter used for elapsed tick measurement. */
-    WdgM_TickType min_ticks;           /**< Minimum allowed elapsed counter ticks. */
-    WdgM_TickType max_ticks;           /**< Maximum allowed elapsed counter ticks. */
+typedef struct
+{
+    WdgM_SupervisedEntityIdType se_id;         /**< Target supervised entity ID. */
+    WdgM_CheckpointIdType       start_cp_id;   /**< Checkpoint starting the deadline measurement. */
+    WdgM_CheckpointIdType       stop_cp_id;    /**< Checkpoint stopping the deadline measurement. */
+    WdgM_CounterIdType          os_counter_id; /**< OS counter used for elapsed tick measurement. */
+    WdgM_TickType               min_ticks;     /**< Minimum allowed elapsed counter ticks. */
+    WdgM_TickType               max_ticks;     /**< Maximum allowed elapsed counter ticks. */
 } WdgM_DeadlineSupervisionConfigType;
 
 /** Node entry in a Logical Supervision graph (internal or external). */
-typedef struct {
-    WdgM_SupervisedEntityIdType se_id;   /**< Supervised entity owning this checkpoint. */
-    WdgM_CheckpointIdType checkpoint_id; /**< Checkpoint identifier within se_id. */
-    boolean is_initial;                  /**< TRUE when graph execution may start here. */
-    boolean is_final;                    /**< TRUE when graph execution may terminate here. */
+typedef struct
+{
+    WdgM_SupervisedEntityIdType se_id;         /**< Supervised entity owning this checkpoint. */
+    WdgM_CheckpointIdType       checkpoint_id; /**< Checkpoint identifier within se_id. */
+    boolean                     is_initial;    /**< TRUE when graph execution may start here. */
+    boolean                     is_final;      /**< TRUE when graph execution may terminate here. */
 } WdgM_LogicalNodeConfigType;
 
 /** Directed legal transition between two checkpoints in a Logical Supervision graph. */
-typedef struct {
+typedef struct
+{
     WdgM_SupervisedEntityIdType src_se_id; /**< Source supervised entity ID. */
-    WdgM_CheckpointIdType src_cp_id;       /**< Source checkpoint ID. */
+    WdgM_CheckpointIdType       src_cp_id; /**< Source checkpoint ID. */
     WdgM_SupervisedEntityIdType dst_se_id; /**< Destination supervised entity ID. */
-    WdgM_CheckpointIdType dst_cp_id;       /**< Destination checkpoint ID. */
+    WdgM_CheckpointIdType       dst_cp_id; /**< Destination checkpoint ID. */
 } WdgM_LogicalTransitionConfigType;
 
 /** Logical Supervision graph covering either internal or external transitions. */
-typedef struct {
-    const WdgM_LogicalNodeConfigType *nodes;             /**< Participating checkpoints. */
-    uint16 node_count;                                   /**< Number of nodes in this graph. */
+typedef struct
+{
+    const WdgM_LogicalNodeConfigType       *nodes;       /**< Participating checkpoints. */
+    uint16                                  node_count;  /**< Number of nodes in this graph. */
     const WdgM_LogicalTransitionConfigType *transitions; /**< Legal directed transitions. */
     uint16 transition_count;                             /**< Number of directed transitions. */
 } WdgM_LogicalGraphConfigType;
 
 /** Per-mode watchdog trigger parameters routed through WdgIf. */
-typedef struct {
-    uint8 wdg_device_index;      /**< Target WdgIf device index. */
-    WdgIf_ModeType wdg_mode;     /**< Watchdog mode selected for this WdgM mode. */
-    uint16 trigger_condition_ms; /**< Trigger timeout window in ms (>= 1). */
+typedef struct
+{
+    uint8          wdg_device_index;     /**< Target WdgIf device index. */
+    WdgIf_ModeType wdg_mode;             /**< Watchdog mode selected for this WdgM mode. */
+    uint16         trigger_condition_ms; /**< Trigger timeout window in ms (>= 1). */
 } WdgM_TriggerConfigType;
 
 /** Complete supervision and trigger configuration for one WdgM mode. */
-typedef struct {
+typedef struct
+{
     WdgM_ModeType mode_id;                                /**< Unique numeric mode ID. */
-    uint16 expired_supervision_cycle_tol;                 /**< Allowed global EXPIRED cycles. */
+    uint16        expired_supervision_cycle_tol;          /**< Allowed global EXPIRED cycles. */
     const WdgM_LocalStatusParamType *local_status_params; /**< Active SEs in this mode. */
-    uint8 local_status_param_count;                       /**< Number of active SE entries. */
-    const WdgM_AliveSupervisionConfigType *alive_supervisions; /**< Alive supervision rules. */
-    uint8 alive_count;                                         /**< Number of alive rules. */
-    const WdgM_DeadlineSupervisionConfigType *deadlines;       /**< Deadline supervision rules. */
-    uint8 deadline_count;                                      /**< Number of deadline rules. */
-    const WdgM_LogicalGraphConfigType *logical_graphs;         /**< Logical supervision graphs. */
-    uint8 logical_graph_count;                                 /**< Number of logical graphs. */
-    const WdgM_TriggerConfigType *triggers;                    /**< Watchdog trigger entries. */
-    uint8 trigger_count;                                       /**< Number of trigger entries. */
+    uint8                            local_status_param_count; /**< Number of active SE entries. */
+    const WdgM_AliveSupervisionConfigType    *alive_supervisions; /**< Alive supervision rules. */
+    uint8                                     alive_count;        /**< Number of alive rules. */
+    const WdgM_DeadlineSupervisionConfigType *deadlines;      /**< Deadline supervision rules. */
+    uint8                                     deadline_count; /**< Number of deadline rules. */
+    const WdgM_LogicalGraphConfigType        *logical_graphs; /**< Logical supervision graphs. */
+    uint8                                     logical_graph_count; /**< Number of logical graphs. */
+    const WdgM_TriggerConfigType             *triggers;            /**< Watchdog trigger entries. */
+    uint8                                     trigger_count; /**< Number of trigger entries. */
 } WdgM_ModeConfigType;
 
 /** Top-level configuration set passed to WdgM_Init (SWS_WdgM_91006). */
-typedef struct {
-    WdgM_ModeType initial_mode;                      /**< Mode activated on WdgM_Init. */
-    const WdgM_SupervisedEntityConfigType *entities; /**< All configured SEs. */
-    uint8 entity_count;                              /**< Number of SEs (1..16). */
-    const WdgM_ModeConfigType *modes;                /**< All configured modes. */
-    uint8 mode_count;                                /**< Number of modes (>= 1). */
-    boolean dev_error_detect;                        /**< TRUE to report DET errors. */
-    boolean off_mode_enabled;                        /**< TRUE to permit WDGIF_OFF_MODE. */
-    boolean enable_timeout_detection;                /**< TRUE to check deadline timeouts. */
-    boolean immediate_reset;                         /**< TRUE for immediate stop on expiry. */
-    WdgM_GetCounterValueFnType get_counter_value;    /**< OS GetCounterValue hook. */
-    WdgM_GetElapsedValueFnType get_elapsed_value;    /**< OS GetElapsedValue hook. */
+typedef struct
+{
+    WdgM_ModeType                          initial_mode;     /**< Mode activated on WdgM_Init. */
+    const WdgM_SupervisedEntityConfigType *entities;         /**< All configured SEs. */
+    uint8                                  entity_count;     /**< Number of SEs (1..16). */
+    const WdgM_ModeConfigType             *modes;            /**< All configured modes. */
+    uint8                                  mode_count;       /**< Number of modes (>= 1). */
+    boolean                                dev_error_detect; /**< TRUE to report DET errors. */
+    boolean                                off_mode_enabled; /**< TRUE to permit WDGIF_OFF_MODE. */
+    boolean                    enable_timeout_detection; /**< TRUE to check deadline timeouts. */
+    boolean                    immediate_reset;          /**< TRUE for immediate stop on expiry. */
+    WdgM_GetCounterValueFnType get_counter_value;        /**< OS GetCounterValue hook. */
+    WdgM_GetElapsedValueFnType get_elapsed_value;        /**< OS GetElapsedValue hook. */
 } WdgM_ConfigType;
 
 /* ============================================================================

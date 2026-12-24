@@ -76,34 +76,36 @@
  * A functional receive entry has no transmit path. The n_* timers count calls of
  * CanTp_MainFunction.
  */
-typedef struct {
+typedef struct
+{
     PduIdType receive;        /**< Rx N-SDU (CanTpRxNSduId, ECUC_CanTp_00301). */
     PduIdType transmit;       /**< Tx N-SDU (CanTpTxNSduId, ECUC_CanTp_00268). */
     PduIdType lower_receive;  /**< Rx N-PDU (CanTpRxNPduId, ECUC_CanTp_00258). */
     PduIdType lower_transmit; /**< Tx N-PDU (CanTpTxNPduConfirmationPduId, ECUC_CanTp_00286). */
-    uint32 maximum_length;    /**< Largest Tx N-SDU or functional Rx SDU, in bytes. */
-    uint32 n_as;              /**< N_As in periods (CanTpNas, ECUC_CanTp_00263). */
-    uint32 n_ar;              /**< N_Ar in periods (CanTpNar, ECUC_CanTp_00277). */
-    uint32 n_br;              /**< N_Br in periods (CanTpNbr, ECUC_CanTp_00245). */
-    uint32 n_bs;              /**< N_Bs in periods (CanTpNbs, ECUC_CanTp_00264). */
-    uint32 n_cr;              /**< N_Cr in periods (CanTpNcr, ECUC_CanTp_00279). */
-    uint32 n_cs;              /**< N_Cs in periods (CanTpNcs, ECUC_CanTp_00265). */
-    uint16 main_period_ms;    /**< Period in ms (CanTpMainFunctionPeriod, ECUC_CanTp_00240). */
-    uint8 wait_frame_max;     /**< FC(WAIT) limit, 0: none (CanTpRxWftMax, ECUC_CanTp_00251). */
-    uint8 padding;            /**< Fill byte (CanTpPaddingByte, ECUC_CanTp_00298). */
+    uint32    maximum_length; /**< Largest Tx N-SDU or functional Rx SDU, in bytes. */
+    uint32    n_as;           /**< N_As in periods (CanTpNas, ECUC_CanTp_00263). */
+    uint32    n_ar;           /**< N_Ar in periods (CanTpNar, ECUC_CanTp_00277). */
+    uint32    n_br;           /**< N_Br in periods (CanTpNbr, ECUC_CanTp_00245). */
+    uint32    n_bs;           /**< N_Bs in periods (CanTpNbs, ECUC_CanTp_00264). */
+    uint32    n_cr;           /**< N_Cr in periods (CanTpNcr, ECUC_CanTp_00279). */
+    uint32    n_cs;           /**< N_Cs in periods (CanTpNcs, ECUC_CanTp_00265). */
+    uint16    main_period_ms; /**< Period in ms (CanTpMainFunctionPeriod, ECUC_CanTp_00240). */
+    uint8     wait_frame_max; /**< FC(WAIT) limit, 0: none (CanTpRxWftMax, ECUC_CanTp_00251). */
+    uint8     padding;        /**< Fill byte (CanTpPaddingByte, ECUC_CanTp_00298). */
     PduIdType upper_receive;  /**< PduR ID of the Rx N-SDU, from its Pdu reference. */
     PduIdType upper_transmit; /**< PduR ID of the Tx N-SDU, from its Pdu reference. */
-    uint8 tx_dl;              /**< TX_DL from the EcuC Tx data N-PDU PduLength. */
-    uint8 rx_max_dl;          /**< Largest CAN_DL of the configured Rx N-PDU. */
-    uint8 rx_block_size;      /**< CFs per receive block, or 0 for an unlimited block. */
-    boolean functional_rx;    /**< TRUE for a receive-only functional SF route. */
-    boolean cancel_tx;        /**< CanTpTc enables Tx cancellation (ECUC_CanTp_00282). */
+    uint8     tx_dl;          /**< TX_DL from the EcuC Tx data N-PDU PduLength. */
+    uint8     rx_max_dl;      /**< Largest CAN_DL of the configured Rx N-PDU. */
+    uint8     rx_block_size;  /**< CFs per receive block, or 0 for an unlimited block. */
+    boolean   functional_rx;  /**< TRUE for a receive-only functional SF route. */
+    boolean   cancel_tx;      /**< CanTpTc enables Tx cancellation (ECUC_CanTp_00282). */
 } CanTp_ConnectionConfigType;
 
 /** Generated CanTp configuration (SWS_CanTp_00340). */
-typedef struct {
-    const CanTp_ConnectionConfigType *connections; /**< Connection table retained by CanTp. */
-    uint32 connection_count;                       /**< Number of entries in connections. */
+typedef struct
+{
+    const CanTp_ConnectionConfigType *connections;      /**< Connection table retained by CanTp. */
+    uint32                            connection_count; /**< Number of entries in connections. */
 } CanTp_ConfigType;
 
 /* ============================================================================

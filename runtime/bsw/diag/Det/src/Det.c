@@ -45,20 +45,30 @@ static boolean det_ready DET_VAR_CLEARED; /**< DET_STATE; Init publishes configu
 static DET_CODE boolean Det_ValidConfig(const Det_ConfigType *ConfigPtr)
 {
     boolean valid = TRUE;
-    if ((ConfigPtr->error_hook_count != 0u) && (ConfigPtr->error_hooks == NULL)) {
+    if ((ConfigPtr->error_hook_count != 0u) && (ConfigPtr->error_hooks == NULL))
+    {
         valid = FALSE;
-    } else {
-        for (uint16 index = 0u; index < ConfigPtr->error_hook_count; ++index) {
-            if (ConfigPtr->error_hooks[index] == NULL_PTR) {
+    }
+    else
+    {
+        for (uint16 index = 0u; index < ConfigPtr->error_hook_count; ++index)
+        {
+            if (ConfigPtr->error_hooks[index] == NULL_PTR)
+            {
                 valid = FALSE;
             }
         }
     }
-    if ((ConfigPtr->runtime_callout_count != 0u) && (ConfigPtr->runtime_callouts == NULL)) {
+    if ((ConfigPtr->runtime_callout_count != 0u) && (ConfigPtr->runtime_callouts == NULL))
+    {
         valid = FALSE;
-    } else {
-        for (uint16 index = 0u; index < ConfigPtr->runtime_callout_count; ++index) {
-            if (ConfigPtr->runtime_callouts[index] == NULL_PTR) {
+    }
+    else
+    {
+        for (uint16 index = 0u; index < ConfigPtr->runtime_callout_count; ++index)
+        {
+            if (ConfigPtr->runtime_callouts[index] == NULL_PTR)
+            {
                 valid = FALSE;
             }
         }
@@ -77,17 +87,19 @@ static DET_CODE boolean Det_ValidConfig(const Det_ConfigType *ConfigPtr)
 DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr)
 {
     SchM_Enter_Det_DET_STATE();
-    det_ready = FALSE;
+    det_ready         = FALSE;
     det_configuration = NULL_PTR;
     SchM_Exit_Det_DET_STATE();
-    if (ConfigPtr != NULL_PTR) {
-        if (Det_ValidConfig(ConfigPtr) == FALSE) {
+    if (ConfigPtr != NULL_PTR)
+    {
+        if (Det_ValidConfig(ConfigPtr) == FALSE)
+        {
             Det_PlatformHalt();
         }
     }
     SchM_Enter_Det_DET_STATE();
     det_configuration = ConfigPtr;
-    det_ready = TRUE;
+    det_ready         = TRUE;
     SchM_Exit_Det_DET_STATE();
 }
 
@@ -101,14 +113,17 @@ Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 Err
 {
     const Det_ConfigType *config = NULL_PTR;
     SchM_Enter_Det_DET_STATE();
-    if (det_ready == TRUE) {
+    if (det_ready == TRUE)
+    {
         config = det_configuration;
     }
     SchM_Exit_Det_DET_STATE();
     /* Callouts are caller code: they run outside the area, and may report again. */
-    if (config != NULL_PTR) {
+    if (config != NULL_PTR)
+    {
         uint16 index;
-        for (index = 0u; index < config->runtime_callout_count; ++index) {
+        for (index = 0u; index < config->runtime_callout_count; ++index)
+        {
             (void)config->runtime_callouts[index](ModuleId, InstanceId, ApiId, ErrorId);
         }
     }
@@ -122,14 +137,18 @@ Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     const Det_ConfigType *config = NULL_PTR;
     SchM_Enter_Det_DET_STATE();
-    if (det_ready == TRUE) {
+    if (det_ready == TRUE)
+    {
         config = det_configuration;
     }
     SchM_Exit_Det_DET_STATE();
-    if (config != NULL_PTR) {
-        if (Det_PlatformEnterDevelopmentReport() == TRUE) {
+    if (config != NULL_PTR)
+    {
+        if (Det_PlatformEnterDevelopmentReport() == TRUE)
+        {
             uint16 index;
-            for (index = 0u; index < config->error_hook_count; ++index) {
+            for (index = 0u; index < config->error_hook_count; ++index)
+            {
                 (void)config->error_hooks[index](ModuleId, InstanceId, ApiId, ErrorId);
             }
         }
@@ -138,7 +157,8 @@ Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
     /* The platform halt never returns. Retain the standard signature without a
      * fabricated return status even if an invalid adapter were linked.
      */
-    for (;;) {
+    for (;;)
+    {
     }
 }
 #define DET_STOP_SEC_CODE

@@ -49,7 +49,10 @@ DIO_CODE Std_ReturnType Dio_HostGetPortLevel(Dio_PortType PortId, Dio_PortLevelT
     return Dio_GetVirtualPortLevel(PortId, LevelPtr);
 }
 
-DIO_CODE void Dio_HostReset(void) { Dio_ResetVirtualState(); }
+DIO_CODE void Dio_HostReset(void)
+{
+    Dio_ResetVirtualState();
+}
 
 #define DIO_STOP_SEC_CODE
 #include "Dio_MemMap.h"

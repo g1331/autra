@@ -35,8 +35,14 @@ OS_MEMMAP void ErrorHook(StatusType Error)
     Os_TargetTrace((uint8)'e');
 }
 
-OS_MEMMAP void PreTaskHook(void) { Os_TargetTrace((uint8)'p'); }
+OS_MEMMAP void PreTaskHook(void)
+{
+    Os_TargetTrace((uint8)'p');
+}
 
-OS_MEMMAP void PostTaskHook(void) { Os_TargetTrace((uint8)'q'); }
+OS_MEMMAP void PostTaskHook(void)
+{
+    Os_TargetTrace((uint8)'q');
+}
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

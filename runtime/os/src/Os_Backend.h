@@ -26,14 +26,16 @@
 #include "Os_Arti.h"
 #define OS_KERNEL_YIELD_INTERRUPT    0u
 #define OS_CONTROLLED_TICK_INTERRUPT 1u
-typedef struct {
-    Os_HookPhaseType phase;
-    OSServiceIdType service;
+typedef struct
+{
+    Os_HookPhaseType       phase;
+    OSServiceIdType        service;
     Os_ErrorParametersType parameters;
-    Os_ArtiCallerType arti;
+    Os_ArtiCallerType      arti;
 } Os_ErrorContextType;
 
-typedef struct {
+typedef struct
+{
     uint32 tasks;
     uint32 isrs;
 } Os_ResourceAccessType;
@@ -153,7 +155,10 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error);
 void Os_HostCaptureBeforeClose(StatusType error);
 #else
 /* No emitted function or sanitizer entry in ordinary builds. */
-static AUTRA_FORCE_INLINE void Os_HostCaptureBeforeClose(StatusType error) { (void)error; }
+static AUTRA_FORCE_INLINE void Os_HostCaptureBeforeClose(StatusType error)
+{
+    (void)error;
+}
 #endif
 #ifdef __linux__
 #define OS_START_SEC_CODE

@@ -68,10 +68,11 @@ typedef Std_ReturnType (*BswM_ModeActionType)(NetworkHandleType Network, ComM_Mo
  * The ComM input starts as BswMModeInitValue COMM_NO_COMMUNICATION and every rule
  * as BSWM_FALSE; no rule is evaluated before the first indication.
  */
-typedef struct {
-    const NetworkHandleType *channels; /**< Indicated channels (BswMComMChannelRef). */
-    uint16 channel_count;              /**< Number of entries in channels. */
-    BswM_ModeActionType action;        /**< Rule action lists (BswMRuleTrueActionList). */
+typedef struct
+{
+    const NetworkHandleType *channels;      /**< Indicated channels (BswMComMChannelRef). */
+    uint16                   channel_count; /**< Number of entries in channels. */
+    BswM_ModeActionType      action;        /**< Rule action lists (BswMRuleTrueActionList). */
     void (*action_failed)(NetworkHandleType Network); /**< Optional channel failure callout. */
 } BswM_ConfigType;
 

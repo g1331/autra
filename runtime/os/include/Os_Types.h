@@ -98,7 +98,8 @@ typedef uint64 TickType;
 /** OSEK OS 2.2.3 13.6.1 pointer to caller-owned Counter tick storage. */
 typedef TickType *TickRefType;
 /** OSEK OS 2.2.3 13.6.1 immutable Alarm Counter limits and time-base properties. */
-typedef struct {
+typedef struct
+{
     TickType maxallowedvalue; /**< Largest Counter tick value (OSEK OS 2.2.3 13.6.1). */
     TickType ticksperbase;    /**< Counter ticks per time base (OSEK OS 2.2.3 13.6.1). */
     TickType mincycle; /**< Minimum cyclic Alarm period in Counter ticks (OSEK OS 2.2.3 13.6.1). */

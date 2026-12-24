@@ -61,7 +61,7 @@
  * Ownership: No pointer retained.
  */
 BSWM_CODE void BswM_CanSM_CurrentState(
-    NetworkHandleType Network,
+    NetworkHandleType          Network,
     CanSM_BswMCurrentStateType CurrentState);
 
 /** Read the current CanSM input port value.

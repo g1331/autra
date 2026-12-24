@@ -68,9 +68,10 @@
  * ============================================================================ */
 
 /** COM initialization state (SWS_Com_00819). */
-typedef enum {
+typedef enum
+{
     COM_UNINIT = 0, /**< No valid configuration; reset state. */
-    COM_INIT = 1    /**< Configuration is valid and services are usable. */
+    COM_INIT   = 1  /**< Configuration is valid and services are usable. */
 } Com_StatusType;
 
 /** Zero-based generated signal handle (SWS_Com_00820). */
@@ -83,7 +84,8 @@ typedef uint16 Com_SignalGroupIdType;
 typedef uint16 Com_IpduGroupIdType;
 
 /** Generated native representation of ComSignalType. */
-typedef enum {
+typedef enum
+{
     COM_UINT8,   /**< Native uint8. */
     COM_UINT16,  /**< Native uint16. */
     COM_UINT32,  /**< Native uint32. */
@@ -96,38 +98,41 @@ typedef enum {
 } Com_IntegerType;
 
 /** Signal layout in its logical I-PDU. The generator validates the occupied bit set. */
-typedef struct {
-    Com_SignalIdType signal_id;      /**< ComSignal symbolic handle. */
-    Com_IntegerType type;            /**< Native type passed to signal services. */
-    uint16 start_bit;                /**< LSB for Intel, MSB for Motorola. */
-    uint16 bit_length;               /**< Network width, including array bytes × 8. */
-    boolean big_endian;              /**< TRUE for Motorola sawtooth ordering. */
-    uint32 initial_value;            /**< ComSignalInitValue encoded in bit_length bits. */
-    uint32 timeout_ticks;            /**< ComTimeout in Rx-main periods; 0 disables it. */
-    CbkHandleIdType callback_handle; /**< ComUserCbkHandleId for the configured notification. */
-    const uint8 *array_initial;      /**< Array initial bytes; NULL selects zero bytes. */
-    uint16 notification_depth;       /**< Frame snapshots reserved for a queued receiver. */
+typedef struct
+{
+    Com_SignalIdType signal_id;          /**< ComSignal symbolic handle. */
+    Com_IntegerType  type;               /**< Native type passed to signal services. */
+    uint16           start_bit;          /**< LSB for Intel, MSB for Motorola. */
+    uint16           bit_length;         /**< Network width, including array bytes × 8. */
+    boolean          big_endian;         /**< TRUE for Motorola sawtooth ordering. */
+    uint32           initial_value;      /**< ComSignalInitValue encoded in bit_length bits. */
+    uint32           timeout_ticks;      /**< ComTimeout in Rx-main periods; 0 disables it. */
+    CbkHandleIdType  callback_handle;    /**< ComUserCbkHandleId for the configured notification. */
+    const uint8     *array_initial;      /**< Array initial bytes; NULL selects zero bytes. */
+    uint16           notification_depth; /**< Frame snapshots reserved for a queued receiver. */
 } Com_SignalConfigType;
 
 /** One logical I-PDU and its signal table slice. */
-typedef struct {
-    PduIdType pdu;         /**< Generated COM Rx or PduR Tx handle. */
-    boolean receive;       /**< TRUE for RECEIVE; FALSE for SEND. */
-    uint8 length;          /**< Logical I-PDU length in bytes. */
-    uint8 unused_byte;     /**< ComTxIPduUnusedAreasDefault repeated over unused PDU bits. */
-    uint16 first_signal;   /**< First signal table index for this I-PDU. */
-    uint16 signal_count;   /**< Number of consecutive signal rows. */
-    uint16 deferred_depth; /**< Number of receive frames retained for the Rx main function. */
+typedef struct
+{
+    PduIdType pdu;            /**< Generated COM Rx or PduR Tx handle. */
+    boolean   receive;        /**< TRUE for RECEIVE; FALSE for SEND. */
+    uint8     length;         /**< Logical I-PDU length in bytes. */
+    uint8     unused_byte;    /**< ComTxIPduUnusedAreasDefault repeated over unused PDU bits. */
+    uint16    first_signal;   /**< First signal table index for this I-PDU. */
+    uint16    signal_count;   /**< Number of consecutive signal rows. */
+    uint16    deferred_depth; /**< Number of receive frames retained for the Rx main function. */
 #if (COM_FIRST_TIMEOUT == STD_ON)
     uint32 first_ticks; /**< Minimum first deadline in Rx periods, zero waits for reception. */
 #endif
 } Com_PduConfigType;
 
 /** One signal group occupies a consecutive slice of its I-PDU signal table. */
-typedef struct {
-    Com_SignalGroupIdType id; /**< Symbolic group handle. */
-    uint16 first_signal;      /**< First member; also supplies the Rx callback handle. */
-    uint16 signal_count;      /**< Number of members in the slice. */
+typedef struct
+{
+    Com_SignalGroupIdType id;           /**< Symbolic group handle. */
+    uint16                first_signal; /**< First member; also supplies the Rx callback handle. */
+    uint16                signal_count; /**< Number of members in the slice. */
 } Com_SignalGroupConfigType;
 
 /** Generated RTE receive/timeout callback; handle is ComUserCbkHandleId, called outside COM_STATE.
@@ -149,24 +154,27 @@ typedef boolean (*Com_TxCalloutType)(PduIdType id, PduInfoType *info);
 typedef boolean (*Com_RxCalloutType)(PduIdType id, const PduInfoType *info);
 
 /** Selected wire formats for the COM protection adapter. */
-typedef enum {
+typedef enum
+{
     COM_P01, /**< DataID BOTH, four-bit counter modulo 15. */
     COM_P02, /**< Counter-indexed DataID list. */
     COM_P05  /**< Little-endian CRC16 and eight-bit counter. */
 } Com_ProfileType;
 
 /** Validated header positions within the logical I-PDU. */
-typedef struct {
-    Com_ProfileType profile; /**< Wire format. */
-    uint8 crc_byte;          /**< Byte offset of first CRC byte. */
-    uint16 counter_bit;      /**< Counter offset, aligned to its width. */
-    uint8 delta;             /**< Maximum accepted forward distance. */
-    uint16 data_id;          /**< P01 or P05 identifier. */
-    const uint8 *ids;        /**< P02 list of sixteen identifiers. */
+typedef struct
+{
+    Com_ProfileType profile;     /**< Wire format. */
+    uint8           crc_byte;    /**< Byte offset of first CRC byte. */
+    uint16          counter_bit; /**< Counter offset, aligned to its width. */
+    uint8           delta;       /**< Maximum accepted forward distance. */
+    uint16          data_id;     /**< P01 or P05 identifier. */
+    const uint8    *ids;         /**< P02 list of sixteen identifiers. */
 } Com_ProtectionType;
 
 /** Last result of checking a received protected I-PDU. */
-typedef enum {
+typedef enum
+{
     COM_E2E_ERROR,         /**< Absent frame, length, header or CRC error. */
     COM_E2E_OK,            /**< Accepted sequence. */
     COM_E2E_REPEATED,      /**< Same counter. */
@@ -174,43 +182,46 @@ typedef enum {
 } Com_CheckType;
 
 /** Optional policy per PDU, indexed in the same order as pdus. */
-typedef struct {
-    uint32 period;                        /**< Cyclic interval in main calls, zero disables. */
-    uint32 delay;                         /**< Minimum spacing in main calls. */
-    uint32 repetition;                    /**< Spacing of repeated requests. */
-    boolean direct;                       /**< Direct component enabled for DIRECT and MIXED. */
-    uint8 count;                          /**< Additional confirmations required. */
-    Com_TxCalloutType tx;                 /**< Optional transmit veto. */
-    Com_RxCalloutType rx;                 /**< Optional receive filter. */
+typedef struct
+{
+    uint32                    period;     /**< Cyclic interval in main calls, zero disables. */
+    uint32                    delay;      /**< Minimum spacing in main calls. */
+    uint32                    repetition; /**< Spacing of repeated requests. */
+    boolean                   direct;     /**< Direct component enabled for DIRECT and MIXED. */
+    uint8                     count;      /**< Additional confirmations required. */
+    Com_TxCalloutType         tx;         /**< Optional transmit veto. */
+    Com_RxCalloutType         rx;         /**< Optional receive filter. */
     const Com_ProtectionType *protection; /**< Optional E2E wire format. */
 } Com_PolicyType;
 
 /** Transfer property and acknowledgement for a signal or group leader. */
-typedef struct {
-    boolean triggered;        /**< A successful write schedules a direct request. */
-    Com_NotificationType ack; /**< Optional successful transmission notification. */
+typedef struct
+{
+    boolean              triggered; /**< A successful write schedules a direct request. */
+    Com_NotificationType ack;       /**< Optional successful transmission notification. */
 } Com_TransferType;
 #endif
 
 /** Implementation configuration (SWS_Com_00825); counts and callback bindings are derived from the
  * validated COM/PduR plan, not independent ECUC parameters. */
-typedef struct {
-    const Com_PduConfigType *pdus;       /**< Immutable PDU table; must be non-NULL. */
-    uint16 pdu_count;                    /**< Number of PDU rows within generated capacity. */
-    const Com_SignalConfigType *signals; /**< Immutable signal table; must be non-NULL. */
-    uint16 signal_count;                 /**< Number of signal rows within generated capacity. */
+typedef struct
+{
+    const Com_PduConfigType    *pdus;      /**< Immutable PDU table; must be non-NULL. */
+    uint16                      pdu_count; /**< Number of PDU rows within generated capacity. */
+    const Com_SignalConfigType *signals;   /**< Immutable signal table; must be non-NULL. */
+    uint16 signal_count;                   /**< Number of signal rows within generated capacity. */
     Com_IpduGroupIdType
         receive_group; /**< The configured ComIPduGroup handle; contains Rx PDUs only. */
     Com_NotificationType
         receive_notification; /**< Required when any Rx PDU exists; called outside COM_STATE. */
     Com_NotificationType
-        timeout_notification;  /**< Required when any Rx PDU exists; called outside COM_STATE. */
-    Com_TransmitType transmit; /**< Required when any Tx PDU exists; called outside COM_STATE. */
+        timeout_notification;     /**< Required when any Rx PDU exists; called outside COM_STATE. */
+    Com_TransmitType    transmit; /**< Required when any Tx PDU exists; called outside COM_STATE. */
     Com_TxRejectionType tx_rejection;        /**< Required for Tx; snapshots with transmit. */
     const Com_SignalGroupConfigType *groups; /**< Optional group table. */
     uint16 group_count;                      /**< Number of group rows within generated capacity. */
 #if (COM_EXTENDED == STD_ON)
-    const Com_PolicyType *policies;    /**< Optional table of pdu_count policies. */
+    const Com_PolicyType   *policies;  /**< Optional table of pdu_count policies. */
     const Com_TransferType *transfers; /**< Optional table of signal_count bindings. */
 #endif
 } Com_ConfigType;

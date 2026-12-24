@@ -864,7 +864,7 @@ pub(in crate::integration) fn profile_header(
                     switch(client.is_some_and(|c| c.cancel_rx)),
                 ),
             ],
-            "Cancellation services provided to the upper CDD.",
+            "Upper CDD cancellation services.",
         ));
         let lower = if client.is_some() {
             "PDUR_LO_CANTP"

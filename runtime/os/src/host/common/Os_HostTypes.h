@@ -31,7 +31,8 @@ typedef LONG Os_Atomic32Type;
 /** Native eight-byte atomic storage; Linux requires always-lock-free operations. */
 typedef uint64_t Os_Atomic64Type;
 /* The type bounds reject incompatible native cells without declaring unused guard types. */
-enum {
+enum
+{
     OS_ATOMIC32_WIDTH = sizeof(
         char[(sizeof(Os_Atomic32Type) == sizeof(int32_t)) ? 1 : -1]), /**< Reject incompatible
                                                                          32-bit cell width. */

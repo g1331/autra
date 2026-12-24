@@ -35,7 +35,8 @@ pub(super) fn emit(
 /** SWS_BSW_00200: symbolic handles for the selected FiMFID containers. */
 {defines}
 {types}/** Monitor inhibition predicates. */
-typedef enum {{
+typedef enum
+{{
     FIM_LAST_FAILED, /**< TF set. */
     FIM_NOT_TESTED, /**< TNCTOC set. */
     FIM_TESTED, /**< TNCTOC clear. */
@@ -43,7 +44,8 @@ typedef enum {{
 }} FiM_MaskType;
 
 /** One expanded event-to-function inhibition relation. */
-typedef struct {{
+typedef struct
+{{
     uint32 event; /**< Index in FiM_Events. */
     uint32 function; /**< Index in FiM_Functions. */
     FiM_MaskType mask; /**< Monitor predicate. */
@@ -78,32 +80,50 @@ extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LIN
         "include/FiM_Cfg.h",
         c_layout::header("FIM_CFG_H", &header),
     )?;
-    let events = dem
+    let event_items: Vec<c_layout::Item> = dem
         .events
         .iter()
-        .map(|e| format!("{}u", e.id))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let functions = handles
+        .map(|e| c_layout::Item::Value(format!("{}u", e.id)))
+        .collect();
+    let func_items: Vec<c_layout::Item> = handles
         .iter()
-        .map(|(symbol, _)| symbol.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let links = config
+        .map(|(symbol, _)| c_layout::Item::Value(symbol.clone()))
+        .collect();
+    let link_rows: Vec<c_layout::Item> = config
         .links
         .iter()
-        .map(|(event, function, mask)| format!("    {{ {event}u, {function}u, {mask} }},\n"))
-        .collect::<String>();
+        .map(|(event, function, mask)| {
+            c_layout::Item::Row(vec![
+                format!("{event}u"),
+                format!("{function}u"),
+                mask.clone(),
+            ])
+        })
+        .collect();
+    let events_def = c_layout::initializer(
+        "FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT]",
+        "",
+        &event_items,
+    );
+    let funcs_def = c_layout::initializer(
+        "FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT]",
+        "",
+        &func_items,
+    );
+    let links_def = c_layout::initializer(
+        "FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LINK_COUNT]",
+        "",
+        &link_rows,
+    );
     let source = format!(
         r#"{includes}#include "FiM_Cfg.h"
 
 {data}#define FIM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
 FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const boolean FiM_Triggered = {triggered};
-FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT] = {{ {events} }};
-FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT] = {{ {functions} }};
-FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LINK_COUNT] = {{
-{links}}};
+{events_def}
+{funcs_def}
+{links_def}
 #define FIM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
 "#,

@@ -58,19 +58,21 @@
 typedef void (*Lin_WakeupNotificationType)(uint32 WakeupSource);
 
 /** Immutable configuration for one LIN MCAL channel. */
-typedef struct {
-    uint8 channel_id;                               /**< Configured LinChannelId. */
-    uint32 baudrate;                                /**< Configured LinChannelBaudRate, bps. */
-    boolean wakeup_support;                         /**< TRUE when bus wakeup is supported. */
-    uint32 wakeup_source_mask;                      /**< Associated EcuM wakeup bitmask. */
+typedef struct
+{
+    uint8                      channel_id;          /**< Configured LinChannelId. */
+    uint32                     baudrate;            /**< Configured LinChannelBaudRate, bps. */
+    boolean                    wakeup_support;      /**< TRUE when bus wakeup is supported. */
+    uint32                     wakeup_source_mask;  /**< Associated EcuM wakeup bitmask. */
     Lin_WakeupNotificationType wakeup_notification; /**< Optional EcuM callback, or NULL_PTR. */
 } Lin_ChannelConfigType;
 
 /** Immutable configuration set passed to Lin_Init (SWS_Lin_00227). */
-typedef struct {
-    const Lin_ChannelConfigType *channels; /**< Array of channel_count channel descriptors. */
-    uint8 channel_count;                   /**< Number of configured channels (1..8). */
-    boolean dev_error_detect;              /**< TRUE when DET reporting is enabled. */
+typedef struct
+{
+    const Lin_ChannelConfigType *channels;      /**< Array of channel_count channel descriptors. */
+    uint8                        channel_count; /**< Number of configured channels (1..8). */
+    boolean                      dev_error_detect; /**< TRUE when DET reporting is enabled. */
 } Lin_ConfigType;
 
 /* ============================================================================
@@ -201,9 +203,9 @@ LIN_CODE Lin_FramePidType Lin_ComputePid(uint8 FrameId);
  * Ownership: No pointer is retained.
  */
 LIN_CODE uint8 Lin_ComputeChecksum(
-    Lin_FramePidType Pid,
-    const uint8 *Data,
-    Lin_FrameDlType Length,
+    Lin_FramePidType     Pid,
+    const uint8         *Data,
+    Lin_FrameDlType      Length,
     Lin_FrameCsModelType CsModel);
 
 #define LIN_STOP_SEC_CODE

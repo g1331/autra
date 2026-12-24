@@ -68,7 +68,12 @@
  *  [03] PRIVATE TYPES
  * ============================================================================ */
 
-typedef enum { FIM_OFF, FIM_PREPARED, FIM_READY } FiM_PhaseType;
+typedef enum
+{
+    FIM_OFF,
+    FIM_PREPARED,
+    FIM_READY
+} FiM_PhaseType;
 
 /* ============================================================================
  *  [04] PRIVATE DATA
@@ -78,7 +83,7 @@ typedef enum { FIM_OFF, FIM_PREPARED, FIM_READY } FiM_PhaseType;
 #include "FiM_MemMap.h"
 static FIM_VAR_CLEARED FiM_PhaseType fim_phase; /**< Ready only after all initial reads. */
 static FIM_VAR_CLEARED boolean fim_inhibited[FIM_LINK_COUNT]; /**< One contribution per relation. */
-static FIM_VAR_CLEARED uint32 fim_counts[FIM_FID_COUNT]; /**< Active contributions by FID index. */
+static FIM_VAR_CLEARED uint32  fim_counts[FIM_FID_COUNT]; /**< Active contributions by FID index. */
 static FIM_VAR_CLEARED uint32
     fim_revision[FIM_EVENT_COUNT]; /**< Discard superseded monitor reads. */
 static FIM_VAR_CLEARED boolean fim_available[FIM_FID_COUNT]; /**< Independent availability gate. */
@@ -94,7 +99,8 @@ static FIM_VAR_CLEARED boolean fim_available[FIM_FID_COUNT]; /**< Independent av
 #include "FiM_MemMap.h"
 static FIM_CODE void FiM_Report(uint8 api, uint8 error)
 {
-    if (error != 0u) {
+    if (error != 0u)
+    {
         /* Det reporting cannot alter the service result. */
         (void)Det_ReportError(FIM_MODULE_ID, 0u, api, error);
     }
@@ -120,8 +126,9 @@ static FIM_CODE boolean FiM_Matches(FiM_MaskType mask, Dem_MonitorStatusType sta
 {
     const boolean failed = (status & DEM_MONITOR_STATUS_TF) != 0u;
     const boolean tested = (status & DEM_MONITOR_STATUS_TNCTOC) == 0u;
-    boolean match;
-    switch (mask) {
+    boolean       match;
+    switch (mask)
+    {
         case FIM_LAST_FAILED:
             match = failed;
             break;
@@ -148,19 +155,26 @@ static FIM_CODE void FiM_Update(uint32 event)
     const uint32 revision = fim_revision[event];
     SchM_Exit_FiM_FIM_STATE();
     Dem_MonitorStatusType status = 0u;
-    const Std_ReturnType result = Dem_GetMonitorStatus(FiM_Events[event], &status);
+    const Std_ReturnType  result = Dem_GetMonitorStatus(FiM_Events[event], &status);
     SchM_Enter_FiM_FIM_STATE();
-    if (revision == fim_revision[event]) {
-        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i) {
+    if (revision == fim_revision[event])
+    {
+        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i)
+        {
             const FiM_LinkType *const link = &FiM_Links[i];
-            if (link->event == event) {
-                const boolean match = FiM_Matches(link->mask, status);
+            if (link->event == event)
+            {
+                const boolean match  = FiM_Matches(link->mask, status);
                 const boolean active = (result == E_OK) && match;
-                if (active != fim_inhibited[i]) {
+                if (active != fim_inhibited[i])
+                {
                     fim_inhibited[i] = active;
-                    if (active) {
+                    if (active)
+                    {
                         ++fim_counts[link->function];
-                    } else {
+                    }
+                    else
+                    {
                         --fim_counts[link->function];
                     }
                 }
@@ -172,12 +186,15 @@ static FIM_CODE void FiM_Update(uint32 event)
 static FIM_CODE uint8 FiM_Find(FiM_FunctionIdType id, uint32 *index)
 {
     uint8 error = FIM_E_UNINIT;
-    if (fim_phase == FIM_READY) {
+    if (fim_phase == FIM_READY)
+    {
         error = FIM_E_FID_OUT_OF_RANGE;
-        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i) {
-            if (FiM_Functions[i] == id) {
+        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i)
+        {
+            if (FiM_Functions[i] == id)
+            {
                 *index = i;
-                error = 0u;
+                error  = 0u;
                 break;
             }
         }
@@ -194,21 +211,26 @@ FIM_CODE void FiM_Init(const FiM_ConfigType *FiMConfigPtr)
     SchM_Enter_FiM_FIM_STATE();
     fim_phase = FIM_OFF;
     /* Invalidate any in-flight reads from a previous activation. */
-    for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
+    for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i)
+    {
         ++fim_revision[i];
     }
-    if (FiMConfigPtr == NULL_PTR) {
-        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i) {
-            fim_counts[i] = 0u;
+    if (FiMConfigPtr == NULL_PTR)
+    {
+        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i)
+        {
+            fim_counts[i]    = 0u;
             fim_available[i] = TRUE;
         }
-        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i) {
+        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i)
+        {
             fim_inhibited[i] = FALSE;
         }
         fim_phase = FIM_PREPARED;
     }
     SchM_Exit_FiM_FIM_STATE();
-    if (FiMConfigPtr != NULL_PTR) {
+    if (FiMConfigPtr != NULL_PTR)
+    {
         FiM_Report(0u, FIM_E_INIT_FAILED);
     }
 }
@@ -217,25 +239,31 @@ FIM_CODE void FiM_DemInit(void)
 {
     SchM_Enter_FiM_FIM_STATE();
     const boolean initialized = fim_phase != FIM_OFF;
-    if (initialized) {
+    if (initialized)
+    {
         fim_phase = FIM_PREPARED;
         /* Invalidate any in-flight reads and clear stale inhibition counts before recomputing. */
-        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
+        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i)
+        {
             ++fim_revision[i];
         }
-        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i) {
+        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i)
+        {
             fim_counts[i] = 0u;
         }
-        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i) {
+        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i)
+        {
             fim_inhibited[i] = FALSE;
         }
-        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
+        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i)
+        {
             FiM_Update(i);
         }
         fim_phase = FIM_READY;
     }
     SchM_Exit_FiM_FIM_STATE();
-    if (!initialized) {
+    if (!initialized)
+    {
         FiM_Report(3u, FIM_E_UNINIT);
     }
 }
@@ -245,12 +273,14 @@ FIM_CODE Std_ReturnType FiM_GetFunctionPermission(FiM_FunctionIdType FID, boolea
     uint32 index = 0u;
     SchM_Enter_FiM_FIM_STATE();
     uint8 error = FiM_Find(FID, &index);
-    if ((error == 0u) && (Permission == NULL_PTR)) {
+    if ((error == 0u) && (Permission == NULL_PTR))
+    {
         error = FIM_E_PARAM_POINTER;
     }
     const boolean permitted = (error == 0u) && (fim_counts[index] == 0u) && fim_available[index];
     SchM_Exit_FiM_FIM_STATE();
-    if (Permission != NULL_PTR) {
+    if (Permission != NULL_PTR)
+    {
         *Permission = permitted;
     }
     FiM_Report(1u, error);
@@ -267,7 +297,8 @@ FIM_CODE Std_ReturnType FiM_SetFunctionAvailable(FiM_FunctionIdType FID, boolean
     uint32 index = 0u;
     SchM_Enter_FiM_FIM_STATE();
     const uint8 error = FiM_Find(FID, &index);
-    if (error == 0u) {
+    if (error == 0u)
+    {
         fim_available[index] = Availability;
     }
     SchM_Exit_FiM_FIM_STATE();
@@ -284,12 +315,16 @@ FIM_CODE void FiM_DemTriggerOnMonitorStatus(Dem_EventIdType EventId)
 {
     uint8 error = FIM_E_UNINIT;
     SchM_Enter_FiM_FIM_STATE();
-    if (fim_phase == FIM_READY) {
+    if (fim_phase == FIM_READY)
+    {
         error = FIM_E_EVENTID_OUT_OF_RANGE;
-        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
-            if (FiM_Events[i] == EventId) {
+        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i)
+        {
+            if (FiM_Events[i] == EventId)
+            {
                 error = 0u;
-                if (FiM_Triggered) {
+                if (FiM_Triggered)
+                {
                     FiM_Update(i);
                 }
                 break;
@@ -304,8 +339,10 @@ FIM_CODE void FiM_MainFunction(void)
 {
     SchM_Enter_FiM_FIM_STATE();
     const boolean ready = fim_phase == FIM_READY;
-    if (ready && !FiM_Triggered) {
-        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
+    if (ready && !FiM_Triggered)
+    {
+        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i)
+        {
             FiM_Update(i);
         }
     }
@@ -319,11 +356,14 @@ FIM_CODE void FiM_MainFunction(void)
 #include "FiM_MemMap.h"
 FIM_CODE void FiM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
-    if (versioninfo == NULL_PTR) {
+    if (versioninfo == NULL_PTR)
+    {
         FiM_Report(4u, FIM_E_PARAM_POINTER);
-    } else {
-        versioninfo->vendorID = 0u;
-        versioninfo->moduleID = FIM_MODULE_ID;
+    }
+    else
+    {
+        versioninfo->vendorID         = 0u;
+        versioninfo->moduleID         = FIM_MODULE_ID;
         versioninfo->sw_major_version = FIM_SW_MAJOR_VERSION;
         versioninfo->sw_minor_version = FIM_SW_MINOR_VERSION;
         versioninfo->sw_patch_version = FIM_SW_PATCH_VERSION;

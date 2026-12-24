@@ -94,7 +94,8 @@ pub(super) fn emit(
             r#"{start}{signature}
 {{
     (void)InstanceId;
-    if ((ModuleId == 35u) && (ApiId == 0x06u) && ((ErrorId == 0xc0u) || (ErrorId == 0xd0u))) {{
+    if ((ModuleId == 35u) && (ApiId == 0x06u) && ((ErrorId == 0xc0u) || (ErrorId == 0xd0u)))
+    {{
         Ecu_TargetReportTransportTimeout();
     }}
     return E_OK;

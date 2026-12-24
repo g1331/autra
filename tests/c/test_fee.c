@@ -23,24 +23,25 @@
 #define BLOCK_A      5u
 #define BLOCK_B      23u
 
-static const char path[] = "fee-unity-flash.bin";
+static const char  path[]   = "fee-unity-flash.bin";
 static const uint8 live_b[] = {0x23u, 0xFFu, 0x89u, 0x11u, 0x43u, 0x80u, 0x34u};
-static uint8 image[IMAGE_BYTES];
-static uint8 buffer[2u * PAGE_BYTES];
-static uint32 index_table[2];
-static uint8 previous[43];
-static uint8 incoming[43];
-static uint8 replacement[43];
-static boolean fee_held;
-static boolean memacc_held;
-static boolean fls_held;
-static boolean allow_det;
-static struct {
+static uint8       image[IMAGE_BYTES];
+static uint8       buffer[2u * PAGE_BYTES];
+static uint32      index_table[2];
+static uint8       previous[43];
+static uint8       incoming[43];
+static uint8       replacement[43];
+static boolean     fee_held;
+static boolean     memacc_held;
+static boolean     fls_held;
+static boolean     allow_det;
+static struct
+{
     unsigned dev_count;
     unsigned rt_count;
-    uint16 module_id;
-    uint8 api_id;
-    uint8 error_id;
+    uint16   module_id;
+    uint8    api_id;
+    uint8    error_id;
     unsigned end_callbacks;
     unsigned err_callbacks;
 } obs;
@@ -82,7 +83,7 @@ static const Fee_ConfigType fee = {
     on_nvm_error};
 
 static const Fls_StorageType storage = {image, path};
-static const Fls_ConfigType fls = {
+static const Fls_ConfigType  fls     = {
     IMAGE_BYTES,
     SECTOR_BYTES,
     PAGE_BYTES,
@@ -94,18 +95,18 @@ static const Fls_ConfigType fls = {
     &storage};
 
 static const MemAcc_SubAddressAreaConfigType memacc_sub[1] = {{
-    .logical_start = 0u,
-    .physical_start = 0u,
-    .length = IMAGE_BYTES,
-    .sector_size = SECTOR_BYTES,
+    .logical_start   = 0u,
+    .physical_start  = 0u,
+    .length          = IMAGE_BYTES,
+    .sector_size     = SECTOR_BYTES,
     .write_page_size = PAGE_BYTES,
-    .read_page_size = 1u,
-    .hw_id = 0u,
+    .read_page_size  = 1u,
+    .hw_id           = 0u,
     .mem_instance_id = 0u,
-    .erase_retries = 0u,
-    .write_retries = 0u,
+    .erase_retries   = 0u,
+    .write_retries   = 0u,
     .use_fls_backend = TRUE,
-    .driver = NULL_PTR,
+    .driver          = NULL_PTR,
 }};
 
 static const MemAcc_AddressAreaConfigType memacc_areas[1] = {{
@@ -169,9 +170,10 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_FALSE(fls_held);
     ++obs.dev_count;
     obs.module_id = ModuleId;
-    obs.api_id = ApiId;
-    obs.error_id = ErrorId;
-    if (!allow_det) {
+    obs.api_id    = ApiId;
+    obs.error_id  = ErrorId;
+    if (!allow_det)
+    {
         TEST_FAIL_MESSAGE("Unexpected DET development error");
     }
     return E_OK;
@@ -185,9 +187,10 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     TEST_ASSERT_FALSE(fls_held);
     ++obs.rt_count;
     obs.module_id = ModuleId;
-    obs.api_id = ApiId;
-    obs.error_id = ErrorId;
-    if (!allow_det) {
+    obs.api_id    = ApiId;
+    obs.error_id  = ErrorId;
+    if (!allow_det)
+    {
         TEST_FAIL_MESSAGE("Unexpected DET runtime error");
     }
     return E_OK;
@@ -202,7 +205,8 @@ static void tick(void)
 
 static void settle(void)
 {
-    for (uint32 step = 0u; (step < 1024u) && (Fee_GetStatus() != MEMIF_IDLE); ++step) {
+    for (uint32 step = 0u; (step < 1024u) && (Fee_GetStatus() != MEMIF_IDLE); ++step)
+    {
         tick();
     }
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fee_GetStatus());
@@ -231,7 +235,8 @@ void setUp(void)
 
 void tearDown(void)
 {
-    if (Fls_GetStatus() != MEMIF_UNINIT) {
+    if (Fls_GetStatus() != MEMIF_UNINIT)
+    {
         Fls_Cancel();
         stop_fls();
     }
@@ -248,10 +253,10 @@ static void initialize(void)
 }
 
 static void expect_read_result(
-    uint16 number,
-    const uint8 *expected,
-    uint16 offset,
-    uint16 length,
+    uint16              number,
+    const uint8        *expected,
+    uint16              offset,
+    uint16              length,
     MemIf_JobResultType expected_result)
 {
     uint8 actual[sizeof(previous)];
@@ -260,7 +265,8 @@ static void expect_read_result(
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
     settle();
     TEST_ASSERT_EQUAL_INT(expected_result, Fee_GetJobResult());
-    if (expected_result == MEMIF_JOB_OK) {
+    if (expected_result == MEMIF_JOB_OK)
+    {
         TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, actual, length);
     }
 }
@@ -309,12 +315,16 @@ static void restore(const uint8 *saved)
 static void cut_write(uint32 cut, boolean invalidate)
 {
     Fls_HostInjectPowerLossAfterBytes(cut);
-    if (invalidate) {
+    if (invalidate)
+    {
         TEST_ASSERT_EQUAL_UINT(E_OK, Fee_InvalidateBlock(BLOCK_A));
-    } else {
+    }
+    else
+    {
         TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Write(BLOCK_A, incoming));
     }
-    for (uint32 step = 0u; (step < 1024u) && (Fls_GetStatus() != MEMIF_UNINIT); ++step) {
+    for (uint32 step = 0u; (step < 1024u) && (Fls_GetStatus() != MEMIF_UNINIT); ++step)
+    {
         tick();
     }
     TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
@@ -420,10 +430,10 @@ static void test_SWS_Fee_00089_cancel_and_erase_immediate_and_det_paths(void)
 
     /* Invalid config with reserved block number 0x0000 or 0xFFFF is rejected by Fee_Init. */
     const Fee_BlockType bad_blocks[1] = {{0xFFFFu, 4u, FALSE, 100u}};
-    Fee_ConfigType bad_cfg = fee;
-    bad_cfg.blocks = bad_blocks;
-    bad_cfg.count = 1u;
-    const unsigned prev_dev = obs.dev_count;
+    Fee_ConfigType      bad_cfg       = fee;
+    bad_cfg.blocks                    = bad_blocks;
+    bad_cfg.count                     = 1u;
+    const unsigned prev_dev           = obs.dev_count;
     Fee_Init(&bad_cfg);
     TEST_ASSERT_EQUAL_UINT(prev_dev + 1u, obs.dev_count);
     TEST_ASSERT_EQUAL_HEX8(FEE_E_INVALID_BLOCK_LEN, obs.error_id);
@@ -436,7 +446,8 @@ static void test_multiple_rotations_preserve_live_blocks(void)
     write_data(BLOCK_B, live_b);
     write_data(BLOCK_A, previous);
     expect_bank(0u);
-    for (uint8 rotation = 1u; rotation <= 5u; ++rotation) {
+    for (uint8 rotation = 1u; rotation <= 5u; ++rotation)
+    {
         write_data(BLOCK_A, incoming);
         write_data(BLOCK_A, replacement);
         expect_bank(rotation % 2u);
@@ -469,16 +480,23 @@ static void check_record_cuts(boolean invalidate)
     snapshot(saved);
     stop_fls();
     const uint32 programmed = invalidate ? (2u * PAGE_BYTES) : RECORD_A;
-    for (uint32 cut = 0u; cut <= programmed; ++cut) {
+    for (uint32 cut = 0u; cut <= programmed; ++cut)
+    {
         restore(saved);
         cut_write(cut, invalidate);
-        if (cut == programmed) {
-            if (invalidate) {
+        if (cut == programmed)
+        {
+            if (invalidate)
+            {
                 expect_read_result(BLOCK_A, NULL_PTR, 0u, sizeof(previous), MEMIF_BLOCK_INVALID);
-            } else {
+            }
+            else
+            {
                 expect_read_result(BLOCK_A, incoming, 0u, sizeof(previous), MEMIF_JOB_OK);
             }
-        } else {
+        }
+        else
+        {
             expect_read_result(BLOCK_A, previous, 0u, sizeof(previous), MEMIF_JOB_OK);
         }
         write_data(BLOCK_A, replacement);
@@ -506,7 +524,8 @@ static void test_every_rotation_cut(void)
     stop_fls();
     /* Receiving, one live copy, the pending record, activation, then obsolete bank erase. */
     const uint32 activation = BANK_HEADER + RECORD_B + RECORD_A;
-    for (uint32 cut = 0u; cut <= (activation + BANK_BYTES); ++cut) {
+    for (uint32 cut = 0u; cut <= (activation + BANK_BYTES); ++cut)
+    {
         restore(saved);
         cut_write(cut, FALSE);
         expect_read_result(

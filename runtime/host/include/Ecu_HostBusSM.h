@@ -59,15 +59,17 @@
  * ============================================================================ */
 
 /** One immutable ComM channel to CanIf controller mapping. */
-typedef struct {
-    NetworkHandleType channel; /**< ComM channel (ComMChannelId). */
-    uint8 controller;          /**< CanIf controller (CanIfCtrlId). */
+typedef struct
+{
+    NetworkHandleType channel;    /**< ComM channel (ComMChannelId). */
+    uint8             controller; /**< CanIf controller (CanIfCtrlId). */
 } Ecu_HostBusSM_ChannelConfigType;
 
 /** Generated immutable BusSM channels. */
-typedef struct {
-    const Ecu_HostBusSM_ChannelConfigType *channels; /**< Channel-to-controller mappings. */
-    uint16 channel_count;                            /**< Number of mappings. */
+typedef struct
+{
+    const Ecu_HostBusSM_ChannelConfigType *channels;      /**< Channel-to-controller mappings. */
+    uint16                                 channel_count; /**< Number of mappings. */
 } Ecu_HostBusSM_ConfigType;
 
 /* ============================================================================
@@ -184,8 +186,8 @@ ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_PublishPendingMode(void);
  */
 ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_ConfirmControllerMode(
     NetworkHandleType Channel,
-    uint8 ControllerId,
-    ComM_ModeType ComMode);
+    uint8             ControllerId,
+    ComM_ModeType     ComMode);
 
 /** Put the selected CanIf PDU channel offline and publish its resulting mode.
  * @param[in] ControllerId Initialized CanIf controller bound to this provider.
@@ -209,7 +211,7 @@ ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_HostOffline(uint8 ControllerId);
  * Ownership: None.
  */
 ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_ControllerModeIndication(
-    uint8 ControllerId,
+    uint8                   ControllerId,
     Can_ControllerStateType ControllerMode);
 
 /** CanIf bus-off indication (CanIfDispatchUserCtrlBusOffName): indicates NO for a stopped

@@ -28,13 +28,18 @@ Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *info)
     return E_NOT_OK;
 }
 
-void setUp(void) {}
-void tearDown(void) { TEST_ASSERT_FALSE(area_held); }
+void setUp(void)
+{
+}
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(area_held);
+}
 
 static void test_CP_SWS_LSduR_91005_state_type(void)
 {
     const LSduR_StateType initial = LSDUR_UNINIT;
-    const LSduR_StateType online = LSDUR_ONLINE;
+    const LSduR_StateType online  = LSDUR_ONLINE;
 
     TEST_ASSERT_NOT_EQUAL(initial, online);
 }
@@ -52,12 +57,12 @@ static void test_CP_SWS_LSduR_00003_public_header_versions(void)
 /* Verifies: CP_SWS_LSduR_91017 */
 static void test_CP_SWS_LSduR_00026_only_first_configuration_is_published(void)
 {
-    static const LSduR_PBConfigType first = {.id = 3u};
-    static const LSduR_PBConfigType second = {.id = 7u};
-    const PduIdType unmapped = 0u;
-    const PduLengthType length = 1u;
-    uint8 data[] = {0x5Au};
-    const PduInfoType pdu = {.SduDataPtr = data, .SduLength = length};
+    static const LSduR_PBConfigType first    = {.id = 3u};
+    static const LSduR_PBConfigType second   = {.id = 7u};
+    const PduIdType                 unmapped = 0u;
+    const PduLengthType             length   = 1u;
+    uint8                           data[]   = {0x5Au};
+    const PduInfoType               pdu      = {.SduDataPtr = data, .SduLength = length};
 
     TEST_ASSERT_EQUAL_UINT(0u, LSduR_GetConfigurationId());
     LSduR_Init(NULL_PTR);

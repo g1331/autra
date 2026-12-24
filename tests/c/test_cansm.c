@@ -7,34 +7,40 @@
 #include "SchM_CanSM.h"
 #include "unity.h"
 
-enum { NETWORK = 6u, CONTROLLER = 3u, EVENT = 17u };
-
-enum {
-    SECOND = 8u,
-    STOP = 10u,
-    START = 20u,
-    SLEEP = 30u,
-    PDU = 40u,
-    BSW = 50u,
-    COMM = 60u,
-    DEM = 70u,
-    BAUD = 80u,
-    PN = 90u,
-    DELAY = 91u
+enum
+{
+    NETWORK    = 6u,
+    CONTROLLER = 3u,
+    EVENT      = 17u
 };
-static uint16 effects[128];
-static size_t effect_count;
+
+enum
+{
+    SECOND = 8u,
+    STOP   = 10u,
+    START  = 20u,
+    SLEEP  = 30u,
+    PDU    = 40u,
+    BSW    = 50u,
+    COMM   = 60u,
+    DEM    = 70u,
+    BAUD   = 80u,
+    PN     = 90u,
+    DELAY  = 91u
+};
+static uint16                  effects[128];
+static size_t                  effect_count;
 static Can_ControllerStateType actual[2];
-static CanIf_PduModeType pdu[2];
-static boolean locked;
-static uint8 errors;
-static uint8 service_id;
-static uint8 error_id;
-static uint8 runtime_errors;
-static boolean reject;
-static boolean direct;
-static boolean confirmed;
-static uint8 index_of(uint8 id)
+static CanIf_PduModeType       pdu[2];
+static boolean                 locked;
+static uint8                   errors;
+static uint8                   service_id;
+static uint8                   error_id;
+static uint8                   runtime_errors;
+static boolean                 reject;
+static boolean                 direct;
+static boolean                 confirmed;
+static uint8                   index_of(uint8 id)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_TRUE((id == CONTROLLER) || (id == SECOND));
@@ -128,7 +134,7 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
     TEST_ASSERT_EQUAL_UINT(0u, instance);
     ++errors;
     service_id = service;
-    error_id = error;
+    error_id   = error;
     return E_OK;
 }
 
@@ -144,19 +150,19 @@ static void delay(NetworkHandleType id, uint8 *cycles)
     *cycles = 1u;
     record(DELAY);
 }
-static const uint8 ids[] = {CONTROLLER, SECOND};
-static CanSM_NetworkType network;
+static const uint8            ids[] = {CONTROLLER, SECOND};
+static CanSM_NetworkType      network;
 static const CanSM_ConfigType config = {&network, 1u, ids, 2u, 1u};
 
 void setUp(void)
 {
-    effect_count = 0u;
-    errors = 0u;
+    effect_count   = 0u;
+    errors         = 0u;
     runtime_errors = 0u;
-    reject = FALSE;
-    direct = FALSE;
-    confirmed = FALSE;
-    network = (CanSM_NetworkType){
+    reject         = FALSE;
+    direct         = FALSE;
+    confirmed      = FALSE;
+    network        = (CanSM_NetworkType){
         NETWORK,
         0u,
         2u,
@@ -169,12 +175,16 @@ void setUp(void)
         0u,
         FALSE,
         NULL_PTR};
-    for (uint8 i = 0u; i < 2u; ++i) {
+    for (uint8 i = 0u; i < 2u; ++i)
+    {
         actual[i] = CAN_CS_STOPPED;
-        pdu[i] = CANIF_OFFLINE;
+        pdu[i]    = CANIF_OFFLINE;
     }
 }
-void tearDown(void) { TEST_ASSERT_FALSE(locked); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(locked);
+}
 
 static void expect_current_mode(ComM_ModeType expected)
 {
@@ -318,7 +328,8 @@ static void test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(voi
     network.delay = delay;
     online();
     /* Verifies: SWS_CanSM_00496, 00498, 00514 */
-    for (uint8 incident = 0u; incident < 2u; ++incident) {
+    for (uint8 incident = 0u; incident < 2u; ++incident)
+    {
         actual[0] = CAN_CS_STOPPED;
         CanSM_ControllerBusOff(CONTROLLER);
         TEST_ASSERT_EQUAL_UINT(0u, effect_count);
@@ -334,7 +345,8 @@ static void test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(voi
         EXPECT(START, START + 1);
         both(CAN_CS_STARTED);
         EXPECT(PDU + CANIF_TX_OFFLINE, PDU + CANIF_TX_OFFLINE);
-        for (uint8 tick = 2u; tick < (incident == 0u ? 3u : 5u); ++tick) {
+        for (uint8 tick = 2u; tick < (incident == 0u ? 3u : 5u); ++tick)
+        {
             TEST_ASSERT_EQUAL_UINT(0u, effect_count);
             CanSM_MainFunction();
         }
@@ -466,7 +478,8 @@ static void test_direct_baud_and_passive(void)
     TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_SetEcuPassive(TRUE));
     EXPECT(PDU + CANIF_TX_OFFLINE_ACTIVE, PDU + CANIF_TX_OFFLINE_ACTIVE);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_SetBaudrate(NETWORK, 17u));
-    for (uint8 i = 0u; i < 4u; ++i) {
+    for (uint8 i = 0u; i < 4u; ++i)
+    {
         CanSM_MainFunction();
     }
     EXPECT(
@@ -525,7 +538,8 @@ static void test_each_wait_retries_only_missing_indications(void)
         PDU + CANIF_ONLINE,
         COMM + COMM_FULL_COMMUNICATION,
         BSW + CANSM_BSWM_FULL_COMMUNICATION);
-    for (uint8 i = 0u; i < 3u; ++i) {
+    for (uint8 i = 0u; i < 3u; ++i)
+    {
         CanSM_MainFunction();
     }
     EXPECT(DEM + DEM_EVENT_STATUS_PASSED);

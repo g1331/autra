@@ -42,9 +42,10 @@
  * ============================================================================ */
 
 #if !defined(_WIN32)
-typedef struct {
+typedef struct
+{
     pthread_mutex_t mutex;
-    int ready;
+    int             ready;
 } Can_HostLockType;
 #endif
 
@@ -86,7 +87,8 @@ static void Can_Fatal(void)
 
 static void Can_NoteEnter(unsigned owner)
 {
-    if (strict_held != 0u) {
+    if (strict_held != 0u)
+    {
         Can_Fatal();
     }
     strict_held = owner;
@@ -95,7 +97,8 @@ static void Can_NoteEnter(unsigned owner)
 static void Can_CheckExit(unsigned owner)
 {
     /* Default POSIX mutexes require us to reject wrong-thread/wrong-area exits first. */
-    if (strict_held != owner) {
+    if (strict_held != owner)
+    {
         Can_Fatal();
     }
 }
@@ -110,12 +113,13 @@ static BOOL CALLBACK Can_InitLock(PINIT_ONCE once, PVOID parameter, PVOID *conte
 
 static BOOL CALLBACK Can_InitAreas(PINIT_ONCE once, PVOID parameter, PVOID *context)
 {
-    BOOL initialized = TRUE;
+    BOOL   initialized = TRUE;
     size_t area;
     (void)once;
     (void)parameter;
     (void)context;
-    for (area = 0u; (area < (size_t)CAN_HOST_AREA_COUNT) && (initialized != FALSE); ++area) {
+    for (area = 0u; (area < (size_t)CAN_HOST_AREA_COUNT) && (initialized != FALSE); ++area)
+    {
         initialized = InitializeCriticalSectionEx(&area_locks[area], 0u, 0u);
     }
     return initialized;
@@ -123,7 +127,8 @@ static BOOL CALLBACK Can_InitAreas(PINIT_ONCE once, PVOID parameter, PVOID *cont
 
 static void Can_EnterLock(PINIT_ONCE once, PINIT_ONCE_FN init, LPCRITICAL_SECTION lock)
 {
-    if (InitOnceExecuteOnce(once, init, NULL, NULL) == 0) {
+    if (InitOnceExecuteOnce(once, init, NULL, NULL) == 0)
+    {
         Can_Fatal();
     }
     EnterCriticalSection(lock);
@@ -135,29 +140,36 @@ static void Can_InitMutex(Can_HostLockType *lock)
     lock->ready = (pthread_mutex_init(&lock->mutex, NULL) == 0) ? 1 : 0;
 }
 
-static void Can_InitLock(void) { Can_InitMutex(&driver_state_lock); }
+static void Can_InitLock(void)
+{
+    Can_InitMutex(&driver_state_lock);
+}
 
 static void Can_InitAreas(void)
 {
     size_t area;
-    for (area = 0u; area < (size_t)CAN_HOST_AREA_COUNT; ++area) {
+    for (area = 0u; area < (size_t)CAN_HOST_AREA_COUNT; ++area)
+    {
         Can_InitMutex(&area_locks[area]);
     }
 }
 
 static void Can_EnterLock(pthread_once_t *once, void (*init)(void), Can_HostLockType *lock)
 {
-    if ((pthread_once(once, init) != 0) || (lock->ready == 0)) {
+    if ((pthread_once(once, init) != 0) || (lock->ready == 0))
+    {
         Can_Fatal();
     }
-    if (pthread_mutex_lock(&lock->mutex) != 0) {
+    if (pthread_mutex_lock(&lock->mutex) != 0)
+    {
         Can_Fatal();
     }
 }
 
 static void Can_LeaveLock(Can_HostLockType *lock)
 {
-    if (pthread_mutex_unlock(&lock->mutex) != 0) {
+    if (pthread_mutex_unlock(&lock->mutex) != 0)
+    {
         /* The lock ownership state is no longer reliable. */
         Can_Fatal();
     }
@@ -186,7 +198,8 @@ void Can_Unlock(void)
 void Can_HostAreaEnter(Can_HostAreaType area)
 {
     static INIT_ONCE area_once = INIT_ONCE_STATIC_INIT;
-    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT) {
+    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT)
+    {
         Can_Fatal();
     }
     Can_NoteEnter((unsigned)area + CAN_HOST_AREA_OWNER_BASE);
@@ -195,7 +208,8 @@ void Can_HostAreaEnter(Can_HostAreaType area)
 
 void Can_HostAreaExit(Can_HostAreaType area)
 {
-    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT) {
+    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT)
+    {
         Can_Fatal();
     }
     Can_CheckExit((unsigned)area + CAN_HOST_AREA_OWNER_BASE);
@@ -220,7 +234,8 @@ void Can_Unlock(void)
 void Can_HostAreaEnter(Can_HostAreaType area)
 {
     static pthread_once_t area_once = PTHREAD_ONCE_INIT;
-    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT) {
+    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT)
+    {
         Can_Fatal();
     }
     Can_NoteEnter((unsigned)area + CAN_HOST_AREA_OWNER_BASE);
@@ -229,7 +244,8 @@ void Can_HostAreaEnter(Can_HostAreaType area)
 
 void Can_HostAreaExit(Can_HostAreaType area)
 {
-    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT) {
+    if ((unsigned)area >= (unsigned)CAN_HOST_AREA_COUNT)
+    {
         Can_Fatal();
     }
     Can_CheckExit((unsigned)area + CAN_HOST_AREA_OWNER_BASE);

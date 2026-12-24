@@ -29,13 +29,15 @@
  * ============================================================================ */
 
 /** Select normal or fast processing budgets. */
-typedef enum {
+typedef enum
+{
     MEMIF_MODE_SLOW, /**< Normal processing budget. */
     MEMIF_MODE_FAST  /**< Fast processing budget. */
 } MemIf_ModeType;
 
 /** State of the selected memory device. */
-typedef enum {
+typedef enum
+{
     MEMIF_UNINIT,       /**< Device initialization has not completed. */
     MEMIF_IDLE,         /**< Device can accept a new job. */
     MEMIF_BUSY,         /**< An upper-layer job is in flight. */
@@ -43,7 +45,8 @@ typedef enum {
 } MemIf_StatusType;
 
 /** Result of the last accepted device job. */
-typedef enum {
+typedef enum
+{
     MEMIF_JOB_OK,             /**< Completed successfully. */
     MEMIF_JOB_FAILED,         /**< Processing failed. */
     MEMIF_JOB_PENDING,        /**< Processing is pending. */

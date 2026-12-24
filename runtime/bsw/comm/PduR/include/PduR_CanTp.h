@@ -65,10 +65,10 @@
  * (SWS_Dcm_00556); StartOfReception only reserves the reception state.
  */
 PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
-    PduIdType id,
+    PduIdType          id,
     const PduInfoType *info,
-    PduLengthType length,
-    PduLengthType *available);
+    PduLengthType      length,
+    PduLengthType     *available);
 
 /** Route the next receive segment to Dcm (SWS_PduR_00512).
  * @param[in] id A configured CanTp Rx N-SDU handle.
@@ -111,10 +111,10 @@ PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result);
  * payload is filled on success.
  */
 PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
-    PduIdType id,
-    const PduInfoType *info,
+    PduIdType            id,
+    const PduInfoType   *info,
     const RetryInfoType *retry,
-    PduLengthType *available);
+    PduLengthType       *available);
 
 /** Forward the terminal Tx result to Dcm (SWS_PduR_00381).
  * @param[in] id A configured CanTp Tx N-SDU handle.

@@ -69,9 +69,10 @@ DET_VAR_CLEARED_8 static AUTRA_THREAD_LOCAL boolean
 DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)
 {
     boolean entered = FALSE;
-    if (reporting_development == FALSE) {
+    if (reporting_development == FALSE)
+    {
         reporting_development = TRUE;
-        entered = TRUE;
+        entered               = TRUE;
     }
     return entered;
 }

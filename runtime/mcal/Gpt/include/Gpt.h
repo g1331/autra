@@ -79,31 +79,35 @@ typedef uint32 Gpt_ChannelType;
 typedef uint32 Gpt_ValueType;
 
 /** Operating mode of the GPT driver (SWS_Gpt_00360). */
-typedef enum {
+typedef enum
+{
     GPT_MODE_NORMAL = 0x00u, /**< Normal operation mode with active timer channels. */
-    GPT_MODE_SLEEP = 0x01u   /**< Reduced power mode; non-wakeup channels are stopped. */
+    GPT_MODE_SLEEP  = 0x01u  /**< Reduced power mode; non-wakeup channels are stopped. */
 } Gpt_ModeType;
 
 /** Channel expiry behavior after reaching the target tick count (ECUC_Gpt_00309). */
-typedef enum {
+typedef enum
+{
     GPT_CH_MODE_CONTINUOUS = 0x00u, /**< Reload and continue counting after expiry. */
-    GPT_CH_MODE_ONESHOT = 0x01u     /**< Stop in expired state after target is reached. */
+    GPT_CH_MODE_ONESHOT    = 0x01u  /**< Stop in expired state after target is reached. */
 } Gpt_ChannelModeType;
 
 /** Channel expiry notification callback signature (SWS_Gpt_00292). */
 typedef void (*Gpt_NotificationType)(void);
 
 /** Immutable configuration for one GPT timer channel. */
-typedef struct {
-    Gpt_ChannelType channel_id;        /**< Unique numeric GPT channel identifier. */
-    Gpt_ChannelModeType mode;          /**< Continuous or one-shot channel behavior. */
-    uint32 tick_frequency_hz;          /**< Nonzero channel tick clock frequency in Hz. */
-    Gpt_ValueType tick_value_max;      /**< Nonzero maximum target value in ticks. */
-    Gpt_NotificationType notification; /**< Optional expiry callback, or NULL_PTR. */
+typedef struct
+{
+    Gpt_ChannelType      channel_id;        /**< Unique numeric GPT channel identifier. */
+    Gpt_ChannelModeType  mode;              /**< Continuous or one-shot channel behavior. */
+    uint32               tick_frequency_hz; /**< Nonzero channel tick clock frequency in Hz. */
+    Gpt_ValueType        tick_value_max;    /**< Nonzero maximum target value in ticks. */
+    Gpt_NotificationType notification;      /**< Optional expiry callback, or NULL_PTR. */
 } Gpt_ChannelConfigType;
 
 /** Driver configuration set passed to Gpt_Init (SWS_Gpt_00357). */
-typedef struct {
+typedef struct
+{
     const Gpt_ChannelConfigType *channels; /**< Array of channel_count channel descriptors. */
     uint32 channel_count; /**< Number of configured channels, 1..GPT_MAX_CHANNELS. */
 } Gpt_ConfigType;

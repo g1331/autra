@@ -142,7 +142,8 @@ start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_U
                     source.push_str(&format!(
                         r#"    uint32 value = committed;
     const Std_ReturnType status = {}(&value);
-    if ((status == RTE_E_OK) || (status == RTE_E_MAX_AGE_EXCEEDED)) {{
+    if ((status == RTE_E_OK) || (status == RTE_E_MAX_AGE_EXCEEDED))
+    {{
         committed = value;
         (void){}(value);
     }}
@@ -192,7 +193,10 @@ start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_U
                 source.push_str("}\n");
             }
             source.push_str(&c_layout::section(&scope, &scope, "CODE", false));
-            files.push((source_path.clone(), source.into_bytes()));
+            files.push((
+                source_path.clone(),
+                c_layout::normalize_c_formatting(&source).into_bytes(),
+            ));
         }
         Ok(files)
     }
@@ -838,7 +842,7 @@ pub(in crate::integration) fn os_configuration(
         .map(|callback| c_layout::signature("OS_CODE void", callback, &["void".into()], ";", false))
         .collect::<Vec<_>>();
     let mut category1 = 0u32;
-    let mut priorities = String::from("        [OS_INPUT_INTERRUPT] = 1u,\n");
+    let mut priority_entries = vec![("[OS_INPUT_INTERRUPT]".to_owned(), "1u".to_owned())];
     let mut entries = Vec::new();
     for isr in &os.isrs {
         let symbol = isr.symbol();
@@ -850,12 +854,26 @@ pub(in crate::integration) fn os_configuration(
             ";",
             false,
         ));
-        priorities.push_str(&format!("        [{handle}] = {}u,\n", isr.priority));
+        priority_entries.push((format!("[{handle}]"), format!("{}u", isr.priority)));
         entries.push(Item::Value(format!("[{handle}] = &OS_ISR_ENTRY({symbol})")));
         if isr.category1 {
             category1 |= 1u32 << isr.vector;
         }
     }
+    let max_prio_key = priority_entries
+        .iter()
+        .map(|(k, _)| k.len())
+        .max()
+        .unwrap_or(0);
+    let priorities: String = priority_entries
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "            {k}{}= {v},\n",
+                " ".repeat(max_prio_key - k.len() + 1)
+            )
+        })
+        .collect();
     let isr_config = if entries.is_empty() {
         "OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {\n    .priorities = {[OS_INPUT_INTERRUPT] = 1u},\n};".into()
     } else {
@@ -865,7 +883,7 @@ pub(in crate::integration) fn os_configuration(
             &entries,
         );
         format!(
-            "{entries}\nOS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {{\n    .priorities = {{\n{priorities}    }},\n    .entries = ecu_isr_entries,\n}};"
+            "{entries}\nOS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {{\n    .priorities =\n        {{\n{priorities}        }},\n    .entries = ecu_isr_entries,\n}};"
         )
     };
     let mut names = Vec::new();
@@ -949,7 +967,7 @@ pub(in crate::integration) fn os_configuration(
                 String::from("\n#define GPT_START_SEC_CODE\n#include \"Gpt_MemMap.h\"\n");
             for (counter_sym, driver) in &gpt_counters {
                 callbacks.push_str(&format!(
-                    "GPT_CODE void {}(void)\n{{\n    if (Os_TargetAdvanceHardwareCounter({counter_sym}) != E_OK) {{\n        ShutdownOS(E_OS_STATE);\n    }}\n}}\n",
+                    "GPT_CODE void {}(void)\n{{\n    if (Os_TargetAdvanceHardwareCounter({counter_sym}) != E_OK)\n    {{\n        ShutdownOS(E_OS_STATE);\n    }}\n}}\n",
                     driver.notification_symbol
                 ));
             }

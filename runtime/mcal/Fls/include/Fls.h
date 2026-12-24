@@ -96,7 +96,8 @@ typedef uint32 Fls_LengthType;
 typedef void (*Fls_NotificationType)(void);
 
 /** Maximum work in one main function invocation for an operating mode. */
-typedef struct {
+typedef struct
+{
     Fls_LengthType read;  /**< Byte limit for read, compare and blank check. */
     Fls_LengthType write; /**< Byte limit for programming, capped at the current page boundary. */
 } Fls_BudgetType;
@@ -105,16 +106,17 @@ typedef struct {
 typedef struct Fls_Storage Fls_StorageType;
 
 /** Fixed geometry, processing budgets and storage for the virtual device. */
-typedef struct {
-    Fls_LengthType total_size;      /**< Byte length of image; a multiple of sector_size. */
-    Fls_LengthType sector_size;     /**< Erase granularity; a multiple of page_size. */
-    Fls_LengthType page_size;       /**< Write granularity in bytes. */
-    Fls_BudgetType slow;            /**< Budgets in MEMIF_MODE_SLOW. */
-    Fls_BudgetType fast;            /**< Budgets in MEMIF_MODE_FAST. */
-    MemIf_ModeType default_mode;    /**< Mode selected by Init. */
-    Fls_NotificationType job_end;   /**< Optional success notification. */
-    Fls_NotificationType job_error; /**< Optional failure or cancellation notification. */
-    const Fls_StorageType *storage; /**< Platform storage with at least total_size bytes. */
+typedef struct
+{
+    Fls_LengthType         total_size;   /**< Byte length of image; a multiple of sector_size. */
+    Fls_LengthType         sector_size;  /**< Erase granularity; a multiple of page_size. */
+    Fls_LengthType         page_size;    /**< Write granularity in bytes. */
+    Fls_BudgetType         slow;         /**< Budgets in MEMIF_MODE_SLOW. */
+    Fls_BudgetType         fast;         /**< Budgets in MEMIF_MODE_FAST. */
+    MemIf_ModeType         default_mode; /**< Mode selected by Init. */
+    Fls_NotificationType   job_end;      /**< Optional success notification. */
+    Fls_NotificationType   job_error;    /**< Optional failure or cancellation notification. */
+    const Fls_StorageType *storage;      /**< Platform storage with at least total_size bytes. */
 } Fls_ConfigType;
 
 /* ============================================================================

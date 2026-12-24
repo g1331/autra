@@ -74,7 +74,9 @@ pub(super) fn emit(
             }
         }
         types.push_str(HISTORY_TYPES);
-        declarations.push_str("extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT];\n");
+        declarations.push_str(
+            "extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType\n    Dem_History[DEM_EVENT_COUNT];\n",
+        );
         tables = history(config);
     }
     let mut callbacks = String::new();
@@ -94,13 +96,15 @@ pub(super) fn emit(
 #define DEM_CLIENT_ID {client_id}u /**< Configured Dcm client handle. */
 #define DEM_STATUS_MASK {status_mask}u /**< Supported primary memory UDS status bits. */
 {types}/** Select the NvM write trigger for a diagnostic event. */
-typedef enum {{
+typedef enum
+{{
     DEM_DURING_SHUTDOWN, /**< Save the event on graceful ECU shutdown. */
     DEM_IMMEDIATE_AT_FIRST_OCCURRENCE /**< Queue a write at the first confirmed failure. */
 }} Dem_StoragePolicyType;
 
 /** Generated monitor settings with resolved cycle and enable-condition indices. */
-typedef struct {{
+typedef struct
+{{
     uint32 dtc; /**< UDS identifier, zero if no DTC is exposed. */
     uint32 condition_offset; /**< Index of the first condition reference. */
     Dem_EventIdType id; /**< Configured monitor handle. */
@@ -111,24 +115,29 @@ typedef struct {{
     uint16 increment; /**< PREFAILED step, or zero for monitor-internal qualification. */
     uint16 decrement; /**< PREPASSED step, or zero for monitor-internal qualification. */
     uint8 confirmation; /**< Failed operation cycles needed for confirmation. */
-    Std_ReturnType (*init_monitor)(Dem_InitMonitorReasonType reason); /**< Optional restart notification. */
-    Std_ReturnType (*uds_changed)(Dem_UdsStatusByteType previous, Dem_UdsStatusByteType current); /**< Optional UDS notification. */
+    /** Optional restart notification. */
+    Std_ReturnType (*init_monitor)(Dem_InitMonitorReasonType reason);
+    /** Optional UDS notification. */
+    Std_ReturnType (*uds_changed)(Dem_UdsStatusByteType previous, Dem_UdsStatusByteType current);
     Std_ReturnType (*monitor_changed)(void); /**< Optional synchronous monitor notification. */
     Dem_StoragePolicyType policy; /**< When confirmed history becomes persistent. */
 }} Dem_EventConfigType;
 
 /** Initial enable condition state and configured ID. */
-typedef struct {{
+typedef struct
+{{
     uint8 id; /**< Configured condition handle. */
     boolean initial; /**< TRUE the condition is fulfilled at startup. */
 }} Dem_ConditionConfigType;
 {data}#define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-{declarations}extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
-#define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType
+    Dem_Conditions[DEM_CONDITION_CAPACITY];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16
+    Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
+{declarations}#define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -185,7 +194,7 @@ DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
 }
 
 fn source(config: &DemContract, tables: &str, readers: &str, callbacks: &mut String) -> String {
-    let mut events = String::new();
+    let mut event_rows = Vec::new();
     let mut refs = Vec::new();
     for event in &config.events {
         let policy = if event.immediate {
@@ -194,7 +203,18 @@ fn source(config: &DemContract, tables: &str, readers: &str, callbacks: &mut Str
             "DEM_DURING_SHUTDOWN"
         };
         let debounce = &event.debounce;
-        let mut bindings = String::new();
+        let mut fields = vec![
+            format!("{}u", event.dtc),
+            format!("{}u", refs.len()),
+            format!("{}u", event.id),
+            format!("{}u", event.cycle),
+            format!("{}u", event.conditions.len()),
+            debounce.passed.to_string(),
+            debounce.failed.to_string(),
+            format!("{}u", debounce.increment),
+            format!("{}u", debounce.decrement),
+            format!("{}u", event.confirmation),
+        ];
         for (callback, (params, arguments)) in event.callbacks.iter().zip([
             (
                 "Dem_InitMonitorReasonType reason",
@@ -211,52 +231,58 @@ fn source(config: &DemContract, tables: &str, readers: &str, callbacks: &mut Str
                     "/** Application notification for event {}.\n{arguments} * @return Application result, ignored by Dem.\n * Preconditions: Configured event notification.\n * Context: Reporting or scheduled task outside DEM_STATE.\n * Reentrancy: Serialized for this event by the integration.\n * Ownership: No caller storage is retained.\n */\nextern Std_ReturnType {name}({params});\n",
                     event.id
                 ));
-                bindings.push_str(name);
+                fields.push(name.clone());
             } else {
-                bindings.push_str("NULL_PTR");
+                fields.push("NULL_PTR".into());
             }
-            bindings.push_str(", ");
         }
-        events.push_str(&format!(
-            "    {{ {}u, {}u, {}u, {}u, {}u, {}, {}, {}u, {}u, {}u, {bindings}{policy} }},\n",
-            event.dtc,
-            refs.len(),
-            event.id,
-            event.cycle,
-            event.conditions.len(),
-            debounce.passed,
-            debounce.failed,
-            debounce.increment,
-            debounce.decrement,
-            event.confirmation
-        ));
+        fields.push(policy.into());
+        event_rows.push(c_layout::Item::Row(fields));
         refs.extend(event.conditions.iter().copied());
     }
     if refs.is_empty() {
         refs.push(0);
     }
-    let refs = refs
+    let ref_items: Vec<c_layout::Item> = refs
         .iter()
-        .map(|index| format!("{index}u"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let cycles = config
+        .map(|index| c_layout::Item::Value(format!("{index}u")))
+        .collect();
+    let cycle_items: Vec<c_layout::Item> = config
         .cycles
         .iter()
-        .map(|id| format!("{id}u"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mut conditions = config
+        .map(|id| c_layout::Item::Value(format!("{id}u")))
+        .collect();
+    let mut cond_rows: Vec<c_layout::Item> = config
         .conditions
         .iter()
         .map(|condition| {
             let value = if condition.initial { "TRUE" } else { "FALSE" };
-            format!("    {{ {}u, {value} }},\n", condition.id)
+            c_layout::Item::Row(vec![format!("{}u", condition.id), value.into()])
         })
-        .collect::<String>();
-    if conditions.is_empty() {
-        conditions.push_str("    {0u, FALSE},\n");
+        .collect();
+    if cond_rows.is_empty() {
+        cond_rows.push(c_layout::Item::Row(vec!["0u".into(), "FALSE".into()]));
     }
+    let events_def = c_layout::initializer(
+        "DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT]",
+        "",
+        &event_rows,
+    );
+    let cycles_def = c_layout::initializer(
+        "DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT]",
+        "",
+        &cycle_items,
+    );
+    let conditions_def = c_layout::initializer(
+        "DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY]",
+        "",
+        &cond_rows,
+    );
+    let refs_def = c_layout::initializer(
+        "DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY]",
+        "",
+        &ref_items,
+    );
     format!(
         r#"/** @file Dem event tables and the diagnostic image committed by the ECU owner. */
 {core}{includes}{readers}#include "Rte_DemCallbacks.h"
@@ -269,12 +295,10 @@ DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 
 #define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-{tables}DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
-{events}}};
-DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT] = {{ {cycles} }};
-DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY] = {{
-{conditions}}};
-DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {{ {refs} }};
+{tables}{events_def}
+{cycles_def}
+{conditions_def}
+{refs_def}
 #define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
 "#,
@@ -289,14 +313,16 @@ DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CON
 }
 
 const HISTORY_TYPES: &str = r#"/** A fixed-width diagnostic reader, called without holding DEM_STATE. */
-typedef struct {
+typedef struct
+{
     uint16 id; /**< UDS data identifier. */
     uint16 length; /**< Bytes written on success. */
     Std_ReturnType (*read)(uint8 *data); /**< Synchronous application reader. */
 } Dem_DidType;
 
 /** Offsets are relative to the end of the status pairs. */
-typedef struct {
+typedef struct
+{
     uint16 offset; /**< First record, followed by the optional aging counter. */
     uint16 size; /**< Bytes per snapshot, including record number. */
     uint8 threshold; /**< Zero disables aging. */
@@ -312,42 +338,65 @@ typedef struct {
 
 fn history(config: &DemContract) -> String {
     let mut tables = String::new();
-    let mut rows = String::new();
+    let mut rows = Vec::new();
     let mut offset = 0;
     let flag = |v| if v { "TRUE" } else { "FALSE" };
     for event in &config.events {
         let id = event.id;
-        let pointers = if event.dids.is_empty() {
-            "NULL_PTR, NULL_PTR".to_owned()
+        let (num_ptr, did_ptr) = if event.dids.is_empty() {
+            ("NULL_PTR".to_owned(), "NULL_PTR".to_owned())
         } else {
-            let numbers = event
+            let num_items: Vec<c_layout::Item> = event
                 .records
                 .iter()
-                .map(|n| format!("{n}u"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            tables.push_str(&format!("static DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Numbers{id}[] = {{ {numbers} }};\nstatic DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_DidType Dem_Dids{id}[] = {{\n"));
-            for did in &event.dids {
-                tables.push_str(&format!(
-                    "    {{ {}u, {}u, &{} }},\n",
-                    did.id, did.length, did.symbol
-                ));
-            }
-            tables.push_str("};\n");
-            format!("Dem_Numbers{id}, Dem_Dids{id}")
+                .map(|n| c_layout::Item::Value(format!("{n}u")))
+                .collect();
+            tables.push_str(&c_layout::initializer(
+                &format!(
+                    "static DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Numbers{id}[]"
+                ),
+                "",
+                &num_items,
+            ));
+            tables.push('\n');
+            let did_rows: Vec<c_layout::Item> = event
+                .dids
+                .iter()
+                .map(|did| {
+                    c_layout::Item::Row(vec![
+                        format!("{}u", did.id),
+                        format!("{}u", did.length),
+                        format!("&{}", did.symbol),
+                    ])
+                })
+                .collect();
+            tables.push_str(&c_layout::initializer(
+                &format!(
+                    "static DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_DidType Dem_Dids{id}[]"
+                ),
+                "",
+                &did_rows,
+            ));
+            tables.push('\n');
+            (format!("Dem_Numbers{id}"), format!("Dem_Dids{id}"))
         };
-        rows.push_str(&format!(
-            "    {{ {offset}u, {}u, {}u, {}u, {}u, {pointers}, {}, {} }},\n",
-            event.frame_size(),
-            event.aging_threshold.unwrap_or(0),
-            event.records.len(),
-            event.dids.len(),
-            flag(config.aging_requires_test),
-            flag(config.aging_requires_clean)
-        ));
+        rows.push(c_layout::Item::Row(vec![
+            format!("{offset}u"),
+            format!("{}u", event.frame_size()),
+            format!("{}u", event.aging_threshold.unwrap_or(0)),
+            format!("{}u", event.records.len()),
+            format!("{}u", event.dids.len()),
+            num_ptr,
+            did_ptr,
+            flag(config.aging_requires_test).into(),
+            flag(config.aging_requires_clean).into(),
+        ]));
         offset += event.image_size() - crate::DEM_ENTRY_BYTES;
     }
-    format!(
-        "{tables}DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {{\n{rows}}};\n"
-    )
+    let history_def = c_layout::initializer(
+        "DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT]",
+        "",
+        &rows,
+    );
+    format!("{tables}{history_def}\n")
 }

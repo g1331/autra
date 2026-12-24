@@ -140,7 +140,8 @@
                                OS 2.2.3 13.8.3. */
 /** Static optional ErrorHook/Task-hook bindings, retained with Os_TargetConfigType for the process.
  */
-typedef struct {
+typedef struct
+{
     void (*error)(
         StatusType Error); /**< Optional failed-service callback, valid for the process lifetime. */
     void (*pre_task)(
@@ -149,7 +150,8 @@ typedef struct {
                                 process lifetime. */
 } Os_HookConfigType;
 /** Current logical actor hook phase; NONE means ordinary execution, ALARM an AlarmCallback. */
-typedef enum {
+typedef enum
+{
     OS_HOOK_NONE = 0, /**< Ordinary actor execution, outside a hook. */
     OS_HOOK_ERROR,    /**< Current ErrorHook invocation. */
     OS_HOOK_PRE,      /**< Current PreTaskHook invocation. */
@@ -159,126 +161,158 @@ typedef enum {
     OS_HOOK_ALARM     /**< Current AlarmCallback invocation. */
 } Os_HookPhaseType;
 /** Typed failed-service arguments; active only during the matching ErrorHook invocation. */
-typedef struct {
-    struct {
-        CoreIdType CoreID;     /**< Original ControlIdle core argument; may be foreign. */
+typedef struct
+{
+    struct
+    {
+        CoreIdType   CoreID;   /**< Original ControlIdle core argument; may be foreign. */
         IdleModeType IdleMode; /**< Original ControlIdle mode argument; may be invalid. */
     } service_control_idle;    /**< Failed ControlIdle parameter snapshot. */
-    struct {
+    struct
+    {
         ISRType ISRID;                 /**< Original interrupt-source identifier; may be invalid. */
         boolean ClearPending;          /**< Original pending-edge clear selection. */
     } service_enable_interrupt_source; /**< Failed EnableInterruptSource parameter snapshot. */
-    struct {
+    struct
+    {
         ISRType ISRID; /**< Original interrupt-source identifier; may be invalid. */
     } service_disable_interrupt_source; /**< Failed DisableInterruptSource parameter snapshot. */
-    struct {
+    struct
+    {
         ISRType ISRID;                 /**< Original interrupt-source identifier; may be invalid. */
     } service_clear_pending_interrupt; /**< Failed ClearPendingInterrupt parameter snapshot. */
-    struct {
+    struct
+    {
         AppModeType Mode; /**< Original startup application-mode argument. */
     } service_start_os;   /**< Failed StartOS parameter snapshot. */
-    struct {
+    struct
+    {
         StatusType Error;  /**< Original shutdown reason. */
     } service_shutdown_os; /**< Failed ShutdownOS parameter snapshot. */
-    struct {
+    struct
+    {
         TaskRefType TaskID; /**< Original Task identifier or output pointer for the selected failed
                                service. */
     } service_get_task_id;  /**< Failed GetTaskID parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID; /**< Original Task identifier or output pointer for the selected failed
                             service. */
         TaskStateRefType State; /**< Original Task-state output pointer; may be NULL on refusal. */
     } service_get_task_state;   /**< Failed GetTaskState parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID;     /**< Original Task identifier or output pointer for the selected failed
                                 service. */
     } service_activate_task; /**< Failed ActivateTask parameter snapshot. */
-    struct {
+    struct
+    {
         uint8 reserved;       /**< Reserved zero byte for an argument-free service. */
     } service_terminate_task; /**< Failed TerminateTask parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID;  /**< Original Task identifier or output pointer for the selected failed
                              service. */
     } service_chain_task; /**< Failed ChainTask parameter snapshot. */
-    struct {
+    struct
+    {
         ResourceType ResID; /**< Original resource identifier; may be invalid. */
     } service_get_resource; /**< Failed GetResource parameter snapshot. */
-    struct {
+    struct
+    {
         ResourceType ResID;     /**< Original resource identifier; may be invalid. */
     } service_release_resource; /**< Failed ReleaseResource parameter snapshot. */
-    struct {
+    struct
+    {
         uint8 reserved; /**< Reserved zero byte for an argument-free service. */
     } service_schedule; /**< Failed Schedule parameter snapshot. */
-    struct {
+    struct
+    {
         EventMaskType Mask; /**< Original event-bit mask. */
     } service_wait_event;   /**< Failed WaitEvent parameter snapshot. */
-    struct {
+    struct
+    {
         EventMaskType Mask; /**< Original event-bit mask. */
     } service_clear_event;  /**< Failed ClearEvent parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID;    /**< Original Task identifier or output pointer for the selected failed
                                service. */
         EventMaskType Mask; /**< Original event-bit mask. */
     } service_set_event;    /**< Failed SetEvent parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID; /**< Original Task identifier or output pointer for the selected failed
                             service. */
         EventMaskRefType Event; /**< Original event-mask output pointer; may be NULL on refusal. */
     } service_get_event;        /**< Failed GetEvent parameter snapshot. */
-    struct {
+    struct
+    {
         CounterType CounterID;   /**< Original Counter identifier; may be invalid. */
     } service_increment_counter; /**< Failed IncrementCounter parameter snapshot. */
-    struct {
+    struct
+    {
         CounterType CounterID; /**< Original Counter identifier; may be invalid. */
         TickRefType Value; /**< Original Counter sample/result pointer; may be NULL on refusal. */
     } service_get_counter_value; /**< Failed GetCounterValue parameter snapshot. */
-    struct {
+    struct
+    {
         CounterType CounterID; /**< Original Counter identifier; may be invalid. */
         TickRefType Value; /**< Original Counter sample/result pointer; may be NULL on refusal. */
         TickRefType
             ElapsedValue; /**< Original elapsed-tick output pointer; may be NULL on refusal. */
     } service_get_elapsed_value; /**< Failed GetElapsedValue parameter snapshot. */
-    struct {
-        AlarmType AlarmID;     /**< Original Alarm identifier; may be invalid. */
-        AlarmBaseRefType Info; /**< Original AlarmBase output pointer; may be NULL on refusal. */
-    } service_get_alarm_base;  /**< Failed GetAlarmBase parameter snapshot. */
-    struct {
+    struct
+    {
+        AlarmType        AlarmID; /**< Original Alarm identifier; may be invalid. */
+        AlarmBaseRefType Info;    /**< Original AlarmBase output pointer; may be NULL on refusal. */
+    } service_get_alarm_base;     /**< Failed GetAlarmBase parameter snapshot. */
+    struct
+    {
         AlarmType AlarmID; /**< Original Alarm identifier; may be invalid. */
         TickRefType
             Tick; /**< Original Alarm remaining-tick output pointer; may be NULL on refusal. */
     } service_get_alarm; /**< Failed GetAlarm parameter snapshot. */
-    struct {
-        AlarmType AlarmID;  /**< Original Alarm identifier; may be invalid. */
-        TickType Increment; /**< Original relative Alarm increment in Counter ticks. */
-        TickType Cycle; /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
+    struct
+    {
+        AlarmType AlarmID;   /**< Original Alarm identifier; may be invalid. */
+        TickType  Increment; /**< Original relative Alarm increment in Counter ticks. */
+        TickType  Cycle; /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
     } service_set_rel_alarm; /**< Failed SetRelAlarm parameter snapshot. */
-    struct {
+    struct
+    {
         AlarmType AlarmID; /**< Original Alarm identifier; may be invalid. */
-        TickType Start;    /**< Original absolute Counter tick value. */
-        TickType Cycle; /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
+        TickType  Start;   /**< Original absolute Counter tick value. */
+        TickType  Cycle; /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
     } service_set_abs_alarm; /**< Failed SetAbsAlarm parameter snapshot. */
-    struct {
+    struct
+    {
         AlarmType AlarmID;  /**< Original Alarm identifier; may be invalid. */
     } service_cancel_alarm; /**< Failed CancelAlarm parameter snapshot. */
-    struct {
+    struct
+    {
         ScheduleTableType
-            ScheduleTableID;            /**< Original ScheduleTable identifier; may be invalid. */
+                 ScheduleTableID;       /**< Original ScheduleTable identifier; may be invalid. */
         TickType Offset;                /**< Original relative table offset in Counter ticks. */
     } service_start_schedule_table_rel; /**< Failed StartScheduleTableRel parameter snapshot. */
-    struct {
+    struct
+    {
         ScheduleTableType
-            ScheduleTableID;            /**< Original ScheduleTable identifier; may be invalid. */
+                 ScheduleTableID;       /**< Original ScheduleTable identifier; may be invalid. */
         TickType Start;                 /**< Original absolute Counter tick value. */
     } service_start_schedule_table_abs; /**< Failed StartScheduleTableAbs parameter snapshot. */
-    struct {
+    struct
+    {
         ScheduleTableType
             ScheduleTableID;       /**< Original ScheduleTable identifier; may be invalid. */
     } service_stop_schedule_table; /**< Failed StopScheduleTable parameter snapshot. */
-    struct {
+    struct
+    {
         ScheduleTableType source_table_id;    /**< Original source table identifier. */
         ScheduleTableType successor_table_id; /**< Original successor table identifier. */
     } service_next_schedule_table;            /**< Failed NextScheduleTable parameter snapshot. */
-    struct {
+    struct
+    {
         ScheduleTableType
             ScheduleTableID; /**< Original ScheduleTable identifier; may be invalid. */
         ScheduleTableStatusRefType

@@ -25,7 +25,8 @@ typedef long Arti_Atomic32Type;
 /** Native four-byte aligned cell type required by the controlled host Interlocked ABI. */
 typedef int32_t Arti_Atomic32Type;
 #endif
-enum {
+enum
+{
     ARTI_ATOMIC32_WIDTH =
         sizeof(char[(sizeof(Arti_Atomic32Type) == 4u) ? 1 : -1]), /**< Reject incompatible
                                                              publication cells. */

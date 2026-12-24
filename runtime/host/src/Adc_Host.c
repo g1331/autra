@@ -39,7 +39,10 @@ ADC_CODE Std_ReturnType Adc_HostCompleteGroupConversion(Adc_GroupType Group)
     return Adc_CompleteVirtualGroupConversion(Group);
 }
 
-ADC_CODE void Adc_HostResetChannels(void) { Adc_ResetVirtualChannels(); }
+ADC_CODE void Adc_HostResetChannels(void)
+{
+    Adc_ResetVirtualChannels();
+}
 
 #define ADC_STOP_SEC_CODE
 #include "Adc_MemMap.h"

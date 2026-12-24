@@ -23,11 +23,13 @@
 OS_MEMMAP boolean isOsStarted(void)
 {
     const sint32 trace = Os_ArtiServiceEnter();
-    if (trace != 0) {
+    if (trace != 0)
+    {
         Os_ArtiService(OSServiceId_isOsStarted, (uint32)0u, 0);
     }
     const boolean result = Os_Implementation_isOsStarted();
-    if (trace != 0) {
+    if (trace != 0)
+    {
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
         const uint32 started = result ? 1u : 0u;
         Os_ArtiService(
@@ -43,15 +45,17 @@ OS_MEMMAP boolean isOsStarted(void)
  * controls. */
 OS_MEMMAP StatusType TerminateTask(void)
 {
-    const sint32 trace = Os_ArtiServiceEnter();
+    const sint32              trace = Os_ArtiServiceEnter();
     const Os_NativeStackType *stack = Os_StackCurrent();
-    const uint32 current =
+    const uint32              current =
         ((stack != NULL) && (stack->role == 'T')) ? (uint32)Os_ArtiRunningTask : UINT32_MAX;
-    if (trace != 0) {
+    if (trace != 0)
+    {
         Os_ArtiService(OSServiceId_TerminateTask, (uint32)current, 0);
     }
     const StatusType result = Os_Implementation_TerminateTask();
-    if (trace != 0) {
+    if (trace != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_TerminateTask, (uint32)result, 1);
     }
@@ -65,12 +69,14 @@ OS_MEMMAP StatusType
 NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To)
 {
     const sint32 trace = Os_ArtiServiceEnter();
-    if (trace != 0) {
+    if (trace != 0)
+    {
         Os_ArtiService(OSServiceId_NextScheduleTable, (uint32)ScheduleTableID_To, 0);
     }
     const StatusType result =
         Os_Implementation_NextScheduleTable(ScheduleTableID_From, ScheduleTableID_To);
-    if (trace != 0) {
+    if (trace != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_NextScheduleTable, (uint32)result, 1);
     }

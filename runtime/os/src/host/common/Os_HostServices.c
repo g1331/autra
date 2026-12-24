@@ -31,19 +31,31 @@ Os_HostAtomicExchange(volatile Os_Atomic32Type *address, Os_Atomic32Type value)
 
 OS_MEMMAP Os_Atomic32Type Os_HostAtomicCompareExchange(
     volatile Os_Atomic32Type *address,
-    Os_Atomic32Type desired,
-    Os_Atomic32Type expected)
+    Os_Atomic32Type           desired,
+    Os_Atomic32Type           expected)
 {
     return InterlockedCompareExchange(address, desired, expected);
 }
 
-OS_MEMMAP Os_HostThreadIdType Os_HostThreadIdentity(void) { return GetCurrentThreadId(); }
+OS_MEMMAP Os_HostThreadIdType Os_HostThreadIdentity(void)
+{
+    return GetCurrentThreadId();
+}
 
-OS_MEMMAP uint64_t Os_HostMonotonicMs(void) { return GetTickCount64(); }
+OS_MEMMAP uint64_t Os_HostMonotonicMs(void)
+{
+    return GetTickCount64();
+}
 
-OS_MEMMAP void Os_HostSleepMs(uint32_t milliseconds) { Sleep(milliseconds); }
+OS_MEMMAP void Os_HostSleepMs(uint32_t milliseconds)
+{
+    Sleep(milliseconds);
+}
 
-OS_MEMMAP Os_HostHandleType Os_HostOpenManualEvent(void) { return CreateEventA(NULL, 1, 0, NULL); }
+OS_MEMMAP Os_HostHandleType Os_HostOpenManualEvent(void)
+{
+    return CreateEventA(NULL, 1, 0, NULL);
+}
 
 /* MR12 DIR 4.12 VIOLATION: Win32 allocates the supervised actor's native stack;
  * callers reject creation failure before using its handle. */
@@ -87,8 +99,14 @@ OS_MEMMAP int Os_HostWait(Os_HostHandleType handle, uint32_t milliseconds)
     return (WaitForSingleObject(handle, milliseconds) == (DWORD)WAIT_OBJECT_0) ? 1 : 0;
 }
 
-OS_MEMMAP int Os_HostClose(Os_HostHandleType handle) { return (CloseHandle(handle) != 0) ? 1 : 0; }
+OS_MEMMAP int Os_HostClose(Os_HostHandleType handle)
+{
+    return (CloseHandle(handle) != 0) ? 1 : 0;
+}
 
-OS_MEMMAP void Os_HostExit(uint32_t status) { ExitProcess(status); }
+OS_MEMMAP void Os_HostExit(uint32_t status)
+{
+    ExitProcess(status);
+}
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

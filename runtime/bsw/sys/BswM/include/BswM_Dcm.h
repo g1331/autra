@@ -60,7 +60,7 @@
  * Ownership: None.
  */
 BSWM_CODE void BswM_Dcm_CommunicationMode_CurrentState(
-    NetworkHandleType Network,
+    NetworkHandleType         Network,
     Dcm_CommunicationModeType RequestedMode);
 
 #define BSWM_STOP_SEC_CODE

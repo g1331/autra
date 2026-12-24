@@ -532,8 +532,11 @@ fn generated_task_entries_are_wrapped_in_os_memory_mapping() {
             ["#define OS_START_SEC_CODE", "#include \"Os_MemMap.h\""],
             "{config}"
         );
+        let close = (at + 1..lines.len())
+            .find(|&idx| lines[idx] == "}")
+            .unwrap_or_else(|| panic!("unclosed entry at line {at}: {config}"));
         assert_eq!(
-            lines[at + 1..at + 3],
+            lines[close + 1..close + 3],
             ["#define OS_STOP_SEC_CODE", "#include \"Os_MemMap.h\""],
             "{config}"
         );

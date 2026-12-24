@@ -86,9 +86,10 @@ typedef uint16 IoHwAb_DutyCycleType;
 typedef uint32 IoHwAb_PeriodType;
 
 /** Direction constraint of a mapped digital IoHwAb signal. */
-typedef enum {
-    IOHWAB_INPUT = 0u, /**< Readable digital input signal. */
-    IOHWAB_OUTPUT = 1u /**< Writable (and readable) digital output signal. */
+typedef enum
+{
+    IOHWAB_INPUT  = 0u, /**< Readable digital input signal. */
+    IOHWAB_OUTPUT = 1u  /**< Writable (and readable) digital output signal. */
 } IoHwAb_DirectionType;
 
 /** Lower-layer Dio_ReadChannel entry point. */
@@ -111,43 +112,47 @@ typedef void (
 typedef void (*IoHwAb_PwmSetOutputToIdleFnType)(uint16 ChannelNumber);
 
 /** Static mapping of one logical digital signal to a Dio channel. */
-typedef struct {
-    IoHwAb_SignalIdType signal_id;  /**< Logical digital signal identifier. */
-    uint32 dio_channel_id;          /**< Target DioChannelId. */
-    IoHwAb_DirectionType direction; /**< IOHWAB_INPUT or IOHWAB_OUTPUT. */
-    boolean active_low;             /**< TRUE to invert physical pin polarity at abstraction. */
+typedef struct
+{
+    IoHwAb_SignalIdType  signal_id;      /**< Logical digital signal identifier. */
+    uint32               dio_channel_id; /**< Target DioChannelId. */
+    IoHwAb_DirectionType direction;      /**< IOHWAB_INPUT or IOHWAB_OUTPUT. */
+    boolean              active_low; /**< TRUE to invert physical pin polarity at abstraction. */
 } IoHwAb_DigitalSignalConfigType;
 
 /** Static mapping of one logical analog signal to an Adc group and channel index. */
-typedef struct {
-    IoHwAb_SignalIdType signal_id; /**< Logical analog signal identifier. */
-    uint16 adc_group_id;           /**< Target AdcGroupId. */
-    uint16 channel_index;          /**< Zero-based index inside the group's readout array. */
-    uint16 group_channel_count;    /**< Total channel count of the mapped Adc group. */
+typedef struct
+{
+    IoHwAb_SignalIdType signal_id;     /**< Logical analog signal identifier. */
+    uint16              adc_group_id;  /**< Target AdcGroupId. */
+    uint16              channel_index; /**< Zero-based index inside the group's readout array. */
+    uint16              group_channel_count; /**< Total channel count of the mapped Adc group. */
 } IoHwAb_AnalogSignalConfigType;
 
 /** Static mapping of one logical PWM actuator signal to a Pwm channel. */
-typedef struct {
-    IoHwAb_SignalIdType signal_id; /**< Logical PWM signal identifier. */
-    uint16 pwm_channel_id;         /**< Target PwmChannelId. */
+typedef struct
+{
+    IoHwAb_SignalIdType signal_id;      /**< Logical PWM signal identifier. */
+    uint16              pwm_channel_id; /**< Target PwmChannelId. */
 } IoHwAb_PwmSignalConfigType;
 
 /** Immutable IoHwAb configuration set passed to IoHwAb_Init. */
-typedef struct {
+typedef struct
+{
     const IoHwAb_DigitalSignalConfigType *digital_signals;    /**< Digital mapping array. */
-    uint16 digital_count;                                     /**< Number of digital mappings. */
-    const IoHwAb_AnalogSignalConfigType *analog_signals;      /**< Analog mapping array. */
-    uint16 analog_count;                                      /**< Number of analog mappings. */
-    const IoHwAb_PwmSignalConfigType *pwm_signals;            /**< PWM mapping array. */
-    uint16 pwm_count;                                         /**< Number of PWM mappings. */
-    IoHwAb_DioReadChannelFnType dio_read_channel;             /**< Bound Dio_ReadChannel hook. */
-    IoHwAb_DioWriteChannelFnType dio_write_channel;           /**< Bound Dio_WriteChannel hook. */
-    IoHwAb_AdcReadGroupFnType adc_read_group;                 /**< Bound Adc_ReadGroup hook. */
-    IoHwAb_PwmSetDutyCycleFnType pwm_set_duty_cycle;          /**< Bound Pwm_SetDutyCycle hook. */
+    uint16                                digital_count;      /**< Number of digital mappings. */
+    const IoHwAb_AnalogSignalConfigType  *analog_signals;     /**< Analog mapping array. */
+    uint16                                analog_count;       /**< Number of analog mappings. */
+    const IoHwAb_PwmSignalConfigType     *pwm_signals;        /**< PWM mapping array. */
+    uint16                                pwm_count;          /**< Number of PWM mappings. */
+    IoHwAb_DioReadChannelFnType           dio_read_channel;   /**< Bound Dio_ReadChannel hook. */
+    IoHwAb_DioWriteChannelFnType          dio_write_channel;  /**< Bound Dio_WriteChannel hook. */
+    IoHwAb_AdcReadGroupFnType             adc_read_group;     /**< Bound Adc_ReadGroup hook. */
+    IoHwAb_PwmSetDutyCycleFnType          pwm_set_duty_cycle; /**< Bound Pwm_SetDutyCycle hook. */
     IoHwAb_PwmSetPeriodAndDutyFnType pwm_set_period_and_duty; /**< Bound Pwm_SetPeriodAndDuty. */
-    IoHwAb_PwmSetOutputToIdleFnType pwm_set_output_to_idle;   /**< Bound Pwm_SetOutputToIdle. */
-    boolean dev_error_detect;                                 /**< TRUE to report DET errors. */
-    boolean version_info_api;                                 /**< TRUE when VersionInfo enabled. */
+    IoHwAb_PwmSetOutputToIdleFnType  pwm_set_output_to_idle;  /**< Bound Pwm_SetOutputToIdle. */
+    boolean                          dev_error_detect;        /**< TRUE to report DET errors. */
+    boolean                          version_info_api;        /**< TRUE when VersionInfo enabled. */
 } IoHwAb_ConfigType;
 
 /* ============================================================================
@@ -248,8 +253,8 @@ IoHwAb_SetPwmDuty(IoHwAb_SignalIdType SignalId, IoHwAb_DutyCycleType DutyCycle);
  * Ownership: No caller storage is retained.
  */
 IOHWAB_CODE Std_ReturnType IoHwAb_SetPwmPeriodAndDuty(
-    IoHwAb_SignalIdType SignalId,
-    IoHwAb_PeriodType Period,
+    IoHwAb_SignalIdType  SignalId,
+    IoHwAb_PeriodType    Period,
     IoHwAb_DutyCycleType DutyCycle);
 
 /** Force a logical PWM signal output to its configured idle state.

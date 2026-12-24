@@ -43,35 +43,48 @@ OS_MEMMAP static uint8
 #include "Os_MemMap.h"
 OS_MEMMAP void Os_BackendResetTaskEvents(uint32 index)
 {
-    task_events[index] = 0u;
+    task_events[index]  = 0u;
     task_waiting[index] = 0u;
-    wait_masks[index] = 0u;
+    wait_masks[index]   = 0u;
 }
 
-OS_MEMMAP uint8 Os_BackendTaskWaiting(uint32 index) { return task_waiting[index]; }
+OS_MEMMAP uint8 Os_BackendTaskWaiting(uint32 index)
+{
+    return task_waiting[index];
+}
 
-OS_MEMMAP EventMaskType Os_BackendTaskEvents(uint32 index) { return task_events[index]; }
+OS_MEMMAP EventMaskType Os_BackendTaskEvents(uint32 index)
+{
+    return task_events[index];
+}
 
-OS_MEMMAP EventMaskType Os_BackendWaitMask(uint32 index) { return wait_masks[index]; }
+OS_MEMMAP EventMaskType Os_BackendWaitMask(uint32 index)
+{
+    return wait_masks[index];
+}
 
 OS_MEMMAP StatusType Os_BackendWait(EventMaskType mask)
 {
     const uint32 index = Os_BackendCurrentTaskIndex();
-    if (index == OS_MAX_TASKS) {
+    if (index == OS_MAX_TASKS)
+    {
         return E_OS_CALLEVEL;
     }
-    if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK) {
+    if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK)
+    {
         return E_OS_ACCESS;
     }
     taskENTER_CRITICAL();
     Os_BackendGuardService();
-    if (Os_BackendHasOwnedResources(index) != 0) {
+    if (Os_BackendHasOwnedResources(index) != 0)
+    {
         taskEXIT_CRITICAL();
         return E_OS_RESOURCE;
     }
-    if ((task_events[index] & mask) == 0u) {
+    if ((task_events[index] & mask) == 0u)
+    {
         Os_BackendLeaveRunning(index);
-        wait_masks[index] = mask;
+        wait_masks[index]   = mask;
         task_waiting[index] = 1u;
         Os_BackendReleaseInternal(index);
         Os_BackendClearReadySequence(index);
@@ -95,10 +108,12 @@ OS_MEMMAP StatusType Os_BackendWait(EventMaskType mask)
 OS_MEMMAP StatusType Os_BackendClear(EventMaskType mask)
 {
     const uint32 index = Os_BackendCurrentTaskIndex();
-    if (index == OS_MAX_TASKS) {
+    if (index == OS_MAX_TASKS)
+    {
         return E_OS_CALLEVEL;
     }
-    if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK) {
+    if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK)
+    {
         return E_OS_ACCESS;
     }
     taskENTER_CRITICAL();
@@ -112,37 +127,51 @@ OS_MEMMAP StatusType Os_BackendClear(EventMaskType mask)
 
 OS_MEMMAP StatusType Os_BackendEvent(TaskType id, EventMaskType mask, EventMaskRefType output)
 {
-    uint32 index;
+    uint32     index;
     StatusType status = E_OK;
-    if (Os_BackendServiceContext() == 0) {
+    if (Os_BackendServiceContext() == 0)
+    {
         return E_OS_CALLEVEL;
     }
     index = Os_BackendTaskIndex(id);
-    if (index == OS_MAX_TASKS) {
+    if (index == OS_MAX_TASKS)
+    {
         return E_OS_ID;
     }
     taskENTER_CRITICAL();
     Os_BackendGuardService();
-    if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK) {
+    if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK)
+    {
         status = E_OS_ACCESS;
-    } else if (Os_BackendActivationCount(index) == 0u) {
+    }
+    else if (Os_BackendActivationCount(index) == 0u)
+    {
         status = E_OS_STATE;
-    } else if (output != NULL) {
+    }
+    else if (output != NULL)
+    {
         *output = task_events[index];
-    } else {
+    }
+    else
+    {
         task_events[index] |= mask;
-        if ((task_waiting[index] != 0u) && ((task_events[index] & wait_masks[index]) != 0u)) {
-            const Os_NativeStackType *stack = Os_StackCurrent();
-            const TaskHandle_t handle = Os_BackendTaskHandle(index);
-            const uint64 sequence = Os_BackendNextReadySequence(index);
-            task_waiting[index] = 0u;
-            wait_masks[index] = 0u;
+        if ((task_waiting[index] != 0u) && ((task_events[index] & wait_masks[index]) != 0u))
+        {
+            const Os_NativeStackType *stack    = Os_StackCurrent();
+            const TaskHandle_t        handle   = Os_BackendTaskHandle(index);
+            const uint64              sequence = Os_BackendNextReadySequence(index);
+            task_waiting[index]                = 0u;
+            wait_masks[index]                  = 0u;
             vTaskOsSetReadySequence(handle, sequence);
-            if (stack->role == 'S') {
-                if (xTaskResumeFromISR(handle) != pdFALSE) {
+            if (stack->role == 'S')
+            {
+                if (xTaskResumeFromISR(handle) != pdFALSE)
+                {
                     Os_BackendRequestIsrReschedule();
                 }
-            } else {
+            }
+            else
+            {
                 vTaskResume(handle);
             }
         }

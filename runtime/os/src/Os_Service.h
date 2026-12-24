@@ -157,7 +157,7 @@ Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickT
 OS_MEMMAP StatusType Os_Implementation_StopScheduleTable(ScheduleTableType ScheduleTableID);
 
 OS_MEMMAP StatusType Os_Implementation_GetScheduleTableStatus(
-    ScheduleTableType ScheduleTableID,
+    ScheduleTableType          ScheduleTableID,
     ScheduleTableStatusRefType ScheduleStatus);
 
 OS_MEMMAP StatusType Os_Implementation_DisableInterruptSource(ISRType ISRID);

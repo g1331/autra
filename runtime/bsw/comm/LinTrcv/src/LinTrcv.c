@@ -61,11 +61,12 @@
  *  [04] PRIVATE TYPES
  * ============================================================================ */
 
-typedef struct {
-    LinTrcv_TrcvModeType op_mode;           /**< Current mode (NORMAL/STANDBY/SLEEP). */
-    LinTrcv_TrcvWakeupModeType wakeup_mode; /**< ENABLE or DISABLE wakeup notification state. */
-    LinTrcv_TrcvWakeupReasonType wu_reason; /**< Most recent wakeup reason for this channel. */
-    boolean wakeup_pending;                 /**< TRUE while an unconsumed wakeup is latched. */
+typedef struct
+{
+    LinTrcv_TrcvModeType         op_mode;     /**< Current mode (NORMAL/STANDBY/SLEEP). */
+    LinTrcv_TrcvWakeupModeType   wakeup_mode; /**< ENABLE or DISABLE wakeup notification state. */
+    LinTrcv_TrcvWakeupReasonType wu_reason;   /**< Most recent wakeup reason for this channel. */
+    boolean                      wakeup_pending; /**< TRUE while an unconsumed wakeup is latched. */
 } LinTrcv_ChannelStateType;
 
 /* ============================================================================
@@ -111,10 +112,13 @@ static LINTRCV_CODE boolean lintrcv_valid_config(const LinTrcv_ConfigType *confi
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
         (config->channel_count != 0u) && (config->channel_count <= LINTRCV_MAX_CHANNELS);
-    for (uint8 i = 0u; ok && (i < config->channel_count); ++i) {
+    for (uint8 i = 0u; ok && (i < config->channel_count); ++i)
+    {
         const uint8 id = config->channels[i].channel_id;
-        for (uint8 j = 0u; ok && (j < i); ++j) {
-            if (config->channels[j].channel_id == id) {
+        for (uint8 j = 0u; ok && (j < i); ++j)
+        {
+            if (config->channels[j].channel_id == id)
+            {
                 ok = FALSE;
             }
         }
@@ -125,10 +129,13 @@ static LINTRCV_CODE boolean lintrcv_valid_config(const LinTrcv_ConfigType *confi
 static LINTRCV_CODE uint8 lintrcv_find_slot(uint8 network)
 {
     uint8 slot = LINTRCV_MAX_CHANNELS;
-    if (lintrcv_config != NULL_PTR) {
-        for (uint8 i = 0u; i < lintrcv_config->channel_count; ++i) {
+    if (lintrcv_config != NULL_PTR)
+    {
+        for (uint8 i = 0u; i < lintrcv_config->channel_count; ++i)
+        {
             if ((lintrcv_config->channels[i].channel_id == network) &&
-                (lintrcv_config->channels[i].channel_used == TRUE)) {
+                (lintrcv_config->channels[i].channel_used == TRUE))
+            {
                 slot = i;
                 break;
             }
@@ -139,7 +146,8 @@ static LINTRCV_CODE uint8 lintrcv_find_slot(uint8 network)
 
 static LINTRCV_CODE void lintrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
-    if ((enabled == TRUE) && (error_id != LINTRCV_ERROR_NONE)) {
+    if ((enabled == TRUE) && (error_id != LINTRCV_ERROR_NONE))
+    {
         (void)Det_ReportError(LINTRCV_MODULE_ID, LINTRCV_INSTANCE_ID, api_id, error_id);
     }
 }
@@ -157,20 +165,25 @@ static LINTRCV_CODE void lintrcv_report_det(boolean enabled, uint8 api_id, uint8
 LINTRCV_CODE void LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr)
 {
     boolean det_enabled = FALSE;
-    uint8 det_error = LINTRCV_ERROR_NONE;
+    uint8   det_error   = LINTRCV_ERROR_NONE;
 
-    if (lintrcv_valid_config(ConfigPtr) == FALSE) {
-        if (ConfigPtr != NULL_PTR) {
+    if (lintrcv_valid_config(ConfigPtr) == FALSE)
+    {
+        if (ConfigPtr != NULL_PTR)
+        {
             det_enabled = ConfigPtr->dev_error_detect;
         }
         det_error = LINTRCV_E_PARAM_POINTER;
-    } else {
+    }
+    else
+    {
         SchM_Enter_LinTrcv_LINTRCV_STATE();
         lintrcv_config = ConfigPtr;
-        for (uint8 i = 0u; i < ConfigPtr->channel_count; ++i) {
-            lintrcv_states[i].op_mode = LINTRCV_TRCV_MODE_SLEEP;
-            lintrcv_states[i].wakeup_mode = LINTRCV_WUMODE_ENABLE;
-            lintrcv_states[i].wu_reason = LINTRCV_WU_RESET;
+        for (uint8 i = 0u; i < ConfigPtr->channel_count; ++i)
+        {
+            lintrcv_states[i].op_mode        = LINTRCV_TRCV_MODE_SLEEP;
+            lintrcv_states[i].wakeup_mode    = LINTRCV_WUMODE_ENABLE;
+            lintrcv_states[i].wu_reason      = LINTRCV_WU_RESET;
             lintrcv_states[i].wakeup_pending = FALSE;
         }
         SchM_Exit_LinTrcv_LINTRCV_STATE();
@@ -180,17 +193,21 @@ LINTRCV_CODE void LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr)
 
 LINTRCV_CODE void LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
-    if (versioninfo == NULL_PTR) {
+    if (versioninfo == NULL_PTR)
+    {
         boolean det_enabled = FALSE;
         SchM_Enter_LinTrcv_LINTRCV_STATE();
-        if (lintrcv_config != NULL_PTR) {
+        if (lintrcv_config != NULL_PTR)
+        {
             det_enabled = lintrcv_config->dev_error_detect;
         }
         SchM_Exit_LinTrcv_LINTRCV_STATE();
         lintrcv_report_det(det_enabled, LINTRCV_GET_VERSION_INFO_ID, LINTRCV_E_PARAM_POINTER);
-    } else {
-        versioninfo->vendorID = LINTRCV_VENDOR_ID;
-        versioninfo->moduleID = LINTRCV_MODULE_ID;
+    }
+    else
+    {
+        versioninfo->vendorID         = LINTRCV_VENDOR_ID;
+        versioninfo->moduleID         = LINTRCV_MODULE_ID;
         versioninfo->sw_major_version = LINTRCV_SW_MAJOR_VERSION;
         versioninfo->sw_minor_version = LINTRCV_SW_MINOR_VERSION;
         versioninfo->sw_patch_version = LINTRCV_SW_PATCH_VERSION;
@@ -199,30 +216,40 @@ LINTRCV_CODE void LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 
 LINTRCV_CODE Std_ReturnType LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType OpMode)
 {
-    Std_ReturnType status = E_NOT_OK;
-    boolean det_enabled = FALSE;
-    uint8 det_error = LINTRCV_ERROR_NONE;
+    Std_ReturnType status      = E_NOT_OK;
+    boolean        det_enabled = FALSE;
+    uint8          det_error   = LINTRCV_ERROR_NONE;
 
     SchM_Enter_LinTrcv_LINTRCV_STATE();
-    if (lintrcv_config == NULL_PTR) {
+    if (lintrcv_config == NULL_PTR)
+    {
         det_error = LINTRCV_E_UNINIT;
-    } else {
-        det_enabled = lintrcv_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled      = lintrcv_config->dev_error_detect;
         const uint8 slot = lintrcv_find_slot(LinNetwork);
-        if (slot >= LINTRCV_MAX_CHANNELS) {
+        if (slot >= LINTRCV_MAX_CHANNELS)
+        {
             det_error = LINTRCV_E_INVALID_LIN_NETWORK;
-        } else if (lintrcv_valid_op_mode(OpMode) == FALSE) {
+        }
+        else if (lintrcv_valid_op_mode(OpMode) == FALSE)
+        {
             det_error = LINTRCV_E_INVALID_TRCV_OPMODE;
-        } else {
+        }
+        else
+        {
             LinTrcv_ChannelStateType *st = &lintrcv_states[slot];
-            if ((OpMode == LINTRCV_TRCV_MODE_NORMAL) && (st->op_mode != LINTRCV_TRCV_MODE_NORMAL)) {
-                if (st->wakeup_pending == FALSE) {
+            if ((OpMode == LINTRCV_TRCV_MODE_NORMAL) && (st->op_mode != LINTRCV_TRCV_MODE_NORMAL))
+            {
+                if (st->wakeup_pending == FALSE)
+                {
                     st->wu_reason = LINTRCV_WU_INTERNALLY;
                 }
                 st->wakeup_pending = FALSE;
             }
             st->op_mode = OpMode;
-            status = E_OK;
+            status      = E_OK;
         }
     }
     SchM_Exit_LinTrcv_LINTRCV_STATE();
@@ -233,23 +260,31 @@ LINTRCV_CODE Std_ReturnType LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvMode
 
 LINTRCV_CODE Std_ReturnType LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType *OpMode)
 {
-    Std_ReturnType status = E_NOT_OK;
-    boolean det_enabled = FALSE;
-    uint8 det_error = LINTRCV_ERROR_NONE;
+    Std_ReturnType status      = E_NOT_OK;
+    boolean        det_enabled = FALSE;
+    uint8          det_error   = LINTRCV_ERROR_NONE;
 
     SchM_Enter_LinTrcv_LINTRCV_STATE();
-    if (lintrcv_config == NULL_PTR) {
+    if (lintrcv_config == NULL_PTR)
+    {
         det_error = LINTRCV_E_UNINIT;
-    } else {
-        det_enabled = lintrcv_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled      = lintrcv_config->dev_error_detect;
         const uint8 slot = lintrcv_find_slot(LinNetwork);
-        if (slot >= LINTRCV_MAX_CHANNELS) {
+        if (slot >= LINTRCV_MAX_CHANNELS)
+        {
             det_error = LINTRCV_E_INVALID_LIN_NETWORK;
-        } else if (OpMode == NULL_PTR) {
+        }
+        else if (OpMode == NULL_PTR)
+        {
             det_error = LINTRCV_E_PARAM_POINTER;
-        } else {
+        }
+        else
+        {
             *OpMode = lintrcv_states[slot].op_mode;
-            status = E_OK;
+            status  = E_OK;
         }
     }
     SchM_Exit_LinTrcv_LINTRCV_STATE();
@@ -261,23 +296,31 @@ LINTRCV_CODE Std_ReturnType LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvMode
 LINTRCV_CODE Std_ReturnType
 LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason)
 {
-    Std_ReturnType status = E_NOT_OK;
-    boolean det_enabled = FALSE;
-    uint8 det_error = LINTRCV_ERROR_NONE;
+    Std_ReturnType status      = E_NOT_OK;
+    boolean        det_enabled = FALSE;
+    uint8          det_error   = LINTRCV_ERROR_NONE;
 
     SchM_Enter_LinTrcv_LINTRCV_STATE();
-    if (lintrcv_config == NULL_PTR) {
+    if (lintrcv_config == NULL_PTR)
+    {
         det_error = LINTRCV_E_UNINIT;
-    } else {
-        det_enabled = lintrcv_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled      = lintrcv_config->dev_error_detect;
         const uint8 slot = lintrcv_find_slot(LinNetwork);
-        if (slot >= LINTRCV_MAX_CHANNELS) {
+        if (slot >= LINTRCV_MAX_CHANNELS)
+        {
             det_error = LINTRCV_E_INVALID_LIN_NETWORK;
-        } else if (Reason == NULL_PTR) {
+        }
+        else if (Reason == NULL_PTR)
+        {
             det_error = LINTRCV_E_PARAM_POINTER;
-        } else {
+        }
+        else
+        {
             *Reason = lintrcv_states[slot].wu_reason;
-            status = E_OK;
+            status  = E_OK;
         }
     }
     SchM_Exit_LinTrcv_LINTRCV_STATE();
@@ -289,26 +332,37 @@ LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason)
 LINTRCV_CODE Std_ReturnType
 LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMode)
 {
-    Std_ReturnType status = E_NOT_OK;
-    boolean det_enabled = FALSE;
-    uint8 det_error = LINTRCV_ERROR_NONE;
+    Std_ReturnType status      = E_NOT_OK;
+    boolean        det_enabled = FALSE;
+    uint8          det_error   = LINTRCV_ERROR_NONE;
 
     SchM_Enter_LinTrcv_LINTRCV_STATE();
-    if (lintrcv_config == NULL_PTR) {
+    if (lintrcv_config == NULL_PTR)
+    {
         det_error = LINTRCV_E_UNINIT;
-    } else {
-        det_enabled = lintrcv_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled      = lintrcv_config->dev_error_detect;
         const uint8 slot = lintrcv_find_slot(LinNetwork);
-        if (slot >= LINTRCV_MAX_CHANNELS) {
+        if (slot >= LINTRCV_MAX_CHANNELS)
+        {
             det_error = LINTRCV_E_INVALID_LIN_NETWORK;
-        } else if (lintrcv_valid_wu_mode(TrcvWakeupMode) == FALSE) {
+        }
+        else if (lintrcv_valid_wu_mode(TrcvWakeupMode) == FALSE)
+        {
             det_error = LINTRCV_E_INVALID_TRCV_OPMODE;
-        } else {
+        }
+        else
+        {
             LinTrcv_ChannelStateType *st = &lintrcv_states[slot];
-            if (TrcvWakeupMode == LINTRCV_WUMODE_CLEAR) {
+            if (TrcvWakeupMode == LINTRCV_WUMODE_CLEAR)
+            {
                 st->wakeup_pending = FALSE;
-                st->wu_reason = LINTRCV_WU_RESET;
-            } else {
+                st->wu_reason      = LINTRCV_WU_RESET;
+            }
+            else
+            {
                 st->wakeup_mode = TrcvWakeupMode;
             }
             status = E_OK;
@@ -322,37 +376,47 @@ LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMod
 
 LINTRCV_CODE Std_ReturnType LinTrcv_CheckWakeup(uint8 LinNetwork)
 {
-    Std_ReturnType status = E_NOT_OK;
-    boolean det_enabled = FALSE;
-    uint8 det_error = LINTRCV_ERROR_NONE;
-    LinTrcv_WakeupNotificationType notify = NULL_PTR;
-    uint32 source_mask = 0u;
+    Std_ReturnType                 status      = E_NOT_OK;
+    boolean                        det_enabled = FALSE;
+    uint8                          det_error   = LINTRCV_ERROR_NONE;
+    LinTrcv_WakeupNotificationType notify      = NULL_PTR;
+    uint32                         source_mask = 0u;
 
     SchM_Enter_LinTrcv_LINTRCV_STATE();
-    if (lintrcv_config == NULL_PTR) {
+    if (lintrcv_config == NULL_PTR)
+    {
         det_error = LINTRCV_E_UNINIT;
-    } else {
-        det_enabled = lintrcv_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled      = lintrcv_config->dev_error_detect;
         const uint8 slot = lintrcv_find_slot(LinNetwork);
-        if (slot >= LINTRCV_MAX_CHANNELS) {
+        if (slot >= LINTRCV_MAX_CHANNELS)
+        {
             det_error = LINTRCV_E_INVALID_LIN_NETWORK;
-        } else if (lintrcv_states[slot].op_mode != LINTRCV_TRCV_MODE_SLEEP) {
+        }
+        else if (lintrcv_states[slot].op_mode != LINTRCV_TRCV_MODE_SLEEP)
+        {
             det_error = LINTRCV_E_TRCV_NOT_SLEEP;
-        } else {
+        }
+        else
+        {
             const LinTrcv_ChannelConfigType *cfg = &lintrcv_config->channels[slot];
-            LinTrcv_ChannelStateType *st = &lintrcv_states[slot];
+            LinTrcv_ChannelStateType        *st  = &lintrcv_states[slot];
             if ((lintrcv_config->wakeup_support == TRUE) && (cfg->wakeup_by_bus_used == TRUE) &&
-                (st->wakeup_mode == LINTRCV_WUMODE_ENABLE) && (st->wakeup_pending == TRUE)) {
+                (st->wakeup_mode == LINTRCV_WUMODE_ENABLE) && (st->wakeup_pending == TRUE))
+            {
                 st->wakeup_pending = FALSE;
-                notify = cfg->wakeup_notification;
-                source_mask = cfg->wakeup_source_mask;
-                status = E_OK;
+                notify             = cfg->wakeup_notification;
+                source_mask        = cfg->wakeup_source_mask;
+                status             = E_OK;
             }
         }
     }
     SchM_Exit_LinTrcv_LINTRCV_STATE();
 
-    if ((status == E_OK) && (notify != NULL_PTR) && (source_mask != 0u)) {
+    if ((status == E_OK) && (notify != NULL_PTR) && (source_mask != 0u))
+    {
         notify(source_mask);
     }
     lintrcv_report_det(det_enabled, LINTRCV_CHECK_WAKEUP_ID, det_error);
@@ -365,17 +429,20 @@ LinTrcv_IndicateWakeup(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType Reason)
     Std_ReturnType status = E_NOT_OK;
 
     SchM_Enter_LinTrcv_LINTRCV_STATE();
-    if (lintrcv_config != NULL_PTR) {
+    if (lintrcv_config != NULL_PTR)
+    {
         const uint8 slot = lintrcv_find_slot(LinNetwork);
-        if (slot < LINTRCV_MAX_CHANNELS) {
+        if (slot < LINTRCV_MAX_CHANNELS)
+        {
             const LinTrcv_ChannelConfigType *cfg = &lintrcv_config->channels[slot];
-            LinTrcv_ChannelStateType *st = &lintrcv_states[slot];
+            LinTrcv_ChannelStateType        *st  = &lintrcv_states[slot];
             if ((lintrcv_config->wakeup_support == TRUE) && (cfg->wakeup_by_bus_used == TRUE) &&
                 (st->op_mode != LINTRCV_TRCV_MODE_NORMAL) &&
-                (st->wakeup_mode == LINTRCV_WUMODE_ENABLE)) {
-                st->wu_reason = Reason;
+                (st->wakeup_mode == LINTRCV_WUMODE_ENABLE))
+            {
+                st->wu_reason      = Reason;
                 st->wakeup_pending = TRUE;
-                status = E_OK;
+                status             = E_OK;
             }
         }
     }

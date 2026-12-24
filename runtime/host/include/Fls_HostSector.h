@@ -33,13 +33,15 @@
  * ============================================================================ */
 
 /** Storage for the virtual flash target. */
-struct Fls_Storage {
-    uint8 *image;             /**< Exclusive mirror with at least total_size bytes. */
+struct Fls_Storage
+{
+    uint8      *image;        /**< Exclusive mirror with at least total_size bytes. */
     const char *backing_file; /**< Optional path to an exclusively owned raw image. */
 };
 
 /** Result of one backend mutation. */
-typedef enum {
+typedef enum
+{
     FLS_HOST_COMMITTED,    /**< Entire step completed. */
     FLS_HOST_FAILED,       /**< The step attempted to program a zero bit back to one. */
     FLS_HOST_MEDIA_FAILED, /**< File I/O failed; reload before accepting new jobs. */
@@ -74,9 +76,9 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size);
  */
 Fls_HostResultType Fls_HostSectorCommit(
     const Fls_StorageType *storage,
-    uint32 offset,
-    const uint8 *source,
-    uint32 length);
+    uint32                 offset,
+    const uint8           *source,
+    uint32                 length);
 
 /** Arm a one-shot cut after exactly the specified number of mutated bytes.
  * @param[in] remaining_bytes Number of bytes to commit before the cut (zero cuts before mutation).

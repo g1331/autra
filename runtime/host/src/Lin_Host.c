@@ -43,11 +43,11 @@ LIN_CODE Std_ReturnType Lin_HostGetChannelState(uint8 Channel, Lin_ChannelDiagSt
 }
 
 LIN_CODE Std_ReturnType Lin_HostSetSlaveResponse(
-    uint8 Channel,
-    uint8 FrameId,
-    const uint8 *Data,
+    uint8           Channel,
+    uint8           FrameId,
+    const uint8    *Data,
     Lin_FrameDlType Length,
-    boolean CorruptChecksum)
+    boolean         CorruptChecksum)
 {
     return Lin_ProvideSlaveResponse(Channel, FrameId, Data, Length, CorruptChecksum);
 }

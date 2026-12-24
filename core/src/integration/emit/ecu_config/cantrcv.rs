@@ -96,7 +96,7 @@ extern const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv
     }
 
     let bool_lit = |v: bool| if v { "TRUE" } else { "FALSE" };
-    let mut rows = String::new();
+    let mut rows = Vec::new();
     for ch in &config.channels {
         let handle = symbolic_names::name("CanTrcv", "CanTrcvChannel", &ch.path);
         let init_state = if ch.init_sleep {
@@ -109,24 +109,31 @@ extern const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv
             (false, Some(id)) => (format!("(UINT32_C(1) << {id}u)"), "NULL_PTR"),
             (_, None) => ("0u".to_owned(), "NULL_PTR"),
         };
-        rows.push_str(&format!(
-            "    {{ {handle}, {}, {init_state}, {}u, {}, {wu_mask}, {wu_cb} }},\n",
-            bool_lit(ch.used),
-            ch.max_baudrate_kbps,
-            bool_lit(ch.wakeup_by_bus_used),
-        ));
+        rows.push(c_layout::Item::Row(vec![
+            handle,
+            bool_lit(ch.used).into(),
+            init_state.into(),
+            format!("{}u", ch.max_baudrate_kbps),
+            bool_lit(ch.wakeup_by_bus_used).into(),
+            wu_mask,
+            wu_cb.into(),
+        ]));
     }
+    let channels_table = c_layout::initializer(
+        "static const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ChannelConfigType cantrcv_channels[CANTRCV_CHANNEL_COUNT]",
+        "",
+        &rows,
+    );
 
     let source = format!(
         r#"/** @file Selected CanTrcv channel configuration table. */
 {includes}#include "CanTrcv_Cfg.h"
-{extra_includes}{versions}{checks}{private_data}{config_start}static const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ChannelConfigType cantrcv_channels[CANTRCV_CHANNEL_COUNT] = {{
-{rows}}};
+{extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv_Config = {{
     cantrcv_channels,
     CANTRCV_CHANNEL_COUNT,
     {det},
-    {polling}
+    {polling},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

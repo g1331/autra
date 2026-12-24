@@ -6,9 +6,13 @@
 static const uint8 check_message[] =
     {0x31u, 0x32u, 0x33u, 0x34u, 0x35u, 0x36u, 0x37u, 0x38u, 0x39u};
 
-void setUp(void) {}
+void setUp(void)
+{
+}
 
-void tearDown(void) {}
+void tearDown(void)
+{
+}
 
 static void test_SWS_Crc_00018_imports_standard_version_type(void)
 {
@@ -21,11 +25,11 @@ static void test_SWS_Crc_00018_imports_standard_version_type(void)
  */
 static void test_SWS_Crc_00031_SWS_Crc_00043_SWS_Crc_00019_SWS_Crc_00020_check_values(void)
 {
-    uint8 (*const crc8)(const uint8 *, uint32, uint8, boolean) = Crc_CalculateCRC8;
+    uint8 (*const crc8)(const uint8 *, uint32, uint8, boolean)    = Crc_CalculateCRC8;
     uint8 (*const crc8h2f)(const uint8 *, uint32, uint8, boolean) = Crc_CalculateCRC8H2F;
     uint16 (*const crc16)(const uint8 *, uint32, uint16, boolean) = Crc_CalculateCRC16;
     uint32 (*const crc32)(const uint8 *, uint32, uint32, boolean) = Crc_CalculateCRC32;
-    const uint32 length = sizeof(check_message);
+    const uint32 length                                           = sizeof(check_message);
 
     TEST_ASSERT_EQUAL_HEX8(0x4Bu, crc8(check_message, length, 0xA5u, TRUE));
     TEST_ASSERT_EQUAL_HEX8(0xDFu, crc8h2f(check_message, length, 0xA5u, TRUE));
@@ -46,11 +50,12 @@ static void test_SWS_Crc_00031_SWS_Crc_00043_SWS_Crc_00019_SWS_Crc_00020_check_v
  * Verifies: SWS_Crc_00052, 00053, 00054, 00055 */
 static void test_SWS_Crc_00074_SWS_Crc_00076_SWS_Crc_00078_SWS_Crc_00082_r24_11_vectors(void)
 {
-    static const struct {
-        uint8 data[9];
+    static const struct
+    {
+        uint8  data[9];
         uint32 length;
-        uint8 crc8;
-        uint8 crc8h2f;
+        uint8  crc8;
+        uint8  crc8h2f;
         uint16 crc16;
         uint32 crc32;
         uint16 arc;
@@ -130,8 +135,9 @@ static void test_SWS_Crc_00074_SWS_Crc_00076_SWS_Crc_00078_SWS_Crc_00082_r24_11_
          0xFFFFFFFF00000000u},
     };
 
-    for (size_t i = 0u; i < sizeof(vectors) / sizeof(vectors[0]); ++i) {
-        const uint8 *data = vectors[i].data;
+    for (size_t i = 0u; i < sizeof(vectors) / sizeof(vectors[0]); ++i)
+    {
+        const uint8 *data   = vectors[i].data;
         const uint32 length = vectors[i].length;
         TEST_ASSERT_EQUAL_HEX8(vectors[i].crc8, Crc_CalculateCRC8(data, length, 0u, TRUE));
         TEST_ASSERT_EQUAL_HEX8(vectors[i].crc8h2f, Crc_CalculateCRC8H2F(data, length, 0u, TRUE));
@@ -147,17 +153,18 @@ static void test_SWS_Crc_00074_SWS_Crc_00076_SWS_Crc_00078_SWS_Crc_00082_r24_11_
 static void test_SWS_Crc_00041_can_resume_at_every_byte_boundary(void)
 {
     const uint32 length = sizeof(check_message);
-    for (uint32 split = 0u; split < length; ++split) {
-        const uint8 *tail = &check_message[split];
+    for (uint32 split = 0u; split < length; ++split)
+    {
+        const uint8 *tail      = &check_message[split];
         const uint32 remaining = length - split;
-        const uint8 crc8 = Crc_CalculateCRC8(check_message, split, 0u, TRUE);
-        const uint8 crc8h2f = Crc_CalculateCRC8H2F(check_message, split, 0u, TRUE);
-        const uint16 crc16 = Crc_CalculateCRC16(check_message, split, 0u, TRUE);
-        const uint32 crc32 = Crc_CalculateCRC32(check_message, split, 0u, TRUE);
-        const uint64 crc64 = Crc_CalculateCRC64(check_message, split, 0u, TRUE);
-        const uint32 p76 = Crc_CalculateCRC32P76(check_message, split, 0u, TRUE);
-        const uint32 p4 = Crc_CalculateCRC32P4(check_message, split, 0u, TRUE);
-        const uint16 arc = Crc_CalculateCRC16ARC(check_message, split, 0u, TRUE);
+        const uint8  crc8      = Crc_CalculateCRC8(check_message, split, 0u, TRUE);
+        const uint8  crc8h2f   = Crc_CalculateCRC8H2F(check_message, split, 0u, TRUE);
+        const uint16 crc16     = Crc_CalculateCRC16(check_message, split, 0u, TRUE);
+        const uint32 crc32     = Crc_CalculateCRC32(check_message, split, 0u, TRUE);
+        const uint64 crc64     = Crc_CalculateCRC64(check_message, split, 0u, TRUE);
+        const uint32 p76       = Crc_CalculateCRC32P76(check_message, split, 0u, TRUE);
+        const uint32 p4        = Crc_CalculateCRC32P4(check_message, split, 0u, TRUE);
+        const uint16 arc       = Crc_CalculateCRC16ARC(check_message, split, 0u, TRUE);
 
         TEST_ASSERT_EQUAL_HEX8(0x4Bu, Crc_CalculateCRC8(tail, remaining, crc8, FALSE));
         TEST_ASSERT_EQUAL_HEX8(0xDFu, Crc_CalculateCRC8H2F(tail, remaining, crc8h2f, FALSE));
@@ -194,7 +201,7 @@ static void crc_empty_continuation_preserves_previous_result(void)
 static void test_crc_version(void)
 {
     Std_VersionInfoType versions[2] = {0};
-    uint32 index = 0u;
+    uint32              index       = 0u;
     Crc_GetVersionInfo(NULL_PTR);
     Crc_GetVersionInfo(&versions[index++]);
     TEST_ASSERT_EQUAL_UINT(1u, index);

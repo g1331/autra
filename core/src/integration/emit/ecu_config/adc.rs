@@ -105,14 +105,22 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
     }
 
     let mut channel_arrays = String::new();
-    let mut group_rows = String::new();
+    let mut group_rows = Vec::new();
     for (idx, grp) in config.groups.iter().enumerate() {
-        let ch_list: Vec<String> = grp.channel_ids.iter().map(|id| format!("{id}u")).collect();
-        channel_arrays.push_str(&format!(
-            "static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ChannelType adc_group_{idx}_channels[{}u] = {{ {} }};\n",
-            grp.channel_ids.len(),
-            ch_list.join(", ")
+        let ch_items: Vec<c_layout::Item> = grp
+            .channel_ids
+            .iter()
+            .map(|id| c_layout::Item::Value(format!("{id}u")))
+            .collect();
+        channel_arrays.push_str(&c_layout::initializer(
+            &format!(
+                "static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ChannelType adc_group_{idx}_channels[{}u]",
+                grp.channel_ids.len()
+            ),
+            "",
+            &ch_items,
         ));
+        channel_arrays.push('\n');
         let handle = symbolic_names::name("Adc", "AdcGroup", &grp.path);
         let conv_mode = if grp.continuous {
             "ADC_CONV_MODE_CONTINUOUS"
@@ -134,19 +142,29 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
             .as_deref()
             .map(|cb| format!("&{cb}"))
             .unwrap_or_else(|| "NULL_PTR".into());
-        group_rows.push_str(&format!(
-            "    {{ {handle}, adc_group_{idx}_channels, {}u, {conv_mode}, {access_mode}, ADC_TRIGG_SRC_SW, {buf_mode}, {}u, {notif} }},\n",
-            grp.channel_ids.len(),
-            grp.stream_num_samples,
-        ));
+        group_rows.push(c_layout::Item::Row(vec![
+            handle,
+            format!("adc_group_{idx}_channels"),
+            format!("{}u", grp.channel_ids.len()),
+            conv_mode.into(),
+            access_mode.into(),
+            "ADC_TRIGG_SRC_SW".into(),
+            buf_mode.into(),
+            format!("{}u", grp.stream_num_samples),
+            notif,
+        ]));
     }
+    let groups_table = c_layout::initializer(
+        "static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT]",
+        "",
+        &group_rows,
+    );
 
     let bool_lit = |v: bool| if v { "TRUE" } else { "FALSE" };
     let source = format!(
         r#"/** @file Selected Adc channel-group configuration tables. */
 {includes}#include "Adc_Cfg.h"
-{versions}{checks}{private_data}{notif_decls}{config_start}{channel_arrays}static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT] = {{
-{group_rows}}};
+{versions}{checks}{private_data}{notif_decls}{config_start}{channel_arrays}{groups_table}
 {config_stop}{public_data}{config_start}const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config = {{
     adc_cfg_groups,
     ADC_GROUP_COUNT,
@@ -155,7 +173,7 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
     {start_stop},
     {read_grp},
     {notif_cap},
-    {ver}
+    {ver},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

@@ -108,21 +108,22 @@ typedef uint8 NvM_MultiBlockRequestType;
 typedef uint8 NvM_InitBlockRequestType;
 
 /** NVRAM block management category (SWS_NvM_00137). */
-typedef enum {
-    NVM_BLOCK_NATIVE = 0u,    /**< Single NV block with optional ROM default. */
+typedef enum
+{
+    NVM_BLOCK_NATIVE    = 0u, /**< Single NV block with optional ROM default. */
     NVM_BLOCK_REDUNDANT = 1u, /**< Dual NV copies with online read repair. */
-    NVM_BLOCK_DATASET = 2u    /**< Indexed array of NV and optional ROM datasets. */
+    NVM_BLOCK_DATASET   = 2u  /**< Indexed array of NV and optional ROM datasets. */
 } NvM_BlockManagementType;
 
 /** Per-block job completion callback signature (SWS_NvM_00467). */
 typedef Std_ReturnType (*NvM_SingleBlockCallbackType)(
-    NvM_BlockRequestType BlockRequest,
+    NvM_BlockRequestType  BlockRequest,
     NvM_RequestResultType JobResult);
 
 /** Multi-block job completion callback signature (SWS_NvM_00468). */
 typedef void (*NvM_MultiBlockCallbackType)(
     NvM_MultiBlockRequestType MultiBlockRequest,
-    NvM_RequestResultType JobResult);
+    NvM_RequestResultType     JobResult);
 
 /** Block default-data initialization callback signature (SWS_NvM_00469). */
 typedef Std_ReturnType (*NvM_InitBlockCallbackType)(NvM_InitBlockRequestType InitBlockRequest);
@@ -131,51 +132,54 @@ typedef Std_ReturnType (*NvM_InitBlockCallbackType)(NvM_InitBlockRequestType Ini
 typedef Std_ReturnType (*NvM_ReportEventType)(uint16 EventId, uint8 EventStatus);
 
 /** Optional Dem event identifiers and reporter bound to NvM production errors. */
-typedef struct {
-    NvM_ReportEventType report; /**< Dem_SetEventStatus or NULL_PTR when unbound. */
-    uint16 loss_of_redundancy;  /**< NVM_E_LOSS_OF_REDUNDANCY Dem event ID, or 0u. */
-    uint16 integrity_failed;    /**< NVM_E_INTEGRITY_FAILED Dem event ID, or 0u. */
-    uint16 req_failed;          /**< NVM_E_REQ_FAILED Dem event ID, or 0u. */
-    uint16 write_protected;     /**< NVM_E_WRITE_PROTECTED Dem event ID, or 0u. */
+typedef struct
+{
+    NvM_ReportEventType report;             /**< Dem_SetEventStatus or NULL_PTR when unbound. */
+    uint16              loss_of_redundancy; /**< NVM_E_LOSS_OF_REDUNDANCY Dem event ID, or 0u. */
+    uint16              integrity_failed;   /**< NVM_E_INTEGRITY_FAILED Dem event ID, or 0u. */
+    uint16              req_failed;         /**< NVM_E_REQ_FAILED Dem event ID, or 0u. */
+    uint16              write_protected;    /**< NVM_E_WRITE_PROTECTED Dem event ID, or 0u. */
 } NvM_DemEventsType;
 
 /** Pre-compile block descriptor binding logical block attributes and storage slots. */
-typedef struct {
-    NvM_BlockIdType id;                 /**< Application block identifier (>= 2). */
-    uint16 slot_a;                      /**< Base physical Fee block number (base << bits). */
-    uint16 slot_b;                      /**< Second Fee block number for REDUNDANT, or 0u. */
-    uint16 length;                      /**< Payload byte count. */
-    uint8 crc_bytes;                    /**< Serialized checksum width (0, 1, 2 or 4). */
-    uint8 device_index;                 /**< Target MemIf device index. */
-    NvM_BlockManagementType management; /**< Native, redundant or dataset storage type. */
-    uint8 nv_block_num;                 /**< Number of NV copies/datasets (1..255). */
-    uint8 rom_block_num;                /**< Number of ROM datasets (0..254). */
-    uint8 priority;                     /**< Job priority (0 = immediate, 1..255 = standard). */
-    uint8 max_read_retries;             /**< Additional read retries on error/CRC fail (0..7). */
-    uint8 max_write_retries;            /**< Additional write retries on write fail (0..7). */
-    boolean write_prot;                 /**< Initial write protection enabled. */
-    boolean write_once;                 /**< Lock write protection after first valid read/write. */
-    boolean select_read_all;            /**< Process block during NvM_ReadAll. */
-    boolean select_write_all;           /**< Process block during NvM_WriteAll. */
-    boolean select_first_init_all;      /**< Process block during NvM_FirstInitAll. */
-    boolean use_set_ram_block_status;   /**< Gate WriteAll on RAM valid/changed state. */
-    boolean auto_validation;            /**< Enable RAM validation in NvM_ValidateAll. */
-    uint8 *ram;                         /**< Permanent RAM image, or NULL_PTR. */
-    const uint8 *rom;                   /**< Default ROM payload array, or NULL_PTR. */
+typedef struct
+{
+    NvM_BlockIdType         id;            /**< Application block identifier (>= 2). */
+    uint16                  slot_a;        /**< Base physical Fee block number (base << bits). */
+    uint16                  slot_b;        /**< Second Fee block number for REDUNDANT, or 0u. */
+    uint16                  length;        /**< Payload byte count. */
+    uint8                   crc_bytes;     /**< Serialized checksum width (0, 1, 2 or 4). */
+    uint8                   device_index;  /**< Target MemIf device index. */
+    NvM_BlockManagementType management;    /**< Native, redundant or dataset storage type. */
+    uint8                   nv_block_num;  /**< Number of NV copies/datasets (1..255). */
+    uint8                   rom_block_num; /**< Number of ROM datasets (0..254). */
+    uint8                   priority;      /**< Job priority (0 = immediate, 1..255 = standard). */
+    uint8        max_read_retries;         /**< Additional read retries on error/CRC fail (0..7). */
+    uint8        max_write_retries;        /**< Additional write retries on write fail (0..7). */
+    boolean      write_prot;               /**< Initial write protection enabled. */
+    boolean      write_once;            /**< Lock write protection after first valid read/write. */
+    boolean      select_read_all;       /**< Process block during NvM_ReadAll. */
+    boolean      select_write_all;      /**< Process block during NvM_WriteAll. */
+    boolean      select_first_init_all; /**< Process block during NvM_FirstInitAll. */
+    boolean      use_set_ram_block_status;       /**< Gate WriteAll on RAM valid/changed state. */
+    boolean      auto_validation;                /**< Enable RAM validation in NvM_ValidateAll. */
+    uint8       *ram;                            /**< Permanent RAM image, or NULL_PTR. */
+    const uint8 *rom;                            /**< Default ROM payload array, or NULL_PTR. */
     NvM_SingleBlockCallbackType single_callback; /**< Optional single-block completion hook. */
-    NvM_InitBlockCallbackType init_callback;     /**< Optional default-data init hook. */
+    NvM_InitBlockCallbackType   init_callback;   /**< Optional default-data init hook. */
 } NvM_BlockType;
 
 /** Pre-compile NvM module configuration selector (SWS_NvM_00447). */
-typedef struct {
-    const NvM_BlockType *blocks;               /**< Configured block descriptor table. */
-    uint16 block_count;                        /**< Number of configured descriptors. */
-    uint8 *transfer_buffer;                    /**< Shared transfer buffer for max slot size. */
-    uint8 dataset_selection_bits;              /**< Shift width for dataset/redundant indexing. */
-    boolean polling_mode;                      /**< TRUE for MemIf polling, FALSE for callbacks. */
-    boolean job_prioritization;                /**< TRUE to enable immediate queue & priorities. */
+typedef struct
+{
+    const NvM_BlockType *blocks;                 /**< Configured block descriptor table. */
+    uint16               block_count;            /**< Number of configured descriptors. */
+    uint8               *transfer_buffer;        /**< Shared transfer buffer for max slot size. */
+    uint8                dataset_selection_bits; /**< Shift width for dataset/redundant indexing. */
+    boolean              polling_mode;         /**< TRUE for MemIf polling, FALSE for callbacks. */
+    boolean              job_prioritization;   /**< TRUE to enable immediate queue & priorities. */
     NvM_MultiBlockCallbackType multi_callback; /**< Optional multi-block completion hook. */
-    NvM_DemEventsType dem;                     /**< Optional Dem production error bindings. */
+    NvM_DemEventsType          dem;            /**< Optional Dem production error bindings. */
 } NvM_ConfigType;
 
 /* ============================================================================

@@ -32,7 +32,10 @@ RTE_Rte_CODE void SchM_Enter_LinTrcv_LINTRCV_STATE(void)
     Can_HostAreaEnter(CAN_HOST_AREA_LINTRCV);
 }
 
-RTE_Rte_CODE void SchM_Exit_LinTrcv_LINTRCV_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_LINTRCV); }
+RTE_Rte_CODE void SchM_Exit_LinTrcv_LINTRCV_STATE(void)
+{
+    Can_HostAreaExit(CAN_HOST_AREA_LINTRCV);
+}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 

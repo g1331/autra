@@ -60,141 +60,156 @@
 #define E2E_E_WRONGSTATE     0x1au /**< Monitor still deinitialized. */
 
 /** PCheck Status. */
-typedef enum {
-    E2E_P_OK = 0,            /**< Successful check. */
-    E2E_P_REPEATED = 1,      /**< Same counter as the previous frame. */
+typedef enum
+{
+    E2E_P_OK            = 0, /**< Successful check. */
+    E2E_P_REPEATED      = 1, /**< Same counter as the previous frame. */
     E2E_P_WRONGSEQUENCE = 2, /**< Counter outside the tolerated gap. */
-    E2E_P_ERROR = 3,         /**< Integrity or API failure. */
-    E2E_P_NOTAVAILABLE = 4,  /**< Unfilled history slot. */
-    E2E_P_NONEWDATA = 5      /**< No frame supplied. */
+    E2E_P_ERROR         = 3, /**< Integrity or API failure. */
+    E2E_P_NOTAVAILABLE  = 4, /**< Unfilled history slot. */
+    E2E_P_NONEWDATA     = 5  /**< No frame supplied. */
 } E2E_PCheckStatusType;
 /** SMState. */
-typedef enum {
-    E2E_SM_VALID = 0,  /**< Communication accepted. */
-    E2E_SM_DEINIT = 1, /**< Monitor not initialized. */
-    E2E_SM_NODATA = 2, /**< Awaiting the first usable frame. */
-    E2E_SM_INIT = 3,   /**< Collecting initial evidence. */
-    E2E_SM_INVALID = 4 /**< Recovery thresholds apply. */
+typedef enum
+{
+    E2E_SM_VALID   = 0, /**< Communication accepted. */
+    E2E_SM_DEINIT  = 1, /**< Monitor not initialized. */
+    E2E_SM_NODATA  = 2, /**< Awaiting the first usable frame. */
+    E2E_SM_INIT    = 3, /**< Collecting initial evidence. */
+    E2E_SM_INVALID = 4  /**< Recovery thresholds apply. */
 } E2E_SMStateType;
 /** SMConfig. */
-typedef struct {
-    uint8 WindowSizeValid;            /**< History capacity in cycles. */
-    uint8 MinOkStateInit;             /**< Required OK samples in INIT. */
-    uint8 MaxErrorStateInit;          /**< Allowed errors in INIT. */
-    uint8 MinOkStateValid;            /**< Required OK samples in VALID. */
-    uint8 MaxErrorStateValid;         /**< Allowed errors in VALID. */
-    uint8 MinOkStateInvalid;          /**< Required OK samples in INVALID. */
-    uint8 MaxErrorStateInvalid;       /**< Allowed errors in INVALID. */
-    uint8 WindowSizeInit;             /**< Initial observation span. */
-    uint8 WindowSizeInvalid;          /**< Recovery observation span. */
+typedef struct
+{
+    uint8   WindowSizeValid;          /**< History capacity in cycles. */
+    uint8   MinOkStateInit;           /**< Required OK samples in INIT. */
+    uint8   MaxErrorStateInit;        /**< Allowed errors in INIT. */
+    uint8   MinOkStateValid;          /**< Required OK samples in VALID. */
+    uint8   MaxErrorStateValid;       /**< Allowed errors in VALID. */
+    uint8   MinOkStateInvalid;        /**< Required OK samples in INVALID. */
+    uint8   MaxErrorStateInvalid;     /**< Allowed errors in INVALID. */
+    uint8   WindowSizeInit;           /**< Initial observation span. */
+    uint8   WindowSizeInvalid;        /**< Recovery observation span. */
     boolean ClearToInvalid;           /**< Discard history on degradation. */
     boolean transitToInvalidExtended; /**< Bound time spent awaiting valid data. */
 } E2E_SMConfigType;
 /** SMCheck State. */
-typedef struct {
-    uint8 *ProfileStatusWindow; /**< Caller owns WindowSizeValid bytes for this channel. */
-    uint8 WindowTopIndex;       /**< Next slot in the ring. */
-    uint8 OkCount;              /**< OK samples in the current window. */
-    uint8 ErrorCount;           /**< Error samples in the current window. */
-    E2E_SMStateType SMState;    /**< Active supervision phase. */
-    uint8 NoDataInitCount;      /**< Elapsed cycles in extended startup. */
+typedef struct
+{
+    uint8          *ProfileStatusWindow; /**< Caller owns WindowSizeValid bytes for this channel. */
+    uint8           WindowTopIndex;      /**< Next slot in the ring. */
+    uint8           OkCount;             /**< OK samples in the current window. */
+    uint8           ErrorCount;          /**< Error samples in the current window. */
+    E2E_SMStateType SMState;             /**< Active supervision phase. */
+    uint8           NoDataInitCount;     /**< Elapsed cycles in extended startup. */
 } E2E_SMCheckStateType;
 
 /** P01Data IDMode. */
-typedef enum {
-    E2E_P01_DATAID_BOTH = 0,  /**< Low then high ID byte. */
-    E2E_P01_DATAID_ALT = 1,   /**< Even counter selects the low byte. */
-    E2E_P01_DATAID_LOW = 2,   /**< Only the low byte. */
-    E2E_P01_DATAID_NIBBLE = 3 /**< Transmit four ID bits explicitly. */
+typedef enum
+{
+    E2E_P01_DATAID_BOTH   = 0, /**< Low then high ID byte. */
+    E2E_P01_DATAID_ALT    = 1, /**< Even counter selects the low byte. */
+    E2E_P01_DATAID_LOW    = 2, /**< Only the low byte. */
+    E2E_P01_DATAID_NIBBLE = 3  /**< Transmit four ID bits explicitly. */
 } E2E_P01DataIDMode;
 /** P01Config. */
-typedef struct {
-    uint16 CounterOffset;         /**< Bit position of counter nibble. */
-    uint16 CRCOffset;             /**< Bit position of CRC byte. */
-    uint16 DataID;                /**< Implicit identification value. */
-    uint16 DataIDNibbleOffset;    /**< Bit position of explicit ID nibble. */
-    E2E_P01DataIDMode DataIDMode; /**< ID inclusion rule. */
-    uint16 DataLength;            /**< Protected length in bits including header. */
-    uint8 MaxDeltaCounterInit;    /**< Tolerance before the next check increments it. */
-    uint8 MaxNoNewOrRepeatedData; /**< Quiet cycles tolerated before synchronization. */
-    uint8 SyncCounterInit;        /**< Required resynchronization cycles. */
+typedef struct
+{
+    uint16            CounterOffset;          /**< Bit position of counter nibble. */
+    uint16            CRCOffset;              /**< Bit position of CRC byte. */
+    uint16            DataID;                 /**< Implicit identification value. */
+    uint16            DataIDNibbleOffset;     /**< Bit position of explicit ID nibble. */
+    E2E_P01DataIDMode DataIDMode;             /**< ID inclusion rule. */
+    uint16            DataLength;             /**< Protected length in bits including header. */
+    uint8             MaxDeltaCounterInit;    /**< Tolerance before the next check increments it. */
+    uint8             MaxNoNewOrRepeatedData; /**< Quiet cycles tolerated before synchronization. */
+    uint8             SyncCounterInit;        /**< Required resynchronization cycles. */
 } E2E_P01ConfigType;
 /** P02Config. */
-typedef struct {
-    uint16 DataLength;            /**< Protected length in bits including header. */
-    uint8 DataIDList[16];         /**< One implicit ID per counter value. */
-    uint8 MaxDeltaCounterInit;    /**< Tolerance before the next check increments it. */
-    uint8 MaxNoNewOrRepeatedData; /**< Quiet cycles tolerated before synchronization. */
-    uint8 SyncCounterInit;        /**< Required resynchronization cycles. */
-    uint16 Offset;                /**< Header bit position. */
+typedef struct
+{
+    uint16 DataLength;             /**< Protected length in bits including header. */
+    uint8  DataIDList[16];         /**< One implicit ID per counter value. */
+    uint8  MaxDeltaCounterInit;    /**< Tolerance before the next check increments it. */
+    uint8  MaxNoNewOrRepeatedData; /**< Quiet cycles tolerated before synchronization. */
+    uint8  SyncCounterInit;        /**< Required resynchronization cycles. */
+    uint16 Offset;                 /**< Header bit position. */
 } E2E_P02ConfigType;
 /** P05Config. */
-typedef struct {
-    uint16 Offset;         /**< Header bit position. */
-    uint16 DataLength;     /**< Protected length in bits including header. */
-    uint16 DataID;         /**< Implicit identification value. */
-    uint8 MaxDeltaCounter; /**< Largest accepted forward step. */
+typedef struct
+{
+    uint16 Offset;          /**< Header bit position. */
+    uint16 DataLength;      /**< Protected length in bits including header. */
+    uint16 DataID;          /**< Implicit identification value. */
+    uint8  MaxDeltaCounter; /**< Largest accepted forward step. */
 } E2E_P05ConfigType;
 
 /* P01 and P02 share the same receiver layout and status encoding. */
 /** P01Check Status. */
-typedef enum {
-    E2E_P01STATUS_OK = 0x00,            /**< Successful check. */
-    E2E_P01STATUS_NONEWDATA = 0x01,     /**< No frame supplied. */
-    E2E_P01STATUS_WRONGCRC = 0x02,      /**< Integrity check failed. */
-    E2E_P01STATUS_SYNC = 0x03,          /**< Receiver synchronizing. */
-    E2E_P01STATUS_INITIAL = 0x04,       /**< First valid counter. */
-    E2E_P01STATUS_REPEATED = 0x08,      /**< Same counter as the previous frame. */
-    E2E_P01STATUS_OKSOMELOST = 0x20,    /**< Forward gap within tolerance. */
+typedef enum
+{
+    E2E_P01STATUS_OK            = 0x00, /**< Successful check. */
+    E2E_P01STATUS_NONEWDATA     = 0x01, /**< No frame supplied. */
+    E2E_P01STATUS_WRONGCRC      = 0x02, /**< Integrity check failed. */
+    E2E_P01STATUS_SYNC          = 0x03, /**< Receiver synchronizing. */
+    E2E_P01STATUS_INITIAL       = 0x04, /**< First valid counter. */
+    E2E_P01STATUS_REPEATED      = 0x08, /**< Same counter as the previous frame. */
+    E2E_P01STATUS_OKSOMELOST    = 0x20, /**< Forward gap within tolerance. */
     E2E_P01STATUS_WRONGSEQUENCE = 0x40, /**< Counter outside the tolerated gap. */
-    E2E_P02STATUS_OK = 0x00,            /**< Successful check. */
-    E2E_P02STATUS_NONEWDATA = 0x01,     /**< No frame supplied. */
-    E2E_P02STATUS_WRONGCRC = 0x02,      /**< Integrity check failed. */
-    E2E_P02STATUS_SYNC = 0x03,          /**< Receiver synchronizing. */
-    E2E_P02STATUS_INITIAL = 0x04,       /**< First valid counter. */
-    E2E_P02STATUS_REPEATED = 0x08,      /**< Same counter as the previous frame. */
-    E2E_P02STATUS_OKSOMELOST = 0x20,    /**< Forward gap within tolerance. */
+    E2E_P02STATUS_OK            = 0x00, /**< Successful check. */
+    E2E_P02STATUS_NONEWDATA     = 0x01, /**< No frame supplied. */
+    E2E_P02STATUS_WRONGCRC      = 0x02, /**< Integrity check failed. */
+    E2E_P02STATUS_SYNC          = 0x03, /**< Receiver synchronizing. */
+    E2E_P02STATUS_INITIAL       = 0x04, /**< First valid counter. */
+    E2E_P02STATUS_REPEATED      = 0x08, /**< Same counter as the previous frame. */
+    E2E_P02STATUS_OKSOMELOST    = 0x20, /**< Forward gap within tolerance. */
     E2E_P02STATUS_WRONGSEQUENCE = 0x40, /**< Counter outside the tolerated gap. */
 } E2E_P01CheckStatusType;
 /** P05Check Status. */
-typedef enum {
-    E2E_P05STATUS_OK = 0x00,            /**< Successful check. */
-    E2E_P05STATUS_NONEWDATA = 0x01,     /**< No frame supplied. */
-    E2E_P05STATUS_ERROR = 0x07,         /**< Integrity or API failure. */
-    E2E_P05STATUS_REPEATED = 0x08,      /**< Same counter as the previous frame. */
-    E2E_P05STATUS_OKSOMELOST = 0x20,    /**< Forward gap within tolerance. */
+typedef enum
+{
+    E2E_P05STATUS_OK            = 0x00, /**< Successful check. */
+    E2E_P05STATUS_NONEWDATA     = 0x01, /**< No frame supplied. */
+    E2E_P05STATUS_ERROR         = 0x07, /**< Integrity or API failure. */
+    E2E_P05STATUS_REPEATED      = 0x08, /**< Same counter as the previous frame. */
+    E2E_P05STATUS_OKSOMELOST    = 0x20, /**< Forward gap within tolerance. */
     E2E_P05STATUS_WRONGSEQUENCE = 0x40, /**< Counter outside the tolerated gap. */
 } E2E_P05CheckStatusType;
 /** Same representation and semantics as P01. */
 typedef E2E_P01CheckStatusType E2E_P02CheckStatusType;
 /** P01Check State. */
-typedef struct {
-    uint8 LastValidCounter;           /**< Reference for the next sequence check. */
-    uint8 MaxDeltaCounter;            /**< Largest accepted forward step. */
-    boolean WaitForFirstData;         /**< Accept the first intact counter as reference. */
-    boolean NewDataAvailable;         /**< Caller indicates a fresh reception. */
-    uint8 LostData;                   /**< Frames skipped by the last accepted step. */
-    E2E_P01CheckStatusType Status;    /**< Most recent profile result. */
-    uint8 SyncCounter;                /**< Remaining synchronization cycles. */
-    uint8 NoNewOrRepeatedDataCounter; /**< Saturating count of stale cycles. */
+typedef struct
+{
+    uint8                  LastValidCounter; /**< Reference for the next sequence check. */
+    uint8                  MaxDeltaCounter;  /**< Largest accepted forward step. */
+    boolean                WaitForFirstData; /**< Accept the first intact counter as reference. */
+    boolean                NewDataAvailable; /**< Caller indicates a fresh reception. */
+    uint8                  LostData;         /**< Frames skipped by the last accepted step. */
+    E2E_P01CheckStatusType Status;           /**< Most recent profile result. */
+    uint8                  SyncCounter;      /**< Remaining synchronization cycles. */
+    uint8                  NoNewOrRepeatedDataCounter; /**< Saturating count of stale cycles. */
 } E2E_P01CheckStateType;
 /** Same representation and semantics as P01. */
 typedef E2E_P01CheckStateType E2E_P02CheckStateType;
 /** P05Check State. */
-typedef struct {
-    E2E_P05CheckStatusType Status; /**< Most recent profile result. */
-    uint8 Counter;                 /**< Current profile counter. */
+typedef struct
+{
+    E2E_P05CheckStatusType Status;  /**< Most recent profile result. */
+    uint8                  Counter; /**< Current profile counter. */
 } E2E_P05CheckStateType;
 /** P01Protect State. */
-typedef struct {
+typedef struct
+{
     uint8 Counter; /**< Current profile counter. */
 } E2E_P01ProtectStateType;
 /** P02Protect State. */
-typedef struct {
+typedef struct
+{
     uint8 Counter; /**< Current profile counter. */
 } E2E_P02ProtectStateType;
 /** P05Protect State. */
-typedef struct {
+typedef struct
+{
     uint8 Counter; /**< Current profile counter. */
 } E2E_P05ProtectStateType;
 
@@ -235,9 +250,9 @@ E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config);
  * Ownership: Caller retains all arguments.
  */
 E2E_CODE Std_ReturnType E2E_SMCheck(
-    E2E_PCheckStatusType status,
+    E2E_PCheckStatusType    status,
     const E2E_SMConfigType *config,
-    E2E_SMCheckStateType *state);
+    E2E_SMCheckStateType   *state);
 /** Initialize transmit counter.
  * @param[in,out] state Caller-owned channel state.
  * @return E2E_E_OK on execution, otherwise an E2E error code.
@@ -369,8 +384,8 @@ E2E_CODE Std_ReturnType E2E_P05ProtectInit(E2E_P05ProtectStateType *state);
 E2E_CODE Std_ReturnType E2E_P05Protect(
     const E2E_P05ConfigType *config,
     E2E_P05ProtectStateType *state,
-    uint8 *data,
-    uint16 length);
+    uint8                   *data,
+    uint16                   length);
 /** Reset receiver history.
  * @param[in,out] state Caller-owned channel state.
  * @return E2E_E_OK on execution, otherwise an E2E error code.
@@ -392,9 +407,9 @@ E2E_CODE Std_ReturnType E2E_P05CheckInit(E2E_P05CheckStateType *state);
  */
 E2E_CODE Std_ReturnType E2E_P05Check(
     const E2E_P05ConfigType *config,
-    E2E_P05CheckStateType *state,
-    const uint8 *data,
-    uint16 length);
+    E2E_P05CheckStateType   *state,
+    const uint8             *data,
+    uint16                   length);
 /** Map profile status to a monitor input.
  * @param[in] result Check return code.
  * @param[in] status Profile result.

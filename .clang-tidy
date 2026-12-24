@@ -19,7 +19,7 @@ Checks: >
 HeaderFilterRegex: '.*'
 ExcludeHeaderFilterRegex: '(^|/)(kernel|third_party)/'
 CheckOptions:
-  readability-function-size.LineThreshold: 60
+  readability-function-size.LineThreshold: 85
   # Feature-test macros select POSIX declarations before any system header.
   bugprone-reserved-identifier.AllowedIdentifiers: '_GNU_SOURCE;_XOPEN_SOURCE;_POSIX_C_SOURCE'
   # Each *IgnoredRegexp matches the whole name. Upper-case forms are AUTOSAR names:

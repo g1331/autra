@@ -65,18 +65,20 @@
  *  [04] PRIVATE TYPES
  * ============================================================================ */
 
-typedef enum {
+typedef enum
+{
     GPT_CH_STATE_INITIALIZED = 0u, /**< Configured and never started since Gpt_Init. */
-    GPT_CH_STATE_RUNNING = 1u,     /**< Actively counting toward target ticks. */
-    GPT_CH_STATE_STOPPED = 2u,     /**< Stopped by Gpt_StopTimer or sleep mode; retains elapsed. */
-    GPT_CH_STATE_EXPIRED = 3u      /**< One-shot channel reached target ticks. */
+    GPT_CH_STATE_RUNNING     = 1u, /**< Actively counting toward target ticks. */
+    GPT_CH_STATE_STOPPED     = 2u, /**< Stopped by Gpt_StopTimer or sleep mode; retains elapsed. */
+    GPT_CH_STATE_EXPIRED     = 3u  /**< One-shot channel reached target ticks. */
 } Gpt_ChannelStateType;
 
-typedef struct {
+typedef struct
+{
     Gpt_ChannelStateType state;   /**< Current lifecycle state of this channel slot. */
-    Gpt_ValueType target;         /**< Configured target tick count; valid when started. */
-    Gpt_ValueType elapsed;        /**< Elapsed ticks since start or last continuous reload. */
-    uint64 ns_remainder;          /**< Sub-tick fractional numerator modulo GPT_NS_PER_SECOND. */
+    Gpt_ValueType        target;  /**< Configured target tick count; valid when started. */
+    Gpt_ValueType        elapsed; /**< Elapsed ticks since start or last continuous reload. */
+    uint64  ns_remainder;         /**< Sub-tick fractional numerator modulo GPT_NS_PER_SECOND. */
     boolean notification_enabled; /**< TRUE when expiry notifications are enabled for this slot. */
 } Gpt_ChannelRuntimeType;
 
@@ -118,12 +120,15 @@ static GPT_CODE boolean gpt_valid_config(const Gpt_ConfigType *config)
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
         (config->channel_count != 0u) && (config->channel_count <= GPT_MAX_CHANNELS);
-    for (uint32 i = 0u; ok && (i < config->channel_count); ++i) {
+    for (uint32 i = 0u; ok && (i < config->channel_count); ++i)
+    {
         const Gpt_ChannelConfigType *ch = &config->channels[i];
         ok = gpt_valid_channel_mode(ch->mode) && (ch->tick_frequency_hz != 0u) &&
             (ch->tick_frequency_hz <= GPT_MAX_FREQUENCY_HZ) && (ch->tick_value_max != 0u);
-        for (uint32 j = 0u; ok && (j < i); ++j) {
-            if (config->channels[j].channel_id == ch->channel_id) {
+        for (uint32 j = 0u; ok && (j < i); ++j)
+        {
+            if (config->channels[j].channel_id == ch->channel_id)
+            {
                 ok = FALSE;
             }
         }
@@ -135,8 +140,10 @@ static GPT_CODE boolean gpt_valid_config(const Gpt_ConfigType *config)
 static GPT_CODE uint32 gpt_find_channel_slot(Gpt_ChannelType channel_id)
 {
     uint32 found = GPT_MAX_CHANNELS;
-    for (uint32 i = 0u; i < gpt_configuration->channel_count; ++i) {
-        if (gpt_configuration->channels[i].channel_id == channel_id) {
+    for (uint32 i = 0u; i < gpt_configuration->channel_count; ++i)
+    {
+        if (gpt_configuration->channels[i].channel_id == channel_id)
+        {
             found = i;
             break;
         }
@@ -148,40 +155,49 @@ static GPT_CODE uint32 gpt_find_channel_slot(Gpt_ChannelType channel_id)
 static GPT_CODE void gpt_reset_channel_states(void)
 {
     const Gpt_ChannelRuntimeType cleared = {GPT_CH_STATE_INITIALIZED, 0u, 0u, 0u, FALSE};
-    for (uint32 i = 0u; i < GPT_MAX_CHANNELS; ++i) {
+    for (uint32 i = 0u; i < GPT_MAX_CHANNELS; ++i)
+    {
         gpt_channel_states[i] = cleared;
     }
 }
 
 static GPT_CODE void gpt_report_dev_error(uint8 service_id, uint8 error_code)
 {
-    if (error_code != GPT_ERROR_NONE) {
+    if (error_code != GPT_ERROR_NONE)
+    {
         (void)Det_ReportError(GPT_MODULE_ID, GPT_INSTANCE_ID, service_id, error_code);
     }
 }
 
 static GPT_CODE void gpt_report_runtime_error(uint8 service_id, uint8 error_code)
 {
-    if (error_code != GPT_ERROR_NONE) {
+    if (error_code != GPT_ERROR_NONE)
+    {
         (void)Det_ReportRuntimeError(GPT_MODULE_ID, GPT_INSTANCE_ID, service_id, error_code);
     }
 }
 
 static GPT_CODE void gpt_set_notification_state(
     Gpt_ChannelType channel,
-    boolean enabled,
-    uint8 service)
+    boolean         enabled,
+    uint8           service)
 {
     uint8 error = GPT_ERROR_NONE;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         error = GPT_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint32 slot = gpt_find_channel_slot(channel);
         if ((slot == GPT_MAX_CHANNELS) ||
-            (gpt_configuration->channels[slot].notification == NULL_PTR)) {
+            (gpt_configuration->channels[slot].notification == NULL_PTR))
+        {
             error = GPT_E_PARAM_CHANNEL;
-        } else {
+        }
+        else
+        {
             gpt_channel_states[slot].notification_enabled = enabled;
         }
     }
@@ -196,30 +212,41 @@ static GPT_CODE Gpt_NotificationType gpt_step_channel_slot(uint32 slot, uint64 *
     SchM_Enter_Gpt_GPT_STATE();
     if ((gpt_configuration == NULL_PTR) || (gpt_driver_mode != GPT_MODE_NORMAL) ||
         (slot >= gpt_configuration->channel_count) ||
-        (gpt_channel_states[slot].state != GPT_CH_STATE_RUNNING)) {
+        (gpt_channel_states[slot].state != GPT_CH_STATE_RUNNING))
+    {
         *remaining_ticks = 0u;
-    } else {
-        const Gpt_ChannelConfigType *cfg = &gpt_configuration->channels[slot];
-        Gpt_ChannelRuntimeType *rt = &gpt_channel_states[slot];
-        const uint64 need = (uint64)rt->target - (uint64)rt->elapsed;
-        if (*remaining_ticks < need) {
-            rt->elapsed = (Gpt_ValueType)((uint64)rt->elapsed + *remaining_ticks);
+    }
+    else
+    {
+        const Gpt_ChannelConfigType *cfg  = &gpt_configuration->channels[slot];
+        Gpt_ChannelRuntimeType      *rt   = &gpt_channel_states[slot];
+        const uint64                 need = (uint64)rt->target - (uint64)rt->elapsed;
+        if (*remaining_ticks < need)
+        {
+            rt->elapsed      = (Gpt_ValueType)((uint64)rt->elapsed + *remaining_ticks);
             *remaining_ticks = 0u;
-        } else if (cfg->mode == GPT_CH_MODE_ONESHOT) {
-            rt->elapsed = rt->target;
-            rt->state = GPT_CH_STATE_EXPIRED;
+        }
+        else if (cfg->mode == GPT_CH_MODE_ONESHOT)
+        {
+            rt->elapsed      = rt->target;
+            rt->state        = GPT_CH_STATE_EXPIRED;
             *remaining_ticks = 0u;
-            if (rt->notification_enabled == TRUE) {
+            if (rt->notification_enabled == TRUE)
+            {
                 callback = cfg->notification;
             }
-        } else if ((rt->notification_enabled == TRUE) && (cfg->notification != NULL_PTR)) {
+        }
+        else if ((rt->notification_enabled == TRUE) && (cfg->notification != NULL_PTR))
+        {
             rt->elapsed = 0u;
             *remaining_ticks -= need;
             callback = cfg->notification;
-        } else {
+        }
+        else
+        {
             const uint64 total = (uint64)rt->elapsed + *remaining_ticks;
-            rt->elapsed = (Gpt_ValueType)(total % (uint64)rt->target);
-            *remaining_ticks = 0u;
+            rt->elapsed        = (Gpt_ValueType)(total % (uint64)rt->target);
+            *remaining_ticks   = 0u;
         }
     }
     SchM_Exit_Gpt_GPT_STATE();
@@ -229,9 +256,11 @@ static GPT_CODE Gpt_NotificationType gpt_step_channel_slot(uint32 slot, uint64 *
 static GPT_CODE void gpt_advance_slot_ticks(uint32 slot, uint64 ticks)
 {
     uint64 remaining = ticks;
-    while (remaining != 0u) {
+    while (remaining != 0u)
+    {
         const Gpt_NotificationType callback = gpt_step_channel_slot(slot, &remaining);
-        if (callback != NULL_PTR) {
+        if (callback != NULL_PTR)
+        {
             callback();
         }
     }
@@ -243,11 +272,14 @@ static GPT_CODE void gpt_advance_slot_ticks(uint32 slot, uint64 ticks)
 
 GPT_CODE void Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 {
-    if (VersionInfoPtr == NULL_PTR) {
+    if (VersionInfoPtr == NULL_PTR)
+    {
         gpt_report_dev_error(GPT_GET_VERSION_INFO_ID, GPT_E_PARAM_POINTER);
-    } else {
-        VersionInfoPtr->vendorID = GPT_VENDOR_ID;
-        VersionInfoPtr->moduleID = GPT_MODULE_ID;
+    }
+    else
+    {
+        VersionInfoPtr->vendorID         = GPT_VENDOR_ID;
+        VersionInfoPtr->moduleID         = GPT_MODULE_ID;
         VersionInfoPtr->sw_major_version = GPT_SW_MAJOR_VERSION;
         VersionInfoPtr->sw_minor_version = GPT_SW_MINOR_VERSION;
         VersionInfoPtr->sw_patch_version = GPT_SW_PATCH_VERSION;
@@ -258,13 +290,18 @@ GPT_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr)
 {
     uint8 error = GPT_ERROR_NONE;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration != NULL_PTR) {
+    if (gpt_configuration != NULL_PTR)
+    {
         error = GPT_E_ALREADY_INITIALIZED;
-    } else if (gpt_valid_config(ConfigPtr) == FALSE) {
+    }
+    else if (gpt_valid_config(ConfigPtr) == FALSE)
+    {
         error = GPT_E_INIT_FAILED;
-    } else {
+    }
+    else
+    {
         gpt_configuration = ConfigPtr;
-        gpt_driver_mode = GPT_MODE_NORMAL;
+        gpt_driver_mode   = GPT_MODE_NORMAL;
         gpt_reset_channel_states();
     }
     SchM_Exit_Gpt_GPT_STATE();
@@ -273,21 +310,27 @@ GPT_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr)
 
 GPT_CODE void Gpt_DeInit(void)
 {
-    uint8 dev_error = GPT_ERROR_NONE;
+    uint8 dev_error     = GPT_ERROR_NONE;
     uint8 runtime_error = GPT_ERROR_NONE;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         dev_error = GPT_E_UNINIT;
-    } else {
-        for (uint32 i = 0u; i < gpt_configuration->channel_count; ++i) {
-            if (gpt_channel_states[i].state == GPT_CH_STATE_RUNNING) {
+    }
+    else
+    {
+        for (uint32 i = 0u; i < gpt_configuration->channel_count; ++i)
+        {
+            if (gpt_channel_states[i].state == GPT_CH_STATE_RUNNING)
+            {
                 runtime_error = GPT_E_BUSY;
                 break;
             }
         }
-        if (runtime_error == GPT_ERROR_NONE) {
+        if (runtime_error == GPT_ERROR_NONE)
+        {
             gpt_reset_channel_states();
-            gpt_driver_mode = GPT_MODE_NORMAL;
+            gpt_driver_mode   = GPT_MODE_NORMAL;
             gpt_configuration = NULL_PTR;
         }
     }
@@ -298,18 +341,26 @@ GPT_CODE void Gpt_DeInit(void)
 
 GPT_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel)
 {
-    uint8 error = GPT_ERROR_NONE;
+    uint8         error = GPT_ERROR_NONE;
     Gpt_ValueType value = 0u;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         error = GPT_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint32 slot = gpt_find_channel_slot(Channel);
-        if (slot == GPT_MAX_CHANNELS) {
+        if (slot == GPT_MAX_CHANNELS)
+        {
             error = GPT_E_PARAM_CHANNEL;
-        } else if (gpt_channel_states[slot].state != GPT_CH_STATE_INITIALIZED) {
+        }
+        else if (gpt_channel_states[slot].state != GPT_CH_STATE_INITIALIZED)
+        {
             value = gpt_channel_states[slot].elapsed;
-        } else {
+        }
+        else
+        {
             /* Unstarted channel returns 0u per SWS_Gpt_00295. */
         }
     }
@@ -320,20 +371,28 @@ GPT_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel)
 
 GPT_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel)
 {
-    uint8 error = GPT_ERROR_NONE;
+    uint8         error = GPT_ERROR_NONE;
     Gpt_ValueType value = 0u;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         error = GPT_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint32 slot = gpt_find_channel_slot(Channel);
-        if (slot == GPT_MAX_CHANNELS) {
+        if (slot == GPT_MAX_CHANNELS)
+        {
             error = GPT_E_PARAM_CHANNEL;
-        } else if (
+        }
+        else if (
             (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING) ||
-            (gpt_channel_states[slot].state == GPT_CH_STATE_STOPPED)) {
+            (gpt_channel_states[slot].state == GPT_CH_STATE_STOPPED))
+        {
             value = gpt_channel_states[slot].target - gpt_channel_states[slot].elapsed;
-        } else {
+        }
+        else
+        {
             /* Unstarted or expired channel returns 0u per SWS_Gpt_00301/00305. */
         }
     }
@@ -344,23 +403,33 @@ GPT_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel)
 
 GPT_CODE void Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value)
 {
-    uint8 dev_error = GPT_ERROR_NONE;
+    uint8 dev_error     = GPT_ERROR_NONE;
     uint8 runtime_error = GPT_ERROR_NONE;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         dev_error = GPT_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint32 slot = gpt_find_channel_slot(Channel);
-        if (slot == GPT_MAX_CHANNELS) {
+        if (slot == GPT_MAX_CHANNELS)
+        {
             dev_error = GPT_E_PARAM_CHANNEL;
-        } else if ((Value == 0u) || (Value > gpt_configuration->channels[slot].tick_value_max)) {
+        }
+        else if ((Value == 0u) || (Value > gpt_configuration->channels[slot].tick_value_max))
+        {
             dev_error = GPT_E_PARAM_VALUE;
-        } else if (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING) {
+        }
+        else if (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING)
+        {
             runtime_error = GPT_E_BUSY;
-        } else {
-            gpt_channel_states[slot].state = GPT_CH_STATE_RUNNING;
-            gpt_channel_states[slot].target = Value;
-            gpt_channel_states[slot].elapsed = 0u;
+        }
+        else
+        {
+            gpt_channel_states[slot].state        = GPT_CH_STATE_RUNNING;
+            gpt_channel_states[slot].target       = Value;
+            gpt_channel_states[slot].elapsed      = 0u;
             gpt_channel_states[slot].ns_remainder = 0u;
         }
     }
@@ -373,15 +442,23 @@ GPT_CODE void Gpt_StopTimer(Gpt_ChannelType Channel)
 {
     uint8 error = GPT_ERROR_NONE;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         error = GPT_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint32 slot = gpt_find_channel_slot(Channel);
-        if (slot == GPT_MAX_CHANNELS) {
+        if (slot == GPT_MAX_CHANNELS)
+        {
             error = GPT_E_PARAM_CHANNEL;
-        } else if (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING) {
+        }
+        else if (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING)
+        {
             gpt_channel_states[slot].state = GPT_CH_STATE_STOPPED;
-        } else {
+        }
+        else
+        {
             /* Stopping an already non-running channel is a no-op per SWS_Gpt_00099/00344. */
         }
     }
@@ -403,15 +480,23 @@ GPT_CODE void Gpt_SetMode(Gpt_ModeType Mode)
 {
     uint8 error = GPT_ERROR_NONE;
     SchM_Enter_Gpt_GPT_STATE();
-    if (gpt_configuration == NULL_PTR) {
+    if (gpt_configuration == NULL_PTR)
+    {
         error = GPT_E_UNINIT;
-    } else if ((Mode != GPT_MODE_NORMAL) && (Mode != GPT_MODE_SLEEP)) {
+    }
+    else if ((Mode != GPT_MODE_NORMAL) && (Mode != GPT_MODE_SLEEP))
+    {
         error = GPT_E_PARAM_MODE;
-    } else {
+    }
+    else
+    {
         gpt_driver_mode = Mode;
-        if (Mode == GPT_MODE_SLEEP) {
-            for (uint32 i = 0u; i < gpt_configuration->channel_count; ++i) {
-                if (gpt_channel_states[i].state == GPT_CH_STATE_RUNNING) {
+        if (Mode == GPT_MODE_SLEEP)
+        {
+            for (uint32 i = 0u; i < gpt_configuration->channel_count; ++i)
+            {
+                if (gpt_channel_states[i].state == GPT_CH_STATE_RUNNING)
+                {
                     gpt_channel_states[i].state = GPT_CH_STATE_STOPPED;
                 }
             }
@@ -423,14 +508,17 @@ GPT_CODE void Gpt_SetMode(Gpt_ModeType Mode)
 
 GPT_CODE void Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks)
 {
-    if (Ticks != 0u) {
+    if (Ticks != 0u)
+    {
         uint32 slot = GPT_MAX_CHANNELS;
         SchM_Enter_Gpt_GPT_STATE();
-        if ((gpt_configuration != NULL_PTR) && (gpt_driver_mode == GPT_MODE_NORMAL)) {
+        if ((gpt_configuration != NULL_PTR) && (gpt_driver_mode == GPT_MODE_NORMAL))
+        {
             slot = gpt_find_channel_slot(Channel);
         }
         SchM_Exit_Gpt_GPT_STATE();
-        if (slot != GPT_MAX_CHANNELS) {
+        if (slot != GPT_MAX_CHANNELS)
+        {
             gpt_advance_slot_ticks(slot, (uint64)Ticks);
         }
     }
@@ -438,28 +526,33 @@ GPT_CODE void Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks)
 
 GPT_CODE void Gpt_HostAdvanceNanoseconds(uint64 ElapsedNs)
 {
-    if (ElapsedNs != 0u) {
-        uint32 count = 0u;
+    if (ElapsedNs != 0u)
+    {
+        uint32       count     = 0u;
         const uint64 whole_sec = ElapsedNs / GPT_NS_PER_SECOND;
-        const uint64 sub_ns = ElapsedNs % GPT_NS_PER_SECOND;
+        const uint64 sub_ns    = ElapsedNs % GPT_NS_PER_SECOND;
         SchM_Enter_Gpt_GPT_STATE();
-        if ((gpt_configuration != NULL_PTR) && (gpt_driver_mode == GPT_MODE_NORMAL)) {
+        if ((gpt_configuration != NULL_PTR) && (gpt_driver_mode == GPT_MODE_NORMAL))
+        {
             count = gpt_configuration->channel_count;
         }
         SchM_Exit_Gpt_GPT_STATE();
-        for (uint32 slot = 0u; slot < count; ++slot) {
+        for (uint32 slot = 0u; slot < count; ++slot)
+        {
             uint64 ticks = 0u;
             SchM_Enter_Gpt_GPT_STATE();
             if ((gpt_configuration != NULL_PTR) && (gpt_driver_mode == GPT_MODE_NORMAL) &&
                 (slot < gpt_configuration->channel_count) &&
-                (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING)) {
+                (gpt_channel_states[slot].state == GPT_CH_STATE_RUNNING))
+            {
                 const uint64 freq = (uint64)gpt_configuration->channels[slot].tick_frequency_hz;
-                const uint64 acc = gpt_channel_states[slot].ns_remainder + (sub_ns * freq);
-                ticks = (whole_sec * freq) + (acc / GPT_NS_PER_SECOND);
+                const uint64 acc  = gpt_channel_states[slot].ns_remainder + (sub_ns * freq);
+                ticks             = (whole_sec * freq) + (acc / GPT_NS_PER_SECOND);
                 gpt_channel_states[slot].ns_remainder = acc % GPT_NS_PER_SECOND;
             }
             SchM_Exit_Gpt_GPT_STATE();
-            if (ticks != 0u) {
+            if (ticks != 0u)
+            {
                 gpt_advance_slot_ticks(slot, ticks);
             }
         }

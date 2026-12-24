@@ -83,8 +83,8 @@ Os_HostAtomicExchange(volatile Os_Atomic32Type *address, Os_Atomic32Type value);
  */
 OS_MEMMAP Os_Atomic32Type Os_HostAtomicCompareExchange(
     volatile Os_Atomic32Type *address,
-    Os_Atomic32Type desired,
-    Os_Atomic32Type expected);
+    Os_Atomic32Type           desired,
+    Os_Atomic32Type           expected);
 
 /** Read the calling native actor identity, independent of the automotive clock.
  * @return Calling native thread identifier.

@@ -28,11 +28,11 @@ fn config_header(
         body.push_str(&c_layout::commented_defines(
             defines,
             if module == "CanSM" {
-                "ECUC CanSMGeneral and CanSMConfiguration selections."
+                "ECUC CanSM selection."
             } else if module == "Nm" {
                 "ECUC_Nm_00203: NmDevErrorDetect."
             } else {
-                "ECUC CanNmGlobalConfig and CanNmChannelConfig selections."
+                "ECUC CanNm selection."
             },
         ));
     }

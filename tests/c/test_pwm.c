@@ -13,22 +13,23 @@ static const Pwm_ChannelConfigType test_channels[] = {
 };
 
 static const Pwm_ConfigType test_config = {
-    .channels = test_channels,
-    .channel_count = 2u,
-    .dev_error_detect = TRUE,
-    .deinit_api = TRUE,
-    .set_duty_cycle_api = TRUE,
+    .channels                = test_channels,
+    .channel_count           = 2u,
+    .dev_error_detect        = TRUE,
+    .deinit_api              = TRUE,
+    .set_duty_cycle_api      = TRUE,
     .set_period_and_duty_api = TRUE,
-    .set_output_to_idle_api = TRUE,
-    .get_output_state_api = TRUE,
-    .version_info_api = TRUE,
+    .set_output_to_idle_api  = TRUE,
+    .get_output_state_api    = TRUE,
+    .version_info_api        = TRUE,
 };
 
-static struct {
+static struct
+{
     unsigned det_count;
-    uint8 last_api;
-    uint8 last_error;
-    boolean held;
+    uint8    last_api;
+    uint8    last_error;
+    boolean  held;
 } obs;
 
 void SchM_Enter_Pwm_PWM_STATE(void)
@@ -49,19 +50,25 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT16(PWM_MODULE_ID, ModuleId);
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     ++obs.det_count;
-    obs.last_api = ApiId;
+    obs.last_api   = ApiId;
     obs.last_error = ErrorId;
     return E_OK;
 }
 
-void setUp(void) { (void)memset(&obs, 0, sizeof(obs)); }
+void setUp(void)
+{
+    (void)memset(&obs, 0, sizeof(obs));
+}
 
-void tearDown(void) { TEST_ASSERT_FALSE(obs.held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(obs.held);
+}
 
 /* Verifies: SWS_Pwm_00010, 00013, 00019, 00021, 00022, 00041, 00045, 40002, 50002 */
 static void test_duty_period_idle_and_det(void)
 {
-    Std_VersionInfoType ver = {0};
+    Std_VersionInfoType      ver  = {0};
     Pwm_HostChannelStateType snap = {0};
 
     Pwm_GetVersionInfo(&ver);
@@ -126,9 +133,9 @@ static void test_polarity_extremes_and_reactivation(void)
         {0u, PWM_VARIABLE_PERIOD, 1000u, 0u, PWM_HIGH, PWM_LOW},
         {1u, PWM_FIXED_PERIOD, 2000u, 0x8000u, PWM_LOW, PWM_HIGH},
     };
-    Pwm_ConfigType config = test_config;
-    Pwm_HostChannelStateType snap = {0};
-    config.channels = channels;
+    Pwm_ConfigType           config = test_config;
+    Pwm_HostChannelStateType snap   = {0};
+    config.channels                 = channels;
     Pwm_Init(&config);
     TEST_ASSERT_EQUAL_UINT8(PWM_LOW, Pwm_GetOutputState(0u));
     TEST_ASSERT_EQUAL_UINT8(PWM_LOW, Pwm_GetOutputState(1u));
@@ -190,11 +197,11 @@ static void test_invalid_channel_services(void)
 /* Verifies: SWS_Pwm_00007, ECUC_Pwm_00131 */
 static void test_only_selected_channel_is_available_with_det_disabled(void)
 {
-    Pwm_ConfigType config = test_config;
-    Pwm_HostChannelStateType snap = {0};
-    config.channels = &test_channels[1];
-    config.channel_count = 1u;
-    config.dev_error_detect = FALSE;
+    Pwm_ConfigType           config = test_config;
+    Pwm_HostChannelStateType snap   = {0};
+    config.channels                 = &test_channels[1];
+    config.channel_count            = 1u;
+    config.dev_error_detect         = FALSE;
     Pwm_Init(&config);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Pwm_HostGetChannelState(0u, &snap));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Pwm_HostGetChannelState(1u, &snap));

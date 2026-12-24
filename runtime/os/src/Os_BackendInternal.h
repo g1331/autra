@@ -20,7 +20,8 @@
 
 #define OS_RESOURCE_ACTORS (OS_MAX_TASKS + OS_MAX_INTERRUPTS)
 
-typedef struct {
+typedef struct
+{
     uint64 requests[OS_MAX_ACTIVATIONS];
     uint32 head;
     uint32 count;

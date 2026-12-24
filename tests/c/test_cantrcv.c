@@ -9,13 +9,14 @@
 
 #define TEST_CANTRCV_WK_MASK (UINT32_C(1) << 7u)
 
-static struct {
+static struct
+{
     unsigned ecum_wakeup_hits;
-    uint32 last_wakeup_mask;
+    uint32   last_wakeup_mask;
     unsigned det_dev;
-    uint8 last_api;
-    uint8 last_error;
-    boolean held;
+    uint8    last_api;
+    uint8    last_error;
+    boolean  held;
 } obs;
 
 static void on_ecum_wakeup(uint32 mask)
@@ -31,9 +32,9 @@ static const CanTrcv_ChannelConfigType test_channels[] = {
 };
 
 static const CanTrcv_ConfigType test_config = {
-    .channels = test_channels,
-    .channel_count = 2u,
-    .dev_error_detect = TRUE,
+    .channels          = test_channels,
+    .channel_count     = 2u,
+    .dev_error_detect  = TRUE,
     .wakeup_by_polling = TRUE,
 };
 
@@ -55,20 +56,26 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT16(CANTRCV_MODULE_ID, ModuleId);
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     ++obs.det_dev;
-    obs.last_api = ApiId;
+    obs.last_api   = ApiId;
     obs.last_error = ErrorId;
     return E_OK;
 }
 
-void setUp(void) { (void)memset(&obs, 0, sizeof(obs)); }
+void setUp(void)
+{
+    (void)memset(&obs, 0, sizeof(obs));
+}
 
-void tearDown(void) { TEST_ASSERT_FALSE(obs.held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(obs.held);
+}
 
 /* Verifies: SWS_CanTrcv_00102, 00106, 00148 */
 static void test_version_info_and_mode_transitions(void)
 {
-    Std_VersionInfoType ver = {0};
-    CanTrcv_TrcvModeType mode = CANTRCV_TRCVMODE_NORMAL;
+    Std_VersionInfoType          ver    = {0};
+    CanTrcv_TrcvModeType         mode   = CANTRCV_TRCVMODE_NORMAL;
     CanTrcv_TrcvWakeupReasonType reason = CANTRCV_WU_ERROR;
 
     CanTrcv_GetVersionInfo(&ver);
@@ -139,7 +146,7 @@ static void test_wakeup_latch_disable_enable_clear_and_polling(void)
 /* Verifies: SWS_CanTrcv_00122, 00124, 00125, 00127, 00144 */
 static void test_uninitialized_driver(void)
 {
-    CanTrcv_TrcvModeType mode;
+    CanTrcv_TrcvModeType         mode;
     CanTrcv_TrcvWakeupReasonType reason;
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
     TEST_ASSERT_EQUAL_UINT(1u, obs.det_dev);
@@ -162,13 +169,14 @@ static void test_uninitialized_driver(void)
 /* Verifies: SWS_CanTrcv_00132, 00133, 00145 */
 static void test_invalid_requests_with_and_without_det(void)
 {
-    CanTrcv_TrcvModeType mode;
+    CanTrcv_TrcvModeType         mode;
     CanTrcv_TrcvWakeupReasonType reason;
-    CanTrcv_ConfigType cfg = test_config;
-    for (uint8 pass = 0u; pass < 2u; ++pass) {
+    CanTrcv_ConfigType           cfg = test_config;
+    for (uint8 pass = 0u; pass < 2u; ++pass)
+    {
         cfg.dev_error_detect = (pass == 0u) ? TRUE : FALSE;
         CanTrcv_Init(&cfg);
-        obs.det_dev = 0u;
+        obs.det_dev    = 0u;
         obs.last_error = 0u;
         TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, CanTrcv_SetOpMode(2u, CANTRCV_TRCVMODE_NORMAL));
         TEST_ASSERT_EQUAL_UINT8((pass == 0u) ? CANTRCV_E_INVALID_TRANSCEIVER : 0u, obs.last_error);

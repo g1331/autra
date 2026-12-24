@@ -12,19 +12,37 @@
 #include "SchM_LinTrcv.h"
 #include "unity.h"
 
-static uint32 det_count;
-static uint8 last_det_error;
-static uint32 area_depth = 0u;
-static uint32 runtime_errors = 0u;
-static uint32 comm_ind_count = 0u;
+static uint32        det_count;
+static uint8         last_det_error;
+static uint32        area_depth     = 0u;
+static uint32        runtime_errors = 0u;
+static uint32        comm_ind_count = 0u;
 static ComM_ModeType last_comm_mode = COMM_NO_COMMUNICATION;
 
-void SchM_Enter_Lin_LIN_STATE(void) { ++area_depth; }
-void SchM_Exit_Lin_LIN_STATE(void) { --area_depth; }
-void SchM_Enter_LinTrcv_LINTRCV_STATE(void) { ++area_depth; }
-void SchM_Exit_LinTrcv_LINTRCV_STATE(void) { --area_depth; }
-void SchM_Enter_LinIf_LINIF_STATE(void) { ++area_depth; }
-void SchM_Exit_LinIf_LINIF_STATE(void) { --area_depth; }
+void SchM_Enter_Lin_LIN_STATE(void)
+{
+    ++area_depth;
+}
+void SchM_Exit_Lin_LIN_STATE(void)
+{
+    --area_depth;
+}
+void SchM_Enter_LinTrcv_LINTRCV_STATE(void)
+{
+    ++area_depth;
+}
+void SchM_Exit_LinTrcv_LINTRCV_STATE(void)
+{
+    --area_depth;
+}
+void SchM_Enter_LinIf_LINIF_STATE(void)
+{
+    ++area_depth;
+}
+void SchM_Exit_LinIf_LINIF_STATE(void)
+{
+    --area_depth;
+}
 void SchM_Enter_LinSM_LINSM_STATE(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
@@ -35,8 +53,14 @@ void SchM_Exit_LinSM_LINSM_STATE(void)
     TEST_ASSERT_EQUAL_UINT32(1u, area_depth);
     --area_depth;
 }
-void SchM_Enter_BswM_BSWM_STATE(void) { ++area_depth; }
-void SchM_Exit_BswM_BSWM_STATE(void) { --area_depth; }
+void SchM_Enter_BswM_BSWM_STATE(void)
+{
+    ++area_depth;
+}
+void SchM_Exit_BswM_BSWM_STATE(void)
+{
+    --area_depth;
+}
 
 /* Unused BswM DCM CommControl hooks satisfied so BswM.c links standalone. */
 void Com_IpduGroupStart(uint16 group_id, boolean initialize)
@@ -44,8 +68,14 @@ void Com_IpduGroupStart(uint16 group_id, boolean initialize)
     (void)group_id;
     (void)initialize;
 }
-void Com_IpduGroupStop(uint16 group_id) { (void)group_id; }
-void Com_EnableReceptionDM(uint16 group_id) { (void)group_id; }
+void Com_IpduGroupStop(uint16 group_id)
+{
+    (void)group_id;
+}
+void Com_EnableReceptionDM(uint16 group_id)
+{
+    (void)group_id;
+}
 void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
 {
     (void)network;
@@ -94,25 +124,28 @@ static void on_comm_ind(NetworkHandleType ch, ComM_ModeType mode)
 
 void setUp(void)
 {
-    det_count = 0u;
-    area_depth = 0u;
+    det_count      = 0u;
+    area_depth     = 0u;
     runtime_errors = 0u;
     comm_ind_count = 0u;
     last_comm_mode = COMM_NO_COMMUNICATION;
 }
 
-void tearDown(void) { TEST_ASSERT_EQUAL_UINT32(0u, area_depth); }
+void tearDown(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
+}
 
 /* Verifies: SWS_LinSM_00027, 00033, 00049, 00079, 00180, 00181, 00192 */
 /* Verifies: SWS_LinSM_00193, 00206, 10211 */
 static void test_linsm_full_com_schedule_sleep_and_timeout(void)
 {
     const NetworkHandleType bswm_channels[1] = {0u};
-    const BswM_ConfigType bswm_cfg = {bswm_channels, 1u, NULL_PTR, NULL_PTR};
+    const BswM_ConfigType   bswm_cfg         = {bswm_channels, 1u, NULL_PTR, NULL_PTR};
     BswM_Init(&bswm_cfg);
 
     const Lin_ChannelConfigType lin_ch[1] = {{0u, 19200u, TRUE, 0u, NULL_PTR}};
-    const Lin_ConfigType lin_cfg = {lin_ch, 1u, TRUE};
+    const Lin_ConfigType        lin_cfg   = {lin_ch, 1u, TRUE};
     Lin_Init(&lin_cfg);
 
     const LinIf_FrameConfigType frames[1] = {
@@ -124,11 +157,11 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
          0u,
          0u,
          FALSE}};
-    const LinIf_ScheduleEntryType entries[1] = {{0u, 1u}};
+    const LinIf_ScheduleEntryType entries[1]   = {{0u, 1u}};
     const LinIf_ScheduleTableType schedules[1] = {
         {1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}};
     const LinIf_ChannelConfigType linif_ch[1] = {{0u, 0u, FALSE, 0u, 0u, 1u, 0u, 1u}};
-    const LinIf_ConfigType linif_cfg = {
+    const LinIf_ConfigType        linif_cfg   = {
         linif_ch,
         1u,
         frames,
@@ -149,7 +182,7 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
     LinIf_Init(&linif_cfg);
 
     const LinSM_ChannelConfigType linsm_ch[1] = {{0u, 2u, FALSE, 1u}};
-    const LinSM_ConfigType linsm_cfg = {
+    const LinSM_ConfigType        linsm_cfg   = {
         linsm_ch,
         1u,
         1u,
@@ -221,9 +254,9 @@ static void test_linsm_full_com_schedule_sleep_and_timeout(void)
 static void test_independent_networks_and_reinitialization(void)
 {
     static const LinSM_ChannelConfigType channels[] = {{0u, 2u, FALSE, 1u}, {1u, 2u, FALSE, 1u}};
-    static const LinSM_ConfigType cfg =
+    static const LinSM_ConfigType        cfg =
         {channels, 2u, 1u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
-    ComM_ModeType mode;
+    ComM_ModeType              mode;
     LinSM_ChannelDiagStateType state;
     LinSM_Init(&cfg);
     LinSM_WakeupConfirmation(0u, TRUE);
@@ -261,7 +294,8 @@ static void test_independent_networks_and_reinitialization(void)
     TEST_ASSERT_EQUAL_UINT8(LINSM_E_PARAMETER, last_det_error);
 
     LinSM_Init(&cfg);
-    for (NetworkHandleType i = 0u; i < 2u; ++i) {
+    for (NetworkHandleType i = 0u; i < 2u; ++i)
+    {
         TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(i, &state));
         TEST_ASSERT_EQUAL_UINT8(LINSM_NO_COM, state.mode);
         TEST_ASSERT_EQUAL_UINT8(LINIF_NULL_SCHEDULE, state.active_schedule);
@@ -278,11 +312,11 @@ static void test_independent_wakeup_timers(void)
         {0u, 0u, FALSE, 0u, 0u, 0u, 0u, 0u},
         {1u, 1u, FALSE, 0u, 0u, 0u, 0u, 0u}};
     static const LinIf_ConfigType interface_cfg = {
-        .channels = networks,
-        .channel_count = 2u,
+        .channels         = networks,
+        .channel_count    = 2u,
         .dev_error_detect = TRUE};
     static const LinSM_ChannelConfigType channels[] = {{0u, 2u, FALSE, 1u}, {1u, 3u, FALSE, 1u}};
-    static const LinSM_ConfigType cfg =
+    static const LinSM_ConfigType        cfg =
         {channels, 2u, 0u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
     LinSM_ChannelDiagStateType state;
     LinIf_Init(&interface_cfg);

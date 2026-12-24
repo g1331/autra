@@ -8,18 +8,25 @@
 
 #include <string.h>
 
-static uint8 image[TEST_FLS_TOTAL_SIZE];
-static const uint8 payload[TEST_FLS_PAGE_SIZE] = {0x12u, 0x34u, 0x56u, 0x78u};
-static const Fls_StorageType ram_storage = {image, NULL_PTR};
-static struct {
+static uint8                 image[TEST_FLS_TOTAL_SIZE];
+static const uint8           payload[TEST_FLS_PAGE_SIZE] = {0x12u, 0x34u, 0x56u, 0x78u};
+static const Fls_StorageType ram_storage                 = {image, NULL_PTR};
+static struct
+{
     unsigned rt_count;
-    uint8 last_error;
+    uint8    last_error;
     unsigned err_cb;
     unsigned ok_cb;
 } obs;
 
-static void on_ok(void) { ++obs.ok_cb; }
-static void on_err(void) { ++obs.err_cb; }
+static void on_ok(void)
+{
+    ++obs.ok_cb;
+}
+static void on_err(void)
+{
+    ++obs.err_cb;
+}
 
 static const Fls_ConfigType cfg = {
     TEST_FLS_TOTAL_SIZE,
@@ -32,8 +39,12 @@ static const Fls_ConfigType cfg = {
     on_err,
     &ram_storage};
 
-void SchM_Enter_Fls_FLS_STATE(void) {}
-void SchM_Exit_Fls_FLS_STATE(void) {}
+void SchM_Enter_Fls_FLS_STATE(void)
+{
+}
+void SchM_Exit_Fls_FLS_STATE(void)
+{
+}
 
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
@@ -63,7 +74,8 @@ void setUp(void)
 
 void tearDown(void)
 {
-    if (Fls_GetStatus() != MEMIF_UNINIT) {
+    if (Fls_GetStatus() != MEMIF_UNINIT)
+    {
         Fls_HostInjectPowerLossAfterBytes(0u);
         (void)Fls_Erase(0u, TEST_FLS_SECTOR_SIZE);
         Fls_MainFunction();

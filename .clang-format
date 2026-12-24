@@ -3,7 +3,13 @@ IndentWidth: 4
 ContinuationIndentWidth: 4
 UseTab: Never
 ColumnLimit: 100
-BreakBeforeBraces: Linux
+BreakBeforeBraces: Allman
+IndentExternBlock: NoIndent
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
 AlignAfterOpenBracket: AlwaysBreak
 AllowAllParametersOfDeclarationOnNextLine: false
 AllowAllArgumentsOnNextLine: false
@@ -12,8 +18,12 @@ BinPackLongBracedList: false
 BinPackParameters: OnePerLine
 IndentCaseLabels: true
 AlignConsecutiveMacros: Consecutive
+AlignConsecutiveDeclarations: Consecutive
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveBitFields: Consecutive
 AlignOperands: DontAlign
 AlignEscapedNewlines: Left
 InsertBraces: true
 PenaltyReturnTypeOnItsOwnLine: 10000
 SortIncludes: Never
+PointerAlignment: Right

@@ -375,10 +375,13 @@ fn mapping_branch(
     .map_or_else(
         || (String::new(), String::new()),
         |pragma| {
-            (
-                format!("MEMMAP_MSVC_PRAGMA({pragma}(push, \"{placement}\"))\n"),
-                format!("MEMMAP_MSVC_PRAGMA({pragma}(pop))\n"),
-            )
+            let push = format!("MEMMAP_MSVC_PRAGMA({pragma}(push, \"{placement}\"))");
+            let push_line = if push.len() <= 100 {
+                format!("{push}\n")
+            } else {
+                format!("MEMMAP_MSVC_PRAGMA(\n    {pragma}(push, \"{placement}\"))\n")
+            };
+            (push_line, format!("MEMMAP_MSVC_PRAGMA({pragma}(pop))\n"))
         },
     );
     format!(

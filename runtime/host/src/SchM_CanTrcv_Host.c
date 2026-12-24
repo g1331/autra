@@ -32,7 +32,10 @@ RTE_Rte_CODE void SchM_Enter_CanTrcv_CANTRCV_STATE(void)
     Can_HostAreaEnter(CAN_HOST_AREA_CANTRCV);
 }
 
-RTE_Rte_CODE void SchM_Exit_CanTrcv_CANTRCV_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_CANTRCV); }
+RTE_Rte_CODE void SchM_Exit_CanTrcv_CANTRCV_STATE(void)
+{
+    Can_HostAreaExit(CAN_HOST_AREA_CANTRCV);
+}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 

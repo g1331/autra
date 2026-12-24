@@ -7,12 +7,13 @@
 
 #include <string.h>
 
-static struct {
+static struct
+{
     unsigned det_count;
-    uint8 last_api;
-    uint8 last_error;
+    uint8    last_api;
+    uint8    last_error;
     unsigned notif_count;
-    boolean held;
+    boolean  held;
 } obs;
 
 static void on_group_done(void)
@@ -26,38 +27,38 @@ static const Adc_ChannelType grp1_channels[] = {2u};
 
 static const Adc_GroupConfigType test_groups[] = {
     {
-        .group_id = 0u,
-        .channels = grp0_channels,
-        .channel_count = 2u,
-        .conv_mode = ADC_CONV_MODE_ONESHOT,
-        .access_mode = ADC_ACCESS_MODE_SINGLE,
-        .trigg_src = ADC_TRIGG_SRC_SW,
+        .group_id           = 0u,
+        .channels           = grp0_channels,
+        .channel_count      = 2u,
+        .conv_mode          = ADC_CONV_MODE_ONESHOT,
+        .access_mode        = ADC_ACCESS_MODE_SINGLE,
+        .trigg_src          = ADC_TRIGG_SRC_SW,
         .stream_buffer_mode = ADC_STREAM_BUFFER_LINEAR,
         .stream_num_samples = 1u,
-        .notification = on_group_done,
+        .notification       = on_group_done,
     },
     {
-        .group_id = 1u,
-        .channels = grp1_channels,
-        .channel_count = 1u,
-        .conv_mode = ADC_CONV_MODE_CONTINUOUS,
-        .access_mode = ADC_ACCESS_MODE_STREAMING,
-        .trigg_src = ADC_TRIGG_SRC_SW,
+        .group_id           = 1u,
+        .channels           = grp1_channels,
+        .channel_count      = 1u,
+        .conv_mode          = ADC_CONV_MODE_CONTINUOUS,
+        .access_mode        = ADC_ACCESS_MODE_STREAMING,
+        .trigg_src          = ADC_TRIGG_SRC_SW,
         .stream_buffer_mode = ADC_STREAM_BUFFER_CIRCULAR,
         .stream_num_samples = 2u,
-        .notification = NULL_PTR,
+        .notification       = NULL_PTR,
     },
 };
 
 static const Adc_ConfigType test_config = {
-    .groups = test_groups,
-    .group_count = 2u,
-    .dev_error_detect = TRUE,
-    .deinit_api = TRUE,
+    .groups                      = test_groups,
+    .group_count                 = 2u,
+    .dev_error_detect            = TRUE,
+    .deinit_api                  = TRUE,
     .enable_start_stop_group_api = TRUE,
-    .read_group_api = TRUE,
-    .grp_notif_capability = TRUE,
-    .version_info_api = TRUE,
+    .read_group_api              = TRUE,
+    .grp_notif_capability        = TRUE,
+    .version_info_api            = TRUE,
 };
 
 void SchM_Enter_Adc_ADC_STATE(void)
@@ -78,7 +79,7 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT16(ADC_MODULE_ID, ModuleId);
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     ++obs.det_count;
-    obs.last_api = ApiId;
+    obs.last_api   = ApiId;
     obs.last_error = ErrorId;
     return E_OK;
 }
@@ -89,14 +90,17 @@ void setUp(void)
     Adc_HostResetChannels();
 }
 
-void tearDown(void) { TEST_ASSERT_FALSE(obs.held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(obs.held);
+}
 
 /* Verifies: SWS_Adc_00057, 00061, 00113, 00318, 00383, 00418, 00420, 00424 */
 static void test_oneshot_conversion_notifications_and_det(void)
 {
-    Std_VersionInfoType ver = {0};
-    Adc_ValueGroupType raw_buf[2] = {0u, 0u};
-    Adc_ValueGroupType out_buf[2] = {0u, 0u};
+    Std_VersionInfoType ver        = {0};
+    Adc_ValueGroupType  raw_buf[2] = {0u, 0u};
+    Adc_ValueGroupType  out_buf[2] = {0u, 0u};
 
     Adc_GetVersionInfo(&ver);
     TEST_ASSERT_EQUAL_UINT16(ADC_MODULE_ID, ver.moduleID);
@@ -145,7 +149,7 @@ static void test_oneshot_conversion_notifications_and_det(void)
 static void test_continuous_circular_streaming_and_stop(void)
 {
     Adc_ValueGroupType stream_buf[2] = {0u, 0u};
-    Adc_ValueGroupType sample = 0u;
+    Adc_ValueGroupType sample        = 0u;
 
     Adc_Init(&test_config);
     /* Group 1 has no notification callback configured. */
@@ -286,15 +290,15 @@ static void test_notifications_do_not_replay_or_survive_stop(void)
 /* Verifies: SWS_Adc_00319, 00330, 00331, 00431 */
 static void test_linear_stream_layout_read_and_restart(void)
 {
-    Adc_GroupConfigType group = test_groups[0];
-    Adc_ConfigType config = test_config;
-    Adc_ValueGroupType samples[4] = {0u};
-    Adc_ValueGroupType latest[2] = {0u};
-    group.conv_mode = ADC_CONV_MODE_CONTINUOUS;
-    group.access_mode = ADC_ACCESS_MODE_STREAMING;
-    group.stream_num_samples = 2u;
-    config.groups = &group;
-    config.group_count = 1u;
+    Adc_GroupConfigType group      = test_groups[0];
+    Adc_ConfigType      config     = test_config;
+    Adc_ValueGroupType  samples[4] = {0u};
+    Adc_ValueGroupType  latest[2]  = {0u};
+    group.conv_mode                = ADC_CONV_MODE_CONTINUOUS;
+    group.access_mode              = ADC_ACCESS_MODE_STREAMING;
+    group.stream_num_samples       = 2u;
+    config.groups                  = &group;
+    config.group_count             = 1u;
     Adc_Init(&config);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Adc_SetupResultBuffer(0u, samples));
     Adc_StartGroupConversion(0u);
@@ -331,18 +335,18 @@ static void test_linear_stream_layout_read_and_restart(void)
 /* Verifies: SWS_Adc_00091, ECUC_Adc_00405 */
 static void test_empty_group_rejected_and_disabled_det_stays_silent(void)
 {
-    Adc_GroupConfigType group = test_groups[0];
-    Adc_ConfigType config = test_config;
-    Adc_ValueGroupType samples[2] = {0u};
-    group.channel_count = 0u;
-    config.groups = &group;
-    config.group_count = 1u;
+    Adc_GroupConfigType group      = test_groups[0];
+    Adc_ConfigType      config     = test_config;
+    Adc_ValueGroupType  samples[2] = {0u};
+    group.channel_count            = 0u;
+    config.groups                  = &group;
+    config.group_count             = 1u;
     Adc_Init(&config);
     assert_det(0x00u, ADC_E_PARAM_CONFIG);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Adc_SetupResultBuffer(0u, samples));
     assert_det(0x0Cu, ADC_E_UNINIT);
     config.dev_error_detect = FALSE;
-    group.channel_count = 2u;
+    group.channel_count     = 2u;
     Adc_Init(&config);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Adc_SetupResultBuffer(0u, samples));
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Adc_SetupResultBuffer(1u, samples));

@@ -50,11 +50,12 @@ typedef Std_ReturnType (
 /** SWS_Det_00210: immutable configuration; concurrent Init calls are not allowed.
  * Arrays and their targets remain alive until all reports using them finish.
  */
-typedef struct {
+typedef struct
+{
     const Det_ErrorHookType *error_hooks; /**< Ordered development hooks; NULL if count is 0. */
-    uint16 error_hook_count;              /**< Number of development hooks, 0..65535. */
+    uint16                   error_hook_count; /**< Number of development hooks, 0..65535. */
     const Det_ErrorHookType *runtime_callouts; /**< Ordered runtime callouts; NULL if count is 0. */
-    uint16 runtime_callout_count;              /**< Number of runtime callouts, 0..65535. */
+    uint16                   runtime_callout_count; /**< Number of runtime callouts, 0..65535. */
 } Det_ConfigType;
 
 /* ============================================================================

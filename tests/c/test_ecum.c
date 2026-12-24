@@ -9,19 +9,20 @@
 #define TEST_WK_CAN_INSTANT (UINT32_C(1) << 5u)
 #define TEST_WK_CAN_TIMED   (UINT32_C(1) << 6u)
 
-static struct {
+static struct
+{
     const EcuM_ConfigType *pb_config;
-    unsigned startup_two_hits;
-    unsigned go_sleep_hits;
-    unsigned go_down_hits;
-    unsigned shutdown_hits;
-    unsigned comm_wake_hits;
-    uint8 last_comm_channel;
-    unsigned det_dev;
-    unsigned det_runtime;
-    uint8 service;
-    uint8 error;
-    boolean held;
+    unsigned               startup_two_hits;
+    unsigned               go_sleep_hits;
+    unsigned               go_down_hits;
+    unsigned               shutdown_hits;
+    unsigned               comm_wake_hits;
+    uint8                  last_comm_channel;
+    unsigned               det_dev;
+    unsigned               det_runtime;
+    uint8                  service;
+    uint8                  error;
+    boolean                held;
 } obs;
 
 static void on_startup_two(void)
@@ -59,36 +60,39 @@ static const EcuM_UserConfigType test_users[] = {
     {0u, TRUE},
     {1u, FALSE},
 };
-static const EcuM_ShutdownModeType test_sleep_modes[] = {0u, 1u};
-static const EcuM_ShutdownModeType test_reset_modes[] = {256u};
-static const EcuM_WakeupSourceConfigType test_wakeups[] = {
+static const EcuM_ShutdownModeType       test_sleep_modes[] = {0u, 1u};
+static const EcuM_ShutdownModeType       test_reset_modes[] = {256u};
+static const EcuM_WakeupSourceConfigType test_wakeups[]     = {
     {TEST_WK_CAN_INSTANT, 0u, FALSE, TRUE, 2u},
     {TEST_WK_CAN_TIMED, 3u, TRUE, TRUE, 4u},
 };
 
 static const EcuM_ConfigType test_config = {
-    .default_shutdown_target = ECUM_SHUTDOWN_TARGET_SLEEP,
-    .default_shutdown_mode = 0u,
-    .users = test_users,
-    .user_count = 2u,
-    .sleep_modes = test_sleep_modes,
-    .sleep_mode_count = 2u,
-    .reset_modes = test_reset_modes,
-    .reset_mode_count = 1u,
-    .wakeup_sources = test_wakeups,
-    .wakeup_source_count = 2u,
-    .dev_error_detect = TRUE,
+    .default_shutdown_target      = ECUM_SHUTDOWN_TARGET_SLEEP,
+    .default_shutdown_mode        = 0u,
+    .users                        = test_users,
+    .user_count                   = 2u,
+    .sleep_modes                  = test_sleep_modes,
+    .sleep_mode_count             = 2u,
+    .reset_modes                  = test_reset_modes,
+    .reset_mode_count             = 1u,
+    .wakeup_sources               = test_wakeups,
+    .wakeup_source_count          = 2u,
+    .dev_error_detect             = TRUE,
     .ignore_wakeup_val_off_pre_os = FALSE,
-    .startup_two_callout = on_startup_two,
-    .go_sleep_callout = on_go_sleep,
-    .go_down_callout = on_go_down,
-    .shutdown_callout = on_shutdown,
-    .comm_wakeup_indication = on_comm_wakeup,
+    .startup_two_callout          = on_startup_two,
+    .go_sleep_callout             = on_go_sleep,
+    .go_down_callout              = on_go_down,
+    .shutdown_callout             = on_shutdown,
+    .comm_wakeup_indication       = on_comm_wakeup,
 };
 
 #define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
-ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void) { return obs.pb_config; }
+ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void)
+{
+    return obs.pb_config;
+}
 #define ECUM_STOP_SEC_CODE
 #include "EcuM_MemMap.h"
 
@@ -111,7 +115,7 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     ++obs.det_dev;
     obs.service = ApiId;
-    obs.error = ErrorId;
+    obs.error   = ErrorId;
     return E_OK;
 }
 
@@ -122,7 +126,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     ++obs.det_runtime;
     obs.service = ApiId;
-    obs.error = ErrorId;
+    obs.error   = ErrorId;
     return E_OK;
 }
 
@@ -132,7 +136,10 @@ void setUp(void)
     obs.pb_config = &test_config;
 }
 
-void tearDown(void) { TEST_ASSERT_FALSE(obs.held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(obs.held);
+}
 
 static void test_version_info_and_init_validation(void)
 {
@@ -175,9 +182,9 @@ static void test_users_hold_independent_requests(void)
 /* Verifies: SWS_EcuM_03024, 03023, 00624, 02585 */
 static void test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
 {
-    EcuM_StateType state = 0u;
+    EcuM_StateType          state  = 0u;
     EcuM_ShutdownTargetType target = 0u;
-    EcuM_ShutdownModeType mode = 0u;
+    EcuM_ShutdownModeType   mode   = 0u;
 
     EcuM_Init();
     TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));

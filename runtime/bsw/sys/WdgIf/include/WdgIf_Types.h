@@ -46,8 +46,9 @@
  * ============================================================================ */
 
 /** SWS_WdgIf_00061: Watchdog driver operating mode shared across WdgM, WdgIf, and Wdg. */
-typedef enum {
-    WDGIF_OFF_MODE = 0x00u,  /**< Watchdog driver is disabled (switched off). */
+typedef enum
+{
+    WDGIF_OFF_MODE  = 0x00u, /**< Watchdog driver is disabled (switched off). */
     WDGIF_SLOW_MODE = 0x01u, /**< Watchdog driver uses the long timeout period. */
     WDGIF_FAST_MODE = 0x02u  /**< Watchdog driver uses the short timeout period. */
 } WdgIf_ModeType;

@@ -24,23 +24,25 @@
 #include <stdint.h>
 #include <ucontext.h>
 
-typedef int32_t LONG;
-typedef uint32_t DWORD;
-typedef size_t SIZE_T;
-typedef int BOOL;
-typedef void *LPVOID;
+typedef int32_t     LONG;
+typedef uint32_t    DWORD;
+typedef size_t      SIZE_T;
+typedef int         BOOL;
+typedef void       *LPVOID;
 typedef const char *LPCSTR;
-typedef void *LPSECURITY_ATTRIBUTES;
-typedef DWORD *LPDWORD;
+typedef void       *LPSECURITY_ATTRIBUTES;
+typedef DWORD      *LPDWORD;
 typedef DWORD (*LPTHREAD_START_ROUTINE)(void *argument);
 typedef struct Os_HostHandle *HANDLE;
-typedef struct {
+typedef struct
+{
     ucontext_t native;
-    uintptr_t Rsp;
-    DWORD ContextFlags;
+    uintptr_t  Rsp;
+    DWORD      ContextFlags;
 } CONTEXT;
 
-enum {
+enum
+{
     OS_HOST_LONG_WIDTH = sizeof(char[(sizeof(LONG) == 4u) ? 1 : -1]), /**< Reject incompatible
                                                                        Interlocked cells. */
 };

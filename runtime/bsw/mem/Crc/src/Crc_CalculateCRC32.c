@@ -68,9 +68,11 @@ Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 StartValue32, boo
         0x86D3D2D4u,
         0xA00AE278u,
         0xBDBDF21Cu};
-    for (uint32 index = 0u; index < Length; ++index) {
+    for (uint32 index = 0u; index < Length; ++index)
+    {
         crc ^= (uint32)DataPtr[index];
-        for (uint32 nibble = 0u; nibble < 2u; ++nibble) {
+        for (uint32 nibble = 0u; nibble < 2u; ++nibble)
+        {
             crc = (crc >> 4u) ^ table[crc & 0x0Fu];
         }
     }
@@ -85,11 +87,13 @@ CRC_CODE uint32
 Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 StartValue32, boolean IsFirstCall)
 {
     uint32 crc = IsFirstCall ? 0xFFFFFFFFu : (StartValue32 ^ 0xFFFFFFFFu);
-    for (uint32 index = 0u; index < Length; ++index) {
+    for (uint32 index = 0u; index < Length; ++index)
+    {
         crc ^= (uint32)DataPtr[index];
-        for (uint32 bit = 0u; bit < 8u; ++bit) {
+        for (uint32 bit = 0u; bit < 8u; ++bit)
+        {
             const uint32 feedback = ((crc & 1u) != 0u) ? 0xEDB88320u : 0u;
-            crc = (crc >> 1u) ^ feedback;
+            crc                   = (crc >> 1u) ^ feedback;
         }
     }
     return (crc ^ 0xFFFFFFFFu);

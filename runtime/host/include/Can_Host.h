@@ -27,11 +27,12 @@
  * ============================================================================ */
 
 /** @brief State of the host virtual CAN controller. */
-typedef enum {
+typedef enum
+{
     CAN_STOPPED = 0, /**< Controller is stopped. */
     CAN_STARTED = 1, /**< Controller accepts frame traffic. */
     CAN_BUS_OFF = 2, /**< Controller rejects frame traffic after a bus-off event. */
-    CAN_SLEEP = 3    /**< Logical sleep state for the virtual controller. */
+    CAN_SLEEP   = 3  /**< Logical sleep state for the virtual controller. */
 } Can_HostModeType;
 
 /* ============================================================================
@@ -167,7 +168,10 @@ CAN_CODE Std_ReturnType Can_HostCompleteTransmit(PduIdType handle, uint64_t toke
  * Reentrancy: State serialized by CAN_STATE; indications serialized outside the area.
  * Ownership: No pointer retained; may publish mode/bus-off callbacks after unlocking.
  */
-CAN_CODE static inline void Can_SetMode(Can_HostModeType mode) { Can_InternalSetMode(mode); }
+CAN_CODE static inline void Can_SetMode(Can_HostModeType mode)
+{
+    Can_InternalSetMode(mode);
+}
 
 /** @brief Read the virtual controller state.
  * @return Current controller state.
@@ -176,7 +180,10 @@ CAN_CODE static inline void Can_SetMode(Can_HostModeType mode) { Can_InternalSet
  * Reentrancy: Reentrant read serialized by CAN_STATE; do not call while holding another area.
  * Ownership: Returns a value; no pointer retained.
  */
-CAN_CODE static inline Can_HostModeType Can_GetMode(void) { return Can_InternalGetMode(); }
+CAN_CODE static inline Can_HostModeType Can_GetMode(void)
+{
+    return Can_InternalGetMode();
+}
 
 /** @brief Send a host frame while retaining its generated CanIf PDU handle.
  * @param[in] pdu_id Generated CanIf transmit PDU identifier.
@@ -190,9 +197,9 @@ CAN_CODE static inline Can_HostModeType Can_GetMode(void) { return Can_InternalG
  * Ownership: Copies payload; physical sink borrows the driver snapshot until its return.
  */
 CAN_CODE static inline Ecu_StatusType Can_TransmitPdu(
-    PduIdType pdu_id,
-    uint32_t id,
-    uint8_t dlc,
+    PduIdType      pdu_id,
+    uint32_t       id,
+    uint8_t        dlc,
     const uint8_t *data)
 {
     return Can_InternalTransmitPdu(pdu_id, id, dlc, data);

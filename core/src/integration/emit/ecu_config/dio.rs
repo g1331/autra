@@ -114,46 +114,64 @@ pub(super) fn emit(
     )?;
 
     let bool_lit = |v: bool| if v { "TRUE" } else { "FALSE" };
-    let mut port_rows = String::new();
-    for p in &config.ports {
-        let sym = symbolic_names::name("Dio", "DioPort", &p.path);
-        port_rows.push_str(&format!("    {{ {sym} }},\n"));
-    }
+    let port_rows: Vec<c_layout::Item> = config
+        .ports
+        .iter()
+        .map(|p| c_layout::Item::Row(vec![symbolic_names::name("Dio", "DioPort", &p.path)]))
+        .collect();
+    let ports_table = c_layout::initializer(
+        "static const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_PortConfigType dio_ports[DIO_PORT_COUNT]",
+        "",
+        &port_rows,
+    );
 
     let mut ch_array = String::new();
     let ch_ptr = if config.channels.is_empty() {
         "NULL_PTR"
     } else {
-        let mut rows = String::new();
-        for ch in &config.channels {
-            let ch_sym = symbolic_names::name("Dio", "DioChannel", &ch.path);
-            rows.push_str(&format!(
-                "    {{ {ch_sym}, {}u, {}u }},\n",
-                ch.port_id, ch.bit_position
-            ));
-        }
+        let rows: Vec<c_layout::Item> = config
+            .channels
+            .iter()
+            .map(|ch| {
+                c_layout::Item::Row(vec![
+                    symbolic_names::name("Dio", "DioChannel", &ch.path),
+                    format!("{}u", ch.port_id),
+                    format!("{}u", ch.bit_position),
+                ])
+            })
+            .collect();
         ch_array = format!(
-            "static const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelConfigType dio_channels[DIO_CHANNEL_COUNT] = {{\n{rows}}};\n"
+            "{}\n",
+            c_layout::initializer(
+                "static const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelConfigType dio_channels[DIO_CHANNEL_COUNT]",
+                "",
+                &rows,
+            )
         );
         "dio_channels"
     };
 
     let mut group_defs = String::new();
     for grp in &config.channel_groups {
-        group_defs.push_str(&format!(
-            "const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelGroupType Dio_ChannelGroup_{ident} = {{ 0x{mask:08X}u, {offset}u, {port}u }};\n",
-            ident = grp.identification,
-            mask = grp.mask,
-            offset = grp.offset,
-            port = grp.port_id,
+        group_defs.push_str(&c_layout::initializer(
+            &format!(
+                "const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelGroupType Dio_ChannelGroup_{}",
+                grp.identification
+            ),
+            "",
+            &[
+                c_layout::Item::Value(format!("0x{:08X}u", grp.mask)),
+                c_layout::Item::Value(format!("{}u", grp.offset)),
+                c_layout::Item::Value(format!("{}u", grp.port_id)),
+            ],
         ));
+        group_defs.push('\n');
     }
 
     let source = format!(
         r#"/** @file Selected Dio port, channel, and channel-group configuration tables. */
 {includes}#include "Dio_Cfg.h"
-{versions}{checks}{private_data}{config_start}static const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_PortConfigType dio_ports[DIO_PORT_COUNT] = {{
-{port_rows}}};
+{versions}{checks}{private_data}{config_start}{ports_table}
 {ch_array}{config_stop}{public_data}{config_start}{group_defs}const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {{
     dio_ports,
     DIO_PORT_COUNT,
@@ -161,7 +179,7 @@ pub(super) fn emit(
     DIO_CHANNEL_COUNT,
     {det},
     {flip},
-    {ver}
+    {ver},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

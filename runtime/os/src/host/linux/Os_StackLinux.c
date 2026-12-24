@@ -64,7 +64,8 @@ OS_MEMMAP const uint64 Os_ArtiNativeContextSize =
 #include "Os_MemMap.h"
 /* MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires file-static scope under SWS_MemMap_00023.
  */
-OS_MEMMAP static struct {
+OS_MEMMAP static struct
+{
     /* Alignment-only backing storage; never read as floating point. */
     long double storage[OS_ALTSTACK_BYTES / sizeof(long double)];
 } altstacks[OS_NATIVE_STACKS]; /**< Actor-owned alternate signal stacks; no Init reset. */
@@ -127,13 +128,17 @@ OS_MEMMAP Os_StackFaultType
 OS_MEMMAP const void *Os_StackSavedContext(const Os_NativeStackType *stack)
 {
     const unsigned index = Os_StackIndex(stack);
-    if (index >= OS_NATIVE_STACKS) {
+    if (index >= OS_NATIVE_STACKS)
+    {
         return NULL;
     }
     return &saved_contexts[index];
 }
 
-OS_MEMMAP const Os_NativeStackType *Os_StackCurrent(void) { return current_stack; }
+OS_MEMMAP const Os_NativeStackType *Os_StackCurrent(void)
+{
+    return current_stack;
+}
 
 OS_MEMMAP int Os_StackHasFault(void)
 {
@@ -141,15 +146,20 @@ OS_MEMMAP int Os_StackHasFault(void)
 }
 
 /* MR12 RULE 8.7 VIOLATION: the native fault-counter observation export retains its target ABI. */
-OS_MEMMAP LONG Os_StackFaultCount(void) { return InterlockedCompareExchange(&fault_count, 0, 0); }
+OS_MEMMAP LONG Os_StackFaultCount(void)
+{
+    return InterlockedCompareExchange(&fault_count, 0, 0);
+}
 
 OS_MEMMAP int Os_StackThreadHasFault(DWORD thread_id)
 {
     size_t index;
-    for (index = 0u; index < OS_NATIVE_STACKS; ++index) {
+    for (index = 0u; index < OS_NATIVE_STACKS; ++index)
+    {
         const Os_StackFaultType *fault = &fault_records[index];
         if ((__atomic_load_n(&fault->published, __ATOMIC_ACQUIRE) != 0) &&
-            (fault->thread_id == thread_id)) {
+            (fault->thread_id == thread_id))
+        {
             return 1;
         }
     }
@@ -159,9 +169,11 @@ OS_MEMMAP int Os_StackThreadHasFault(DWORD thread_id)
 OS_MEMMAP static void fault_park_forever(void)
 {
     const struct timespec interval = {.tv_sec = 0, .tv_nsec = 10000000L};
-    for (;;) {
+    for (;;)
+    {
         const int result = Os_LinuxFutexWait(&fault_park, 0, &interval);
-        if ((result != 0) && (result != -EAGAIN) && (result != -EINTR) && (result != -ETIMEDOUT)) {
+        if ((result != 0) && (result != -EAGAIN) && (result != -EINTR) && (result != -ETIMEDOUT))
+        {
             /* The published stack fault cannot return to its interrupted frame. */
             ExitProcess(E_OS_STACKFAULT);
         }
@@ -170,31 +182,33 @@ OS_MEMMAP static void fault_park_forever(void)
 
 OS_MEMMAP static void publish_fault(
     const Os_NativeStackType *record,
-    DWORD signum,
-    uintptr_t sp,
-    uintptr_t address,
-    char origin)
+    DWORD                     signum,
+    uintptr_t                 sp,
+    uintptr_t                 address,
+    char                      origin)
 {
     Os_StackFaultType *local;
-    const unsigned index = Os_StackIndex(record);
-    if (index >= OS_NATIVE_STACKS) {
+    const unsigned     index = Os_StackIndex(record);
+    if (index >= OS_NATIVE_STACKS)
+    {
         _exit(E_OS_STATE);
     }
-    local = &fault_records[index];
-    local->thread_id = record->thread_id;
-    local->role = record->role;
+    local                = &fault_records[index];
+    local->thread_id     = record->thread_id;
+    local->role          = record->role;
     local->signal_number = signum;
-    local->origin = origin;
-    local->sp = sp;
-    local->address = address;
+    local->origin        = origin;
+    local->sp            = sp;
+    local->address       = address;
     __atomic_store_n(&local->published, 1, __ATOMIC_RELEASE);
-    if (InterlockedCompareExchange(&fault_claimed, 1, 0) == 0) {
-        Os_Fault.thread_id = record->thread_id;
-        Os_Fault.role = record->role;
+    if (InterlockedCompareExchange(&fault_claimed, 1, 0) == 0)
+    {
+        Os_Fault.thread_id     = record->thread_id;
+        Os_Fault.role          = record->role;
         Os_Fault.signal_number = signum;
-        Os_Fault.origin = origin;
-        Os_Fault.sp = sp;
-        Os_Fault.address = address;
+        Os_Fault.origin        = origin;
+        Os_Fault.sp            = sp;
+        Os_Fault.address       = address;
         __atomic_store_n(&Os_Fault.published, 1, __ATOMIC_RELEASE);
     }
     (void)InterlockedIncrement(&fault_count);
@@ -204,10 +218,11 @@ OS_MEMMAP static void publish_fault(
 
 OS_MEMMAP static void guard_signal(int signum, siginfo_t *details, void *native_context)
 {
-    const Os_NativeStackType *record = current_stack;
-    uintptr_t address = (uintptr_t)details->si_addr;
+    const Os_NativeStackType *record  = current_stack;
+    uintptr_t                 address = (uintptr_t)details->si_addr;
     if ((record == NULL) || ((signum != SIGSEGV) && (signum != SIGBUS)) ||
-        (address < record->reserve_low) || (address >= record->committed_low)) {
+        (address < record->reserve_low) || (address >= record->committed_low))
+    {
         _exit(E_OS_STATE);
     }
     publish_fault(record, (DWORD)signum, Os_LinuxSignalSp(native_context), address, 'E');
@@ -221,7 +236,8 @@ OS_MEMMAP static void guard_signal(int signum, siginfo_t *details, void *native_
 OS_MEMMAP static void read_invalid_altstack(void)
 {
     const char *invalid = getenv("AUTOSAR_OS_BAD_GUARANTEE");
-    if ((invalid != NULL) && (invalid[0] != '\0') && (invalid[1] == '\0')) {
+    if ((invalid != NULL) && (invalid[0] != '\0') && (invalid[1] == '\0'))
+    {
         invalid_alt_role = invalid[0];
     }
 }
@@ -230,7 +246,9 @@ OS_MEMMAP static void read_invalid_altstack(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void read_invalid_altstack(void) {}
+OS_MEMMAP static void read_invalid_altstack(void)
+{
+}
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 #endif
@@ -240,27 +258,31 @@ OS_MEMMAP void Os_StackPrepare(void)
 {
     struct sigaction handler = {0};
     read_invalid_altstack();
-    if (Os_HostInstallSignals() == 0) {
+    if (Os_HostInstallSignals() == 0)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
     const unsigned signal_flags = (unsigned)SA_SIGINFO | (unsigned)SA_ONSTACK;
-    handler.sa_flags = (int)signal_flags;
-    errno = 0;
+    handler.sa_flags            = (int)signal_flags;
+    errno                       = 0;
     (void)sigfillset(&handler.sa_mask);
     handler.sa_sigaction = &guard_signal;
-    errno = 0;
-    if (sigaction(SIGSEGV, &handler, NULL) != 0) {
+    errno                = 0;
+    if (sigaction(SIGSEGV, &handler, NULL) != 0)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
     errno = 0;
-    if (sigaction(SIGBUS, &handler, NULL) != 0) {
+    if (sigaction(SIGBUS, &handler, NULL) != 0)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
 
 OS_MEMMAP void Os_StackInit(void)
 {
-    if (Os_StackRegister('S') == 0) {
+    if (Os_StackRegister('S') == 0)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
@@ -271,10 +293,10 @@ OS_MEMMAP void Os_StackInit(void)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP static int registration_stack_range(
-    char role,
+    char       role,
     uintptr_t *low,
     uintptr_t *high,
-    size_t *guard)
+    size_t    *guard)
 {
     return (role == invalid_alt_role) ? 0 : Os_HostCurrentStackRange(low, high, guard);
 }
@@ -284,10 +306,10 @@ OS_MEMMAP static int registration_stack_range(
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP static int registration_stack_range(
-    char role,
+    char       role,
     uintptr_t *low,
     uintptr_t *high,
-    size_t *guard)
+    size_t    *guard)
 {
     (void)role;
     return Os_HostCurrentStackRange(low, high, guard);
@@ -299,32 +321,36 @@ OS_MEMMAP static int registration_stack_range(
 #include "Os_MemMap.h"
 OS_MEMMAP int Os_StackRegister(char role)
 {
-    LONG index = InterlockedIncrement(&stack_count) - 1;
+    LONG                index = InterlockedIncrement(&stack_count) - 1;
     Os_NativeStackType *record;
-    stack_t alternate;
-    uintptr_t low = 0u;
-    uintptr_t high = 0u;
-    size_t guard = 0u;
-    int result = 0;
-    if ((index >= 0) && (index < (LONG)OS_NATIVE_STACKS)) {
-        if (registration_stack_range(role, &low, &high, &guard) != 0) {
-            if ((low < high) && (guard < (high - low))) {
-                record = &stacks[index];
-                alternate.ss_sp = altstacks[index].storage;
-                alternate.ss_size = sizeof(altstacks[index].storage);
+    stack_t             alternate;
+    uintptr_t           low    = 0u;
+    uintptr_t           high   = 0u;
+    size_t              guard  = 0u;
+    int                 result = 0;
+    if ((index >= 0) && (index < (LONG)OS_NATIVE_STACKS))
+    {
+        if (registration_stack_range(role, &low, &high, &guard) != 0)
+        {
+            if ((low < high) && (guard < (high - low)))
+            {
+                record             = &stacks[index];
+                alternate.ss_sp    = altstacks[index].storage;
+                alternate.ss_size  = sizeof(altstacks[index].storage);
                 alternate.ss_flags = 0;
-                if (Os_LinuxAltStack(&alternate, NULL) == 0) {
-                    record->thread_id = GetCurrentThreadId();
-                    record->role = role;
-                    record->reserve_low = low;
-                    record->high = high;
-                    record->reserve = high - low;
-                    record->guard = guard;
-                    record->committed_low = low + guard;
+                if (Os_LinuxAltStack(&alternate, NULL) == 0)
+                {
+                    record->thread_id       = GetCurrentThreadId();
+                    record->role            = role;
+                    record->reserve_low     = low;
+                    record->high            = high;
+                    record->reserve         = high - low;
+                    record->guard           = guard;
+                    record->committed_low   = low + guard;
                     record->committed_bytes = high - record->committed_low;
-                    record->altstack_low = (uintptr_t)alternate.ss_sp;
-                    record->altstack_size = alternate.ss_size;
-                    current_stack = record;
+                    record->altstack_low    = (uintptr_t)alternate.ss_sp;
+                    record->altstack_size   = alternate.ss_size;
+                    current_stack           = record;
                     Os_StackCheck();
                     (void)InterlockedExchange(&stack_published[index], 1);
                     result = 1;
@@ -339,10 +365,12 @@ OS_MEMMAP void Os_StackCheck(void)
 {
     uintptr_t sp;
     OS_HOST_STACK_POINTER(sp);
-    if (current_stack == NULL) {
+    if (current_stack == NULL)
+    {
         return;
     }
-    if ((sp < current_stack->committed_low) || (sp >= current_stack->high)) {
+    if ((sp < current_stack->committed_low) || (sp >= current_stack->high))
+    {
         publish_fault(current_stack, 0u, sp, sp, 'M');
     }
     current_stack->sp = sp;
@@ -351,34 +379,40 @@ OS_MEMMAP void Os_StackCheck(void)
 
 OS_MEMMAP void Os_StackRecordBuffer(const StackType_t *top)
 {
-    if (current_stack == NULL) {
+    if (current_stack == NULL)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
     /* MR12 RULE 11.4 VIOLATION: Numeric bounds compare distinct native and static stack regions. */
     current_stack->kernel_buffer_high = (uintptr_t)&top[1];
-    current_stack->kernel_buffer_low = current_stack->kernel_buffer_high - (512u * sizeof(*top));
+    current_stack->kernel_buffer_low  = current_stack->kernel_buffer_high - (512u * sizeof(*top));
     if ((current_stack->reserve_low < current_stack->kernel_buffer_high) &&
-        (current_stack->high > current_stack->kernel_buffer_low)) {
+        (current_stack->high > current_stack->kernel_buffer_low))
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
 
 OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
 {
-    LONG index;
+    LONG        index;
     const DWORD id = GetThreadId(thread);
-    if ((context == NULL) || (context->ContextFlags != CONTEXT_CONTROL)) {
+    if ((context == NULL) || (context->ContextFlags != CONTEXT_CONTROL))
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
     index = 0;
     while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) &&
-           (index < (LONG)OS_NATIVE_STACKS)) {
+           (index < (LONG)OS_NATIVE_STACKS))
+    {
         Os_NativeStackType *record = &stacks[index];
         /* A reservation can belong to another actor still registering. */
         if ((InterlockedCompareExchange(&stack_published[index], 0, 0) != 0) &&
-            (record->thread_id == id)) {
+            (record->thread_id == id))
+        {
             uintptr_t sp = context->Rsp;
-            if ((sp < record->committed_low) || (sp >= record->high)) {
+            if ((sp < record->committed_low) || (sp >= record->high))
+            {
                 publish_fault(record, 0u, sp, sp, 'M');
             }
             record->sp = sp;
@@ -394,9 +428,10 @@ OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
 
 OS_MEMMAP static size_t append_hex(char *output, size_t offset, DWORD value)
 {
-    size_t cursor = offset;
+    size_t   cursor = offset;
     unsigned index;
-    for (index = 0u; index < 8u; ++index) {
+    for (index = 0u; index < 8u; ++index)
+    {
         output[cursor] = "0123456789ABCDEF"[(value >> (28u - (index * 4u))) & 15u];
         ++cursor;
     }
@@ -431,16 +466,22 @@ OS_MEMMAP static const char fatal_suffix[] =
 OS_MEMMAP static int fatal_write(int descriptor, const char *data, size_t length)
 {
     size_t offset = 0u;
-    int result = 1;
-    while ((offset < length) && (result != 0)) {
+    int    result = 1;
+    while ((offset < length) && (result != 0))
+    {
         ssize_t written;
-        errno = 0;
+        errno   = 0;
         written = write(descriptor, &data[offset], length - offset);
-        if (written > 0) {
+        if (written > 0)
+        {
             offset += (size_t)written;
-        } else if ((written < 0) && (errno == EINTR)) {
+        }
+        else if ((written < 0) && (errno == EINTR))
+        {
             /* Retry only the untransferred suffix. */
-        } else {
+        }
+        else
+        {
             result = 0;
         }
     }
@@ -449,34 +490,41 @@ OS_MEMMAP static int fatal_write(int descriptor, const char *data, size_t length
 
 OS_MEMMAP void Os_StackFatalExit(void)
 {
-    char output[256];
-    sigset_t blocked;
-    size_t used = 0u;
-    size_t index;
+    char                     output[256];
+    sigset_t                 blocked;
+    size_t                   used = 0u;
+    size_t                   index;
     const Os_StackFaultType *fault = &Os_Fault;
-    if (InterlockedCompareExchange(&fatal_claimed, 1, 0) != 0) {
+    if (InterlockedCompareExchange(&fatal_claimed, 1, 0) != 0)
+    {
         _exit(E_OS_STACKFAULT);
     }
-    if (__atomic_load_n(&fault->published, __ATOMIC_ACQUIRE) == 0) {
-        for (index = 0u; index < OS_NATIVE_STACKS; ++index) {
-            if (__atomic_load_n(&fault_records[index].published, __ATOMIC_ACQUIRE) != 0) {
+    if (__atomic_load_n(&fault->published, __ATOMIC_ACQUIRE) == 0)
+    {
+        for (index = 0u; index < OS_NATIVE_STACKS; ++index)
+        {
+            if (__atomic_load_n(&fault_records[index].published, __ATOMIC_ACQUIRE) != 0)
+            {
                 fault = &fault_records[index];
                 break;
             }
         }
     }
-    for (index = 0u; index < sizeof(fatal_prefix) - 1u; ++index) {
+    for (index = 0u; index < sizeof(fatal_prefix) - 1u; ++index)
+    {
         output[used] = fatal_prefix[index];
         ++used;
     }
     output[used] = fault->role;
     ++used;
-    for (index = 0u; index < sizeof(fatal_middle) - 1u; ++index) {
+    for (index = 0u; index < sizeof(fatal_middle) - 1u; ++index)
+    {
         output[used] = fatal_middle[index];
         ++used;
     }
     used = append_hex(output, used, fault->signal_number);
-    for (index = 0u; index < sizeof(fatal_suffix) - 1u; ++index) {
+    for (index = 0u; index < sizeof(fatal_suffix) - 1u; ++index)
+    {
         output[used] = fatal_suffix[index];
         ++used;
     }
@@ -484,17 +532,21 @@ OS_MEMMAP void Os_StackFatalExit(void)
      * closed output can fall back to stderr without replacing the fault status.
      * These signal-set/mask operations and write are async-signal-safe. */
     int prepared;
-    errno = 0;
+    errno    = 0;
     prepared = sigemptyset(&blocked);
-    if (prepared == 0) {
-        errno = 0;
+    if (prepared == 0)
+    {
+        errno    = 0;
         prepared = sigaddset(&blocked, SIGPIPE);
     }
-    if (prepared == 0) {
+    if (prepared == 0)
+    {
         prepared = pthread_sigmask(SIG_BLOCK, &blocked, NULL);
     }
-    if (prepared == 0) {
-        if (fatal_write(STDOUT_FILENO, output, used) == 0) {
+    if (prepared == 0)
+    {
+        if (fatal_write(STDOUT_FILENO, output, used) == 0)
+        {
             (void)fatal_write(STDERR_FILENO, output, used);
         }
     }
@@ -503,7 +555,7 @@ OS_MEMMAP void Os_StackFatalExit(void)
 
 OS_MEMMAP static int report_stack(const Os_NativeStackType *record)
 {
-    char storage[512];
+    char            storage[512];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
     Os_HostTextAppend(&text, "STACK role=");
     Os_HostTextByte(&text, record->role);
@@ -526,7 +578,7 @@ OS_MEMMAP static int report_stack(const Os_NativeStackType *record)
 
 OS_MEMMAP static int report_fault(const Os_StackFaultType *fault)
 {
-    char storage[256];
+    char            storage[256];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
     Os_HostTextAppend(&text, "FAULT role=");
     Os_HostTextByte(&text, fault->role);
@@ -543,21 +595,27 @@ OS_MEMMAP static int report_fault(const Os_StackFaultType *fault)
 
 OS_MEMMAP int Os_StackReport(void)
 {
-    int result = 0;
+    int  result = 0;
     LONG index;
     index = 0;
     while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) &&
-           (index < (LONG)OS_NATIVE_STACKS)) {
-        if (InterlockedCompareExchange(&stack_published[index], 0, 0) != 0) {
-            if (report_stack(&stacks[index]) == 0) {
+           (index < (LONG)OS_NATIVE_STACKS))
+    {
+        if (InterlockedCompareExchange(&stack_published[index], 0, 0) != 0)
+        {
+            if (report_stack(&stacks[index]) == 0)
+            {
                 result = -1;
             }
         }
         ++index;
     }
-    for (index = 0; index < (LONG)OS_NATIVE_STACKS; ++index) {
-        if (__atomic_load_n(&fault_records[index].published, __ATOMIC_ACQUIRE) != 0) {
-            if (report_fault(&fault_records[index]) == 0) {
+    for (index = 0; index < (LONG)OS_NATIVE_STACKS; ++index)
+    {
+        if (__atomic_load_n(&fault_records[index].published, __ATOMIC_ACQUIRE) != 0)
+        {
+            if (report_fault(&fault_records[index]) == 0)
+            {
                 result = -1;
             }
         }

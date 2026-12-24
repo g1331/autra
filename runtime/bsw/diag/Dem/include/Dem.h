@@ -248,7 +248,7 @@ Dem_GetDTCOfEvent(Dem_EventIdType EventId, Dem_DTCFormatType DTCFormat, uint32 *
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_ResetEventDebounceStatus(
-    Dem_EventIdType EventId,
+    Dem_EventIdType             EventId,
     Dem_DebounceResetStatusType DebounceResetStatus);
 
 /** Queue a UDS failure reset before the first test of the cycle.
@@ -286,13 +286,13 @@ DEM_CODE Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId);
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_SetDTCFilter(
-    uint8 ClientId,
-    uint8 DTCStatusMask,
-    Dem_DTCFormatType DTCFormat,
-    Dem_DTCOriginType DTCOrigin,
-    boolean FilterWithSeverity,
+    uint8               ClientId,
+    uint8               DTCStatusMask,
+    Dem_DTCFormatType   DTCFormat,
+    Dem_DTCOriginType   DTCOrigin,
+    boolean             FilterWithSeverity,
     Dem_DTCSeverityType DTCSeverityMask,
-    boolean FilterForFaultDetectionCounter);
+    boolean             FilterForFaultDetectionCounter);
 
 /** Count DTCs in the current filter snapshot.
  * @param[in] ClientId Configured Dem client handle.
@@ -341,9 +341,9 @@ Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC, sint8 *DTCFaultDetecti
  * Ownership: No caller storage is retained.
  */
 DEM_CODE Std_ReturnType Dem_GetDTCStatusAvailabilityMask(
-    uint8 ClientId,
+    uint8                  ClientId,
     Dem_UdsStatusByteType *DTCStatusMask,
-    Dem_DTCOriginType DTCOrigin);
+    Dem_DTCOriginType      DTCOrigin);
 
 /** Stop processing further diagnostic monitor reports.
  * @param[in] ClientId Configured Dem client handle.
@@ -387,9 +387,9 @@ DEM_CODE Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
  * Ownership: The caller retains the result buffer.
  */
 DEM_CODE Std_ReturnType Dem_GetNumberOfEventMemoryEntries(
-    uint8 ClientId,
+    uint8             ClientId,
     Dem_DTCOriginType DTCOrigin,
-    uint8 *NumberOfEventMemoryEntries);
+    uint8            *NumberOfEventMemoryEntries);
 
 /** Read the overflow indication for the primary memory.
  * @param[in] ClientId Configured Dem client handle.
@@ -402,9 +402,9 @@ DEM_CODE Std_ReturnType Dem_GetNumberOfEventMemoryEntries(
  * Ownership: The caller retains the result buffer.
  */
 DEM_CODE Std_ReturnType Dem_GetEventMemoryOverflow(
-    uint8 ClientId,
+    uint8             ClientId,
     Dem_DTCOriginType DTCOrigin,
-    boolean *OverflowIndication);
+    boolean          *OverflowIndication);
 
 /** Return the translation format of the configured UDS memory.
  * @param[in] ClientId Configured Dem client handle.
@@ -477,10 +477,10 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC, u
  */
 DEM_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
     Dem_EventIdType EventId,
-    uint8 RecordNumber,
-    uint16 DataId,
-    uint8 *DestBuffer,
-    uint16 *BufSize);
+    uint8           RecordNumber,
+    uint16          DataId,
+    uint8          *DestBuffer,
+    uint16         *BufSize);
 
 /** Protect a consistent view of the selected single DTC.
  * @param[in] ClientId Configured client.
@@ -575,9 +575,9 @@ DEM_CODE Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId, boolean *
  */
 DEM_CODE Std_ReturnType Dem_GetEventExtendedDataRecordEx(
     Dem_EventIdType EventId,
-    uint8 RecordNumber,
-    uint8 *DestBuffer,
-    uint16 *BufSize);
+    uint8           RecordNumber,
+    uint8          *DestBuffer,
+    uint16         *BufSize);
 
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"

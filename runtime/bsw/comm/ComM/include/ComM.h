@@ -80,9 +80,10 @@
  * ============================================================================ */
 
 /** SWS_ComM_00668: initialization status reported by ComM_GetStatus. */
-typedef enum {
+typedef enum
+{
     COMM_UNINIT = 0, /**< Not initialized, or deinitialized. */
-    COMM_INIT = 1    /**< Initialized and usable. */
+    COMM_INIT   = 1  /**< Initialized and usable. */
 } ComM_InitStatusType;
 
 /** SWS_ComM_00674: channel state and sub-state. NM NONE never enters COMM_SILENT_COM. */
@@ -101,15 +102,17 @@ typedef void (*ComM_DcmModeType)(uint8 NetworkId);
 typedef void (*ComM_UserModeType)(ComM_ModeType ComMode);
 
 /** Static user-to-channel relation and optional RTE publisher (SWS_ComM_00091/00778). */
-typedef struct {
-    ComM_UserHandleType user;          /**< Configured ComMUserIdentifier. */
-    const NetworkHandleType *channels; /**< Borrowed immutable mapped channel handles. */
-    uint16 channel_count;              /**< Number of mapped channels, at least one. */
-    ComM_UserModeType notify;          /**< RTE publisher for this user's UM port, or NULL. */
+typedef struct
+{
+    ComM_UserHandleType      user;          /**< Configured ComMUserIdentifier. */
+    const NetworkHandleType *channels;      /**< Borrowed immutable mapped channel handles. */
+    uint16                   channel_count; /**< Number of mapped channels, at least one. */
+    ComM_UserModeType        notify;        /**< RTE publisher for this user's UM port, or NULL. */
 } ComM_UserModeConfigType;
 
 /** Selected ECUC ComMNmVariant. */
-typedef enum {
+typedef enum
+{
     COMM_NM_NONE,   /**< The channel has no network management provider. */
     COMM_NM_FULL,   /**< A local communication request holds NM awake. */
     COMM_NM_PASSIVE /**< The network can only be held awake by peers. */
@@ -119,31 +122,34 @@ typedef enum {
 typedef Std_ReturnType (*ComM_NmRequestType)(NetworkHandleType NetworkHandle);
 
 /** Nm operations needed by the selected communication variants. */
-typedef struct {
+typedef struct
+{
     ComM_NmRequestType start;   /**< Nm_PassiveStartUp. */
     ComM_NmRequestType request; /**< Nm_NetworkRequest. */
     ComM_NmRequestType release; /**< Nm_NetworkRelease. */
 } ComM_NmFunctionsType;
 
 /** One configured CDD or CAN channel. */
-typedef struct {
-    NetworkHandleType channel;   /**< Channel handle (ComMChannelId). */
-    uint32 minimum_full_ticks;   /**< ComMTMinFullComModeDuration, in main periods. */
-    ComM_DcmModeType dcm_no;     /**< Dcm_ComM_NoComModeEntered or NULL. */
-    ComM_DcmModeType dcm_silent; /**< Dcm_ComM_SilentComModeEntered or NULL. */
-    ComM_DcmModeType dcm_full;   /**< Dcm_ComM_FullComModeEntered or NULL. */
-    ComM_NmVariantType nm;       /**< Selected ComMNmVariant. */
+typedef struct
+{
+    NetworkHandleType  channel;            /**< Channel handle (ComMChannelId). */
+    uint32             minimum_full_ticks; /**< ComMTMinFullComModeDuration, in main periods. */
+    ComM_DcmModeType   dcm_no;             /**< Dcm_ComM_NoComModeEntered or NULL. */
+    ComM_DcmModeType   dcm_silent;         /**< Dcm_ComM_SilentComModeEntered or NULL. */
+    ComM_DcmModeType   dcm_full;           /**< Dcm_ComM_FullComModeEntered or NULL. */
+    ComM_NmVariantType nm;                 /**< Selected ComMNmVariant. */
 } ComM_ChannelConfigType;
 
 /** Implementation-defined configuration (SWS_ComM_00162), emitted as immutable comm_config. */
-typedef struct {
-    const ComM_ChannelConfigType *channels; /**< Distinct configured channels. */
-    uint16 channel_count;                   /**< Number of configured channels. */
-    const ComM_UserModeConfigType *users;   /**< Users and their channel relations. */
-    uint16 user_count;                      /**< Number of distinct users. */
-    ComM_BusRequestType request;            /**< CDD bus mode request (ComMCDDBusPrefix). */
-    ComM_BusGetType current;                /**< CDD actual bus mode query (ComMCDDBusPrefix). */
-    const ComM_NmFunctionsType *nm;         /**< Required for FULL/PASSIVE channels. */
+typedef struct
+{
+    const ComM_ChannelConfigType  *channels;      /**< Distinct configured channels. */
+    uint16                         channel_count; /**< Number of configured channels. */
+    const ComM_UserModeConfigType *users;         /**< Users and their channel relations. */
+    uint16                         user_count;    /**< Number of distinct users. */
+    ComM_BusRequestType            request;       /**< CDD bus mode request (ComMCDDBusPrefix). */
+    ComM_BusGetType                current; /**< CDD actual bus mode query (ComMCDDBusPrefix). */
+    const ComM_NmFunctionsType    *nm;      /**< Required for FULL/PASSIVE channels. */
 } ComM_ConfigType;
 
 /* ============================================================================

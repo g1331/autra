@@ -5,33 +5,35 @@
 
 #include <string.h>
 
-typedef struct {
-    unsigned calls;
-    uint16 last_block;
-    uint16 last_offset;
-    uint16 last_length;
-    MemIf_StatusType status;
+typedef struct
+{
+    unsigned            calls;
+    uint16              last_block;
+    uint16              last_offset;
+    uint16              last_length;
+    MemIf_StatusType    status;
     MemIf_JobResultType result;
-    Std_ReturnType rc;
+    Std_ReturnType      rc;
 } FakeDeviceType;
 
 static FakeDeviceType dev0;
 static FakeDeviceType dev1;
-static struct {
+static struct
+{
     unsigned count;
-    uint16 module_id;
-    uint8 instance_id;
-    uint8 api_id;
-    uint8 error_id;
+    uint16   module_id;
+    uint8    instance_id;
+    uint8    api_id;
+    uint8    error_id;
 } det_log;
 
 Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     ++det_log.count;
-    det_log.module_id = ModuleId;
+    det_log.module_id   = ModuleId;
     det_log.instance_id = InstanceId;
-    det_log.api_id = ApiId;
-    det_log.error_id = ErrorId;
+    det_log.api_id      = ApiId;
+    det_log.error_id    = ErrorId;
     return E_OK;
 }
 
@@ -49,7 +51,7 @@ static Std_ReturnType d0_read(uint16 b, uint16 o, uint8 *p, uint16 l)
 {
     (void)p;
     ++dev0.calls;
-    dev0.last_block = b;
+    dev0.last_block  = b;
     dev0.last_offset = o;
     dev0.last_length = l;
     return dev0.rc;
@@ -61,9 +63,18 @@ static Std_ReturnType d0_write(uint16 b, const uint8 *p)
     dev0.last_block = b;
     return dev0.rc;
 }
-static void d0_cancel(void) { ++dev0.calls; }
-static MemIf_StatusType d0_status(void) { return dev0.status; }
-static MemIf_JobResultType d0_result(void) { return dev0.result; }
+static void d0_cancel(void)
+{
+    ++dev0.calls;
+}
+static MemIf_StatusType d0_status(void)
+{
+    return dev0.status;
+}
+static MemIf_JobResultType d0_result(void)
+{
+    return dev0.result;
+}
 static Std_ReturnType d0_invalidate(uint16 b)
 {
     ++dev0.calls;
@@ -81,7 +92,7 @@ static Std_ReturnType d1_read(uint16 b, uint16 o, uint8 *p, uint16 l)
 {
     (void)p;
     ++dev1.calls;
-    dev1.last_block = b;
+    dev1.last_block  = b;
     dev1.last_offset = o;
     dev1.last_length = l;
     return dev1.rc;
@@ -93,9 +104,18 @@ static Std_ReturnType d1_write(uint16 b, const uint8 *p)
     dev1.last_block = b;
     return dev1.rc;
 }
-static void d1_cancel(void) { ++dev1.calls; }
-static MemIf_StatusType d1_status(void) { return dev1.status; }
-static MemIf_JobResultType d1_result(void) { return dev1.result; }
+static void d1_cancel(void)
+{
+    ++dev1.calls;
+}
+static MemIf_StatusType d1_status(void)
+{
+    return dev1.status;
+}
+static MemIf_JobResultType d1_result(void)
+{
+    return dev1.result;
+}
 static Std_ReturnType d1_invalidate(uint16 b)
 {
     ++dev1.calls;
@@ -130,11 +150,13 @@ void setUp(void)
     dev1.status = MEMIF_IDLE;
     dev0.result = MEMIF_JOB_OK;
     dev1.result = MEMIF_JOB_OK;
-    dev0.rc = E_OK;
-    dev1.rc = E_OK;
+    dev0.rc     = E_OK;
+    dev1.rc     = E_OK;
 }
 
-void tearDown(void) {}
+void tearDown(void)
+{
+}
 
 /* Verifies: SWS_MemIf_00017, 00039, 00040, 00041, 00042, 00043, 00044, 00046 */
 static void test_routes_all_services_by_device_index(void)

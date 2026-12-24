@@ -84,37 +84,40 @@ typedef void (
 
 /** BswM schedule indication callback (compatible with BswM_LinSM_CurrentSchedule). */
 typedef void (*LinSM_BswMScheduleIndicationType)(
-    NetworkHandleType Network,
+    NetworkHandleType   Network,
     LinIf_SchHandleType CurrentSchedule);
 
 /** Immutable configuration for one LinSM channel. */
-typedef struct {
-    NetworkHandleType network;   /**< Configured ComM/LinSM network handle. */
-    uint32 confirmation_timeout; /**< Confirmation timeout in LinSM_MainFunction ticks. */
-    boolean trcv_passive_mode;   /**< TRUE for STANDBY, FALSE for SLEEP in NO_COM. */
-    uint8 max_schedule_index;    /**< Highest valid configured schedule table handle. */
+typedef struct
+{
+    NetworkHandleType network;    /**< Configured ComM/LinSM network handle. */
+    uint32  confirmation_timeout; /**< Confirmation timeout in LinSM_MainFunction ticks. */
+    boolean trcv_passive_mode;    /**< TRUE for STANDBY, FALSE for SLEEP in NO_COM. */
+    uint8   max_schedule_index;   /**< Highest valid configured schedule table handle. */
 } LinSM_ChannelConfigType;
 
 /** Immutable configuration set passed to LinSM_Init (SWS_LinSM_00221). */
-typedef struct {
-    const LinSM_ChannelConfigType *channels;           /**< Configured LIN networks (1..8). */
-    uint8 channel_count;                               /**< Number of configured networks. */
-    uint8 repetition_max;                              /**< Mode request retry count on timeout. */
-    boolean overwrite_pending_schedule;                /**< Allow overwriting pending schedule. */
-    boolean dev_error_detect;                          /**< TRUE when DET reporting is enabled. */
-    LinSM_ComMModeIndicationType comm_mode_indication; /**< Optional ComM indication callback. */
-    LinSM_BswMStateIndicationType bswm_state_ind;      /**< Optional BswM state callback. */
-    LinSM_BswMScheduleIndicationType bswm_sched_ind;   /**< Optional BswM schedule callback. */
+typedef struct
+{
+    const LinSM_ChannelConfigType *channels;            /**< Configured LIN networks (1..8). */
+    uint8                          channel_count;       /**< Number of configured networks. */
+    uint8                          repetition_max;      /**< Mode request retry count on timeout. */
+    boolean overwrite_pending_schedule;                 /**< Allow overwriting pending schedule. */
+    boolean dev_error_detect;                           /**< TRUE when DET reporting is enabled. */
+    LinSM_ComMModeIndicationType  comm_mode_indication; /**< Optional ComM indication callback. */
+    LinSM_BswMStateIndicationType bswm_state_ind;       /**< Optional BswM state callback. */
+    LinSM_BswMScheduleIndicationType bswm_sched_ind;    /**< Optional BswM schedule callback. */
 } LinSM_ConfigType;
 
 /** Read-only snapshot of one LinSM channel's runtime state. */
-typedef struct {
-    LinSM_ModeType mode;                  /**< Current LINSM_NO_COM or LINSM_FULL_COM state. */
+typedef struct
+{
+    LinSM_ModeType      mode;             /**< Current LINSM_NO_COM or LINSM_FULL_COM state. */
     LinIf_SchHandleType active_schedule;  /**< Confirmed active schedule table handle. */
     LinIf_SchHandleType pending_schedule; /**< Requested schedule handle when schedule_pending. */
-    boolean schedule_pending;             /**< TRUE while awaiting schedule confirmation. */
-    boolean wakeup_pending;               /**< TRUE while awaiting wakeup confirmation. */
-    boolean sleep_pending;                /**< TRUE while awaiting sleep confirmation. */
+    boolean             schedule_pending; /**< TRUE while awaiting schedule confirmation. */
+    boolean             wakeup_pending;   /**< TRUE while awaiting wakeup confirmation. */
+    boolean             sleep_pending;    /**< TRUE while awaiting sleep confirmation. */
 } LinSM_ChannelDiagStateType;
 
 /* ============================================================================

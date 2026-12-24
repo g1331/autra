@@ -47,21 +47,27 @@ OS_MEMMAP int Os_PortRestartPrepare(void)
 
 /* _Unwind_Personality_Fn fixes the writable exception-pointer signature. */
 OS_MEMMAP __attribute__((used)) static _Unwind_Reason_Code Os_PortRestartPersonality(
-    int version,
-    _Unwind_Action actions,
-    _Unwind_Exception_Class cls,
+    int                       version,
+    _Unwind_Action            actions,
+    _Unwind_Exception_Class   cls,
     struct _Unwind_Exception *exception,
-    struct _Unwind_Context *context)
+    struct _Unwind_Context   *context)
 {
     _Unwind_Reason_Code result = _URC_CONTINUE_UNWIND;
     if ((version == 1) && (cls == UINT64_C(0x4155544f53525431)) &&
-        (exception == &restart_exception)) {
-        if (((unsigned)actions & (unsigned)_UA_SEARCH_PHASE) != 0u) {
+        (exception == &restart_exception))
+    {
+        if (((unsigned)actions & (unsigned)_UA_SEARCH_PHASE) != 0u)
+        {
             result = _URC_HANDLER_FOUND;
-        } else if (((unsigned)actions & (unsigned)_UA_HANDLER_FRAME) != 0u) {
+        }
+        else if (((unsigned)actions & (unsigned)_UA_HANDLER_FRAME) != 0u)
+        {
             _Unwind_SetIP(context, Os_PortRestartAddress());
             result = _URC_INSTALL_CONTEXT;
-        } else {
+        }
+        else
+        {
             /* The native unwinder continues through non-handler cleanup frames. */
         }
     }

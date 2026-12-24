@@ -7,8 +7,8 @@
 
 static unsigned int locked;
 static unsigned int notifications;
-static boolean read_in_callback;
-static boolean callback_value;
+static boolean      read_in_callback;
+static boolean      callback_value;
 
 void SchM_Enter_Com_COM_STATE(void)
 {
@@ -27,7 +27,8 @@ static void notify(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_UINT(0, locked);
     TEST_ASSERT_GREATER_OR_EQUAL_UINT(2, handle);
     ++notifications;
-    if (read_in_callback && handle == 2u) {
+    if (read_in_callback && handle == 2u)
+    {
         TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(2u, &callback_value));
     }
 }
@@ -54,20 +55,23 @@ static void unexpected_timeout(CbkHandleIdType handle)
 
 void setUp(void)
 {
-    notifications = 0;
+    notifications    = 0;
     read_in_callback = FALSE;
-    callback_value = FALSE;
+    callback_value   = FALSE;
 }
 
-void tearDown(void) { Com_DeInit(); }
+void tearDown(void)
+{
+    Com_DeInit();
+}
 
 static void verify_scalar_types(boolean motorola, uint8 *wire)
 {
     const Com_PduConfigType pdus[] = {
         {0u, FALSE, 5u, 0u, 0u, 2u, 0u, 0u},
         {0u, TRUE, 5u, 0u, 2u, 2u, 0u, 0u}};
-    const uint16 boolean_bit = motorola ? 7u : 2u;
-    const Com_SignalConfigType signals[] = {
+    const uint16               boolean_bit = motorola ? 7u : 2u;
+    const Com_SignalConfigType signals[]   = {
         {0u, COM_BOOLEAN, boolean_bit, 1u, motorola, 0u, 0u, 0u, NULL_PTR, 0u},
         {1u, COM_FLOAT32, 5u, 32u, motorola, 0u, 0u, 0u, NULL_PTR, 0u},
         {2u, COM_BOOLEAN, boolean_bit, 1u, motorola, 0u, 0u, 2u, NULL_PTR, 0u},
@@ -87,12 +91,12 @@ static void verify_scalar_types(boolean motorola, uint8 *wire)
         0u,
         NULL_PTR,
         NULL_PTR};
-    const uint8 noncanonical[sizeof(boolean)] = {0x80u};
-    const float32 source = 1.0f;
-    float32 received = 0.0f;
-    uint8 packed[5] = {0u};
-    PduInfoType output = {packed, NULL_PTR, sizeof(packed)};
-    PduInfoType input = {wire, NULL_PTR, 0u};
+    const uint8   noncanonical[sizeof(boolean)] = {0x80u};
+    const float32 source                        = 1.0f;
+    float32       received                      = 0.0f;
+    uint8         packed[5]                     = {0u};
+    PduInfoType   output                        = {packed, NULL_PTR, sizeof(packed)};
+    PduInfoType   input                         = {wire, NULL_PTR, 0u};
     Com_Init(&config);
     TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     Com_IpduGroupStart(0u, TRUE);
@@ -122,7 +126,7 @@ static void verify_scalar_types(boolean motorola, uint8 *wire)
 /* Verifies: SWS_Com_00810, SWS_Com_00579, SWS_Com_00580, SWS_Com_00300 */
 static void test_binary32_and_boolean_in_both_byte_orders(void)
 {
-    uint8 intel[] = {0x04u, 0x00u, 0x00u, 0xf0u, 0x07u};
+    uint8 intel[]    = {0x04u, 0x00u, 0x00u, 0xf0u, 0x07u};
     uint8 motorola[] = {0x8fu, 0xe0u, 0x00u, 0x00u, 0x00u};
     verify_scalar_types(FALSE, intel);
     notifications = 0;
@@ -135,8 +139,8 @@ static void test_opaque_array_at_can_fd_limit(void)
     const Com_PduConfigType pdus[] = {
         {0u, FALSE, 64u, 0u, 0u, 1u, 0u, 0u},
         {0u, TRUE, 64u, 0u, 1u, 1u, 0u, 0u}};
-    const uint8 initial[64] = {91u};
-    Com_SignalConfigType signals[] = {
+    const uint8          initial[64] = {91u};
+    Com_SignalConfigType signals[]   = {
         {1u, COM_UINT8_N, 0u, 512u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
         {2u, COM_UINT8_N, 0u, 512u, FALSE, 0u, 0u, 2u, initial, 0u},
     };
@@ -154,11 +158,12 @@ static void test_opaque_array_at_can_fd_limit(void)
         0u,
         NULL_PTR,
         NULL_PTR};
-    uint8 source[64];
-    uint8 received[64] = {0u};
-    PduInfoType output = {received, NULL_PTR, sizeof(received)};
-    PduInfoType input = {source, NULL_PTR, sizeof(source) - 1u};
-    for (uint8 byte = 0u; byte < sizeof(source); ++byte) {
+    uint8       source[64];
+    uint8       received[64] = {0u};
+    PduInfoType output       = {received, NULL_PTR, sizeof(received)};
+    PduInfoType input        = {source, NULL_PTR, sizeof(source) - 1u};
+    for (uint8 byte = 0u; byte < sizeof(source); ++byte)
+    {
         source[byte] = byte;
     }
     Com_Init(&config);
@@ -218,8 +223,8 @@ static void test_group_shadow_separates_pdu_and_member_access(void)
         {2u, COM_UINT8, 0u, 8u, FALSE, 11u, 0u, 2u, NULL_PTR, 0u},
         {3u, COM_UINT8, 8u, 8u, FALSE, 22u, 0u, 3u, NULL_PTR, 0u},
     };
-    const Com_SignalGroupConfigType groups[] = {{0u, 0u, 2u}, {1u, 2u, 2u}};
-    const Com_PolicyType policies[] = {
+    const Com_SignalGroupConfigType groups[]   = {{0u, 0u, 2u}, {1u, 2u, 2u}};
+    const Com_PolicyType            policies[] = {
         {0u, 0u, 0u, TRUE, 0u, NULL_PTR, NULL_PTR, NULL_PTR},
         {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, NULL_PTR}};
     const Com_TransferType bindings[] =
@@ -238,13 +243,13 @@ static void test_group_shadow_separates_pdu_and_member_access(void)
         2u,
         policies,
         bindings};
-    const uint8 first = 30u;
-    const uint8 second = 70u;
-    uint8 bytes[2] = {0u};
-    PduInfoType pdu = {bytes, NULL_PTR, sizeof(bytes)};
-    uint8 actual = 0u;
-    group_requests = 0u;
-    group_acks = 0u;
+    const uint8 first    = 30u;
+    const uint8 second   = 70u;
+    uint8       bytes[2] = {0u};
+    PduInfoType pdu      = {bytes, NULL_PTR, sizeof(bytes)};
+    uint8       actual   = 0u;
+    group_requests       = 0u;
+    group_acks           = 0u;
     Com_Init(&config);
     TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     Com_IpduGroupStart(0u, TRUE);
@@ -266,14 +271,14 @@ static void test_group_shadow_separates_pdu_and_member_access(void)
     Com_RxIndication(0u, &pdu);
     TEST_ASSERT_EQUAL_UINT(1u, notifications);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(1u));
-    bytes[0] = 99u;
+    bytes[0]      = 99u;
     pdu.SduLength = 1u;
     Com_RxIndication(0u, &pdu);
     TEST_ASSERT_EQUAL_UINT(1u, notifications);
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignalGroup(1u));
     TEST_ASSERT_EQUAL_UINT8(E_OK, Com_ReceiveSignal(2u, &actual));
     TEST_ASSERT_EQUAL_UINT8(first, actual);
-    bytes[1] = 100u;
+    bytes[1]      = 100u;
     pdu.SduLength = 2u;
     Com_RxIndication(0u, &pdu);
     TEST_ASSERT_EQUAL_UINT(2u, notifications);
@@ -289,7 +294,7 @@ static void test_group_shadow_separates_pdu_and_member_access(void)
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Com_SendSignalGroup(2u));
 }
 
-static uint8 delivered[3];
+static uint8   delivered[3];
 static boolean losses[3];
 
 static void snapshot_notify(CbkHandleIdType handle)
@@ -298,10 +303,12 @@ static void snapshot_notify(CbkHandleIdType handle)
     TEST_ASSERT_EQUAL_UINT(0u, locked);
     TEST_ASSERT_EQUAL_UINT(2u, handle);
     TEST_ASSERT_LESS_THAN_UINT(3u, index);
-    if (index == 0u) {
-        uint8 value;
+    if (index == 0u)
+    {
+        uint8             value;
         const PduInfoType pdu = {&value, NULL_PTR, 1u};
-        for (value = 2u; value <= 4u; ++value) {
+        for (value = 2u; value <= 4u; ++value)
+        {
             Com_RxIndication(0u, &pdu);
         }
     }
@@ -311,7 +318,7 @@ static void snapshot_notify(CbkHandleIdType handle)
 
 static void test_snapshot_ring_keeps_oldest_frames_and_reports_loss(void)
 {
-    const Com_PduConfigType pdus[] = {{0u, TRUE, 1u, 0u, 0u, 1u, 0u, 0u}};
+    const Com_PduConfigType    pdus[]    = {{0u, TRUE, 1u, 0u, 0u, 1u, 0u, 0u}};
     const Com_SignalConfigType signals[] = {
         {2u, COM_UINT8, 0u, 8u, FALSE, 0u, 0u, 2u, NULL_PTR, 2u}};
     const Com_ConfigType config = {
@@ -328,11 +335,11 @@ static void test_snapshot_ring_keeps_oldest_frames_and_reports_loss(void)
         0u,
         NULL_PTR,
         NULL_PTR};
-    uint8 input = 1u;
-    const PduInfoType pdu = {&input, NULL_PTR, 1u};
-    const uint8 expected[] = {1u, 2u, 3u};
-    uint8 latest = 0u;
-    boolean lost = FALSE;
+    uint8             input      = 1u;
+    const PduInfoType pdu        = {&input, NULL_PTR, 1u};
+    const uint8       expected[] = {1u, 2u, 3u};
+    uint8             latest     = 0u;
+    boolean           lost       = FALSE;
     Com_Init(&config);
     TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     Com_IpduGroupStart(0u, TRUE);
@@ -350,7 +357,7 @@ static void test_snapshot_ring_keeps_oldest_frames_and_reports_loss(void)
 /* Verifies: SWS_Com_00301 */
 static void test_deferred_rx_copies_borrowed_bytes_before_return(void)
 {
-    const Com_PduConfigType pdus[] = {{0u, TRUE, 1u, 0u, 0u, 1u, 2u, 0u}};
+    const Com_PduConfigType    pdus[]    = {{0u, TRUE, 1u, 0u, 0u, 1u, 2u, 0u}};
     const Com_SignalConfigType signals[] = {
         {2u, COM_UINT8, 0u, 8u, FALSE, 9u, 0u, 2u, NULL_PTR, 0u}};
     const Com_ConfigType config = {
@@ -367,9 +374,9 @@ static void test_deferred_rx_copies_borrowed_bytes_before_return(void)
         0u,
         NULL_PTR,
         NULL_PTR};
-    uint8 value = 21u;
-    uint8 received = 0u;
-    const PduInfoType pdu = {&value, NULL_PTR, 1u};
+    uint8             value    = 21u;
+    uint8             received = 0u;
+    const PduInfoType pdu      = {&value, NULL_PTR, 1u};
     Com_Init(&config);
     TEST_ASSERT_EQUAL_INT(COM_INIT, Com_GetStatus());
     Com_IpduGroupStart(0u, TRUE);
@@ -386,10 +393,10 @@ static void test_deferred_rx_copies_borrowed_bytes_before_return(void)
     TEST_ASSERT_EQUAL_UINT(1u, notifications);
 }
 
-static uint8 wire_frame[8];
-static unsigned int sent;
-static unsigned int acknowledgements;
-static boolean allow;
+static uint8                   wire_frame[8];
+static unsigned int            sent;
+static unsigned int            acknowledgements;
+static boolean                 allow;
 static const Com_PduConfigType pair[] = {
     {0u, FALSE, 8u, 255u, 0u, 1u, 0u, 0u},
     {0u, TRUE, 8u, 0u, 1u, 1u, 0u, 0u}};
@@ -438,8 +445,8 @@ static void test_direct_mixed_mdt_and_confirmations(void)
     Com_PolicyType policies[] = {
         {0u, 2u, 1u, TRUE, 1u, tx_filter, NULL_PTR, NULL_PTR},
         {0u, 0u, 0u, FALSE, 0u, NULL_PTR, rx_filter, NULL_PTR}};
-    Com_TransferType bindings[] = {{TRUE, acknowledged}, {FALSE, NULL_PTR}};
-    const Com_ConfigType config = {
+    Com_TransferType     bindings[] = {{TRUE, acknowledged}, {FALSE, NULL_PTR}};
+    const Com_ConfigType config     = {
         pair,
         2u,
         payload,
@@ -453,13 +460,13 @@ static void test_direct_mixed_mdt_and_confirmations(void)
         0u,
         policies,
         bindings};
-    uint8 value = 3u;
-    uint8 copy[8];
-    PduInfoType output = {copy, NULL_PTR, 8u};
-    const PduInfoType frame = {wire_frame, NULL_PTR, 8u};
-    sent = 0u;
-    acknowledgements = 0u;
-    allow = TRUE;
+    uint8             value = 3u;
+    uint8             copy[8];
+    PduInfoType       output = {copy, NULL_PTR, 8u};
+    const PduInfoType frame  = {wire_frame, NULL_PTR, 8u};
+    sent                     = 0u;
+    acknowledgements         = 0u;
+    allow                    = TRUE;
     Com_Init(&config);
     Com_IpduGroupStart(0u, TRUE);
     Ecu_ComMainFunctionTx();
@@ -496,7 +503,7 @@ static void test_direct_mixed_mdt_and_confirmations(void)
     TEST_ASSERT_EQUAL_UINT(1, notifications);
     Com_DeInit();
     policies[0].period = 2u;
-    policies[0].delay = 0u;
+    policies[0].delay  = 0u;
     Com_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
     Ecu_ComMainFunctionTx();
@@ -512,8 +519,8 @@ static void test_direct_mixed_mdt_and_confirmations(void)
     TEST_ASSERT_EQUAL_UINT(2, acknowledgements);
     Com_DeInit();
     bindings[0].triggered = FALSE;
-    policies[0].direct = FALSE;
-    policies[0].period = 0u;
+    policies[0].direct    = FALSE;
+    policies[0].period    = 0u;
     Com_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
     Ecu_ComMainFunctionTx();
@@ -528,9 +535,9 @@ static void test_direct_mixed_mdt_and_confirmations(void)
     TEST_ASSERT_EQUAL_UINT(9, sent);
     Com_DeInit();
     bindings[0].triggered = TRUE;
-    policies[0].direct = TRUE;
-    policies[0].period = 0u;
-    policies[0].count = 0u;
+    policies[0].direct    = TRUE;
+    policies[0].period    = 0u;
+    policies[0].count     = 0u;
     Com_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
     Ecu_ComMainFunctionTx();
@@ -557,18 +564,19 @@ static void test_direct_mixed_mdt_and_confirmations(void)
 static void test_protection_and_injected_frames(void)
 {
     const uint8 ids[16] = {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u};
-    const unsigned int moduli[] = {15u, 16u, 256u};
+    const unsigned int moduli[]  = {15u, 16u, 256u};
     Com_ProtectionType formats[] = {
         {COM_P01, 0u, 8u, 1u, 0x123u, NULL_PTR},
         {COM_P02, 0u, 8u, 1u, 0u, ids},
         {COM_P05, 0u, 16u, 1u, 0x123u, NULL_PTR}};
     const PduInfoType frame = {wire_frame, NULL_PTR, 8u};
-    unsigned int index;
-    for (index = 0; index < 3; ++index) {
+    unsigned int      index;
+    for (index = 0; index < 3; ++index)
+    {
         const Com_PolicyType policies[] = {
             {1u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index]},
             {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index]}};
-        Com_PduConfigType pdus[] = {pair[0], pair[1]};
+        Com_PduConfigType    pdus[] = {pair[0], pair[1]};
         const Com_ConfigType config = {
             pdus,
             2u,
@@ -584,11 +592,12 @@ static void test_protection_and_injected_frames(void)
             policies,
             NULL_PTR};
         pdus[0].unused_byte = 0u;
-        notifications = 0u;
+        notifications       = 0u;
         Com_Init(&config);
         Com_IpduGroupStart(0u, TRUE);
         Ecu_ComMainFunctionTx();
-        if (index == 0u) {
+        if (index == 0u)
+        {
             /* PRS E2E Table 6.6. */
             TEST_ASSERT_EQUAL_UINT8(0xccu, wire_frame[0]);
         }
@@ -597,7 +606,8 @@ static void test_protection_and_injected_frames(void)
         Com_RxIndication(0u, &frame);
         TEST_ASSERT_EQUAL_INT(COM_E2E_REPEATED, Ecu_ComCheckStatus(0u));
         Ecu_ComMainFunctionTx();
-        if (index == 0u) {
+        if (index == 0u)
+        {
             TEST_ASSERT_EQUAL_UINT8(0x91u, wire_frame[0]);
         }
         wire_frame[0] ^= 1u;
@@ -617,11 +627,13 @@ static void test_protection_and_injected_frames(void)
         Com_Init(&config);
         Com_IpduGroupStart(0u, TRUE);
         unsigned int step;
-        for (step = 0u; step <= moduli[index]; ++step) {
+        for (step = 0u; step <= moduli[index]; ++step)
+        {
             Ecu_ComMainFunctionTx();
             const uint8 sequence = wire_frame[formats[index].counter_bit / 8u];
             TEST_ASSERT_EQUAL_UINT((step + (index == 1u ? 1u : 0u)) % moduli[index], sequence);
-            if (step != 1u) {
+            if (step != 1u)
+            {
                 Com_RxIndication(0u, &frame);
                 TEST_ASSERT_EQUAL_INT(COM_E2E_OK, Ecu_ComCheckStatus(0u));
             }
@@ -631,7 +643,7 @@ static void test_protection_and_injected_frames(void)
 }
 
 static unsigned int expirations;
-static boolean failed;
+static boolean      failed;
 
 static void received(CbkHandleIdType handle)
 {
@@ -653,7 +665,8 @@ static void expired(CbkHandleIdType handle)
 
 static void periods(uint32 ticks)
 {
-    for (uint32 i = 0u; i < ticks; ++i) {
+    for (uint32 i = 0u; i < ticks; ++i)
+    {
         Ecu_ComMainFunctionRx();
     }
 }
@@ -661,9 +674,9 @@ static void periods(uint32 ticks)
 /* Verifies: SWS_Com_00787, 00733, 00738 */
 static void verify_deadline(uint32 first)
 {
-    const Com_PduConfigType pdu = {0u, TRUE, 1u, 0u, 0u, 1u, 0u, first};
+    const Com_PduConfigType    pdu    = {0u, TRUE, 1u, 0u, 0u, 1u, 0u, first};
     const Com_SignalConfigType signal = {2u, COM_UINT8, 0u, 8u, FALSE, 42u, 250u, 2u, NULL_PTR, 0u};
-    const Com_ConfigType config = {
+    const Com_ConfigType       config = {
         &pdu,
         1u,
         &signal,
@@ -677,10 +690,10 @@ static void verify_deadline(uint32 first)
         0u,
         NULL_PTR,
         NULL_PTR};
-    uint8 data = 42u;
+    uint8             data = 42u;
     const PduInfoType info = {&data, NULL_PTR, 1u};
-    expirations = 0u;
-    failed = FALSE;
+    expirations            = 0u;
+    failed                 = FALSE;
     Com_Init(&config);
     Com_IpduGroupStart(0u, TRUE);
     Com_EnableReceptionDM(0u);
@@ -720,20 +733,26 @@ static void verify_deadline(uint32 first)
     Com_DeInit();
 }
 
-static void test_wait_for_first_reception(void) { verify_deadline(0u); }
+static void test_wait_for_first_reception(void)
+{
+    verify_deadline(0u);
+}
 
-static void test_monitor_first_reception(void) { verify_deadline(1000u); }
+static void test_monitor_first_reception(void)
+{
+    verify_deadline(1000u);
+}
 
 /* Verifies: SWS_Com_00291 */
 static void test_group_and_signal_share_pdu_deadline(void)
 {
-    const Com_PduConfigType pdu = {0u, TRUE, 3u, 0u, 0u, 3u, 0u, 10u};
+    const Com_PduConfigType    pdu       = {0u, TRUE, 3u, 0u, 0u, 3u, 0u, 10u};
     const Com_SignalConfigType signals[] = {
         {0u, COM_UINT8, 0u, 8u, FALSE, 0u, 5u, 2u, NULL_PTR, 0u},
         {1u, COM_UINT8, 8u, 8u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
         {2u, COM_UINT8, 16u, 8u, FALSE, 0u, 3u, 3u, NULL_PTR, 0u}};
-    const Com_SignalGroupConfigType group = {0u, 0u, 2u};
-    const Com_ConfigType config = {
+    const Com_SignalGroupConfigType group  = {0u, 0u, 2u};
+    const Com_ConfigType            config = {
         &pdu,
         1u,
         signals,

@@ -64,7 +64,7 @@ fn crc_modes_are_independent_and_hardware_is_rejected_at_the_selected_container(
         .iter()
         .find(|(path, _)| path == "generated/include/Crc_Cfg.h")
         .unwrap();
-    let header = std::str::from_utf8(bytes).unwrap();
+    let header = super::collapse_c_ws(std::str::from_utf8(bytes).unwrap());
     assert!(header.contains("#define CRC_16_ARC_MODE CRC_RUNTIME"));
     for id in ["8", "8H2F", "16", "32", "32P4", "32P76", "64"] {
         assert!(header.contains(&format!("#define CRC_{id}_MODE CRC_TABLE")));
@@ -347,22 +347,24 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
             .unwrap_or_else(|| panic!("missing generated file {path}"))
     };
-    assert!(text("generated/include/MemIf_Cfg.h").contains("#define MEMIF_NUMBER_OF_DEVICES 1u"));
+    assert!(
+        super::collapse_c_ws(text("generated/include/MemIf_Cfg.h"))
+            .contains("#define MEMIF_NUMBER_OF_DEVICES 1u")
+    );
     assert!(text("generated/src/MemIf_PBcfg.c").contains("Fee_EraseImmediateBlock"));
     // Verifies: ECUC_MemAcc_00006, 00027
-    assert!(text("generated/include/MemAcc_Cfg.h").contains("#define MEMACC_COMPARE_API STD_ON"));
+    assert!(
+        super::collapse_c_ws(text("generated/include/MemAcc_Cfg.h"))
+            .contains("#define MEMACC_COMPARE_API STD_ON")
+    );
     assert!(text("generated/src/MemAcc_PBcfg.c").contains("Fee_MemAccJobEndNotification"));
-    assert!(text("generated/include/Fee_Cfg.h").contains("#define FEE_POLLING_MODE STD_OFF"));
-    assert!(text("generated/include/Fee_Cfg.h").contains("#define FEE_ADDRESS_AREA_ID 7u"));
+    let fee_cfg_ws = super::collapse_c_ws(text("generated/include/Fee_Cfg.h"));
+    assert!(fee_cfg_ws.contains("#define FEE_POLLING_MODE STD_OFF"));
+    assert!(fee_cfg_ws.contains("#define FEE_ADDRESS_AREA_ID 7u"));
     assert!(text("generated/src/Fee_PBcfg.c").contains("TRUE, 10000u"));
-    assert!(
-        text("generated/include/Fls_Cfg.h")
-            .contains("#define FLS_ERASE_VERIFICATION_ENABLED STD_ON")
-    );
-    assert!(
-        text("generated/include/Fls_Cfg.h")
-            .contains("#define FLS_WRITE_VERIFICATION_ENABLED STD_ON")
-    );
+    let fls_cfg_ws = super::collapse_c_ws(text("generated/include/Fls_Cfg.h"));
+    assert!(fls_cfg_ws.contains("#define FLS_ERASE_VERIFICATION_ENABLED STD_ON"));
+    assert!(fls_cfg_ws.contains("#define FLS_WRITE_VERIFICATION_ENABLED STD_ON"));
     assert!(text("generated/include/SchM_MemAcc.h").contains("SchM_Enter_MemAcc_MEMACC_STATE"));
     assert!(text("generated/src/NvM_PBcfg.c").contains("MemAcc_Init(&MemAcc_Config)"));
     assert!(text("generated/src/NvM_PBcfg.c").contains("MemAcc_MainFunction()"));
@@ -644,7 +646,7 @@ fn nvm_r24_11_consumes_classes_queues_dataset_dem_refs_and_rejects_unsupported_o
             .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
             .unwrap_or_else(|| panic!("missing {path}"))
     };
-    let cfg_h = text("generated/include/NvM_Cfg.h");
+    let cfg_h = super::collapse_c_ws(text("generated/include/NvM_Cfg.h"));
     let pbcfg_c = text("generated/src/NvM_PBcfg.c");
     assert!(cfg_h.contains("#define NVM_DEV_ERROR_DETECT STD_ON /**< ECUC_NvM_00495"));
     assert!(cfg_h.contains("#define NVM_VERSION_INFO_API STD_OFF /**< ECUC_NvM_00505"));

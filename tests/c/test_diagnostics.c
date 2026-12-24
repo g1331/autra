@@ -16,56 +16,57 @@
 #include "SchM_NvM.h"
 #include "unity.h"
 
-enum {
-    PRIMARY_SLOT = 10u,
+enum
+{
+    PRIMARY_SLOT   = 10u,
     REDUNDANT_SLOT = 11u,
-    EVENT_ID = 4u,
-    CONDITION_ID = 6u,
-    DTC = 0x123456u,
-    RX_ID = 8u,
-    NETWORK = 1u,
-    DCM_CAPACITY = 16u
+    EVENT_ID       = 4u,
+    CONDITION_ID   = 6u,
+    DTC            = 0x123456u,
+    RX_ID          = 8u,
+    NETWORK        = 1u,
+    DCM_CAPACITY   = 16u
 };
 
 static const uint8 defaults[DEM_IMAGE_SIZE] = {0x12u, 0x34u};
-static uint8 transfer[DEM_IMAGE_SIZE + 1u];
+static uint8       transfer[DEM_IMAGE_SIZE + 1u];
 
-uint8 Dem_NvRam[DEM_IMAGE_SIZE];
-uint8 *const NvM_TransferBuffer = transfer;
-const NvM_BlockType NvM_Blocks[NVM_BLOCK_COUNT] = {{
-    .id = DEM_NVM_BLOCK_ID,
-    .slot_a = PRIMARY_SLOT,
-    .slot_b = REDUNDANT_SLOT,
-    .length = DEM_IMAGE_SIZE,
-    .crc_bytes = 1u,
-    .device_index = 0u,
-    .management = NVM_BLOCK_REDUNDANT,
-    .nv_block_num = 2u,
-    .rom_block_num = 1u,
-    .priority = 1u,
-    .max_read_retries = 0u,
-    .max_write_retries = 0u,
-    .write_prot = FALSE,
-    .write_once = FALSE,
-    .select_read_all = TRUE,
-    .select_write_all = TRUE,
-    .select_first_init_all = FALSE,
+uint8                Dem_NvRam[DEM_IMAGE_SIZE];
+uint8 *const         NvM_TransferBuffer          = transfer;
+const NvM_BlockType  NvM_Blocks[NVM_BLOCK_COUNT] = {{
+    .id                       = DEM_NVM_BLOCK_ID,
+    .slot_a                   = PRIMARY_SLOT,
+    .slot_b                   = REDUNDANT_SLOT,
+    .length                   = DEM_IMAGE_SIZE,
+    .crc_bytes                = 1u,
+    .device_index             = 0u,
+    .management               = NVM_BLOCK_REDUNDANT,
+    .nv_block_num             = 2u,
+    .rom_block_num            = 1u,
+    .priority                 = 1u,
+    .max_read_retries         = 0u,
+    .max_write_retries        = 0u,
+    .write_prot               = FALSE,
+    .write_once               = FALSE,
+    .select_read_all          = TRUE,
+    .select_write_all         = TRUE,
+    .select_first_init_all    = FALSE,
     .use_set_ram_block_status = FALSE,
-    .auto_validation = FALSE,
-    .ram = Dem_NvRam,
-    .rom = defaults,
-    .single_callback = NULL_PTR,
-    .init_callback = NULL_PTR,
+    .auto_validation          = FALSE,
+    .ram                      = Dem_NvRam,
+    .rom                      = defaults,
+    .single_callback          = NULL_PTR,
+    .init_callback            = NULL_PTR,
 }};
-const NvM_ConfigType NvM_Config = {
-    .blocks = NvM_Blocks,
-    .block_count = NVM_BLOCK_COUNT,
-    .transfer_buffer = transfer,
+const NvM_ConfigType NvM_Config                  = {
+    .blocks                 = NvM_Blocks,
+    .block_count            = NVM_BLOCK_COUNT,
+    .transfer_buffer        = transfer,
     .dataset_selection_bits = 1u,
-    .polling_mode = TRUE,
-    .job_prioritization = FALSE,
-    .multi_callback = NULL_PTR,
-    .dem = {NULL_PTR, 0u, 0u, 0u, 0u},
+    .polling_mode           = TRUE,
+    .job_prioritization     = FALSE,
+    .multi_callback         = NULL_PTR,
+    .dem                    = {NULL_PTR, 0u, 0u, 0u, 0u},
 };
 static uint8 monitor_count;
 
@@ -75,7 +76,7 @@ static Std_ReturnType monitor_changed(void)
     return E_OK;
 }
 
-static uint8 init_count;
+static uint8                     init_count;
 static Dem_InitMonitorReasonType last_reason;
 
 static Std_ReturnType initialize_monitor(Dem_InitMonitorReasonType reason)
@@ -85,42 +86,43 @@ static Std_ReturnType initialize_monitor(Dem_InitMonitorReasonType reason)
     return E_OK;
 }
 
-const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {{
-    .dtc = DTC,
-    .id = EVENT_ID,
-    .condition_count = 1u,
+const Dem_EventConfigType     Dem_Events[DEM_EVENT_COUNT]            = {{
+    .dtc              = DTC,
+    .id               = EVENT_ID,
+    .condition_count  = 1u,
     .passed_threshold = -3,
     .failed_threshold = 3,
-    .increment = 2u,
-    .decrement = 3u,
-    .confirmation = 1u,
-    .init_monitor = initialize_monitor,
-    .monitor_changed = monitor_changed,
-    .policy = DEM_DURING_SHUTDOWN,
+    .increment        = 2u,
+    .decrement        = 3u,
+    .confirmation     = 1u,
+    .init_monitor     = initialize_monitor,
+    .monitor_changed  = monitor_changed,
+    .policy           = DEM_DURING_SHUTDOWN,
 }};
-const uint8 Dem_Cycles[DEM_CYCLE_COUNT] = {0u};
+const uint8                   Dem_Cycles[DEM_CYCLE_COUNT]            = {0u};
 const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY] = {{CONDITION_ID, TRUE}};
-const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
+const uint16                  Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
 
-static struct {
-    boolean held;
-    uint8 reports;
-    uint8 runtime_reports;
-    uint16 module;
-    uint8 service;
-    uint8 error;
-    uint16 slot;
+static struct
+{
+    boolean             held;
+    uint8               reports;
+    uint8               runtime_reports;
+    uint16              module;
+    uint8               service;
+    uint8               error;
+    uint16              slot;
     MemIf_JobResultType fee_result;
-    Std_ReturnType commit_result;
-    uint8 commits;
+    Std_ReturnType      commit_result;
+    uint8               commits;
 } observed;
 
-static Dcm_ProgConditionsType mailbox;
-static uint8 mode_seen;
-static uint8 reset_seen;
-static boolean store_failure;
-static Std_ReturnType confirmation = E_OK;
-static const Dcm_SubAccessType rules[] = {
+static Dcm_ProgConditionsType  mailbox;
+static uint8                   mode_seen;
+static uint8                   reset_seen;
+static boolean                 store_failure;
+static Std_ReturnType          confirmation = E_OK;
+static const Dcm_SubAccessType rules[]      = {
     {0x10u, 1u, {0u, 0u}},
     {0x10u, 2u, {0u, 0u}},
     {0x10u, 3u, {0u, 0u}},
@@ -145,12 +147,13 @@ static const Dcm_ControlConfigType control_config = {
     &Dcm_GetProgConditions};
 
 Std_ReturnType Dcm_SetProgConditions(
-    Dcm_OpStatusType OpStatus,
+    Dcm_OpStatusType              OpStatus,
     const Dcm_ProgConditionsType *ProgConditions)
 {
     TEST_ASSERT_FALSE(observed.held);
     TEST_ASSERT_EQUAL_UINT(DCM_INITIAL, OpStatus);
-    if (store_failure) {
+    if (store_failure)
+    {
         return E_NOT_OK;
     }
     mailbox = *ProgConditions;
@@ -179,7 +182,7 @@ Std_ReturnType SchM_Switch_Dcm_DcmCommunicationControl(Rte_ModeType_DcmCommunica
 }
 
 void BswM_Dcm_CommunicationMode_CurrentState(
-    NetworkHandleType Network,
+    NetworkHandleType         Network,
     Dcm_CommunicationModeType RequestedMode)
 {
     TEST_ASSERT_FALSE(observed.held);
@@ -187,19 +190,20 @@ void BswM_Dcm_CommunicationMode_CurrentState(
     TEST_ASSERT_EQUAL_UINT(mode_seen, RequestedMode);
 }
 
-static uint8 environment;
-static boolean read_failed;
-static boolean probe_capture;
-static boolean serving;
-static uint8 response[DCM_CAPACITY];
+static uint8         environment;
+static boolean       read_failed;
+static boolean       probe_capture;
+static boolean       serving;
+static uint8         response[DCM_CAPACITY];
 static PduLengthType received;
 
 static Std_ReturnType read_environment(uint8 *data)
 {
     TEST_ASSERT_FALSE(observed.held);
-    if (probe_capture) {
-        uint8 value = 77u;
-        uint16 size = 1u;
+    if (probe_capture)
+    {
+        uint8  value = 77u;
+        uint16 size  = 1u;
         TEST_ASSERT_EQUAL_UINT(
             E_NOT_OK,
             Dem_GetEventFreezeFrameDataEx(EVENT_ID, 3u, 0x1234u, &value, &size));
@@ -211,8 +215,8 @@ static Std_ReturnType read_environment(uint8 *data)
     return read_failed ? E_NOT_OK : E_OK;
 }
 
-static const uint8 numbers[] = {3u, 7u};
-static const Dem_DidType dids[] = {{0x1234u, 1u, read_environment}};
+static const uint8          numbers[]                    = {3u, 7u};
+static const Dem_DidType    dids[]                       = {{0x1234u, 1u, read_environment}};
 const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {
     {0u, 5u, 2u, 2u, 1u, numbers, dids, TRUE, TRUE}};
 
@@ -228,12 +232,30 @@ static void exit_area(void)
     observed.held = FALSE;
 }
 
-void SchM_Enter_NvM_NVM_STATE(void) { enter_area(); }
-void SchM_Exit_NvM_NVM_STATE(void) { exit_area(); }
-void SchM_Enter_Dem_DEM_STATE(void) { enter_area(); }
-void SchM_Exit_Dem_DEM_STATE(void) { exit_area(); }
-void SchM_Enter_Dcm_DCM_STATE(void) { enter_area(); }
-void SchM_Exit_Dcm_DCM_STATE(void) { exit_area(); }
+void SchM_Enter_NvM_NVM_STATE(void)
+{
+    enter_area();
+}
+void SchM_Exit_NvM_NVM_STATE(void)
+{
+    exit_area();
+}
+void SchM_Enter_Dem_DEM_STATE(void)
+{
+    enter_area();
+}
+void SchM_Exit_Dem_DEM_STATE(void)
+{
+    exit_area();
+}
+void SchM_Enter_Dcm_DCM_STATE(void)
+{
+    enter_area();
+}
+void SchM_Exit_Dcm_DCM_STATE(void)
+{
+    exit_area();
+}
 
 /* Production DET halts on development errors. Observe reports at the module boundary. */
 Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
@@ -241,9 +263,9 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
     TEST_ASSERT_FALSE(observed.held);
     TEST_ASSERT_EQUAL_UINT(0u, instance);
     ++observed.reports;
-    observed.module = module;
+    observed.module  = module;
     observed.service = service;
-    observed.error = error;
+    observed.error   = error;
     return E_OK;
 }
 
@@ -265,9 +287,9 @@ Std_ReturnType Fee_Read(uint16 slot, uint16 offset, uint8 *buffer, uint16 count)
     TEST_ASSERT_EQUAL_UINT(sizeof(transfer), count);
     /* Both copies have an invalid CRC. */
     TEST_ASSERT_EQUAL_PTR(transfer, buffer);
-    buffer[0] = 0u;
-    buffer[1] = 0u;
-    buffer[2] = 0u;
+    buffer[0]     = 0u;
+    buffer[1]     = 0u;
+    buffer[2]     = 0u;
     observed.slot = slot;
     return E_OK;
 }
@@ -330,8 +352,8 @@ Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
     TEST_ASSERT_TRUE(serving);
     TEST_ASSERT_FALSE(observed.held);
     TEST_ASSERT_TRUE(info->SduLength <= sizeof(response));
-    received = info->SduLength;
-    PduInfoType output = {.SduDataPtr = response, .SduLength = received};
+    received             = info->SduLength;
+    PduInfoType   output = {.SduDataPtr = response, .SduLength = received};
     PduLengthType remaining;
     TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_CopyTxData(0u, &output, NULL_PTR, &remaining));
     TEST_ASSERT_EQUAL_UINT(0u, remaining);
@@ -343,7 +365,8 @@ Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
     Rte_ModeType_DcmDiagnosticSessionControl mode)
 {
     TEST_ASSERT_FALSE(observed.held);
-    if (serving && (mode == RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION)) {
+    if (serving && (mode == RTE_MODE_DcmDiagnosticSessionControl_DCM_EXTENDED_DIAGNOSTIC_SESSION))
+    {
         return SCHM_E_OK;
     }
     TEST_ASSERT_EQUAL_UINT(RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION, mode);
@@ -358,12 +381,12 @@ static void authentication_mode(uint8 mode)
 
 void setUp(void)
 {
-    observed.reports = 0u;
+    observed.reports         = 0u;
     observed.runtime_reports = 0u;
-    observed.slot = 0u;
-    observed.fee_result = MEMIF_JOB_OK;
-    observed.commit_result = E_OK;
-    observed.commits = 0u;
+    observed.slot            = 0u;
+    observed.fee_result      = MEMIF_JOB_OK;
+    observed.commit_result   = E_OK;
+    observed.commits         = 0u;
 }
 
 void tearDown(void)
@@ -392,8 +415,8 @@ static void expect_event_status(uint8 expected)
 static void test_SWS_Dem_00179_preinit_accepts_a_bsw_report(void)
 {
     Dem_UdsStatusByteType status = 0xffu;
-    Dem_NvRam[0] = 0u;
-    Dem_NvRam[1] = 0u;
+    Dem_NvRam[0]                 = 0u;
+    Dem_NvRam[1]                 = 0u;
     Dem_PreInit();
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_ResetEventDebounceStatus(EVENT_ID, 1u));
     monitor_count = 0u;
@@ -417,7 +440,8 @@ static void test_uds_queue_limit_is_reported_outside_the_exclusive_area(void)
 {
     Dem_PreInit();
     Dem_Init(NULL_PTR);
-    for (uint32 i = 0u; i < 65535u; ++i) {
+    for (uint32 i = 0u; i < 65535u; ++i)
+    {
         const Dem_EventStatusType status =
             ((i % 2u) == 0u) ? DEM_EVENT_STATUS_PASSED : DEM_EVENT_STATUS_FAILED;
         TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, status));
@@ -519,8 +543,8 @@ static void nvm_rejects_requests_before_init(void)
 
 static void nvm_preserves_pending_read_and_restores_defaults_after_both_crc_failures(void)
 {
-    uint8 readback[DEM_IMAGE_SIZE] = {0u};
-    NvM_RequestResultType result = NVM_REQ_OK;
+    uint8                 readback[DEM_IMAGE_SIZE] = {0u};
+    NvM_RequestResultType result                   = NVM_REQ_OK;
     NvM_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, NvM_GetErrorStatus(DEM_NVM_BLOCK_ID, NULL_PTR));
     expect_development_error(NVM_MODULE_ID, 0x04u, 0x0Eu);
@@ -591,11 +615,11 @@ static void test_selection_is_replaced_even_when_the_new_dtc_is_unknown(void)
 {
     Std_ReturnType (*select_code)(uint8, uint32, Dem_DTCFormatType, Dem_DTCOriginType) =
         Dem_SelectDTC;
-    Std_ReturnType (*selection)(uint8) = Dem_GetDTCSelectionResult;
-    Std_ReturnType (*check_clear)(uint8) = Dem_GetDTCSelectionResultForClearDTC;
+    Std_ReturnType (*selection)(uint8)       = Dem_GetDTCSelectionResult;
+    Std_ReturnType (*check_clear)(uint8)     = Dem_GetDTCSelectionResultForClearDTC;
     Std_ReturnType (*status)(uint8, uint8 *) = Dem_GetStatusOfDTC;
-    Std_ReturnType (*clear)(uint8) = Dem_ClearDTC;
-    uint8 byte = 0xa5u;
+    Std_ReturnType (*clear)(uint8)           = Dem_ClearDTC;
+    uint8 byte                               = 0xa5u;
     NvM_Init(NULL_PTR);
     Dem_PreInit();
     Dem_Init(NULL_PTR);
@@ -680,8 +704,8 @@ static void test_primary_memory_counts_only_confirmed_dtcs(void)
     Std_ReturnType (*entries)(uint8, Dem_DTCOriginType, uint8 *) =
         Dem_GetNumberOfEventMemoryEntries;
     Std_ReturnType (*overflow)(uint8, Dem_DTCOriginType, boolean *) = Dem_GetEventMemoryOverflow;
-    boolean full = TRUE;
-    uint8 count = 0xa5u;
+    boolean full                                                    = TRUE;
+    uint8   count                                                   = 0xa5u;
     Dem_PreInit();
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, entries(0u, 2u, &count));
@@ -706,16 +730,16 @@ static void test_primary_memory_counts_only_confirmed_dtcs(void)
 /* Verifies: SWS_Dem_00479, 00564, 00991, 01062, 01191 */
 static void test_snapshot_filter_and_event_did_are_independent(void)
 {
-    Std_ReturnType (*set)(uint8, Dem_DTCFormatType) = Dem_SetFreezeFrameRecordFilter;
-    Std_ReturnType (*count)(uint8, uint16 *) = Dem_GetNumberOfFreezeFrameRecords;
+    Std_ReturnType (*set)(uint8, Dem_DTCFormatType)  = Dem_SetFreezeFrameRecordFilter;
+    Std_ReturnType (*count)(uint8, uint16 *)         = Dem_GetNumberOfFreezeFrameRecords;
     Std_ReturnType (*next)(uint8, uint32 *, uint8 *) = Dem_GetNextFilteredRecord;
     Std_ReturnType (*read)(Dem_EventIdType, uint8, uint16, uint8 *, uint16 *) =
         Dem_GetEventFreezeFrameDataEx;
-    uint32 code = 42u;
-    uint8 record = 11u;
-    uint16 total = 99u;
-    uint8 data[2] = {0xAAu, 0xBBu};
-    uint16 size = 2u;
+    uint32 code    = 42u;
+    uint8  record  = 11u;
+    uint16 total   = 99u;
+    uint8  data[2] = {0xAAu, 0xBBu};
+    uint16 size    = 2u;
     NvM_Init(NULL_PTR);
     Dem_PreInit();
     Dem_Init(NULL_PTR);
@@ -766,8 +790,8 @@ static void test_snapshot_filter_and_event_did_are_independent(void)
 static void test_fdc_iterator_preserves_outputs_and_filters_provisional_results(void)
 {
     Std_ReturnType (*next)(uint8, uint32 *, sint8 *) = Dem_GetNextFilteredDTCAndFDC;
-    uint32 code = 42u;
-    sint8 counter = -1;
+    uint32 code                                      = 42u;
+    sint8  counter                                   = -1;
     Dem_PreInit();
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetDTCFilter(0u, 0u, 1u, 1u, FALSE, 0u, FALSE));
@@ -790,9 +814,9 @@ static void test_fdc_iterator_preserves_outputs_and_filters_provisional_results(
 /* Verifies: SWS_Dem_00057, 00649, 00653, 01066, 01067, 01252, 01263, 01266, 01300, 01363 */
 static void test_filter_request_replaces_the_previous_iterator(void)
 {
-    uint16 count = 42u;
-    uint32 code = 0u;
-    uint8 status = 0u;
+    uint16 count  = 42u;
+    uint32 code   = 0u;
+    uint8  status = 0u;
     Dem_PreInit();
     Dem_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Dem_GetNumberOfFilteredDTC(0u, &count));
@@ -826,9 +850,9 @@ static void test_monitor_is_synchronous_and_uds_reset_runs_on_main(void)
     Std_ReturnType (*reset)(Dem_EventIdType, Dem_DebounceResetStatusType) =
         Dem_ResetEventDebounceStatus;
     Std_ReturnType (*dtc)(Dem_EventIdType, Dem_DTCFormatType, uint32 *) = Dem_GetDTCOfEvent;
-    uint32 code = 0u;
-    uint8 bits = 0xa5u;
-    sint8 count = 0;
+    uint32 code                                                         = 0u;
+    uint8  bits                                                         = 0xa5u;
+    sint8  count                                                        = 0;
     Dem_PreInit();
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, monitor(EVENT_ID, &bits));
     expect_development_error(54u, 0xb5u, 0x20u);
@@ -873,7 +897,8 @@ static void finish_clear_write(void)
 {
     Dem_MainFunction();
     /* Submit and complete each configured NvM copy. */
-    for (uint8 step = 0u; step < 4u; ++step) {
+    for (uint8 step = 0u; step < 4u; ++step)
+    {
         NvM_MainFunction();
     }
     Dem_MainFunction();
@@ -926,19 +951,19 @@ static void test_SWS_Dem_01057_clear_reports_commit_failure_and_allows_a_retry(v
 static void dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests(void)
 {
     static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};
-    static const Dcm_ConfigType config = {
-        .connections = &connection,
-        .connection_count = 1u,
-        .did = 0xF190u,
-        .p2_ticks = 1u,
-        .s3_ticks = 1u,
-        .buffer_length = DCM_CAPACITY,
+    static const Dcm_ConfigType           config     = {
+        .connections         = &connection,
+        .connection_count    = 1u,
+        .did                 = 0xF190u,
+        .p2_ticks            = 1u,
+        .s3_ticks            = 1u,
+        .buffer_length       = DCM_CAPACITY,
         .authentication_mode = authentication_mode,
     };
-    uint8 payload[] = {0x22u, 0xF1u, 0x90u};
-    const PduInfoType info = {.SduDataPtr = payload, .SduLength = sizeof(payload)};
-    const PduInfoType invalid = {.SduDataPtr = NULL_PTR, .SduLength = sizeof(payload)};
-    PduLengthType available = 99u;
+    uint8             payload[] = {0x22u, 0xF1u, 0x90u};
+    const PduInfoType info      = {.SduDataPtr = payload, .SduLength = sizeof(payload)};
+    const PduInfoType invalid   = {.SduDataPtr = NULL_PTR, .SduLength = sizeof(payload)};
+    PduLengthType     available = 99u;
 
     Dcm_Init(NULL_PTR);
     expect_development_error(DCM_MODULE_ID, 0x01u, 0x08u);
@@ -971,7 +996,7 @@ static void dcm_rejects_invalid_or_busy_rx_and_releases_failed_requests(void)
 static void request(uint8 *data, PduLengthType len)
 {
     const PduInfoType input = {.SduDataPtr = data, .SduLength = len};
-    PduLengthType available;
+    PduLengthType     available;
     received = 0u;
     TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_StartOfReception(RX_ID, &input, len, &available));
     TEST_ASSERT_EQUAL_UINT(BUFREQ_OK, Dcm_CopyRxData(RX_ID, &input, &available));
@@ -990,16 +1015,17 @@ static void passed_cycle(void)
 /* Verifies: SWS_Dem_00071, 00236, 00238, 01268, 01269, 91015, 01075 */
 static void dem_record_selection_protects_a_consistent_view(void)
 {
-    Std_ReturnType (*lock)(uint8) = Dem_DisableDTCRecordUpdate;
-    Std_ReturnType (*unlock)(uint8) = Dem_EnableDTCRecordUpdate;
-    Std_ReturnType (*select_record)(uint8, uint8) = Dem_SelectFreezeFrameData;
-    Std_ReturnType (*measure)(uint8, uint32 *) = Dem_GetSizeOfFreezeFrameSelection;
+    Std_ReturnType (*lock)(uint8)                    = Dem_DisableDTCRecordUpdate;
+    Std_ReturnType (*unlock)(uint8)                  = Dem_EnableDTCRecordUpdate;
+    Std_ReturnType (*select_record)(uint8, uint8)    = Dem_SelectFreezeFrameData;
+    Std_ReturnType (*measure)(uint8, uint32 *)       = Dem_GetSizeOfFreezeFrameSelection;
     Std_ReturnType (*next)(uint8, uint8 *, uint16 *) = Dem_GetNextFreezeFrameData;
-    uint8 frame[5] = {99u};
-    uint16 length = 5u;
-    uint32 total = 99u;
+    uint8  frame[5]                                  = {99u};
+    uint16 length                                    = 5u;
+    uint32 total                                     = 99u;
     NvM_Init(NULL_PTR);
-    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i) {
+    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i)
+    {
         Dem_NvRam[i] = 0u;
     }
     Dem_PreInit();
@@ -1016,7 +1042,7 @@ static void dem_record_selection_protects_a_consistent_view(void)
     TEST_ASSERT_EQUAL_UINT(99u, total);
     TEST_ASSERT_EQUAL_UINT(E_OK, lock(0u));
     TEST_ASSERT_EQUAL_UINT(E_OK, select_record(0u, 3u));
-    environment = 55u;
+    environment   = 55u;
     probe_capture = TRUE;
     TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
     TEST_ASSERT_FALSE(probe_capture);
@@ -1058,9 +1084,10 @@ static void dem_record_selection_protects_a_consistent_view(void)
 static void dem_stored_counters_saturate_and_survive_restart(void)
 {
     Std_ReturnType (*query)(uint8, Dem_DTCRequestType, uint32 *) = Dem_GetDTCByOccurrenceTime;
-    uint32 dtc = 99u;
+    uint32 dtc                                                   = 99u;
     NvM_Init(NULL_PTR);
-    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i) {
+    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i)
+    {
         Dem_NvRam[i] = 0u;
     }
     Dem_PreInit();
@@ -1074,7 +1101,8 @@ static void dem_stored_counters_saturate_and_survive_restart(void)
     const uint8 initial[] = {1u, 0u, 0u, 0u};
     TEST_ASSERT_EQUAL_HEX8_ARRAY(initial, &Dem_NvRam[13], 4u);
     Dem_Init(NULL_PTR);
-    for (uint16 i = 0u; i < 257u; ++i) {
+    for (uint16 i = 0u; i < 257u; ++i)
+    {
         TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_PASSED));
         TEST_ASSERT_EQUAL_UINT(E_OK, Dem_SetEventStatus(EVENT_ID, DEM_EVENT_STATUS_FAILED));
         TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
@@ -1083,7 +1111,8 @@ static void dem_stored_counters_saturate_and_survive_restart(void)
     const uint8 failed[] = {255u, 255u, 1u, 255u};
     TEST_ASSERT_EQUAL_HEX8_ARRAY(failed, &Dem_NvRam[13], 4u);
     Dem_Init(NULL_PTR);
-    for (uint16 i = 0u; i < 256u; ++i) {
+    for (uint16 i = 0u; i < 256u; ++i)
+    {
         TEST_ASSERT_EQUAL_UINT(E_OK, Dem_RestartOperationCycle(0u));
     }
     TEST_ASSERT_EQUAL_UINT(E_OK, query(0u, 4u, &dtc));
@@ -1104,24 +1133,24 @@ static void expect_reply(const uint8 *expected, uint32 length)
 static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
 {
     static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};
-    static const Dcm_ServiceConfigType services[] = {
+    static const Dcm_ServiceConfigType    services[] = {
         {.sid = 0x19u, .subfunctions = 22u},
         {.sid = 0x14u}};
     static const Dcm_UdsConfigType uds = {
-        .services = services,
+        .services      = services,
         .service_count = 2u,
         .p2_star_ticks = 100u};
     Dcm_ConfigType config = {
-        .connections = &connection,
-        .connection_count = 1u,
-        .p2_ticks = 50u,
-        .s3_ticks = 100u,
-        .buffer_length = DCM_CAPACITY,
+        .connections         = &connection,
+        .connection_count    = 1u,
+        .p2_ticks            = 50u,
+        .s3_ticks            = 100u,
+        .buffer_length       = DCM_CAPACITY,
         .authentication_mode = authentication_mode,
-        .uds = &uds};
-    uint8 read[] = {0x19u, 4u, 0x12u, 0x34u, 0x56u, 3u};
-    uint8 clear[] = {0x14u, 0x12u, 0x34u, 0x56u};
-    const uint8 all[] = {
+        .uds                 = &uds};
+    uint8       read[]  = {0x19u, 4u, 0x12u, 0x34u, 0x56u, 3u};
+    uint8       clear[] = {0x14u, 0x12u, 0x34u, 0x56u};
+    const uint8 all[]   = {
         0x59u,
         4u,
         0x12u,
@@ -1138,13 +1167,14 @@ static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
         0x12u,
         0x34u,
         42u};
-    const uint8 empty[] = {0x59u, 4u, 0x12u, 0x34u, 0x56u, 0x50u};
-    const uint8 invalid[] = {0x7fu, 0x19u, 0x31u};
-    const uint8 length[] = {0x7fu, 0x19u, 0x13u};
+    const uint8 empty[]    = {0x59u, 4u, 0x12u, 0x34u, 0x56u, 0x50u};
+    const uint8 invalid[]  = {0x7fu, 0x19u, 0x31u};
+    const uint8 length[]   = {0x7fu, 0x19u, 0x13u};
     const uint8 overflow[] = {0x7fu, 0x19u, 0x14u};
-    serving = TRUE;
+    serving                = TRUE;
     NvM_Init(NULL_PTR);
-    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i) {
+    for (uint16 i = 0u; i < DEM_IMAGE_SIZE; ++i)
+    {
         Dem_NvRam[i] = 0u;
     }
     Dem_PreInit();
@@ -1213,40 +1243,42 @@ static void test_SWS_Dcm_01623_snapshot_records_and_aging(void)
     TEST_ASSERT_EQUAL_UINT(6u, received);
     TEST_ASSERT_EQUAL_HEX8(0x2fu, response[5]);
     read_failed = FALSE;
-    serving = FALSE;
+    serving     = FALSE;
 }
 
 static void test_SWS_Dcm_00512_control_and_restart(void)
 {
     static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};
-    static const Dcm_ServiceConfigType services[] = {
+    static const Dcm_ServiceConfigType    services[] = {
         {.sid = 0x10u, .subfunctions = 14u},
         {.sid = 0x11u, .subfunctions = 10u},
         {.sid = 0x28u, .access = {8u, 0u}, .subfunctions = 15u}};
     static const Dcm_UdsConfigType uds = {
-        .services = services,
+        .services      = services,
         .service_count = 3u,
-        .control = &control_config,
+        .control       = &control_config,
         .p2_star_ticks = 100u};
     static const Dcm_ConfigType config = {
-        .connections = &connection,
-        .connection_count = 1u,
-        .p2_ticks = 50u,
-        .s3_ticks = 3u,
-        .buffer_length = DCM_CAPACITY,
+        .connections         = &connection,
+        .connection_count    = 1u,
+        .p2_ticks            = 50u,
+        .s3_ticks            = 3u,
+        .buffer_length       = DCM_CAPACITY,
         .authentication_mode = authentication_mode,
-        .uds = &uds};
+        .uds                 = &uds};
     uint8 control[] = {0x28u, 0u, 1u};
     uint8 session[] = {0x10u, 3u};
-    serving = TRUE;
+    serving         = TRUE;
     Dcm_Init(&config);
     TEST_ASSERT_EQUAL_UINT(8u, mode_seen);
     Dcm_ComM_FullComModeEntered(NETWORK);
     request(control, 3u);
     expect_reply((uint8[]){0x7fu, 0x28u, 0x7fu}, 3u);
     request(session, 2u);
-    for (uint8 kind = 1u; kind <= 3u; ++kind) {
-        for (uint8 op = 0u; op < 4u; ++op) {
+    for (uint8 kind = 1u; kind <= 3u; ++kind)
+    {
+        for (uint8 op = 0u; op < 4u; ++op)
+        {
             control[1] = op;
             control[2] = kind;
             request(control, 3u);
@@ -1266,7 +1298,7 @@ static void test_SWS_Dcm_00512_control_and_restart(void)
     control[2] = 4u;
     request(control, 3u);
     expect_reply((uint8[]){0x7fu, 0x28u, 0x31u}, 3u);
-    control[2] = 0xf3u;
+    control[2]   = 0xf3u;
     confirmation = E_NOT_OK;
     request(control, 3u);
     TEST_ASSERT_EQUAL_UINT(11u, mode_seen);
@@ -1281,14 +1313,15 @@ static void test_SWS_Dcm_00512_control_and_restart(void)
     TEST_ASSERT_EQUAL_UINT(3u, mode_seen);
     request((uint8[]){0x10u, 1u}, 2u);
     TEST_ASSERT_EQUAL_UINT(8u, mode_seen);
-    session[1] = 2u;
+    session[1]    = 2u;
     store_failure = TRUE;
     request(session, 2u);
     expect_reply((uint8[]){0x7fu, 0x10u, 0x22u}, 3u);
     TEST_ASSERT_EQUAL_UINT(0u, reset_seen);
     TEST_ASSERT_EQUAL_UINT(9u, observed.error);
     store_failure = FALSE;
-    for (uint8 sid = 0x10u; sid <= 0x11u; ++sid) {
+    for (uint8 sid = 0x10u; sid <= 0x11u; ++sid)
+    {
         const uint8 sub = sid == 0x10u ? 2u : 1u;
         request((uint8[]){sid, sub}, 2u);
         TEST_ASSERT_EQUAL_UINT(0u, received);
@@ -1310,7 +1343,7 @@ static void test_SWS_Dcm_00512_control_and_restart(void)
     request((uint8[]){0x11u, 3u}, 2u);
     TEST_ASSERT_EQUAL_UINT(0u, reset_seen);
     TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);
-    confirmation = E_OK;
+    confirmation  = E_OK;
     store_failure = TRUE;
     request((uint8[]){0x11u, 3u}, 2u);
     TEST_ASSERT_EQUAL_UINT(0u, reset_seen);
@@ -1320,8 +1353,8 @@ static void test_SWS_Dcm_00512_control_and_restart(void)
     expect_reply((uint8[]){0x51u, 3u}, 2u);
     TEST_ASSERT_FALSE(mailbox.ResponseRequired);
     TEST_ASSERT_EQUAL_UINT(6u, reset_seen);
-    const PduInfoType info = {.SduDataPtr = session, .SduLength = sizeof(session)};
-    PduLengthType available = 0u;
+    const PduInfoType info      = {.SduDataPtr = session, .SduLength = sizeof(session)};
+    PduLengthType     available = 0u;
     TEST_ASSERT_EQUAL_INT(BUFREQ_E_NOT_OK, Dcm_StartOfReception(RX_ID, &info, 2u, &available));
     Dcm_Init(&config);
     TEST_ASSERT_EQUAL_UINT(0u, mailbox.Sid);

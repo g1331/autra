@@ -61,11 +61,12 @@
  *  [04] PRIVATE TYPES
  * ============================================================================ */
 
-typedef struct {
-    CanTrcv_TrcvModeType op_mode;           /**< Current channel mode (NORMAL/STANDBY/SLEEP). */
-    CanTrcv_TrcvWakeupModeType wakeup_mode; /**< ENABLE or DISABLE wakeup notification state. */
-    CanTrcv_TrcvWakeupReasonType wu_reason; /**< Most recent wakeup reason for this channel. */
-    boolean wakeup_pending;                 /**< TRUE while an unconsumed wakeup is latched. */
+typedef struct
+{
+    CanTrcv_TrcvModeType         op_mode;     /**< Current channel mode (NORMAL/STANDBY/SLEEP). */
+    CanTrcv_TrcvWakeupModeType   wakeup_mode; /**< ENABLE or DISABLE wakeup notification state. */
+    CanTrcv_TrcvWakeupReasonType wu_reason;   /**< Most recent wakeup reason for this channel. */
+    boolean                      wakeup_pending; /**< TRUE while an unconsumed wakeup is latched. */
 } CanTrcv_ChannelStateType;
 
 /* ============================================================================
@@ -116,13 +117,17 @@ static CANTRCV_CODE boolean cantrcv_valid_config(const CanTrcv_ConfigType *confi
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
         (config->channel_count != 0u) && (config->channel_count <= CANTRCV_MAX_CHANNELS);
-    for (uint8 i = 0u; ok && (i < config->channel_count); ++i) {
+    for (uint8 i = 0u; ok && (i < config->channel_count); ++i)
+    {
         const CanTrcv_ChannelConfigType *ch = &config->channels[i];
-        if (!cantrcv_valid_init_state(ch->init_state)) {
+        if (!cantrcv_valid_init_state(ch->init_state))
+        {
             ok = FALSE;
         }
-        for (uint8 j = 0u; ok && (j < i); ++j) {
-            if (config->channels[j].channel_id == ch->channel_id) {
+        for (uint8 j = 0u; ok && (j < i); ++j)
+        {
+            if (config->channels[j].channel_id == ch->channel_id)
+            {
                 ok = FALSE;
             }
         }
@@ -133,10 +138,13 @@ static CANTRCV_CODE boolean cantrcv_valid_config(const CanTrcv_ConfigType *confi
 static CANTRCV_CODE uint8 cantrcv_find_slot(uint8 transceiver)
 {
     uint8 slot = CANTRCV_MAX_CHANNELS;
-    if (cantrcv_config != NULL_PTR) {
-        for (uint8 i = 0u; i < cantrcv_config->channel_count; ++i) {
+    if (cantrcv_config != NULL_PTR)
+    {
+        for (uint8 i = 0u; i < cantrcv_config->channel_count; ++i)
+        {
             if ((cantrcv_config->channels[i].channel_id == transceiver) &&
-                (cantrcv_config->channels[i].channel_used == TRUE)) {
+                (cantrcv_config->channels[i].channel_used == TRUE))
+            {
                 slot = i;
                 break;
             }
@@ -147,7 +155,8 @@ static CANTRCV_CODE uint8 cantrcv_find_slot(uint8 transceiver)
 
 static CANTRCV_CODE void cantrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
-    if ((enabled == TRUE) && (error_id != CANTRCV_ERROR_NONE)) {
+    if ((enabled == TRUE) && (error_id != CANTRCV_ERROR_NONE))
+    {
         (void)Det_ReportError(CANTRCV_MODULE_ID, CANTRCV_INSTANCE_ID, api_id, error_id);
     }
 }
@@ -159,15 +168,19 @@ static CANTRCV_CODE void cantrcv_report_det(boolean enabled, uint8 api_id, uint8
 CANTRCV_CODE void CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr)
 {
     const boolean det_enabled = (ConfigPtr != NULL_PTR) ? ConfigPtr->dev_error_detect : TRUE;
-    if (!cantrcv_valid_config(ConfigPtr)) {
+    if (!cantrcv_valid_config(ConfigPtr))
+    {
         cantrcv_report_det(det_enabled, CANTRCV_INIT_ID, CANTRCV_E_INIT_FAILED);
-    } else {
+    }
+    else
+    {
         SchM_Enter_CanTrcv_CANTRCV_STATE();
         cantrcv_config = ConfigPtr;
-        for (uint8 i = 0u; i < ConfigPtr->channel_count; ++i) {
-            cantrcv_states[i].op_mode = ConfigPtr->channels[i].init_state;
-            cantrcv_states[i].wakeup_mode = CANTRCV_WUMODE_ENABLE;
-            cantrcv_states[i].wu_reason = (ConfigPtr->channels[i].wakeup_by_bus_used == TRUE)
+        for (uint8 i = 0u; i < ConfigPtr->channel_count; ++i)
+        {
+            cantrcv_states[i].op_mode        = ConfigPtr->channels[i].init_state;
+            cantrcv_states[i].wakeup_mode    = CANTRCV_WUMODE_ENABLE;
+            cantrcv_states[i].wu_reason      = (ConfigPtr->channels[i].wakeup_by_bus_used == TRUE)
                 ? CANTRCV_WU_RESET
                 : CANTRCV_WU_NOT_SUPPORTED;
             cantrcv_states[i].wakeup_pending = FALSE;
@@ -178,17 +191,21 @@ CANTRCV_CODE void CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr)
 
 CANTRCV_CODE void CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
-    if (versioninfo == NULL_PTR) {
+    if (versioninfo == NULL_PTR)
+    {
         boolean det_enabled = TRUE;
         SchM_Enter_CanTrcv_CANTRCV_STATE();
-        if (cantrcv_config != NULL_PTR) {
+        if (cantrcv_config != NULL_PTR)
+        {
             det_enabled = cantrcv_config->dev_error_detect;
         }
         SchM_Exit_CanTrcv_CANTRCV_STATE();
         cantrcv_report_det(det_enabled, CANTRCV_GET_VERSION_INFO_ID, CANTRCV_E_PARAM_POINTER);
-    } else {
-        versioninfo->vendorID = CANTRCV_VENDOR_ID;
-        versioninfo->moduleID = CANTRCV_MODULE_ID;
+    }
+    else
+    {
+        versioninfo->vendorID         = CANTRCV_VENDOR_ID;
+        versioninfo->moduleID         = CANTRCV_MODULE_ID;
         versioninfo->sw_major_version = CANTRCV_SW_MAJOR_VERSION;
         versioninfo->sw_minor_version = CANTRCV_SW_MINOR_VERSION;
         versioninfo->sw_patch_version = CANTRCV_SW_PATCH_VERSION;
@@ -197,41 +214,63 @@ CANTRCV_CODE void CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 
 CANTRCV_CODE Std_ReturnType CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
 {
-    Std_ReturnType status = E_NOT_OK;
-    uint8 det_error = CANTRCV_ERROR_NONE;
-    boolean det_enabled = TRUE;
+    Std_ReturnType status      = E_NOT_OK;
+    uint8          det_error   = CANTRCV_ERROR_NONE;
+    boolean        det_enabled = TRUE;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR) {
+    if (cantrcv_config == NULL_PTR)
+    {
         det_error = CANTRCV_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled = cantrcv_config->dev_error_detect;
-        if (slot >= CANTRCV_MAX_CHANNELS) {
+        det_enabled      = cantrcv_config->dev_error_detect;
+        if (slot >= CANTRCV_MAX_CHANNELS)
+        {
             det_error = CANTRCV_E_INVALID_TRANSCEIVER;
-        } else if (!cantrcv_valid_op_mode(OpMode)) {
+        }
+        else if (!cantrcv_valid_op_mode(OpMode))
+        {
             det_error = CANTRCV_E_PARAM_TRCV_OPMODE;
-        } else {
+        }
+        else
+        {
             const CanTrcv_TrcvModeType current = cantrcv_states[slot].op_mode;
-            if (OpMode == current) {
+            if (OpMode == current)
+            {
                 status = E_OK;
-            } else if (OpMode == CANTRCV_TRCVMODE_SLEEP) {
-                if (current == CANTRCV_TRCVMODE_STANDBY) {
+            }
+            else if (OpMode == CANTRCV_TRCVMODE_SLEEP)
+            {
+                if (current == CANTRCV_TRCVMODE_STANDBY)
+                {
                     cantrcv_states[slot].op_mode = CANTRCV_TRCVMODE_SLEEP;
-                    status = E_OK;
-                } else {
+                    status                       = E_OK;
+                }
+                else
+                {
                     det_error = CANTRCV_E_TRCV_NOT_STANDBY;
                 }
-            } else if (OpMode == CANTRCV_TRCVMODE_STANDBY) {
-                if (current == CANTRCV_TRCVMODE_NORMAL) {
+            }
+            else if (OpMode == CANTRCV_TRCVMODE_STANDBY)
+            {
+                if (current == CANTRCV_TRCVMODE_NORMAL)
+                {
                     cantrcv_states[slot].op_mode = CANTRCV_TRCVMODE_STANDBY;
-                    status = E_OK;
-                } else {
+                    status                       = E_OK;
+                }
+                else
+                {
                     det_error = CANTRCV_E_TRCV_NOT_NORMAL;
                 }
-            } else {
+            }
+            else
+            {
                 cantrcv_states[slot].op_mode = CANTRCV_TRCVMODE_NORMAL;
                 if ((cantrcv_states[slot].wakeup_pending == FALSE) &&
-                    (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE)) {
+                    (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE))
+                {
                     cantrcv_states[slot].wu_reason = CANTRCV_WU_INTERNALLY;
                 }
                 status = E_OK;
@@ -245,22 +284,30 @@ CANTRCV_CODE Std_ReturnType CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvMod
 
 CANTRCV_CODE Std_ReturnType CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType *OpMode)
 {
-    Std_ReturnType status = E_NOT_OK;
-    uint8 det_error = CANTRCV_ERROR_NONE;
-    boolean det_enabled = TRUE;
+    Std_ReturnType status      = E_NOT_OK;
+    uint8          det_error   = CANTRCV_ERROR_NONE;
+    boolean        det_enabled = TRUE;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR) {
+    if (cantrcv_config == NULL_PTR)
+    {
         det_error = CANTRCV_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled = cantrcv_config->dev_error_detect;
-        if (OpMode == NULL_PTR) {
+        det_enabled      = cantrcv_config->dev_error_detect;
+        if (OpMode == NULL_PTR)
+        {
             det_error = CANTRCV_E_PARAM_POINTER;
-        } else if (slot >= CANTRCV_MAX_CHANNELS) {
+        }
+        else if (slot >= CANTRCV_MAX_CHANNELS)
+        {
             det_error = CANTRCV_E_INVALID_TRANSCEIVER;
-        } else {
+        }
+        else
+        {
             *OpMode = cantrcv_states[slot].op_mode;
-            status = E_OK;
+            status  = E_OK;
         }
     }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
@@ -271,22 +318,30 @@ CANTRCV_CODE Std_ReturnType CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvMod
 CANTRCV_CODE Std_ReturnType
 CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason)
 {
-    Std_ReturnType status = E_NOT_OK;
-    uint8 det_error = CANTRCV_ERROR_NONE;
-    boolean det_enabled = TRUE;
+    Std_ReturnType status      = E_NOT_OK;
+    uint8          det_error   = CANTRCV_ERROR_NONE;
+    boolean        det_enabled = TRUE;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR) {
+    if (cantrcv_config == NULL_PTR)
+    {
         det_error = CANTRCV_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled = cantrcv_config->dev_error_detect;
-        if (reason == NULL_PTR) {
+        det_enabled      = cantrcv_config->dev_error_detect;
+        if (reason == NULL_PTR)
+        {
             det_error = CANTRCV_E_PARAM_POINTER;
-        } else if (slot >= CANTRCV_MAX_CHANNELS) {
+        }
+        else if (slot >= CANTRCV_MAX_CHANNELS)
+        {
             det_error = CANTRCV_E_INVALID_TRANSCEIVER;
-        } else {
+        }
+        else
+        {
             *reason = cantrcv_states[slot].wu_reason;
-            status = E_OK;
+            status  = E_OK;
         }
     }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
@@ -297,41 +352,53 @@ CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason)
 CANTRCV_CODE Std_ReturnType
 CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMode)
 {
-    Std_ReturnType status = E_NOT_OK;
-    uint8 det_error = CANTRCV_ERROR_NONE;
-    boolean det_enabled = TRUE;
-    CanTrcv_WakeupNotificationType notify = NULL_PTR;
-    uint32 notify_mask = 0u;
+    Std_ReturnType                 status      = E_NOT_OK;
+    uint8                          det_error   = CANTRCV_ERROR_NONE;
+    boolean                        det_enabled = TRUE;
+    CanTrcv_WakeupNotificationType notify      = NULL_PTR;
+    uint32                         notify_mask = 0u;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR) {
+    if (cantrcv_config == NULL_PTR)
+    {
         det_error = CANTRCV_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled = cantrcv_config->dev_error_detect;
-        if (slot >= CANTRCV_MAX_CHANNELS) {
+        det_enabled      = cantrcv_config->dev_error_detect;
+        if (slot >= CANTRCV_MAX_CHANNELS)
+        {
             det_error = CANTRCV_E_INVALID_TRANSCEIVER;
-        } else if (!cantrcv_valid_wu_mode(TrcvWakeupMode)) {
+        }
+        else if (!cantrcv_valid_wu_mode(TrcvWakeupMode))
+        {
             det_error = CANTRCV_E_PARAM_TRCV_WAKEUP_MODE;
-        } else if (TrcvWakeupMode == CANTRCV_WUMODE_CLEAR) {
+        }
+        else if (TrcvWakeupMode == CANTRCV_WUMODE_CLEAR)
+        {
             cantrcv_states[slot].wakeup_pending = FALSE;
             cantrcv_states[slot].wu_reason =
                 (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE)
                 ? CANTRCV_WU_RESET
                 : CANTRCV_WU_NOT_SUPPORTED;
             status = E_OK;
-        } else {
+        }
+        else
+        {
             cantrcv_states[slot].wakeup_mode = TrcvWakeupMode;
             if ((TrcvWakeupMode == CANTRCV_WUMODE_ENABLE) &&
                 (cantrcv_states[slot].wakeup_pending == TRUE) &&
-                (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE)) {
-                notify = cantrcv_config->channels[slot].wakeup_notification;
+                (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE))
+            {
+                notify      = cantrcv_config->channels[slot].wakeup_notification;
                 notify_mask = cantrcv_config->channels[slot].wakeup_source_mask;
             }
             status = E_OK;
         }
     }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
-    if ((notify != NULL_PTR) && (notify_mask != 0u)) {
+    if ((notify != NULL_PTR) && (notify_mask != 0u))
+    {
         notify(notify_mask);
     }
     cantrcv_report_det(det_enabled, CANTRCV_SET_WAKEUP_MODE_ID, det_error);
@@ -340,33 +407,43 @@ CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMo
 
 CANTRCV_CODE Std_ReturnType CanTrcv_CheckWakeup(uint8 Transceiver)
 {
-    Std_ReturnType status = E_NOT_OK;
-    uint8 det_error = CANTRCV_ERROR_NONE;
-    boolean det_enabled = TRUE;
-    CanTrcv_WakeupNotificationType notify = NULL_PTR;
-    uint32 notify_mask = 0u;
+    Std_ReturnType                 status      = E_NOT_OK;
+    uint8                          det_error   = CANTRCV_ERROR_NONE;
+    boolean                        det_enabled = TRUE;
+    CanTrcv_WakeupNotificationType notify      = NULL_PTR;
+    uint32                         notify_mask = 0u;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR) {
+    if (cantrcv_config == NULL_PTR)
+    {
         det_error = CANTRCV_E_UNINIT;
-    } else {
+    }
+    else
+    {
         const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled = cantrcv_config->dev_error_detect;
-        if (slot >= CANTRCV_MAX_CHANNELS) {
+        det_enabled      = cantrcv_config->dev_error_detect;
+        if (slot >= CANTRCV_MAX_CHANNELS)
+        {
             det_error = CANTRCV_E_INVALID_TRANSCEIVER;
-        } else if (
+        }
+        else if (
             (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE) &&
-            (cantrcv_states[slot].wakeup_pending == TRUE)) {
+            (cantrcv_states[slot].wakeup_pending == TRUE))
+        {
             status = E_OK;
-            if (cantrcv_states[slot].wakeup_mode == CANTRCV_WUMODE_ENABLE) {
-                notify = cantrcv_config->channels[slot].wakeup_notification;
+            if (cantrcv_states[slot].wakeup_mode == CANTRCV_WUMODE_ENABLE)
+            {
+                notify      = cantrcv_config->channels[slot].wakeup_notification;
                 notify_mask = cantrcv_config->channels[slot].wakeup_source_mask;
             }
-        } else {
+        }
+        else
+        {
             /* No pending wakeup event on this transceiver channel. */
         }
     }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
-    if ((notify != NULL_PTR) && (notify_mask != 0u)) {
+    if ((notify != NULL_PTR) && (notify_mask != 0u))
+    {
         notify(notify_mask);
     }
     cantrcv_report_det(det_enabled, CANTRCV_CHECK_WAKEUP_ID, det_error);
@@ -378,18 +455,22 @@ CANTRCV_CODE void CanTrcv_MainFunction(void)
     uint8 channel_ids[CANTRCV_MAX_CHANNELS];
     uint8 count = 0u;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if ((cantrcv_config != NULL_PTR) && (cantrcv_config->wakeup_by_polling == TRUE)) {
-        for (uint8 i = 0u; i < cantrcv_config->channel_count; ++i) {
+    if ((cantrcv_config != NULL_PTR) && (cantrcv_config->wakeup_by_polling == TRUE))
+    {
+        for (uint8 i = 0u; i < cantrcv_config->channel_count; ++i)
+        {
             if ((cantrcv_config->channels[i].channel_used == TRUE) &&
                 (cantrcv_config->channels[i].wakeup_by_bus_used == TRUE) &&
-                (cantrcv_states[i].wakeup_pending == TRUE)) {
+                (cantrcv_states[i].wakeup_pending == TRUE))
+            {
                 channel_ids[count] = cantrcv_config->channels[i].channel_id;
                 ++count;
             }
         }
     }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
-    for (uint8 i = 0u; i < count; ++i) {
+    for (uint8 i = 0u; i < count; ++i)
+    {
         (void)CanTrcv_CheckWakeup(channel_ids[i]);
     }
 }
@@ -397,27 +478,31 @@ CANTRCV_CODE void CanTrcv_MainFunction(void)
 CANTRCV_CODE Std_ReturnType
 CanTrcv_IndicateWakeup(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType Reason)
 {
-    Std_ReturnType status = E_NOT_OK;
-    CanTrcv_WakeupNotificationType notify = NULL_PTR;
-    uint32 notify_mask = 0u;
+    Std_ReturnType                 status      = E_NOT_OK;
+    CanTrcv_WakeupNotificationType notify      = NULL_PTR;
+    uint32                         notify_mask = 0u;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config != NULL_PTR) {
+    if (cantrcv_config != NULL_PTR)
+    {
         const uint8 slot = cantrcv_find_slot(Transceiver);
         if ((slot < CANTRCV_MAX_CHANNELS) &&
             (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE) &&
-            (cantrcv_states[slot].op_mode != CANTRCV_TRCVMODE_NORMAL)) {
-            cantrcv_states[slot].wu_reason = Reason;
+            (cantrcv_states[slot].op_mode != CANTRCV_TRCVMODE_NORMAL))
+        {
+            cantrcv_states[slot].wu_reason      = Reason;
             cantrcv_states[slot].wakeup_pending = TRUE;
             if ((cantrcv_config->wakeup_by_polling == FALSE) &&
-                (cantrcv_states[slot].wakeup_mode == CANTRCV_WUMODE_ENABLE)) {
-                notify = cantrcv_config->channels[slot].wakeup_notification;
+                (cantrcv_states[slot].wakeup_mode == CANTRCV_WUMODE_ENABLE))
+            {
+                notify      = cantrcv_config->channels[slot].wakeup_notification;
                 notify_mask = cantrcv_config->channels[slot].wakeup_source_mask;
             }
             status = E_OK;
         }
     }
     SchM_Exit_CanTrcv_CANTRCV_STATE();
-    if ((notify != NULL_PTR) && (notify_mask != 0u)) {
+    if ((notify != NULL_PTR) && (notify_mask != 0u))
+    {
         notify(notify_mask);
     }
     return status;

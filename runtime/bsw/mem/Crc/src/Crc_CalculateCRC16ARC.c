@@ -48,9 +48,9 @@
 #include "Crc_MemMap.h"
 CRC_CODE uint16 Crc_CalculateCRC16ARC(
     const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint16 Crc_StartValue16,
-    boolean Crc_IsFirstCall)
+    uint32       Crc_Length,
+    uint16       Crc_StartValue16,
+    boolean      Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0u : (uint32)Crc_StartValue16;
     /* Four shifts per entry. The 16 remainders are local to this call. */
@@ -71,9 +71,11 @@ CRC_CODE uint16 Crc_CalculateCRC16ARC(
         0x9C01u,
         0x8801u,
         0x4400u};
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint32)Crc_DataPtr[index];
-        for (uint32 nibble = 0u; nibble < 2u; ++nibble) {
+        for (uint32 nibble = 0u; nibble < 2u; ++nibble)
+        {
             crc = (crc >> 4u) ^ table[crc & 0x0Fu];
         }
     }
@@ -86,16 +88,18 @@ CRC_CODE uint16 Crc_CalculateCRC16ARC(
 #include "Crc_MemMap.h"
 CRC_CODE uint16 Crc_CalculateCRC16ARC(
     const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint16 Crc_StartValue16,
-    boolean Crc_IsFirstCall)
+    uint32       Crc_Length,
+    uint16       Crc_StartValue16,
+    boolean      Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0u : (uint32)Crc_StartValue16;
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint32)Crc_DataPtr[index];
-        for (uint32 bit = 0u; bit < 8u; ++bit) {
+        for (uint32 bit = 0u; bit < 8u; ++bit)
+        {
             const uint32 feedback = ((crc & 1u) != 0u) ? 0xA001u : 0u;
-            crc = (crc >> 1u) ^ feedback;
+            crc                   = (crc >> 1u) ^ feedback;
         }
     }
     return (uint16)crc;

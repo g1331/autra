@@ -7,23 +7,25 @@
 
 #include <string.h>
 
-static struct {
+static struct
+{
     unsigned ch0_hits;
     unsigned ch1_hits;
     unsigned ch2_hits;
-    boolean stop_ch0_on_hit;
+    boolean  stop_ch0_on_hit;
     unsigned det_dev;
     unsigned det_runtime;
-    uint8 service;
-    uint8 error;
-    boolean held;
+    uint8    service;
+    uint8    error;
+    boolean  held;
 } obs;
 
 static void notify_ch0(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.ch0_hits;
-    if (obs.stop_ch0_on_hit == TRUE) {
+    if (obs.stop_ch0_on_hit == TRUE)
+    {
         Gpt_StopTimer(0u);
     }
 }
@@ -48,7 +50,7 @@ static const Gpt_ChannelConfigType test_channels[] = {
 };
 
 static const Gpt_ConfigType test_config = {
-    .channels = test_channels,
+    .channels      = test_channels,
     .channel_count = (uint32)(sizeof(test_channels) / sizeof(test_channels[0])),
 };
 
@@ -71,7 +73,7 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
     ++obs.det_dev;
     obs.service = ApiId;
-    obs.error = ErrorId;
+    obs.error   = ErrorId;
     return E_OK;
 }
 
@@ -82,13 +84,19 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
     ++obs.det_runtime;
     obs.service = ApiId;
-    obs.error = ErrorId;
+    obs.error   = ErrorId;
     return E_OK;
 }
 
-static void reset_obs(void) { (void)memset(&obs, 0, sizeof(obs)); }
+static void reset_obs(void)
+{
+    (void)memset(&obs, 0, sizeof(obs));
+}
 
-void setUp(void) { reset_obs(); }
+void setUp(void)
+{
+    reset_obs();
+}
 
 void tearDown(void)
 {
@@ -141,7 +149,7 @@ static void test_init_validation_and_reinit_rejection(void)
         {0u, GPT_CH_MODE_CONTINUOUS, 1000u, 100u, NULL_PTR},
         {0u, GPT_CH_MODE_CONTINUOUS, 1000u, 100u, NULL_PTR},
     };
-    const Gpt_ConfigType dup_cfg = {dup_channels, 2u};
+    const Gpt_ConfigType dup_cfg   = {dup_channels, 2u};
     const Gpt_ConfigType empty_cfg = {test_channels, 0u};
 
     Gpt_Init(NULL_PTR);

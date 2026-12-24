@@ -20,11 +20,12 @@
 #include <stdint.h>
 
 /** Caller-owned record; initialize with {storage, sizeof(storage), 0u, 0}. */
-typedef struct {
-    char *data;      /**< Borrowed writable bytes; no terminating NUL is required. */
+typedef struct
+{
+    char  *data;     /**< Borrowed writable bytes; no terminating NUL is required. */
     size_t capacity; /**< Actual storage size in bytes. */
     size_t length;   /**< Constructed bytes, always at most capacity. */
-    int failed;      /**< Latched capacity/field error; prevents publishing any prefix. */
+    int    failed;   /**< Latched capacity/field error; prevents publishing any prefix. */
 } Os_HostTextType;
 
 #define OS_START_SEC_CODE

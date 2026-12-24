@@ -26,21 +26,22 @@
 #error Parameter macro must be absent when disabled
 #endif
 
-typedef struct {
-    unsigned vector;
-    StatusType status;
+typedef struct
+{
+    unsigned        vector;
+    StatusType      status;
     OSServiceIdType service;
-    TaskType caller;
-    unsigned checked;
-    char actor;
+    TaskType        caller;
+    unsigned        checked;
+    char            actor;
 } Record;
 static const uint8 task_name_0[] = "owner"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_1[] = "basic"; /**< Process-lifetime Task name bytes. */
 
-static Record records[40]; /**< Ordered ErrorHook snapshots; fixture-owned, no Init reset. */
-static unsigned count;     /**< Used ErrorHook snapshots; fixture-owned, no Init reset. */
-static unsigned vector;    /**< Selected interrupt observation; fixture-owned, no Init reset. */
-static bool configured =
+static Record   records[40]; /**< Ordered ErrorHook snapshots; fixture-owned, no Init reset. */
+static unsigned count;       /**< Used ErrorHook snapshots; fixture-owned, no Init reset. */
+static unsigned vector;      /**< Selected interrupt observation; fixture-owned, no Init reset. */
+static bool     configured =
     true; /**< Main-owned configured selection before StartOS; no Init reset. */
 static TaskStateType state = 99u; /**< Task-state output sentinel; fixture-owned, no Init reset. */
 static EventMaskType events =
@@ -57,14 +58,16 @@ static ScheduleTableStatusType table_status =
 
 static void check(bool condition)
 {
-    if (!condition) {
+    if (!condition)
+    {
         ShutdownOS(E_OS_STATE);
     }
 }
 #if (OS_USE_PARAMETER_ACCESS == STD_ON)
 static void check_parameters(void)
 {
-    switch (vector) {
+    switch (vector)
+    {
         case 0u:
         case 28u:
             check(OSError_ActivateTask_TaskID() == 99u);
@@ -179,15 +182,16 @@ static void check_parameters(void)
 #endif
 void ErrorHook(StatusType Error)
 {
-    TaskType caller = INVALID_TASK;
-    TaskStateType actual_state = 99u;
-    OSServiceIdType service = OSServiceId_Unknown;
-    unsigned checked = 0u;
+    TaskType        caller       = INVALID_TASK;
+    TaskStateType   actual_state = 99u;
+    OSServiceIdType service      = OSServiceId_Unknown;
+    unsigned        checked      = 0u;
     check(count < 40u);
     check(
         GetTaskID(&caller) == E_OK &&
         caller == ((vector == 28u) ? INVALID_TASK : ((vector == 9u) ? 1u : 0u)));
-    if (vector != 28u) {
+    if (vector != 28u)
+    {
         check(GetTaskState(caller, &actual_state) == E_OK && actual_state == RUNNING);
     }
 #if (OS_USE_GET_SERVICE_ID == STD_ON)
@@ -230,7 +234,8 @@ void ShutdownHook(StatusType Error)
         OS_USE_PARAMETER_ACCESS,
         configured ? 1u : 0u,
         Error);
-    for (unsigned i = 0u; i < count; ++i) {
+    for (unsigned i = 0u; i < count; ++i)
+    {
         const Record *r = &records[i];
         printf(
             "error vector=%u status=%u service=%u caller=%u parameters=%u actor=%c\n",
@@ -241,7 +246,8 @@ void ShutdownHook(StatusType Error)
             r->checked,
             r->actor);
     }
-    if (fflush(stdout) != 0) {
+    if (fflush(stdout) != 0)
+    {
         ExitProcess(99u);
     }
 }
@@ -254,7 +260,8 @@ static void basic(void)
 static StatusType operation(unsigned index)
 {
     StatusType result = E_OK;
-    switch (index) {
+    switch (index)
+    {
         case 0u:
             result = ActivateTask(99u);
             break;
@@ -338,7 +345,7 @@ static StatusType operation(unsigned index)
             result = GetScheduleTableStatus(99u, &table_status);
             break;
         case 25u:
-            value = 16u;
+            value  = 16u;
             result = GetElapsedValue(0u, &value, &elapsed);
             check(value == 16u);
             break;
@@ -392,7 +399,8 @@ static void owner(void)
         8u,
         3u,
         4u};
-    for (vector = 0u; vector < 28u; ++vector) {
+    for (vector = 0u; vector < 28u; ++vector)
+    {
         const unsigned before = count;
         check(operation(vector) == expected[vector]);
         check(count == before + (configured ? 1u : 0u));
@@ -406,7 +414,7 @@ static void owner(void)
     }
     {
         const unsigned before = count;
-        vector = 0u;
+        vector                = 0u;
         vPortSetInterruptHandler(4u, &error_isr);
         vPortGenerateSimulatedInterrupt(4u);
         check(count == before + (configured ? 1u : 0u));
@@ -419,24 +427,25 @@ int main(int argc, char **argv)
         {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, basic, 20u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
-    const Os_ResourceConfigType resource = {0u, 10u, 1u, 0u, 0u, 0u};
+    const Os_ResourceConfigType resource   = {0u, 10u, 1u, 0u, 0u, 0u};
     const Os_CounterConfigType counters[2] = {{0u, 15u, 1u, 1u, 1u, 0u}, {1u, 15u, 1u, 1u, 0u, 0u}};
-    const Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    const Os_ExpiryActionType action = {OS_ALARM_ACTIVATE, 1u, 0u};
-    const Os_ExpiryPointType point = {0u, &action, 1u};
+    const Os_AlarmConfigType  alarm = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
+    const Os_ExpiryActionType action           = {OS_ALARM_ACTIVATE, 1u, 0u};
+    const Os_ExpiryPointType  point            = {0u, &action, 1u};
     const Os_ScheduleTableConfigType tables[2] = {
         {0u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
         {1u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    Os_TimeConfigType time =
+    Os_TimeConfigType       time =
         {counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u, NULL};
     Os_TargetConfigType target =
         {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
-    if (argc == 2 && strcmp(argv[1], "unconfigured") == 0) {
-        target.hooks = NULL;
+    if (argc == 2 && strcmp(argv[1], "unconfigured") == 0)
+    {
+        target.hooks    = NULL;
         time.error_hook = NULL;
-        configured = false;
+        configured      = false;
     }
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);

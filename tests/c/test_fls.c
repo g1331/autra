@@ -9,17 +9,18 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char image_path[] = "fls-unity-image.bin";
-static uint8 image[TEST_FLS_TOTAL_SIZE];
+static const char  image_path[] = "fls-unity-image.bin";
+static uint8       image[TEST_FLS_TOTAL_SIZE];
 static const uint8 payload[] = {0xA0u, 0xB1u, 0xC2u, 0xD3u, 0xE4u, 0x75u, 0x66u, 0x57u};
-static struct {
+static struct
+{
     unsigned success;
     unsigned failed;
     unsigned det_dev;
     unsigned det_runtime;
-    uint8 service;
-    uint8 error;
-    boolean held;
+    uint8    service;
+    uint8    error;
+    boolean  held;
 } events; /**< Test observations and lock state, reset before each case. */
 
 static void job_end(void)
@@ -38,18 +39,18 @@ static void job_error(void)
     ++events.failed;
 }
 
-static const Fls_StorageType storage = {image, image_path};
+static const Fls_StorageType storage     = {image, image_path};
 static const Fls_StorageType ram_storage = {image, NULL_PTR};
-static const Fls_ConfigType config = {
-    .total_size = TEST_FLS_TOTAL_SIZE,
-    .sector_size = TEST_FLS_SECTOR_SIZE,
-    .page_size = TEST_FLS_PAGE_SIZE,
-    .slow = {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE},
-    .fast = {TEST_FLS_FAST_READ, TEST_FLS_FAST_WRITE},
+static const Fls_ConfigType  config      = {
+    .total_size   = TEST_FLS_TOTAL_SIZE,
+    .sector_size  = TEST_FLS_SECTOR_SIZE,
+    .page_size    = TEST_FLS_PAGE_SIZE,
+    .slow         = {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE},
+    .fast         = {TEST_FLS_FAST_READ, TEST_FLS_FAST_WRITE},
     .default_mode = MEMIF_MODE_SLOW,
-    .job_end = job_end,
-    .job_error = job_error,
-    .storage = &storage};
+    .job_end      = job_end,
+    .job_error    = job_error,
+    .storage      = &storage};
 
 void SchM_Enter_Fls_FLS_STATE(void)
 {
@@ -70,7 +71,7 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
     ++events.det_dev;
     events.service = ApiId;
-    events.error = ErrorId;
+    events.error   = ErrorId;
     return E_OK;
 }
 
@@ -81,7 +82,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
     ++events.det_runtime;
     events.service = ApiId;
-    events.error = ErrorId;
+    events.error   = ErrorId;
     return E_OK;
 }
 
@@ -93,7 +94,8 @@ void setUp(void)
 
 void tearDown(void)
 {
-    if (Fls_GetStatus() != MEMIF_UNINIT) {
+    if (Fls_GetStatus() != MEMIF_UNINIT)
+    {
         Fls_Cancel();
         Fls_HostInjectPowerLossAfterBytes(0u);
         TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(0u, TEST_FLS_SECTOR_SIZE));
@@ -118,7 +120,8 @@ static void assert_pending(void)
 
 static void assert_erased(const uint8 *bytes, unsigned length)
 {
-    for (unsigned i = 0u; i < length; ++i) {
+    for (unsigned i = 0u; i < length; ++i)
+    {
         TEST_ASSERT_EQUAL_HEX8(0xFFu, bytes[i]);
     }
 }
@@ -128,8 +131,8 @@ static void verify_backing(const uint8 *expected)
     uint8 file_bytes[TEST_FLS_TOTAL_SIZE];
     FILE *file = fopen(image_path, "rb");
     TEST_ASSERT_NOT_NULL(file);
-    const size_t count = fread(file_bytes, 1u, sizeof(file_bytes), file);
-    const int closed = fclose(file);
+    const size_t count  = fread(file_bytes, 1u, sizeof(file_bytes), file);
+    const int    closed = fclose(file);
     TEST_ASSERT_EQUAL_UINT(sizeof(file_bytes), count);
     TEST_ASSERT_EQUAL_INT(0, closed);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, file_bytes, sizeof(file_bytes));
@@ -313,7 +316,8 @@ static void test_torn_erase_survives_reinitialization(void)
     uint8 expected[TEST_FLS_TOTAL_SIZE] = {0u};
     initialize();
     TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, expected, sizeof(expected)));
-    for (unsigned tick = 0u; tick < (sizeof(expected) / TEST_FLS_PAGE_SIZE); ++tick) {
+    for (unsigned tick = 0u; tick < (sizeof(expected) / TEST_FLS_PAGE_SIZE); ++tick)
+    {
         Fls_MainFunction();
     }
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
@@ -333,7 +337,7 @@ static void test_torn_erase_survives_reinitialization(void)
 static void test_torn_ram_only_write_survives_simulated_reset(void)
 {
     static Fls_ConfigType volatile_config;
-    volatile_config = config;
+    volatile_config         = config;
     volatile_config.storage = &ram_storage;
     Fls_Init(&volatile_config);
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
@@ -362,7 +366,8 @@ static void test_file_failure_refuses_further_jobs_until_reload(void)
 
     initialize();
     TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Read(0u, readback, sizeof(readback)));
-    for (unsigned i = 0u; i < 3u; ++i) {
+    for (unsigned i = 0u; i < 3u; ++i)
+    {
         Fls_MainFunction();
     }
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());

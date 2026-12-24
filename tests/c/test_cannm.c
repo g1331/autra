@@ -12,20 +12,35 @@
 #include "SchM_CanNm.h"
 #include "unity.h"
 
-enum { NETWORK = 6u, RX = 11u, TX = 12u, CONFIRMATION = 13u, LENGTH = 4u };
+enum
+{
+    NETWORK      = 6u,
+    RX           = 11u,
+    TX           = 12u,
+    CONFIRMATION = 13u,
+    LENGTH       = 4u
+};
 
-typedef enum { NONE, START, NETWORK_MODE, PREPARE, SLEEP, TX_FAILURE } Notice;
+typedef enum
+{
+    NONE,
+    START,
+    NETWORK_MODE,
+    PREPARE,
+    SLEEP,
+    TX_FAILURE
+} Notice;
 
-static Notice notice;
-static uint8 sent;
-static uint8 payload[LENGTH];
-static uint8 runtime_errors;
-static uint8 runtime_error;
-static uint8 runtime_service;
-static unsigned sm_timeout;
-static uint8 user_byte;
+static Notice         notice;
+static uint8          sent;
+static uint8          payload[LENGTH];
+static uint8          runtime_errors;
+static uint8          runtime_error;
+static uint8          runtime_service;
+static unsigned       sm_timeout;
+static uint8          user_byte;
 static Std_ReturnType user_status;
-static PduIdType user_confirmation;
+static PduIdType      user_confirmation;
 static Std_ReturnType user_trigger(PduIdType id, PduInfoType *info)
 {
     TEST_ASSERT_EQUAL_UINT(19u, id);
@@ -44,8 +59,8 @@ void CanSM_TxTimeoutException(NetworkHandleType id)
     (void)id;
     ++sm_timeout;
 }
-static boolean locked;
-static uint8 transmitted_vector;
+static boolean        locked;
+static uint8          transmitted_vector;
 static Std_ReturnType vector_status;
 void Nm_PncBitVectorRxIndication(NetworkHandleType network, const uint8 *data, boolean *relevant)
 {
@@ -61,20 +76,20 @@ void Nm_PncBitVectorTxIndication(NetworkHandleType network, uint8 *data)
 }
 void Nm_PncBitVectorTxConfirmation(
     NetworkHandleType network,
-    const uint8 *data,
-    Std_ReturnType status)
+    const uint8      *data,
+    Std_ReturnType    status)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     transmitted_vector = *data;
-    vector_status = status;
+    vector_status      = status;
 }
-static unsigned remote, cancelled, ready, withdrawn, wakes;
-static uint8 wake_data[LENGTH];
+static unsigned       remote, cancelled, ready, withdrawn, wakes;
+static uint8          wake_data[LENGTH];
 static Std_ReturnType admission;
-static uint8 dev_error;
-static uint8 dev_service;
-void Nm_RemoteSleepIndication(NetworkHandleType network)
+static uint8          dev_error;
+static uint8          dev_service;
+void                  Nm_RemoteSleepIndication(NetworkHandleType network)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
@@ -105,21 +120,21 @@ void Nm_CarWakeUpIndication(NetworkHandleType network)
     ++wakes;
 }
 
-static const CanNm_RxPduType rx = {RX, NETWORK};
+static const CanNm_RxPduType         rx      = {RX, NETWORK};
 static const CanNm_ChannelConfigType channel = {
-    .network = NETWORK,
-    .transmit = CONFIRMATION,
-    .confirmation = CONFIRMATION,
-    .length = LENGTH,
-    .node_id = 0x5au,
-    .nid = CANNM_PDU_BYTE_0,
-    .cbv = CANNM_PDU_BYTE_1,
+    .network        = NETWORK,
+    .transmit       = CONFIRMATION,
+    .confirmation   = CONFIRMATION,
+    .length         = LENGTH,
+    .node_id        = 0x5au,
+    .nid            = CANNM_PDU_BYTE_0,
+    .cbv            = CANNM_PDU_BYTE_1,
     .node_detection = TRUE,
-    .cycle = 3u,
-    .offset = 2u,
-    .repeat = 6u,
-    .timeout = 8u,
-    .wait_sleep = 4u};
+    .cycle          = 3u,
+    .offset         = 2u,
+    .repeat         = 6u,
+    .timeout        = 8u,
+    .wait_sleep     = 4u};
 static const CanNm_ConfigType active = {&channel, 1u, &rx, 1u, FALSE};
 
 void SchM_Enter_CanNm_CANNM_STATE(void)
@@ -142,16 +157,43 @@ static void notify(NetworkHandleType network, Notice value)
     notice = value;
 }
 
-void Nm_NetworkStartIndication(NetworkHandleType network) { notify(network, START); }
-void Nm_NetworkMode(NetworkHandleType network) { notify(network, NETWORK_MODE); }
-void Nm_PrepareBusSleepMode(NetworkHandleType network) { notify(network, PREPARE); }
-void Nm_BusSleepMode(NetworkHandleType network) { notify(network, SLEEP); }
-void Nm_TxTimeoutException(NetworkHandleType network) { notify(network, TX_FAILURE); }
+void Nm_NetworkStartIndication(NetworkHandleType network)
+{
+    notify(network, START);
+}
+void Nm_NetworkMode(NetworkHandleType network)
+{
+    notify(network, NETWORK_MODE);
+}
+void Nm_PrepareBusSleepMode(NetworkHandleType network)
+{
+    notify(network, PREPARE);
+}
+void Nm_BusSleepMode(NetworkHandleType network)
+{
+    notify(network, SLEEP);
+}
+void Nm_TxTimeoutException(NetworkHandleType network)
+{
+    notify(network, TX_FAILURE);
+}
 
-void SchM_Enter_LSduR_LSDUR_STATE(void) { SchM_Enter_CanNm_CANNM_STATE(); }
-void SchM_Exit_LSduR_LSDUR_STATE(void) { SchM_Exit_CanNm_CANNM_STATE(); }
-void SchM_Enter_PduR_PDUR_STATE(void) { SchM_Enter_CanNm_CANNM_STATE(); }
-void SchM_Exit_PduR_PDUR_STATE(void) { SchM_Exit_CanNm_CANNM_STATE(); }
+void SchM_Enter_LSduR_LSDUR_STATE(void)
+{
+    SchM_Enter_CanNm_CANNM_STATE();
+}
+void SchM_Exit_LSduR_LSDUR_STATE(void)
+{
+    SchM_Exit_CanNm_CANNM_STATE();
+}
+void SchM_Enter_PduR_PDUR_STATE(void)
+{
+    SchM_Enter_CanNm_CANNM_STATE();
+}
+void SchM_Exit_PduR_PDUR_STATE(void)
+{
+    SchM_Exit_CanNm_CANNM_STATE();
+}
 
 Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *pdu)
 {
@@ -159,7 +201,8 @@ Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *pdu)
     TEST_ASSERT_EQUAL_UINT(TX, id);
     TEST_ASSERT_EQUAL_UINT(LENGTH, pdu->SduLength);
     TEST_ASSERT_NOT_NULL(pdu->SduDataPtr);
-    for (size_t i = 0u; i < LENGTH; ++i) {
+    for (size_t i = 0u; i < LENGTH; ++i)
+    {
         payload[i] = pdu->SduDataPtr[i];
     }
     ++sent;
@@ -171,7 +214,7 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(31u, module);
     TEST_ASSERT_EQUAL_UINT(0u, instance);
-    dev_error = error;
+    dev_error   = error;
     dev_service = service;
     return E_OK;
 }
@@ -183,7 +226,7 @@ Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 servi
     TEST_ASSERT_EQUAL_UINT(0u, instance);
     ++runtime_errors;
     runtime_service = service;
-    runtime_error = error;
+    runtime_error   = error;
     return E_OK;
 }
 
@@ -193,17 +236,17 @@ void setUp(void)
     static const LSduR_TxRouteType lower_tx =
         {LSDUR_UP_CANNM, CONFIRMATION, TX, CanNm_TxConfirmation, CanNm_TriggerTransmit};
     static const LSduR_PBConfigType lower = {1u, &lower_rx, 1u, &lower_tx, 1u};
-    static const PduR_TxRouteType upper_tx =
+    static const PduR_TxRouteType   upper_tx =
         {PDUR_UP_COM, 19u, PDUR_LO_CANNM, 7u, CanNm_Transmit, user_result, user_trigger};
     static const PduR_PBConfigType upper = {.transmit = &upper_tx, .transmit_count = 1u};
     LSduR_Init(&lower);
     PduR_Init(&upper);
-    notice = NONE;
-    sent = 0u;
+    notice    = NONE;
+    sent      = 0u;
     dev_error = 0u;
     admission = E_OK;
     remote = cancelled = ready = withdrawn = wakes = 0u;
-    runtime_errors = 0u;
+    runtime_errors                                 = 0u;
     CanNm_Init(&active);
 }
 
@@ -216,7 +259,7 @@ void tearDown(void)
 static void expect_state(Nm_StateType expected_state, Nm_ModeType expected_mode)
 {
     Nm_StateType state = NM_STATE_UNINIT;
-    Nm_ModeType mode = (Nm_ModeType)0xffu;
+    Nm_ModeType  mode  = (Nm_ModeType)0xffu;
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_GetState(NETWORK, &state, &mode));
     TEST_ASSERT_EQUAL_UINT(expected_state, state);
     TEST_ASSERT_EQUAL_UINT(expected_mode, mode);
@@ -230,15 +273,16 @@ static void expect_notice(Notice expected)
 
 static void tick(uint8 count)
 {
-    for (uint8 i = 0u; i < count; ++i) {
+    for (uint8 i = 0u; i < count; ++i)
+    {
         CanNm_MainFunction();
     }
 }
 
 static void receive(uint8 cbv)
 {
-    uint8 bytes[LENGTH] = {0x1bu, cbv, 0xffu, 0xffu};
-    const PduInfoType pdu = {bytes, NULL_PTR, LENGTH};
+    uint8             bytes[LENGTH] = {0x1bu, cbv, 0xffu, 0xffu};
+    const PduInfoType pdu           = {bytes, NULL_PTR, LENGTH};
     LSduR_CanIfRxIndication(17u, &pdu);
 }
 
@@ -366,9 +410,9 @@ static void test_SWS_CanNm_00109_sleep_deadline_restarts_on_rx_and_successful_tx
 /* Verifies[CanNm]: SWS_BSW_00239–00242 */
 static void test_last_accepted_frame(void)
 {
-    uint8 data[LENGTH] = {0x34u, 0u, 0xaau, 0xbbu};
-    uint8 output[LENGTH + 1u] = {0x55u, 0u, 0u, 0u, 0xccu};
-    PduInfoType pdu = {data, NULL_PTR, LENGTH};
+    uint8       data[LENGTH]        = {0x34u, 0u, 0xaau, 0xbbu};
+    uint8       output[LENGTH + 1u] = {0x55u, 0u, 0u, 0u, 0xccu};
+    PduInfoType pdu                 = {data, NULL_PTR, LENGTH};
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_GetPduData(NETWORK, output));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_GetNodeIdentifier(NETWORK, output));
     TEST_ASSERT_EQUAL_HEX8(0x55u, output[0]);
@@ -376,10 +420,10 @@ static void test_last_accepted_frame(void)
     TEST_ASSERT_EQUAL_HEX8(0x5au, output[0]);
     LSduR_CanIfRxIndication(17u, &pdu);
     expect_notice(START);
-    data[0] = 0x78u;
+    data[0]       = 0x78u;
     pdu.SduLength = LENGTH - 1u;
     LSduR_CanIfRxIndication(17u, &pdu);
-    pdu.SduLength = LENGTH;
+    pdu.SduLength   = LENGTH;
     pdu.MetaDataPtr = data;
     LSduR_CanIfRxIndication(17u, &pdu);
     expect_notice(NONE);
@@ -406,14 +450,14 @@ static void test_last_accepted_frame(void)
 static void test_user_bytes_trigger_and_sleep_only_deinit(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.user_offset = 2u;
-    selected.user_length = 2u;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
+    selected.user_offset             = 2u;
+    selected.user_length             = 2u;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
     CanNm_Init(&config);
-    uint8 data[5] = {0xa5u, 0x81u, 0u, 0u, 0x77u};
-    PduInfoType pdu = {data, NULL_PTR, 3u};
-    uint8 initial[LENGTH] = {0u};
-    PduInfoType first = {initial, NULL_PTR, LENGTH};
+    uint8       data[5]         = {0xa5u, 0x81u, 0u, 0u, 0x77u};
+    PduInfoType pdu             = {data, NULL_PTR, 3u};
+    uint8       initial[LENGTH] = {0u};
+    PduInfoType first           = {initial, NULL_PTR, LENGTH};
     TEST_ASSERT_EQUAL_UINT(E_OK, LSduR_CanIfTriggerTransmit(TX, &first));
     TEST_ASSERT_EQUAL_HEX8(0xffu, initial[2]);
     TEST_ASSERT_EQUAL_HEX8(0xffu, initial[3]);
@@ -454,12 +498,12 @@ static void test_user_bytes_trigger_and_sleep_only_deinit(void)
 static void test_burst_counts_only_admissions_and_reduction_is_normal_only(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.immediate = 2u;
-    selected.fast_cycle = 2u;
-    selected.reduced = 5u;
-    selected.active_bit = TRUE;
-    selected.immediate_confirmation = TRUE;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
+    selected.immediate               = 2u;
+    selected.fast_cycle              = 2u;
+    selected.reduced                 = 5u;
+    selected.active_bit              = TRUE;
+    selected.immediate_confirmation  = TRUE;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
     CanNm_Init(&config);
     admission = E_NOT_OK;
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
@@ -491,14 +535,14 @@ static void test_burst_counts_only_admissions_and_reduction_is_normal_only(void)
 static void test_sleep_edges_and_filtered_wakeup_use_the_current_frame(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.coordinator = TRUE;
-    selected.synchronize = TRUE;
-    selected.remote = 2u;
-    selected.wake_mask = 0x40u;
-    selected.wake_byte = 2u;
-    selected.filter_wake = TRUE;
-    selected.wake_node = 0x1bu;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
+    selected.coordinator             = TRUE;
+    selected.synchronize             = TRUE;
+    selected.remote                  = 2u;
+    selected.wake_mask               = 0x40u;
+    selected.wake_byte               = 2u;
+    selected.filter_wake             = TRUE;
+    selected.wake_node               = 0x1bu;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
     CanNm_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_RequestBusSynchronization(NETWORK));
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
@@ -516,8 +560,8 @@ static void test_sleep_edges_and_filtered_wakeup_use_the_current_frame(void)
     TEST_ASSERT_EQUAL_UINT(1u, ready);
     TEST_ASSERT_EQUAL_UINT(2u, wakes);
     TEST_ASSERT_EQUAL_HEX8(8u, wake_data[1]);
-    uint8 other[] = {0x1cu, 0u, 0x40u, 0u};
-    PduInfoType pdu = {other, NULL_PTR, LENGTH};
+    uint8       other[] = {0x1cu, 0u, 0x40u, 0u};
+    PduInfoType pdu     = {other, NULL_PTR, LENGTH};
     LSduR_CanIfRxIndication(17u, &pdu);
     TEST_ASSERT_EQUAL_UINT(2u, wakes);
     TEST_ASSERT_EQUAL_UINT(1u, withdrawn);
@@ -534,15 +578,15 @@ static void test_sleep_edges_and_filtered_wakeup_use_the_current_frame(void)
 static void test_static_pn_relevance_confirmation_and_timeout(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.pn_length = 1u;
-    selected.message_timeout = 2u;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
-    uint8 bytes[] = {0x51u, 0x40u, 0u, 1u};
-    PduInfoType rx_pdu = {bytes, NULL_PTR, LENGTH};
-    uint8 id = 0u;
+    selected.pn_length               = 1u;
+    selected.message_timeout         = 2u;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
+    uint8                  bytes[]   = {0x51u, 0x40u, 0u, 1u};
+    PduInfoType            rx_pdu    = {bytes, NULL_PTR, LENGTH};
+    uint8                  id        = 0u;
     CanNm_Init(&config);
-    uint8 initial[LENGTH] = {0u};
-    PduInfoType next = {initial, NULL_PTR, LENGTH};
+    uint8       initial[LENGTH] = {0u};
+    PduInfoType next            = {initial, NULL_PTR, LENGTH};
     TEST_ASSERT_EQUAL_UINT(E_OK, LSduR_CanIfTriggerTransmit(TX, &next));
     TEST_ASSERT_EQUAL_UINT(0u, initial[3]);
     LSduR_CanIfRxIndication(17u, &next);
@@ -584,20 +628,20 @@ static void test_static_pn_relevance_confirmation_and_timeout(void)
 static void test_user_ipdu_routes_both_ways_and_keeps_last_bytes(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.com_user = TRUE;
-    selected.user_pdu = 7u;
-    selected.user_offset = 2u;
-    selected.user_length = 2u;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
+    selected.com_user                = TRUE;
+    selected.user_pdu                = 7u;
+    selected.user_offset             = 2u;
+    selected.user_length             = 2u;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
     CanNm_Init(&config);
-    uint8 data[4] = {0u};
-    PduInfoType pdu = {data, NULL_PTR, 2u};
+    uint8       data[4] = {0u};
+    PduInfoType pdu     = {data, NULL_PTR, 2u};
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_SetUserData(NETWORK, data));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, PduR_ComTransmit(19u, &pdu));
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
     tick(1u);
     expect_notice(NETWORK_MODE);
-    user_byte = 0x81u;
+    user_byte   = 0x81u;
     user_status = E_OK;
     TEST_ASSERT_EQUAL_UINT(E_OK, PduR_ComTransmit(19u, &pdu));
     TEST_ASSERT_EQUAL_UINT(1u, sent);
@@ -605,11 +649,11 @@ static void test_user_ipdu_routes_both_ways_and_keeps_last_bytes(void)
     TEST_ASSERT_EQUAL_HEX8(0x71u, payload[3]);
     LSduR_CanIfTxConfirmation(TX, E_OK);
     TEST_ASSERT_EQUAL_UINT(19u, user_confirmation);
-    user_byte = 0x91u;
+    user_byte   = 0x91u;
     user_status = E_NOT_OK;
     tick(2u);
     TEST_ASSERT_EQUAL_HEX8(0x81u, payload[2]);
-    user_status = E_OK;
+    user_status   = E_OK;
     pdu.SduLength = 4u;
     TEST_ASSERT_EQUAL_UINT(E_OK, LSduR_CanIfTriggerTransmit(TX, &pdu));
     TEST_ASSERT_EQUAL_HEX8(0x91u, data[2]);
@@ -647,9 +691,9 @@ static void rejected_services_preserve_state_and_report_the_service(void)
 static void repeat_timeouts_ready_request_and_immediate_restart(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.active_bit = TRUE;
-    selected.restart = TRUE;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
+    selected.active_bit              = TRUE;
+    selected.restart                 = TRUE;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
     CanNm_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanNm_RepeatMessageRequest(NETWORK));
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
@@ -705,12 +749,12 @@ static void repeat_timeouts_ready_request_and_immediate_restart(void)
 static void pn_repeat_cancels_remote_sleep_and_restarts_the_burst(void)
 {
     CanNm_ChannelConfigType selected = channel;
-    selected.remote = 2u;
-    selected.pn_length = 1u;
-    selected.multiple = TRUE;
-    selected.immediate = 2u;
-    selected.fast_cycle = 1u;
-    const CanNm_ConfigType config = {&selected, 1u, &rx, 1u, FALSE};
+    selected.remote                  = 2u;
+    selected.pn_length               = 1u;
+    selected.multiple                = TRUE;
+    selected.immediate               = 2u;
+    selected.fast_cycle              = 1u;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
     CanNm_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
     tick(7u);

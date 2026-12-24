@@ -21,12 +21,16 @@
 #if defined(OS_TIME_TESTS) && (OS_TIME_TESTS == STD_ON)
 static inline void Os_HookObserveTickMasked(uint32 interrupt, sint32 allowed)
 {
-    if ((interrupt == OS_CONTROLLED_TICK_INTERRUPT) && (allowed == 0)) {
+    if ((interrupt == OS_CONTROLLED_TICK_INTERRUPT) && (allowed == 0))
+    {
         Os_TimeTestMasked();
     }
 }
 
-static inline void Os_HookObserveReadyQuery(void) { Os_TimeTestBeforeReady(); }
+static inline void Os_HookObserveReadyQuery(void)
+{
+    Os_TimeTestBeforeReady();
+}
 #else
 static inline void Os_HookObserveTickMasked(uint32 interrupt, sint32 allowed)
 {
@@ -34,7 +38,9 @@ static inline void Os_HookObserveTickMasked(uint32 interrupt, sint32 allowed)
     (void)allowed;
 }
 
-static inline void Os_HookObserveReadyQuery(void) {}
+static inline void Os_HookObserveReadyQuery(void)
+{
+}
 #endif
 
 #if (defined(OS_ACTIVATION_TESTS) && (OS_ACTIVATION_TESTS == STD_ON)) || \
@@ -45,18 +51,26 @@ static inline void Os_HookObserveTransition(void)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
     if ((Os_TargetReady() != 0) && (stack != NULL) &&
-        ((stack->role == 'T') || (stack->role == 'S'))) {
+        ((stack->role == 'T') || (stack->role == 'S')))
+    {
         Os_TestObserve();
     }
 }
 #else
-static inline void Os_HookObserveTransition(void) {}
+static inline void Os_HookObserveTransition(void)
+{
+}
 #endif
 
 #if defined(OS_ARTI_TESTS) && (OS_ARTI_TESTS == STD_ON)
-static inline void Os_HookObserveShutdown(void) { Os_ArtiTestShutdownObserved(); }
+static inline void Os_HookObserveShutdown(void)
+{
+    Os_ArtiTestShutdownObserved();
+}
 #else
-static inline void Os_HookObserveShutdown(void) {}
+static inline void Os_HookObserveShutdown(void)
+{
+}
 #endif
 
 #if defined(OS_STACK_TESTS) && (OS_STACK_TESTS == STD_ON)
@@ -72,38 +86,66 @@ static inline void Os_HookObserveIdleStack(void)
     Os_StackTestIdle();
 }
 #else
-static inline void Os_HookObserveStackClose(void) {}
+static inline void Os_HookObserveStackClose(void)
+{
+}
 
-static inline void Os_HookObserveIdleStack(void) {}
+static inline void Os_HookObserveIdleStack(void)
+{
+}
 #endif
 
 #if defined(OS_ACTIVATION_TESTS) && (OS_ACTIVATION_TESTS == STD_ON)
-static inline void Os_HookObserveActivationClose(void) { Os_TestBeforeClose(); }
+static inline void Os_HookObserveActivationClose(void)
+{
+    Os_TestBeforeClose();
+}
 
-static inline void Os_HookObserveActivationLock(void) { Os_TestBeforeActivationLock(); }
+static inline void Os_HookObserveActivationLock(void)
+{
+    Os_TestBeforeActivationLock();
+}
 
 static inline void Os_HookObserveActivationAdmission(uint32 phase)
 {
     Os_TestAtActivationAdmission(phase);
 }
 #else
-static inline void Os_HookObserveActivationClose(void) {}
+static inline void Os_HookObserveActivationClose(void)
+{
+}
 
-static inline void Os_HookObserveActivationLock(void) {}
+static inline void Os_HookObserveActivationLock(void)
+{
+}
 
-static inline void Os_HookObserveActivationAdmission(uint32 phase) { (void)phase; }
+static inline void Os_HookObserveActivationAdmission(uint32 phase)
+{
+    (void)phase;
+}
 #endif
 
 #if defined(OS_FINISH_TESTS) && (OS_FINISH_TESTS == STD_ON)
-static inline void Os_HookObserveFinishBoundary(uint32 phase) { Os_TestFinishBoundary(phase); }
+static inline void Os_HookObserveFinishBoundary(uint32 phase)
+{
+    Os_TestFinishBoundary(phase);
+}
 #else
-static inline void Os_HookObserveFinishBoundary(uint32 phase) { (void)phase; }
+static inline void Os_HookObserveFinishBoundary(uint32 phase)
+{
+    (void)phase;
+}
 #endif
 
 #if defined(OS_IDLE_TESTS) && (OS_IDLE_TESTS == STD_ON)
-static inline void Os_HookObserveIdle(void) { Os_TestIdleObserved(); }
+static inline void Os_HookObserveIdle(void)
+{
+    Os_TestIdleObserved();
+}
 #else
-static inline void Os_HookObserveIdle(void) {}
+static inline void Os_HookObserveIdle(void)
+{
+}
 #endif
 
 #endif

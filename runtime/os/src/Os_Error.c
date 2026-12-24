@@ -62,18 +62,21 @@ OS_MEMMAP static const Os_ErrorParametersType empty_parameters = {
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP sint32 Os_HookBlocksCategory2(void) { return (hook_depth != 0u) ? 1 : 0; }
+OS_MEMMAP sint32 Os_HookBlocksCategory2(void)
+{
+    return (hook_depth != 0u) ? 1 : 0;
+}
 
 /* MR12 RULE 18.6 VIOLATION: The bounded synchronous ISR snapshot borrows live caller outputs;
  * restore and retired-slot clearing bound access. */
 OS_MEMMAP void Os_ErrorContextSave(Os_ErrorContextType *context)
 {
-    context->phase = os_error_phase;
-    context->service = service_id;
+    context->phase      = os_error_phase;
+    context->service    = service_id;
     context->parameters = os_error_parameters;
-    context->arti = Os_ArtiCallerSave();
-    os_error_phase = OS_HOOK_NONE;
-    service_id = OSServiceId_Unknown;
+    context->arti       = Os_ArtiCallerSave();
+    os_error_phase      = OS_HOOK_NONE;
+    service_id          = OSServiceId_Unknown;
     os_error_parameters = empty_parameters;
 }
 
@@ -81,13 +84,16 @@ OS_MEMMAP void Os_ErrorContextSave(Os_ErrorContextType *context)
  * no pointee lifetime extension. */
 OS_MEMMAP void Os_ErrorContextRestore(const Os_ErrorContextType *context)
 {
-    os_error_phase = context->phase;
-    service_id = context->service;
+    os_error_phase      = context->phase;
+    service_id          = context->service;
     os_error_parameters = context->parameters;
     Os_ArtiCallerRestore(context->arti);
 }
 
-OS_MEMMAP Os_HookPhaseType Os_HookContext(void) { return os_error_phase; }
+OS_MEMMAP Os_HookPhaseType Os_HookContext(void)
+{
+    return os_error_phase;
+}
 
 OS_MEMMAP sint32 Os_HookQueryContext(void)
 {
@@ -99,10 +105,12 @@ OS_MEMMAP sint32 Os_HookQueryContext(void)
 
 OS_MEMMAP static sint32 Os_HookServiceAllowed(OSServiceIdType service)
 {
-    if (os_error_phase == OS_HOOK_NONE) {
+    if (os_error_phase == OS_HOOK_NONE)
+    {
         return 1;
     }
-    if (Os_HookQueryContext() != 0) {
+    if (Os_HookQueryContext() != 0)
+    {
         return ((service == OSServiceId_GetTaskID) || (service == OSServiceId_GetTaskState) ||
                 (service == OSServiceId_GetEvent) || (service == OSServiceId_GetAlarmBase) ||
                 (service == OSServiceId_GetAlarm) ||
@@ -112,13 +120,15 @@ OS_MEMMAP static sint32 Os_HookServiceAllowed(OSServiceIdType service)
             ? 1
             : 0;
     }
-    if (os_error_phase == OS_HOOK_STARTUP) {
+    if (os_error_phase == OS_HOOK_STARTUP)
+    {
         return ((service == OSServiceId_GetActiveApplicationMode) ||
                 (service == OSServiceId_ShutdownOS))
             ? 1
             : 0;
     }
-    if (os_error_phase == OS_HOOK_SHUTDOWN) {
+    if (os_error_phase == OS_HOOK_SHUTDOWN)
+    {
         return (service == OSServiceId_GetActiveApplicationMode) ? 1 : 0;
     }
     return 0;
@@ -133,20 +143,29 @@ OS_MEMMAP sint32 Os_ErrorHookConfigured(void)
 
 OS_MEMMAP StatusType Os_ServiceAccessStatus(OSServiceIdType service)
 {
-    StatusType result = E_OK;
-    const Os_NativeStackType *stack = Os_StackCurrent();
-    const uint32 interrupt = Os_BackendCurrentInterrupt();
-    if (Os_InterruptDisabled() != 0) {
+    StatusType                result    = E_OK;
+    const Os_NativeStackType *stack     = Os_StackCurrent();
+    const uint32              interrupt = Os_BackendCurrentInterrupt();
+    if (Os_InterruptDisabled() != 0)
+    {
         result = E_OS_DISABLEDINT;
-    } else if (service == OSServiceId_isOsStarted) {
+    }
+    else if (service == OSServiceId_isOsStarted)
+    {
         /* The draft initialized-C-environment query is available in all contexts. */
-    } else if (Os_HookServiceAllowed(service) == 0) {
+    }
+    else if (Os_HookServiceAllowed(service) == 0)
+    {
         result = E_OS_CALLEVEL;
-    } else if (
+    }
+    else if (
         (os_error_phase == OS_HOOK_NONE) && (stack != NULL) && (stack->role == 'S') &&
-        ((interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT))) {
+        ((interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT)))
+    {
         result = E_OS_CALLEVEL;
-    } else {
+    }
+    else
+    {
         /* The current logical caller owns this mask. ErrorHook uses a separate
          * cell and may query a masked parent until it masks itself. */
     }
@@ -175,26 +194,29 @@ Os_ErrorResult(OSServiceIdType service, StatusType status, const Os_ErrorParamet
 {
     boolean invoke = FALSE;
     if ((status != E_OK) && (error_active == 0) && (Os_ErrorHookConfigured() != 0) &&
-        (Os_StackCurrent() != NULL)) {
+        (Os_StackCurrent() != NULL))
+    {
         invoke = InterlockedCompareExchange(&Os_Closing, 0, 0) == 0;
     }
-    if (invoke) {
-        const Os_HookPhaseType previous = os_error_phase;
-        const Os_NativeStackType *stack = Os_StackCurrent();
+    if (invoke)
+    {
+        const Os_HookPhaseType    previous = os_error_phase;
+        const Os_NativeStackType *stack    = Os_StackCurrent();
         const boolean isr = (stack->role == 'S') && (Os_BackendCurrentInterrupt() < 32u);
         /* The native ISR dispatcher already owns the interrupt mutex. Do not
          * introduce an extra kernel critical level around an ISR ErrorHook.
          * The Hook gate excludes Cat2; higher priority Cat1 may interrupt it. */
-        if (!isr) {
+        if (!isr)
+        {
             taskENTER_CRITICAL();
         }
         Os_BackendGuardService();
         const Os_ErrorParametersType *const sources[2] = {&empty_parameters, arguments};
-        os_error_parameters = *sources[OS_USE_PARAMETER_ACCESS];
-        service_id = service;
-        os_error_phase = OS_HOOK_ERROR;
+        os_error_parameters                            = *sources[OS_USE_PARAMETER_ACCESS];
+        service_id                                     = service;
+        os_error_phase                                 = OS_HOOK_ERROR;
         ++hook_depth;
-        error_active = 1;
+        error_active                 = 1;
         const Os_ArtiCallerType arti = Os_ArtiCallerSave();
         Os_ArtiHook(OS_HOOK_ERROR, status, 0);
         Os_Config->hooks->error(status);
@@ -202,12 +224,15 @@ Os_ErrorResult(OSServiceIdType service, StatusType status, const Os_ErrorParamet
         Os_ArtiCallerRestore(arti);
         error_active = 0;
         --hook_depth;
-        os_error_phase = previous;
-        service_id = OSServiceId_Unknown;
+        os_error_phase      = previous;
+        service_id          = OSServiceId_Unknown;
         os_error_parameters = empty_parameters;
-        if (!isr) {
+        if (!isr)
+        {
             taskEXIT_CRITICAL();
-        } else {
+        }
+        else
+        {
             Os_PortDispatchNested();
         }
         Os_BackendGuardService();
@@ -217,7 +242,8 @@ Os_ErrorResult(OSServiceIdType service, StatusType status, const Os_ErrorParamet
 
 OS_MEMMAP void Os_HookInvoke(void (*hook)(void), Os_HookPhaseType selected)
 {
-    if (hook != NULL) {
+    if (hook != NULL)
+    {
         const Os_HookPhaseType previous = os_error_phase;
         taskENTER_CRITICAL();
         Os_BackendGuardService();
@@ -240,7 +266,7 @@ OS_MEMMAP void Os_ShutdownHookInvoke(StatusType error)
     const Os_HookPhaseType previous = os_error_phase;
     /* Closing runs on the established healthy controller. Never acquire the
      * ordinary port mutex: a suspended or damaged automotive actor may own it. */
-    os_error_phase = OS_HOOK_SHUTDOWN;
+    os_error_phase               = OS_HOOK_SHUTDOWN;
     const Os_ArtiCallerType arti = Os_ArtiCallerSave();
     Os_ArtiHook(OS_HOOK_SHUTDOWN, error, 0);
     ShutdownHook(error);

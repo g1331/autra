@@ -7,19 +7,19 @@
 #include "unity.h"
 #include <string.h>
 
-static uint8 measurement[] = {7u, 8u};
-static uint8 calibration[4];
+static uint8                      measurement[] = {7u, 8u};
+static uint8                      calibration[4];
 static const Xcp_MemoryRegionType regions[] = {
     {0x100u, 2u, measurement, NULL_PTR},
     {0xFFFFFFFCu, 4u, calibration, calibration}};
-static const Xcp_ConfigType cfg = {regions, 2u, 4u, 5u, 12u};
+static const Xcp_ConfigType cfg     = {regions, 2u, 4u, 5u, 12u};
 static const Xcp_ConfigType classic = {regions, 2u, 4u, 5u, 8u};
-static uint8 response[12];
-static unsigned sends;
-static boolean held;
-static Std_ReturnType accepted;
-static uint8 det;
-void SchM_Enter_Xcp_XCP_STATE(void)
+static uint8                response[12];
+static unsigned             sends;
+static boolean              held;
+static Std_ReturnType       accepted;
+static uint8                det;
+void                        SchM_Enter_Xcp_XCP_STATE(void)
 {
     TEST_ASSERT_FALSE(held);
     held = TRUE;
@@ -49,15 +49,18 @@ Std_ReturnType PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
 }
 void setUp(void)
 {
-    sends = 0u;
+    sends    = 0u;
     accepted = E_OK;
     Xcp_Init(&cfg);
 }
-void tearDown(void) { TEST_ASSERT_FALSE(held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(held);
+}
 static void exchange(uint8 *data, uint8 length, uint8 pid, uint8 value)
 {
-    const PduInfoType info = {data, NULL_PTR, length};
-    unsigned before = sends;
+    const PduInfoType info   = {data, NULL_PTR, length};
+    unsigned          before = sends;
     Xcp_CanIfRxIndication(4u, &info);
     TEST_ASSERT_EQUAL_UINT(before + 1u, sends);
     TEST_ASSERT_EQUAL_HEX8(pid, response[0]);
@@ -95,8 +98,8 @@ static void transfers(void)
 /* Verifies: SWS_Xcp_00813, 00814, 00863 */
 static void lifecycle(void)
 {
-    uint8 request[8] = {0xff};
-    PduInfoType info = {request, NULL_PTR, 8u};
+    uint8       request[8] = {0xff};
+    PduInfoType info       = {request, NULL_PTR, 8u};
     Xcp_Init(&classic);
     Xcp_RxIndication(4u, NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(0x12, det);

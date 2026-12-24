@@ -67,8 +67,10 @@ OS_MEMMAP const Os_NativeStackType *Os_StackCurrent(void);
  */
 OS_MEMMAP static inline unsigned Os_StackIndex(const Os_NativeStackType *stack)
 {
-    for (unsigned index = 0u; index < OS_NATIVE_STACKS; ++index) {
-        if (stack == &Os_ArtiStacks[index]) {
+    for (unsigned index = 0u; index < OS_NATIVE_STACKS; ++index)
+    {
+        if (stack == &Os_ArtiStacks[index])
+        {
             return index;
         }
     }

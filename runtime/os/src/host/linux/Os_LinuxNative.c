@@ -28,11 +28,11 @@
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP static long native_call(
-    long number,
+    long                 number,
     const volatile void *first,
-    long second,
-    long third,
-    const void *fourth)
+    long                 second,
+    long                 third,
+    const void          *fourth)
 {
     long result;
     __asm__ volatile("mov %5,%%r10\n\tsyscall"
@@ -44,8 +44,8 @@ OS_MEMMAP static long native_call(
 
 OS_MEMMAP int Os_LinuxFutexWait(
     const volatile int32_t *address,
-    int32_t expected,
-    const struct timespec *interval)
+    int32_t                 expected,
+    const struct timespec  *interval)
 {
     const unsigned operation = (unsigned)FUTEX_WAIT | (unsigned)FUTEX_PRIVATE_FLAG;
     return (int)native_call(__NR_futex, address, (long)operation, expected, interval);
@@ -54,8 +54,9 @@ OS_MEMMAP int Os_LinuxFutexWait(
 OS_MEMMAP void Os_LinuxFutexWake(const volatile int32_t *address)
 {
     const unsigned operation = (unsigned)FUTEX_WAKE | (unsigned)FUTEX_PRIVATE_FLAG;
-    const long result = native_call(__NR_futex, address, (long)operation, INT32_MAX, NULL);
-    if (result < 0) {
+    const long     result    = native_call(__NR_futex, address, (long)operation, INT32_MAX, NULL);
+    if (result < 0)
+    {
         ExitProcess(1u);
     }
 }
@@ -105,13 +106,14 @@ OS_MEMMAP void Os_LinuxCaptureContext(CONTEXT *destination, const void *source)
                           ? 1
                           : -1]);
     /* Linux x64 supplies a 64-bit mask, not glibc's full sigset/FP/SSP tail. */
-    const size_t prefix = offsetof(struct ucontext, uc_sigmask) + sizeof(uint64_t);
+    const size_t    prefix = offsetof(struct ucontext, uc_sigmask) + sizeof(uint64_t);
     struct ucontext kernel;
-    ucontext_t snapshot = {0};
-    unsigned char *native = (unsigned char *)&snapshot;
+    ucontext_t      snapshot = {0};
+    unsigned char  *native   = (unsigned char *)&snapshot;
     (void)memcpy((void *)&kernel, source, prefix);
     (void)memcpy((void *)&snapshot, (const void *)&kernel, prefix);
-    if (kernel.uc_mcontext.fpstate != NULL) {
+    if (kernel.uc_mcontext.fpstate != NULL)
+    {
         void *copied = &destination->native.__fpregs_mem;
         (void)memmove(
             (unsigned char *)&snapshot.__fpregs_mem,
@@ -122,8 +124,8 @@ OS_MEMMAP void Os_LinuxCaptureContext(CONTEXT *destination, const void *source)
             (const unsigned char *)&copied,
             sizeof(copied));
     }
-    destination->native = snapshot;
-    destination->Rsp = kernel.uc_mcontext.rsp;
+    destination->native       = snapshot;
+    destination->Rsp          = kernel.uc_mcontext.rsp;
     destination->ContextFlags = CONTEXT_CONTROL;
 }
 
@@ -139,14 +141,16 @@ OS_MEMMAP uintptr_t Os_LinuxSignalSp(const void *context)
 
 OS_MEMMAP static int map_address(const char **cursor, uintptr_t *value)
 {
-    uintptr_t result = 0u;
-    size_t count = 0u;
-    int valid = 1;
-    const char *text = *cursor;
-    while (((*text >= '0') && (*text <= '9')) || ((*text >= 'a') && (*text <= 'f'))) {
+    uintptr_t   result = 0u;
+    size_t      count  = 0u;
+    int         valid  = 1;
+    const char *text   = *cursor;
+    while (((*text >= '0') && (*text <= '9')) || ((*text >= 'a') && (*text <= 'f')))
+    {
         const unsigned digit =
             (*text <= '9') ? (unsigned)(*text - '0') : (unsigned)(*text - 'a') + 10u;
-        if (count >= sizeof(result) * 2u) {
+        if (count >= sizeof(result) * 2u)
+        {
             valid = 0;
             break;
         }
@@ -155,46 +159,57 @@ OS_MEMMAP static int map_address(const char **cursor, uintptr_t *value)
         ++text;
     }
     *cursor = text;
-    *value = result;
+    *value  = result;
     return ((valid != 0) && (count != 0u)) ? 1 : 0;
 }
 
 OS_MEMMAP static int mapped_line(
     const char *line,
-    uintptr_t sp,
-    uintptr_t *previous_low,
-    uintptr_t *previous_high,
-    uintptr_t *low,
-    uintptr_t *high,
-    size_t *guard)
+    uintptr_t   sp,
+    uintptr_t  *previous_low,
+    uintptr_t  *previous_high,
+    uintptr_t  *low,
+    uintptr_t  *high,
+    size_t     *guard)
 {
-    uintptr_t first = 0u;
-    uintptr_t last = 0u;
+    uintptr_t   first  = 0u;
+    uintptr_t   last   = 0u;
     const char *cursor = line;
-    int result = 0;
-    int valid = map_address(&cursor, &first);
-    if ((valid != 0) && (*cursor == '-')) {
+    int         result = 0;
+    int         valid  = map_address(&cursor, &first);
+    if ((valid != 0) && (*cursor == '-'))
+    {
         ++cursor;
         valid = map_address(&cursor, &last);
-    } else {
+    }
+    else
+    {
         valid = 0;
     }
-    if ((valid != 0) && (*cursor == ' ') && (first < last)) {
+    if ((valid != 0) && (*cursor == ' ') && (first < last))
+    {
         ++cursor;
         valid = (strlen(cursor) >= 4u) ? 1 : 0;
-    } else {
+    }
+    else
+    {
         valid = 0;
     }
-    if ((valid != 0) && (cursor[0] == 'r') && (cursor[1] == 'w') && (first <= sp) && (sp < last)) {
-        *low = (*previous_high == first) ? *previous_low : first;
-        *high = last;
+    if ((valid != 0) && (cursor[0] == 'r') && (cursor[1] == 'w') && (first <= sp) && (sp < last))
+    {
+        *low   = (*previous_high == first) ? *previous_low : first;
+        *high  = last;
         *guard = first - *low;
         result = 1;
-    } else if ((valid != 0) && (cursor[0] == '-') && (cursor[1] == '-') && (cursor[2] == '-')) {
-        *previous_low = first;
+    }
+    else if ((valid != 0) && (cursor[0] == '-') && (cursor[1] == '-') && (cursor[2] == '-'))
+    {
+        *previous_low  = first;
         *previous_high = last;
-    } else {
-        *previous_low = 0u;
+    }
+    else
+    {
+        *previous_low  = 0u;
         *previous_high = 0u;
     }
     return result;
@@ -204,32 +219,41 @@ OS_MEMMAP int Os_LinuxMappedStack(uintptr_t *low, uintptr_t *high, size_t *guard
 {
     int result = 0;
     int descriptor;
-    errno = 0;
+    errno      = 0;
     descriptor = open("/proc/self/maps", O_RDONLY);
-    if (descriptor >= 0) {
+    if (descriptor >= 0)
+    {
         uintptr_t sp;
         OS_HOST_STACK_POINTER(sp);
-        char data[1024];
-        char line[64];
-        size_t used = 0u;
-        uintptr_t previous_low = 0u;
+        char      data[1024];
+        char      line[64];
+        size_t    used          = 0u;
+        uintptr_t previous_low  = 0u;
         uintptr_t previous_high = 0u;
-        ssize_t count;
-        do {
+        ssize_t   count;
+        do
+        {
             errno = 0;
             count = read(descriptor, data, sizeof(data));
-            if (count > 0) {
+            if (count > 0)
+            {
                 size_t index = 0u;
-                while ((index < (size_t)count) && (result == 0)) {
-                    if (data[index] == '\n') {
+                while ((index < (size_t)count) && (result == 0))
+                {
+                    if (data[index] == '\n')
+                    {
                         line[used] = '\0';
                         result =
                             mapped_line(line, sp, &previous_low, &previous_high, low, high, guard);
                         used = 0u;
-                    } else if (used < sizeof(line) - 1u) {
+                    }
+                    else if (used < sizeof(line) - 1u)
+                    {
                         line[used] = data[index];
                         ++used;
-                    } else {
+                    }
+                    else
+                    {
                         /* Only the bounded address/permission prefix is needed. */
                     }
                     ++index;
@@ -237,7 +261,8 @@ OS_MEMMAP int Os_LinuxMappedStack(uintptr_t *low, uintptr_t *high, size_t *guard
             }
         } while ((result == 0) && ((count > 0) || ((count < 0) && (errno == EINTR))));
         errno = 0;
-        if (close(descriptor) != 0) {
+        if (close(descriptor) != 0)
+        {
             result = 0;
         }
     }

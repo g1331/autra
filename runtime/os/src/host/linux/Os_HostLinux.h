@@ -21,8 +21,8 @@
 #include "Os_MemMap.h"
 OS_MEMMAP static inline LONG InterlockedCompareExchange(
     volatile LONG *cell,
-    LONG desired,
-    LONG expected)
+    LONG           desired,
+    LONG           expected)
 {
     (void)__atomic_compare_exchange_n(
         cell,
@@ -58,12 +58,12 @@ OS_MEMMAP int Os_HostInstallSignals(void);
 
 /** Recoverable creation failures return NULL; a failed mapping rollback terminates the process. */
 OS_MEMMAP HANDLE Os_HostCreateActor(
-    SIZE_T stack,
+    SIZE_T                 stack,
     LPTHREAD_START_ROUTINE start,
-    LPVOID argument,
-    DWORD flags,
-    LPDWORD id,
-    int register_host);
+    LPVOID                 argument,
+    DWORD                  flags,
+    LPDWORD                id,
+    int                    register_host);
 
 OS_MEMMAP int Os_HostStackRange(HANDLE thread, uintptr_t *low, uintptr_t *high, size_t *guard);
 
@@ -77,12 +77,12 @@ CreateEventA(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR
 OS_MEMMAP HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name);
 
 OS_MEMMAP HANDLE CreateThread(
-    LPSECURITY_ATTRIBUTES attributes,
-    SIZE_T stack,
+    LPSECURITY_ATTRIBUTES  attributes,
+    SIZE_T                 stack,
     LPTHREAD_START_ROUTINE start,
-    LPVOID argument,
-    DWORD flags,
-    LPDWORD id);
+    LPVOID                 argument,
+    DWORD                  flags,
+    LPDWORD                id);
 
 OS_MEMMAP DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds);
 
@@ -118,13 +118,13 @@ OS_MEMMAP void Sleep(DWORD milliseconds);
 OS_MEMMAP void ExitProcess(DWORD status) __attribute__((noreturn));
 
 OS_MEMMAP BOOL DuplicateHandle(
-    HANDLE source_process,
-    HANDLE source_thread,
-    HANDLE target_process,
+    HANDLE  source_process,
+    HANDLE  source_thread,
+    HANDLE  target_process,
     HANDLE *copy,
-    DWORD access,
-    BOOL inherit,
-    DWORD options);
+    DWORD   access,
+    BOOL    inherit,
+    DWORD   options);
 
 OS_MEMMAP HANDLE GetCurrentProcess(void);
 

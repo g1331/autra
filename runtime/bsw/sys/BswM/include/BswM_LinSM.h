@@ -73,7 +73,7 @@ BSWM_CODE void BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType
  * Ownership: No pointer retained.
  */
 BSWM_CODE void BswM_LinSM_CurrentSchedule(
-    NetworkHandleType Network,
+    NetworkHandleType   Network,
     LinIf_SchHandleType CurrentSchedule);
 
 /** Read the latest LinSM state published on a configured network port.

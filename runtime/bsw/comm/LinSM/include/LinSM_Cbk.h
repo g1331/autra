@@ -83,7 +83,7 @@ LINSM_CODE void LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean s
  * Ownership: None.
  */
 LINSM_CODE void LinSM_ScheduleRequestConfirmation(
-    NetworkHandleType network,
+    NetworkHandleType   network,
     LinIf_SchHandleType ScheduleTableIdx);
 
 #define LINSM_STOP_SEC_CODE

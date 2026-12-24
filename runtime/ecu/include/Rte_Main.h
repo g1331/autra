@@ -36,7 +36,8 @@
 #endif
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 /* ============================================================================
@@ -44,7 +45,8 @@ extern "C" {
  * ============================================================================ */
 
 /** Immutable SchM partition selection for this generated ECU. */
-typedef struct {
+typedef struct
+{
     uint16 partition; /**< Validated partition handle; no other handle is accepted. */
 } SchM_ConfigType;
 
@@ -98,8 +100,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void);
  * @par Return
  * None.
  *
- * Preconditions: Trusted startup context and no prior allocation; invalid or repeated calls have no
- * effect.
+ * Preconditions: Trusted startup context and no prior allocation; invalid or repeated calls
+ * have no effect.
  *
  * Context: StartupHook, outside exclusive areas.
  *

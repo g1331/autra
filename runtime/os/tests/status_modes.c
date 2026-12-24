@@ -33,23 +33,27 @@ static unsigned errors; /**< Observed checks/errors; fixture-owned, no Init rese
 static unsigned peers;  /**< Peers observations; fixture-owned, no Init reset. */
 static TickType remaining =
     UINT64_MAX; /**< Alarm remaining-ticks sentinel; fixture-owned, no Init reset. */
-void StartupHook(void) {}
+void StartupHook(void)
+{
+}
 static void check(bool condition)
 {
-    if (!condition) {
+    if (!condition)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
 void ErrorHook(StatusType error)
 {
-    static const StatusType statuses[] = {4u, 4u, 5u, 5u, 7u, 7u, 8u, 3u, 9u};
+    static const StatusType      statuses[] = {4u, 4u, 5u, 5u, 7u, 7u, 8u, 3u, 9u};
     static const OSServiceIdType services[] =
         {130u, 132u, 141u, 144u, 142u, 143u, 142u, 130u, 130u};
     TaskType caller = INVALID_TASK;
     check(errors < 9u);
     check(error == statuses[errors] && OSErrorGetServiceId() == services[errors]);
     check(GetTaskID(&caller) == E_OK && caller == 0u && GetISRID() == INVALID_ISR);
-    switch (errors) {
+    switch (errors)
+    {
         case 0u:
             check(OSError_ActivateTask_TaskID() == 1u);
             break;
@@ -94,7 +98,8 @@ void ShutdownHook(StatusType error)
         peers,
         (unsigned)(remaining == UINT64_MAX),
         (unsigned)error);
-    if (fflush(stdout) != 0) {
+    if (fflush(stdout) != 0)
+    {
         ExitProcess(99u);
     }
 }
@@ -133,9 +138,9 @@ int main(void)
     };
     const Os_CounterConfigType counter = {0u, 15u, 1u, 1u, 1u, 0u};
     const Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    const Os_TimeConfigType time =
+    const Os_TimeConfigType  time =
         {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
-    const Os_HookConfigType hooks = {ErrorHook, NULL, NULL};
+    const Os_HookConfigType   hooks = {ErrorHook, NULL, NULL};
     const Os_TargetConfigType target =
         {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     check(Os_TargetPrepare(&target) == E_OK);

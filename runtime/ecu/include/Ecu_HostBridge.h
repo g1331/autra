@@ -46,9 +46,9 @@
  */
 typedef int (*Ecu_HostSinkType)(
     const Ecu_OutputRecordType *output,
-    const Ecu_HostBatchType *batch,
-    StatusType status,
-    void *context);
+    const Ecu_HostBatchType    *batch,
+    StatusType                  status,
+    void                       *context);
 
 /** Optional native sink for same-slot LIN bus frame observations.
  * @param[in] frame Immutable copied LIN frame observation record.
@@ -58,8 +58,8 @@ typedef int (*Ecu_HostSinkType)(
  */
 typedef int (*Ecu_HostLinSinkType)(
     const Ecu_LinFrameRecordType *frame,
-    const Ecu_HostBatchType *batch,
-    void *context);
+    const Ecu_HostBatchType      *batch,
+    void                         *context);
 
 /* ============================================================================
  *  [04] PUBLIC API

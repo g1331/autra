@@ -27,9 +27,15 @@
 
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_LinIf_LINIF_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_LINIF); }
+RTE_Rte_CODE void SchM_Enter_LinIf_LINIF_STATE(void)
+{
+    Can_HostAreaEnter(CAN_HOST_AREA_LINIF);
+}
 
-RTE_Rte_CODE void SchM_Exit_LinIf_LINIF_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_LINIF); }
+RTE_Rte_CODE void SchM_Exit_LinIf_LINIF_STATE(void)
+{
+    Can_HostAreaExit(CAN_HOST_AREA_LINIF);
+}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 

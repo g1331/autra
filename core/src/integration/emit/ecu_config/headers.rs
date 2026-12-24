@@ -222,9 +222,9 @@ RTE_{partition}_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType
                 "#include \"ComStack_Types.h\"\n#include \"MemMap_Version.h\"",
             ),
             outputs::Edit::Once(
-                "#ifdef __cplusplus\nextern \"C\" {",
+                "#ifdef __cplusplus\nextern \"C\"\n{",
                 &format!(
-                    "{}\n#ifdef __cplusplus\nextern \"C\" {{",
+                    "{}\n#ifdef __cplusplus\nextern \"C\"\n{{",
                     c_layout::release_check("Rte_Com.h", "Rte_MemMap.h", "MEMMAP")
                 ),
             ),

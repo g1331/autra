@@ -111,7 +111,7 @@ extern const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config;
         extra_checks.push_str(&c_layout::release_check("Lin_PBcfg.c", "EcuM.h", "ECUM"));
     }
 
-    let mut rows = String::new();
+    let mut rows = Vec::new();
     for ch in &config.channels {
         let handle = symbolic_names::name("Lin", "LinChannel", &ch.path);
         let (wu_mask, wu_cb) = match (wire_ecum, ch.wakeup_source_id) {
@@ -119,22 +119,28 @@ extern const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config;
             (false, Some(id)) => (format!("(UINT32_C(1) << {id}u)"), "NULL_PTR"),
             (_, None) => ("0u".to_owned(), "NULL_PTR"),
         };
-        rows.push_str(&format!(
-            "    {{ {handle}, {}u, {}, {wu_mask}, {wu_cb} }},\n",
-            ch.baudrate,
-            bool_lit(ch.wakeup_support),
-        ));
+        rows.push(c_layout::Item::Row(vec![
+            handle,
+            format!("{}u", ch.baudrate),
+            bool_lit(ch.wakeup_support).into(),
+            wu_mask,
+            wu_cb.into(),
+        ]));
     }
+    let channels_table = c_layout::initializer(
+        "static const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ChannelConfigType lin_pbcfg_channels[LIN_CHANNEL_COUNT]",
+        "",
+        &rows,
+    );
 
     let source = format!(
         r#"/** @file Selected Lin channel configuration table. */
 {includes}#include "Lin_Cfg.h"
-{extra_includes}{versions}{checks}{private_data}{config_start}static const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ChannelConfigType lin_pbcfg_channels[LIN_CHANNEL_COUNT] = {{
-{rows}}};
+{extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config = {{
     lin_pbcfg_channels,
     LIN_CHANNEL_COUNT,
-    {det}
+    {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -241,7 +247,7 @@ extern const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv
         ));
     }
 
-    let mut rows = String::new();
+    let mut rows = Vec::new();
     for ch in &config.channels {
         let handle = symbolic_names::name("LinTrcv", "LinTrcvChannel", &ch.path);
         let (wu_mask, wu_cb) = match (wire_ecum, ch.wakeup_source_id) {
@@ -249,23 +255,29 @@ extern const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv
             (false, Some(id)) => (format!("(UINT32_C(1) << {id}u)"), "NULL_PTR"),
             (_, None) => ("0u".to_owned(), "NULL_PTR"),
         };
-        rows.push_str(&format!(
-            "    {{ {handle}, {}, {}, {wu_mask}, {wu_cb} }},\n",
-            bool_lit(ch.used),
-            bool_lit(ch.wakeup_by_bus_used),
-        ));
+        rows.push(c_layout::Item::Row(vec![
+            handle,
+            bool_lit(ch.used).into(),
+            bool_lit(ch.wakeup_by_bus_used).into(),
+            wu_mask,
+            wu_cb.into(),
+        ]));
     }
+    let channels_table = c_layout::initializer(
+        "static const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ChannelConfigType lintrcv_pbcfg_channels[LINTRCV_CHANNEL_COUNT]",
+        "",
+        &rows,
+    );
 
     let source = format!(
         r#"/** @file Selected LinTrcv channel configuration table. */
 {includes}#include "LinTrcv_Cfg.h"
-{extra_includes}{versions}{checks}{private_data}{config_start}static const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ChannelConfigType lintrcv_pbcfg_channels[LINTRCV_CHANNEL_COUNT] = {{
-{rows}}};
+{extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv_Config = {{
     lintrcv_pbcfg_channels,
     LINTRCV_CHANNEL_COUNT,
     {det},
-    {wu}
+    {wu},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -374,10 +386,10 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
         ),
     )?;
 
-    let mut ch_rows = String::new();
-    let mut frame_rows = String::new();
-    let mut sched_rows = String::new();
-    let mut entry_rows = String::new();
+    let mut ch_rows = Vec::new();
+    let mut frame_rows = Vec::new();
+    let mut sched_rows = Vec::new();
+    let mut entry_rows = Vec::new();
     let mut frame_offset = 0u16;
     let mut sched_offset = 0u16;
     let mut entry_offset = 0u16;
@@ -400,14 +412,16 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
                 LinIfFrameDirection::Rx => "LINIF_PDU_RX",
                 LinIfFrameDirection::Internal => "LINIF_PDU_INTERNAL",
             };
-            frame_rows.push_str(&format!(
-                "    {{ 0x{:02X}u, {cs}, {}u, {kind}, {dir}, {}u, {}u, {} }},\n",
-                frame.pid,
-                frame.dl,
-                frame.tx_pdu_id,
-                frame.upper_pdu_id,
-                bool_lit(frame.use_trigger_transmit),
-            ));
+            frame_rows.push(c_layout::Item::Row(vec![
+                format!("0x{:02X}u", frame.pid),
+                cs.into(),
+                format!("{}u", frame.dl),
+                kind.into(),
+                dir.into(),
+                format!("{}u", frame.tx_pdu_id),
+                format!("{}u", frame.upper_pdu_id),
+                bool_lit(frame.use_trigger_transmit).into(),
+            ]));
             frame_offset = frame_offset.saturating_add(1);
         }
         let ch_sched_offset = sched_offset;
@@ -425,28 +439,31 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
             let s_entry_offset = entry_offset;
             for entry in &sched.entries {
                 let global_frame_idx = ch_frame_offset.saturating_add(entry.frame_index);
-                entry_rows.push_str(&format!(
-                    "    {{ {}u, {}u }},\n",
-                    global_frame_idx, entry.delay_ticks
-                ));
+                entry_rows.push(c_layout::Item::Row(vec![
+                    format!("{global_frame_idx}u"),
+                    format!("{}u", entry.delay_ticks),
+                ]));
                 entry_offset = entry_offset.saturating_add(1);
             }
-            sched_rows.push_str(&format!(
-                "    {{ {}u, {run_mode}, {resume}, {s_entry_offset}u, {}u }},\n",
-                sched.handle,
-                sched.entries.len(),
-            ));
+            sched_rows.push(c_layout::Item::Row(vec![
+                format!("{}u", sched.handle),
+                run_mode.into(),
+                resume.into(),
+                format!("{s_entry_offset}u"),
+                format!("{}u", sched.entries.len()),
+            ]));
             sched_offset = sched_offset.saturating_add(1);
         }
-        ch_rows.push_str(&format!(
-            "    {{ {}u, {}u, {}, {}u, {ch_frame_offset}u, {}u, {ch_sched_offset}u, {}u }},\n",
-            ch.comm_channel_handle,
-            ch.lin_channel_id,
-            bool_lit(ch.trcv_channel_id.is_some()),
-            ch.trcv_channel_id.unwrap_or(0),
-            ch.frames.len(),
-            ch.schedules.len(),
-        ));
+        ch_rows.push(c_layout::Item::Row(vec![
+            format!("{}u", ch.comm_channel_handle),
+            format!("{}u", ch.lin_channel_id),
+            bool_lit(ch.trcv_channel_id.is_some()).into(),
+            format!("{}u", ch.trcv_channel_id.unwrap_or(0)),
+            format!("{ch_frame_offset}u"),
+            format!("{}u", ch.frames.len()),
+            format!("{ch_sched_offset}u"),
+            format!("{}u", ch.schedules.len()),
+        ]));
     }
 
     let mut extra_includes = String::from("#include \"PduR_LinIf.h\"\n");
@@ -461,29 +478,47 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
     }
 
     let mut tables = String::new();
-    tables.push_str(&format!(
-        "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ChannelConfigType linif_pbcfg_channels[LINIF_CHANNEL_COUNT] = {{\n{ch_rows}}};\n"
+    tables.push_str(&c_layout::initializer(
+        "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ChannelConfigType linif_pbcfg_channels[LINIF_CHANNEL_COUNT]",
+        "",
+        &ch_rows,
     ));
+    tables.push('\n');
     let frames_ptr = if frame_offset > 0 {
-        tables.push_str(&format!(
-            "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_FrameConfigType linif_pbcfg_frames[{frame_offset}u] = {{\n{frame_rows}}};\n"
+        tables.push_str(&c_layout::initializer(
+            &format!(
+                "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_FrameConfigType linif_pbcfg_frames[{frame_offset}u]"
+            ),
+            "",
+            &frame_rows,
         ));
+        tables.push('\n');
         "linif_pbcfg_frames"
     } else {
         "NULL_PTR"
     };
     let scheds_ptr = if sched_offset > 0 {
-        tables.push_str(&format!(
-            "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ScheduleTableType linif_pbcfg_schedules[{sched_offset}u] = {{\n{sched_rows}}};\n"
+        tables.push_str(&c_layout::initializer(
+            &format!(
+                "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ScheduleTableType linif_pbcfg_schedules[{sched_offset}u]"
+            ),
+            "",
+            &sched_rows,
         ));
+        tables.push('\n');
         "linif_pbcfg_schedules"
     } else {
         "NULL_PTR"
     };
     let entries_ptr = if entry_offset > 0 {
-        tables.push_str(&format!(
-            "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ScheduleEntryType linif_pbcfg_entries[{entry_offset}u] = {{\n{entry_rows}}};\n"
+        tables.push_str(&c_layout::initializer(
+            &format!(
+                "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ScheduleEntryType linif_pbcfg_entries[{entry_offset}u]"
+            ),
+            "",
+            &entry_rows,
         ));
+        tables.push('\n');
         "linif_pbcfg_entries"
     } else {
         "NULL_PTR"
@@ -518,7 +553,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
     {wu_cb},
     {sleep_cb},
     {sched_cb},
-    {det}
+    {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -604,24 +639,30 @@ extern const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Confi
         ),
     )?;
 
-    let mut rows = String::new();
-    for ch in &config.channels {
-        rows.push_str(&format!(
-            "    {{ {}u, {}u, {}, {}u }},\n",
-            ch.comm_channel_handle,
-            ch.confirmation_timeout_ticks,
-            bool_lit(ch.trcv_passive_mode),
-            ch.max_schedule_index,
-        ));
-    }
+    let rows: Vec<c_layout::Item> = config
+        .channels
+        .iter()
+        .map(|ch| {
+            c_layout::Item::Row(vec![
+                format!("{}u", ch.comm_channel_handle),
+                format!("{}u", ch.confirmation_timeout_ticks),
+                bool_lit(ch.trcv_passive_mode).into(),
+                format!("{}u", ch.max_schedule_index),
+            ])
+        })
+        .collect();
+    let channels_table = c_layout::initializer(
+        "static const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ChannelConfigType linsm_pbcfg_channels[LINSM_CHANNEL_COUNT]",
+        "",
+        &rows,
+    );
 
     let source = format!(
         r#"/** @file Selected LinSM channel configuration table. */
 {includes}#include "LinSM_Cfg.h"
 #include "BswM_LinSM.h"
 #include "ComM.h"
-{versions}{checks}{private_data}{config_start}static const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ChannelConfigType linsm_pbcfg_channels[LINSM_CHANNEL_COUNT] = {{
-{rows}}};
+{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Config = {{
     linsm_pbcfg_channels,
     LINSM_CHANNEL_COUNT,
@@ -630,7 +671,7 @@ extern const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Confi
     {det},
     &ComM_BusSM_ModeIndication,
     &BswM_LinSM_CurrentState,
-    &BswM_LinSM_CurrentSchedule
+    &BswM_LinSM_CurrentSchedule,
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

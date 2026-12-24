@@ -41,19 +41,21 @@
  * ============================================================================ */
 
 /** Logical byte range. Only calibration storage has a non-null write alias. */
-typedef struct {
-    uint32 address;    /**< Base in address extension zero. */
-    uint32 size;       /**< Number of bytes in the bound object. */
-    const uint8 *read; /**< Measurement or calibration symbol. */
-    uint8 *write;      /**< Calibration symbol only. */
+typedef struct
+{
+    uint32       address; /**< Base in address extension zero. */
+    uint32       size;    /**< Number of bytes in the bound object. */
+    const uint8 *read;    /**< Measurement or calibration symbol. */
+    uint8       *write;   /**< Calibration symbol only. */
 } Xcp_MemoryRegionType;
 
 /** Immutable generated single-channel configuration. */
-typedef struct {
+typedef struct
+{
     const Xcp_MemoryRegionType *regions; /**< Disjoint, sorted by address. */
-    uint16 count;                        /**< Number of allowlisted objects. */
-    PduIdType rx;                        /**< Incoming CTO handle. */
-    PduIdType tx;                        /**< Outgoing CTO handle. */
-    uint8 cto;                           /**< Fixed CAN payload, 8 or 12 bytes. */
+    uint16                      count;   /**< Number of allowlisted objects. */
+    PduIdType                   rx;      /**< Incoming CTO handle. */
+    PduIdType                   tx;      /**< Outgoing CTO handle. */
+    uint8                       cto;     /**< Fixed CAN payload, 8 or 12 bytes. */
 } Xcp_ConfigType;
 #endif

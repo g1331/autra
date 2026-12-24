@@ -65,8 +65,8 @@
 #error "Det_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(DET_START_SEC_VAR_CLEARED_8) || defined(DET_STOP_SEC_VAR_CLEARED_8) || \
-    defined(DET_START_SEC_VAR_CLEARED_UNSPECIFIED) || \
+#if defined(DET_START_SEC_VAR_CLEARED_8) || defined(DET_STOP_SEC_VAR_CLEARED_8) ||  \
+    defined(DET_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                               \
     defined(DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DET_START_SEC_CODE) || \
     defined(DET_STOP_SEC_CODE)
 #error "Det_MemMap requires exactly one supported marker"

@@ -37,27 +37,29 @@
 #endif
 /** Retained tool event; read payloads only after OS shutdown/quiescence, not from reservation
  * count. */
-typedef struct {
-    const char *context;         /**< Static literal ARTI execution-context name. */
-    const char *class_name;      /**< Static literal standard ARTI class name. */
-    const char *instance;        /**< Static literal configured module instance name. */
-    const char *event;           /**< Static literal standard event name. */
-    uint32_t instance_parameter; /**< Captured instance/core payload; core zero on this target. */
-    uint32_t event_parameter;    /**< Captured standard uint32 event payload. */
-    uintptr_t event_address;     /**< Lossless native address bits when address_valid is nonzero. */
-    uint8_t address_valid; /**< Nonzero when event_address carries captured native address bits. */
+typedef struct
+{
+    const char *context;          /**< Static literal ARTI execution-context name. */
+    const char *class_name;       /**< Static literal standard ARTI class name. */
+    const char *instance;         /**< Static literal configured module instance name. */
+    const char *event;            /**< Static literal standard event name. */
+    uint32_t  instance_parameter; /**< Captured instance/core payload; core zero on this target. */
+    uint32_t  event_parameter;    /**< Captured standard uint32 event payload. */
+    uintptr_t event_address; /**< Lossless native address bits when address_valid is nonzero. */
+    uint8_t  address_valid; /**< Nonzero when event_address carries captured native address bits. */
     uint32_t service_status; /**< Captured service result when status_valid is nonzero. */
-    uint8_t status_valid; /**< Nonzero when service_status distinguishes a result from an error. */
+    uint8_t  status_valid; /**< Nonzero when service_status distinguishes a result from an error. */
     volatile Arti_Atomic32Type
         published; /**< Atomic publication flag, zero until all slot payload fields are written. */
 } Arti_EventType;
 /** Actor-local lossless native address and service-status side data for standard uint32 event
  * payloads. */
-typedef struct {
-    uintptr_t address;       /**< Captured native address bits; never dereferenced here. */
-    uint8_t valid;           /**< Nonzero when address is valid for the next recorded event. */
-    uint32_t service_status; /**< Captured service result for the next recorded event. */
-    uint8_t status_valid;    /**< Nonzero when service_status is meaningful. */
+typedef struct
+{
+    uintptr_t address;        /**< Captured native address bits; never dereferenced here. */
+    uint8_t   valid;          /**< Nonzero when address is valid for the next recorded event. */
+    uint32_t  service_status; /**< Captured service result for the next recorded event. */
+    uint8_t   status_valid;   /**< Nonzero when service_status is meaningful. */
 } Arti_AddressCaptureType;
 
 #define OS_START_SEC_CODE
@@ -167,14 +169,17 @@ OS_MEMMAP void Arti_Init(void);
  */
 OS_MEMMAP static inline void Arti_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
-    if (versioninfo != NULL) {
+    if (versioninfo != NULL)
+    {
         versioninfo->vendorID = 0u;
         /* BSWGeneral Appendix A.2 fixes the module ID; vendor identity is unassigned. */
-        versioninfo->moduleID = ARTI_MODULE_ID;
+        versioninfo->moduleID         = ARTI_MODULE_ID;
         versioninfo->sw_major_version = ARTI_SW_MAJOR_VERSION;
         versioninfo->sw_minor_version = ARTI_SW_MINOR_VERSION;
         versioninfo->sw_patch_version = ARTI_SW_PATCH_VERSION;
-    } else {
+    }
+    else
+    {
         (void)InterlockedExchange(&Arti_DevelopmentError, (LONG)ARTI_E_PARAM_POINTER);
     }
 }
@@ -199,8 +204,8 @@ OS_MEMMAP void Arti_Record(
     const char *class_name,
     const char *instance,
     const char *event,
-    uint32_t instance_parameter,
-    uint32_t event_parameter);
+    uint32_t    instance_parameter,
+    uint32_t    event_parameter);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 

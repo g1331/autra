@@ -54,22 +54,31 @@ fn receive_fifo(head: &str, name: &str, depth: u16, copy: &str, config_only: boo
     let body = if config_only {
         format!(
             r#"    Std_ReturnType status = RTE_E_NO_DATA;
-    if (data == NULL_PTR) {{
+    if (data == NULL_PTR)
+    {{
         status = E_NOT_OK;
-    }} else {{
+    }}
+    else
+    {{
         {enter_lock}
-        if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+        if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+        {{
             status = RTE_E_COM_STOPPED;
-        }} else if ({name}_count != 0u) {{
+        }}
+        else if ({name}_count != 0u)
+        {{
             {copy}
             --{name}_count;
             ++{name}_head;
-            if ({name}_head == {depth}u) {{
+            if ({name}_head == {depth}u)
+            {{
                 {name}_head = 0u;
             }}
             status = ({name}_lost == TRUE) ? RTE_E_LOST_DATA : RTE_E_OK;
             {name}_lost = FALSE;
-        }} else {{
+        }}
+        else
+        {{
             /* An empty queue preserves the caller's output. */
         }}
         {exit_lock}
@@ -79,22 +88,29 @@ fn receive_fifo(head: &str, name: &str, depth: u16, copy: &str, config_only: boo
     } else {
         format!(
             r#"    Std_ReturnType status = RTE_E_NO_DATA;
-    if (data == NULL_PTR) {{
+    if (data == NULL_PTR)
+    {{
         return E_NOT_OK;
     }}
     {enter_lock}
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         status = RTE_E_COM_STOPPED;
-    }} else if ({name}_count != 0u) {{
+    }}
+    else if ({name}_count != 0u)
+    {{
         {copy}
         --{name}_count;
         ++{name}_head;
-        if ({name}_head == {depth}u) {{
+        if ({name}_head == {depth}u)
+        {{
             {name}_head = 0u;
         }}
         status = {name}_lost ? RTE_E_LOST_DATA : RTE_E_OK;
         {name}_lost = FALSE;
-    }} else {{
+    }}
+    else
+    {{
         /* An empty queue preserves the caller's output. */
     }}
     {exit_lock}
@@ -130,19 +146,22 @@ fn push_fifo(spec: &FifoPush<'_>) -> String {
     format!(
         r#"        {c_type} value;
         boolean lost = FALSE;
-{setup}        if ({read}) {{
+{setup}        if ({read})
+        {{
             {enter_lock}
-            if ({name}_count < {depth}u) {{
+            if ({name}_count < {depth}u)
+            {{
                 const uint32 slot = ((uint32){name}_head + (uint32){name}_count) % {depth}u;
                 {copy}
                 ++{name}_count;
-            }} else {{
+            }}
+            else
+            {{
                 lost = TRUE;
             }}
             {name}_lost = {name}_lost || lost;
             {exit_lock}
-{wake}
-        }}
+{wake}        }}
 "#
     )
 }
@@ -184,6 +203,7 @@ fn group_access(
 fn wake_receiver(
     plan: &PlanDescription,
     endpoint: &Endpoint,
+    indent: &str,
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let mut wake = String::new();
     // Publish all bits for one task in a single service call. A higher priority
@@ -217,7 +237,7 @@ fn wake_receiver(
             )
         };
         wake.push_str(&format!(
-            "            {{\n                const StatusType status = {call};\n                if ((status != E_OK){allowable}) {{\n                    ShutdownOS(status);\n                }}\n            }}\n"
+            "{indent}{{\n{indent}    const StatusType status = {call};\n{indent}    if ((status != E_OK){allowable})\n{indent}    {{\n{indent}        ShutdownOS(status);\n{indent}    }}\n{indent}}}\n"
         ));
     }
     Ok(wake)
@@ -495,22 +515,22 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
     let start_context_guard = if config_only {
         ""
     } else {
-        "    if (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) {\n        return RTE_E_LIMIT;\n    }\n"
+        "    if (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK)\n    {\n        return RTE_E_LIMIT;\n    }\n"
     };
     let stop_context_guard = if config_only {
         ""
     } else {
-        "    if (Ecu_TargetCheckLifecycleContext(FALSE) != E_OK) {\n        return RTE_E_LIMIT;\n    }\n"
+        "    if (Ecu_TargetCheckLifecycleContext(FALSE) != E_OK)\n    {\n        return RTE_E_LIMIT;\n    }\n"
     };
     let owner_guard = if config_only {
         ""
     } else {
-        "    if (Ecu_TargetIsOwner() == 0) {\n        return E_NOT_OK;\n    }\n"
+        "    if (Ecu_TargetIsOwner() == 0)\n    {\n        return E_NOT_OK;\n    }\n"
     };
     let owner_void_guard = if config_only {
         ""
     } else {
-        "    if (Ecu_TargetIsOwner() == 0) {\n        return;\n    }\n"
+        "    if (Ecu_TargetIsOwner() == 0)\n    {\n        return;\n    }\n"
     };
     let lifecycle_write = |value| {
         if has_queues {
@@ -544,7 +564,8 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
             r#"{start_code}RTE_Rte_CODE Std_ReturnType Rte_Start(void)
 {{
     Std_ReturnType status = RTE_E_LIMIT;
-    if (rte_lifecycle == RTE_LIFECYCLE_UNALLOCATED) {{
+    if (rte_lifecycle == RTE_LIFECYCLE_UNALLOCATED)
+    {{
 {start_body}
         status = E_OK;
     }}
@@ -552,7 +573,8 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
 }}
 RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 {{
-    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED)
+    {{
 {stop_body}
     }}
     return E_OK;
@@ -563,7 +585,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
         source.push_str(&format!(
             r#"{start_code}RTE_Rte_CODE Std_ReturnType Rte_Start(void)
 {{
-{start_context_guard}    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED) {{
+{start_context_guard}    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED)
+    {{
         return RTE_E_LIMIT;
     }}
 {start}
@@ -571,7 +594,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 }}
 RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 {{
-{stop_context_guard}    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED) {{
+{stop_context_guard}    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED)
+    {{
 {stop_body}
     }}
     return E_OK;
@@ -655,11 +679,16 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         r#"{head}
 {{
     Std_ReturnType result = E_NOT_OK;
-    if (data == NULL_PTR) {{
+    if (data == NULL_PTR)
+    {{
         result = E_NOT_OK;
-    }} else if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    }}
+    else if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         result = RTE_E_COM_STOPPED;
-    }} else {{
+    }}
+    else
+    {{
 "#
                     ));
                     if let Some(network) = network {
@@ -698,15 +727,22 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         source.push_str(&format!(
                             r#"        {declaration}
         {read}
-        if (status == COM_SERVICE_NOT_AVAILABLE) {{
+        if (status == COM_SERVICE_NOT_AVAILABLE)
+        {{
             {cached}
             result = RTE_E_COM_STOPPED;
-        }} else if (status != E_OK) {{
+        }}
+        else if (status != E_OK)
+        {{
             result = E_NOT_OK;
-        }} else if ({name}_received == FALSE) {{
+        }}
+        else if ({name}_received == FALSE)
+        {{
             {cached}
             result = {initial};
-        }} else {{
+        }}
+        else
+        {{
             {remember}
             {deliver}
             result = ({name}_expired == TRUE) ? RTE_E_MAX_AGE_EXCEEDED : E_OK;
@@ -734,10 +770,12 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 source.push_str(&format!(
                     r#"{head}
 {{
-    if (data == NULL_PTR) {{
+    if (data == NULL_PTR)
+    {{
         return E_NOT_OK;
     }}
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         return RTE_E_COM_STOPPED;
     }}
 {owner_guard}"#
@@ -771,7 +809,14 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         } else {
                             "RTE_E_MAX_AGE_EXCEEDED"
                         };
-                        format!("({name}_expired == TRUE) ?\n                {expired} : {initial}")
+                        let cond = format!("({name}_expired == TRUE)");
+                        let one = format!("            return {cond} ? {expired} : {initial};");
+                        if one.len() <= 100 {
+                            format!("{cond} ? {expired} : {initial}")
+                        } else {
+                            let colon_col = "            return ".len() + cond.len() + 1;
+                            format!("{cond} ? {expired}\n{}: {initial}", " ".repeat(colon_col))
+                        }
                     } else {
                         initial.to_owned()
                     };
@@ -779,14 +824,17 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         r#"    {{
         {declaration}
         {read}
-        if (status == COM_SERVICE_NOT_AVAILABLE) {{
+        if (status == COM_SERVICE_NOT_AVAILABLE)
+        {{
             {cached}
             return RTE_E_COM_STOPPED;
         }}
-        if (status != E_OK) {{
+        if (status != E_OK)
+        {{
             return E_NOT_OK;
         }}
-        if ({name}_received == FALSE) {{
+        if ({name}_received == FALSE)
+        {{
             {cached}
             return {initial};
         }}
@@ -816,16 +864,17 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     r#"{head}
 {{
     Std_ReturnType result = RTE_E_COM_STOPPED;
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         result = RTE_E_COM_STOPPED;
     }}"#
                 ));
                 if array || !port.record_members.is_empty() {
                     source.push_str(
-                        " else if (data == NULL_PTR) {\n        result = E_NOT_OK;\n    }",
+                        "\n    else if (data == NULL_PTR)\n    {\n        result = E_NOT_OK;\n    }",
                     );
                 }
-                source.push_str(" else {\n");
+                source.push_str("\n    else\n    {\n");
                 if let Some(network) = network {
                     let address = if array { "data" } else { "&data" };
                     let write = if let Some((members, id, count)) =
@@ -862,7 +911,11 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                                 states[&connection.requester]
                             ));
                         }
-                        source.push_str(&wake_receiver(description, &connection.requester)?);
+                        source.push_str(&wake_receiver(
+                            description,
+                            &connection.requester,
+                            "        ",
+                        )?);
                     }
                     source.push_str("        result = E_OK;\n");
                 }
@@ -871,14 +924,16 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 source.push_str(&format!(
                     r#"{head}
 {{
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         return RTE_E_COM_STOPPED;
     }}
 {owner_guard}"#
                 ));
                 if array || !port.record_members.is_empty() {
-                    source
-                        .push_str("    if (data == NULL_PTR) {\n        return E_NOT_OK;\n    }\n");
+                    source.push_str(
+                        "    if (data == NULL_PTR)\n    {\n        return E_NOT_OK;\n    }\n",
+                    );
                 }
                 if let Some(network) = network {
                     let address = if array { "data" } else { "&data" };
@@ -916,7 +971,11 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                                 states[&connection.requester]
                             ));
                         }
-                        source.push_str(&wake_receiver(description, &connection.requester)?);
+                        source.push_str(&wake_receiver(
+                            description,
+                            &connection.requester,
+                            "    ",
+                        )?);
                     }
                     source.push_str("    return E_OK;\n");
                 }
@@ -1030,7 +1089,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     r#"{head}
 {{
     Std_ReturnType result = RTE_E_COM_STOPPED;
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         result = RTE_E_COM_STOPPED;
     }}"#
                 ));
@@ -1045,7 +1105,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                             .join(" || ")
                     };
                     source.push_str(&format!(
-                        " else if ({condition}) {{\n        result = {null_error};\n    }}"
+                        "\n    else if ({condition})\n    {{\n        result = {null_error};\n    }}"
                     ));
                 }
                 let target = if !server.application_errors.is_empty() {
@@ -1054,7 +1114,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     runnable.symbol.clone()
                 };
                 let call = c_layout::call("        ", &target, &arguments, ";");
-                source.push_str(&format!(" else {{\n{call}\n"));
+                source.push_str(&format!("\n    else\n    {{\n{call}\n"));
                 if server.application_errors.is_empty() {
                     source.push_str("        result = E_OK;\n");
                 }
@@ -1064,7 +1124,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
             source.push_str(&format!(
                 r#"{head}
 {{
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         return RTE_E_COM_STOPPED;
     }}
 {owner_guard}"#
@@ -1077,7 +1138,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         .any(|name| name == argument.native_type.trim_start_matches("const "))
                 {
                     source.push_str(&format!(
-                        r#"    if ({} == NULL_PTR) {{
+                        r#"    if ({} == NULL_PTR)
+    {{
         return {};
     }}
 "#,
@@ -1151,14 +1213,16 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
             source.push_str(&format!(
                 r#"RTE_{partition}_CALLOUT_CODE void {callback}(CbkHandleIdType handle)
 {{
-    if (rte_lifecycle == RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle == RTE_LIFECYCLE_STARTED)
+    {{
 "#
             ));
         } else {
             source.push_str(&format!(
                 r#"RTE_{partition}_CALLOUT_CODE void {callback}(CbkHandleIdType handle)
 {{
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         return;
     }}
 {owner_void_guard}"#
@@ -1200,7 +1264,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
             }
             if config_only {
                 source.push_str(&format!(
-                    "    if (handle == {}) {{\n",
+                    "    if (handle == {})\n    {{\n",
                     reception.symbolic_name()
                 ));
             }
@@ -1208,7 +1272,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                 let name = &states[&network.endpoint];
                 if !config_only {
                     source.push_str(&format!(
-                        "    if (handle == {}) {{\n",
+                        "    if (handle == {})\n    {{\n",
                         reception.symbolic_name()
                     ));
                 }
@@ -1216,7 +1280,8 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     source.push_str(&format!("        {name}_expired = TRUE;\n"));
                 } else if timeout {
                     source.push_str(&format!(
-                        r#"        if ({name}_received == TRUE) {{
+                        r#"        if ({name}_received == TRUE)
+        {{
             {name}_expired = TRUE;
         }}
 "#
@@ -1249,7 +1314,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                             format!("Ecu_ComReadNotification({id}, {address}, &lost)"),
                         )
                     };
-                    let wake = wake_receiver(description, &network.endpoint)?;
+                    let wake = wake_receiver(description, &network.endpoint, "            ")?;
                     source.push_str(&push_fifo(&FifoPush {
                         name,
                         c_type: &receiver.native_type,
@@ -1275,13 +1340,13 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         let id = signal(description, &reception.signal)?;
                         format!("Com_ReceiveSignal({id}, {value})")
                     };
-                    let wake = wake_receiver(description, &network.endpoint)?;
+                    let wake = wake_receiver(description, &network.endpoint, "            ")?;
                     source.push_str(&format!(
-                        r#"        if ({read} == E_OK) {{
+                        r#"        if ({read} == E_OK)
+        {{
             {name}_received = TRUE;
             {name}_expired = FALSE;
-{wake}
-        }}
+{wake}        }}
 "#
                     ));
                 }
@@ -1297,9 +1362,11 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     ));
                 } else {
                     source.push_str(&format!(
-                        r#"    if (handle == {}) {{
+                        r#"    if (handle == {})
+    {{
         /* A disabled Dem monitor can reject this sample. Keep RTE freshness independent. */
-        if (Dem_SetEventStatus({event}u, DEM_EVENT_STATUS_{status}) != E_OK) {{
+        if (Dem_SetEventStatus({event}u, DEM_EVENT_STATUS_{status}) != E_OK)
+        {{
             return;
         }}
     }}

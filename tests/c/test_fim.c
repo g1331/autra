@@ -11,23 +11,24 @@ const boolean FiM_Triggered = FALSE;
 #else
 const boolean FiM_Triggered = TRUE;
 #endif
-const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT] = {1u, 2u};
+const Dem_EventIdType    FiM_Events[FIM_EVENT_COUNT]  = {1u, 2u};
 const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT] = {0u, 1u, 2u, 65535u};
-const FiM_LinkType FiM_Links[FIM_LINK_COUNT] = {
+const FiM_LinkType       FiM_Links[FIM_LINK_COUNT]    = {
     {0u, 0u, FIM_LAST_FAILED},
     {1u, 0u, FIM_LAST_FAILED},
     {0u, 1u, FIM_NOT_TESTED},
     {0u, 2u, FIM_TESTED},
     {0u, 3u, FIM_TESTED_AND_FAILED}};
-struct FiM_ConfigTag {
+struct FiM_ConfigTag
+{
     uint8 unused;
 };
 static const FiM_ConfigType invalid_cfg = {0u};
-static boolean held;
-static uint8 last_error;
-static uint8 last_api;
-static uint8 monitors[2];
-static boolean skip_init;
+static boolean              held;
+static uint8                last_error;
+static uint8                last_api;
+static uint8                monitors[2];
+static boolean              skip_init;
 
 void SchM_Enter_FiM_FIM_STATE(void)
 {
@@ -52,20 +53,24 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 e
     TEST_ASSERT_EQUAL_UINT(11u, module);
     TEST_ASSERT_EQUAL_UINT(0u, instance);
     last_error = error;
-    last_api = api;
+    last_api   = api;
     return E_OK;
 }
 void setUp(void)
 {
-    last_error = 0u;
-    last_api = 0u;
+    last_error  = 0u;
+    last_api    = 0u;
     monitors[0] = 2u;
     monitors[1] = 0u;
-    if (!skip_init) {
+    if (!skip_init)
+    {
         FiM_Init(NULL_PTR);
     }
 }
-void tearDown(void) { TEST_ASSERT_FALSE(held); }
+void tearDown(void)
+{
+    TEST_ASSERT_FALSE(held);
+}
 static void check(uint16 id, boolean expected)
 {
     boolean permission = !expected;
@@ -81,29 +86,29 @@ static void cold_uninit_and_init_failed(void)
     TEST_ASSERT_EQUAL_UINT(1u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
     last_error = 0u;
-    last_api = 0u;
+    last_api   = 0u;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, FiM_SetFunctionAvailable(0u, FALSE));
     TEST_ASSERT_EQUAL_UINT(7u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
     last_error = 0u;
-    last_api = 0u;
+    last_api   = 0u;
     FiM_DemTriggerOnMonitorStatus(1u);
     TEST_ASSERT_EQUAL_UINT(2u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
     last_error = 0u;
-    last_api = 0u;
+    last_api   = 0u;
     FiM_DemInit();
     TEST_ASSERT_EQUAL_UINT(3u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
     last_error = 0u;
-    last_api = 0u;
+    last_api   = 0u;
     FiM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, last_error);
     FiM_Init(&invalid_cfg);
     TEST_ASSERT_EQUAL_UINT(0u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_INIT_FAILED, last_error);
     last_error = 0u;
-    last_api = 0u;
+    last_api   = 0u;
     FiM_DemInit();
     TEST_ASSERT_EQUAL_UINT(3u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
@@ -111,7 +116,7 @@ static void cold_uninit_and_init_failed(void)
 // Verifies: SWS_Fim_00045, 00055–00059, 00076, 00078, 00104
 static void initialization_and_errors(void)
 {
-    boolean permission = TRUE;
+    boolean             permission = TRUE;
     Std_VersionInfoType info;
     FiM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, last_error);
@@ -144,7 +149,8 @@ static void initialization_and_errors(void)
 static void update(Dem_EventIdType id)
 {
     FiM_DemTriggerOnMonitorStatus(id);
-    if (!FiM_Triggered) {
+    if (!FiM_Triggered)
+    {
         FiM_MainFunction();
     }
 }
@@ -158,16 +164,19 @@ static void masks(void)
         {TRUE, FALSE, TRUE, TRUE},
         {FALSE, FALSE, TRUE, TRUE}};
     FiM_DemInit();
-    for (uint8 status = 0u; status < 4u; ++status) {
+    for (uint8 status = 0u; status < 4u; ++status)
+    {
         monitors[0] = status;
         update(1u);
-        for (uint8 i = 0u; i < 4u; ++i) {
+        for (uint8 i = 0u; i < 4u; ++i)
+        {
             check(FiM_Functions[i], expected[status][i]);
         }
     }
     monitors[0] = 255u;
     update(1u);
-    for (uint8 i = 0u; i < 4u; ++i) {
+    for (uint8 i = 0u; i < 4u; ++i)
+    {
         check(FiM_Functions[i], TRUE);
     }
     TEST_ASSERT_EQUAL_UINT(0u, last_error);
@@ -240,7 +249,7 @@ static void dem_reinit_from_ready(void)
     TEST_ASSERT_EQUAL_UINT(0u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_INIT_FAILED, last_error);
     last_error = 0u;
-    last_api = 0u;
+    last_api   = 0u;
     FiM_DemInit();
     TEST_ASSERT_EQUAL_UINT(3u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);

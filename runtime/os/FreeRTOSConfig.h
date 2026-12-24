@@ -56,8 +56,10 @@ void Os_BackendBeforeSelect(const void *current, const void *next);
 #define INCLUDE_xTaskGetHandle                1
 AUTRA_NORETURN void Os_BackendAssert(const char *file, sint32 line);
 #define configASSERT(x)                           \
-    do {                                          \
-        if (!(x)) {                               \
+    do                                            \
+    {                                             \
+        if (!(x))                                 \
+        {                                         \
             Os_BackendAssert(__FILE__, __LINE__); \
         }                                         \
     } while (FALSE)

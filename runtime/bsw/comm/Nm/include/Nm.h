@@ -51,22 +51,24 @@
  * ============================================================================ */
 
 /** Immutable selection for one ComM channel. */
-typedef struct {
-    NetworkHandleType network; /**< ComMChannelId. */
-    Nm_BusNmType bus;          /**< Selected provider. */
-    uint16 partition;          /**< Bus provider owner. */
-    boolean passive;           /**< Reject active requests before forwarding. */
-    uint8 filter;              /**< Static relevance mask of the single configured vector byte. */
-    uint32 reset;              /**< Number of Nm ticks before releasing a request. */
+typedef struct
+{
+    NetworkHandleType network;   /**< ComMChannelId. */
+    Nm_BusNmType      bus;       /**< Selected provider. */
+    uint16            partition; /**< Bus provider owner. */
+    boolean           passive;   /**< Reject active requests before forwarding. */
+    uint8             filter;    /**< Static relevance mask of the single configured vector byte. */
+    uint32            reset;     /**< Number of Nm ticks before releasing a request. */
 } Nm_ChannelConfigType;
 
 /** Synchronous invocation frame. Only the output selected by service is used. */
-typedef struct {
+typedef struct
+{
     NetworkHandleType network; /**< Validated channel. */
-    uint8 service;             /**< Nm service ID. */
-    uint8 *data;               /**< Caller buffer for PDU or node ID reads. */
-    Nm_StateType *state;       /**< GetState output only. */
-    Nm_ModeType *mode;         /**< GetState output only. */
+    uint8             service; /**< Nm service ID. */
+    uint8            *data;    /**< Caller buffer for PDU or node ID reads. */
+    Nm_StateType     *state;   /**< GetState output only. */
+    Nm_ModeType      *mode;    /**< GetState output only. */
 } Nm_CallType;
 
 /** Execute once on the destination owner, returning the service result. */
@@ -74,7 +76,8 @@ typedef Std_ReturnType (*Nm_ExecuteType)(const Nm_CallType *invocation);
 
 /** Integration transport for shared address spaces. Forward must join before
  * returning and must not execute or retain the invocation on transport failure. */
-typedef struct {
+typedef struct
+{
     uint16 (*current)(void); /**< Executing partition. */
     /** Invoke execute synchronously in the target partition. */
     Std_ReturnType (*forward)(uint16 target, Nm_ExecuteType execute, const Nm_CallType *invocation);
@@ -83,11 +86,12 @@ typedef struct {
 } Nm_PartitionType;
 
 /** Linked pre-compile configuration. */
-typedef struct {
-    const Nm_ChannelConfigType *channels; /**< Distinct configured handles. */
-    uint16 channel_count;                 /**< Number of configured channels. */
-    uint16 kernel_partition;              /**< Shared owner of the Nm and ComM kernels. */
-    const Nm_PartitionType *transport;    /**< NULL only for single-partition execution. */
+typedef struct
+{
+    const Nm_ChannelConfigType *channels;         /**< Distinct configured handles. */
+    uint16                      channel_count;    /**< Number of configured channels. */
+    uint16                      kernel_partition; /**< Shared owner of the Nm and ComM kernels. */
+    const Nm_PartitionType     *transport;        /**< NULL only for single-partition execution. */
 } Nm_ConfigType;
 
 /* ============================================================================
@@ -338,8 +342,8 @@ NM_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle);
  */
 NM_CODE void Nm_PncBitVectorRxIndication(
     NetworkHandleType NetworkHandle,
-    const uint8 *PncBitVectorPtr,
-    boolean *RelevantPncRequestDetectedPtr);
+    const uint8      *PncBitVectorPtr,
+    boolean          *RelevantPncRequestDetectedPtr);
 
 /** Supply aggregated internal requests for transmission.
  * @param[in] NetworkHandle Configured ComM channel.
@@ -366,8 +370,8 @@ NM_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 
  */
 NM_CODE void Nm_PncBitVectorTxConfirmation(
     NetworkHandleType NetworkHandle,
-    const uint8 *PncBitVectorPtr,
-    Std_ReturnType result);
+    const uint8      *PncBitVectorPtr,
+    Std_ReturnType    result);
 
 /** Replace the internal PNC request vector.
  * @param[in] NetworkHandle Configured ComM channel.

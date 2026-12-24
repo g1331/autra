@@ -52,3 +52,11 @@ fn input_sha256_preserves_lowercase_hex_and_leading_zero_bytes() {
     }
 }
 mod uds;
+
+/// Collapse line continuations and runs of whitespace to single spaces for semantic C checks.
+pub(super) fn collapse_c_ws(text: &str) -> String {
+    text.replace("\\\n", " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}

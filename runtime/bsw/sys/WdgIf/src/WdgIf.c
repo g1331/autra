@@ -52,9 +52,12 @@
 static WDGIF_CODE const WdgIf_DeviceType *wdgif_find_device(uint8 device_index)
 {
     const WdgIf_DeviceType *found = NULL_PTR;
-    if (WdgIf_Config.devices != NULL_PTR) {
-        for (uint8 i = 0u; i < WdgIf_Config.device_count; ++i) {
-            if (WdgIf_Config.devices[i].device_index == device_index) {
+    if (WdgIf_Config.devices != NULL_PTR)
+    {
+        for (uint8 i = 0u; i < WdgIf_Config.device_count; ++i)
+        {
+            if (WdgIf_Config.devices[i].device_index == device_index)
+            {
                 found = &WdgIf_Config.devices[i];
                 break;
             }
@@ -65,7 +68,8 @@ static WDGIF_CODE const WdgIf_DeviceType *wdgif_find_device(uint8 device_index)
 
 static WDGIF_CODE void wdgif_report_det(uint8 api_id, uint8 error_id)
 {
-    if (WdgIf_Config.dev_error_detect == TRUE) {
+    if (WdgIf_Config.dev_error_detect == TRUE)
+    {
         (void)Det_ReportError(WDGIF_MODULE_ID, WDGIF_INSTANCE_ID, api_id, error_id);
     }
 }
@@ -76,11 +80,14 @@ static WDGIF_CODE void wdgif_report_det(uint8 api_id, uint8 error_id)
 
 WDGIF_CODE void WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 {
-    if (VersionInfoPtr == NULL_PTR) {
+    if (VersionInfoPtr == NULL_PTR)
+    {
         wdgif_report_det(WDGIF_GET_VERSION_INFO_ID, WDGIF_E_PARAM_POINTER);
-    } else {
-        VersionInfoPtr->vendorID = WDGIF_VENDOR_ID;
-        VersionInfoPtr->moduleID = WDGIF_MODULE_ID;
+    }
+    else
+    {
+        VersionInfoPtr->vendorID         = WDGIF_VENDOR_ID;
+        VersionInfoPtr->moduleID         = WDGIF_MODULE_ID;
         VersionInfoPtr->sw_major_version = WDGIF_SW_MAJOR_VERSION;
         VersionInfoPtr->sw_minor_version = WDGIF_SW_MINOR_VERSION;
         VersionInfoPtr->sw_patch_version = WDGIF_SW_PATCH_VERSION;
@@ -89,11 +96,14 @@ WDGIF_CODE void WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 
 WDGIF_CODE Std_ReturnType WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMode)
 {
-    Std_ReturnType status = E_NOT_OK;
+    Std_ReturnType          status = E_NOT_OK;
     const WdgIf_DeviceType *device = wdgif_find_device(DeviceIndex);
-    if ((device == NULL_PTR) || (device->set_mode == NULL_PTR)) {
+    if ((device == NULL_PTR) || (device->set_mode == NULL_PTR))
+    {
         wdgif_report_det(WDGIF_SET_MODE_ID, WDGIF_E_PARAM_DEVICE);
-    } else {
+    }
+    else
+    {
         status = device->set_mode(WdgMode);
     }
     return status;
@@ -102,9 +112,12 @@ WDGIF_CODE Std_ReturnType WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMod
 WDGIF_CODE void WdgIf_SetTriggerCondition(uint8 DeviceIndex, uint16 Timeout)
 {
     const WdgIf_DeviceType *device = wdgif_find_device(DeviceIndex);
-    if ((device == NULL_PTR) || (device->set_trigger_condition == NULL_PTR)) {
+    if ((device == NULL_PTR) || (device->set_trigger_condition == NULL_PTR))
+    {
         wdgif_report_det(WDGIF_SET_TRIGGER_ID, WDGIF_E_PARAM_DEVICE);
-    } else {
+    }
+    else
+    {
         device->set_trigger_condition(Timeout);
     }
 }

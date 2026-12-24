@@ -76,12 +76,13 @@
 typedef uint8 Std_ReturnType;
 
 /** SWS_Std_00015: vendor/module and software version returned by GetVersionInfo. */
-typedef struct {
-    uint16 vendorID;        /**< Registered vendor identifier. */
-    uint16 moduleID;        /**< AUTOSAR BSW module identifier. */
-    uint8 sw_major_version; /**< Software major version. */
-    uint8 sw_minor_version; /**< Software minor version. */
-    uint8 sw_patch_version; /**< Software patch version. */
+typedef struct
+{
+    uint16 vendorID;         /**< Registered vendor identifier. */
+    uint16 moduleID;         /**< AUTOSAR BSW module identifier. */
+    uint8  sw_major_version; /**< Software major version. */
+    uint8  sw_minor_version; /**< Software minor version. */
+    uint8  sw_patch_version; /**< Software patch version. */
 } Std_VersionInfoType;
 
 #endif
