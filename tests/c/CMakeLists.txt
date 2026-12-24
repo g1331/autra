@@ -17,6 +17,27 @@ else()
 endif()
 
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+option(AUTRA_FULL_COVERAGE "Run the complete Linux C coverage workflow" OFF)
+if(AUTRA_FULL_COVERAGE)
+    enable_testing()
+    set(lcov "${repo}/build/c-tests/coverage/lcov.info")
+    set(report "${repo}/build/c-coverage-full/report")
+    if(WIN32)
+        set(linux_runner wsl.exe -d Ubuntu-24.04 --exec)
+    endif()
+    add_custom_target(coverage-prepare
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${lcov}" "${report}/coverage.json"
+        VERBATIM)
+    add_test(NAME ci_c_coverage
+        COMMAND ${linux_runner} bash tests/c/coverage-full.sh
+        WORKING_DIRECTORY "${repo}")
+    add_custom_target(coverage-report
+        COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${repo}/tools/python/src"
+            python -m autosar_tooling.c_coverage_local export "${report}"
+        WORKING_DIRECTORY "${repo}"
+        VERBATIM USES_TERMINAL)
+    return()
+endif()
 set(bsw "${repo}/runtime/bsw")
 set(mcal "${repo}/runtime/mcal")
 set(common "${repo}/runtime/common/include")

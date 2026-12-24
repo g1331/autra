@@ -6,6 +6,25 @@ master 推送变更覆盖率绘图脚本 `coverage.py`、标准文档或条款�
 
 ## VS Code 本地 C 覆盖率
 
+### 全量测量（与 CI 的 C 作业一致）
+
+在仓库根目录打开 VS Code，执行 `CMake: Select Configure Preset`，选择 `ci-coverage`（Full C coverage）。若提示选择构建或测试预设，选同名项。在测试资源管理器对唯一的 `ci_c_coverage` 点击「运行测试并收集覆盖率」。切回 `default` 可以只跑选中的 Unity 测试。两种模式共用编辑器的 LCOV 文件，请勿同时运行。
+
+Windows 使用 WSL 的 `Ubuntu-24.04` 发行版。宿主机需要 `python` 3.12+、CMake、Ninja 和 C 编译器。Linux 内需要 Git、rsync、uv、仓库固定的 Rust 工具链、构建工具及下文列出的 LLVM 18 依赖。首次运行需下载缺少的依赖。脚本复制工作树（含未忽略的新文件与未提交修改）到 Linux 临时目录，隔离 Windows 的环境和产物。通过 `RUST_TEST_THREADS` 控制外层并发，默认 2。
+
+全量模式直接执行下文的 `autosar_tooling.c_coverage`，沿用原生契约、宿主、集成、OS、生产锁与 Unity 测试选择和完整性校验。VS Code 只显示能映射回工作区的运行时代码。打开 `build/c-coverage-full/report/index.html` 可查看生成代码和各目标未命中的分支。这里只运行 C 作业，不发布 Pages。
+
+在 `tests/c` 下用命令行复现。任一步失败时停止并检查输出。
+
+```sh
+cmake --preset ci-coverage
+cmake --build --preset ci-coverage --target coverage-prepare
+ctest --preset ci-coverage -V
+cmake --build --preset ci-coverage --target coverage-report
+```
+
+### 快速测量（选中的 Unity 测试）
+
 在仓库根目录打开 VS Code，用 CMake Tools 的 `default` 预设配置 `tests/c`。在测试资源管理器中选择单项或全部 C 测试，点击「运行测试并收集覆盖率」。在测试覆盖率视图打开对应的 `runtime` 源文件查看行与分支。普通运行沿用原编译器。
 
 需要 Python 3.12+（`python`）、CMake、Ninja 及同一套 Clang 18、llvm-profdata、llvm-cov 和 profile 运行库。Windows 可将 [LLVM MinGW 18.1.8 x64](https://github.com/mstorsjo/llvm-mingw/releases/download/20240619/llvm-mingw-20240619-ucrt-x86_64.zip) 解压到仓库的 `build/`，保留 `llvm-mingw-20240619-ucrt-x86_64/bin` 目录。也可在启动 VS Code 前设置 `AUTRA_LLVM_BIN` 指向工具目录。两者均未配置时从 PATH 查找。

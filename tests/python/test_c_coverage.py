@@ -261,6 +261,25 @@ class CoverageSourceTests(unittest.TestCase):
         self.assertFalse(report.exists())
         self.assertFalse((self.scratch / "active").exists())
 
+    def test_full_export_restores_host_paths_and_keeps_generated_files_in_html_only(self):
+        source = self.scratch / "runtime/os/src/host/linux/Os_Port.c"
+        source.parent.mkdir(parents=True)
+        source.touch()
+        data = {"lines": {"9": True, "10": False},
+                "branches": {"9:2-9:8 [4.0] true": True, "9:2-9:8 [4.0] false": False}}
+        report = self.scratch / "coverage.json"
+        report.write_text(json.dumps({"runtime/host/os/linux/Os_Port.c": data, "generated/src/demo.c": data}))
+        output = self.scratch / "build/c-tests/coverage/lcov.info"
+        with patch.object(c_coverage_local, "ROOT", self.scratch):
+            c_coverage_local.export(self.scratch)
+            rows = output.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(rows, [f"SF:{source.as_posix()}", "DA:9,1", "DA:10,0", "LF:2", "LH:1",
+                                    "BRDA:9,0,0,1", "BRDA:9,0,1,0", "BRF:2", "BRH:1", "end_of_record"])
+            source.unlink()
+            with self.assertRaises(KeyError):
+                c_coverage_local.export(self.scratch)
+            self.assertFalse(output.exists())
+
     def test_default_entry_runs_behavioral_native_suites_and_instrumented_unity(self):
         with patch.object(c_coverage.subprocess, "run", return_value=CompletedProcess([], 0)) as run:
             status = c_coverage.run_tests(self.scratch, self.scratch / "profiles")

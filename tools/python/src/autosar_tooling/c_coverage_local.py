@@ -1,10 +1,12 @@
 """CMake Tools hooks for the selected Unity tests, independent of the CI gate."""
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 from autosar_tooling.c_coverage import (
@@ -13,6 +15,7 @@ from autosar_tooling.c_coverage import (
     Coverage,
     collect,
     ratios,
+    runtime_path,
     summarize,
     target_coverage,
 )
@@ -46,18 +49,41 @@ def prepare(build: Path) -> None:
     (build / "active").touch()
 
 
-def lcov(records: dict[Path, Coverage]) -> str:
+def lcov_record(path: Path, lines: dict[int, bool], branches: Iterable[tuple[int, bool]]) -> str:
     # The shared merger stores hit/miss, not invocation counts.
-    rows = []
-    for path, file in sorted(records.items()):
-        rows.append(f"SF:{path.as_posix()}")
-        for number, hit in sorted(file.lines.items()):
-            rows.append(f"DA:{number},{int(hit)}")
-        rows.extend([f"LF:{len(file.lines)}", f"LH:{sum(file.lines.values())}"])
-        for index, (key, hit) in enumerate(sorted(file.branches.items())):
-            rows.append(f"BRDA:{key[0][0]},0,{index},{int(hit)}")
-        rows.extend([f"BRF:{len(file.branches)}", f"BRH:{sum(file.branches.values())}", "end_of_record"])
+    rows = [f"SF:{path.as_posix()}"]
+    for number, hit in sorted(lines.items()):
+        rows.append(f"DA:{number},{int(hit)}")
+    rows.extend([f"LF:{len(lines)}", f"LH:{sum(lines.values())}"])
+    outcomes = list(branches)
+    for index, (line, hit) in enumerate(outcomes):
+        rows.append(f"BRDA:{line},0,{index},{int(hit)}")
+    rows.extend([f"BRF:{len(outcomes)}", f"BRH:{sum(hit for _, hit in outcomes)}", "end_of_record"])
     return "\n".join(rows) + "\n"
+
+
+def lcov(records: dict[Path, Coverage]) -> str:
+    return "".join(lcov_record(path, file.lines, ((key[0][0], hit) for key, hit in sorted(file.branches.items())))
+                   for path, file in sorted(records.items()))
+
+
+def export(build: Path) -> None:
+    """Map CI's logical runtime names back to files in the editor's checkout."""
+    output = ROOT / "build/c-tests/coverage/lcov.info"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.unlink(missing_ok=True)
+    sources = {runtime_path(path.relative_to(ROOT)).as_posix(): path
+               for path in (ROOT / "runtime").rglob("*") if path.is_file()}
+    records = []
+    for name, data in json.loads((build / "coverage.json").read_text(encoding="utf-8")).items():
+        if name.startswith("runtime/"):
+            lines = {int(number): hit for number, hit in data["lines"].items()}
+            branches = ((int(label.split(":", 1)[0]), hit) for label, hit in data["branches"].items())
+            records.append(lcov_record(sources[name], lines, branches))
+    if not records:
+        raise SystemExit("No runtime files in the full coverage report")
+    output.write_text("".join(records), encoding="utf-8", newline="\n")
+    print(f"{len(records)} runtime files. Full report: {build / 'index.html'}")
 
 
 def report(build: Path) -> None:
@@ -81,7 +107,8 @@ def report(build: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "report"))
+    actions = {"prepare": prepare, "report": report, "export": export}
+    parser.add_argument("action", choices=actions)
     parser.add_argument("build", type=Path)
     args = parser.parse_args()
-    (prepare if args.action == "prepare" else report)(args.build.resolve())
+    actions[args.action](args.build.resolve())
