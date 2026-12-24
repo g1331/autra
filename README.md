@@ -27,7 +27,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra interactive layered architecture canvas showing Application SWCs, RTE, 38 Classic AUTOSAR BSW/MCAL modules, and Virtual Host Runtime with live signal-path highlighting">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra interactive layered architecture canvas showing Application SWCs, RTE + BSW Scheduler, all 38 Classic AUTOSAR BSW/MCAL modules, and Virtual Host Runtime">
 </picture>
 
 <br>
@@ -41,7 +41,7 @@
 - **Interactive 38-Module Layered Architecture Canvas, Day-0 Onboarding & Visual Multi-SWC Assembly** — Start in seconds with a one-click ready-to-run Demo ECU or streamlined 2-step project wizard. Navigate the full `Application SWCs → RTE → BSW → MCAL → Virtual Host Runtime` stack (including `E2E`, `FiM`, and `Xcp`) with live signal, LIN, storage, watchdog, and I/O path illumination, jump straight from smart Problems diagnostics to any module, and wire multi-SWC / multi-instance ports, master-detail Tasks/Events with Runnable round-trip, and cross-channel gateways visually—all backed two-way by standard AUTOSAR ECUC/ARXML as the single source of truth.
 - **Full CAN / CAN FD, LIN + LDF & End-to-End Protection (`E2E`)** — Import and delta-merge multi-channel `.dbc` matrices losslessly with ECU node selection, per-channel export, and automatic encoding detection (`GB18030` / `Windows-1252` / UTF-8) for legacy `.dbc` and `.ldf` files; inspect and edit LIN channels, frames, and schedule tables alongside `LinIf / LinSM / LinTrcv / Lin`, and protect `Com` payloads with the standalone `E2E` library (`P01` / `P02` / `P05` + `E2E_SM`).
 - **8/64-Byte Signal Bit Grid, Diagnostics (`Dem`/`FiM`), Calibration (`Xcp` + A2L) & Virtual-Scroll Diff** — Edit Classical CAN and CAN FD (up to 64 B) layouts inline with real-time overlap/DLC detection; manage DIDs, security access, `Dem` freeze frames (`0x19 04`) & aging, `FiM` function inhibition coupled with `Dem`, `0x28` CommunicationControl, `0x10 02 / 0x11` programming-session handoff, `Xcp` on CAN calibration + A2L export, `NvM` blocks, and `ODX-D` export; inspect large files in the virtual-scroll code/ARXML viewer, step with `Ctrl+Z` / `Ctrl+Shift+Z`, and review collapsed Git-style ARXML diffs before writing to disk.
-- **Headless `autra` CLI, Config-Only Seam & Standardized Allman C99 Codegen** — Run `autra` (distributed in `autra-cli` archives) in CI for headless validation, inspection, DBC/LDF/ODX-D/A2L workflows, HTML/JSON/SARIF reports, and `autra sdk-check`; deliver standardized AUTRA-banner, 120-column Allman C99 standalone offline `CMakeLists.txt + Ninja + CTest` packages (preserving `app/` and optional `app/` SWC unit-test scaffolds) or `Config-Only / GenData` (`autra_gendata.cmake`) alongside external vendor chip SDKs, backed by `arm-none-eabi-gcc` bare-metal budget & `QEMU Cortex-M` interrupt-preemption CI gates.
+- **Headless `autra` CLI, Config-Only Seam & Standardized Allman C99 Codegen** — Run `autra` (distributed in `autra-cli` archives) in CI for headless validation, inspection, LDF import (`import-ldf`), DBC/ODX-D export (`export-dbc`, `export-odx`), HTML/JSON/SARIF reports, and `autra sdk-check`; deliver standardized AUTRA-banner, 120-column Allman C99 standalone offline `CMakeLists.txt + Ninja + CTest` packages (including generated A2L calibration files when `Xcp` is configured, while preserving `app/` and optional `app/` SWC unit-test scaffolds) or `Config-Only / GenData` (`autra_gendata.cmake`) alongside external vendor chip SDKs, backed by `arm-none-eabi-gcc` bare-metal budget & `QEMU Cortex-M` interrupt-preemption CI gates.
 - **Deterministic Virtual ECU (Host SIL) & Open Virtual Bus Bridge — Real Runtime, Not a UI Mock**:
   - **Real 38-Module C99 Stack + Multi-Task Preemptive FreeRTOS SC1 Kernel** — Compiles and executes the actual generated C99 runtime (`Os`, `EcuM`, `BswM`, `Det`, `WdgM`, `WdgIf`, `FiM`, `Dcm`, `Dem`, `Xcp`, `NvM`, `MemIf`, `Fee`, `MemAcc`, `Fls`, `Crc`, `E2E`, `Com`, `PduR`, `LSduR`, `ComM`, `Nm`, `CanIf`, `CanTp`, `CanSM`, `CanNm`, `CanTrcv`, `LinIf`, `LinSM`, `LinTrcv`, `IoHwAb`, `Can`, `Lin`, `Dio`, `Adc`, `Gpt`, `Pwm`, `Wdg`, plus `RTE / SchM`) via `CMake + Ninja`, with Category 1/2 ISRs, multiple hardware/software counters, execution-stack guards, pure C `Unity` tests (`just test-c`), and `clangd` compilation databases.
   - **Millisecond-Deterministic Logical Clock & Real-Time Streaming Bridge** — Decouples deterministic SIL runs from host wall-clock jitter so ISO-TP, `S3Server`, `0x27` lockouts, `CanSM` L1/L2 Bus-Off recovery, `CanNm` timers, `WdgM` supervision, and `Dem` debounce reproduce identically across machines; optionally bridge live frames via Linux `SocketCAN` or Windows `python-can` with fault switches and `.asc` / JSONL log replay.
@@ -55,12 +55,12 @@ All screenshots below are captured directly from Autra `v0.5.0` in both light an
 
 ### 38-Module Layered Architecture Canvas
 
-Full Classic AUTOSAR R24-11 layered view spanning Application SWCs, RTE + BSW Scheduler, System Services (`Os`, `EcuM`, `BswM`, `Det`, `Dem`, `FiM`, `WdgM`, `WdgIf`), Memory & Libraries (`NvM`, `MemIf`, `Fee`, `MemAcc`, `Fls`, `Crc`, `E2E`), Communication & Calibration (`Com`, `Dcm`, `Xcp`, `ComM`, `PduR`, `LSduR`, `CanTp`, `CanSM`, `CanNm`, `Nm`, `CanIf`, `CanTrcv`, `LinSM`, `LinIf`, `LinTrcv`), I/O & CDD (`IoHwAb`, `CDD`), and MCAL drivers (`Wdg`, `Gpt`, `Can`, `Lin`, `Dio`, `Adc`, `Pwm`) with interactive path highlighting.
+Full Classic AUTOSAR R24-11 layered view spanning Application SWCs, RTE + BSW Scheduler, System (`Os`, `EcuM`, `BswM`, `Det`, `Dem`, `FiM`, `Xcp`, `WdgM`, `WdgIf`), Memory (`NvM`, `MemIf`, `Fee`, `MemAcc`, `Crc`), Communication & Diagnostics (`Com`, `E2E`, `Dcm`, `PduR`, `LSduR`, `ComM`, `Nm`, `CanSM`, `CanNm`, `CanTp`, `CanIf`, `CanTrcv`, `LinSM`, `LinIf`, `LinTrcv`), I/O (`IoHwAb`, alongside an application-owned `CDD` placeholder outside the 38 delivered BSW/MCAL modules), and MCAL drivers (`Wdg`, `Gpt`, `Fls`, `Can`, `Lin`, `Dio`, `Adc`, `Pwm`), with hover-activated path highlighting.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra interactive layered architecture canvas showing Application SWCs, RTE, 38 Classic AUTOSAR BSW/MCAL modules, and Virtual Host Runtime">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra layered architecture panorama showing Application SWCs, RTE + BSW Scheduler, all 38 Classic AUTOSAR BSW/MCAL modules, CDD placeholder, and Virtual Host Runtime">
 </picture>
 
 ### Communication Matrix & 8/64-Byte Signal Bit Grid
@@ -80,17 +80,17 @@ Build and run the generated C99 + FreeRTOS SC1 deterministic virtual ECU directl
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-testbench-light.png">
-  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra interactive virtual ECU testbench showing running status, CAN signal sliders, encoded payload preview, UDS quick diagnostics, and live bus trace">
+  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra interactive virtual ECU testbench showing running status, OS/CAN/DTC runtime telemetry, CAN signal sliders, encoded payload preview, and live XCP and UDS traffic traces">
 </picture>
 
-### Virtual-Scroll Preview & Collapsed Git-Style Save Diff
+### ECU Handoff Preview & Collapsible Source Diff
 
-Every save and export runs through a non-destructive preview dialog with a virtual-scroll code/ARXML viewer, collapsible unchanged context hunks, unified and split Git-style diffs, word-level highlights, a structured business semantic summary, and byte-preserving writes for untouched files.
+Every ECU handoff export runs through a non-destructive preview dialog featuring a Tree/List file explorer, a virtual-scroll full-source viewer, collapsible unchanged diff context hunks, and unified or split diffs with inline word highlights. Configuration saves separately offer a non-destructive ARXML Git diff with a business semantic summary and byte-preserving writes for untouched files.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-diff-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-diff-light.png">
-  <img src="docs/images/autra-diff-light.png" width="100%" alt="Autra Git-style save configuration dialog showing unified ARXML diff with inline highlights and semantic summary toggle">
+  <img src="docs/images/autra-diff-light.png" width="100%" alt="Autra ECU handoff export preview dialog showing generated file tree, inline changes in Com_Cfg.c, and collapsed unchanged diff context hunks">
 </picture>
 
 ---

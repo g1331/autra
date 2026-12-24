@@ -27,7 +27,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 交互式分层架构全景画布：展示应用层 SWC、RTE、38 个 Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时的实时信号通路高亮">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 交互式分层架构全景画布：展示应用层 SWC、RTE + BSW 调度器、全部 38 个 Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时">
 </picture>
 
 <br>
@@ -41,7 +41,7 @@
 - **38 模块交互式分层架构全景、首日开箱体验与图形化多 SWC 装配** — 内置一键演示 ECU 与两步新建向导，数秒进入可运行工作流；沿 `Application SWCs → RTE → BSW → MCAL → Virtual Host Runtime` 架构画布（涵盖 `E2E`、`FiM` 与 `Xcp`）即时点亮 CAN、LIN、五层存储、看门狗与 I/O 链路，通过全模块智能 Problems 路由一键直达问题位置，并在主从分栏工作台内完成多 SWC / 多实例端口连线、Runnable 任务事件往返编排与跨通道网关映射，与底层标准 AUTOSAR ECUC／ARXML 保持单一事实来源双向同步。
 - **CAN / CAN FD、LIN + LDF 与端到端保护（`E2E`）** — 支持多通道 `.dbc` 导入、ECU 节点选择、无损差量对比合入与按通道导出，并在工作台与 CLI 中自动识别 `.dbc`／`.ldf` 遗留编码（`GB18030`／`Windows-1252`／UTF-8）；内置 LIN 通道／报文／调度表可视化工作台（`LinIf / LinSM / LinTrcv / Lin`）与独立 `E2E` 端到端保护库（`P01`／`P02`／`P05` + `E2E_SM`）。
 - **8／64 字节信号位图、深度诊断（`Dem`/`FiM`）、标定（`Xcp` + A2L）与虚拟滚动差异预览** — 行内编辑 Classical CAN 与 CAN FD（最高 64 字节）信号布局并实时检测重叠与 DLC 越界；支持 DID、安全访问、`Dem` 冻结帧（`0x19 04`）与老化、`FiM` 功能抑制联动 `Dem`、`0x28` 通信控制、`0x10 02 / 0x11` 编程会话交接、`Xcp` on CAN 在线标定与 A2L 导出、`NvM` 存储块及 `ODX-D` 导出；内置虚拟滚动代码／ARXML 查看器、步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`）与可折叠 Git 风格 ARXML 差异预览。
-- **无头 `autra` CLI、外置芯片 SDK 接缝与标准 Allman C99 代码生成** — 通过 `autra` 命令（打包于 `autra-cli` 压缩包）在 CI 中执行无头校验、检视、DBC／LDF／ODX-D 导出、HTML／JSON／SARIF 报告与 `autra sdk-check`；交付统一 AUTRA 文件头横幅与 120 列 Allman C99 风格的独立离线 `CMakeLists.txt + Ninja + CTest`（保留 `app/` 与可选 `app/` SWC 单测支架）及 `Config-Only / GenData`（`autra_gendata.cmake`）外置芯片 SDK 编译接缝，并引入 `arm-none-eabi-gcc` Cortex-M 裸机预算与 `QEMU Cortex-M` 中断抢占 CI 门禁。
+- **无头 `autra` CLI、外置芯片 SDK 接缝与标准 Allman C99 代码生成** — 通过 `autra` 命令（打包于 `autra-cli` 压缩包）在 CI 中执行无头校验、检视、LDF 导入（`import-ldf`）、DBC／ODX-D 导出（`export-dbc`／`export-odx`）、HTML／JSON／SARIF 报告与 `autra sdk-check`；交付统一 AUTRA 文件头横幅与 120 列 Allman C99 风格的独立离线 `CMakeLists.txt + Ninja + CTest` 工程包（配置 `Xcp` 时随交接包一并生成 A2L 标定文件，保留 `app/` 与可选 `app/` SWC 单测支架）及 `Config-Only / GenData`（`autra_gendata.cmake`）外置芯片 SDK 编译接缝，并引入 `arm-none-eabi-gcc` Cortex-M 裸机预算与 `QEMU Cortex-M` 中断抢占 CI 门禁。
 - **确定性虚拟 ECU（Host SIL）与开放虚拟总线桥接 — 真协议栈运行，而非前端 Mock**：
   - **38 模块真 C99 协议栈 + 多任务抢占 FreeRTOS SC1 内核** — 直接通过 `CMake + Ninja` 编译运行生成的 C99 完整运行时（`Os`、`EcuM`、`BswM`、`Det`、`WdgM`、`WdgIf`、`FiM`、`Dcm`、`Dem`、`Xcp`、`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`、`E2E`、`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm`、`CanTrcv`、`LinIf`、`LinSM`、`LinTrcv`、`IoHwAb`、`Can`、`Lin`、`Dio`、`Adc`、`Gpt`、`Pwm`、`Wdg` 及 `RTE / SchM`），支持 Cat1/Cat2 ISR、多软硬件 Counter、任务栈保护页、纯 C `Unity` 单测（`just test-c`）与全目录 `clangd` 编译数据库。
   - **毫秒级确定性逻辑时钟 + 实时流式虚拟总线桥** — 确定性仿真完全解耦宿主墙钟抖动，稳定复现多帧 ISO-TP、`S3Server`、`0x27` 冷却、`CanSM` L1/L2 Bus-Off 恢复、`CanNm` 休眠唤醒、`WdgM` 监督与故障去抖；同时支持 Linux `SocketCAN` 与 Windows `python-can` 实时流式桥接、故障注入开关及 `.asc`／JSONL 帧日志回放。
@@ -55,12 +55,12 @@
 
 ### 38 模块交互式分层架构全景
 
-完整展示应用层 SWC、RTE + BSW 调度器、系统服务（`Os`、`EcuM`、`BswM`、`Det`、`Dem`、`FiM`、`WdgM`、`WdgIf`）、五层存储与校验库（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`、`E2E`）、通信与诊断标定（`Com`、`Dcm`、`Xcp`、`ComM`、`PduR`、`LSduR`、`CanTp`、`CanSM`、`CanNm`、`Nm`、`CanIf`、`CanTrcv`、`LinSM`、`LinIf`、`LinTrcv`）、I/O 与 CDD（`IoHwAb`、`CDD`）及 MCAL 驱动（`Wdg`、`Gpt`、`Can`、`Lin`、`Dio`、`Adc`、`Pwm`），支持交互式链路高亮与一键跳转。
+完整展示应用层 SWC、RTE + BSW 调度器、系统栏（`Os`、`EcuM`、`BswM`、`Det`、`Dem`、`FiM`、`Xcp`、`WdgM`、`WdgIf`）、存储栏（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Crc`）、通信与诊断栏（`Com`、`E2E`、`Dcm`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanSM`、`CanNm`、`CanTp`、`CanIf`、`CanTrcv`、`LinSM`、`LinIf`、`LinTrcv`）、I/O 栏（`IoHwAb`，旁附归属应用侧、不计入 38 个已交付模块的 `CDD` 占位入口）及 MCAL 驱动层（`Wdg`、`Gpt`、`Fls`、`Can`、`Lin`、`Dio`、`Adc`、`Pwm`），支持悬停链路高亮与一键跳转。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 38 模块交互式分层架构全景画布：展示应用层 SWC、RTE、Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 38 模块分层架构全景画布：展示应用层 SWC、RTE + BSW 调度器、全部 38 个 Classic AUTOSAR BSW/MCAL 模块、CDD 占位入口与虚拟主机运行时">
 </picture>
 
 ### 可视化通信矩阵与 8／64 字节信号位图
@@ -80,17 +80,17 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-testbench-light.png">
-  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra 交互式虚拟 ECU 测试台：展示运行中状态、信号滑块与编码预览、UDS 快捷诊断按钮以及实时 CAN 与 UDS 总线报文流">
+  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra 交互式虚拟 ECU 测试台：展示运行中状态、OS／CAN／DTC 实时遥测、信号滑块与编码预览以及实时 XCP 与 UDS 报文追踪">
 </picture>
 
-### 虚拟滚动预览与可折叠 Git 风格保存差异
+### 交接包导出预览与可折叠源码差异
 
-每次保存与导出均经由非破坏性预览窗口：提供虚拟滚动代码／ARXML 查看器、未变更上下文折叠、Unified／Split 双视图、红绿行内词级高亮与结构化业务语义摘要切换，未修改文件保持原字节不变。
+每次导出 ECU 交接包均经由非破坏性预览窗口：提供树形／列表文件浏览器、虚拟滚动完整源码查看器、未变更差异上下文折叠以及 Unified／Split 双视图与行内词级高亮。配置保存则另行提供非破坏性 ARXML Git 差异预览与业务语义摘要，未修改文件保持原字节不变。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-diff-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-diff-light.png">
-  <img src="docs/images/autra-diff-light.png" width="100%" alt="Autra Git 风格保存差异预览窗口：展示红绿高亮 ARXML 差异、词级变更标注与业务语义摘要切换">
+  <img src="docs/images/autra-diff-light.png" width="100%" alt="Autra ECU 交接包导出预览窗口：展示生成文件树、Com_Cfg.c 行内变更高亮与可折叠的未变更差异上下文">
 </picture>
 
 ---
