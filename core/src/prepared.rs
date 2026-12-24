@@ -135,10 +135,6 @@ impl<'a> PreparedProject<'a> {
         self.definition_fingerprint.as_deref()
     }
 
-    pub fn application_slot(&self) -> Option<&ApplicationSlotDescriptor> {
-        self.application_slots.first()
-    }
-
     /// Caller-owned source producers from the actual validated component graph.
     pub fn application_slots(&self) -> &[ApplicationSlotDescriptor] {
         &self.application_slots

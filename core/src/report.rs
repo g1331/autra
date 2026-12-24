@@ -822,16 +822,6 @@ impl Workspace {
         build_validation_report(self)
     }
 
-    /// Render the validation report into JSON, SARIF 2.1.0, or self-contained HTML.
-    pub fn render_validation_report(
-        &self,
-        format: ReportFormat,
-    ) -> Result<(ValidationReport, String), LocalizedText> {
-        let report = build_validation_report(self)?;
-        let content = report.render(format)?;
-        Ok((report, content))
-    }
-
     /// Export a validation report directly to `output_path` in the requested format.
     pub fn export_validation_report(
         &self,

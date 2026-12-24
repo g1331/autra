@@ -201,11 +201,3 @@ pub fn validate_files(
     }
     Ok(issues)
 }
-
-/// Product-authored offline checks, separate from the pinned official XSD
-/// oracle used by `validate_files`.
-pub fn validate_native_files(
-    files: &[(&Path, &str)],
-) -> Result<crate::project_model::ScopeValidation, crate::LocalizedText> {
-    crate::rules::validate_native(files)
-}
