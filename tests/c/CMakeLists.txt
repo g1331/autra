@@ -100,6 +100,21 @@ add_library(unity STATIC "${unity}/unity.c")
 target_include_directories(unity PUBLIC "${unity}")
 
 enable_testing()
+option(AUTRA_COVERAGE_BUILD "Build the instrumented Unity executables for CMake Tools" OFF)
+if(NOT AUTRA_COVERAGE_BUILD)
+    configure_file(coverage.cmake "${CMAKE_CURRENT_BINARY_DIR}/coverage.cmake" COPYONLY)
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_BINARY_DIR}/coverage.cmake")
+    add_custom_target(coverage-reset
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${CMAKE_CURRENT_BINARY_DIR}/coverage/active"
+        VERBATIM)
+    foreach(action IN ITEMS prepare report)
+        add_custom_target(coverage-${action}
+            COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${repo}/tools/python/src"
+                python -m autosar_tooling.c_coverage_local ${action} "${CMAKE_CURRENT_BINARY_DIR}/coverage"
+            WORKING_DIRECTORY "${repo}"
+            VERBATIM USES_TERMINAL)
+    endforeach()
+endif()
 file(GLOB crc_sources CONFIGURE_DEPENDS "${bsw}/mem/Crc/src/*.c")
 foreach(suite IN ITEMS crc crc_runtime)
     add_executable(test_${suite} test_crc.c ${crc_sources})

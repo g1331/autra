@@ -12,7 +12,7 @@ from pathlib import Path
 from subprocess import CompletedProcess
 from unittest.mock import patch
 
-from autosar_tooling import c_coverage
+from autosar_tooling import c_coverage, c_coverage_local
 from autosar_tooling.c_coverage import ROOT, report_source
 from autosar_tooling.c_runtime import module_sources
 
@@ -236,6 +236,30 @@ class CoverageSourceTests(unittest.TestCase):
         for module in sorted(modules):
             with self.subTest(module=module), self.assertRaisesRegex(ValueError, re.escape(module)):
                 c_coverage.require_runtime_module_coverage(modules - {module})
+
+    def test_local_lcov_unions_targets_and_keeps_both_branch_outcomes(self):
+        source = ROOT / "runtime/bsw/io/IoHwAb/src/IoHwAb.c"
+        key = ((7, 2, 7, 8), (), 4, 0)
+        file = c_coverage.Coverage()
+        file.include("a", c_coverage.Coverage({7: False}, {(*key, "true"): False}))
+        file.include("b", c_coverage.Coverage({7: True, 8: False},
+                                             {(*key, "true"): True, (*key, "false"): False}))
+        rows = c_coverage_local.lcov({source: file}).splitlines()
+        self.assertEqual(rows[:5], [f"SF:{source.as_posix()}", "DA:7,1", "DA:8,0", "LF:2", "LH:1"])
+        self.assertEqual(rows[5:], ["BRDA:7,0,0,0", "BRDA:7,0,1,1", "BRF:2", "BRH:1", "end_of_record"])
+
+    def test_local_empty_run_clears_stale_report_and_restores_normal_tests(self):
+        report = self.scratch / "lcov.info"
+        report.touch()
+        (self.scratch / "test_a.exe.123.profraw").touch()
+        with (patch.object(c_coverage_local, "llvm_tools", return_value=("clang", "profdata", "cov")),
+              patch.object(subprocess, "run")):
+            c_coverage_local.prepare(self.scratch)
+            self.assertTrue((self.scratch / "active").exists())
+            with self.assertRaisesRegex(SystemExit, "No runtime coverage"):
+                c_coverage_local.report(self.scratch)
+        self.assertFalse(report.exists())
+        self.assertFalse((self.scratch / "active").exists())
 
     def test_default_entry_runs_behavioral_native_suites_and_instrumented_unity(self):
         with patch.object(c_coverage.subprocess, "run", return_value=CompletedProcess([], 0)) as run:
