@@ -1,4 +1,4 @@
-"""Linux native C sharding and C analysis orchestration for CI."""
+"""Linux/Windows native C sharding and C analysis orchestration for CI."""
 
 from __future__ import annotations
 
@@ -27,14 +27,38 @@ LINUX_NATIVE_GROUPS: dict[str, tuple[str, ...]] = {
 # compiling and linking the lib unit-test harness.
 LINUX_LIB_SHARD = "projects"
 
+# Disjoint Windows native C shard partition over `cargo test --test native`.
+# Pull requests run the three balanced `WINDOWS_PR_SHARDS` covering all
+# `integration::` + `links::` tests minus `protocol` and `projects`.
+# Pushes to `master` run all six `WINDOWS_PUSH_SHARDS` for 100% coverage.
+# `integration-rest` skips every explicit integration shard so newly added
+# `integration::*` modules are covered automatically on PRs; `rest` skips
+# `integration::` and `links::` so newly added top-level native modules are
+# covered automatically on `master`.
+WINDOWS_PR_SHARDS = ("integration-generated", "integration-os-nm", "integration-rest")
+WINDOWS_PUSH_SHARDS = (
+    "protocol",
+    "projects",
+    *WINDOWS_PR_SHARDS,
+    "rest",
+)
+WINDOWS_SHARDS = WINDOWS_PUSH_SHARDS
+WINDOWS_EXPLICIT_GROUPS: dict[str, tuple[str, ...]] = {
+    "protocol": ("integration::protocol::", "integration::release_contracts::"),
+    "projects": ("integration::sealed_projects::", "integration::single_component::"),
+    "integration-generated": ("integration::generated_c::",),
+    "integration-os-nm": ("integration::os::", "integration::nm::"),
+}
+WINDOWS_INTEGRATION_SCOPE = ("integration::", "links::")
 
-def linux_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
-    """Return the ordered Cargo test commands for one Linux native shard."""
-    if shard not in LINUX_NATIVE_GROUPS:
-        valid = ", ".join(LINUX_SHARDS)
-        raise ValueError(f"Unknown Linux native shard {shard!r}; expected one of: {valid}")
+# Run `--lib` unfiltered once in the lightest PR shard so `native-tests` lib
+# unit tests (e.g. Windows Job Object tests) run on both PRs and `master`
+# without compiling/linking the lib harness in the remaining shards.
+WINDOWS_LIB_SHARD = "integration-generated"
 
-    base = [
+
+def _native_cargo_base() -> list[str]:
+    return [
         "cargo",
         "test",
         "--locked",
@@ -43,6 +67,15 @@ def linux_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
         "--features",
         "native-tests",
     ]
+
+
+def linux_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
+    """Return the ordered Cargo test commands for one Linux native shard."""
+    if shard not in LINUX_NATIVE_GROUPS:
+        valid = ", ".join(LINUX_SHARDS)
+        raise ValueError(f"Unknown Linux native shard {shard!r}; expected one of: {valid}")
+
+    base = _native_cargo_base()
     plan: list[tuple[str, list[str]]] = []
     if shard == LINUX_LIB_SHARD:
         # Compile both test binaries in one parallel Cargo invocation instead of serially.
@@ -62,11 +95,38 @@ def linux_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
     return plan
 
 
-def run_linux_shard(shard: str) -> int:
-    """Execute every Cargo command assigned to `shard` without hiding later suites."""
+def windows_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
+    """Return the ordered Cargo test commands for one Windows native shard."""
+    if shard not in WINDOWS_SHARDS:
+        valid = ", ".join(WINDOWS_SHARDS)
+        raise ValueError(f"Unknown Windows native shard {shard!r}; expected one of: {valid}")
+
+    base = _native_cargo_base()
+    plan: list[tuple[str, list[str]]] = []
+    if shard == WINDOWS_LIB_SHARD:
+        plan.append(("build", [*base, "--lib", "--test", "native", "--no-run"]))
+        plan.append(("lib", [*base, "--lib", "--no-fail-fast"]))
+
+    native_cmd = [*base, "--test", "native", "--no-fail-fast", "--"]
+    if shard == "rest":
+        for prefix in WINDOWS_INTEGRATION_SCOPE:
+            native_cmd.extend(["--skip", prefix])
+    elif shard == "integration-rest":
+        native_cmd.extend(WINDOWS_INTEGRATION_SCOPE)
+        for group_shard in ("protocol", "projects", "integration-generated", "integration-os-nm"):
+            for prefix in WINDOWS_EXPLICIT_GROUPS[group_shard]:
+                native_cmd.extend(["--skip", prefix])
+    else:
+        native_cmd.extend(WINDOWS_EXPLICIT_GROUPS[shard])
+    plan.append((f"native:{shard}", native_cmd))
+    return plan
+
+
+def _run_shard_plan(shard: str, plan: list[tuple[str, list[str]]]) -> int:
+    """Execute every Cargo command in `plan` without hiding later suites."""
     exit_code = 0
     started_all = time.monotonic()
-    for label, command in linux_shard_commands(shard):
+    for label, command in plan:
         print(f"=== [{shard}] {label}: {' '.join(command)} ===", flush=True)
         started = time.monotonic()
         result = subprocess.run(command, cwd=ROOT, check=False)
@@ -83,6 +143,16 @@ def run_linux_shard(shard: str) -> int:
     total = time.monotonic() - started_all
     print(f"=== [{shard}] shard total: {total:.1f}s (exit={exit_code}) ===", flush=True)
     return exit_code
+
+
+def run_linux_shard(shard: str) -> int:
+    """Execute every Cargo command assigned to Linux `shard`."""
+    return _run_shard_plan(shard, linux_shard_commands(shard))
+
+
+def run_windows_shard(shard: str) -> int:
+    """Execute every Cargo command assigned to Windows `shard`."""
+    return _run_shard_plan(shard, windows_shard_commands(shard))
 
 
 def analysis_checks(
@@ -262,12 +332,18 @@ def run_c_analysis(samples_dir: str, sarif_path: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m autosar_tooling.ci_native",
-        description="Run Linux native C shards and C analysis checks.",
+        description="Run Linux/Windows native C shards and C analysis checks.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     shard_cmd = sub.add_parser("run-shard", help="Run one Linux native Cargo test shard")
     shard_cmd.add_argument("shard", choices=LINUX_SHARDS)
+
+    win_shard_cmd = sub.add_parser(
+        "run-windows-shard",
+        help="Run one Windows native Cargo test shard",
+    )
+    win_shard_cmd.add_argument("shard", choices=WINDOWS_SHARDS)
 
     analysis_cmd = sub.add_parser("run-analysis", help="Run all 7 C analysis checks")
     analysis_cmd.add_argument(
@@ -279,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "run-shard":
         return run_linux_shard(args.shard)
+    if args.command == "run-windows-shard":
+        return run_windows_shard(args.shard)
     return run_c_analysis(args.samples_dir, args.sarif)
 
 

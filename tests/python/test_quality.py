@@ -544,6 +544,120 @@ class QualityTests(unittest.TestCase):
                 self.assertEqual(check.call_args.args[0], fork)
                 self.assertEqual(quality.main(['--merge-base', 'missing']), 2)
 
+    def test_resolve_ci_baseline_uses_live_pr_merge_parent_instead_of_stale_base(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
+            subprocess.run(['git', 'init', '--quiet', '-b', 'master', str(root)], check=True)
+            (root / 'README.md').write_text('init\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run([*git, 'commit', '--quiet', '-m', 'chore: init'], cwd=root, check=True)
+            stale_base = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+
+            # PR branch adds two commits (including one bad commit title to verify full PR range).
+            subprocess.run(['git', 'switch', '--quiet', '-c', 'pr-branch'], cwd=root, check=True)
+            (root / 'scripts').mkdir()
+            (root / 'scripts/pr_only.py').write_text('x = 1\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run([*git, 'commit', '--quiet', '-m', 'bad pr commit title'], cwd=root, check=True)
+            (root / 'scripts/pr_only.py').write_text('x = 2\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run([*git, 'commit', '--quiet', '-m', 'fix(ci): update script'], cwd=root, check=True)
+            pr_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+
+            # master advances with an unrelated UI file after PR branch creation.
+            subprocess.run(['git', 'switch', '--quiet', 'master'], cwd=root, check=True)
+            (root / 'ui/src').mkdir(parents=True)
+            (root / 'ui/src/unrelated.ts').write_text('export const a=1;\n', encoding='utf-8')
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            subprocess.run([*git, 'commit', '--quiet', '-m', 'bad master commit'], cwd=root, check=True)
+            live_master = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+
+            # GitHub Actions synthetic PR merge commit: HEAD^1 = live_master, HEAD^2 = pr_head.
+            subprocess.run(
+                [*git, 'merge', '--quiet', '--no-ff', pr_head, '-m', 'Merge PR into master'],
+                cwd=root,
+                check=True,
+            )
+
+            with patch.object(quality, 'ROOT', root):
+                base, head = quality.resolve_ci_baseline(
+                    pull_request=True,
+                    base_revision=stale_base,
+                    commit_head=pr_head,
+                )
+                self.assertEqual(base, live_master)
+                self.assertEqual(head, pr_head)
+                # Diff against live_master excludes master's unrelated UI file.
+                self.assertEqual(quality.changed_files(base), {Path('scripts/pr_only.py')})
+                self.assertIn(Path('ui/src/unrelated.ts'), quality.changed_files(stale_base))
+                # Commit range still checks PR commits and excludes master's commit.
+                errors = quality.commit_range_errors(base, head)
+                self.assertEqual(len(errors), 1)
+                self.assertIn('bad pr commit title', errors[0])
+
+    def test_resolve_ci_baseline_handles_direct_merge_checkout_and_push_events(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
+            subprocess.run(['git', 'init', '--quiet', '-b', 'master', str(root)], check=True)
+            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'chore: init'], cwd=root, check=True)
+            base_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+
+            subprocess.run(['git', 'switch', '--quiet', '-c', 'side'], cwd=root, check=True)
+            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'feat: side'], cwd=root, check=True)
+            side_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+            subprocess.run(['git', 'switch', '--quiet', 'master'], cwd=root, check=True)
+            subprocess.run(
+                [*git, 'merge', '--quiet', '--no-ff', side_sha, '-m', 'Merge side'],
+                cwd=root,
+                check=True,
+            )
+            head_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+            empty_tree = subprocess.check_output(
+                ['git', 'hash-object', '-w', '-t', 'tree', '--stdin'],
+                cwd=root,
+                input=b'',
+            ).decode().strip()
+
+            with patch.object(quality, 'ROOT', root):
+                # Direct checkout of a user merge commit (commit_head == HEAD, not HEAD^2)
+                # must fall back to base_revision rather than treating HEAD^1 as PR base.
+                self.assertEqual(
+                    quality.resolve_ci_baseline(
+                        pull_request=True,
+                        base_revision=base_sha,
+                        commit_head=head_sha,
+                    ),
+                    (base_sha, head_sha),
+                )
+                # Push event with explicit `before` SHA.
+                self.assertEqual(
+                    quality.resolve_ci_baseline(
+                        pull_request=False,
+                        base_revision=base_sha,
+                        commit_head=head_sha,
+                    ),
+                    (base_sha, head_sha),
+                )
+                # First-push all-zero `before` or empty workflow_dispatch input -> empty tree.
+                self.assertEqual(
+                    quality.resolve_ci_baseline(
+                        pull_request=False,
+                        base_revision='0' * 40,
+                        commit_head=head_sha,
+                    ),
+                    (empty_tree, head_sha),
+                )
+                self.assertEqual(
+                    quality.resolve_ci_baseline(
+                        pull_request=False,
+                        base_revision='',
+                        commit_head=head_sha,
+                    ),
+                    (empty_tree, head_sha),
+                )
+
     def test_renamed_file_counts_only_its_edited_lines(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -6,8 +6,8 @@
 
 | 时机 | Workflow | 覆盖范围 |
 | --- | --- | --- |
-| PR | `checks.yml` | 按改动路径并行启动 Linux 作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 4 分片）；触及 C 链时附加 `ccache` 加速的 `native-windows`（`integration` 冒烟），汇总为唯一必需检查 `CI required` |
-| `master` push | `checks.yml` / `desktop.yml` | 开启 `cancel-in-progress: true`，运行完整 4 分片 `native-windows`、双平台 `native-os`、`desktop-windows` 与双平台 `desktop-scenarios` |
+| PR | `checks.yml` | 按改动路径并行启动 Linux 作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 4 分片）与 Windows 作业（`core-windows`、`desktop-windows`）；触及 C 链时附加 `ccache` 加速的 3 分片 `native-windows`（`integration-generated`、`integration-os-nm`、`integration-rest`），汇总为唯一必需检查 `CI required` |
+| `master` push | `checks.yml` / `desktop.yml` | 开启 `cancel-in-progress: true`，运行完整 6 分片 `native-windows`、双平台 `native-os`、`core-windows`、`desktop-windows` 与双平台 `desktop-scenarios` |
 | 每日 / 手动 | `extended.yml` / `acceptance.yml` / `test-coverage.yml` | Linux／Windows 扩展 Python 与 UI 矩阵、双平台四样本零 Python 离线 `receiver`、Bounded Fuzzing、官方档案对照与覆盖率报告发布 |
 
 ## 专题说明
