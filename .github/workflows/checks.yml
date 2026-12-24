@@ -153,7 +153,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv run --locked --group workflows zizmor .github
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         if: needs.changes.outputs.dependencies == 'true'
         with:
           tool: cargo-deny@0.20.2,osv-scanner@2.7.0
@@ -716,7 +716,7 @@ jobs:
       - run: cargo test --locked -p autra-cli
       - run: cargo build --locked -p autra-cli
       - run: cargo clippy --locked -p autosar-config-core --all-targets --features ipc-types,native-tests,verification-metrics -- -D warnings
-      - run: cargo clippy --locked -p autra-cli --all-targets -- -D warnings
+      - run: cargo clippy --locked -p autosar-config-assets -p autra-cli --all-targets -- -D warnings
       - run: uv run --locked python -X utf8 -B -m unittest discover -s tests/python
 
   desktop-windows:
@@ -748,7 +748,7 @@ jobs:
             core-cargo-windows-
             native-cargo-windows-
       - name: Install pinned just
-        uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: just@1.21.0
       - run: npm ci --prefix ui
