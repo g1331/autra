@@ -182,7 +182,7 @@ typedef enum
 /** Shared Tx supervision for the configured signal or group (ticks in Tx main calls). */
 typedef struct
 {
-    uint32               first;             /**< First monitored transmission after start. */
+    uint32               first;             /**< First Tx window after start. Zero selects timeout. */
     uint32               timeout;           /**< Subsequent transmissions. */
     CbkHandleIdType      handle;            /**< ComUserCbkHandleId of the monitored sender. */
     Com_NotificationType notify;            /**< Optional ComUser_CbkTxTOut. */

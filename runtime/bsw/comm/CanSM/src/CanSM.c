@@ -831,35 +831,37 @@ CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot)
         }
     }
 }
+
+/* SWS_CanSM_00399, SWS_CanSM_00400. Require an unambiguous network for each bound transceiver ID. */
+static CANSM_CODE boolean
+CanSM_ValidTransceiver(const CanSM_NetworkType *networks, uint16 index)
+{
+    const CanSM_TransceiverType *trcv  = networks[index].transceiver;
+    boolean                      valid = trcv->set_mode != NULL_PTR;
+    for (uint16 j = 0u; valid && (j < index); ++j)
+    {
+        const CanSM_TransceiverType *other = networks[j].transceiver;
+        valid                              = (other == NULL_PTR) || (other->id != trcv->id);
+    }
+    return valid;
+}
+
 static CANSM_CODE boolean
 CanSM_Valid(const CanSM_ConfigType *cfg)
 {
     boolean valid = (cfg != NULL_PTR) && (cfg->network_count == CANSM_NETWORK_CAPACITY) &&
         (cfg->networks != NULL_PTR) && (cfg->controllers != NULL_PTR);
     uint32 next = 0u;
-    if (valid)
+    for (uint16 i = 0u; valid && (i < CANSM_NETWORK_CAPACITY); ++i)
     {
-        for (uint16 i = 0u; i < CANSM_NETWORK_CAPACITY; ++i)
+        const CanSM_NetworkType *net = &cfg->networks[i];
+        valid                        = (net->first == next) && (net->count != 0u);
+        if (valid && (net->transceiver != NULL_PTR))
         {
-            const CanSM_NetworkType *net = &cfg->networks[i];
-            if ((net->first != next) || (net->count == 0u))
-            {
-                valid = FALSE;
-                break;
-            }
-            if (net->transceiver != NULL_PTR)
-            {
-                valid = net->transceiver->set_mode != NULL_PTR;
-                for (uint16 j = 0u; valid && (j < i); ++j)
-                {
-                    const CanSM_TransceiverType *other = cfg->networks[j].transceiver;
-                    valid                              = (other == NULL_PTR) || (other->id != net->transceiver->id);
-                }
-                if (!valid)
-                {
-                    break;
-                }
-            }
+            valid = CanSM_ValidTransceiver(cfg->networks, i);
+        }
+        if (valid)
+        {
             next += net->count;
         }
     }

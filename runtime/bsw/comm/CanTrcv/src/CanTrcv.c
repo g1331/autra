@@ -220,10 +220,10 @@ CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 CANTRCV_CODE Std_ReturnType
 CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
 {
-    void (*indicate)(uint8, CanTrcv_TrcvModeType) = NULL_PTR;
-    Std_ReturnType status                         = E_NOT_OK;
-    uint8          det_error                      = CANTRCV_ERROR_NONE;
-    boolean        det_enabled                    = TRUE;
+    CanTrcv_ModeIndicationType indicate    = NULL_PTR;
+    Std_ReturnType             status      = E_NOT_OK;
+    uint8                      det_error   = CANTRCV_ERROR_NONE;
+    boolean                    det_enabled = TRUE;
     SchM_Enter_CanTrcv_CANTRCV_STATE();
     if (cantrcv_config == NULL_PTR)
     {

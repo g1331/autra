@@ -903,6 +903,82 @@ test_retry_survives_none(void)
     TEST_ASSERT_EQUAL_UINT(0u, cancelled);
 }
 
+/* SWS_Com_00878, SWS_Com_00392, SWS_Com_00708, SWS_Com_00304.
+ * Even a one-tick window must include the first lower-layer request. */
+static void
+test_direct_deadline_starts_on_dispatch(void)
+{
+    static const Com_TxDeadlineType dm     = {1u, 1u, 17u, notify, cancel_tx};
+    static const Com_PolicyType     policy = {.direct = TRUE, .repetition = 2u, .count = 1u, .deadline = &dm};
+    uint8                           value  = 1u;
+    start_mailbox(&policy, 0u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, sent);
+    TEST_ASSERT_EQUAL_UINT(0u, cancelled);
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, cancelled);
+    TEST_ASSERT_EQUAL_UINT(1u, notifications);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, sent);
+}
+
+/* SWS_Com_00739, SWS_Com_00828, SWS_Com_00878, SWS_Com_00392.
+ * The replacement sequence waits for MDT and then gets its entire timeout. */
+static void
+test_direct_replacement_waits_for_mdt(void)
+{
+    static const Com_TxDeadlineType dm = {2u, 2u, 17u, notify, cancel_tx};
+    static const Com_PolicyType policy = {.direct = TRUE, .delay = 3u, .repetition = 2u, .count = 1u, .deadline = &dm};
+    uint8                       value  = 1u;
+    start_mailbox(&policy, 0u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, sent);
+    value = 7u;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+    Ecu_ComMainFunctionTx();
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, sent);
+    TEST_ASSERT_EQUAL_UINT(0u, cancelled);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+    TEST_ASSERT_EQUAL_UINT(0xf7u, wire_frame[4]);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(0u, notifications);
+    Ecu_ComMainFunctionTx();
+    TEST_ASSERT_EQUAL_UINT(1u, notifications);
+    TEST_ASSERT_EQUAL_UINT(1u, cancelled);
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+}
+
+/* SWS_Com_00878, SWS_Com_00879, SWS_Com_00739. Coalesced writes preserve the
+ * first window. A zero first interval selects the regular timeout in this policy. */
+static void
+test_direct_first_window(void)
+{
+    static const Com_TxDeadlineType windows[] = {{2u, 1u, 17u, notify, cancel_tx}, {0u, 2u, 17u, notify, cancel_tx}};
+    for (unsigned i = 0u; i < 2u; ++i)
+    {
+        const Com_PolicyType policy = {.direct = TRUE, .repetition = 3u, .count = 1u, .deadline = &windows[i]};
+        uint8                value  = 1u;
+        start_mailbox(&policy, 0u);
+        TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+        value = 3u;
+        TEST_ASSERT_EQUAL_UINT(E_OK, Com_SendSignal(0u, &value));
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(0xf3u, wire_frame[4]);
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(i, notifications);
+        Ecu_ComMainFunctionTx();
+        TEST_ASSERT_EQUAL_UINT(i + 1u, notifications);
+        TEST_ASSERT_EQUAL_UINT(1u, cancelled);
+        TEST_ASSERT_EQUAL_UINT(1u, sent);
+        Com_DeInit();
+    }
+}
+
 /* Verifies: SWS_Com_00308, 00392, 00739 */
 static void
 test_direct_sequence_deadline(void)
@@ -970,6 +1046,9 @@ main(void)
     UNITY_BEGIN();
     RUN_TEST(test_retry_latest_and_mdt);
     RUN_TEST(test_retry_survives_none);
+    RUN_TEST(test_direct_deadline_starts_on_dispatch);
+    RUN_TEST(test_direct_replacement_waits_for_mdt);
+    RUN_TEST(test_direct_first_window);
     RUN_TEST(test_direct_sequence_deadline);
     RUN_TEST(test_retry_expires_and_async_failure_does_not_retry);
     RUN_TEST(test_retry_keeps_repetition_phase_and_protection);

@@ -1527,7 +1527,7 @@ Com_StartTxDeadline(uint16 index)
     const Com_TxDeadlineType *dm    = com_configuration->policies[index].deadline;
     if (!tx_mode_false[index] && (dm != NULL_PTR) && (dm->timeout != 0u) && (state->deadline == 0u))
     {
-        state->deadline  = state->monitored ? dm->timeout : dm->first;
+        state->deadline  = (state->monitored || (dm->first == 0u)) ? dm->timeout : dm->first;
         state->monitored = TRUE;
     }
 }
@@ -1580,12 +1580,12 @@ Com_Request(uint16 row)
                 !tx_mode_false[index] && com_configuration->policies[index].direct)
             {
                 Com_ScheduleType *state = &schedules[index];
-                /* SWS_Com_00739: a new DIRECT N-times sequence replaces the old deadline. */
+                /* SWS_Com_00739, SWS_Com_00878. Drop the superseded DIRECT N-times
+                 * deadline. Com_Due starts its replacement only after MDT permits dispatch. */
                 const Com_PolicyType *policy = &com_configuration->policies[index];
                 if ((policy->count != 0u) && (policy->period == 0u) && !transmit_stopped)
                 {
                     state->deadline = 0u;
-                    Com_StartTxDeadline(index);
                 }
                 state->event     = TRUE;
                 state->remaining = 0u;
@@ -1877,26 +1877,58 @@ Com_AllowReceive(uint16 index, PduIdType id, const PduInfoType *info)
     return allowed;
 }
 
-/* SWS_Com_00828, 00698: reserve the snapshot until the synchronous return.
- * Com_TxConfirmation may already have run inside transmit. */
-static COM_CODE void
+static inline COM_CODE void
+Com_CommitSend(const Com_SendContextType *context, uint16 row)
+{
+    schedules[row].delay = com_configuration->policies[row].delay;
+    if (context->protect)
+    {
+        schedules[row].counter = context->counter;
+    }
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#if (COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON)
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* SWS_Com_00773, SWS_Com_00828. A refused attempt consumes neither MDT nor the E2E counter. */
+static inline COM_CODE void
 Com_Submitted(const Com_SendContextType *context, uint16 row, Std_ReturnType result)
+{
+    schedules[row].retry = result != E_OK;
+    if (!schedules[row].retry)
+    {
+        Com_CommitSend(context, row);
+    }
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#else
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* SWS_Com_00698. Every submission starts MDT, including a synchronous refusal. */
+static inline COM_CODE void
+Com_Submitted(const Com_SendContextType *context, uint16 row, Std_ReturnType result)
+{
+    (void)result;
+    Com_CommitSend(context, row);
+}
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#endif
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+/* Reserve the snapshot until the synchronous return. Com_TxConfirmation may
+ * already have run inside transmit. */
+static COM_CODE void
+Com_FinishSend(const Com_SendContextType *context, uint16 row, Std_ReturnType result)
 {
     SchM_Enter_Com_COM_STATE();
     if ((context->generation == com_generation) && (com_configuration != NULL_PTR) &&
         (com_configuration->policies != NULL_PTR))
     {
-        Com_ScheduleType *state = &schedules[row];
-        state->busy             = FALSE;
-        state->retry            = (COM_RETRY_FAILED_TRANSMIT_REQUESTS == STD_ON) && (result != E_OK);
-        if (!state->retry)
-        {
-            state->delay = com_configuration->policies[row].delay;
-            if (context->protect)
-            {
-                state->counter = context->counter;
-            }
-        }
+        schedules[row].busy = FALSE;
+        Com_Submitted(context, row, result);
     }
     SchM_Exit_Com_COM_STATE();
 }
@@ -1945,7 +1977,7 @@ Com_Dispatch(PduIdType requested, uint16 position, boolean manual)
         if (allowed)
         {
             const Std_ReturnType result = transmit(id, &info);
-            Com_Submitted(&context, row, result);
+            Com_FinishSend(&context, row, result);
             if (result != E_OK)
             {
                 observer(id, result);
