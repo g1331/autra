@@ -27,9 +27,8 @@ typedef int32_t Arti_Atomic32Type;
 #endif
 enum
 {
-    ARTI_ATOMIC32_WIDTH =
-        sizeof(char[(sizeof(Arti_Atomic32Type) == 4u) ? 1 : -1]), /**< Reject incompatible
-                                                             publication cells. */
+    ARTI_ATOMIC32_WIDTH = sizeof(char[(sizeof(Arti_Atomic32Type) == 4u) ? 1 : -1]), /**< Reject incompatible
+                                                                               publication cells. */
 };
 
 #endif

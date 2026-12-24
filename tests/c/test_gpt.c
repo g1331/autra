@@ -20,7 +20,8 @@ static struct
     boolean  held;
 } obs;
 
-static void notify_ch0(void)
+static void
+notify_ch0(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.ch0_hits;
@@ -30,13 +31,15 @@ static void notify_ch0(void)
     }
 }
 
-static void notify_ch1(void)
+static void
+notify_ch1(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.ch1_hits;
 }
 
-static void notify_ch2(void)
+static void
+notify_ch2(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.ch2_hits;
@@ -54,19 +57,22 @@ static const Gpt_ConfigType test_config = {
     .channel_count = (uint32)(sizeof(test_channels) / sizeof(test_channels[0])),
 };
 
-void SchM_Enter_Gpt_GPT_STATE(void)
+void
+SchM_Enter_Gpt_GPT_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     obs.held = TRUE;
 }
 
-void SchM_Exit_Gpt_GPT_STATE(void)
+void
+SchM_Exit_Gpt_GPT_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.held);
     obs.held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT(GPT_MODULE_ID, ModuleId);
@@ -77,7 +83,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT(GPT_MODULE_ID, ModuleId);
@@ -88,17 +95,20 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-static void reset_obs(void)
+static void
+reset_obs(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     reset_obs();
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     Gpt_StopTimer(0u);
     Gpt_StopTimer(1u);
@@ -109,7 +119,8 @@ void tearDown(void)
 }
 
 /* Verifies: SWS_Gpt_00338, 00220, 00222, 00223, 00224, 00225, 00226, 00227, 00228 */
-static void test_version_info_and_uninit_errors(void)
+static void
+test_version_info_and_uninit_errors(void)
 {
     Std_VersionInfoType info = {0};
     Gpt_GetVersionInfo(NULL_PTR);
@@ -143,7 +154,8 @@ static void test_version_info_and_uninit_errors(void)
 }
 
 /* Verifies: SWS_Gpt_00307, 00309 */
-static void test_init_validation_and_reinit_rejection(void)
+static void
+test_init_validation_and_reinit_rejection(void)
 {
     const Gpt_ChannelConfigType dup_channels[] = {
         {0u, GPT_CH_MODE_CONTINUOUS, 1000u, 100u, NULL_PTR},
@@ -169,7 +181,8 @@ static void test_init_validation_and_reinit_rejection(void)
 }
 
 /* Verifies: SWS_Gpt_00329, 00107, 00295, 00301, 00297, 00303, 00013, 00343, 00014, 00015, 00093 */
-static void test_continuous_channel_and_notification_control(void)
+static void
+test_continuous_channel_and_notification_control(void)
 {
     Gpt_Init(&test_config);
     TEST_ASSERT_EQUAL_UINT32(0u, Gpt_GetTimeElapsed(0u));
@@ -208,7 +221,8 @@ static void test_continuous_channel_and_notification_control(void)
 }
 
 /* Verifies: SWS_Gpt_00185, 00010, 00083, 00299, 00305, 00274, 00364, 00331, 00275, 00233 */
-static void test_oneshot_expiry_and_stop_inside_callback(void)
+static void
+test_oneshot_expiry_and_stop_inside_callback(void)
 {
     Gpt_Init(&test_config);
     Gpt_EnableNotification(1u);
@@ -237,7 +251,8 @@ static void test_oneshot_expiry_and_stop_inside_callback(void)
 }
 
 /* Verifies: SWS_Gpt_00209 */
-static void test_nanosecond_advancement_and_fractional_accumulation(void)
+static void
+test_nanosecond_advancement_and_fractional_accumulation(void)
 {
     Gpt_Init(&test_config);
     Gpt_EnableNotification(0u); /* 1000 Hz => 1 tick/ms */
@@ -273,7 +288,8 @@ static void test_nanosecond_advancement_and_fractional_accumulation(void)
 }
 
 /* Verifies: SWS_Gpt_00339, 00151, 00152 */
-static void test_normal_mode_retains_only_enabled_notifications(void)
+static void
+test_normal_mode_retains_only_enabled_notifications(void)
 {
     Gpt_Init(&test_config);
     Gpt_StartTimer(1u, 4u);
@@ -296,7 +312,8 @@ static void test_normal_mode_retains_only_enabled_notifications(void)
 }
 
 /* Verifies: SWS_Gpt_00210, 00211, 00213, 00214, 00217 */
-static void test_invalid_channel_reports_each_service(void)
+static void
+test_invalid_channel_reports_each_service(void)
 {
     Gpt_Init(&test_config);
     TEST_ASSERT_EQUAL_UINT32(0u, Gpt_GetTimeElapsed(99u));
@@ -318,7 +335,8 @@ static void test_invalid_channel_reports_each_service(void)
 }
 
 /* Verifies: SWS_Gpt_00099, 00344 */
-static void test_stop_is_inert_before_start_after_stop_and_after_expiry(void)
+static void
+test_stop_is_inert_before_start_after_stop_and_after_expiry(void)
 {
     Gpt_Init(&test_config);
     Gpt_StopTimer(0u);
@@ -337,7 +355,8 @@ static void test_stop_is_inert_before_start_after_stop_and_after_expiry(void)
 }
 
 /* Verifies: SWS_Gpt_00212, 00377, 00379, 00218, 00084, 00234, 00231, 00164, 00165, 00363 */
-static void test_parameter_busy_mode_and_deinit_guards(void)
+static void
+test_parameter_busy_mode_and_deinit_guards(void)
 {
     Gpt_Init(&test_config);
 
@@ -390,7 +409,8 @@ static void test_parameter_busy_mode_and_deinit_guards(void)
     TEST_ASSERT_EQUAL_UINT(0u, obs.det_dev);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_normal_mode_retains_only_enabled_notifications);

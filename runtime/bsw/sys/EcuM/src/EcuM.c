@@ -75,17 +75,17 @@
 
 typedef struct
 {
-    boolean                 initialized;               /**< TRUE after valid EcuM_Init. */
-    EcuM_StateType          state;                     /**< Current ECU lifecycle state. */
-    EcuM_ShutdownTargetType shutdown_target;           /**< Active selected shutdown target. */
-    EcuM_ShutdownModeType   shutdown_mode;             /**< Active selected sleep/reset mode. */
-    uint32                  run_request_mask;          /**< Bitmask of users holding RUN. */
-    uint32                  post_run_request_mask;     /**< Bitmask of users holding POST_RUN. */
-    EcuM_WakeupSourceType   known_wakeup_mask;         /**< Standard + configured wakeup bits. */
-    EcuM_WakeupSourceType   pending_wakeups;           /**< Wakeup sources awaiting validation. */
-    EcuM_WakeupSourceType   validated_wakeups;         /**< Wakeup sources already validated. */
-    EcuM_WakeupSourceType   expired_wakeups;           /**< Wakeup sources timed out unvalidated. */
-    uint16 validation_timers[ECUM_MAX_WAKEUP_SOURCES]; /**< Remaining cycles per source slot. */
+    boolean                 initialized;                                /**< TRUE after valid EcuM_Init. */
+    EcuM_StateType          state;                                      /**< Current ECU lifecycle state. */
+    EcuM_ShutdownTargetType shutdown_target;                            /**< Active selected shutdown target. */
+    EcuM_ShutdownModeType   shutdown_mode;                              /**< Active selected sleep/reset mode. */
+    uint32                  run_request_mask;                           /**< Bitmask of users holding RUN. */
+    uint32                  post_run_request_mask;                      /**< Bitmask of users holding POST_RUN. */
+    EcuM_WakeupSourceType   known_wakeup_mask;                          /**< Standard + configured wakeup bits. */
+    EcuM_WakeupSourceType   pending_wakeups;                            /**< Wakeup sources awaiting validation. */
+    EcuM_WakeupSourceType   validated_wakeups;                          /**< Wakeup sources already validated. */
+    EcuM_WakeupSourceType   expired_wakeups;                            /**< Wakeup sources timed out unvalidated. */
+    uint16                  validation_timers[ECUM_MAX_WAKEUP_SOURCES]; /**< Remaining cycles per source slot. */
 } EcuM_RuntimeStateType;
 
 /* ============================================================================
@@ -115,7 +115,8 @@ static EcuM_RuntimeStateType ecum_state ECUM_VAR_CLEARED;
 #define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
 
-static ECUM_CODE void ecum_report_det(boolean enabled, uint8 api_id, uint8 error_id)
+static ECUM_CODE void
+ecum_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != ECUM_ERROR_NONE))
     {
@@ -123,7 +124,8 @@ static ECUM_CODE void ecum_report_det(boolean enabled, uint8 api_id, uint8 error
     }
 }
 
-static ECUM_CODE void ecum_report_runtime(uint8 api_id, uint8 error_id)
+static ECUM_CODE void
+ecum_report_runtime(uint8 api_id, uint8 error_id)
 {
     if (error_id != ECUM_ERROR_NONE)
     {
@@ -131,7 +133,8 @@ static ECUM_CODE void ecum_report_runtime(uint8 api_id, uint8 error_id)
     }
 }
 
-static ECUM_CODE uint8 ecum_find_user_slot(const EcuM_ConfigType *cfg, EcuM_UserType user_id)
+static ECUM_CODE uint8
+ecum_find_user_slot(const EcuM_ConfigType *cfg, EcuM_UserType user_id)
 {
     uint8 slot = ECUM_MAX_USERS;
     if ((cfg != NULL_PTR) && (cfg->users != NULL_PTR))
@@ -148,10 +151,8 @@ static ECUM_CODE uint8 ecum_find_user_slot(const EcuM_ConfigType *cfg, EcuM_User
     return slot;
 }
 
-static ECUM_CODE boolean ecum_valid_target_mode(
-    const EcuM_ConfigType  *cfg,
-    EcuM_ShutdownTargetType target,
-    EcuM_ShutdownModeType   mode)
+static ECUM_CODE boolean
+ecum_valid_target_mode(const EcuM_ConfigType *cfg, EcuM_ShutdownTargetType target, EcuM_ShutdownModeType mode)
 {
     boolean ok = FALSE;
     if (cfg != NULL_PTR)
@@ -195,8 +196,7 @@ ecum_valid_config(const EcuM_ConfigType *cfg, EcuM_WakeupSourceType *known_mask)
 {
     EcuM_WakeupSourceType mask = ECUM_WKSOURCE_STANDARD_MASK;
     boolean               ok   = (cfg != NULL_PTR) && (cfg->user_count <= ECUM_MAX_USERS) &&
-        (cfg->sleep_mode_count <= ECUM_MAX_SLEEP_MODES) &&
-        (cfg->reset_mode_count <= ECUM_MAX_RESET_MODES) &&
+        (cfg->sleep_mode_count <= ECUM_MAX_SLEEP_MODES) && (cfg->reset_mode_count <= ECUM_MAX_RESET_MODES) &&
         (cfg->wakeup_source_count <= ECUM_MAX_WAKEUP_SOURCES);
     if (ok && (cfg->user_count != 0u) && (cfg->users == NULL_PTR))
     {
@@ -206,8 +206,7 @@ ecum_valid_config(const EcuM_ConfigType *cfg, EcuM_WakeupSourceType *known_mask)
     {
         ok = FALSE;
     }
-    if (ok &&
-        (!ecum_valid_target_mode(cfg, cfg->default_shutdown_target, cfg->default_shutdown_mode)))
+    if (ok && (!ecum_valid_target_mode(cfg, cfg->default_shutdown_target, cfg->default_shutdown_mode)))
     {
         ok = FALSE;
     }
@@ -229,10 +228,8 @@ ecum_valid_config(const EcuM_ConfigType *cfg, EcuM_WakeupSourceType *known_mask)
     return ok;
 }
 
-static ECUM_CODE uint8 ecum_collect_comm_channels(
-    const EcuM_ConfigType *cfg,
-    EcuM_WakeupSourceType  validated_bits,
-    uint8                 *channels)
+static ECUM_CODE uint8
+ecum_collect_comm_channels(const EcuM_ConfigType *cfg, EcuM_WakeupSourceType validated_bits, uint8 *channels)
 {
     uint8 count = 0u;
     if ((cfg != NULL_PTR) && (cfg->wakeup_sources != NULL_PTR))
@@ -254,7 +251,8 @@ static ECUM_CODE uint8 ecum_collect_comm_channels(
  *  [07] PUBLIC API
  * ============================================================================ */
 
-ECUM_CODE void EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo)
+ECUM_CODE void
+EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
@@ -277,7 +275,8 @@ ECUM_CODE void EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-ECUM_CODE void EcuM_Init(void)
+ECUM_CODE void
+EcuM_Init(void)
 {
     const EcuM_ConfigType *cfg         = EcuM_DeterminePbConfiguration();
     EcuM_WakeupSourceType  known_mask  = ECUM_WKSOURCE_STANDARD_MASK;
@@ -308,7 +307,8 @@ ECUM_CODE void EcuM_Init(void)
     }
 }
 
-ECUM_CODE void EcuM_StartupTwo(void)
+ECUM_CODE void
+EcuM_StartupTwo(void)
 {
     uint8                 det_error   = ECUM_ERROR_NONE;
     boolean               det_enabled = TRUE;
@@ -344,7 +344,8 @@ ECUM_CODE void EcuM_StartupTwo(void)
     }
 }
 
-ECUM_CODE Std_ReturnType EcuM_RequestRUN(EcuM_UserType user)
+ECUM_CODE Std_ReturnType
+EcuM_RequestRUN(EcuM_UserType user)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = ECUM_ERROR_NONE;
@@ -372,8 +373,7 @@ ECUM_CODE Std_ReturnType EcuM_RequestRUN(EcuM_UserType user)
             else
             {
                 ecum_state.run_request_mask |= bit;
-                if ((ecum_state.state == ECUM_STATE_STARTUP_TWO) ||
-                    (ecum_state.state == ECUM_STATE_WAKEUP) ||
+                if ((ecum_state.state == ECUM_STATE_STARTUP_TWO) || (ecum_state.state == ECUM_STATE_WAKEUP) ||
                     (ecum_state.state == ECUM_STATE_POST_RUN))
                 {
                     ecum_state.state = ECUM_STATE_RUN;
@@ -387,7 +387,8 @@ ECUM_CODE Std_ReturnType EcuM_RequestRUN(EcuM_UserType user)
     return status;
 }
 
-ECUM_CODE Std_ReturnType EcuM_ReleaseRUN(EcuM_UserType user)
+ECUM_CODE Std_ReturnType
+EcuM_ReleaseRUN(EcuM_UserType user)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = ECUM_ERROR_NONE;
@@ -428,7 +429,8 @@ ECUM_CODE Std_ReturnType EcuM_ReleaseRUN(EcuM_UserType user)
     return status;
 }
 
-ECUM_CODE Std_ReturnType EcuM_RequestPOST_RUN(EcuM_UserType user)
+ECUM_CODE Std_ReturnType
+EcuM_RequestPOST_RUN(EcuM_UserType user)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = ECUM_ERROR_NONE;
@@ -465,7 +467,8 @@ ECUM_CODE Std_ReturnType EcuM_RequestPOST_RUN(EcuM_UserType user)
     return status;
 }
 
-ECUM_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user)
+ECUM_CODE Std_ReturnType
+EcuM_ReleasePOST_RUN(EcuM_UserType user)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = ECUM_ERROR_NONE;
@@ -493,8 +496,7 @@ ECUM_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user)
             else
             {
                 ecum_state.post_run_request_mask &= ~bit;
-                if ((ecum_state.run_request_mask == 0u) &&
-                    (ecum_state.post_run_request_mask == 0u) &&
+                if ((ecum_state.run_request_mask == 0u) && (ecum_state.post_run_request_mask == 0u) &&
                     (ecum_state.state == ECUM_STATE_POST_RUN))
                 {
                     ecum_state.state = ECUM_STATE_PREP_SHUTDOWN;
@@ -508,9 +510,8 @@ ECUM_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user)
     return status;
 }
 
-ECUM_CODE Std_ReturnType EcuM_SelectShutdownTarget(
-    EcuM_ShutdownTargetType shutdownTarget,
-    EcuM_ShutdownModeType   shutdownMode)
+ECUM_CODE Std_ReturnType
+EcuM_SelectShutdownTarget(EcuM_ShutdownTargetType shutdownTarget, EcuM_ShutdownModeType shutdownMode)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = ECUM_ERROR_NONE;
@@ -569,7 +570,8 @@ EcuM_GetShutdownTarget(EcuM_ShutdownTargetType *shutdownTarget, EcuM_ShutdownMod
     return status;
 }
 
-ECUM_CODE Std_ReturnType EcuM_GoDownHaltPoll(EcuM_UserType UserID)
+ECUM_CODE Std_ReturnType
+EcuM_GoDownHaltPoll(EcuM_UserType UserID)
 {
     Std_ReturnType        status      = E_NOT_OK;
     uint8                 det_error   = ECUM_ERROR_NONE;
@@ -610,7 +612,8 @@ ECUM_CODE Std_ReturnType EcuM_GoDownHaltPoll(EcuM_UserType UserID)
     return status;
 }
 
-ECUM_CODE void EcuM_Shutdown(void)
+ECUM_CODE void
+EcuM_Shutdown(void)
 {
     uint8                 det_error   = ECUM_ERROR_NONE;
     boolean               det_enabled = TRUE;
@@ -645,7 +648,8 @@ ECUM_CODE void EcuM_Shutdown(void)
     ecum_report_det(det_enabled, ECUM_SHUTDOWN_ID, det_error);
 }
 
-ECUM_CODE void EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources)
+ECUM_CODE void
+EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources)
 {
     uint8                       det_error   = ECUM_ERROR_NONE;
     boolean                     det_enabled = TRUE;
@@ -706,7 +710,8 @@ ECUM_CODE void EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources)
     ecum_report_det(det_enabled, ECUM_SET_WAKEUP_ID, det_error);
 }
 
-ECUM_CODE void EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources)
+ECUM_CODE void
+EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources)
 {
     uint8                       det_error   = ECUM_ERROR_NONE;
     boolean                     det_enabled = TRUE;
@@ -757,7 +762,8 @@ ECUM_CODE void EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources)
     ecum_report_det(det_enabled, ECUM_VALIDATE_WAKEUP_ID, det_error);
 }
 
-ECUM_CODE EcuM_WakeupSourceType EcuM_GetPendingWakeupEvents(void)
+ECUM_CODE EcuM_WakeupSourceType
+EcuM_GetPendingWakeupEvents(void)
 {
     EcuM_WakeupSourceType events    = 0u;
     uint8                 det_error = ECUM_ERROR_NONE;
@@ -775,7 +781,8 @@ ECUM_CODE EcuM_WakeupSourceType EcuM_GetPendingWakeupEvents(void)
     return events;
 }
 
-ECUM_CODE EcuM_WakeupSourceType EcuM_GetValidatedWakeupEvents(void)
+ECUM_CODE EcuM_WakeupSourceType
+EcuM_GetValidatedWakeupEvents(void)
 {
     EcuM_WakeupSourceType events    = 0u;
     uint8                 det_error = ECUM_ERROR_NONE;
@@ -793,7 +800,8 @@ ECUM_CODE EcuM_WakeupSourceType EcuM_GetValidatedWakeupEvents(void)
     return events;
 }
 
-ECUM_CODE EcuM_WakeupSourceType EcuM_GetExpiredWakeupEvents(void)
+ECUM_CODE EcuM_WakeupSourceType
+EcuM_GetExpiredWakeupEvents(void)
 {
     EcuM_WakeupSourceType events    = 0u;
     uint8                 det_error = ECUM_ERROR_NONE;
@@ -811,7 +819,8 @@ ECUM_CODE EcuM_WakeupSourceType EcuM_GetExpiredWakeupEvents(void)
     return events;
 }
 
-ECUM_CODE void EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources)
+ECUM_CODE void
+EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources)
 {
     uint8   det_error   = ECUM_ERROR_NONE;
     boolean det_enabled = TRUE;
@@ -845,7 +854,8 @@ ECUM_CODE void EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources)
     ecum_report_det(det_enabled, ECUM_CLEAR_WAKEUP_ID, det_error);
 }
 
-ECUM_CODE Std_ReturnType EcuM_GetState(EcuM_StateType *state)
+ECUM_CODE Std_ReturnType
+EcuM_GetState(EcuM_StateType *state)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = ECUM_ERROR_NONE;
@@ -873,7 +883,8 @@ ECUM_CODE Std_ReturnType EcuM_GetState(EcuM_StateType *state)
     return status;
 }
 
-ECUM_CODE void EcuM_MainFunction(void)
+ECUM_CODE void
+EcuM_MainFunction(void)
 {
     boolean timed_out = FALSE;
     SchM_Enter_EcuM_ECUM_STATE();
@@ -882,8 +893,7 @@ ECUM_CODE void EcuM_MainFunction(void)
         for (uint8 i = 0u; i < ecum_config->wakeup_source_count; ++i)
         {
             const EcuM_WakeupSourceType bit = ecum_config->wakeup_sources[i].mask;
-            if (((ecum_state.pending_wakeups & bit) != 0u) &&
-                (ecum_state.validation_timers[i] > 0u))
+            if (((ecum_state.pending_wakeups & bit) != 0u) && (ecum_state.validation_timers[i] > 0u))
             {
                 --ecum_state.validation_timers[i];
                 if (ecum_state.validation_timers[i] == 0u)

@@ -37,19 +37,22 @@ static struct
     boolean  held;
 } obs;
 
-void SchM_Enter_Dio_DIO_STATE(void)
+void
+SchM_Enter_Dio_DIO_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     obs.held = TRUE;
 }
 
-void SchM_Exit_Dio_DIO_STATE(void)
+void
+SchM_Exit_Dio_DIO_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.held);
     obs.held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT16(DIO_MODULE_ID, ModuleId);
@@ -60,19 +63,22 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
     Dio_HostReset();
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(obs.held);
 }
 
 /* Verifies: SWS_Dio_00006, 00011, 00027, 00028, 00089, 00189, 00191 */
-static void test_version_channel_and_flip(void)
+static void
+test_version_channel_and_flip(void)
 {
     Std_VersionInfoType ver      = {0};
     Dio_LevelType       observed = STD_LOW;
@@ -103,7 +109,8 @@ static void test_version_channel_and_flip(void)
 
 /* Verifies: SWS_Dio_00007, 00008, 00013, 00014, 00031, 00034, 00037, 00039
  * Verifies: SWS_Dio_00051, 00084, 00090, 00091, 00092, 00093 */
-static void test_ports_channel_groups_and_det(void)
+static void
+test_ports_channel_groups_and_det(void)
 {
     const Dio_ChannelGroupType nibble     = {0x000000F0u, 4u, 0u};
     const Dio_ChannelGroupType bad_port   = {0x0000000Fu, 0u, 99u};
@@ -142,7 +149,8 @@ static void test_ports_channel_groups_and_det(void)
 }
 
 /* Verifies: SWS_Dio_00074, 00075, 00119 */
-static void test_invalid_ids_preserve_port_latches(void)
+static void
+test_invalid_ids_preserve_port_latches(void)
 {
     const Dio_ChannelGroupType bad_offset = {0xFu, 32u, 0u};
     Dio_WritePort(0u, 0x55u);
@@ -170,7 +178,8 @@ static void test_invalid_ids_preserve_port_latches(void)
     TEST_ASSERT_EQUAL_UINT32(0xAAu, Dio_ReadPort(1u));
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_version_channel_and_flip);

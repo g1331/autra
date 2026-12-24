@@ -82,7 +82,8 @@ static Dio_PortLevelType dio_port_levels[DIO_MAX_PORTS] DIO_VAR_CLEARED;
 #define DIO_START_SEC_CODE
 #include "Dio_MemMap.h"
 
-static DIO_CODE uint32 dio_find_port_slot(Dio_PortType port_id)
+static DIO_CODE uint32
+dio_find_port_slot(Dio_PortType port_id)
 {
     uint32 slot = DIO_MAX_PORTS;
     if ((Dio_Config.ports != NULL_PTR) && (Dio_Config.port_count <= DIO_MAX_PORTS))
@@ -124,7 +125,8 @@ dio_resolve_channel(Dio_ChannelType channel_id, uint32 *port_slot, uint8 *bit_po
     return found;
 }
 
-static DIO_CODE void dio_report_det(uint8 api_id, uint8 error_id)
+static DIO_CODE void
+dio_report_det(uint8 api_id, uint8 error_id)
 {
     if ((Dio_Config.dev_error_detect == TRUE) && (error_id != DIO_ERROR_NONE))
     {
@@ -132,7 +134,8 @@ static DIO_CODE void dio_report_det(uint8 api_id, uint8 error_id)
     }
 }
 
-static DIO_CODE boolean dio_valid_group(const Dio_ChannelGroupType *group, uint32 *port_slot)
+static DIO_CODE boolean
+dio_valid_group(const Dio_ChannelGroupType *group, uint32 *port_slot)
 {
     boolean ok = FALSE;
     if ((group != NULL_PTR) && (group->mask != 0u) && (group->offset < DIO_PORT_BIT_WIDTH))
@@ -151,7 +154,8 @@ static DIO_CODE boolean dio_valid_group(const Dio_ChannelGroupType *group, uint3
  *  [06] PUBLIC API
  * ============================================================================ */
 
-DIO_CODE void Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo)
+DIO_CODE void
+Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo)
 {
     if (VersionInfo == NULL_PTR)
     {
@@ -167,7 +171,8 @@ DIO_CODE void Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo)
     }
 }
 
-DIO_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId)
+DIO_CODE Dio_LevelType
+Dio_ReadChannel(Dio_ChannelType ChannelId)
 {
     Dio_LevelType level     = STD_LOW;
     uint32        port_slot = DIO_MAX_PORTS;
@@ -189,7 +194,8 @@ DIO_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId)
     return level;
 }
 
-DIO_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level)
+DIO_CODE void
+Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level)
 {
     uint32 port_slot = DIO_MAX_PORTS;
     uint8  bit_pos   = 0u;
@@ -213,7 +219,8 @@ DIO_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level)
     }
 }
 
-DIO_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId)
+DIO_CODE Dio_LevelType
+Dio_FlipChannel(Dio_ChannelType ChannelId)
 {
     Dio_LevelType level     = STD_LOW;
     uint32        port_slot = DIO_MAX_PORTS;
@@ -236,7 +243,8 @@ DIO_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId)
     return level;
 }
 
-DIO_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId)
+DIO_CODE Dio_PortLevelType
+Dio_ReadPort(Dio_PortType PortId)
 {
     Dio_PortLevelType level     = 0u;
     const uint32      port_slot = dio_find_port_slot(PortId);
@@ -253,7 +261,8 @@ DIO_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId)
     return level;
 }
 
-DIO_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level)
+DIO_CODE void
+Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level)
 {
     const uint32 port_slot = dio_find_port_slot(PortId);
     if (port_slot >= DIO_MAX_PORTS)
@@ -268,7 +277,8 @@ DIO_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level)
     }
 }
 
-DIO_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr)
+DIO_CODE Dio_PortLevelType
+Dio_ReadChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr)
 {
     Dio_PortLevelType value     = 0u;
     uint32            port_slot = DIO_MAX_PORTS;
@@ -286,9 +296,8 @@ DIO_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *Chan
     return value;
 }
 
-DIO_CODE void Dio_WriteChannelGroup(
-    const Dio_ChannelGroupType *ChannelGroupIdPtr,
-    Dio_PortLevelType           Level)
+DIO_CODE void
+Dio_WriteChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr, Dio_PortLevelType Level)
 {
     uint32 port_slot = DIO_MAX_PORTS;
     if (dio_valid_group(ChannelGroupIdPtr, &port_slot) == FALSE)
@@ -297,8 +306,7 @@ DIO_CODE void Dio_WriteChannelGroup(
     }
     else
     {
-        const uint32 shifted =
-            (Level << (uint32)ChannelGroupIdPtr->offset) & ChannelGroupIdPtr->mask;
+        const uint32 shifted   = (Level << (uint32)ChannelGroupIdPtr->offset) & ChannelGroupIdPtr->mask;
         const uint32 keep_mask = ~ChannelGroupIdPtr->mask;
         SchM_Enter_Dio_DIO_STATE();
         dio_port_levels[port_slot] = (dio_port_levels[port_slot] & keep_mask) | shifted;
@@ -306,7 +314,8 @@ DIO_CODE void Dio_WriteChannelGroup(
     }
 }
 
-DIO_CODE Std_ReturnType Dio_SetVirtualChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType Level)
+DIO_CODE Std_ReturnType
+Dio_SetVirtualChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType Level)
 {
     Std_ReturnType status    = E_NOT_OK;
     uint32         port_slot = DIO_MAX_PORTS;
@@ -346,7 +355,8 @@ Dio_GetVirtualChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType *LevelPtr)
     return status;
 }
 
-DIO_CODE Std_ReturnType Dio_SetVirtualPortLevel(Dio_PortType PortId, Dio_PortLevelType Level)
+DIO_CODE Std_ReturnType
+Dio_SetVirtualPortLevel(Dio_PortType PortId, Dio_PortLevelType Level)
 {
     Std_ReturnType status    = E_NOT_OK;
     const uint32   port_slot = dio_find_port_slot(PortId);
@@ -360,7 +370,8 @@ DIO_CODE Std_ReturnType Dio_SetVirtualPortLevel(Dio_PortType PortId, Dio_PortLev
     return status;
 }
 
-DIO_CODE Std_ReturnType Dio_GetVirtualPortLevel(Dio_PortType PortId, Dio_PortLevelType *LevelPtr)
+DIO_CODE Std_ReturnType
+Dio_GetVirtualPortLevel(Dio_PortType PortId, Dio_PortLevelType *LevelPtr)
 {
     Std_ReturnType status    = E_NOT_OK;
     const uint32   port_slot = dio_find_port_slot(PortId);
@@ -374,7 +385,8 @@ DIO_CODE Std_ReturnType Dio_GetVirtualPortLevel(Dio_PortType PortId, Dio_PortLev
     return status;
 }
 
-DIO_CODE void Dio_ResetVirtualState(void)
+DIO_CODE void
+Dio_ResetVirtualState(void)
 {
     SchM_Enter_Dio_DIO_STATE();
     for (uint32 i = 0u; i < DIO_MAX_PORTS; ++i)

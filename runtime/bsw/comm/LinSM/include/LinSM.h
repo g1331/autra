@@ -79,34 +79,31 @@ typedef uint8 LinSM_ModeType;
 typedef void (*LinSM_ComMModeIndicationType)(NetworkHandleType Channel, ComM_ModeType ComMode);
 
 /** BswM state indication callback (compatible with BswM_LinSM_CurrentState). */
-typedef void (
-    *LinSM_BswMStateIndicationType)(NetworkHandleType Network, LinSM_ModeType CurrentState);
+typedef void (*LinSM_BswMStateIndicationType)(NetworkHandleType Network, LinSM_ModeType CurrentState);
 
 /** BswM schedule indication callback (compatible with BswM_LinSM_CurrentSchedule). */
-typedef void (*LinSM_BswMScheduleIndicationType)(
-    NetworkHandleType   Network,
-    LinIf_SchHandleType CurrentSchedule);
+typedef void (*LinSM_BswMScheduleIndicationType)(NetworkHandleType Network, LinIf_SchHandleType CurrentSchedule);
 
 /** Immutable configuration for one LinSM channel. */
 typedef struct
 {
-    NetworkHandleType network;    /**< Configured ComM/LinSM network handle. */
-    uint32  confirmation_timeout; /**< Confirmation timeout in LinSM_MainFunction ticks. */
-    boolean trcv_passive_mode;    /**< TRUE for STANDBY, FALSE for SLEEP in NO_COM. */
-    uint8   max_schedule_index;   /**< Highest valid configured schedule table handle. */
+    NetworkHandleType network;              /**< Configured ComM/LinSM network handle. */
+    uint32            confirmation_timeout; /**< Confirmation timeout in LinSM_MainFunction ticks. */
+    boolean           trcv_passive_mode;    /**< TRUE for STANDBY, FALSE for SLEEP in NO_COM. */
+    uint8             max_schedule_index;   /**< Highest valid configured schedule table handle. */
 } LinSM_ChannelConfigType;
 
 /** Immutable configuration set passed to LinSM_Init (SWS_LinSM_00221). */
 typedef struct
 {
-    const LinSM_ChannelConfigType *channels;            /**< Configured LIN networks (1..8). */
-    uint8                          channel_count;       /**< Number of configured networks. */
-    uint8                          repetition_max;      /**< Mode request retry count on timeout. */
-    boolean overwrite_pending_schedule;                 /**< Allow overwriting pending schedule. */
-    boolean dev_error_detect;                           /**< TRUE when DET reporting is enabled. */
-    LinSM_ComMModeIndicationType  comm_mode_indication; /**< Optional ComM indication callback. */
-    LinSM_BswMStateIndicationType bswm_state_ind;       /**< Optional BswM state callback. */
-    LinSM_BswMScheduleIndicationType bswm_sched_ind;    /**< Optional BswM schedule callback. */
+    const LinSM_ChannelConfigType   *channels;                   /**< Configured LIN networks (1..8). */
+    uint8                            channel_count;              /**< Number of configured networks. */
+    uint8                            repetition_max;             /**< Mode request retry count on timeout. */
+    boolean                          overwrite_pending_schedule; /**< Allow overwriting pending schedule. */
+    boolean                          dev_error_detect;           /**< TRUE when DET reporting is enabled. */
+    LinSM_ComMModeIndicationType     comm_mode_indication;       /**< Optional ComM indication callback. */
+    LinSM_BswMStateIndicationType    bswm_state_ind;             /**< Optional BswM state callback. */
+    LinSM_BswMScheduleIndicationType bswm_sched_ind;             /**< Optional BswM schedule callback. */
 } LinSM_ConfigType;
 
 /** Read-only snapshot of one LinSM channel's runtime state. */
@@ -190,8 +187,7 @@ LINSM_CODE Std_ReturnType LinSM_GetCurrentComMode(NetworkHandleType network, Com
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE Std_ReturnType
-LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule);
+LINSM_CODE Std_ReturnType LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule);
 
 /** Read a snapshot of a configured LIN network's LinSM state.
  * @param[in] network Configured LIN network handle.
@@ -202,8 +198,7 @@ LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule);
  * Reentrancy: Reentrant.
  * Ownership: Copies state into caller storage; no pointer is retained.
  */
-LINSM_CODE Std_ReturnType
-LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state);
+LINSM_CODE Std_ReturnType LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state);
 
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"

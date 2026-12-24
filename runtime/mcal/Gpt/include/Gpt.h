@@ -108,8 +108,8 @@ typedef struct
 /** Driver configuration set passed to Gpt_Init (SWS_Gpt_00357). */
 typedef struct
 {
-    const Gpt_ChannelConfigType *channels; /**< Array of channel_count channel descriptors. */
-    uint32 channel_count; /**< Number of configured channels, 1..GPT_MAX_CHANNELS. */
+    const Gpt_ChannelConfigType *channels;      /**< Array of channel_count channel descriptors. */
+    uint32                       channel_count; /**< Number of configured channels, 1..GPT_MAX_CHANNELS. */
 } Gpt_ConfigType;
 
 /* ============================================================================

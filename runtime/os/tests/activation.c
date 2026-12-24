@@ -30,23 +30,21 @@ static const uint8 task_name_3[] = "H"; /**< Process-lifetime Task name bytes. *
 static const uint8 task_name_4[] = "E"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_5[] = "M"; /**< Process-lifetime Task name bytes. */
 
-static const char *scenario; /**< Main-owned scenario selection before StartOS; no Init reset. */
-static const Os_TaskConfigType
-    *configuration;        /**< Main-owned configuration selection before StartOS; no Init reset. */
-static unsigned a_entries; /**< A entries observations; fixture-owned, no Init reset. */
-static unsigned b_entries; /**< B entries observations; fixture-owned, no Init reset. */
-static unsigned e_entries; /**< E entries observations; fixture-owned, no Init reset. */
-static unsigned h_entries; /**< H entries observations; fixture-owned, no Init reset. */
-static unsigned expected_a; /**< Caller-owned expected a for synchronous checks; no Init reset. */
-static unsigned expected_b; /**< Caller-owned expected b for synchronous checks; no Init reset. */
-static unsigned expected_e; /**< Caller-owned expected e for synchronous checks; no Init reset. */
-static unsigned
-    observations; /**< Recorded scheduling observations; fixture-owned, no Init reset. */
-static TaskHandle_t
-                observer_handles[6]; /**< Observed Task handles; fixture-owned, no Init reset. */
-static unsigned rejected; /**< Rejected service observations; fixture-owned, no Init reset. */
-static bool     preempt;  /**< Main-owned preempt selection before StartOS; no Init reset. */
-void            Os_TestBeforeActivationLock(void)
+static const char              *scenario;      /**< Main-owned scenario selection before StartOS; no Init reset. */
+static const Os_TaskConfigType *configuration; /**< Main-owned configuration selection before StartOS; no Init reset. */
+static unsigned                 a_entries;     /**< A entries observations; fixture-owned, no Init reset. */
+static unsigned                 b_entries;     /**< B entries observations; fixture-owned, no Init reset. */
+static unsigned                 e_entries;     /**< E entries observations; fixture-owned, no Init reset. */
+static unsigned                 h_entries;     /**< H entries observations; fixture-owned, no Init reset. */
+static unsigned                 expected_a;    /**< Caller-owned expected a for synchronous checks; no Init reset. */
+static unsigned                 expected_b;    /**< Caller-owned expected b for synchronous checks; no Init reset. */
+static unsigned                 expected_e;    /**< Caller-owned expected e for synchronous checks; no Init reset. */
+static unsigned                 observations;  /**< Recorded scheduling observations; fixture-owned, no Init reset. */
+static TaskHandle_t             observer_handles[6]; /**< Observed Task handles; fixture-owned, no Init reset. */
+static unsigned                 rejected; /**< Rejected service observations; fixture-owned, no Init reset. */
+static bool                     preempt;  /**< Main-owned preempt selection before StartOS; no Init reset. */
+void
+Os_TestBeforeActivationLock(void)
 {
     static bool closing_injected;
     if ((strcmp(scenario, "close-admission") == 0) && !closing_injected)
@@ -56,7 +54,8 @@ void            Os_TestBeforeActivationLock(void)
         Os_BackendRequestShutdown(E_OK);
     }
 }
-void Os_TestAtActivationAdmission(unsigned point)
+void
+Os_TestAtActivationAdmission(unsigned point)
 {
     if (((strcmp(scenario, "close-ready") == 0) && (point == 0u)) ||
         ((strcmp(scenario, "close-accepted") == 0) && (point == 1u)))
@@ -65,7 +64,8 @@ void Os_TestAtActivationAdmission(unsigned point)
         Os_BackendRequestShutdown(E_OK);
     }
 }
-void Os_TestBeforeClose(void)
+void
+Os_TestBeforeClose(void)
 {
     if ((strcmp(scenario, "close-admission") == 0) || (strcmp(scenario, "close-ready") == 0) ||
         (strcmp(scenario, "close-accepted") == 0))
@@ -76,7 +76,8 @@ void Os_TestBeforeClose(void)
     }
 }
 
-static void check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
@@ -84,13 +85,13 @@ static void check(bool condition)
         ShutdownOS(E_OS_STATE);
     }
 }
-static bool same_info(const Os_ActivationInfoType *left, const Os_ActivationInfoType *right)
+static bool
+same_info(const Os_ActivationInfoType *left, const Os_ActivationInfoType *right)
 {
     unsigned i;
     bool     same = (left->state == right->state) && (left->count == right->count) &&
         (left->kernel_sequence == right->kernel_sequence) && (left->events == right->events) &&
-        (left->effective_priority == right->effective_priority) &&
-        (left->resource_count == right->resource_count);
+        (left->effective_priority == right->effective_priority) && (left->resource_count == right->resource_count);
     for (i = 0u; i < OS_MAX_RESOURCES; ++i)
     {
         if (left->resources[i] != right->resources[i])
@@ -109,7 +110,8 @@ static bool same_info(const Os_ActivationInfoType *left, const Os_ActivationInfo
 }
 
 /* This observer reads actual TCB state/keys independently of automotive APIs. */
-void Os_TestObserve(void)
+void
+Os_TestObserve(void)
 {
     unsigned i;
     ++observations;
@@ -155,7 +157,8 @@ void Os_TestObserve(void)
     }
 }
 
-static void expect_rejection(TaskType id, StatusType expected)
+static void
+expect_rejection(TaskType id, StatusType expected)
 {
     Os_ActivationInfoType before[6];
     Os_ActivationInfoType after;
@@ -173,14 +176,16 @@ static void expect_rejection(TaskType id, StatusType expected)
     ++rejected;
 }
 
-static void finish(void)
+static void
+finish(void)
 {
     (void)TerminateTask();
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
 
-static uint32_t test_isr(void)
+static uint32_t
+test_isr(void)
 {
     Os_ActivationInfoType before;
     Os_ActivationInfoType after;
@@ -200,7 +205,8 @@ static uint32_t test_isr(void)
     return 0u;
 }
 
-void StartupHook(void)
+void
+StartupHook(void)
 {
     unsigned      i;
     TaskStateType state = 99u;
@@ -220,7 +226,8 @@ void StartupHook(void)
     }
 }
 
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     TaskStateType state = 99u;
     if ((ActivateTask(1u) != E_OS_CALLEVEL) || (TerminateTask() != E_OS_CALLEVEL) ||
@@ -255,7 +262,8 @@ void ShutdownHook(StatusType Error)
     }
 }
 
-static void inspect_requests(TaskType id, unsigned count, uint64_t first, uint64_t second)
+static void
+inspect_requests(TaskType id, unsigned count, uint64_t first, uint64_t second)
 {
     Os_ActivationInfoType info;
     check(Os_TargetInspectActivation(id, &info) == E_OK);
@@ -270,7 +278,8 @@ static void inspect_requests(TaskType id, unsigned count, uint64_t first, uint64
     }
 }
 
-static void launcher(void)
+static void
+launcher(void)
 {
     TaskStateType state = 99u;
     Os_TargetTrace('L');
@@ -363,7 +372,8 @@ static void launcher(void)
     finish();
 }
 
-static void task_a(void)
+static void
+task_a(void)
 {
     volatile unsigned              local   = 0x12345678u;
     const volatile unsigned *const address = &local;
@@ -404,13 +414,15 @@ static void task_a(void)
     }
     finish();
 }
-static void task_b(void)
+static void
+task_b(void)
 {
     ++b_entries;
     Os_TargetTrace((b_entries == 1u) ? 'B' : 'D');
     finish();
 }
-static void task_h(void)
+static void
+task_h(void)
 {
     Os_ActivationInfoType info;
     ++h_entries;
@@ -419,14 +431,16 @@ static void task_h(void)
     Os_TargetTrace('H');
     finish();
 }
-static void task_e(void)
+static void
+task_e(void)
 {
     ++e_entries;
     expect_rejection(4u, E_OS_LIMIT);
     Os_TargetTrace('E');
     finish();
 }
-static void monitor(void)
+static void
+monitor(void)
 {
     unsigned i;
     check((a_entries == expected_a) && (b_entries == expected_b) && (e_entries == expected_e));
@@ -442,7 +456,8 @@ static void monitor(void)
     ShutdownOS(E_OK);
 }
 
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
         {0u, task_name_0, launcher, 4u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
@@ -451,9 +466,8 @@ int main(int argc, char **argv)
         {3u, task_name_3, task_h, 3u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {4u, task_name_4, task_e, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {5u, task_name_5, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
-    const Os_TargetConfigType config =
-        {tasks, 6u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
-    StatusType prepared;
+    const Os_TargetConfigType config = {tasks, 6u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    StatusType                prepared;
     scenario      = (argc == 2) ? argv[1] : "aab";
     configuration = tasks;
     preempt       = true;

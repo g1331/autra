@@ -15,41 +15,48 @@
 
 static unsigned runtime_errors;
 static boolean  nm_locked;
-Std_ReturnType  PduR_CanNmTriggerTransmit(PduIdType id, PduInfoType *info)
+Std_ReturnType
+PduR_CanNmTriggerTransmit(PduIdType id, PduInfoType *info)
 {
     (void)id;
     (void)info;
     TEST_FAIL_MESSAGE("No user PDU configured");
     return E_NOT_OK;
 }
-void PduR_CanNmTxConfirmation(PduIdType id, Std_ReturnType result)
+void
+PduR_CanNmTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     (void)id;
     (void)result;
     TEST_FAIL_MESSAGE("No user PDU configured");
 }
-void CanSM_TxTimeoutException(NetworkHandleType id)
+void
+CanSM_TxTimeoutException(NetworkHandleType id)
 {
     (void)id;
     TEST_FAIL_MESSAGE("No PN deadline configured");
 }
-void ComM_Nm_UpdateERA(NetworkHandleType network, const uint8 *data)
+void
+ComM_Nm_UpdateERA(NetworkHandleType network, const uint8 *data)
 {
     (void)network;
     (void)data;
     TEST_FAIL_MESSAGE("No ERA configured");
 }
-void ComM_Nm_UpdateEIRA(const uint8 *data)
+void
+ComM_Nm_UpdateEIRA(const uint8 *data)
 {
     (void)data;
     TEST_FAIL_MESSAGE("No EIRA configured");
 }
-void SchM_Enter_Nm_NM_STATE(void)
+void
+SchM_Enter_Nm_NM_STATE(void)
 {
     TEST_ASSERT_FALSE(nm_locked);
     nm_locked = TRUE;
 }
-void SchM_Exit_Nm_NM_STATE(void)
+void
+SchM_Exit_Nm_NM_STATE(void)
 {
     TEST_ASSERT_TRUE(nm_locked);
     nm_locked = FALSE;
@@ -73,7 +80,8 @@ static uint8     sent_cbv;
 static boolean   reject;
 static boolean   misroute;
 
-static uint16 current(void)
+static uint16
+current(void)
 {
     return pthread_equal(pthread_self(), caller) ? CALLER : destination;
 }
@@ -85,14 +93,16 @@ typedef struct
     Std_ReturnType     status;
 } Invocation;
 
-static void *run(void *argument)
+static void *
+run(void *argument)
 {
     Invocation *invocation = argument;
     invocation->status     = invocation->execute(invocation->call);
     return NULL;
 }
 
-static Std_ReturnType forward(uint16 target, Nm_ExecuteType execute, const Nm_CallType *call)
+static Std_ReturnType
+forward(uint16 target, Nm_ExecuteType execute, const Nm_CallType *call)
 {
     pthread_t  thread;
     Invocation invocation = {execute, call, E_NOT_OK};
@@ -109,7 +119,8 @@ static Std_ReturnType forward(uint16 target, Nm_ExecuteType execute, const Nm_Ca
 
 static const Nm_ChannelConfigType binding = {NETWORK, NM_BUSNM_CANNM, BUS, FALSE, 0u, 0u};
 static unsigned                   failures;
-static void                       indication_failed(NetworkHandleType network, uint8 service)
+static void
+indication_failed(NetworkHandleType network, uint8 service)
 {
     TEST_ASSERT_EQUAL_UINT(CALLER, current());
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
@@ -133,39 +144,47 @@ static const CanNm_ChannelConfigType channel   = {
 static const CanNm_RxPduType  receive = {RX, NETWORK};
 static const CanNm_ConfigType config  = {&channel, 1u, &receive, 1u, FALSE};
 
-void SchM_Enter_CanNm_CANNM_STATE(void)
+void
+SchM_Enter_CanNm_CANNM_STATE(void)
 {
     bus_owner = current();
 }
-void SchM_Exit_CanNm_CANNM_STATE(void)
+void
+SchM_Exit_CanNm_CANNM_STATE(void)
 {
 }
-void ComM_Nm_NetworkMode(NetworkHandleType network)
+void
+ComM_Nm_NetworkMode(NetworkHandleType network)
 {
     if (network == NETWORK)
     {
         comm_owner = current();
     }
 }
-void ComM_Nm_NetworkStartIndication(NetworkHandleType network)
+void
+ComM_Nm_NetworkStartIndication(NetworkHandleType network)
 {
     (void)network;
 }
-void ComM_Nm_PrepareBusSleepMode(NetworkHandleType network)
+void
+ComM_Nm_PrepareBusSleepMode(NetworkHandleType network)
 {
     (void)network;
 }
-void ComM_Nm_BusSleepMode(NetworkHandleType network)
+void
+ComM_Nm_BusSleepMode(NetworkHandleType network)
 {
     (void)network;
 }
-Std_ReturnType LSduR_CanNmTransmit(PduIdType id, const PduInfoType *pdu)
+Std_ReturnType
+LSduR_CanNmTransmit(PduIdType id, const PduInfoType *pdu)
 {
     (void)id;
     sent_cbv = pdu->SduDataPtr[0];
     return E_OK;
 }
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     (void)module;
     (void)instance;
@@ -174,7 +193,8 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
     ++errors;
     return E_OK;
 }
-Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_EQUAL_UINT(31u, module);
     TEST_ASSERT_EQUAL_UINT(0u, instance);
@@ -184,16 +204,19 @@ Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 servi
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     caller = pthread_self();
 }
-void tearDown(void)
+void
+tearDown(void)
 {
 }
 
 /* Verifies: SWS_Nm_00243, 00485, 00486 */
-static void test_synchronous_owner_dispatch_with_det_off(void)
+static void
+test_synchronous_owner_dispatch_with_det_off(void)
 {
     uint8             frame[]             = {0u, 0x72u, 0xaau, 0xbbu};
     const PduInfoType pdu                 = {frame, NULL_PTR, sizeof(frame)};
@@ -249,7 +272,8 @@ static void test_synchronous_owner_dispatch_with_det_off(void)
     TEST_ASSERT_EQUAL_UINT(0u, errors);
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(test_synchronous_owner_dispatch_with_det_off);

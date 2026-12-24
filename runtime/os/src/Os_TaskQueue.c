@@ -20,8 +20,7 @@
 
 #define OS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Os_MemMap.h"
-OS_MEMMAP static StaticTask_t
-    task_memory[OS_MAX_TASKS + 2u]; /**< Native Task TCBs; kernel port lock; no Init reset. */
+OS_MEMMAP static StaticTask_t task_memory[OS_MAX_TASKS + 2u]; /**< Native Task TCBs; kernel port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -33,53 +32,45 @@ OS_MEMMAP static StaticTask_t
 
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP static StackType_t
-    task_buffers[OS_MAX_TASKS + 2u][512]; /**< Kernel-owned 512-word buffers; no Init reset. */
+OS_MEMMAP static StackType_t task_buffers[OS_MAX_TASKS + 2u][512]; /**< Kernel-owned 512-word buffers; no Init reset. */
 
 OS_MEMMAP static Os_ActivationQueueType
     activations[OS_MAX_TASKS]; /**< Activation FIFO ledger; OS port lock; no Init reset. */
 
-OS_MEMMAP static uint64
-    ready_sequences[OS_MAX_TASKS]; /**< Live rebased ready stamps; OS port lock; no Init reset. */
+OS_MEMMAP static uint64 ready_sequences[OS_MAX_TASKS]; /**< Live rebased ready stamps; OS port lock; no Init reset. */
 
 OS_MEMMAP static uint64 request_sequence; /**< Live rebased FIFO stamp; port lock; no Init reset. */
 
-OS_MEMMAP Os_ArtiTaskStateType
-    Os_ArtiTasks[OS_MAX_TASKS]; /**< Observed Task state; OS port lock; no Init reset. */
+OS_MEMMAP Os_ArtiTaskStateType Os_ArtiTasks[OS_MAX_TASKS]; /**< Observed Task state; OS port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
-OS_MEMMAP static TaskHandle_t
-    task_handles[OS_MAX_TASKS]; /**< Bootstrap-published Task handles; no Init reset. */
+OS_MEMMAP static TaskHandle_t task_handles[OS_MAX_TASKS]; /**< Bootstrap-published Task handles; no Init reset. */
 
 OS_MEMMAP const struct Os_NativeStackType
     *Os_ArtiTaskStacks[OS_MAX_TASKS]; /**< Observed stack pointers; port lock; no Init reset. */
 
-OS_MEMMAP const void
-    *Os_ArtiTaskContexts[OS_MAX_TASKS]; /**< Observed context pointers; port lock; no Init reset. */
+OS_MEMMAP const void *Os_ArtiTaskContexts[OS_MAX_TASKS]; /**< Observed context pointers; port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_VAR_INIT_32
 #include "Os_MemMap.h"
-OS_MEMMAP static uint32 running_hook_task =
-    OS_MAX_TASKS; /**< RUNNING hook identity; OS port lock; no Init reset. */
+OS_MEMMAP static uint32 running_hook_task = OS_MAX_TASKS; /**< RUNNING hook identity; OS port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_INIT_32
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_VAR_INIT_8
 #include "Os_MemMap.h"
-OS_MEMMAP TaskType Os_ArtiRunningTask =
-    INVALID_TASK; /**< Observed RUNNING Task; port lock; no Init reset. */
+OS_MEMMAP TaskType Os_ArtiRunningTask = INVALID_TASK; /**< Observed RUNNING Task; port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_INIT_8
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
-OS_MEMMAP static uint8
-    arti_completed[OS_MAX_TASKS]; /**< Completion observation flags; port lock; no Init reset. */
+OS_MEMMAP static uint8 arti_completed[OS_MAX_TASKS]; /**< Completion observation flags; port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
 
@@ -106,7 +97,8 @@ OS_MEMMAP static Os_OrderReferenceType
 #include "Os_MemMap.h"
 OS_MEMMAP static void Os_BackendMissingEnd(void);
 
-OS_MEMMAP uint32 Os_BackendTaskSlot(const StaticTask_t *memory)
+OS_MEMMAP uint32
+Os_BackendTaskSlot(const StaticTask_t *memory)
 {
     uint32 i = 0u;
     while ((i < Os_Config->task_count) && (&task_memory[i] != memory))
@@ -116,7 +108,8 @@ OS_MEMMAP uint32 Os_BackendTaskSlot(const StaticTask_t *memory)
     return i;
 }
 
-OS_MEMMAP uint32 Os_BackendTaskIndex(TaskType id)
+OS_MEMMAP uint32
+Os_BackendTaskIndex(TaskType id)
 {
     uint32 i;
     for (i = 0u; i < Os_Config->task_count; ++i)
@@ -129,22 +122,26 @@ OS_MEMMAP uint32 Os_BackendTaskIndex(TaskType id)
     return OS_MAX_TASKS;
 }
 
-OS_MEMMAP TaskHandle_t Os_BackendTaskHandle(uint32 index)
+OS_MEMMAP TaskHandle_t
+Os_BackendTaskHandle(uint32 index)
 {
     return task_handles[index];
 }
 
-OS_MEMMAP uint32 Os_BackendActivationCount(uint32 index)
+OS_MEMMAP uint32
+Os_BackendActivationCount(uint32 index)
 {
     return activations[index].count;
 }
 
-OS_MEMMAP void Os_BackendClearReadySequence(uint32 index)
+OS_MEMMAP void
+Os_BackendClearReadySequence(uint32 index)
 {
     ready_sequences[index] = 0u;
 }
 
-OS_MEMMAP uint32 Os_BackendCurrentTaskIndex(void)
+OS_MEMMAP uint32
+Os_BackendCurrentTaskIndex(void)
 {
     const Os_NativeStackType *stack  = Os_StackCurrent();
     uint32                    result = OS_MAX_TASKS;
@@ -165,7 +162,8 @@ OS_MEMMAP uint32 Os_BackendCurrentTaskIndex(void)
     return result;
 }
 
-OS_MEMMAP sint32 Os_BackendServiceContext(void)
+OS_MEMMAP sint32
+Os_BackendServiceContext(void)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
     Os_BackendGuardService();
@@ -193,7 +191,8 @@ OS_MEMMAP sint32 Os_BackendServiceContext(void)
     return 0;
 }
 
-OS_MEMMAP sint32 Os_BackendTaskOwner(TaskType id)
+OS_MEMMAP sint32
+Os_BackendTaskOwner(TaskType id)
 {
     const uint32 index = Os_BackendCurrentTaskIndex();
     if (index == OS_MAX_TASKS)
@@ -203,12 +202,14 @@ OS_MEMMAP sint32 Os_BackendTaskOwner(TaskType id)
     return (Os_Config->tasks[index].id == id) ? 1 : -1;
 }
 
-OS_MEMMAP sint32 Os_BackendInputOwner(void)
+OS_MEMMAP sint32
+Os_BackendInputOwner(void)
 {
     return Os_BackendTaskOwner(Os_Config->input_task);
 }
 
-OS_MEMMAP StatusType Os_BackendTaskId(TaskRefType id)
+OS_MEMMAP StatusType
+Os_BackendTaskId(TaskRefType id)
 {
     if (Os_BackendServiceContext() == 0)
     {
@@ -233,7 +234,8 @@ OS_MEMMAP StatusType Os_BackendTaskId(TaskRefType id)
     return E_OK;
 }
 
-OS_MEMMAP static void rebase_orders(void)
+OS_MEMMAP static void
+rebase_orders(void)
 {
     uint32 i;
     uint32 j;
@@ -288,7 +290,8 @@ OS_MEMMAP static void rebase_orders(void)
     request_sequence = rank;
 }
 
-OS_MEMMAP uint64 Os_BackendNextReadySequence(uint32 index)
+OS_MEMMAP uint64
+Os_BackendNextReadySequence(uint32 index)
 {
     if (request_sequence == UINT64_MAX)
     {
@@ -299,7 +302,8 @@ OS_MEMMAP uint64 Os_BackendNextReadySequence(uint32 index)
     return ready_sequences[index];
 }
 
-OS_MEMMAP static void append_activation(uint32 index)
+OS_MEMMAP static void
+append_activation(uint32 index)
 {
     Os_ActivationQueueType *queue = &activations[index];
     const uint32            tail  = (queue->head + queue->count) % OS_MAX_ACTIVATIONS;
@@ -313,7 +317,8 @@ OS_MEMMAP static void append_activation(uint32 index)
     ++queue->count;
 }
 
-OS_MEMMAP void Os_BackendLeaveRunning(uint32 index)
+OS_MEMMAP void
+Os_BackendLeaveRunning(uint32 index)
 {
     if ((running_hook_task == index) && (index < OS_MAX_TASKS))
     {
@@ -325,7 +330,8 @@ OS_MEMMAP void Os_BackendLeaveRunning(uint32 index)
     }
 }
 
-OS_MEMMAP void Os_BackendBeforeSelect(const void *current, const void *next)
+OS_MEMMAP void
+Os_BackendBeforeSelect(const void *current, const void *next)
 {
     if (current != next)
     {
@@ -346,7 +352,8 @@ OS_MEMMAP void Os_BackendBeforeSelect(const void *current, const void *next)
     }
 }
 
-OS_MEMMAP void Os_BackendOnSwitch(void)
+OS_MEMMAP void
+Os_BackendOnSwitch(void)
 {
     if (Os_TargetReady() != 0)
     {
@@ -376,7 +383,8 @@ OS_MEMMAP void Os_BackendOnSwitch(void)
     Os_HookObserveTransition();
 }
 
-OS_MEMMAP static TaskStateType native_task_state(uint32 index)
+OS_MEMMAP static TaskStateType
+native_task_state(uint32 index)
 {
     /* A self-suspend inside the critical section defers the native switch.
      * Its waiting predicate is already committed even while it is current. */
@@ -412,7 +420,8 @@ OS_MEMMAP static TaskStateType native_task_state(uint32 index)
     return state;
 }
 
-OS_MEMMAP void Os_BackendArtiObserveTasks(void)
+OS_MEMMAP void
+Os_BackendArtiObserveTasks(void)
 {
     TaskStateType previous[OS_MAX_TASKS]  = {SUSPENDED};
     uint8         completed[OS_MAX_TASKS] = {0u};
@@ -445,9 +454,7 @@ OS_MEMMAP void Os_BackendArtiObserveTasks(void)
         }
         else if ((previous[i] == RUNNING) && (state != RUNNING))
         {
-            Os_ArtiTask(
-                (state == WAITING) ? OS_ARTI_TASK_WAIT : OS_ARTI_TASK_PREEMPT,
-                Os_Config->tasks[i].id);
+            Os_ArtiTask((state == WAITING) ? OS_ARTI_TASK_WAIT : OS_ARTI_TASK_PREEMPT, Os_Config->tasks[i].id);
         }
         else
         {
@@ -477,7 +484,8 @@ OS_MEMMAP void Os_BackendArtiObserveTasks(void)
     }
 }
 
-OS_MEMMAP void vApplicationGetIdleTaskMemory(
+OS_MEMMAP void
+vApplicationGetIdleTaskMemory(
     StaticTask_t          **ppxIdleTaskTCBBuffer,
     StackType_t           **ppxIdleTaskStackBuffer,
     configSTACK_DEPTH_TYPE *puxIdleTaskStackSize)
@@ -487,7 +495,8 @@ OS_MEMMAP void vApplicationGetIdleTaskMemory(
     *puxIdleTaskStackSize   = 512;
 }
 
-OS_MEMMAP void Os_BackendTaskEntry(void *argument)
+OS_MEMMAP void
+Os_BackendTaskEntry(void *argument)
 {
     const uint32 index = Os_BackendTaskSlot(argument);
     configASSERT(index < Os_Config->task_count);
@@ -499,7 +508,8 @@ OS_MEMMAP void Os_BackendTaskEntry(void *argument)
     Os_BackendMissingEnd();
 }
 
-OS_MEMMAP void Os_BackendCreateTasks(AppModeType mode, TaskFunction_t bootstrap_entry)
+OS_MEMMAP void
+Os_BackendCreateTasks(AppModeType mode, TaskFunction_t bootstrap_entry)
 {
     uint32 i;
     for (i = 0u; i < Os_Config->task_count; ++i)
@@ -534,7 +544,8 @@ OS_MEMMAP void Os_BackendCreateTasks(AppModeType mode, TaskFunction_t bootstrap_
             &task_memory[OS_MAX_TASKS]) != NULL);
 }
 
-OS_MEMMAP void Os_BackendResumeAutostartTasks(AppModeType mode)
+OS_MEMMAP void
+Os_BackendResumeAutostartTasks(AppModeType mode)
 {
     uint32 i;
     for (i = 0u; i < Os_Config->task_count; ++i)
@@ -546,7 +557,8 @@ OS_MEMMAP void Os_BackendResumeAutostartTasks(AppModeType mode)
     }
 }
 
-OS_MEMMAP StatusType Os_BackendState(TaskType id, TaskStateRefType state)
+OS_MEMMAP StatusType
+Os_BackendState(TaskType id, TaskStateRefType state)
 {
     uint32 i;
     Os_StackCheck();
@@ -591,7 +603,8 @@ OS_MEMMAP StatusType Os_BackendState(TaskType id, TaskStateRefType state)
     return E_OS_ID;
 }
 
-OS_MEMMAP StatusType Os_BackendActivate(TaskType id)
+OS_MEMMAP StatusType
+Os_BackendActivate(TaskType id)
 {
     uint32                        index;
     const Os_ActivationQueueType *queue;
@@ -659,11 +672,8 @@ OS_MEMMAP StatusType Os_BackendActivate(TaskType id)
     return E_OK;
 }
 
-OS_MEMMAP static StatusType complete_activation_check(
-    uint32 index,
-    uint32 target,
-    sint32 chain,
-    sint32 returned)
+OS_MEMMAP static StatusType
+complete_activation_check(uint32 index, uint32 target, sint32 chain, sint32 returned)
 {
     if ((Os_BackendHasOwnedResources(index) != 0) && (returned == 0))
     {
@@ -673,19 +683,15 @@ OS_MEMMAP static StatusType complete_activation_check(
     {
         return E_OS_STATE;
     }
-    if ((chain != 0) && (target != index) &&
-        (activations[target].count >= Os_Config->tasks[target].activation_limit))
+    if ((chain != 0) && (target != index) && (activations[target].count >= Os_Config->tasks[target].activation_limit))
     {
         return E_OS_LIMIT;
     }
     return E_OK;
 }
 
-OS_MEMMAP static void complete_activation_commit(
-    uint32       index,
-    TaskHandle_t current,
-    uint32       target,
-    sint32       chain)
+OS_MEMMAP static void
+complete_activation_commit(uint32 index, TaskHandle_t current, uint32 target, sint32 chain)
 {
     Os_ActivationQueueType *queue = &activations[index];
     if ((chain != 0) && (request_sequence == UINT64_MAX))
@@ -695,10 +701,7 @@ OS_MEMMAP static void complete_activation_commit(
     if ((chain != 0) && (target != index))
     {
         /* Keep the kernel query inside the assertion's evaluation boundary. */
-        configASSERT(
-            (activations[target].count != 0u)
-                ? TRUE
-                : (eTaskGetState(task_handles[target]) == eSuspended));
+        configASSERT((activations[target].count != 0u) ? TRUE : (eTaskGetState(task_handles[target]) == eSuspended));
     }
     /* PostTaskHook observes the outgoing activation while still RUNNING,
      * before changing its queue/state or releasing its internal resource. */
@@ -713,9 +716,7 @@ OS_MEMMAP static void complete_activation_commit(
         append_activation(target);
         if (target != index)
         {
-            vTaskOsSetReadySequence(
-                task_handles[target],
-                activations[target].requests[activations[target].head]);
+            vTaskOsSetReadySequence(task_handles[target], activations[target].requests[activations[target].head]);
             if (activations[target].count == 1u)
             {
                 vTaskResume(task_handles[target]);
@@ -726,7 +727,8 @@ OS_MEMMAP static void complete_activation_commit(
     vTaskOsSetReadySequence(current, ready_sequences[index]);
 }
 
-OS_MEMMAP static StatusType complete_activation(TaskType id, sint32 chain, sint32 returned)
+OS_MEMMAP static StatusType
+complete_activation(TaskType id, sint32 chain, sint32 returned)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
     uint32                    index;
@@ -795,17 +797,20 @@ OS_MEMMAP static StatusType complete_activation(TaskType id, sint32 chain, sint3
     Os_PortRestart();
 }
 
-OS_MEMMAP StatusType Os_BackendFinish(void)
+OS_MEMMAP StatusType
+Os_BackendFinish(void)
 {
     return complete_activation(0u, 0, 0);
 }
 
-OS_MEMMAP StatusType Os_BackendChain(TaskType id)
+OS_MEMMAP StatusType
+Os_BackendChain(TaskType id)
 {
     return complete_activation(id, 1, 0);
 }
 
-OS_MEMMAP static void Os_BackendMissingEnd(void)
+OS_MEMMAP static void
+Os_BackendMissingEnd(void)
 {
     const Os_ErrorParametersType arguments = {.service_terminate_task = {0u}};
     Os_StackCheck();
@@ -816,7 +821,8 @@ OS_MEMMAP static void Os_BackendMissingEnd(void)
     Os_BackendShutdown(E_OS_STATE);
 }
 
-OS_MEMMAP StatusType Os_BackendInspect(TaskType id, Os_ActivationInfoType *info)
+OS_MEMMAP StatusType
+Os_BackendInspect(TaskType id, Os_ActivationInfoType *info)
 {
     uint32                index;
     uint32                j;
@@ -841,8 +847,7 @@ OS_MEMMAP StatusType Os_BackendInspect(TaskType id, Os_ActivationInfoType *info)
     snapshot.count = activations[index].count;
     for (j = 0u; j < snapshot.count; ++j)
     {
-        snapshot.requests[j] =
-            activations[index].requests[(activations[index].head + j) % OS_MAX_ACTIVATIONS];
+        snapshot.requests[j] = activations[index].requests[(activations[index].head + j) % OS_MAX_ACTIVATIONS];
     }
     snapshot.kernel_sequence    = ullTaskOsReadySequence(task_handles[index]);
     snapshot.events             = Os_BackendTaskEvents(index);
@@ -861,7 +866,8 @@ OS_MEMMAP StatusType Os_BackendInspect(TaskType id, Os_ActivationInfoType *info)
 #if defined(OS_ACTIVATION_TESTS) && (OS_ACTIVATION_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_TargetTestSequence(uint64 sequence)
+OS_MEMMAP void
+Os_TargetTestSequence(uint64 sequence)
 {
     taskENTER_CRITICAL();
     configASSERT(sequence >= request_sequence);
@@ -869,7 +875,8 @@ OS_MEMMAP void Os_TargetTestSequence(uint64 sequence)
     taskEXIT_CRITICAL();
 }
 
-OS_MEMMAP uint32 Os_TargetTestPending(TaskType id)
+OS_MEMMAP uint32
+Os_TargetTestPending(TaskType id)
 {
     const uint32 index = Os_BackendTaskIndex(id);
     configASSERT(InterlockedCompareExchange(&Os_Closing, 0, 0) != 0);

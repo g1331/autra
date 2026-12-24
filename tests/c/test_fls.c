@@ -23,7 +23,8 @@ static struct
     boolean  held;
 } events; /**< Test observations and lock state, reset before each case. */
 
-static void job_end(void)
+static void
+job_end(void)
 {
     TEST_ASSERT_FALSE(events.held);
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
@@ -31,7 +32,8 @@ static void job_end(void)
     ++events.success;
 }
 
-static void job_error(void)
+static void
+job_error(void)
 {
     TEST_ASSERT_FALSE(events.held);
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
@@ -52,19 +54,22 @@ static const Fls_ConfigType  config      = {
     .job_error    = job_error,
     .storage      = &storage};
 
-void SchM_Enter_Fls_FLS_STATE(void)
+void
+SchM_Enter_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_FALSE(events.held);
     events.held = TRUE;
 }
 
-void SchM_Exit_Fls_FLS_STATE(void)
+void
+SchM_Exit_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_TRUE(events.held);
     events.held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(events.held);
     TEST_ASSERT_EQUAL_UINT(FLS_MODULE_ID, ModuleId);
@@ -75,7 +80,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(events.held);
     TEST_ASSERT_EQUAL_UINT(FLS_MODULE_ID, ModuleId);
@@ -86,13 +92,15 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&events, 0, sizeof(events));
     (void)remove(image_path);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     if (Fls_GetStatus() != MEMIF_UNINIT)
     {
@@ -105,20 +113,23 @@ void tearDown(void)
     (void)remove(image_path);
 }
 
-static void initialize(void)
+static void
+initialize(void)
 {
     Fls_Init(&config);
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
 }
 
-static void assert_pending(void)
+static void
+assert_pending(void)
 {
     TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, Fls_GetStatus());
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fls_GetJobResult());
 }
 
-static void assert_erased(const uint8 *bytes, unsigned length)
+static void
+assert_erased(const uint8 *bytes, unsigned length)
 {
     for (unsigned i = 0u; i < length; ++i)
     {
@@ -126,7 +137,8 @@ static void assert_erased(const uint8 *bytes, unsigned length)
     }
 }
 
-static void verify_backing(const uint8 *expected)
+static void
+verify_backing(const uint8 *expected)
 {
     uint8 file_bytes[TEST_FLS_TOTAL_SIZE];
     FILE *file = fopen(image_path, "rb");
@@ -138,7 +150,8 @@ static void verify_backing(const uint8 *expected)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, file_bytes, sizeof(file_bytes));
 }
 
-static void test_SWS_Fls_00040_jobs_progress_only_in_bounded_ticks(void)
+static void
+test_SWS_Fls_00040_jobs_progress_only_in_bounded_ticks(void)
 {
     /* Verifies: SWS_Fls_00037, 00220, 00225, 00238, 00239, 00323, 00324 */
     uint8 readback[sizeof(payload)] = {0u};
@@ -185,7 +198,8 @@ static void test_SWS_Fls_00040_jobs_progress_only_in_bounded_ticks(void)
     TEST_ASSERT_EQUAL_UINT(0u, events.failed);
 }
 
-static void test_validation_keeps_queue_and_result(void)
+static void
+test_validation_keeps_queue_and_result(void)
 {
     TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
     Fls_Init(NULL_PTR);
@@ -217,7 +231,8 @@ static void test_validation_keeps_queue_and_result(void)
     TEST_ASSERT_EQUAL_UINT(1u, events.success);
 }
 
-static void test_SWS_Fls_00200_nor_programming_and_comparison(void)
+static void
+test_SWS_Fls_00200_nor_programming_and_comparison(void)
 {
     const uint8 illegal[] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
     initialize();
@@ -247,36 +262,30 @@ static void test_SWS_Fls_00200_nor_programming_and_comparison(void)
     TEST_ASSERT_EQUAL_UINT(1u, events.det_runtime);
 }
 
-static void test_SWS_Fls_00221_erase_preserves_the_neighboring_sector(void)
+static void
+test_SWS_Fls_00221_erase_preserves_the_neighboring_sector(void)
 {
     /* Verifies: SWS_Fls_00226 */
     initialize();
     TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, TEST_FLS_PAGE_SIZE));
     Fls_MainFunction();
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
-    TEST_ASSERT_EQUAL_UINT(
-        E_OK,
-        Fls_Write(TEST_FLS_SECTOR_SIZE, &payload[TEST_FLS_PAGE_SIZE], TEST_FLS_PAGE_SIZE));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(TEST_FLS_SECTOR_SIZE, &payload[TEST_FLS_PAGE_SIZE], TEST_FLS_PAGE_SIZE));
     Fls_MainFunction();
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(
-        &payload[TEST_FLS_PAGE_SIZE],
-        &image[TEST_FLS_SECTOR_SIZE],
-        TEST_FLS_PAGE_SIZE);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&payload[TEST_FLS_PAGE_SIZE], &image[TEST_FLS_SECTOR_SIZE], TEST_FLS_PAGE_SIZE);
 
     TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Erase(TEST_FLS_SECTOR_SIZE, TEST_FLS_SECTOR_SIZE));
     assert_pending();
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(
-        &payload[TEST_FLS_PAGE_SIZE],
-        &image[TEST_FLS_SECTOR_SIZE],
-        TEST_FLS_PAGE_SIZE);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(&payload[TEST_FLS_PAGE_SIZE], &image[TEST_FLS_SECTOR_SIZE], TEST_FLS_PAGE_SIZE);
     Fls_MainFunction();
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
     assert_erased(&image[TEST_FLS_SECTOR_SIZE], TEST_FLS_SECTOR_SIZE);
     TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, TEST_FLS_PAGE_SIZE);
 }
 
-static void test_cancel_commits_only_completed_ticks(void)
+static void
+test_cancel_commits_only_completed_ticks(void)
 {
     initialize();
     TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, sizeof(payload)));
@@ -291,7 +300,8 @@ static void test_cancel_commits_only_completed_ticks(void)
     assert_erased(&image[TEST_FLS_PAGE_SIZE], TEST_FLS_PAGE_SIZE);
 }
 
-static void test_torn_write_survives_reinitialization(void)
+static void
+test_torn_write_survives_reinitialization(void)
 {
     uint8 expected[TEST_FLS_TOTAL_SIZE];
     (void)memset(expected, 0xFF, sizeof(expected));
@@ -311,7 +321,8 @@ static void test_torn_write_survives_reinitialization(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, image, sizeof(image));
 }
 
-static void test_torn_erase_survives_reinitialization(void)
+static void
+test_torn_erase_survives_reinitialization(void)
 {
     uint8 expected[TEST_FLS_TOTAL_SIZE] = {0u};
     initialize();
@@ -334,7 +345,8 @@ static void test_torn_erase_survives_reinitialization(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, image, sizeof(image));
 }
 
-static void test_torn_ram_only_write_survives_simulated_reset(void)
+static void
+test_torn_ram_only_write_survives_simulated_reset(void)
 {
     static Fls_ConfigType volatile_config;
     volatile_config         = config;
@@ -351,7 +363,8 @@ static void test_torn_ram_only_write_survives_simulated_reset(void)
     assert_erased(&image[2], TEST_FLS_TOTAL_SIZE - 2u);
 }
 
-static void test_file_failure_refuses_further_jobs_until_reload(void)
+static void
+test_file_failure_refuses_further_jobs_until_reload(void)
 {
     uint8 readback[sizeof(payload)] = {0u};
     initialize();
@@ -374,7 +387,8 @@ static void test_file_failure_refuses_further_jobs_until_reload(void)
     assert_erased(readback, sizeof(readback));
 }
 
-static void test_SWS_Fls_00004_uninit_and_reinit_and_setmode_checks(void)
+static void
+test_SWS_Fls_00004_uninit_and_reinit_and_setmode_checks(void)
 {
     /* Verifies: SWS_Fls_00004, 00015, 00020, 00021, 00022, 00023, 00026, 00027, 00030, 00033 */
     /* Verifies: SWS_Fls_00034, 00035, 00036, 00039, 00065, 00066, 00097, 00098, 00099, 00100 */
@@ -418,7 +432,8 @@ static void test_SWS_Fls_00004_uninit_and_reinit_and_setmode_checks(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_SWS_Fls_00040_jobs_progress_only_in_bounded_ticks);

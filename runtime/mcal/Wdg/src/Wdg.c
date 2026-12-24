@@ -63,7 +63,7 @@ typedef struct
     WdgIf_ModeType mode;                 /**< Active driver operating mode. */
     uint16         remaining_timeout_ms; /**< Remaining countdown window in ms. */
     uint32         trigger_count;        /**< Count of nonzero trigger refreshes since Wdg_Init. */
-    boolean        reset_triggered; /**< TRUE once timeout expired or zero trigger forced reset. */
+    boolean        reset_triggered;      /**< TRUE once timeout expired or zero trigger forced reset. */
 } Wdg_RuntimeStateType;
 
 /* ============================================================================
@@ -93,12 +93,14 @@ static Wdg_RuntimeStateType wdg_state WDG_VAR_CLEARED;
 #define WDG_START_SEC_CODE
 #include "Wdg_MemMap.h"
 
-static WDG_CODE boolean wdg_valid_mode(WdgIf_ModeType mode)
+static WDG_CODE boolean
+wdg_valid_mode(WdgIf_ModeType mode)
 {
     return (mode == WDGIF_OFF_MODE) || (mode == WDGIF_SLOW_MODE) || (mode == WDGIF_FAST_MODE);
 }
 
-static WDG_CODE void wdg_report_det(boolean enabled, uint8 api_id, uint8 error_id)
+static WDG_CODE void
+wdg_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != WDG_ERROR_NONE))
     {
@@ -110,7 +112,8 @@ static WDG_CODE void wdg_report_det(boolean enabled, uint8 api_id, uint8 error_i
  *  [07] PUBLIC API
  * ============================================================================ */
 
-WDG_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr)
+WDG_CODE void
+Wdg_Init(const Wdg_ConfigType *ConfigPtr)
 {
     uint8   det_error   = WDG_ERROR_NONE;
     boolean det_enabled = TRUE;
@@ -146,7 +149,8 @@ WDG_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr)
     }
 }
 
-WDG_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode)
+WDG_CODE Std_ReturnType
+Wdg_SetMode(WdgIf_ModeType Mode)
 {
     Std_ReturnType status      = E_NOT_OK;
     uint8          det_error   = WDG_ERROR_NONE;
@@ -159,8 +163,7 @@ WDG_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode)
     else
     {
         det_enabled = wdg_configuration->dev_error_detect;
-        if ((!wdg_valid_mode(Mode)) ||
-            ((Mode == WDGIF_OFF_MODE) && (wdg_configuration->disable_allowed == FALSE)))
+        if ((!wdg_valid_mode(Mode)) || ((Mode == WDGIF_OFF_MODE) && (wdg_configuration->disable_allowed == FALSE)))
         {
             det_error = WDG_E_PARAM_MODE;
         }
@@ -188,7 +191,8 @@ WDG_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode)
     return status;
 }
 
-WDG_CODE void Wdg_SetTriggerCondition(uint16 timeout)
+WDG_CODE void
+Wdg_SetTriggerCondition(uint16 timeout)
 {
     uint8   det_error   = WDG_ERROR_NONE;
     boolean det_enabled = TRUE;
@@ -230,7 +234,8 @@ WDG_CODE void Wdg_SetTriggerCondition(uint16 timeout)
     wdg_report_det(det_enabled, WDG_SET_TRIGGER_ID, det_error);
 }
 
-WDG_CODE void Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo)
+WDG_CODE void
+Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
@@ -253,11 +258,12 @@ WDG_CODE void Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-WDG_CODE void Wdg_HostAdvanceMs(uint32 ElapsedMs)
+WDG_CODE void
+Wdg_HostAdvanceMs(uint32 ElapsedMs)
 {
     SchM_Enter_Wdg_WDG_STATE();
-    if ((wdg_state.initialized == TRUE) && (wdg_state.mode != WDGIF_OFF_MODE) &&
-        (wdg_state.reset_triggered == FALSE) && (ElapsedMs > 0u))
+    if ((wdg_state.initialized == TRUE) && (wdg_state.mode != WDGIF_OFF_MODE) && (wdg_state.reset_triggered == FALSE) &&
+        (ElapsedMs > 0u))
     {
         if (ElapsedMs >= (uint32)wdg_state.remaining_timeout_ms)
         {
@@ -266,14 +272,14 @@ WDG_CODE void Wdg_HostAdvanceMs(uint32 ElapsedMs)
         }
         else
         {
-            wdg_state.remaining_timeout_ms =
-                (uint16)((uint32)wdg_state.remaining_timeout_ms - ElapsedMs);
+            wdg_state.remaining_timeout_ms = (uint16)((uint32)wdg_state.remaining_timeout_ms - ElapsedMs);
         }
     }
     SchM_Exit_Wdg_WDG_STATE();
 }
 
-WDG_CODE Std_ReturnType Wdg_HostGetState(Wdg_HostStateType *StatePtr)
+WDG_CODE Std_ReturnType
+Wdg_HostGetState(Wdg_HostStateType *StatePtr)
 {
     Std_ReturnType status = E_NOT_OK;
     if (StatePtr != NULL_PTR)

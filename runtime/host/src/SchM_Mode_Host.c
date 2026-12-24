@@ -39,22 +39,26 @@
 
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_ComM_COMM_STATE(void)
+RTE_Rte_CODE void
+SchM_Enter_ComM_COMM_STATE(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_COMM);
 }
 
-RTE_Rte_CODE void SchM_Exit_ComM_COMM_STATE(void)
+RTE_Rte_CODE void
+SchM_Exit_ComM_COMM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_COMM);
 }
 
-RTE_Rte_CODE void SchM_Enter_BswM_BSWM_STATE(void)
+RTE_Rte_CODE void
+SchM_Enter_BswM_BSWM_STATE(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_BSWM);
 }
 
-RTE_Rte_CODE void SchM_Exit_BswM_BSWM_STATE(void)
+RTE_Rte_CODE void
+SchM_Exit_BswM_BSWM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_BSWM);
 }
@@ -63,12 +67,14 @@ RTE_Rte_CODE void SchM_Exit_BswM_BSWM_STATE(void)
 #if (ECU_CANSM_ENABLED == STD_ON)
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_CanSM_CANSM_STATE(void)
+RTE_Rte_CODE void
+SchM_Enter_CanSM_CANSM_STATE(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_CANSM);
 }
 
-RTE_Rte_CODE void SchM_Exit_CanSM_CANSM_STATE(void)
+RTE_Rte_CODE void
+SchM_Exit_CanSM_CANSM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_CANSM);
 }
@@ -78,21 +84,25 @@ RTE_Rte_CODE void SchM_Exit_CanSM_CANSM_STATE(void)
 #if (ECU_CANNM_ENABLED == STD_ON)
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_Nm_NM_STATE(void)
+RTE_Rte_CODE void
+SchM_Enter_Nm_NM_STATE(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_NM);
 }
-RTE_Rte_CODE void SchM_Exit_Nm_NM_STATE(void)
+RTE_Rte_CODE void
+SchM_Exit_Nm_NM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_NM);
 }
 
-RTE_Rte_CODE void SchM_Enter_CanNm_CANNM_STATE(void)
+RTE_Rte_CODE void
+SchM_Enter_CanNm_CANNM_STATE(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_CANNM);
 }
 
-RTE_Rte_CODE void SchM_Exit_CanNm_CANNM_STATE(void)
+RTE_Rte_CODE void
+SchM_Exit_CanNm_CANNM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_CANNM);
 }

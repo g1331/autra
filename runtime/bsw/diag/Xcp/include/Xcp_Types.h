@@ -28,11 +28,9 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "Xcp_Types.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Xcp_Types.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 

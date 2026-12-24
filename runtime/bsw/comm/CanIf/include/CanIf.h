@@ -38,11 +38,9 @@
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "CanIf.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -85,8 +83,8 @@ typedef enum
 /** Channel activity (SWS_CANIF_00137); TX_OFFLINE_ACTIVE simulates confirmation. */
 typedef enum
 {
-    CANIF_OFFLINE    = 0, /**< Neither transmit nor receive is forwarded. */
-    CANIF_TX_OFFLINE = 1, /**< Receive is enabled; transmit and confirmations are suppressed. */
+    CANIF_OFFLINE           = 0, /**< Neither transmit nor receive is forwarded. */
+    CANIF_TX_OFFLINE        = 1, /**< Receive is enabled; transmit and confirmations are suppressed. */
     CANIF_TX_OFFLINE_ACTIVE = 2, /**< Receive and simulate successful transmission. */
     CANIF_ONLINE            = 3  /**< Transmit and receive are enabled. */
 } CanIf_PduModeType;
@@ -100,15 +98,15 @@ typedef enum
 /** One software-filter route, generated from CanIfRxPduCfg and its referenced PDU. */
 typedef struct
 {
-    Can_IdType can_id;         /**< Encoded acceptance ID (CanIfRxPduCanId). */
-    PduIdType  pdu;            /**< CanIf Rx handle (CanIfRxPduId), passed to LSduR. */
-    uint8      minimum_length; /**< Minimum accepted payload bytes, 0..64 (CanIfRxPduDataLength). */
-    boolean    accepts_fd;     /**< TRUE accepts both formats with this width and ID. */
-    uint8      controller;     /**< Abstract controller owning the receive route. */
-    Can_HwHandleType     hoh;  /**< Driver HRH for this route. */
-    uint8                frame_offset; /**< Byte offset of the logical PDU within the frame. */
-    uint8                frame_length; /**< Mapped frame length, or 0 for an identity mapping. */
-    CanIf_UpperLayerType upper_layer;  /**< Rx dispatch destination. */
+    Can_IdType           can_id;         /**< Encoded acceptance ID (CanIfRxPduCanId). */
+    PduIdType            pdu;            /**< CanIf Rx handle (CanIfRxPduId), passed to LSduR. */
+    uint8                minimum_length; /**< Minimum accepted payload bytes, 0..64 (CanIfRxPduDataLength). */
+    boolean              accepts_fd;     /**< TRUE accepts both formats with this width and ID. */
+    uint8                controller;     /**< Abstract controller owning the receive route. */
+    Can_HwHandleType     hoh;            /**< Driver HRH for this route. */
+    uint8                frame_offset;   /**< Byte offset of the logical PDU within the frame. */
+    uint8                frame_length;   /**< Mapped frame length, or 0 for an identity mapping. */
+    CanIf_UpperLayerType upper_layer;    /**< Rx dispatch destination. */
 } CanIf_RxPduConfigType;
 
 /** One fixed-ID transmit route, generated from CanIfTxPduCfg and its referenced PDU. */
@@ -170,16 +168,15 @@ typedef struct
  * published. */
 typedef struct
 {
-    const CanIf_RxPduConfigType *receive; /**< Rx routes; NULL only when receive_count is zero. */
-    uint16                       receive_count; /**< Configured Rx route count. */
-    const CanIf_TxPduConfigType *transmit; /**< Tx routes; NULL only when transmit_count is zero. */
-    uint16                       transmit_count; /**< Configured Tx route count. */
-    CanIf_ModeNotificationType
-        controller_mode; /**< Required CanIfDispatchUserCtrlModeIndication callback. */
-    CanIf_BusOffNotificationType bus_off; /**< Required CanIfDispatchUserCtrlBusOff callback. */
-    const CanIf_ControllerConfigType *controllers;      /**< Immutable controller mappings. */
-    uint16                            controller_count; /**< Number of controller mappings. */
-    const CanIf_TxBufferRouteType    *buffer_routes; /**< Nullable table of buffered Tx L-PDUs. */
+    const CanIf_RxPduConfigType      *receive;            /**< Rx routes; NULL only when receive_count is zero. */
+    uint16                            receive_count;      /**< Configured Rx route count. */
+    const CanIf_TxPduConfigType      *transmit;           /**< Tx routes; NULL only when transmit_count is zero. */
+    uint16                            transmit_count;     /**< Configured Tx route count. */
+    CanIf_ModeNotificationType        controller_mode;    /**< Required CanIfDispatchUserCtrlModeIndication callback. */
+    CanIf_BusOffNotificationType      bus_off;            /**< Required CanIfDispatchUserCtrlBusOff callback. */
+    const CanIf_ControllerConfigType *controllers;        /**< Immutable controller mappings. */
+    uint16                            controller_count;   /**< Number of controller mappings. */
+    const CanIf_TxBufferRouteType    *buffer_routes;      /**< Nullable table of buffered Tx L-PDUs. */
     uint16                            buffer_route_count; /**< Number of buffered Tx L-PDUs. */
     const CanIf_RxFilterType         *filters;            /**< Nullable CAN_ID_32 routes. */
     uint16                            filter_count;       /**< Number of entries in filters. */
@@ -247,8 +244,7 @@ CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *
  * upper-layer callback; not inside an exclusive area. Reentrancy: reentrant for different
  * controllers; not for the same controller. Ownership: None.
  */
-CANIF_CODE Std_ReturnType
-CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode);
+CANIF_CODE Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Read the mapped driver mode (SWS_CANIF_00229).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -259,8 +255,7 @@ CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMo
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr);
+CANIF_CODE Std_ReturnType CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr);
 
 /** Read the mapped driver error state (SWS_CANIF_91001).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -271,8 +266,7 @@ CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerM
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+CANIF_CODE Std_ReturnType CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
 
 /** Read the mapped driver receive error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -283,8 +277,7 @@ CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorState
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
+CANIF_CODE Std_ReturnType CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
 
 /** Read the mapped driver transmit error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -295,8 +288,7 @@ CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType
-CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
+CANIF_CODE Std_ReturnType CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
 
 /** Change PDU gating on the started controller (SWS_CANIF_00008).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -357,9 +349,7 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
  * Reentrancy: reentrant.
  * Ownership: No storage is retained; mode and cancelled-request callbacks run outside CANIF_STATE.
  */
-CANIF_CODE void CanIf_ControllerModeIndication(
-    uint8                   ControllerId,
-    Can_ControllerStateType ControllerMode);
+CANIF_CODE void CanIf_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Apply bus-off gating and publish the driver event (SWS_CANIF_00218).
  * @param[in] ControllerId A configured abstract CanIf controller.

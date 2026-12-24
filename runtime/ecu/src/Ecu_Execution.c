@@ -25,7 +25,8 @@
  *  [02] PUBLIC API
  * ============================================================================ */
 
-Ecu_StatusType Ecu_ExecutionTransmit(
+Ecu_StatusType
+Ecu_ExecutionTransmit(
     Can_TxSinkType sink,
     uint8          controller,
     PduIdType      handle,

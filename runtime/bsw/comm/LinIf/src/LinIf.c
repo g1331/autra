@@ -81,38 +81,38 @@ typedef struct
 
 typedef struct
 {
-    LinIf_ChannelStateEnumType state;            /**< SLEEP or OPERATIONAL. */
-    boolean                    wakeup_pending;   /**< TRUE when LinIf_Wakeup awaits main tick. */
-    boolean                    sleep_pending;    /**< TRUE when LinIf_GotoSleep awaits main tick. */
-    boolean                    schedule_pending; /**< TRUE when a schedule change is queued. */
-    LinIf_SchHandleType        active_schedule;  /**< Currently executing schedule handle. */
-    LinIf_SchHandleType pending_schedule;     /**< Queued schedule handle for next slot boundary. */
-    uint16              active_entry;         /**< Next entry index within active schedule table. */
-    uint16              remaining_ticks;      /**< Ticks remaining before next schedule slot. */
-    boolean             frame_in_flight;      /**< TRUE while previous frame awaits GetStatus. */
-    uint16              last_frame_index;     /**< Config frame index of in-flight frame. */
-    boolean             has_last_slot;        /**< TRUE after at least one slot executed. */
-    LinIf_SchHandleType last_schedule;        /**< Schedule handle of the most recent slot. */
-    uint16              last_entry;           /**< Entry index of the most recent slot. */
-    boolean             has_active_slot;      /**< TRUE while Lin_SendFrame is executing a slot. */
-    LinIf_SchHandleType active_slot_schedule; /**< Schedule handle currently dispatching. */
-    uint16              active_slot_entry;    /**< Entry index currently dispatching. */
-    uint16              active_slot_frame;    /**< Frame index currently dispatching. */
+    LinIf_ChannelStateEnumType state;                /**< SLEEP or OPERATIONAL. */
+    boolean                    wakeup_pending;       /**< TRUE when LinIf_Wakeup awaits main tick. */
+    boolean                    sleep_pending;        /**< TRUE when LinIf_GotoSleep awaits main tick. */
+    boolean                    schedule_pending;     /**< TRUE when a schedule change is queued. */
+    LinIf_SchHandleType        active_schedule;      /**< Currently executing schedule handle. */
+    LinIf_SchHandleType        pending_schedule;     /**< Queued schedule handle for next slot boundary. */
+    uint16                     active_entry;         /**< Next entry index within active schedule table. */
+    uint16                     remaining_ticks;      /**< Ticks remaining before next schedule slot. */
+    boolean                    frame_in_flight;      /**< TRUE while previous frame awaits GetStatus. */
+    uint16                     last_frame_index;     /**< Config frame index of in-flight frame. */
+    boolean                    has_last_slot;        /**< TRUE after at least one slot executed. */
+    LinIf_SchHandleType        last_schedule;        /**< Schedule handle of the most recent slot. */
+    uint16                     last_entry;           /**< Entry index of the most recent slot. */
+    boolean                    has_active_slot;      /**< TRUE while Lin_SendFrame is executing a slot. */
+    LinIf_SchHandleType        active_slot_schedule; /**< Schedule handle currently dispatching. */
+    uint16                     active_slot_entry;    /**< Entry index currently dispatching. */
+    uint16                     active_slot_frame;    /**< Frame index currently dispatching. */
 } LinIf_ChannelRuntimeType;
 
 typedef struct
 {
-    boolean               valid;       /**< TRUE when a frame slot should be transmitted now. */
-    uint16                frame_index; /**< Selected frame index in config->frames[]. */
-    uint8                 lin_channel; /**< Underlying Lin channel ID. */
-    LinIf_FrameConfigType frame;       /**< Copied immutable frame descriptor. */
-    uint8   staged_sdu[LIN_MAX_SDU_LENGTH]; /**< Copied staged TX payload when applicable. */
-    boolean send_frame;                     /**< FALSE when an idle MRF slot is skipped. */
-    boolean notify_schedule; /**< TRUE when schedule switch confirmation must fire. */
-    LinIf_SchHandleType confirmed_schedule;  /**< Schedule handle for confirmation callback. */
-    boolean             notify_run_once_end; /**< TRUE when RUN_ONCE ended and switched to NULL. */
-    LinIf_SchHandleType executed_schedule;   /**< Schedule handle of the slot selected to run. */
-    uint16              executed_entry;      /**< Entry index of the slot selected to run. */
+    boolean               valid;                          /**< TRUE when a frame slot should be transmitted now. */
+    uint16                frame_index;                    /**< Selected frame index in config->frames[]. */
+    uint8                 lin_channel;                    /**< Underlying Lin channel ID. */
+    LinIf_FrameConfigType frame;                          /**< Copied immutable frame descriptor. */
+    uint8                 staged_sdu[LIN_MAX_SDU_LENGTH]; /**< Copied staged TX payload when applicable. */
+    boolean               send_frame;                     /**< FALSE when an idle MRF slot is skipped. */
+    boolean               notify_schedule;                /**< TRUE when schedule switch confirmation must fire. */
+    LinIf_SchHandleType   confirmed_schedule;             /**< Schedule handle for confirmation callback. */
+    boolean               notify_run_once_end;            /**< TRUE when RUN_ONCE ended and switched to NULL. */
+    LinIf_SchHandleType   executed_schedule;              /**< Schedule handle of the slot selected to run. */
+    uint16                executed_entry;                 /**< Entry index of the slot selected to run. */
 } LinIf_SlotActionType;
 
 /* ============================================================================
@@ -144,7 +144,8 @@ static LinIf_TxBufferType linif_tx_buffers[LINIF_MAX_TX_BUFFERS] LINIF_VAR_CLEAR
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 
-static LINIF_CODE void linif_report_det(boolean enabled, uint8 api_id, uint8 error_id)
+static LINIF_CODE void
+linif_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != LINIF_ERROR_NONE))
     {
@@ -152,7 +153,8 @@ static LINIF_CODE void linif_report_det(boolean enabled, uint8 api_id, uint8 err
     }
 }
 
-static LINIF_CODE void linif_copy_bytes(uint8 *dst, const uint8 *src, uint8 length)
+static LINIF_CODE void
+linif_copy_bytes(uint8 *dst, const uint8 *src, uint8 length)
 {
     for (uint8 i = 0u; i < length; ++i)
     {
@@ -160,7 +162,8 @@ static LINIF_CODE void linif_copy_bytes(uint8 *dst, const uint8 *src, uint8 leng
     }
 }
 
-static LINIF_CODE uint8 linif_find_channel(const LinIf_ConfigType *cfg, NetworkHandleType channel)
+static LINIF_CODE uint8
+linif_find_channel(const LinIf_ConfigType *cfg, NetworkHandleType channel)
 {
     uint8 slot = LINIF_MAX_CHANNELS;
     if (cfg != NULL_PTR)
@@ -177,10 +180,8 @@ static LINIF_CODE uint8 linif_find_channel(const LinIf_ConfigType *cfg, NetworkH
     return slot;
 }
 
-static LINIF_CODE const LinIf_ScheduleTableType *linif_find_schedule(
-    const LinIf_ConfigType        *cfg,
-    const LinIf_ChannelConfigType *ch,
-    LinIf_SchHandleType            handle)
+static LINIF_CODE const LinIf_ScheduleTableType *
+linif_find_schedule(const LinIf_ConfigType *cfg, const LinIf_ChannelConfigType *ch, LinIf_SchHandleType handle)
 {
     const LinIf_ScheduleTableType *found = NULL_PTR;
     for (uint16 i = 0u; i < ch->schedule_count; ++i)
@@ -195,7 +196,8 @@ static LINIF_CODE const LinIf_ScheduleTableType *linif_find_schedule(
     return found;
 }
 
-static LINIF_CODE boolean linif_valid_config(const LinIf_ConfigType *cfg)
+static LINIF_CODE boolean
+linif_valid_config(const LinIf_ConfigType *cfg)
 {
     boolean ok = (cfg != NULL_PTR) && (cfg->channels != NULL_PTR) && (cfg->channel_count != 0u) &&
         (cfg->channel_count <= LINIF_MAX_CHANNELS);
@@ -209,8 +211,7 @@ static LINIF_CODE boolean linif_valid_config(const LinIf_ConfigType *cfg)
         {
             ok = FALSE;
         }
-        if (((uint32)ch->schedule_offset + (uint32)ch->schedule_count) >
-            (uint32)cfg->schedule_count)
+        if (((uint32)ch->schedule_offset + (uint32)ch->schedule_count) > (uint32)cfg->schedule_count)
         {
             ok = FALSE;
         }
@@ -233,8 +234,7 @@ static LINIF_CODE boolean linif_valid_config(const LinIf_ConfigType *cfg)
     }
     for (uint16 e = 0u; ok && (e < cfg->entry_count); ++e)
     {
-        if ((cfg->entries[e].frame_index >= cfg->frame_count) ||
-            (cfg->entries[e].delay_ticks == 0u))
+        if ((cfg->entries[e].frame_index >= cfg->frame_count) || (cfg->entries[e].delay_ticks == 0u))
         {
             ok = FALSE;
         }
@@ -242,7 +242,8 @@ static LINIF_CODE boolean linif_valid_config(const LinIf_ConfigType *cfg)
     return ok;
 }
 
-static LINIF_CODE void linif_exec_wakeup(
+static LINIF_CODE void
+linif_exec_wakeup(
     uint8                      slot,
     uint8                      lin_channel,
     boolean                    has_trcv,
@@ -273,7 +274,8 @@ static LINIF_CODE void linif_exec_wakeup(
     }
 }
 
-static LINIF_CODE void linif_exec_sleep(
+static LINIF_CODE void
+linif_exec_sleep(
     uint8                      slot,
     uint8                      lin_channel,
     boolean                    has_trcv,
@@ -301,7 +303,8 @@ static LINIF_CODE void linif_exec_sleep(
     }
 }
 
-static LINIF_CODE boolean linif_step_sleep_wakeup(uint8 slot)
+static LINIF_CODE boolean
+linif_step_sleep_wakeup(uint8 slot)
 {
     boolean                    handled      = FALSE;
     boolean                    do_wakeup    = FALSE;
@@ -357,7 +360,8 @@ static LINIF_CODE boolean linif_step_sleep_wakeup(uint8 slot)
     return handled;
 }
 
-static LINIF_CODE void linif_notify_rx_done(
+static LINIF_CODE void
+linif_notify_rx_done(
     NetworkHandleType            comm_channel,
     const LinIf_FrameConfigType *frame,
     Lin_StatusType               status,
@@ -386,11 +390,7 @@ static LINIF_CODE void linif_notify_rx_done(
     }
     else if ((status == LIN_RX_ERROR) && (det_enabled == TRUE))
     {
-        (void)Det_ReportRuntimeError(
-            LINIF_MODULE_ID,
-            LINIF_INSTANCE_ID,
-            LINIF_MAIN_FUNCTION_ID,
-            LINIF_E_RESPONSE);
+        (void)Det_ReportRuntimeError(LINIF_MODULE_ID, LINIF_INSTANCE_ID, LINIF_MAIN_FUNCTION_ID, LINIF_E_RESPONSE);
     }
     else
     {
@@ -398,7 +398,8 @@ static LINIF_CODE void linif_notify_rx_done(
     }
 }
 
-static LINIF_CODE void linif_complete_in_flight(uint8 slot)
+static LINIF_CODE void
+linif_complete_in_flight(uint8 slot)
 {
     boolean               in_flight    = FALSE;
     uint8                 lin_channel  = 0u;
@@ -453,14 +454,7 @@ static LINIF_CODE void linif_complete_in_flight(uint8 slot)
         }
         else if (frame.direction == LINIF_PDU_RX)
         {
-            linif_notify_rx_done(
-                comm_channel,
-                &frame,
-                status,
-                sdu_ptr,
-                rx_cb,
-                diag_rx_cb,
-                det_enabled);
+            linif_notify_rx_done(comm_channel, &frame, status, sdu_ptr, rx_cb, diag_rx_cb, det_enabled);
         }
         else
         {
@@ -469,7 +463,8 @@ static LINIF_CODE void linif_complete_in_flight(uint8 slot)
     }
 }
 
-static LINIF_CODE void linif_stage_slot_entry_locked(
+static LINIF_CODE void
+linif_stage_slot_entry_locked(
     const LinIf_ChannelConfigType *ch,
     LinIf_ChannelRuntimeType      *rt,
     const LinIf_ScheduleTableType *tbl,
@@ -479,15 +474,14 @@ static LINIF_CODE void linif_stage_slot_entry_locked(
     {
         rt->active_entry = 0u;
     }
-    const LinIf_ScheduleEntryType *entry =
-        &linif_config->entries[tbl->entry_offset + rt->active_entry];
-    action->valid             = TRUE;
-    action->frame_index       = entry->frame_index;
-    action->lin_channel       = ch->lin_channel;
-    action->frame             = linif_config->frames[entry->frame_index];
-    action->send_frame        = TRUE;
-    action->executed_schedule = tbl->handle;
-    action->executed_entry    = rt->active_entry;
+    const LinIf_ScheduleEntryType *entry = &linif_config->entries[tbl->entry_offset + rt->active_entry];
+    action->valid                        = TRUE;
+    action->frame_index                  = entry->frame_index;
+    action->lin_channel                  = ch->lin_channel;
+    action->frame                        = linif_config->frames[entry->frame_index];
+    action->send_frame                   = TRUE;
+    action->executed_schedule            = tbl->handle;
+    action->executed_entry               = rt->active_entry;
     if ((action->frame.direction == LINIF_PDU_TX) && (entry->frame_index < LINIF_MAX_TX_BUFFERS))
     {
         LinIf_TxBufferType *buf = &linif_tx_buffers[entry->frame_index];
@@ -529,7 +523,8 @@ static LINIF_CODE void linif_stage_slot_entry_locked(
     }
 }
 
-static LINIF_CODE void linif_prepare_slot_locked(uint8 slot, LinIf_SlotActionType *action)
+static LINIF_CODE void
+linif_prepare_slot_locked(uint8 slot, LinIf_SlotActionType *action)
 {
     const LinIf_ChannelConfigType *ch       = &linif_config->channels[slot];
     LinIf_ChannelRuntimeType      *rt       = &linif_channels[slot];
@@ -559,8 +554,7 @@ static LINIF_CODE void linif_prepare_slot_locked(uint8 slot, LinIf_SlotActionTyp
         }
         if (rt->active_schedule != LINIF_NULL_SCHEDULE)
         {
-            const LinIf_ScheduleTableType *tbl =
-                linif_find_schedule(linif_config, ch, rt->active_schedule);
+            const LinIf_ScheduleTableType *tbl = linif_find_schedule(linif_config, ch, rt->active_schedule);
             if ((tbl != NULL_PTR) && (tbl->entry_count > 0u))
             {
                 linif_stage_slot_entry_locked(ch, rt, tbl, action);
@@ -569,7 +563,8 @@ static LINIF_CODE void linif_prepare_slot_locked(uint8 slot, LinIf_SlotActionTyp
     }
 }
 
-static LINIF_CODE void linif_execute_slot_action(
+static LINIF_CODE void
+linif_execute_slot_action(
     uint8                          slot,
     NetworkHandleType              comm_channel,
     LinIf_SlotActionType          *action,
@@ -650,7 +645,8 @@ static LINIF_CODE void linif_execute_slot_action(
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 
-LINIF_CODE void LinIf_Init(const LinIf_ConfigType *ConfigPtr)
+LINIF_CODE void
+LinIf_Init(const LinIf_ConfigType *ConfigPtr)
 {
     boolean det_enabled = FALSE;
     uint8   det_error   = LINIF_ERROR_NONE;
@@ -701,7 +697,8 @@ LINIF_CODE void LinIf_Init(const LinIf_ConfigType *ConfigPtr)
     linif_report_det(det_enabled, LINIF_INIT_ID, det_error);
 }
 
-LINIF_CODE void LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo)
+LINIF_CODE void
+LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
@@ -724,7 +721,8 @@ LINIF_CODE void LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-LINIF_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel)
+LINIF_CODE void
+LinIf_MainFunctionChannel(NetworkHandleType Channel)
 {
     uint8                          slot       = LINIF_MAX_CHANNELS;
     LinIf_TriggerTransmitType      trigger_cb = NULL_PTR;
@@ -756,7 +754,8 @@ LINIF_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel)
     }
 }
 
-LINIF_CODE void LinIf_MainFunction(void)
+LINIF_CODE void
+LinIf_MainFunction(void)
 {
     NetworkHandleType handles[LINIF_MAX_CHANNELS];
     uint8             count = 0u;
@@ -808,8 +807,7 @@ LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTab
         }
         else if (
             (ScheduleTableIdx != LINIF_NULL_SCHEDULE) &&
-            (linif_find_schedule(linif_config, &linif_config->channels[slot], ScheduleTableIdx) ==
-             NULL_PTR))
+            (linif_find_schedule(linif_config, &linif_config->channels[slot], ScheduleTableIdx) == NULL_PTR))
         {
             det_error = LINIF_E_PARAMETER;
         }
@@ -826,7 +824,8 @@ LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTab
     return status;
 }
 
-LINIF_CODE Std_ReturnType LinIf_GotoSleep(NetworkHandleType Channel)
+LINIF_CODE Std_ReturnType
+LinIf_GotoSleep(NetworkHandleType Channel)
 {
     Std_ReturnType status      = E_NOT_OK;
     boolean        det_enabled = FALSE;
@@ -858,7 +857,8 @@ LINIF_CODE Std_ReturnType LinIf_GotoSleep(NetworkHandleType Channel)
     return status;
 }
 
-LINIF_CODE Std_ReturnType LinIf_Wakeup(NetworkHandleType Channel)
+LINIF_CODE Std_ReturnType
+LinIf_Wakeup(NetworkHandleType Channel)
 {
     Std_ReturnType status      = E_NOT_OK;
     boolean        det_enabled = FALSE;
@@ -890,7 +890,8 @@ LINIF_CODE Std_ReturnType LinIf_Wakeup(NetworkHandleType Channel)
     return status;
 }
 
-LINIF_CODE Std_ReturnType LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+LINIF_CODE Std_ReturnType
+LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     Std_ReturnType status      = E_NOT_OK;
     boolean        det_enabled = FALSE;
@@ -1167,16 +1168,16 @@ LinIf_GetChannelRuntimeState(NetworkHandleType Channel, LinIf_ChannelRuntimeStat
             if (slot < LINIF_MAX_CHANNELS)
             {
                 const LinIf_ChannelRuntimeType *rt = &linif_channels[slot];
-                StatePtr->operational     = (rt->state == LINIF_CHANNEL_OPERATIONAL) ? TRUE : FALSE;
-                StatePtr->active_schedule = rt->active_schedule;
-                StatePtr->pending_schedule = rt->pending_schedule;
-                StatePtr->schedule_pending = rt->schedule_pending;
-                StatePtr->has_last_slot    = rt->has_last_slot;
-                StatePtr->last_schedule    = rt->last_schedule;
-                StatePtr->last_entry       = rt->last_entry;
-                StatePtr->next_entry       = rt->active_entry;
-                StatePtr->remaining_ticks  = rt->remaining_ticks;
-                status                     = E_OK;
+                StatePtr->operational              = (rt->state == LINIF_CHANNEL_OPERATIONAL) ? TRUE : FALSE;
+                StatePtr->active_schedule          = rt->active_schedule;
+                StatePtr->pending_schedule         = rt->pending_schedule;
+                StatePtr->schedule_pending         = rt->schedule_pending;
+                StatePtr->has_last_slot            = rt->has_last_slot;
+                StatePtr->last_schedule            = rt->last_schedule;
+                StatePtr->last_entry               = rt->last_entry;
+                StatePtr->next_entry               = rt->active_entry;
+                StatePtr->remaining_ticks          = rt->remaining_ticks;
+                status                             = E_OK;
             }
         }
         SchM_Exit_LinIf_LINIF_STATE();

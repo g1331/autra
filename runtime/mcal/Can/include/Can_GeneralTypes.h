@@ -28,11 +28,9 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "Can_GeneralTypes.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Can_GeneralTypes.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -138,11 +136,11 @@ typedef enum
  * Reentrancy: Reentrant.
  * Ownership: No shared state or retained references.
  */
-static inline boolean Can_IsClassicalId(Can_IdType id)
+static inline boolean
+Can_IsClassicalId(Can_IdType id)
 {
-    return ((id & CAN_ID_EXTENDED_FLAG) != 0u)
-        ? ((id & ~CAN_ID_EXTENDED_FLAG) <= CAN_ID_EXTENDED_MAX)
-        : (id <= CAN_ID_STANDARD_MAX);
+    return ((id & CAN_ID_EXTENDED_FLAG) != 0u) ? ((id & ~CAN_ID_EXTENDED_FLAG) <= CAN_ID_EXTENDED_MAX)
+                                               : (id <= CAN_ID_STANDARD_MAX);
 }
 
 /** Check an encoded CAN identifier.
@@ -153,7 +151,8 @@ static inline boolean Can_IsClassicalId(Can_IdType id)
  * Reentrancy: Reentrant.
  * Ownership: No shared state or retained references.
  */
-static inline boolean Can_IsValidId(Can_IdType id)
+static inline boolean
+Can_IsValidId(Can_IdType id)
 {
     return Can_IsClassicalId(id & ~CAN_ID_FD_FLAG);
 }
@@ -166,7 +165,8 @@ static inline boolean Can_IsValidId(Can_IdType id)
  * Reentrancy: Reentrant.
  * Ownership: No shared state or retained references.
  */
-static inline uint8 Can_FdDlcToLength(uint8 dlc)
+static inline uint8
+Can_FdDlcToLength(uint8 dlc)
 {
     static const uint8 lengths[CAN_FD_MAX_DLC + 1u] =
         {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u};
@@ -181,7 +181,8 @@ static inline uint8 Can_FdDlcToLength(uint8 dlc)
  * Reentrancy: Reentrant.
  * Ownership: No shared state or retained references.
  */
-static inline uint8 Can_FdLengthToDlc(uint8 length)
+static inline uint8
+Can_FdLengthToDlc(uint8 length)
 {
     uint8 dlc = length;
     if (length > CAN_FD_MAX_LENGTH)
@@ -212,7 +213,8 @@ static inline uint8 Can_FdLengthToDlc(uint8 length)
  * Reentrancy: Reentrant.
  * Ownership: No shared state or retained references.
  */
-static inline boolean Can_IsWireLength(Can_IdType id, PduLengthType length)
+static inline boolean
+Can_IsWireLength(Can_IdType id, PduLengthType length)
 {
     return (length <= CAN_CLASSICAL_MAX_LENGTH) ||
         (((id & CAN_ID_FD_FLAG) != 0u) && (length <= CAN_FD_MAX_LENGTH) &&

@@ -91,8 +91,7 @@ typedef Std_ReturnType (*MemAcc_MemBlankCheckFuncType)(
     MemAcc_MemLengthType     Length);
 
 /** Lower driver GetJobResult function pointer (SWS_MemAcc_91002). */
-typedef MemAcc_MemJobResultType (*MemAcc_MemGetJobResultFuncType)(
-    MemAcc_MemInstanceIdType InstanceId);
+typedef MemAcc_MemJobResultType (*MemAcc_MemGetJobResultFuncType)(MemAcc_MemInstanceIdType InstanceId);
 
 /** Lower driver PropagateError / cancel notification function pointer (SWS_MemAcc_91006). */
 typedef void (*MemAcc_MemPropagateErrorFuncType)(MemAcc_MemInstanceIdType InstanceId);

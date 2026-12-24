@@ -123,8 +123,7 @@ typedef struct
 typedef void (*MemAcc_ApplicationLockNotificationType)(void);
 
 /** Notification invoked when an asynchronous job on an address area completes. */
-typedef void (*MemAcc_AddressAreaJobEndNotificationType)(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_JobResultType     JobResult);
+typedef void (
+    *MemAcc_AddressAreaJobEndNotificationType)(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobResultType JobResult);
 
 #endif

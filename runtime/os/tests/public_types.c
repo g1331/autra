@@ -40,22 +40,19 @@ typedef char MicrosecondsRange[(sizeof(TimeInMicrosecondsType) == 8u) ? 1 : -1];
  * Integration ABI expectations
  * are fixed independently of the implementation's choice of count typedef. */
 typedef char TaskCountWidth[(sizeof(((Os_TargetConfigType *)0)->task_count) == 4u) ? 1 : -1];
-typedef char
-    ResourceCountWidth[(sizeof(((Os_TargetConfigType *)0)->resource_count) == 4u) ? 1 : -1];
-typedef char InternalCountWidth
-    [(sizeof(((Os_TargetConfigType *)0)->internal_resource_count) == 4u) ? 1 : -1];
+typedef char ResourceCountWidth[(sizeof(((Os_TargetConfigType *)0)->resource_count) == 4u) ? 1 : -1];
+typedef char InternalCountWidth[(sizeof(((Os_TargetConfigType *)0)->internal_resource_count) == 4u) ? 1 : -1];
 typedef char CounterCountWidth[(sizeof(((Os_TimeConfigType *)0)->counter_count) == 4u) ? 1 : -1];
 typedef char AlarmCountWidth[(sizeof(((Os_TimeConfigType *)0)->alarm_count) == 4u) ? 1 : -1];
-typedef char
-    TableCountWidth[(sizeof(((Os_TimeConfigType *)0)->schedule_table_count) == 4u) ? 1 : -1];
-typedef char
-    PointCountWidth[(sizeof(((Os_ScheduleTableConfigType *)0)->point_count) == 4u) ? 1 : -1];
+typedef char TableCountWidth[(sizeof(((Os_TimeConfigType *)0)->schedule_table_count) == 4u) ? 1 : -1];
+typedef char PointCountWidth[(sizeof(((Os_ScheduleTableConfigType *)0)->point_count) == 4u) ? 1 : -1];
 typedef char ActionCountWidth[(sizeof(((Os_ExpiryPointType *)0)->action_count) == 4u) ? 1 : -1];
 /* OSEK 13.2.4 types INVALID_TASK as TaskType; the selected ISR sentinel also keeps its type. */
 typedef char InvalidTaskTypeWidth[(sizeof(INVALID_TASK) == sizeof(TaskType)) ? 1 : -1];
 typedef char InvalidIsrTypeWidth[(sizeof(INVALID_ISR) == sizeof(ISRType)) ? 1 : -1];
 
-int main(void)
+int
+main(void)
 {
     CoreIdType             core          = 65533u;
     TaskType               task          = INVALID_TASK;
@@ -77,10 +74,9 @@ int main(void)
     *state_ref                           = SUSPENDED;
     *event_ref                           = UINT32_C(0x80000000);
     *tick_ref                            = 1u;
-    if ((core != 65533u) || (task != 0u) || (state != SUSPENDED) ||
-        (events != UINT32_C(0x80000000)) || (tick != 1u) || (interrupt != INVALID_ISR) ||
-        (time != UINT64_C(4294967295000000)) || (idle != IDLE_NO_HALT) || (service != 0x36u) ||
-        (sizeof(boolean) != 1u) || (clear_pending != TRUE) || (TRUE == FALSE) ||
+    if ((core != 65533u) || (task != 0u) || (state != SUSPENDED) || (events != UINT32_C(0x80000000)) || (tick != 1u) ||
+        (interrupt != INVALID_ISR) || (time != UINT64_C(4294967295000000)) || (idle != IDLE_NO_HALT) ||
+        (service != 0x36u) || (sizeof(boolean) != 1u) || (clear_pending != TRUE) || (TRUE == FALSE) ||
         (counter != UINT32_MAX) || (microseconds != UINT64_MAX) || (OS_CORE_ID_MASTER != 0u) ||
         (OSDEFAULTAPPMODE == 0u))
     {

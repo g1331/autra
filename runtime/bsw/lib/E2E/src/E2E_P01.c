@@ -52,31 +52,32 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-static E2E_CODE boolean E2E_P01Valid(const E2E_P01ConfigType *config)
+static E2E_CODE boolean
+E2E_P01Valid(const E2E_P01ConfigType *config)
 {
     const uint16 bits    = config->DataLength;
     const uint16 nibble  = config->DataIDNibbleOffset;
     const uint16 crc     = config->CRCOffset;
     const uint16 counter = config->CounterOffset;
-    boolean      valid   = (bits >= 16u) && (bits <= 256u) && ((bits % 8u) == 0u) && (crc < bits) &&
-        ((crc % 8u) == 0u) && (counter < bits) && ((counter % 4u) == 0u) &&
-        ((counter / 8u) != (crc / 8u)) && (config->MaxDeltaCounterInit <= 14u);
+    boolean      valid = (bits >= 16u) && (bits <= 256u) && ((bits % 8u) == 0u) && (crc < bits) && ((crc % 8u) == 0u) &&
+        (counter < bits) && ((counter % 4u) == 0u) && ((counter / 8u) != (crc / 8u)) &&
+        (config->MaxDeltaCounterInit <= 14u);
     if (config->DataIDMode == E2E_P01_DATAID_NIBBLE)
     {
-        valid = valid && (config->DataID <= 4095u) && (nibble < bits) && ((nibble % 4u) == 0u) &&
-            (nibble != counter) && ((nibble / 8u) != (crc / 8u));
+        valid = valid && (config->DataID <= 4095u) && (nibble < bits) && ((nibble % 4u) == 0u) && (nibble != counter) &&
+            ((nibble / 8u) != (crc / 8u));
     }
     else
     {
         valid = valid && (nibble == 0u) &&
-            ((config->DataIDMode == E2E_P01_DATAID_BOTH) ||
-             (config->DataIDMode == E2E_P01_DATAID_ALT) ||
+            ((config->DataIDMode == E2E_P01_DATAID_BOTH) || (config->DataIDMode == E2E_P01_DATAID_ALT) ||
              ((config->DataIDMode == E2E_P01_DATAID_LOW) && (config->DataID <= 255u)));
     }
     return valid;
 }
 
-static E2E_CODE void E2E_WriteNibble(uint8 *data, uint16 bit, uint8 value)
+static E2E_CODE void
+E2E_WriteNibble(uint8 *data, uint16 bit, uint8 value)
 {
     const uint16 index = bit / 8u;
     const uint16 shift = bit % 8u;
@@ -84,13 +85,15 @@ static E2E_CODE void E2E_WriteNibble(uint8 *data, uint16 bit, uint8 value)
     data[index]        = (uint8)(((uint32)data[index] & ~mask) | ((uint32)value << shift));
 }
 
-static E2E_CODE uint8 E2E_ReadNibble(const uint8 *data, uint16 bit)
+static E2E_CODE uint8
+E2E_ReadNibble(const uint8 *data, uint16 bit)
 {
     const uint16 shift = bit % 8u;
     return (uint8)(((uint32)data[bit / 8u] >> shift) & 15u);
 }
 
-static E2E_CODE uint8 E2E_P01Crc(const E2E_P01ConfigType *config, const uint8 *data, uint8 counter)
+static E2E_CODE uint8
+E2E_P01Crc(const E2E_P01ConfigType *config, const uint8 *data, uint8 counter)
 {
     const uint32 offset = config->CRCOffset / 8u;
     const uint32 length = config->DataLength / 8u;
@@ -124,7 +127,8 @@ static E2E_CODE uint8 E2E_P01Crc(const E2E_P01ConfigType *config, const uint8 *d
     return value ^ 255u;
 }
 
-E2E_CODE Std_ReturnType E2E_P01ProtectInit(E2E_P01ProtectStateType *state)
+E2E_CODE Std_ReturnType
+E2E_P01ProtectInit(E2E_P01ProtectStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
     if (state == NULL_PTR)
@@ -163,7 +167,8 @@ E2E_P01Protect(const E2E_P01ConfigType *config, E2E_P01ProtectStateType *state, 
     return result;
 }
 
-E2E_CODE Std_ReturnType E2E_P01CheckInit(E2E_P01CheckStateType *state)
+E2E_CODE Std_ReturnType
+E2E_P01CheckInit(E2E_P01CheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
     if (state == NULL_PTR)

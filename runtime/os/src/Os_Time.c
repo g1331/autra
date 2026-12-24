@@ -19,8 +19,7 @@
 
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP static TickType
-    values[OS_MAX_COUNTERS]; /**< Port-locked Counter ticks; TimeInit does not reset. */
+OS_MEMMAP static TickType values[OS_MAX_COUNTERS]; /**< Port-locked Counter ticks; TimeInit does not reset. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -62,23 +61,18 @@ OS_MEMMAP const Os_ArtiAlarmStateType *const Os_ArtiAlarms =
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static volatile Os_Atomic32Type
-    tick_state; /**< Atomic handshake/close state; TimeInit does not reset. */
+OS_MEMMAP static volatile Os_Atomic32Type tick_state; /**< Atomic handshake/close state; TimeInit does not reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP static uint64
-    requested_epoch; /**< Producer-owned epoch, tick_state ordered; no Init reset. */
+OS_MEMMAP static uint64 requested_epoch; /**< Producer-owned epoch, tick_state ordered; no Init reset. */
 
-OS_MEMMAP static uint64
-    confirmed_epoch; /**< Owner-Task epoch, tick_state ordered; no Init reset. */
+OS_MEMMAP static uint64 confirmed_epoch; /**< Owner-Task epoch, tick_state ordered; no Init reset. */
 
-OS_MEMMAP static uint64
-    os_time_action_count; /**< Port-locked action total; TimeInit does not reset. */
+OS_MEMMAP static uint64 os_time_action_count; /**< Port-locked action total; TimeInit does not reset. */
 
-OS_MEMMAP static uint64
-    error_count; /**< Port-locked action-error total; TimeInit does not reset. */
+OS_MEMMAP static uint64 error_count; /**< Port-locked action-error total; TimeInit does not reset. */
 
 OS_MEMMAP static Os_TickCompletionType
     os_time_completion; /**< Owner-Task snapshot, tick_state published; no Init reset. */
@@ -93,14 +87,12 @@ OS_MEMMAP static HANDLE attention_event; /**< Auto-reset event created by TimeIn
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static volatile Os_Atomic32Type
-    signal_failed; /**< Atomic host-signal failure latch; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type signal_failed; /**< Atomic host-signal failure latch; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
-OS_MEMMAP static uint8
-    in_hardware_tick; /**< Nonzero only while Os_TimeTick runs hardware_tick; no Init reset. */
+OS_MEMMAP static uint8 in_hardware_tick; /**< Nonzero only while Os_TimeTick runs hardware_tick; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
 #define TIME_CLOSED     256
@@ -114,7 +106,8 @@ OS_MEMMAP static uint8
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static uint32 counter_index(CounterType id)
+OS_MEMMAP static uint32
+counter_index(CounterType id)
 {
     const Os_TimeConfigType *config = Os_Config->timing;
     if (config != NULL)
@@ -131,14 +124,16 @@ OS_MEMMAP static uint32 counter_index(CounterType id)
 }
 
 /* Configuration references have already passed Os_TimeValidate. */
-OS_MEMMAP static uint32 configured_counter_index(CounterType id)
+OS_MEMMAP static uint32
+configured_counter_index(CounterType id)
 {
     const uint32 index = counter_index(id);
     configASSERT(index < OS_MAX_COUNTERS);
     return index;
 }
 
-OS_MEMMAP static uint32 alarm_index(AlarmType id)
+OS_MEMMAP static uint32
+alarm_index(AlarmType id)
 {
     const Os_TimeConfigType *config = Os_Config->timing;
     if (config != NULL)
@@ -154,9 +149,8 @@ OS_MEMMAP static uint32 alarm_index(AlarmType id)
     return OS_MAX_ALARMS;
 }
 
-OS_MEMMAP static const Os_TaskConfigType *configured_task(
-    const Os_TargetConfigType *config,
-    TaskType                   id)
+OS_MEMMAP static const Os_TaskConfigType *
+configured_task(const Os_TargetConfigType *config, TaskType id)
 {
     uint32                   i;
     const Os_TaskConfigType *result = NULL;
@@ -171,14 +165,14 @@ OS_MEMMAP static const Os_TaskConfigType *configured_task(
     return result;
 }
 
-OS_MEMMAP static sint32 valid_cycle(const Os_CounterConfigType *counter, TickType cycle)
+OS_MEMMAP static sint32
+valid_cycle(const Os_CounterConfigType *counter, TickType cycle)
 {
-    return ((cycle == 0u) || ((cycle >= counter->minimum_cycle) && (cycle <= counter->maximum)))
-        ? 1
-        : 0;
+    return ((cycle == 0u) || ((cycle >= counter->minimum_cycle) && (cycle <= counter->maximum))) ? 1 : 0;
 }
 
-OS_MEMMAP static StatusType validate_counters(const Os_TimeConfigType *config)
+OS_MEMMAP static StatusType
+validate_counters(const Os_TimeConfigType *config)
 {
     uint32 i;
     uint32 j;
@@ -186,13 +180,11 @@ OS_MEMMAP static StatusType validate_counters(const Os_TimeConfigType *config)
     for (i = 0u; i < config->counter_count; ++i)
     {
         const Os_CounterConfigType *counter = &config->counters[i];
-        if ((counter->id >= OS_MAX_COUNTERS) || (counter->maximum == 0u) ||
-            (counter->maximum > UINT32_MAX) || (counter->ticks_per_base == 0u) ||
-            (counter->minimum_cycle == 0u) || (counter->minimum_cycle > counter->maximum) ||
-            (counter->software > 1u) || (counter->external_driver > 1u) ||
-            ((counter->software != 0u) && (counter->external_driver != 0u)) ||
-            ((config->wake_event == 0u) && (counter->software == 0u) &&
-             (counter->external_driver == 0u)))
+        if ((counter->id >= OS_MAX_COUNTERS) || (counter->maximum == 0u) || (counter->maximum > UINT32_MAX) ||
+            (counter->ticks_per_base == 0u) || (counter->minimum_cycle == 0u) ||
+            (counter->minimum_cycle > counter->maximum) || (counter->software > 1u) ||
+            (counter->external_driver > 1u) || ((counter->software != 0u) && (counter->external_driver != 0u)) ||
+            ((config->wake_event == 0u) && (counter->software == 0u) && (counter->external_driver == 0u)))
         {
             return E_OS_VALUE;
         }
@@ -219,7 +211,8 @@ OS_MEMMAP static StatusType validate_counters(const Os_TimeConfigType *config)
     return E_OK;
 }
 
-OS_MEMMAP static StatusType add_increment_edge(
+OS_MEMMAP static StatusType
+add_increment_edge(
     const Os_TimeConfigType  *config,
     const Os_AlarmConfigType *alarm,
     uint8                     increments[OS_MAX_COUNTERS][OS_MAX_COUNTERS])
@@ -233,8 +226,7 @@ OS_MEMMAP static StatusType add_increment_edge(
         {
             from = j;
         }
-        if ((config->counters[j].id == alarm->increment_counter) &&
-            (config->counters[j].software != 0u))
+        if ((config->counters[j].id == alarm->increment_counter) && (config->counters[j].software != 0u))
         {
             to = j;
         }
@@ -247,7 +239,8 @@ OS_MEMMAP static StatusType add_increment_edge(
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_alarms(
+OS_MEMMAP static StatusType
+validate_alarms(
     const Os_TargetConfigType *target,
     const Os_TimeConfigType   *config,
     uint8                      increments[OS_MAX_COUNTERS][OS_MAX_COUNTERS])
@@ -276,8 +269,7 @@ OS_MEMMAP static StatusType validate_alarms(
             return E_OS_ID;
         }
         if (((alarm->action <= OS_ALARM_EVENT) && (task == NULL)) ||
-            ((alarm->action == OS_ALARM_EVENT) &&
-             ((task->kind != OS_EXTENDED_TASK) || (alarm->event == 0u))) ||
+            ((alarm->action == OS_ALARM_EVENT) && ((task->kind != OS_EXTENDED_TASK) || (alarm->event == 0u))) ||
             ((alarm->action == OS_ALARM_CALLBACK) && (alarm->callback == NULL)))
         {
             return E_OS_VALUE;
@@ -291,8 +283,7 @@ OS_MEMMAP static StatusType validate_alarms(
             }
         }
         if ((alarm->autostart_modes != 0u) &&
-            ((alarm->start > counter->maximum) ||
-             ((alarm->absolute == 0u) && (alarm->start == 0u)) ||
+            ((alarm->start > counter->maximum) || ((alarm->absolute == 0u) && (alarm->start == 0u)) ||
              (valid_cycle(counter, alarm->cycle) == 0)))
         {
             return E_OS_VALUE;
@@ -308,9 +299,8 @@ OS_MEMMAP static StatusType validate_alarms(
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_increment_graph(
-    uint32 counter_count,
-    uint8  increments[OS_MAX_COUNTERS][OS_MAX_COUNTERS])
+OS_MEMMAP static StatusType
+validate_increment_graph(uint32 counter_count, uint8 increments[OS_MAX_COUNTERS][OS_MAX_COUNTERS])
 {
     uint32 i;
     uint32 j;
@@ -338,7 +328,8 @@ OS_MEMMAP static StatusType validate_increment_graph(
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_TimeValidate(const Os_TargetConfigType *target)
+OS_MEMMAP StatusType
+Os_TimeValidate(const Os_TargetConfigType *target)
 {
     const Os_TimeConfigType *config = target->timing;
     const Os_TaskConfigType *owner;
@@ -349,9 +340,8 @@ OS_MEMMAP StatusType Os_TimeValidate(const Os_TargetConfigType *target)
         return E_OK;
     }
     owner = configured_task(target, config->owner);
-    if ((config->counter_count == 0u) || (config->counter_count > OS_MAX_COUNTERS) ||
-        (config->counters == NULL) || (config->alarm_count > OS_MAX_ALARMS) ||
-        ((config->alarm_count != 0u) && (config->alarms == NULL)) ||
+    if ((config->counter_count == 0u) || (config->counter_count > OS_MAX_COUNTERS) || (config->counters == NULL) ||
+        (config->alarm_count > OS_MAX_ALARMS) || ((config->alarm_count != 0u) && (config->alarms == NULL)) ||
         ((config->wake_event != 0u) &&
          ((owner == NULL) || (owner->kind != OS_EXTENDED_TASK) || (owner->autostart_modes == 0u) ||
           ((target->category1_isrs & 2u) != 0u))) ||
@@ -375,14 +365,16 @@ OS_MEMMAP StatusType Os_TimeValidate(const Os_TargetConfigType *target)
     return status;
 }
 
-OS_MEMMAP static TickType absolute_distance(uint32 counter, TickType start)
+OS_MEMMAP static TickType
+absolute_distance(uint32 counter, TickType start)
 {
     TickType current = values[counter];
     TickType modulus = Os_Config->timing->counters[counter].maximum + UINT64_C(1);
     return (start > current) ? (start - current) : (modulus - (current - start));
 }
 
-OS_MEMMAP void Os_TimeInit(AppModeType mode)
+OS_MEMMAP void
+Os_TimeInit(AppModeType mode)
 {
     const Os_TimeConfigType *config = Os_Config->timing;
     if ((config != NULL) && (config->wake_event != 0u))
@@ -397,7 +389,8 @@ OS_MEMMAP void Os_TimeInit(AppModeType mode)
     }
 }
 
-OS_MEMMAP void Os_TimeAutostart(AppModeType mode)
+OS_MEMMAP void
+Os_TimeAutostart(AppModeType mode)
 {
     const Os_TimeConfigType *config = Os_Config->timing;
     if (config != NULL)
@@ -407,18 +400,18 @@ OS_MEMMAP void Os_TimeAutostart(AppModeType mode)
             const Os_AlarmConfigType *alarm = &config->alarms[i];
             if ((alarm->autostart_modes & mode) != 0u)
             {
-                uint32 counter            = configured_counter_index(alarm->counter);
-                alarm_states[i].active    = 1u;
-                alarm_states[i].cycle     = alarm->cycle;
-                alarm_states[i].remaining = (alarm->absolute != 0u)
-                    ? absolute_distance(counter, alarm->start)
-                    : alarm->start;
+                uint32 counter         = configured_counter_index(alarm->counter);
+                alarm_states[i].active = 1u;
+                alarm_states[i].cycle  = alarm->cycle;
+                alarm_states[i].remaining =
+                    (alarm->absolute != 0u) ? absolute_distance(counter, alarm->start) : alarm->start;
             }
         }
     }
 }
 
-OS_MEMMAP void Os_TimeClose(void)
+OS_MEMMAP void
+Os_TimeClose(void)
 {
     (void)InterlockedOr(&tick_state, TIME_CLOSED);
     if (completion_event != NULL)
@@ -430,12 +423,14 @@ OS_MEMMAP void Os_TimeClose(void)
     }
 }
 
-OS_MEMMAP sint32 Os_TimeSignalFailed(void)
+OS_MEMMAP sint32
+Os_TimeSignalFailed(void)
 {
     return (InterlockedCompareExchange(&signal_failed, 0, 0) != 0) ? 1 : 0;
 }
 
-OS_MEMMAP void Os_TimeReportAction(StatusType status)
+OS_MEMMAP void
+Os_TimeReportAction(StatusType status)
 {
     if (os_time_action_count == UINT64_MAX)
     {
@@ -456,7 +451,8 @@ OS_MEMMAP void Os_TimeReportAction(StatusType status)
     }
 }
 
-OS_MEMMAP static void os_time_action(uint32 index)
+OS_MEMMAP static void
+os_time_action(uint32 index)
 {
     const Os_AlarmConfigType *alarm  = &Os_Config->timing->alarms[index];
     StatusType                status = E_OK;
@@ -489,20 +485,20 @@ OS_MEMMAP static void os_time_action(uint32 index)
     Os_TimeReportAction(status);
 }
 
-OS_MEMMAP TickType Os_TimeCounterValue(CounterType counter)
+OS_MEMMAP TickType
+Os_TimeCounterValue(CounterType counter)
 {
     return values[configured_counter_index(counter)];
 }
 
-OS_MEMMAP static void advance_counter(uint32 counter)
+OS_MEMMAP static void
+advance_counter(uint32 counter)
 {
     Os_CounterWorkType       work[OS_MAX_COUNTERS];
     uint32                   depth  = 1u;
     const Os_TimeConfigType *config = Os_Config->timing;
     work[0]                         = (Os_CounterWorkType){counter, 0u, 0u};
-    values[counter]                 = (values[counter] == config->counters[counter].maximum)
-        ? 0u
-        : (values[counter] + UINT64_C(1));
+    values[counter] = (values[counter] == config->counters[counter].maximum) ? 0u : (values[counter] + UINT64_C(1));
     while (depth != 0u)
     {
         Os_CounterWorkType *current = &work[depth - 1u];
@@ -510,8 +506,7 @@ OS_MEMMAP static void advance_counter(uint32 counter)
         {
             uint32 i = current->alarm;
             ++current->alarm;
-            if ((config->alarms[i].counter == config->counters[current->counter].id) &&
-                (alarm_states[i].active != 0u))
+            if ((config->alarms[i].counter == config->counters[current->counter].id) && (alarm_states[i].active != 0u))
             {
                 configASSERT(alarm_states[i].remaining != 0u);
                 --alarm_states[i].remaining;
@@ -521,14 +516,12 @@ OS_MEMMAP static void advance_counter(uint32 counter)
                     alarm_states[i].active    = (alarm_states[i].cycle == 0u) ? 0u : 1u;
                     if (config->alarms[i].action == OS_ALARM_INCREMENT_COUNTER)
                     {
-                        uint32 child =
-                            configured_counter_index(config->alarms[i].increment_counter);
+                        uint32 child = configured_counter_index(config->alarms[i].increment_counter);
                         configASSERT(depth < OS_MAX_COUNTERS);
                         work[depth] = (Os_CounterWorkType){child, 0u, 1u};
                         ++depth;
-                        values[child] = (values[child] == config->counters[child].maximum)
-                            ? 0u
-                            : (values[child] + UINT64_C(1));
+                        values[child] =
+                            (values[child] == config->counters[child].maximum) ? 0u : (values[child] + UINT64_C(1));
                     }
                     else
                     {
@@ -550,7 +543,8 @@ OS_MEMMAP static void advance_counter(uint32 counter)
     }
 }
 
-OS_MEMMAP static StatusType implementation_increment_counter(CounterType CounterID)
+OS_MEMMAP static StatusType
+implementation_increment_counter(CounterType CounterID)
 {
     uint32 index;
     Os_StackCheck();
@@ -572,9 +566,8 @@ OS_MEMMAP static StatusType implementation_increment_counter(CounterType Counter
     return E_OK;
 }
 
-OS_MEMMAP static StatusType implementation_get_counter_value(
-    CounterType CounterID,
-    TickRefType Value)
+OS_MEMMAP static StatusType
+implementation_get_counter_value(CounterType CounterID, TickRefType Value)
 {
     uint32 index;
     Os_StackCheck();
@@ -600,10 +593,8 @@ OS_MEMMAP static StatusType implementation_get_counter_value(
     return E_OK;
 }
 
-OS_MEMMAP static StatusType implementation_get_elapsed_value(
-    CounterType CounterID,
-    TickRefType Value,
-    TickRefType ElapsedValue)
+OS_MEMMAP static StatusType
+implementation_get_elapsed_value(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue)
 {
     uint32     index;
     StatusType status = E_OK;
@@ -640,7 +631,8 @@ OS_MEMMAP static StatusType implementation_get_elapsed_value(
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_get_alarm_base(AlarmType AlarmID, AlarmBaseRefType Info)
+OS_MEMMAP static StatusType
+implementation_get_alarm_base(AlarmType AlarmID, AlarmBaseRefType Info)
 {
     uint32                      index;
     const Os_CounterConfigType *counter;
@@ -659,8 +651,7 @@ OS_MEMMAP static StatusType implementation_get_alarm_base(AlarmType AlarmID, Ala
     {
         return E_OS_ID;
     }
-    counter               = &Os_Config->timing
-                                 ->counters[configured_counter_index(Os_Config->timing->alarms[index].counter)];
+    counter = &Os_Config->timing->counters[configured_counter_index(Os_Config->timing->alarms[index].counter)];
     Info->maxallowedvalue = counter->maximum;
     Info->ticksperbase    = counter->ticks_per_base;
     Info->mincycle        = counter->minimum_cycle;
@@ -668,7 +659,8 @@ OS_MEMMAP static StatusType implementation_get_alarm_base(AlarmType AlarmID, Ala
     return E_OK;
 }
 
-OS_MEMMAP static StatusType implementation_get_alarm(AlarmType AlarmID, TickRefType Tick)
+OS_MEMMAP static StatusType
+implementation_get_alarm(AlarmType AlarmID, TickRefType Tick)
 {
     uint32     index;
     StatusType status = E_OK;
@@ -702,7 +694,8 @@ OS_MEMMAP static StatusType implementation_get_alarm(AlarmType AlarmID, TickRefT
     return status;
 }
 
-OS_MEMMAP static StatusType set_alarm(AlarmType id, TickType start, TickType cycle, sint32 absolute)
+OS_MEMMAP static StatusType
+set_alarm(AlarmType id, TickType start, TickType cycle, sint32 absolute)
 {
     uint32     index;
     uint32     counter;
@@ -719,8 +712,7 @@ OS_MEMMAP static StatusType set_alarm(AlarmType id, TickType start, TickType cyc
         return E_OS_ID;
     }
     counter = configured_counter_index(Os_Config->timing->alarms[index].counter);
-    if ((start > Os_Config->timing->counters[counter].maximum) ||
-        ((absolute == 0) && (start == 0u)) ||
+    if ((start > Os_Config->timing->counters[counter].maximum) || ((absolute == 0) && (start == 0u)) ||
         (valid_cycle(&Os_Config->timing->counters[counter], cycle) == 0))
     {
         return E_OS_VALUE;
@@ -742,23 +734,20 @@ OS_MEMMAP static StatusType set_alarm(AlarmType id, TickType start, TickType cyc
     return status;
 }
 
-OS_MEMMAP static StatusType implementation_set_rel_alarm(
-    AlarmType AlarmID,
-    TickType  Increment,
-    TickType  Cycle)
+OS_MEMMAP static StatusType
+implementation_set_rel_alarm(AlarmType AlarmID, TickType Increment, TickType Cycle)
 {
     return set_alarm(AlarmID, Increment, Cycle, 0);
 }
 
-OS_MEMMAP static StatusType implementation_set_abs_alarm(
-    AlarmType AlarmID,
-    TickType  Start,
-    TickType  Cycle)
+OS_MEMMAP static StatusType
+implementation_set_abs_alarm(AlarmType AlarmID, TickType Start, TickType Cycle)
 {
     return set_alarm(AlarmID, Start, Cycle, 1);
 }
 
-OS_MEMMAP static StatusType implementation_cancel_alarm(AlarmType AlarmID)
+OS_MEMMAP static StatusType
+implementation_cancel_alarm(AlarmType AlarmID)
 {
     uint32     index;
     StatusType status = E_OK;
@@ -790,7 +779,8 @@ OS_MEMMAP static StatusType implementation_cancel_alarm(AlarmType AlarmID)
     return status;
 }
 
-OS_MEMMAP sint32 Os_TimeBeginTick(void)
+OS_MEMMAP sint32
+Os_TimeBeginTick(void)
 {
     if (Os_Config->timing == NULL)
     {
@@ -800,12 +790,11 @@ OS_MEMMAP sint32 Os_TimeBeginTick(void)
     {
         return 0;
     }
-    return (InterlockedCompareExchange(&tick_state, TIME_PROCESSING, TIME_PENDING) == TIME_PENDING)
-        ? 1
-        : 0;
+    return (InterlockedCompareExchange(&tick_state, TIME_PROCESSING, TIME_PENDING) == TIME_PENDING) ? 1 : 0;
 }
 
-OS_MEMMAP static void Os_TimeTick(void)
+OS_MEMMAP static void
+Os_TimeTick(void)
 {
     const Os_TimeConfigType *config = Os_Config->timing;
     if ((config != NULL) && (config->wake_event != 0u))
@@ -843,19 +832,20 @@ OS_MEMMAP static void Os_TimeTick(void)
     }
 }
 
-OS_MEMMAP void vApplicationTickHook(void)
+OS_MEMMAP void
+vApplicationTickHook(void)
 {
     Os_TimeTick();
 }
 
-OS_MEMMAP static StatusType native_time_context(void)
+OS_MEMMAP static StatusType
+native_time_context(void)
 {
     if (Os_BridgeActorAllowed() == 0)
     {
         return E_OS_CALLEVEL;
     }
-    if ((Os_TargetReady() == 0) || (Os_Config->timing == NULL) ||
-        (Os_Config->timing->wake_event == 0u))
+    if ((Os_TargetReady() == 0) || (Os_Config->timing == NULL) || (Os_Config->timing->wake_event == 0u))
     {
         return E_OS_STATE;
     }
@@ -866,7 +856,8 @@ OS_MEMMAP static StatusType native_time_context(void)
 #if defined(OS_TIME_TESTS) && (OS_TIME_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void observe_tick_pending(void)
+OS_MEMMAP static void
+observe_tick_pending(void)
 {
     Os_TimeTestBeforePending();
 }
@@ -875,7 +866,8 @@ OS_MEMMAP static void observe_tick_pending(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void observe_tick_pending(void)
+OS_MEMMAP static void
+observe_tick_pending(void)
 {
 }
 #define OS_STOP_SEC_CODE
@@ -883,7 +875,8 @@ OS_MEMMAP static void observe_tick_pending(void)
 #endif
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP StatusType Os_TargetAdvanceOneTick(uint64 epoch, uint64 *ticket)
+OS_MEMMAP StatusType
+Os_TargetAdvanceOneTick(uint64 epoch, uint64 *ticket)
 {
     StatusType status;
     LONG       state;
@@ -935,7 +928,8 @@ OS_MEMMAP StatusType Os_TargetAdvanceOneTick(uint64 epoch, uint64 *ticket)
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_TargetTickCompletion(uint64 ticket, Os_TickCompletionType *record)
+OS_MEMMAP StatusType
+Os_TargetTickCompletion(uint64 ticket, Os_TickCompletionType *record)
 {
     StatusType status;
     LONG       state;
@@ -992,8 +986,7 @@ Os_TargetWaitTick(uint64 ticket, uint32 timeout_ms, Os_TickCompletionType *recor
                     /* Native timed waits can round up to the host timer period;
                      * pending native work wakes this producer explicitly. */
                     const HANDLE observed[2] = {completion_event, attention_event};
-                    const DWORD  waited =
-                        WaitForMultipleObjects(2u, observed, 0, timeout_ms - elapsed);
+                    const DWORD  waited      = WaitForMultipleObjects(2u, observed, 0, timeout_ms - elapsed);
                     /* A successful wait-any returns the zero-based handle index. */
                     if ((waited == (DWORD)WAIT_TIMEOUT) || (waited == 1u))
                     {
@@ -1026,13 +1019,13 @@ Os_TargetWaitTick(uint64 ticket, uint32 timeout_ms, Os_TickCompletionType *recor
     return status;
 }
 
-OS_MEMMAP static StatusType time_owner(void)
+OS_MEMMAP static StatusType
+time_owner(void)
 {
     sint32 owner;
     Os_StackCheck();
     Os_BackendGuardService();
-    if ((Os_BackendReady() == 0) || (Os_Config->timing == NULL) ||
-        (Os_Config->timing->wake_event == 0u))
+    if ((Os_BackendReady() == 0) || (Os_Config->timing == NULL) || (Os_Config->timing->wake_event == 0u))
     {
         return E_OS_STATE;
     }
@@ -1040,7 +1033,8 @@ OS_MEMMAP static StatusType time_owner(void)
     return (owner == 0) ? E_OS_CALLEVEL : ((owner < 0) ? E_OS_ACCESS : E_OK);
 }
 
-OS_MEMMAP StatusType Os_TargetCurrentTick(uint64 *ticket, uint64 *epoch)
+OS_MEMMAP StatusType
+Os_TargetCurrentTick(uint64 *ticket, uint64 *epoch)
 {
     StatusType status;
     LONG       state;
@@ -1070,7 +1064,8 @@ OS_MEMMAP StatusType Os_TargetCurrentTick(uint64 *ticket, uint64 *epoch)
     return status;
 }
 
-OS_MEMMAP StatusType Os_TargetAdvanceHardwareCounter(CounterType CounterID)
+OS_MEMMAP StatusType
+Os_TargetAdvanceHardwareCounter(CounterType CounterID)
 {
     uint32 index;
     if ((Os_Config == NULL) || (Os_Config->timing == NULL))
@@ -1096,7 +1091,8 @@ OS_MEMMAP StatusType Os_TargetAdvanceHardwareCounter(CounterType CounterID)
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_TargetNotifyNative(void)
+OS_MEMMAP StatusType
+Os_TargetNotifyNative(void)
 {
     StatusType status = time_owner();
     if (status == E_OK)
@@ -1112,7 +1108,8 @@ OS_MEMMAP StatusType Os_TargetNotifyNative(void)
     return status;
 }
 
-OS_MEMMAP StatusType Os_TargetCompleteTick(uint64 ticket)
+OS_MEMMAP StatusType
+Os_TargetCompleteTick(uint64 ticket)
 {
     StatusType status = time_owner();
     LONG       state;
@@ -1151,7 +1148,8 @@ OS_MEMMAP StatusType Os_TargetCompleteTick(uint64 ticket)
 #if defined(OS_TIME_TESTS) && (OS_TIME_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void observe_tick_waiting(void)
+OS_MEMMAP static void
+observe_tick_waiting(void)
 {
     Os_TimeTestOnWaiting();
 }
@@ -1160,7 +1158,8 @@ OS_MEMMAP static void observe_tick_waiting(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void observe_tick_waiting(void)
+OS_MEMMAP static void
+observe_tick_waiting(void)
 {
 }
 #define OS_STOP_SEC_CODE
@@ -1168,19 +1167,18 @@ OS_MEMMAP static void observe_tick_waiting(void)
 #endif
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_TimeOnWaiting(TaskType id, EventMaskType pending, EventMaskType predicate)
+OS_MEMMAP void
+Os_TimeOnWaiting(TaskType id, EventMaskType pending, EventMaskType predicate)
 {
     const Os_TimeConfigType *config = Os_Config->timing;
     observe_tick_waiting();
     Os_IntegrationOnWaiting(id, pending, predicate);
     boolean publish = FALSE;
-    if ((config != NULL) && (id == config->owner) && (pending == 0u) &&
-        ((predicate & config->wake_event) != 0u))
+    if ((config != NULL) && (id == config->owner) && (pending == 0u) && ((predicate & config->wake_event) != 0u))
     {
         if (Os_MailboxQuiescent() != 0)
         {
-            publish = InterlockedCompareExchange(&tick_state, TIME_PUBLISHING, TIME_MARKED) ==
-                TIME_MARKED;
+            publish = InterlockedCompareExchange(&tick_state, TIME_PUBLISHING, TIME_MARKED) == TIME_MARKED;
         }
     }
     if (publish)
@@ -1211,20 +1209,20 @@ OS_MEMMAP void Os_TimeOnWaiting(TaskType id, EventMaskType pending, EventMaskTyp
 #if defined(OS_TIME_TESTS) && (OS_TIME_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_TimeTestCloseEvent(void)
+OS_MEMMAP void
+Os_TimeTestCloseEvent(void)
 {
     configASSERT(completion_event != NULL);
     configASSERT(CloseHandle(completion_event) != 0);
 }
 
-OS_MEMMAP void Os_TimeTestSeed(uint64 epoch, uint32 kernel_tick, TickType value)
+OS_MEMMAP void
+Os_TimeTestSeed(uint64 epoch, uint32 kernel_tick, TickType value)
 {
     void vTaskOsTestTick(TickType_t tick);
     configASSERT(Os_Config->timing != NULL);
     configASSERT(
-        value <=
-        Os_Config->timing->counters[configured_counter_index(Os_Config->timing->system_counter)]
-            .maximum);
+        value <= Os_Config->timing->counters[configured_counter_index(Os_Config->timing->system_counter)].maximum);
     configASSERT(InterlockedCompareExchange(&tick_state, 0, 0) == 0);
     vTaskOsTestTick((TickType_t)kernel_tick);
     values[configured_counter_index(Os_Config->timing->system_counter)] = value;
@@ -1240,7 +1238,8 @@ OS_MEMMAP void Os_TimeTestSeed(uint64 epoch, uint32 kernel_tick, TickType value)
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP StatusType Os_Implementation_IncrementCounter(CounterType CounterID)
+OS_MEMMAP StatusType
+Os_Implementation_IncrementCounter(CounterType CounterID)
 {
     const Os_ErrorParametersType arguments = {.service_increment_counter = {CounterID}};
     StatusType                   status;
@@ -1258,7 +1257,8 @@ OS_MEMMAP StatusType Os_Implementation_IncrementCounter(CounterType CounterID)
     return Os_ErrorResult(OSServiceId_IncrementCounter, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetCounterValue(CounterType CounterID, TickRefType Value)
+OS_MEMMAP StatusType
+Os_Implementation_GetCounterValue(CounterType CounterID, TickRefType Value)
 {
     const Os_ErrorParametersType arguments = {.service_get_counter_value = {CounterID, Value}};
     StatusType                   status;
@@ -1276,14 +1276,11 @@ OS_MEMMAP StatusType Os_Implementation_GetCounterValue(CounterType CounterID, Ti
     return Os_ErrorResult(OSServiceId_GetCounterValue, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetElapsedValue(
-    CounterType CounterID,
-    TickRefType Value,
-    TickRefType ElapsedValue)
+OS_MEMMAP StatusType
+Os_Implementation_GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue)
 {
-    const Os_ErrorParametersType arguments = {
-        .service_get_elapsed_value = {CounterID, Value, ElapsedValue}};
-    StatusType status;
+    const Os_ErrorParametersType arguments = {.service_get_elapsed_value = {CounterID, Value, ElapsedValue}};
+    StatusType                   status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetElapsedValue);
@@ -1298,7 +1295,8 @@ OS_MEMMAP StatusType Os_Implementation_GetElapsedValue(
     return Os_ErrorResult(OSServiceId_GetElapsedValue, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
+OS_MEMMAP StatusType
+Os_Implementation_GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
 {
     const Os_ErrorParametersType arguments = {.service_get_alarm_base = {AlarmID, Info}};
     StatusType                   status;
@@ -1316,7 +1314,8 @@ OS_MEMMAP StatusType Os_Implementation_GetAlarmBase(AlarmType AlarmID, AlarmBase
     return Os_ErrorResult(OSServiceId_GetAlarmBase, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetAlarm(AlarmType AlarmID, TickRefType Tick)
+OS_MEMMAP StatusType
+Os_Implementation_GetAlarm(AlarmType AlarmID, TickRefType Tick)
 {
     const Os_ErrorParametersType arguments = {.service_get_alarm = {AlarmID, Tick}};
     StatusType                   status;
@@ -1372,7 +1371,8 @@ Os_Implementation_SetAbsAlarm(AlarmType AlarmID, TickType Start, TickType Cycle)
     return Os_ErrorResult(OSServiceId_SetAbsAlarm, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_CancelAlarm(AlarmType AlarmID)
+OS_MEMMAP StatusType
+Os_Implementation_CancelAlarm(AlarmType AlarmID)
 {
     const Os_ErrorParametersType arguments = {.service_cancel_alarm = {AlarmID}};
     StatusType                   status;

@@ -65,8 +65,7 @@ typedef struct
  * Reentrancy: Reentrant.
  * Ownership: Copies state into StatePtr; no pointer is retained.
  */
-PWM_CODE Std_ReturnType
-Pwm_GetVirtualChannelState(Pwm_ChannelType ChannelNumber, Pwm_ChannelStateType *StatePtr);
+PWM_CODE Std_ReturnType Pwm_GetVirtualChannelState(Pwm_ChannelType ChannelNumber, Pwm_ChannelStateType *StatePtr);
 
 #define PWM_STOP_SEC_CODE
 #include "Pwm_MemMap.h"

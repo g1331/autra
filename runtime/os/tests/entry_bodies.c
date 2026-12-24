@@ -41,24 +41,28 @@ static unsigned    alarms;    /**< Alarms observations; fixture-owned, no Init r
 static unsigned    errors;    /**< Observed checks/errors; fixture-owned, no Init reset. */
 static char        trace[32]; /**< Execution-order bytes; fixture-owned, no Init reset. */
 static unsigned    length;    /**< Used execution-order bytes; fixture-owned, no Init reset. */
-static bool        is(const char *name)
+static bool
+is(const char *name)
 {
     return strcmp(scenario, name) == 0;
 }
-static void check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-static void record(char marker)
+static void
+record(char marker)
 {
     check(length + 1u < sizeof(trace));
     trace[length++] = marker;
     trace[length]   = '\0';
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     check(errors == 0u);
     if (is("alarm"))
@@ -76,7 +80,8 @@ void ErrorHook(StatusType error)
     ++errors;
     record('E');
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
     printf(
         "entry_bodies scenario=%s parents=%u children=%u workers=%u alarms=%u errors=%u "
@@ -94,11 +99,13 @@ void ShutdownHook(StatusType error)
         ExitProcess(99u);
     }
 }
-static uint32_t replacement(void)
+static uint32_t
+replacement(void)
 {
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     check(Os_InterruptVectorTable[0u] != NULL && Os_InterruptVectorTable[1u] != NULL);
     check(Os_InterruptVectorTable[5u] != NULL && Os_InterruptVectorTable[6u] != NULL);
@@ -190,41 +197,22 @@ TASK(OwnerTask)
     record('o');
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
     scenario                  = argv[1];
     Os_TaskConfigType tasks[] = {
-        {OwnerTask,
-         task_name_0,
-         OS_TASK_ENTRY(OwnerTask),
-         10u,
-         1u,
-         OS_BASIC_TASK,
-         1u,
-         OS_SCHEDULE_FULL,
-         0u},
-        {WorkerTask,
-         task_name_1,
-         OS_TASK_ENTRY(WorkerTask),
-         15u,
-         0u,
-         OS_BASIC_TASK,
-         1u,
-         OS_SCHEDULE_FULL,
-         0u},
+        {OwnerTask, task_name_0, OS_TASK_ENTRY(OwnerTask), 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {WorkerTask, task_name_1, OS_TASK_ENTRY(WorkerTask), 15u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_ResourceConfigType resource = {0u, 2u, 3u, UINT32_C(1) << 5u, 0u, 0u};
     const Os_CounterConfigType  counter  = {0u, 15u, 1u, 1u, 1u, 0u};
-    const Os_AlarmConfigType    alarm =
-        {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, AlarmBody, 0u, 0u, 0u, 0u, 0u};
-    const Os_TimeConfigType time =
-        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
-    const Os_HookConfigType hooks                      = {ErrorHook, NULL, NULL};
-    Os_IsrEntryType         entries[OS_MAX_INTERRUPTS] = {
-        [5u] = OS_ISR_ENTRY(ParentISR),
-        [6u] = OS_ISR_ENTRY(ChildISR)};
-    Os_IsrConfigType    interrupts = {.priorities = {[5u] = 1u, [6u] = 2u}, .entries = entries};
+    const Os_AlarmConfigType    alarm    = {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, AlarmBody, 0u, 0u, 0u, 0u, 0u};
+    const Os_TimeConfigType     time     = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
+    const Os_HookConfigType     hooks    = {ErrorHook, NULL, NULL};
+    Os_IsrEntryType     entries[OS_MAX_INTERRUPTS] = {[5u] = OS_ISR_ENTRY(ParentISR), [6u] = OS_ISR_ENTRY(ChildISR)};
+    Os_IsrConfigType    interrupts                 = {.priorities = {[5u] = 1u, [6u] = 2u}, .entries = entries};
     Os_TargetConfigType target =
         {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, &interrupts, 0u};
     if (is("invalid-priority"))
@@ -259,11 +247,7 @@ int main(int argc, char **argv)
     const StatusType prepared = Os_TargetPrepare(&target);
     if (strncmp(scenario, "invalid-", 8u) == 0)
     {
-        printf(
-            "entry_bodies rejection=%s status=%u started=%u\n",
-            scenario,
-            prepared,
-            isOsStarted());
+        printf("entry_bodies rejection=%s status=%u started=%u\n", scenario, prepared, isOsStarted());
         return prepared == E_OS_VALUE && isOsStarted() == FALSE ? 0 : 1;
     }
     check(prepared == E_OK);

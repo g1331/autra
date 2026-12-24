@@ -5,15 +5,18 @@
 #include "E2E_SM.h"
 #include "unity.h"
 
-void setUp(void)
+void
+setUp(void)
 {
 }
-void tearDown(void)
+void
+tearDown(void)
 {
 }
 
 /* Verifies: SWS_E2E_00032, 00033 */
-static void test_version(void)
+static void
+test_version(void)
 {
     Std_VersionInfoType version = {0};
     E2E_GetVersionInfo(NULL_PTR);
@@ -26,10 +29,10 @@ static void test_version(void)
 }
 
 /* Verifies: SWS_E2E_00166, 00385, 00386, 00158, 00390, 00389 */
-static void test_p01(void)
+static void
+test_p01(void)
 {
-    E2E_P01ConfigType config =
-        {.DataLength = 64u, .DataID = 0x123u, .CounterOffset = 8u, .MaxDeltaCounterInit = 1u};
+    E2E_P01ConfigType config = {.DataLength = 64u, .DataID = 0x123u, .CounterOffset = 8u, .MaxDeltaCounterInit = 1u};
     E2E_P01ProtectStateType tx;
     E2E_P01CheckStateType   rx;
     uint8                   data[8]     = {0, 0, 0, 0, 1, 0, 0, 0};
@@ -241,27 +244,12 @@ static void test_p01(void)
 }
 
 /* Verifies: SWS_E2E_00160, 00387, 00388, 00161, 00391, 00392 */
-static void test_p02(void)
+static void
+test_p02(void)
 {
     E2E_P02ConfigType config = {
         .DataLength = 64u,
-        .DataIDList =
-            {0,
-             0x11,
-             0x22,
-             0x33,
-             0x44,
-             0x55,
-             0x66,
-             0x77,
-             0x88,
-             0x99,
-             0xaa,
-             0xbb,
-             0xcc,
-             0xdd,
-             0xee,
-             0xff},
+        .DataIDList = {0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
         .MaxDeltaCounterInit = 1u};
     E2E_P02ProtectStateType tx;
     E2E_P02CheckStateType   rx;
@@ -313,7 +301,8 @@ static void test_p02(void)
 }
 
 /* Verifies: SWS_E2E_00446, 00447, 00448, 00449, 00450, 00451 */
-static void test_p05(void)
+static void
+test_p05(void)
 {
     E2E_P05ConfigType       config = {.DataLength = 64u, .DataID = 0x123u, .MaxDeltaCounter = 2u};
     E2E_P05ProtectStateType tx;
@@ -368,62 +357,42 @@ static void test_p05(void)
 
 /* Verifies: SWS_E2E_00382, 00383, 00384, 00476, 00602, 00605, 00379, 00380, 00381, 00477, 00601,
  * 00606, 00452, 00453, 00454, 00603 */
-static void test_mapping(void)
+static void
+test_mapping(void)
 {
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_OKSOMELOST, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_REPEATED,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_REPEATED, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_WRONGSEQUENCE, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_NONEWDATA,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_NONEWDATA, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_REPEATED, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_REPEATED, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_WRONGSEQUENCE, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_NONEWDATA, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_NONEWDATA, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_WRONGCRC, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P01MapStatusToSM(E_NOT_OK, E2E_P01STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_SYNC, TRUE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_SYNC, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_INITIAL, TRUE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_SYNC, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_INITIAL, TRUE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_INITIAL, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_OKSOMELOST, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_REPEATED,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_REPEATED, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_WRONGSEQUENCE, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_NONEWDATA,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_NONEWDATA, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_REPEATED, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_REPEATED, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_WRONGSEQUENCE, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_NONEWDATA, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_NONEWDATA, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_WRONGCRC, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P02MapStatusToSM(E_NOT_OK, E2E_P02STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_SYNC, TRUE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_SYNC, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_INITIAL, TRUE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_SYNC, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_INITIAL, TRUE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_INITIAL, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_OK));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_OKSOMELOST));
     TEST_ASSERT_EQUAL_INT(E2E_P_REPEATED, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_REPEATED));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_WRONGSEQUENCE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_WRONGSEQUENCE));
     TEST_ASSERT_EQUAL_INT(E2E_P_NONEWDATA, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_NONEWDATA));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_ERROR));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P05MapStatusToSM(E_NOT_OK, E2E_P05STATUS_OK));
 }
 /* Verifies: SWS_E2E_00340, 00353, 00370, 00371 */
-static void test_monitor(void)
+static void
+test_monitor(void)
 {
     uint8                window[4] = {0};
     E2E_SMConfigType     config    = {4, 2, 0, 2, 0, 2, 0, 3, 2, TRUE, FALSE};
@@ -534,7 +503,8 @@ static void test_monitor(void)
     config.WindowSizeValid = 0u;
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_WRONG, E2E_SMCheckInit(&state, &config));
 }
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_version);

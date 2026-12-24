@@ -30,11 +30,11 @@
 #include <sanitizer/asan_interface.h>
 #endif
 extern void corrupt_return(void);
-__asm__(
-    ".text\n.global corrupt_return\n.type corrupt_return,@function\ncorrupt_return:\nendbr64\nlea "
-    "1f(%rip),%rax\nmov %rax,(%rsp)\nret\n1:\nmov $99,%edi\ncall exit\nud2\n");
+__asm__(".text\n.global corrupt_return\n.type corrupt_return,@function\ncorrupt_return:\nendbr64\nlea "
+        "1f(%rip),%rax\nmov %rax,(%rsp)\nret\n1:\nmov $99,%edi\ncall exit\nud2\n");
 #endif
-void Os_BackendShutdown(StatusType error)
+void
+Os_BackendShutdown(StatusType error)
 {
     (void)error;
 #ifdef _WIN32
@@ -47,8 +47,8 @@ void Os_BackendShutdown(StatusType error)
 static unsigned  count;           /**< Probe entry count; single actor. */
 static int       shadow_required; /**< Main requests hardware enforcement in CET vectors. */
 static int       foreign;         /**< Main selects an unrelated native exception before entry. */
-static uintptr_t initial_ssp; /**< First hardware shadow-stack pointer, including disabled zero. */
-static uintptr_t initial;     /**< First physical stack observation; single actor. */
+static uintptr_t initial_ssp;     /**< First hardware shadow-stack pointer, including disabled zero. */
+static uintptr_t initial;         /**< First physical stack observation; single actor. */
 #ifdef __SANITIZE_ADDRESS__
 static char *abandoned; /**< Deep abandoned redzone; inspected after native unwinding. */
 #endif
@@ -57,7 +57,8 @@ static pthread_t observer;   /**< Joined after the final observed access. */
 static int       shared;     /**< Deliberately raced only in the explicit fault vector. */
 static int       gate, done; /**< Atomic observer handshake. */
 static int       race;       /**< Immutable test selection before thread creation. */
-static void     *observe(void *argument)
+static void *
+observe(void *argument)
 {
     (void)argument;
     while (__atomic_load_n(&gate, __ATOMIC_ACQUIRE) == 0)
@@ -69,7 +70,8 @@ static void     *observe(void *argument)
     return NULL;
 }
 #endif
-__attribute__((noinline)) void nested(unsigned depth)
+__attribute__((noinline)) void
+nested(unsigned depth)
 {
     volatile unsigned scratch[32];
     scratch[0] = depth;
@@ -97,7 +99,8 @@ __attribute__((noinline)) void nested(unsigned depth)
     }
     scratch[0]++;
 }
-__attribute__((noinline)) static void entry(void *argument)
+__attribute__((noinline)) static void
+entry(void *argument)
 {
     if (argument != &initial)
     {
@@ -129,12 +132,7 @@ __attribute__((noinline)) static void entry(void *argument)
     }
     if (((shadow_required != 0) && (ssp == 0u)) || (initial != sp) || (initial_ssp != ssp))
     {
-        fprintf(
-            stderr,
-            "stack initial=%lx actual=%lx count=%u\n",
-            (unsigned long)initial,
-            (unsigned long)sp,
-            count);
+        fprintf(stderr, "stack initial=%lx actual=%lx count=%u\n", (unsigned long)initial, (unsigned long)sp, count);
         abort();
     }
     ++count;
@@ -177,7 +175,8 @@ __attribute__((noinline)) static void entry(void *argument)
     }
     nested(8u + count % 31u);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
 #ifdef _WIN32
     if (argc > 1 && (argv[1][0] == 'u' || argv[1][0] == 'f'))
@@ -204,20 +203,14 @@ int main(int argc, char **argv)
     {
         long          result;
         unsigned long status = 0;
-        __asm__ volatile("syscall"
-                         : "=a"(result)
-                         : "a"(158L), "D"(0x5001L), "S"(1L)
-                         : "rcx", "r11", "memory");
+        __asm__ volatile("syscall" : "=a"(result) : "a"(158L), "D"(0x5001L), "S"(1L) : "rcx", "r11", "memory");
         printf("CET enable=%ld\n", result);
         fflush(stdout);
         if (result)
         {
             return 77;
         }
-        __asm__ volatile("syscall"
-                         : "=a"(result)
-                         : "a"(158L), "D"(0x5005L), "S"(&status)
-                         : "rcx", "r11", "memory");
+        __asm__ volatile("syscall" : "=a"(result) : "a"(158L), "D"(0x5005L), "S"(&status) : "rcx", "r11", "memory");
         printf("CET status=%lu result=%ld\n", status, result);
         fflush(stdout);
         if (result || !(status & 1))

@@ -31,10 +31,8 @@
 #include <asm/mman.h>
 #ifdef __SANITIZE_ADDRESS__
 #include <sanitizer/common_interface_defs.h>
-#define OS_LINUX_STACK_START(fake, bottom, length) \
-    __sanitizer_start_switch_fiber((fake), (bottom), (length))
-#define OS_LINUX_STACK_FINISH(fake, bottom, length) \
-    __sanitizer_finish_switch_fiber((fake), (bottom), (length))
+#define OS_LINUX_STACK_START(fake, bottom, length)  __sanitizer_start_switch_fiber((fake), (bottom), (length))
+#define OS_LINUX_STACK_FINISH(fake, bottom, length) __sanitizer_finish_switch_fiber((fake), (bottom), (length))
 #else
 #define OS_LINUX_STACK_START(fake, bottom, length)  ((void)0)
 #define OS_LINUX_STACK_FINISH(fake, bottom, length) ((void)0)
@@ -109,13 +107,12 @@ OS_MEMMAP static struct Os_HostHandle host_handles[OS_HOST_HANDLES]; /**< Atomic
 #include "Os_MemMap.h"
 OS_MEMMAP static struct Os_HostHandle process_handle = {
     .reserved = 1,
-    .kind = OS_HOST_PROCESS}; /**< C-initialized immutable process pseudo-handle; no Init writes. */
+    .kind     = OS_HOST_PROCESS}; /**< C-initialized immutable process pseudo-handle; no Init writes. */
 #define OS_STOP_SEC_VAR_INIT_UNSPECIFIED
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_PTR
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL HANDLE
-    current_thread; /**< Native actor TLS handle; no Init reset. */
+OS_MEMMAP static OS_HOST_THREAD_LOCAL HANDLE current_thread; /**< Native actor TLS handle; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_PTR
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_UNSPECIFIED
@@ -126,14 +123,14 @@ OS_MEMMAP static OS_HOST_THREAD_LOCAL sigset_t
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL unsigned
-    held_depth; /**< Actor TLS signal-mask nesting depth; no Init reset. */
+OS_MEMMAP static OS_HOST_THREAD_LOCAL unsigned held_depth; /**< Actor TLS signal-mask nesting depth; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void futex_wait(const volatile int32_t *address, int32_t expected)
+OS_MEMMAP static void
+futex_wait(const volatile int32_t *address, int32_t expected)
 {
     const struct timespec interval = {.tv_sec = 0, .tv_nsec = OS_HOST_WAIT_SLICE_NS};
     const int             result   = Os_LinuxFutexWait(address, expected, &interval);
@@ -143,12 +140,14 @@ OS_MEMMAP static void futex_wait(const volatile int32_t *address, int32_t expect
     }
 }
 
-OS_MEMMAP static void futex_wake(const volatile int32_t *address)
+OS_MEMMAP static void
+futex_wake(const volatile int32_t *address)
 {
     Os_LinuxFutexWake(address);
 }
 
-OS_MEMMAP static uint64_t monotonic_ms(void)
+OS_MEMMAP static uint64_t
+monotonic_ms(void)
 {
     struct timespec now;
     errno = 0;
@@ -159,7 +158,8 @@ OS_MEMMAP static uint64_t monotonic_ms(void)
     return ((uint64_t)now.tv_sec * UINT64_C(1000)) + ((uint64_t)now.tv_nsec / UINT64_C(1000000));
 }
 
-OS_MEMMAP static HANDLE reserve_handle(Os_HostKindType kind)
+OS_MEMMAP static HANDLE
+reserve_handle(Os_HostKindType kind)
 {
     size_t index;
     for (index = 0u; index < OS_HOST_HANDLES; ++index)
@@ -181,7 +181,8 @@ OS_MEMMAP static HANDLE reserve_handle(Os_HostKindType kind)
     return NULL;
 }
 
-OS_MEMMAP static void terminal_park(HANDLE thread)
+OS_MEMMAP static void
+terminal_park(HANDLE thread)
 {
     __atomic_store_n(&thread->acknowledged, INT32_MAX, __ATOMIC_RELEASE);
     futex_wake(&thread->acknowledged);
@@ -192,7 +193,8 @@ OS_MEMMAP static void terminal_park(HANDLE thread)
     }
 }
 
-OS_MEMMAP static void park_signal(int signal_number, siginfo_t *info, void *native_context)
+OS_MEMMAP static void
+park_signal(int signal_number, siginfo_t *info, void *native_context)
 {
     /* Preserve the interrupted actor's errno across signal-context capture and parking. */
     const int interrupted_errno = errno;
@@ -226,7 +228,8 @@ OS_MEMMAP static void park_signal(int signal_number, siginfo_t *info, void *nati
     errno = interrupted_errno;
 }
 
-OS_MEMMAP static void fault_stop_signal(int signal_number, siginfo_t *info, void *native_context)
+OS_MEMMAP static void
+fault_stop_signal(int signal_number, siginfo_t *info, void *native_context)
 {
     HANDLE thread = current_thread;
     (void)signal_number;
@@ -239,7 +242,8 @@ OS_MEMMAP static void fault_stop_signal(int signal_number, siginfo_t *info, void
     terminal_park(thread);
 }
 
-OS_MEMMAP int Os_HostInstallSignals(void)
+OS_MEMMAP int
+Os_HostInstallSignals(void)
 {
     struct sigaction handler        = {0};
     const int        suspend_signal = SIGRTMIN;
@@ -267,7 +271,8 @@ OS_MEMMAP int Os_HostInstallSignals(void)
     return (sigaction(suspend_signal + 1, &handler, NULL) == 0) ? 1 : 0;
 }
 
-OS_MEMMAP static DWORD actor_body(void *argument)
+OS_MEMMAP static DWORD
+actor_body(void *argument)
 {
     HANDLE thread = current_thread;
     (void)argument;
@@ -311,7 +316,8 @@ OS_MEMMAP static DWORD actor_body(void *argument)
     return result;
 }
 
-OS_MEMMAP static void *actor_start(void *argument)
+OS_MEMMAP static void *
+actor_start(void *argument)
 {
     HANDLE thread = NULL;
     for (size_t index = 0u; index < OS_HOST_HANDLES; ++index)
@@ -331,15 +337,15 @@ OS_MEMMAP static void *actor_start(void *argument)
         &thread->bootstrap_fake,
         thread->mapping + thread->guard_size,
         thread->mapping_size - thread->guard_size);
-    thread->exit_code =
-        Os_LinuxCallOnStack(&thread->mapping[thread->mapping_size], &actor_body, thread);
+    thread->exit_code = Os_LinuxCallOnStack(&thread->mapping[thread->mapping_size], &actor_body, thread);
     OS_LINUX_STACK_FINISH(thread->bootstrap_fake, NULL, NULL);
     __atomic_store_n(&thread->ended, 1, __ATOMIC_RELEASE);
     futex_wake(&thread->ended);
     return NULL;
 }
 
-OS_MEMMAP static int block_actor_signals(HANDLE thread)
+OS_MEMMAP static int
+block_actor_signals(HANDLE thread)
 {
     sigset_t  blocked;
     const int suspend_signal = SIGRTMIN;
@@ -364,7 +370,8 @@ OS_MEMMAP static int block_actor_signals(HANDLE thread)
     return status;
 }
 
-OS_MEMMAP static int actor_stack_geometry(SIZE_T stack, size_t *stack_reserve, size_t *guard_size)
+OS_MEMMAP static int
+actor_stack_geometry(SIZE_T stack, size_t *stack_reserve, size_t *guard_size)
 {
     long   page;
     size_t reserve;
@@ -386,7 +393,8 @@ OS_MEMMAP static int actor_stack_geometry(SIZE_T stack, size_t *stack_reserve, s
     return 1;
 }
 
-OS_MEMMAP static void release_actor_stack(HANDLE thread, size_t reserve)
+OS_MEMMAP static void
+release_actor_stack(HANDLE thread, size_t reserve)
 {
     errno = 0;
     /* Failed rollback must not discard ownership of a live mapping. */
@@ -398,7 +406,8 @@ OS_MEMMAP static void release_actor_stack(HANDLE thread, size_t reserve)
     (void)InterlockedExchange(&thread->reserved, 0);
 }
 
-OS_MEMMAP static int launch_actor(HANDLE thread, size_t reserve)
+OS_MEMMAP static int
+launch_actor(HANDLE thread, size_t reserve)
 {
     pthread_attr_t attributes;
     int            status;
@@ -406,9 +415,8 @@ OS_MEMMAP static int launch_actor(HANDLE thread, size_t reserve)
     if (status == 0)
     {
         /* clone3 sizes the hardware shadow stack from this pthread reserve. */
-        status = pthread_attr_setstacksize(
-            &attributes,
-            (reserve > OS_HOST_DEFAULT_STACK) ? reserve : OS_HOST_DEFAULT_STACK);
+        status =
+            pthread_attr_setstacksize(&attributes, (reserve > OS_HOST_DEFAULT_STACK) ? reserve : OS_HOST_DEFAULT_STACK);
         if (status == 0)
         {
             status = block_actor_signals(thread);
@@ -426,7 +434,8 @@ OS_MEMMAP static int launch_actor(HANDLE thread, size_t reserve)
     return status;
 }
 
-OS_MEMMAP static DWORD wait_actor_id(HANDLE thread)
+OS_MEMMAP static DWORD
+wait_actor_id(HANDLE thread)
 {
     const uint64_t end = monotonic_ms() + 2000u;
     while (GetThreadId(thread) == 0u)
@@ -451,7 +460,8 @@ OS_MEMMAP static DWORD wait_actor_id(HANDLE thread)
  * native bootstrap/TLS remain provider-allocated, and creation failure rolls back the mapping.
  * MR12 RULE 21.3 VIOLATION: the selected Linux TLS provider allocates its DTV with calloc.
  * MR12 RULE 22.1 VIOLATION: provider caches and process-owned live actors retain their DTV. */
-OS_MEMMAP HANDLE Os_HostCreateActor(
+OS_MEMMAP HANDLE
+Os_HostCreateActor(
     SIZE_T                 stack,
     LPTHREAD_START_ROUTINE start,
     LPVOID                 argument,
@@ -517,7 +527,8 @@ OS_MEMMAP HANDLE Os_HostCreateActor(
     return thread;
 }
 
-OS_MEMMAP HANDLE CreateThread(
+OS_MEMMAP HANDLE
+CreateThread(
     LPSECURITY_ATTRIBUTES  attributes,
     SIZE_T                 stack,
     LPTHREAD_START_ROUTINE start,
@@ -557,7 +568,8 @@ CreateEventA(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR
     return event;
 }
 
-OS_MEMMAP BOOL Os_HostSetEvent(HANDLE event)
+OS_MEMMAP BOOL
+Os_HostSetEvent(HANDLE event)
 {
     const uint64_t signal_value = 1u;
     ssize_t        written;
@@ -573,7 +585,8 @@ OS_MEMMAP BOOL Os_HostSetEvent(HANDLE event)
     return (written == (ssize_t)sizeof(signal_value)) ? 1 : 0;
 }
 
-OS_MEMMAP static int read_event(HANDLE event)
+OS_MEMMAP static int
+read_event(HANDLE event)
 {
     uint64_t value;
     ssize_t  received;
@@ -583,12 +596,11 @@ OS_MEMMAP static int read_event(HANDLE event)
         received = read(event->fd, &value, sizeof(value));
     } while ((received < 0) && (errno == EINTR));
     /* Only a failed nonblocking read can establish that the event is empty. */
-    return (received == (ssize_t)sizeof(value)) ? 1
-        : ((received < 0) && (errno == EAGAIN)) ? 0
-                                                : -1;
+    return (received == (ssize_t)sizeof(value)) ? 1 : ((received < 0) && (errno == EAGAIN)) ? 0 : -1;
 }
 
-OS_MEMMAP BOOL ResetEvent(HANDLE event)
+OS_MEMMAP BOOL
+ResetEvent(HANDLE event)
 {
     int received;
     if ((event == NULL) || (event->kind != OS_HOST_EVENT) || (event->fd < 0))
@@ -602,7 +614,8 @@ OS_MEMMAP BOOL ResetEvent(HANDLE event)
     return (received == 0) ? 1 : 0;
 }
 
-OS_MEMMAP HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name)
+OS_MEMMAP HANDLE
+CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name)
 {
     HANDLE mutex = NULL;
     if ((attributes == NULL) && (name == NULL))
@@ -636,7 +649,8 @@ OS_MEMMAP HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCS
 
 /* Any held native mutex already defers the runtime's suspend signal. The
  * independent terminal-stop signal stays deliverable at every depth. */
-OS_MEMMAP static bool block_suspend_for_mutex(void)
+OS_MEMMAP static bool
+block_suspend_for_mutex(void)
 {
     if (held_depth != 0u)
     {
@@ -651,7 +665,8 @@ OS_MEMMAP static bool block_suspend_for_mutex(void)
     return pthread_sigmask(SIG_BLOCK, &blocked, &prior_gate_mask) == 0;
 }
 
-OS_MEMMAP static DWORD try_wait_mutex(HANDLE handle)
+OS_MEMMAP static DWORD
+try_wait_mutex(HANDLE handle)
 {
     DWORD outcome = WAIT_FAILED;
     if (held_depth < 32u)
@@ -699,11 +714,8 @@ OS_MEMMAP static DWORD try_wait_mutex(HANDLE handle)
 /* Publish before checking requests; request publishers inspect the subscription
  * after their SC request update. Either they interrupt this wait or it observes
  * the request before blocking, including a signal deferred by an interceptor. */
-OS_MEMMAP static int interruptible_mutex_wait(
-    HANDLE                 mutex,
-    int32_t                generation,
-    const struct timespec *duration,
-    int32_t                acknowledged_before)
+OS_MEMMAP static int
+interruptible_mutex_wait(HANDLE mutex, int32_t generation, const struct timespec *duration, int32_t acknowledged_before)
 {
     HANDLE thread = current_thread;
     int    result = 0;
@@ -715,7 +727,7 @@ OS_MEMMAP static int interruptible_mutex_wait(
         if ((requested != acknowledged) && ((held_depth == 0u) || (requested == INT32_MAX)))
         {
             const int signal_number = (requested == INT32_MAX) ? (SIGRTMIN + 1) : SIGRTMIN;
-            result = (pthread_kill(pthread_self(), signal_number) == 0) ? -EINTR : -EINVAL;
+            result                  = (pthread_kill(pthread_self(), signal_number) == 0) ? -EINTR : -EINVAL;
         }
         if ((result == 0) && (acknowledged != acknowledged_before))
         {
@@ -725,8 +737,7 @@ OS_MEMMAP static int interruptible_mutex_wait(
     }
     if (result == 0)
     {
-        const int32_t expected =
-            generation + (((generation % OS_MUTEX_EPOCH_STEP) == 0) ? OS_MUTEX_WAITING : 0);
+        const int32_t expected = generation + (((generation % OS_MUTEX_EPOCH_STEP) == 0) ? OS_MUTEX_WAITING : 0);
         if (generation != expected)
         {
             int32_t observed = generation;
@@ -746,17 +757,17 @@ OS_MEMMAP static int interruptible_mutex_wait(
 
 /* Take the generation before trying: an unlock between EBUSY and futex must
  * make the expected value stale. Wait with suspend unmasked, as in try_wait_mutex. */
-OS_MEMMAP static DWORD wait_mutex(HANDLE handle, DWORD milliseconds, uint64_t end)
+OS_MEMMAP static DWORD
+wait_mutex(HANDLE handle, DWORD milliseconds, uint64_t end)
 {
     DWORD outcome = WAIT_TIMEOUT;
     int   pending = 1;
     while (pending != 0)
     {
-        const int32_t acknowledged = (current_thread != NULL)
-            ? __atomic_load_n(&current_thread->acknowledged, __ATOMIC_SEQ_CST)
-            : 0;
-        const int32_t generation   = __atomic_load_n(&handle->mutex_generation, __ATOMIC_SEQ_CST);
-        outcome                    = try_wait_mutex(handle);
+        const int32_t acknowledged =
+            (current_thread != NULL) ? __atomic_load_n(&current_thread->acknowledged, __ATOMIC_SEQ_CST) : 0;
+        const int32_t generation = __atomic_load_n(&handle->mutex_generation, __ATOMIC_SEQ_CST);
+        outcome                  = try_wait_mutex(handle);
         if (outcome != WAIT_TIMEOUT)
         {
             pending = 0;
@@ -786,10 +797,8 @@ OS_MEMMAP static DWORD wait_mutex(HANDLE handle, DWORD milliseconds, uint64_t en
                     interval.tv_nsec           = (long)nanoseconds;
                     duration                   = &interval;
                 }
-                const int result =
-                    interruptible_mutex_wait(handle, generation, duration, acknowledged);
-                if ((result != 0) && (result != -EAGAIN) && (result != -EINTR) &&
-                    (result != -ETIMEDOUT))
+                const int result = interruptible_mutex_wait(handle, generation, duration, acknowledged);
+                if ((result != 0) && (result != -EAGAIN) && (result != -EINTR) && (result != -ETIMEDOUT))
                 {
                     outcome = WAIT_FAILED;
                     pending = 0;
@@ -800,7 +809,8 @@ OS_MEMMAP static DWORD wait_mutex(HANDLE handle, DWORD milliseconds, uint64_t en
     return outcome;
 }
 
-OS_MEMMAP static DWORD event_result(HANDLE event, short events)
+OS_MEMMAP static DWORD
+event_result(HANDLE event, short events)
 {
     DWORD result = WAIT_TIMEOUT;
     if (((unsigned)events & ((unsigned)POLLERR | (unsigned)POLLHUP | (unsigned)POLLNVAL)) != 0u)
@@ -810,7 +820,7 @@ OS_MEMMAP static DWORD event_result(HANDLE event, short events)
     else if (((unsigned)events & (unsigned)POLLIN) != 0u)
     {
         const int received = (event->manual != 0) ? 1 : read_event(event);
-        result = (received > 0) ? WAIT_OBJECT_0 : (received == 0) ? WAIT_TIMEOUT : WAIT_FAILED;
+        result             = (received > 0) ? WAIT_OBJECT_0 : (received == 0) ? WAIT_TIMEOUT : WAIT_FAILED;
     }
     else
     {
@@ -819,7 +829,8 @@ OS_MEMMAP static DWORD event_result(HANDLE event, short events)
     return result;
 }
 
-OS_MEMMAP static DWORD poll_events(DWORD count, const HANDLE *observed, int timeout, int deadline)
+OS_MEMMAP static DWORD
+poll_events(DWORD count, const HANDLE *observed, int timeout, int deadline)
 {
     struct pollfd descriptors[OS_HOST_HANDLES + 1u];
     /* Keep the array bound visible to fortified libc at its blocking poll entry. */
@@ -866,7 +877,7 @@ OS_MEMMAP static DWORD poll_events(DWORD count, const HANDLE *observed, int time
         if ((result == WAIT_TIMEOUT) && (total > length))
         {
             const short    expiry_events = descriptors[length].revents;
-            const unsigned errors = (unsigned)POLLERR | (unsigned)POLLHUP | (unsigned)POLLNVAL;
+            const unsigned errors        = (unsigned)POLLERR | (unsigned)POLLHUP | (unsigned)POLLNVAL;
             if (((unsigned)expiry_events & errors) != 0u)
             {
                 result = WAIT_FAILED;
@@ -881,7 +892,8 @@ OS_MEMMAP static DWORD poll_events(DWORD count, const HANDLE *observed, int time
 }
 
 /* An absolute kernel timer stays expired across a pause before entering poll. */
-OS_MEMMAP static int arm_deadline(int descriptor, uint64_t end)
+OS_MEMMAP static int
+arm_deadline(int descriptor, uint64_t end)
 {
     struct itimerspec expiry      = {0};
     const uint64_t    seconds     = end / UINT64_C(1000);
@@ -894,11 +906,8 @@ OS_MEMMAP static int arm_deadline(int descriptor, uint64_t end)
 
 /* eventfd readiness wakes the waiter directly, including publication before poll.
  * EINTR and competing auto-reset consumers retain the original absolute deadline. */
-OS_MEMMAP static DWORD wait_events(
-    DWORD         count,
-    const HANDLE *observed,
-    DWORD         milliseconds,
-    uint64_t      end)
+OS_MEMMAP static DWORD
+wait_events(DWORD count, const HANDLE *observed, DWORD milliseconds, uint64_t end)
 {
     DWORD result   = WAIT_TIMEOUT;
     int   waiting  = 1;
@@ -966,7 +975,8 @@ OS_MEMMAP static DWORD wait_events(
     return result;
 }
 
-OS_MEMMAP DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds)
+OS_MEMMAP DWORD
+WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 {
     uint64_t end     = monotonic_ms();
     DWORD    outcome = WAIT_FAILED;
@@ -1051,13 +1061,15 @@ OS_MEMMAP DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds)
     return outcome;
 }
 
-OS_MEMMAP DWORD WaitForSingleObjectEx(HANDLE handle, DWORD milliseconds, BOOL alertable)
+OS_MEMMAP DWORD
+WaitForSingleObjectEx(HANDLE handle, DWORD milliseconds, BOOL alertable)
 {
     (void)alertable;
     return WaitForSingleObject(handle, milliseconds);
 }
 
-OS_MEMMAP static int all_event_handles(DWORD count, const HANDLE *observed)
+OS_MEMMAP static int
+all_event_handles(DWORD count, const HANDLE *observed)
 {
     DWORD index;
     int   events = 1;
@@ -1073,11 +1085,8 @@ OS_MEMMAP static int all_event_handles(DWORD count, const HANDLE *observed)
 }
 
 /* Mixed mutex/thread waits retain their existing acquisition and join semantics. */
-OS_MEMMAP static DWORD wait_any(
-    DWORD         count,
-    const HANDLE *observed,
-    DWORD         milliseconds,
-    uint64_t      end)
+OS_MEMMAP static DWORD
+wait_any(DWORD count, const HANDLE *observed, DWORD milliseconds, uint64_t end)
 {
     DWORD result = WAIT_TIMEOUT;
     if (all_event_handles(count, observed) != 0)
@@ -1129,11 +1138,8 @@ OS_MEMMAP static DWORD wait_any(
     return result;
 }
 
-OS_MEMMAP static DWORD wait_all(
-    DWORD         count,
-    const HANDLE *observed,
-    DWORD         milliseconds,
-    uint64_t      end)
+OS_MEMMAP static DWORD
+wait_all(DWORD count, const HANDLE *observed, DWORD milliseconds, uint64_t end)
 {
     DWORD result = WAIT_OBJECT_0;
     DWORD index;
@@ -1147,9 +1153,8 @@ OS_MEMMAP static DWORD wait_all(
         }
         else
         {
-            const DWORD remaining =
-                (milliseconds == INFINITE) ? INFINITE : ((end > now) ? (DWORD)(end - now) : 0u);
-            result = WaitForSingleObject(observed[index], remaining);
+            const DWORD remaining = (milliseconds == INFINITE) ? INFINITE : ((end > now) ? (DWORD)(end - now) : 0u);
+            result                = WaitForSingleObject(observed[index], remaining);
         }
         ++index;
     }
@@ -1175,7 +1180,8 @@ WaitForMultipleObjects(DWORD count, const HANDLE *observed, BOOL wait_for_all, D
 
 /* Advance the epoch and consume its waiter hint atomically. Otherwise an
  * earlier unlock could clear a later owner's waiter before it enters futex. */
-OS_MEMMAP static bool advance_mutex_epoch(volatile int32_t *address, bool unlock)
+OS_MEMMAP static bool
+advance_mutex_epoch(volatile int32_t *address, bool unlock)
 {
     int32_t observed = __atomic_load_n(address, __ATOMIC_SEQ_CST);
     int32_t waiting;
@@ -1184,22 +1190,17 @@ OS_MEMMAP static bool advance_mutex_epoch(volatile int32_t *address, bool unlock
     {
         waiting             = observed % OS_MUTEX_EPOCH_STEP;
         const int32_t epoch = observed - waiting;
-        next = (epoch >= (INT32_MAX - OS_MUTEX_WAITING)) ? 0 : (epoch + OS_MUTEX_EPOCH_STEP);
+        next                = (epoch >= (INT32_MAX - OS_MUTEX_WAITING)) ? 0 : (epoch + OS_MUTEX_EPOCH_STEP);
         if (!unlock)
         {
             next += waiting;
         }
-    } while (!__atomic_compare_exchange_n(
-        address,
-        &observed,
-        next,
-        false,
-        __ATOMIC_SEQ_CST,
-        __ATOMIC_SEQ_CST));
+    } while (!__atomic_compare_exchange_n(address, &observed, next, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
     return waiting != 0;
 }
 
-OS_MEMMAP BOOL ReleaseMutex(HANDLE mutex)
+OS_MEMMAP BOOL
+ReleaseMutex(HANDLE mutex)
 {
     int released = EINVAL;
     if ((mutex != NULL) && (mutex->kind == OS_HOST_MUTEX) && (held_depth != 0u))
@@ -1238,7 +1239,8 @@ OS_MEMMAP BOOL ReleaseMutex(HANDLE mutex)
     return (released == 0) ? 1 : 0;
 }
 
-OS_MEMMAP static BOOL close_thread(HANDLE thread)
+OS_MEMMAP static BOOL
+close_thread(HANDLE thread)
 {
     BOOL closed = 1;
     if (thread->register_host != 0)
@@ -1291,7 +1293,8 @@ OS_MEMMAP static BOOL close_thread(HANDLE thread)
     return closed;
 }
 
-OS_MEMMAP BOOL CloseHandle(HANDLE handle)
+OS_MEMMAP BOOL
+CloseHandle(HANDLE handle)
 {
     BOOL closed = 0;
     if ((handle != NULL) && (handle != &process_handle))
@@ -1328,7 +1331,8 @@ OS_MEMMAP BOOL CloseHandle(HANDLE handle)
 
 /* Generation cells have static pool lifetime. Idle actors may retain the last
  * cell even after reuse; invalidating it is only a spurious mutex retry. */
-OS_MEMMAP static void invalidate_mutex_wait(HANDLE thread)
+OS_MEMMAP static void
+invalidate_mutex_wait(HANDLE thread)
 {
     volatile int32_t *address = __atomic_load_n(&thread->mutex_wait_address, __ATOMIC_SEQ_CST);
     if (address != NULL)
@@ -1338,7 +1342,8 @@ OS_MEMMAP static void invalidate_mutex_wait(HANDLE thread)
     }
 }
 
-OS_MEMMAP DWORD SuspendThread(HANDLE thread)
+OS_MEMMAP DWORD
+SuspendThread(HANDLE thread)
 {
     DWORD result = UINT32_MAX;
     bool  active = false;
@@ -1370,9 +1375,8 @@ OS_MEMMAP DWORD SuspendThread(HANDLE thread)
                     invalidate_mutex_wait(thread);
                     if (pthread_kill(thread->thread, SIGRTMIN) == 0)
                     {
-                        const uint64_t end = monotonic_ms() + 2000u;
-                        int32_t        acknowledged =
-                            __atomic_load_n(&thread->acknowledged, __ATOMIC_ACQUIRE);
+                        const uint64_t end          = monotonic_ms() + 2000u;
+                        int32_t        acknowledged = __atomic_load_n(&thread->acknowledged, __ATOMIC_ACQUIRE);
                         while ((acknowledged != generation) && (acknowledged != INT32_MAX))
                         {
                             bool failed = monotonic_ms() >= end;
@@ -1399,7 +1403,8 @@ OS_MEMMAP DWORD SuspendThread(HANDLE thread)
     return result;
 }
 
-OS_MEMMAP DWORD ResumeThread(HANDLE thread)
+OS_MEMMAP DWORD
+ResumeThread(HANDLE thread)
 {
     DWORD result = UINT32_MAX;
     if ((thread != NULL) && (thread->kind == OS_HOST_THREAD))
@@ -1419,13 +1424,14 @@ OS_MEMMAP DWORD ResumeThread(HANDLE thread)
     return result;
 }
 
-OS_MEMMAP BOOL GetThreadContext(HANDLE thread, CONTEXT *context)
+OS_MEMMAP BOOL
+GetThreadContext(HANDLE thread, CONTEXT *context)
 {
     BOOL result = 0;
     if ((thread != NULL) && (context != NULL) && (thread->kind == OS_HOST_THREAD))
     {
         const int32_t generation = __atomic_load_n(&thread->requested, __ATOMIC_ACQUIRE);
-        bool allowed = __atomic_load_n(&thread->acknowledged, __ATOMIC_ACQUIRE) == INT32_MAX;
+        bool          allowed    = __atomic_load_n(&thread->acknowledged, __ATOMIC_ACQUIRE) == INT32_MAX;
         if ((!allowed) && (generation != 0))
         {
             allowed = __atomic_load_n(&thread->acknowledged, __ATOMIC_ACQUIRE) == generation;
@@ -1439,29 +1445,34 @@ OS_MEMMAP BOOL GetThreadContext(HANDLE thread, CONTEXT *context)
     return result;
 }
 
-OS_MEMMAP DWORD GetCurrentThreadId(void)
+OS_MEMMAP DWORD
+GetCurrentThreadId(void)
 {
     /* Managed actors publish their TID before restoring the startup mask. */
     const HANDLE thread = current_thread;
     return (thread != NULL) ? GetThreadId(thread) : Os_LinuxThreadId();
 }
 
-OS_MEMMAP DWORD GetThreadId(HANDLE thread)
+OS_MEMMAP DWORD
+GetThreadId(HANDLE thread)
 {
     return (thread != NULL) ? __atomic_load_n(&thread->thread_id, __ATOMIC_ACQUIRE) : 0u;
 }
 
-OS_MEMMAP uint64_t GetTickCount64(void)
+OS_MEMMAP uint64_t
+GetTickCount64(void)
 {
     return monotonic_ms();
 }
 
-OS_MEMMAP DWORD GetTickCount(void)
+OS_MEMMAP DWORD
+GetTickCount(void)
 {
     return (DWORD)monotonic_ms();
 }
 
-OS_MEMMAP void Sleep(DWORD milliseconds)
+OS_MEMMAP void
+Sleep(DWORD milliseconds)
 {
     struct timespec pause_time;
     if (milliseconds == INFINITE)
@@ -1482,12 +1493,14 @@ OS_MEMMAP void Sleep(DWORD milliseconds)
     } while ((status != 0) && (errno == EINTR));
 }
 
-OS_MEMMAP void ExitProcess(DWORD status)
+OS_MEMMAP void
+ExitProcess(DWORD status)
 {
     _exit((int)status);
 }
 
-OS_MEMMAP static HANDLE Os_HostCurrentThread(void)
+OS_MEMMAP static HANDLE
+Os_HostCurrentThread(void)
 {
     HANDLE thread;
     if (current_thread != NULL)
@@ -1504,17 +1517,20 @@ OS_MEMMAP static HANDLE Os_HostCurrentThread(void)
     return thread;
 }
 
-OS_MEMMAP HANDLE GetCurrentProcess(void)
+OS_MEMMAP HANDLE
+GetCurrentProcess(void)
 {
     return &process_handle;
 }
 
-OS_MEMMAP HANDLE GetCurrentThread(void)
+OS_MEMMAP HANDLE
+GetCurrentThread(void)
 {
     return Os_HostCurrentThread();
 }
 
-OS_MEMMAP BOOL DuplicateHandle(
+OS_MEMMAP BOOL
+DuplicateHandle(
     HANDLE  source_process,
     HANDLE  source_thread,
     HANDLE  target_process,
@@ -1526,9 +1542,8 @@ OS_MEMMAP BOOL DuplicateHandle(
     (void)access;
     (void)inherit;
     (void)options;
-    if ((copy == NULL) || (source_process != &process_handle) ||
-        (target_process != &process_handle) || (source_thread == NULL) ||
-        (source_thread->kind != OS_HOST_THREAD))
+    if ((copy == NULL) || (source_process != &process_handle) || (target_process != &process_handle) ||
+        (source_thread == NULL) || (source_thread->kind != OS_HOST_THREAD))
     {
         return 0;
     }
@@ -1538,21 +1553,21 @@ OS_MEMMAP BOOL DuplicateHandle(
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-OS_MEMMAP BOOL GetExitCodeThread(HANDLE thread, DWORD *code)
+OS_MEMMAP BOOL
+GetExitCodeThread(HANDLE thread, DWORD *code)
 {
     if ((thread == NULL) || (code == NULL) || (thread->kind != OS_HOST_THREAD))
     {
         return 0;
     }
-    *code =
-        (__atomic_load_n(&thread->ended, __ATOMIC_ACQUIRE) != 0) ? thread->exit_code : STILL_ACTIVE;
+    *code = (__atomic_load_n(&thread->ended, __ATOMIC_ACQUIRE) != 0) ? thread->exit_code : STILL_ACTIVE;
     return 1;
 }
 
-OS_MEMMAP int Os_HostStackRange(HANDLE thread, uintptr_t *low, uintptr_t *high, size_t *guard)
+OS_MEMMAP int
+Os_HostStackRange(HANDLE thread, uintptr_t *low, uintptr_t *high, size_t *guard)
 {
-    if ((thread == NULL) || (thread->mapping == NULL) || (low == NULL) || (high == NULL) ||
-        (guard == NULL))
+    if ((thread == NULL) || (thread->mapping == NULL) || (low == NULL) || (high == NULL) || (guard == NULL))
     {
         return 0;
     }
@@ -1563,7 +1578,8 @@ OS_MEMMAP int Os_HostStackRange(HANDLE thread, uintptr_t *low, uintptr_t *high, 
     return 1;
 }
 
-OS_MEMMAP int Os_HostCurrentStackRange(uintptr_t *low, uintptr_t *high, size_t *guard)
+OS_MEMMAP int
+Os_HostCurrentStackRange(uintptr_t *low, uintptr_t *high, size_t *guard)
 {
     if ((current_thread != NULL) && (current_thread->mapping != NULL))
     {
@@ -1576,7 +1592,8 @@ OS_MEMMAP int Os_HostCurrentStackRange(uintptr_t *low, uintptr_t *high, size_t *
     return Os_LinuxMappedStack(low, high, guard);
 }
 
-OS_MEMMAP int Os_HostStopActor(HANDLE thread, DWORD timeout_ms)
+OS_MEMMAP int
+Os_HostStopActor(HANDLE thread, DWORD timeout_ms)
 {
     const uint64_t end     = monotonic_ms() + timeout_ms;
     int            stopped = 0;
@@ -1593,17 +1610,15 @@ OS_MEMMAP int Os_HostStopActor(HANDLE thread, DWORD timeout_ms)
                 {
                     break;
                 }
-                futex_wait(
-                    &thread->acknowledged,
-                    InterlockedCompareExchange(&thread->acknowledged, 0, 0));
+                futex_wait(&thread->acknowledged, InterlockedCompareExchange(&thread->acknowledged, 0, 0));
             }
-            stopped =
-                (InterlockedCompareExchange(&thread->acknowledged, 0, 0) == INT32_MAX) ? 1 : 0;
+            stopped = (InterlockedCompareExchange(&thread->acknowledged, 0, 0) == INT32_MAX) ? 1 : 0;
         }
     }
     return stopped;
 }
-OS_MEMMAP static int write_bytes(int descriptor, const char *data, size_t length)
+OS_MEMMAP static int
+write_bytes(int descriptor, const char *data, size_t length)
 {
     size_t offset = 0u;
     int    result = 1;
@@ -1628,7 +1643,8 @@ OS_MEMMAP static int write_bytes(int descriptor, const char *data, size_t length
     return result;
 }
 
-OS_MEMMAP int Os_HostWriteBytes(int error_stream, const char *data, size_t length)
+OS_MEMMAP int
+Os_HostWriteBytes(int error_stream, const char *data, size_t length)
 {
     sigset_t              blocked;
     sigset_t              previous;
@@ -1661,10 +1677,7 @@ OS_MEMMAP int Os_HostWriteBytes(int error_stream, const char *data, size_t lengt
                 if (was_pending >= 0)
                 {
                     errno  = 0;
-                    result = write_bytes(
-                        (error_stream == 0) ? STDOUT_FILENO : STDERR_FILENO,
-                        data,
-                        length);
+                    result = write_bytes((error_stream == 0) ? STDOUT_FILENO : STDERR_FILENO, data, length);
                     if ((result == 0) && (errno == EPIPE) && (was_pending == 0))
                     {
                         int signal_number;

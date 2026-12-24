@@ -85,13 +85,11 @@ typedef struct
  * tags and callbacks are derived implementation bindings. */
 typedef struct
 {
-    LSduR_UpperType module; /**< Owner of the upper Tx handle. */
-    PduIdType       upper;  /**< Source handle, scoped by module. */
-    PduIdType       lower;  /**< Destination handle, scoped by the lower module. */
-    LSduR_ConfirmationType
-        confirmation; /**< Required upper result callback for interface routes. */
-    LSduR_TriggerType
-        trigger; /**< Upper buffer-fill callback; NULL means trigger is unavailable. */
+    LSduR_UpperType        module;       /**< Owner of the upper Tx handle. */
+    PduIdType              upper;        /**< Source handle, scoped by module. */
+    PduIdType              lower;        /**< Destination handle, scoped by the lower module. */
+    LSduR_ConfirmationType confirmation; /**< Required upper result callback for interface routes. */
+    LSduR_TriggerType      trigger;      /**< Upper buffer-fill callback; NULL means trigger is unavailable. */
 } LSduR_TxRouteType;
 
 /** Implementation configuration (CP_SWS_LSduR_91003). Tables, counts and callback bindings are
@@ -99,13 +97,11 @@ typedef struct
  * accepted storage lives for the ECU lifetime. */
 typedef struct
 {
-    LSduR_PBConfigIdType id; /**< Generated identity; zero in the selected precompile profile. */
-    const LSduR_RxRouteType
-          *receive;       /**< Immutable Rx table; NULL only when receive_count is zero. */
-    uint16 receive_count; /**< Rx route count. */
-    const LSduR_TxRouteType
-          *transmit;       /**< Immutable Tx table; NULL only when transmit_count is zero. */
-    uint16 transmit_count; /**< Tx route count. */
+    LSduR_PBConfigIdType     id;             /**< Generated identity; zero in the selected precompile profile. */
+    const LSduR_RxRouteType *receive;        /**< Immutable Rx table; NULL only when receive_count is zero. */
+    uint16                   receive_count;  /**< Rx route count. */
+    const LSduR_TxRouteType *transmit;       /**< Immutable Tx table; NULL only when transmit_count is zero. */
+    uint16                   transmit_count; /**< Tx route count. */
 } LSduR_PBConfigType;
 
 /* ============================================================================

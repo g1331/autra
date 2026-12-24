@@ -81,8 +81,7 @@ typedef enum
 } CanSM_BswMCurrentStateType;
 
 /** Standard Dem event status provider when a monitored network is selected. */
-typedef Std_ReturnType (
-    *CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
+typedef Std_ReturnType (*CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
 
 /** One CAN network with a slice of the controller table. Timing is expressed in main periods. */
 typedef struct
@@ -98,8 +97,7 @@ typedef struct
     CanSM_ReportEventType report;          /**< Dem_SetEventStatus when an event is configured. */
     Dem_EventIdType       timeout_event;   /**< Optional request timeout event. */
     boolean               polling;         /**< Use real Tx confirmation instead of TxEnsured. */
-    void (
-        *delay)(NetworkHandleType network, uint8 *delayCyclesPtr); /**< Optional extra BOR ticks. */
+    void (*delay)(NetworkHandleType network, uint8 *delayCyclesPtr); /**< Optional extra BOR ticks. */
 } CanSM_NetworkType;
 
 /** Selected immutable network and time configuration. */
@@ -150,8 +148,7 @@ CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_M
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType
-CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
+CANSM_CODE Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
 
 /** Record bus-off after CanIf has blocked transmission.
  * @param[in] ControllerId Configured abstract CanIf controller.
@@ -174,9 +171,7 @@ CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_ControllerModeIndication(
-    uint8                   ControllerId,
-    Can_ControllerStateType ControllerMode);
+CANSM_CODE void CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Read the count of consecutive bus-off incidents in the current recovery.
  * @param[in] network Configured ComM channel handle.

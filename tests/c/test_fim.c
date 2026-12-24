@@ -30,24 +30,28 @@ static uint8                last_api;
 static uint8                monitors[2];
 static boolean              skip_init;
 
-void SchM_Enter_FiM_FIM_STATE(void)
+void
+SchM_Enter_FiM_FIM_STATE(void)
 {
     TEST_ASSERT_FALSE(held);
     held = TRUE;
 }
-void SchM_Exit_FiM_FIM_STATE(void)
+void
+SchM_Exit_FiM_FIM_STATE(void)
 {
     TEST_ASSERT_TRUE(held);
     held = FALSE;
 }
-Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType id, Dem_MonitorStatusType *status)
+Std_ReturnType
+Dem_GetMonitorStatus(Dem_EventIdType id, Dem_MonitorStatusType *status)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_TRUE(id == 1u || id == 2u);
     *status = monitors[id - 1u];
     return *status == 255u ? E_NOT_OK : E_OK;
 }
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(11u, module);
@@ -56,7 +60,8 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 e
     last_api   = api;
     return E_OK;
 }
-void setUp(void)
+void
+setUp(void)
 {
     last_error  = 0u;
     last_api    = 0u;
@@ -67,18 +72,21 @@ void setUp(void)
         FiM_Init(NULL_PTR);
     }
 }
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(held);
 }
-static void check(uint16 id, boolean expected)
+static void
+check(uint16 id, boolean expected)
 {
     boolean permission = !expected;
     TEST_ASSERT_EQUAL_UINT(E_OK, FiM_GetFunctionPermission(id, &permission));
     TEST_ASSERT_EQUAL_UINT(expected, permission);
 }
 // Verifies: SWS_Fim_00006, 00045, 00059
-static void cold_uninit_and_init_failed(void)
+static void
+cold_uninit_and_init_failed(void)
 {
     boolean permission = TRUE;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, FiM_GetFunctionPermission(0u, &permission));
@@ -114,7 +122,8 @@ static void cold_uninit_and_init_failed(void)
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
 }
 // Verifies: SWS_Fim_00045, 00055–00059, 00076, 00078, 00104
-static void initialization_and_errors(void)
+static void
+initialization_and_errors(void)
 {
     boolean             permission = TRUE;
     Std_VersionInfoType info;
@@ -146,7 +155,8 @@ static void initialization_and_errors(void)
     TEST_ASSERT_EQUAL_UINT(FIM_E_PARAM_POINTER, last_error);
 }
 // Verifies: SWS_Fim_00060, 00067, 00070
-static void update(Dem_EventIdType id)
+static void
+update(Dem_EventIdType id)
 {
     FiM_DemTriggerOnMonitorStatus(id);
     if (!FiM_Triggered)
@@ -156,13 +166,11 @@ static void update(Dem_EventIdType id)
 }
 
 // Verifies: SWS_Fim_00012, 00097
-static void masks(void)
+static void
+masks(void)
 {
-    const boolean expected[4][4] = {
-        {TRUE, TRUE, FALSE, TRUE},
-        {FALSE, TRUE, FALSE, FALSE},
-        {TRUE, FALSE, TRUE, TRUE},
-        {FALSE, FALSE, TRUE, TRUE}};
+    const boolean expected[4][4] =
+        {{TRUE, TRUE, FALSE, TRUE}, {FALSE, TRUE, FALSE, FALSE}, {TRUE, FALSE, TRUE, TRUE}, {FALSE, FALSE, TRUE, TRUE}};
     FiM_DemInit();
     for (uint8 status = 0u; status < 4u; ++status)
     {
@@ -182,7 +190,8 @@ static void masks(void)
     TEST_ASSERT_EQUAL_UINT(0u, last_error);
 }
 // Verifies: SWS_Fim_00105, 00106
-static void summary_and_availability(void)
+static void
+summary_and_availability(void)
 {
     FiM_DemInit();
     check(0u, TRUE);
@@ -207,7 +216,8 @@ static void summary_and_availability(void)
     TEST_ASSERT_EQUAL_UINT(0u, last_error);
 }
 // Verifies: SWS_Fim_00006, 00069, 00082
-static void dem_reinit_from_ready(void)
+static void
+dem_reinit_from_ready(void)
 {
     monitors[0] = 1u;
     monitors[1] = 1u;
@@ -254,7 +264,8 @@ static void dem_reinit_from_ready(void)
     TEST_ASSERT_EQUAL_UINT(3u, last_api);
     TEST_ASSERT_EQUAL_UINT(FIM_E_UNINIT, last_error);
 }
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     skip_init = TRUE;

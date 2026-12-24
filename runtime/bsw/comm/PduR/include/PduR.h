@@ -37,11 +37,9 @@
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "PduR.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -107,23 +105,16 @@ typedef Std_ReturnType (*PduR_TriggerType)(PduIdType id, PduInfoType *info);
 
 /** Upper TP admission callback; receives borrowed first-frame data and writes available capacity on
  * acceptance. */
-typedef BufReq_ReturnType (*PduR_StartType)(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType      length,
-    PduLengthType     *available);
+typedef BufReq_ReturnType (
+    *PduR_StartType)(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available);
 
 /** Upper TP copy callback; consumes borrowed segment data and writes remaining capacity. */
-typedef BufReq_ReturnType (
-    *PduR_CopyRxType)(PduIdType id, const PduInfoType *info, PduLengthType *available);
+typedef BufReq_ReturnType (*PduR_CopyRxType)(PduIdType id, const PduInfoType *info, PduLengthType *available);
 
 /** Upper TP fill callback; info and retry are inputs, destination bytes and available count are
  * outputs. */
-typedef BufReq_ReturnType (*PduR_CopyTxType)(
-    PduIdType            id,
-    const PduInfoType   *info,
-    const RetryInfoType *retry,
-    PduLengthType       *available);
+typedef BufReq_ReturnType (
+    *PduR_CopyTxType)(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available);
 
 /** Implementation unbuffered CanTp route, derived from PduR source/destination PDU references.
  * The two directions have independent handle namespaces; each callback is required. */
@@ -167,9 +158,9 @@ typedef struct
     PduIdType             upper;        /**< Source handle, scoped by module. */
     PduR_LowerType        lower_module; /**< Destination module; separates LSduR and CanTp IDs. */
     PduIdType             lower;        /**< Destination handle, scoped by the lower module. */
-    PduR_TransmitType     transmit; /**< Required lower request callback; no buffering in PduR. */
+    PduR_TransmitType     transmit;     /**< Required lower request callback; no buffering in PduR. */
     PduR_ConfirmationType confirmation; /**< Required upper result callback for interface routes. */
-    PduR_TriggerType trigger; /**< Upper buffer-fill callback; NULL means trigger is unavailable. */
+    PduR_TriggerType      trigger;      /**< Upper buffer-fill callback; NULL means trigger is unavailable. */
 } PduR_TxRouteType;
 
 /** Implementation configuration (SWS_PduR_00743). Tables, counts and callback bindings are derived
@@ -177,16 +168,13 @@ typedef struct
  * storage lives for the ECU lifetime. */
 typedef struct
 {
-    PduR_PBConfigIdType id; /**< PduRConfigurationId; zero is a valid configured identity. */
-    const PduR_RxRouteType
-          *receive;       /**< Immutable Rx table; NULL only when receive_count is zero. */
-    uint16 receive_count; /**< Rx route count. */
-    const PduR_TxRouteType
-          *transmit;       /**< Immutable Tx table; NULL only when transmit_count is zero. */
-    uint16 transmit_count; /**< Tx route count. */
-    const PduR_TpRouteType
-          *transport;       /**< Immutable TP table; NULL only when transport_count is zero. */
-    uint16 transport_count; /**< TP route count. */
+    PduR_PBConfigIdType     id;              /**< PduRConfigurationId; zero is a valid configured identity. */
+    const PduR_RxRouteType *receive;         /**< Immutable Rx table; NULL only when receive_count is zero. */
+    uint16                  receive_count;   /**< Rx route count. */
+    const PduR_TxRouteType *transmit;        /**< Immutable Tx table; NULL only when transmit_count is zero. */
+    uint16                  transmit_count;  /**< Tx route count. */
+    const PduR_TpRouteType *transport;       /**< Immutable TP table; NULL only when transport_count is zero. */
+    uint16                  transport_count; /**< TP route count. */
 } PduR_PBConfigType;
 
 /* ============================================================================

@@ -115,32 +115,32 @@
 
 typedef struct
 {
-    Nm_StateType state;         /**< Updated only by main function after Init. */
-    uint32       state_time;    /**< Repeat Message or Prepare Bus-Sleep time remaining. */
-    uint32       network_time;  /**< Network timeout, valid only in Network Mode. */
-    uint32       cycle_time;    /**< Until next transmission in a transmitting state. */
-    boolean      tx_disabled;   /**< Freeze the NM cycle and timeout while disabled. */
-    boolean      rx_disabled;   /**< Project integration policy, independent of NM transmission. */
-    boolean      requested;     /**< Local request, only in active mode. */
-    boolean      passive_start; /**< Accepted start to consume in the next main call. */
-    boolean      repeat_requested; /**< A local request sets the outgoing CBV bit. */
-    boolean      tx_confirmed;     /**< Successful confirmation renews the network timeout. */
-    boolean      rx_pending;       /**< A valid NM PDU arrived since the last main call. */
+    Nm_StateType state;                        /**< Updated only by main function after Init. */
+    uint32       state_time;                   /**< Repeat Message or Prepare Bus-Sleep time remaining. */
+    uint32       network_time;                 /**< Network timeout, valid only in Network Mode. */
+    uint32       cycle_time;                   /**< Until next transmission in a transmitting state. */
+    boolean      tx_disabled;                  /**< Freeze the NM cycle and timeout while disabled. */
+    boolean      rx_disabled;                  /**< Project integration policy, independent of NM transmission. */
+    boolean      requested;                    /**< Local request, only in active mode. */
+    boolean      passive_start;                /**< Accepted start to consume in the next main call. */
+    boolean      repeat_requested;             /**< A local request sets the outgoing CBV bit. */
+    boolean      tx_confirmed;                 /**< Successful confirmation renews the network timeout. */
+    boolean      rx_pending;                   /**< A valid NM PDU arrived since the last main call. */
     uint8        last_pdu[CANNM_PDU_CAPACITY]; /**< Owned copy of the last accepted frame. */
-    boolean      received;        /**< Snapshot valid until Init, independent of pending wakeup. */
-    boolean      received_repeat; /**< OR of RMR bits since the last main call. */
+    boolean      received;                     /**< Snapshot valid until Init, independent of pending wakeup. */
+    boolean      received_repeat;              /**< OR of RMR bits since the last main call. */
     uint8        outgoing[CANNM_PDU_CAPACITY]; /**< Current frame, including user bytes. */
     uint8        burst;                        /**< Remaining successful immediate requests. */
     uint32       outstanding;                  /**< Accepted requests awaiting completion. */
     uint8        pn_sent;                      /**< Latest vector awaiting confirmation. */
-    uint32       deadline;     /**< Remaining confirmation ticks, zero when stopped. */
-    uint32       silence;      /**< Remaining remote sleep ticks. */
-    boolean      active;       /**< Network entered through local demand. */
-    boolean      remote;       /**< Remote sleep has been indicated. */
-    boolean      ready;        /**< Local coordinator bit. */
-    boolean      peer_ready;   /**< Last indicated remote coordinator bit. */
-    boolean      pn_available; /**< Transceiver filtering confirmed. */
-    boolean      restart;      /**< New network request restarts an active sequence. */
+    uint32       deadline;                     /**< Remaining confirmation ticks, zero when stopped. */
+    uint32       silence;                      /**< Remaining remote sleep ticks. */
+    boolean      active;                       /**< Network entered through local demand. */
+    boolean      remote;                       /**< Remote sleep has been indicated. */
+    boolean      ready;                        /**< Local coordinator bit. */
+    boolean      peer_ready;                   /**< Last indicated remote coordinator bit. */
+    boolean      pn_available;                 /**< Transceiver filtering confirmed. */
+    boolean      restart;                      /**< New network request restarts an active sequence. */
 } CanNm_ChannelStateType;
 
 typedef enum
@@ -159,8 +159,7 @@ typedef enum
 
 #define CANNM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanNm_MemMap.h"
-static CANNM_VAR_CLEARED const CanNm_ConfigType
-    *cannm_config; /**< Cleared at startup; selected once. */
+static CANNM_VAR_CLEARED const CanNm_ConfigType *cannm_config; /**< Cleared at startup; selected once. */
 static CANNM_VAR_CLEARED CanNm_ChannelStateType
     cannm_state[CANNM_CHANNEL_CAPACITY]; /**< CANNM_STATE protects all fields; Init resets. */
 #define CANNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -180,7 +179,8 @@ static CANNM_VAR_CLEARED CanNm_ChannelStateType
 #if (CANNM_DEV_ERROR_DETECT == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-static CANNM_CODE void CanNm_Report(uint8 service, uint8 error)
+static CANNM_CODE void
+CanNm_Report(uint8 service, uint8 error)
 {
     if (error != 0u)
     {
@@ -193,7 +193,8 @@ static CANNM_CODE void CanNm_Report(uint8 service, uint8 error)
 #else
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-static CANNM_CODE void CanNm_Report(uint8 service, uint8 error)
+static CANNM_CODE void
+CanNm_Report(uint8 service, uint8 error)
 {
     (void)service;
     (void)error;
@@ -204,7 +205,8 @@ static CANNM_CODE void CanNm_Report(uint8 service, uint8 error)
 #endif
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-static CANNM_CODE uint16 CanNm_Channel(NetworkHandleType channel, uint8 *error)
+static CANNM_CODE uint16
+CanNm_Channel(NetworkHandleType channel, uint8 *error)
 {
     uint16 slot = CANNM_CHANNEL_CAPACITY;
     if (cannm_config == NULL_PTR)
@@ -229,7 +231,8 @@ static CANNM_CODE uint16 CanNm_Channel(NetworkHandleType channel, uint8 *error)
     return slot;
 }
 
-static CANNM_CODE Std_ReturnType CanNm_Read(NetworkHandleType network, uint8 service, uint8 *data)
+static CANNM_CODE Std_ReturnType
+CanNm_Read(NetworkHandleType network, uint8 service, uint8 *data)
 {
     uint8          error  = 0u;
     Std_ReturnType status = E_NOT_OK;
@@ -254,9 +257,7 @@ static CANNM_CODE Std_ReturnType CanNm_Read(NetworkHandleType network, uint8 ser
                 status = E_OK;
             }
         }
-        else if (
-            (config->nid != CANNM_PDU_OFF) ||
-            ((service == CANNM_SID_PDU) && (config->user_length != 0u)))
+        else if ((config->nid != CANNM_PDU_OFF) || ((service == CANNM_SID_PDU) && (config->user_length != 0u)))
         {
             if (service == CANNM_SID_LOCAL_NODE)
             {
@@ -293,14 +294,15 @@ static CANNM_CODE Std_ReturnType CanNm_Read(NetworkHandleType network, uint8 ser
     return status;
 }
 
-static CANNM_CODE boolean CanNm_ValidPosition(CanNm_PduPositionType position, uint8 length)
+static CANNM_CODE boolean
+CanNm_ValidPosition(CanNm_PduPositionType position, uint8 length)
 {
     return (position == CANNM_PDU_OFF) ||
-        (((position == CANNM_PDU_BYTE_0) || (position == CANNM_PDU_BYTE_1)) &&
-         ((uint8)position < length));
+        (((position == CANNM_PDU_BYTE_0) || (position == CANNM_PDU_BYTE_1)) && ((uint8)position < length));
 }
 
-static CANNM_CODE boolean CanNm_ValidConfig(const CanNm_ConfigType *config)
+static CANNM_CODE boolean
+CanNm_ValidConfig(const CanNm_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
         (config->channel_count == CANNM_CHANNEL_CAPACITY) &&
@@ -308,25 +310,24 @@ static CANNM_CODE boolean CanNm_ValidConfig(const CanNm_ConfigType *config)
     for (uint16 i = 0u; (i < CANNM_CHANNEL_CAPACITY) && valid; ++i)
     {
         const CanNm_ChannelConfigType *channel = &config->channels[i];
-        valid                                  = (channel->pn_length <= 1u) &&
-            ((channel->pn_length == 0u) || (channel->cbv != CANNM_PDU_OFF)) &&
+        valid = (channel->pn_length <= 1u) && ((channel->pn_length == 0u) || (channel->cbv != CANNM_PDU_OFF)) &&
             (channel->length != 0u) && (channel->length <= CANNM_PDU_CAPACITY) &&
-            ((channel->user_offset + channel->user_length + channel->pn_length) <=
-             channel->length) &&
+            ((channel->user_offset + channel->user_length + channel->pn_length) <= channel->length) &&
             ((channel->wake_mask == 0u) || (channel->wake_byte < channel->length)) &&
             ((!channel->filter_wake) || (channel->nid != CANNM_PDU_OFF)) &&
-            CanNm_ValidPosition(channel->nid, channel->length) &&
-            CanNm_ValidPosition(channel->cbv, channel->length);
+            CanNm_ValidPosition(channel->nid, channel->length) && CanNm_ValidPosition(channel->cbv, channel->length);
     }
     return valid;
 }
 
-static CANNM_CODE boolean CanNm_CanRepeat(const CanNm_ChannelStateType *state)
+static CANNM_CODE boolean
+CanNm_CanRepeat(const CanNm_ChannelStateType *state)
 {
     return (state->state == NM_STATE_NORMAL_OPERATION) || (state->state == NM_STATE_READY_SLEEP);
 }
 
-static CANNM_CODE Std_ReturnType CanNm_Request(NetworkHandleType channel, uint8 service)
+static CANNM_CODE Std_ReturnType
+CanNm_Request(NetworkHandleType channel, uint8 service)
 {
     Std_ReturnType status = E_NOT_OK;
     uint8          error  = 0u;
@@ -337,8 +338,7 @@ static CANNM_CODE Std_ReturnType CanNm_Request(NetworkHandleType channel, uint8 
         CanNm_ChannelStateType *state = &cannm_state[slot];
         if (service == CANNM_SID_PASSIVE_START)
         {
-            if ((state->state == NM_STATE_BUS_SLEEP) ||
-                (state->state == NM_STATE_PREPARE_BUS_SLEEP))
+            if ((state->state == NM_STATE_BUS_SLEEP) || (state->state == NM_STATE_PREPARE_BUS_SLEEP))
             {
                 state->passive_start = TRUE;
                 status               = E_OK;
@@ -346,8 +346,7 @@ static CANNM_CODE Std_ReturnType CanNm_Request(NetworkHandleType channel, uint8 
         }
         else if (service == CANNM_SID_REPEAT)
         {
-            if ((!cannm_config->passive) && cannm_config->channels[slot].node_detection &&
-                CanNm_CanRepeat(state))
+            if ((!cannm_config->passive) && cannm_config->channels[slot].node_detection && CanNm_CanRepeat(state))
             {
                 state->repeat_requested = TRUE;
                 status                  = E_OK;
@@ -369,7 +368,8 @@ static CANNM_CODE Std_ReturnType CanNm_Request(NetworkHandleType channel, uint8 
     return status;
 }
 
-static CANNM_CODE Nm_ModeType CanNm_Mode(Nm_StateType state)
+static CANNM_CODE Nm_ModeType
+CanNm_Mode(Nm_StateType state)
 {
     Nm_ModeType mode = NM_MODE_NETWORK;
     if (state == NM_STATE_BUS_SLEEP)
@@ -387,7 +387,8 @@ static CANNM_CODE Nm_ModeType CanNm_Mode(Nm_StateType state)
     return mode;
 }
 
-static CANNM_CODE uint16 CanNm_ReceiveChannel(PduIdType pdu, uint8 *error)
+static CANNM_CODE uint16
+CanNm_ReceiveChannel(PduIdType pdu, uint8 *error)
 {
     uint16 slot = CANNM_CHANNEL_CAPACITY;
     if (cannm_config == NULL_PTR)
@@ -410,7 +411,8 @@ static CANNM_CODE uint16 CanNm_ReceiveChannel(PduIdType pdu, uint8 *error)
     return slot;
 }
 
-static CANNM_CODE boolean CanNm_Elapsed(uint32 *remaining)
+static CANNM_CODE boolean
+CanNm_Elapsed(uint32 *remaining)
 {
     if (*remaining != 0u)
     {
@@ -419,9 +421,8 @@ static CANNM_CODE boolean CanNm_Elapsed(uint32 *remaining)
     return *remaining == 0u;
 }
 
-static CANNM_CODE void CanNm_EnterRepeat(
-    CanNm_ChannelStateType        *state,
-    const CanNm_ChannelConfigType *config)
+static CANNM_CODE void
+CanNm_EnterRepeat(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *config)
 {
     state->state         = NM_STATE_REPEAT_MESSAGE;
     state->state_time    = config->repeat;
@@ -434,8 +435,7 @@ static CANNM_CODE CanNm_NoticeType
 CanNm_NetworkStep(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *config)
 {
     CanNm_NoticeType notice = CANNM_NOTICE_NONE;
-    if (state->restart ||
-        (CanNm_CanRepeat(state) && (state->repeat_requested || state->received_repeat)))
+    if (state->restart || (CanNm_CanRepeat(state) && (state->repeat_requested || state->received_repeat)))
     {
         CanNm_EnterRepeat(state, config);
     }
@@ -443,7 +443,7 @@ CanNm_NetworkStep(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *
     {
         if (CanNm_Elapsed(&state->state_time))
         {
-            state->state = state->requested ? NM_STATE_NORMAL_OPERATION : NM_STATE_READY_SLEEP;
+            state->state            = state->requested ? NM_STATE_NORMAL_OPERATION : NM_STATE_READY_SLEEP;
             state->repeat_requested = FALSE;
         }
     }
@@ -498,13 +498,11 @@ CanNm_Step(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *config)
         notice = CanNm_NetworkStep(state, config);
     }
     else if (
-        state->requested || state->passive_start ||
-        ((state->state == NM_STATE_PREPARE_BUS_SLEEP) && state->rx_pending))
+        state->requested || state->passive_start || ((state->state == NM_STATE_PREPARE_BUS_SLEEP) && state->rx_pending))
     {
-        const boolean restart =
-            (state->state == NM_STATE_PREPARE_BUS_SLEEP) && state->requested && config->restart;
-        state->active       = state->requested && config->active_bit;
-        state->network_time = 0u;
+        const boolean restart = (state->state == NM_STATE_PREPARE_BUS_SLEEP) && state->requested && config->restart;
+        state->active         = state->requested && config->active_bit;
+        state->network_time   = 0u;
         CanNm_EnterRepeat(state, config);
         if (restart)
         {
@@ -533,7 +531,8 @@ CanNm_Step(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *config)
     return notice;
 }
 
-static CANNM_CODE void CanNm_Notify(NetworkHandleType network, CanNm_NoticeType notice)
+static CANNM_CODE void
+CanNm_Notify(NetworkHandleType network, CanNm_NoticeType notice)
 {
     switch (notice)
     {
@@ -551,11 +550,7 @@ static CANNM_CODE void CanNm_Notify(NetworkHandleType network, CanNm_NoticeType 
             Nm_BusSleepMode(network);
             break;
         case CANNM_NOTICE_TIMEOUT:
-            (void)Det_ReportRuntimeError(
-                CANNM_MODULE_ID,
-                0u,
-                CANNM_SID_MAIN,
-                CANNM_E_NETWORK_TIMEOUT);
+            (void)Det_ReportRuntimeError(CANNM_MODULE_ID, 0u, CANNM_SID_MAIN, CANNM_E_NETWORK_TIMEOUT);
             break;
         default:
             break;
@@ -581,7 +576,8 @@ CanNm_ControlBits(const CanNm_ChannelStateType *state, const CanNm_ChannelConfig
     return bits;
 }
 
-static CANNM_CODE void CanNm_Fetch(const CanNm_ChannelConfigType *channel, uint16 slot)
+static CANNM_CODE void
+CanNm_Fetch(const CanNm_ChannelConfigType *channel, uint16 slot)
 {
     if (channel->com_user)
     {
@@ -612,8 +608,8 @@ CanNm_TransmitPdu(const CanNm_ChannelConfigType *channel, uint16 slot)
     }
     CanNm_ChannelStateType *state = &cannm_state[slot];
     SchM_Enter_CanNm_CANNM_STATE();
-    const boolean allowed = (cannm_config != NULL_PTR) && !state->tx_disabled &&
-        (CanNm_Mode(state->state) == NM_MODE_NETWORK);
+    const boolean allowed =
+        (cannm_config != NULL_PTR) && !state->tx_disabled && (CanNm_Mode(state->state) == NM_MODE_NETWORK);
     if (allowed)
     {
         if (channel->cbv != CANNM_PDU_OFF)
@@ -699,14 +695,11 @@ CanNm_Cycle(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *channe
     return send;
 }
 
-static CANNM_CODE boolean CanNm_RemoteSleep(
-    CanNm_ChannelStateType        *state,
-    const CanNm_ChannelConfigType *channel,
-    Nm_StateType                   previous)
+static CANNM_CODE boolean
+CanNm_RemoteSleep(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *channel, Nm_StateType previous)
 {
     boolean indicate = FALSE;
-    if ((state->state == NM_STATE_NORMAL_OPERATION) && !state->tx_disabled &&
-        (channel->remote != 0u))
+    if ((state->state == NM_STATE_NORMAL_OPERATION) && !state->tx_disabled && (channel->remote != 0u))
     {
         if (previous != state->state)
         {
@@ -725,7 +718,8 @@ static CANNM_CODE boolean CanNm_RemoteSleep(
     return indicate;
 }
 
-static CANNM_CODE void CanNm_RunChannel(const CanNm_ConfigType *config, uint16 slot)
+static CANNM_CODE void
+CanNm_RunChannel(const CanNm_ConfigType *config, uint16 slot)
 {
     const CanNm_ChannelConfigType *channel = &config->channels[slot];
     CanNm_ChannelStateType        *state   = &cannm_state[slot];
@@ -733,8 +727,8 @@ static CANNM_CODE void CanNm_RunChannel(const CanNm_ConfigType *config, uint16 s
     const Nm_StateType     previous = state->state;
     const boolean          restart  = state->restart;
     const CanNm_NoticeType notice   = CanNm_Step(state, channel);
-    const boolean          entered  = restart ||
-        ((previous != NM_STATE_REPEAT_MESSAGE) && (state->state == NM_STATE_REPEAT_MESSAGE));
+    const boolean          entered =
+        restart || ((previous != NM_STATE_REPEAT_MESSAGE) && (state->state == NM_STATE_REPEAT_MESSAGE));
     const boolean cancel = entered && state->remote;
     if (entered || (notice == CANNM_NOTICE_PREPARE))
     {
@@ -834,7 +828,8 @@ CanNm_Single(NetworkHandleType network, boolean ready, boolean synchronize)
 
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
+CANNM_CODE void
+CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
 {
     if (!CanNm_ValidConfig(cannmConfigPtr))
     {
@@ -847,7 +842,7 @@ CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
         {
             CanNm_ChannelStateType        *state   = &cannm_state[i];
             const CanNm_ChannelConfigType *channel = &cannmConfigPtr->channels[i];
-            *state = (CanNm_ChannelStateType){.state = NM_STATE_BUS_SLEEP};
+            *state                                 = (CanNm_ChannelStateType){.state = NM_STATE_BUS_SLEEP};
             for (uint8 j = 0u; j < channel->length; ++j)
             {
                 state->outgoing[j] = CANNM_UNUSED_BYTE;
@@ -876,7 +871,8 @@ CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr)
 #if (CANNM_BUS_SYNCHRONIZATION_ENABLED == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_RequestBusSynchronization(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_RequestBusSynchronization(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Single(nmChannelHandle, FALSE, TRUE);
 }
@@ -934,7 +930,8 @@ CanNm_CheckRemoteSleepIndication(NetworkHandleType nmChannelHandle, boolean *nmR
 #if (CANNM_GLOBAL_PN_SUPPORT == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle)
+CANNM_CODE void
+CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle)
 {
     uint8 error = 0u;
     SchM_Enter_CanNm_CANNM_STATE();
@@ -952,7 +949,8 @@ CANNM_CODE void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle)
 #endif
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE void CanNm_DeInit(void)
+CANNM_CODE void
+CanNm_DeInit(void)
 {
     uint8 error = 0u;
     SchM_Enter_CanNm_CANNM_STATE();
@@ -1023,7 +1021,8 @@ CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr)
 #if (CANNM_USER_DATA_ENABLED == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr)
+CANNM_CODE Std_ReturnType
+CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr)
 {
     return CanNm_Read(nmChannelHandle, CANNM_SID_GET_USER, nmUserDataPtr);
 }
@@ -1034,11 +1033,8 @@ CANNM_CODE Std_ReturnType CanNm_GetUserData(NetworkHandleType nmChannelHandle, u
 #if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-static CANNM_CODE const CanNm_ChannelConfigType *CanNm_TxChannel(
-    PduIdType id,
-    boolean   user,
-    uint16   *slot,
-    uint8    *error)
+static CANNM_CODE const CanNm_ChannelConfigType *
+CanNm_TxChannel(PduIdType id, boolean user, uint16 *slot, uint8 *error)
 {
     const CanNm_ChannelConfigType *match = NULL_PTR;
     SchM_Enter_CanNm_CANNM_STATE();
@@ -1052,8 +1048,7 @@ static CANNM_CODE const CanNm_ChannelConfigType *CanNm_TxChannel(
         for (uint16 i = 0u; i < CANNM_CHANNEL_CAPACITY; ++i)
         {
             const CanNm_ChannelConfigType *channel = &cannm_config->channels[i];
-            if ((user && channel->com_user && (channel->user_pdu == id)) ||
-                (!user && (channel->confirmation == id)))
+            if ((user && channel->com_user && (channel->user_pdu == id)) || (!user && (channel->confirmation == id)))
             {
                 *slot  = i;
                 match  = channel;
@@ -1075,7 +1070,8 @@ static CANNM_CODE const CanNm_ChannelConfigType *CanNm_TxChannel(
 #if (CANNM_COM_USER_DATA_SUPPORT == STD_ON) || (CANNM_GLOBAL_PN_SUPPORT == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+CANNM_CODE Std_ReturnType
+CanNm_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     uint8                          error   = 0u;
     uint16                         slot    = 0u;
@@ -1111,7 +1107,8 @@ CANNM_CODE Std_ReturnType CanNm_Transmit(PduIdType TxPduId, const PduInfoType *P
 #endif
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+CANNM_CODE Std_ReturnType
+CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     uint8                          error   = 0u;
     uint16                         slot    = 0u;
@@ -1149,7 +1146,8 @@ CANNM_CODE Std_ReturnType CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *
 #endif
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Request(nmChannelHandle, CANNM_SID_PASSIVE_START);
 }
@@ -1159,12 +1157,14 @@ CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle
 #if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_NetworkRequest(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Request(nmChannelHandle, CANNM_SID_REQUEST);
 }
 
-CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_NetworkRelease(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Request(nmChannelHandle, CANNM_SID_RELEASE);
 }
@@ -1186,7 +1186,8 @@ CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr)
     return CanNm_Read(nmChannelHandle, CANNM_SID_NODE, nmNodeIdPtr);
 }
 
-CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr)
+CANNM_CODE Std_ReturnType
+CanNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr)
 {
     return CanNm_Read(nmChannelHandle, CANNM_SID_PDU, nmPduDataPtr);
 }
@@ -1196,7 +1197,8 @@ CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, ui
 #if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Request(nmChannelHandle, CANNM_SID_REPEAT);
 }
@@ -1229,7 +1231,8 @@ CanNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_M
     return (error == 0u) ? E_OK : E_NOT_OK;
 }
 
-static CANNM_CODE boolean CanNm_Relevant(PduIdType id, const PduInfoType *info)
+static CANNM_CODE boolean
+CanNm_Relevant(PduIdType id, const PduInfoType *info)
 {
     uint8             error     = 0u;
     boolean           accept    = TRUE;
@@ -1243,9 +1246,8 @@ static CANNM_CODE boolean CanNm_Relevant(PduIdType id, const PduInfoType *info)
     if (slot < CANNM_CHANNEL_CAPACITY)
     {
         const CanNm_ChannelConfigType *channel = &cannm_config->channels[slot];
-        if ((channel->pn_length != 0u) && (channel->cbv != CANNM_PDU_OFF) &&
-            !cannm_state[slot].rx_disabled && (info != NULL_PTR) &&
-            (info->SduDataPtr != NULL_PTR) && (info->MetaDataPtr == NULL_PTR) &&
+        if ((channel->pn_length != 0u) && (channel->cbv != CANNM_PDU_OFF) && !cannm_state[slot].rx_disabled &&
+            (info != NULL_PTR) && (info->SduDataPtr != NULL_PTR) && (info->MetaDataPtr == NULL_PTR) &&
             (info->SduLength == channel->length))
         {
             available = cannm_state[slot].pn_available;
@@ -1266,10 +1268,8 @@ static CANNM_CODE boolean CanNm_Relevant(PduIdType id, const PduInfoType *info)
     return accept;
 }
 
-static CANNM_CODE void CanNm_RecordFrame(
-    CanNm_ChannelStateType        *state,
-    const CanNm_ChannelConfigType *config,
-    const uint8                   *data)
+static CANNM_CODE void
+CanNm_RecordFrame(CanNm_ChannelStateType *state, const CanNm_ChannelConfigType *config, const uint8 *data)
 {
     const uint8 cbv = (uint8)config->cbv;
     for (uint8 i = 0u; i < config->length; ++i)
@@ -1279,8 +1279,7 @@ static CANNM_CODE void CanNm_RecordFrame(
     state->received = TRUE;
     state->remote   = FALSE;
     state->silence  = config->remote;
-    if ((state->state == NM_STATE_NORMAL_OPERATION) && !state->tx_disabled &&
-        (config->reduced != 0u))
+    if ((state->state == NM_STATE_NORMAL_OPERATION) && !state->tx_disabled && (config->reduced != 0u))
     {
         state->cycle_time = config->reduced;
     }
@@ -1291,7 +1290,8 @@ static CANNM_CODE void CanNm_RecordFrame(
     }
 }
 
-static CANNM_CODE void CanNm_Accept(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+static CANNM_CODE void
+CanNm_Accept(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     uint8 error = 0u;
     SchM_Enter_CanNm_CANNM_STATE();
@@ -1322,11 +1322,9 @@ static CANNM_CODE void CanNm_Accept(PduIdType RxPduId, const PduInfoType *PduInf
             network           = config->network;
             start             = state->state == NM_STATE_BUS_SLEEP;
             state->rx_pending = !start;
-            wake              = (config->wake_mask != 0u) &&
-                ((state->last_pdu[config->wake_byte] & config->wake_mask) != 0u) &&
+            wake = (config->wake_mask != 0u) && ((state->last_pdu[config->wake_byte] & config->wake_mask) != 0u) &&
                 (!config->filter_wake || (state->last_pdu[config->nid] == config->wake_node));
-            if (config->coordinator && (config->cbv != CANNM_PDU_OFF) &&
-                (CanNm_Mode(state->state) == NM_MODE_NETWORK))
+            if (config->coordinator && (config->cbv != CANNM_PDU_OFF) && (CanNm_Mode(state->state) == NM_MODE_NETWORK))
             {
                 peer              = (state->last_pdu[cbv] & CANNM_READY_BIT) != 0u;
                 changed           = state->peer_ready != peer;
@@ -1365,7 +1363,8 @@ static CANNM_CODE void CanNm_Accept(PduIdType RxPduId, const PduInfoType *PduInf
     }
 }
 
-CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+CANNM_CODE void
+CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     if (CanNm_Relevant(RxPduId, PduInfoPtr))
     {
@@ -1378,7 +1377,8 @@ CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
 #if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON) && !(CANNM_IMMEDIATE_TXCONF_ENABLED == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+CANNM_CODE void
+CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     uint8             error   = CANNM_E_INVALID_PDUID;
     boolean           failed  = FALSE;
@@ -1441,7 +1441,8 @@ CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 #endif
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-CANNM_CODE void CanNm_MainFunction(void)
+CANNM_CODE void
+CanNm_MainFunction(void)
 {
     SchM_Enter_CanNm_CANNM_STATE();
     const CanNm_ConfigType *config = cannm_config;
@@ -1464,7 +1465,8 @@ CANNM_CODE void CanNm_MainFunction(void)
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #define CANNM_START_SEC_CODE
 #include "CanNm_MemMap.h"
-static CANNM_CODE Std_ReturnType CanNm_Control(NetworkHandleType network, boolean disabled)
+static CANNM_CODE Std_ReturnType
+CanNm_Control(NetworkHandleType network, boolean disabled)
 {
     Std_ReturnType result = E_NOT_OK;
     uint8          error  = 0u;
@@ -1488,7 +1490,8 @@ static CANNM_CODE Std_ReturnType CanNm_Control(NetworkHandleType network, boolea
     return result;
 }
 
-CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
+CANNM_CODE void
+CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
 {
     uint8 error = 0u;
     SchM_Enter_CanNm_CANNM_STATE();
@@ -1501,12 +1504,14 @@ CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
     CanNm_Report(CANNM_SID_RX, error);
 }
 
-CANNM_CODE Std_ReturnType CanNm_DisableCommunication(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_DisableCommunication(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Control(nmChannelHandle, TRUE);
 }
 
-CANNM_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelHandle)
+CANNM_CODE Std_ReturnType
+CanNm_EnableCommunication(NetworkHandleType nmChannelHandle)
 {
     return CanNm_Control(nmChannelHandle, FALSE);
 }

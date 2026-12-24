@@ -59,17 +59,17 @@ typedef void (*Lin_BusTxObserverType)(
 /** Immutable same-slot LIN bus frame observation record captured atomically under LIN_STATE. */
 typedef struct
 {
-    uint8                 channel;          /**< Configured numeric LIN channel identifier. */
-    Lin_FramePidType      pid;              /**< Protected identifier (with parity bits). */
-    Lin_FrameCsModelType  cs_model;         /**< Checksum model (enhanced or classic). */
-    Lin_FrameResponseType drc;              /**< Frame response direction (TX, RX, or IGNORE). */
-    Lin_FrameDlType       length;           /**< Frame payload length (1..8). */
-    uint8          sdu[LIN_MAX_SDU_LENGTH]; /**< Wire payload bytes when has_wire_bytes is TRUE. */
-    uint8          checksum;                /**< Wire checksum byte (0xFF on no-response). */
-    Lin_StatusType status; /**< Exact same-slot status (TX_OK, RX_OK, RX_NO_RESPONSE, RX_ERROR). */
-    boolean        has_wire_bytes; /**< TRUE when response bytes were transmitted on the bus. */
-    boolean        payload_valid; /**< TRUE only when checksum-valid payload bytes were observed. */
-    boolean        is_sleep_frame; /**< TRUE when emitted by Lin_GoToSleep (0x3C sleep command). */
+    uint8                 channel;                 /**< Configured numeric LIN channel identifier. */
+    Lin_FramePidType      pid;                     /**< Protected identifier (with parity bits). */
+    Lin_FrameCsModelType  cs_model;                /**< Checksum model (enhanced or classic). */
+    Lin_FrameResponseType drc;                     /**< Frame response direction (TX, RX, or IGNORE). */
+    Lin_FrameDlType       length;                  /**< Frame payload length (1..8). */
+    uint8                 sdu[LIN_MAX_SDU_LENGTH]; /**< Wire payload bytes when has_wire_bytes is TRUE. */
+    uint8                 checksum;                /**< Wire checksum byte (0xFF on no-response). */
+    Lin_StatusType        status;         /**< Exact same-slot status (TX_OK, RX_OK, RX_NO_RESPONSE, RX_ERROR). */
+    boolean               has_wire_bytes; /**< TRUE when response bytes were transmitted on the bus. */
+    boolean               payload_valid;  /**< TRUE only when checksum-valid payload bytes were observed. */
+    boolean               is_sleep_frame; /**< TRUE when emitted by Lin_GoToSleep (0x3C sleep command). */
 } Lin_BusEventType;
 
 /** Structured same-slot bus event observer invoked outside LIN_STATE. */

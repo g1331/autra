@@ -20,19 +20,18 @@
 #include "Os.h"
 #include "Os_Time.h"
 #include <stddef.h>
-#define OS_MAX_TASKS    16u /**< Maximum configured automotive Tasks; also bounds Task ID masks. */
-#define OS_MAX_PRIORITY 30u /**< Highest application Task base priority. */
+#define OS_MAX_TASKS       16u /**< Maximum configured automotive Tasks; also bounds Task ID masks. */
+#define OS_MAX_PRIORITY    30u /**< Highest application Task base priority. */
 #define OS_MAX_ACTIVATIONS 32u /**< Maximum queued activations of one Basic Task. */
 /* MR12 RULE 2.5 VIOLATION: the task-class selector retains its existing preprocessing contract. */
-#define OS_BASIC_TASK    0u /**< Basic Task kind; no event wait. */
-#define OS_EXTENDED_TASK 1u /**< Extended Task kind; exactly one activation, with event wait. */
-#define OS_MAX_RESOURCES 8u /**< Maximum external resource descriptors and held-resource depth. */
+#define OS_BASIC_TASK             0u  /**< Basic Task kind; no event wait. */
+#define OS_EXTENDED_TASK          1u  /**< Extended Task kind; exactly one activation, with event wait. */
+#define OS_MAX_RESOURCES          8u  /**< Maximum external resource descriptors and held-resource depth. */
 #define OS_MAX_INTERNAL_RESOURCES 2u  /**< Maximum internal resource descriptors. */
 #define OS_MAX_INTERRUPTS         32u /**< Native vector slots including reserved kernel vectors. */
-#define OS_MAX_ISR_PRIORITY \
-    31u                     /**< Highest application ISR priority; larger values preempt smaller. */
-#define OS_SCHEDULE_FULL 0u /**< Fully preemptable Task scheduling selection. */
-#define OS_SCHEDULE_NON  1u /**< Nonpreemptable Task scheduling selection. */
+#define OS_MAX_ISR_PRIORITY       31u /**< Highest application ISR priority; larger values preempt smaller. */
+#define OS_SCHEDULE_FULL          0u  /**< Fully preemptable Task scheduling selection. */
+#define OS_SCHEDULE_NON           1u  /**< Nonpreemptable Task scheduling selection. */
 /** Static ISR body taking no arguments and returning no value, called by the native
  * dispatcher. */
 typedef void (*Os_IsrEntryType)(void);
@@ -60,8 +59,8 @@ typedef struct
     /* OsResourceProperty LINKED: nonzero makes this resource another name for
      * `link` (itself possibly LINKED). The group shares one owner and the root's
      * ceiling; the ceiling and its priority domain cover the accessors of every member. */
-    uint8 linked; /**< Nonzero aliases the resource named by link; zero selects a root resource. */
-    ResourceType link; /**< Linked resource identifier when linked is nonzero; otherwise ignored. */
+    uint8        linked; /**< Nonzero aliases the resource named by link; zero selects a root resource. */
+    ResourceType link;   /**< Linked resource identifier when linked is nonzero; otherwise ignored. */
 } Os_ResourceConfigType;
 /** Static internal-resource identity and Task-priority ceiling. */
 typedef struct
@@ -89,43 +88,38 @@ typedef struct
     TaskStateType state; /**< Task state observed at the snapshot boundary. */
     uint32        count; /**< Number of live FIFO activation requests. */
     /* Live FIFO order stamps; atomic rebasing preserves order, not lifetime IDs. */
-    uint64 requests[OS_MAX_ACTIVATIONS]; /**< Live request ordering stamps; only the first count
-                                            entries are meaningful. */
-    uint64        kernel_sequence;       /**< Current native ready-list ordering stamp. */
-    EventMaskType events;                /**< Stored Extended Task event bits. */
-    uint8         effective_priority; /**< Current priority including active resource ceilings. */
-    uint32        resource_count;     /**< Number of external resources currently held. */
-    ResourceType resources[OS_MAX_RESOURCES]; /**< Held external resource identifiers in acquisition
-                                                 order. */
-    uint8         internal_held;    /**< Nonzero while the Task internal resource is held. */
-    uint8         internal_ceiling; /**< Active internal-resource priority ceiling. */
-    uint8         waiting;   /**< Nonzero while the current activation is waiting for events. */
-    EventMaskType wait_mask; /**< Current WaitEvent predicate. */
+    uint64 requests[OS_MAX_ACTIVATIONS];       /**< Live request ordering stamps; only the first count
+                                                  entries are meaningful. */
+    uint64        kernel_sequence;             /**< Current native ready-list ordering stamp. */
+    EventMaskType events;                      /**< Stored Extended Task event bits. */
+    uint8         effective_priority;          /**< Current priority including active resource ceilings. */
+    uint32        resource_count;              /**< Number of external resources currently held. */
+    ResourceType  resources[OS_MAX_RESOURCES]; /**< Held external resource identifiers in acquisition
+                                                  order. */
+    uint8         internal_held;               /**< Nonzero while the Task internal resource is held. */
+    uint8         internal_ceiling;            /**< Active internal-resource priority ceiling. */
+    uint8         waiting;                     /**< Nonzero while the current activation is waiting for events. */
+    EventMaskType wait_mask;                   /**< Current WaitEvent predicate. */
 } Os_ActivationInfoType;
 /** One process-lifetime native target graph, validated and retained by Os_TargetPrepare. */
 typedef struct
 {
-    const Os_TaskConfigType
-          *tasks;              /**< Process-lifetime array of task_count immutable descriptors. */
-    uint32 task_count;         /**< Configured Tasks, 1 through OS_MAX_TASKS. */
-    uint32 host_stack_reserve; /**< Native stack reserve bytes: 64 KiB through 16 MiB, in 64 KiB
-                                  steps. */
-    const Os_ResourceConfigType
-          *resources; /**< Static resource_count descriptors; may be NULL when count is zero. */
-    uint32 resource_count; /**< Configured resources, zero through OS_MAX_RESOURCES. */
-    const Os_InternalResourceConfigType
-        *internal_resources; /**< Static internal_resource_count descriptors; NULL allowed for zero
-                                count. */
-    uint32 internal_resource_count; /**< Configured internal resources, zero through
-                                       OS_MAX_INTERNAL_RESOURCES. */
-    uint32   category1_isrs; /**< Category 1 vector mask; kernel vectors 0 and 1 must be clear. */
-    TaskType input_task;     /**< Mailbox owner Task; meaningful when input_event is nonzero. */
-    EventMaskType
-        input_event; /**< Mailbox notification bits; zero disables the native input bridge. */
-    const Os_TimeConfigType *
-        timing; /**< Optional static Counter/Alarm/ScheduleTable configuration; NULL disables it. */
-    const Os_HookConfigType
-        *hooks; /**< Optional Error/PreTask/PostTask callbacks; NULL disables those callbacks. */
+    const Os_TaskConfigType *tasks;              /**< Process-lifetime array of task_count immutable descriptors. */
+    uint32                   task_count;         /**< Configured Tasks, 1 through OS_MAX_TASKS. */
+    uint32                   host_stack_reserve; /**< Native stack reserve bytes: 64 KiB through 16 MiB, in 64 KiB
+                                                    steps. */
+    const Os_ResourceConfigType *resources; /**< Static resource_count descriptors; may be NULL when count is zero. */
+    uint32                       resource_count; /**< Configured resources, zero through OS_MAX_RESOURCES. */
+    const Os_InternalResourceConfigType *internal_resources; /**< Static internal_resource_count descriptors; NULL
+                                                                allowed for zero count. */
+    uint32 internal_resource_count;                          /**< Configured internal resources, zero through
+                                                                OS_MAX_INTERNAL_RESOURCES. */
+    uint32        category1_isrs; /**< Category 1 vector mask; kernel vectors 0 and 1 must be clear. */
+    TaskType      input_task;     /**< Mailbox owner Task; meaningful when input_event is nonzero. */
+    EventMaskType input_event;    /**< Mailbox notification bits; zero disables the native input bridge. */
+    const Os_TimeConfigType
+        *timing;                    /**< Optional static Counter/Alarm/ScheduleTable configuration; NULL disables it. */
+    const Os_HookConfigType *hooks; /**< Optional Error/PreTask/PostTask callbacks; NULL disables those callbacks. */
     /* NULL selects a flat, nonpreempting application ISR configuration. */
     const Os_IsrConfigType *interrupts; /**< Optional static priority/entry graph; NULL selects flat
                                        application ISR handling. */

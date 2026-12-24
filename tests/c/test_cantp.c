@@ -41,8 +41,8 @@ static const CanTp_ConnectionConfigType connection = {
     .upper_transmit = UPPER_TX,
     .tx_dl          = FRAME_BYTES,
     .rx_max_dl      = FRAME_BYTES};
-static const CanTp_ConfigType config = {.connections = &connection, .connection_count = 1u};
-static const uint8 payload[20]       = {0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u, 0xA7u, 0xA8u};
+static const CanTp_ConfigType config      = {.connections = &connection, .connection_count = 1u};
+static const uint8            payload[20] = {0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u, 0xA7u, 0xA8u};
 
 static struct
 {
@@ -64,19 +64,22 @@ static struct
     boolean        area_held;
 } observed; /**< Single-threaded test double state, reset by setUp. */
 
-void SchM_Enter_CanTp_CANTP_STATE(void)
+void
+SchM_Enter_CanTp_CANTP_STATE(void)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     observed.area_held = TRUE;
 }
 
-void SchM_Exit_CanTp_CANTP_STATE(void)
+void
+SchM_Exit_CanTp_CANTP_STATE(void)
 {
     TEST_ASSERT_TRUE(observed.area_held);
     observed.area_held = FALSE;
 }
 
-Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType
+LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_EQUAL_UINT(TX_NPDU + observed.target, id);
@@ -90,11 +93,8 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType id, const PduInfoType *info)
     return E_OK;
 }
 
-BufReq_ReturnType PduR_CanTpCopyTxData(
-    PduIdType            id,
-    const PduInfoType   *info,
-    const RetryInfoType *retry,
-    PduLengthType       *available)
+BufReq_ReturnType
+PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_EQUAL_UINT(UPPER_TX + observed.target, id);
@@ -109,7 +109,8 @@ BufReq_ReturnType PduR_CanTpCopyTxData(
     return BUFREQ_OK;
 }
 
-void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
+void
+PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_EQUAL_UINT(UPPER_TX + observed.target, id);
@@ -117,11 +118,8 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
     observed.confirmation_result = result;
 }
 
-BufReq_ReturnType PduR_CanTpStartOfReception(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType      length,
-    PduLengthType     *available)
+BufReq_ReturnType
+PduR_CanTpStartOfReception(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_TRUE(observed.allow_rx);
@@ -133,10 +131,8 @@ BufReq_ReturnType PduR_CanTpStartOfReception(
     return BUFREQ_OK;
 }
 
-BufReq_ReturnType PduR_CanTpCopyRxData(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType     *available)
+BufReq_ReturnType
+PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_TRUE(observed.allow_rx);
@@ -147,12 +143,12 @@ BufReq_ReturnType PduR_CanTpCopyRxData(
     }
     observed.rx_count += info->SduLength;
     TEST_ASSERT_TRUE(observed.rx_count <= observed.rx_total);
-    *available =
-        observed.hold_rx_buffer ? 0u : (PduLengthType)(observed.rx_total - observed.rx_count);
+    *available = observed.hold_rx_buffer ? 0u : (PduLengthType)(observed.rx_total - observed.rx_count);
     return BUFREQ_OK;
 }
 
-void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
+void
+PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_TRUE(observed.allow_rx);
@@ -161,7 +157,8 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     observed.rx_result = result;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16_t module, uint8_t instance, uint8_t api, uint8_t error)
+Std_ReturnType
+Det_ReportRuntimeError(uint16_t module, uint8_t instance, uint8_t api, uint8_t error)
 {
     TEST_ASSERT_FALSE(observed.area_held);
     TEST_ASSERT_EQUAL_UINT(CANTP_RUNTIME_MODULE_ID, module);
@@ -172,7 +169,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16_t module, uint8_t instance, uint8_t
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     /* The previous test can abort at any assertion, including inside the area double. */
     observed.area_held          = FALSE;
@@ -189,11 +187,13 @@ void setUp(void)
     CanTp_Shutdown();
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
 }
 
-static void test_SWS_CanTp_00267_public_version_macros(void)
+static void
+test_SWS_CanTp_00267_public_version_macros(void)
 {
     TEST_ASSERT_EQUAL_UINT(4u, CANTP_AR_RELEASE_MAJOR_VERSION);
     TEST_ASSERT_EQUAL_UINT(10u, CANTP_AR_RELEASE_MINOR_VERSION);
@@ -203,7 +203,8 @@ static void test_SWS_CanTp_00267_public_version_macros(void)
     TEST_ASSERT_EQUAL_UINT(AUTRA_SW_PATCH_VERSION, CANTP_SW_PATCH_VERSION);
 }
 
-static void start_segmented_transmission(void)
+static void
+start_segmented_transmission(void)
 {
     const PduInfoType request = {.SduLength = FRAME_BYTES};
     const uint8       first[] = {0x10u, FRAME_BYTES, 0xA1u, 0xA2u, 0xA3u, 0xA4u, 0xA5u, 0xA6u};
@@ -213,7 +214,8 @@ static void start_segmented_transmission(void)
     CanTp_TxConfirmation(TX_NPDU, E_OK);
 }
 
-static void test_SWS_CanTp_00282_waits_for_flow_control_and_pads_the_last_frame(void)
+static void
+test_SWS_CanTp_00282_waits_for_flow_control_and_pads_the_last_frame(void)
 {
     uint8             flow[]   = {0x30u, 0u, 0u, PADDING, PADDING, PADDING, PADDING, PADDING};
     const PduInfoType received = {.SduDataPtr = flow, .SduLength = sizeof(flow)};
@@ -235,7 +237,8 @@ static void test_SWS_CanTp_00282_waits_for_flow_control_and_pads_the_last_frame(
     TEST_ASSERT_EQUAL_UINT(0u, observed.error_count);
 }
 
-static void cantp_times_out_without_flow_control(void)
+static void
+cantp_times_out_without_flow_control(void)
 {
     CanTp_Init(&config);
     start_segmented_transmission();
@@ -256,7 +259,8 @@ static void cantp_times_out_without_flow_control(void)
 }
 
 /* Verifies: SWS_CanTp_00340 */
-static void test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuration(void)
+static void
+test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuration(void)
 {
     const PduInfoType      request = {.SduLength = FRAME_BYTES};
     const CanTp_ConfigType invalid = {.connections = NULL_PTR, .connection_count = 1u};
@@ -271,7 +275,8 @@ static void test_SWS_CanTp_00161_accepts_requests_only_with_a_valid_configuratio
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_Transmit(TX_NSDU, &request));
 }
 
-static void receive_frame(uint8 type, uint8 second_byte)
+static void
+receive_frame(uint8 type, uint8 second_byte)
 {
     uint8             bytes[FRAME_BYTES] = {type, second_byte};
     const PduInfoType frame              = {.SduDataPtr = bytes, .SduLength = FRAME_BYTES};
@@ -279,7 +284,8 @@ static void receive_frame(uint8 type, uint8 second_byte)
 }
 
 /* Verifies: SWS_CanTp_00092, 00093 */
-static void functional_reception_accepts_only_single_frames(void)
+static void
+functional_reception_accepts_only_single_frames(void)
 {
     CanTp_ConnectionConfigType functional = connection;
     functional.functional_rx              = TRUE;
@@ -304,7 +310,8 @@ static void functional_reception_accepts_only_single_frames(void)
 /* Verifies: ECUC_CanTp_00276
  * Verifies: SWS_CanTp_00067, 00278
  */
-static void receive_block_sizes_apply_at_each_flow_control(void)
+static void
+receive_block_sizes_apply_at_each_flow_control(void)
 {
     CanTp_ConnectionConfigType segmented = connection;
     segmented.rx_block_size              = 1u;
@@ -329,7 +336,8 @@ static void receive_block_sizes_apply_at_each_flow_control(void)
 }
 
 /* Verifies: SWS_CanTp_00325 */
-static void temporarily_unavailable_block_uses_n_br_before_wait(void)
+static void
+temporarily_unavailable_block_uses_n_br_before_wait(void)
 {
     CanTp_ConnectionConfigType segmented = connection;
     segmented.rx_block_size              = 1u;
@@ -360,7 +368,8 @@ static void temporarily_unavailable_block_uses_n_br_before_wait(void)
     TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
 }
 
-static void wait_reloads_n_bs_between_transmit_blocks(void)
+static void
+wait_reloads_n_bs_between_transmit_blocks(void)
 {
     const PduInfoType          request   = {.SduLength = sizeof(payload)};
     CanTp_ConnectionConfigType segmented = connection;
@@ -395,7 +404,8 @@ static void wait_reloads_n_bs_between_transmit_blocks(void)
     CanTp_Shutdown();
 }
 
-static void cancel_preserves_the_lower_owner_and_rejects_idle(void)
+static void
+cancel_preserves_the_lower_owner_and_rejects_idle(void)
 {
     CanTp_ConnectionConfigType client = connection;
     client.cancel_tx                  = TRUE;
@@ -422,7 +432,8 @@ static void cancel_preserves_the_lower_owner_and_rejects_idle(void)
     CanTp_Shutdown();
 }
 
-static void client_routes_isolate_target_flow_and_timeouts(void)
+static void
+client_routes_isolate_target_flow_and_timeouts(void)
 {
     CanTp_ConnectionConfigType clients[] = {connection, connection};
     ++clients[1].receive;
@@ -468,7 +479,8 @@ static void client_routes_isolate_target_flow_and_timeouts(void)
     CanTp_Shutdown();
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(test_SWS_CanTp_00267_public_version_macros);

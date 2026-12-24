@@ -288,10 +288,8 @@ WDGM_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, Wd
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Value and ElapsedValue; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
-    WdgM_CounterIdType CounterID,
-    WdgM_TickType     *Value,
-    WdgM_TickType     *ElapsedValue);
+WDGM_CODE Std_ReturnType
+WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_TickType *ElapsedValue);
 {code_stop}"#,
             banner = c_layout::banner("Public Functions & Callbacks"),
             code_start = c_layout::section("WDGM", "WdgM", "CODE", true),
@@ -340,10 +338,8 @@ extern const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ConfigType WdgM_Config;
     return (status == E_OK) ? E_OK : E_NOT_OK;
 }}
 
-WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
-    WdgM_CounterIdType CounterID,
-    WdgM_TickType     *Value,
-    WdgM_TickType     *ElapsedValue)
+WDGM_CODE Std_ReturnType
+WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_TickType *ElapsedValue)
 {{
     Std_ReturnType result = E_NOT_OK;
     if ((Value != NULL_PTR) && (ElapsedValue != NULL_PTR))

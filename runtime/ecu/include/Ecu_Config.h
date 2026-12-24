@@ -34,8 +34,7 @@ typedef enum
 } EcuTxConfirmation;
 
 /** Driver admission for a host frame, on the configured controller and outside exclusive areas. */
-typedef Ecu_StatusType (
-    *EcuHostIngressType)(uint8 controller, uint32 id, uint8 dlc, const uint8 *data);
+typedef Ecu_StatusType (*EcuHostIngressType)(uint8 controller, uint32 id, uint8 dlc, const uint8 *data);
 
 /** Immutable generated target policy. */
 typedef struct

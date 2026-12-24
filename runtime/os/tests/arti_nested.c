@@ -19,7 +19,8 @@
 #include "nested_interrupts.c"
 #undef main
 
-static void arti_failure(
+static void
+arti_failure(
     const char    *invariant,
     unsigned       line,
     long           cursor,
@@ -95,24 +96,16 @@ static void arti_failure(
     }
     ExitProcess(7u);
 }
-#define arti_check(condition)    \
-    do                           \
-    {                            \
-        if (!(condition))        \
-        {                        \
-            arti_failure(        \
-                #condition,      \
-                __LINE__,        \
-                i,               \
-                stack,           \
-                used,            \
-                starts,          \
-                returns,         \
-                service_queries, \
-                hook_errors);    \
-        }                        \
+#define arti_check(condition)                                                                                  \
+    do                                                                                                         \
+    {                                                                                                          \
+        if (!(condition))                                                                                      \
+        {                                                                                                      \
+            arti_failure(#condition, __LINE__, i, stack, used, starts, returns, service_queries, hook_errors); \
+        }                                                                                                      \
     } while (0)
-void Os_ArtiTestShutdownObserved(void)
+void
+Os_ArtiTestShutdownObserved(void)
 {
     ISRType  stack[32];
     unsigned used = 0u, starts = 0u, returns = 0u;
@@ -147,8 +140,8 @@ void Os_ArtiTestShutdownObserved(void)
             if (event->event_parameter != INVALID_ISR)
             {
                 arti_check(
-                    event->event_parameter == 4u || event->event_parameter == 6u ||
-                    event->event_parameter == 20u || is("maximum"));
+                    event->event_parameter == 4u || event->event_parameter == 6u || event->event_parameter == 20u ||
+                    is("maximum"));
                 ++service_queries;
             }
             arti_check(event->status_valid == 1u && event->service_status == E_OK);
@@ -156,8 +149,8 @@ void Os_ArtiTestShutdownObserved(void)
         else if (strcmp(event->event, "OsHook_ErrorHook_Start") == 0)
         {
             arti_check(
-                event->event_parameter == 3u || event->event_parameter == 5u ||
-                event->event_parameter == 6u || event->event_parameter == 9u);
+                event->event_parameter == 3u || event->event_parameter == 5u || event->event_parameter == 6u ||
+                event->event_parameter == 9u);
             ++hook_errors;
         }
     }
@@ -175,7 +168,8 @@ void Os_ArtiTestShutdownObserved(void)
         hook_errors);
     arti_check(fflush(stdout) == 0);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     return nested_main(argc, argv);
 }

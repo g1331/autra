@@ -68,8 +68,7 @@
  * ============================================================================ */
 
 typedef uint8 Com_FloatRepresentationType
-    [((sizeof(float32) == sizeof(uint32)) && (FLT_RADIX == 2) && (FLT_MANT_DIG == 24) &&
-      (FLT_MAX_EXP == 128))
+    [((sizeof(float32) == sizeof(uint32)) && (FLT_RADIX == 2) && (FLT_MANT_DIG == 24) && (FLT_MAX_EXP == 128))
          ? 1
          : -1]; /**< The platform maps float32 to binary32. */
 
@@ -128,7 +127,7 @@ typedef struct
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
 static Com_ScheduleType      schedules[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Per-PDU timers. */
-static uint32 com_generation COM_VAR_CLEARED; /**< Invalidate snapshots on reset. */
+static uint32 com_generation COM_VAR_CLEARED;                             /**< Invalidate snapshots on reset. */
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
 #endif
@@ -137,22 +136,19 @@ static uint32 com_generation COM_VAR_CLEARED; /**< Invalidate snapshots on reset
 /* COM_STATE protects every object below. Init and DeInit reset all flags and arrays except
  * publishing, which is cleared only by the context returning from its callback. Init then copies
  * the configured signal initial values. */
-static const Com_ConfigType *com_configuration
-    COM_VAR_CLEARED; /**< Published configuration; DeInit clears. */
+static const Com_ConfigType *com_configuration COM_VAR_CLEARED; /**< Published configuration; DeInit clears. */
 /** Signal codes extended to storage width; Init reloads. */
 static uint32 signal_values[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 /** Deferred input belongs to COM from indication until Rx main processing. */
 static uint8 deferred_storage[COM_STORAGE_SIZE(COM_DEFERRED_CAPACITY)] COM_VAR_CLEARED;
 /** Per-PDU positions in deferred storage; Init resets selected rings. */
-static Com_DeferredRingType
-    deferred_rings[(COM_DEFERRED_CAPACITY != 0u) ? COM_PDU_CAPACITY : 1u] COM_VAR_CLEARED;
+static Com_DeferredRingType deferred_rings[(COM_DEFERRED_CAPACITY != 0u) ? COM_PDU_CAPACITY : 1u] COM_VAR_CLEARED;
 /** Pending receive data protected by COM_STATE and cleared logically on Init. */
 static uint8 snapshot_storage[COM_STORAGE_SIZE(COM_SNAPSHOT_CAPACITY)] COM_VAR_CLEARED;
 /** Per-signal positions in the queued snapshot storage; Init resets selected rows. */
-static Com_SnapshotRingType
-    snapshot_rings[(COM_SNAPSHOT_CAPACITY != 0u) ? COM_SIGNAL_CAPACITY : 1u] COM_VAR_CLEARED;
+static Com_SnapshotRingType snapshot_rings[(COM_SNAPSHOT_CAPACITY != 0u) ? COM_SIGNAL_CAPACITY : 1u] COM_VAR_CLEARED;
 /** Copied out of its ring before calling RTE. The callback may reenter COM. */
-static uint8 snapshot_delivery[COM_STORAGE_SIZE(COM_SNAPSHOT_VALUE_CAPACITY)] COM_VAR_CLEARED;
+static uint8                 snapshot_delivery[COM_STORAGE_SIZE(COM_SNAPSHOT_VALUE_CAPACITY)] COM_VAR_CLEARED;
 static uint16 snapshot_row   COM_VAR_CLEARED; /**< Invalidated on Init or callback return. */
 static boolean snapshot_lost COM_VAR_CLEARED; /**< Loss delivered with snapshot_row. */
 /** Concatenated UINT8_N values, sized by the generated configuration. */
@@ -181,8 +177,7 @@ static uint8 shadow_arrays[COM_STORAGE_SIZE(COM_ARRAY_CAPACITY)] COM_VAR_CLEARED
 #if (COM_RX_DM == STD_ON)
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
-static uint32
-    com_ticks[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Rx periods left; reset on group start. */
+static uint32 com_ticks[COM_PDU_CAPACITY] COM_VAR_CLEARED; /**< Rx periods left; reset on group start. */
 /** Reloaded in this Rx tick; reset on group start. */
 static boolean com_rx_reloaded[COM_PDU_CAPACITY] COM_VAR_CLEARED;
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -198,9 +193,8 @@ static uint32 receptions_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 /** Pending timeout notification; Init resets. */
 static boolean timeout_owed[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
 /** Timeout follows receptions; Init resets. */
-static boolean timeout_last[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
-static boolean
-    signal_receives[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Rx direction; Init sets. */
+static boolean                  timeout_last[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED;
+static boolean                  signal_receives[COM_SIGNAL_CAPACITY] COM_VAR_CLEARED; /**< Rx direction; Init sets. */
 static boolean transmit_stopped COM_VAR_CLEARED; /**< Optional Tx group, active at startup. */
 static boolean receive_started  COM_VAR_CLEARED; /**< Rx group is started; Init resets. */
 /* Tx mode FALSE selects the absent ComTxModeFalse, i.e. NONE (ECUC_Com_00496); Init
@@ -208,9 +202,8 @@ static boolean receive_started  COM_VAR_CLEARED; /**< Rx group is started; Init 
 /** Tx mode NONE instead of the selected mode; Init resets. */
 static boolean tx_mode_false[COM_PDU_CAPACITY] COM_VAR_CLEARED;
 /* Reception DM of the Rx group; independent of start and stop (SWS_Com_00772). */
-static boolean monitoring COM_VAR_CLEARED; /**< Rx deadline monitoring enabled; Init resets. */
-static boolean reception_before_main
-    COM_VAR_CLEARED; /**< Receive precedes this main tick; Init resets. */
+static boolean monitoring            COM_VAR_CLEARED; /**< Rx deadline monitoring enabled; Init resets. */
+static boolean reception_before_main COM_VAR_CLEARED; /**< Receive precedes this main tick; Init resets. */
 /* A context is delivering a notification; never reset, so it outlives a reinitialization. */
 /* cppcheck-suppress misra-c2012-8.9 ; MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires
  * file-static scope under SWS_MemMap_00023. */
@@ -232,7 +225,8 @@ static boolean publishing COM_VAR_CLEARED; /**< Callback in flight; Init preserv
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE void Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
+static COM_CODE void
+Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
 {
     if ((com_configuration != NULL_PTR) && (id == 1u))
     {
@@ -244,7 +238,8 @@ static COM_CODE void Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
 #else
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE void Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
+static COM_CODE void
+Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
 {
     (void)id;
     (void)stopped;
@@ -255,32 +250,31 @@ static COM_CODE void Com_UpdateTxGroup(Com_IpduGroupIdType id, boolean stopped)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /* The helpers below run inside COM_STATE with an initialized configuration. */
-static COM_CODE uint16 Com_FindPdu(PduIdType id, boolean receive)
+static COM_CODE uint16
+Com_FindPdu(PduIdType id, boolean receive)
 {
     uint16 index = 0u;
     while ((index < com_configuration->pdu_count) &&
-           ((com_configuration->pdus[index].pdu != id) ||
-            (com_configuration->pdus[index].receive != receive)))
+           ((com_configuration->pdus[index].pdu != id) || (com_configuration->pdus[index].receive != receive)))
     {
         ++index;
     }
     return index;
 }
 
-static COM_CODE uint16 Com_FindSignal(Com_SignalIdType id)
+static COM_CODE uint16
+Com_FindSignal(Com_SignalIdType id)
 {
     uint16 index = 0u;
-    while ((index < com_configuration->signal_count) &&
-           (com_configuration->signals[index].signal_id != id))
+    while ((index < com_configuration->signal_count) && (com_configuration->signals[index].signal_id != id))
     {
         ++index;
     }
     return index;
 }
 
-static COM_CODE const Com_SignalGroupConfigType *Com_GroupOf(
-    const Com_ConfigType *config,
-    uint16                row)
+static COM_CODE const Com_SignalGroupConfigType *
+Com_GroupOf(const Com_ConfigType *config, uint16 row)
 {
     uint16                           index;
     const Com_SignalGroupConfigType *result = NULL_PTR;
@@ -295,7 +289,8 @@ static COM_CODE const Com_SignalGroupConfigType *Com_GroupOf(
     return result;
 }
 
-static COM_CODE const Com_SignalGroupConfigType *Com_FindGroup(Com_SignalGroupIdType id)
+static COM_CODE const Com_SignalGroupConfigType *
+Com_FindGroup(Com_SignalGroupIdType id)
 {
     uint16                           index;
     const Com_SignalGroupConfigType *result = NULL_PTR;
@@ -310,13 +305,15 @@ static COM_CODE const Com_SignalGroupConfigType *Com_FindGroup(Com_SignalGroupId
     return result;
 }
 
-static COM_CODE boolean Com_Notifies(const Com_ConfigType *config, uint16 row)
+static COM_CODE boolean
+Com_Notifies(const Com_ConfigType *config, uint16 row)
 {
     const Com_SignalGroupConfigType *group = Com_GroupOf(config, row);
     return (group == NULL_PTR) || (row == group->first_signal);
 }
 
-static COM_CODE void Com_CopyShadow(uint16 row, boolean to_shadow)
+static COM_CODE void
+Com_CopyShadow(uint16 row, boolean to_shadow)
 {
     if (COM_GROUP_CAPACITY != 0u)
     {
@@ -338,22 +335,23 @@ static COM_CODE void Com_CopyShadow(uint16 row, boolean to_shadow)
     }
 }
 
-static COM_CODE uint32 *Com_ScalarBuffer(uint16 row)
+static COM_CODE uint32 *
+Com_ScalarBuffer(uint16 row)
 {
-    const boolean grouped =
-        (COM_GROUP_CAPACITY != 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR);
+    const boolean grouped = (COM_GROUP_CAPACITY != 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR);
     return grouped ? &COM_SCALAR_SHADOW[row] : &signal_values[row];
 }
 
-static COM_CODE uint8 *Com_ArrayBuffer(uint16 row)
+static COM_CODE uint8 *
+Com_ArrayBuffer(uint16 row)
 {
-    const boolean grouped =
-        (COM_GROUP_CAPACITY != 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR);
-    const uint32 offset = array_offsets[row];
+    const boolean grouped = (COM_GROUP_CAPACITY != 0u) && (Com_GroupOf(com_configuration, row) != NULL_PTR);
+    const uint32  offset  = array_offsets[row];
     return grouped ? &COM_ARRAY_SHADOW[offset] : &array_values[offset];
 }
 
-static COM_CODE uint32 Com_Mask(uint16 width)
+static COM_CODE uint32
+Com_Mask(uint16 width)
 {
     const uint32 mask     = COM_UINT32_MAX;
     const uint16 distance = COM_UINT32_BITS - width;
@@ -361,12 +359,14 @@ static COM_CODE uint32 Com_Mask(uint16 width)
     return mask >> shift;
 }
 
-static COM_CODE boolean Com_IsSigned(Com_IntegerType type)
+static COM_CODE boolean
+Com_IsSigned(Com_IntegerType type)
 {
     return ((type == COM_SINT8) || (type == COM_SINT16) || (type == COM_SINT32));
 }
 
-static COM_CODE uint32 Com_Extend(const Com_SignalConfigType *signal, uint32 raw)
+static COM_CODE uint32
+Com_Extend(const Com_SignalConfigType *signal, uint32 raw)
 {
     const uint32 mask     = Com_Mask(signal->bit_length);
     uint32       extended = raw;
@@ -377,7 +377,8 @@ static COM_CODE uint32 Com_Extend(const Com_SignalConfigType *signal, uint32 raw
     return extended;
 }
 
-static COM_CODE uint16 Com_Bit(const Com_SignalConfigType *signal, uint16 ordinal)
+static COM_CODE uint16
+Com_Bit(const Com_SignalConfigType *signal, uint16 ordinal)
 {
     uint16 bit = signal->start_bit;
     if (signal->big_endian)
@@ -393,7 +394,8 @@ static COM_CODE uint16 Com_Bit(const Com_SignalConfigType *signal, uint16 ordina
     return bit;
 }
 
-static COM_CODE uint16 Com_Shift(const Com_SignalConfigType *signal, uint16 ordinal)
+static COM_CODE uint16
+Com_Shift(const Com_SignalConfigType *signal, uint16 ordinal)
 {
     uint16 shift = ordinal;
     if (signal->big_endian)
@@ -405,7 +407,8 @@ static COM_CODE uint16 Com_Shift(const Com_SignalConfigType *signal, uint16 ordi
     return shift;
 }
 
-static COM_CODE void Com_Pack(uint16 index, uint8 *bytes)
+static COM_CODE void
+Com_Pack(uint16 index, uint8 *bytes)
 {
     const Com_PduConfigType *pdu = &com_configuration->pdus[index];
     const uint16             end = pdu->first_signal + pdu->signal_count;
@@ -443,7 +446,8 @@ static COM_CODE void Com_Pack(uint16 index, uint8 *bytes)
     }
 }
 
-static COM_CODE boolean Com_Decode(uint16 row, const PduInfoType *info)
+static COM_CODE boolean
+Com_Decode(uint16 row, const PduInfoType *info)
 {
     const Com_SignalConfigType *signal   = &com_configuration->signals[row];
     const uint16                last     = Com_Bit(signal, signal->bit_length - 1u);
@@ -477,19 +481,21 @@ static COM_CODE boolean Com_Decode(uint16 row, const PduInfoType *info)
     return complete;
 }
 
-static COM_CODE uint16 Com_SnapshotWidth(const Com_SignalConfigType *signal)
+static COM_CODE uint16
+Com_SnapshotWidth(const Com_SignalConfigType *signal)
 {
-    return (signal->type == COM_UINT8_N) ? (signal->bit_length / COM_BITS_PER_BYTE)
-                                         : (uint16)sizeof(uint32);
+    return (signal->type == COM_UINT8_N) ? (signal->bit_length / COM_BITS_PER_BYTE) : (uint16)sizeof(uint32);
 }
 
-static COM_CODE uint16 Com_SnapshotEnd(const Com_ConfigType *config, uint16 row)
+static COM_CODE uint16
+Com_SnapshotEnd(const Com_ConfigType *config, uint16 row)
 {
     const Com_SignalGroupConfigType *group = Com_GroupOf(config, row);
     return (group != NULL_PTR) ? (group->first_signal + group->signal_count) : (row + 1u);
 }
 
-static COM_CODE boolean Com_EnqueueSnapshot(uint16 row, uint16 depth)
+static COM_CODE boolean
+Com_EnqueueSnapshot(uint16 row, uint16 depth)
 {
     boolean stored = FALSE;
     if (COM_SNAPSHOT_CAPACITY != 0u)
@@ -508,17 +514,11 @@ static COM_CODE boolean Com_EnqueueSnapshot(uint16 row, uint16 depth)
                 const uint16                width  = Com_SnapshotWidth(signal);
                 if ((COM_ARRAY_CAPACITY != 0u) && (signal->type == COM_UINT8_N))
                 {
-                    (void)memcpy(
-                        &snapshot_storage[offset],
-                        &array_values[array_offsets[member]],
-                        width);
+                    (void)memcpy(&snapshot_storage[offset], &array_values[array_offsets[member]], width);
                 }
                 else
                 {
-                    (void)memcpy(
-                        (void *)&snapshot_storage[offset],
-                        (const void *)&signal_values[member],
-                        width);
+                    (void)memcpy((void *)&snapshot_storage[offset], (const void *)&signal_values[member], width);
                 }
                 offset += width;
             }
@@ -532,7 +532,8 @@ static COM_CODE boolean Com_EnqueueSnapshot(uint16 row, uint16 depth)
     return stored;
 }
 
-static COM_CODE void Com_TakeSnapshot(uint16 row)
+static COM_CODE void
+Com_TakeSnapshot(uint16 row)
 {
     Com_SnapshotRingType *const ring   = &snapshot_rings[row];
     const uint16                depth  = com_configuration->signals[row].notification_depth;
@@ -549,18 +550,19 @@ static COM_CODE void Com_TakeSnapshot(uint16 row)
     }
 }
 
-static COM_CODE uint32 Com_SnapshotCode(uint16 offset)
+static COM_CODE uint32
+Com_SnapshotCode(uint16 offset)
 {
     uint32 raw = 0u;
-    if ((sizeof(snapshot_delivery) >= sizeof(raw)) &&
-        (((size_t)offset + sizeof(raw)) <= sizeof(snapshot_delivery)))
+    if ((sizeof(snapshot_delivery) >= sizeof(raw)) && (((size_t)offset + sizeof(raw)) <= sizeof(snapshot_delivery)))
     {
         (void)memcpy((void *)&raw, (const void *)&snapshot_delivery[offset], sizeof(raw));
     }
     return raw;
 }
 
-static COM_CODE void Com_RecordReception(uint16 row)
+static COM_CODE void
+Com_RecordReception(uint16 row)
 {
     boolean stored = TRUE;
     if (COM_SNAPSHOT_CAPACITY != 0u)
@@ -578,7 +580,8 @@ static COM_CODE void Com_RecordReception(uint16 row)
     timeout_last[row] = FALSE;
 }
 
-static COM_CODE boolean Com_RowsComplete(uint16 first, uint16 end, PduLengthType length)
+static COM_CODE boolean
+Com_RowsComplete(uint16 first, uint16 end, PduLengthType length)
 {
     uint16  row;
     boolean complete = TRUE;
@@ -591,9 +594,8 @@ static COM_CODE boolean Com_RowsComplete(uint16 first, uint16 end, PduLengthType
     return complete;
 }
 
-static COM_CODE void Com_UnpackGroup(
-    const Com_SignalGroupConfigType *group,
-    const PduInfoType               *info)
+static COM_CODE void
+Com_UnpackGroup(const Com_SignalGroupConfigType *group, const PduInfoType *info)
 {
     const uint16 end = group->first_signal + group->signal_count;
     if (Com_RowsComplete(group->first_signal, end, info->SduLength))
@@ -608,7 +610,8 @@ static COM_CODE void Com_UnpackGroup(
     }
 }
 
-static COM_CODE void Com_Unpack(const Com_PduConfigType *pdu, const PduInfoType *info)
+static COM_CODE void
+Com_Unpack(const Com_PduConfigType *pdu, const PduInfoType *info)
 {
     const uint16 end = pdu->first_signal + pdu->signal_count;
     uint16       row;
@@ -631,7 +634,8 @@ static COM_CODE void Com_Unpack(const Com_PduConfigType *pdu, const PduInfoType 
     }
 }
 
-static COM_CODE void Com_Defer(uint16 index, const Com_PduConfigType *pdu, const PduInfoType *info)
+static COM_CODE void
+Com_Defer(uint16 index, const Com_PduConfigType *pdu, const PduInfoType *info)
 {
     if (COM_DEFERRED_CAPACITY != 0u)
     {
@@ -658,10 +662,9 @@ static COM_CODE void Com_Defer(uint16 index, const Com_PduConfigType *pdu, const
         }
         else
         {
-            const uint32 slot   = ((uint32)ring->head + (uint32)ring->count) % (uint32)depth;
-            const uint32 offset = ring->offset + (slot * ((uint32)pdu->length + 1u));
-            const uint8  length =
-                (info->SduLength < pdu->length) ? (uint8)info->SduLength : pdu->length;
+            const uint32 slot        = ((uint32)ring->head + (uint32)ring->count) % (uint32)depth;
+            const uint32 offset      = ring->offset + (slot * ((uint32)pdu->length + 1u));
+            const uint8  length      = (info->SduLength < pdu->length) ? (uint8)info->SduLength : pdu->length;
             deferred_storage[offset] = length;
             if (length != 0u)
             {
@@ -672,7 +675,8 @@ static COM_CODE void Com_Defer(uint16 index, const Com_PduConfigType *pdu, const
     }
 }
 
-static COM_CODE void Com_ProcessDeferred(void)
+static COM_CODE void
+Com_ProcessDeferred(void)
 {
     if (COM_DEFERRED_CAPACITY != 0u)
     {
@@ -683,12 +687,8 @@ static COM_CODE void Com_ProcessDeferred(void)
             Com_DeferredRingType *const ring = &deferred_rings[index];
             while (ring->count != 0u)
             {
-                const uint32 offset =
-                    ring->offset + ((uint32)ring->head * ((uint32)pdu->length + 1u));
-                const PduInfoType info = {
-                    &deferred_storage[offset + 1u],
-                    NULL_PTR,
-                    deferred_storage[offset]};
+                const uint32      offset = ring->offset + ((uint32)ring->head * ((uint32)pdu->length + 1u));
+                const PduInfoType info   = {&deferred_storage[offset + 1u], NULL_PTR, deferred_storage[offset]};
                 Com_Unpack(pdu, &info);
                 --ring->count;
                 ++ring->head;
@@ -701,7 +701,8 @@ static COM_CODE void Com_ProcessDeferred(void)
     }
 }
 
-static COM_CODE sint32 Com_Signed(uint32 raw)
+static COM_CODE sint32
+Com_Signed(uint32 raw)
 {
     const uint32 mask = COM_UINT32_MAX;
     sint32       value;
@@ -718,7 +719,8 @@ static COM_CODE sint32 Com_Signed(uint32 raw)
     return value;
 }
 
-static COM_CODE uint32 Com_BooleanCode(const void *data)
+static COM_CODE uint32
+Com_BooleanCode(const void *data)
 {
     /* Read the object representation so noncanonical inputs normalize safely. */
     uint8  bytes[sizeof(boolean)];
@@ -802,7 +804,8 @@ Com_LoadSignal(const Com_SignalConfigType *signal, const void *data, uint32 *raw
     return valid;
 }
 
-static COM_CODE void Com_StoreSignal(const Com_SignalConfigType *signal, uint32 raw, void *data)
+static COM_CODE void
+Com_StoreSignal(const Com_SignalConfigType *signal, uint32 raw, void *data)
 {
     switch (signal->type)
     {
@@ -851,7 +854,8 @@ static COM_CODE void Com_StoreSignal(const Com_SignalConfigType *signal, uint32 
     }
 }
 
-static COM_CODE void Com_InitializeSignal(uint16 row)
+static COM_CODE void
+Com_InitializeSignal(uint16 row)
 {
     const Com_SignalConfigType *signal = &com_configuration->signals[row];
     if ((COM_ARRAY_CAPACITY != 0u) && (signal->type == COM_UINT8_N))
@@ -883,7 +887,8 @@ static COM_CODE void Com_InitializeSignal(uint16 row)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /* SWS_Com_00291: signals without update bits share the smallest nonzero PDU deadline. */
-static COM_CODE uint32 Com_PduTimeout(const Com_PduConfigType *pdu)
+static COM_CODE uint32
+Com_PduTimeout(const Com_PduConfigType *pdu)
 {
     const uint16 end = pdu->first_signal + pdu->signal_count;
     uint16       row;
@@ -899,13 +904,15 @@ static COM_CODE uint32 Com_PduTimeout(const Com_PduConfigType *pdu)
     return minimum;
 }
 
-static COM_CODE void Com_ReloadDeadline(uint16 index)
+static COM_CODE void
+Com_ReloadDeadline(uint16 index)
 {
     com_ticks[index]       = Com_PduTimeout(&com_configuration->pdus[index]);
     com_rx_reloaded[index] = reception_before_main;
 }
 
-static COM_CODE void Com_CheckDeadlines(void)
+static COM_CODE void
+Com_CheckDeadlines(void)
 {
     if ((com_configuration != NULL_PTR) && (receive_started == TRUE) && (monitoring == TRUE))
     {
@@ -946,10 +953,10 @@ static COM_CODE void Com_CheckDeadlines(void)
 #if (COM_FIRST_TIMEOUT == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE void Com_StartDeadline(uint16 index)
+static COM_CODE void
+Com_StartDeadline(uint16 index)
 {
-    com_ticks[index] =
-        (receive_started && monitoring) ? com_configuration->pdus[index].first_ticks : 0u;
+    com_ticks[index]       = (receive_started && monitoring) ? com_configuration->pdus[index].first_ticks : 0u;
     com_rx_reloaded[index] = FALSE;
 }
 
@@ -959,7 +966,8 @@ static COM_CODE void Com_StartDeadline(uint16 index)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /* SWS_Com_00716: zero never inherits the periodic deadline. */
-static COM_CODE void Com_StartDeadline(uint16 index)
+static COM_CODE void
+Com_StartDeadline(uint16 index)
 {
     com_ticks[index]       = 0u;
     com_rx_reloaded[index] = FALSE;
@@ -971,15 +979,18 @@ static COM_CODE void Com_StartDeadline(uint16 index)
 #else
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE inline void Com_StartDeadline(uint16 index)
+static COM_CODE inline void
+Com_StartDeadline(uint16 index)
 {
     (void)index;
 }
-static COM_CODE inline void Com_ReloadDeadline(uint16 index)
+static COM_CODE inline void
+Com_ReloadDeadline(uint16 index)
 {
     (void)index;
 }
-static COM_CODE inline void Com_CheckDeadlines(void)
+static COM_CODE inline void
+Com_CheckDeadlines(void)
 {
 }
 
@@ -989,7 +1000,8 @@ static COM_CODE inline void Com_CheckDeadlines(void)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 
-static COM_CODE void Com_RestartRx(boolean initialize)
+static COM_CODE void
+Com_RestartRx(boolean initialize)
 {
     uint16 index;
     for (index = 0u; index < com_configuration->pdu_count; ++index)
@@ -1016,7 +1028,8 @@ static COM_CODE void Com_RestartRx(boolean initialize)
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE void Com_ResetSchedule(void)
+static COM_CODE void
+Com_ResetSchedule(void)
 {
     ++com_generation;
     (void)memset(schedules, 0, sizeof(schedules));
@@ -1027,7 +1040,8 @@ static COM_CODE void Com_ResetSchedule(void)
 #else
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE inline void Com_ResetSchedule(void)
+static COM_CODE inline void
+Com_ResetSchedule(void)
 {
 }
 
@@ -1036,7 +1050,8 @@ static COM_CODE inline void Com_ResetSchedule(void)
 #endif
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE void Com_Reset(void)
+static COM_CODE void
+Com_Reset(void)
 {
     uint16 index;
     Com_ResetSchedule();
@@ -1067,14 +1082,14 @@ static COM_CODE void Com_Reset(void)
 }
 
 /* Takes the next owed notification: its Rx signal index, or signal_count when nothing is owed. */
-static COM_CODE uint16 Com_TakeOwed(boolean *timeout)
+static COM_CODE uint16
+Com_TakeOwed(boolean *timeout)
 {
     uint16 index = 0u;
     uint16 taken = com_configuration->signal_count;
     while ((taken == com_configuration->signal_count) && (index < com_configuration->signal_count))
     {
-        if ((timeout_owed[index] == TRUE) &&
-            ((timeout_last[index] == FALSE) || (receptions_owed[index] == 0u)))
+        if ((timeout_owed[index] == TRUE) && ((timeout_last[index] == FALSE) || (receptions_owed[index] == 0u)))
         {
             timeout_owed[index] = FALSE;
             *timeout            = TRUE;
@@ -1096,7 +1111,8 @@ static COM_CODE uint16 Com_TakeOwed(boolean *timeout)
 
 /* Single-flight ordered publication: a context that finds another one delivering
  * only records; the delivering context keeps going until nothing is owed. */
-static COM_CODE void Com_Publish(void)
+static COM_CODE void
+Com_Publish(void)
 {
     boolean more = TRUE;
     while (more == TRUE)
@@ -1135,7 +1151,8 @@ static COM_CODE void Com_Publish(void)
     }
 }
 
-static COM_CODE boolean Com_ValidLayout(const Com_SignalConfigType *signal, uint16 bits)
+static COM_CODE boolean
+Com_ValidLayout(const Com_SignalConfigType *signal, uint16 bits)
 {
     const uint16 width = signal->bit_length;
     boolean      valid = FALSE;
@@ -1174,15 +1191,15 @@ static COM_CODE boolean Com_ValidLayout(const Com_SignalConfigType *signal, uint
         }
         else
         {
-            valid = (width >= minimum) && (width <= limit) &&
-                (Com_Bit(signal, width - 1u) < bits) &&
+            valid = (width >= minimum) && (width <= limit) && (Com_Bit(signal, width - 1u) < bits) &&
                 (signal->initial_value <= Com_Mask(width)) && (signal->array_initial == NULL_PTR);
         }
     }
     return valid;
 }
 
-static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config, uint16 pdu_index)
+static COM_CODE Std_ReturnType
+Com_ValidateSignals(const Com_ConfigType *config, uint16 pdu_index)
 {
     Std_ReturnType           status = E_OK;
     const Com_PduConfigType *pdu    = &config->pdus[pdu_index];
@@ -1209,16 +1226,14 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
             uint16 other;
             for (other = 0u; other <= pdu_index; ++other)
             {
-                const Com_PduConfigType *candidate     = &config->pdus[other];
-                const uint16             candidate_end = (other == pdu_index)
-                    ? row
-                    : (candidate->first_signal + candidate->signal_count);
+                const Com_PduConfigType *candidate = &config->pdus[other];
+                const uint16             candidate_end =
+                    (other == pdu_index) ? row : (candidate->first_signal + candidate->signal_count);
                 if (candidate->receive)
                 {
                     for (previous = candidate->first_signal; previous < candidate_end; ++previous)
                     {
-                        if ((signal->callback_handle ==
-                             config->signals[previous].callback_handle) &&
+                        if ((signal->callback_handle == config->signals[previous].callback_handle) &&
                             ((COM_GROUP_CAPACITY == 0u) || Com_Notifies(config, previous)))
                         {
                             status = E_NOT_OK;
@@ -1237,11 +1252,12 @@ static COM_CODE Std_ReturnType Com_ValidateSignals(const Com_ConfigType *config,
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 
-static COM_CODE boolean Com_ValidGroups(const Com_ConfigType *config)
+static COM_CODE boolean
+Com_ValidGroups(const Com_ConfigType *config)
 {
     uint16  index;
-    boolean valid = (config->group_count <= COM_GROUP_CAPACITY) &&
-        ((config->group_count == 0u) || (config->groups != NULL_PTR));
+    boolean valid =
+        (config->group_count <= COM_GROUP_CAPACITY) && ((config->group_count == 0u) || (config->groups != NULL_PTR));
     for (index = 0u; (index < config->group_count) && valid; ++index)
     {
         const Com_SignalGroupConfigType *group = &config->groups[index];
@@ -1256,14 +1272,12 @@ static COM_CODE boolean Com_ValidGroups(const Com_ConfigType *config)
             for (pdu_index = 0u; (pdu_index < config->pdu_count) && !valid; ++pdu_index)
             {
                 const Com_PduConfigType *pdu = &config->pdus[pdu_index];
-                valid                        = (group->first_signal >= pdu->first_signal) &&
-                    (last < (pdu->first_signal + pdu->signal_count));
+                valid = (group->first_signal >= pdu->first_signal) && (last < (pdu->first_signal + pdu->signal_count));
             }
             for (previous = 0u; (previous < index) && valid; ++previous)
             {
                 const Com_SignalGroupConfigType *other = &config->groups[previous];
-                const boolean                    overlaps =
-                    (group->first_signal < (other->first_signal + other->signal_count)) &&
+                const boolean overlaps = (group->first_signal < (other->first_signal + other->signal_count)) &&
                     (other->first_signal <= last);
                 valid = (group->id != other->id) && !overlaps;
             }
@@ -1278,7 +1292,8 @@ static COM_CODE boolean Com_ValidGroups(const Com_ConfigType *config)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 
-static COM_CODE boolean Com_ValidGroups(const Com_ConfigType *config)
+static COM_CODE boolean
+Com_ValidGroups(const Com_ConfigType *config)
 {
     return config->group_count == 0u;
 }
@@ -1291,7 +1306,8 @@ static COM_CODE boolean Com_ValidGroups(const Com_ConfigType *config)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 
-static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean initialize)
+static COM_CODE boolean
+Com_SnapshotLayout(const Com_ConfigType *config, boolean initialize)
 {
     uint16  row;
     uint32  total = 0u;
@@ -1310,8 +1326,7 @@ static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean
                 width += Com_SnapshotWidth(&config->signals[member]);
             }
             valid = ((group == NULL_PTR) || (row == group->first_signal)) && (width != 0u) &&
-                (width <= COM_SNAPSHOT_VALUE_CAPACITY) &&
-                (((COM_SNAPSHOT_CAPACITY - total) / width) >= depth);
+                (width <= COM_SNAPSHOT_VALUE_CAPACITY) && (((COM_SNAPSHOT_CAPACITY - total) / width) >= depth);
             if (valid)
             {
                 if (initialize)
@@ -1332,7 +1347,8 @@ static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 
-static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean initialize)
+static COM_CODE boolean
+Com_SnapshotLayout(const Com_ConfigType *config, boolean initialize)
 {
     uint16  row;
     boolean valid = TRUE;
@@ -1350,7 +1366,8 @@ static COM_CODE boolean Com_SnapshotLayout(const Com_ConfigType *config, boolean
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE boolean Com_ValidPolicy(const Com_ConfigType *config, uint16 index)
+static COM_CODE boolean
+Com_ValidPolicy(const Com_ConfigType *config, uint16 index)
 {
     boolean valid = config->transfers == NULL_PTR;
     if (config->policies != NULL_PTR)
@@ -1370,13 +1387,11 @@ static COM_CODE boolean Com_ValidPolicy(const Com_ConfigType *config, uint16 ind
                 }
                 else if (format->profile == COM_P02)
                 {
-                    valid =
-                        (format->ids != NULL_PTR) && (offset == 0u) && (format->counter_bit == 8u);
+                    valid = (format->ids != NULL_PTR) && (offset == 0u) && (format->counter_bit == 8u);
                 }
                 else
                 {
-                    valid = (format->profile == COM_P01) && ((format->counter_bit % 4u) == 0u) &&
-                        (byte != offset);
+                    valid = (format->profile == COM_P01) && ((format->counter_bit % 4u) == 0u) && (byte != offset);
                 }
             }
         }
@@ -1389,7 +1404,8 @@ static COM_CODE boolean Com_ValidPolicy(const Com_ConfigType *config, uint16 ind
 #else
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE inline boolean Com_ValidPolicy(const Com_ConfigType *config, uint16 index)
+static COM_CODE inline boolean
+Com_ValidPolicy(const Com_ConfigType *config, uint16 index)
 {
     (void)config;
     (void)index;
@@ -1401,13 +1417,13 @@ static COM_CODE inline boolean Com_ValidPolicy(const Com_ConfigType *config, uin
 #endif
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
+static COM_CODE Std_ReturnType
+Com_ValidateConfig(const Com_ConfigType *config)
 {
     Std_ReturnType status = E_NOT_OK;
     if ((config != NULL_PTR) && (config->pdus != NULL_PTR) && (config->signals != NULL_PTR) &&
-        (config->pdu_count > 0u) && (config->pdu_count <= COM_PDU_CAPACITY) &&
-        (config->signal_count > 0u) && (config->signal_count <= COM_SIGNAL_CAPACITY) &&
-        Com_ValidGroups(config))
+        (config->pdu_count > 0u) && (config->pdu_count <= COM_PDU_CAPACITY) && (config->signal_count > 0u) &&
+        (config->signal_count <= COM_SIGNAL_CAPACITY) && Com_ValidGroups(config))
     {
         uint16 next_signal = 0u;
         uint16 index;
@@ -1419,18 +1435,14 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
             uint16                   previous;
             const Com_PduConfigType *pdu    = &config->pdus[index];
             const uint32             stride = (uint32)pdu->length + 1u;
-            if ((pdu->length == 0u) || (pdu->length > COM_PAYLOAD_CAPACITY) ||
-                !Com_ValidPolicy(config, index) || (pdu->first_signal != next_signal) ||
-                (pdu->signal_count == 0u) ||
+            if ((pdu->length == 0u) || (pdu->length > COM_PAYLOAD_CAPACITY) || !Com_ValidPolicy(config, index) ||
+                (pdu->first_signal != next_signal) || (pdu->signal_count == 0u) ||
                 (pdu->signal_count > (config->signal_count - next_signal)) ||
                 ((pdu->deferred_depth != 0u) &&
-                 (!pdu->receive ||
-                  (((COM_DEFERRED_CAPACITY - deferred_bytes) / stride) < pdu->deferred_depth))) ||
+                 (!pdu->receive || (((COM_DEFERRED_CAPACITY - deferred_bytes) / stride) < pdu->deferred_depth))) ||
                 (((pdu->receive) &&
-                  ((config->receive_notification == NULL_PTR) ||
-                   (config->timeout_notification == NULL_PTR))) ||
-                 ((!pdu->receive) &&
-                  ((config->transmit == NULL_PTR) || (config->tx_rejection == NULL_PTR)))))
+                  ((config->receive_notification == NULL_PTR) || (config->timeout_notification == NULL_PTR))) ||
+                 ((!pdu->receive) && ((config->transmit == NULL_PTR) || (config->tx_rejection == NULL_PTR)))))
             {
                 status = E_NOT_OK;
             }
@@ -1442,15 +1454,13 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
             }
             for (previous = 0u; previous < index; ++previous)
             {
-                if ((pdu->receive == config->pdus[previous].receive) &&
-                    (pdu->pdu == config->pdus[previous].pdu))
+                if ((pdu->receive == config->pdus[previous].receive) && (pdu->pdu == config->pdus[previous].pdu))
                 {
                     status = E_NOT_OK;
                 }
             }
         }
-        if ((status != E_OK) || (next_signal != config->signal_count) ||
-            !Com_SnapshotLayout(config, FALSE))
+        if ((status != E_OK) || (next_signal != config->signal_count) || !Com_SnapshotLayout(config, FALSE))
         {
             status = E_NOT_OK;
         }
@@ -1474,7 +1484,8 @@ static COM_CODE Std_ReturnType Com_ValidateConfig(const Com_ConfigType *config)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /** Event requests replace outstanding repetitions; cyclic phase is independent. */
-static COM_CODE void Com_Request(uint16 row)
+static COM_CODE void
+Com_Request(uint16 row)
 {
     if ((com_configuration->transfers != NULL_PTR) && com_configuration->transfers[row].triggered)
     {
@@ -1496,7 +1507,8 @@ static COM_CODE void Com_Request(uint16 row)
 }
 
 /* Called once per Tx main tick. An explicit send only observes the cooldown. */
-static COM_CODE boolean Com_Due(uint16 index, boolean explicit_send)
+static COM_CODE boolean
+Com_Due(uint16 index, boolean explicit_send)
 {
     Com_ScheduleType     *state  = &schedules[index];
     const Com_PolicyType *policy = &com_configuration->policies[index];
@@ -1527,8 +1539,8 @@ static COM_CODE boolean Com_Due(uint16 index, boolean explicit_send)
             }
         }
     }
-    const boolean due = state->manual || state->cyclic || state->event ||
-        ((state->remaining != 0u) && (state->repeat == 0u));
+    const boolean due =
+        state->manual || state->cyclic || state->event || ((state->remaining != 0u) && (state->repeat == 0u));
     const boolean ready = due && !state->busy && (state->delay == 0u);
     if (ready)
     {
@@ -1555,7 +1567,8 @@ static COM_CODE boolean Com_Due(uint16 index, boolean explicit_send)
 }
 
 /* Caller-owned snapshots keep E2E and Crc outside COM_STATE. */
-static COM_CODE E2E_P01ConfigType Com_P01(const Com_ProtectionType *format, uint16 bits)
+static COM_CODE E2E_P01ConfigType
+Com_P01(const Com_ProtectionType *format, uint16 bits)
 {
     const E2E_P01ConfigType config = {
         .DataLength    = bits,
@@ -1565,13 +1578,15 @@ static COM_CODE E2E_P01ConfigType Com_P01(const Com_ProtectionType *format, uint
         .DataIDMode    = E2E_P01_DATAID_BOTH};
     return config;
 }
-static COM_CODE E2E_P02ConfigType Com_P02(const Com_ProtectionType *format, uint16 bits)
+static COM_CODE E2E_P02ConfigType
+Com_P02(const Com_ProtectionType *format, uint16 bits)
 {
     E2E_P02ConfigType config = {.DataLength = bits};
     (void)memcpy(config.DataIDList, format->ids, sizeof(config.DataIDList));
     return config;
 }
-static COM_CODE E2E_P05ConfigType Com_P05(const Com_ProtectionType *format, uint16 bits)
+static COM_CODE E2E_P05ConfigType
+Com_P05(const Com_ProtectionType *format, uint16 bits)
 {
     const E2E_P05ConfigType config = {
         .DataLength      = bits,
@@ -1608,11 +1623,8 @@ Com_Protect(const Com_ProtectionType *format, uint8 *data, uint16 length, uint8 
     }
     return result == E2E_E_OK;
 }
-static COM_CODE Com_CheckType Com_Check(
-    const Com_ProtectionType *format,
-    const uint8              *data,
-    uint16                    length,
-    Com_ScheduleType         *state)
+static COM_CODE Com_CheckType
+Com_Check(const Com_ProtectionType *format, const uint8 *data, uint16 length, Com_ScheduleType *state)
 {
     const uint16         bits = length * 8u;
     E2E_PCheckStatusType status;
@@ -1665,7 +1677,8 @@ static COM_CODE Com_CheckType Com_Check(
     }
     return check;
 }
-static COM_CODE boolean Com_Prepare(uint16 row, boolean manual, Com_SendContextType *context)
+static COM_CODE boolean
+Com_Prepare(uint16 row, boolean manual, Com_SendContextType *context)
 {
     context->generation = com_generation;
     boolean due         = manual || !tx_mode_false[row];
@@ -1698,15 +1711,11 @@ Com_AllowSend(Com_SendContextType *context, uint16 row, PduIdType id, PduInfoTyp
         const PduLengthType length = info->SduLength;
         const uint8        *bytes  = info->SduDataPtr;
         allowed                    = context->hook(id, info);
-        allowed = allowed && (info->SduDataPtr == bytes) && (info->SduLength == length);
+        allowed                    = allowed && (info->SduDataPtr == bytes) && (info->SduLength == length);
     }
     if (allowed && context->protect)
     {
-        allowed = Com_Protect(
-            &context->format,
-            info->SduDataPtr,
-            (uint16)info->SduLength,
-            &context->counter);
+        allowed = Com_Protect(&context->format, info->SduDataPtr, (uint16)info->SduLength, &context->counter);
     }
     SchM_Enter_Com_COM_STATE();
     if (com_generation != context->generation)
@@ -1734,7 +1743,8 @@ Com_AllowSend(Com_SendContextType *context, uint16 row, PduIdType id, PduInfoTyp
 }
 
 /* Entered and returned with COM_STATE held. Recheck ownership after the callout. */
-static COM_CODE boolean Com_AllowReceive(uint16 index, PduIdType id, const PduInfoType *info)
+static COM_CODE boolean
+Com_AllowReceive(uint16 index, PduIdType id, const PduInfoType *info)
 {
     const Com_PolicyType   *policy       = &com_configuration->policies[index];
     const Com_RxCalloutType hook         = policy->rx;
@@ -1783,7 +1793,8 @@ static COM_CODE boolean Com_AllowReceive(uint16 index, PduIdType id, const PduIn
 }
 
 /* Snapshot once, then run application and lower callbacks without COM_STATE. */
-static COM_CODE Std_ReturnType Com_Dispatch(PduIdType requested, uint16 position, boolean manual)
+static COM_CODE Std_ReturnType
+Com_Dispatch(PduIdType requested, uint16 position, boolean manual)
 {
     PduIdType           id  = requested;
     uint16              row = position;
@@ -1834,7 +1845,8 @@ static COM_CODE Std_ReturnType Com_Dispatch(PduIdType requested, uint16 position
     return status;
 }
 
-static COM_CODE void Com_StartSchedule(const Com_ConfigType *config, uint16 index)
+static COM_CODE void
+Com_StartSchedule(const Com_ConfigType *config, uint16 index)
 {
     const Com_PduConfigType *pdu = &config->pdus[index];
     if ((config->policies != NULL_PTR) && (config->policies[index].protection != NULL_PTR))
@@ -1851,7 +1863,8 @@ static COM_CODE void Com_StartSchedule(const Com_ConfigType *config, uint16 inde
     }
 }
 
-static COM_CODE void Com_ChangeMode(uint16 index, boolean Mode)
+static COM_CODE void
+Com_ChangeMode(uint16 index, boolean Mode)
 {
     if ((tx_mode_false[index] == Mode) && (com_configuration->policies != NULL_PTR))
     {
@@ -1864,7 +1877,8 @@ static COM_CODE void Com_ChangeMode(uint16 index, boolean Mode)
     }
 }
 
-static COM_CODE boolean Com_Filter(uint16 index, PduIdType id, const PduInfoType *info)
+static COM_CODE boolean
+Com_Filter(uint16 index, PduIdType id, const PduInfoType *info)
 {
     boolean allowed = TRUE;
     if (com_configuration->policies != NULL_PTR)
@@ -1878,7 +1892,8 @@ static COM_CODE boolean Com_Filter(uint16 index, PduIdType id, const PduInfoType
     return allowed;
 }
 
-static COM_CODE void Com_TriggerSignal(uint16 index)
+static COM_CODE void
+Com_TriggerSignal(uint16 index)
 {
     if (Com_GroupOf(com_configuration, index) == NULL_PTR)
     {
@@ -1892,19 +1907,22 @@ static COM_CODE void Com_TriggerSignal(uint16 index)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 /* No per-PDU policy, timers or protected payload storage in periodic-only builds. */
-static COM_CODE inline void Com_StartSchedule(const Com_ConfigType *config, uint16 index)
+static COM_CODE inline void
+Com_StartSchedule(const Com_ConfigType *config, uint16 index)
 {
     (void)config;
     (void)index;
 }
 
-static COM_CODE inline void Com_ChangeMode(uint16 index, boolean Mode)
+static COM_CODE inline void
+Com_ChangeMode(uint16 index, boolean Mode)
 {
     (void)index;
     (void)Mode;
 }
 
-static COM_CODE inline boolean Com_Filter(uint16 index, PduIdType id, const PduInfoType *info)
+static COM_CODE inline boolean
+Com_Filter(uint16 index, PduIdType id, const PduInfoType *info)
 {
     (void)index;
     (void)id;
@@ -1912,12 +1930,14 @@ static COM_CODE inline boolean Com_Filter(uint16 index, PduIdType id, const PduI
     return TRUE;
 }
 
-static COM_CODE inline void Com_TriggerSignal(uint16 index)
+static COM_CODE inline void
+Com_TriggerSignal(uint16 index)
 {
     (void)index;
 }
 
-static COM_CODE inline void Com_Request(uint16 row)
+static COM_CODE inline void
+Com_Request(uint16 row)
 {
     (void)row;
 }
@@ -1932,7 +1952,8 @@ static COM_CODE inline void Com_Request(uint16 row)
 
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-COM_CODE void Com_Init(const Com_ConfigType *config)
+COM_CODE void
+Com_Init(const Com_ConfigType *config)
 {
     const Std_ReturnType status = Com_ValidateConfig(config);
     SchM_Enter_Com_COM_STATE();
@@ -1971,7 +1992,8 @@ COM_CODE void Com_Init(const Com_ConfigType *config)
     SchM_Exit_Com_COM_STATE();
 }
 
-COM_CODE void Com_DeInit(void)
+COM_CODE void
+Com_DeInit(void)
 {
     SchM_Enter_Com_COM_STATE();
     Com_Reset();
@@ -1980,7 +2002,8 @@ COM_CODE void Com_DeInit(void)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-COM_CODE Com_StatusType Com_GetStatus(void)
+COM_CODE Com_StatusType
+Com_GetStatus(void)
 {
     Com_StatusType status;
     SchM_Enter_Com_COM_STATE();
@@ -1989,7 +2012,8 @@ COM_CODE Com_StatusType Com_GetStatus(void)
     return status;
 }
 
-COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
+COM_CODE uint8
+Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr)
 {
     uint8 result = COM_SERVICE_NOT_AVAILABLE;
     SchM_Enter_Com_COM_STATE();
@@ -1997,16 +2021,13 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
     {
         const uint16 index = Com_FindSignal(SignalId);
         result             = E_NOT_OK;
-        if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) &&
-            (SignalDataPtr != NULL_PTR) && (!signal_receives[index]))
+        if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) && (SignalDataPtr != NULL_PTR) &&
+            (!signal_receives[index]))
         {
             const Com_SignalConfigType *signal = &com_configuration->signals[index];
             if ((COM_ARRAY_CAPACITY != 0u) && (signal->type == COM_UINT8_N))
             {
-                (void)memcpy(
-                    Com_ArrayBuffer(index),
-                    SignalDataPtr,
-                    signal->bit_length / COM_BITS_PER_BYTE);
+                (void)memcpy(Com_ArrayBuffer(index), SignalDataPtr, signal->bit_length / COM_BITS_PER_BYTE);
                 result = E_OK;
             }
             else if (Com_LoadSignal(signal, SignalDataPtr, Com_ScalarBuffer(index)) == TRUE)
@@ -2027,7 +2048,8 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
     return result;
 }
 
-COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
+COM_CODE uint8
+Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
 {
     uint8 result = COM_SERVICE_NOT_AVAILABLE;
     SchM_Enter_Com_COM_STATE();
@@ -2035,16 +2057,13 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
     {
         const uint16 index = Com_FindSignal(SignalId);
         result             = E_NOT_OK;
-        if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) &&
-            (SignalDataPtr != NULL_PTR) && (signal_receives[index]))
+        if ((index < COM_SIGNAL_CAPACITY) && (index < com_configuration->signal_count) && (SignalDataPtr != NULL_PTR) &&
+            (signal_receives[index]))
         {
             const Com_SignalConfigType *signal = &com_configuration->signals[index];
             if ((COM_ARRAY_CAPACITY != 0u) && (signal->type == COM_UINT8_N))
             {
-                (void)memcpy(
-                    SignalDataPtr,
-                    Com_ArrayBuffer(index),
-                    signal->bit_length / COM_BITS_PER_BYTE);
+                (void)memcpy(SignalDataPtr, Com_ArrayBuffer(index), signal->bit_length / COM_BITS_PER_BYTE);
             }
             else
             {
@@ -2057,13 +2076,13 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
     return result;
 }
 
-COM_CODE boolean Ecu_ComReadNotification(Com_SignalIdType id, void *value, boolean *lost)
+COM_CODE boolean
+Ecu_ComReadNotification(Com_SignalIdType id, void *value, boolean *lost)
 {
     boolean copied = FALSE;
     SchM_Enter_Com_COM_STATE();
     if ((COM_SNAPSHOT_CAPACITY != 0u) && (com_configuration != NULL_PTR) &&
-        (snapshot_row < com_configuration->signal_count) && (value != NULL_PTR) &&
-        (lost != NULL_PTR))
+        (snapshot_row < com_configuration->signal_count) && (value != NULL_PTR) && (lost != NULL_PTR))
     {
         const Com_SignalConfigType *signal = &com_configuration->signals[snapshot_row];
         if (signal->signal_id == id)
@@ -2084,7 +2103,8 @@ COM_CODE boolean Ecu_ComReadNotification(Com_SignalIdType id, void *value, boole
     return copied;
 }
 
-static COM_CODE uint8 Com_SynchronizeGroup(Com_SignalGroupIdType id, boolean receive)
+static COM_CODE uint8
+Com_SynchronizeGroup(Com_SignalGroupIdType id, boolean receive)
 {
     uint8 result = COM_SERVICE_NOT_AVAILABLE;
     SchM_Enter_Com_COM_STATE();
@@ -2111,24 +2131,26 @@ static COM_CODE uint8 Com_SynchronizeGroup(Com_SignalGroupIdType id, boolean rec
     return result;
 }
 
-COM_CODE uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId)
+COM_CODE uint8
+Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId)
 {
     return Com_SynchronizeGroup(SignalGroupId, FALSE);
 }
 
-COM_CODE uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
+COM_CODE uint8
+Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId)
 {
     return Com_SynchronizeGroup(SignalGroupId, TRUE);
 }
 
-static COM_CODE void Com_ReadGroupMember(uint16 row, void *value, boolean snapshot, uint16 *offset)
+static COM_CODE void
+Com_ReadGroupMember(uint16 row, void *value, boolean snapshot, uint16 *offset)
 {
     const Com_SignalConfigType *signal = &com_configuration->signals[row];
     const uint16                width  = Com_SnapshotWidth(signal);
     if ((COM_ARRAY_CAPACITY != 0u) && (signal->type == COM_UINT8_N))
     {
-        const uint8 *const data =
-            snapshot ? &snapshot_delivery[*offset] : &array_values[array_offsets[row]];
+        const uint8 *const data = snapshot ? &snapshot_delivery[*offset] : &array_values[array_offsets[row]];
         (void)memcpy(value, data, width);
     }
     else
@@ -2151,15 +2173,13 @@ Ecu_ComReadGroup(Com_SignalGroupIdType id, void *const *members, uint16 count, b
     {
         const Com_SignalGroupConfigType *group = Com_FindGroup(id);
         status                                 = E_NOT_OK;
-        if ((group != NULL_PTR) && signal_receives[group->first_signal] &&
-            (count == group->signal_count))
+        if ((group != NULL_PTR) && signal_receives[group->first_signal] && (count == group->signal_count))
         {
             const boolean snapshot = lost != NULL_PTR;
             boolean       valid    = !snapshot;
             uint16        member;
             uint16        offset = 0u;
-            valid =
-                valid || ((COM_SNAPSHOT_CAPACITY != 0u) && (snapshot_row == group->first_signal));
+            valid                = valid || ((COM_SNAPSHOT_CAPACITY != 0u) && (snapshot_row == group->first_signal));
             for (member = 0u; member < count; ++member)
             {
                 valid = valid && (members[member] != NULL_PTR);
@@ -2227,7 +2247,8 @@ Com_StageGroup(uint16 first, const void *const *members, uint16 count, boolean c
     return valid;
 }
 
-COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 count)
+COM_CODE uint8
+Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 count)
 {
     uint8 status = COM_SERVICE_NOT_AVAILABLE;
     SchM_Enter_Com_COM_STATE();
@@ -2235,8 +2256,7 @@ COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *me
     {
         const Com_SignalGroupConfigType *group = Com_FindGroup(id);
         status                                 = E_NOT_OK;
-        if ((group != NULL_PTR) && !signal_receives[group->first_signal] &&
-            (count == group->signal_count))
+        if ((group != NULL_PTR) && !signal_receives[group->first_signal] && (count == group->signal_count))
         {
             /* The borrowed record stays immutable through validation and commit. */
             const boolean valid = Com_StageGroup(group->first_signal, members, count, FALSE);
@@ -2260,7 +2280,8 @@ COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *me
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 
-COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 count)
+COM_CODE uint8
+Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *members, uint16 count)
 {
     (void)id;
     (void)members;
@@ -2277,13 +2298,15 @@ COM_CODE uint8 Ecu_ComWriteGroup(Com_SignalGroupIdType id, const void *const *me
 /* No ComSignalDataInvalidValue is configurable: no signal can be invalidated (SWS_Com_00643). */
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_Com_00203) that no
  * module of the selected program calls; see the Com deviation record. */
-COM_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId)
+COM_CODE uint8
+Com_InvalidateSignal(Com_SignalIdType SignalId)
 {
     (void)SignalId;
     return COM_SERVICE_NOT_AVAILABLE;
 }
 
-COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initialize)
+COM_CODE void
+Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initialize)
 {
     SchM_Enter_Com_COM_STATE();
     if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group) &&
@@ -2298,7 +2321,8 @@ COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initia
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
+COM_CODE void
+Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
 {
     SchM_Enter_Com_COM_STATE();
     if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group))
@@ -2318,11 +2342,11 @@ COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId)
     SchM_Exit_Com_COM_STATE();
 }
 
-COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
+COM_CODE void
+Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
 {
     SchM_Enter_Com_COM_STATE();
-    if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group) &&
-        (monitoring == FALSE))
+    if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group) && (monitoring == FALSE))
     {
         monitoring = TRUE;
         Com_RestartRx(FALSE);
@@ -2332,7 +2356,8 @@ COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
+COM_CODE void
+Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
 {
     SchM_Enter_Com_COM_STATE();
     if ((com_configuration != NULL_PTR) && (IpduGroupId == com_configuration->receive_group))
@@ -2343,14 +2368,16 @@ COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId)
     SchM_Exit_Com_COM_STATE();
 }
 
-COM_CODE void Ecu_ComReceptionBeforeMain(boolean pending)
+COM_CODE void
+Ecu_ComReceptionBeforeMain(boolean pending)
 {
     SchM_Enter_Com_COM_STATE();
     reception_before_main = pending;
     SchM_Exit_Com_COM_STATE();
 }
 
-COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+COM_CODE void
+Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     SchM_Enter_Com_COM_STATE();
     if ((com_configuration != NULL_PTR) && (receive_started == TRUE) && (PduInfoPtr != NULL_PTR) &&
@@ -2385,7 +2412,8 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_Com_00784) that no
  * module of the selected program calls; see the Com deviation record. */
-COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
+COM_CODE void
+Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
 {
     SchM_Enter_Com_COM_STATE();
     if (com_configuration != NULL_PTR)
@@ -2401,7 +2429,8 @@ COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode)
     SchM_Exit_Com_COM_STATE();
 }
 
-COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+COM_CODE Std_ReturnType
+Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_Com_COM_STATE();
@@ -2426,20 +2455,21 @@ COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduI
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static inline COM_CODE Std_ReturnType Com_SendManual(PduIdType PduId)
+static inline COM_CODE Std_ReturnType
+Com_SendManual(PduIdType PduId)
 {
     return Com_Dispatch(PduId, 0u, TRUE);
 }
 
-COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+COM_CODE void
+Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     Com_NotificationType callbacks[COM_SIGNAL_CAPACITY];
     CbkHandleIdType      handles[COM_SIGNAL_CAPACITY];
     uint16               count = 0u;
     uint16               row;
     SchM_Enter_Com_COM_STATE();
-    if ((result == E_OK) && (com_configuration != NULL_PTR) &&
-        (com_configuration->policies != NULL_PTR))
+    if ((result == E_OK) && (com_configuration != NULL_PTR) && (com_configuration->policies != NULL_PTR))
     {
         const uint16 index = Com_FindPdu(TxPduId, FALSE);
         if ((index < COM_PDU_CAPACITY) && (index < com_configuration->pdu_count))
@@ -2477,7 +2507,8 @@ COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     }
 }
 
-COM_CODE Com_CheckType Ecu_ComCheckStatus(PduIdType id)
+COM_CODE Com_CheckType
+Ecu_ComCheckStatus(PduIdType id)
 {
     Com_CheckType result = COM_E2E_ERROR;
     SchM_Enter_Com_COM_STATE();
@@ -2498,7 +2529,8 @@ COM_CODE Com_CheckType Ecu_ComCheckStatus(PduIdType id)
 #else
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-static inline COM_CODE Std_ReturnType Com_SendManual(PduIdType PduId)
+static inline COM_CODE Std_ReturnType
+Com_SendManual(PduIdType PduId)
 {
     uint8               bytes[COM_PAYLOAD_CAPACITY];
     PduInfoType         info     = {bytes, NULL_PTR, 0u};
@@ -2529,7 +2561,8 @@ static inline COM_CODE Std_ReturnType Com_SendManual(PduIdType PduId)
     return (transmit != NULL_PTR) ? E_OK : E_NOT_OK;
 }
 
-COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+COM_CODE void
+Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     /* The selected periodic PDUs have no Tx ACK/NACK callback or Tx DM.
      * Lower acceptance/confirmation does not suppress the next periodic request.
@@ -2545,12 +2578,14 @@ COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 #include "Com_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId)
+COM_CODE Std_ReturnType
+Com_TriggerIPDUSend(PduIdType PduId)
 {
     return Com_SendManual(PduId);
 }
 
-COM_CODE void Ecu_ComMainFunctionRx(void)
+COM_CODE void
+Ecu_ComMainFunctionRx(void)
 {
     SchM_Enter_Com_COM_STATE();
     if ((COM_DEFERRED_CAPACITY != 0u) && (com_configuration != NULL_PTR) && receive_started)
@@ -2567,7 +2602,8 @@ COM_CODE void Ecu_ComMainFunctionRx(void)
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-COM_CODE void Ecu_ComMainFunctionTx(void)
+COM_CODE void
+Ecu_ComMainFunctionTx(void)
 {
     uint16 index = 0u;
     while (index < COM_PDU_CAPACITY)
@@ -2585,7 +2621,8 @@ COM_CODE void Ecu_ComMainFunctionTx(void)
 #else
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
-COM_CODE void Ecu_ComMainFunctionTx(void)
+COM_CODE void
+Ecu_ComMainFunctionTx(void)
 {
     uint16  index = 0u;
     boolean more  = TRUE;
@@ -2598,10 +2635,8 @@ COM_CODE void Ecu_ComMainFunctionTx(void)
         Com_TxRejectionType observer = NULL_PTR;
         SchM_Enter_Com_COM_STATE();
         more =
-            ((index < COM_PDU_CAPACITY) && (com_configuration != NULL_PTR) &&
-             (index < com_configuration->pdu_count));
-        if (more && !transmit_stopped && !com_configuration->pdus[index].receive &&
-            !tx_mode_false[index])
+            ((index < COM_PDU_CAPACITY) && (com_configuration != NULL_PTR) && (index < com_configuration->pdu_count));
+        if (more && !transmit_stopped && !com_configuration->pdus[index].receive && !tx_mode_false[index])
         {
             id       = com_configuration->pdus[index].pdu;
             transmit = com_configuration->transmit;

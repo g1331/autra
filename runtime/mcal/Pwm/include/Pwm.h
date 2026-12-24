@@ -101,22 +101,22 @@ typedef struct
     Pwm_ChannelClassType channel_class;      /**< PWM_VARIABLE_PERIOD or PWM_FIXED_PERIOD. */
     Pwm_PeriodType       default_period;     /**< Initial period in ticks applied by Pwm_Init. */
     uint16               default_duty_cycle; /**< Initial duty cycle in [0x0000..0x8000]. */
-    Pwm_OutputStateType  polarity;   /**< Active phase output polarity (PWM_LOW/PWM_HIGH). */
-    Pwm_OutputStateType  idle_state; /**< Idle output level applied on SetOutputToIdle. */
+    Pwm_OutputStateType  polarity;           /**< Active phase output polarity (PWM_LOW/PWM_HIGH). */
+    Pwm_OutputStateType  idle_state;         /**< Idle output level applied on SetOutputToIdle. */
 } Pwm_ChannelConfigType;
 
 /** Immutable driver configuration set passed to Pwm_Init (SWS_Pwm_00111). */
 typedef struct
 {
-    const Pwm_ChannelConfigType *channels; /**< Array of channel_count channel descriptors. */
-    uint16  channel_count;           /**< Number of configured channels (1..PWM_MAX_CHANNELS). */
-    boolean dev_error_detect;        /**< TRUE when PwmDevErrorDetect is enabled. */
-    boolean deinit_api;              /**< TRUE when PwmDeInitApi is enabled. */
-    boolean set_duty_cycle_api;      /**< TRUE when PwmSetDutyCycle is enabled. */
-    boolean set_period_and_duty_api; /**< TRUE when PwmSetPeriodAndDuty is enabled. */
-    boolean set_output_to_idle_api;  /**< TRUE when PwmSetOutputToIdle is enabled. */
-    boolean get_output_state_api;    /**< TRUE when PwmGetOutputState is enabled. */
-    boolean version_info_api;        /**< TRUE when PwmVersionInfoApi is enabled. */
+    const Pwm_ChannelConfigType *channels;                /**< Array of channel_count channel descriptors. */
+    uint16                       channel_count;           /**< Number of configured channels (1..PWM_MAX_CHANNELS). */
+    boolean                      dev_error_detect;        /**< TRUE when PwmDevErrorDetect is enabled. */
+    boolean                      deinit_api;              /**< TRUE when PwmDeInitApi is enabled. */
+    boolean                      set_duty_cycle_api;      /**< TRUE when PwmSetDutyCycle is enabled. */
+    boolean                      set_period_and_duty_api; /**< TRUE when PwmSetPeriodAndDuty is enabled. */
+    boolean                      set_output_to_idle_api;  /**< TRUE when PwmSetOutputToIdle is enabled. */
+    boolean                      get_output_state_api;    /**< TRUE when PwmGetOutputState is enabled. */
+    boolean                      version_info_api;        /**< TRUE when PwmVersionInfoApi is enabled. */
 } Pwm_ConfigType;
 
 /* ============================================================================
@@ -181,10 +181,7 @@ PWM_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-PWM_CODE void Pwm_SetPeriodAndDuty(
-    Pwm_ChannelType ChannelNumber,
-    Pwm_PeriodType  Period,
-    uint16          DutyCycle);
+PWM_CODE void Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle);
 
 /** Immediately force a PWM channel output to its configured idle state (SWS_Pwm_00099).
  * @param[in] ChannelNumber Configured numeric PWM channel identifier.

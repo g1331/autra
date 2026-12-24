@@ -376,7 +376,7 @@ fn mapping_branch(
         || (String::new(), String::new()),
         |pragma| {
             let push = format!("MEMMAP_MSVC_PRAGMA({pragma}(push, \"{placement}\"))");
-            let push_line = if push.len() <= 100 {
+            let push_line = if push.len() <= 120 {
                 format!("{push}\n")
             } else {
                 format!("MEMMAP_MSVC_PRAGMA(\n    {pragma}(push, \"{placement}\"))\n")

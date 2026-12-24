@@ -64,12 +64,12 @@
 
 typedef struct
 {
-    Adc_StatusType      status;     /**< Current conversion status of this group slot. */
-    Adc_ValueGroupType *result_buf; /**< Borrowed result buffer bound by Adc_SetupResultBuffer. */
-    uint16  samples_completed;      /**< Number of completed sample rounds (0..stream_num). */
-    uint16  latest_sample_index;    /**< Index of the most recently written sample round. */
-    boolean has_completed_sample;   /**< TRUE once at least one round wrote into result_buf. */
-    boolean notification_enabled;   /**< TRUE when group completion notifications are enabled. */
+    Adc_StatusType      status;               /**< Current conversion status of this group slot. */
+    Adc_ValueGroupType *result_buf;           /**< Borrowed result buffer bound by Adc_SetupResultBuffer. */
+    uint16              samples_completed;    /**< Number of completed sample rounds (0..stream_num). */
+    uint16              latest_sample_index;  /**< Index of the most recently written sample round. */
+    boolean             has_completed_sample; /**< TRUE once at least one round wrote into result_buf. */
+    boolean             notification_enabled; /**< TRUE when group completion notifications are enabled. */
 } Adc_GroupRuntimeType;
 
 /* ============================================================================
@@ -101,14 +101,12 @@ static Adc_ValueGroupType adc_channel_inputs[ADC_MAX_CHANNELS] ADC_VAR_CLEARED;
 #define ADC_START_SEC_CODE
 #include "Adc_MemMap.h"
 
-static ADC_CODE boolean adc_valid_group_config(const Adc_GroupConfigType *grp)
+static ADC_CODE boolean
+adc_valid_group_config(const Adc_GroupConfigType *grp)
 {
-    boolean ok = (grp->channels != NULL_PTR) && (grp->channel_count != 0u) &&
-        (grp->stream_num_samples != 0u) &&
-        ((grp->conv_mode == ADC_CONV_MODE_ONESHOT) ||
-         (grp->conv_mode == ADC_CONV_MODE_CONTINUOUS)) &&
-        ((grp->access_mode == ADC_ACCESS_MODE_SINGLE) ||
-         (grp->access_mode == ADC_ACCESS_MODE_STREAMING)) &&
+    boolean ok = (grp->channels != NULL_PTR) && (grp->channel_count != 0u) && (grp->stream_num_samples != 0u) &&
+        ((grp->conv_mode == ADC_CONV_MODE_ONESHOT) || (grp->conv_mode == ADC_CONV_MODE_CONTINUOUS)) &&
+        ((grp->access_mode == ADC_ACCESS_MODE_SINGLE) || (grp->access_mode == ADC_ACCESS_MODE_STREAMING)) &&
         ((grp->trigg_src == ADC_TRIGG_SRC_SW) || (grp->trigg_src == ADC_TRIGG_SRC_HW)) &&
         ((grp->stream_buffer_mode == ADC_STREAM_BUFFER_LINEAR) ||
          (grp->stream_buffer_mode == ADC_STREAM_BUFFER_CIRCULAR));
@@ -126,10 +124,11 @@ static ADC_CODE boolean adc_valid_group_config(const Adc_GroupConfigType *grp)
     return ok;
 }
 
-static ADC_CODE boolean adc_valid_config(const Adc_ConfigType *config)
+static ADC_CODE boolean
+adc_valid_config(const Adc_ConfigType *config)
 {
-    boolean ok = (config != NULL_PTR) && (config->groups != NULL_PTR) &&
-        (config->group_count != 0u) && (config->group_count <= ADC_MAX_GROUPS);
+    boolean ok = (config != NULL_PTR) && (config->groups != NULL_PTR) && (config->group_count != 0u) &&
+        (config->group_count <= ADC_MAX_GROUPS);
     for (uint16 i = 0u; (ok == TRUE) && (i < config->group_count); ++i)
     {
         const Adc_GroupConfigType *grp = &config->groups[i];
@@ -146,7 +145,8 @@ static ADC_CODE boolean adc_valid_config(const Adc_ConfigType *config)
 }
 
 /* Called under ADC_STATE when adc_config != NULL_PTR. */
-static ADC_CODE uint16 adc_find_group_slot(Adc_GroupType group_id)
+static ADC_CODE uint16
+adc_find_group_slot(Adc_GroupType group_id)
 {
     uint16 slot = ADC_MAX_GROUPS;
     for (uint16 i = 0u; i < adc_config->group_count; ++i)
@@ -161,7 +161,8 @@ static ADC_CODE uint16 adc_find_group_slot(Adc_GroupType group_id)
 }
 
 /* Called under ADC_STATE. */
-static ADC_CODE void adc_reset_groups(void)
+static ADC_CODE void
+adc_reset_groups(void)
 {
     const Adc_GroupRuntimeType cleared = {ADC_IDLE, NULL_PTR, 0u, 0u, FALSE, FALSE};
     for (uint16 i = 0u; i < ADC_MAX_GROUPS; ++i)
@@ -170,7 +171,8 @@ static ADC_CODE void adc_reset_groups(void)
     }
 }
 
-static ADC_CODE void adc_report_det(boolean enabled, uint8 api_id, uint8 error_id)
+static ADC_CODE void
+adc_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != ADC_ERROR_NONE))
     {
@@ -178,7 +180,8 @@ static ADC_CODE void adc_report_det(boolean enabled, uint8 api_id, uint8 error_i
     }
 }
 
-static ADC_CODE void adc_set_notification(Adc_GroupType group_id, boolean enable, uint8 api_id)
+static ADC_CODE void
+adc_set_notification(Adc_GroupType group_id, boolean enable, uint8 api_id)
 {
     boolean det_enabled = TRUE;
     uint8   det_error   = ADC_ERROR_NONE;
@@ -212,7 +215,8 @@ static ADC_CODE void adc_set_notification(Adc_GroupType group_id, boolean enable
  *  [07] PUBLIC API
  * ============================================================================ */
 
-ADC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr)
+ADC_CODE void
+Adc_Init(const Adc_ConfigType *ConfigPtr)
 {
     boolean       det_enabled = TRUE;
     uint8         det_error   = ADC_ERROR_NONE;
@@ -241,7 +245,8 @@ ADC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr)
     adc_report_det(det_enabled, ADC_SID_INIT, det_error);
 }
 
-ADC_CODE void Adc_DeInit(void)
+ADC_CODE void
+Adc_DeInit(void)
 {
     boolean det_enabled = TRUE;
     uint8   det_error   = ADC_ERROR_NONE;
@@ -276,7 +281,8 @@ ADC_CODE void Adc_DeInit(void)
     adc_report_det(det_enabled, ADC_SID_DEINIT, det_error);
 }
 
-ADC_CODE void Adc_GetVersionInfo(Std_VersionInfoType *versioninfo)
+ADC_CODE void
+Adc_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     boolean det_enabled = TRUE;
     SchM_Enter_Adc_ADC_STATE();
@@ -340,7 +346,8 @@ Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr)
     return status;
 }
 
-ADC_CODE void Adc_StartGroupConversion(Adc_GroupType Group)
+ADC_CODE void
+Adc_StartGroupConversion(Adc_GroupType Group)
 {
     boolean det_enabled = TRUE;
     uint8   det_error   = ADC_ERROR_NONE;
@@ -369,8 +376,7 @@ ADC_CODE void Adc_StartGroupConversion(Adc_GroupType Group)
         {
             const Adc_StatusType current     = adc_groups[slot].status;
             const boolean        can_restart = (current == ADC_IDLE) ||
-                ((current == ADC_STREAM_COMPLETED) &&
-                 (adc_config->groups[slot].conv_mode == ADC_CONV_MODE_ONESHOT));
+                ((current == ADC_STREAM_COMPLETED) && (adc_config->groups[slot].conv_mode == ADC_CONV_MODE_ONESHOT));
             if (can_restart == FALSE)
             {
                 det_error = ADC_E_BUSY;
@@ -388,7 +394,8 @@ ADC_CODE void Adc_StartGroupConversion(Adc_GroupType Group)
     adc_report_det(det_enabled, ADC_SID_START_GROUP, det_error);
 }
 
-ADC_CODE void Adc_StopGroupConversion(Adc_GroupType Group)
+ADC_CODE void
+Adc_StopGroupConversion(Adc_GroupType Group)
 {
     boolean det_enabled = TRUE;
     uint8   det_error   = ADC_ERROR_NONE;
@@ -423,7 +430,8 @@ ADC_CODE void Adc_StopGroupConversion(Adc_GroupType Group)
     adc_report_det(det_enabled, ADC_SID_STOP_GROUP, det_error);
 }
 
-ADC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr)
+ADC_CODE Std_ReturnType
+Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr)
 {
     Std_ReturnType status      = E_NOT_OK;
     boolean        det_enabled = TRUE;
@@ -446,8 +454,7 @@ ADC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *D
             det_error = ADC_E_PARAM_GROUP;
         }
         else if (
-            (adc_groups[slot].status == ADC_IDLE) ||
-            (adc_groups[slot].has_completed_sample == FALSE) ||
+            (adc_groups[slot].status == ADC_IDLE) || (adc_groups[slot].has_completed_sample == FALSE) ||
             (adc_groups[slot].result_buf == NULL_PTR))
         {
             det_error = ADC_E_IDLE;
@@ -490,7 +497,8 @@ ADC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *D
     return status;
 }
 
-ADC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group)
+ADC_CODE Adc_StatusType
+Adc_GetGroupStatus(Adc_GroupType Group)
 {
     Adc_StatusType result      = ADC_IDLE;
     boolean        det_enabled = TRUE;
@@ -518,12 +526,14 @@ ADC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group)
     return result;
 }
 
-ADC_CODE void Adc_EnableGroupNotification(Adc_GroupType Group)
+ADC_CODE void
+Adc_EnableGroupNotification(Adc_GroupType Group)
 {
     adc_set_notification(Group, TRUE, ADC_SID_ENABLE_NOTIF);
 }
 
-ADC_CODE void Adc_DisableGroupNotification(Adc_GroupType Group)
+ADC_CODE void
+Adc_DisableGroupNotification(Adc_GroupType Group)
 {
     adc_set_notification(Group, FALSE, ADC_SID_DISABLE_NOTIF);
 }
@@ -542,7 +552,8 @@ Adc_SetVirtualChannelValue(Adc_ChannelType ChannelId, Adc_ValueGroupType Value)
     return status;
 }
 
-ADC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group)
+ADC_CODE Std_ReturnType
+Adc_CompleteVirtualGroupConversion(Adc_GroupType Group)
 {
     Std_ReturnType         status   = E_NOT_OK;
     Adc_NotificationFnType callback = NULL_PTR;
@@ -559,9 +570,8 @@ ADC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group)
                  (cfg->stream_buffer_mode == ADC_STREAM_BUFFER_CIRCULAR));
             if (active == TRUE)
             {
-                const uint32 stride = (uint32)cfg->stream_num_samples;
-                const uint16 write_idx =
-                    (uint16)((uint32)adc_groups[slot].samples_completed % stride);
+                const uint32 stride    = (uint32)cfg->stream_num_samples;
+                const uint16 write_idx = (uint16)((uint32)adc_groups[slot].samples_completed % stride);
                 for (uint16 c = 0u; c < cfg->channel_count; ++c)
                 {
                     const Adc_ChannelType ch_id         = cfg->channels[c];
@@ -572,16 +582,13 @@ ADC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group)
                 adc_groups[slot].has_completed_sample = TRUE;
                 if (adc_groups[slot].samples_completed < cfg->stream_num_samples)
                 {
-                    adc_groups[slot].samples_completed =
-                        (uint16)((uint32)adc_groups[slot].samples_completed + 1u);
+                    adc_groups[slot].samples_completed = (uint16)((uint32)adc_groups[slot].samples_completed + 1u);
                 }
                 else
                 {
-                    adc_groups[slot].samples_completed =
-                        (uint16)(((uint32)write_idx + 1u) % stride);
+                    adc_groups[slot].samples_completed = (uint16)(((uint32)write_idx + 1u) % stride);
                 }
-                if ((adc_groups[slot].samples_completed >= cfg->stream_num_samples) ||
-                    (st == ADC_STREAM_COMPLETED))
+                if ((adc_groups[slot].samples_completed >= cfg->stream_num_samples) || (st == ADC_STREAM_COMPLETED))
                 {
                     adc_groups[slot].status = ADC_STREAM_COMPLETED;
                     if (adc_groups[slot].notification_enabled == TRUE)
@@ -605,7 +612,8 @@ ADC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group)
     return status;
 }
 
-ADC_CODE void Adc_ResetVirtualChannels(void)
+ADC_CODE void
+Adc_ResetVirtualChannels(void)
 {
     SchM_Enter_Adc_ADC_STATE();
     for (uint16 i = 0u; i < ADC_MAX_CHANNELS; ++i)

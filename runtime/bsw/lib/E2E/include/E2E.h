@@ -180,13 +180,13 @@ typedef E2E_P01CheckStatusType E2E_P02CheckStatusType;
 /** P01Check State. */
 typedef struct
 {
-    uint8                  LastValidCounter; /**< Reference for the next sequence check. */
-    uint8                  MaxDeltaCounter;  /**< Largest accepted forward step. */
-    boolean                WaitForFirstData; /**< Accept the first intact counter as reference. */
-    boolean                NewDataAvailable; /**< Caller indicates a fresh reception. */
-    uint8                  LostData;         /**< Frames skipped by the last accepted step. */
-    E2E_P01CheckStatusType Status;           /**< Most recent profile result. */
-    uint8                  SyncCounter;      /**< Remaining synchronization cycles. */
+    uint8                  LastValidCounter;           /**< Reference for the next sequence check. */
+    uint8                  MaxDeltaCounter;            /**< Largest accepted forward step. */
+    boolean                WaitForFirstData;           /**< Accept the first intact counter as reference. */
+    boolean                NewDataAvailable;           /**< Caller indicates a fresh reception. */
+    uint8                  LostData;                   /**< Frames skipped by the last accepted step. */
+    E2E_P01CheckStatusType Status;                     /**< Most recent profile result. */
+    uint8                  SyncCounter;                /**< Remaining synchronization cycles. */
     uint8                  NoNewOrRepeatedDataCounter; /**< Saturating count of stale cycles. */
 } E2E_P01CheckStateType;
 /** Same representation and semantics as P01. */
@@ -237,8 +237,7 @@ E2E_CODE void E2E_GetVersionInfo(Std_VersionInfoType *Versioninfo);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType
-E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config);
+E2E_CODE Std_ReturnType E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config);
 /** Advance one supervision cycle.
  * @param[in] status Profile result.
  * @param[in] config Channel parameters.
@@ -249,10 +248,8 @@ E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType E2E_SMCheck(
-    E2E_PCheckStatusType    status,
-    const E2E_SMConfigType *config,
-    E2E_SMCheckStateType   *state);
+E2E_CODE Std_ReturnType
+E2E_SMCheck(E2E_PCheckStatusType status, const E2E_SMConfigType *config, E2E_SMCheckStateType *state);
 /** Initialize transmit counter.
  * @param[in,out] state Caller-owned channel state.
  * @return E2E_E_OK on execution, otherwise an E2E error code.
@@ -272,8 +269,7 @@ E2E_CODE Std_ReturnType E2E_P01ProtectInit(E2E_P01ProtectStateType *state);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType
-E2E_P01Protect(const E2E_P01ConfigType *config, E2E_P01ProtectStateType *state, uint8 *data);
+E2E_CODE Std_ReturnType E2E_P01Protect(const E2E_P01ConfigType *config, E2E_P01ProtectStateType *state, uint8 *data);
 /** Reset receiver history.
  * @param[in,out] state Caller-owned channel state.
  * @return E2E_E_OK on execution, otherwise an E2E error code.
@@ -293,8 +289,7 @@ E2E_CODE Std_ReturnType E2E_P01CheckInit(E2E_P01CheckStateType *state);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType
-E2E_P01Check(const E2E_P01ConfigType *config, E2E_P01CheckStateType *state, const uint8 *data);
+E2E_CODE Std_ReturnType E2E_P01Check(const E2E_P01ConfigType *config, E2E_P01CheckStateType *state, const uint8 *data);
 /** Map profile status to a monitor input.
  * @param[in] result Check return code.
  * @param[in] status Profile result.
@@ -326,8 +321,7 @@ E2E_CODE Std_ReturnType E2E_P02ProtectInit(E2E_P02ProtectStateType *state);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType
-E2E_P02Protect(const E2E_P02ConfigType *config, E2E_P02ProtectStateType *state, uint8 *data);
+E2E_CODE Std_ReturnType E2E_P02Protect(const E2E_P02ConfigType *config, E2E_P02ProtectStateType *state, uint8 *data);
 /** Reset receiver history.
  * @param[in,out] state Caller-owned channel state.
  * @return E2E_E_OK on execution, otherwise an E2E error code.
@@ -347,8 +341,7 @@ E2E_CODE Std_ReturnType E2E_P02CheckInit(E2E_P02CheckStateType *state);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType
-E2E_P02Check(const E2E_P02ConfigType *config, E2E_P02CheckStateType *state, const uint8 *data);
+E2E_CODE Std_ReturnType E2E_P02Check(const E2E_P02ConfigType *config, E2E_P02CheckStateType *state, const uint8 *data);
 /** Map profile status to a monitor input.
  * @param[in] result Check return code.
  * @param[in] status Profile result.
@@ -381,11 +374,8 @@ E2E_CODE Std_ReturnType E2E_P05ProtectInit(E2E_P05ProtectStateType *state);
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE Std_ReturnType E2E_P05Protect(
-    const E2E_P05ConfigType *config,
-    E2E_P05ProtectStateType *state,
-    uint8                   *data,
-    uint16                   length);
+E2E_CODE Std_ReturnType
+E2E_P05Protect(const E2E_P05ConfigType *config, E2E_P05ProtectStateType *state, uint8 *data, uint16 length);
 /** Reset receiver history.
  * @param[in,out] state Caller-owned channel state.
  * @return E2E_E_OK on execution, otherwise an E2E error code.
@@ -405,11 +395,8 @@ E2E_CODE Std_ReturnType E2E_P05CheckInit(E2E_P05CheckStateType *state);
  * reception. Context: Synchronous. Reentrancy: Independent channels. Ownership: Caller retains all
  * arguments.
  */
-E2E_CODE Std_ReturnType E2E_P05Check(
-    const E2E_P05ConfigType *config,
-    E2E_P05CheckStateType   *state,
-    const uint8             *data,
-    uint16                   length);
+E2E_CODE Std_ReturnType
+E2E_P05Check(const E2E_P05ConfigType *config, E2E_P05CheckStateType *state, const uint8 *data, uint16 length);
 /** Map profile status to a monitor input.
  * @param[in] result Check return code.
  * @param[in] status Profile result.
@@ -419,8 +406,7 @@ E2E_CODE Std_ReturnType E2E_P05Check(
  * Reentrancy: Independent channels.
  * Ownership: Caller retains all arguments.
  */
-E2E_CODE E2E_PCheckStatusType
-E2E_P05MapStatusToSM(Std_ReturnType result, E2E_P05CheckStatusType status);
+E2E_CODE E2E_PCheckStatusType E2E_P05MapStatusToSM(Std_ReturnType result, E2E_P05CheckStatusType status);
 #define E2E_STOP_SEC_CODE
 #include "E2E_MemMap.h"
 #endif

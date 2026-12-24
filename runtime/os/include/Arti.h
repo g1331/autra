@@ -25,8 +25,7 @@
 #endif
 #include <stddef.h>
 /** @brief Maximum number of retained events; overflow is explicitly counted. */
-#define ARTI_EVENT_CAPACITY \
-    4096u /**< Maximum retained tool events; excess reservations are counted as dropped. */
+#define ARTI_EVENT_CAPACITY 4096u /**< Maximum retained tool events; excess reservations are counted as dropped. */
 #include "Arti_Types.h"
 #include "Os_HostTypes.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -39,16 +38,16 @@
  * count. */
 typedef struct
 {
-    const char *context;          /**< Static literal ARTI execution-context name. */
-    const char *class_name;       /**< Static literal standard ARTI class name. */
-    const char *instance;         /**< Static literal configured module instance name. */
-    const char *event;            /**< Static literal standard event name. */
-    uint32_t  instance_parameter; /**< Captured instance/core payload; core zero on this target. */
-    uint32_t  event_parameter;    /**< Captured standard uint32 event payload. */
-    uintptr_t event_address; /**< Lossless native address bits when address_valid is nonzero. */
-    uint8_t  address_valid; /**< Nonzero when event_address carries captured native address bits. */
-    uint32_t service_status; /**< Captured service result when status_valid is nonzero. */
-    uint8_t  status_valid; /**< Nonzero when service_status distinguishes a result from an error. */
+    const char *context;            /**< Static literal ARTI execution-context name. */
+    const char *class_name;         /**< Static literal standard ARTI class name. */
+    const char *instance;           /**< Static literal configured module instance name. */
+    const char *event;              /**< Static literal standard event name. */
+    uint32_t    instance_parameter; /**< Captured instance/core payload; core zero on this target. */
+    uint32_t    event_parameter;    /**< Captured standard uint32 event payload. */
+    uintptr_t   event_address;      /**< Lossless native address bits when address_valid is nonzero. */
+    uint8_t     address_valid;      /**< Nonzero when event_address carries captured native address bits. */
+    uint32_t    service_status;     /**< Captured service result when status_valid is nonzero. */
+    uint8_t     status_valid;       /**< Nonzero when service_status distinguishes a result from an error. */
     volatile Arti_Atomic32Type
         published; /**< Atomic publication flag, zero until all slot payload fields are written. */
 } Arti_EventType;
@@ -141,8 +140,7 @@ OS_MEMMAP extern volatile Arti_Atomic32Type Arti_DevelopmentError;
 #define ARTI_STOPWATCH_FLAT 0x00u /**< SWS_Arti_91000: stopwatch evaluation ignores nesting. */
 /* MR12 RULE 2.5 VIOLATION: published ARTI selectors retain their recorder-facing numeric
  * representation. */
-#define ARTI_STOPWATCH_NESTED \
-    0x01u /**< SWS_Arti_91000: stopwatch evaluation accounts for nesting. */
+#define ARTI_STOPWATCH_NESTED 0x01u /**< SWS_Arti_91000: stopwatch evaluation accounts for nesting. */
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
@@ -167,7 +165,8 @@ OS_MEMMAP void Arti_Init(void);
  * Reentrancy: reentrant with separate outputs; the development-error publication is atomic.
  * Ownership: borrows versioninfo only until return, writes it when non-NULL and retains no pointer.
  */
-OS_MEMMAP static inline void Arti_GetVersionInfo(Std_VersionInfoType *versioninfo)
+OS_MEMMAP static inline void
+Arti_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo != NULL)
     {

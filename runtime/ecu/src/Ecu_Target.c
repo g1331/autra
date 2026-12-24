@@ -117,62 +117,58 @@ typedef struct
  * Ordinary epoch/cycle/output-writer state is accessed only by the ECU owner.
  * Native reader/confirmation indices are accessed only by the bound producer.
  */
-static volatile Os_Atomic32Type
-    lifecycle; /**< Atomic target lifecycle; Prepare claims zero once. */
+static volatile Os_Atomic32Type lifecycle; /**< Atomic target lifecycle; Prepare claims zero once. */
 /* Accessed only by the native producer after its atomic identity publication. */
-static uint64_t native_input_epoch;  /**< Native-only last admitted epoch, ms. */
-static uint64_t native_batch_ticket; /**< Native-only last admitted batch identity. */
-static volatile Os_Atomic32Type
-                batch_state;      /**< Atomic batch handoff state, 0..5; no Prepare reset. */
-static uint64_t batch_epoch;      /**< Published batch epoch, ms; protected by batch_state. */
-static uint16_t batch_count;      /**< Published frame count, 0..256; protected by batch_state. */
-static uint8_t  batch_needs_tick; /**< Native-published tick flag; batch_state handoff. */
-static Ecu_BatchFrameType
-    batch_frames[ECU_BATCH_CAPACITY];                 /**< Payload protected by batch_state. */
-static Ecu_BatchCompletionType batch_completion;      /**< Result protected by batch_state. */
-static Os_HostThreadIdType     initialization_thread; /**< Startup writes once before READY. */
-static uint64_t                epoch; /**< Owner-only current logical epoch, ms; initially zero. */
-static uint64_t processed_tick;       /**< Owner-only last processed tick ticket; initially zero. */
-static uint64_t processed_epoch;      /**< Owner-only last processed epoch, ms. */
-static unsigned output_retire;        /**< Owner-only next retirement slot; initially zero. */
-static unsigned output_pending;       /**< Owner-only outstanding output count; initially zero. */
+static uint64_t                 native_input_epoch;  /**< Native-only last admitted epoch, ms. */
+static uint64_t                 native_batch_ticket; /**< Native-only last admitted batch identity. */
+static volatile Os_Atomic32Type batch_state;         /**< Atomic batch handoff state, 0..5; no Prepare reset. */
+static uint64_t                 batch_epoch;         /**< Published batch epoch, ms; protected by batch_state. */
+static uint16_t                 batch_count;         /**< Published frame count, 0..256; protected by batch_state. */
+static uint8_t                  batch_needs_tick;    /**< Native-published tick flag; batch_state handoff. */
+static Ecu_BatchFrameType       batch_frames[ECU_BATCH_CAPACITY]; /**< Payload protected by batch_state. */
+static Ecu_BatchCompletionType  batch_completion;                 /**< Result protected by batch_state. */
+static Os_HostThreadIdType      initialization_thread;            /**< Startup writes once before READY. */
+static uint64_t                 epoch;           /**< Owner-only current logical epoch, ms; initially zero. */
+static uint64_t                 processed_tick;  /**< Owner-only last processed tick ticket; initially zero. */
+static uint64_t                 processed_epoch; /**< Owner-only last processed epoch, ms. */
+static unsigned                 output_retire;   /**< Owner-only next retirement slot; initially zero. */
+static unsigned                 output_pending;  /**< Owner-only outstanding output count; initially zero. */
 /* Confirmations taken before their epoch's cycle, retired after it in order. */
-static unsigned           output_deferred; /**< Owner-only confirmations deferred until cycle. */
-static Ecu_OutputSlotType outputs[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic output slots. */
-static Ecu_ProtocolSlotType
-    protocol_failures[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic failure slots. */
+static unsigned             output_deferred;                     /**< Owner-only confirmations deferred until cycle. */
+static Ecu_OutputSlotType   outputs[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic output slots. */
+static Ecu_ProtocolSlotType protocol_failures[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic failure slots. */
 /* Highest generated bootstrap stage that began; retirement undoes only those. */
 static uint8 bootstrap_reached; /**< Startup writes; stopped-owner shutdown reads. */
 #if (ECU_CANSM_ENABLED == STD_ON)
-static boolean
-    bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Indexed by controller slot, written by ECU owner. */
+static boolean bus_off_hold[CAN_CONTROLLER_CAPACITY]; /**< Indexed by controller slot, written by ECU owner. */
 #endif
 #if (ECU_LINIF_ENABLED == STD_ON)
-static Ecu_LinFrameSlotType lin_frames[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic LIN frame slots. */
-static volatile Os_Atomic32Type
-    lin_frames_dropped; /**< Count of LIN frames dropped on queue saturation. */
+static Ecu_LinFrameSlotType     lin_frames[ECU_TARGET_OUTPUT_CAPACITY]; /**< Atomic LIN frame slots. */
+static volatile Os_Atomic32Type lin_frames_dropped; /**< Count of LIN frames dropped on queue saturation. */
 #endif
 
 /* ============================================================================
  *  [04] PRIVATE FUNCTIONS
  * ============================================================================ */
 
-static void fail(void)
+static void
+fail(void)
 {
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
     ShutdownOS(E_OS_STATE);
 }
 
-static Os_Atomic32Type load(volatile Os_Atomic32Type *value)
+static Os_Atomic32Type
+load(volatile Os_Atomic32Type *value)
 {
     return Os_HostAtomicLoad(value);
 }
 
 /* Owner-only writer; a full queue closes the target instead of dropping a record. */
-static void record_protocol_failure(Ecu_StatusType status)
+static void
+record_protocol_failure(Ecu_StatusType status)
 {
-    static unsigned
-        protocol_write; /**< Owner-only next failure publication slot; initially zero. */
+    static unsigned       protocol_write; /**< Owner-only next failure publication slot; initially zero. */
     Ecu_ProtocolSlotType *slot = &protocol_failures[protocol_write];
     if (load(&slot->state) != 0)
     {
@@ -184,13 +180,13 @@ static void record_protocol_failure(Ecu_StatusType status)
     (void)Os_HostAtomicExchange(&slot->state, 1);
 }
 
-static StatusType native_context(void)
+static StatusType
+native_context(void)
 {
-    static volatile Os_Atomic32Type
-                               native_owner;  /**< Atomic binding: 0 unbound, 1 writing, 2 ready. */
-    static Os_HostThreadIdType native_thread; /**< Native identity published by native_owner. */
-    Os_Atomic32Type            owner;
-    StatusType                 status = E_OS_ACCESS;
+    static volatile Os_Atomic32Type native_owner;  /**< Atomic binding: 0 unbound, 1 writing, 2 ready. */
+    static Os_HostThreadIdType      native_thread; /**< Native identity published by native_owner. */
+    Os_Atomic32Type                 owner;
+    StatusType                      status = E_OS_ACCESS;
     if (Ecu_TargetState() != ECU_TARGET_READY)
     {
         return E_OS_STATE;
@@ -216,7 +212,8 @@ static StatusType native_context(void)
     return status;
 }
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
-static void stage(unsigned number)
+static void
+stage(unsigned number)
 {
     if (Ecu_TargetTestFailStage(number) != 0)
     {
@@ -226,7 +223,8 @@ static void stage(unsigned number)
 #endif
 
 #if (ECU_LINIF_ENABLED == STD_ON)
-static boolean host_lin_channel_exists(uint8_t lin_channel)
+static boolean
+host_lin_channel_exists(uint8_t lin_channel)
 {
     boolean found = FALSE;
     for (uint8 i = 0u; i < Lin_Config.channel_count; ++i)
@@ -240,7 +238,8 @@ static boolean host_lin_channel_exists(uint8_t lin_channel)
     return found;
 }
 
-static boolean host_linif_comm_channel_exists(uint8_t comm_channel)
+static boolean
+host_linif_comm_channel_exists(uint8_t comm_channel)
 {
     boolean found = FALSE;
     for (uint8 i = 0u; i < LinIf_Config.channel_count; ++i)
@@ -254,7 +253,8 @@ static boolean host_linif_comm_channel_exists(uint8_t comm_channel)
     return found;
 }
 
-static uint8_t host_linif_comm_for_lin(uint8_t lin_channel)
+static uint8_t
+host_linif_comm_for_lin(uint8_t lin_channel)
 {
     uint8_t comm = 0u;
     for (uint8 i = 0u; i < LinIf_Config.channel_count; ++i)
@@ -268,7 +268,8 @@ static uint8_t host_linif_comm_for_lin(uint8_t lin_channel)
     return comm;
 }
 
-static void ecu_lin_bus_event_observer(const Lin_BusEventType *event)
+static void
+ecu_lin_bus_event_observer(const Lin_BusEventType *event)
 {
     static unsigned       lin_write; /**< Owner-only next LIN publication slot; initially zero. */
     LinIf_SlotContextType slot_ctx = {0};
@@ -296,8 +297,7 @@ static void ecu_lin_bus_event_observer(const Lin_BusEventType *event)
     slot->record.cs_model     = (uint8_t)event->cs_model;
     slot->record.drc          = (uint8_t)event->drc;
     slot->record.dl           = event->length;
-    if ((event->has_wire_bytes == TRUE) && (event->length > 0u) &&
-        (event->length <= LIN_MAX_SDU_LENGTH))
+    if ((event->has_wire_bytes == TRUE) && (event->length > 0u) && (event->length <= LIN_MAX_SDU_LENGTH))
     {
         (void)memcpy(slot->record.data, event->sdu, event->length);
     }
@@ -306,8 +306,7 @@ static void ecu_lin_bus_event_observer(const Lin_BusEventType *event)
     slot->record.has_wire_bytes = (event->has_wire_bytes == TRUE) ? 1u : 0u;
     slot->record.payload_valid  = (event->payload_valid == TRUE) ? 1u : 0u;
     slot->record.is_sleep_frame = (event->is_sleep_frame == TRUE) ? 1u : 0u;
-    if ((event->is_sleep_frame == FALSE) &&
-        (LinIf_GetCurrentSlotContext(event->channel, &slot_ctx) == E_OK) &&
+    if ((event->is_sleep_frame == FALSE) && (LinIf_GetCurrentSlotContext(event->channel, &slot_ctx) == E_OK) &&
         (slot_ctx.valid == TRUE))
     {
         slot->record.comm_channel    = slot_ctx.comm_channel;
@@ -320,13 +319,14 @@ static void ecu_lin_bus_event_observer(const Lin_BusEventType *event)
     (void)Os_TargetNotifyNative();
 }
 
-static boolean valid_lin_command(const Ecu_BatchFrameType *frame)
+static boolean
+valid_lin_command(const Ecu_BatchFrameType *frame)
 {
     boolean valid = FALSE;
     if (frame->kind == ECU_BATCH_LIN_RESP)
     {
-        valid = host_lin_channel_exists(frame->channel) && (frame->id <= LIN_FRAME_ID_MASK) &&
-            (frame->dlc >= 1u) && (frame->dlc <= LIN_MAX_SDU_LENGTH);
+        valid = host_lin_channel_exists(frame->channel) && (frame->id <= LIN_FRAME_ID_MASK) && (frame->dlc >= 1u) &&
+            (frame->dlc <= LIN_MAX_SDU_LENGTH);
     }
     else if (frame->kind == ECU_BATCH_LIN_CLEAR)
     {
@@ -350,7 +350,8 @@ static boolean valid_lin_command(const Ecu_BatchFrameType *frame)
 }
 #endif
 
-static void bootstrap(void)
+static void
+bootstrap(void)
 {
     if (Ecu_StackBootstrap(&bootstrap_reached) != E_OK)
     {
@@ -363,7 +364,8 @@ static void bootstrap(void)
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_READY);
 }
 
-static void prepare_startup(void)
+static void
+prepare_startup(void)
 {
     initialization_thread = Os_HostThreadIdentity();
 #if (ECU_TARGET_PERSISTENCE == STD_ON)
@@ -377,7 +379,8 @@ static void prepare_startup(void)
 #endif
 }
 
-static StatusType batch_time(uint64_t at, Os_TickCompletionType *completed)
+static StatusType
+batch_time(uint64_t at, Os_TickCompletionType *completed)
 {
     StatusType status;
     if (at < native_input_epoch)
@@ -392,7 +395,8 @@ static StatusType batch_time(uint64_t at, Os_TickCompletionType *completed)
     return (status == E_OS_ID) ? E_OS_VALUE : ((status == E_OS_NOFUNC) ? E_OS_STATE : status);
 }
 
-static uint16_t host_controller_slot(uint8_t driver)
+static uint16_t
+host_controller_slot(uint8_t driver)
 {
     uint16_t slot = CAN_CONTROLLER_CAPACITY;
     for (uint16_t i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i)
@@ -406,7 +410,8 @@ static uint16_t host_controller_slot(uint8_t driver)
     return slot;
 }
 #if (ECU_CANSM_ENABLED == STD_ON)
-static const Ecu_HostNetworkType *find_network(uint8_t handle)
+static const Ecu_HostNetworkType *
+find_network(uint8_t handle)
 {
     const Ecu_HostNetworkType *network = NULL_PTR;
     for (size_t index = 0u; index < (sizeof(host_networks) / sizeof(host_networks[0])); ++index)
@@ -421,7 +426,8 @@ static const Ecu_HostNetworkType *find_network(uint8_t handle)
     return network;
 }
 #if (ECU_CANNM_ENABLED == STD_ON)
-static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
+static Ecu_StatusType
+wake_nm_receiver(const Ecu_BatchFrameType *frame)
 {
     for (size_t i = 0u; i < (sizeof(host_nm_wake) / sizeof(host_nm_wake[0])); ++i)
     {
@@ -431,8 +437,7 @@ static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
             const Ecu_HostNetworkType *network = find_network(route->network);
             const uint16_t             slot    = host_controller_slot(frame->channel);
             Can_ControllerStateType    mode;
-            if ((slot >= CAN_CONTROLLER_CAPACITY) ||
-                (CanIf_GetControllerMode(network->can_if, &mode) != E_OK))
+            if ((slot >= CAN_CONTROLLER_CAPACITY) || (CanIf_GetControllerMode(network->can_if, &mode) != E_OK))
             {
                 return ECU_ERR_CONTROLLER;
             }
@@ -456,7 +461,8 @@ static Ecu_StatusType wake_nm_receiver(const Ecu_BatchFrameType *frame)
 }
 #endif
 
-static boolean valid_network_command(const Ecu_BatchFrameType *frame)
+static boolean
+valid_network_command(const Ecu_BatchFrameType *frame)
 {
     if ((frame->kind == ECU_BATCH_COMM_FULL) || (frame->kind == ECU_BATCH_COMM_NO))
     {
@@ -465,9 +471,7 @@ static boolean valid_network_command(const Ecu_BatchFrameType *frame)
     }
     if ((frame->kind == ECU_BATCH_BUS_OFF_HOLD) || (frame->kind == ECU_BATCH_BUS_OFF_CLEAR))
     {
-        for (size_t index = 0u;
-             index < (sizeof(host_cansm_drivers) / sizeof(host_cansm_drivers[0]));
-             ++index)
+        for (size_t index = 0u; index < (sizeof(host_cansm_drivers) / sizeof(host_cansm_drivers[0])); ++index)
         {
             if (frame->channel == host_cansm_drivers[index])
             {
@@ -478,7 +482,8 @@ static boolean valid_network_command(const Ecu_BatchFrameType *frame)
     return FALSE;
 }
 
-static Ecu_StatusType host_set_bus_off_hold(uint8_t driver, boolean hold)
+static Ecu_StatusType
+host_set_bus_off_hold(uint8_t driver, boolean hold)
 {
     const uint16_t slot   = host_controller_slot(driver);
     Ecu_StatusType status = ECU_ERR_CONTROLLER;
@@ -491,7 +496,8 @@ static Ecu_StatusType host_set_bus_off_hold(uint8_t driver, boolean hold)
 }
 #endif
 
-static boolean host_can_if_controller(uint8 channel, uint8 *controller)
+static boolean
+host_can_if_controller(uint8 channel, uint8 *controller)
 {
     const uint16_t slot  = host_controller_slot(channel);
     const boolean  valid = (slot < CAN_CONTROLLER_CAPACITY) && (controller != NULL_PTR);
@@ -502,7 +508,8 @@ static boolean host_can_if_controller(uint8 channel, uint8 *controller)
     return valid;
 }
 
-static int host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
+static int
+host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
 {
     int            result = 0;
     const uint16_t slot   = host_controller_slot(channel);
@@ -534,7 +541,8 @@ static int host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
 }
 
 /* Completes the oldest confirmed output; its ticket and PDU are already proven. */
-static void retire_output(void)
+static void
+retire_output(void)
 {
     Ecu_OutputSlotType *slot         = &outputs[output_retire];
     const uint64_t      driver_token = slot->driver_token;
@@ -552,7 +560,8 @@ static void retire_output(void)
     Can_MainFunction_Write();
 }
 
-static Ecu_StatusType consume_can_frame_input(const Ecu_BatchFrameType *frame)
+static Ecu_StatusType
+consume_can_frame_input(const Ecu_BatchFrameType *frame)
 {
     Ecu_StatusType status = ECU_OK;
 #if (ECU_CANNM_ENABLED == STD_ON)
@@ -571,21 +580,22 @@ static Ecu_StatusType consume_can_frame_input(const Ecu_BatchFrameType *frame)
 }
 
 #if (ECU_LINIF_ENABLED == STD_ON)
-static Ecu_StatusType consume_lin_mode_input(const Ecu_BatchFrameType *frame)
+static Ecu_StatusType
+consume_lin_mode_input(const Ecu_BatchFrameType *frame)
 {
 #if (ECU_LINSM_ENABLED == STD_ON)
     const ComM_ModeType requested =
         (frame->kind == ECU_BATCH_LIN_MODE_FULL) ? COMM_FULL_COMMUNICATION : COMM_NO_COMMUNICATION;
     return (LinSM_RequestComMode(frame->channel, requested) == E_OK) ? ECU_OK : ECU_ERR_CONTROLLER;
 #else
-    const Std_ReturnType res = (frame->kind == ECU_BATCH_LIN_MODE_FULL)
-        ? LinIf_Wakeup(frame->channel)
-        : LinIf_GotoSleep(frame->channel);
+    const Std_ReturnType res =
+        (frame->kind == ECU_BATCH_LIN_MODE_FULL) ? LinIf_Wakeup(frame->channel) : LinIf_GotoSleep(frame->channel);
     return (res == E_OK) ? ECU_OK : ECU_ERR_CONTROLLER;
 #endif
 }
 
-static Ecu_StatusType consume_lin_batch_input(const Ecu_BatchFrameType *frame)
+static Ecu_StatusType
+consume_lin_batch_input(const Ecu_BatchFrameType *frame)
 {
     Ecu_StatusType status = ECU_OK;
     switch (frame->kind)
@@ -638,7 +648,8 @@ static Ecu_StatusType consume_lin_batch_input(const Ecu_BatchFrameType *frame)
 }
 #endif
 
-static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
+static Ecu_StatusType
+consume_batch_input(const Ecu_BatchFrameType *frame)
 {
     Ecu_StatusType status = ECU_OK;
     switch (frame->kind)
@@ -670,10 +681,9 @@ static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
         case ECU_BATCH_COMM_FULL:
         case ECU_BATCH_COMM_NO:
         {
-            const Ecu_HostNetworkType *network   = find_network(frame->channel);
-            const ComM_ModeType        requested = (frame->kind == ECU_BATCH_COMM_FULL)
-                ? COMM_FULL_COMMUNICATION
-                : COMM_NO_COMMUNICATION;
+            const Ecu_HostNetworkType *network = find_network(frame->channel);
+            const ComM_ModeType        requested =
+                (frame->kind == ECU_BATCH_COMM_FULL) ? COMM_FULL_COMMUNICATION : COMM_NO_COMMUNICATION;
             if (ComM_RequestComMode(network->user, requested) != E_OK)
             {
                 status = ECU_ERR_CONTROLLER;
@@ -696,7 +706,8 @@ static Ecu_StatusType consume_batch_input(const Ecu_BatchFrameType *frame)
     return status;
 }
 
-static void consume(const Ecu_InputType *input)
+static void
+consume(const Ecu_InputType *input)
 {
     if (input->kind == 1u)
     {
@@ -721,8 +732,7 @@ static void consume(const Ecu_InputType *input)
     }
     else if (input->kind == 2u)
     {
-        Ecu_OutputSlotType *slot =
-            &outputs[(output_retire + output_deferred) % ECU_TARGET_OUTPUT_CAPACITY];
+        Ecu_OutputSlotType *slot = &outputs[(output_retire + output_deferred) % ECU_TARGET_OUTPUT_CAPACITY];
         if ((load(&slot->state) != 3) || (slot->record.ticket != input->output_ticket) ||
             (slot->record.pdu != input->pdu) || (output_deferred >= output_pending))
         {
@@ -743,8 +753,7 @@ static void consume(const Ecu_InputType *input)
     {
         uint16_t index;
         if ((load(&batch_state) != 2) || (input->output_ticket != batch_completion.ticket) ||
-            (input->epoch != batch_epoch) || (batch_epoch < epoch) ||
-            ((batch_epoch - epoch) > UINT64_C(1)))
+            (input->epoch != batch_epoch) || (batch_epoch < epoch) || ((batch_epoch - epoch) > UINT64_C(1)))
         {
             fail();
         }
@@ -776,7 +785,8 @@ static void consume(const Ecu_InputType *input)
     }
 }
 
-static void consume_pending_input(void)
+static void
+consume_pending_input(void)
 {
     Os_InputRecordType record;
     StatusType         status = Os_TargetTakeInput(&record);
@@ -797,7 +807,8 @@ static void consume_pending_input(void)
     }
 }
 
-static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
+static void
+run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
 {
     EventMaskType events = hints;
     EventMaskType tick_events;
@@ -840,8 +851,8 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
             ComM_EcuM_WakeUpIndication(ch->comm_channel);
 #if (ECU_LINSM_ENABLED == STD_ON)
             LinSM_ChannelDiagStateType linsm_st = {0};
-            if ((LinSM_GetChannelState(ch->comm_channel, &linsm_st) == E_OK) &&
-                (linsm_st.mode == LINSM_NO_COM) && (linsm_st.wakeup_pending == FALSE))
+            if ((LinSM_GetChannelState(ch->comm_channel, &linsm_st) == E_OK) && (linsm_st.mode == LINSM_NO_COM) &&
+                (linsm_st.wakeup_pending == FALSE))
             {
                 (void)LinSM_RequestComMode(ch->comm_channel, COMM_FULL_COMMUNICATION);
             }
@@ -872,7 +883,8 @@ static void run_cycle(EventMaskType hints, uint64_t ticket, uint64_t delivered)
  *  [05] PUBLIC API
  * ============================================================================ */
 
-void Ecu_TargetReportTransportTimeout(void)
+void
+Ecu_TargetReportTransportTimeout(void)
 {
     if (Ecu_TargetIsOwner() == 0)
     {
@@ -884,7 +896,8 @@ void Ecu_TargetReportTransportTimeout(void)
     }
 }
 
-uint8_t Ecu_TargetState(void)
+uint8_t
+Ecu_TargetState(void)
 {
     Os_Atomic32Type state = load(&lifecycle);
     if (state == (Os_Atomic32Type)ECU_TARGET_READY)
@@ -897,7 +910,8 @@ uint8_t Ecu_TargetState(void)
     return (uint8_t)state;
 }
 
-int Ecu_TargetIsOwner(void)
+int
+Ecu_TargetIsOwner(void)
 {
     int owned = 0;
     if (load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING)
@@ -923,7 +937,8 @@ int Ecu_TargetIsOwner(void)
     return owned;
 }
 
-void Ecu_TargetAssertOwner(void)
+void
+Ecu_TargetAssertOwner(void)
 {
     if (Ecu_TargetIsOwner() == 0)
     {
@@ -931,35 +946,34 @@ void Ecu_TargetAssertOwner(void)
     }
 }
 
-Std_ReturnType Ecu_TargetCheckLifecycleContext(boolean starting)
+Std_ReturnType
+Ecu_TargetCheckLifecycleContext(boolean starting)
 {
     const Os_HookPhaseType phase = Os_HookContext();
 #if (ECU_TARGET_PERSISTENCE == STD_ON)
     const boolean at_startup = (phase == OS_HOOK_STARTUP) ||
-        ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) &&
-         (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
+        ((load(&lifecycle) == (Os_Atomic32Type)ECU_TARGET_INITIALIZING) && (Os_BackendTaskOwner(ECU_TARGET_TASK) == 1));
 #else
     const boolean at_startup = phase == OS_HOOK_STARTUP;
 #endif
-    return (((starting == TRUE) && at_startup) ||
-            ((starting == FALSE) && (phase == OS_HOOK_SHUTDOWN)))
-        ? E_OK
-        : E_NOT_OK;
+    return (((starting == TRUE) && at_startup) || ((starting == FALSE) && (phase == OS_HOOK_SHUTDOWN))) ? E_OK
+                                                                                                        : E_NOT_OK;
 }
 
 /* MR12 RULE 8.7 VIOLATION: Retain the owner-checked clock export for delivered control programs;
  * callers must own this target; the private logical epoch remains owner-only. */
-uint64_t Ecu_TargetNow(void)
+uint64_t
+Ecu_TargetNow(void)
 {
     Ecu_TargetAssertOwner();
     return epoch;
 }
 
-StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record)
+StatusType
+Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record)
 {
-    static unsigned
-               protocol_read; /**< Native-only next failure consumption slot; initially zero. */
-    StatusType status;
+    static unsigned       protocol_read; /**< Native-only next failure consumption slot; initially zero. */
+    StatusType            status;
     Ecu_ProtocolSlotType *slot = &protocol_failures[protocol_read];
     if (record == NULL)
     {
@@ -982,7 +996,8 @@ StatusType Ecu_TargetTakeProtocolFailure(Ecu_ProtocolRecordType *record)
     return status;
 }
 
-StatusType Ecu_TargetPrepare(void)
+StatusType
+Ecu_TargetPrepare(void)
 {
     StatusType status;
     if (Os_HostAtomicCompareExchange(
@@ -1001,7 +1016,8 @@ StatusType Ecu_TargetPrepare(void)
 }
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void StartupHook(void)
+OS_MEMMAP void
+StartupHook(void)
 {
     prepare_startup();
 }
@@ -1010,10 +1026,10 @@ OS_MEMMAP void StartupHook(void)
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void ShutdownHook(StatusType Error)
+OS_MEMMAP void
+ShutdownHook(StatusType Error)
 {
-    Os_Atomic32Type state =
-        (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
+    Os_Atomic32Type state = (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
     if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK)
     {
         (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
@@ -1027,10 +1043,10 @@ OS_MEMMAP void ShutdownHook(StatusType Error)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void ShutdownHook(StatusType Error)
+OS_MEMMAP void
+ShutdownHook(StatusType Error)
 {
-    Os_Atomic32Type state =
-        (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
+    Os_Atomic32Type state = (Error == E_OK) ? (Os_Atomic32Type)ECU_TARGET_CLOSED : (Os_Atomic32Type)ECU_TARGET_FAILED;
     if (Ecu_StackRetire(bootstrap_reached, Error) != E_OK)
     {
         (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
@@ -1044,12 +1060,8 @@ OS_MEMMAP void ShutdownHook(StatusType Error)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-StatusType Ecu_TargetPostFrame(
-    uint64_t      at,
-    uint32_t      id,
-    uint8_t       dlc,
-    const uint8_t data[8],
-    uint64_t     *ticket)
+StatusType
+Ecu_TargetPostFrame(uint64_t at, uint32_t id, uint8_t dlc, const uint8_t data[8], uint64_t *ticket)
 {
     Ecu_InputType input = {0};
     StatusType    status;
@@ -1076,8 +1088,7 @@ StatusType Ecu_TargetPostFrame(
         }
         if (status != E_OK)
         {
-            return (status == E_OS_ID) ? E_OS_VALUE
-                                       : ((status == E_OS_NOFUNC) ? E_OS_STATE : status);
+            return (status == E_OS_ID) ? E_OS_VALUE : ((status == E_OS_NOFUNC) ? E_OS_STATE : status);
         }
         input.kind   = 1u;
         input.epoch  = at;
@@ -1093,7 +1104,8 @@ StatusType Ecu_TargetPostFrame(
     return status;
 }
 #if (ECU_CANSM_ENABLED == STD_ON)
-StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state)
+StatusType
+Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state)
 {
     if (ordinal >= (sizeof(host_networks) / sizeof(host_networks[0])))
     {
@@ -1140,7 +1152,8 @@ StatusType Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *st
 #endif
 
 #if (ECU_LINIF_ENABLED == STD_ON)
-StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
+StatusType
+Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
 {
     static unsigned       lin_read; /**< Native-only next LIN consumption slot; initially zero. */
     StatusType            status;
@@ -1166,7 +1179,8 @@ StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
     return status;
 }
 
-StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
+StatusType
+Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
 {
     if (ordinal >= LinIf_Config.channel_count)
     {
@@ -1228,7 +1242,8 @@ StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
     return E_OK;
 }
 #else
-StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
+StatusType
+Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
 {
     if (record == NULL)
     {
@@ -1237,7 +1252,8 @@ StatusType Ecu_TargetTakeLinFrame(Ecu_LinFrameRecordType *record)
     return E_OS_NOFUNC;
 }
 
-StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
+StatusType
+Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
 {
     (void)ordinal;
     if (state == NULL_PTR)
@@ -1248,7 +1264,8 @@ StatusType Ecu_TargetLinState(uint16_t ordinal, Ecu_HostLinStateType *state)
 }
 #endif
 
-StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count)
+StatusType
+Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t count)
 {
     uint16_t index;
     if ((frames == NULL) && (count != 0u))
@@ -1297,7 +1314,8 @@ StatusType Ecu_TargetValidateFrames(const Ecu_BatchFrameType *frames, uint16_t c
     return E_OK;
 }
 
-void Ecu_TargetAbortNative(StatusType reason)
+void
+Ecu_TargetAbortNative(StatusType reason)
 {
     StatusType failure = (reason == E_OK) ? E_OS_STATE : reason;
     (void)Os_HostAtomicExchange(&lifecycle, (Os_Atomic32Type)ECU_TARGET_FAILED);
@@ -1308,11 +1326,8 @@ void Ecu_TargetAbortNative(StatusType reason)
     Os_HostExit((uint32_t)failure);
 }
 
-StatusType Ecu_TargetPostBatch(
-    uint64_t                  at,
-    const Ecu_BatchFrameType *frames,
-    uint16_t                  count,
-    uint64_t                 *ticket)
+StatusType
+Ecu_TargetPostBatch(uint64_t at, const Ecu_BatchFrameType *frames, uint16_t count, uint64_t *ticket)
 {
     Os_TickCompletionType completed;
     Ecu_InputType         input = {0};
@@ -1374,7 +1389,8 @@ StatusType Ecu_TargetPostBatch(
     return status;
 }
 
-StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result)
+StatusType
+Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *result)
 {
     StatusType status;
     if (result == NULL)
@@ -1399,19 +1415,20 @@ StatusType Ecu_TargetBatchCompletion(uint64_t ticket, Ecu_BatchCompletionType *r
     return E_OK;
 }
 
-sint32 Os_IntegrationTimingAuthorized(void)
+sint32
+Os_IntegrationTimingAuthorized(void)
 {
     return (Ecu_SchMTimingActive() == TRUE) ? 1 : 0;
 }
 
-void Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType predicate)
+void
+Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType predicate)
 {
     if ((id == ECU_TARGET_TASK) && (pending == 0u) && ((predicate & ECU_TARGET_EVENT_IO) != 0u))
     {
         if ((Os_MailboxQuiescent() != 0) && (output_pending == 0u))
         {
-            if ((load(&batch_state) == 4) &&
-                ((batch_needs_tick == 0u) || (processed_tick == batch_epoch)))
+            if ((load(&batch_state) == 4) && ((batch_needs_tick == 0u) || (processed_tick == batch_epoch)))
             {
                 (void)Os_HostAtomicCompareExchange(&batch_state, 5, 4);
             }
@@ -1419,7 +1436,8 @@ void Os_IntegrationOnWaiting(TaskType id, EventMaskType pending, EventMaskType p
     }
 }
 
-Ecu_StatusType Ecu_TargetEnqueueTransmit(
+Ecu_StatusType
+Ecu_TargetEnqueueTransmit(
     uint8          controller,
     PduIdType      pdu,
     uint32_t       id,
@@ -1428,16 +1446,15 @@ Ecu_StatusType Ecu_TargetEnqueueTransmit(
     boolean        brs,
     uint32         data_phase_bitrate)
 {
-    static uint64_t
-        next_output_ticket;           /**< Owner-only monotonic output identity; initially zero. */
-    static unsigned     output_write; /**< Owner-only next publication slot; initially zero. */
+    static uint64_t     next_output_ticket; /**< Owner-only monotonic output identity; initially zero. */
+    static unsigned     output_write;       /**< Owner-only next publication slot; initially zero. */
     Ecu_OutputSlotType *slot = &outputs[output_write];
     if (Ecu_TargetIsOwner() == 0)
     {
         return ECU_ERR_IO;
     }
-    boolean writable = Can_IsWireLength(id, dlc) && (data != NULL) && Can_IsValidId(id) &&
-        (next_output_ticket != UINT64_MAX);
+    boolean writable =
+        Can_IsWireLength(id, dlc) && (data != NULL) && Can_IsValidId(id) && (next_output_ticket != UINT64_MAX);
     if (writable)
     {
         writable = load(&slot->state) == 0;
@@ -1476,7 +1493,8 @@ Ecu_StatusType Ecu_TargetEnqueueTransmit(
     return ECU_OK;
 }
 
-StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record)
+StatusType
+Ecu_TargetTakeOutput(Ecu_OutputRecordType *record)
 {
     static unsigned     output_read; /**< Native-only next take slot; initially zero. */
     StatusType          status;
@@ -1501,7 +1519,8 @@ StatusType Ecu_TargetTakeOutput(Ecu_OutputRecordType *record)
     return status;
 }
 
-StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
+StatusType
+Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
 {
     static unsigned     output_confirm; /**< Native-only next confirmation slot; initially zero. */
     Ecu_OutputSlotType *slot  = &outputs[output_confirm];
@@ -1523,7 +1542,7 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
     input.kind          = 2u;
     input.output_ticket = ticket;
     input.pdu           = pdu;
-    status = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), &mailbox_ticket);
+    status              = Os_TargetPostInput((const uint8_t *)&input, (uint8_t)sizeof(input), &mailbox_ticket);
     if (status == E_OK)
     {
         output_confirm = (output_confirm + 1u) % ECU_TARGET_OUTPUT_CAPACITY;
@@ -1539,10 +1558,10 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)
     return status;
 }
 
-void Ecu_TargetTask(void)
+void
+Ecu_TargetTask(void)
 {
-    const EventMaskType mask =
-        ECU_TARGET_EVENT_PERIODIC | ECU_TARGET_EVENT_IO | ECU_TARGET_EVENT_DATA_RECEIVED;
+    const EventMaskType mask = ECU_TARGET_EVENT_PERIODIC | ECU_TARGET_EVENT_IO | ECU_TARGET_EVENT_DATA_RECEIVED;
 #if (ECU_TARGET_PERSISTENCE == STD_ON)
     bootstrap();
 #endif

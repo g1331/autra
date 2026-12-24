@@ -25,29 +25,27 @@
 
 static const uint8 task_name_0[] = "owner"; /**< Process-lifetime Task name bytes. */
 
-static const char *scenario; /**< Main-owned scenario selection before StartOS; no Init reset. */
-static volatile LONG
-    requested; /**< Atomic native/OS handoff requested; fixture-owned, no Init reset. */
-static volatile LONG
-                  observed; /**< Atomic native/OS handoff observed; fixture-owned, no Init reset. */
-static unsigned   wakes;    /**< Wakes observations; fixture-owned, no Init reset. */
-static unsigned   errors;   /**< Observed checks/errors; fixture-owned, no Init reset. */
-static StatusType error_status[5]; /**< Observed ErrorHook results; fixture-owned, no Init reset. */
-static OSServiceIdType
-    error_service[5]; /**< Observed ErrorHook services; fixture-owned, no Init reset. */
-static IdleModeType
-                rejected_mode; /**< Rejected idle-mode observation; fixture-owned, no Init reset. */
-static uint64_t idle_started_ms; /**< Host observer idle started ms measurement; no Init reset. */
-static uint64_t idle_cpu_ms;     /**< Host observer idle cpu ms measurement; no Init reset. */
-static uint64_t idle_window_ms;  /**< Host observer idle window ms measurement; no Init reset. */
-static void     check(bool condition)
+static const char     *scenario;         /**< Main-owned scenario selection before StartOS; no Init reset. */
+static volatile LONG   requested;        /**< Atomic native/OS handoff requested; fixture-owned, no Init reset. */
+static volatile LONG   observed;         /**< Atomic native/OS handoff observed; fixture-owned, no Init reset. */
+static unsigned        wakes;            /**< Wakes observations; fixture-owned, no Init reset. */
+static unsigned        errors;           /**< Observed checks/errors; fixture-owned, no Init reset. */
+static StatusType      error_status[5];  /**< Observed ErrorHook results; fixture-owned, no Init reset. */
+static OSServiceIdType error_service[5]; /**< Observed ErrorHook services; fixture-owned, no Init reset. */
+static IdleModeType    rejected_mode;    /**< Rejected idle-mode observation; fixture-owned, no Init reset. */
+static uint64_t        idle_started_ms;  /**< Host observer idle started ms measurement; no Init reset. */
+static uint64_t        idle_cpu_ms;      /**< Host observer idle cpu ms measurement; no Init reset. */
+static uint64_t        idle_window_ms;   /**< Host observer idle window ms measurement; no Init reset. */
+static void
+check(bool condition)
 {
     if (!condition)
     {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     const OSServiceIdType service = OSErrorGetServiceId();
     check(errors < 5u && isOsStarted() == TRUE);
@@ -64,7 +62,8 @@ void ErrorHook(StatusType error)
     error_service[errors++] = service;
 }
 /* Host CPU time consumed by the calling thread. */
-static uint64_t thread_cpu_ms(void)
+static uint64_t
+thread_cpu_ms(void)
 {
 #ifdef _WIN32
     FILETIME created, exited, kernel, user;
@@ -78,7 +77,8 @@ static uint64_t thread_cpu_ms(void)
     return ((uint64_t)now.tv_sec * 1000u) + ((uint64_t)now.tv_nsec / 1000000u);
 #endif
 }
-void Os_TestIdleObserved(void)
+void
+Os_TestIdleObserved(void)
 {
     const bool yield = strcmp(scenario, "host-yield") == 0;
     if (InterlockedCompareExchange(&requested, 0, 0) == 0)
@@ -106,7 +106,8 @@ void Os_TestIdleObserved(void)
         Os_PortPostInterrupt(5u);
     }
 }
-static uint32_t interrupt(void)
+static uint32_t
+interrupt(void)
 {
     TaskType      task  = 42u;
     TaskStateType state = SUSPENDED;
@@ -122,14 +123,16 @@ static uint32_t interrupt(void)
     ++wakes;
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     check(isOsStarted() == TRUE);
     rejected_mode = 0u;
     check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == E_OS_CALLEVEL);
     vPortSetInterruptHandler(5u, &interrupt);
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
     check(isOsStarted() == TRUE);
     printf(
@@ -155,7 +158,8 @@ void ShutdownHook(StatusType error)
         ExitProcess(99u);
     }
 }
-static void owner(void)
+static void
+owner(void)
 {
     check(isOsStarted() == TRUE);
     if (strcmp(scenario, "invalid") == 0 || strcmp(scenario, "unconfigured") == 0)
@@ -179,13 +183,13 @@ static void owner(void)
     check(ClearEvent(1u) == E_OK);
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
     scenario = argv[1];
     check(isOsStarted() == FALSE);
-    const Os_TaskConfigType task =
-        {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    const Os_TaskConfigType   task   = {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u};
     const Os_HookConfigType   hooks  = {&ErrorHook, NULL, NULL};
     const Os_TargetConfigType target = {
         &task,

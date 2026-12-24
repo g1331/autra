@@ -28,28 +28,25 @@ static const char *scenario;   /**< Main-owned scenario selection before StartOS
 static char        trace[128]; /**< Execution-order bytes; fixture-owned, no Init reset. */
 static unsigned    length;     /**< Used execution-order bytes; fixture-owned, no Init reset. */
 static unsigned    children, grandchildren, helpers, errors, depth,
-    maximum; /**< Nested ISR counts and maximum depth; fixture-owned, no Init reset. */
-static unsigned   error_isrs[8];  /**< Error isrs observations; fixture-owned, no Init reset. */
-static StatusType error_codes[8]; /**< Error codes observations; fixture-owned, no Init reset. */
-static OSServiceIdType
-             error_services[8]; /**< Error services observations; fixture-owned, no Init reset. */
-static DWORD isr_thread; /**< Observed native ISR thread identity; fixture-owned, no Init reset. */
-static DWORD
-    entry_thread; /**< Latest ISR entry thread; retained for post-stop failure reporting. */
-static uintptr_t entry_address; /**< Latest ISR entry SP, captured in its original callback. */
-static unsigned  entry_depth;   /**< Nesting depth before the latest entry assertion. */
-static uintptr_t
-    stack_marks[32]; /**< Observed ISR stack addresses; fixture-owned, no Init reset. */
-static TaskStateType parent_state =
-    77u; /**< Task-state output sentinel; fixture-owned, no Init reset. */
-static bool is(const char *name)
+    maximum;                               /**< Nested ISR counts and maximum depth; fixture-owned, no Init reset. */
+static unsigned        error_isrs[8];      /**< Error isrs observations; fixture-owned, no Init reset. */
+static StatusType      error_codes[8];     /**< Error codes observations; fixture-owned, no Init reset. */
+static OSServiceIdType error_services[8];  /**< Error services observations; fixture-owned, no Init reset. */
+static DWORD           isr_thread;         /**< Observed native ISR thread identity; fixture-owned, no Init reset. */
+static DWORD           entry_thread;       /**< Latest ISR entry thread; retained for post-stop failure reporting. */
+static uintptr_t       entry_address;      /**< Latest ISR entry SP, captured in its original callback. */
+static unsigned        entry_depth;        /**< Nesting depth before the latest entry assertion. */
+static uintptr_t       stack_marks[32];    /**< Observed ISR stack addresses; fixture-owned, no Init reset. */
+static TaskStateType   parent_state = 77u; /**< Task-state output sentinel; fixture-owned, no Init reset. */
+static bool
+is(const char *name)
 {
     return strcmp(scenario, name) == 0;
 }
-static unsigned failure_line; /**< First failed fixture assertion, reported after actor shutdown. */
-static const char
-           *failure_invariant; /**< Static expression bytes; only written on assertion failure. */
-static void nested_check(bool condition, unsigned line, const char *invariant)
+static unsigned    failure_line;      /**< First failed fixture assertion, reported after actor shutdown. */
+static const char *failure_invariant; /**< Static expression bytes; only written on assertion failure. */
+static void
+nested_check(bool condition, unsigned line, const char *invariant)
 {
     if (!condition)
     {
@@ -60,13 +57,15 @@ static void nested_check(bool condition, unsigned line, const char *invariant)
 }
 /* Evaluate each original assertion once; retain its identity before shutdown. */
 #define check(condition) nested_check((condition), __LINE__, #condition)
-static void record(char marker)
+static void
+record(char marker)
 {
     check(length + 1u < sizeof(trace));
     trace[length++] = marker;
     trace[length]   = '\0';
 }
-static void enter(unsigned expected, uintptr_t address)
+static void
+enter(unsigned expected, uintptr_t address)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
     /* ShutdownHook runs on a controller; retain the actor's actual operands here. */
@@ -90,12 +89,14 @@ static void enter(unsigned expected, uintptr_t address)
         maximum = depth;
     }
 }
-static void leave(unsigned expected)
+static void
+leave(unsigned expected)
 {
     check(depth != 0u && Os_BackendCurrentInterrupt() == expected && helpers == 0u);
     --depth;
 }
-static void pend(unsigned interrupt)
+static void
+pend(unsigned interrupt)
 {
     if (is("native-call"))
     {
@@ -106,7 +107,8 @@ static void pend(unsigned interrupt)
         Os_PortPostInterrupt(interrupt);
     }
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     const OSServiceIdType service   = OSErrorGetServiceId();
     const unsigned        interrupt = Os_BackendCurrentInterrupt();
@@ -130,7 +132,8 @@ void ErrorHook(StatusType error)
         record('e');
     }
 }
-static uint32_t grandchild(void)
+static uint32_t
+grandchild(void)
 {
     uintptr_t marker;
     OS_HOST_STACK_POINTER(marker);
@@ -167,7 +170,8 @@ static uint32_t grandchild(void)
     leave(4u);
     return 0u;
 }
-static uint32_t child(void)
+static uint32_t
+child(void)
 {
     uintptr_t marker;
     OS_HOST_STACK_POINTER(marker);
@@ -185,8 +189,7 @@ static uint32_t child(void)
         check(GetResource(1u) == E_OK);
         check(ReleaseResource(0u) == 5u);
     }
-    if (is("nested") || is("native-call") || is("resources") || is("resource-leak") ||
-        is("ceiling"))
+    if (is("nested") || is("native-call") || is("resources") || is("resource-leak") || is("ceiling"))
     {
         pend(4u);
         check(grandchildren == 1u && GetISRID() == 6u);
@@ -208,7 +211,8 @@ static uint32_t child(void)
     leave(6u);
     return 0u;
 }
-static uint32_t parent(void)
+static uint32_t
+parent(void)
 {
     uintptr_t marker;
     OS_HOST_STACK_POINTER(marker);
@@ -298,7 +302,8 @@ static uint32_t parent(void)
     leave(20u);
     return 0u;
 }
-static uint32_t deep(void)
+static uint32_t
+deep(void)
 {
     uintptr_t marker;
     OS_HOST_STACK_POINTER(marker);
@@ -319,7 +324,8 @@ static uint32_t deep(void)
     leave(interrupt);
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     if (is("maximum"))
     {
@@ -335,7 +341,8 @@ void StartupHook(void)
         vPortSetInterruptHandler(4u, &grandchild);
     }
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
     if (failure_invariant != NULL)
     {
@@ -346,12 +353,10 @@ void ShutdownHook(StatusType error)
             failure_line,
             failure_invariant,
             (unsigned)error);
-        const uintptr_t outer_address =
-            (entry_depth > 0u && entry_depth <= 32u) ? stack_marks[entry_depth - 1u] : 0u;
+        const uintptr_t outer_address = (entry_depth > 0u && entry_depth <= 32u) ? stack_marks[entry_depth - 1u] : 0u;
         fprintf(
             stderr,
-            "nested_entry thread=%lu owner_thread=%lu depth=%u native_sp=0x%" PRIxPTR
-            " outer_sp=0x%" PRIxPTR "\n",
+            "nested_entry thread=%lu owner_thread=%lu depth=%u native_sp=0x%" PRIxPTR " outer_sp=0x%" PRIxPTR "\n",
             (unsigned long)entry_thread,
             (unsigned long)isr_thread,
             entry_depth,
@@ -372,18 +377,15 @@ void ShutdownHook(StatusType error)
         error);
     for (unsigned i = 0u; i < errors; ++i)
     {
-        printf(
-            "nested_error isr=%u status=%u service=%u\n",
-            error_isrs[i],
-            error_codes[i],
-            error_services[i]);
+        printf("nested_error isr=%u status=%u service=%u\n", error_isrs[i], error_codes[i], error_services[i]);
     }
     if (fflush(stdout) != 0)
     {
         ExitProcess(99u);
     }
 }
-static void helper(void)
+static void
+helper(void)
 {
     check(depth == 0u && GetISRID() == INVALID_ISR);
     ++helpers;
@@ -391,7 +393,8 @@ static void helper(void)
     (void)TerminateTask();
     Os_BackendShutdown(E_OS_STATE);
 }
-static void owner(void)
+static void
+owner(void)
 {
     record('A');
     if (is("priority-order"))
@@ -427,7 +430,8 @@ static void owner(void)
     record('B');
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
     scenario                   = argv[1];
@@ -514,11 +518,7 @@ int main(int argc, char **argv)
             return 98;
         }
         const StatusType status = Os_TargetPrepare(&target);
-        printf(
-            "nested_rejection scenario=%s status=%u configured=%u\n",
-            scenario,
-            status,
-            Os_Config != NULL ? 1u : 0u);
+        printf("nested_rejection scenario=%s status=%u configured=%u\n", scenario, status, Os_Config != NULL ? 1u : 0u);
         return status == E_OS_VALUE && Os_Config == NULL ? 0 : 98;
     }
     check(Os_TargetPrepare(&target) == E_OK);

@@ -19,11 +19,13 @@ static struct
     unsigned ok_cb;
 } obs;
 
-static void on_ok(void)
+static void
+on_ok(void)
 {
     ++obs.ok_cb;
 }
-static void on_err(void)
+static void
+on_err(void)
 {
     ++obs.err_cb;
 }
@@ -39,14 +41,17 @@ static const Fls_ConfigType cfg = {
     on_err,
     &ram_storage};
 
-void SchM_Enter_Fls_FLS_STATE(void)
+void
+SchM_Enter_Fls_FLS_STATE(void)
 {
 }
-void SchM_Exit_Fls_FLS_STATE(void)
+void
+SchM_Exit_Fls_FLS_STATE(void)
 {
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)ModuleId;
     (void)InstanceId;
@@ -56,7 +61,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_NOT_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_EQUAL_UINT(FLS_MODULE_ID, ModuleId);
     (void)InstanceId;
@@ -66,13 +72,15 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
     Fls_Init(&cfg);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     if (Fls_GetStatus() != MEMIF_UNINIT)
     {
@@ -82,7 +90,8 @@ void tearDown(void)
     }
 }
 
-static void test_SWS_Fls_00055_erase_and_write_verification(void)
+static void
+test_SWS_Fls_00055_erase_and_write_verification(void)
 {
     /* Verifies: SWS_Fls_00055, 00056, 00313, 00314 */
     TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Write(0u, payload, TEST_FLS_PAGE_SIZE));
@@ -109,7 +118,8 @@ static void test_SWS_Fls_00055_erase_and_write_verification(void)
     TEST_ASSERT_EQUAL_HEX8_ARRAY(payload, image, TEST_FLS_PAGE_SIZE);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_SWS_Fls_00055_erase_and_write_verification);

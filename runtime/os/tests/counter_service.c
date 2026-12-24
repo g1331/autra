@@ -22,24 +22,23 @@
 
 static const uint8 task_name_0[] = "owner"; /**< Process-lifetime Task name bytes. */
 
-static unsigned errors; /**< Observed checks/errors; fixture-owned, no Init reset. */
-static StatusType
-    expected_error; /**< Caller-owned expected error for synchronous checks; no Init reset. */
-static OSServiceIdType
-    expected_service; /**< Caller-owned expected service for synchronous checks; no Init reset. */
-static CounterType
-    expected_counter; /**< Caller-owned expected counter for synchronous checks; no Init reset. */
-static TickRefType expected_value,
+static unsigned        errors;           /**< Observed checks/errors; fixture-owned, no Init reset. */
+static StatusType      expected_error;   /**< Caller-owned expected error for synchronous checks; no Init reset. */
+static OSServiceIdType expected_service; /**< Caller-owned expected service for synchronous checks; no Init reset. */
+static CounterType     expected_counter; /**< Caller-owned expected counter for synchronous checks; no Init reset. */
+static TickRefType     expected_value,
     expected_elapsed; /**< Caller-owned expected elapsed for synchronous checks; no Init reset. */
 
-static void check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     check(error == expected_error && OSErrorGetServiceId() == expected_service);
     if (expected_service == 16u)
@@ -56,10 +55,12 @@ void ErrorHook(StatusType error)
     }
     ++errors;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
 }
-void ShutdownHook(StatusType reason)
+void
+ShutdownHook(StatusType reason)
 {
     printf("counter_service ticks=0 wrap=2 errors=%u reason=%u\n", errors, reason);
     if (fflush(stdout) != 0)
@@ -67,7 +68,8 @@ void ShutdownHook(StatusType reason)
         ExitProcess(99u);
     }
 }
-static void owner(void)
+static void
+owner(void)
 {
     TimeInMicrosecondsType value = UINT64_MAX, elapsed = UINT64_MAX;
     check(Rte_Call_OsService_GetCounterValue(&value) == E_OK && value == 0u);
@@ -116,16 +118,15 @@ static void owner(void)
     check(Rte_Call_OsService_GetCounterValue(&value) == E_OK && value == 0u);
     ShutdownOS(E_OK);
 }
-int main(void)
+int
+main(void)
 {
-    const Os_TaskConfigType task =
-        {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    const Os_TaskConfigType    task    = {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
     const Os_CounterConfigType counter = {0u, OSMAXALLOWEDVALUE, 1u, 1u, 1u, 0u};
     const Os_TimeConfigType    time =
         {.counters = &counter, .counter_count = 1u, .system_counter = 0u, .owner = INVALID_TASK};
-    const Os_HookConfigType   hooks = {&ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target =
-        {&task, 1u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
+    const Os_HookConfigType   hooks  = {&ErrorHook, NULL, NULL};
+    const Os_TargetConfigType target = {&task, 1u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     check(OSMAXALLOWEDVALUE == 15u);
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);

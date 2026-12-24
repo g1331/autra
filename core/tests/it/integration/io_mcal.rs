@@ -107,7 +107,7 @@ fn io_mcal_and_iohwab_dual_mode_generation_and_rte_contracts() {
     let adc_cfg = super::collapse_c_ws(file(&standalone_files, "generated/include/Adc_Cfg.h"));
     assert!(adc_cfg.contains("AdcConf_AdcGroup_AdcGrp0 0u"));
     let adc_table = super::collapse_c_ws(file(&standalone_files, "generated/src/Adc_PBcfg.c"));
-    assert!(adc_table.contains("adc_group_0_channels[2u] = { 0u, 1u, }"));
+    assert!(adc_table.contains("adc_group_0_channels[2u] = {0u, 1u}"));
     assert!(adc_table.contains(concat!(
         "ADC_CONV_MODE_ONESHOT, ADC_ACCESS_MODE_SINGLE, ",
         "ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_LINEAR, 1u, NULL_PTR"
@@ -119,7 +119,8 @@ fn io_mcal_and_iohwab_dual_mode_generation_and_rte_contracts() {
     assert!(pwm_table.contains("PWM_VARIABLE_PERIOD, 80000u, 0x4000u, PWM_HIGH, PWM_LOW"));
     assert!(pwm_table.contains("PWM_FIXED_PERIOD, 160000u, 0x2000u, PWM_LOW, PWM_HIGH"));
 
-    let iohwab_pbcfg = file(&standalone_files, "generated/src/IoHwAb_PBcfg.c");
+    let iohwab_pbcfg =
+        super::collapse_c_ws(file(&standalone_files, "generated/src/IoHwAb_PBcfg.c"));
     assert!(iohwab_pbcfg.contains("&Dio_ReadChannel"));
     assert!(iohwab_pbcfg.contains("&Adc_ReadGroup"));
     assert!(iohwab_pbcfg.contains("&Pwm_SetDutyCycle"));

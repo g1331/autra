@@ -40,13 +40,15 @@ static uint8                   runtime_errors;
 static boolean                 reject;
 static boolean                 direct;
 static boolean                 confirmed;
-static uint8                   index_of(uint8 id)
+static uint8
+index_of(uint8 id)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_TRUE((id == CONTROLLER) || (id == SECOND));
     return id == CONTROLLER ? 0u : 1u;
 }
-static void record(uint16 effect)
+static void
+record(uint16 effect)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_LESS_THAN_UINT(sizeof(effects) / sizeof(effects[0]), effect_count);
@@ -54,70 +56,83 @@ static void record(uint16 effect)
     ++effect_count;
 }
 
-void SchM_Enter_CanSM_CANSM_STATE(void)
+void
+SchM_Enter_CanSM_CANSM_STATE(void)
 {
     TEST_ASSERT_FALSE(locked);
     locked = TRUE;
 }
 
-void SchM_Exit_CanSM_CANSM_STATE(void)
+void
+SchM_Exit_CanSM_CANSM_STATE(void)
 {
     TEST_ASSERT_TRUE(locked);
     locked = FALSE;
 }
 
-static void indicate(uint8 id, Can_ControllerStateType mode)
+static void
+indicate(uint8 id, Can_ControllerStateType mode)
 {
     actual[index_of(id)] = mode;
     CanSM_ControllerModeIndication(id, mode);
 }
-Std_ReturnType CanIf_SetControllerMode(uint8 id, Can_ControllerStateType mode)
+Std_ReturnType
+CanIf_SetControllerMode(uint8 id, Can_ControllerStateType mode)
 {
     record((mode == CAN_CS_SLEEP ? SLEEP : mode == CAN_CS_STOPPED ? STOP : START) + index_of(id));
     return reject ? E_NOT_OK : E_OK;
 }
-Std_ReturnType CanIf_GetControllerMode(uint8 id, Can_ControllerStateType *mode)
+Std_ReturnType
+CanIf_GetControllerMode(uint8 id, Can_ControllerStateType *mode)
 {
     *mode = actual[index_of(id)];
     return E_OK;
 }
-Std_ReturnType CanIf_GetPduMode(uint8 id, CanIf_PduModeType *mode)
+Std_ReturnType
+CanIf_GetPduMode(uint8 id, CanIf_PduModeType *mode)
 {
     *mode = pdu[index_of(id)];
     return E_OK;
 }
-Std_ReturnType CanIf_SetPduMode(uint8 id, CanIf_PduModeType mode)
+Std_ReturnType
+CanIf_SetPduMode(uint8 id, CanIf_PduModeType mode)
 {
     pdu[index_of(id)] = mode;
     record(PDU + mode);
     return E_OK;
 }
-CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 id)
+CanIf_NotifStatusType
+CanIf_GetTxConfirmationState(uint8 id)
 {
     return (confirmed || index_of(id) == 0u) ? CANIF_TX_RX_NOTIFICATION : CANIF_NO_NOTIFICATION;
 }
-Std_ReturnType CanIf_SetBaudrate(uint8 id, uint16 rate)
+Std_ReturnType
+CanIf_SetBaudrate(uint8 id, uint16 rate)
 {
     TEST_ASSERT_EQUAL_UINT(17u, rate);
     record(BAUD + index_of(id));
     return (direct || actual[index_of(id)] == CAN_CS_STOPPED) ? E_OK : E_NOT_OK;
 }
-void CanNm_ConfirmPnAvailability(NetworkHandleType network_id)
+void
+CanNm_ConfirmPnAvailability(NetworkHandleType network_id)
 {
     TEST_ASSERT_EQUAL_UINT(NETWORK, network_id);
     record(PN);
 }
-void BswM_CanSM_CurrentState(NetworkHandleType id, CanSM_BswMCurrentStateType state)
+void
+BswM_CanSM_CurrentState(NetworkHandleType id, CanSM_BswMCurrentStateType state)
 {
     TEST_ASSERT_EQUAL_UINT(NETWORK, id);
     record(BSW + state);
 }
-void ComM_BusSM_ModeIndication(NetworkHandleType id, ComM_ModeType mode)
+void
+ComM_BusSM_ModeIndication(NetworkHandleType id, ComM_ModeType mode)
 {
     TEST_ASSERT_EQUAL_UINT(NETWORK, id);
     record(COMM + mode);
 }
-Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(140u, module);
@@ -127,7 +142,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 servi
     ++runtime_errors;
     return E_OK;
 }
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(140u, module);
@@ -138,13 +154,15 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
     return E_OK;
 }
 
-static Std_ReturnType report_bus_off(Dem_EventIdType event, Dem_EventStatusType status)
+static Std_ReturnType
+report_bus_off(Dem_EventIdType event, Dem_EventStatusType status)
 {
     TEST_ASSERT_EQUAL_UINT(EVENT, event);
     record(DEM + status);
     return E_OK;
 }
-static void delay(NetworkHandleType id, uint8 *cycles)
+static void
+delay(NetworkHandleType id, uint8 *cycles)
 {
     TEST_ASSERT_EQUAL_UINT(NETWORK, id);
     *cycles = 1u;
@@ -154,7 +172,8 @@ static const uint8            ids[] = {CONTROLLER, SECOND};
 static CanSM_NetworkType      network;
 static const CanSM_ConfigType config = {&network, 1u, ids, 2u, 1u};
 
-void setUp(void)
+void
+setUp(void)
 {
     effect_count   = 0u;
     errors         = 0u;
@@ -162,31 +181,21 @@ void setUp(void)
     reject         = FALSE;
     direct         = FALSE;
     confirmed      = FALSE;
-    network        = (CanSM_NetworkType){
-        NETWORK,
-        0u,
-        2u,
-        2u,
-        2u,
-        4u,
-        3u,
-        EVENT,
-        report_bus_off,
-        0u,
-        FALSE,
-        NULL_PTR};
+    network        = (CanSM_NetworkType){NETWORK, 0u, 2u, 2u, 2u, 4u, 3u, EVENT, report_bus_off, 0u, FALSE, NULL_PTR};
     for (uint8 i = 0u; i < 2u; ++i)
     {
         actual[i] = CAN_CS_STOPPED;
         pdu[i]    = CANIF_OFFLINE;
     }
 }
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(locked);
 }
 
-static void expect_current_mode(ComM_ModeType expected)
+static void
+expect_current_mode(ComM_ModeType expected)
 {
     ComM_ModeType actual = (ComM_ModeType)0xffu;
     TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_GetCurrentComMode(NETWORK, &actual));
@@ -197,7 +206,8 @@ static void expect_current_mode(ComM_ModeType expected)
 /* Verifies[CanSM]: SWS_BSW_00045 */
 /* Verifies: SWS_CanSM_00282 */
 /* Verifies[CanSM]: SWS_BSW_00243 */
-static void test_SWS_CanSM_00188_services_report_uninitialized(void)
+static void
+test_SWS_CanSM_00188_services_report_uninitialized(void)
 {
     ComM_ModeType current = COMM_FULL_COMMUNICATION;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanSM_GetCurrentComMode(NETWORK, &current));
@@ -213,7 +223,8 @@ static void test_SWS_CanSM_00188_services_report_uninitialized(void)
 }
 
 /* Verifies: SWS_CanSM_00183, 00370, 00372 */
-static void test_SWS_CanSM_00187_unknown_network_cannot_change_mode(void)
+static void
+test_SWS_CanSM_00187_unknown_network_cannot_change_mode(void)
 {
     CanSM_Init(&config);
     ComM_ModeType current = COMM_FULL_COMMUNICATION;
@@ -229,27 +240,29 @@ static void test_SWS_CanSM_00187_unknown_network_cannot_change_mode(void)
     expect_current_mode(COMM_NO_COMMUNICATION);
 }
 
-static void both(Can_ControllerStateType mode)
+static void
+both(Can_ControllerStateType mode)
 {
     indicate(CONTROLLER, mode);
     indicate(SECOND, mode);
     CanSM_MainFunction();
 }
-static void expect(const uint16 *events, size_t count)
+static void
+expect(const uint16 *events, size_t count)
 {
     TEST_ASSERT_EQUAL_UINT(count, effect_count);
     TEST_ASSERT_EQUAL_UINT16_ARRAY(events, effects, count);
     effect_count = 0u;
 }
-#define EXPECT(...) \
-    expect((uint16[]){__VA_ARGS__}, sizeof((uint16[]){__VA_ARGS__}) / sizeof(uint16))
+#define EXPECT(...) expect((uint16[]){__VA_ARGS__}, sizeof((uint16[]){__VA_ARGS__}) / sizeof(uint16))
 
 /* Verifies: SWS_CanSM_00023, 00062, 00063, 00182, 00186, 00284 */
 /* Verifies: SWS_CanSM_00369, 00371, 00423, 00425, 00428, 00435 */
 /* Verifies: SWS_CanSM_00487–00489, 00491–00493, 00539, 00540, 00555–00558, 00560 */
 /* Verifies: SWS_CanSM_00638 */
 /* Verifies[CanSM]: SWS_BSW_00071, 00156 */
-static void online(void)
+static void
+online(void)
 {
     CanSM_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanSM_RequestComMode(NETWORK, COMM_FULL_COMMUNICATION));
@@ -268,11 +281,7 @@ static void online(void)
     expect_current_mode(COMM_NO_COMMUNICATION);
     indicate(CONTROLLER, CAN_CS_STARTED);
     CanSM_MainFunction();
-    EXPECT(
-        PDU + CANIF_ONLINE,
-        PDU + CANIF_ONLINE,
-        COMM + COMM_FULL_COMMUNICATION,
-        BSW + CANSM_BSWM_FULL_COMMUNICATION);
+    EXPECT(PDU + CANIF_ONLINE, PDU + CANIF_ONLINE, COMM + COMM_FULL_COMMUNICATION, BSW + CANSM_BSWM_FULL_COMMUNICATION);
     expect_current_mode(COMM_FULL_COMMUNICATION);
 }
 
@@ -280,7 +289,8 @@ static void online(void)
 /* Verifies: SWS_CanSM_00499, 00538, 00541, 00506, 00530, 00600 */
 /* Verifies: SWS_CanSM_00603–00606, 00651, 00658, 00660, 91001 */
 /* Verifies[CanSM]: SWS_BSW_00072 */
-static void test_shutdown(void)
+static void
+test_shutdown(void)
 {
     online();
     CanSM_DeInit();
@@ -323,7 +333,8 @@ static void test_shutdown(void)
 /* Verifies: SWS_CanSM_00064, 00235, 00500, 00510, 00636, 00637 */
 /* Verifies: SWS_CanSM_00653, 00666 */
 /* Verifies[CanSM]: SWS_BSW_00046, 00205 */
-static void test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(void)
+static void
+test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(void)
 {
     network.delay = delay;
     online();
@@ -366,7 +377,8 @@ static void test_SWS_CanSM_00515_repeated_bus_off_uses_l2_before_enabling_tx(voi
 
 /* Verifies: SWS_CanSM_00385, 00471, 00664 */
 /* Verifies[CanSM]: SWS_BSW_00219, 00222 */
-static void test_retries(void)
+static void
+test_retries(void)
 {
     network.timeout_event = EVENT;
     network.bus_off_event = 0u;
@@ -396,7 +408,8 @@ static void test_retries(void)
 /* Verifies: SWS_CanSM_00584, 00642, 00644–00646, 00649, 00650, 00655 */
 /* Verifies: SWS_CanSM_00656, 00667, 00668, 00670, 91004 */
 /* Verifies[CanSM]: SWS_BSW_00134 */
-static void test_extensions(void)
+static void
+test_extensions(void)
 {
     network.polling = TRUE;
     online();
@@ -438,7 +451,8 @@ static void test_extensions(void)
 /* Verifies: SWS_CanSM_00502, 00504, 00654, 00669 */
 /* Verifies[CanSM]: SWS_BSW_00037, 00042, 00049, 00050, 00201, 00203 */
 /* Verifies[CanSM]: SWS_BSW_00212, 00255 */
-static void test_guards(void)
+static void
+test_guards(void)
 {
     CanSM_MainFunction();
     TEST_ASSERT_EQUAL_UINT(0u, errors);
@@ -471,7 +485,8 @@ static void test_guards(void)
 }
 
 /* Verifies: SWS_CanSM_00427, 00432, 00550, 00639, 00641, 00647 */
-static void test_direct_baud_and_passive(void)
+static void
+test_direct_baud_and_passive(void)
 {
     online();
     direct = TRUE;
@@ -508,7 +523,8 @@ static void test_direct_baud_and_passive(void)
 }
 
 /* Start with a pending pair. A single completed member must not be requested twice. */
-static void retry_second(Can_ControllerStateType mode, uint16 event)
+static void
+retry_second(Can_ControllerStateType mode, uint16 event)
 {
     indicate(CONTROLLER, mode);
     CanSM_MainFunction();
@@ -521,7 +537,8 @@ static void retry_second(Can_ControllerStateType mode, uint16 event)
 
 /* Verifies: SWS_CanSM_00467, 00490, 00494, 00524–00527, 00532–00535, 00542 */
 /* Verifies: SWS_CanSM_00576–00582, 00635 */
-static void test_each_wait_retries_only_missing_indications(void)
+static void
+test_each_wait_retries_only_missing_indications(void)
 {
     CanSM_Init(&config);
     CanSM_MainFunction();
@@ -533,11 +550,7 @@ static void test_each_wait_retries_only_missing_indications(void)
     retry_second(CAN_CS_STOPPED, STOP);
     EXPECT(START, START + 1);
     retry_second(CAN_CS_STARTED, START);
-    EXPECT(
-        PDU + CANIF_ONLINE,
-        PDU + CANIF_ONLINE,
-        COMM + COMM_FULL_COMMUNICATION,
-        BSW + CANSM_BSWM_FULL_COMMUNICATION);
+    EXPECT(PDU + CANIF_ONLINE, PDU + CANIF_ONLINE, COMM + COMM_FULL_COMMUNICATION, BSW + CANSM_BSWM_FULL_COMMUNICATION);
     for (uint8 i = 0u; i < 3u; ++i)
     {
         CanSM_MainFunction();
@@ -570,7 +583,8 @@ static void test_each_wait_retries_only_missing_indications(void)
 }
 
 /* Verifies: SWS_CanSM_00512, 00602, 00648 */
-static void test_bor_retry_passive_and_silent(void)
+static void
+test_bor_retry_passive_and_silent(void)
 {
     online();
     TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_SetEcuPassive(TRUE));
@@ -578,11 +592,7 @@ static void test_bor_retry_passive_and_silent(void)
     actual[0] = CAN_CS_STOPPED;
     CanSM_ControllerBusOff(CONTROLLER);
     CanSM_MainFunction();
-    EXPECT(
-        BSW + CANSM_BSWM_BUS_OFF,
-        COMM + COMM_SILENT_COMMUNICATION,
-        DEM + DEM_EVENT_STATUS_PREFAILED,
-        STOP + 1);
+    EXPECT(BSW + CANSM_BSWM_BUS_OFF, COMM + COMM_SILENT_COMMUNICATION, DEM + DEM_EVENT_STATUS_PREFAILED, STOP + 1);
     both(CAN_CS_STOPPED);
     EXPECT(START, START + 1);
     retry_second(CAN_CS_STARTED, START);
@@ -611,17 +621,14 @@ static void test_bor_retry_passive_and_silent(void)
     TEST_ASSERT_EQUAL_UINT(0u, runtime_errors);
 }
 
-static void test_shutdown_interrupts_bus_off_wait(void)
+static void
+test_shutdown_interrupts_bus_off_wait(void)
 {
     online();
     actual[0] = CAN_CS_STOPPED;
     CanSM_ControllerBusOff(CONTROLLER);
     CanSM_MainFunction();
-    EXPECT(
-        BSW + CANSM_BSWM_BUS_OFF,
-        COMM + COMM_SILENT_COMMUNICATION,
-        DEM + DEM_EVENT_STATUS_PREFAILED,
-        STOP + 1);
+    EXPECT(BSW + CANSM_BSWM_BUS_OFF, COMM + COMM_SILENT_COMMUNICATION, DEM + DEM_EVENT_STATUS_PREFAILED, STOP + 1);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_RequestComMode(NETWORK, COMM_NO_COMMUNICATION));
     CanSM_MainFunction();
     EXPECT(BSW + CANSM_BSWM_NO_COMMUNICATION);
@@ -632,17 +639,14 @@ static void test_shutdown_interrupts_bus_off_wait(void)
     EXPECT(COMM + COMM_NO_COMMUNICATION);
 }
 
-static void test_silent_during_restart_never_enables_tx(void)
+static void
+test_silent_during_restart_never_enables_tx(void)
 {
     online();
     actual[0] = CAN_CS_STOPPED;
     CanSM_ControllerBusOff(CONTROLLER);
     CanSM_MainFunction();
-    EXPECT(
-        BSW + CANSM_BSWM_BUS_OFF,
-        COMM + COMM_SILENT_COMMUNICATION,
-        DEM + DEM_EVENT_STATUS_PREFAILED,
-        STOP + 1);
+    EXPECT(BSW + CANSM_BSWM_BUS_OFF, COMM + COMM_SILENT_COMMUNICATION, DEM + DEM_EVENT_STATUS_PREFAILED, STOP + 1);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanSM_RequestComMode(NETWORK, COMM_SILENT_COMMUNICATION));
     both(CAN_CS_STOPPED);
     EXPECT(START, START + 1);
@@ -657,7 +661,8 @@ static void test_silent_during_restart_never_enables_tx(void)
     expect_current_mode(COMM_SILENT_COMMUNICATION);
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(test_SWS_CanSM_00188_services_report_uninitialized);

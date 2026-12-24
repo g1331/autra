@@ -164,20 +164,20 @@ typedef struct
  * outside the area for an earlier generation has a stale result. */
 typedef struct
 {
-    CanTp_TxStateType state;        /**< Step of the transmission. */
-    uint32            generation;   /**< Advanced at each end or reset. */
-    CanTp_TimerType   timer;        /**< N_As, N_Bs or N_Cs. */
-    uint32            delay;        /**< Remaining periods of STmin before the next CF. */
-    uint32            separation;   /**< STmin of the last FC, in periods. */
-    boolean           due;          /**< The next SF, FF or CF may be copied now. */
-    PduLengthType     total;        /**< N-SDU length in bytes. */
-    PduLengthType     position;     /**< Bytes already sent. */
-    PduLengthType     payload;      /**< Data bytes in the frame being sent. */
-    uint8             sequence;     /**< SN of the next CF, 0 to 15. */
-    uint8             block_size;   /**< BS of the last FC; 0 means no further FC. */
-    uint8             block_sent;   /**< CFs sent in the current block. */
-    Std_ReturnType    result;       /**< Result owed to PduR in CANTP_TX_DONE. */
-    uint8             frame_length; /**< Padded CAN_DL of the frame being sent. */
+    CanTp_TxStateType state;                    /**< Step of the transmission. */
+    uint32            generation;               /**< Advanced at each end or reset. */
+    CanTp_TimerType   timer;                    /**< N_As, N_Bs or N_Cs. */
+    uint32            delay;                    /**< Remaining periods of STmin before the next CF. */
+    uint32            separation;               /**< STmin of the last FC, in periods. */
+    boolean           due;                      /**< The next SF, FF or CF may be copied now. */
+    PduLengthType     total;                    /**< N-SDU length in bytes. */
+    PduLengthType     position;                 /**< Bytes already sent. */
+    PduLengthType     payload;                  /**< Data bytes in the frame being sent. */
+    uint8             sequence;                 /**< SN of the next CF, 0 to 15. */
+    uint8             block_size;               /**< BS of the last FC; 0 means no further FC. */
+    uint8             block_sent;               /**< CFs sent in the current block. */
+    Std_ReturnType    result;                   /**< Result owed to PduR in CANTP_TX_DONE. */
+    uint8             frame_length;             /**< Padded CAN_DL of the frame being sent. */
     uint8             frame[CANTP_FRAME_BYTES]; /**< Frame being built or sent. */
 } CanTp_TxType;
 /* The receiving side of the channel. Admitting an SF or FF sets every member but result
@@ -185,18 +185,18 @@ typedef struct
  * made outside the area for an earlier generation has a stale result. */
 typedef struct
 {
-    CanTp_RxStateType state;          /**< Step of the reception. */
-    uint32            generation;     /**< Advanced at each start, end or reset. */
-    CanTp_TimerType   timer;          /**< N_Ar, N_Br or N_Cr. */
-    boolean           due;            /**< BUFFER state: ask PduR for buffer again. */
-    uint8             flow;           /**< FS of the FC to send next: CTS, WAIT or OVFLW. */
-    uint8             waits;          /**< FC(WAIT) frames sent, at most wait_frame_max. */
-    PduLengthType     total;          /**< N-SDU length in bytes from the SF or FF. */
-    PduLengthType     position;       /**< Bytes already copied to PduR. */
-    uint8             sequence;       /**< SN expected in the next CF, 0 to 15. */
-    uint8             block_received; /**< CFs received since the most recent CTS. */
-    Std_ReturnType    result;         /**< Result owed to PduR in CANTP_RX_DONE. */
-    uint8             rx_dl;          /**< RX_DL set by the first frame. */
+    CanTp_RxStateType state;                      /**< Step of the reception. */
+    uint32            generation;                 /**< Advanced at each start, end or reset. */
+    CanTp_TimerType   timer;                      /**< N_Ar, N_Br or N_Cr. */
+    boolean           due;                        /**< BUFFER state: ask PduR for buffer again. */
+    uint8             flow;                       /**< FS of the FC to send next: CTS, WAIT or OVFLW. */
+    uint8             waits;                      /**< FC(WAIT) frames sent, at most wait_frame_max. */
+    PduLengthType     total;                      /**< N-SDU length in bytes from the SF or FF. */
+    PduLengthType     position;                   /**< Bytes already copied to PduR. */
+    uint8             sequence;                   /**< SN expected in the next CF, 0 to 15. */
+    uint8             block_received;             /**< CFs received since the most recent CTS. */
+    Std_ReturnType    result;                     /**< Result owed to PduR in CANTP_RX_DONE. */
+    uint8             rx_dl;                      /**< RX_DL set by the first frame. */
     uint8             frame[CANTP_MIN_PADDED_DL]; /**< FC frame being built or sent. */
 } CanTp_RxType;
 
@@ -233,9 +233,8 @@ typedef enum
 
 #define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"
-static CanTp_ConnectionType
-    connections[CANTP_CONNECTION_CAPACITY] CANTP_VAR_CLEARED; /**< Connection state. */
-static uint32 connection_count CANTP_VAR_CLEARED;             /**< Inactive when zero. */
+static CanTp_ConnectionType    connections[CANTP_CONNECTION_CAPACITY] CANTP_VAR_CLEARED; /**< Connection state. */
+static uint32 connection_count CANTP_VAR_CLEARED;                                        /**< Inactive when zero. */
 /* A context is making CanTp's calls to other modules; never reset, so a reinitialization
  * cannot start a second runner beside it. */
 static boolean cantp_running                CANTP_VAR_CLEARED; /**< A runner is active. */
@@ -256,7 +255,8 @@ static CanTp_ReceiveOrderType receive_order CANTP_VAR_CLEARED; /**< Owner's rece
 
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h"
-static CANTP_CODE void CanTp_Report(uint8 ApiId, uint8 ErrorId)
+static CANTP_CODE void
+CanTp_Report(uint8 ApiId, uint8 ErrorId)
 {
     if (ErrorId != 0u)
     {
@@ -265,13 +265,15 @@ static CANTP_CODE void CanTp_Report(uint8 ApiId, uint8 ErrorId)
 }
 
 /* The helpers below up to CanTp_Run run inside CANTP_STATE. */
-static CANTP_CODE void CanTp_StartTimer(CanTp_TimerType *timer, uint32 periods)
+static CANTP_CODE void
+CanTp_StartTimer(CanTp_TimerType *timer, uint32 periods)
 {
     timer->remaining            = periods;
     timer->reloaded_before_main = (receive_order == CANTP_RECEIVE_BEFORE_MAIN);
 }
 
-static CANTP_CODE boolean CanTp_TimerElapsed(CanTp_TimerType *timer)
+static CANTP_CODE boolean
+CanTp_TimerElapsed(CanTp_TimerType *timer)
 {
     if (timer->reloaded_before_main)
     {
@@ -288,14 +290,16 @@ static CANTP_CODE boolean CanTp_TimerElapsed(CanTp_TimerType *timer)
     return (timer->remaining == 0u) ? TRUE : FALSE;
 }
 
-static CANTP_CODE void CanTp_TxFinish(CanTp_ConnectionType *connection, Std_ReturnType result)
+static CANTP_CODE void
+CanTp_TxFinish(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     connection->tx.state  = CANTP_TX_DONE;
     connection->tx.result = result;
     ++connection->tx.generation;
 }
 
-static CANTP_CODE void CanTp_RxFinish(CanTp_ConnectionType *connection, Std_ReturnType result)
+static CANTP_CODE void
+CanTp_RxFinish(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     connection->rx.state  = CANTP_RX_DONE;
     connection->rx.result = result;
@@ -303,13 +307,15 @@ static CANTP_CODE void CanTp_RxFinish(CanTp_ConnectionType *connection, Std_Retu
 }
 
 /* Ends a reception the upper layer never accepted: no indication (SWS_CanTp_00081). */
-static CANTP_CODE void CanTp_RxDrop(CanTp_ConnectionType *connection)
+static CANTP_CODE void
+CanTp_RxDrop(CanTp_ConnectionType *connection)
 {
     connection->rx.state = CANTP_RX_IDLE;
     ++connection->rx.generation;
 }
 
-static CANTP_CODE void CanTp_Reset(CanTp_ConnectionType *connection)
+static CANTP_CODE void
+CanTp_Reset(CanTp_ConnectionType *connection)
 {
     connection->tx.state = CANTP_TX_IDLE;
     ++connection->tx.generation;
@@ -317,28 +323,29 @@ static CANTP_CODE void CanTp_Reset(CanTp_ConnectionType *connection)
     connection->queue_count = 0u;
 }
 
-static CANTP_CODE boolean CanTp_Receiving(const CanTp_ConnectionType *connection)
+static CANTP_CODE boolean
+CanTp_Receiving(const CanTp_ConnectionType *connection)
 {
-    return ((connection->rx.state == CANTP_RX_BUFFER) ||
-            (connection->rx.state == CANTP_RX_FLOW_SEND) ||
-            (connection->rx.state == CANTP_RX_FLOW_CONFIRM) ||
-            (connection->rx.state == CANTP_RX_DATA))
+    return ((connection->rx.state == CANTP_RX_BUFFER) || (connection->rx.state == CANTP_RX_FLOW_SEND) ||
+            (connection->rx.state == CANTP_RX_FLOW_CONFIRM) || (connection->rx.state == CANTP_RX_DATA))
         ? TRUE
         : FALSE;
 }
 
-static CANTP_CODE uint8 CanTp_WireLength(uint8 length)
+static CANTP_CODE uint8
+CanTp_WireLength(uint8 length)
 {
-    return (length <= CANTP_MIN_PADDED_DL) ? CANTP_MIN_PADDED_DL
-                                           : Can_FdDlcToLength(Can_FdLengthToDlc(length));
+    return (length <= CANTP_MIN_PADDED_DL) ? CANTP_MIN_PADDED_DL : Can_FdDlcToLength(Can_FdLengthToDlc(length));
 }
 
-static CANTP_CODE uint8 CanTp_SingleCapacity(uint8 frame_length)
+static CANTP_CODE uint8
+CanTp_SingleCapacity(uint8 frame_length)
 {
     return (frame_length <= CANTP_MIN_PADDED_DL) ? CANTP_SHORT_SF_MAX : (frame_length - 2u);
 }
 
-static CANTP_CODE CanTp_StartType CanTp_DecodeStart(const uint8 *data, uint8 length)
+static CANTP_CODE CanTp_StartType
+CanTp_DecodeStart(const uint8 *data, uint8 length)
 {
     CanTp_StartType start = {0u, 0u};
     const uint8     kind  = data[0] / 16u;
@@ -356,8 +363,7 @@ static CANTP_CODE CanTp_StartType CanTp_DecodeStart(const uint8 *data, uint8 len
                 }
             }
             else if (
-                (low == 0u) && (data[1] > CANTP_SHORT_SF_MAX) &&
-                (data[1] <= CanTp_SingleCapacity(length)) &&
+                (low == 0u) && (data[1] > CANTP_SHORT_SF_MAX) && (data[1] <= CanTp_SingleCapacity(length)) &&
                 (CanTp_WireLength(2u + data[1]) == length))
             {
                 start.total = data[1];
@@ -373,8 +379,8 @@ static CANTP_CODE CanTp_StartType CanTp_DecodeStart(const uint8 *data, uint8 len
             const uint32 total = ((uint32)low * 256u) + (uint32)data[1];
             if (total == 0u)
             {
-                const uint32 extended = ((uint32)data[2] << 24u) | ((uint32)data[3] << 16u) |
-                    ((uint32)data[4] << 8u) | (uint32)data[5];
+                const uint32 extended =
+                    ((uint32)data[2] << 24u) | ((uint32)data[3] << 16u) | ((uint32)data[4] << 8u) | (uint32)data[5];
                 if (extended > CANTP_SHORT_FF_MAX)
                 {
                     start.total = extended;
@@ -399,7 +405,8 @@ static CANTP_CODE CanTp_StartType CanTp_DecodeStart(const uint8 *data, uint8 len
     return start;
 }
 
-static CANTP_CODE void CanTp_Pad(uint8 *frame, uint8 used, uint8 length, uint8 padding)
+static CANTP_CODE void
+CanTp_Pad(uint8 *frame, uint8 used, uint8 length, uint8 padding)
 {
     for (uint8 i = used; i < length; ++i)
     {
@@ -410,7 +417,8 @@ static CANTP_CODE void CanTp_Pad(uint8 *frame, uint8 used, uint8 length, uint8 p
 /* Ticks before the next CF: one more than STmin needs, because the first tick may follow
  * the confirmation at once and STmin is a minimum. Reserved values mean 127 ms and
  * 100-900 us one tick (ISO 15765-2). */
-static CANTP_CODE uint32 CanTp_Separation(const CanTp_ConnectionType *connection, uint8 stmin)
+static CANTP_CODE uint32
+CanTp_Separation(const CanTp_ConnectionType *connection, uint8 stmin)
 {
     uint32 milliseconds = stmin;
     uint32 ticks;
@@ -426,8 +434,7 @@ static CANTP_CODE uint32 CanTp_Separation(const CanTp_ConnectionType *connection
     {
         /* Whole milliseconds. */
     }
-    ticks = (milliseconds + connection->config->main_period_ms - 1u) /
-        connection->config->main_period_ms;
+    ticks = (milliseconds + connection->config->main_period_ms - 1u) / connection->config->main_period_ms;
     return (ticks == 0u) ? 0u : (ticks + 1u);
 }
 
@@ -468,7 +475,8 @@ CanTp_ReceiveFlow(CanTp_ConnectionType *connection, const uint8 *data, uint8 len
     return error;
 }
 
-static CANTP_CODE void CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
+static CANTP_CODE void
+CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     if (result != E_OK)
     {
@@ -484,8 +492,7 @@ static CANTP_CODE void CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_R
         }
         else if (
             (first == TRUE) ||
-            ((connection->tx.block_size > 0u) &&
-             ((connection->tx.block_sent + 1u) >= connection->tx.block_size)))
+            ((connection->tx.block_size > 0u) && ((connection->tx.block_sent + 1u) >= connection->tx.block_size)))
         {
             connection->tx.state = CANTP_TX_FLOW;
             CanTp_StartTimer(&connection->tx.timer, connection->config->n_bs);
@@ -506,7 +513,8 @@ static CANTP_CODE void CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_R
     }
 }
 
-static CANTP_CODE void CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
+static CANTP_CODE void
+CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
 {
     if (connection->rx.flow == CANTP_FS_OVFLW)
     {
@@ -530,7 +538,8 @@ static CANTP_CODE void CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std
     }
 }
 
-static CANTP_CODE uint8 CanTp_TxTick(CanTp_ConnectionType *connection)
+static CANTP_CODE uint8
+CanTp_TxTick(CanTp_ConnectionType *connection)
 {
     uint8 error = 0u;
     if ((connection->tx.state == CANTP_TX_COPY) && (connection->tx.delay > 0u))
@@ -562,7 +571,8 @@ static CANTP_CODE uint8 CanTp_TxTick(CanTp_ConnectionType *connection)
     return error;
 }
 
-static CANTP_CODE uint8 CanTp_RxTick(CanTp_ConnectionType *connection)
+static CANTP_CODE uint8
+CanTp_RxTick(CanTp_ConnectionType *connection)
 {
     uint8 error = 0u;
     if (CanTp_Receiving(connection) == TRUE)
@@ -596,15 +606,11 @@ static CANTP_CODE uint8 CanTp_RxTick(CanTp_ConnectionType *connection)
 }
 
 /* Claims the Tx N-PDU for the frame of `direction`; the caller sends it after the area. */
-static CANTP_CODE void CanTp_Claim(
-    CanTp_ConnectionType *connection,
-    CanTp_WorkType       *work,
-    CanTp_LowerType       direction)
+static CANTP_CODE void
+CanTp_Claim(CanTp_ConnectionType *connection, CanTp_WorkType *work, CanTp_LowerType direction)
 {
-    const uint8 *frame =
-        (direction == CANTP_LOWER_TX) ? connection->tx.frame : connection->rx.frame;
-    const uint8 length =
-        (direction == CANTP_LOWER_TX) ? connection->tx.frame_length : CANTP_MIN_PADDED_DL;
+    const uint8 *frame      = (direction == CANTP_LOWER_TX) ? connection->tx.frame : connection->rx.frame;
+    const uint8  length     = (direction == CANTP_LOWER_TX) ? connection->tx.frame_length : CANTP_MIN_PADDED_DL;
     connection->lower_owner = direction;
     connection->lower_generation =
         (direction == CANTP_LOWER_TX) ? connection->tx.generation : connection->rx.generation;
@@ -621,7 +627,8 @@ static CANTP_CODE void CanTp_Claim(
 }
 
 /* Builds the next SF, FF or CF header and asks for its data (SWS_CanTp_00086, 00231/00232). */
-static CANTP_CODE void CanTp_PrepareCopy(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE void
+CanTp_PrepareCopy(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     const uint8  tx_dl = connection->config->tx_dl;
     const uint32 total = (uint32)connection->tx.total;
@@ -673,7 +680,8 @@ static CANTP_CODE void CanTp_PrepareCopy(CanTp_ConnectionType *connection, CanTp
     work->id           = connection->config->upper_transmit;
 }
 
-static CANTP_CODE void CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE void
+CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     CanTp_Pad(connection->rx.frame, 3u, CANTP_MIN_PADDED_DL, connection->config->padding);
     /* BS counts CFs between CTS frames. STmin is zero in the selected profile. */
@@ -685,7 +693,8 @@ static CANTP_CODE void CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp
 }
 
 /* Takes the oldest connection->queued frame. */
-static CANTP_CODE void CanTp_TakeFrame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE void
+CanTp_TakeFrame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     for (uint8 i = 0u; i < CANTP_FRAME_BYTES; ++i)
     {
@@ -698,13 +707,13 @@ static CANTP_CODE void CanTp_TakeFrame(CanTp_ConnectionType *connection, CanTp_W
     --connection->queue_count;
 }
 
-static CANTP_CODE CanTp_ConnectionType *CanTp_Pending(PduIdType id)
+static CANTP_CODE CanTp_ConnectionType *
+CanTp_Pending(PduIdType id)
 {
     CanTp_ConnectionType *owner = NULL_PTR;
     for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) && (owner == NULL_PTR); ++i)
     {
-        if ((connections[i].lower_owner != CANTP_LOWER_FREE) &&
-            (connections[i].pending_lower_id == id))
+        if ((connections[i].lower_owner != CANTP_LOWER_FREE) && (connections[i].pending_lower_id == id))
         {
             owner = &connections[i];
         }
@@ -714,10 +723,8 @@ static CANTP_CODE CanTp_ConnectionType *CanTp_Pending(PduIdType id)
 
 /* Chooses the next call: owed notifications first, then received frames in arrival order;
  * a Tx copy or a frame to send on the Tx N-PDU only when `send` allows it. */
-static CANTP_CODE void CanTp_NextConnection(
-    CanTp_ConnectionType *connection,
-    CanTp_WorkType       *work,
-    boolean               send)
+static CANTP_CODE void
+CanTp_NextConnection(CanTp_ConnectionType *connection, CanTp_WorkType *work, boolean send)
 {
     work->kind = CANTP_WORK_NONE;
     if ((connection->queue_count > 0u) && (CanTp_Receiving(connection) == TRUE) &&
@@ -760,15 +767,13 @@ static CANTP_CODE void CanTp_NextConnection(
         CanTp_PrepareCopy(connection, work);
     }
     else if (
-        send && (connection->rx.state == CANTP_RX_FLOW_SEND) &&
-        (connection->lower_owner == CANTP_LOWER_FREE) &&
+        send && (connection->rx.state == CANTP_RX_FLOW_SEND) && (connection->lower_owner == CANTP_LOWER_FREE) &&
         (CanTp_Pending(connection->config->lower_transmit) == NULL_PTR))
     {
         CanTp_PrepareFlow(connection, work);
     }
     else if (
-        send && (connection->tx.state == CANTP_TX_SEND) &&
-        (connection->lower_owner == CANTP_LOWER_FREE) &&
+        send && (connection->tx.state == CANTP_TX_SEND) && (connection->lower_owner == CANTP_LOWER_FREE) &&
         (CanTp_Pending(connection->config->lower_transmit) == NULL_PTR))
     {
         connection->tx.state = CANTP_TX_CONFIRM; /* Published before a synchronous confirmation. */
@@ -787,10 +792,8 @@ static CANTP_CODE void CanTp_NextConnection(
     }
 }
 
-static CANTP_CODE void CanTp_Copied(
-    CanTp_ConnectionType *connection,
-    const CanTp_WorkType *work,
-    BufReq_ReturnType     result)
+static CANTP_CODE void
+CanTp_Copied(CanTp_ConnectionType *connection, const CanTp_WorkType *work, BufReq_ReturnType result)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     if ((work->generation == connection->tx.generation) && (connection->tx.state == CANTP_TX_COPY))
@@ -814,19 +817,18 @@ static CANTP_CODE void CanTp_Copied(
 }
 
 /* A refused N-PDU ends its connection (SWS_CanTp_00342, 00343). */
-static CANTP_CODE void CanTp_Refused(CanTp_ConnectionType *connection, const CanTp_WorkType *work)
+static CANTP_CODE void
+CanTp_Refused(CanTp_ConnectionType *connection, const CanTp_WorkType *work)
 {
     SchM_Enter_CanTp_CANTP_STATE();
-    if ((connection->lower_owner == work->direction) &&
-        (connection->lower_generation == work->generation))
+    if ((connection->lower_owner == work->direction) && (connection->lower_generation == work->generation))
     {
         connection->lower_owner = CANTP_LOWER_FREE;
         if ((work->direction == CANTP_LOWER_TX) && (connection->tx.generation == work->generation))
         {
             CanTp_TxFinish(connection, E_NOT_OK);
         }
-        else if (
-            (work->direction == CANTP_LOWER_RX) && (connection->rx.generation == work->generation))
+        else if ((work->direction == CANTP_LOWER_RX) && (connection->rx.generation == work->generation))
         {
             if (connection->rx.flow == CANTP_FS_OVFLW)
             {
@@ -846,15 +848,16 @@ static CANTP_CODE void CanTp_Refused(CanTp_ConnectionType *connection, const Can
 }
 
 /* Returns the error of an N_Br expiry after WFTmax FC(WAIT) (SWS_CanTp_00341). */
-static CANTP_CODE PduLengthType CanTp_NextBlockLength(const CanTp_ConnectionType *connection)
+static CANTP_CODE PduLengthType
+CanTp_NextBlockLength(const CanTp_ConnectionType *connection)
 {
     const PduLengthType remaining = connection->rx.total - connection->rx.position;
-    const uint32        block =
-        (uint32)connection->config->rx_block_size * ((uint32)connection->rx.rx_dl - 1u);
+    const uint32        block     = (uint32)connection->config->rx_block_size * ((uint32)connection->rx.rx_dl - 1u);
     return ((block == 0u) || (block >= (uint32)remaining)) ? remaining : (PduLengthType)block;
 }
 
-static CANTP_CODE void CanTp_ReserveBlock(CanTp_ConnectionType *connection, PduLengthType available)
+static CANTP_CODE void
+CanTp_ReserveBlock(CanTp_ConnectionType *connection, PduLengthType available)
 {
     if (available >= CanTp_NextBlockLength(connection))
     {
@@ -869,7 +872,8 @@ static CANTP_CODE void CanTp_ReserveBlock(CanTp_ConnectionType *connection, PduL
     }
 }
 
-static CANTP_CODE uint8 CanTp_Polled(
+static CANTP_CODE uint8
+CanTp_Polled(
     CanTp_ConnectionType *connection,
     const CanTp_WorkType *work,
     BufReq_ReturnType     result,
@@ -877,8 +881,7 @@ static CANTP_CODE uint8 CanTp_Polled(
 {
     uint8 error = 0u;
     SchM_Enter_CanTp_CANTP_STATE();
-    if ((work->generation == connection->rx.generation) &&
-        (connection->rx.state == CANTP_RX_BUFFER))
+    if ((work->generation == connection->rx.generation) && (connection->rx.state == CANTP_RX_BUFFER))
     {
         if (result != BUFREQ_OK)
         {
@@ -910,10 +913,8 @@ static CANTP_CODE uint8 CanTp_Polled(
 }
 
 /* Copies the rest of an admitted SF or FF; returns the error. */
-static CANTP_CODE uint8 CanTp_AdmitData(
-    CanTp_ConnectionType *connection,
-    const CanTp_WorkType *work,
-    const PduInfoType    *payload)
+static CANTP_CODE uint8
+CanTp_AdmitData(CanTp_ConnectionType *connection, const CanTp_WorkType *work, const PduInfoType *payload)
 {
     uint8                   error     = 0u;
     PduLengthType           available = 0u;
@@ -941,7 +942,8 @@ static CANTP_CODE uint8 CanTp_AdmitData(
 }
 
 /* Starts a reception from a valid SF or FF (SWS_CanTp_00079, 00081, 00318, 00339, 00353). */
-static CANTP_CODE uint8 CanTp_Admit(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE uint8
+CanTp_Admit(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     uint8                   error     = 0u;
     boolean                 copy      = FALSE;
@@ -951,8 +953,7 @@ static CANTP_CODE uint8 CanTp_Admit(CanTp_ConnectionType *connection, CanTp_Work
     const PduLengthType     bytes     = first ? (work->length - start.pci) : length;
     const PduInfoType       payload   = {&work->frame[start.pci], NULL_PTR, bytes};
     PduLengthType           available = 0u;
-    const BufReq_ReturnType result =
-        PduR_CanTpStartOfReception(work->id, &payload, length, &available);
+    const BufReq_ReturnType result    = PduR_CanTpStartOfReception(work->id, &payload, length, &available);
     SchM_Enter_CanTp_CANTP_STATE();
     if ((work->generation == connection->rx.generation) && (connection->rx.state == CANTP_RX_START))
     {
@@ -984,10 +985,8 @@ static CANTP_CODE uint8 CanTp_Admit(CanTp_ConnectionType *connection, CanTp_Work
     return error;
 }
 
-static CANTP_CODE void CanTp_CompleteConsecutive(
-    CanTp_ConnectionType *connection,
-    PduLengthType         length,
-    PduLengthType         available)
+static CANTP_CODE void
+CanTp_CompleteConsecutive(CanTp_ConnectionType *connection, PduLengthType length, PduLengthType available)
 {
     connection->rx.position += length;
     connection->rx.sequence = (uint8)((connection->rx.sequence + 1u) % 16u);
@@ -1012,7 +1011,8 @@ static CANTP_CODE void CanTp_CompleteConsecutive(
 }
 
 /* A received CF of the reception (SWS_CanTp_00269, 00271, 00314, 00346). */
-static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE uint8
+CanTp_Consecutive(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     uint8       error   = 0u;
     boolean     copy    = FALSE;
@@ -1028,9 +1028,7 @@ static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanT
             CanTp_RxFinish(connection, E_NOT_OK);
             error = CANTP_E_PADDING;
         }
-        else if (
-            (work->length > connection->rx.rx_dl) ||
-            ((work->frame[0] & 0x0fu) != connection->rx.sequence))
+        else if ((work->length > connection->rx.rx_dl) || ((work->frame[0] & 0x0fu) != connection->rx.sequence))
         {
             CanTp_RxFinish(connection, E_NOT_OK);
             error = CANTP_E_COM;
@@ -1047,8 +1045,7 @@ static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanT
         PduLengthType           available = 0u;
         const BufReq_ReturnType result    = PduR_CanTpCopyRxData(work->id, &payload, &available);
         SchM_Enter_CanTp_CANTP_STATE();
-        if ((work->generation == connection->rx.generation) &&
-            (connection->rx.state == CANTP_RX_DATA))
+        if ((work->generation == connection->rx.generation) && (connection->rx.state == CANTP_RX_DATA))
         {
             if (result != BUFREQ_OK)
             {
@@ -1066,7 +1063,8 @@ static CANTP_CODE uint8 CanTp_Consecutive(CanTp_ConnectionType *connection, CanT
 }
 
 /* A received SF, FF or CF (SWS_CanTp_00057 table 1, 00124, 00345). */
-static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE uint8
+CanTp_Frame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     uint8       error = 0u;
     const uint8 kind  = work->frame[0] / 16u;
@@ -1090,9 +1088,8 @@ static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_Work
         else if ((start.total != 0u) && (connection->rx.state == CANTP_RX_IDLE))
         {
             const uint32 total   = start.total;
-            const uint32 maximum = (connection->config->functional_rx == TRUE)
-                ? connection->config->maximum_length
-                : COMSTACK_PDU_LENGTH_MAX;
+            const uint32 maximum = (connection->config->functional_rx == TRUE) ? connection->config->maximum_length
+                                                                               : COMSTACK_PDU_LENGTH_MAX;
             if (total > maximum)
             {
                 /* Refuse oversized functional SFs or lengths the upper API cannot represent
@@ -1134,7 +1131,8 @@ static CANTP_CODE uint8 CanTp_Frame(CanTp_ConnectionType *connection, CanTp_Work
     return error;
 }
 
-static CANTP_CODE void CanTp_Perform(CanTp_ConnectionType *connection, CanTp_WorkType *work)
+static CANTP_CODE void
+CanTp_Perform(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
     if (work->kind == CANTP_WORK_TX_DONE)
     {
@@ -1173,11 +1171,11 @@ static CANTP_CODE void CanTp_Perform(CanTp_ConnectionType *connection, CanTp_Wor
 }
 
 /* Selects work under CANTP_STATE and releases the runner when nothing is owed. */
-static CANTP_CODE void CanTp_Next(CanTp_WorkType *work, boolean send)
+static CANTP_CODE void
+CanTp_Next(CanTp_WorkType *work, boolean send)
 {
     work->kind = CANTP_WORK_NONE;
-    for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) && (i < connection_count) &&
-         (work->kind == CANTP_WORK_NONE);
+    for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) && (i < connection_count) && (work->kind == CANTP_WORK_NONE);
          ++i)
     {
         work->connection = i;
@@ -1192,7 +1190,8 @@ static CANTP_CODE void CanTp_Next(CanTp_WorkType *work, boolean send)
 /* Makes the calls owed so far unless another context is making them; that
  * context continues until nothing is left, so no recorded event is lost. Without `send`,
  * frames wait for the next run that allows them, at the latest the main function. */
-static CANTP_CODE void CanTp_Run(boolean send)
+static CANTP_CODE void
+CanTp_Run(boolean send)
 {
     boolean more = FALSE;
     SchM_Enter_CanTp_CANTP_STATE();
@@ -1216,7 +1215,8 @@ static CANTP_CODE void CanTp_Run(boolean send)
     }
 }
 
-static CANTP_CODE boolean CanTp_ValidConnection(const CanTp_ConnectionConfigType *config)
+static CANTP_CODE boolean
+CanTp_ValidConnection(const CanTp_ConnectionConfigType *config)
 {
     boolean valid;
     if (config->functional_rx == TRUE)
@@ -1227,18 +1227,18 @@ static CANTP_CODE boolean CanTp_ValidConnection(const CanTp_ConnectionConfigType
     else
     {
         valid = (config->maximum_length >= CANTP_MIN_PADDED_DL) &&
-            ((PduLengthType)config->maximum_length == config->maximum_length) &&
-            (config->n_as >= CANTP_TIMER_MIN) && (config->n_ar >= CANTP_TIMER_MIN) &&
-            (config->n_bs >= CANTP_TIMER_MIN) && (config->n_br >= CANTP_TIMER_MIN) &&
-            (config->n_cr >= CANTP_TIMER_MIN) && (config->n_cs >= CANTP_TIMER_MIN) &&
-            (config->main_period_ms > 0u) && (config->tx_dl >= 8u) && (config->rx_max_dl >= 8u) &&
-            Can_IsWireLength(CAN_ID_FD_FLAG, config->tx_dl) &&
+            ((PduLengthType)config->maximum_length == config->maximum_length) && (config->n_as >= CANTP_TIMER_MIN) &&
+            (config->n_ar >= CANTP_TIMER_MIN) && (config->n_bs >= CANTP_TIMER_MIN) &&
+            (config->n_br >= CANTP_TIMER_MIN) && (config->n_cr >= CANTP_TIMER_MIN) &&
+            (config->n_cs >= CANTP_TIMER_MIN) && (config->main_period_ms > 0u) && (config->tx_dl >= 8u) &&
+            (config->rx_max_dl >= 8u) && Can_IsWireLength(CAN_ID_FD_FLAG, config->tx_dl) &&
             Can_IsWireLength(CAN_ID_FD_FLAG, config->rx_max_dl);
     }
     return valid;
 }
 
-static CANTP_CODE void CanTp_ResetAll(void)
+static CANTP_CODE void
+CanTp_ResetAll(void)
 {
     for (uint32 i = 0u; i < CANTP_CONNECTION_CAPACITY; ++i)
     {
@@ -1247,12 +1247,11 @@ static CANTP_CODE void CanTp_ResetAll(void)
     receive_order = CANTP_RECEIVE_AFTER_MAIN;
 }
 
-static CANTP_CODE CanTp_ConnectionType *CanTp_Find(PduIdType id, CanTp_IdDomainType domain)
+static CANTP_CODE CanTp_ConnectionType *
+CanTp_Find(PduIdType id, CanTp_IdDomainType domain)
 {
     CanTp_ConnectionType *connection = NULL_PTR;
-    for (uint32 i = 0u;
-         (i < CANTP_CONNECTION_CAPACITY) && (i < connection_count) && (connection == NULL_PTR);
-         ++i)
+    for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) && (i < connection_count) && (connection == NULL_PTR); ++i)
     {
         const CanTp_ConnectionConfigType *config = connections[i].config;
         PduIdType                         mapped = config->lower_receive;
@@ -1289,16 +1288,15 @@ static CANTP_CODE CanTp_ConnectionType *CanTp_Find(PduIdType id, CanTp_IdDomainT
 #define CANTP_START_SEC_CODE
 #include "CanTp_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr)
+CANTP_CODE void
+CanTp_Init(const CanTp_ConfigType *CfgPtr)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     if ((CfgPtr != NULL_PTR) && (CfgPtr->connections != NULL_PTR) &&
         (CfgPtr->connection_count <= CANTP_CONNECTION_CAPACITY))
     {
         boolean valid = (boolean)TRUE;
-        for (uint32 i = 0u;
-             (i < CANTP_CONNECTION_CAPACITY) && (i < CfgPtr->connection_count) && valid;
-             ++i)
+        for (uint32 i = 0u; (i < CANTP_CONNECTION_CAPACITY) && (i < CfgPtr->connection_count) && valid; ++i)
         {
             valid = CanTp_ValidConnection(&CfgPtr->connections[i]);
         }
@@ -1316,7 +1314,8 @@ CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr)
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-CANTP_CODE void CanTp_Shutdown(void)
+CANTP_CODE void
+CanTp_Shutdown(void)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     connection_count = 0u;
@@ -1325,15 +1324,15 @@ CANTP_CODE void CanTp_Shutdown(void)
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+CANTP_CODE Std_ReturnType
+CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_CanTp_CANTP_STATE();
     /* Only the length is used (SWS_CanTp_00225, 00299); a busy channel refuses (00123). */
     CanTp_ConnectionType *const connection = CanTp_Find(TxPduId, CANTP_TX_SDU);
-    if ((connection != NULL_PTR) && (PduInfoPtr != NULL_PTR) &&
-        (PduInfoPtr->MetaDataPtr == NULL_PTR) && (PduInfoPtr->SduLength > 0u) &&
-        (PduInfoPtr->SduLength <= connection->config->maximum_length) &&
+    if ((connection != NULL_PTR) && (PduInfoPtr != NULL_PTR) && (PduInfoPtr->MetaDataPtr == NULL_PTR) &&
+        (PduInfoPtr->SduLength > 0u) && (PduInfoPtr->SduLength <= connection->config->maximum_length) &&
         (connection->tx.state == CANTP_TX_IDLE))
     {
         connection->tx.total      = PduInfoPtr->SduLength;
@@ -1360,7 +1359,8 @@ CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *P
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_CanTp_00246) that no
  * module of the selected program calls; see the CanTp deviation record. */
-CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
+CANTP_CODE Std_ReturnType
+CanTp_CancelTransmit(PduIdType TxPduId)
 {
     Std_ReturnType result = E_NOT_OK;
     uint8          error  = 0u;
@@ -1392,7 +1392,8 @@ CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_CanTp_00257) that no
  * module of the selected program calls; see the CanTp deviation record. */
-CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId)
+CANTP_CODE Std_ReturnType
+CanTp_CancelReceive(PduIdType RxPduId)
 {
     Std_ReturnType result = E_NOT_OK;
     uint8          error  = 0u;
@@ -1430,7 +1431,8 @@ CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId)
     return result;
 }
 
-CANTP_CODE void Ecu_CanTpReceptionBeforeMain(boolean pending)
+CANTP_CODE void
+Ecu_CanTpReceptionBeforeMain(boolean pending)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     receive_order = pending ? CANTP_RECEIVE_BEFORE_MAIN : CANTP_RECEIVE_AFTER_MAIN;
@@ -1438,14 +1440,15 @@ CANTP_CODE void Ecu_CanTpReceptionBeforeMain(boolean pending)
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+CANTP_CODE void
+CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     uint8 error = 0u;
     SchM_Enter_CanTp_CANTP_STATE();
     CanTp_ConnectionType *const connection = CanTp_Find(RxPduId, CANTP_RX_PDU);
-    if ((connection != NULL_PTR) && (PduInfoPtr != NULL_PTR) &&
-        (PduInfoPtr->SduDataPtr != NULL_PTR) && (PduInfoPtr->MetaDataPtr == NULL_PTR) &&
-        (PduInfoPtr->SduLength > 0u) && (PduInfoPtr->SduLength <= connection->config->rx_max_dl) &&
+    if ((connection != NULL_PTR) && (PduInfoPtr != NULL_PTR) && (PduInfoPtr->SduDataPtr != NULL_PTR) &&
+        (PduInfoPtr->MetaDataPtr == NULL_PTR) && (PduInfoPtr->SduLength > 0u) &&
+        (PduInfoPtr->SduLength <= connection->config->rx_max_dl) &&
         Can_IsWireLength(CAN_ID_FD_FLAG, PduInfoPtr->SduLength))
     {
         const uint8 length = (uint8)PduInfoPtr->SduLength;
@@ -1464,8 +1467,7 @@ CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
         }
         else if ((kind <= CANTP_PCI_CF) && (connection->queue_count < CANTP_RX_QUEUE))
         {
-            const uint8 slot =
-                (uint8)((connection->queue_head + connection->queue_count) % CANTP_RX_QUEUE);
+            const uint8 slot = (uint8)((connection->queue_head + connection->queue_count) % CANTP_RX_QUEUE);
             for (uint8 i = 0u; i < length; ++i)
             {
                 connection->queued[slot][i] = PduInfoPtr->SduDataPtr[i];
@@ -1488,7 +1490,8 @@ CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+CANTP_CODE void
+CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     CanTp_ConnectionType *const connection = CanTp_Pending(TxPduId);
@@ -1496,15 +1499,13 @@ CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     {
         const CanTp_LowerType owner = connection->lower_owner;
         connection->lower_owner     = CANTP_LOWER_FREE;
-        if ((owner == CANTP_LOWER_TX) &&
-            (connection->lower_generation == connection->tx.generation) &&
+        if ((owner == CANTP_LOWER_TX) && (connection->lower_generation == connection->tx.generation) &&
             (connection->tx.state == CANTP_TX_CONFIRM))
         {
             CanTp_TxConfirmed(connection, result);
         }
         else if (
-            (owner == CANTP_LOWER_RX) &&
-            (connection->lower_generation == connection->rx.generation) &&
+            (owner == CANTP_LOWER_RX) && (connection->lower_generation == connection->rx.generation) &&
             (connection->rx.state == CANTP_RX_FLOW_CONFIRM))
         {
             CanTp_FlowConfirmed(connection, result);
@@ -1521,7 +1522,8 @@ CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-CANTP_CODE void CanTp_MainFunction(void)
+CANTP_CODE void
+CanTp_MainFunction(void)
 {
     for (uint32 i = 0u; i < CANTP_CONNECTION_CAPACITY; ++i)
     {

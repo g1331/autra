@@ -8,19 +8,22 @@
 
 static boolean area_held;
 
-void SchM_Enter_LSduR_LSDUR_STATE(void)
+void
+SchM_Enter_LSduR_LSDUR_STATE(void)
 {
     TEST_ASSERT_FALSE(area_held);
     area_held = TRUE;
 }
 
-void SchM_Exit_LSduR_LSDUR_STATE(void)
+void
+SchM_Exit_LSduR_LSDUR_STATE(void)
 {
     TEST_ASSERT_TRUE(area_held);
     area_held = FALSE;
 }
 
-Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType
+CanIf_Transmit(PduIdType id, const PduInfoType *info)
 {
     (void)id;
     (void)info;
@@ -28,15 +31,18 @@ Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *info)
     return E_NOT_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
 }
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(area_held);
 }
 
-static void test_CP_SWS_LSduR_91005_state_type(void)
+static void
+test_CP_SWS_LSduR_91005_state_type(void)
 {
     const LSduR_StateType initial = LSDUR_UNINIT;
     const LSduR_StateType online  = LSDUR_ONLINE;
@@ -44,7 +50,8 @@ static void test_CP_SWS_LSduR_91005_state_type(void)
     TEST_ASSERT_NOT_EQUAL(initial, online);
 }
 
-static void test_CP_SWS_LSduR_00003_public_header_versions(void)
+static void
+test_CP_SWS_LSduR_00003_public_header_versions(void)
 {
     TEST_ASSERT_EQUAL_UINT(4u, LSDUR_AR_RELEASE_MAJOR_VERSION);
     TEST_ASSERT_EQUAL_UINT(10u, LSDUR_AR_RELEASE_MINOR_VERSION);
@@ -55,7 +62,8 @@ static void test_CP_SWS_LSduR_00003_public_header_versions(void)
 }
 
 /* Verifies: CP_SWS_LSduR_91017 */
-static void test_CP_SWS_LSduR_00026_only_first_configuration_is_published(void)
+static void
+test_CP_SWS_LSduR_00026_only_first_configuration_is_published(void)
 {
     static const LSduR_PBConfigType first    = {.id = 3u};
     static const LSduR_PBConfigType second   = {.id = 7u};
@@ -77,7 +85,8 @@ static void test_CP_SWS_LSduR_00026_only_first_configuration_is_published(void)
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, LSduR_CanTpTransmit(unmapped, &pdu));
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(test_CP_SWS_LSduR_91005_state_type);

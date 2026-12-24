@@ -51,14 +51,15 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-static E2E_CODE boolean E2E_P05Valid(const E2E_P05ConfigType *config)
+static E2E_CODE boolean
+E2E_P05Valid(const E2E_P05ConfigType *config)
 {
-    return (config->DataLength >= 24u) && (config->DataLength <= 32768u) &&
-        ((config->DataLength % 8u) == 0u) && ((config->Offset % 8u) == 0u) &&
-        (config->Offset <= (config->DataLength - 24u));
+    return (config->DataLength >= 24u) && (config->DataLength <= 32768u) && ((config->DataLength % 8u) == 0u) &&
+        ((config->Offset % 8u) == 0u) && (config->Offset <= (config->DataLength - 24u));
 }
 
-static E2E_CODE uint16 E2E_P05Crc(const E2E_P05ConfigType *config, const uint8 *data, uint16 length)
+static E2E_CODE uint16
+E2E_P05Crc(const E2E_P05ConfigType *config, const uint8 *data, uint16 length)
 {
     const uint8  id[2]  = {(uint8)(config->DataID & 255u), (uint8)(config->DataID >> 8u)};
     const uint32 offset = config->Offset / 8u;
@@ -71,7 +72,8 @@ static E2E_CODE uint16 E2E_P05Crc(const E2E_P05ConfigType *config, const uint8 *
     return Crc_CalculateCRC16(id, 2u, value, FALSE);
 }
 
-E2E_CODE Std_ReturnType E2E_P05ProtectInit(E2E_P05ProtectStateType *state)
+E2E_CODE Std_ReturnType
+E2E_P05ProtectInit(E2E_P05ProtectStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
     if (state == NULL_PTR)
@@ -85,11 +87,8 @@ E2E_CODE Std_ReturnType E2E_P05ProtectInit(E2E_P05ProtectStateType *state)
     return result;
 }
 
-E2E_CODE Std_ReturnType E2E_P05Protect(
-    const E2E_P05ConfigType *config,
-    E2E_P05ProtectStateType *state,
-    uint8                   *data,
-    uint16                   length)
+E2E_CODE Std_ReturnType
+E2E_P05Protect(const E2E_P05ConfigType *config, E2E_P05ProtectStateType *state, uint8 *data, uint16 length)
 {
     Std_ReturnType result = E2E_E_OK;
     if ((state == NULL_PTR) || (config == NULL_PTR) || (data == NULL_PTR))
@@ -112,7 +111,8 @@ E2E_CODE Std_ReturnType E2E_P05Protect(
     return result;
 }
 
-E2E_CODE Std_ReturnType E2E_P05CheckInit(E2E_P05CheckStateType *state)
+E2E_CODE Std_ReturnType
+E2E_P05CheckInit(E2E_P05CheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
     if (state == NULL_PTR)
@@ -127,11 +127,8 @@ E2E_CODE Std_ReturnType E2E_P05CheckInit(E2E_P05CheckStateType *state)
     return result;
 }
 
-E2E_CODE Std_ReturnType E2E_P05Check(
-    const E2E_P05ConfigType *config,
-    E2E_P05CheckStateType   *state,
-    const uint8             *data,
-    uint16                   length)
+E2E_CODE Std_ReturnType
+E2E_P05Check(const E2E_P05ConfigType *config, E2E_P05CheckStateType *state, const uint8 *data, uint16 length)
 {
     Std_ReturnType result = E2E_E_OK;
     if ((state == NULL_PTR) || (config == NULL_PTR))

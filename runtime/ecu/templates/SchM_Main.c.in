@@ -54,9 +54,8 @@ const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECIFIED = 
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
 {
-    if ((Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) ||
-        (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED) || (ConfigPtr == NULL_PTR) ||
-        (ConfigPtr->partition != @PARTITION@u))
+    if ((Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) || (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED) ||
+        (ConfigPtr == NULL_PTR) || (ConfigPtr->partition != @PARTITION@u))
     {
         return;
     }
@@ -64,24 +63,21 @@ RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
 }
 RTE_Rte_CODE void SchM_Start(void)
 {
-    if ((Ecu_TargetCheckLifecycleContext(TRUE) == E_OK) &&
-        (schm_lifecycle == SCHM_LIFECYCLE_INITIALIZED))
+    if ((Ecu_TargetCheckLifecycleContext(TRUE) == E_OK) && (schm_lifecycle == SCHM_LIFECYCLE_INITIALIZED))
     {
         schm_lifecycle = SCHM_LIFECYCLE_STARTED;
     }
 }
 RTE_Rte_CODE void SchM_StartTiming(void)
 {
-    if ((Ecu_TargetCheckLifecycleContext(TRUE) == E_OK) &&
-        (schm_lifecycle == SCHM_LIFECYCLE_STARTED))
+    if ((Ecu_TargetCheckLifecycleContext(TRUE) == E_OK) && (schm_lifecycle == SCHM_LIFECYCLE_STARTED))
     {
         schm_lifecycle = SCHM_LIFECYCLE_TIMING;
     }
 }
 RTE_Rte_CODE void SchM_Deinit(void)
 {
-    if ((Ecu_TargetCheckLifecycleContext(FALSE) == E_OK) &&
-        (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED))
+    if ((Ecu_TargetCheckLifecycleContext(FALSE) == E_OK) && (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED))
     {
         schm_lifecycle = SCHM_LIFECYCLE_RETIRED;
     }

@@ -27,12 +27,14 @@
 
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_Adc_ADC_STATE(void)
+RTE_Rte_CODE void
+SchM_Enter_Adc_ADC_STATE(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_ADC);
 }
 
-RTE_Rte_CODE void SchM_Exit_Adc_ADC_STATE(void)
+RTE_Rte_CODE void
+SchM_Exit_Adc_ADC_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_ADC);
 }

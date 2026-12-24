@@ -126,12 +126,11 @@ typedef void (*EcuM_ComMWakeupCallbackType)(uint8 Channel);
 /** Static descriptor for one configured EcuM wakeup source. */
 typedef struct
 {
-    EcuM_WakeupSourceType mask; /**< Single-bit wakeup source mask (1u << source_id). */
-    uint16
-        validation_timeout_cycles; /**< MainFunction cycles allowed for validation (0=instant). */
-    boolean polling;               /**< TRUE when wakeup source requires periodic polling. */
-    boolean has_comm_channel;      /**< TRUE when comm_channel is bound to ComM. */
-    uint8   comm_channel;          /**< ComM channel handle notified on wakeup validation. */
+    EcuM_WakeupSourceType mask;                      /**< Single-bit wakeup source mask (1u << source_id). */
+    uint16                validation_timeout_cycles; /**< MainFunction cycles allowed for validation (0=instant). */
+    boolean               polling;                   /**< TRUE when wakeup source requires periodic polling. */
+    boolean               has_comm_channel;          /**< TRUE when comm_channel is bound to ComM. */
+    uint8                 comm_channel;              /**< ComM channel handle notified on wakeup validation. */
 } EcuM_WakeupSourceConfigType;
 
 /** Static descriptor for one configured EcuM Flex user. */
@@ -145,23 +144,23 @@ typedef struct
  */
 typedef struct
 {
-    EcuM_ShutdownTargetType      default_shutdown_target; /**< Default target applied on Init. */
-    EcuM_ShutdownModeType        default_shutdown_mode;   /**< Default sleep or reset mode ID. */
-    const EcuM_UserConfigType   *users;                   /**< Configured EcuM Flex users. */
-    uint8                        user_count;              /**< Number of configured users. */
-    const EcuM_ShutdownModeType *sleep_modes;             /**< Valid configured sleep mode IDs. */
-    uint8                        sleep_mode_count;        /**< Number of configured sleep modes. */
-    const EcuM_ShutdownModeType *reset_modes;             /**< Valid configured reset mode IDs. */
-    uint8                        reset_mode_count;        /**< Number of configured reset modes. */
-    const EcuM_WakeupSourceConfigType *wakeup_sources;    /**< Configured wakeup sources. */
-    uint8                              wakeup_source_count; /**< Number of wakeup sources. */
-    boolean                            dev_error_detect;    /**< TRUE when DET reporting enabled. */
-    boolean                     ignore_wakeup_val_off_pre_os; /**< Configured pre-OS wakeup flag. */
-    EcuM_PhaseCalloutType       startup_two_callout;          /**< Optional StartupTwo BSW hook. */
-    EcuM_PhaseCalloutType       go_sleep_callout;             /**< Optional sleep entry hook. */
-    EcuM_PhaseCalloutType       go_down_callout;              /**< Optional shutdown prep hook. */
-    EcuM_PhaseCalloutType       shutdown_callout;             /**< Optional final shutdown hook. */
-    EcuM_ComMWakeupCallbackType comm_wakeup_indication;       /**< Optional ComM wakeup callback. */
+    EcuM_ShutdownTargetType            default_shutdown_target;      /**< Default target applied on Init. */
+    EcuM_ShutdownModeType              default_shutdown_mode;        /**< Default sleep or reset mode ID. */
+    const EcuM_UserConfigType         *users;                        /**< Configured EcuM Flex users. */
+    uint8                              user_count;                   /**< Number of configured users. */
+    const EcuM_ShutdownModeType       *sleep_modes;                  /**< Valid configured sleep mode IDs. */
+    uint8                              sleep_mode_count;             /**< Number of configured sleep modes. */
+    const EcuM_ShutdownModeType       *reset_modes;                  /**< Valid configured reset mode IDs. */
+    uint8                              reset_mode_count;             /**< Number of configured reset modes. */
+    const EcuM_WakeupSourceConfigType *wakeup_sources;               /**< Configured wakeup sources. */
+    uint8                              wakeup_source_count;          /**< Number of wakeup sources. */
+    boolean                            dev_error_detect;             /**< TRUE when DET reporting enabled. */
+    boolean                            ignore_wakeup_val_off_pre_os; /**< Configured pre-OS wakeup flag. */
+    EcuM_PhaseCalloutType              startup_two_callout;          /**< Optional StartupTwo BSW hook. */
+    EcuM_PhaseCalloutType              go_sleep_callout;             /**< Optional sleep entry hook. */
+    EcuM_PhaseCalloutType              go_down_callout;              /**< Optional shutdown prep hook. */
+    EcuM_PhaseCalloutType              shutdown_callout;             /**< Optional final shutdown hook. */
+    EcuM_ComMWakeupCallbackType        comm_wakeup_indication;       /**< Optional ComM wakeup callback. */
 } EcuM_ConfigType;
 
 /* ============================================================================
@@ -260,9 +259,8 @@ ECUM_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType EcuM_SelectShutdownTarget(
-    EcuM_ShutdownTargetType shutdownTarget,
-    EcuM_ShutdownModeType   shutdownMode);
+ECUM_CODE Std_ReturnType
+EcuM_SelectShutdownTarget(EcuM_ShutdownTargetType shutdownTarget, EcuM_ShutdownModeType shutdownMode);
 
 /** Read the currently selected shutdown target and mode (SWS_EcuM_02824).
  * @param[out] shutdownTarget Caller storage populated with the selected target.
@@ -273,9 +271,8 @@ ECUM_CODE Std_ReturnType EcuM_SelectShutdownTarget(
  * Reentrancy: Reentrant.
  * Ownership: Copies target and mode into caller storage; no pointer retained.
  */
-ECUM_CODE Std_ReturnType EcuM_GetShutdownTarget(
-    EcuM_ShutdownTargetType *shutdownTarget,
-    EcuM_ShutdownModeType   *shutdownMode);
+ECUM_CODE Std_ReturnType
+EcuM_GetShutdownTarget(EcuM_ShutdownTargetType *shutdownTarget, EcuM_ShutdownModeType *shutdownMode);
 
 /** Transition the ECU toward the selected SLEEP or SHUTDOWN target (SWS_EcuM_04046).
  * @param[in] UserID Authorized EcuM Flex user identifier requesting shutdown/sleep.

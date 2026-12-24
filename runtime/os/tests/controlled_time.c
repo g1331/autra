@@ -23,48 +23,35 @@ static const uint8 task_name_0[] = "E"; /**< Process-lifetime Task name bytes. *
 static const uint8 task_name_1[] = "M"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_2[] = "H"; /**< Process-lifetime Task name bytes. */
 
-static const char *scenario; /**< Main-owned scenario selection before StartOS; no Init reset. */
-static volatile LONG
-    producer_done; /**< Atomic native/OS handoff producer done; fixture-owned, no Init reset. */
-static volatile LONG
-    owner_held; /**< Atomic native/OS handoff owner held; fixture-owned, no Init reset. */
-static volatile LONG
-    release_owner; /**< Atomic native/OS handoff release owner; fixture-owned, no Init reset. */
-static volatile LONG
-    owner_entered; /**< Atomic native/OS handoff owner entered; fixture-owned, no Init reset. */
-static volatile LONG tick_mask_observed;     /**< Atomic native/OS handoff tick mask observed;
-                                                fixture-owned, no Init reset. */
-static volatile LONG tick_mask_kernel;       /**< Atomic native/OS handoff tick mask kernel;
-                                                fixture-owned, no Init reset. */
+static const char   *scenario;           /**< Main-owned scenario selection before StartOS; no Init reset. */
+static volatile LONG producer_done;      /**< Atomic native/OS handoff producer done; fixture-owned, no Init reset. */
+static volatile LONG owner_held;         /**< Atomic native/OS handoff owner held; fixture-owned, no Init reset. */
+static volatile LONG release_owner;      /**< Atomic native/OS handoff release owner; fixture-owned, no Init reset. */
+static volatile LONG owner_entered;      /**< Atomic native/OS handoff owner entered; fixture-owned, no Init reset. */
+static volatile LONG tick_mask_observed; /**< Atomic native/OS handoff tick mask observed;
+                                            fixture-owned, no Init reset. */
+static volatile LONG tick_mask_kernel;   /**< Atomic native/OS handoff tick mask kernel;
+                                            fixture-owned, no Init reset. */
 static volatile LONG dispatch_release_stage; /**< Atomic native/OS handoff dispatch release stage;
                                                 fixture-owned, no Init reset. */
-static volatile LONG
-    service_closed; /**< Atomic native/OS handoff service closed; fixture-owned, no Init reset. */
-static unsigned work_count; /**< Work count observations; fixture-owned, no Init reset. */
-static unsigned app_count;  /**< App count observations; fixture-owned, no Init reset. */
-static unsigned
-    completed_count; /**< Producer-owned accepted completions; producer-owned, no Init reset. */
-static volatile LONG
-    native_rejects; /**< Atomic requester count observed by shutdown; no Init reset. */
-static TaskHandle_t
-    owner_handle; /**< Startup-published owner Task handle; fixture-owned, no Init reset. */
-static uint64_t
-    initial_epoch; /**< Main-owned initial epoch selection before StartOS; no Init reset. */
-static uint32_t
-    initial_kernel;    /**< Main-owned initial kernel selection before StartOS; no Init reset. */
-static unsigned steps; /**< Main-owned steps selection before StartOS; no Init reset. */
-static Os_TickCompletionType
-            boundary[3]; /**< Producer-owned completion snapshots; producer-owned, no Init reset. */
-static bool manual;      /**< Main-owned manual selection before StartOS; no Init reset. */
-static unsigned
-    standard_rejects; /**< Standard rejects observations; fixture-owned, no Init reset. */
-static unsigned context_rejects; /**< Context rejects observations; fixture-owned, no Init reset. */
-static unsigned alarm_entries;   /**< Alarm entries observations; fixture-owned, no Init reset. */
-static unsigned callbacks;       /**< Callbacks observations; fixture-owned, no Init reset. */
-static unsigned error_hooks;     /**< Error hooks observations; fixture-owned, no Init reset. */
-static StatusType last_error;    /**< Latest ErrorHook result; fixture-owned, no Init reset. */
-static TickType
-    final_counter; /**< Final Counter-ticks observation; fixture-owned, no Init reset. */
+static volatile LONG service_closed;      /**< Atomic native/OS handoff service closed; fixture-owned, no Init reset. */
+static unsigned      work_count;          /**< Work count observations; fixture-owned, no Init reset. */
+static unsigned      app_count;           /**< App count observations; fixture-owned, no Init reset. */
+static unsigned      completed_count;     /**< Producer-owned accepted completions; producer-owned, no Init reset. */
+static volatile LONG native_rejects;      /**< Atomic requester count observed by shutdown; no Init reset. */
+static TaskHandle_t  owner_handle;        /**< Startup-published owner Task handle; fixture-owned, no Init reset. */
+static uint64_t      initial_epoch;       /**< Main-owned initial epoch selection before StartOS; no Init reset. */
+static uint32_t      initial_kernel;      /**< Main-owned initial kernel selection before StartOS; no Init reset. */
+static unsigned      steps;               /**< Main-owned steps selection before StartOS; no Init reset. */
+static Os_TickCompletionType boundary[3]; /**< Producer-owned completion snapshots; producer-owned, no Init reset. */
+static bool                  manual;      /**< Main-owned manual selection before StartOS; no Init reset. */
+static unsigned              standard_rejects; /**< Standard rejects observations; fixture-owned, no Init reset. */
+static unsigned              context_rejects;  /**< Context rejects observations; fixture-owned, no Init reset. */
+static unsigned              alarm_entries;    /**< Alarm entries observations; fixture-owned, no Init reset. */
+static unsigned              callbacks;        /**< Callbacks observations; fixture-owned, no Init reset. */
+static unsigned              error_hooks;      /**< Error hooks observations; fixture-owned, no Init reset. */
+static StatusType            last_error;       /**< Latest ErrorHook result; fixture-owned, no Init reset. */
+static TickType              final_counter;    /**< Final Counter-ticks observation; fixture-owned, no Init reset. */
 typedef struct
 {
     uint64_t epoch;
@@ -72,13 +59,11 @@ typedef struct
     TickType value;
     TickType elapsed;
 } HardwareRecord;
-static HardwareRecord
-    hardware[20]; /**< Observed software-Counter tick records; fixture-owned, no Init reset. */
-static unsigned
-    hardware_count; /**< Used software-Counter tick records; fixture-owned, no Init reset. */
-static TickType
-    hardware_previous; /**< Previous software-Counter ticks; fixture-owned, no Init reset. */
-static void check_line(bool condition, unsigned line)
+static HardwareRecord hardware[20];      /**< Observed software-Counter tick records; fixture-owned, no Init reset. */
+static unsigned       hardware_count;    /**< Used software-Counter tick records; fixture-owned, no Init reset. */
+static TickType       hardware_previous; /**< Previous software-Counter ticks; fixture-owned, no Init reset. */
+static void
+check_line(bool condition, unsigned line)
 {
     if (!condition)
     {
@@ -95,19 +80,22 @@ static void check_line(bool condition, unsigned line)
     }
 }
 #define check(condition) check_line((condition), __LINE__)
-static void native_check(bool condition)
+static void
+native_check(bool condition)
 {
     if (!condition)
     {
         ExitProcess(99u);
     }
 }
-static void native_refuse(StatusType status, StatusType expected)
+static void
+native_refuse(StatusType status, StatusType expected)
 {
     native_check(status == expected);
     (void)InterlockedIncrement(&native_rejects);
 }
-void Os_TimeTestMasked(void)
+void
+Os_TimeTestMasked(void)
 {
     if (strncmp(scenario, "tick-mask-", 10u) == 0 || strncmp(scenario, "tick-owner-", 11u) == 0)
     {
@@ -115,16 +103,17 @@ void Os_TimeTestMasked(void)
         InterlockedExchange(&tick_mask_observed, 1);
     }
 }
-void Os_TimeTestDispatchFinishing(void)
+void
+Os_TimeTestDispatchFinishing(void)
 {
-    if (strncmp(scenario, "tick-owner-", 11u) == 0 &&
-        InterlockedCompareExchange(&tick_mask_observed, 0, 0) != 0 &&
+    if (strncmp(scenario, "tick-owner-", 11u) == 0 && InterlockedCompareExchange(&tick_mask_observed, 0, 0) != 0 &&
         xTaskGetTickCountFromISR() == 1u)
     {
         (void)InterlockedCompareExchange(&dispatch_release_stage, 1, 0);
     }
 }
-void Os_TimeTestDispatchUnlocked(void)
+void
+Os_TimeTestDispatchUnlocked(void)
 {
     DWORD started_at = GetTickCount();
     while (InterlockedCompareExchange(&dispatch_release_stage, 0, 0) == 1)
@@ -133,7 +122,8 @@ void Os_TimeTestDispatchUnlocked(void)
         Sleep(1u);
     }
 }
-void Os_TimeTestOnWaiting(void)
+void
+Os_TimeTestOnWaiting(void)
 {
     if (InterlockedCompareExchange(&dispatch_release_stage, 0, 0) == 1)
     {
@@ -143,22 +133,26 @@ void Os_TimeTestOnWaiting(void)
         InterlockedExchange(&dispatch_release_stage, 2);
     }
 }
-static void refuse(StatusType status, StatusType expected)
+static void
+refuse(StatusType status, StatusType expected)
 {
     check(status == expected);
     ++standard_rejects;
 }
-static void alarm_callback(void)
+static void
+alarm_callback(void)
 {
     ++callbacks;
     Os_TargetTrace('B');
 }
-static void alarm_error(StatusType error)
+static void
+alarm_error(StatusType error)
 {
     ++error_hooks;
     last_error = error;
 }
-static void inc(unsigned count)
+static void
+inc(unsigned count)
 {
     unsigned i;
     for (i = 0u; i < count; ++i)
@@ -166,7 +160,8 @@ static void inc(unsigned count)
         check(IncrementCounter(0u) == E_OK);
     }
 }
-static uint32_t service_interrupt(void)
+static uint32_t
+service_interrupt(void)
 {
     TickType      value    = UINT64_C(777);
     TickType      previous = 0u;
@@ -204,7 +199,8 @@ static uint32_t service_interrupt(void)
     Os_TargetTrace('J');
     return 0u;
 }
-static void manual_alarms(void)
+static void
+manual_alarms(void)
 {
     AlarmBaseType base;
     TickType      remaining = UINT64_C(777);
@@ -287,11 +283,9 @@ static void manual_alarms(void)
         inc(1u);
         check(Os_TargetInspectActivation(2u, &after) == E_OK);
         check(
-            (before.count == 1u) && (after.count == 1u) &&
-            (before.requests[0] == after.requests[0]) &&
+            (before.count == 1u) && (after.count == 1u) && (before.requests[0] == after.requests[0]) &&
             (before.kernel_sequence == after.kernel_sequence) && (before.state == after.state) &&
-            (before.events == after.events) &&
-            (before.effective_priority == after.effective_priority) &&
+            (before.events == after.events) && (before.effective_priority == after.effective_priority) &&
             (before.resource_count == after.resource_count));
         check((error_hooks == 1u) && (last_error == E_OS_LIMIT));
         check(alarm_entries == 0u);
@@ -346,24 +340,26 @@ static void manual_alarms(void)
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
-void Os_TimeTestBeforeReady(void)
+void
+Os_TimeTestBeforeReady(void)
 {
     /* Shutdown lands after the owner's next service passed its entry guard (#162). */
-    if ((strcmp(scenario, "close-in-service") == 0) &&
-        (InterlockedCompareExchange(&owner_entered, 0, 0) != 0) &&
+    if ((strcmp(scenario, "close-in-service") == 0) && (InterlockedCompareExchange(&owner_entered, 0, 0) != 0) &&
         (InterlockedExchange(&service_closed, 1) == 0))
     {
         Os_BackendRequestShutdown(E_OS_STATE);
     }
 }
-void Os_TimeTestBeforePending(void)
+void
+Os_TimeTestBeforePending(void)
 {
     if (strcmp(scenario, "close-before-pending") == 0)
     {
         Os_TimeClose();
     }
 }
-static DWORD WINAPI requester(void *argument)
+static DWORD WINAPI
+requester(void *argument)
 {
     uint64_t ticket = UINT64_C(777);
     unsigned i;
@@ -413,9 +409,7 @@ static DWORD WINAPI requester(void *argument)
         Os_TickCompletionType record = {0};
         native_check(Os_TargetAdvanceOneTick(epoch, &ticket) == E_OK);
         native_check(ticket == epoch);
-        if (i == 1u &&
-            (strncmp(scenario, "tick-mask-", 10u) == 0 ||
-             strncmp(scenario, "tick-owner-", 11u) == 0))
+        if (i == 1u && (strncmp(scenario, "tick-mask-", 10u) == 0 || strncmp(scenario, "tick-owner-", 11u) == 0))
         {
             started_at = GetTickCount();
             while (InterlockedCompareExchange(&tick_mask_observed, 0, 0) == 0)
@@ -494,15 +488,14 @@ static DWORD WINAPI requester(void *argument)
         native_check(ticket == epoch);
     }
     ticket = UINT64_C(777);
-    native_refuse(
-        Os_TargetAdvanceOneTick(0u, &ticket),
-        (strcmp(scenario, "epoch-max") == 0) ? E_OS_LIMIT : E_OS_VALUE);
+    native_refuse(Os_TargetAdvanceOneTick(0u, &ticket), (strcmp(scenario, "epoch-max") == 0) ? E_OS_LIMIT : E_OS_VALUE);
     native_check(ticket == UINT64_C(777));
     (void)InterlockedExchange(&producer_done, 1);
     Sleep(INFINITE);
     return 99u;
 }
-static void owner(void)
+static void
+owner(void)
 {
     Os_TargetTrace('E');
     if (strcmp(scenario, "replace-tick-running") == 0)
@@ -582,8 +575,7 @@ static void owner(void)
             check(GetCounterValue(1u, &value) == E_OK);
             check(GetElapsedValue(1u, &hardware_previous, &elapsed) == E_OK);
             check((value == hardware_previous) && (elapsed == 1u));
-            hardware[hardware_count++] =
-                (HardwareRecord){epoch, (uint32_t)xTaskGetTickCount(), value, elapsed};
+            hardware[hardware_count++] = (HardwareRecord){epoch, (uint32_t)xTaskGetTickCount(), value, elapsed};
         }
         if ((events & 1u) != 0u)
         {
@@ -615,7 +607,8 @@ static void owner(void)
         /* The next real Wait publishes completion after suspended membership. */
     }
 }
-static void monitor(void)
+static void
+monitor(void)
 {
     DWORD started_at = GetTickCount();
     if (strcmp(scenario, "tick-mask-all") == 0 || strcmp(scenario, "tick-mask-os") == 0)
@@ -654,15 +647,16 @@ static void monitor(void)
         Os_ActivationInfoType value;
         check(Os_TargetInspectActivation(0u, &value) == E_OK);
         check(
-            (value.state == (manual ? SUSPENDED : WAITING)) &&
-            (value.count == (manual ? 0u : 1u)) && (eTaskGetState(owner_handle) == eSuspended));
+            (value.state == (manual ? SUSPENDED : WAITING)) && (value.count == (manual ? 0u : 1u)) &&
+            (eTaskGetState(owner_handle) == eSuspended));
     }
     check(work_count == steps);
     check(app_count == (unsigned)(((initial_epoch + steps) / 10u) - (initial_epoch / 10u)));
     Os_TargetTrace('M');
     ShutdownOS(E_OK);
 }
-static void alarm_task(void)
+static void
+alarm_task(void)
 {
     ++alarm_entries;
     Os_TargetTrace('H');
@@ -670,7 +664,8 @@ static void alarm_task(void)
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     owner_handle = xTaskGetHandle("E");
     vPortSetInterruptHandler(31u, service_interrupt);
@@ -696,7 +691,8 @@ void StartupHook(void)
         ShutdownOS(E_OS_STATE);
     }
 }
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     unsigned i;
     if (strncmp(scenario, "tick-owner-", 11u) == 0)
@@ -757,7 +753,8 @@ void ShutdownHook(StatusType Error)
         ExitProcess(99u);
     }
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
         {0u, task_name_0, owner, 2u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
@@ -767,11 +764,10 @@ int main(int argc, char **argv)
     Os_AlarmConfigType   alarms[]   = {
         {0u, 0u, OS_ALARM_EVENT, 0u, 1u, NULL, 1u, 0u, 1u, 1u, 0u},
         {1u, 0u, OS_ALARM_EVENT, 0u, 2u, NULL, 1u, 0u, 10u, 10u, 0u}};
-    Os_TimeConfigType   time = {counters, 1u, alarms, 2u, 0u, 0u, 4u, NULL, NULL, 0u, NULL};
-    Os_TargetConfigType config =
-        {tasks, 3u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
-    scenario = (argc == 2) ? argv[1] : "thousand";
-    steps    = (strcmp(scenario, "thousand") == 0) ? 1000u : 1u;
+    Os_TimeConfigType   time   = {counters, 1u, alarms, 2u, 0u, 0u, 4u, NULL, NULL, 0u, NULL};
+    Os_TargetConfigType config = {tasks, 3u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
+    scenario                   = (argc == 2) ? argv[1] : "thousand";
+    steps                      = (strcmp(scenario, "thousand") == 0) ? 1000u : 1u;
     if (strcmp(scenario, "counter-order") == 0)
     {
         const Os_CounterConfigType first = counters[0];
@@ -786,10 +782,10 @@ int main(int argc, char **argv)
         steps              = 20u;
         time.counter_count = 2u;
     }
-    manual = (strncmp(scenario, "absolute-", 9u) == 0) ||
-        (strcmp(scenario, "relative-wrap") == 0) || (strcmp(scenario, "action-error") == 0) ||
-        (strcmp(scenario, "callback") == 0) || (strcmp(scenario, "counter-errors") == 0) ||
-        (strcmp(scenario, "category1-time") == 0) || (strcmp(scenario, "category2-time") == 0);
+    manual = (strncmp(scenario, "absolute-", 9u) == 0) || (strcmp(scenario, "relative-wrap") == 0) ||
+        (strcmp(scenario, "action-error") == 0) || (strcmp(scenario, "callback") == 0) ||
+        (strcmp(scenario, "counter-errors") == 0) || (strcmp(scenario, "category1-time") == 0) ||
+        (strcmp(scenario, "category2-time") == 0);
     if (strcmp(scenario, "category1-time") == 0)
     {
         config.category1_isrs = UINT32_C(1) << 31u;
@@ -807,8 +803,8 @@ int main(int argc, char **argv)
             alarms[0].task   = 2u;
         }
         else if (
-            (strcmp(scenario, "absolute-current") == 0) ||
-            (strcmp(scenario, "absolute-wide") == 0) || (strcmp(scenario, "callback") == 0))
+            (strcmp(scenario, "absolute-current") == 0) || (strcmp(scenario, "absolute-wide") == 0) ||
+            (strcmp(scenario, "callback") == 0))
         {
             alarms[0].action   = OS_ALARM_CALLBACK;
             alarms[0].callback = alarm_callback;
@@ -930,13 +926,12 @@ int main(int argc, char **argv)
     }
     if (strncmp(scenario, "config-", 7u) == 0)
     {
-        StatusType expected = ((strcmp(scenario, "config-counter-duplicate") == 0) ||
-                               (strcmp(scenario, "config-system-missing") == 0) ||
-                               (strcmp(scenario, "config-alarm-duplicate") == 0) ||
-                               (strcmp(scenario, "config-alarm-counter") == 0))
+        StatusType expected =
+            ((strcmp(scenario, "config-counter-duplicate") == 0) || (strcmp(scenario, "config-system-missing") == 0) ||
+             (strcmp(scenario, "config-alarm-duplicate") == 0) || (strcmp(scenario, "config-alarm-counter") == 0))
             ? E_OS_ID
             : E_OS_VALUE;
-        StatusType status   = Os_TargetPrepare(&config);
+        StatusType status = Os_TargetPrepare(&config);
         if (printf("prepare=%u\n", status) < 0)
         {
             return 99;

@@ -122,7 +122,8 @@ static boolean processing BSWM_VAR_CLEARED; /**< An arbitration is in flight. */
 
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-static BSWM_CODE void BswM_ResetPorts(void)
+static BSWM_CODE void
+BswM_ResetPorts(void)
 {
     for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i)
     {
@@ -135,12 +136,12 @@ static BSWM_CODE void BswM_ResetPorts(void)
     }
 }
 
-static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
+static BSWM_CODE boolean
+BswM_Valid(const BswM_ConfigType *config)
 {
-    boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
-        (config->channel_count != 0u) && (config->channel_count <= COMM_CHANNEL_CAPACITY) &&
-        ((config->action != NULL_PTR) || (ECU_CANSM_ENABLED == STD_ON) ||
-         (BSWM_LINSM_ACTIVE == STD_ON));
+    boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
+        (config->channel_count <= COMM_CHANNEL_CAPACITY) &&
+        ((config->action != NULL_PTR) || (ECU_CANSM_ENABLED == STD_ON) || (BSWM_LINSM_ACTIVE == STD_ON));
     if (valid)
     {
         for (uint16 i = 0u; (i < config->channel_count) && valid; ++i)
@@ -155,7 +156,8 @@ static BSWM_CODE boolean BswM_Valid(const BswM_ConfigType *config)
 }
 
 /* Called by the claimed processor only; arbitrates postponed inputs until none is left. */
-static BSWM_CODE void BswM_Process(void)
+static BSWM_CODE void
+BswM_Process(void)
 {
     boolean owner = TRUE;
     while (owner)
@@ -167,9 +169,7 @@ static BSWM_CODE void BswM_Process(void)
         SchM_Enter_BswM_BSWM_STATE();
         if (bswm_configuration != NULL_PTR)
         {
-            for (uint16 i = 0u;
-                 (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count);
-                 ++i)
+            for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count); ++i)
             {
                 BswM_PortType *port = &bswm_ports[i];
                 if (port->postponed != 0u)
@@ -204,7 +204,8 @@ static BSWM_CODE void BswM_Process(void)
 #if (ECU_CANSM_ENABLED == STD_ON) || (BSWM_LINSM_ACTIVE == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
+static BSWM_CODE uint16
+BswM_Network(NetworkHandleType network)
 {
     uint16 slot = COMM_CHANNEL_CAPACITY;
     if (bswm_configuration != NULL_PTR)
@@ -230,7 +231,8 @@ static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
 
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr)
+BSWM_CODE void
+BswM_Init(const BswM_ConfigType *ConfigPtr)
 {
     if (BswM_Valid(ConfigPtr))
     {
@@ -241,7 +243,8 @@ BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr)
     }
 }
 
-BSWM_CODE void BswM_Deinit(void)
+BSWM_CODE void
+BswM_Deinit(void)
 {
     SchM_Enter_BswM_BSWM_STATE();
     bswm_configuration = NULL_PTR;
@@ -251,7 +254,8 @@ BSWM_CODE void BswM_Deinit(void)
 
 /* MR12 RULE 8.7 VIOLATION: standard main function (SWS_BswM_00053) that the selected
  * all-IMMEDIATE profile does not schedule; see the BswM deviation record. */
-BSWM_CODE void BswM_MainFunction(void)
+BSWM_CODE void
+BswM_MainFunction(void)
 {
     /* SWS_BswM_00075 evaluates rules with DEFERRED inputs here. The selected
      * configuration contains only IMMEDIATE inputs, evaluated in their actual
@@ -259,14 +263,14 @@ BSWM_CODE void BswM_MainFunction(void)
      */
 }
 
-BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMode)
+BSWM_CODE void
+BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMode)
 {
     boolean owner = FALSE;
     SchM_Enter_BswM_BSWM_STATE();
     if ((bswm_configuration != NULL_PTR) && (RequestedMode <= COMM_FULL_COMMUNICATION))
     {
-        for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count);
-             ++i)
+        for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count); ++i)
         {
             if (Network == bswm_configuration->channels[i])
             {
@@ -295,9 +299,8 @@ BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType Re
 #if (ECU_CANSM_ENABLED == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-BSWM_CODE void BswM_CanSM_CurrentState(
-    NetworkHandleType          Network,
-    CanSM_BswMCurrentStateType CurrentState)
+BSWM_CODE void
+BswM_CanSM_CurrentState(NetworkHandleType Network, CanSM_BswMCurrentStateType CurrentState)
 {
     SchM_Enter_BswM_BSWM_STATE();
     const uint16 slot = BswM_Network(Network);
@@ -308,7 +311,8 @@ BSWM_CODE void BswM_CanSM_CurrentState(
     SchM_Exit_BswM_BSWM_STATE();
 }
 
-BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *state)
+BSWM_CODE Std_ReturnType
+BswM_GetCanSMState(NetworkHandleType network, uint8 *state)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_BswM_BSWM_STATE();
@@ -328,7 +332,8 @@ BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *st
 #if (BSWM_LINSM_ACTIVE == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-BSWM_CODE void BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType CurrentState)
+BSWM_CODE void
+BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType CurrentState)
 {
     SchM_Enter_BswM_BSWM_STATE();
     const uint16 slot = BswM_Network(Network);
@@ -339,9 +344,8 @@ BSWM_CODE void BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType
     SchM_Exit_BswM_BSWM_STATE();
 }
 
-BSWM_CODE void BswM_LinSM_CurrentSchedule(
-    NetworkHandleType   Network,
-    LinIf_SchHandleType CurrentSchedule)
+BSWM_CODE void
+BswM_LinSM_CurrentSchedule(NetworkHandleType Network, LinIf_SchHandleType CurrentSchedule)
 {
     SchM_Enter_BswM_BSWM_STATE();
     const uint16 slot = BswM_Network(Network);
@@ -352,7 +356,8 @@ BSWM_CODE void BswM_LinSM_CurrentSchedule(
     SchM_Exit_BswM_BSWM_STATE();
 }
 
-BSWM_CODE Std_ReturnType BswM_GetLinSMState(NetworkHandleType network, LinSM_ModeType *state)
+BSWM_CODE Std_ReturnType
+BswM_GetLinSMState(NetworkHandleType network, LinSM_ModeType *state)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_BswM_BSWM_STATE();
@@ -387,9 +392,8 @@ BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule)
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
-BSWM_CODE void BswM_Dcm_CommunicationMode_CurrentState(
-    NetworkHandleType         Network,
-    Dcm_CommunicationModeType RequestedMode)
+BSWM_CODE void
+BswM_Dcm_CommunicationMode_CurrentState(NetworkHandleType Network, Dcm_CommunicationModeType RequestedMode)
 {
     const boolean stop_tx                     = (RequestedMode & 1u) != 0u;
     const boolean stop_rx                     = (RequestedMode & 2u) != 0u;

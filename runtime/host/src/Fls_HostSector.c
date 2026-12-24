@@ -29,11 +29,10 @@
  *  [02] PRIVATE MACROS
  * ============================================================================ */
 
-#define FLS_HOST_ERASED_16                                                                   \
-    FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED,     \
-        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
-        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
-        FLS_HOST_ERASED
+#define FLS_HOST_ERASED_16                                                                                    \
+    FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED,     \
+        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, \
+        FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED, FLS_HOST_ERASED
 
 /* ============================================================================
  *  [03] PRIVATE TYPES
@@ -52,13 +51,14 @@ typedef struct
 static boolean cut_armed;         /**< A test cut is armed; protected by FLS_STATE. */
 static uint32  bytes_until_cut;   /**< Countdown protected by FLS_STATE. */
 static uint8  *interrupted_image; /**< RAM-only mirror borrowed across a simulated power cycle. */
-static uint32  image_size; /**< Size of the last successful open, including across a test cut. */
+static uint32  image_size;        /**< Size of the last successful open, including across a test cut. */
 
 /* ============================================================================
  *  [05] PRIVATE FUNCTIONS
  * ============================================================================ */
 
-static boolean can_program(const uint8 *current, const uint8 *source, uint32 length)
+static boolean
+can_program(const uint8 *current, const uint8 *source, uint32 length)
 {
     boolean valid = TRUE;
     for (uint32 i = 0u; (i < length) && valid; ++i)
@@ -68,7 +68,8 @@ static boolean can_program(const uint8 *current, const uint8 *source, uint32 len
     return valid;
 }
 
-static int seek_offset(FILE *file, uint32 offset)
+static int
+seek_offset(FILE *file, uint32 offset)
 {
 #if defined(_WIN32)
     return _fseeki64(file, (sint64)offset, SEEK_SET);
@@ -77,7 +78,8 @@ static int seek_offset(FILE *file, uint32 offset)
 #endif
 }
 
-static boolean write_erased(FILE *file, uint32 length)
+static boolean
+write_erased(FILE *file, uint32 length)
 {
     static const uint8 erased[128] = {
         FLS_HOST_ERASED_16,
@@ -100,7 +102,8 @@ static boolean write_erased(FILE *file, uint32 length)
     return written;
 }
 
-static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint32 length)
+static boolean
+persist(const char *path, const uint8 *bytes, uint32 offset, uint32 length)
 {
     boolean written = TRUE;
     if ((path != NULL_PTR) && (length != 0u))
@@ -111,8 +114,8 @@ static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint
         {
             if (seek_offset(file, offset) == 0)
             {
-                written = (bytes == NULL_PTR) ? write_erased(file, length)
-                                              : (fwrite(bytes, 1u, length, file) == length);
+                written =
+                    (bytes == NULL_PTR) ? write_erased(file, length) : (fwrite(bytes, 1u, length, file) == length);
             }
             if (fclose(file) != 0)
             {
@@ -123,7 +126,8 @@ static boolean persist(const char *path, const uint8 *bytes, uint32 offset, uint
     return written;
 }
 
-static Fls_HostCutType take_cut(void)
+static Fls_HostCutType
+take_cut(void)
 {
     SchM_Enter_Fls_FLS_STATE();
     const Fls_HostCutType cut = {cut_armed, bytes_until_cut};
@@ -132,7 +136,8 @@ static Fls_HostCutType take_cut(void)
     return cut;
 }
 
-static void retain_cut(uint32 remaining)
+static void
+retain_cut(uint32 remaining)
 {
     SchM_Enter_Fls_FLS_STATE();
     /* An injection made during this step applies to the next mutation. */
@@ -148,7 +153,8 @@ static void retain_cut(uint32 remaining)
  *  [06] PUBLIC API
  * ============================================================================ */
 
-void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
+void
+Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
 {
     SchM_Enter_Fls_FLS_STATE();
     cut_armed       = TRUE;
@@ -156,7 +162,8 @@ void Fls_HostInjectPowerLossAfterBytes(uint32 remaining_bytes)
     SchM_Exit_Fls_FLS_STATE();
 }
 
-Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
+Std_ReturnType
+Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
 {
     const char    *path   = storage->backing_file;
     uint8         *image  = storage->image;
@@ -177,8 +184,7 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
         FILE *file = fopen(path, "rb");
         if (file != NULL)
         {
-            if ((fread(image, 1u, size, file) == size) && (fgetc(file) == EOF) &&
-                (ferror(file) == 0))
+            if ((fread(image, 1u, size, file) == size) && (fgetc(file) == EOF) && (ferror(file) == 0))
             {
                 result = E_OK;
             }
@@ -212,11 +218,8 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
     return result;
 }
 
-Fls_HostResultType Fls_HostSectorCommit(
-    const Fls_StorageType *storage,
-    uint32                 offset,
-    const uint8           *source,
-    uint32                 length)
+Fls_HostResultType
+Fls_HostSectorCommit(const Fls_StorageType *storage, uint32 offset, const uint8 *source, uint32 length)
 {
     const char           *path      = storage->backing_file;
     uint8                *image     = storage->image;

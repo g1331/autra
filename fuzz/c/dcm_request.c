@@ -37,21 +37,9 @@ enum
 static Std_ReturnType read_did(uint8 *data);
 static void           authentication(uint8 state);
 /* Restored before each input, so that an input runs alone as it does when replayed. */
-static const Dcm_ConnectionConfigType defaults_connection[] = {
-    {RX, TX, CHANNEL, ROUTER, NULL_PTR, 0u}};
-static const Dcm_ConfigType defaults = {
-    defaults_connection,
-    1u,
-    0x1234u,
-    read_did,
-    4u,
-    50u,
-    5000u,
-    5u,
-    64u,
-    authentication,
-    0u,
-    NULL_PTR};
+static const Dcm_ConnectionConfigType defaults_connection[] = {{RX, TX, CHANNEL, ROUTER, NULL_PTR, 0u}};
+static const Dcm_ConfigType           defaults =
+    {defaults_connection, 1u, 0x1234u, read_did, 4u, 50u, 5000u, 5u, 64u, authentication, 0u, NULL_PTR};
 static Dcm_ConfigType config;
 static const uint8   *input;
 static size_t         input_size;
@@ -90,12 +78,14 @@ static boolean                                  checked;
 static boolean                                  comm_active;
 static Rte_ModeType_DcmDiagnosticSessionControl session_mode;
 
-static void DcmFuzz_Fail(int line, const char *condition)
+static void
+DcmFuzz_Fail(int line, const char *condition)
 {
     (void)fprintf(stderr, "dcm_request.c:%d: check failed: %s\n", line, condition);
     abort();
 }
-static boolean take(uint8 *value)
+static boolean
+take(uint8 *value)
 {
     boolean available = FALSE;
     if (input_at < input_size)
@@ -106,16 +96,19 @@ static boolean take(uint8 *value)
     }
     return available;
 }
-static boolean no_response(uint8 sid)
+static boolean
+no_response(uint8 sid)
 {
     return ((sid >= 0x40u) && (sid <= 0x7fu)) || (sid >= 0xc0u);
 }
-static boolean known_service(uint8 sid)
+static boolean
+known_service(uint8 sid)
 {
     return (sid == 0x10u) || (sid == 0x22u) || (sid == 0x3eu);
 }
 
-static Std_ReturnType read_did(uint8 *data)
+static Std_ReturnType
+read_did(uint8 *data)
 {
     data[0] = 0x12u;
     data[1] = 0x34u;
@@ -123,23 +116,26 @@ static Std_ReturnType read_did(uint8 *data)
     data[3] = 0x78u;
     return read_result;
 }
-static void authentication(uint8 state)
+static void
+authentication(uint8 state)
 {
     CHECK(state == 0u);
 }
 /* Diagnostic state notifications name the connection's channel (SWS_Dcm_01376, 01377). */
-void ComM_DCM_ActiveDiagnostic(NetworkHandleType channel)
+void
+ComM_DCM_ActiveDiagnostic(NetworkHandleType channel)
 {
     CHECK(channel == CHANNEL);
     comm_active = TRUE;
 }
-void ComM_DCM_InactiveDiagnostic(NetworkHandleType channel)
+void
+ComM_DCM_InactiveDiagnostic(NetworkHandleType channel)
 {
     CHECK(channel == CHANNEL);
     comm_active = FALSE;
 }
-Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
-    Rte_ModeType_DcmDiagnosticSessionControl next)
+Std_ReturnType
+SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionControl next)
 {
     CHECK(
         next == RTE_MODE_DcmDiagnosticSessionControl_DCM_DEFAULT_SESSION ||
@@ -151,11 +147,12 @@ Std_ReturnType SchM_Switch_Dcm_DcmDiagnosticSessionControl(
 /* A complete response answers the request per ISO 14229-1 (SWS_Dcm_01622): `7F SID NRC` or
  * SID + 0x40. A service outside the table is refused with NRC 0x11 (SWS_Dcm_00197); a set
  * suppressPosRspMsgIndicationBit allows only negative responses (SWS_Dcm_00200). */
-static void check_response(void)
+static void
+check_response(void)
 {
-    const uint8   sid        = request[0];
-    const boolean suppressed = ((sid == 0x10u) || (sid == 0x3eu)) && (request_length >= 2u) &&
-        ((request[1] & 0x80u) != 0u);
+    const uint8   sid = request[0];
+    const boolean suppressed =
+        ((sid == 0x10u) || (sid == 0x3eu)) && (request_length >= 2u) && ((request[1] & 0x80u) != 0u);
     if (response[0] == 0x7fu)
     {
         CHECK(tx_length == 3u && response[1] == sid && response[2] != 0u);
@@ -171,7 +168,8 @@ static void check_response(void)
  * TxTpDataCnt bytes back, which needs unconfirmed bytes; no retry information confirms. Data
  * never exceeds the response, available bytes never exceed what is left (SWS_Dcm_00350),
  * and a retried byte equals its first copy. */
-static BufReq_ReturnType copy(PduIdType id, PduLengthType length, const RetryInfoType *retry)
+static BufReq_ReturnType
+copy(PduIdType id, PduLengthType length, const RetryInfoType *retry)
 {
     uint8            *data      = (length > 0u) ? malloc(length) : NULL_PTR;
     const PduInfoType info      = {data, NULL_PTR, length};
@@ -185,9 +183,7 @@ static BufReq_ReturnType copy(PduIdType id, PduLengthType length, const RetryInf
         valid = (retry->TxTpDataCnt <= (PduLengthType)(tx_position - tx_confirmed));
         start = valid ? (PduLengthType)(tx_position - retry->TxTpDataCnt) : start;
     }
-    else if (
-        (retry != NULL_PTR) && (retry->TpDataState != TP_DATACONF) &&
-        (retry->TpDataState != TP_CONFPENDING))
+    else if ((retry != NULL_PTR) && (retry->TpDataState != TP_DATACONF) && (retry->TpDataState != TP_CONFPENDING))
     {
         valid = FALSE;
     }
@@ -234,7 +230,8 @@ static BufReq_ReturnType copy(PduIdType id, PduLengthType length, const RetryInf
 }
 /* From the request's acceptance to the confirmation of its response the connection is
  * blocked, and one request has at most one response (SWS_Dcm_00241, 01678, 00118). */
-static void confirm(PduIdType id, Std_ReturnType result)
+static void
+confirm(PduIdType id, Std_ReturnType result)
 {
     const boolean ends = (id == TX) && tx_pending;
     Dcm_TpTxConfirmation(id, result);
@@ -246,7 +243,8 @@ static void confirm(PduIdType id, Std_ReturnType result)
 }
 /* The response of the current request, within the configured buffer (SWS_Dcm_00115), never
  * for the SIDs excluded by DcmRespondAllRequest = FALSE (SWS_Dcm_00084). */
-Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType
+PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
 {
     CHECK(id == ROUTER && info != NULL_PTR && info->MetaDataPtr == NULL_PTR);
     CHECK(info->SduLength > 0u && info->SduLength <= config.buffer_length);
@@ -278,7 +276,8 @@ Std_ReturnType PduR_DcmTransmit(PduIdType id, const PduInfoType *info)
     return transmit_result;
 }
 
-static void start(PduIdType id, PduLengthType length, const PduInfoType *info)
+static void
+start(PduIdType id, PduLengthType length, const PduInfoType *info)
 {
     PduLengthType           size   = 0xffffu;
     const BufReq_ReturnType result = Dcm_StartOfReception(id, info, length, &size);
@@ -296,7 +295,8 @@ static void start(PduIdType id, PduLengthType length, const PduInfoType *info)
     }
 }
 /* Accepted data fits the announced request and the free space is reported (SWS_Dcm_00443). */
-static void copy_rx(PduIdType id, const uint8 *bytes, PduLengthType length)
+static void
+copy_rx(PduIdType id, const uint8 *bytes, PduLengthType length)
 {
     uint8            *data = (length > 0u) ? malloc(length) : NULL_PTR;
     const PduInfoType info = {data, NULL_PTR, length};
@@ -319,7 +319,8 @@ static void copy_rx(PduIdType id, const uint8 *bytes, PduLengthType length)
 }
 /* Only a complete reception indicated with E_OK is a request (SWS_Dcm_00111, 00344). Without
  * communication its processing is not required, so it is not expected to block. */
-static void indicate(PduIdType id, Std_ReturnType result)
+static void
+indicate(PduIdType id, Std_ReturnType result)
 {
     if ((id == RX) && rx_open)
     {
@@ -340,7 +341,8 @@ static void indicate(PduIdType id, Std_ReturnType result)
 /* A service outside the table is answered with NRC 0x11 (SWS_Dcm_00197); in full
  * communication something is sent by P2ServerMax, one period of slack for the indication
  * (SWS_Dcm_00024). */
-static void main_function(void)
+static void
+main_function(void)
 {
     Dcm_MainFunction();
     request_waiting = FALSE;
@@ -350,7 +352,8 @@ static void main_function(void)
         CHECK(request_answered || (request_periods <= config.p2_ticks));
     }
 }
-static void enter(uint8 next, NetworkHandleType channel)
+static void
+enter(uint8 next, NetworkHandleType channel)
 {
     if (channel == CHANNEL)
     {
@@ -370,7 +373,8 @@ static void enter(uint8 next, NetworkHandleType channel)
         Dcm_ComM_FullComModeEntered(channel);
     }
 }
-static void restart(void)
+static void
+restart(void)
 {
     Dcm_Init(&config);
     /* Init ends every request and retires an awaited response; communication restarts with
@@ -382,14 +386,16 @@ static void restart(void)
     request_full    = FALSE;
     tx_pending      = FALSE;
 }
-static void receive(const uint8 *bytes, PduLengthType length)
+static void
+receive(const uint8 *bytes, PduLengthType length)
 {
     const PduInfoType info = {NULL_PTR, NULL_PTR, 0u};
     start(RX, length, &info);
     copy_rx(RX, bytes, length);
     indicate(RX, E_OK);
 }
-static void behave(uint8 value)
+static void
+behave(uint8 value)
 {
     transmit_result       = ((value & 1u) != 0u) ? E_NOT_OK : E_OK;
     copy_inside           = ((value & 2u) != 0u) ? TRUE : FALSE;
@@ -397,7 +403,8 @@ static void behave(uint8 value)
     confirm_inside_result = ((value & 8u) != 0u) ? E_NOT_OK : E_OK;
     read_result           = ((value & 16u) != 0u) ? E_NOT_OK : E_OK;
 }
-static boolean take_bytes(uint8 *bytes, PduLengthType length)
+static boolean
+take_bytes(uint8 *bytes, PduLengthType length)
 {
     PduLengthType i;
     boolean       complete = TRUE;
@@ -407,7 +414,8 @@ static boolean take_bytes(uint8 *bytes, PduLengthType length)
     }
     return complete;
 }
-static void configure(void)
+static void
+configure(void)
 {
     static const uint16 dids[4] = {0x1234u, 0xf40du, 0xf81fu, 0xf4ffu};
     uint8               value   = 0u;
@@ -427,7 +435,8 @@ static void configure(void)
         config.max_did_to_read = (uint16)(((uint32)value >> 3u) & 3u);
     }
 }
-static boolean start_input(uint8 value)
+static boolean
+start_input(uint8 value)
 {
     uint8         low = 0u;
     uint8         bytes[7];
@@ -441,16 +450,14 @@ static boolean start_input(uint8 value)
         complete       = take_bytes(bytes, info.SduLength);
         if (complete)
         {
-            start(
-                ((value & 0x80u) != 0u) ? (PduIdType)(RX + 1u) : RX,
-                length,
-                ((low & 8u) != 0u) ? NULL_PTR : &info);
+            start(((value & 0x80u) != 0u) ? (PduIdType)(RX + 1u) : RX, length, ((low & 8u) != 0u) ? NULL_PTR : &info);
         }
     }
     return complete;
 }
 
-static boolean copy_input(uint8 value)
+static boolean
+copy_input(uint8 value)
 {
     uint8         kind     = 0u;
     uint8         count    = 0u;
@@ -463,15 +470,13 @@ static boolean copy_input(uint8 value)
         {
             retry.TpDataState = (TpDataStateType)(retry_kind - 1u);
         }
-        (void)copy(
-            ((kind & 0x80u) != 0u) ? (PduIdType)(TX + 1u) : TX,
-            value,
-            (retry_kind == 0u) ? NULL_PTR : &retry);
+        (void)copy(((kind & 0x80u) != 0u) ? (PduIdType)(TX + 1u) : TX, value, (retry_kind == 0u) ? NULL_PTR : &retry);
     }
     return complete;
 }
 
-static void update_session(uint8 value)
+static void
+update_session(uint8 value)
 {
     if ((value & 1u) != 0u)
     {
@@ -483,7 +488,8 @@ static void update_session(uint8 value)
     }
 }
 
-static void run_periods(uint8 value)
+static void
+run_periods(uint8 value)
 {
     uint8 i;
     for (i = 0u; i <= (value & 3u); ++i)
@@ -492,7 +498,8 @@ static void run_periods(uint8 value)
     }
 }
 
-static void operate(void)
+static void
+operate(void)
 {
     uint8 op    = 0u;
     uint8 value = 0u;
@@ -515,9 +522,7 @@ static void operate(void)
                 copy_rx(RX, bytes, value);
                 break;
             case 2u:
-                indicate(
-                    ((value & 2u) != 0u) ? (PduIdType)(RX + 1u) : RX,
-                    ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
+                indicate(((value & 2u) != 0u) ? (PduIdType)(RX + 1u) : RX, ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
                 break;
             case 3u:
                 run_periods(value);
@@ -529,14 +534,10 @@ static void operate(void)
                 }
                 break;
             case 5u:
-                confirm(
-                    ((value & 2u) != 0u) ? (PduIdType)(TX + 1u) : TX,
-                    ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
+                confirm(((value & 2u) != 0u) ? (PduIdType)(TX + 1u) : TX, ((value & 1u) != 0u) ? E_NOT_OK : E_OK);
                 break;
             case 6u:
-                enter(
-                    (uint8)(value % 3u),
-                    ((value & 0x80u) != 0u) ? (NetworkHandleType)(CHANNEL + 1u) : CHANNEL);
+                enter((uint8)(value % 3u), ((value & 0x80u) != 0u) ? (NetworkHandleType)(CHANNEL + 1u) : CHANNEL);
                 break;
             case 7u:
                 update_session(value);
@@ -563,7 +564,8 @@ static void operate(void)
 /* With the transport finishing its sessions, the request in progress ends, the S3Server
  * returns to the default session and Dcm becomes inactive (SWS_Dcm_01670, 01374, 01375);
  * then a TesterPresent is accepted and answered positively (SWS_Dcm_00241, 00251). */
-static void converge(void)
+static void
+converge(void)
 {
     static const uint8 tester[2] = {0x3eu, 0x00u};
     Dcm_SesCtrlType    session   = 0u;
@@ -592,7 +594,8 @@ static void converge(void)
     CHECK(response[0] == 0x7eu && response[1] == 0x00u && !comm_active);
 }
 
-int DcmFuzz_TestOneInput(const uint8 *data, size_t size)
+int
+DcmFuzz_TestOneInput(const uint8 *data, size_t size)
 {
     input      = data;
     input_size = size;

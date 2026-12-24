@@ -126,7 +126,7 @@ class BswSourceContracts(unittest.TestCase):
                         )
                 scheduler = (ROOT / f"tests/c/fixtures/SchM_{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"void {module}_MainFunction(void);", scheduler)
-                self.assertRegex(source, rf"(?m)^{module.upper()}_CODE void {module}_MainFunction\(void\)")
+                self.assertRegex(source, rf"(?m)^{module.upper()}_CODE void\s+{module}_MainFunction\(void\)")
                 header = (self.bsw / f"comm/{module}/include/{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"#ifndef {module.upper()}_H\n#define {module.upper()}_H", header)
 
@@ -166,7 +166,7 @@ class BswSourceContracts(unittest.TestCase):
         self.assertIn("CanSM_BswMCurrentStateType", header)
         self.assertNotIn("CanSM_MainFunction", header)
         self.assertEqual(source.count("CanSM_MainFunction("), 1)
-        self.assertIn("CANSM_CODE void CanSM_MainFunction(void)", source)
+        self.assertRegex(source, r"(?m)^CANSM_CODE void\s+CanSM_MainFunction\(void\)")
         public = set(re.findall(r"(?m)^CANSM_CODE\s+\w+\s+(CanSM_\w+)\(", source))
         self.assertEqual(public - {"CanSM_MainFunction"}, set(re.findall(r"\b(CanSM_\w+)\(", header)))
         for callback in ("ControllerBusOff", "ControllerModeIndication", "TxTimeoutException"):
@@ -222,7 +222,7 @@ class BswSourceContracts(unittest.TestCase):
         for kind in ("NetworkHandleType", "PduIdType", "PduInfoType", "Nm_ModeType", "Nm_StateType", "Std_ReturnType"):
             self.assertIn(kind, header)
         self.assertNotIn("CanNm_MainFunction", header)
-        self.assertIn("CANNM_CODE void CanNm_MainFunction(void)", source)
+        self.assertRegex(source, r"(?m)^CANNM_CODE void\s+CanNm_MainFunction\(void\)")
         public = set(re.findall(r"(?m)^CANNM_CODE\s+\w+\s+(CanNm_\w+)\(", source))
         self.assertEqual(public - {"CanNm_MainFunction"}, set(re.findall(r"\b(CanNm_\w+)\(", header)))
         for private in ("CanNm_ChannelStateType", "CanNm_NoticeType"):

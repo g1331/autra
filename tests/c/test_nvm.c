@@ -42,9 +42,8 @@
 #define DEM_EVT_REQ   103u
 #define DEM_EVT_WPROT 104u
 
-static const uint8 payload9[PAYLOAD_SIZE] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-static const uint8 defaults9[PAYLOAD_SIZE] =
-    {0x63u, 0x28u, 0x77u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u};
+static const uint8 payload9[PAYLOAD_SIZE]  = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+static const uint8 defaults9[PAYLOAD_SIZE] = {0x63u, 0x28u, 0x77u, 0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u};
 static const uint8 defaults4[SMALL_SIZE]   = {0xAAu, 0xBBu, 0xCCu, 0xDDu};
 static const uint8 dataset_rom[SMALL_SIZE] = {0xDEu, 0xADu, 0xBEu, 0xEFu};
 
@@ -161,16 +160,14 @@ static boolean inject_read_fail_active;
 static uint16  memif_cancel_count;
 static boolean notify_nvm_on_fee_done;
 
-static void check_unlocked(void)
+static void
+check_unlocked(void)
 {
     TEST_ASSERT_EQUAL_UINT8(0u, lock_depth);
 }
 
-static Std_ReturnType wrap_read(
-    uint16 BlockNumber,
-    uint16 BlockOffset,
-    uint8 *DataBufferPtr,
-    uint16 Length)
+static Std_ReturnType
+wrap_read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length)
 {
     check_unlocked();
     if ((inject_fail_read_slot == BlockNumber) && (inject_fail_read_times > 0u))
@@ -183,7 +180,8 @@ static Std_ReturnType wrap_read(
     return Fee_Read(BlockNumber, BlockOffset, DataBufferPtr, Length);
 }
 
-static Std_ReturnType wrap_write(uint16 BlockNumber, const uint8 *DataBufferPtr)
+static Std_ReturnType
+wrap_write(uint16 BlockNumber, const uint8 *DataBufferPtr)
 {
     check_unlocked();
     if ((inject_fail_write_slot == BlockNumber) && (inject_fail_write_times > 0u))
@@ -196,7 +194,8 @@ static Std_ReturnType wrap_write(uint16 BlockNumber, const uint8 *DataBufferPtr)
     return Fee_Write(BlockNumber, DataBufferPtr);
 }
 
-static void wrap_cancel(void)
+static void
+wrap_cancel(void)
 {
     check_unlocked();
     ++memif_cancel_count;
@@ -205,13 +204,15 @@ static void wrap_cancel(void)
     Fee_Cancel();
 }
 
-static MemIf_StatusType wrap_status(void)
+static MemIf_StatusType
+wrap_status(void)
 {
     check_unlocked();
     return Fee_GetStatus();
 }
 
-static MemIf_JobResultType wrap_job_result(void)
+static MemIf_JobResultType
+wrap_job_result(void)
 {
     check_unlocked();
     if (inject_read_fail_active)
@@ -227,13 +228,15 @@ static MemIf_JobResultType wrap_job_result(void)
     return Fee_GetJobResult();
 }
 
-static Std_ReturnType wrap_invalidate(uint16 BlockNumber)
+static Std_ReturnType
+wrap_invalidate(uint16 BlockNumber)
 {
     check_unlocked();
     return Fee_InvalidateBlock(BlockNumber);
 }
 
-static Std_ReturnType wrap_erase(uint16 BlockNumber)
+static Std_ReturnType
+wrap_erase(uint16 BlockNumber)
 {
     check_unlocked();
     return Fee_EraseImmediateBlock(BlockNumber);
@@ -252,12 +255,12 @@ static const MemIf_DeviceConfigType memif_devices[1] = {{
 
 #define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
-const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType
-    MemIf_Config = {memif_devices, 1u, TRUE};
+const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {memif_devices, 1u, TRUE};
 #define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 
-static Std_ReturnType record_dem(uint16 EventId, uint8 EventStatus)
+static Std_ReturnType
+record_dem(uint16 EventId, uint8 EventStatus)
 {
     check_unlocked();
     if (dem_count < 16u)
@@ -269,7 +272,8 @@ static Std_ReturnType record_dem(uint16 EventId, uint8 EventStatus)
     return E_OK;
 }
 
-static Std_ReturnType record_single_cb(NvM_BlockRequestType req, NvM_RequestResultType res)
+static Std_ReturnType
+record_single_cb(NvM_BlockRequestType req, NvM_RequestResultType res)
 {
     check_unlocked();
     ++single_cb_count;
@@ -278,7 +282,8 @@ static Std_ReturnType record_single_cb(NvM_BlockRequestType req, NvM_RequestResu
     return E_OK;
 }
 
-static Std_ReturnType record_order_lo(NvM_BlockRequestType req, NvM_RequestResultType res)
+static Std_ReturnType
+record_order_lo(NvM_BlockRequestType req, NvM_RequestResultType res)
 {
     (void)req;
     (void)res;
@@ -290,7 +295,8 @@ static Std_ReturnType record_order_lo(NvM_BlockRequestType req, NvM_RequestResul
     return E_OK;
 }
 
-static Std_ReturnType record_order_hi(NvM_BlockRequestType req, NvM_RequestResultType res)
+static Std_ReturnType
+record_order_hi(NvM_BlockRequestType req, NvM_RequestResultType res)
 {
     (void)req;
     (void)res;
@@ -302,7 +308,8 @@ static Std_ReturnType record_order_hi(NvM_BlockRequestType req, NvM_RequestResul
     return E_OK;
 }
 
-static Std_ReturnType record_order_imm(NvM_BlockRequestType req, NvM_RequestResultType res)
+static Std_ReturnType
+record_order_imm(NvM_BlockRequestType req, NvM_RequestResultType res)
 {
     (void)req;
     (void)res;
@@ -314,7 +321,8 @@ static Std_ReturnType record_order_imm(NvM_BlockRequestType req, NvM_RequestResu
     return E_OK;
 }
 
-static void record_multi_cb(NvM_MultiBlockRequestType req, NvM_RequestResultType res)
+static void
+record_multi_cb(NvM_MultiBlockRequestType req, NvM_RequestResultType res)
 {
     check_unlocked();
     ++multi_cb_count;
@@ -322,7 +330,8 @@ static void record_multi_cb(NvM_MultiBlockRequestType req, NvM_RequestResultType
     multi_cb_res = res;
 }
 
-static Std_ReturnType custom_init_cb(NvM_InitBlockRequestType req)
+static Std_ReturnType
+custom_init_cb(NvM_InitBlockRequestType req)
 {
     (void)req;
     check_unlocked();
@@ -575,35 +584,44 @@ static NvM_ConfigType rich_cfg = {
     .dem                    = {record_dem, DEM_EVT_LOR, DEM_EVT_INT, DEM_EVT_REQ, DEM_EVT_WPROT},
 };
 
-void SchM_Enter_NvM_NVM_STATE(void)
+void
+SchM_Enter_NvM_NVM_STATE(void)
 {
     ++lock_depth;
 }
-void SchM_Exit_NvM_NVM_STATE(void)
+void
+SchM_Exit_NvM_NVM_STATE(void)
 {
     TEST_ASSERT_GREATER_THAN_UINT8(0u, lock_depth);
     --lock_depth;
 }
-void SchM_Enter_Fee_FEE_STATE(void)
+void
+SchM_Enter_Fee_FEE_STATE(void)
 {
 }
-void SchM_Exit_Fee_FEE_STATE(void)
+void
+SchM_Exit_Fee_FEE_STATE(void)
 {
 }
-void SchM_Enter_MemAcc_MEMACC_STATE(void)
+void
+SchM_Enter_MemAcc_MEMACC_STATE(void)
 {
 }
-void SchM_Exit_MemAcc_MEMACC_STATE(void)
+void
+SchM_Exit_MemAcc_MEMACC_STATE(void)
 {
 }
-void SchM_Enter_Fls_FLS_STATE(void)
+void
+SchM_Enter_Fls_FLS_STATE(void)
 {
 }
-void SchM_Exit_Fls_FLS_STATE(void)
+void
+SchM_Exit_Fls_FLS_STATE(void)
 {
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     check_unlocked();
@@ -618,7 +636,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     (void)ApiId;
@@ -633,7 +652,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-static void settle_fee(void)
+static void
+settle_fee(void)
 {
     for (unsigned step = 0u; (step < 512u) && (Fee_GetStatus() != MEMIF_IDLE); ++step)
     {
@@ -644,7 +664,8 @@ static void settle_fee(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fee_GetStatus());
 }
 
-static void pump_nvm(unsigned steps)
+static void
+pump_nvm(unsigned steps)
 {
     for (unsigned step = 0u; step < steps; ++step)
     {
@@ -653,8 +674,7 @@ static void pump_nvm(unsigned steps)
         Fee_MainFunction();
         MemAcc_MainFunction();
         Fls_MainFunction();
-        if (notify_nvm_on_fee_done && (after_submit != MEMIF_IDLE) &&
-            (Fee_GetStatus() == MEMIF_IDLE))
+        if (notify_nvm_on_fee_done && (after_submit != MEMIF_IDLE) && (Fee_GetStatus() == MEMIF_IDLE))
         {
             if (Fee_GetJobResult() == MEMIF_JOB_OK)
             {
@@ -668,14 +688,16 @@ static void pump_nvm(unsigned steps)
     }
 }
 
-static NvM_RequestResultType status_of(NvM_BlockIdType id)
+static NvM_RequestResultType
+status_of(NvM_BlockIdType id)
 {
     NvM_RequestResultType result = 0xFFu;
     TEST_ASSERT_EQUAL_UINT(E_OK, NvM_GetErrorStatus(id, &result));
     return result;
 }
 
-static boolean dem_saw(uint16 event_id, uint8 status)
+static boolean
+dem_saw(uint16 event_id, uint8 status)
 {
     for (uint16 i = 0u; i < dem_count; ++i)
     {
@@ -687,7 +709,8 @@ static boolean dem_saw(uint16 event_id, uint8 status)
     return FALSE;
 }
 
-static void reset_counters(void)
+static void
+reset_counters(void)
 {
     lock_depth                  = 0u;
     det_expecting               = FALSE;
@@ -714,7 +737,8 @@ static void reset_counters(void)
     rich_cfg.job_prioritization = TRUE;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     reset_counters();
     for (uint32 i = 0u; i < (uint32)sizeof(image); ++i)
@@ -729,7 +753,8 @@ void setUp(void)
     NvM_Init(NULL_PTR);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     MemAcc_DeInit();
     Fls_HostInjectPowerLossAfterBytes(0u);
@@ -738,7 +763,8 @@ void tearDown(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
 }
 
-static void test_SWS_NvM_00410_writes_payload_and_crc_before_reporting_success(void)
+static void
+test_SWS_NvM_00410_writes_payload_and_crc_before_reporting_success(void)
 {
     /* Verifies: SWS_NvM_00015, 00185, 00208, 00210, 00212, 00256, 00270, 00280, 00346 */
     uint8 stored[PAYLOAD_SIZE + 1u] = {0u};
@@ -760,7 +786,8 @@ static void test_SWS_NvM_00410_writes_payload_and_crc_before_reporting_success(v
     TEST_ASSERT_EQUAL_HEX8(0x4Bu, stored[PAYLOAD_SIZE]);
 }
 
-static void test_SWS_NvM_00898_reads_into_permanent_ram_for_null_destination(void)
+static void
+test_SWS_NvM_00898_reads_into_permanent_ram_for_null_destination(void)
 {
     /* Verifies: SWS_NvM_00010, 00195, 00196, 00278 */
     uint8 stored[PAYLOAD_SIZE + 1u];
@@ -791,7 +818,8 @@ static void test_SWS_NvM_00898_reads_into_permanent_ram_for_null_destination(voi
     TEST_ASSERT_EQUAL_HEX8_ARRAY(payload9, ram_native, PAYLOAD_SIZE);
 }
 
-static void test_dataset_index_nv_rom_and_error_paths(void)
+static void
+test_dataset_index_nv_rom_and_error_paths(void)
 {
     /* Verifies: SWS_NvM_00006, 00014, 00021, 00137, 00144, 00146, 00192, 00263–00265,
      * SWS_NvM_00374–00377, 00444, 00445, 00448, 00449, 00559, 00602–00607 */
@@ -851,7 +879,8 @@ static void test_dataset_index_nv_rom_and_error_paths(void)
     TEST_ASSERT_EQUAL_UINT8(0u, idx);
 }
 
-static void test_priority_queue_immediate_preemption_and_cancel_jobs(void)
+static void
+test_priority_queue_immediate_preemption_and_cancel_jobs(void)
 {
     /* Verifies: SWS_NvM_00175–00184, 00378–00381, 00385, 00386, 00393–00396, 00535–00537,
      * SWS_NvM_00564–00570, 00725, 00726, 00947, 00948 */
@@ -893,7 +922,8 @@ static void test_priority_queue_immediate_preemption_and_cancel_jobs(void)
     TEST_ASSERT_EQUAL_UINT8(BLK_PRIO_LO_ID, complete_order[2]);
 }
 
-static void test_write_protection_write_once_erase_invalidate_restore_and_pram(void)
+static void
+test_write_protection_write_once_erase_invalidate_restore_and_pram(void)
 {
     /* Verifies: SWS_NvM_00016, 00054, 00149, 00150, 00316, 00325, 00326, 00341, 00391, 00392,
      * SWS_NvM_00450, 00456, 00457, 00459, 00577, 00578, 00608–00610, 00764, 00793, 00813,
@@ -954,7 +984,8 @@ static void test_write_protection_write_once_erase_invalidate_restore_and_pram(v
     TEST_ASSERT_EQUAL_INT(NVM_REQ_NV_INVALIDATED, status_of(BLK_PRIO_LO_ID));
 }
 
-static void test_read_and_write_retries(void)
+static void
+test_read_and_write_retries(void)
 {
     /* Verifies: SWS_NvM_00168, 00296, 00526, 00581, 00865, 00873 */
     NvM_Init(&rich_cfg);
@@ -986,7 +1017,8 @@ static void test_read_and_write_retries(void)
     TEST_ASSERT_TRUE(dem_saw(DEM_EVT_REQ, NVM_DEM_EVENT_FAILED));
 }
 
-static void test_online_redundant_read_repair_and_dem_failure_path(void)
+static void
+test_online_redundant_read_repair_and_dem_failure_path(void)
 {
     /* Verifies: SWS_NvM_00001, 00199, 00203, 00279, 00284, 00288, 00291, 00294, 00337, 00390,
      * SWS_NvM_00474, 00531, 00546, 00864, 00865, 00868, 00871–00873, 00876 */
@@ -1063,7 +1095,8 @@ static void test_online_redundant_read_repair_and_dem_failure_path(void)
     TEST_ASSERT_TRUE(dem_saw(DEM_EVT_INT, NVM_DEM_EVENT_FAILED));
 }
 
-static void test_multiblock_selection_cancel_validate_firstinit_and_notifications(void)
+static void
+test_multiblock_selection_cancel_validate_firstinit_and_notifications(void)
 {
     /* Verifies: SWS_NvM_00018, 00118, 00235, 00237, 00238, 00243–00254, 00344, 00345,
      * SWS_NvM_00453, 00458, 00460–00463, 00468, 00549, 00855–00862, 00916–00928, 91001 */
@@ -1115,7 +1148,8 @@ static void test_multiblock_selection_cancel_validate_firstinit_and_notification
     TEST_ASSERT_EQUAL_INT(NVM_REQ_BLOCK_SKIPPED, status_of(BLK_IMM_ID));
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_SWS_NvM_00410_writes_payload_and_crc_before_reporting_success);

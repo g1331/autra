@@ -28,22 +28,18 @@ static const uint8 task_name_3[] = "D"; /**< Process-lifetime Task name bytes. *
 static const uint8 task_name_4[] = "E"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_5[] = "M"; /**< Process-lifetime Task name bytes. */
 
-static const char  *scenario; /**< Main-owned scenario selection before StartOS; no Init reset. */
-static TaskHandle_t observed[6]; /**< Observed Task handles; fixture-owned, no Init reset. */
-static unsigned
-    observations;          /**< Recorded scheduling observations; fixture-owned, no Init reset. */
-static unsigned rejected;  /**< Rejected service observations; fixture-owned, no Init reset. */
-static unsigned h_entries; /**< H entries observations; fixture-owned, no Init reset. */
-static unsigned b_entries; /**< B entries observations; fixture-owned, no Init reset. */
-static volatile LONG
-    irq_entries; /**< Atomic native/OS handoff irq entries; fixture-owned, no Init reset. */
-static volatile LONG
-    task_progress; /**< Atomic native/OS handoff task progress; fixture-owned, no Init reset. */
-static volatile LONG
-    task_started; /**< Atomic native/OS handoff task started; fixture-owned, no Init reset. */
-static volatile LONG
-    irq_finished; /**< Atomic native/OS handoff irq finished; fixture-owned, no Init reset. */
-static void check(bool condition)
+static const char   *scenario;      /**< Main-owned scenario selection before StartOS; no Init reset. */
+static TaskHandle_t  observed[6];   /**< Observed Task handles; fixture-owned, no Init reset. */
+static unsigned      observations;  /**< Recorded scheduling observations; fixture-owned, no Init reset. */
+static unsigned      rejected;      /**< Rejected service observations; fixture-owned, no Init reset. */
+static unsigned      h_entries;     /**< H entries observations; fixture-owned, no Init reset. */
+static unsigned      b_entries;     /**< B entries observations; fixture-owned, no Init reset. */
+static volatile LONG irq_entries;   /**< Atomic native/OS handoff irq entries; fixture-owned, no Init reset. */
+static volatile LONG task_progress; /**< Atomic native/OS handoff task progress; fixture-owned, no Init reset. */
+static volatile LONG task_started;  /**< Atomic native/OS handoff task started; fixture-owned, no Init reset. */
+static volatile LONG irq_finished;  /**< Atomic native/OS handoff irq finished; fixture-owned, no Init reset. */
+static void
+check(bool condition)
 {
     if (!condition)
     {
@@ -51,21 +47,21 @@ static void check(bool condition)
         ShutdownOS(E_OS_STATE);
     }
 }
-static Os_ActivationInfoType info(TaskType id)
+static Os_ActivationInfoType
+info(TaskType id)
 {
     Os_ActivationInfoType value;
     check(Os_TargetInspectActivation(id, &value) == E_OK);
     return value;
 }
-static bool same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoType *b)
+static bool
+same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoType *b)
 {
     unsigned i;
-    bool     same = (a->state == b->state) && (a->count == b->count) &&
-        (a->kernel_sequence == b->kernel_sequence) && (a->events == b->events) &&
-        (a->effective_priority == b->effective_priority) &&
+    bool     same = (a->state == b->state) && (a->count == b->count) && (a->kernel_sequence == b->kernel_sequence) &&
+        (a->events == b->events) && (a->effective_priority == b->effective_priority) &&
         (a->resource_count == b->resource_count) && (a->internal_held == b->internal_held) &&
-        (a->internal_ceiling == b->internal_ceiling) && (a->waiting == b->waiting) &&
-        (a->wait_mask == b->wait_mask);
+        (a->internal_ceiling == b->internal_ceiling) && (a->waiting == b->waiting) && (a->wait_mask == b->wait_mask);
     for (i = 0u; i < OS_MAX_ACTIVATIONS; ++i)
     {
         same = same && (a->requests[i] == b->requests[i]);
@@ -76,7 +72,8 @@ static bool same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoTyp
     }
     return same;
 }
-static void refused(unsigned operation, StatusType expected)
+static void
+refused(unsigned operation, StatusType expected)
 {
     Os_ActivationInfoType before[6];
     Os_ActivationInfoType after;
@@ -118,7 +115,8 @@ static void refused(unsigned operation, StatusType expected)
     }
     ++rejected;
 }
-void Os_TestObserve(void)
+void
+Os_TestObserve(void)
 {
     unsigned i;
     ++observations;
@@ -136,8 +134,8 @@ void Os_TestObserve(void)
         else if (value.count == 0u)
         {
             check(
-                (state == eSuspended) && (value.state == SUSPENDED) &&
-                (value.internal_held == 0u) && (value.kernel_sequence == 0u));
+                (state == eSuspended) && (value.state == SUSPENDED) && (value.internal_held == 0u) &&
+                (value.kernel_sequence == 0u));
         }
         else
         {
@@ -151,20 +149,21 @@ void Os_TestObserve(void)
         }
     }
 }
-static void finish(void)
+static void
+finish(void)
 {
     (void)TerminateTask();
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
-static void check_priority(uint8_t priority, unsigned depth, uint8_t held)
+static void
+check_priority(uint8_t priority, unsigned depth, uint8_t held)
 {
     Os_ActivationInfoType value = info(0u);
-    check(
-        (value.effective_priority == priority) && (value.resource_count == depth) &&
-        (value.internal_held == held));
+    check((value.effective_priority == priority) && (value.resource_count == depth) && (value.internal_held == held));
 }
-static uint32_t interrupt(void)
+static uint32_t
+interrupt(void)
 {
     InterlockedIncrement(&irq_entries);
     Os_TargetTrace('J');
@@ -193,7 +192,8 @@ static uint32_t interrupt(void)
     InterlockedExchange(&irq_finished, 1);
     return 0u;
 }
-static DWORD WINAPI injector(void *argument)
+static DWORD WINAPI
+injector(void *argument)
 {
     (void)argument;
     while (InterlockedCompareExchange(&task_started, 0, 0) == 0)
@@ -203,7 +203,8 @@ static DWORD WINAPI injector(void *argument)
     Os_PortPostInterrupt(31u);
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     unsigned                 i;
     static const char *const names[] = {"A", "B", "H", "D", "E", "M"};
@@ -216,7 +217,8 @@ void StartupHook(void)
     }
     vPortSetInterruptHandler(31u, interrupt);
 }
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     Os_TargetTrace('Z');
     if (printf(
@@ -235,7 +237,8 @@ void ShutdownHook(StatusType Error)
         ExitProcess(99u);
     }
 }
-static void task_a(void)
+static void
+task_a(void)
 {
     volatile unsigned local = 0x12345678u;
     Os_TargetTrace('A');
@@ -387,9 +390,7 @@ static void task_a(void)
         /* Resource 6 is LINKED to RES_SCHEDULER: one resource under two names. */
         check(GetResource(6u) == E_OK);
         check_priority(5u, 1u, 0u);
-        check(
-            (info(0u).resources[0] == RES_SCHEDULER) &&
-            (GetResource(RES_SCHEDULER) == E_OS_ACCESS));
+        check((info(0u).resources[0] == RES_SCHEDULER) && (GetResource(RES_SCHEDULER) == E_OS_ACCESS));
         check(ActivateTask(2u) == E_OK);
         check(h_entries == 0u);
         Os_TargetTrace('r');
@@ -434,7 +435,8 @@ static void task_a(void)
     Os_TargetTrace('a');
     finish();
 }
-static void task_b(void)
+static void
+task_b(void)
 {
     ++b_entries;
     Os_TargetTrace('B');
@@ -457,20 +459,20 @@ static void task_b(void)
     }
     finish();
 }
-static void task_h(void)
+static void
+task_h(void)
 {
     ++h_entries;
     Os_TargetTrace('H');
     if (strcmp(scenario, "oracle-resource") == 0)
     {
         Os_ActivationInfoType value = info(0u);
-        check(
-            (value.state == READY) && (value.effective_priority == 1u) &&
-            (value.resource_count == 0u));
+        check((value.state == READY) && (value.effective_priority == 1u) && (value.resource_count == 0u));
     }
     finish();
 }
-static void task_d(void)
+static void
+task_d(void)
 {
     Os_ActivationInfoType value = info(0u);
     Os_TargetTrace('D');
@@ -484,24 +486,25 @@ static void task_d(void)
     {
         check((value.internal_held == 1u) && (value.effective_priority == 3u));
         value = info(3u);
-        check(
-            (value.internal_held == 1u) && (value.internal_ceiling == 5u) &&
-            (value.effective_priority == 5u));
+        check((value.internal_held == 1u) && (value.internal_ceiling == 5u) && (value.effective_priority == 5u));
     }
     finish();
 }
-static void task_e(void)
+static void
+task_e(void)
 {
     ShutdownOS(E_OS_STATE);
 }
-static void monitor(void)
+static void
+monitor(void)
 {
     Os_ActivationInfoType value = info(0u);
     check((value.count == 0u) && (value.resource_count == 0u) && (value.internal_held == 0u));
     Os_TargetTrace('M');
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
         {0u, task_name_0, task_a, 2u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
@@ -521,9 +524,8 @@ int main(int argc, char **argv)
         {6u, 5u, 1u, 0u, 1u, RES_SCHEDULER}};
     Os_InternalResourceConfigType internal[] = {{1u, 3u}, {2u, 5u}};
     Os_IsrConfigType              isr_levels = {{0u}, NULL};
-    Os_TargetConfigType           config =
-        {tasks, 6u, 262144u, resources, 7u, internal, 2u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
-    StatusType prepared;
+    Os_TargetConfigType config = {tasks, 6u, 262144u, resources, 7u, internal, 2u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    StatusType          prepared;
     scenario = (argc == 2) ? argv[1] : "non";
     if ((strcmp(scenario, "non") == 0) || (strcmp(scenario, "oracle-non") == 0))
     {
@@ -659,10 +661,9 @@ int main(int argc, char **argv)
         ((strncmp(scenario, "internal-", 9u) == 0) && (strcmp(scenario, "internal-preempt") != 0) &&
          (strcmp(scenario, "internal-resource") != 0)))
     {
-        const StatusType expected = ((strcmp(scenario, "internal-duplicate") == 0) ||
-                                     (strcmp(scenario, "internal-missing") == 0))
-            ? E_OS_ID
-            : E_OS_VALUE;
+        const StatusType expected =
+            ((strcmp(scenario, "internal-duplicate") == 0) || (strcmp(scenario, "internal-missing") == 0)) ? E_OS_ID
+                                                                                                           : E_OS_VALUE;
         if (printf("prepare=%u\n", prepared) < 0)
         {
             return 99;

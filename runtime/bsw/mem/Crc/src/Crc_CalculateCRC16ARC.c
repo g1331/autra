@@ -46,11 +46,8 @@
 #if (CRC_16_ARC_MODE == CRC_TABLE)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint16 Crc_CalculateCRC16ARC(
-    const uint8 *Crc_DataPtr,
-    uint32       Crc_Length,
-    uint16       Crc_StartValue16,
-    boolean      Crc_IsFirstCall)
+CRC_CODE uint16
+Crc_CalculateCRC16ARC(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint16 Crc_StartValue16, boolean Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0u : (uint32)Crc_StartValue16;
     /* Four shifts per entry. The 16 remainders are local to this call. */
@@ -86,11 +83,8 @@ CRC_CODE uint16 Crc_CalculateCRC16ARC(
 #elif (CRC_16_ARC_MODE == CRC_RUNTIME)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint16 Crc_CalculateCRC16ARC(
-    const uint8 *Crc_DataPtr,
-    uint32       Crc_Length,
-    uint16       Crc_StartValue16,
-    boolean      Crc_IsFirstCall)
+CRC_CODE uint16
+Crc_CalculateCRC16ARC(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint16 Crc_StartValue16, boolean Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0u : (uint32)Crc_StartValue16;
     for (uint32 index = 0u; index < Crc_Length; ++index)

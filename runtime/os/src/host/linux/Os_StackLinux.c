@@ -50,8 +50,7 @@ OS_MEMMAP const Os_NativeStackType *const Os_ArtiStacks =
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Os_MemMap.h"
-OS_MEMMAP static CONTEXT
-    saved_contexts[OS_NATIVE_STACKS]; /**< Observer-owned stopped contexts; no Init reset. */
+OS_MEMMAP static CONTEXT saved_contexts[OS_NATIVE_STACKS]; /**< Observer-owned stopped contexts; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Os_MemMap.h"
 #define OS_START_SEC_CONST_64
@@ -76,21 +75,17 @@ OS_MEMMAP static struct
 OS_MEMMAP static volatile Os_Atomic32Type
     stack_published[OS_NATIVE_STACKS]; /**< Completed registration publication; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    stack_count; /**< Atomic native record reservations; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type stack_count; /**< Atomic native record reservations; no Init reset. */
 
 /* MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires file-static scope under SWS_MemMap_00023.
  */
-OS_MEMMAP static volatile Os_Atomic32Type
-    fault_claimed; /**< Atomic first-fault winner latch; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type fault_claimed; /**< Atomic first-fault winner latch; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    fault_count; /**< Atomic fault claim/count state; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type fault_count; /**< Atomic fault claim/count state; no Init reset. */
 
 /* MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires file-static scope under SWS_MemMap_00023.
  */
-OS_MEMMAP static volatile Os_Atomic32Type
-    fatal_claimed; /**< Atomic terminal-report winner latch; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type fatal_claimed; /**< Atomic terminal-report winner latch; no Init reset. */
 
 /* MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires file-static scope under SWS_MemMap_00023.
  */
@@ -118,14 +113,14 @@ OS_MEMMAP static char invalid_alt_role; /**< Startup-only test fault role; no In
 #endif
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP Os_StackFaultType
-    Os_Fault; /**< First-fault winner snapshot, atomic publication; no Init reset. */
+OS_MEMMAP Os_StackFaultType Os_Fault; /**< First-fault winner snapshot, atomic publication; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP const void *Os_StackSavedContext(const Os_NativeStackType *stack)
+OS_MEMMAP const void *
+Os_StackSavedContext(const Os_NativeStackType *stack)
 {
     const unsigned index = Os_StackIndex(stack);
     if (index >= OS_NATIVE_STACKS)
@@ -135,30 +130,33 @@ OS_MEMMAP const void *Os_StackSavedContext(const Os_NativeStackType *stack)
     return &saved_contexts[index];
 }
 
-OS_MEMMAP const Os_NativeStackType *Os_StackCurrent(void)
+OS_MEMMAP const Os_NativeStackType *
+Os_StackCurrent(void)
 {
     return current_stack;
 }
 
-OS_MEMMAP int Os_StackHasFault(void)
+OS_MEMMAP int
+Os_StackHasFault(void)
 {
     return (InterlockedCompareExchange(&fault_count, 0, 0) > 0) ? 1 : 0;
 }
 
 /* MR12 RULE 8.7 VIOLATION: the native fault-counter observation export retains its target ABI. */
-OS_MEMMAP LONG Os_StackFaultCount(void)
+OS_MEMMAP LONG
+Os_StackFaultCount(void)
 {
     return InterlockedCompareExchange(&fault_count, 0, 0);
 }
 
-OS_MEMMAP int Os_StackThreadHasFault(DWORD thread_id)
+OS_MEMMAP int
+Os_StackThreadHasFault(DWORD thread_id)
 {
     size_t index;
     for (index = 0u; index < OS_NATIVE_STACKS; ++index)
     {
         const Os_StackFaultType *fault = &fault_records[index];
-        if ((__atomic_load_n(&fault->published, __ATOMIC_ACQUIRE) != 0) &&
-            (fault->thread_id == thread_id))
+        if ((__atomic_load_n(&fault->published, __ATOMIC_ACQUIRE) != 0) && (fault->thread_id == thread_id))
         {
             return 1;
         }
@@ -166,7 +164,8 @@ OS_MEMMAP int Os_StackThreadHasFault(DWORD thread_id)
     return 0;
 }
 
-OS_MEMMAP static void fault_park_forever(void)
+OS_MEMMAP static void
+fault_park_forever(void)
 {
     const struct timespec interval = {.tv_sec = 0, .tv_nsec = 10000000L};
     for (;;)
@@ -180,12 +179,8 @@ OS_MEMMAP static void fault_park_forever(void)
     }
 }
 
-OS_MEMMAP static void publish_fault(
-    const Os_NativeStackType *record,
-    DWORD                     signum,
-    uintptr_t                 sp,
-    uintptr_t                 address,
-    char                      origin)
+OS_MEMMAP static void
+publish_fault(const Os_NativeStackType *record, DWORD signum, uintptr_t sp, uintptr_t address, char origin)
 {
     Os_StackFaultType *local;
     const unsigned     index = Os_StackIndex(record);
@@ -216,12 +211,13 @@ OS_MEMMAP static void publish_fault(
     fault_park_forever();
 }
 
-OS_MEMMAP static void guard_signal(int signum, siginfo_t *details, void *native_context)
+OS_MEMMAP static void
+guard_signal(int signum, siginfo_t *details, void *native_context)
 {
     const Os_NativeStackType *record  = current_stack;
     uintptr_t                 address = (uintptr_t)details->si_addr;
-    if ((record == NULL) || ((signum != SIGSEGV) && (signum != SIGBUS)) ||
-        (address < record->reserve_low) || (address >= record->committed_low))
+    if ((record == NULL) || ((signum != SIGSEGV) && (signum != SIGBUS)) || (address < record->reserve_low) ||
+        (address >= record->committed_low))
     {
         _exit(E_OS_STATE);
     }
@@ -233,7 +229,8 @@ OS_MEMMAP static void guard_signal(int signum, siginfo_t *details, void *native_
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void read_invalid_altstack(void)
+OS_MEMMAP static void
+read_invalid_altstack(void)
 {
     const char *invalid = getenv("AUTOSAR_OS_BAD_GUARANTEE");
     if ((invalid != NULL) && (invalid[0] != '\0') && (invalid[1] == '\0'))
@@ -246,7 +243,8 @@ OS_MEMMAP static void read_invalid_altstack(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void read_invalid_altstack(void)
+OS_MEMMAP static void
+read_invalid_altstack(void)
 {
 }
 #define OS_STOP_SEC_CODE
@@ -254,7 +252,8 @@ OS_MEMMAP static void read_invalid_altstack(void)
 #endif
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_StackPrepare(void)
+OS_MEMMAP void
+Os_StackPrepare(void)
 {
     struct sigaction handler = {0};
     read_invalid_altstack();
@@ -279,7 +278,8 @@ OS_MEMMAP void Os_StackPrepare(void)
     }
 }
 
-OS_MEMMAP void Os_StackInit(void)
+OS_MEMMAP void
+Os_StackInit(void)
 {
     if (Os_StackRegister('S') == 0)
     {
@@ -292,11 +292,8 @@ OS_MEMMAP void Os_StackInit(void)
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static int registration_stack_range(
-    char       role,
-    uintptr_t *low,
-    uintptr_t *high,
-    size_t    *guard)
+OS_MEMMAP static int
+registration_stack_range(char role, uintptr_t *low, uintptr_t *high, size_t *guard)
 {
     return (role == invalid_alt_role) ? 0 : Os_HostCurrentStackRange(low, high, guard);
 }
@@ -305,11 +302,8 @@ OS_MEMMAP static int registration_stack_range(
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static int registration_stack_range(
-    char       role,
-    uintptr_t *low,
-    uintptr_t *high,
-    size_t    *guard)
+OS_MEMMAP static int
+registration_stack_range(char role, uintptr_t *low, uintptr_t *high, size_t *guard)
 {
     (void)role;
     return Os_HostCurrentStackRange(low, high, guard);
@@ -319,7 +313,8 @@ OS_MEMMAP static int registration_stack_range(
 #endif
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP int Os_StackRegister(char role)
+OS_MEMMAP int
+Os_StackRegister(char role)
 {
     LONG                index = InterlockedIncrement(&stack_count) - 1;
     Os_NativeStackType *record;
@@ -361,7 +356,8 @@ OS_MEMMAP int Os_StackRegister(char role)
     return result;
 }
 
-OS_MEMMAP void Os_StackCheck(void)
+OS_MEMMAP void
+Os_StackCheck(void)
 {
     uintptr_t sp;
     OS_HOST_STACK_POINTER(sp);
@@ -377,7 +373,8 @@ OS_MEMMAP void Os_StackCheck(void)
     ++current_stack->observations;
 }
 
-OS_MEMMAP void Os_StackRecordBuffer(const StackType_t *top)
+OS_MEMMAP void
+Os_StackRecordBuffer(const StackType_t *top)
 {
     if (current_stack == NULL)
     {
@@ -393,7 +390,8 @@ OS_MEMMAP void Os_StackRecordBuffer(const StackType_t *top)
     }
 }
 
-OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
+OS_MEMMAP void
+Os_StackObserve(HANDLE thread, const CONTEXT *context)
 {
     LONG        index;
     const DWORD id = GetThreadId(thread);
@@ -402,13 +400,11 @@ OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
         Os_BackendShutdown(E_OS_STATE);
     }
     index = 0;
-    while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) &&
-           (index < (LONG)OS_NATIVE_STACKS))
+    while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) && (index < (LONG)OS_NATIVE_STACKS))
     {
         Os_NativeStackType *record = &stacks[index];
         /* A reservation can belong to another actor still registering. */
-        if ((InterlockedCompareExchange(&stack_published[index], 0, 0) != 0) &&
-            (record->thread_id == id))
+        if ((InterlockedCompareExchange(&stack_published[index], 0, 0) != 0) && (record->thread_id == id))
         {
             uintptr_t sp = context->Rsp;
             if ((sp < record->committed_low) || (sp >= record->high))
@@ -426,7 +422,8 @@ OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
     Os_BackendShutdown(E_OS_STATE);
 }
 
-OS_MEMMAP static size_t append_hex(char *output, size_t offset, DWORD value)
+OS_MEMMAP static size_t
+append_hex(char *output, size_t offset, DWORD value)
 {
     size_t   cursor = offset;
     unsigned index;
@@ -451,8 +448,7 @@ OS_MEMMAP static const char fatal_prefix[] =
 
 /* MR12 RULE 8.9 VIOLATION: Explicit CONST mapping requires file-static scope under
  * SWS_MemMap_00023. */
-OS_MEMMAP static const char fatal_middle[] =
-    " signal="; /**< Immutable native fatal-report bytes; process lifetime. */
+OS_MEMMAP static const char fatal_middle[] = " signal="; /**< Immutable native fatal-report bytes; process lifetime. */
 
 /* MR12 RULE 8.9 VIOLATION: Explicit CONST mapping requires file-static scope under
  * SWS_MemMap_00023. */
@@ -463,7 +459,8 @@ OS_MEMMAP static const char fatal_suffix[] =
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static int fatal_write(int descriptor, const char *data, size_t length)
+OS_MEMMAP static int
+fatal_write(int descriptor, const char *data, size_t length)
 {
     size_t offset = 0u;
     int    result = 1;
@@ -488,7 +485,8 @@ OS_MEMMAP static int fatal_write(int descriptor, const char *data, size_t length
     return result;
 }
 
-OS_MEMMAP void Os_StackFatalExit(void)
+OS_MEMMAP void
+Os_StackFatalExit(void)
 {
     char                     output[256];
     sigset_t                 blocked;
@@ -553,7 +551,8 @@ OS_MEMMAP void Os_StackFatalExit(void)
     _exit(E_OS_STACKFAULT);
 }
 
-OS_MEMMAP static int report_stack(const Os_NativeStackType *record)
+OS_MEMMAP static int
+report_stack(const Os_NativeStackType *record)
 {
     char            storage[512];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -576,7 +575,8 @@ OS_MEMMAP static int report_stack(const Os_NativeStackType *record)
     return Os_HostTextWrite(&text);
 }
 
-OS_MEMMAP static int report_fault(const Os_StackFaultType *fault)
+OS_MEMMAP static int
+report_fault(const Os_StackFaultType *fault)
 {
     char            storage[256];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -593,13 +593,13 @@ OS_MEMMAP static int report_fault(const Os_StackFaultType *fault)
     return Os_HostTextWrite(&text);
 }
 
-OS_MEMMAP int Os_StackReport(void)
+OS_MEMMAP int
+Os_StackReport(void)
 {
     int  result = 0;
     LONG index;
     index = 0;
-    while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) &&
-           (index < (LONG)OS_NATIVE_STACKS))
+    while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) && (index < (LONG)OS_NATIVE_STACKS))
     {
         if (InterlockedCompareExchange(&stack_published[index], 0, 0) != 0)
         {

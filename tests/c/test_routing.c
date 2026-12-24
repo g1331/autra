@@ -26,36 +26,43 @@ static Std_ReturnType    lower_result;
 static uint8             payload[] = {0xB2u, 0xA1u};
 static const PduInfoType frame     = {.SduDataPtr = payload, .SduLength = sizeof(payload)};
 
-static void enter_area(void)
+static void
+enter_area(void)
 {
     TEST_ASSERT_FALSE(held);
     held = TRUE;
 }
 
-static void exit_area(void)
+static void
+exit_area(void)
 {
     TEST_ASSERT_TRUE(held);
     held = FALSE;
 }
 
-void SchM_Enter_LSduR_LSDUR_STATE(void)
+void
+SchM_Enter_LSduR_LSDUR_STATE(void)
 {
     enter_area();
 }
-void SchM_Exit_LSduR_LSDUR_STATE(void)
+void
+SchM_Exit_LSduR_LSDUR_STATE(void)
 {
     exit_area();
 }
-void SchM_Enter_PduR_PDUR_STATE(void)
+void
+SchM_Enter_PduR_PDUR_STATE(void)
 {
     enter_area();
 }
-void SchM_Exit_PduR_PDUR_STATE(void)
+void
+SchM_Exit_PduR_PDUR_STATE(void)
 {
     exit_area();
 }
 
-Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType
+CanIf_Transmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(CAN_TX, id);
@@ -64,7 +71,8 @@ Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *info)
     return lower_result;
 }
 
-static void com_confirmation(PduIdType id, Std_ReturnType result)
+static void
+com_confirmation(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(COM_TX, id);
@@ -72,7 +80,8 @@ static void com_confirmation(PduIdType id, Std_ReturnType result)
     ++confirmed;
 }
 
-static Std_ReturnType transmit_to_lsdur(PduIdType id, const PduInfoType *info)
+static Std_ReturnType
+transmit_to_lsdur(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_NOT_NULL(info);
@@ -104,19 +113,22 @@ static const PduR_PBConfigType pdu_config = {
     .transmit_count = 1u,
 };
 
-void setUp(void)
+void
+setUp(void)
 {
     sent         = 0u;
     confirmed    = 0u;
     lower_result = E_OK;
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(held);
 }
 
-static void routing_rejects_invalid_configs_without_publishing_them(void)
+static void
+routing_rejects_invalid_configs_without_publishing_them(void)
 {
     static const LSduR_TxRouteType no_lower_callback = {
         .module = LSDUR_UP_PDUR,
@@ -152,7 +164,8 @@ static void routing_rejects_invalid_configs_without_publishing_them(void)
     TEST_ASSERT_EQUAL_UINT(0u, sent);
 }
 
-static void routing_forwards_only_valid_pdus_and_recovers_from_lower_refusal(void)
+static void
+routing_forwards_only_valid_pdus_and_recovers_from_lower_refusal(void)
 {
     PduInfoType requested = frame;
     LSduR_Init(&lsdu_config);
@@ -179,7 +192,8 @@ static void routing_forwards_only_valid_pdus_and_recovers_from_lower_refusal(voi
     TEST_ASSERT_EQUAL_UINT(1u, confirmed);
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     /* Both routers publish their first valid configuration for the ECU lifetime. */

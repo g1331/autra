@@ -28,27 +28,24 @@ static void observed_body(void);
 #include "task_hooks.c"
 #undef main
 
-static bool
-    stack_published[3]; /**< Observed Task stack publication; fixture-owned, no Init reset. */
+static bool stack_published[3]; /**< Observed Task stack publication; fixture-owned, no Init reset. */
 #ifdef __linux__
 static int cet_requested; /**< Main enables enforcement before creating native actors. */
 #endif
-static uintptr_t entry_ssp[3];    /**< First per-Task hardware shadow-stack pointer. */
-static uintptr_t entry_sp[3];     /**< First entry stack pointer, compared on each activation. */
-static DWORD     entry_thread[3]; /**< First native thread identity, compared on each activation. */
-static const Os_NativeStackType *entry_stack[3]; /**< First native/ARTI stack record. */
-static unsigned body_observations[3]; /**< Number of actual entries inspected per Task. */
-static void     observed_body(void)
+static uintptr_t                 entry_ssp[3];    /**< First per-Task hardware shadow-stack pointer. */
+static uintptr_t                 entry_sp[3];     /**< First entry stack pointer, compared on each activation. */
+static DWORD                     entry_thread[3]; /**< First native thread identity, compared on each activation. */
+static const Os_NativeStackType *entry_stack[3];  /**< First native/ARTI stack record. */
+static unsigned                  body_observations[3]; /**< Number of actual entries inspected per Task. */
+static void
+observed_body(void)
 {
 #ifdef __linux__
     if (cet_requested != 0)
     {
         long          result;
         unsigned long enabled = 0u;
-        __asm__ volatile("syscall"
-                         : "=a"(result)
-                         : "a"(158L), "D"(0x5005L), "S"(&enabled)
-                         : "rcx", "r11", "memory");
+        __asm__ volatile("syscall" : "=a"(result) : "a"(158L), "D"(0x5005L), "S"(&enabled) : "rcx", "r11", "memory");
         check(result == 0 && enabled == 1u);
     }
 #endif
@@ -79,13 +76,12 @@ static void     observed_body(void)
     }
     else
     {
-        check(
-            entry_sp[id] == sp && entry_ssp[id] == ssp && entry_thread[id] == thread &&
-            entry_stack[id] == stack);
+        check(entry_sp[id] == sp && entry_ssp[id] == ssp && entry_thread[id] == thread && entry_stack[id] == stack);
     }
     ++body_observations[id];
 }
-static void observed_hook(void)
+static void
+observed_hook(void)
 {
     TaskType              id = INVALID_TASK;
     Os_ActivationInfoType actual;
@@ -108,18 +104,14 @@ static void observed_hook(void)
     check(Os_ArtiTaskStacks[id]->sp < Os_ArtiTaskStacks[id]->high);
     check(Os_ArtiTaskContexts[id] != NULL && Os_ArtiNativeContextSize == sizeof(CONTEXT));
     const CONTEXT *saved = Os_ArtiTaskContexts[id];
-    check(
-        saved->Rsp >= Os_ArtiTaskStacks[id]->committed_low &&
-        saved->Rsp < Os_ArtiTaskStacks[id]->high);
+    check(saved->Rsp >= Os_ArtiTaskStacks[id]->committed_low && saved->Rsp < Os_ArtiTaskStacks[id]->high);
 #ifdef __linux__
     {
         const Os_NativeStackType *native = Os_ArtiTaskStacks[id];
         check(native->context_valid == 1u && native->altstack_size >= 65536u);
         check((native->altstack_low % __alignof__(long double)) == 0u);
         check(native->kernel_buffer_low < native->kernel_buffer_high);
-        check(
-            native->kernel_buffer_high <= native->reserve_low ||
-            native->kernel_buffer_low >= native->high);
+        check(native->kernel_buffer_high <= native->reserve_low || native->kernel_buffer_low >= native->high);
         check(saved->ContextFlags == CONTEXT_CONTROL);
         struct ucontext snapshot;
         memcpy(&snapshot, &saved->native, sizeof(snapshot));
@@ -129,7 +121,8 @@ static void observed_hook(void)
 #endif
 }
 
-static void arti_check(int accepted)
+static void
+arti_check(int accepted)
 {
     if (accepted == 0)
     {
@@ -137,7 +130,8 @@ static void arti_check(int accepted)
         ExitProcess(7u);
     }
 }
-void Os_ArtiTestShutdownObserved(void)
+void
+Os_ArtiTestShutdownObserved(void)
 {
     char        observed[128] = {0};
     size_t      used          = 0u;
@@ -242,8 +236,7 @@ void Os_ArtiTestShutdownObserved(void)
             if (strcmp(event->event, "OsServiceCall_GetCounterValue_Return") == 0)
             {
                 arti_check(
-                    event->event_parameter == UINT32_MAX && event->status_valid == 1u &&
-                    event->service_status == 2u);
+                    event->event_parameter == UINT32_MAX && event->status_valid == 1u && event->service_status == 2u);
                 ++rejected_getters;
             }
             if (strcmp(event->event, "OsServiceCall_GetCoreID_Start") == 0)
@@ -267,9 +260,7 @@ void Os_ArtiTestShutdownObserved(void)
         }
     }
     arti_check(strcmp(observed, expected) == 0);
-    arti_check(
-        startup_start == 1u && startup_return == 1u && shutdown_start == 1u &&
-        shutdown_return == 1u);
+    arti_check(startup_start == 1u && startup_return == 1u && shutdown_start == 1u && shutdown_return == 1u);
     arti_check(pre_start == pre_return && post_start == post_return);
     if (configured)
     {
@@ -303,7 +294,8 @@ void Os_ArtiTestShutdownObserved(void)
     arti_check(fflush(stdout) == 0);
 }
 #ifdef _WIN32
-static int check_control_context(void)
+static int
+check_control_context(void)
 {
     uintptr_t sp;
     OS_HOST_STACK_POINTER(sp);
@@ -339,7 +331,8 @@ static int check_control_context(void)
 }
 #endif
 
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
 #ifdef _WIN32
     if (argc == 2 && strcmp(argv[1], "control-context") == 0)
@@ -367,18 +360,12 @@ int main(int argc, char **argv)
         long          result;
         unsigned long enabled = 0u;
         /* Enable in this nonreturning main frame, before creating native actors. */
-        __asm__ volatile("syscall"
-                         : "=a"(result)
-                         : "a"(158L), "D"(0x5001L), "S"(1L)
-                         : "rcx", "r11", "memory");
+        __asm__ volatile("syscall" : "=a"(result) : "a"(158L), "D"(0x5001L), "S"(1L) : "rcx", "r11", "memory");
         if (result != 0)
         {
             return 77;
         }
-        __asm__ volatile("syscall"
-                         : "=a"(result)
-                         : "a"(158L), "D"(0x5005L), "S"(&enabled)
-                         : "rcx", "r11", "memory");
+        __asm__ volatile("syscall" : "=a"(result) : "a"(158L), "D"(0x5005L), "S"(&enabled) : "rcx", "r11", "memory");
         if (result != 0 || enabled != 1u)
         {
             return 78;

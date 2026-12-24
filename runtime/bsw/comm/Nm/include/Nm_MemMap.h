@@ -56,8 +56,7 @@
 #error "Nm_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(NM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                              \
-    defined(NM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(NM_START_SEC_CODE) || \
-    defined(NM_STOP_SEC_CODE)
+#if defined(NM_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(NM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(NM_START_SEC_CODE) || defined(NM_STOP_SEC_CODE)
 #error "Nm_MemMap requires exactly one supported marker"
 #endif

@@ -18,8 +18,7 @@
 #include "Os_Backend.h"
 #define OS_START_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
-OS_MEMMAP const Os_TargetConfigType
-    *Os_Config; /**< Startup-only retained graph; no Init replacement/reset. */
+OS_MEMMAP const Os_TargetConfigType *Os_Config; /**< Startup-only retained graph; no Init replacement/reset. */
 #define OS_STOP_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -30,13 +29,13 @@ OS_MEMMAP const Os_TargetConfigType
 #endif
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static volatile Os_Atomic32Type
-    start_called; /**< Atomic StartOS-entry latch; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type start_called; /**< Atomic StartOS-entry latch; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP uint32 Os_ResourceIndex(const Os_TargetConfigType *config, ResourceType id)
+OS_MEMMAP uint32
+Os_ResourceIndex(const Os_TargetConfigType *config, ResourceType id)
 {
     uint32 index = 0u;
     while ((index < config->resource_count) && (config->resources[index].id != id))
@@ -46,7 +45,8 @@ OS_MEMMAP uint32 Os_ResourceIndex(const Os_TargetConfigType *config, ResourceTyp
     return index;
 }
 
-OS_MEMMAP uint32 Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index)
+OS_MEMMAP uint32
+Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index)
 {
     uint32 root  = index;
     uint32 steps = 0u;
@@ -56,9 +56,7 @@ OS_MEMMAP uint32 Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index
         root = Os_ResourceIndex(config, config->resources[root].link);
         ++steps;
     }
-    return ((root < config->resource_count) && (config->resources[root].linked == 0u))
-        ? root
-        : config->resource_count;
+    return ((root < config->resource_count) && (config->resources[root].linked == 0u)) ? root : config->resource_count;
 }
 OS_MEMMAP Os_ResourceAccessType
 Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root)
@@ -78,17 +76,14 @@ Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root)
 
 /* Highest Task or ISR priority among the accessors of every member of the
  * LINKED group. Every ISR level is above every Task level on this target. */
-OS_MEMMAP static StatusType group_priority(
-    const Os_TargetConfigType *config,
-    Os_ResourceAccessType      group,
-    uint8                     *highest)
+OS_MEMMAP static StatusType
+group_priority(const Os_TargetConfigType *config, Os_ResourceAccessType group, uint8 *highest)
 {
     uint32 i;
     *highest = 0u;
     for (i = 0u; (group.isrs == 0u) && (i < config->task_count); ++i)
     {
-        if (((group.tasks & ((uint32)1u << config->tasks[i].id)) != 0u) &&
-            (config->tasks[i].priority > *highest))
+        if (((group.tasks & ((uint32)1u << config->tasks[i].id)) != 0u) && (config->tasks[i].priority > *highest))
         {
             *highest = config->tasks[i].priority;
         }
@@ -97,8 +92,8 @@ OS_MEMMAP static StatusType group_priority(
     {
         if ((group.isrs & ((uint32)1u << i)) != 0u)
         {
-            const uint8 priority = (config->interrupts == NULL) ? OS_MAX_ISR_PRIORITY
-                                                                : config->interrupts->priorities[i];
+            const uint8 priority =
+                (config->interrupts == NULL) ? OS_MAX_ISR_PRIORITY : config->interrupts->priorities[i];
             if (priority == 0u)
             {
                 return E_OS_VALUE;
@@ -112,10 +107,8 @@ OS_MEMMAP static StatusType group_priority(
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_resource(
-    const Os_TargetConfigType *config,
-    uint32                     index,
-    uint8                      highest_task)
+OS_MEMMAP static StatusType
+validate_resource(const Os_TargetConfigType *config, uint32 index, uint8 highest_task)
 {
     const Os_ResourceConfigType *resource       = &config->resources[index];
     const uint32                 root           = Os_ResourceRoot(config, index);
@@ -132,8 +125,7 @@ OS_MEMMAP static StatusType validate_resource(
         (resource->ceiling > ((group.isrs != 0u) ? OS_MAX_ISR_PRIORITY : OS_MAX_PRIORITY)) ||
         ((resource->isr_access & 3u) != 0u) || (root == config->resource_count) ||
         (config->resources[root].ceiling != resource->ceiling) ||
-        (((uint32)resource->task_access & ~task_mask) != 0u) ||
-        ((resource->isr_access & config->category1_isrs) != 0u))
+        (((uint32)resource->task_access & ~task_mask) != 0u) || ((resource->isr_access & config->category1_isrs) != 0u))
     {
         status = E_OS_VALUE;
     }
@@ -175,7 +167,8 @@ OS_MEMMAP static StatusType validate_resource(
     return status;
 }
 
-OS_MEMMAP static StatusType validate_tasks(const Os_TargetConfigType *config, uint8 *highest_task)
+OS_MEMMAP static StatusType
+validate_tasks(const Os_TargetConfigType *config, uint8 *highest_task)
 {
     uint32 i;
     uint32 j;
@@ -192,12 +185,10 @@ OS_MEMMAP static StatusType validate_tasks(const Os_TargetConfigType *config, ui
             return E_OS_ID;
         }
         if ((task->name == NULL) || (task->entry == NULL) || (task->priority == 0u) ||
-            (task->priority > OS_MAX_PRIORITY) || (task->autostart_modes > 3u) ||
-            (task->kind > OS_EXTENDED_TASK) || (task->activation_limit == 0u) ||
-            (task->activation_limit > OS_MAX_ACTIVATIONS) ||
+            (task->priority > OS_MAX_PRIORITY) || (task->autostart_modes > 3u) || (task->kind > OS_EXTENDED_TASK) ||
+            (task->activation_limit == 0u) || (task->activation_limit > OS_MAX_ACTIVATIONS) ||
             ((task->kind == OS_EXTENDED_TASK) && (task->activation_limit != 1u)) ||
-            (task->schedule > OS_SCHEDULE_NON) ||
-            (task->internal_resource > OS_MAX_INTERNAL_RESOURCES))
+            (task->schedule > OS_SCHEDULE_NON) || (task->internal_resource > OS_MAX_INTERNAL_RESOURCES))
         {
             return E_OS_VALUE;
         }
@@ -213,9 +204,8 @@ OS_MEMMAP static StatusType validate_tasks(const Os_TargetConfigType *config, ui
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_internal_resources(
-    const Os_TargetConfigType *config,
-    uint8                      highest_task)
+OS_MEMMAP static StatusType
+validate_internal_resources(const Os_TargetConfigType *config, uint8 highest_task)
 {
     uint32 i;
     uint32 j;
@@ -228,8 +218,8 @@ OS_MEMMAP static StatusType validate_internal_resources(
     {
         const Os_InternalResourceConfigType *resource       = &config->internal_resources[i];
         uint8                                highest_access = 0u;
-        if ((resource->id == 0u) || (resource->id > OS_MAX_INTERNAL_RESOURCES) ||
-            (resource->ceiling == 0u) || (resource->ceiling > OS_MAX_PRIORITY))
+        if ((resource->id == 0u) || (resource->id > OS_MAX_INTERNAL_RESOURCES) || (resource->ceiling == 0u) ||
+            (resource->ceiling > OS_MAX_PRIORITY))
         {
             return E_OS_VALUE;
         }
@@ -284,12 +274,12 @@ OS_MEMMAP static StatusType validate_internal_resources(
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_interrupts_and_input(const Os_TargetConfigType *config)
+OS_MEMMAP static StatusType
+validate_interrupts_and_input(const Os_TargetConfigType *config)
 {
     uint32 i;
     if (((config->category1_isrs & 3u) != 0u) ||
-        ((config->input_event != 0u) &&
-         ((config->category1_isrs & ((uint32)1u << OS_INPUT_INTERRUPT)) != 0u)))
+        ((config->input_event != 0u) && ((config->category1_isrs & ((uint32)1u << OS_INPUT_INTERRUPT)) != 0u)))
     {
         return E_OS_VALUE;
     }
@@ -305,8 +295,7 @@ OS_MEMMAP static StatusType validate_interrupts_and_input(const Os_TargetConfigT
                 return E_OS_VALUE;
             }
             if ((config->interrupts->entries != NULL) && (config->interrupts->entries[i] != NULL) &&
-                ((i < 2u) || (priority == 0u) ||
-                 ((config->input_event != 0u) && (i == OS_INPUT_INTERRUPT))))
+                ((i < 2u) || (priority == 0u) || ((config->input_event != 0u) && (i == OS_INPUT_INTERRUPT))))
             {
                 return E_OS_VALUE;
             }
@@ -333,9 +322,8 @@ OS_MEMMAP static StatusType validate_interrupts_and_input(const Os_TargetConfigT
     return E_OK;
 }
 
-OS_MEMMAP static StatusType validate_resources(
-    const Os_TargetConfigType *config,
-    uint8                      highest_task)
+OS_MEMMAP static StatusType
+validate_resources(const Os_TargetConfigType *config, uint8 highest_task)
 {
     uint32 i;
     for (i = 0u; i < config->resource_count; ++i)
@@ -349,7 +337,8 @@ OS_MEMMAP static StatusType validate_resources(
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_TargetPrepare(const Os_TargetConfigType *config)
+OS_MEMMAP StatusType
+Os_TargetPrepare(const Os_TargetConfigType *config)
 {
     uint8      highest_task;
     StatusType status;
@@ -394,7 +383,8 @@ OS_MEMMAP StatusType Os_TargetPrepare(const Os_TargetConfigType *config)
     return status;
 }
 
-OS_MEMMAP void Os_Implementation_StartOS(AppModeType Mode)
+OS_MEMMAP void
+Os_Implementation_StartOS(AppModeType Mode)
 {
     (void)InterlockedExchange(&start_called, 1);
     Os_StackCheck();
@@ -419,7 +409,8 @@ OS_MEMMAP void Os_Implementation_StartOS(AppModeType Mode)
     }
 }
 
-OS_MEMMAP boolean Os_Implementation_isOsStarted(void)
+OS_MEMMAP boolean
+Os_Implementation_isOsStarted(void)
 {
     const StatusType status = Os_ServiceAccessStatus(OSServiceId_isOsStarted);
     Os_StackCheck();
@@ -431,7 +422,8 @@ OS_MEMMAP boolean Os_Implementation_isOsStarted(void)
     return (InterlockedCompareExchange(&start_called, 0, 0) != 0) ? TRUE : FALSE;
 }
 
-OS_MEMMAP CoreIdType Os_Implementation_GetCoreID(void)
+OS_MEMMAP CoreIdType
+Os_Implementation_GetCoreID(void)
 {
     /* Available in every context and before StartOS (Table 7.3, SWS_Os_00625);
      * the answer has no side effect to ignore while interrupts are disabled. */
@@ -439,7 +431,8 @@ OS_MEMMAP CoreIdType Os_Implementation_GetCoreID(void)
     return OS_CORE_ID_0;
 }
 
-OS_MEMMAP StatusType Os_Implementation_ControlIdle(CoreIdType CoreID, IdleModeType IdleMode)
+OS_MEMMAP StatusType
+Os_Implementation_ControlIdle(CoreIdType CoreID, IdleModeType IdleMode)
 {
     const Os_ErrorParametersType arguments = {.service_control_idle = {CoreID, IdleMode}};
     StatusType                   status    = Os_ServiceAccessStatus(OSServiceId_ControlIdle);
@@ -462,12 +455,11 @@ OS_MEMMAP StatusType Os_Implementation_ControlIdle(CoreIdType CoreID, IdleModeTy
              * is intentionally unchecked as required for single-core OS. */
         }
     }
-    return (Os_HookContext() == OS_HOOK_ERROR)
-        ? status
-        : Os_ErrorResult(OSServiceId_ControlIdle, status, &arguments);
+    return (Os_HookContext() == OS_HOOK_ERROR) ? status : Os_ErrorResult(OSServiceId_ControlIdle, status, &arguments);
 }
 
-OS_MEMMAP void Os_Implementation_ShutdownOS(StatusType Error)
+OS_MEMMAP void
+Os_Implementation_ShutdownOS(StatusType Error)
 {
     const StatusType status = Os_ServiceAccessStatus(OSServiceId_ShutdownOS);
     Os_StackCheck();
@@ -478,7 +470,8 @@ OS_MEMMAP void Os_Implementation_ShutdownOS(StatusType Error)
     Os_BackendShutdown(Error);
 }
 
-OS_MEMMAP static StatusType implementation_get_task_id(TaskRefType TaskID)
+OS_MEMMAP static StatusType
+implementation_get_task_id(TaskRefType TaskID)
 {
     Os_StackCheck();
     Os_BackendGuardService();
@@ -489,7 +482,8 @@ OS_MEMMAP static StatusType implementation_get_task_id(TaskRefType TaskID)
     return Os_BackendTaskId(TaskID);
 }
 
-OS_MEMMAP AppModeType Os_Implementation_GetActiveApplicationMode(void)
+OS_MEMMAP AppModeType
+Os_Implementation_GetActiveApplicationMode(void)
 {
     const StatusType status = Os_ServiceAccessStatus(OSServiceId_GetActiveApplicationMode);
     Os_StackCheck();
@@ -501,7 +495,8 @@ OS_MEMMAP AppModeType Os_Implementation_GetActiveApplicationMode(void)
     return Os_BackendApplicationMode();
 }
 
-OS_MEMMAP ISRType Os_Implementation_GetISRID(void)
+OS_MEMMAP ISRType
+Os_Implementation_GetISRID(void)
 {
     const StatusType          status    = Os_ServiceAccessStatus(OSServiceId_GetISRID);
     const Os_NativeStackType *stack     = Os_StackCurrent();
@@ -512,15 +507,15 @@ OS_MEMMAP ISRType Os_Implementation_GetISRID(void)
     {
         return INVALID_ISR;
     }
-    return ((stack != NULL) && (stack->role == 'S') && (interrupt < 32u) &&
-            (interrupt != OS_KERNEL_YIELD_INTERRUPT) &&
+    return ((stack != NULL) && (stack->role == 'S') && (interrupt < 32u) && (interrupt != OS_KERNEL_YIELD_INTERRUPT) &&
             (interrupt != OS_CONTROLLED_TICK_INTERRUPT) && (Os_Config != NULL) &&
             ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) == 0u))
         ? (ISRType)interrupt
         : INVALID_ISR;
 }
 
-OS_MEMMAP static StatusType implementation_get_task_state(TaskType TaskID, TaskStateRefType State)
+OS_MEMMAP static StatusType
+implementation_get_task_state(TaskType TaskID, TaskStateRefType State)
 {
     Os_StackCheck();
     Os_BackendGuardService();
@@ -531,70 +526,80 @@ OS_MEMMAP static StatusType implementation_get_task_state(TaskType TaskID, TaskS
     return Os_BackendState(TaskID, State);
 }
 
-OS_MEMMAP static StatusType implementation_activate_task(TaskType TaskID)
+OS_MEMMAP static StatusType
+implementation_activate_task(TaskType TaskID)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendActivate(TaskID);
 }
 
-OS_MEMMAP static StatusType implementation_terminate_task(void)
+OS_MEMMAP static StatusType
+implementation_terminate_task(void)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendFinish();
 }
 
-OS_MEMMAP static StatusType implementation_chain_task(TaskType TaskID)
+OS_MEMMAP static StatusType
+implementation_chain_task(TaskType TaskID)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendChain(TaskID);
 }
 
-OS_MEMMAP static StatusType implementation_get_resource(ResourceType ResID)
+OS_MEMMAP static StatusType
+implementation_get_resource(ResourceType ResID)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendResource(ResID, 1);
 }
 
-OS_MEMMAP static StatusType implementation_release_resource(ResourceType ResID)
+OS_MEMMAP static StatusType
+implementation_release_resource(ResourceType ResID)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendResource(ResID, 0);
 }
 
-OS_MEMMAP static StatusType implementation_schedule(void)
+OS_MEMMAP static StatusType
+implementation_schedule(void)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendSchedule();
 }
 
-OS_MEMMAP static StatusType implementation_wait_event(EventMaskType Mask)
+OS_MEMMAP static StatusType
+implementation_wait_event(EventMaskType Mask)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendWait(Mask);
 }
 
-OS_MEMMAP static StatusType implementation_clear_event(EventMaskType Mask)
+OS_MEMMAP static StatusType
+implementation_clear_event(EventMaskType Mask)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendClear(Mask);
 }
 
-OS_MEMMAP static StatusType implementation_set_event(TaskType TaskID, EventMaskType Mask)
+OS_MEMMAP static StatusType
+implementation_set_event(TaskType TaskID, EventMaskType Mask)
 {
     Os_StackCheck();
     Os_BackendGuardService();
     return Os_BackendEvent(TaskID, Mask, NULL);
 }
 
-OS_MEMMAP static StatusType implementation_get_event(TaskType TaskID, EventMaskRefType Event)
+OS_MEMMAP static StatusType
+implementation_get_event(TaskType TaskID, EventMaskRefType Event)
 {
     Os_StackCheck();
     Os_BackendGuardService();
@@ -607,7 +612,8 @@ OS_MEMMAP static StatusType implementation_get_event(TaskType TaskID, EventMaskR
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-OS_MEMMAP StatusType Os_TargetInspectActivation(TaskType id, Os_ActivationInfoType *info)
+OS_MEMMAP StatusType
+Os_TargetInspectActivation(TaskType id, Os_ActivationInfoType *info)
 {
     Os_StackCheck();
     Os_BackendGuardService();
@@ -618,7 +624,8 @@ OS_MEMMAP StatusType Os_TargetInspectActivation(TaskType id, Os_ActivationInfoTy
     return Os_BackendInspect(id, info);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetTaskID(TaskRefType TaskID)
+OS_MEMMAP StatusType
+Os_Implementation_GetTaskID(TaskRefType TaskID)
 {
     const Os_ErrorParametersType arguments = {.service_get_task_id = {TaskID}};
     StatusType                   status;
@@ -636,7 +643,8 @@ OS_MEMMAP StatusType Os_Implementation_GetTaskID(TaskRefType TaskID)
     return Os_ErrorResult(OSServiceId_GetTaskID, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetTaskState(TaskType TaskID, TaskStateRefType State)
+OS_MEMMAP StatusType
+Os_Implementation_GetTaskState(TaskType TaskID, TaskStateRefType State)
 {
     const Os_ErrorParametersType arguments = {.service_get_task_state = {TaskID, State}};
     StatusType                   status;
@@ -654,7 +662,8 @@ OS_MEMMAP StatusType Os_Implementation_GetTaskState(TaskType TaskID, TaskStateRe
     return Os_ErrorResult(OSServiceId_GetTaskState, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_ActivateTask(TaskType TaskID)
+OS_MEMMAP StatusType
+Os_Implementation_ActivateTask(TaskType TaskID)
 {
     const Os_ErrorParametersType arguments = {.service_activate_task = {TaskID}};
     StatusType                   status;
@@ -672,7 +681,8 @@ OS_MEMMAP StatusType Os_Implementation_ActivateTask(TaskType TaskID)
     return Os_ErrorResult(OSServiceId_ActivateTask, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_TerminateTask(void)
+OS_MEMMAP StatusType
+Os_Implementation_TerminateTask(void)
 {
     const Os_ErrorParametersType arguments = {.service_terminate_task = {0u}};
     StatusType                   status;
@@ -690,7 +700,8 @@ OS_MEMMAP StatusType Os_Implementation_TerminateTask(void)
     return Os_ErrorResult(OSServiceId_TerminateTask, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_ChainTask(TaskType TaskID)
+OS_MEMMAP StatusType
+Os_Implementation_ChainTask(TaskType TaskID)
 {
     const Os_ErrorParametersType arguments = {.service_chain_task = {TaskID}};
     StatusType                   status;
@@ -708,7 +719,8 @@ OS_MEMMAP StatusType Os_Implementation_ChainTask(TaskType TaskID)
     return Os_ErrorResult(OSServiceId_ChainTask, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetResource(ResourceType ResID)
+OS_MEMMAP StatusType
+Os_Implementation_GetResource(ResourceType ResID)
 {
     const Os_ErrorParametersType arguments = {.service_get_resource = {ResID}};
     StatusType                   status;
@@ -726,7 +738,8 @@ OS_MEMMAP StatusType Os_Implementation_GetResource(ResourceType ResID)
     return Os_ErrorResult(OSServiceId_GetResource, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_ReleaseResource(ResourceType ResID)
+OS_MEMMAP StatusType
+Os_Implementation_ReleaseResource(ResourceType ResID)
 {
     const Os_ErrorParametersType arguments = {.service_release_resource = {ResID}};
     StatusType                   status;
@@ -744,7 +757,8 @@ OS_MEMMAP StatusType Os_Implementation_ReleaseResource(ResourceType ResID)
     return Os_ErrorResult(OSServiceId_ReleaseResource, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_Schedule(void)
+OS_MEMMAP StatusType
+Os_Implementation_Schedule(void)
 {
     const Os_ErrorParametersType arguments = {.service_schedule = {0u}};
     StatusType                   status;
@@ -762,7 +776,8 @@ OS_MEMMAP StatusType Os_Implementation_Schedule(void)
     return Os_ErrorResult(OSServiceId_Schedule, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_WaitEvent(EventMaskType Mask)
+OS_MEMMAP StatusType
+Os_Implementation_WaitEvent(EventMaskType Mask)
 {
     const Os_ErrorParametersType arguments = {.service_wait_event = {Mask}};
     StatusType                   status;
@@ -780,7 +795,8 @@ OS_MEMMAP StatusType Os_Implementation_WaitEvent(EventMaskType Mask)
     return Os_ErrorResult(OSServiceId_WaitEvent, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_ClearEvent(EventMaskType Mask)
+OS_MEMMAP StatusType
+Os_Implementation_ClearEvent(EventMaskType Mask)
 {
     const Os_ErrorParametersType arguments = {.service_clear_event = {Mask}};
     StatusType                   status;
@@ -798,7 +814,8 @@ OS_MEMMAP StatusType Os_Implementation_ClearEvent(EventMaskType Mask)
     return Os_ErrorResult(OSServiceId_ClearEvent, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_SetEvent(TaskType TaskID, EventMaskType Mask)
+OS_MEMMAP StatusType
+Os_Implementation_SetEvent(TaskType TaskID, EventMaskType Mask)
 {
     const Os_ErrorParametersType arguments = {.service_set_event = {TaskID, Mask}};
     StatusType                   status;
@@ -816,7 +833,8 @@ OS_MEMMAP StatusType Os_Implementation_SetEvent(TaskType TaskID, EventMaskType M
     return Os_ErrorResult(OSServiceId_SetEvent, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_GetEvent(TaskType TaskID, EventMaskRefType Event)
+OS_MEMMAP StatusType
+Os_Implementation_GetEvent(TaskType TaskID, EventMaskRefType Event)
 {
     const Os_ErrorParametersType arguments = {.service_get_event = {TaskID, Event}};
     StatusType                   status;

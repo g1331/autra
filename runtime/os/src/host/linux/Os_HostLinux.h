@@ -19,37 +19,34 @@
 #include "Os_HostLinuxTypes.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static inline LONG InterlockedCompareExchange(
-    volatile LONG *cell,
-    LONG           desired,
-    LONG           expected)
+OS_MEMMAP static inline LONG
+InterlockedCompareExchange(volatile LONG *cell, LONG desired, LONG expected)
 {
-    (void)__atomic_compare_exchange_n(
-        cell,
-        &expected,
-        desired,
-        false,
-        __ATOMIC_SEQ_CST,
-        __ATOMIC_SEQ_CST);
+    (void)__atomic_compare_exchange_n(cell, &expected, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     return expected;
 }
-OS_MEMMAP static inline LONG InterlockedExchange(volatile LONG *cell, LONG value)
+OS_MEMMAP static inline LONG
+InterlockedExchange(volatile LONG *cell, LONG value)
 {
     return __atomic_exchange_n(cell, value, __ATOMIC_SEQ_CST);
 }
-OS_MEMMAP static inline LONG InterlockedOr(volatile LONG *cell, LONG mask)
+OS_MEMMAP static inline LONG
+InterlockedOr(volatile LONG *cell, LONG mask)
 {
     return __atomic_fetch_or(cell, mask, __ATOMIC_SEQ_CST);
 }
-OS_MEMMAP static inline LONG InterlockedAnd(volatile LONG *cell, LONG mask)
+OS_MEMMAP static inline LONG
+InterlockedAnd(volatile LONG *cell, LONG mask)
 {
     return __atomic_fetch_and(cell, mask, __ATOMIC_SEQ_CST);
 }
-OS_MEMMAP static inline LONG InterlockedIncrement(volatile LONG *cell)
+OS_MEMMAP static inline LONG
+InterlockedIncrement(volatile LONG *cell)
 {
     return __atomic_add_fetch(cell, 1, __ATOMIC_SEQ_CST);
 }
-OS_MEMMAP static inline LONG InterlockedDecrement(volatile LONG *cell)
+OS_MEMMAP static inline LONG
+InterlockedDecrement(volatile LONG *cell)
 {
     return __atomic_sub_fetch(cell, 1, __ATOMIC_SEQ_CST);
 }
@@ -71,8 +68,7 @@ OS_MEMMAP int Os_HostCurrentStackRange(uintptr_t *low, uintptr_t *high, size_t *
 
 OS_MEMMAP int Os_HostStopActor(HANDLE thread, DWORD timeout_ms);
 
-OS_MEMMAP HANDLE
-CreateEventA(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name);
+OS_MEMMAP HANDLE CreateEventA(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name);
 
 OS_MEMMAP HANDLE CreateMutexA(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name);
 
@@ -88,8 +84,7 @@ OS_MEMMAP DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds);
 
 OS_MEMMAP DWORD WaitForSingleObjectEx(HANDLE handle, DWORD milliseconds, BOOL alertable);
 
-OS_MEMMAP DWORD
-WaitForMultipleObjects(DWORD count, const HANDLE *observed, BOOL wait_for_all, DWORD milliseconds);
+OS_MEMMAP DWORD WaitForMultipleObjects(DWORD count, const HANDLE *observed, BOOL wait_for_all, DWORD milliseconds);
 
 OS_MEMMAP BOOL ResetEvent(HANDLE event);
 

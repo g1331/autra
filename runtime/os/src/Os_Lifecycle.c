@@ -41,11 +41,9 @@ OS_MEMMAP static HANDLE backup_event; /**< Startup-published backup close event;
 
 OS_MEMMAP static HANDLE main_thread; /**< Startup-published dispatcher handle; no Init reset. */
 
-OS_MEMMAP static HANDLE
-    controller_registered[2]; /**< Startup-published registration events; no Init reset. */
+OS_MEMMAP static HANDLE controller_registered[2]; /**< Startup-published registration events; no Init reset. */
 
-OS_MEMMAP static HANDLE
-    task_threads[OS_MAX_TASKS + 2u]; /**< Startup-published actor handles; no Init reset. */
+OS_MEMMAP static HANDLE task_threads[OS_MAX_TASKS + 2u]; /**< Startup-published actor handles; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -60,20 +58,16 @@ OS_MEMMAP static HANDLE
 OS_MEMMAP static volatile Os_Atomic32Type
     controller_healthy[2]; /**< Atomic controller readiness flags; no Init reset. */
 
-OS_MEMMAP static uint32
-    task_thread_count; /**< Bootstrap-owned actor handle count; no Init reset. */
+OS_MEMMAP static uint32 task_thread_count; /**< Bootstrap-owned actor handle count; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    os_backend_ready; /**< Atomic admission readiness; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type os_backend_ready; /**< Atomic admission readiness; no Init reset. */
 
-OS_MEMMAP volatile Os_Atomic32Type
-    Os_Closing; /**< Atomic permanent-close publication; no Init reset. */
+OS_MEMMAP volatile Os_Atomic32Type Os_Closing; /**< Atomic permanent-close publication; no Init reset. */
 
 /* Bit 0: an accepted activation transaction; bit 1: admission permanently closed.
  * Both admission and close linearize on this atomic word. Close never waits for
  * a transaction or a damaged actor holding the ordinary interrupt mutex. */
-OS_MEMMAP static volatile Os_Atomic32Type
-    activation_admission; /**< Atomic transaction/close bits; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type activation_admission; /**< Atomic transaction/close bits; no Init reset. */
 
 /* MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires file-static scope under SWS_MemMap_00023.
  */
@@ -107,8 +101,7 @@ OS_MEMMAP static volatile Os_Atomic32Type
 #include "Os_MemMap.h"
 OS_MEMMAP static AppModeType startup_mode; /**< Startup-only selected AppMode; no Init reset. */
 
-OS_MEMMAP static uint8
-    os_backend_trace[128]; /**< Caller-serialized trace prefix bytes; no Init reset. */
+OS_MEMMAP static uint8 os_backend_trace[128]; /**< Caller-serialized trace prefix bytes; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
 
@@ -123,8 +116,7 @@ OS_MEMMAP const AppModeType *const Os_ArtiAppMode =
 
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP static uint64
-    trace_dropped; /**< Caller-serialized omitted-marker count; no Init reset. */
+OS_MEMMAP static uint64 trace_dropped; /**< Caller-serialized omitted-marker count; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 
@@ -148,28 +140,31 @@ OS_MEMMAP static Os_NativeTaskStartType
 #if defined(OS_STACK_TESTS) && (OS_STACK_TESTS == STD_ON)
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static uint32
-    failed_operation; /**< Test recovery selector, fixture/close handoff; no Init reset. */
+OS_MEMMAP static uint32 failed_operation; /**< Test recovery selector, fixture/close handoff; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP HANDLE Os_StackTestBackupThread(void)
+OS_MEMMAP HANDLE
+Os_StackTestBackupThread(void)
 {
     return backup_thread;
 }
 
-OS_MEMMAP HANDLE Os_StackTestTaskThread(uint32 index)
+OS_MEMMAP HANDLE
+Os_StackTestTaskThread(uint32 index)
 {
     return task_threads[index];
 }
 
-OS_MEMMAP void Os_StackTestFailOperation(uint32 operation)
+OS_MEMMAP void
+Os_StackTestFailOperation(uint32 operation)
 {
     failed_operation = operation;
 }
 
-OS_MEMMAP static boolean operation_fails(uint32 operation)
+OS_MEMMAP static boolean
+operation_fails(uint32 operation)
 {
     if (failed_operation == operation)
     {
@@ -180,17 +175,20 @@ OS_MEMMAP static boolean operation_fails(uint32 operation)
     return FALSE;
 }
 
-OS_MEMMAP DWORD Os_PortSuspendThread(HANDLE thread)
+OS_MEMMAP DWORD
+Os_PortSuspendThread(HANDLE thread)
 {
     return operation_fails(1u) ? (DWORD)-1 : SuspendThread(thread);
 }
 
-OS_MEMMAP BOOL Os_PortGetThreadContext(HANDLE thread, CONTEXT *context)
+OS_MEMMAP BOOL
+Os_PortGetThreadContext(HANDLE thread, CONTEXT *context)
 {
     return operation_fails(2u) ? 0 : GetThreadContext(thread, context);
 }
 
-OS_MEMMAP static DWORD resume_native_thread(HANDLE thread)
+OS_MEMMAP static DWORD
+resume_native_thread(HANDLE thread)
 {
     return operation_fails(3u) ? (DWORD)-1 : ResumeThread(thread);
 }
@@ -199,17 +197,20 @@ OS_MEMMAP static DWORD resume_native_thread(HANDLE thread)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP DWORD Os_PortSuspendThread(HANDLE thread)
+OS_MEMMAP DWORD
+Os_PortSuspendThread(HANDLE thread)
 {
     return SuspendThread(thread);
 }
 
-OS_MEMMAP BOOL Os_PortGetThreadContext(HANDLE thread, CONTEXT *context)
+OS_MEMMAP BOOL
+Os_PortGetThreadContext(HANDLE thread, CONTEXT *context)
 {
     return GetThreadContext(thread, context);
 }
 
-OS_MEMMAP static DWORD resume_native_thread(HANDLE thread)
+OS_MEMMAP static DWORD
+resume_native_thread(HANDLE thread)
 {
     return ResumeThread(thread);
 }
@@ -226,7 +227,8 @@ OS_MEMMAP static volatile Os_Atomic32Type
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_StackTestTriggerBackupFault(void)
+OS_MEMMAP void
+Os_StackTestTriggerBackupFault(void)
 {
     if (backup_thread == NULL)
     {
@@ -242,7 +244,8 @@ OS_MEMMAP void Os_StackTestTriggerBackupFault(void)
     }
 }
 
-OS_MEMMAP static void observe_backup_close(uint32 index)
+OS_MEMMAP static void
+observe_backup_close(uint32 index)
 {
     if (index == 1u)
     {
@@ -259,7 +262,8 @@ OS_MEMMAP static void observe_backup_close(uint32 index)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void observe_backup_close(uint32 index)
+OS_MEMMAP static void
+observe_backup_close(uint32 index)
 {
     (void)index;
 }
@@ -270,18 +274,19 @@ OS_MEMMAP static void observe_backup_close(uint32 index)
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static uint32
-    fail_resource; /**< Startup-only resource-failure selection; no Init reset. */
+OS_MEMMAP static uint32 fail_resource; /**< Startup-only resource-failure selection; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static boolean fail_next(void)
+OS_MEMMAP static boolean
+fail_next(void)
 {
     return (fail_resource != 0u) && (resource_calls == fail_resource);
 }
 
-OS_MEMMAP static void read_resource_failure(void)
+OS_MEMMAP static void
+read_resource_failure(void)
 {
     const char *failure = getenv("AUTOSAR_OS_FAIL_RESOURCE");
     if (failure != NULL)
@@ -290,8 +295,8 @@ OS_MEMMAP static void read_resource_failure(void)
         unsigned long value;
         errno = 0;
         value = strtoul(failure, &end, 10);
-        if ((errno != 0) || (*failure < '0') || (*failure > '9') || (*end != '\0') ||
-            (value > UINT_MAX) || (value == 0u))
+        if ((errno != 0) || (*failure < '0') || (*failure > '9') || (*end != '\0') || (value > UINT_MAX) ||
+            (value == 0u))
         {
             Os_BackendShutdown(E_OS_VALUE);
         }
@@ -305,7 +310,8 @@ OS_MEMMAP static void read_resource_failure(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void read_resource_failure(void)
+OS_MEMMAP static void
+read_resource_failure(void)
 {
 }
 #define OS_STOP_SEC_CODE
@@ -316,7 +322,8 @@ OS_MEMMAP static void read_resource_failure(void)
 #ifdef _WIN32
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_PortPostInterrupt(uint32 interrupt)
+OS_MEMMAP void
+Os_PortPostInterrupt(uint32 interrupt)
 {
     vPortGenerateSimulatedInterruptFromWindowsThread(interrupt);
 }
@@ -325,7 +332,8 @@ OS_MEMMAP void Os_PortPostInterrupt(uint32 interrupt)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_PortPostInterrupt(uint32 interrupt)
+OS_MEMMAP void
+Os_PortPostInterrupt(uint32 interrupt)
 {
     Os_PosixPostInterrupt(interrupt);
 }
@@ -337,38 +345,44 @@ OS_MEMMAP void Os_PortPostInterrupt(uint32 interrupt)
 #include "Os_MemMap.h"
 OS_MEMMAP static void bootstrap(void *argument);
 
-OS_MEMMAP sint32 Os_BackendStarted(void)
+OS_MEMMAP sint32
+Os_BackendStarted(void)
 {
     return (InterlockedCompareExchange(&os_backend_started, 0, 0) != 0) ? 1 : 0;
 }
 
-OS_MEMMAP AppModeType Os_BackendApplicationMode(void)
+OS_MEMMAP AppModeType
+Os_BackendApplicationMode(void)
 {
     return startup_mode;
 }
 
-OS_MEMMAP sint32 Os_BackendClaimAdmission(void)
+OS_MEMMAP sint32
+Os_BackendClaimAdmission(void)
 {
     return (InterlockedCompareExchange(&activation_admission, 1, 0) != 0) ? 1 : 0;
 }
 
-OS_MEMMAP void Os_BackendReleaseAdmission(void)
+OS_MEMMAP void
+Os_BackendReleaseAdmission(void)
 {
     (void)InterlockedAnd(&activation_admission, (LONG) ~(uint32)1u);
 }
 
-OS_MEMMAP void Os_BackendGuardService(void)
+OS_MEMMAP void
+Os_BackendGuardService(void)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
     /* Every shutdown path sets the admission close bit before readiness ends. */
-    if ((((uint32)InterlockedCompareExchange(&activation_admission, 0, 0) & 2u) != 0u) &&
-        (stack != NULL) && ((stack->role == 'T') || (stack->role == 'S')))
+    if ((((uint32)InterlockedCompareExchange(&activation_admission, 0, 0) & 2u) != 0u) && (stack != NULL) &&
+        ((stack->role == 'T') || (stack->role == 'S')))
     {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
 
-OS_MEMMAP sint32 Os_BackendReady(void)
+OS_MEMMAP sint32
+Os_BackendReady(void)
 {
     sint32 serving;
     Os_HookObserveReadyQuery();
@@ -382,7 +396,8 @@ OS_MEMMAP sint32 Os_BackendReady(void)
     return serving;
 }
 
-OS_MEMMAP void Os_TargetTrace(uint8 marker)
+OS_MEMMAP void
+Os_TargetTrace(uint8 marker)
 {
     if (marker == 0u)
     {
@@ -407,7 +422,8 @@ OS_MEMMAP void Os_TargetTrace(uint8 marker)
     ++trace_length;
 }
 
-OS_MEMMAP sint32 Os_TargetReady(void)
+OS_MEMMAP sint32
+Os_TargetReady(void)
 {
     sint32 serving = 0;
     if (InterlockedCompareExchange(&os_backend_ready, 0, 0) != 0)
@@ -417,7 +433,8 @@ OS_MEMMAP sint32 Os_TargetReady(void)
     return serving;
 }
 
-OS_MEMMAP static AUTRA_NORETURN void report_and_exit(void)
+OS_MEMMAP static AUTRA_NORETURN void
+report_and_exit(void)
 {
     sint32 output_failed = 0;
     Os_StackCheck();
@@ -459,7 +476,8 @@ OS_MEMMAP static AUTRA_NORETURN void report_and_exit(void)
 #ifdef __linux__
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void stop_thread(HANDLE thread)
+OS_MEMMAP static void
+stop_thread(HANDLE thread)
 {
     CONTEXT context;
     if (Os_StackHasFault() != 0)
@@ -480,7 +498,8 @@ OS_MEMMAP static void stop_thread(HANDLE thread)
     }
 }
 
-OS_MEMMAP static void close_native_fault_resources(void)
+OS_MEMMAP static void
+close_native_fault_resources(void)
 {
     if (Os_StackHasFault() != 0)
     {
@@ -489,11 +508,13 @@ OS_MEMMAP static void close_native_fault_resources(void)
     }
 }
 
-OS_MEMMAP static void stop_scheduler_before_actors(void)
+OS_MEMMAP static void
+stop_scheduler_before_actors(void)
 {
 }
 
-OS_MEMMAP static void stop_scheduler_after_actors(void)
+OS_MEMMAP static void
+stop_scheduler_after_actors(void)
 {
     /* No actor may still read the port state when the controller retires it. */
     vPortEndScheduler();
@@ -503,7 +524,8 @@ OS_MEMMAP static void stop_scheduler_after_actors(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void stop_thread(HANDLE thread)
+OS_MEMMAP static void
+stop_thread(HANDLE thread)
 {
     CONTEXT context;
     if (SuspendThread(thread) == (DWORD)-1)
@@ -517,16 +539,19 @@ OS_MEMMAP static void stop_thread(HANDLE thread)
     }
 }
 
-OS_MEMMAP static void close_native_fault_resources(void)
+OS_MEMMAP static void
+close_native_fault_resources(void)
 {
 }
 
-OS_MEMMAP static void stop_scheduler_before_actors(void)
+OS_MEMMAP static void
+stop_scheduler_before_actors(void)
 {
     vPortEndScheduler();
 }
 
-OS_MEMMAP static void stop_scheduler_after_actors(void)
+OS_MEMMAP static void
+stop_scheduler_after_actors(void)
 {
 }
 #define OS_STOP_SEC_CODE
@@ -535,7 +560,8 @@ OS_MEMMAP static void stop_scheduler_after_actors(void)
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static DWORD WINAPI control_actor(void *argument)
+OS_MEMMAP static DWORD WINAPI
+control_actor(void *argument)
 {
     HANDLE event = (argument == NULL) ? close_event : backup_event;
     uint32 i;
@@ -588,8 +614,8 @@ OS_MEMMAP static DWORD WINAPI control_actor(void *argument)
             stop_thread(control_thread);
         }
     }
-    if ((InterlockedCompareExchange(&controller_healthy[1], 0, 0) == 0) &&
-        (backup_thread != NULL) && (argument == NULL))
+    if ((InterlockedCompareExchange(&controller_healthy[1], 0, 0) == 0) && (backup_thread != NULL) &&
+        (argument == NULL))
     {
         stop_thread(backup_thread);
     }
@@ -606,7 +632,8 @@ OS_MEMMAP static DWORD WINAPI control_actor(void *argument)
 #ifdef __linux__
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_BackendSignalStackFault(char failed_role)
+OS_MEMMAP void
+Os_BackendSignalStackFault(char failed_role)
 {
     (void)InterlockedOr(&activation_admission, 2);
     (void)InterlockedExchange(&os_backend_ready, 0);
@@ -630,9 +657,8 @@ OS_MEMMAP void Os_BackendSignalStackFault(char failed_role)
             Os_StackFatalExit();
         }
     }
-    if (Os_HostSetEvent(
-            (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event
-                                                                            : backup_event) == 0)
+    if (Os_HostSetEvent((InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event : backup_event) ==
+        0)
     {
         ExitProcess(E_OS_STACKFAULT);
     }
@@ -644,7 +670,8 @@ OS_MEMMAP void Os_BackendSignalStackFault(char failed_role)
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_BackendShutdown(StatusType error)
+OS_MEMMAP void
+Os_BackendShutdown(StatusType error)
 {
     const Os_NativeStackType *current = Os_StackCurrent();
     if (error == E_OS_STACKFAULT)
@@ -654,8 +681,7 @@ OS_MEMMAP void Os_BackendShutdown(StatusType error)
             if ((current != NULL) && ((current->role == 'C') || (current->role == 'D')))
             {
                 const uint32 controller = (current->role == 'C') ? 0u : 1u;
-                const LONG   healthy =
-                    InterlockedCompareExchange(&controller_healthy[controller], 0, 0);
+                const LONG   healthy    = InterlockedCompareExchange(&controller_healthy[controller], 0, 0);
                 if (healthy != 0)
                 {
                     report_and_exit();
@@ -668,7 +694,8 @@ OS_MEMMAP void Os_BackendShutdown(StatusType error)
     ExitProcess(E_OS_STATE);
 }
 
-OS_MEMMAP void Os_BackendRequestShutdown(StatusType error)
+OS_MEMMAP void
+Os_BackendRequestShutdown(StatusType error)
 {
     Os_HostCaptureBeforeClose(error);
     Os_TimeClose();
@@ -687,9 +714,7 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error)
         /* Wake control before publishing Os_Closing: a dispatch that stops this Task
          * after the publication never resumes it, so the wake-up would be lost. */
         if (Os_HostSetEvent(
-                (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0)
-                    ? close_event
-                    : backup_event) == 0)
+                (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event : backup_event) == 0)
         {
             ExitProcess(E_OS_STATE);
         }
@@ -697,7 +722,8 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error)
     }
 }
 
-OS_MEMMAP void Os_BackendAssert(const char *file, sint32 line)
+OS_MEMMAP void
+Os_BackendAssert(const char *file, sint32 line)
 {
     (void)file;
     (void)line;
@@ -718,7 +744,8 @@ Os_PortEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR
     return result;
 }
 
-OS_MEMMAP HANDLE Os_PortMutex(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name)
+OS_MEMMAP HANDLE
+Os_PortMutex(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name)
 {
     HANDLE result;
     ++resource_calls;
@@ -736,7 +763,8 @@ OS_MEMMAP HANDLE Os_PortMutex(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCS
 #ifdef __linux__
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static HANDLE Os_PortThread(
+OS_MEMMAP static HANDLE
+Os_PortThread(
     LPSECURITY_ATTRIBUTES  attributes,
     SIZE_T                 stack,
     LPTHREAD_START_ROUTINE start,
@@ -762,7 +790,8 @@ OS_MEMMAP static HANDLE Os_PortThread(
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_BackendStackFault(char failed_role)
+OS_MEMMAP void
+Os_BackendStackFault(char failed_role)
 {
     Os_TimeClose();
     Os_MailboxClose();
@@ -788,9 +817,8 @@ OS_MEMMAP void Os_BackendStackFault(char failed_role)
             Os_StackFatalExit();
         }
     }
-    if (Os_HostSetEvent(
-            (InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event
-                                                                            : backup_event) == 0)
+    if (Os_HostSetEvent((InterlockedCompareExchange(&controller_healthy[0], 0, 0) != 0) ? close_event : backup_event) ==
+        0)
     {
         ExitProcess(E_OS_STACKFAULT);
     }
@@ -801,7 +829,8 @@ OS_MEMMAP void Os_BackendStackFault(char failed_role)
 
 /* MR12 DIR 4.12 VIOLATION: Win32 reserves the physical actor stack used by preemption and ARTI;
  * failed creation enters shutdown before the handle can be used. */
-OS_MEMMAP static HANDLE Os_PortThread(
+OS_MEMMAP static HANDLE
+Os_PortThread(
     LPSECURITY_ATTRIBUTES  attributes,
     SIZE_T                 stack,
     LPTHREAD_START_ROUTINE start,
@@ -825,7 +854,8 @@ OS_MEMMAP static HANDLE Os_PortThread(
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static DWORD WINAPI native_task_start(void *argument)
+OS_MEMMAP static DWORD WINAPI
+native_task_start(void *argument)
 {
     Os_NativeTaskStartType *start = NULL;
     for (uint32 index = 0u; index < (OS_MAX_TASKS + 2u); ++index)
@@ -887,7 +917,7 @@ Os_PortTaskThread(TaskFunction_t code, void *argument, const StackType_t *buffer
     start->entry      = code;
     start->argument   = argument;
     start->buffer_top = buffer_top;
-    start->role = (char)((code == &Os_BackendTaskEntry) ? 'T' : ((code == &bootstrap) ? 'B' : 'I'));
+    start->role       = (char)((code == &Os_BackendTaskEntry) ? 'T' : ((code == &bootstrap) ? 'B' : 'I'));
     start->registered = Os_PortEvent(NULL, 0, 0, NULL);
     start->gate       = Os_PortEvent(NULL, 0, 0, NULL);
     thread            = Os_PortThread(
@@ -924,7 +954,8 @@ Os_PortTaskThread(TaskFunction_t code, void *argument, const StackType_t *buffer
     return thread;
 }
 
-OS_MEMMAP void Os_PortResumeThread(HANDLE thread)
+OS_MEMMAP void
+Os_PortResumeThread(HANDLE thread)
 {
     CONTEXT context;
     context.ContextFlags = CONTEXT_CONTROL;
@@ -939,7 +970,8 @@ OS_MEMMAP void Os_PortResumeThread(HANDLE thread)
     }
 }
 
-OS_MEMMAP void vApplicationIdleHook(void)
+OS_MEMMAP void
+vApplicationIdleHook(void)
 {
     Os_StackCheck();
     Os_HookObserveIdle();
@@ -950,7 +982,8 @@ OS_MEMMAP void vApplicationIdleHook(void)
     Sleep(1u);
 }
 
-OS_MEMMAP static void bootstrap(void *argument)
+OS_MEMMAP static void
+bootstrap(void *argument)
 {
     uint32 i;
     (void)argument;
@@ -987,7 +1020,8 @@ OS_MEMMAP static void bootstrap(void *argument)
 #ifdef __linux__
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void prepare_native_runtime(void)
+OS_MEMMAP static void
+prepare_native_runtime(void)
 {
     Os_StackPrepare();
     if (Os_PortRestartPrepare() == 0)
@@ -996,11 +1030,13 @@ OS_MEMMAP static void prepare_native_runtime(void)
     }
 }
 
-OS_MEMMAP static void bind_main_thread(void)
+OS_MEMMAP static void
+bind_main_thread(void)
 {
 }
 
-OS_MEMMAP void Os_BackendSetDispatcher(void)
+OS_MEMMAP void
+Os_BackendSetDispatcher(void)
 {
     if (DuplicateHandle(
             GetCurrentProcess(),
@@ -1020,12 +1056,14 @@ OS_MEMMAP void Os_BackendSetDispatcher(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void prepare_native_runtime(void)
+OS_MEMMAP static void
+prepare_native_runtime(void)
 {
     Os_StackInit();
 }
 
-OS_MEMMAP static void bind_main_thread(void)
+OS_MEMMAP static void
+bind_main_thread(void)
 {
     if (DuplicateHandle(
             GetCurrentProcess(),
@@ -1045,21 +1083,16 @@ OS_MEMMAP static void bind_main_thread(void)
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void start_controllers(void)
+OS_MEMMAP static void
+start_controllers(void)
 {
     close_event              = Os_PortEvent(NULL, 0, 0, NULL);
     backup_event             = Os_PortEvent(NULL, 0, 0, NULL);
     controller_registered[0] = Os_PortEvent(NULL, 0, 0, NULL);
     controller_registered[1] = Os_PortEvent(NULL, 0, 0, NULL);
-    control_thread =
-        Os_PortThread(NULL, 262144u, &control_actor, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-    backup_thread = Os_PortThread(
-        NULL,
-        262144u,
-        &control_actor,
-        (void *)&backup_thread,
-        STACK_SIZE_PARAM_IS_A_RESERVATION,
-        NULL);
+    control_thread = Os_PortThread(NULL, 262144u, &control_actor, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    backup_thread =
+        Os_PortThread(NULL, 262144u, &control_actor, (void *)&backup_thread, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     if (WaitForMultipleObjects(2u, controller_registered, 1, 5000u) != (DWORD)WAIT_OBJECT_0)
     {
         Os_BackendShutdown(E_OS_STATE);
@@ -1074,7 +1107,8 @@ OS_MEMMAP static void start_controllers(void)
     }
 }
 
-OS_MEMMAP void Os_BackendStart(AppModeType mode)
+OS_MEMMAP void
+Os_BackendStart(AppModeType mode)
 {
     Os_TargetTrace((uint8)'I');
     read_resource_failure();
@@ -1087,8 +1121,7 @@ OS_MEMMAP void Os_BackendStart(AppModeType mode)
         Os_BackendShutdown(E_OS_VALUE);
     }
     if ((Os_Config->input_event != 0u) &&
-        ((Os_Config->tasks[Os_BackendTaskIndex(Os_Config->input_task)].autostart_modes & mode) ==
-         0u))
+        ((Os_Config->tasks[Os_BackendTaskIndex(Os_Config->input_task)].autostart_modes & mode) == 0u))
     {
         Os_BackendShutdown(E_OS_VALUE);
     }

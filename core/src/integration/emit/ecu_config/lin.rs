@@ -483,7 +483,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
         "",
         &ch_rows,
     ));
-    tables.push('\n');
+    tables.push_str("\n\n");
     let frames_ptr = if frame_offset > 0 {
         tables.push_str(&c_layout::initializer(
             &format!(

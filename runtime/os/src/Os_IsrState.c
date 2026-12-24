@@ -18,8 +18,7 @@
 
 #define OS_START_SEC_VAR_INIT_32
 #include "Os_MemMap.h"
-OS_MEMMAP static uint32 current_interrupt =
-    32u; /**< Active vector, 32 means none; port lock; no Init reset. */
+OS_MEMMAP static uint32 current_interrupt = 32u; /**< Active vector, 32 means none; port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_INIT_32
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -56,41 +55,41 @@ OS_MEMMAP static Os_InterruptFrameType
 #include "Os_MemMap.h"
 OS_MEMMAP static uint32 interrupt_depth; /**< Nested ISR frame count; port lock; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    isr_reschedule; /**< Atomic pending ISR reschedule; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type isr_reschedule; /**< Atomic pending ISR reschedule; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP sint32 Os_BackendTakeIsrReschedule(void)
+OS_MEMMAP sint32
+Os_BackendTakeIsrReschedule(void)
 {
     return (InterlockedExchange(&isr_reschedule, 0) != 0) ? 1 : 0;
 }
 
-OS_MEMMAP void Os_BackendRequestIsrReschedule(void)
+OS_MEMMAP void
+Os_BackendRequestIsrReschedule(void)
 {
     (void)InterlockedExchange(&isr_reschedule, 1);
 }
 
-OS_MEMMAP uint32 Os_BackendCurrentIsrValue(void)
+OS_MEMMAP uint32
+Os_BackendCurrentIsrValue(void)
 {
     return current_interrupt;
 }
 
-OS_MEMMAP uint32 Os_BackendInterruptPriority(uint32 interrupt)
+OS_MEMMAP uint32
+Os_BackendInterruptPriority(uint32 interrupt)
 {
     uint32 priority = 0u;
-    if ((interrupt > OS_CONTROLLED_TICK_INTERRUPT) && (interrupt < OS_MAX_INTERRUPTS) &&
-        (Os_Config != NULL))
+    if ((interrupt > OS_CONTROLLED_TICK_INTERRUPT) && (interrupt < OS_MAX_INTERRUPTS) && (Os_Config != NULL))
     {
-        priority = (Os_Config->interrupts == NULL) ? OS_MAX_ISR_PRIORITY
-                                                   : Os_Config->interrupts->priorities[interrupt];
+        priority = (Os_Config->interrupts == NULL) ? OS_MAX_ISR_PRIORITY : Os_Config->interrupts->priorities[interrupt];
     }
     else if (interrupt == OS_CONTROLLED_TICK_INTERRUPT)
     {
-        priority =
-            ((Os_Config != NULL) && (Os_Config->interrupts != NULL)) ? 1u : OS_MAX_ISR_PRIORITY;
+        priority = ((Os_Config != NULL) && (Os_Config->interrupts != NULL)) ? 1u : OS_MAX_ISR_PRIORITY;
     }
     else
     {
@@ -99,20 +98,19 @@ OS_MEMMAP uint32 Os_BackendInterruptPriority(uint32 interrupt)
     return priority;
 }
 
-OS_MEMMAP sint32 Os_BackendInterruptMaySchedule(uint32 interrupt)
+OS_MEMMAP sint32
+Os_BackendInterruptMaySchedule(uint32 interrupt)
 {
-    return ((interrupt < OS_MAX_INTERRUPTS) &&
-            ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) == 0u))
-        ? 1
-        : 0;
+    return ((interrupt < OS_MAX_INTERRUPTS) && ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) == 0u)) ? 1 : 0;
 }
 
-OS_MEMMAP uint32 Os_BackendConfiguredInterrupt(void)
+OS_MEMMAP uint32
+Os_BackendConfiguredInterrupt(void)
 {
     const uint32 interrupt = current_interrupt;
     configASSERT(
-        (Os_Config != NULL) && (Os_Config->interrupts != NULL) &&
-        (Os_Config->interrupts->entries != NULL) && (interrupt < OS_MAX_INTERRUPTS));
+        (Os_Config != NULL) && (Os_Config->interrupts != NULL) && (Os_Config->interrupts->entries != NULL) &&
+        (interrupt < OS_MAX_INTERRUPTS));
     const Os_IsrEntryType entry = Os_Config->interrupts->entries[interrupt];
     configASSERT(entry != NULL);
     entry();
@@ -121,25 +119,27 @@ OS_MEMMAP uint32 Os_BackendConfiguredInterrupt(void)
     return 0u;
 }
 
-OS_MEMMAP sint32 Os_BackendHandlerAllowed(uint32 interrupt, uint32 (*handler)(void))
+OS_MEMMAP sint32
+Os_BackendHandlerAllowed(uint32 interrupt, uint32 (*handler)(void))
 {
-    if ((Os_Config != NULL) && (Os_Config->interrupts != NULL) &&
-        (Os_Config->interrupts->entries != NULL) && (interrupt < OS_MAX_INTERRUPTS) &&
-        (Os_Config->interrupts->entries[interrupt] != NULL))
+    if ((Os_Config != NULL) && (Os_Config->interrupts != NULL) && (Os_Config->interrupts->entries != NULL) &&
+        (interrupt < OS_MAX_INTERRUPTS) && (Os_Config->interrupts->entries[interrupt] != NULL))
     {
         return (handler == &Os_BackendConfiguredInterrupt) ? 1 : 0;
     }
     return 1;
 }
 
-OS_MEMMAP uint32 Os_BackendCurrentInterrupt(void)
+OS_MEMMAP uint32
+Os_BackendCurrentInterrupt(void)
 {
     const Os_NativeStackType *stack = Os_StackCurrent();
     /* Host controllers run concurrently with the dispatcher and own no ISR. */
     return ((stack != NULL) && (stack->role == 'S')) ? current_interrupt : 32u;
 }
 
-OS_MEMMAP void Os_BackendInterruptEnter(uint32 interrupt)
+OS_MEMMAP void
+Os_BackendInterruptEnter(uint32 interrupt)
 {
     configASSERT(interrupt < OS_MAX_INTERRUPTS);
     configASSERT(interrupt_depth < OS_MAX_INTERRUPTS);
@@ -147,14 +147,14 @@ OS_MEMMAP void Os_BackendInterruptEnter(uint32 interrupt)
     Os_ErrorContextSave(&interrupt_frames[interrupt_depth].error);
     ++interrupt_depth;
     current_interrupt = interrupt;
-    if ((interrupt > OS_CONTROLLED_TICK_INTERRUPT) &&
-        (Os_BackendInterruptMaySchedule(interrupt) != 0))
+    if ((interrupt > OS_CONTROLLED_TICK_INTERRUPT) && (Os_BackendInterruptMaySchedule(interrupt) != 0))
     {
         Os_ArtiIsr((ISRType)interrupt, 0);
     }
 }
 
-OS_MEMMAP void Os_BackendInterruptLeave(void)
+OS_MEMMAP void
+Os_BackendInterruptLeave(void)
 {
     const Os_ErrorParametersType arguments = {.service_terminate_task = {0u}};
     const uint32                 actor     = OS_MAX_TASKS + current_interrupt;
@@ -178,8 +178,7 @@ OS_MEMMAP void Os_BackendInterruptLeave(void)
         Os_BackendReleaseActorResources(actor);
         (void)Os_ErrorResult(OSServiceId_InterruptMissingEnd, E_OS_RESOURCE, &arguments);
     }
-    if ((current_interrupt > OS_CONTROLLED_TICK_INTERRUPT) &&
-        (Os_BackendInterruptMaySchedule(current_interrupt) != 0))
+    if ((current_interrupt > OS_CONTROLLED_TICK_INTERRUPT) && (Os_BackendInterruptMaySchedule(current_interrupt) != 0))
     {
         Os_ArtiIsr((ISRType)current_interrupt, 1);
     }
@@ -189,7 +188,8 @@ OS_MEMMAP void Os_BackendInterruptLeave(void)
     current_interrupt                       = interrupt_frames[interrupt_depth].interrupt;
 }
 
-OS_MEMMAP sint32 Os_BackendInterruptEnabled(uint32 interrupt)
+OS_MEMMAP sint32
+Os_BackendInterruptEnabled(uint32 interrupt)
 {
     sint32 allowed = 0;
     /* The private kernel yield is not an application ISR; it must remain
@@ -204,13 +204,11 @@ OS_MEMMAP sint32 Os_BackendInterruptEnabled(uint32 interrupt)
         {
             if (Os_PortInterruptSourceEnabled(interrupt) != 0)
             {
-                if ((interrupt < 32u) &&
-                    ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u))
+                if ((interrupt < 32u) && ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u))
                 {
                     allowed = 1;
                 }
-                else if (
-                    (LONG)Os_BackendInterruptPriority(interrupt) > Os_BackendInterruptCeiling())
+                else if ((LONG)Os_BackendInterruptPriority(interrupt) > Os_BackendInterruptCeiling())
                 {
                     allowed = (Os_HookBlocksCategory2() == 0) ? 1 : 0;
                 }

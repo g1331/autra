@@ -56,10 +56,7 @@ typedef int (*Ecu_HostSinkType)(
  * @param[in,out] context Caller-owned sink context.
  * @return Nonzero for successful physical host output, zero for failure.
  */
-typedef int (*Ecu_HostLinSinkType)(
-    const Ecu_LinFrameRecordType *frame,
-    const Ecu_HostBatchType      *batch,
-    void                         *context);
+typedef int (*Ecu_HostLinSinkType)(const Ecu_LinFrameRecordType *frame, const Ecu_HostBatchType *batch, void *context);
 
 /* ============================================================================
  *  [04] PUBLIC API

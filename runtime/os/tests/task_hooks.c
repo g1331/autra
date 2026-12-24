@@ -32,15 +32,15 @@ static const uint8 task_name_0[] = "owner";  /**< Process-lifetime Task name byt
 static const uint8 task_name_1[] = "helper"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_2[] = "low";    /**< Process-lifetime Task name bytes. */
 
-static char     trace[128];     /**< Execution-order bytes; fixture-owned, no Init reset. */
-static unsigned length;         /**< Used execution-order bytes; fixture-owned, no Init reset. */
-static unsigned owner_entries;  /**< Owner entries observations; fixture-owned, no Init reset. */
-static unsigned helper_entries; /**< Helper entries observations; fixture-owned, no Init reset. */
-static const char *scenario;    /**< Main-owned scenario selection before StartOS; no Init reset. */
-static bool        configured =
-    true;             /**< Main-owned configured selection before StartOS; no Init reset. */
-static bool internal; /**< Main-owned internal selection before StartOS; no Init reset. */
-static void check(bool condition)
+static char        trace[128];        /**< Execution-order bytes; fixture-owned, no Init reset. */
+static unsigned    length;            /**< Used execution-order bytes; fixture-owned, no Init reset. */
+static unsigned    owner_entries;     /**< Owner entries observations; fixture-owned, no Init reset. */
+static unsigned    helper_entries;    /**< Helper entries observations; fixture-owned, no Init reset. */
+static const char *scenario;          /**< Main-owned scenario selection before StartOS; no Init reset. */
+static bool        configured = true; /**< Main-owned configured selection before StartOS; no Init reset. */
+static bool        internal;          /**< Main-owned internal selection before StartOS; no Init reset. */
+static void
+check(bool condition)
 {
     if (!condition)
     {
@@ -48,13 +48,15 @@ static void check(bool condition)
         ExitProcess(E_OS_STATE);
     }
 }
-static void record(char code)
+static void
+record(char code)
 {
     check(length + 1u < sizeof(trace));
     trace[length++] = code;
     trace[length]   = '\0';
 }
-static void task_hook(char code)
+static void
+task_hook(char code)
 {
     TaskType      id    = INVALID_TASK;
     TaskStateType state = 99u;
@@ -80,32 +82,32 @@ static void task_hook(char code)
     check(GetCounterValue(0u, &value) == E_OS_CALLEVEL && value == UINT64_MAX);
     check(GetTaskID(&id) == E_OK && GetTaskState(id, &state) == E_OK && state == RUNNING);
 }
-void PreTaskHook(void)
+void
+PreTaskHook(void)
 {
     task_hook('p');
 }
-void PostTaskHook(void)
+void
+PostTaskHook(void)
 {
     task_hook('q');
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     check(GetActiveApplicationMode() == 1u);
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
-    printf(
-        "task_hooks scenario=%s configured=%u trace=%s reason=%u\n",
-        scenario,
-        configured ? 1u : 0u,
-        trace,
-        error);
+    printf("task_hooks scenario=%s configured=%u trace=%s reason=%u\n", scenario, configured ? 1u : 0u, trace, error);
     if (fflush(stdout) != 0)
     {
         ExitProcess(99u);
     }
 }
-static void owner(void)
+static void
+owner(void)
 {
     TASK_BODY_OBSERVER();
     ++owner_entries;
@@ -159,7 +161,8 @@ static void owner(void)
     (void)ChainTask(1u);
     ShutdownOS(E_OS_STATE);
 }
-static void helper(void)
+static void
+helper(void)
 {
     TASK_BODY_OBSERVER();
     ++helper_entries;
@@ -167,7 +170,8 @@ static void helper(void)
     (void)TerminateTask();
     ShutdownOS(E_OS_STATE);
 }
-static void low(void)
+static void
+low(void)
 {
     TASK_BODY_OBSERVER();
     TaskStateType state = 99u;
@@ -185,7 +189,8 @@ static void low(void)
     check(ActivateTask(0u) == E_OK);
     ShutdownOS(E_OS_STATE);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
     scenario                   = argv[1];

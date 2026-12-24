@@ -49,8 +49,7 @@
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No caller storage is retained.
  */
-CANTRCV_CODE Std_ReturnType
-CanTrcv_IndicateWakeup(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType Reason);
+CANTRCV_CODE Std_ReturnType CanTrcv_IndicateWakeup(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType Reason);
 
 #define CANTRCV_STOP_SEC_CODE
 #include "CanTrcv_MemMap.h"

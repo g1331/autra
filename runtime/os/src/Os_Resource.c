@@ -34,29 +34,25 @@ OS_MEMMAP static uint8 os_backend_internal_held[OS_MAX_TASKS]; /**< Internal-res
 OS_MEMMAP static uint32 resource_depth[OS_RESOURCE_ACTORS]; /**< Per-actor acquisition depth; OS
                                                                port lock; no Init reset. */
 
-OS_MEMMAP static uint32
-    owned_resources[OS_RESOURCE_ACTORS]
-                   [OS_MAX_RESOURCES]; /**< Per-actor resource LIFO; OS port lock; no Init reset. */
+OS_MEMMAP static uint32 owned_resources[OS_RESOURCE_ACTORS]
+                                       [OS_MAX_RESOURCES]; /**< Per-actor resource LIFO; OS port lock; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    interrupt_ceiling; /**< Atomic ISR ceiling publication; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type interrupt_ceiling; /**< Atomic ISR ceiling publication; no Init reset. */
 
 /* Os_BackendResource owns the mutable state. The file-scope ARTI view below
  * also references this array. */
-OS_MEMMAP static uint32
-    resource_owner[OS_MAX_RESOURCES]; /**< Resource owners; OS port lock; no Init reset. */
+OS_MEMMAP static uint32 resource_owner[OS_MAX_RESOURCES]; /**< Resource owners; OS port lock; no Init reset. */
 
-OS_MEMMAP static LONG saved_interrupt_ceilings[OS_RESOURCE_ACTORS]
-                                              [OS_MAX_RESOURCES]; /**< Saved ISR ceilings per actor;
-                                                                     port lock; no Init reset. */
+OS_MEMMAP static LONG saved_interrupt_ceilings[OS_RESOURCE_ACTORS][OS_MAX_RESOURCES]; /**< Saved ISR ceilings per actor;
+                                                                                         port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP static UBaseType_t
-    saved_priorities[OS_RESOURCE_ACTORS][OS_MAX_RESOURCES]; /**< Saved Task priorities per actor;
-                                                               port lock; no Init reset. */
+OS_MEMMAP static UBaseType_t saved_priorities[OS_RESOURCE_ACTORS]
+                                             [OS_MAX_RESOURCES]; /**< Saved Task priorities per actor;
+                                                                    port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 
@@ -71,17 +67,20 @@ OS_MEMMAP const uint32 *const Os_ArtiResourceOwners =
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP LONG Os_BackendInterruptCeiling(void)
+OS_MEMMAP LONG
+Os_BackendInterruptCeiling(void)
 {
     return InterlockedCompareExchange(&interrupt_ceiling, 0, 0);
 }
 
-OS_MEMMAP sint32 Os_BackendHasOwnedResources(uint32 actor)
+OS_MEMMAP sint32
+Os_BackendHasOwnedResources(uint32 actor)
 {
     return (resource_depth[actor] != 0u) ? 1 : 0;
 }
 
-OS_MEMMAP void Os_BackendReleaseActorResources(uint32 actor)
+OS_MEMMAP void
+Os_BackendReleaseActorResources(uint32 actor)
 {
     while (resource_depth[actor] != 0u)
     {
@@ -92,7 +91,8 @@ OS_MEMMAP void Os_BackendReleaseActorResources(uint32 actor)
     }
 }
 
-OS_MEMMAP static uint8 os_backend_internal_ceiling(uint32 index)
+OS_MEMMAP static uint8
+os_backend_internal_ceiling(uint32 index)
 {
     uint32                   i;
     uint8                    ceiling = 0u;
@@ -125,7 +125,8 @@ OS_MEMMAP static uint8 os_backend_internal_ceiling(uint32 index)
     return ceiling;
 }
 
-OS_MEMMAP void Os_BackendAcquireInternal(uint32 index)
+OS_MEMMAP void
+Os_BackendAcquireInternal(uint32 index)
 {
     const uint8 ceiling = os_backend_internal_ceiling(index);
     if ((ceiling != 0u) && (os_backend_internal_held[index] == 0u))
@@ -140,7 +141,8 @@ OS_MEMMAP void Os_BackendAcquireInternal(uint32 index)
     }
 }
 
-OS_MEMMAP void Os_BackendReleaseInternal(uint32 index)
+OS_MEMMAP void
+Os_BackendReleaseInternal(uint32 index)
 {
     if (os_backend_internal_held[index] != 0u)
     {
@@ -150,11 +152,8 @@ OS_MEMMAP void Os_BackendReleaseInternal(uint32 index)
     }
 }
 
-OS_MEMMAP static StatusType resource_acquire(
-    uint32                       task,
-    uint32                       resource,
-    const Os_ResourceConfigType *config,
-    uint32                       isr)
+OS_MEMMAP static StatusType
+resource_acquire(uint32 task, uint32 resource, const Os_ResourceConfigType *config, uint32 isr)
 {
     const uint32                depth      = resource_depth[task];
     const Os_ResourceAccessType group      = Os_ResourceGroupAccess(Os_Config, resource);
@@ -167,8 +166,7 @@ OS_MEMMAP static StatusType resource_acquire(
     {
         return E_OS_ACCESS;
     }
-    saved_priorities[task][depth] =
-        (task >= OS_MAX_TASKS) ? 0u : uxTaskPriorityGet(Os_BackendTaskHandle(task));
+    saved_priorities[task][depth]         = (task >= OS_MAX_TASKS) ? 0u : uxTaskPriorityGet(Os_BackendTaskHandle(task));
     saved_interrupt_ceilings[task][depth] = InterlockedCompareExchange(&interrupt_ceiling, 0, 0);
     owned_resources[task][depth]          = resource;
     resource_depth[task]                  = depth + 1u;
@@ -190,11 +188,11 @@ OS_MEMMAP static StatusType resource_acquire(
     return E_OK;
 }
 
-OS_MEMMAP static StatusType resource_release(uint32 task, uint32 resource)
+OS_MEMMAP static StatusType
+resource_release(uint32 task, uint32 resource)
 {
     const uint32 depth = resource_depth[task];
-    if ((depth == 0u) || (depth > OS_MAX_RESOURCES) ||
-        (owned_resources[task][depth - 1u] != resource) ||
+    if ((depth == 0u) || (depth > OS_MAX_RESOURCES) || (owned_resources[task][depth - 1u] != resource) ||
         (resource_owner[resource] != (task + 1u)))
     {
         return E_OS_NOFUNC;
@@ -209,7 +207,8 @@ OS_MEMMAP static StatusType resource_release(uint32 task, uint32 resource)
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_BackendResource(ResourceType id, sint32 acquire)
+OS_MEMMAP StatusType
+Os_BackendResource(ResourceType id, sint32 acquire)
 {
     const Os_NativeStackType    *stack = Os_StackCurrent();
     uint32                       isr   = 32u;
@@ -244,15 +243,15 @@ OS_MEMMAP StatusType Os_BackendResource(ResourceType id, sint32 acquire)
     resource = Os_ResourceRoot(Os_Config, resource);
     taskENTER_CRITICAL();
     Os_BackendGuardService();
-    status = (acquire != 0) ? resource_acquire(task, resource, config, isr)
-                            : resource_release(task, resource);
+    status = (acquire != 0) ? resource_acquire(task, resource, config, isr) : resource_release(task, resource);
     Os_BackendArtiObserveTasks();
     taskEXIT_CRITICAL();
     Os_BackendGuardService();
     return status;
 }
 
-OS_MEMMAP StatusType Os_BackendSchedule(void)
+OS_MEMMAP StatusType
+Os_BackendSchedule(void)
 {
     const uint32 index = Os_BackendCurrentTaskIndex();
     if (index == OS_MAX_TASKS)
@@ -277,7 +276,8 @@ OS_MEMMAP StatusType Os_BackendSchedule(void)
     return E_OK;
 }
 
-OS_MEMMAP void Os_BackendFillResourceInfo(uint32 index, Os_ActivationInfoType *info)
+OS_MEMMAP void
+Os_BackendFillResourceInfo(uint32 index, Os_ActivationInfoType *info)
 {
     uint32 j;
     info->resource_count   = resource_depth[index];
@@ -286,9 +286,7 @@ OS_MEMMAP void Os_BackendFillResourceInfo(uint32 index, Os_ActivationInfoType *i
     for (j = 0u; j < info->resource_count; ++j)
     {
         const uint32 resource = owned_resources[index][j];
-        info->resources[j]    = (resource < Os_Config->resource_count)
-            ? Os_Config->resources[resource].id
-            : RES_SCHEDULER;
+        info->resources[j] = (resource < Os_Config->resource_count) ? Os_Config->resources[resource].id : RES_SCHEDULER;
     }
 }
 #define OS_STOP_SEC_CODE

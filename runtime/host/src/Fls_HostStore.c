@@ -57,23 +57,24 @@
  *  [03] PRIVATE DATA
  * ============================================================================ */
 
-static const char
-    *store_directory;      /**< Borrowed process-lifetime directory or NULL for volatile storage. */
-static uint8 *store_image; /**< Generated process image selected by the startup task. */
-static uint32 store_size;  /**< Configured byte length of the process image. */
-static char   store_path[4096]; /**< Resolved image path, set before processing jobs. */
-static char   store_temp[sizeof(store_path)]; /**< Scratch path for the serialized checkpoint. */
+static const char *store_directory;  /**< Borrowed process-lifetime directory or NULL for volatile storage. */
+static uint8      *store_image;      /**< Generated process image selected by the startup task. */
+static uint32      store_size;       /**< Configured byte length of the process image. */
+static char        store_path[4096]; /**< Resolved image path, set before processing jobs. */
+static char        store_temp[sizeof(store_path)]; /**< Scratch path for the serialized checkpoint. */
 
 /* ============================================================================
  *  [04] PRIVATE FUNCTIONS
  * ============================================================================ */
 
-static void report(const char *status)
+static void
+report(const char *status)
 {
     (void)fprintf(stderr, "host-emulated-nv-store: %s\n", status);
 }
 
-static FILE *open_temp(char *path, size_t capacity)
+static FILE *
+open_temp(char *path, size_t capacity)
 {
 #ifdef _WIN32
     if ((strlen(store_directory) >= (MAX_PATH - 14u)) || (capacity < MAX_PATH) ||
@@ -104,7 +105,8 @@ static FILE *open_temp(char *path, size_t capacity)
 #endif
 }
 
-static int sync_file(FILE *file)
+static int
+sync_file(FILE *file)
 {
 #ifdef _WIN32
     intptr_t handle = _get_osfhandle(_fileno(file));
@@ -114,7 +116,8 @@ static int sync_file(FILE *file)
 #endif
 }
 
-static int publish(const char *temp, const char *destination)
+static int
+publish(const char *temp, const char *destination)
 {
 #ifdef _WIN32
     return MoveFileExA(temp, destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
@@ -134,19 +137,20 @@ static int publish(const char *temp, const char *destination)
  *  [05] PUBLIC API
  * ============================================================================ */
 
-void Fls_HostStoreDirectory(const char *directory)
+void
+Fls_HostStoreDirectory(const char *directory)
 {
     store_directory = directory;
 }
 
-void Fls_HostStoreLoad(uint8 *image, uint32 size)
+void
+Fls_HostStoreLoad(uint8 *image, uint32 size)
 {
     store_image = image;
     store_size  = size;
     if (store_directory != NULL_PTR)
     {
-        const int length =
-            snprintf(store_path, sizeof(store_path), "%s/" FLS_IMAGE_NAME, store_directory);
+        const int length = snprintf(store_path, sizeof(store_path), "%s/" FLS_IMAGE_NAME, store_directory);
         if ((length < 0) || ((size_t)length >= sizeof(store_path)))
         {
             store_path[0] = '\0';
@@ -157,8 +161,8 @@ void Fls_HostStoreLoad(uint8 *image, uint32 size)
             FILE *file = fopen(store_path, "rb");
             if (file != NULL)
             {
-                const boolean loaded = (fread(image, 1u, size, file) == size) &&
-                    (fgetc(file) == EOF) && (ferror(file) == 0);
+                const boolean loaded =
+                    (fread(image, 1u, size, file) == size) && (fgetc(file) == EOF) && (ferror(file) == 0);
                 const int closed = fclose(file);
                 if (!loaded || (closed != 0))
                 {
@@ -178,7 +182,8 @@ void Fls_HostStoreLoad(uint8 *image, uint32 size)
     }
 }
 
-Std_ReturnType Fls_HostStoreCommit(void)
+Std_ReturnType
+Fls_HostStoreCommit(void)
 {
     if (store_directory == NULL)
     {
@@ -195,8 +200,8 @@ Std_ReturnType Fls_HostStoreCommit(void)
     FILE *file    = (store_path[0] != '\0') ? open_temp(store_temp, sizeof(store_temp)) : NULL;
     if (file != NULL)
     {
-        const int written = (fwrite(store_image, 1u, store_size, file) == store_size) &&
-            (fflush(file) == 0) && sync_file(file);
+        const int written =
+            (fwrite(store_image, 1u, store_size, file) == store_size) && (fflush(file) == 0) && sync_file(file);
         const int closed = fclose(file);
         if (written && (closed == 0) && publish(store_temp, store_path))
         {
@@ -217,12 +222,14 @@ Std_ReturnType Fls_HostStoreCommit(void)
 /* Independent retained RAM mailbox. Host instances exchange a versioned,
  * big-endian record, never an ABI-dependent dump of the native structure. */
 static Dcm_ProgConditionsType mailbox; /**< Volatile profile, survives Dcm_Init. */
-static int                    mailbox_path(char *path, size_t capacity)
+static int
+mailbox_path(char *path, size_t capacity)
 {
     const int n = snprintf(path, capacity, "%s/dcm_prog.bin", store_directory);
     return (n > 0) && ((size_t)n < capacity);
 }
-static uint8 mailbox_check(const uint8 *data)
+static uint8
+mailbox_check(const uint8 *data)
 {
     uint8 check = 0xa5u;
     for (size_t i = 0u; i < 10u; ++i)
@@ -231,9 +238,8 @@ static uint8 mailbox_check(const uint8 *data)
     }
     return check;
 }
-Std_ReturnType Dcm_SetProgConditions(
-    Dcm_OpStatusType              OpStatus,
-    const Dcm_ProgConditionsType *ProgConditions)
+Std_ReturnType
+Dcm_SetProgConditions(Dcm_OpStatusType OpStatus, const Dcm_ProgConditionsType *ProgConditions)
 {
     if ((ProgConditions == NULL_PTR) || (OpStatus != DCM_INITIAL))
     {
@@ -270,8 +276,8 @@ Std_ReturnType Dcm_SetProgConditions(
     FILE *file                     = open_temp(temp, sizeof(temp));
     if (file != NULL_PTR)
     {
-        const int written = (fwrite(data, 1u, sizeof(data), file) == sizeof(data)) &&
-            (fflush(file) == 0) && sync_file(file);
+        const int written =
+            (fwrite(data, 1u, sizeof(data), file) == sizeof(data)) && (fflush(file) == 0) && sync_file(file);
         const int closed = fclose(file);
         if (written && (closed == 0) && publish(temp, path))
         {
@@ -286,7 +292,8 @@ Std_ReturnType Dcm_SetProgConditions(
     return E_NOT_OK;
 }
 
-Dcm_EcuStartModeType Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgConditions)
+Dcm_EcuStartModeType
+Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgConditions)
 {
     if (ProgConditions == NULL_PTR)
     {
@@ -312,11 +319,10 @@ Dcm_EcuStartModeType Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgCondition
         return DCM_COLD_START;
     }
     uint8     data[11];
-    const int complete = (fread(data, 1u, sizeof(data), file) == sizeof(data)) &&
-        (fgetc(file) == EOF) && !ferror(file);
-    const int closed = fclose(file);
-    if (!complete || (closed != 0) || (data[0] != 1u) || (data[7] > 1u) || (data[8] > 1u) ||
-        (data[9] > 1u) || (mailbox_check(data) != data[10]))
+    const int complete = (fread(data, 1u, sizeof(data), file) == sizeof(data)) && (fgetc(file) == EOF) && !ferror(file);
+    const int closed   = fclose(file);
+    if (!complete || (closed != 0) || (data[0] != 1u) || (data[7] > 1u) || (data[8] > 1u) || (data[9] > 1u) ||
+        (mailbox_check(data) != data[10]))
     {
         report("invalid programming handoff");
         return DCM_COLD_START;

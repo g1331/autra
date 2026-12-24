@@ -32,19 +32,22 @@ static struct
     boolean  held;
 } obs;
 
-void SchM_Enter_Pwm_PWM_STATE(void)
+void
+SchM_Enter_Pwm_PWM_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     obs.held = TRUE;
 }
 
-void SchM_Exit_Pwm_PWM_STATE(void)
+void
+SchM_Exit_Pwm_PWM_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.held);
     obs.held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT16(PWM_MODULE_ID, ModuleId);
@@ -55,18 +58,21 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(obs.held);
 }
 
 /* Verifies: SWS_Pwm_00010, 00013, 00019, 00021, 00022, 00041, 00045, 40002, 50002 */
-static void test_duty_period_idle_and_det(void)
+static void
+test_duty_period_idle_and_det(void)
 {
     Std_VersionInfoType      ver  = {0};
     Pwm_HostChannelStateType snap = {0};
@@ -127,7 +133,8 @@ static void test_duty_period_idle_and_det(void)
 }
 
 /* Verifies: SWS_Pwm_00014, 00059, 00118, 00119, 00121, 10009, 20009, 10086, 20086 */
-static void test_polarity_extremes_and_reactivation(void)
+static void
+test_polarity_extremes_and_reactivation(void)
 {
     const Pwm_ChannelConfigType channels[] = {
         {0u, PWM_VARIABLE_PERIOD, 1000u, 0u, PWM_HIGH, PWM_LOW},
@@ -171,7 +178,8 @@ static void test_polarity_extremes_and_reactivation(void)
 }
 
 /* Verifies: SWS_Pwm_00047, 30002, 30051 */
-static void test_invalid_channel_services(void)
+static void
+test_invalid_channel_services(void)
 {
     TEST_ASSERT_EQUAL_UINT8(PWM_LOW, Pwm_GetOutputState(0u));
     TEST_ASSERT_EQUAL_UINT8(PWM_E_UNINIT, obs.last_error);
@@ -195,7 +203,8 @@ static void test_invalid_channel_services(void)
 }
 
 /* Verifies: SWS_Pwm_00007, ECUC_Pwm_00131 */
-static void test_only_selected_channel_is_available_with_det_disabled(void)
+static void
+test_only_selected_channel_is_available_with_det_disabled(void)
 {
     Pwm_ConfigType           config = test_config;
     Pwm_HostChannelStateType snap   = {0};
@@ -215,7 +224,8 @@ static void test_only_selected_channel_is_available_with_det_disabled(void)
     Pwm_DeInit();
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_duty_period_idle_and_det);

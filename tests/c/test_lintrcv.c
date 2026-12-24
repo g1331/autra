@@ -9,19 +9,22 @@ static uint32 det_count            = 0u;
 static uint8  last_det_error       = 0u;
 static uint32 wakeup_notified_mask = 0u;
 
-void SchM_Enter_LinTrcv_LINTRCV_STATE(void)
+void
+SchM_Enter_LinTrcv_LINTRCV_STATE(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
     ++area_depth;
 }
 
-void SchM_Exit_LinTrcv_LINTRCV_STATE(void)
+void
+SchM_Exit_LinTrcv_LINTRCV_STATE(void)
 {
     TEST_ASSERT_EQUAL_UINT32(1u, area_depth);
     --area_depth;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)ModuleId;
     (void)InstanceId;
@@ -32,13 +35,15 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-static void on_wakeup(uint32 mask)
+static void
+on_wakeup(uint32 mask)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
     wakeup_notified_mask |= mask;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     area_depth           = 0u;
     det_count            = 0u;
@@ -46,13 +51,15 @@ void setUp(void)
     wakeup_notified_mask = 0u;
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
 }
 
 /* Verifies: SWS_LinTrcv_00066, 00119, 00121, 00126, 00131, 00167 */
-static void test_lintrcv_modes_and_wakeup(void)
+static void
+test_lintrcv_modes_and_wakeup(void)
 {
     const LinTrcv_ChannelConfigType channels[1] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
     const LinTrcv_ConfigType        cfg         = {channels, 1u, TRUE, TRUE};
@@ -103,7 +110,8 @@ static void test_lintrcv_modes_and_wakeup(void)
 
 /* Verifies: SWS_LinTrcv_00117, 00124, 00125, 00129, 00130, 00134, 00140 */
 /* Verifies: SWS_LinTrcv_00145 */
-static void test_invalid_network_and_null_outputs(void)
+static void
+test_invalid_network_and_null_outputs(void)
 {
     LinTrcv_TrcvModeType                   mode;
     LinTrcv_TrcvWakeupReasonType           reason;
@@ -137,7 +145,8 @@ static void test_invalid_network_and_null_outputs(void)
 }
 
 /* Verifies: SWS_LinTrcv_00108, 00109, 00110, 00147, 00157 */
-static void test_all_mode_transitions(void)
+static void
+test_all_mode_transitions(void)
 {
     static const LinTrcv_ChannelConfigType channels[] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
     static const LinTrcv_ConfigType        cfg        = {channels, 1u, TRUE, TRUE};
@@ -161,7 +170,8 @@ static void test_all_mode_transitions(void)
 }
 
 /* Verifies: SWS_LinTrcv_00074, 00075, 00137 */
-static void test_clear_latched_event_while_disabled(void)
+static void
+test_clear_latched_event_while_disabled(void)
 {
     static const LinTrcv_ChannelConfigType channels[] = {
         {0u, TRUE, TRUE, 0x20u, &on_wakeup},
@@ -180,7 +190,8 @@ static void test_clear_latched_event_while_disabled(void)
     TEST_ASSERT_EQUAL_UINT32(0u, wakeup_notified_mask);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_lintrcv_modes_and_wakeup);

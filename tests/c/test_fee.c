@@ -46,7 +46,8 @@ static struct
     unsigned err_callbacks;
 } obs;
 
-static void on_nvm_end(void)
+static void
+on_nvm_end(void)
 {
     TEST_ASSERT_FALSE(fee_held);
     TEST_ASSERT_FALSE(memacc_held);
@@ -54,7 +55,8 @@ static void on_nvm_end(void)
     ++obs.end_callbacks;
 }
 
-static void on_nvm_error(void)
+static void
+on_nvm_error(void)
 {
     TEST_ASSERT_FALSE(fee_held);
     TEST_ASSERT_FALSE(memacc_held);
@@ -120,7 +122,8 @@ static const MemAcc_AddressAreaConfigType memacc_areas[1] = {{
 
 static const MemAcc_ConfigType memacc = {memacc_areas, 1u};
 
-void SchM_Enter_Fee_FEE_STATE(void)
+void
+SchM_Enter_Fee_FEE_STATE(void)
 {
     TEST_ASSERT_FALSE(fee_held);
     TEST_ASSERT_FALSE(memacc_held);
@@ -128,13 +131,15 @@ void SchM_Enter_Fee_FEE_STATE(void)
     fee_held = TRUE;
 }
 
-void SchM_Exit_Fee_FEE_STATE(void)
+void
+SchM_Exit_Fee_FEE_STATE(void)
 {
     TEST_ASSERT_TRUE(fee_held);
     fee_held = FALSE;
 }
 
-void SchM_Enter_MemAcc_MEMACC_STATE(void)
+void
+SchM_Enter_MemAcc_MEMACC_STATE(void)
 {
     TEST_ASSERT_FALSE(fee_held);
     TEST_ASSERT_FALSE(memacc_held);
@@ -142,13 +147,15 @@ void SchM_Enter_MemAcc_MEMACC_STATE(void)
     memacc_held = TRUE;
 }
 
-void SchM_Exit_MemAcc_MEMACC_STATE(void)
+void
+SchM_Exit_MemAcc_MEMACC_STATE(void)
 {
     TEST_ASSERT_TRUE(memacc_held);
     memacc_held = FALSE;
 }
 
-void SchM_Enter_Fls_FLS_STATE(void)
+void
+SchM_Enter_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_FALSE(fee_held);
     TEST_ASSERT_FALSE(memacc_held);
@@ -156,13 +163,15 @@ void SchM_Enter_Fls_FLS_STATE(void)
     fls_held = TRUE;
 }
 
-void SchM_Exit_Fls_FLS_STATE(void)
+void
+SchM_Exit_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_TRUE(fls_held);
     fls_held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     TEST_ASSERT_FALSE(fee_held);
@@ -179,7 +188,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     TEST_ASSERT_FALSE(fee_held);
@@ -196,14 +206,16 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-static void tick(void)
+static void
+tick(void)
 {
     Fee_MainFunction();
     MemAcc_MainFunction();
     Fls_MainFunction();
 }
 
-static void settle(void)
+static void
+settle(void)
 {
     for (uint32 step = 0u; (step < 1024u) && (Fee_GetStatus() != MEMIF_IDLE); ++step)
     {
@@ -213,7 +225,8 @@ static void settle(void)
     TEST_ASSERT_NOT_EQUAL(MEMIF_JOB_PENDING, Fee_GetJobResult());
 }
 
-static void stop_fls(void)
+static void
+stop_fls(void)
 {
     MemAcc_DeInit();
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
@@ -223,7 +236,8 @@ static void stop_fls(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_UNINIT, Fls_GetStatus());
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)remove(path);
     (void)memset(previous, 0x96, sizeof(previous));
@@ -233,7 +247,8 @@ void setUp(void)
     allow_det = FALSE;
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     if (Fls_GetStatus() != MEMIF_UNINIT)
     {
@@ -243,7 +258,8 @@ void tearDown(void)
     (void)remove(path);
 }
 
-static void initialize(void)
+static void
+initialize(void)
 {
     Fls_Init(&fls);
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
@@ -252,7 +268,8 @@ static void initialize(void)
     TEST_ASSERT_EQUAL_INT(MEMIF_BUSY_INTERNAL, Fee_GetStatus());
 }
 
-static void expect_read_result(
+static void
+expect_read_result(
     uint16              number,
     const uint8        *expected,
     uint16              offset,
@@ -271,19 +288,19 @@ static void expect_read_result(
     }
 }
 
-static void write_data(uint16 number, const uint8 *data)
+static void
+write_data(uint16 number, const uint8 *data)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Write(number, data));
     settle();
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fee_GetJobResult());
 }
 
-static void expect_bank(uint8 bank)
+static void
+expect_bank(uint8 bank)
 {
     uint8 marker[PAGE_BYTES];
-    TEST_ASSERT_EQUAL_UINT(
-        E_OK,
-        Fls_Read((BANK_BYTES * (uint32)bank) + PAGE_BYTES, marker, sizeof(marker)));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fls_Read((BANK_BYTES * (uint32)bank) + PAGE_BYTES, marker, sizeof(marker)));
     Fls_MainFunction();
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
     TEST_ASSERT_EACH_EQUAL_UINT8(0u, marker, PAGE_BYTES);
@@ -294,7 +311,8 @@ static void expect_bank(uint8 bank)
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
 }
 
-static void snapshot(uint8 *saved)
+static void
+snapshot(uint8 *saved)
 {
     FILE *file = fopen(path, "rb");
     TEST_ASSERT_NOT_NULL(file);
@@ -302,7 +320,8 @@ static void snapshot(uint8 *saved)
     TEST_ASSERT_EQUAL_INT(0, fclose(file));
 }
 
-static void restore(const uint8 *saved)
+static void
+restore(const uint8 *saved)
 {
     FILE *file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
@@ -312,7 +331,8 @@ static void restore(const uint8 *saved)
     settle();
 }
 
-static void cut_write(uint32 cut, boolean invalidate)
+static void
+cut_write(uint32 cut, boolean invalidate)
 {
     Fls_HostInjectPowerLossAfterBytes(cut);
     if (invalidate)
@@ -332,7 +352,8 @@ static void cut_write(uint32 cut, boolean invalidate)
     initialize();
 }
 
-static void test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate(void)
+static void
+test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate(void)
 {
     /* Verifies: SWS_Fee_00021, 00023, 00024, 00025, 00026, 00034, 00035, 00036, 00049, 00052 */
     /* Verifies: SWS_Fee_00055, 00056, 00057, 00075, 00084, 00085, 00087, 00088, 00090, 00091 */
@@ -357,7 +378,8 @@ static void test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate(void)
     expect_read_result(BLOCK_A, NULL_PTR, 0u, sizeof(previous), MEMIF_BLOCK_INVALID);
 }
 
-static void test_SWS_Fee_00022_read_admission_during_startup_and_idle(void)
+static void
+test_SWS_Fee_00022_read_admission_during_startup_and_idle(void)
 {
     /* Verifies: SWS_Fee_00073, 00074, 00128, 00129, 00156 */
     uint8 actual[3] = {0u};
@@ -376,7 +398,8 @@ static void test_SWS_Fee_00022_read_admission_during_startup_and_idle(void)
     expect_read_result(BLOCK_B, live_b, 0u, sizeof(live_b), MEMIF_JOB_OK);
 }
 
-static void test_SWS_Fee_00089_cancel_and_erase_immediate_and_det_paths(void)
+static void
+test_SWS_Fee_00089_cancel_and_erase_immediate_and_det_paths(void)
 {
     /* Verifies: SWS_Fee_00005, 00006, 00007, 00009, 00010, 00016, 00066, 00067, 00068, 00071 */
     /* Verifies: SWS_Fee_00076, 00080, 00081, 00094, 00100, 00102, 00103, 00122, 00123, 00124 */
@@ -439,7 +462,8 @@ static void test_SWS_Fee_00089_cancel_and_erase_immediate_and_det_paths(void)
     TEST_ASSERT_EQUAL_HEX8(FEE_E_INVALID_BLOCK_LEN, obs.error_id);
 }
 
-static void test_multiple_rotations_preserve_live_blocks(void)
+static void
+test_multiple_rotations_preserve_live_blocks(void)
 {
     initialize();
     settle();
@@ -458,7 +482,8 @@ static void test_multiple_rotations_preserve_live_blocks(void)
     }
 }
 
-static void test_equal_write_keeps_flash_unchanged(void)
+static void
+test_equal_write_keeps_flash_unchanged(void)
 {
     uint8 before[IMAGE_BYTES];
     uint8 after[IMAGE_BYTES];
@@ -471,7 +496,8 @@ static void test_equal_write_keeps_flash_unchanged(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(before, after, IMAGE_BYTES);
 }
 
-static void check_record_cuts(boolean invalidate)
+static void
+check_record_cuts(boolean invalidate)
 {
     uint8 saved[IMAGE_BYTES];
     initialize();
@@ -505,14 +531,16 @@ static void check_record_cuts(boolean invalidate)
     }
 }
 
-static void test_every_append_and_invalidation_cut(void)
+static void
+test_every_append_and_invalidation_cut(void)
 {
     check_record_cuts(FALSE);
     (void)remove(path);
     check_record_cuts(TRUE);
 }
 
-static void test_every_rotation_cut(void)
+static void
+test_every_rotation_cut(void)
 {
     uint8 saved[IMAGE_BYTES];
     initialize();
@@ -528,12 +556,7 @@ static void test_every_rotation_cut(void)
     {
         restore(saved);
         cut_write(cut, FALSE);
-        expect_read_result(
-            BLOCK_A,
-            (cut < activation) ? previous : incoming,
-            0u,
-            sizeof(previous),
-            MEMIF_JOB_OK);
+        expect_read_result(BLOCK_A, (cut < activation) ? previous : incoming, 0u, sizeof(previous), MEMIF_JOB_OK);
         expect_read_result(BLOCK_B, live_b, 0u, sizeof(live_b), MEMIF_JOB_OK);
         write_data(BLOCK_A, replacement);
         expect_read_result(BLOCK_A, replacement, 0u, sizeof(replacement), MEMIF_JOB_OK);
@@ -542,7 +565,8 @@ static void test_every_rotation_cut(void)
     }
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate);

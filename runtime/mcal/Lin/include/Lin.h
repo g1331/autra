@@ -70,8 +70,8 @@ typedef struct
 /** Immutable configuration set passed to Lin_Init (SWS_Lin_00227). */
 typedef struct
 {
-    const Lin_ChannelConfigType *channels;      /**< Array of channel_count channel descriptors. */
-    uint8                        channel_count; /**< Number of configured channels (1..8). */
+    const Lin_ChannelConfigType *channels;         /**< Array of channel_count channel descriptors. */
+    uint8                        channel_count;    /**< Number of configured channels (1..8). */
     boolean                      dev_error_detect; /**< TRUE when DET reporting is enabled. */
 } Lin_ConfigType;
 
@@ -202,11 +202,8 @@ LIN_CODE Lin_FramePidType Lin_ComputePid(uint8 FrameId);
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LIN_CODE uint8 Lin_ComputeChecksum(
-    Lin_FramePidType     Pid,
-    const uint8         *Data,
-    Lin_FrameDlType      Length,
-    Lin_FrameCsModelType CsModel);
+LIN_CODE uint8
+Lin_ComputeChecksum(Lin_FramePidType Pid, const uint8 *Data, Lin_FrameDlType Length, Lin_FrameCsModelType CsModel);
 
 #define LIN_STOP_SEC_CODE
 #include "Lin_MemMap.h"

@@ -33,19 +33,16 @@ typedef uint64_t Os_Atomic64Type;
 /* The type bounds reject incompatible native cells without declaring unused guard types. */
 enum
 {
-    OS_ATOMIC32_WIDTH = sizeof(
-        char[(sizeof(Os_Atomic32Type) == sizeof(int32_t)) ? 1 : -1]), /**< Reject incompatible
-                                                                         32-bit cell width. */
-    OS_ATOMIC32_ALIGN = sizeof(
-        char[(AUTRA_ALIGNOF(Os_Atomic32Type) >= AUTRA_ALIGNOF(int32_t)) ? 1 : -1]), /**< Reject
-                                                                                   under-aligned
-                                                                                   32-bit cells. */
-    OS_ATOMIC64_WIDTH =
-        sizeof(char[(sizeof(Os_Atomic64Type) == 8u) ? 1 : -1]), /**< Reject incompatible 64-bit cell
-                                                                   width. */
-    OS_ATOMIC64_ALIGN =
-        sizeof(char[(AUTRA_ALIGNOF(Os_Atomic64Type) >= 8u) ? 1 : -1]), /**< Reject under-aligned
-                                                                        64-bit cells. */
+    OS_ATOMIC32_WIDTH = sizeof(char[(sizeof(Os_Atomic32Type) == sizeof(int32_t)) ? 1 : -1]), /**< Reject incompatible
+                                                                                                32-bit cell width. */
+    OS_ATOMIC32_ALIGN =
+        sizeof(char[(AUTRA_ALIGNOF(Os_Atomic32Type) >= AUTRA_ALIGNOF(int32_t)) ? 1 : -1]), /**< Reject
+                                                                                          under-aligned
+                                                                                          32-bit cells. */
+    OS_ATOMIC64_WIDTH = sizeof(char[(sizeof(Os_Atomic64Type) == 8u) ? 1 : -1]), /**< Reject incompatible 64-bit cell
+                                                                                   width. */
+    OS_ATOMIC64_ALIGN = sizeof(char[(AUTRA_ALIGNOF(Os_Atomic64Type) >= 8u) ? 1 : -1]), /**< Reject under-aligned
+                                                                                        64-bit cells. */
 };
 #if defined(__linux__) && (__GCC_ATOMIC_LLONG_LOCK_FREE != 2)
 #error Linux host requires always-lock-free 64-bit atomics

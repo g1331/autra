@@ -16,7 +16,8 @@ static struct
     boolean  held;
 } obs;
 
-static void on_group_done(void)
+static void
+on_group_done(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.notif_count;
@@ -61,19 +62,22 @@ static const Adc_ConfigType test_config = {
     .version_info_api            = TRUE,
 };
 
-void SchM_Enter_Adc_ADC_STATE(void)
+void
+SchM_Enter_Adc_ADC_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     obs.held = TRUE;
 }
 
-void SchM_Exit_Adc_ADC_STATE(void)
+void
+SchM_Exit_Adc_ADC_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.held);
     obs.held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT16(ADC_MODULE_ID, ModuleId);
@@ -84,19 +88,22 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
     Adc_HostResetChannels();
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(obs.held);
 }
 
 /* Verifies: SWS_Adc_00057, 00061, 00113, 00318, 00383, 00418, 00420, 00424 */
-static void test_oneshot_conversion_notifications_and_det(void)
+static void
+test_oneshot_conversion_notifications_and_det(void)
 {
     Std_VersionInfoType ver        = {0};
     Adc_ValueGroupType  raw_buf[2] = {0u, 0u};
@@ -146,7 +153,8 @@ static void test_oneshot_conversion_notifications_and_det(void)
 
 /* Verifies: SWS_Adc_00075, 00080, 00165, 00166, 00220, 00222, 00224, 00325
  * Verifies: SWS_Adc_00356, 00360, 00381, 00386 */
-static void test_continuous_circular_streaming_and_stop(void)
+static void
+test_continuous_circular_streaming_and_stop(void)
 {
     Adc_ValueGroupType stream_buf[2] = {0u, 0u};
     Adc_ValueGroupType sample        = 0u;
@@ -186,7 +194,8 @@ static void test_continuous_circular_streaming_and_stop(void)
     Adc_DeInit();
 }
 
-static void assert_det(uint8 service, uint8 error)
+static void
+assert_det(uint8 service, uint8 error)
 {
     TEST_ASSERT_EQUAL_UINT(1u, obs.det_count);
     TEST_ASSERT_EQUAL_UINT8(service, obs.last_api);
@@ -195,7 +204,8 @@ static void assert_det(uint8 service, uint8 error)
 }
 
 /* Verifies: SWS_Adc_00154, 00294, 00295, 00296, 00299, 00300, 00301, 00434, 00458 */
-static void test_uninitialized_services_and_null_version(void)
+static void
+test_uninitialized_services_and_null_version(void)
 {
     Adc_ValueGroupType data[2] = {11u, 22u};
     Adc_DeInit();
@@ -221,7 +231,8 @@ static void test_uninitialized_services_and_null_version(void)
 }
 
 /* Verifies: SWS_Adc_00107, 00125, 00126, 00130, 00131, 00152, 00225, 00423, 00457 */
-static void test_invalid_group_and_reinit_preserve_active_conversion(void)
+static void
+test_invalid_group_and_reinit_preserve_active_conversion(void)
 {
     Adc_ValueGroupType data[2] = {11u, 22u};
     Adc_Init(&test_config);
@@ -256,7 +267,8 @@ static void test_invalid_group_and_reinit_preserve_active_conversion(void)
 }
 
 /* Verifies: SWS_Adc_00058, 00077, 00083, 00155, 00156, 00307, 00385, 00416 */
-static void test_notifications_do_not_replay_or_survive_stop(void)
+static void
+test_notifications_do_not_replay_or_survive_stop(void)
 {
     Adc_ValueGroupType data[2] = {0u};
     Adc_Init(&test_config);
@@ -288,7 +300,8 @@ static void test_notifications_do_not_replay_or_survive_stop(void)
 }
 
 /* Verifies: SWS_Adc_00319, 00330, 00331, 00431 */
-static void test_linear_stream_layout_read_and_restart(void)
+static void
+test_linear_stream_layout_read_and_restart(void)
 {
     Adc_GroupConfigType group      = test_groups[0];
     Adc_ConfigType      config     = test_config;
@@ -333,7 +346,8 @@ static void test_linear_stream_layout_read_and_restart(void)
 }
 
 /* Verifies: SWS_Adc_00091, ECUC_Adc_00405 */
-static void test_empty_group_rejected_and_disabled_det_stays_silent(void)
+static void
+test_empty_group_rejected_and_disabled_det_stays_silent(void)
 {
     Adc_GroupConfigType group      = test_groups[0];
     Adc_ConfigType      config     = test_config;
@@ -354,7 +368,8 @@ static void test_empty_group_rejected_and_disabled_det_stays_silent(void)
     Adc_DeInit();
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_oneshot_conversion_notifications_and_det);

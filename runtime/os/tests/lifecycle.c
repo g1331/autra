@@ -26,10 +26,10 @@
 static const uint8 task_name_0[] = "A"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_1[] = "B"; /**< Process-lifetime Task name bytes. */
 
-static unsigned
-    startup_failure; /**< Main-owned startup failure selection before StartOS; no Init reset. */
-static unsigned both_ready; /**< Startup readiness observations; fixture-owned, no Init reset. */
-void            StartupHook(void)
+static unsigned startup_failure; /**< Main-owned startup failure selection before StartOS; no Init reset. */
+static unsigned both_ready;      /**< Startup readiness observations; fixture-owned, no Init reset. */
+void
+StartupHook(void)
 {
     Os_TargetTrace('S');
     if (startup_failure != 0u)
@@ -48,7 +48,8 @@ void            StartupHook(void)
         ShutdownOS(E_OS_STATE);
     }
 }
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     (void)Error;
     if (Os_TargetReady())
@@ -57,7 +58,8 @@ void ShutdownHook(StatusType Error)
     }
     Os_TargetTrace('D');
 }
-static void check_task(TaskType id, TaskType other, char marker)
+static void
+check_task(TaskType id, TaskType other, char marker)
 {
     TaskStateType state = 99u;
     if (!Os_TargetReady() || GetTaskState(id, &state) != E_OK || state != RUNNING ||
@@ -71,34 +73,34 @@ static void check_task(TaskType id, TaskType other, char marker)
     ShutdownOS(E_OK);
     Os_TargetTrace('X');
 }
-static void task_a(void)
+static void
+task_a(void)
 {
     check_task(0u, 1u, 'A');
 }
-static void task_b(void)
+static void
+task_b(void)
 {
     check_task(1u, 0u, 'B');
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[2] = {
         {0u, task_name_0, task_a, 2u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, task_b, 2u, 2u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
-    Os_TargetConfigType config =
-        {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
-    Os_CounterConfigType counter = {0u, 7u, 1u, 1u, 1u, 0u};
-    Os_AlarmConfigType   alarm   = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    Os_ExpiryActionType  action  = {OS_ALARM_ACTIVATE, 0u, 0u};
-    Os_ExpiryPointType   point   = {0u, &action, 1u};
-    Os_ScheduleTableConfigType table =
-        {0u, 0u, 2u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u};
-    Os_TimeConfigType time_configuration =
-        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, &table, 1u, NULL};
-    Os_ResourceConfigType         resource = {0u, 2u, 1u, 0u, 0u, 0u};
-    Os_InternalResourceConfigType internal = {1u, 2u};
-    AppModeType                   mode     = 1u;
-    StatusType                    expected = E_OK;
-    const char                   *scenario = argc == 2 ? argv[1] : "normal";
+    Os_TargetConfigType        config  = {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    Os_CounterConfigType       counter = {0u, 7u, 1u, 1u, 1u, 0u};
+    Os_AlarmConfigType         alarm   = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
+    Os_ExpiryActionType        action  = {OS_ALARM_ACTIVATE, 0u, 0u};
+    Os_ExpiryPointType         point   = {0u, &action, 1u};
+    Os_ScheduleTableConfigType table   = {0u, 0u, 2u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u};
+    Os_TimeConfigType     time_configuration = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, &table, 1u, NULL};
+    Os_ResourceConfigType resource           = {0u, 2u, 1u, 0u, 0u, 0u};
+    Os_InternalResourceConfigType internal   = {1u, 2u};
+    AppModeType                   mode       = 1u;
+    StatusType                    expected   = E_OK;
+    const char                   *scenario   = argc == 2 ? argv[1] : "normal";
     if (strcmp(scenario, "mode2") == 0)
     {
         mode = 2u;
@@ -194,8 +196,7 @@ int main(int argc, char **argv)
             &time_configuration.schedule_table_count,
             &table.point_count,
             &point.action_count};
-        const char *names[] =
-            {"task", "resource", "internal", "counter", "alarm", "table", "point", "action"};
+        const char *names[]       = {"task", "resource", "internal", "counter", "alarm", "table", "point", "action"};
         config.timing             = &time_configuration;
         config.resources          = &resource;
         config.internal_resources = &internal;

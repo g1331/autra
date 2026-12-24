@@ -32,11 +32,9 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "LinIf.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "LinIf.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -135,19 +133,18 @@ typedef void (*LinIf_DiagTxHookType)(NetworkHandleType Channel, Std_ReturnType r
 typedef void (*LinIf_ModeConfirmationType)(NetworkHandleType Channel, boolean success);
 
 /** Upper-layer schedule switch confirmation callback (LinSM_ScheduleRequestConfirmation). */
-typedef void (
-    *LinIf_ScheduleConfirmationType)(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTable);
+typedef void (*LinIf_ScheduleConfirmationType)(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTable);
 
 /** Immutable configuration for one LIN frame. */
 typedef struct
 {
-    Lin_FramePidType       pid;          /**< Protected identifier (with parity bits). */
-    Lin_FrameCsModelType   cs_model;     /**< Checksum model (enhanced or classic). */
-    Lin_FrameDlType        data_length;  /**< Payload length in bytes (1..8). */
-    LinIf_FrameKindType    kind;         /**< Unconditional, MRF (0x3C), or SRF (0x3D). */
-    LinIf_PduDirectionType direction;    /**< TX, RX, or INTERNAL. */
-    PduIdType              tx_pdu_id;    /**< LinIfTxPduId used by LinIf_Transmit. */
-    PduIdType              upper_pdu_id; /**< PduR handle passed to RX/TX/Trigger callbacks. */
+    Lin_FramePidType       pid;                  /**< Protected identifier (with parity bits). */
+    Lin_FrameCsModelType   cs_model;             /**< Checksum model (enhanced or classic). */
+    Lin_FrameDlType        data_length;          /**< Payload length in bytes (1..8). */
+    LinIf_FrameKindType    kind;                 /**< Unconditional, MRF (0x3C), or SRF (0x3D). */
+    LinIf_PduDirectionType direction;            /**< TX, RX, or INTERNAL. */
+    PduIdType              tx_pdu_id;            /**< LinIfTxPduId used by LinIf_Transmit. */
+    PduIdType              upper_pdu_id;         /**< PduR handle passed to RX/TX/Trigger callbacks. */
     boolean                use_trigger_transmit; /**< TRUE to pull payload via trigger_transmit. */
 } LinIf_FrameConfigType;
 
@@ -221,10 +218,10 @@ typedef struct
     LinIf_SchHandleType pending_schedule; /**< Queued schedule handle when schedule_pending. */
     boolean             schedule_pending; /**< TRUE while a schedule switch awaits slot boundary. */
     boolean             has_last_slot;    /**< TRUE after at least one slot has been executed. */
-    LinIf_SchHandleType last_schedule;   /**< Schedule handle of the most recently executed slot. */
-    uint16              last_entry;      /**< Zero-based entry index of the most recent slot. */
-    uint16              next_entry;      /**< Next entry index to execute on active_schedule. */
-    uint16              remaining_ticks; /**< Remaining ticks before the next slot boundary. */
+    LinIf_SchHandleType last_schedule;    /**< Schedule handle of the most recently executed slot. */
+    uint16              last_entry;       /**< Zero-based entry index of the most recent slot. */
+    uint16              next_entry;       /**< Next entry index to execute on active_schedule. */
+    uint16              remaining_ticks;  /**< Remaining ticks before the next slot boundary. */
 } LinIf_ChannelRuntimeStateType;
 
 /* ============================================================================
@@ -286,8 +283,7 @@ LINIF_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType
-LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx);
+LINIF_CODE Std_ReturnType LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx);
 
 /** Request transition of the addressed LIN channel into sleep state (SWS_LinIf_00204).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -330,8 +326,7 @@ LINIF_CODE Std_ReturnType LinIf_Transmit(PduIdType TxPduId, const PduInfoType *P
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType
-LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode);
+LINIF_CODE Std_ReturnType LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode);
 
 /** Query the current transceiver operating mode of the addressed channel (SWS_LinIf_00545).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -342,8 +337,7 @@ LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMod
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LINIF_CODE Std_ReturnType
-LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr);
+LINIF_CODE Std_ReturnType LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr);
 
 /** Query the transceiver wakeup reason of the addressed channel (SWS_LinIf_00547).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -378,8 +372,7 @@ LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType Li
  * Reentrancy: Reentrant.
  * Ownership: Copies context into ContextPtr; no caller pointer is retained.
  */
-LINIF_CODE Std_ReturnType
-LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
+LINIF_CODE Std_ReturnType LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
 
 /** Read a snapshot of a configured LinIf channel's schedule runtime state.
  * @param[in] Channel Configured ComM/LinIf network handle.

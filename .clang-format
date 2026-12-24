@@ -2,7 +2,7 @@ BasedOnStyle: LLVM
 IndentWidth: 4
 ContinuationIndentWidth: 4
 UseTab: Never
-ColumnLimit: 100
+ColumnLimit: 120
 BreakBeforeBraces: Allman
 IndentExternBlock: NoIndent
 AllowShortBlocksOnASingleLine: Never
@@ -24,6 +24,6 @@ AlignConsecutiveBitFields: Consecutive
 AlignOperands: DontAlign
 AlignEscapedNewlines: Left
 InsertBraces: true
-PenaltyReturnTypeOnItsOwnLine: 10000
+BreakAfterReturnType: AllDefinitions
 SortIncludes: Never
 PointerAlignment: Right

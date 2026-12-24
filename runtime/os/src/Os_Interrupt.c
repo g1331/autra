@@ -42,22 +42,21 @@ OS_MEMMAP static OS_THREAD_LOCAL Os_InterruptStateType
 #endif
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static volatile Os_Atomic32Type
-    all_owners; /**< Atomic outer All-mask owner count; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type all_owners; /**< Atomic outer All-mask owner count; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    os_owners; /**< Atomic outer OS-mask owner count; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type os_owners; /**< Atomic outer OS-mask owner count; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static Os_InterruptStateType *owner_state(void)
+OS_MEMMAP static Os_InterruptStateType *
+owner_state(void)
 {
     const Os_NativeStackType *stack     = Os_StackCurrent();
     const uint32              interrupt = Os_BackendCurrentInterrupt();
     const Os_HookPhaseType    phase     = Os_HookContext();
-    uint32 index = ((stack != NULL) && (stack->role == 'S') && (interrupt < 32u)) ? interrupt : 32u;
+    uint32                    index = ((stack != NULL) && (stack->role == 'S') && (interrupt < 32u)) ? interrupt : 32u;
     if ((phase >= OS_HOOK_ERROR) && (phase <= OS_HOOK_ALARM))
     {
         /* Each Hook has its own mask ownership, including its logical ISR.
@@ -67,13 +66,15 @@ OS_MEMMAP static Os_InterruptStateType *owner_state(void)
     return &states[index];
 }
 
-OS_MEMMAP sint32 Os_InterruptDisabled(void)
+OS_MEMMAP sint32
+Os_InterruptDisabled(void)
 {
     const Os_InterruptStateType *state = owner_state();
     return ((state->disabled != 0u) || (state->all_depth != 0u) || (state->os_depth != 0u)) ? 1 : 0;
 }
 
-OS_MEMMAP sint32 Os_InterruptAllows(uint32 interrupt)
+OS_MEMMAP sint32
+Os_InterruptAllows(uint32 interrupt)
 {
     sint32 allowed = 0;
     if (interrupt < 32u)
@@ -81,8 +82,7 @@ OS_MEMMAP sint32 Os_InterruptAllows(uint32 interrupt)
         if (InterlockedCompareExchange(&all_owners, 0, 0) == 0)
         {
             allowed = ((InterlockedCompareExchange(&os_owners, 0, 0) == 0) ||
-                       ((Os_Config != NULL) &&
-                        ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u)))
+                       ((Os_Config != NULL) && ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u)))
                 ? 1
                 : 0;
         }
@@ -90,7 +90,8 @@ OS_MEMMAP sint32 Os_InterruptAllows(uint32 interrupt)
     return allowed;
 }
 
-OS_MEMMAP static sint32 permitted(uint32 operation)
+OS_MEMMAP static sint32
+permitted(uint32 operation)
 {
     const Os_HookPhaseType    phase   = Os_HookContext();
     const Os_NativeStackType *stack   = Os_StackCurrent();
@@ -114,10 +115,7 @@ OS_MEMMAP static sint32 permitted(uint32 operation)
         }
         if ((allowed == 0) && (stack != NULL))
         {
-            allowed = ((stack->role == 'T') ||
-                       ((stack->role == 'S') && (Os_BackendCurrentInterrupt() < 32u)))
-                ? 1
-                : 0;
+            allowed = ((stack->role == 'T') || ((stack->role == 'S') && (Os_BackendCurrentInterrupt() < 32u))) ? 1 : 0;
         }
     }
     else
@@ -128,7 +126,8 @@ OS_MEMMAP static sint32 permitted(uint32 operation)
 }
 /* SWS_Os_00367: these services return no StatusType, so a refused call
  * (wrong context, or a saturated nesting counter) is ignored without ErrorHook. */
-OS_MEMMAP static void update_owner_mask(Os_InterruptStateType *state, uint32 operation)
+OS_MEMMAP static void
+update_owner_mask(Os_InterruptStateType *state, uint32 operation)
 {
     switch (operation)
     {
@@ -189,7 +188,8 @@ OS_MEMMAP static void update_owner_mask(Os_InterruptStateType *state, uint32 ope
     }
 }
 
-OS_MEMMAP static void change(uint32 operation)
+OS_MEMMAP static void
+change(uint32 operation)
 {
     Os_InterruptStateType *state   = owner_state();
     boolean                running = FALSE;
@@ -213,37 +213,44 @@ OS_MEMMAP static void change(uint32 operation)
     }
 }
 
-OS_MEMMAP void Os_Implementation_EnableAllInterrupts(void)
+OS_MEMMAP void
+Os_Implementation_EnableAllInterrupts(void)
 {
     change(0u);
 }
 
-OS_MEMMAP void Os_Implementation_DisableAllInterrupts(void)
+OS_MEMMAP void
+Os_Implementation_DisableAllInterrupts(void)
 {
     change(1u);
 }
 
-OS_MEMMAP void Os_Implementation_ResumeAllInterrupts(void)
+OS_MEMMAP void
+Os_Implementation_ResumeAllInterrupts(void)
 {
     change(2u);
 }
 
-OS_MEMMAP void Os_Implementation_SuspendAllInterrupts(void)
+OS_MEMMAP void
+Os_Implementation_SuspendAllInterrupts(void)
 {
     change(3u);
 }
 
-OS_MEMMAP void Os_Implementation_ResumeOSInterrupts(void)
+OS_MEMMAP void
+Os_Implementation_ResumeOSInterrupts(void)
 {
     change(4u);
 }
 
-OS_MEMMAP void Os_Implementation_SuspendOSInterrupts(void)
+OS_MEMMAP void
+Os_Implementation_SuspendOSInterrupts(void)
 {
     change(5u);
 }
 
-OS_MEMMAP void Os_InterruptRestoreOwner(void)
+OS_MEMMAP void
+Os_InterruptRestoreOwner(void)
 {
     Os_InterruptStateType *state = owner_state();
     /* Internal exit cleanup is called under the real OS completion critical
@@ -265,7 +272,8 @@ OS_MEMMAP void Os_InterruptRestoreOwner(void)
     state->os_depth  = 0u;
 }
 
-OS_MEMMAP static StatusType source_control(ISRType interrupt, uint32 operation, boolean clear)
+OS_MEMMAP static StatusType
+source_control(ISRType interrupt, uint32 operation, boolean clear)
 {
     StatusType                result  = E_OK;
     const Os_NativeStackType *stack   = Os_StackCurrent();
@@ -280,14 +288,12 @@ OS_MEMMAP static StatusType source_control(ISRType interrupt, uint32 operation, 
         serving = Os_BackendServiceContext();
     }
     if ((serving == 0) ||
-        ((stack != NULL) && (stack->role == 'S') &&
-         ((current >= 32u) || (current == OS_KERNEL_YIELD_INTERRUPT))))
+        ((stack != NULL) && (stack->role == 'S') && ((current >= 32u) || (current == OS_KERNEL_YIELD_INTERRUPT))))
     {
         result = E_OS_CALLEVEL;
     }
     else if (
-        (interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT) ||
-        (interrupt == OS_CONTROLLED_TICK_INTERRUPT) ||
+        (interrupt >= 32u) || (interrupt == OS_KERNEL_YIELD_INTERRUPT) || (interrupt == OS_CONTROLLED_TICK_INTERRUPT) ||
         ((Os_Config->category1_isrs & ((uint32)1u << interrupt)) != 0u))
     {
         result = E_OS_ID;
@@ -315,32 +321,31 @@ OS_MEMMAP static StatusType source_control(ISRType interrupt, uint32 operation, 
     return result;
 }
 
-OS_MEMMAP StatusType Os_Implementation_DisableInterruptSource(ISRType ISRID)
+OS_MEMMAP StatusType
+Os_Implementation_DisableInterruptSource(ISRType ISRID)
 {
     const Os_ErrorParametersType arguments = {.service_disable_interrupt_source = {ISRID}};
     const StatusType             status    = source_control(ISRID, 0u, FALSE);
-    return (Os_HookContext() == OS_HOOK_ERROR)
-        ? status
-        : Os_ErrorResult(OSServiceId_DisableInterruptSource, status, &arguments);
+    return (Os_HookContext() == OS_HOOK_ERROR) ? status
+                                               : Os_ErrorResult(OSServiceId_DisableInterruptSource, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_EnableInterruptSource(ISRType ISRID, boolean ClearPending)
+OS_MEMMAP StatusType
+Os_Implementation_EnableInterruptSource(ISRType ISRID, boolean ClearPending)
 {
-    const Os_ErrorParametersType arguments = {
-        .service_enable_interrupt_source = {ISRID, ClearPending}};
-    const StatusType status = source_control(ISRID, 1u, ClearPending);
-    return (Os_HookContext() == OS_HOOK_ERROR)
-        ? status
-        : Os_ErrorResult(OSServiceId_EnableInterruptSource, status, &arguments);
+    const Os_ErrorParametersType arguments = {.service_enable_interrupt_source = {ISRID, ClearPending}};
+    const StatusType             status    = source_control(ISRID, 1u, ClearPending);
+    return (Os_HookContext() == OS_HOOK_ERROR) ? status
+                                               : Os_ErrorResult(OSServiceId_EnableInterruptSource, status, &arguments);
 }
 
-OS_MEMMAP StatusType Os_Implementation_ClearPendingInterrupt(ISRType ISRID)
+OS_MEMMAP StatusType
+Os_Implementation_ClearPendingInterrupt(ISRType ISRID)
 {
     const Os_ErrorParametersType arguments = {.service_clear_pending_interrupt = {ISRID}};
     const StatusType             status    = source_control(ISRID, 2u, FALSE);
-    return (Os_HookContext() == OS_HOOK_ERROR)
-        ? status
-        : Os_ErrorResult(OSServiceId_ClearPendingInterrupt, status, &arguments);
+    return (Os_HookContext() == OS_HOOK_ERROR) ? status
+                                               : Os_ErrorResult(OSServiceId_ClearPendingInterrupt, status, &arguments);
 }
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

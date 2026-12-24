@@ -29,11 +29,9 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "PduR_CanTp.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR_CanTp.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -64,11 +62,8 @@
  * Ownership: No pointer is retained. Submit the initial bytes through CopyRxData after admission
  * (SWS_Dcm_00556); StartOfReception only reserves the reception state.
  */
-PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType      length,
-    PduLengthType     *available);
+PDUR_CODE BufReq_ReturnType
+PduR_CanTpStartOfReception(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available);
 
 /** Route the next receive segment to Dcm (SWS_PduR_00512).
  * @param[in] id A configured CanTp Rx N-SDU handle.
@@ -81,8 +76,7 @@ PDUR_CODE BufReq_ReturnType PduR_CanTpStartOfReception(
  * Reentrancy: reentrant.
  * Ownership: PduR retains no pointer; segment data is consumed synchronously.
  */
-PDUR_CODE BufReq_ReturnType
-PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available);
+PDUR_CODE BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available);
 
 /** Forward the terminal Rx result to Dcm (SWS_PduR_00375).
  * @param[in] id A configured CanTp Rx N-SDU handle.
@@ -110,11 +104,8 @@ PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result);
  * Ownership: PduR retains no pointer. Per SWS the descriptor is an input even though its referenced
  * payload is filled on success.
  */
-PDUR_CODE BufReq_ReturnType PduR_CanTpCopyTxData(
-    PduIdType            id,
-    const PduInfoType   *info,
-    const RetryInfoType *retry,
-    PduLengthType       *available);
+PDUR_CODE BufReq_ReturnType
+PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available);
 
 /** Forward the terminal Tx result to Dcm (SWS_PduR_00381).
  * @param[in] id A configured CanTp Tx N-SDU handle.

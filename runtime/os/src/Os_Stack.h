@@ -65,7 +65,8 @@ OS_MEMMAP const Os_NativeStackType *Os_StackCurrent(void);
  * Context: any native actor or signal handler; bounded and allocation free.
  * Ownership: does not retain the address or mutate the static records.
  */
-OS_MEMMAP static inline unsigned Os_StackIndex(const Os_NativeStackType *stack)
+OS_MEMMAP static inline unsigned
+Os_StackIndex(const Os_NativeStackType *stack)
 {
     for (unsigned index = 0u; index < OS_NATIVE_STACKS; ++index)
     {

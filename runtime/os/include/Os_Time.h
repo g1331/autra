@@ -38,17 +38,17 @@ typedef struct
     TickType    minimum_cycle;  /**< Minimum nonzero Alarm cycle in Counter ticks, no greater than
                                    maximum. */
     uint8 software;             /**< 1 for software Counter; 0 for hardware Counter. */
-    uint8 external_driver; /**< 1 for external-driver (e.g. GPT) hardware Counter; 0 otherwise. */
+    uint8 external_driver;      /**< 1 for external-driver (e.g. GPT) hardware Counter; 0 otherwise. */
 } Os_CounterConfigType;
 /** Static Alarm action and optional mode-specific autostart, expressed in its Counter ticks. */
 typedef struct
 {
-    AlarmType     id;       /**< Unique configured Alarm identifier. */
-    CounterType   counter;  /**< Identifier of the Counter driving this Alarm. */
-    uint8         action;   /**< One OS_ALARM_* action selector. */
-    TaskType      task;     /**< Target Task for ACTIVATE/EVENT; otherwise ignored. */
-    EventMaskType event;    /**< Event bits for EVENT actions; otherwise ignored. */
-    void (*callback)(void); /**< Static non-NULL body for CALLBACK actions; otherwise unused. */
+    AlarmType     id;              /**< Unique configured Alarm identifier. */
+    CounterType   counter;         /**< Identifier of the Counter driving this Alarm. */
+    uint8         action;          /**< One OS_ALARM_* action selector. */
+    TaskType      task;            /**< Target Task for ACTIVATE/EVENT; otherwise ignored. */
+    EventMaskType event;           /**< Event bits for EVENT actions; otherwise ignored. */
+    void (*callback)(void);        /**< Static non-NULL body for CALLBACK actions; otherwise unused. */
     uint8       autostart_modes;   /**< Mode bits selecting autostart; zero disables autostart. */
     uint8       absolute;          /**< Nonzero for absolute autostart; zero for relative delay. */
     TickType    start;             /**< Autostart value/delay in the selected Counter ticks. */
@@ -67,47 +67,44 @@ typedef struct
 /** Static offset in Counter ticks and ordered array of expiry actions. */
 typedef struct
 {
-    TickType                   offset;  /**< Offset from table start in its Counter ticks. */
-    const Os_ExpiryActionType *actions; /**< Static ordered array of action_count descriptors. */
-    uint32 action_count;                /**< Number of actions, bounded by OS_MAX_EXPIRY_ACTIONS. */
+    TickType                   offset;       /**< Offset from table start in its Counter ticks. */
+    const Os_ExpiryActionType *actions;      /**< Static ordered array of action_count descriptors. */
+    uint32                     action_count; /**< Number of actions, bounded by OS_MAX_EXPIRY_ACTIONS. */
 } Os_ExpiryPointType;
 /** Static table retained for the process lifetime; validated before threads. */
 /** Process-lifetime NONE-synchronized ScheduleTable, validated before native actors exist. */
 typedef struct
 {
-    ScheduleTableType id;      /**< Unique configured ScheduleTable identifier. */
-    CounterType       counter; /**< Counter driving the table. */
-    TickType duration; /**< Complete table duration in Counter ticks, including final delay. */
-    const Os_ExpiryPointType *points; /**< Static ordered array of point_count expiry points. */
+    ScheduleTableType         id;          /**< Unique configured ScheduleTable identifier. */
+    CounterType               counter;     /**< Counter driving the table. */
+    TickType                  duration;    /**< Complete table duration in Counter ticks, including final delay. */
+    const Os_ExpiryPointType *points;      /**< Static ordered array of point_count expiry points. */
     uint32                    point_count; /**< Number of points, 1 through OS_MAX_EXPIRY_POINTS. */
-    uint8 repeating; /**< Nonzero repeats after the final delay unless a successor is selected. */
-    uint8 synchronization; /**< OS_SCHEDULE_SYNC_NONE; other strategies are rejected. */
-    uint8 autostart_modes; /**< Mode bits selecting autostart; zero disables autostart. */
-    uint8 absolute;        /**< Nonzero for absolute autostart; zero for relative offset. */
-    TickType start;        /**< Absolute start or positive relative offset in Counter ticks. */
+    uint8                     repeating;   /**< Nonzero repeats after the final delay unless a successor is selected. */
+    uint8                     synchronization; /**< OS_SCHEDULE_SYNC_NONE; other strategies are rejected. */
+    uint8                     autostart_modes; /**< Mode bits selecting autostart; zero disables autostart. */
+    uint8                     absolute;        /**< Nonzero for absolute autostart; zero for relative offset. */
+    TickType                  start;           /**< Absolute start or positive relative offset in Counter ticks. */
 } Os_ScheduleTableConfigType;
 /** Process-lifetime Counter/Alarm/table graph and optional single-producer controlled-tick
  * handshake. */
 typedef struct
 {
-    const Os_CounterConfigType *counters;      /**< Process-lifetime counter_count descriptors. */
-    uint32                      counter_count; /**< Counter count, 1 through OS_MAX_COUNTERS. */
-    const Os_AlarmConfigType
-          *alarms;      /**< Static alarm_count descriptors; may be NULL for zero count. */
-    uint32 alarm_count; /**< Alarm count, zero through OS_MAX_ALARMS. */
-    CounterType
-             system_counter; /**< Counter driven by the optional one-millisecond controlled tick. */
-    TaskType owner; /**< Controlled-tick owner Task; INVALID_TASK when wake_event is zero. */
+    const Os_CounterConfigType *counters;       /**< Process-lifetime counter_count descriptors. */
+    uint32                      counter_count;  /**< Counter count, 1 through OS_MAX_COUNTERS. */
+    const Os_AlarmConfigType   *alarms;         /**< Static alarm_count descriptors; may be NULL for zero count. */
+    uint32                      alarm_count;    /**< Alarm count, zero through OS_MAX_ALARMS. */
+    CounterType                 system_counter; /**< Counter driven by the optional one-millisecond controlled tick. */
+    TaskType                    owner; /**< Controlled-tick owner Task; INVALID_TASK when wake_event is zero. */
     /* Zero selects standard software Counter/Alarm use without the private
      * host tick handshake; owner must then be INVALID_TASK. A nonzero mask
      * retains the configured AUTOSTART Extended owner and controlled ISR. */
-    EventMaskType
-        wake_event; /**< Controlled owner wake bits; zero disables the private tick handshake. */
+    EventMaskType wake_event;             /**< Controlled owner wake bits; zero disables the private tick handshake. */
     void (*error_hook)(StatusType Error); /**< Optional action-error fallback when no standard
                                             ErrorHook is configured. */
     const Os_ScheduleTableConfigType *schedule_tables; /**< Static schedule_table_count descriptors;
                                                       NULL allowed for zero count. */
-    uint32 schedule_table_count; /**< Table count, zero through OS_MAX_SCHEDULE_TABLES. */
+    uint32 schedule_table_count;                       /**< Table count, zero through OS_MAX_SCHEDULE_TABLES. */
     void (*hardware_tick)(void); /**< Optional 1 ms external-driver hardware tick hook, or NULL. */
 } Os_TimeConfigType;
 /** Complete acknowledged logical tick snapshot, copied to the native producer only after
@@ -163,8 +160,7 @@ OS_MEMMAP StatusType Os_TargetTickCompletion(uint64 ticket, Os_TickCompletionTyp
  * with the automotive owner. Ownership: copies arguments and results during the call; caller output
  * storage is not retained.
  */
-OS_MEMMAP StatusType
-Os_TargetWaitTick(uint64 ticket, uint32 timeout_ms, Os_TickCompletionType *record);
+OS_MEMMAP StatusType Os_TargetWaitTick(uint64 ticket, uint32 timeout_ms, Os_TickCompletionType *record);
 
 /** Wake the native producer's Os_TargetWaitTick for work it must do before this tick
  * can complete, such as confirming a published output. A wake without such work only

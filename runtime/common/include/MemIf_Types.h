@@ -20,9 +20,9 @@
  *  [01] PUBLIC MACROS & CONSTANTS
  * ============================================================================ */
 
-#define MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION 4U  /**< R24-11 release major. */
-#define MEMIF_TYPES_AR_RELEASE_MINOR_VERSION 10U /**< R24-11 release minor. */
-#define MEMIF_BROADCAST_ID 0xFFu                 /**< Broadcast device index for MemIf_GetStatus. */
+#define MEMIF_TYPES_AR_RELEASE_MAJOR_VERSION 4U    /**< R24-11 release major. */
+#define MEMIF_TYPES_AR_RELEASE_MINOR_VERSION 10U   /**< R24-11 release minor. */
+#define MEMIF_BROADCAST_ID                   0xFFu /**< Broadcast device index for MemIf_GetStatus. */
 
 /* ============================================================================
  *  [02] PUBLIC TYPES

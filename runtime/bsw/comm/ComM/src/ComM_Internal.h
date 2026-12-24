@@ -57,8 +57,7 @@ COMM_CODE ComM_StateType ComM_RunChannel(NetworkHandleType Channel);
  * Reentrancy: reentrant.
  * Ownership: No pointer retained.
  */
-COMM_CODE Std_ReturnType
-ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType *indicated);
+COMM_CODE Std_ReturnType ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType *indicated);
 
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"

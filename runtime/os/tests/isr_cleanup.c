@@ -30,20 +30,23 @@ static unsigned    helpers;     /**< Helpers observations; fixture-owned, no Ini
 static StatusType  statuses[3]; /**< Observed service results; fixture-owned, no Init reset. */
 static char        trace[32];   /**< Execution-order bytes; fixture-owned, no Init reset. */
 static unsigned    length;      /**< Used execution-order bytes; fixture-owned, no Init reset. */
-static void        check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-static void record(char marker)
+static void
+record(char marker)
 {
     check(length + 1u < sizeof(trace));
     trace[length++] = marker;
     trace[length]   = '\0';
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     TaskType      task  = INVALID_TASK;
     TaskStateType state = SUSPENDED;
@@ -65,7 +68,8 @@ void ErrorHook(StatusType error)
     }
     statuses[errors++] = error;
 }
-static void acquire_release(void)
+static void
+acquire_release(void)
 {
     const unsigned count = strcmp(scenario, "maximum") == 0 ? 7u : 2u;
     for (unsigned resource = 0u; resource < count; ++resource)
@@ -77,7 +81,8 @@ static void acquire_release(void)
         check(ReleaseResource((ResourceType)(resource - 1u)) == E_OK);
     }
 }
-static uint32_t probe(void)
+static uint32_t
+probe(void)
 {
     check(GetISRID() == 6u);
     acquire_release();
@@ -85,7 +90,8 @@ static uint32_t probe(void)
     record('P');
     return 0u;
 }
-static uint32_t leaking_isr(void)
+static uint32_t
+leaking_isr(void)
 {
     check(GetISRID() == 5u);
     record('I');
@@ -128,12 +134,14 @@ static uint32_t leaking_isr(void)
     }
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     vPortSetInterruptHandler(5u, &leaking_isr);
     vPortSetInterruptHandler(6u, &probe);
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
     printf(
         "isr_cleanup scenario=%s probes=%u helpers=%u errors=%u first=%u last=%u trace=%s "
@@ -151,7 +159,8 @@ void ShutdownHook(StatusType error)
         ExitProcess(99u);
     }
 }
-static void helper(void)
+static void
+helper(void)
 {
     check(GetISRID() == INVALID_ISR && Os_InterruptDisabled() == 0 && probes == 1u);
     acquire_release();
@@ -160,7 +169,8 @@ static void helper(void)
     (void)TerminateTask();
     Os_BackendShutdown(E_OS_STATE);
 }
-static void owner(void)
+static void
+owner(void)
 {
     record('A');
     vPortGenerateSimulatedInterrupt(5u);
@@ -169,7 +179,8 @@ static void owner(void)
     record('B');
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
     scenario                         = argv[1];

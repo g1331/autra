@@ -35,12 +35,11 @@
 #define AUTRA_ALIGNOF      __alignof            /**< Get the byte alignment of a type. */
 #define AUTRA_TRAP         __ud2                /**< Halt via an invalid instruction. */
 #else
-#define AUTRA_NORETURN     __attribute__((noreturn)) /**< Function never returns. */
-#define AUTRA_THREAD_LOCAL __thread                  /**< Storage belongs to the calling actor. */
-#define AUTRA_FORCE_INLINE \
-    inline __attribute__((always_inline)) /**< Inline even in unoptimized builds. */
-#define AUTRA_ALIGNOF __alignof__         /**< Get the byte alignment of a type. */
-#define AUTRA_TRAP    __builtin_trap      /**< Halt via an invalid instruction. */
+#define AUTRA_NORETURN     __attribute__((noreturn))             /**< Function never returns. */
+#define AUTRA_THREAD_LOCAL __thread                              /**< Storage belongs to the calling actor. */
+#define AUTRA_FORCE_INLINE inline __attribute__((always_inline)) /**< Inline even in unoptimized builds. */
+#define AUTRA_ALIGNOF      __alignof__                           /**< Get the byte alignment of a type. */
+#define AUTRA_TRAP         __builtin_trap                        /**< Halt via an invalid instruction. */
 #endif
 
 #endif

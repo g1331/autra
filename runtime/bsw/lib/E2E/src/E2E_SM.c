@@ -45,17 +45,17 @@
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
 
-static E2E_CODE boolean E2E_ValidWindows(const E2E_SMConfigType *config)
+static E2E_CODE boolean
+E2E_ValidWindows(const E2E_SMConfigType *config)
 {
     return (config->WindowSizeInit != 0u) && (config->WindowSizeInvalid != 0u) &&
-        (config->WindowSizeInit <= config->WindowSizeValid) &&
-        (config->WindowSizeInvalid <= config->WindowSizeValid) &&
-        (config->MinOkStateInit <= config->WindowSizeInit) &&
-        (config->MinOkStateValid <= config->WindowSizeValid) &&
+        (config->WindowSizeInit <= config->WindowSizeValid) && (config->WindowSizeInvalid <= config->WindowSizeValid) &&
+        (config->MinOkStateInit <= config->WindowSizeInit) && (config->MinOkStateValid <= config->WindowSizeValid) &&
         (config->MinOkStateInvalid <= config->WindowSizeInvalid);
 }
 
-static E2E_CODE void E2E_Clear(E2E_SMCheckStateType *state, uint8 size)
+static E2E_CODE void
+E2E_Clear(E2E_SMCheckStateType *state, uint8 size)
 {
     for (uint8 i = 0u; i < size; i++)
     {
@@ -67,7 +67,8 @@ static E2E_CODE void E2E_Clear(E2E_SMCheckStateType *state, uint8 size)
     state->NoDataInitCount = 0u;
 }
 
-E2E_CODE Std_ReturnType E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config)
+E2E_CODE Std_ReturnType
+E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config)
 {
     Std_ReturnType result = E2E_E_OK;
     if ((state == NULL_PTR) || (config == NULL_PTR) || (state->ProfileStatusWindow == NULL_PTR))
@@ -86,23 +87,19 @@ E2E_CODE Std_ReturnType E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_S
     return result;
 }
 
-static E2E_CODE uint8 E2E_Window(const E2E_SMConfigType *config, E2E_SMStateType phase)
+static E2E_CODE uint8
+E2E_Window(const E2E_SMConfigType *config, E2E_SMStateType phase)
 {
-    return (phase == E2E_SM_INIT)
-        ? config->WindowSizeInit
-        : ((phase == E2E_SM_INVALID) ? config->WindowSizeInvalid : config->WindowSizeValid);
+    return (phase == E2E_SM_INIT) ? config->WindowSizeInit
+                                  : ((phase == E2E_SM_INVALID) ? config->WindowSizeInvalid : config->WindowSizeValid);
 }
 
-static E2E_CODE void E2E_Add(
-    E2E_PCheckStatusType    status,
-    const E2E_SMConfigType *config,
-    E2E_SMCheckStateType   *state,
-    uint8                   size)
+static E2E_CODE void
+E2E_Add(E2E_PCheckStatusType status, const E2E_SMConfigType *config, E2E_SMCheckStateType *state, uint8 size)
 {
     uint8 index                       = state->WindowTopIndex;
     state->ProfileStatusWindow[index] = (uint8)status;
-    if (config->transitToInvalidExtended &&
-        ((state->SMState == E2E_SM_NODATA) || (state->SMState == E2E_SM_INIT)))
+    if (config->transitToInvalidExtended && ((state->SMState == E2E_SM_NODATA) || (state->SMState == E2E_SM_INIT)))
     {
         state->NoDataInitCount++;
     }
@@ -131,17 +128,14 @@ static E2E_CODE void E2E_Add(
     }
 }
 
-static E2E_CODE E2E_SMStateType E2E_Next(
-    E2E_PCheckStatusType        status,
-    const E2E_SMConfigType     *config,
-    const E2E_SMCheckStateType *state)
+static E2E_CODE E2E_SMStateType
+E2E_Next(E2E_PCheckStatusType status, const E2E_SMConfigType *config, const E2E_SMCheckStateType *state)
 {
     E2E_SMStateType next = state->SMState;
     switch (next)
     {
         case E2E_SM_NODATA:
-            if (config->transitToInvalidExtended &&
-                (state->NoDataInitCount >= config->WindowSizeInit))
+            if (config->transitToInvalidExtended && (state->NoDataInitCount >= config->WindowSizeInit))
             {
                 next = E2E_SM_INVALID;
             }
@@ -156,8 +150,7 @@ static E2E_CODE E2E_SMStateType E2E_Next(
         case E2E_SM_INIT:
             if ((state->ErrorCount > config->MaxErrorStateInit) ||
                 (config->transitToInvalidExtended &&
-                 ((state->OkCount + config->WindowSizeInit - state->NoDataInitCount) <
-                  config->MinOkStateInit)))
+                 ((state->OkCount + config->WindowSizeInit - state->NoDataInitCount) < config->MinOkStateInit)))
             {
                 next = E2E_SM_INVALID;
             }
@@ -170,15 +163,13 @@ static E2E_CODE E2E_SMStateType E2E_Next(
             }
             break;
         case E2E_SM_VALID:
-            if ((state->ErrorCount > config->MaxErrorStateValid) ||
-                (state->OkCount < config->MinOkStateValid))
+            if ((state->ErrorCount > config->MaxErrorStateValid) || (state->OkCount < config->MinOkStateValid))
             {
                 next = E2E_SM_INVALID;
             }
             break;
         case E2E_SM_INVALID:
-            if ((state->ErrorCount <= config->MaxErrorStateInvalid) &&
-                (state->OkCount >= config->MinOkStateInvalid))
+            if ((state->ErrorCount <= config->MaxErrorStateInvalid) && (state->OkCount >= config->MinOkStateInvalid))
             {
                 next = E2E_SM_VALID;
             }
@@ -189,10 +180,8 @@ static E2E_CODE E2E_SMStateType E2E_Next(
     return next;
 }
 
-E2E_CODE Std_ReturnType E2E_SMCheck(
-    E2E_PCheckStatusType    status,
-    const E2E_SMConfigType *config,
-    E2E_SMCheckStateType   *state)
+E2E_CODE Std_ReturnType
+E2E_SMCheck(E2E_PCheckStatusType status, const E2E_SMConfigType *config, E2E_SMCheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
     if ((state == NULL_PTR) || (config == NULL_PTR))
@@ -208,8 +197,8 @@ E2E_CODE Std_ReturnType E2E_SMCheck(
         result = E2E_E_INPUTERR_NULL;
     }
     else if (
-        !E2E_ValidWindows(config) || (state->WindowTopIndex >= config->WindowSizeValid) ||
-        (status > E2E_P_NONEWDATA) || (state->SMState > E2E_SM_INVALID))
+        !E2E_ValidWindows(config) || (state->WindowTopIndex >= config->WindowSizeValid) || (status > E2E_P_NONEWDATA) ||
+        (state->SMState > E2E_SM_INVALID))
     {
         result = E2E_E_INPUTERR_WRONG;
     }
@@ -219,8 +208,7 @@ E2E_CODE Std_ReturnType E2E_SMCheck(
         const uint8 size     = E2E_Window(config, state->SMState);
         E2E_Add(status, config, state, size);
         const E2E_SMStateType next = E2E_Next(status, config, state);
-        if ((next != state->SMState) &&
-            ((next == E2E_SM_INIT) || ((next == E2E_SM_INVALID) && config->ClearToInvalid)))
+        if ((next != state->SMState) && ((next == E2E_SM_INIT) || ((next == E2E_SM_INVALID) && config->ClearToInvalid)))
         {
             E2E_Clear(state, capacity);
         }

@@ -105,13 +105,13 @@ typedef struct
 /** Immutable pre-compile configuration set for the Dio driver. */
 typedef struct
 {
-    const Dio_PortConfigType    *ports;      /**< Array of port_count port descriptors. */
-    uint32                       port_count; /**< Number of configured ports (<= DIO_MAX_PORTS). */
-    const Dio_ChannelConfigType *channels;   /**< Array of channel_count channel descriptors. */
-    uint32  channel_count;    /**< Number of configured channels (<= DIO_MAX_CHANNELS). */
-    boolean dev_error_detect; /**< TRUE when DioDevErrorDetect is enabled. */
-    boolean flip_channel_api; /**< TRUE when DioFlipChannelApi is enabled. */
-    boolean version_info_api; /**< TRUE when DioVersionInfoApi is enabled. */
+    const Dio_PortConfigType    *ports;            /**< Array of port_count port descriptors. */
+    uint32                       port_count;       /**< Number of configured ports (<= DIO_MAX_PORTS). */
+    const Dio_ChannelConfigType *channels;         /**< Array of channel_count channel descriptors. */
+    uint32                       channel_count;    /**< Number of configured channels (<= DIO_MAX_CHANNELS). */
+    boolean                      dev_error_detect; /**< TRUE when DioDevErrorDetect is enabled. */
+    boolean                      flip_channel_api; /**< TRUE when DioFlipChannelApi is enabled. */
+    boolean                      version_info_api; /**< TRUE when DioVersionInfoApi is enabled. */
 } Dio_ConfigType;
 
 /* ============================================================================
@@ -217,9 +217,7 @@ DIO_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *Chan
  * Reentrancy: Reentrant.
  * Ownership: Caller owns ChannelGroupIdPtr; no pointer is retained.
  */
-DIO_CODE void Dio_WriteChannelGroup(
-    const Dio_ChannelGroupType *ChannelGroupIdPtr,
-    Dio_PortLevelType           Level);
+DIO_CODE void Dio_WriteChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr, Dio_PortLevelType Level);
 
 #define DIO_STOP_SEC_CODE
 #include "Dio_MemMap.h"

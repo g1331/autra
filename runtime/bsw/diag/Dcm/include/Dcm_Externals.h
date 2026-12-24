@@ -38,8 +38,7 @@
  * Reentrancy: non-reentrant.
  * Ownership: caller retains the record.
  */
-DCM_CODE Std_ReturnType
-Dcm_SetProgConditions(Dcm_OpStatusType OpStatus, const Dcm_ProgConditionsType *ProgConditions);
+DCM_CODE Std_ReturnType Dcm_SetProgConditions(Dcm_OpStatusType OpStatus, const Dcm_ProgConditionsType *ProgConditions);
 
 /** Inspect retained conditions without consuming them.
  * @param[out] ProgConditions Valid only for a warm start.

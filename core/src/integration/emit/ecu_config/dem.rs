@@ -75,7 +75,7 @@ pub(super) fn emit(
         }
         types.push_str(HISTORY_TYPES);
         declarations.push_str(
-            "extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType\n    Dem_History[DEM_EVENT_COUNT];\n",
+            "extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT];\n",
         );
         tables = history(config);
     }
@@ -133,10 +133,8 @@ typedef struct
 #include "Dem_MemMap.h"
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
 extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8 Dem_Cycles[DEM_CYCLE_COUNT];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType
-    Dem_Conditions[DEM_CONDITION_CAPACITY];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16
-    Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
 {declarations}#define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
 

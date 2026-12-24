@@ -67,9 +67,9 @@ typedef struct
     CanIf_PduModeType       pdu_mode;    /**< Channel-local admission mode. */
     uint32                  stops;       /**< Number of cancellations, preserved across Init. */
     uint32                  mode_writes; /**< PDU-mode revision. */
-    uint32  completions; /**< Detects a free controller slot while Can_Write settles. */
-    boolean confirmed;   /**< At least one real Tx confirmation since STARTED. */
-    boolean draining;    /**< One owner takes buffered frames outside CANIF_STATE. */
+    uint32                  completions; /**< Detects a free controller slot while Can_Write settles. */
+    boolean                 confirmed;   /**< At least one real Tx confirmation since STARTED. */
+    boolean                 draining;    /**< One owner takes buffered frames outside CANIF_STATE. */
 } CanIf_ControllerStateType;
 typedef struct
 {
@@ -85,7 +85,7 @@ typedef struct
     uint8            frame_length;  /**< Mapped frame length captured at admission. */
     uint8            errors[2];     /**< Runtime errors delivered outside CANIF_STATE. */
     boolean          simulated;     /**< Passive mode confirms without reserving the driver. */
-    boolean          deferred; /**< A buffered write already owns this PDU's driver admission. */
+    boolean          deferred;      /**< A buffered write already owns this PDU's driver admission. */
 } CanIf_TxAdmissionType;
 
 typedef struct
@@ -106,8 +106,7 @@ typedef struct
 /* CANIF_STATE protects every object below. Init and DeInit clear the configuration/controller state
  * and all Tx ledgers; generation and mode_writes advance instead of resetting, and stops is
  * preserved. */
-static const CanIf_ConfigType *canif_configuration
-    CANIF_VAR_CLEARED; /**< Init installs or clears; DeInit clears. */
+static const CanIf_ConfigType *canif_configuration CANIF_VAR_CLEARED; /**< Init installs or clears; DeInit clears. */
 /** Controller-local state, reset by Init and DeInit. */
 static CanIf_ControllerStateType canif_controllers[CANIF_CONTROLLER_CAPACITY] CANIF_VAR_CLEARED;
 /* Tx ledger per L-PDU. Driver calls run outside the area, so a request is
@@ -117,10 +116,8 @@ static CanIf_ControllerStateType canif_controllers[CANIF_CONTROLLER_CAPACITY] CA
  * cancelled requests still to be delivered. A request gets exactly one result. */
 /** Accepted requests per L-PDU; Init resets. */
 static uint32 canif_accepted[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED;
-static uint32
-    owed[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Cancelled results owed; Init resets. */
-static uint8
-    writing[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Unsettled driver calls; Init resets. */
+static uint32 owed[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED;    /**< Cancelled results owed; Init resets. */
+static uint8  writing[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED; /**< Unsettled driver calls; Init resets. */
 /** Confirmations before driver return; Init resets. */
 static uint8 early[CANIF_TX_CAPACITY] CANIF_VAR_CLEARED;
 /* Init/DeInit end every request silently; a stop cancels what was accepted before it;
@@ -144,16 +141,15 @@ static CanIf_BufferSlotType canif_pool[CANIF_TX_BUFFER_CAPACITY] CANIF_VAR_CLEAR
 
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
-static CANIF_CODE boolean CanIf_Matches(const CanIf_RxPduConfigType *route, Can_IdType id)
+static CANIF_CODE boolean
+CanIf_Matches(const CanIf_RxPduConfigType *route, Can_IdType id)
 {
     /* SWS_CANIF_00877: for a dual policy ignore only the FD bit. */
-    return (route->can_id == id) ||
-        (route->accepts_fd && (route->can_id == (id & ~CAN_ID_FD_FLAG)));
+    return (route->can_id == id) || (route->accepts_fd && (route->can_id == (id & ~CAN_ID_FD_FLAG)));
 }
 
-static CANIF_CODE const CanIf_RxFilterType *CanIf_Filter(
-    const CanIf_ConfigType *config,
-    PduIdType               id)
+static CANIF_CODE const CanIf_RxFilterType *
+CanIf_Filter(const CanIf_ConfigType *config, PduIdType id)
 {
     const CanIf_RxFilterType *result = NULL_PTR;
     for (uint16 i = 0u; i < config->filter_count; ++i)
@@ -167,15 +163,14 @@ static CANIF_CODE const CanIf_RxFilterType *CanIf_Filter(
     return result;
 }
 
-static CANIF_CODE boolean CanIf_Exact(const CanIf_RxFilterType *filter)
+static CANIF_CODE boolean
+CanIf_Exact(const CanIf_RxFilterType *filter)
 {
     return (filter == NULL_PTR) || (filter->kind == CANIF_RX_EXACT);
 }
 
-static CANIF_CODE boolean CanIf_FilterMatches(
-    const CanIf_RxPduConfigType *route,
-    const CanIf_RxFilterType    *filter,
-    Can_IdType                   id)
+static CANIF_CODE boolean
+CanIf_FilterMatches(const CanIf_RxPduConfigType *route, const CanIf_RxFilterType *filter, Can_IdType id)
 {
     boolean matches;
     if (CanIf_Exact(filter))
@@ -207,18 +202,18 @@ CanIf_ValidFilter(const CanIf_RxPduConfigType *route, const CanIf_RxFilterType *
     boolean valid = TRUE;
     if (filter != NULL_PTR)
     {
-        const Can_IdType max = ((route->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? CAN_ID_EXTENDED_MAX
-                                                                              : CAN_ID_STANDARD_MAX;
+        const Can_IdType max =
+            ((route->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? CAN_ID_EXTENDED_MAX : CAN_ID_STANDARD_MAX;
         valid = (route->frame_length == 0u) && (route->upper_layer == CANIF_UL_LSDUR) &&
-            ((filter->kind == CANIF_RX_EXACT) ||
-             ((filter->kind == CANIF_RX_MASK) && (filter->limit <= max)) ||
+            ((filter->kind == CANIF_RX_EXACT) || ((filter->kind == CANIF_RX_MASK) && (filter->limit <= max)) ||
              ((filter->kind == CANIF_RX_RANGE) && (filter->limit <= max) &&
               (filter->limit >= (route->can_id & CAN_ID_EXTENDED_MAX))));
     }
     return valid;
 }
 
-static CANIF_CODE uint16 CanIf_Controller(const CanIf_ConfigType *config, uint8 id)
+static CANIF_CODE uint16
+CanIf_Controller(const CanIf_ConfigType *config, uint8 id)
 {
     uint16 result = CANIF_CONTROLLER_CAPACITY;
     if (config != NULL_PTR)
@@ -251,7 +246,8 @@ CanIf_ValidMapping(uint8 offset, uint8 pdu_length, uint8 frame_length, uint8 max
     return valid;
 }
 
-static CANIF_CODE boolean CanIf_ValidRx(const CanIf_ConfigType *config)
+static CANIF_CODE boolean
+CanIf_ValidRx(const CanIf_ConfigType *config)
 {
     boolean valid = (boolean)TRUE;
     for (uint16 i = 0u; (i < config->receive_count) && valid; ++i)
@@ -259,47 +255,34 @@ static CANIF_CODE boolean CanIf_ValidRx(const CanIf_ConfigType *config)
         const CanIf_RxPduConfigType *route   = &config->receive[i];
         const CanIf_RxFilterType    *filter  = CanIf_Filter(config, route->pdu);
         const boolean                fd_only = (route->can_id & CAN_ID_FD_FLAG) != 0u;
-        const uint8                  maximum =
-            (fd_only || route->accepts_fd) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
+        const uint8   maximum         = (fd_only || route->accepts_fd) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
         const boolean upper_supported = (route->upper_layer == CANIF_UL_LSDUR);
-        valid                         = upper_supported && Can_IsValidId(route->can_id) &&
-            CanIf_ValidFilter(route, filter) && ((!fd_only) || (!route->accepts_fd)) &&
-            (route->minimum_length <= maximum) &&
-            CanIf_ValidMapping(
-                    route->frame_offset,
-                    route->minimum_length,
-                    route->frame_length,
-                    maximum) &&
+        valid = upper_supported && Can_IsValidId(route->can_id) && CanIf_ValidFilter(route, filter) &&
+            ((!fd_only) || (!route->accepts_fd)) && (route->minimum_length <= maximum) &&
+            CanIf_ValidMapping(route->frame_offset, route->minimum_length, route->frame_length, maximum) &&
             (CanIf_Controller(config, route->controller) < CANIF_CONTROLLER_CAPACITY);
         for (uint16 j = 0u; (j < i) && valid; ++j)
         {
             const CanIf_RxPduConfigType *other        = &config->receive[j];
             const CanIf_RxFilterType    *other_filter = CanIf_Filter(config, other->pdu);
             valid                                     = (route->pdu != other->pdu) &&
-                ((route->controller != other->controller) || (!CanIf_Exact(filter)) ||
-                 (!CanIf_Exact(other_filter)) ||
-                 ((!CanIf_Matches(route, other->can_id)) &&
-                  (!CanIf_Matches(other, route->can_id))));
+                ((route->controller != other->controller) || (!CanIf_Exact(filter)) || (!CanIf_Exact(other_filter)) ||
+                 ((!CanIf_Matches(route, other->can_id)) && (!CanIf_Matches(other, route->can_id))));
         }
     }
     return valid;
 }
 
-static CANIF_CODE boolean CanIf_ValidTx(const CanIf_ConfigType *config)
+static CANIF_CODE boolean
+CanIf_ValidTx(const CanIf_ConfigType *config)
 {
     boolean valid = (boolean)TRUE;
     for (uint16 i = 0u; (i < config->transmit_count) && valid; ++i)
     {
         const CanIf_TxPduConfigType *route = &config->transmit[i];
-        const uint8                  maximum =
-            ((route->can_id & CAN_ID_FD_FLAG) != 0u) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
-        valid = Can_IsValidId(route->can_id) && (route->maximum_length != 0u) &&
-            (route->maximum_length <= maximum) &&
-            CanIf_ValidMapping(
-                    route->frame_offset,
-                    route->maximum_length,
-                    route->frame_length,
-                    maximum) &&
+        const uint8 maximum = ((route->can_id & CAN_ID_FD_FLAG) != 0u) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
+        valid = Can_IsValidId(route->can_id) && (route->maximum_length != 0u) && (route->maximum_length <= maximum) &&
+            CanIf_ValidMapping(route->frame_offset, route->maximum_length, route->frame_length, maximum) &&
             (CanIf_Controller(config, route->controller) < CANIF_CONTROLLER_CAPACITY);
         for (uint16 j = 0u; (j < i) && valid; ++j)
         {
@@ -309,29 +292,30 @@ static CANIF_CODE boolean CanIf_ValidTx(const CanIf_ConfigType *config)
     return valid;
 }
 
-static CANIF_CODE boolean CanIf_ValidBuffers(const CanIf_ConfigType *config)
+static CANIF_CODE boolean
+CanIf_ValidBuffers(const CanIf_ConfigType *config)
 {
     boolean valid = (config->buffer_route_count <= config->transmit_count) &&
         ((config->buffer_route_count == 0u) || (config->buffer_routes != NULL_PTR));
     for (uint16 i = 0u; (i < config->buffer_route_count) && valid; ++i)
     {
         const CanIf_TxBufferRouteType *route = &config->buffer_routes[i];
-        valid = (route->count > 0u) && (route->first < CANIF_TX_BUFFER_CAPACITY) &&
+        valid                                = (route->count > 0u) && (route->first < CANIF_TX_BUFFER_CAPACITY) &&
             (route->count <= (CANIF_TX_BUFFER_CAPACITY - route->first));
     }
     return valid;
 }
 
-static CANIF_CODE boolean CanIf_Valid(const CanIf_ConfigType *config)
+static CANIF_CODE boolean
+CanIf_Valid(const CanIf_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->receive_count <= CANIF_RX_CAPACITY) &&
         (config->transmit_count <= CANIF_TX_CAPACITY) &&
         ((config->receive_count == 0u) || (config->receive != NULL_PTR)) &&
         ((config->transmit_count == 0u) || (config->transmit != NULL_PTR)) &&
         (config->filter_count <= config->receive_count) &&
-        ((config->filter_count == 0u) || (config->filters != NULL_PTR)) &&
-        (config->controller_mode != NULL_PTR) && (config->bus_off != NULL_PTR) &&
-        (config->controllers != NULL_PTR) && (config->controller_count != 0u) &&
+        ((config->filter_count == 0u) || (config->filters != NULL_PTR)) && (config->controller_mode != NULL_PTR) &&
+        (config->bus_off != NULL_PTR) && (config->controllers != NULL_PTR) && (config->controller_count != 0u) &&
         (config->controller_count <= CANIF_CONTROLLER_CAPACITY);
     if (valid)
     {
@@ -344,14 +328,14 @@ static CANIF_CODE boolean CanIf_Valid(const CanIf_ConfigType *config)
                     (controller->driver_controller != config->controllers[j].driver_controller);
             }
         }
-        valid =
-            valid && CanIf_ValidRx(config) && CanIf_ValidTx(config) && CanIf_ValidBuffers(config);
+        valid = valid && CanIf_ValidRx(config) && CanIf_ValidTx(config) && CanIf_ValidBuffers(config);
     }
     return valid;
 }
 
 /* Called inside the area: start a new lifetime with no request outstanding. */
-static CANIF_CODE void CanIf_Reset(void)
+static CANIF_CODE void
+CanIf_Reset(void)
 {
     uint16 i;
     ++canif_generation;
@@ -377,7 +361,8 @@ static CANIF_CODE void CanIf_Reset(void)
 }
 
 /* SWS_CANIF_00485: losing the Tx path clears pending L-PDUs for this controller. */
-static CANIF_CODE void CanIf_ClearBuffers(uint8 controller)
+static CANIF_CODE void
+CanIf_ClearBuffers(uint8 controller)
 {
     for (uint32 i = 0u; i < CANIF_TX_BUFFER_CAPACITY; ++i)
     {
@@ -392,7 +377,8 @@ static CANIF_CODE void CanIf_ClearBuffers(uint8 controller)
 
 /* Called inside the area: the controller stopped, so every accepted request fails once
  * (SWS_CANIF_00739); requests still in Can_Write settle against the stop count. */
-static CANIF_CODE void CanIf_CancelAccepted(uint8 controller, CanIf_ControllerStateType *state)
+static CANIF_CODE void
+CanIf_CancelAccepted(uint8 controller, CanIf_ControllerStateType *state)
 {
     uint16 i;
     ++state->stops;
@@ -410,15 +396,14 @@ static CANIF_CODE void CanIf_CancelAccepted(uint8 controller, CanIf_ControllerSt
 #include "CanIf_MemMap.h"
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
-static CANIF_CODE void CanIf_NotifyTx(PduIdType id, Std_ReturnType result)
+static CANIF_CODE void
+CanIf_NotifyTx(PduIdType id, Std_ReturnType result)
 {
     LSduR_CanIfTxConfirmation(id, result);
 }
 
-static CANIF_CODE void CanIf_NotifyRx(
-    CanIf_UpperLayerType upper,
-    PduIdType            id,
-    const PduInfoType   *pdu)
+static CANIF_CODE void
+CanIf_NotifyRx(CanIf_UpperLayerType upper, PduIdType id, const PduInfoType *pdu)
 {
     if (upper == CANIF_UL_LSDUR)
     {
@@ -431,7 +416,8 @@ static CANIF_CODE void CanIf_NotifyRx(
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 /* Deliver owed E_NOT_OK results one claim at a time, outside the area. */
-static CANIF_CODE void CanIf_DeliverOwed(uint8 controller)
+static CANIF_CODE void
+CanIf_DeliverOwed(uint8 controller)
 {
     uint8 more = 1u;
     while (more != 0u)
@@ -443,8 +429,7 @@ static CANIF_CODE void CanIf_DeliverOwed(uint8 controller)
         {
             uint16 i;
             i = 0u;
-            while ((i < CANIF_TX_CAPACITY) && (i < canif_configuration->transmit_count) &&
-                   (more == 0u))
+            while ((i < CANIF_TX_CAPACITY) && (i < canif_configuration->transmit_count) && (more == 0u))
             {
                 if ((owed[i] != 0u) && (canif_configuration->transmit[i].controller == controller))
                 {
@@ -464,7 +449,8 @@ static CANIF_CODE void CanIf_DeliverOwed(uint8 controller)
 }
 
 /* Called inside the area: the driver controller of a configured CanIf controller. */
-static CANIF_CODE uint8 CanIf_Driver(uint8 ControllerId, uint8 *driver)
+static CANIF_CODE uint8
+CanIf_Driver(uint8 ControllerId, uint8 *driver)
 {
     uint8        valid = 0u;
     const uint16 index = CanIf_Controller(canif_configuration, ControllerId);
@@ -477,10 +463,8 @@ static CANIF_CODE uint8 CanIf_Driver(uint8 ControllerId, uint8 *driver)
 }
 
 /* Called under CANIF_STATE with an installed configuration and a valid route index. */
-static CANIF_CODE void CanIf_ReserveTx(
-    CanIf_TxAdmissionType *request,
-    uint16                 index,
-    const PduInfoType     *info)
+static CANIF_CODE void
+CanIf_ReserveTx(CanIf_TxAdmissionType *request, uint16 index, const PduInfoType *info)
 {
     const CanIf_TxPduConfigType *route = &canif_configuration->transmit[index];
     const uint16                 slot  = CanIf_Controller(canif_configuration, route->controller);
@@ -497,8 +481,7 @@ static CANIF_CODE void CanIf_ReserveTx(
         }
         else if (
             (info->SduLength > CAN_FD_MAX_LENGTH) ||
-            (((route->can_id & CAN_ID_FD_FLAG) == 0u) &&
-             (info->SduLength > CAN_CLASSICAL_MAX_LENGTH)))
+            (((route->can_id & CAN_ID_FD_FLAG) == 0u) && (info->SduLength > CAN_CLASSICAL_MAX_LENGTH)))
         {
             request->errors[0] = CANIF_E_DATA_LENGTH_MISMATCH;
             request->errors[1] = CANIF_E_TXPDU_LENGTH_EXCEEDED;
@@ -512,8 +495,8 @@ static CANIF_CODE void CanIf_ReserveTx(
             request->simulated = TRUE;
         }
         else if (
-            (state->mode == CAN_CS_STARTED) && (owed[index] == 0u) &&
-            (canif_accepted[index] < (UINT32_MAX - 255u)) && (writing[index] < 255u))
+            (state->mode == CAN_CS_STARTED) && (owed[index] == 0u) && (canif_accepted[index] < (UINT32_MAX - 255u)) &&
+            (writing[index] < 255u))
         {
             /* Keep a newer request behind any buffered write of the same PDU. */
             request->deferred = state->draining && (writing[index] != 0u);
@@ -574,15 +557,16 @@ CanIf_SettleTx(const CanIf_TxAdmissionType *request, Std_ReturnType written)
     return current;
 }
 
-static CANIF_CODE boolean CanIf_StillOnline(const CanIf_TxAdmissionType *request)
+static CANIF_CODE boolean
+CanIf_StillOnline(const CanIf_TxAdmissionType *request)
 {
-    return (request->lifetime == canif_generation) &&
-        (request->stops == canif_controllers[request->slot].stops) &&
+    return (request->lifetime == canif_generation) && (request->stops == canif_controllers[request->slot].stops) &&
         (request->mode_revision == canif_controllers[request->slot].mode_writes) &&
         (canif_controllers[request->slot].pdu_mode == CANIF_ONLINE);
 }
 
-static CANIF_CODE CanIf_BufferSlotType *CanIf_BufferSlot(const CanIf_TxAdmissionType *request)
+static CANIF_CODE CanIf_BufferSlotType *
+CanIf_BufferSlot(const CanIf_TxAdmissionType *request)
 {
     CanIf_BufferSlotType *selected = NULL_PTR;
     for (uint16 i = 0u; i < canif_configuration->buffer_route_count; ++i)
@@ -590,9 +574,7 @@ static CANIF_CODE CanIf_BufferSlotType *CanIf_BufferSlot(const CanIf_TxAdmission
         const CanIf_TxBufferRouteType *route = &canif_configuration->buffer_routes[i];
         if (route->pdu == request->pdu.swPduHandle)
         {
-            for (uint32 j = route->first;
-                 (j < CANIF_TX_BUFFER_CAPACITY) && (j < (route->first + route->count));
-                 ++j)
+            for (uint32 j = route->first; (j < CANIF_TX_BUFFER_CAPACITY) && (j < (route->first + route->count)); ++j)
             {
                 CanIf_BufferSlotType *slot = &canif_pool[j];
                 if (slot->occupied && (slot->route == request->route))
@@ -634,7 +616,8 @@ CanIf_SettleDirect(const CanIf_TxAdmissionType *request, Std_ReturnType written)
     return retry;
 }
 
-static CANIF_CODE Std_ReturnType CanIf_Queue(const CanIf_TxAdmissionType *request, boolean *retry)
+static CANIF_CODE Std_ReturnType
+CanIf_Queue(const CanIf_TxAdmissionType *request, boolean *retry)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_CanIf_CANIF_STATE();
@@ -660,15 +643,16 @@ static CANIF_CODE Std_ReturnType CanIf_Queue(const CanIf_TxAdmissionType *reques
 }
 
 /* CAN arbitration first compares the 11-bit base, then SRR/IDE and the suffix. */
-static CANIF_CODE uint32 CanIf_ArbitrationKey(Can_IdType id)
+static CANIF_CODE uint32
+CanIf_ArbitrationKey(Can_IdType id)
 {
     const uint32 bits = id & CAN_ID_EXTENDED_MAX;
-    return ((id & CAN_ID_EXTENDED_FLAG) == 0u)
-        ? (bits << 19u)
-        : ((bits & 0x1ffc0000u) << 1u) | 0x40000u | (bits & 0x3ffffu);
+    return ((id & CAN_ID_EXTENDED_FLAG) == 0u) ? (bits << 19u)
+                                               : ((bits & 0x1ffc0000u) << 1u) | 0x40000u | (bits & 0x3ffffu);
 }
 
-static CANIF_CODE CanIf_BufferSlotType *CanIf_PendingBuffer(uint8 controller)
+static CANIF_CODE CanIf_BufferSlotType *
+CanIf_PendingBuffer(uint8 controller)
 {
     CanIf_BufferSlotType *selected = NULL_PTR;
     uint32                priority = UINT32_MAX;
@@ -690,7 +674,8 @@ static CANIF_CODE CanIf_BufferSlotType *CanIf_PendingBuffer(uint8 controller)
 }
 
 /* Snapshot the bytes while protected. Can_Write must run outside CANIF_STATE. */
-static CANIF_CODE void CanIf_ReserveBuffered(
+static CANIF_CODE void
+CanIf_ReserveBuffered(
     CanIf_TxAdmissionType      *request,
     const CanIf_BufferSlotType *buffer,
     uint16                      controller,
@@ -715,7 +700,8 @@ static CANIF_CODE void CanIf_ReserveBuffered(
 }
 
 /* CANIF_STATE: a producer may have replaced the slot while Can_Write ran. */
-static CANIF_CODE boolean CanIf_ReleaseBuffered(CanIf_BufferSlotType *buffer, uint32 revision)
+static CANIF_CODE boolean
+CanIf_ReleaseBuffered(CanIf_BufferSlotType *buffer, uint32 revision)
 {
     const boolean released = (buffer->revision == revision);
     if (released)
@@ -727,7 +713,8 @@ static CANIF_CODE boolean CanIf_ReleaseBuffered(CanIf_BufferSlotType *buffer, ui
 }
 
 /* Called with CANIF_STATE held, with one drain owner for this controller. */
-static CANIF_CODE void CanIf_DrainFrames(uint8 controller, uint16 index)
+static CANIF_CODE void
+CanIf_DrainFrames(uint8 controller, uint16 index)
 {
     CanIf_TxAdmissionType                  request = {0};
     uint8                                  frame[CAN_FD_MAX_LENGTH];
@@ -735,8 +722,7 @@ static CANIF_CODE void CanIf_DrainFrames(uint8 controller, uint16 index)
     const CanIf_ControllerStateType *const state = &canif_controllers[index];
     for (uint32 i = 0u; (i < CANIF_TX_BUFFER_CAPACITY) && retry; ++i)
     {
-        CanIf_BufferSlotType *buffer =
-            (state->pdu_mode == CANIF_ONLINE) ? CanIf_PendingBuffer(controller) : NULL_PTR;
+        CanIf_BufferSlotType *buffer = (state->pdu_mode == CANIF_ONLINE) ? CanIf_PendingBuffer(controller) : NULL_PTR;
         if (buffer == NULL_PTR)
         {
             break;
@@ -763,7 +749,8 @@ static CANIF_CODE void CanIf_DrainFrames(uint8 controller, uint16 index)
     }
 }
 
-static CANIF_CODE void CanIf_Drain(uint8 controller)
+static CANIF_CODE void
+CanIf_Drain(uint8 controller)
 {
     SchM_Enter_CanIf_CANIF_STATE();
     const uint16 index = CanIf_Controller(canif_configuration, controller);
@@ -778,14 +765,14 @@ static CANIF_CODE void CanIf_Drain(uint8 controller)
     CanIf_DeliverOwed(controller);
 }
 
-static CANIF_CODE uint8 CanIf_AdmitTx(CanIf_TxAdmissionType *request, const PduInfoType *info)
+static CANIF_CODE uint8
+CanIf_AdmitTx(CanIf_TxAdmissionType *request, const PduInfoType *info)
 {
     uint8 controller = 0u;
     SchM_Enter_CanIf_CANIF_STATE();
     if ((canif_configuration != NULL_PTR) && (info != NULL_PTR) && (info->SduDataPtr != NULL_PTR))
     {
-        for (uint16 i = 0u; (i < CANIF_TX_CAPACITY) && (i < canif_configuration->transmit_count);
-             ++i)
+        for (uint16 i = 0u; (i < CANIF_TX_CAPACITY) && (i < canif_configuration->transmit_count); ++i)
         {
             const CanIf_TxPduConfigType *route = &canif_configuration->transmit[i];
             if (route->pdu == request->pdu.swPduHandle)
@@ -800,7 +787,8 @@ static CANIF_CODE uint8 CanIf_AdmitTx(CanIf_TxAdmissionType *request, const PduI
     return controller;
 }
 
-static CANIF_CODE void CanIf_DeliverRx(
+static CANIF_CODE void
+CanIf_DeliverRx(
     const CanIf_RxPduConfigType *route,
     boolean                      metadata,
     const Can_HwType            *mailbox,
@@ -809,11 +797,7 @@ static CANIF_CODE void CanIf_DeliverRx(
     const uint8 minimum = (route->frame_length == 0u) ? route->minimum_length : route->frame_length;
     if ((info->SduLength < minimum) || (!Can_IsWireLength(mailbox->CanId, info->SduLength)))
     {
-        (void)Det_ReportRuntimeError(
-            CANIF_MODULE_ID,
-            0u,
-            CANIF_SID_RX_INDICATION,
-            CANIF_E_INVALID_DATA_LENGTH);
+        (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_RX_INDICATION, CANIF_E_INVALID_DATA_LENGTH);
     }
     else
     {
@@ -843,7 +827,8 @@ static CANIF_CODE void CanIf_DeliverRx(
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 /* An invalid set leaves CanIf uninitialized, never on a previous set (SWS_CANIF_00661). */
-CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
+CANIF_CODE void
+CanIf_Init(const CanIf_ConfigType *ConfigPtr)
 {
     SchM_Enter_CanIf_CANIF_STATE();
     if (CanIf_Valid(ConfigPtr) == TRUE)
@@ -858,7 +843,8 @@ CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr)
     SchM_Exit_CanIf_CANIF_STATE();
 }
 
-CANIF_CODE void CanIf_DeInit(void)
+CANIF_CODE void
+CanIf_DeInit(void)
 {
     SchM_Enter_CanIf_CANIF_STATE();
     canif_configuration = NULL_PTR;
@@ -866,17 +852,18 @@ CANIF_CODE void CanIf_DeInit(void)
     SchM_Exit_CanIf_CANIF_STATE();
 }
 
-CANIF_CODE CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId)
+CANIF_CODE CanIf_NotifStatusType
+CanIf_GetTxConfirmationState(uint8 ControllerId)
 {
     SchM_Enter_CanIf_CANIF_STATE();
-    const uint16  slot = CanIf_Controller(canif_configuration, ControllerId);
-    const boolean confirmed =
-        (slot < CANIF_CONTROLLER_CAPACITY) && canif_controllers[slot].confirmed;
+    const uint16  slot      = CanIf_Controller(canif_configuration, ControllerId);
+    const boolean confirmed = (slot < CANIF_CONTROLLER_CAPACITY) && canif_controllers[slot].confirmed;
     SchM_Exit_CanIf_CANIF_STATE();
     return confirmed ? CANIF_TX_RX_NOTIFICATION : CANIF_NO_NOTIFICATION;
 }
 
-CANIF_CODE Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
+CANIF_CODE Std_ReturnType
+CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID)
 {
     uint8 driver = 0u;
     SchM_Enter_CanIf_CANIF_STATE();
@@ -999,7 +986,8 @@ CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr)
     return result;
 }
 
-CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest)
+CANIF_CODE Std_ReturnType
+CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest)
 {
     Std_ReturnType result = E_NOT_OK;
     uint8          retry  = 1u;
@@ -1022,11 +1010,9 @@ CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType
         SchM_Exit_CanIf_CANIF_STATE();
         if ((valid != 0u) && (slot < CANIF_CONTROLLER_CAPACITY))
         {
-            if ((Can_GetControllerMode(driver, &actual_mode) == E_OK) &&
-                (actual_mode == CAN_CS_STARTED) &&
+            if ((Can_GetControllerMode(driver, &actual_mode) == E_OK) && (actual_mode == CAN_CS_STARTED) &&
                 ((PduModeRequest == CANIF_OFFLINE) || (PduModeRequest == CANIF_TX_OFFLINE) ||
-                 ((CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON) &&
-                  (PduModeRequest == CANIF_TX_OFFLINE_ACTIVE)) ||
+                 ((CANIF_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON) && (PduModeRequest == CANIF_TX_OFFLINE_ACTIVE)) ||
                  (PduModeRequest == CANIF_ONLINE)))
             {
                 SchM_Enter_CanIf_CANIF_STATE();
@@ -1056,7 +1042,8 @@ CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType
     return result;
 }
 
-CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr)
+CANIF_CODE Std_ReturnType
+CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr)
 {
     Std_ReturnType result = E_NOT_OK;
     SchM_Enter_CanIf_CANIF_STATE();
@@ -1070,7 +1057,8 @@ CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType
     return result;
 }
 
-CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+CANIF_CODE Std_ReturnType
+CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     Std_ReturnType        result  = E_NOT_OK;
     CanIf_TxAdmissionType request = {
@@ -1082,8 +1070,7 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
     {
         if (request.errors[i] != 0u)
         {
-            (void)
-                Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT, request.errors[i]);
+            (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_TRANSMIT, request.errors[i]);
         }
     }
     if (request.simulated)
@@ -1140,12 +1127,12 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
     return result;
 }
 
-CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+CANIF_CODE Std_ReturnType
+CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     boolean deliver = FALSE;
     SchM_Enter_CanIf_CANIF_STATE();
-    if ((canif_configuration != NULL_PTR) && (PduInfoPtr != NULL_PTR) &&
-        (PduInfoPtr->SduDataPtr != NULL_PTR))
+    if ((canif_configuration != NULL_PTR) && (PduInfoPtr != NULL_PTR) && (PduInfoPtr->SduDataPtr != NULL_PTR))
     {
         for (uint16 i = 0u; i < canif_configuration->transmit_count; ++i)
         {
@@ -1153,8 +1140,7 @@ CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *
             if (route->pdu == TxPduId)
             {
                 const uint16 slot = CanIf_Controller(canif_configuration, route->controller);
-                deliver           = (slot < CANIF_CONTROLLER_CAPACITY) &&
-                    (canif_controllers[slot].pdu_mode == CANIF_ONLINE);
+                deliver = (slot < CANIF_CONTROLLER_CAPACITY) && (canif_controllers[slot].pdu_mode == CANIF_ONLINE);
                 break;
             }
         }
@@ -1163,7 +1149,8 @@ CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *
     return deliver ? LSduR_CanIfTriggerTransmit(TxPduId, PduInfoPtr) : E_NOT_OK;
 }
 
-CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId)
+CANIF_CODE void
+CanIf_TxConfirmation(PduIdType CanTxPduId)
 {
     uint8 deliver    = 0u;
     uint8 controller = 0u;
@@ -1215,16 +1202,14 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId)
     }
 }
 
-CANIF_CODE void CanIf_ControllerModeIndication(
-    uint8                   ControllerId,
-    Can_ControllerStateType ControllerMode)
+CANIF_CODE void
+CanIf_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode)
 {
     CanIf_ModeNotificationType notify = NULL_PTR;
     SchM_Enter_CanIf_CANIF_STATE();
     const uint16 slot = CanIf_Controller(canif_configuration, ControllerId);
     if ((slot < CANIF_CONTROLLER_CAPACITY) &&
-        ((ControllerMode == CAN_CS_STARTED) || (ControllerMode == CAN_CS_STOPPED) ||
-         (ControllerMode == CAN_CS_SLEEP)))
+        ((ControllerMode == CAN_CS_STARTED) || (ControllerMode == CAN_CS_STOPPED) || (ControllerMode == CAN_CS_SLEEP)))
     {
         CanIf_ControllerStateType *state = &canif_controllers[slot];
         state->mode                      = ControllerMode;
@@ -1255,7 +1240,8 @@ CANIF_CODE void CanIf_ControllerModeIndication(
     }
 }
 
-CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId)
+CANIF_CODE void
+CanIf_ControllerBusOff(uint8 ControllerId)
 {
     CanIf_BusOffNotificationType notify      = NULL_PTR;
     Can_ControllerStateType      actual_mode = CAN_CS_UNINIT;
@@ -1272,10 +1258,8 @@ CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId)
         /* The host driver enters STOPPED on bus-off without a separate mode
          * indication. Converge only from its actual reported transition.
          */
-        const uint8 stopped = ((Can_GetControllerMode(driver, &actual_mode) == E_OK) &&
-                               (actual_mode == CAN_CS_STOPPED))
-            ? 1u
-            : 0u;
+        const uint8 stopped =
+            ((Can_GetControllerMode(driver, &actual_mode) == E_OK) && (actual_mode == CAN_CS_STOPPED)) ? 1u : 0u;
         SchM_Enter_CanIf_CANIF_STATE();
         if (lifetime == canif_generation)
         {
@@ -1299,17 +1283,17 @@ CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId)
     }
 }
 
-CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
+CANIF_CODE void
+CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
 {
     CanIf_RxPduConfigType selected = {0};
     boolean               matched  = FALSE;
     boolean               metadata = FALSE;
     SchM_Enter_CanIf_CANIF_STATE();
-    const uint16 slot = (Mailbox == NULL_PTR)
-        ? CANIF_CONTROLLER_CAPACITY
-        : CanIf_Controller(canif_configuration, Mailbox->ControllerId);
-    if ((slot < CANIF_CONTROLLER_CAPACITY) && (PduInfoPtr != NULL_PTR) &&
-        (PduInfoPtr->SduDataPtr != NULL_PTR) && (canif_controllers[slot].mode == CAN_CS_STARTED) &&
+    const uint16 slot = (Mailbox == NULL_PTR) ? CANIF_CONTROLLER_CAPACITY
+                                              : CanIf_Controller(canif_configuration, Mailbox->ControllerId);
+    if ((slot < CANIF_CONTROLLER_CAPACITY) && (PduInfoPtr != NULL_PTR) && (PduInfoPtr->SduDataPtr != NULL_PTR) &&
+        (canif_controllers[slot].mode == CAN_CS_STARTED) &&
         ((canif_controllers[slot].pdu_mode == CANIF_ONLINE) ||
          (canif_controllers[slot].pdu_mode == CANIF_TX_OFFLINE_ACTIVE) ||
          (canif_controllers[slot].pdu_mode == CANIF_TX_OFFLINE)))
@@ -1317,9 +1301,8 @@ CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType 
         for (uint16 i = 0u; i < canif_configuration->receive_count; ++i)
         {
             const CanIf_RxPduConfigType *candidate = &canif_configuration->receive[i];
-            const CanIf_RxFilterType    *filter = CanIf_Filter(canif_configuration, candidate->pdu);
-            if ((candidate->controller == Mailbox->ControllerId) &&
-                (candidate->hoh == Mailbox->Hoh) &&
+            const CanIf_RxFilterType    *filter    = CanIf_Filter(canif_configuration, candidate->pdu);
+            if ((candidate->controller == Mailbox->ControllerId) && (candidate->hoh == Mailbox->Hoh) &&
                 CanIf_FilterMatches(candidate, filter, Mailbox->CanId))
             {
                 selected = *candidate;

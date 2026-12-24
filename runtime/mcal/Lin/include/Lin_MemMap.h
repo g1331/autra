@@ -22,8 +22,7 @@
 #if defined(LIN_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LIN_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(LIN_MEMMAP_VAR_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || \
-    defined(LIN_MEMMAP_CONFIG_ACTIVE)
+#if defined(LIN_MEMMAP_VAR_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || defined(LIN_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Lin memory section"
 #endif
 #define LIN_MEMMAP_VAR_ACTIVE
@@ -39,8 +38,7 @@
 #elif defined(LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(LIN_MEMMAP_CONFIG_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || \
-    defined(LIN_MEMMAP_VAR_ACTIVE)
+#if defined(LIN_MEMMAP_CONFIG_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || defined(LIN_MEMMAP_VAR_ACTIVE)
 #error "Nested Lin memory section"
 #endif
 #define LIN_MEMMAP_CONFIG_ACTIVE
@@ -58,8 +56,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #elif defined(LIN_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LIN_START_SEC_CODE
-#if defined(LIN_MEMMAP_VAR_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || \
-    defined(LIN_MEMMAP_CONFIG_ACTIVE)
+#if defined(LIN_MEMMAP_VAR_ACTIVE) || defined(LIN_MEMMAP_CODE_ACTIVE) || defined(LIN_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Lin memory section"
 #endif
 #define LIN_MEMMAP_CODE_ACTIVE
@@ -76,9 +73,8 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Lin_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(LIN_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
-    defined(LIN_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(LIN_START_SEC_CODE) ||          \
-    defined(LIN_STOP_SEC_CODE) || defined(LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
-    defined(LIN_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+#if defined(LIN_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(LIN_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(LIN_START_SEC_CODE) || defined(LIN_STOP_SEC_CODE) ||                                       \
+    defined(LIN_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || defined(LIN_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "Lin_MemMap requires exactly one supported marker"
 #endif

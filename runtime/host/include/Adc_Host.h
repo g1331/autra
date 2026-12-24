@@ -58,8 +58,7 @@
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE Std_ReturnType
-Adc_HostSetChannelValue(Adc_ChannelType ChannelId, Adc_ValueGroupType Value);
+ADC_CODE Std_ReturnType Adc_HostSetChannelValue(Adc_ChannelType ChannelId, Adc_ValueGroupType Value);
 
 /** Deterministically complete one conversion round for an active virtual ADC group.
  * @param[in] Group Configured numeric ADC group identifier.

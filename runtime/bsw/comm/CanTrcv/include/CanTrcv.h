@@ -87,9 +87,9 @@ typedef struct
 /** Configuration set passed to CanTrcv_Init (SWS_CanTrcv_00210). */
 typedef struct
 {
-    const CanTrcv_ChannelConfigType *channels;         /**< Array of channel_count descriptors. */
-    uint8                            channel_count;    /**< Number of configured channels (1..8). */
-    boolean                          dev_error_detect; /**< TRUE when DET reporting is enabled. */
+    const CanTrcv_ChannelConfigType *channels;          /**< Array of channel_count descriptors. */
+    uint8                            channel_count;     /**< Number of configured channels (1..8). */
+    boolean                          dev_error_detect;  /**< TRUE when DET reporting is enabled. */
     boolean                          wakeup_by_polling; /**< TRUE for CANTRCV_WAKEUP_BY_POLLING. */
 } CanTrcv_ConfigType;
 
@@ -154,8 +154,7 @@ CANTRCV_CODE Std_ReturnType CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvMod
  * Reentrancy: Reentrant.
  * Ownership: Caller owns reason; no pointer is retained.
  */
-CANTRCV_CODE Std_ReturnType
-CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason);
+CANTRCV_CODE Std_ReturnType CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason);
 
 /** Enable, disable, or clear wakeup notification handling on a channel (SWS_CanTrcv_00009).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.
@@ -166,8 +165,7 @@ CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason);
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No caller storage is retained.
  */
-CANTRCV_CODE Std_ReturnType
-CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMode);
+CANTRCV_CODE Std_ReturnType CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMode);
 
 /** Check whether a bus wakeup event is pending on the addressed channel (SWS_CanTrcv_00143).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.

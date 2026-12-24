@@ -53,7 +53,7 @@ typedef struct
     WdgIf_ModeType mode;                 /**< Active operating mode (OFF, SLOW, or FAST). */
     uint16         remaining_timeout_ms; /**< Remaining countdown time in ms before reset. */
     uint32         trigger_count;        /**< Number of nonzero trigger refreshes since Wdg_Init. */
-    boolean reset_triggered; /**< TRUE when countdown expired or timeout == 0u was requested. */
+    boolean        reset_triggered;      /**< TRUE when countdown expired or timeout == 0u was requested. */
 } Wdg_HostStateType;
 
 /* ============================================================================

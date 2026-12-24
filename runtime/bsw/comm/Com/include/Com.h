@@ -39,11 +39,9 @@
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "Com.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Com.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -206,20 +204,17 @@ typedef struct
  * validated COM/PduR plan, not independent ECUC parameters. */
 typedef struct
 {
-    const Com_PduConfigType    *pdus;      /**< Immutable PDU table; must be non-NULL. */
-    uint16                      pdu_count; /**< Number of PDU rows within generated capacity. */
-    const Com_SignalConfigType *signals;   /**< Immutable signal table; must be non-NULL. */
-    uint16 signal_count;                   /**< Number of signal rows within generated capacity. */
-    Com_IpduGroupIdType
-        receive_group; /**< The configured ComIPduGroup handle; contains Rx PDUs only. */
-    Com_NotificationType
-        receive_notification; /**< Required when any Rx PDU exists; called outside COM_STATE. */
-    Com_NotificationType
-        timeout_notification;     /**< Required when any Rx PDU exists; called outside COM_STATE. */
-    Com_TransmitType    transmit; /**< Required when any Tx PDU exists; called outside COM_STATE. */
-    Com_TxRejectionType tx_rejection;        /**< Required for Tx; snapshots with transmit. */
-    const Com_SignalGroupConfigType *groups; /**< Optional group table. */
-    uint16 group_count;                      /**< Number of group rows within generated capacity. */
+    const Com_PduConfigType    *pdus;                 /**< Immutable PDU table; must be non-NULL. */
+    uint16                      pdu_count;            /**< Number of PDU rows within generated capacity. */
+    const Com_SignalConfigType *signals;              /**< Immutable signal table; must be non-NULL. */
+    uint16                      signal_count;         /**< Number of signal rows within generated capacity. */
+    Com_IpduGroupIdType         receive_group;        /**< The configured ComIPduGroup handle; contains Rx PDUs only. */
+    Com_NotificationType        receive_notification; /**< Required when any Rx PDU exists; called outside COM_STATE. */
+    Com_NotificationType        timeout_notification; /**< Required when any Rx PDU exists; called outside COM_STATE. */
+    Com_TransmitType            transmit;             /**< Required when any Tx PDU exists; called outside COM_STATE. */
+    Com_TxRejectionType         tx_rejection;         /**< Required for Tx; snapshots with transmit. */
+    const Com_SignalGroupConfigType *groups;          /**< Optional group table. */
+    uint16                           group_count;     /**< Number of group rows within generated capacity. */
 #if (COM_EXTENDED == STD_ON)
     const Com_PolicyType   *policies;  /**< Optional table of pdu_count policies. */
     const Com_TransferType *transfers; /**< Optional table of signal_count bindings. */

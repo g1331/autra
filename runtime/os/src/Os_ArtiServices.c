@@ -20,7 +20,8 @@
 #include "Os_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-OS_MEMMAP boolean isOsStarted(void)
+OS_MEMMAP boolean
+isOsStarted(void)
 {
     const sint32 trace = Os_ArtiServiceEnter();
     if (trace != 0)
@@ -32,10 +33,7 @@ OS_MEMMAP boolean isOsStarted(void)
     {
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
         const uint32 started = result ? 1u : 0u;
-        Os_ArtiService(
-            OSServiceId_isOsStarted,
-            (Os_ArtiAccessValid() != 0) ? started : UINT32_MAX,
-            1);
+        Os_ArtiService(OSServiceId_isOsStarted, (Os_ArtiAccessValid() != 0) ? started : UINT32_MAX, 1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -43,12 +41,12 @@ OS_MEMMAP boolean isOsStarted(void)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-OS_MEMMAP StatusType TerminateTask(void)
+OS_MEMMAP StatusType
+TerminateTask(void)
 {
     const sint32              trace = Os_ArtiServiceEnter();
     const Os_NativeStackType *stack = Os_StackCurrent();
-    const uint32              current =
-        ((stack != NULL) && (stack->role == 'T')) ? (uint32)Os_ArtiRunningTask : UINT32_MAX;
+    const uint32 current = ((stack != NULL) && (stack->role == 'T')) ? (uint32)Os_ArtiRunningTask : UINT32_MAX;
     if (trace != 0)
     {
         Os_ArtiService(OSServiceId_TerminateTask, (uint32)current, 0);
@@ -73,8 +71,7 @@ NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType Sche
     {
         Os_ArtiService(OSServiceId_NextScheduleTable, (uint32)ScheduleTableID_To, 0);
     }
-    const StatusType result =
-        Os_Implementation_NextScheduleTable(ScheduleTableID_From, ScheduleTableID_To);
+    const StatusType result = Os_Implementation_NextScheduleTable(ScheduleTableID_From, ScheduleTableID_To);
     if (trace != 0)
     {
         Arti_CaptureServiceStatus((uint32)result);

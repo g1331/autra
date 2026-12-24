@@ -29,19 +29,18 @@ static const uint8 task_name_4[] = "D"; /**< Process-lifetime Task name bytes. *
 static const uint8 task_name_5[] = "E"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_6[] = "M"; /**< Process-lifetime Task name bytes. */
 
-static const char  *scenario; /**< Main-owned scenario selection before StartOS; no Init reset. */
-static TaskHandle_t observed[7]; /**< Observed Task handles; fixture-owned, no Init reset. */
-static unsigned     entries[7];  /**< Entries observations; fixture-owned, no Init reset. */
-static unsigned
-    observations;            /**< Recorded scheduling observations; fixture-owned, no Init reset. */
-static unsigned rejected;    /**< Rejected service observations; fixture-owned, no Init reset. */
-static bool chain_committed; /**< Observed successful chain commit; fixture-owned, no Init reset. */
-static bool same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoType *b)
+static const char  *scenario;        /**< Main-owned scenario selection before StartOS; no Init reset. */
+static TaskHandle_t observed[7];     /**< Observed Task handles; fixture-owned, no Init reset. */
+static unsigned     entries[7];      /**< Entries observations; fixture-owned, no Init reset. */
+static unsigned     observations;    /**< Recorded scheduling observations; fixture-owned, no Init reset. */
+static unsigned     rejected;        /**< Rejected service observations; fixture-owned, no Init reset. */
+static bool         chain_committed; /**< Observed successful chain commit; fixture-owned, no Init reset. */
+static bool
+same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoType *b)
 {
     unsigned i;
-    bool     same = (a->state == b->state) && (a->count == b->count) &&
-        (a->kernel_sequence == b->kernel_sequence) && (a->events == b->events) &&
-        (a->effective_priority == b->effective_priority) &&
+    bool     same = (a->state == b->state) && (a->count == b->count) && (a->kernel_sequence == b->kernel_sequence) &&
+        (a->events == b->events) && (a->effective_priority == b->effective_priority) &&
         (a->resource_count == b->resource_count);
     for (i = 0u; i < OS_MAX_ACTIVATIONS; ++i)
     {
@@ -53,7 +52,8 @@ static bool same_info(const Os_ActivationInfoType *a, const Os_ActivationInfoTyp
     }
     return same;
 }
-static void check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
@@ -61,7 +61,8 @@ static void check(bool condition)
         ShutdownOS(E_OS_STATE);
     }
 }
-void Os_TestObserve(void)
+void
+Os_TestObserve(void)
 {
     unsigned i;
     ++observations;
@@ -70,9 +71,7 @@ void Os_TestObserve(void)
         Os_ActivationInfoType info;
         eTaskState            actual = eTaskGetState(observed[i]);
         check(Os_TargetInspectActivation((TaskType)i, &info) == E_OK);
-        check(
-            info.state ==
-            ((actual == eRunning) ? RUNNING : ((actual == eReady) ? READY : SUSPENDED)));
+        check(info.state == ((actual == eRunning) ? RUNNING : ((actual == eReady) ? READY : SUSPENDED)));
         check((actual == eRunning) || (actual == eReady) || (actual == eSuspended));
         if (info.count == 0u)
         {
@@ -81,14 +80,13 @@ void Os_TestObserve(void)
         else
         {
             check((actual == eRunning) || (actual == eReady));
-            check(
-                (info.requests[0] != 0u) &&
-                (info.requests[0] == ullTaskOsReadySequence(observed[i])));
+            check((info.requests[0] != 0u) && (info.requests[0] == ullTaskOsReadySequence(observed[i])));
         }
         check(info.effective_priority == uxTaskPriorityGet(observed[i]));
     }
 }
-static void reject_finish(TaskType target, bool terminate, StatusType expected)
+static void
+reject_finish(TaskType target, bool terminate, StatusType expected)
 {
     Os_ActivationInfoType before[7];
     Os_ActivationInfoType after;
@@ -105,19 +103,22 @@ static void reject_finish(TaskType target, bool terminate, StatusType expected)
     }
     ++rejected;
 }
-static void finish(void)
+static void
+finish(void)
 {
     (void)TerminateTask();
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
-static void chain(TaskType id)
+static void
+chain(TaskType id)
 {
     (void)ChainTask(id);
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
-static uint32_t interrupt(void)
+static uint32_t
+interrupt(void)
 {
     Os_TargetTrace('J');
     reject_finish(2u, false, E_OS_CALLEVEL);
@@ -129,7 +130,8 @@ static uint32_t interrupt(void)
     }
     return 0u;
 }
-void Os_TestFinishBoundary(unsigned point)
+void
+Os_TestFinishBoundary(unsigned point)
 {
     static bool injected;
     if (point == 0u)
@@ -144,7 +146,8 @@ void Os_TestFinishBoundary(unsigned point)
         vPortGenerateSimulatedInterrupt(31u);
     }
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     unsigned                 i;
     static const char *const names[] = {"L", "A", "B", "H", "D", "E", "M"};
@@ -158,7 +161,8 @@ void StartupHook(void)
     }
     vPortSetInterruptHandler(31u, interrupt);
 }
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     Os_TargetTrace('Z');
     if (printf(
@@ -179,7 +183,8 @@ void ShutdownHook(StatusType Error)
         ExitProcess(99u);
     }
 }
-static void launcher(void)
+static void
+launcher(void)
 {
     ++entries[0];
     Os_TargetTrace('L');
@@ -197,8 +202,8 @@ static void launcher(void)
     else
     {
         check(ActivateTask(1u) == E_OK);
-        if ((strcmp(scenario, "terminate-pending") == 0) ||
-            (strcmp(scenario, "self-pending") == 0) || (strcmp(scenario, "low") == 0))
+        if ((strcmp(scenario, "terminate-pending") == 0) || (strcmp(scenario, "self-pending") == 0) ||
+            (strcmp(scenario, "low") == 0))
         {
             check(ActivateTask(1u) == E_OK);
         }
@@ -219,7 +224,8 @@ static void launcher(void)
     }
     finish();
 }
-static void task_a(void)
+static void
+task_a(void)
 {
     volatile unsigned     local = 0x12345678u;
     Os_ActivationInfoType info;
@@ -240,8 +246,7 @@ static void task_a(void)
     }
     Os_TargetTrace(marker);
     local = 0x87654321u;
-    if ((entries[1] == 1u) &&
-        ((strcmp(scenario, "self") == 0) || (strcmp(scenario, "self-pending") == 0)))
+    if ((entries[1] == 1u) && ((strcmp(scenario, "self") == 0) || (strcmp(scenario, "self-pending") == 0)))
     {
         chain(1u);
     }
@@ -283,9 +288,7 @@ static void task_a(void)
     {
         check(GetResource(0u) == E_OK);
         check(Os_TargetInspectActivation(1u, &info) == E_OK);
-        check(
-            (info.effective_priority == 5u) && (info.resource_count == 1u) &&
-            (info.resources[0] == 0u));
+        check((info.effective_priority == 5u) && (info.resource_count == 1u) && (info.resources[0] == 0u));
         reject_finish(2u, false, E_OS_RESOURCE);
         reject_finish(0u, true, E_OS_RESOURCE);
         check(ReleaseResource(0u) == E_OK);
@@ -304,7 +307,8 @@ static void task_a(void)
     }
     finish();
 }
-static void check_source_ended(void)
+static void
+check_source_ended(void)
 {
     Os_ActivationInfoType info;
     check(Os_TargetInspectActivation(1u, &info) == E_OK);
@@ -318,7 +322,8 @@ static void check_source_ended(void)
         check((info.count == 0u) && (info.state == SUSPENDED));
     }
 }
-static void task_b(void)
+static void
+task_b(void)
 {
     ++entries[2];
     if (chain_committed)
@@ -328,7 +333,8 @@ static void task_b(void)
     Os_TargetTrace((entries[2] == 1u) ? 'B' : 'b');
     finish();
 }
-static void task_h(void)
+static void
+task_h(void)
 {
     ++entries[3];
     if (chain_committed)
@@ -338,14 +344,16 @@ static void task_h(void)
     Os_TargetTrace('H');
     finish();
 }
-static void task_d(void)
+static void
+task_d(void)
 {
     ++entries[4];
     check_source_ended();
     Os_TargetTrace('D');
     finish();
 }
-static void task_e(void)
+static void
+task_e(void)
 {
     volatile unsigned local = 7u;
     EventMaskType     events;
@@ -361,7 +369,8 @@ static void task_e(void)
     }
     finish();
 }
-static void monitor(void)
+static void
+monitor(void)
 {
     unsigned i;
     for (i = 0u; i < 6u; ++i)
@@ -373,7 +382,8 @@ static void monitor(void)
     Os_TargetTrace('M');
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
         {0u, task_name_0, launcher, 6u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
@@ -384,9 +394,8 @@ int main(int argc, char **argv)
         {5u, task_name_5, task_e, 3u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {6u, task_name_6, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
     Os_ResourceConfigType resources[] = {{0u, 5u, 10u, 0u, 0u, 0u}, {1u, 5u, 10u, 0u, 0u, 0u}};
-    Os_TargetConfigType   config =
-        {tasks, 7u, 262144u, resources, 1u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
-    StatusType prepared;
+    Os_TargetConfigType   config      = {tasks, 7u, 262144u, resources, 1u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
+    StatusType            prepared;
     scenario = (argc == 2) ? argv[1] : "terminate-pending";
     if (strcmp(scenario, "self") == 0)
     {
@@ -428,8 +437,7 @@ int main(int argc, char **argv)
     prepared = Os_TargetPrepare(&config);
     if (strncmp(scenario, "resource-", 9u) == 0)
     {
-        const StatusType expected =
-            (strcmp(scenario, "resource-duplicate") == 0) ? E_OS_ID : E_OS_VALUE;
+        const StatusType expected = (strcmp(scenario, "resource-duplicate") == 0) ? E_OS_ID : E_OS_VALUE;
         if (printf("prepare=%u\n", prepared) < 0)
         {
             return 99;

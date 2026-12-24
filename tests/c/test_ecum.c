@@ -25,31 +25,36 @@ static struct
     boolean                held;
 } obs;
 
-static void on_startup_two(void)
+static void
+on_startup_two(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.startup_two_hits;
 }
 
-static void on_go_sleep(void)
+static void
+on_go_sleep(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.go_sleep_hits;
 }
 
-static void on_go_down(void)
+static void
+on_go_down(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.go_down_hits;
 }
 
-static void on_shutdown(void)
+static void
+on_shutdown(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.shutdown_hits;
 }
 
-static void on_comm_wakeup(uint8 channel)
+static void
+on_comm_wakeup(uint8 channel)
 {
     TEST_ASSERT_FALSE(obs.held);
     ++obs.comm_wake_hits;
@@ -89,26 +94,30 @@ static const EcuM_ConfigType test_config = {
 
 #define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
-ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void)
+ECUM_CODE const EcuM_ConfigType *
+EcuM_DeterminePbConfiguration(void)
 {
     return obs.pb_config;
 }
 #define ECUM_STOP_SEC_CODE
 #include "EcuM_MemMap.h"
 
-void SchM_Enter_EcuM_ECUM_STATE(void)
+void
+SchM_Enter_EcuM_ECUM_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.held);
     obs.held = TRUE;
 }
 
-void SchM_Exit_EcuM_ECUM_STATE(void)
+void
+SchM_Exit_EcuM_ECUM_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.held);
     obs.held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT16(ECUM_MODULE_ID, ModuleId);
@@ -119,7 +128,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_EQUAL_UINT16(ECUM_MODULE_ID, ModuleId);
@@ -130,18 +140,21 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
     obs.pb_config = &test_config;
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(obs.held);
 }
 
-static void test_version_info_and_init_validation(void)
+static void
+test_version_info_and_init_validation(void)
 {
     Std_VersionInfoType info = {0};
     EcuM_GetVersionInfo(&info);
@@ -159,7 +172,8 @@ static void test_version_info_and_init_validation(void)
 }
 
 /* Verifies: SWS_EcuM_04126, 03025, 03026 */
-static void test_users_hold_independent_requests(void)
+static void
+test_users_hold_independent_requests(void)
 {
     EcuM_StateType state = 0u;
     EcuM_Init();
@@ -180,7 +194,8 @@ static void test_users_hold_independent_requests(void)
 }
 
 /* Verifies: SWS_EcuM_03024, 03023, 00624, 02585 */
-static void test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
+static void
+test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
 {
     EcuM_StateType          state  = 0u;
     EcuM_ShutdownTargetType target = 0u;
@@ -241,7 +256,8 @@ static void test_full_lifecycle_startup_run_postrun_sleep_shutdown(void)
 }
 
 /* Verifies: SWS_EcuM_02867, 02868, 02683, 02625 */
-static void test_mixed_unknown_mask_is_rejected_atomically_and_clear_is_selective(void)
+static void
+test_mixed_unknown_mask_is_rejected_atomically_and_clear_is_selective(void)
 {
     const EcuM_WakeupSourceType mixed = TEST_WK_CAN_TIMED | (UINT32_C(1) << 20u);
     EcuM_Init();
@@ -266,7 +282,8 @@ static void test_mixed_unknown_mask_is_rejected_atomically_and_clear_is_selectiv
 
 /* Verifies: SWS_EcuM_04148, 02566, 02565, 04081, 02496, 02709, 02710, 02707
  * Verifies: SWS_EcuM_01156, 03003, 02533, 04076, 02645 */
-static void test_wakeup_validation_timeout_and_clear(void)
+static void
+test_wakeup_validation_timeout_and_clear(void)
 {
     EcuM_StateType state = 0u;
     EcuM_Init();
@@ -320,7 +337,8 @@ static void test_wakeup_validation_timeout_and_clear(void)
     TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetValidatedWakeupEvents() & TEST_WK_CAN_INSTANT);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_users_hold_independent_requests);

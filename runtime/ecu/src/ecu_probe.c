@@ -35,15 +35,15 @@
 
 static uint32_t probe_ticks = 20u; /**< Main sets before the control thread starts. */
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
-static unsigned
-    failure_stage; /**< Main initializes before OS startup; hooks only read; no Init reset. */
+static unsigned failure_stage; /**< Main initializes before OS startup; hooks only read; no Init reset. */
 #endif
 
 /* ============================================================================
  *  [03] PRIVATE FUNCTIONS
  * ============================================================================ */
 
-static void probe_require(boolean condition)
+static void
+probe_require(boolean condition)
 {
     if (condition == FALSE)
     {
@@ -51,7 +51,8 @@ static void probe_require(boolean condition)
     }
 }
 
-static void write_probe_output(const Ecu_OutputRecordType *output)
+static void
+write_probe_output(const Ecu_OutputRecordType *output)
 {
     char            storage[192];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -70,7 +71,8 @@ static void write_probe_output(const Ecu_OutputRecordType *output)
     probe_require(Os_HostTextWrite(&text) != 0);
 }
 
-static Os_HostThreadResultType probe_control(void *argument)
+static Os_HostThreadResultType
+probe_control(void *argument)
 {
     uint64_t step;
     uint64_t started = Os_HostMonotonicMs();
@@ -128,12 +130,14 @@ static Os_HostThreadResultType probe_control(void *argument)
  * ============================================================================ */
 
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
-int Ecu_TargetTestFailStage(unsigned stage)
+int
+Ecu_TargetTestFailStage(unsigned stage)
 {
     return (stage == failure_stage) ? 1 : 0;
 }
 
-void Ecu_TargetTestRetire(unsigned stage)
+void
+Ecu_TargetTestRetire(unsigned stage)
 {
     char            storage[64];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -145,7 +149,8 @@ void Ecu_TargetTestRetire(unsigned stage)
     }
 }
 
-void Ecu_TargetTestShutdown(StatusType reason)
+void
+Ecu_TargetTestShutdown(StatusType reason)
 {
     char            storage[128];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -161,7 +166,8 @@ void Ecu_TargetTestShutdown(StatusType reason)
 }
 #endif
 
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_HostHandleType thread;
 #if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)
@@ -192,8 +198,8 @@ int main(int argc, char **argv)
         unsigned long long value;
         errno = 0;
         value = strtoull(argv[2], &end, 10);
-        if ((errno != 0) || (argv[2][0] < '0') || (argv[2][0] > '9') || (*end != '\0') ||
-            (value == 0u) || (value > UINT32_MAX))
+        if ((errno != 0) || (argv[2][0] < '0') || (argv[2][0] > '9') || (*end != '\0') || (value == 0u) ||
+            (value > UINT32_MAX))
         {
             return 98;
         }

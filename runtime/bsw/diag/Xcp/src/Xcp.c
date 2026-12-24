@@ -79,13 +79,13 @@
 
 typedef struct
 {
-    const Xcp_ConfigType *config;    /**< NULL until successful initialization. */
-    boolean               connected; /**< Only CONNECT accepted until true. */
-    boolean               pending;   /**< One outstanding PduR request until confirmation. */
-    boolean               valid;     /**< MTA established by SET_MTA, short command or GET_ID. */
-    boolean identification;          /**< MTA indexes the read-only identifier instead of RAM. */
-    uint32  mta;                     /**< Next logical byte, never a machine address. */
-    uint8   response[XCP_MAX_CTO];   /**< Stable until the lower layer completes. */
+    const Xcp_ConfigType *config;                /**< NULL until successful initialization. */
+    boolean               connected;             /**< Only CONNECT accepted until true. */
+    boolean               pending;               /**< One outstanding PduR request until confirmation. */
+    boolean               valid;                 /**< MTA established by SET_MTA, short command or GET_ID. */
+    boolean               identification;        /**< MTA indexes the read-only identifier instead of RAM. */
+    uint32                mta;                   /**< Next logical byte, never a machine address. */
+    uint8                 response[XCP_MAX_CTO]; /**< Stable until the lower layer completes. */
 } Xcp_SessionType;
 
 /* ============================================================================
@@ -104,7 +104,8 @@ static XCP_VAR_CLEARED Xcp_SessionType xcp_session; /**< One outstanding CTO at 
 
 #define XCP_START_SEC_CODE
 #include "Xcp_MemMap.h"
-static XCP_CODE void Xcp_Report(uint8 api, uint8 error)
+static XCP_CODE void
+Xcp_Report(uint8 api, uint8 error)
 {
     if (error != 0u)
     {
@@ -112,13 +113,14 @@ static XCP_CODE void Xcp_Report(uint8 api, uint8 error)
     }
 }
 
-static XCP_CODE uint32 Xcp_Address(const uint8 *cmd)
+static XCP_CODE uint32
+Xcp_Address(const uint8 *cmd)
 {
-    return (uint32)cmd[4] | ((uint32)cmd[5] << 8u) | ((uint32)cmd[6] << 16u) |
-        ((uint32)cmd[7] << 24u);
+    return (uint32)cmd[4] | ((uint32)cmd[5] << 8u) | ((uint32)cmd[6] << 16u) | ((uint32)cmd[7] << 24u);
 }
 
-static XCP_CODE const Xcp_MemoryRegionType *Xcp_Find(uint32 address, uint8 length)
+static XCP_CODE const Xcp_MemoryRegionType *
+Xcp_Find(uint32 address, uint8 length)
 {
     const Xcp_ConfigType       *cfg   = xcp_session.config;
     const Xcp_MemoryRegionType *match = NULL_PTR;
@@ -137,15 +139,16 @@ static XCP_CODE const Xcp_MemoryRegionType *Xcp_Find(uint32 address, uint8 lengt
     return match;
 }
 
-static XCP_CODE uint8 Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
+static XCP_CODE uint8
+Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
 {
     const uint8  length   = cmd[1];
     const uint8  start    = direct ? 8u : 2u;
     const uint32 address  = direct ? Xcp_Address(cmd) : xcp_session.mta;
     const uint8  overhead = write ? start : 1u;
     uint8        error    = 0u;
-    if ((length == 0u) || (((uint32)length + overhead) > xcp_session.config->cto) ||
-        (direct && (cmd[3] != 0u)) || ((!direct) && (!xcp_session.valid)))
+    if ((length == 0u) || (((uint32)length + overhead) > xcp_session.config->cto) || (direct && (cmd[3] != 0u)) ||
+        ((!direct) && (!xcp_session.valid)))
     {
         error = XCP_ERR_RANGE;
     }
@@ -207,7 +210,8 @@ static XCP_CODE uint8 Xcp_Transfer(const uint8 *cmd, boolean write, boolean dire
     return error;
 }
 
-static XCP_CODE uint8 Xcp_MemoryCommand(const uint8 *cmd)
+static XCP_CODE uint8
+Xcp_MemoryCommand(const uint8 *cmd)
 {
     uint8 error = 0u;
     switch (cmd[0])
@@ -253,7 +257,8 @@ static XCP_CODE uint8 Xcp_MemoryCommand(const uint8 *cmd)
     return error;
 }
 
-static XCP_CODE void Xcp_Command(const uint8 *cmd)
+static XCP_CODE void
+Xcp_Command(const uint8 *cmd)
 {
     uint8  error    = 0u;
     uint8 *response = xcp_session.response;
@@ -312,7 +317,8 @@ static XCP_CODE void Xcp_Command(const uint8 *cmd)
 
 #define XCP_START_SEC_CODE
 #include "Xcp_MemMap.h"
-XCP_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr)
+XCP_CODE void
+Xcp_Init(const Xcp_ConfigType *ConfigPtr)
 {
     if ((ConfigPtr == NULL_PTR) || (ConfigPtr->regions == NULL_PTR) || (ConfigPtr->count == 0u) ||
         ((ConfigPtr->cto != 8u) && (ConfigPtr->cto != XCP_MAX_CTO)))
@@ -327,7 +333,8 @@ XCP_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr)
     }
 }
 
-XCP_CODE void Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+XCP_CODE void
+Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     uint8 error = 0u;
     SchM_Enter_Xcp_XCP_STATE();
@@ -356,7 +363,8 @@ XCP_CODE void Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     Xcp_Report(0x40u, error);
 }
 
-XCP_CODE void Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+XCP_CODE void
+Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     uint8                 error = 0u;
     const Xcp_ConfigType *cfg;
@@ -400,12 +408,14 @@ XCP_CODE void Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     }
 }
 
-XCP_CODE void Xcp_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+XCP_CODE void
+Xcp_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     Xcp_RxIndication(RxPduId, PduInfoPtr);
 }
 
-XCP_CODE void Xcp_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+XCP_CODE void
+Xcp_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     Xcp_TxConfirmation(TxPduId, result);
 }

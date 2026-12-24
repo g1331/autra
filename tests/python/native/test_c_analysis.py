@@ -42,8 +42,8 @@ class NativeCAnalysisTests(unittest.TestCase):
 
             # Mutation 1: unsuppressed MISRA Rule 15.1 (goto) + Dir 4.12 / Rule 21.3 (malloc).
             mutated = original.replace(
-                "DET_CODE void Det_Start(void)\n{",
-                "extern void *malloc(size_t size);\nDET_CODE void Det_Start(void)\n{\n"
+                "DET_CODE void\nDet_Start(void)\n{",
+                "extern void *malloc(size_t size);\nDET_CODE void\nDet_Start(void)\n{\n"
                 "    void *p = malloc(16u);\n    if (p == NULL) { goto done; }\n    done:\n    (void)p;\n",
                 1,
             )

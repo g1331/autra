@@ -74,11 +74,8 @@ Std_ReturnType Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size);
  * Reentrancy: Non-reentrant.
  * Ownership: The source is borrowed for this call.
  */
-Fls_HostResultType Fls_HostSectorCommit(
-    const Fls_StorageType *storage,
-    uint32                 offset,
-    const uint8           *source,
-    uint32                 length);
+Fls_HostResultType
+Fls_HostSectorCommit(const Fls_StorageType *storage, uint32 offset, const uint8 *source, uint32 length);
 
 /** Arm a one-shot cut after exactly the specified number of mutated bytes.
  * @param[in] remaining_bytes Number of bytes to commit before the cut (zero cuts before mutation).

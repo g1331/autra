@@ -18,8 +18,8 @@ fn mapping(
             r#"#elif defined(DET_START_SEC_{section})
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_START_SEC_{section}
-#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) || \
-    defined(DET_MEMMAP_CALLOUT_ACTIVE) || defined(DET_MEMMAP_TLS_ACTIVE)
+#if defined(DET_MEMMAP_VAR_ACTIVE) || defined(DET_MEMMAP_CODE_ACTIVE) || defined(DET_MEMMAP_CALLOUT_ACTIVE) || \
+    defined(DET_MEMMAP_TLS_ACTIVE)
 #error "Nested Det memory section"
 #endif
 #define DET_MEMMAP_CALLOUT_ACTIVE {id}U
@@ -69,9 +69,16 @@ pub(super) fn emit(
         let section = DetNotifications::section(name);
         let start = c_layout::section("DET", "Det", &section, true);
         let stop = c_layout::section("DET", "Det", &section, false);
-        let signature = format!(
-            "DET_CALLOUT_CODE Std_ReturnType\n{name}(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)"
-        );
+        let params = [
+            "uint16 ModuleId".to_owned(),
+            "uint8 InstanceId".to_owned(),
+            "uint8 ApiId".to_owned(),
+            "uint8 ErrorId".to_owned(),
+        ];
+        let prototype =
+            c_layout::signature("DET_CALLOUT_CODE Std_ReturnType", name, &params, ";", true);
+        let definition =
+            c_layout::signature("DET_CALLOUT_CODE Std_ReturnType", name, &params, "", true);
         declarations.push_str(&format!(
             r#"{start}
 /** Forward the selected CanTp timeout to the ECU receipt.
@@ -85,13 +92,13 @@ pub(super) fn emit(
  * Reentrancy: Filtering is stateless; receipt publication uses the ECU owner.
  * Ownership: No parameter is retained.
  */
-{signature};
+{prototype}
 
 {stop}"#
         ));
         // SWS_CanTp_00229: the sole supported provider is the ECU timeout receipt.
         definitions.push_str(&format!(
-            r#"{start}{signature}
+            r#"{start}{definition}
 {{
     (void)InstanceId;
     if ((ModuleId == 35u) && (ApiId == 0x06u) && ((ErrorId == 0xc0u) || (ErrorId == 0xd0u)))

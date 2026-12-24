@@ -70,9 +70,9 @@ typedef Std_ReturnType (*BswM_ModeActionType)(NetworkHandleType Network, ComM_Mo
  */
 typedef struct
 {
-    const NetworkHandleType *channels;      /**< Indicated channels (BswMComMChannelRef). */
-    uint16                   channel_count; /**< Number of entries in channels. */
-    BswM_ModeActionType      action;        /**< Rule action lists (BswMRuleTrueActionList). */
+    const NetworkHandleType *channels;                /**< Indicated channels (BswMComMChannelRef). */
+    uint16                   channel_count;           /**< Number of entries in channels. */
+    BswM_ModeActionType      action;                  /**< Rule action lists (BswMRuleTrueActionList). */
     void (*action_failed)(NetworkHandleType Network); /**< Optional channel failure callout. */
 } BswM_ConfigType;
 

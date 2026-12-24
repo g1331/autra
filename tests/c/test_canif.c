@@ -34,19 +34,22 @@ static struct
     PduLengthType    length;
 } seen;
 
-void SchM_Enter_CanIf_CANIF_STATE(void)
+void
+SchM_Enter_CanIf_CANIF_STATE(void)
 {
     TEST_ASSERT_FALSE(seen.area);
     seen.area = TRUE;
 }
 
-void SchM_Exit_CanIf_CANIF_STATE(void)
+void
+SchM_Exit_CanIf_CANIF_STATE(void)
 {
     TEST_ASSERT_TRUE(seen.area);
     seen.area = FALSE;
 }
 
-Std_ReturnType Can_Write(Can_HwHandleType handle, const Can_PduType *info)
+Std_ReturnType
+Can_Write(Can_HwHandleType handle, const Can_PduType *info)
 {
     TEST_ASSERT_FALSE(seen.area);
     TEST_ASSERT_TRUE((handle == HTH) || (handle == SECOND_HTH));
@@ -74,47 +77,54 @@ Std_ReturnType Can_Write(Can_HwHandleType handle, const Can_PduType *info)
     return E_OK;
 }
 
-Std_ReturnType Can_SetBaudrate(uint8 id, uint16 rate)
+Std_ReturnType
+Can_SetBaudrate(uint8 id, uint16 rate)
 {
     return ((id == 0u) && (rate == 1u)) ? E_OK : E_NOT_OK;
 }
 
-Std_ReturnType Can_SetControllerMode(uint8 id, Can_ControllerStateType mode)
+Std_ReturnType
+Can_SetControllerMode(uint8 id, Can_ControllerStateType mode)
 {
     TEST_ASSERT_EQUAL_UINT(0u, id);
     (void)mode;
     return E_OK;
 }
 
-Std_ReturnType Can_GetControllerMode(uint8 id, Can_ControllerStateType *mode)
+Std_ReturnType
+Can_GetControllerMode(uint8 id, Can_ControllerStateType *mode)
 {
     TEST_ASSERT_EQUAL_UINT(0u, id);
     *mode = CAN_CS_STARTED;
     return E_OK;
 }
 
-Std_ReturnType Can_GetControllerErrorState(uint8 id, Can_ErrorStateType *state)
+Std_ReturnType
+Can_GetControllerErrorState(uint8 id, Can_ErrorStateType *state)
 {
     (void)id;
     (void)state;
     return E_NOT_OK;
 }
 
-Std_ReturnType Can_GetControllerRxErrorCounter(uint8 id, uint8 *counter)
+Std_ReturnType
+Can_GetControllerRxErrorCounter(uint8 id, uint8 *counter)
 {
     (void)id;
     (void)counter;
     return E_NOT_OK;
 }
 
-Std_ReturnType Can_GetControllerTxErrorCounter(uint8 id, uint8 *counter)
+Std_ReturnType
+Can_GetControllerTxErrorCounter(uint8 id, uint8 *counter)
 {
     (void)id;
     (void)counter;
     return E_NOT_OK;
 }
 
-Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType id, PduInfoType *info)
+Std_ReturnType
+LSduR_CanIfTriggerTransmit(PduIdType id, PduInfoType *info)
 {
     TEST_ASSERT_FALSE(seen.area);
     TEST_ASSERT_EQUAL_UINT(2u, id);
@@ -123,7 +133,8 @@ Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType id, PduInfoType *info)
     return E_OK;
 }
 
-void LSduR_CanIfTxConfirmation(PduIdType id, Std_ReturnType result)
+void
+LSduR_CanIfTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_FALSE(seen.area);
     TEST_ASSERT_TRUE(id < 4u);
@@ -131,7 +142,8 @@ void LSduR_CanIfTxConfirmation(PduIdType id, Std_ReturnType result)
     ++seen.confirmed;
 }
 
-void LSduR_CanIfRxIndication(PduIdType id, const PduInfoType *info)
+void
+LSduR_CanIfRxIndication(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(seen.area);
     ++seen.received;
@@ -150,7 +162,8 @@ void LSduR_CanIfRxIndication(PduIdType id, const PduInfoType *info)
     }
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 api, uint8 error)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 api, uint8 error)
 {
     (void)module;
     (void)instance;
@@ -160,13 +173,15 @@ Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 api, 
     return E_OK;
 }
 
-static void mode(uint8 id, Can_ControllerStateType state)
+static void
+mode(uint8 id, Can_ControllerStateType state)
 {
     TEST_ASSERT_EQUAL_UINT(0u, id);
     (void)state;
 }
 
-static void busoff(uint8 id)
+static void
+busoff(uint8 id)
 {
     TEST_ASSERT_EQUAL_UINT(0u, id);
 }
@@ -175,20 +190,18 @@ static const CanIf_RxPduConfigType rx[] = {
     {0x100u, RANGE, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
     {CAN_ID_EXTENDED_FLAG | 0x18DB3300u, MASK, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
     {0x102u, EXACT, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR}};
-static const CanIf_RxFilterType filters[] = {
-    {RANGE, CANIF_RX_RANGE, 0x10Fu},
-    {MASK, CANIF_RX_MASK, 0x1FFFFF00u}};
-static const CanIf_TxPduConfigType tx[] = {
+static const CanIf_RxFilterType    filters[] = {{RANGE, CANIF_RX_RANGE, 0x10Fu}, {MASK, CANIF_RX_MASK, 0x1FFFFF00u}};
+static const CanIf_TxPduConfigType tx[]      = {
     {0x180u, 0u, 8u, 0u, HTH, 0u, 0u},
     {0x200u, 1u, 8u, 0u, HTH, 0u, 0u},
     {0x100u, 2u, 8u, 0u, HTH, 0u, 0u},
     {0x110u, 3u, 8u, 0u, HTH, 0u, 0u}};
 static const CanIf_TxBufferRouteType    buffers[]     = {{1u, 0u, 2u}, {2u, 0u, 2u}, {3u, 0u, 2u}};
 static const CanIf_ControllerConfigType controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType           config =
-    {rx, 3u, tx, 4u, mode, busoff, controllers, 1u, buffers, 3u, filters, 2u};
+static const CanIf_ConfigType config = {rx, 3u, tx, 4u, mode, busoff, controllers, 1u, buffers, 3u, filters, 2u};
 
-static void start(const CanIf_ConfigType *selected)
+static void
+start(const CanIf_ConfigType *selected)
 {
     seen.area                 = FALSE;
     seen.busy                 = FALSE;
@@ -202,24 +215,28 @@ static void start(const CanIf_ConfigType *selected)
     TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     start(&config);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     CanIf_DeInit();
 }
 
-static Std_ReturnType send(PduIdType id, uint8 byte)
+static Std_ReturnType
+send(PduIdType id, uint8 byte)
 {
     uint8             payload[] = {byte};
     const PduInfoType info      = {.SduDataPtr = payload, .SduLength = sizeof(payload)};
     return CanIf_Transmit(id, &info);
 }
 
-static void confirm(PduIdType id)
+static void
+confirm(PduIdType id)
 {
     seen.busy = FALSE;
     CanIf_TxConfirmation(id);
@@ -228,7 +245,8 @@ static void confirm(PduIdType id)
 /* Verifies: ECUC_CanIf_00618, 00834
  * Verifies: SWS_CANIF_00063, 00381, 00835, 00836, 00068, 00837, 00386, 00668, 00070, 00183, 00387
  */
-static void buffers_busy_pdus_and_drains_in_can_priority_order(void)
+static void
+buffers_busy_pdus_and_drains_in_can_priority_order(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, send(0u, 0xA1u)); /* Unbuffered route. */
@@ -248,7 +266,8 @@ static void buffers_busy_pdus_and_drains_in_can_priority_order(void)
     TEST_ASSERT_EQUAL_UINT(3u, seen.confirmed);
 }
 
-static void shared_driver_slot_drains_both_hths_in_can_priority_order(void)
+static void
+shared_driver_slot_drains_both_hths_in_can_priority_order(void)
 {
     static const CanIf_TxPduConfigType routes[] = {
         {0x180u, 0u, 8u, 0u, HTH, 0u, 0u},
@@ -273,16 +292,18 @@ static void shared_driver_slot_drains_both_hths_in_can_priority_order(void)
     TEST_ASSERT_EQUAL_UINT(3u, seen.confirmed);
 }
 
-static void refresh_online_mode(void)
+static void
+refresh_online_mode(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetPduMode(0u, CANIF_ONLINE));
 }
 
-static void accepted_direct_write_supersedes_older_pending_payload(void)
+static void
+accepted_direct_write_supersedes_older_pending_payload(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
-    seen.busy = FALSE; /* Driver has released the slot, with confirmation still to deliver. */
+    seen.busy         = FALSE; /* Driver has released the slot, with confirmation still to deliver. */
     seen.before_write = &refresh_online_mode;
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB1u));
     TEST_ASSERT_EQUAL_HEX8(0xB1u, seen.byte);
@@ -292,7 +313,8 @@ static void accepted_direct_write_supersedes_older_pending_payload(void)
     TEST_ASSERT_EQUAL_UINT(2u, seen.confirmed);
 }
 
-static void early_direct_confirmation_cannot_drain_older_payload(void)
+static void
+early_direct_confirmation_cannot_drain_older_payload(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
@@ -305,12 +327,14 @@ static void early_direct_confirmation_cannot_drain_older_payload(void)
     TEST_ASSERT_EQUAL_UINT(2u, seen.confirmed);
 }
 
-static void request_newer_payload(void)
+static void
+request_newer_payload(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB1u));
 }
 
-static void newer_payload_waits_behind_an_in_progress_buffered_write(void)
+static void
+newer_payload_waits_behind_an_in_progress_buffered_write(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
@@ -326,7 +350,8 @@ static void newer_payload_waits_behind_an_in_progress_buffered_write(void)
 }
 
 /* Verifies: SWS_CANIF_00485 */
-static void leaving_online_clears_pending_buffers(void)
+static void
+leaving_online_clears_pending_buffers(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0u));
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 1u));
@@ -336,7 +361,8 @@ static void leaving_online_clears_pending_buffers(void)
     TEST_ASSERT_EQUAL_UINT(1u, seen.writes);
 }
 
-static void receive(Can_IdType id)
+static void
+receive(Can_IdType id)
 {
     uint8             payload[] = {0x5Eu, 0x15u, 0x44u};
     const Can_HwType  mailbox   = {.CanId = id, .Hoh = HRH, .ControllerId = 0u};
@@ -345,7 +371,8 @@ static void receive(Can_IdType id)
 }
 
 /* Verifies: SWS_CANIF_00847, 00848 */
-static void exact_routes_win_and_range_mask_publish_real_identifier(void)
+static void
+exact_routes_win_and_range_mask_publish_real_identifier(void)
 {
     receive(0x102u);
     TEST_ASSERT_EQUAL_UINT(EXACT, seen.route);
@@ -363,7 +390,8 @@ static void exact_routes_win_and_range_mask_publish_real_identifier(void)
     TEST_ASSERT_EQUAL_UINT(3u, seen.received);
 }
 
-static void passive_confirms_without_driver_or_polling_success(void)
+static void
+passive_confirms_without_driver_or_polling_success(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetBaudrate(0u, 1u));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetBaudrate(9u, 1u));
@@ -388,7 +416,8 @@ static void passive_confirms_without_driver_or_polling_success(void)
     TEST_ASSERT_EQUAL_UINT(CANIF_NO_NOTIFICATION, CanIf_GetTxConfirmationState(0u));
 }
 
-static void trigger_requires_an_online_route(void)
+static void
+trigger_requires_an_online_route(void)
 {
     uint8       bytes[8] = {0u};
     PduInfoType info     = {bytes, NULL_PTR, 8u};
@@ -400,7 +429,8 @@ static void trigger_requires_an_online_route(void)
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_TriggerTransmit(2u, &info));
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(trigger_requires_an_online_route);

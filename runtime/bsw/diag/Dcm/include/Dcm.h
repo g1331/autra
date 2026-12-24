@@ -40,11 +40,9 @@
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "Dcm.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Dcm.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -100,12 +98,12 @@ typedef void (*Ecu_DcmAuthenticationModeType)(uint8 state);
 /** One Dcm UDS connection with a physical Rx and optional functional Rx routes. */
 typedef struct
 {
-    PduIdType         receive;        /**< Dcm Rx ID (DcmDslProtocolRxPduId). */
-    PduIdType         transmit;       /**< Dcm confirmation ID (DcmDslTxConfirmationPduId). */
-    NetworkHandleType channel;        /**< ComM channel (DcmDslProtocolComMChannelRef). */
-    PduIdType        router_transmit; /**< PduR transmit ID, distinct from Dcm's confirmation ID. */
-    const PduIdType *functional_receives;      /**< Additional receive IDs of this connection. */
-    uint16           functional_receive_count; /**< Number of functional receive IDs. */
+    PduIdType         receive;                  /**< Dcm Rx ID (DcmDslProtocolRxPduId). */
+    PduIdType         transmit;                 /**< Dcm confirmation ID (DcmDslTxConfirmationPduId). */
+    NetworkHandleType channel;                  /**< ComM channel (DcmDslProtocolComMChannelRef). */
+    PduIdType         router_transmit;          /**< PduR transmit ID, distinct from Dcm's confirmation ID. */
+    const PduIdType  *functional_receives;      /**< Additional receive IDs of this connection. */
+    uint16            functional_receive_count; /**< Number of functional receive IDs. */
 } Dcm_ConnectionConfigType;
 
 /** Timing, service and physical connection table for the selected UDS protocol.
@@ -116,16 +114,16 @@ typedef struct
 {
     const Dcm_ConnectionConfigType *connections;      /**< Immutable physical connections. */
     uint32                          connection_count; /**< Number of configured connections. */
-    uint16          did;  /**< Data DID; excludes F186/OBD availability (DcmDspDidIdentifier). */
-    Dcm_ReadDidType read; /**< Synchronous read adapter; NULL selects only internal F186. */
-    uint16          p2_ticks;   /**< Positive FullCom wait, in main periods (P2ServerMax). */
-    uint16          p2_ms;      /**< Advertised P2, in ms (DcmDspSessionP2ServerMax). */
-    uint32          p2_star_ms; /**< Advertised P2*, in ms (DcmDspSessionP2StarServerMax). */
-    uint32          s3_ticks;   /**< Positive idle session timeout, in main periods (S3Server). */
-    uint16          buffer_length; /**< Rx/Tx capacity, representable by PduLengthType. */
-    Ecu_DcmAuthenticationModeType authentication_mode; /**< Non-NULL mode publisher; state 0. */
-    uint16 max_did_to_read;       /**< DcmDspMaxDidToRead; 0 means absent, with no count limit. */
-    const Dcm_UdsConfigType *uds; /**< Optional extensions; NULL retains the read-only profile. */
+    uint16                          did;        /**< Data DID; excludes F186/OBD availability (DcmDspDidIdentifier). */
+    Dcm_ReadDidType                 read;       /**< Synchronous read adapter; NULL selects only internal F186. */
+    uint16                          p2_ticks;   /**< Positive FullCom wait, in main periods (P2ServerMax). */
+    uint16                          p2_ms;      /**< Advertised P2, in ms (DcmDspSessionP2ServerMax). */
+    uint32                          p2_star_ms; /**< Advertised P2*, in ms (DcmDspSessionP2StarServerMax). */
+    uint32                          s3_ticks;   /**< Positive idle session timeout, in main periods (S3Server). */
+    uint16                          buffer_length;       /**< Rx/Tx capacity, representable by PduLengthType. */
+    Ecu_DcmAuthenticationModeType   authentication_mode; /**< Non-NULL mode publisher; state 0. */
+    uint16                          max_did_to_read; /**< DcmDspMaxDidToRead; 0 means absent, with no count limit. */
+    const Dcm_UdsConfigType        *uds;             /**< Optional extensions; NULL retains the read-only profile. */
 } Dcm_ConfigType;
 
 /* ============================================================================
@@ -207,11 +205,8 @@ DCM_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active);
  * Reentrancy: reentrant; at most one reservation succeeds.
  * Ownership: info is not retained; output changes only on success.
  */
-DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType      TpSduLength,
-    PduLengthType     *bufferSizePtr);
+DCM_CODE BufReq_ReturnType
+Dcm_StartOfReception(PduIdType id, const PduInfoType *info, PduLengthType TpSduLength, PduLengthType *bufferSizePtr);
 
 /** Copy the next segment into the reserved Rx buffer (SWS_Dcm_00556).
  * @param[in] id The configured Dcm Rx ID.
@@ -225,8 +220,7 @@ DCM_CODE BufReq_ReturnType Dcm_StartOfReception(
  * Reentrancy: reentrant; the TP orders segments belonging to the same reception.
  * Ownership: source bytes are copied before return; no pointer is retained.
  */
-DCM_CODE BufReq_ReturnType
-Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr);
+DCM_CODE BufReq_ReturnType Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr);
 
 /** Complete the reserved Rx message (SWS_Dcm_00093).
  * @param[in] id The configured Dcm Rx ID; other IDs are ignored.
@@ -253,11 +247,8 @@ DCM_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result);
  * Reentrancy: reentrant; the TP orders copies for the same response.
  * Ownership: no pointer is retained; failed copies preserve data and size outputs.
  */
-DCM_CODE BufReq_ReturnType Dcm_CopyTxData(
-    PduIdType            id,
-    const PduInfoType   *info,
-    const RetryInfoType *retry,
-    PduLengthType       *availableDataPtr);
+DCM_CODE BufReq_ReturnType
+Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *availableDataPtr);
 
 /** Complete the outstanding TP transmission exactly once (SWS_Dcm_00351).
  * @param[in] id The reserved Dcm confirmation ID; other IDs are ignored.

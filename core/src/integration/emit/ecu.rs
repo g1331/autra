@@ -419,7 +419,7 @@ pub(in crate::integration) fn configure_os(
             .collect::<Vec<_>>();
         macros.push_str(&c_layout::retained_defines(
             &entries,
-            "Generated Counter configuration.",
+            "Counter config.",
             &retained,
         ));
     }

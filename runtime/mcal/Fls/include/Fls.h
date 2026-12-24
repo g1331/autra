@@ -158,8 +158,7 @@ FLS_CODE Std_ReturnType Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType 
  * Reentrancy: Non-reentrant.
  * Ownership: The source stays readable and stable until the job terminates.
  */
-FLS_CODE Std_ReturnType
-Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length);
+FLS_CODE Std_ReturnType Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length);
 
 /** Queue a copy from flash into caller memory.
  * @param[in] SourceAddress Byte offset.
@@ -171,8 +170,7 @@ Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_Leng
  * Reentrancy: Non-reentrant.
  * Ownership: The destination stays writable until the job terminates.
  */
-FLS_CODE Std_ReturnType
-Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length);
+FLS_CODE Std_ReturnType Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length);
 
 /** Queue a comparison against caller memory.
  * @param[in] SourceAddress Byte offset.

@@ -468,7 +468,7 @@ typedef {} {}{suffix};
                         c.storage_scope()
                     );
                     let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
-                    if instance.len() + 1 + attribute.len() <= 100 {
+                    if instance.len() + 1 + attribute.len() <= 120 {
                         data.push_str(&format!("{instance} {attribute}\n"));
                     } else {
                         data.push_str(&format!("{instance}\n    {attribute}\n"));
@@ -485,7 +485,7 @@ typedef {} {}{suffix};
             } else {
                 let instance = format!("extern const Rte_CDS_{scope} Rte_Instance_{scope}");
                 let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
-                let instance = if instance.len() + attribute.len() < 100 {
+                let instance = if instance.len() + 1 + attribute.len() <= 120 {
                     format!("{instance} {attribute}")
                 } else {
                     format!("{instance}\n    {attribute}")
@@ -1163,7 +1163,7 @@ fn multi_types(
                 entry.alias,
                 values.join(", ")
             );
-            let macro_def = if macro_one.len() <= 100 {
+            let macro_def = if macro_one.len() <= 120 {
                 macro_one
             } else {
                 format!(

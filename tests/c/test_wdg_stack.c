@@ -25,13 +25,15 @@ static struct
     unsigned       mock_dev1_triggers;
 } obs;
 
-static Std_ReturnType mock_dev1_set_mode(WdgIf_ModeType mode)
+static Std_ReturnType
+mock_dev1_set_mode(WdgIf_ModeType mode)
 {
     obs.mock_dev1_mode = mode;
     return E_OK;
 }
 
-static void mock_dev1_trigger(uint16 timeout)
+static void
+mock_dev1_trigger(uint16 timeout)
 {
     obs.mock_dev1_timeout = timeout;
     ++obs.mock_dev1_triggers;
@@ -52,7 +54,8 @@ const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Config = {
 #define WDGIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "WdgIf_MemMap.h"
 
-static Std_ReturnType mock_get_counter(WdgM_CounterIdType counter_id, WdgM_TickType *value)
+static Std_ReturnType
+mock_get_counter(WdgM_CounterIdType counter_id, WdgM_TickType *value)
 {
     TEST_ASSERT_FALSE(obs.wdgm_held);
     (void)counter_id;
@@ -60,10 +63,8 @@ static Std_ReturnType mock_get_counter(WdgM_CounterIdType counter_id, WdgM_TickT
     return E_OK;
 }
 
-static Std_ReturnType mock_get_elapsed(
-    WdgM_CounterIdType counter_id,
-    WdgM_TickType     *value,
-    WdgM_TickType     *elapsed)
+static Std_ReturnType
+mock_get_elapsed(WdgM_CounterIdType counter_id, WdgM_TickType *value, WdgM_TickType *elapsed)
 {
     TEST_ASSERT_FALSE(obs.wdgm_held);
     (void)counter_id;
@@ -72,33 +73,38 @@ static Std_ReturnType mock_get_elapsed(
     return E_OK;
 }
 
-void SchM_Enter_WdgM_WDGM_STATE(void)
+void
+SchM_Enter_WdgM_WDGM_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.wdgm_held);
     TEST_ASSERT_FALSE(obs.wdg_held);
     obs.wdgm_held = TRUE;
 }
 
-void SchM_Exit_WdgM_WDGM_STATE(void)
+void
+SchM_Exit_WdgM_WDGM_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.wdgm_held);
     obs.wdgm_held = FALSE;
 }
 
-void SchM_Enter_Wdg_WDG_STATE(void)
+void
+SchM_Enter_Wdg_WDG_STATE(void)
 {
     TEST_ASSERT_FALSE(obs.wdg_held);
     TEST_ASSERT_FALSE(obs.wdgm_held);
     obs.wdg_held = TRUE;
 }
 
-void SchM_Exit_Wdg_WDG_STATE(void)
+void
+SchM_Exit_Wdg_WDG_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.wdg_held);
     obs.wdg_held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.wdgm_held);
     TEST_ASSERT_FALSE(obs.wdg_held);
@@ -110,7 +116,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(obs.wdgm_held);
     TEST_ASSERT_FALSE(obs.wdg_held);
@@ -166,18 +173,7 @@ static const WdgM_TriggerConfigType mode1_triggers[] = {
     {0u, WDGIF_OFF_MODE, 100u},
 };
 static const WdgM_ModeConfigType wdgm_modes[] = {
-    {0u,
-     2u,
-     mode0_local,
-     2u,
-     mode0_alive,
-     1u,
-     mode0_deadlines,
-     1u,
-     mode0_graphs,
-     1u,
-     mode0_triggers,
-     1u},
+    {0u, 2u, mode0_local, 2u, mode0_alive, 1u, mode0_deadlines, 1u, mode0_graphs, 1u, mode0_triggers, 1u},
     {1u, 0u, mode1_local, 1u, NULL_PTR, 0u, NULL_PTR, 0u, NULL_PTR, 0u, mode1_triggers, 1u},
 };
 static const WdgM_ConfigType wdgm_cfg = {
@@ -194,13 +190,15 @@ static const WdgM_ConfigType wdgm_cfg = {
     .get_elapsed_value        = &mock_get_elapsed,
 };
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
     Wdg_Init(&wdg_cfg);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     WdgM_GlobalStatusType gstatus = WDGM_GLOBAL_STATUS_DEACTIVATED;
     (void)WdgM_GetGlobalStatus(&gstatus);
@@ -213,7 +211,8 @@ void tearDown(void)
 }
 
 /* Verifies: SWS_Wdg_00090 */
-static void test_invalid_config_does_not_replace_active_driver(void)
+static void
+test_invalid_config_does_not_replace_active_driver(void)
 {
     static const Wdg_ConfigType invalid[] = {
         {WDGIF_FAST_MODE, 501u, 500u, TRUE, TRUE},
@@ -235,7 +234,8 @@ static void test_invalid_config_does_not_replace_active_driver(void)
 
 /* Verifies: SWS_Wdg_00091, 00146, 00174, 00140, 00100
  * Verifies: SWS_WdgIf_00057 */
-static void test_driver_rejects_without_reloading_and_reinitializes(void)
+static void
+test_driver_rejects_without_reloading_and_reinitializes(void)
 {
     Wdg_HostStateType state = {0};
     WdgIf_SetTriggerCondition(0u, 2000u);
@@ -264,7 +264,8 @@ static void test_driver_rejects_without_reloading_and_reinitializes(void)
 }
 
 /* Verifies: SWS_Wdg_00031, 00160, 00103 */
-static void test_off_stops_countdown_until_reenabled(void)
+static void
+test_off_stops_countdown_until_reenabled(void)
 {
     Wdg_HostStateType state = {0};
     TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_SetMode(WDGIF_OFF_MODE));
@@ -283,7 +284,8 @@ static void test_off_stops_countdown_until_reenabled(void)
 
 /* Verifies: SWS_WdgIf_00003, 00026, 00016, 00017, 00028
  * Verifies: SWS_Wdg_00001, 00136, 00138 */
-static void test_wdg_and_wdgif_driver_and_routing(void)
+static void
+test_wdg_and_wdgif_driver_and_routing(void)
 {
     Std_VersionInfoType ver   = {0};
     Wdg_HostStateType   state = {0};
@@ -337,7 +339,8 @@ static void test_wdg_and_wdgif_driver_and_routing(void)
 }
 
 /* Verifies: SWS_WdgM_00348, 00288, 00021, 00253, 00279, 00173, 00270 */
-static void test_wdgm_before_first_initialization(void)
+static void
+test_wdgm_before_first_initialization(void)
 {
     WdgM_ModeType               mode  = 99u;
     WdgM_LocalStatusType        local = 99u;
@@ -372,7 +375,8 @@ static void test_wdgm_before_first_initialization(void)
 }
 
 /* Verifies: SWS_WdgM_00020, 00254, 00257, 00258, 00344, 00347, 00278, 00284, 00172, 00286 */
-static void test_wdgm_invalid_arguments_preserve_active_mode_and_outputs(void)
+static void
+test_wdgm_invalid_arguments_preserve_active_mode_and_outputs(void)
 {
     WdgM_ModeType         mode   = 99u;
     WdgM_LocalStatusType  local  = 99u;
@@ -406,7 +410,8 @@ static void test_wdgm_invalid_arguments_preserve_active_mode_and_outputs(void)
 }
 
 /* Verifies: SWS_WdgM_00403, 00404 */
-static void test_wdgm_missing_end_expires_only_after_deadline(void)
+static void
+test_wdgm_missing_end_expires_only_after_deadline(void)
 {
     WdgM_LocalStatusType  local  = 99u;
     WdgM_GlobalStatusType global = 99u;
@@ -425,14 +430,16 @@ static void test_wdgm_missing_end_expires_only_after_deadline(void)
     TEST_ASSERT_EQUAL_UINT8(WDGM_GLOBAL_STATUS_EXPIRED, global);
 }
 
-static void assert_global_status(WdgM_GlobalStatusType expected)
+static void
+assert_global_status(WdgM_GlobalStatusType expected)
 {
     WdgM_GlobalStatusType global = 99u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetGlobalStatus(&global));
     TEST_ASSERT_EQUAL_UINT8(expected, global);
 }
 
-static void assert_feeding(uint32 expected_triggers)
+static void
+assert_feeding(uint32 expected_triggers)
 {
     Wdg_HostStateType state = {0};
     TEST_ASSERT_EQUAL_UINT8(E_OK, Wdg_HostGetState(&state));
@@ -443,7 +450,8 @@ static void assert_feeding(uint32 expected_triggers)
 
 /* Verifies: SWS_WdgM_00285, 00201, 00203, 00205, 00206, 00076, 00078, 00218
  * Verifies: SWS_WdgM_00321, 00324, 00171, 00119, 00120, 00121, 00122, 00221 */
-static void test_wdgm_alive_healing_expiry_and_stop_feeding(void)
+static void
+test_wdgm_alive_healing_expiry_and_stop_feeding(void)
 {
     WdgM_LocalStatusType        local      = 0u;
     WdgM_SupervisedEntityIdType expired_se = 99u;
@@ -501,7 +509,8 @@ static void test_wdgm_alive_healing_expiry_and_stop_feeding(void)
 }
 
 /* Verifies: SWS_WdgM_00232, 00323 */
-static void test_wdgm_deadline_logical_and_perform_reset(void)
+static void
+test_wdgm_deadline_logical_and_perform_reset(void)
 {
     WdgM_LocalStatusType  local     = 0u;
     WdgM_GlobalStatusType global    = 0u;
@@ -544,7 +553,8 @@ static void test_wdgm_deadline_logical_and_perform_reset(void)
 }
 
 /* Verifies: SWS_WdgM_00135, 00179, 00207, 00319, 00208 */
-static void test_wdgm_mode_switch_and_deactivated_se(void)
+static void
+test_wdgm_mode_switch_and_deactivated_se(void)
 {
     WdgM_ModeType        mode  = 99u;
     WdgM_LocalStatusType local = 0u;
@@ -568,7 +578,8 @@ static void test_wdgm_mode_switch_and_deactivated_se(void)
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_DEACTIVATED, local);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_wdgm_before_first_initialization);

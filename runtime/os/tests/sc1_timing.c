@@ -30,20 +30,17 @@ static const uint8 task_name_1[] = "A";     /**< Process-lifetime Task name byte
 static const uint8 task_name_2[] = "E";     /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_3[] = "B";     /**< Process-lifetime Task name bytes. */
 
-static Observation
-    observations[256]; /**< Recorded scheduling observations; fixture-owned, no Init reset. */
-static unsigned
-    observation_count;         /**< Used scheduling observations; fixture-owned, no Init reset. */
-static unsigned    checks;     /**< Executed assertions; fixture-owned, no Init reset. */
-static unsigned    rejected;   /**< Rejected service observations; fixture-owned, no Init reset. */
-static unsigned    errors;     /**< Observed checks/errors; fixture-owned, no Init reset. */
-static StatusType  last_error; /**< Latest ErrorHook result; fixture-owned, no Init reset. */
-static const char *scenario;   /**< Main-owned scenario selection before StartOS; no Init reset. */
-static CounterType
-    observed_counter; /**< Selected Counter observation; fixture-owned, no Init reset. */
-static volatile LONG
-    interrupt_done; /**< Atomic native/OS handoff interrupt done; fixture-owned, no Init reset. */
-static void check(bool condition)
+static Observation   observations[256]; /**< Recorded scheduling observations; fixture-owned, no Init reset. */
+static unsigned      observation_count; /**< Used scheduling observations; fixture-owned, no Init reset. */
+static unsigned      checks;            /**< Executed assertions; fixture-owned, no Init reset. */
+static unsigned      rejected;          /**< Rejected service observations; fixture-owned, no Init reset. */
+static unsigned      errors;            /**< Observed checks/errors; fixture-owned, no Init reset. */
+static StatusType    last_error;        /**< Latest ErrorHook result; fixture-owned, no Init reset. */
+static const char   *scenario;          /**< Main-owned scenario selection before StartOS; no Init reset. */
+static CounterType   observed_counter;  /**< Selected Counter observation; fixture-owned, no Init reset. */
+static volatile LONG interrupt_done;    /**< Atomic native/OS handoff interrupt done; fixture-owned, no Init reset. */
+static void
+check(bool condition)
 {
     ++checks;
     if (!condition)
@@ -51,12 +48,14 @@ static void check(bool condition)
         ShutdownOS(E_OS_STATE);
     }
 }
-static void refuse(StatusType status, StatusType expected)
+static void
+refuse(StatusType status, StatusType expected)
 {
     check(status == expected);
     ++rejected;
 }
-static void record(char kind, CounterType counter)
+static void
+record(char kind, CounterType counter)
 {
     TickType value;
     check(GetCounterValue(counter, &value) == E_OK);
@@ -68,17 +67,20 @@ static void record(char kind, CounterType counter)
     ++observation_count;
     taskEXIT_CRITICAL();
 }
-static void task_a(void)
+static void
+task_a(void)
 {
     record('A', observed_counter);
     (void)TerminateTask();
 }
-static void task_b(void)
+static void
+task_b(void)
 {
     record('B', 1u);
     (void)TerminateTask();
 }
-static void task_e(void)
+static void
+task_e(void)
 {
     EventMaskType events;
     if (strcmp(scenario, "same-point") == 0)
@@ -95,31 +97,36 @@ static void task_e(void)
         record('E', 0u);
     }
 }
-static void action_error(StatusType status)
+static void
+action_error(StatusType status)
 {
     ++errors;
     last_error = status;
 }
-static void inc(CounterType id, unsigned count)
+static void
+inc(CounterType id, unsigned count)
 {
     for (unsigned i = 0u; i < count; ++i)
     {
         check(IncrementCounter(id) == E_OK);
     }
 }
-static void state(ScheduleTableType id, ScheduleTableStatusType expected)
+static void
+state(ScheduleTableType id, ScheduleTableStatusType expected)
 {
     ScheduleTableStatusType value = 99u;
     check(GetScheduleTableStatus(id, &value) == E_OK);
     check(value == expected);
 }
-static void counter(CounterType id, TickType expected)
+static void
+counter(CounterType id, TickType expected)
 {
     TickType value = UINT64_C(999);
     check(GetCounterValue(id, &value) == E_OK);
     check(value == expected);
 }
-static uint32_t service_interrupt(void)
+static uint32_t
+service_interrupt(void)
 {
     ScheduleTableStatusType value = 99u;
     if (strcmp(scenario, "category1") == 0)
@@ -144,7 +151,8 @@ static uint32_t service_interrupt(void)
     (void)InterlockedExchange(&interrupt_done, 1);
     return 0u;
 }
-static void owner(void)
+static void
+owner(void)
 {
     if (strcmp(scenario, "capacity") == 0)
     {
@@ -399,11 +407,13 @@ static void owner(void)
     }
     ShutdownOS(E_OK);
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     Os_TargetTrace('S');
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
     for (unsigned i = 0u; i < observation_count; ++i)
     {
@@ -427,7 +437,8 @@ void ShutdownHook(StatusType error)
         ExitProcess(99u);
     }
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
         {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
@@ -441,8 +452,8 @@ int main(int argc, char **argv)
     Os_ExpiryActionType        activate_a[] = {{OS_ALARM_ACTIVATE, 1u, 0u}};
     Os_ExpiryActionType        set_e[]      = {{OS_ALARM_EVENT, 2u, 1u}};
     const Os_ExpiryActionType  activate_b[] = {{OS_ALARM_ACTIVATE, 3u, 0u}};
-    const Os_ExpiryActionType  same[]   = {{OS_ALARM_EVENT, 2u, 1u}, {OS_ALARM_ACTIVATE, 2u, 0u}};
-    Os_ExpiryPointType         points[] = {{1u, activate_a, 1u}, {3u, set_e, 1u}};
+    const Os_ExpiryActionType  same[]       = {{OS_ALARM_EVENT, 2u, 1u}, {OS_ALARM_ACTIVATE, 2u, 0u}};
+    Os_ExpiryPointType         points[]     = {{1u, activate_a, 1u}, {3u, set_e, 1u}};
     const Os_ExpiryPointType   zero_point[] = {{0u, activate_a, 1u}};
     const Os_ExpiryPointType   bpoints[]    = {{1u, activate_b, 1u}};
     Os_ScheduleTableConfigType tables[9]    = {
@@ -450,10 +461,9 @@ int main(int argc, char **argv)
         {1u, 1u, 5u, bpoints, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
         {2u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
         {3u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u}};
-    Os_TimeConfigType time = {counters, 8u, alarms, 2u, 0u, 0u, 4u, action_error, tables, 4u, NULL};
-    Os_TargetConfigType config =
-        {tasks, 4u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
-    StatusType status;
+    Os_TimeConfigType   time   = {counters, 8u, alarms, 2u, 0u, 0u, 4u, action_error, tables, 4u, NULL};
+    Os_TargetConfigType config = {tasks, 4u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
+    StatusType          status;
     scenario = (argc == 2) ? argv[1] : "capacity";
     for (unsigned i = 0u; i < 9u; ++i)
     {
@@ -635,11 +645,7 @@ int main(int argc, char **argv)
     status = Os_TargetPrepare(&config);
     if (strncmp(scenario, "bad-", 4u) == 0)
     {
-        printf(
-            "timing_prepare case=%s status=%u ready=%d\n",
-            scenario,
-            (unsigned)status,
-            Os_TargetReady());
+        printf("timing_prepare case=%s status=%u ready=%d\n", scenario, (unsigned)status, Os_TargetReady());
         return (status == E_OK) ? 99 : 0;
     }
     if (status != E_OK)
@@ -648,9 +654,7 @@ int main(int argc, char **argv)
     }
     if ((strcmp(scenario, "category1") == 0) || (strcmp(scenario, "category2") == 0))
     {
-        vPortSetInterruptHandler(
-            (strcmp(scenario, "category1") == 0) ? 31u : 30u,
-            service_interrupt);
+        vPortSetInterruptHandler((strcmp(scenario, "category1") == 0) ? 31u : 30u, service_interrupt);
     }
     StartOS(strstr(scenario, "autostart-mode2") != NULL ? 2u : 1u);
     return 97;

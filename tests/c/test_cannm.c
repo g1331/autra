@@ -41,7 +41,8 @@ static unsigned       sm_timeout;
 static uint8          user_byte;
 static Std_ReturnType user_status;
 static PduIdType      user_confirmation;
-static Std_ReturnType user_trigger(PduIdType id, PduInfoType *info)
+static Std_ReturnType
+user_trigger(PduIdType id, PduInfoType *info)
 {
     TEST_ASSERT_EQUAL_UINT(19u, id);
     TEST_ASSERT_EQUAL_UINT(2u, info->SduLength);
@@ -49,12 +50,14 @@ static Std_ReturnType user_trigger(PduIdType id, PduInfoType *info)
     info->SduDataPtr[1] = 0x71u;
     return user_status;
 }
-static void user_result(PduIdType id, Std_ReturnType result)
+static void
+user_result(PduIdType id, Std_ReturnType result)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, result);
     user_confirmation = id;
 }
-void CanSM_TxTimeoutException(NetworkHandleType id)
+void
+CanSM_TxTimeoutException(NetworkHandleType id)
 {
     (void)id;
     ++sm_timeout;
@@ -62,22 +65,22 @@ void CanSM_TxTimeoutException(NetworkHandleType id)
 static boolean        locked;
 static uint8          transmitted_vector;
 static Std_ReturnType vector_status;
-void Nm_PncBitVectorRxIndication(NetworkHandleType network, const uint8 *data, boolean *relevant)
+void
+Nm_PncBitVectorRxIndication(NetworkHandleType network, const uint8 *data, boolean *relevant)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     *relevant = (*data & 2u) != 0u;
 }
-void Nm_PncBitVectorTxIndication(NetworkHandleType network, uint8 *data)
+void
+Nm_PncBitVectorTxIndication(NetworkHandleType network, uint8 *data)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     *data = 0x82u;
 }
-void Nm_PncBitVectorTxConfirmation(
-    NetworkHandleType network,
-    const uint8      *data,
-    Std_ReturnType    status)
+void
+Nm_PncBitVectorTxConfirmation(NetworkHandleType network, const uint8 *data, Std_ReturnType status)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
@@ -89,31 +92,36 @@ static uint8          wake_data[LENGTH];
 static Std_ReturnType admission;
 static uint8          dev_error;
 static uint8          dev_service;
-void                  Nm_RemoteSleepIndication(NetworkHandleType network)
+void
+Nm_RemoteSleepIndication(NetworkHandleType network)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     ++remote;
 }
-void Nm_RemoteSleepCancellation(NetworkHandleType network)
+void
+Nm_RemoteSleepCancellation(NetworkHandleType network)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     ++cancelled;
 }
-void Nm_CoordReadyToSleepIndication(NetworkHandleType network)
+void
+Nm_CoordReadyToSleepIndication(NetworkHandleType network)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     ++ready;
 }
-void Nm_CoordReadyToSleepCancellation(NetworkHandleType network)
+void
+Nm_CoordReadyToSleepCancellation(NetworkHandleType network)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
     ++withdrawn;
 }
-void Nm_CarWakeUpIndication(NetworkHandleType network)
+void
+Nm_CarWakeUpIndication(NetworkHandleType network)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_GetPduData(network, wake_data));
@@ -137,19 +145,22 @@ static const CanNm_ChannelConfigType channel = {
     .wait_sleep     = 4u};
 static const CanNm_ConfigType active = {&channel, 1u, &rx, 1u, FALSE};
 
-void SchM_Enter_CanNm_CANNM_STATE(void)
+void
+SchM_Enter_CanNm_CANNM_STATE(void)
 {
     TEST_ASSERT_FALSE(locked);
     locked = TRUE;
 }
 
-void SchM_Exit_CanNm_CANNM_STATE(void)
+void
+SchM_Exit_CanNm_CANNM_STATE(void)
 {
     TEST_ASSERT_TRUE(locked);
     locked = FALSE;
 }
 
-static void notify(NetworkHandleType network, Notice value)
+static void
+notify(NetworkHandleType network, Notice value)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(NETWORK, network);
@@ -157,45 +168,55 @@ static void notify(NetworkHandleType network, Notice value)
     notice = value;
 }
 
-void Nm_NetworkStartIndication(NetworkHandleType network)
+void
+Nm_NetworkStartIndication(NetworkHandleType network)
 {
     notify(network, START);
 }
-void Nm_NetworkMode(NetworkHandleType network)
+void
+Nm_NetworkMode(NetworkHandleType network)
 {
     notify(network, NETWORK_MODE);
 }
-void Nm_PrepareBusSleepMode(NetworkHandleType network)
+void
+Nm_PrepareBusSleepMode(NetworkHandleType network)
 {
     notify(network, PREPARE);
 }
-void Nm_BusSleepMode(NetworkHandleType network)
+void
+Nm_BusSleepMode(NetworkHandleType network)
 {
     notify(network, SLEEP);
 }
-void Nm_TxTimeoutException(NetworkHandleType network)
+void
+Nm_TxTimeoutException(NetworkHandleType network)
 {
     notify(network, TX_FAILURE);
 }
 
-void SchM_Enter_LSduR_LSDUR_STATE(void)
+void
+SchM_Enter_LSduR_LSDUR_STATE(void)
 {
     SchM_Enter_CanNm_CANNM_STATE();
 }
-void SchM_Exit_LSduR_LSDUR_STATE(void)
+void
+SchM_Exit_LSduR_LSDUR_STATE(void)
 {
     SchM_Exit_CanNm_CANNM_STATE();
 }
-void SchM_Enter_PduR_PDUR_STATE(void)
+void
+SchM_Enter_PduR_PDUR_STATE(void)
 {
     SchM_Enter_CanNm_CANNM_STATE();
 }
-void SchM_Exit_PduR_PDUR_STATE(void)
+void
+SchM_Exit_PduR_PDUR_STATE(void)
 {
     SchM_Exit_CanNm_CANNM_STATE();
 }
 
-Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *pdu)
+Std_ReturnType
+CanIf_Transmit(PduIdType id, const PduInfoType *pdu)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(TX, id);
@@ -209,7 +230,8 @@ Std_ReturnType CanIf_Transmit(PduIdType id, const PduInfoType *pdu)
     return admission;
 }
 
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(31u, module);
@@ -219,7 +241,8 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uin
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(31u, module);
@@ -230,7 +253,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 servi
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     static const LSduR_RxRouteType lower_rx = {17u, RX, CanNm_RxIndication};
     static const LSduR_TxRouteType lower_tx =
@@ -250,13 +274,15 @@ void setUp(void)
     CanNm_Init(&active);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(locked);
     TEST_ASSERT_EQUAL_UINT(0u, dev_error);
 }
 
-static void expect_state(Nm_StateType expected_state, Nm_ModeType expected_mode)
+static void
+expect_state(Nm_StateType expected_state, Nm_ModeType expected_mode)
 {
     Nm_StateType state = NM_STATE_UNINIT;
     Nm_ModeType  mode  = (Nm_ModeType)0xffu;
@@ -265,13 +291,15 @@ static void expect_state(Nm_StateType expected_state, Nm_ModeType expected_mode)
     TEST_ASSERT_EQUAL_UINT(expected_mode, mode);
 }
 
-static void expect_notice(Notice expected)
+static void
+expect_notice(Notice expected)
 {
     TEST_ASSERT_EQUAL_UINT(expected, notice);
     notice = NONE;
 }
 
-static void tick(uint8 count)
+static void
+tick(uint8 count)
 {
     for (uint8 i = 0u; i < count; ++i)
     {
@@ -279,7 +307,8 @@ static void tick(uint8 count)
     }
 }
 
-static void receive(uint8 cbv)
+static void
+receive(uint8 cbv)
 {
     uint8             bytes[LENGTH] = {0x1bu, cbv, 0xffu, 0xffu};
     const PduInfoType pdu           = {bytes, NULL_PTR, LENGTH};
@@ -289,7 +318,8 @@ static void receive(uint8 cbv)
 /* Verifies: SWS_CanNm_00091–00094, 00096, 00097, 00102, 00106, 00108, 00109 */
 /* Verifies: SWS_CanNm_00114, 00126, 00141, 00143, 00144, 00147, 00314 */
 /* Verifies[CanNm]: SWS_BSW_00071 */
-static void test_SWS_CanNm_00248_passive_start_and_timed_sleep_deliver_notices(void)
+static void
+test_SWS_CanNm_00248_passive_start_and_timed_sleep_deliver_notices(void)
 {
     tick(2u);
     expect_state(NM_STATE_BUS_SLEEP, NM_MODE_BUS_SLEEP);
@@ -322,7 +352,8 @@ static void test_SWS_CanNm_00248_passive_start_and_timed_sleep_deliver_notices(v
 }
 
 /* Verifies: SWS_CanNm_00040, 00100, 00103, 00104, 00120, 00121, 00129 */
-static void test_SWS_CanNm_00005_repeat_message_uses_offset_and_cycle(void)
+static void
+test_SWS_CanNm_00005_repeat_message_uses_offset_and_cycle(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
     tick(1u);
@@ -354,7 +385,8 @@ static void test_SWS_CanNm_00005_repeat_message_uses_offset_and_cycle(void)
 }
 
 /* Verifies: SWS_CanNm_00105, 00118, 00315 */
-static void test_SWS_CanNm_00124_only_prepare_sleep_restarts_on_rx(void)
+static void
+test_SWS_CanNm_00124_only_prepare_sleep_restarts_on_rx(void)
 {
     receive(0u);
     tick(1u);
@@ -381,7 +413,8 @@ static void test_SWS_CanNm_00124_only_prepare_sleep_restarts_on_rx(void)
 }
 
 /* Verifies: SWS_CanNm_00098, 00099, 00206, 00246 */
-static void test_SWS_CanNm_00109_sleep_deadline_restarts_on_rx_and_successful_tx(void)
+static void
+test_SWS_CanNm_00109_sleep_deadline_restarts_on_rx_and_successful_tx(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_PassiveStartUp(NETWORK));
     tick(7u);
@@ -408,7 +441,8 @@ static void test_SWS_CanNm_00109_sleep_deadline_restarts_on_rx_and_successful_tx
 
 /* Verifies: SWS_CanNm_00132, 00133, 00138, 00219, 00220, 00222, 00231 */
 /* Verifies[CanNm]: SWS_BSW_00239–00242 */
-static void test_last_accepted_frame(void)
+static void
+test_last_accepted_frame(void)
 {
     uint8       data[LENGTH]        = {0x34u, 0u, 0xaau, 0xbbu};
     uint8       output[LENGTH + 1u] = {0x55u, 0u, 0u, 0u, 0xccu};
@@ -447,7 +481,8 @@ static void test_last_accepted_frame(void)
 /* Verifies: SWS_CanNm_00025, 00035, 00127, 00159, 00160, 00336, 00351, 91001 */
 /* Verifies: SWS_CanNm_00217, 00218, 00266, 00268, 00352, 00501, 91002 */
 /* Verifies[CanNm]: SWS_BSW_00072, 00156, 00243 */
-static void test_user_bytes_trigger_and_sleep_only_deinit(void)
+static void
+test_user_bytes_trigger_and_sleep_only_deinit(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.user_offset             = 2u;
@@ -495,7 +530,8 @@ static void test_user_bytes_trigger_and_sleep_only_deinit(void)
 
 /* Verifies: SWS_CanNm_00334, 00335, 00401, 00156, 00157, 00069, 00071, 00073 */
 /* Verifies: SWS_CanNm_00023, 00052, 00238, 00237, 00512 */
-static void test_burst_counts_only_admissions_and_reduction_is_normal_only(void)
+static void
+test_burst_counts_only_admissions_and_reduction_is_normal_only(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.immediate               = 2u;
@@ -532,7 +568,8 @@ static void test_burst_counts_only_admissions_and_reduction_is_normal_only(void)
 
 /* Verifies: SWS_CanNm_00130, 00149–00151, 00154, 00181, 00187, 00341, 00342, 00348, 00405–00408 */
 /* Verifies: SWS_CanNm_00153, 00185, 00226, 00227, 00249, 00280, 00282, 00338, 00340 */
-static void test_sleep_edges_and_filtered_wakeup_use_the_current_frame(void)
+static void
+test_sleep_edges_and_filtered_wakeup_use_the_current_frame(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.coordinator             = TRUE;
@@ -575,7 +612,8 @@ static void test_sleep_edges_and_filtered_wakeup_use_the_current_frame(void)
 
 /* Verifies: SWS_CanNm_00409–00414, 00502, 00503, 00515–00518, 00064–00066, 00446 */
 /* Verifies: SWS_CanNm_00061, 00344, 00346, 00500, 00228 */
-static void test_static_pn_relevance_confirmation_and_timeout(void)
+static void
+test_static_pn_relevance_confirmation_and_timeout(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.pn_length               = 1u;
@@ -625,7 +663,8 @@ static void test_static_pn_relevance_confirmation_and_timeout(void)
 
 /* Verifies: SWS_CanNm_00327–00330, 00333, 00450, 00510, 00512 */
 /* Verifies: SWS_CanNm_00331 */
-static void test_user_ipdu_routes_both_ways_and_keeps_last_bytes(void)
+static void
+test_user_ipdu_routes_both_ways_and_keeps_last_bytes(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.com_user                = TRUE;
@@ -661,7 +700,8 @@ static void test_user_ipdu_routes_both_ways_and_keeps_last_bytes(void)
 
 /* Verifies: SWS_CanNm_00189, 00190, 00192, 00195, 00244, 00316, 00317, 00507 */
 /* Verifies[CanNm]: SWS_BSW_00037, 00042, 00045, 00049, 00050, 00201, 00203, 00212, 00255 */
-static void rejected_services_preserve_state_and_report_the_service(void)
+static void
+rejected_services_preserve_state_and_report_the_service(void)
 {
     CanNm_Init(NULL_PTR);
     TEST_ASSERT_EQUAL_UINT(5u, dev_error);
@@ -688,7 +728,8 @@ static void rejected_services_preserve_state_and_report_the_service(void)
 /* Verifies: SWS_CanNm_00116, 00117, 00119, 00122, 00123, 00128, 00137, 00193, 00194, 00402 */
 /* Verifies: SWS_CanNm_00208, 00211, 00213, 00214, 00221, 00223, 00247, 00255 */
 /* Verifies[CanNm]: SWS_BSW_00134, 00219, 00222 */
-static void repeat_timeouts_ready_request_and_immediate_restart(void)
+static void
+repeat_timeouts_ready_request_and_immediate_restart(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.active_bit              = TRUE;
@@ -746,7 +787,8 @@ static void repeat_timeouts_ready_request_and_immediate_restart(void)
 }
 
 /* Verifies: SWS_CanNm_00152, 00175, 00180, 00444, 00454 */
-static void pn_repeat_cancels_remote_sleep_and_restarts_the_burst(void)
+static void
+pn_repeat_cancels_remote_sleep_and_restarts_the_burst(void)
 {
     CanNm_ChannelConfigType selected = channel;
     selected.remote                  = 2u;
@@ -778,7 +820,8 @@ static void pn_repeat_cancels_remote_sleep_and_restarts_the_burst(void)
     TEST_ASSERT_EQUAL_UINT(count + 2u, sent);
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     RUN_TEST(rejected_services_preserve_state_and_report_the_service);

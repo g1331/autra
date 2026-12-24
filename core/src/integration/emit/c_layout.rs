@@ -358,7 +358,7 @@ pub(crate) fn contract_comment<'a>(
 }
 
 /// Soft line width for readable wrapping of generated C.
-const COLUMNS: usize = 100;
+const COLUMNS: usize = 120;
 
 fn fits(text: &str) -> bool {
     text.lines().all(|line| line.len() <= COLUMNS)
@@ -474,14 +474,23 @@ pub(crate) fn signature(
     end: &str,
     _sectioned: bool,
 ) -> String {
-    let head = format!("{prefix} {name}");
     let joined = params.join(", ");
+    if end.is_empty() {
+        let def_sig = format!("{name}({joined})");
+        if fits(&def_sig) || params.is_empty() {
+            return format!("{prefix}\n{def_sig}");
+        }
+        let aligned = align_declarations(params);
+        let items = aligned.join(",\n    ");
+        return format!("{prefix}\n{name}(\n    {items})");
+    }
+    let head = format!("{prefix} {name}");
     let one = format!("{head}({joined}){end}");
     if fits(&one) || params.is_empty() {
         return one;
     }
     let split_head = format!("{name}({joined}){end}");
-    if fits(&split_head) && prefix.contains("_CODE") {
+    if fits(&split_head) {
         return format!("{prefix}\n{split_head}");
     }
     let aligned = align_declarations(params);
@@ -503,9 +512,16 @@ pub(crate) fn parameter(native_type: &str, name: &str) -> String {
 
 /// A call statement `{indent}{head}({args}){end}`; long argument lists wrap one per line.
 pub(crate) fn call(indent: &str, head: &str, args: &[String], end: &str) -> String {
-    let one = format!("{indent}{head}({}){end}", args.join(", "));
+    let joined = args.join(", ");
+    let one = format!("{indent}{head}({joined}){end}");
     if fits(&one) || args.is_empty() {
         return one;
+    }
+    if let Some((lhs, rhs)) = head.split_once(" = ") {
+        let broken = format!("{indent}{lhs} =\n{indent}    {rhs}({joined}){end}");
+        if fits(&broken) {
+            return broken;
+        }
     }
     let items = args.join(&format!(",\n{indent}    "));
     format!("{indent}{head}(\n{indent}    {items}){end}")
@@ -588,7 +604,7 @@ pub(crate) fn initializer(declaration: &str, attribute: &str, items: &[Item]) ->
     format!("{open}\n{body}}};")
 }
 
-/// A preprocessor disjunction; long conditions pack to 100 columns with left-aligned continuations.
+/// A preprocessor disjunction; long conditions pack to 120 columns with left-aligned continuations.
 pub(crate) fn condition(directive: &str, clauses: &[String]) -> String {
     let one = format!("#{directive} {}", clauses.join(" || "));
     if fits(&one) || clauses.len() <= 1 {
@@ -768,11 +784,80 @@ pub(crate) fn release_check(consumer: &str, header: &str, prefix: &str) -> Strin
 /// single blank lines, consecutive `#define` alignment/wrapping, consecutive designated
 /// initializers, and consecutive declarations/assignments (never bleeding across blank lines).
 pub(crate) fn normalize_c_formatting(source: &str) -> String {
-    let step1 = collapse_blank_lines(source);
+    let step0 = break_definition_return_types(source);
+    let step1 = collapse_blank_lines(&step0);
     let step2 = align_define_runs(&step1);
     let step3 = align_designated_init_runs(&step2);
     let step4 = align_decl_and_assign_runs(&step3);
     align_trailing_comment_runs(&step4)
+}
+
+fn break_definition_return_types(source: &str) -> String {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut out = String::with_capacity(source.len() + 256);
+    let mut in_block = false;
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i];
+        let was_block = in_block;
+        let _ = update_block_comment_state(line, &mut in_block);
+        if !was_block
+            && !in_block
+            && !line.is_empty()
+            && !line.starts_with(' ')
+            && !line.starts_with('\t')
+            && !line.starts_with('#')
+            && !line.starts_with("typedef ")
+            && !line.contains('=')
+            && !line.trim_end().ends_with(';')
+            && let Some(open_paren) = line.find('(')
+        {
+            let mut depth = 0i32;
+            let mut close_line = None;
+            'scan: for (j, candidate) in lines.iter().enumerate().skip(i) {
+                for b in candidate.bytes() {
+                    if b == b'(' {
+                        depth += 1;
+                    } else if b == b')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            close_line = Some(j);
+                            break 'scan;
+                        }
+                    }
+                }
+            }
+            if let Some(j) = close_line
+                && lines.get(j + 1).is_some_and(|next| *next == "{")
+            {
+                let before_paren = line[..open_paren].trim_end();
+                let bytes = before_paren.as_bytes();
+                let mut name_start = bytes.len();
+                while name_start > 0
+                    && (bytes[name_start - 1].is_ascii_alphanumeric()
+                        || bytes[name_start - 1] == b'_')
+                {
+                    name_start -= 1;
+                }
+                if name_start > 0 && name_start < bytes.len() {
+                    let prefix = before_paren[..name_start].trim_end();
+                    let rest = &line[name_start..];
+                    if !prefix.is_empty() && !prefix.contains('(') && !prefix.contains(')') {
+                        out.push_str(prefix);
+                        out.push('\n');
+                        out.push_str(rest);
+                        out.push('\n');
+                        i += 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+        i += 1;
+    }
+    out
 }
 
 fn update_block_comment_state(line: &str, in_block: &mut bool) -> bool {
@@ -920,7 +1005,7 @@ fn flush_define_run(run: &[DefineLine], out: &mut String) {
                 if raw_with_cmt > COLUMNS {
                     out.push_str(&render_wrapped_define(&run[start]));
                 } else {
-                    // 99..=100 col `#define ... /**< ... */`: hoist comment above to avoid `*/` wrap.
+                    // 119..=120 col `#define ... /**< ... */`: hoist comment above to avoid `*/` wrap.
                     let body = cmt.trim_start_matches("/**<").trim_end_matches("*/").trim();
                     out.push_str(&format!(
                         "/** {body} */\n#define {} {}\n",
@@ -1159,13 +1244,24 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
                 original: line.to_owned(),
             });
         }
-        let is_sectioned_array = lhs.rsplit_once(' ').is_some_and(|(left, right)| {
-            left.ends_with(']')
-                && (right.contains("_VAR_")
-                    || right.contains("_CONST_")
-                    || right.contains("_CONFIG_DATA_"))
-        });
-        if (!lhs.contains(' ') && !lhs.contains('(')) || is_sectioned_array {
+        if let Some((left, right)) = lhs.rsplit_once(' ')
+            && left.ends_with(']')
+            && (right.contains("_VAR_")
+                || right.contains("_CONST_")
+                || right.contains("_CONFIG_DATA_"))
+            && let Some((ty, stars, rest)) = split_simple_declaration(left)
+        {
+            return Some(DeclOrAssign {
+                indent: indent.to_owned(),
+                decl: Some((ty.to_owned(), stars.to_owned(), format!("{rest} {right}"))),
+                assign_lhs: None,
+                assign_rhs: Some(rhs.to_owned()),
+                tail: String::new(),
+                comment,
+                original: line.to_owned(),
+            });
+        }
+        if !lhs.contains(' ') && !lhs.contains('(') {
             return Some(DeclOrAssign {
                 indent: indent.to_owned(),
                 decl: None,
@@ -1495,14 +1591,14 @@ mod tests {
         );
         let long = signature(
             "RTE_CODE StatusType",
-            "OsService_SystemCounter_GetCounterValue",
+            "OsService_SystemCounter_GetExtendedCounterValue",
             &params,
             "",
             true,
         );
         assert_eq!(
             long,
-            "RTE_CODE StatusType\nOsService_SystemCounter_GetCounterValue(CounterType CounterID, TimeInMicrosecondsType *Value)"
+            "RTE_CODE StatusType\nOsService_SystemCounter_GetExtendedCounterValue(CounterType CounterID, TimeInMicrosecondsType *Value)"
         );
         let very_long = signature(
             "RTE_Rte_CODE StatusType",
@@ -1529,7 +1625,7 @@ mod tests {
         );
         assert_eq!(
             cond,
-            "#if defined(RTE_EchoApplication_STOP_SEC_VAR_INIT_UNSPECIFIED) || \\\n    defined(RTE_Ecu_START_SEC_CODE) || defined(RTE_Ecu_STOP_SEC_CODE)\n"
+            "#if defined(RTE_EchoApplication_STOP_SEC_VAR_INIT_UNSPECIFIED) || defined(RTE_Ecu_START_SEC_CODE) || \\\n    defined(RTE_Ecu_STOP_SEC_CODE)\n"
         );
     }
 

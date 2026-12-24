@@ -49,12 +49,10 @@ CAN_CODE uint64 Can_InternalHostTransmitToken(void);
 CAN_CODE Std_ReturnType Can_InternalHostCompleteTransmit(PduIdType handle, uint64 token);
 
 /* A nonnull input has storage for at least eight bytes. Only dlc bytes are read. */
-CAN_CODE Ecu_StatusType
-Can_InternalInject(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms);
+CAN_CODE Ecu_StatusType Can_InternalInject(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms);
 
 /* Private ingress for a frame already accepted by the platform, not host admission. */
-CAN_CODE Ecu_StatusType
-Can_InternalRxIndication(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms);
+CAN_CODE Ecu_StatusType Can_InternalRxIndication(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms);
 
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"

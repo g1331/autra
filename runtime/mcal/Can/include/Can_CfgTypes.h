@@ -77,10 +77,10 @@ typedef struct
     uint8                   controller;      /**< Driver controller identifier. */
     uint8                   can_if;          /**< CanIf controller used in callbacks. */
     uint32                  nominal_bitrate; /**< Configured nominal rate in bit/s. */
-    uint32                  data_bitrate; /**< Configured FD rate in bit/s, zero for Classical. */
-    boolean                 brs;          /**< Select FD data bitrate on transmission. */
-    const Can_BaudrateType *rates;        /**< Selectable nominal rates. */
-    uint32                  rate_count;   /**< Number of rate entries. */
+    uint32                  data_bitrate;    /**< Configured FD rate in bit/s, zero for Classical. */
+    boolean                 brs;             /**< Select FD data bitrate on transmission. */
+    const Can_BaudrateType *rates;           /**< Selectable nominal rates. */
+    uint32                  rate_count;      /**< Number of rate entries. */
 } Can_ControllerConfigType;
 
 /** One configured hardware object in the driver's shared handle namespace. */
@@ -98,11 +98,11 @@ typedef struct
 {
     /** Synchronous sink for each frame; NULL selects the linked queued adapter. Set by the
      * generated host configuration, no ECUC parameter. */
-    Can_TxSinkType sink;
-    uint32         nominal_bitrate; /**< CanControllerBaudRate in bits per second. */
-    uint32  data_bitrate; /**< CanControllerFdBaudRate in bits per second; zero disables FD. */
-    boolean brs; /**< CanControllerTxBitRateSwitch; TRUE selects the data bitrate for FD Tx. */
-    uint8   fd_padding;                               /**< CanFdPaddingValue of the transmit HOH. */
+    Can_TxSinkType                  sink;
+    uint32                          nominal_bitrate; /**< CanControllerBaudRate in bits per second. */
+    uint32                          data_bitrate; /**< CanControllerFdBaudRate in bits per second; zero disables FD. */
+    boolean                         brs; /**< CanControllerTxBitRateSwitch; TRUE selects the data bitrate for FD Tx. */
+    uint8                           fd_padding;       /**< CanFdPaddingValue of the transmit HOH. */
     const Can_ControllerConfigType *controllers;      /**< Generated controller rows. */
     uint16                          controller_count; /**< Number of controller rows. */
     const Can_HohConfigType        *hardware;         /**< Generated hardware objects. */

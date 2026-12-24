@@ -18,11 +18,9 @@
 
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
-OS_MEMMAP static EventMaskType
-    task_events[OS_MAX_TASKS]; /**< Stored Task event bits; OS port lock; no Init reset. */
+OS_MEMMAP static EventMaskType task_events[OS_MAX_TASKS]; /**< Stored Task event bits; OS port lock; no Init reset. */
 
-OS_MEMMAP static EventMaskType
-    wait_masks[OS_MAX_TASKS]; /**< Task wait predicates; OS port lock; no Init reset. */
+OS_MEMMAP static EventMaskType wait_masks[OS_MAX_TASKS]; /**< Task wait predicates; OS port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -34,36 +32,40 @@ OS_MEMMAP static EventMaskType
 
 #define OS_START_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
-OS_MEMMAP static uint8
-    task_waiting[OS_MAX_TASKS]; /**< Task waiting flags; OS port lock; no Init reset. */
+OS_MEMMAP static uint8 task_waiting[OS_MAX_TASKS]; /**< Task waiting flags; OS port lock; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_8
 #include "Os_MemMap.h"
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_BackendResetTaskEvents(uint32 index)
+OS_MEMMAP void
+Os_BackendResetTaskEvents(uint32 index)
 {
     task_events[index]  = 0u;
     task_waiting[index] = 0u;
     wait_masks[index]   = 0u;
 }
 
-OS_MEMMAP uint8 Os_BackendTaskWaiting(uint32 index)
+OS_MEMMAP uint8
+Os_BackendTaskWaiting(uint32 index)
 {
     return task_waiting[index];
 }
 
-OS_MEMMAP EventMaskType Os_BackendTaskEvents(uint32 index)
+OS_MEMMAP EventMaskType
+Os_BackendTaskEvents(uint32 index)
 {
     return task_events[index];
 }
 
-OS_MEMMAP EventMaskType Os_BackendWaitMask(uint32 index)
+OS_MEMMAP EventMaskType
+Os_BackendWaitMask(uint32 index)
 {
     return wait_masks[index];
 }
 
-OS_MEMMAP StatusType Os_BackendWait(EventMaskType mask)
+OS_MEMMAP StatusType
+Os_BackendWait(EventMaskType mask)
 {
     const uint32 index = Os_BackendCurrentTaskIndex();
     if (index == OS_MAX_TASKS)
@@ -105,7 +107,8 @@ OS_MEMMAP StatusType Os_BackendWait(EventMaskType mask)
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_BackendClear(EventMaskType mask)
+OS_MEMMAP StatusType
+Os_BackendClear(EventMaskType mask)
 {
     const uint32 index = Os_BackendCurrentTaskIndex();
     if (index == OS_MAX_TASKS)
@@ -125,7 +128,8 @@ OS_MEMMAP StatusType Os_BackendClear(EventMaskType mask)
     return E_OK;
 }
 
-OS_MEMMAP StatusType Os_BackendEvent(TaskType id, EventMaskType mask, EventMaskRefType output)
+OS_MEMMAP StatusType
+Os_BackendEvent(TaskType id, EventMaskType mask, EventMaskRefType output)
 {
     uint32     index;
     StatusType status = E_OK;

@@ -18,7 +18,8 @@
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_HostTextByte(Os_HostTextType *text, char value)
+OS_MEMMAP void
+Os_HostTextByte(Os_HostTextType *text, char value)
 {
     if ((text->failed == 0) && (text->length < text->capacity))
     {
@@ -31,7 +32,8 @@ OS_MEMMAP void Os_HostTextByte(Os_HostTextType *text, char value)
     }
 }
 
-OS_MEMMAP void Os_HostTextAppend(Os_HostTextType *text, const char *value)
+OS_MEMMAP void
+Os_HostTextAppend(Os_HostTextType *text, const char *value)
 {
     size_t index = 0u;
     while ((text->failed == 0) && (value[index] != '\0'))
@@ -41,7 +43,8 @@ OS_MEMMAP void Os_HostTextAppend(Os_HostTextType *text, const char *value)
     }
 }
 
-OS_MEMMAP void Os_HostTextField(Os_HostTextType *text, const char *name, uint64_t value)
+OS_MEMMAP void
+Os_HostTextField(Os_HostTextType *text, const char *name, uint64_t value)
 {
     char     digits[20];
     size_t   count     = 0u;
@@ -60,7 +63,8 @@ OS_MEMMAP void Os_HostTextField(Os_HostTextType *text, const char *name, uint64_
     }
 }
 
-OS_MEMMAP void Os_HostTextHex(Os_HostTextType *text, uint64_t value, size_t width, int uppercase)
+OS_MEMMAP void
+Os_HostTextHex(Os_HostTextType *text, uint64_t value, size_t width, int uppercase)
 {
     const char *digits = (uppercase == 0) ? "0123456789abcdef" : "0123456789ABCDEF";
     if ((width == 0u) || (width > 16u) || ((uppercase != 0) && (uppercase != 1)))
@@ -82,7 +86,8 @@ OS_MEMMAP void Os_HostTextHex(Os_HostTextType *text, uint64_t value, size_t widt
     }
 }
 
-OS_MEMMAP int Os_HostTextWrite(const Os_HostTextType *text)
+OS_MEMMAP int
+Os_HostTextWrite(const Os_HostTextType *text)
 {
     int result = 0;
     if ((text->failed == 0) && (text->length <= text->capacity))

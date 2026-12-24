@@ -60,8 +60,8 @@ typedef struct
     ScheduleTableStatusType status;    /**< Current SCHEDULETABLE_* state. */
     uint32                  point;     /**< Index of the next expiry point. */
     TickType                remaining; /**< Counter ticks until the next point/final delay. */
-    uint32                  next; /**< Successor table index; OS_MAX_SCHEDULE_TABLES means none. */
-    uint32 previous; /**< Predecessor table index; OS_MAX_SCHEDULE_TABLES means none. */
+    uint32                  next;      /**< Successor table index; OS_MAX_SCHEDULE_TABLES means none. */
+    uint32                  previous;  /**< Predecessor table index; OS_MAX_SCHEDULE_TABLES means none. */
 } Os_ArtiScheduleStateType;
 
 #define OS_START_SEC_VAR_CLEARED_64
@@ -166,7 +166,7 @@ typedef struct
     uint32                  internal_depth; /**< Nested internal-origin scopes to restore. */
     uint32                  service_depth;  /**< Nested service scopes to restore. */
     StatusType              access_status;  /**< Suspended caller access-guard result. */
-    Arti_AddressCaptureType address; /**< Suspended caller lossless address/status capture. */
+    Arti_AddressCaptureType address;        /**< Suspended caller lossless address/status capture. */
 } Os_ArtiCallerType;
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"

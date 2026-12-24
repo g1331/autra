@@ -101,12 +101,14 @@ static unsigned       tx_results;
 static Std_ReturnType tx_last;
 static unsigned       rx_com_errors;
 
-static void CanTpFuzz_Fail(int line, const char *condition)
+static void
+CanTpFuzz_Fail(int line, const char *condition)
 {
     (void)fprintf(stderr, "cantp_receive.c:%d: check failed: %s\n", line, condition);
     abort();
 }
-static boolean take(uint8 *value)
+static boolean
+take(uint8 *value)
 {
     boolean available = FALSE;
     if (input_at < input_size)
@@ -118,12 +120,14 @@ static boolean take(uint8 *value)
     return available;
 }
 /* CanTp calls PduR, LSduR and Det outside its area (ADR 0018); a held area aborts here. */
-static void outside(void)
+static void
+outside(void)
 {
     SchM_Enter_CanTp_CANTP_STATE();
     SchM_Exit_CanTp_CANTP_STATE();
 }
-static void close_reception(void)
+static void
+close_reception(void)
 {
     free(rx_buffer);
     rx_buffer    = NULL_PTR;
@@ -133,11 +137,8 @@ static void close_reception(void)
 
 /* An SF or FF opens a reception (SWS_CanTp_00079); a reception in progress has ended with
  * its indication first (SWS_CanTp_00057 table 1, 00084). */
-BufReq_ReturnType PduR_CanTpStartOfReception(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType      length,
-    PduLengthType     *available)
+BufReq_ReturnType
+PduR_CanTpStartOfReception(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available)
 {
     outside();
     CHECK(running && id == UPPER_RX && !rx_open && length > 0u);
@@ -161,10 +162,8 @@ BufReq_ReturnType PduR_CanTpStartOfReception(
 }
 /* Only an accepted reception copies, never beyond its length or the free buffer last
  * reported: CTS waits until the next block fits (SWS_CanTp_00080, 00222, 00224). */
-BufReq_ReturnType PduR_CanTpCopyRxData(
-    PduIdType          id,
-    const PduInfoType *info,
-    PduLengthType     *available)
+BufReq_ReturnType
+PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available)
 {
     outside();
     CHECK(running && id == UPPER_RX && rx_open && info != NULL_PTR && available != NULL_PTR);
@@ -188,7 +187,8 @@ BufReq_ReturnType PduR_CanTpCopyRxData(
 }
 /* Exactly one indication ends each accepted reception; E_OK only for the whole N-SDU
  * (SWS_CanTp_00084, 00081, 00339), E_NOT_OK after a successful cancellation (00263). */
-void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
+void
+PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
     outside();
     CHECK(running && id == UPPER_RX && rx_open);
@@ -198,11 +198,8 @@ void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     close_reception();
 }
 /* Each segment's data, within the accepted N-SDU (SWS_CanTp_00086, 00299). */
-BufReq_ReturnType PduR_CanTpCopyTxData(
-    PduIdType            id,
-    const PduInfoType   *info,
-    const RetryInfoType *retry,
-    PduLengthType       *available)
+BufReq_ReturnType
+PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available)
 {
     (void)retry;
     outside();
@@ -221,7 +218,8 @@ BufReq_ReturnType PduR_CanTpCopyTxData(
 }
 /* Exactly one confirmation ends each accepted transmission, E_OK only after all of its data
  * (SWS_CanTp_00090, 00204, 00205). */
-void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
+void
+PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     outside();
     CHECK(running && id == UPPER_TX && tx_open);
@@ -233,7 +231,8 @@ void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 /* One frame at a time on the Tx N-PDU until its confirmation (SWS_CanTp_00075, 00248),
  * always eight bytes with the unused bytes of an SF, CF or FC set to the padding byte
  * (SWS_CanTp_00347, 00348). */
-Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+Std_ReturnType
+LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     const uint8 *frame;
     uint8        used = 8u;
@@ -280,7 +279,8 @@ Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfo
     }
     return lower_result;
 }
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     outside();
     CHECK(ModuleId == 35u && InstanceId == 0u && ErrorId != 0u);
@@ -292,7 +292,8 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
 }
 
 /* Timers of 2 to 9 periods, any legal N-SDU limit, WFTmax, padding byte and period. */
-static void configure(void)
+static void
+configure(void)
 {
     uint8 value = 0u;
     if (take(&value))
@@ -324,7 +325,8 @@ static void configure(void)
         config.padding = value;
     }
 }
-static void restart(void)
+static void
+restart(void)
 {
     CanTp_Init(&(const CanTp_ConfigType){&config, 1u});
     running       = TRUE;
@@ -334,7 +336,8 @@ static void restart(void)
     close_reception();
     tx_open = FALSE;
 }
-static void cooperate(void)
+static void
+cooperate(void)
 {
     start_result   = BUFREQ_OK;
     copy_rx_result = BUFREQ_OK;
@@ -346,13 +349,14 @@ static void cooperate(void)
 /* A valid 32-bit FF whose length exceeds PduLengthType still replaces an owed FC(OVFLW)
  * (SWS_CanTp_00057 table 1) and reports CANTP_E_COM without admitting a truncated N-SDU to
  * PduR (SWS_CanTp_00352). */
-static boolean unrepresentable_first_frame(const uint8 *bytes, PduLengthType length)
+static boolean
+unrepresentable_first_frame(const uint8 *bytes, PduLengthType length)
 {
     boolean unrepresentable = FALSE;
     if ((length == 8u) && (bytes[0] == 0x10u) && (bytes[1] == 0x00u))
     {
-        const uint32 extended = ((uint32)bytes[2] << 24u) | ((uint32)bytes[3] << 16u) |
-            ((uint32)bytes[4] << 8u) | (uint32)bytes[5];
+        const uint32 extended =
+            ((uint32)bytes[2] << 24u) | ((uint32)bytes[3] << 16u) | ((uint32)bytes[4] << 8u) | (uint32)bytes[5];
         if ((extended > 4095u) && ((uint32)(PduLengthType)extended != extended))
         {
             unrepresentable = TRUE;
@@ -360,14 +364,15 @@ static boolean unrepresentable_first_frame(const uint8 *bytes, PduLengthType len
     }
     return unrepresentable;
 }
-static void receive(PduIdType id, const uint8 *bytes, PduLengthType length, boolean metadata)
+static void
+receive(PduIdType id, const uint8 *bytes, PduLengthType length, boolean metadata)
 {
     /* An exactly sized copy, so that reading past the frame is reported. */
-    uint8            *frame         = malloc(length);
-    uint8             tag           = 0u;
-    const PduInfoType info          = {frame, metadata ? &tag : NULL_PTR, length};
-    const boolean replaces_overflow = running && !metadata && (id == RX_NPDU) && overflow_owed &&
-        unrepresentable_first_frame(bytes, length);
+    uint8            *frame = malloc(length);
+    uint8             tag   = 0u;
+    const PduInfoType info  = {frame, metadata ? &tag : NULL_PTR, length};
+    const boolean     replaces_overflow =
+        running && !metadata && (id == RX_NPDU) && overflow_owed && unrepresentable_first_frame(bytes, length);
     const unsigned com_before    = rx_com_errors;
     const unsigned starts_before = overflow_starts;
     CHECK(frame != NULL_PTR);
@@ -381,7 +386,8 @@ static void receive(PduIdType id, const uint8 *bytes, PduLengthType length, bool
     free(frame);
 }
 /* A main function, counting the periods of an owed FC(OVFLW) from the one after its FF. */
-static void tick(void)
+static void
+tick(void)
 {
     const boolean  busy   = frame_pending;
     const unsigned starts = overflow_starts;
@@ -391,22 +397,24 @@ static void tick(void)
     {
         ++overflow_periods;
         /* The period in which N_Ar elapses may end the reception before the FC goes. */
-        overflow_idle = overflow_idle ||
-            ((overflow_periods < config.n_ar) && !(busy || frame_pending || (sent != frames_sent)));
+        overflow_idle =
+            overflow_idle || ((overflow_periods < config.n_ar) && !(busy || frame_pending || (sent != frames_sent)));
         if (!overflow_idle && (overflow_periods >= config.n_ar))
         {
             overflow_owed = FALSE;
         }
     }
 }
-static void confirm(Std_ReturnType result)
+static void
+confirm(Std_ReturnType result)
 {
     frame_pending = FALSE;
     CanTp_TxConfirmation(TX_NPDU, result);
 }
 /* A transmission is accepted exactly when the module runs, the length is legal and the
  * channel is free (SWS_CanTp_00123, 00212). */
-static void transmit(PduLengthType length)
+static void
+transmit(PduLengthType length)
 {
     const PduInfoType info  = {NULL_PTR, NULL_PTR, length};
     const boolean     legal = (running && length > 0u && length <= config.maximum_length);
@@ -427,7 +435,8 @@ static void transmit(PduLengthType length)
 }
 /* Only a reception in progress is cancelled, and its indication reports E_NOT_OK, possibly
  * before the call returns (SWS_CanTp_00257, 00263). */
-static void cancel(PduIdType id)
+static void
+cancel(PduIdType id)
 {
     const boolean  open   = rx_open;
     const unsigned before = rx_results;
@@ -444,20 +453,20 @@ static void cancel(PduIdType id)
         }
     }
 }
-static void behave(uint8 value)
+static void
+behave(uint8 value)
 {
-    static const BufReq_ReturnType starts[4] =
-        {BUFREQ_OK, BUFREQ_OK, BUFREQ_E_NOT_OK, BUFREQ_E_OVFL};
-    static const BufReq_ReturnType copies[4] =
-        {BUFREQ_OK, BUFREQ_OK, BUFREQ_E_BUSY, BUFREQ_E_NOT_OK};
-    start_result          = starts[value & 3u];
-    copy_rx_result        = ((value & 4u) != 0u) ? BUFREQ_E_NOT_OK : BUFREQ_OK;
-    copy_tx_result        = copies[(value >> 3u) & 3u];
-    lower_result          = ((value & 0x20u) != 0u) ? E_NOT_OK : E_OK;
-    confirm_inside        = ((value & 0x40u) != 0u) ? TRUE : FALSE;
-    confirm_inside_result = ((value & 0x80u) != 0u) ? E_NOT_OK : E_OK;
+    static const BufReq_ReturnType starts[4] = {BUFREQ_OK, BUFREQ_OK, BUFREQ_E_NOT_OK, BUFREQ_E_OVFL};
+    static const BufReq_ReturnType copies[4] = {BUFREQ_OK, BUFREQ_OK, BUFREQ_E_BUSY, BUFREQ_E_NOT_OK};
+    start_result                             = starts[value & 3u];
+    copy_rx_result                           = ((value & 4u) != 0u) ? BUFREQ_E_NOT_OK : BUFREQ_OK;
+    copy_tx_result                           = copies[(value >> 3u) & 3u];
+    lower_result                             = ((value & 0x20u) != 0u) ? E_NOT_OK : E_OK;
+    confirm_inside                           = ((value & 0x40u) != 0u) ? TRUE : FALSE;
+    confirm_inside_result                    = ((value & 0x80u) != 0u) ? E_NOT_OK : E_OK;
 }
-static boolean receive_input(uint8 value)
+static boolean
+receive_input(uint8 value)
 {
     uint8               frame[8];
     const PduLengthType length = (PduLengthType)(1u + (value & 7u));
@@ -469,16 +478,13 @@ static boolean receive_input(uint8 value)
     }
     if (complete)
     {
-        receive(
-            (value & 0x80u) != 0u ? (PduIdType)(RX_NPDU + 1u) : RX_NPDU,
-            frame,
-            length,
-            (value & 0x40u) != 0u);
+        receive((value & 0x80u) != 0u ? (PduIdType)(RX_NPDU + 1u) : RX_NPDU, frame, length, (value & 0x40u) != 0u);
     }
     return complete;
 }
 
-static boolean set_receive_behavior(uint8 value)
+static boolean
+set_receive_behavior(uint8 value)
 {
     uint8         space    = 0u;
     const boolean complete = take(&space);
@@ -494,7 +500,8 @@ static boolean set_receive_behavior(uint8 value)
     return complete;
 }
 
-static void shutdown(void)
+static void
+shutdown(void)
 {
     /* No notification about pending sessions (SWS_CanTp_00200). */
     CanTp_Shutdown();
@@ -504,7 +511,8 @@ static void shutdown(void)
     tx_open = FALSE;
 }
 
-static void operate(void)
+static void
+operate(void)
 {
     uint8 op    = 0u;
     uint8 value = 0u;
@@ -583,7 +591,8 @@ static void operate(void)
 }
 /* Every session ends through its own completion or timeout (SWS_CanTp_00310, 00311,
  * 00313, 00316, 00280); then a new SF reception and an SF transmission succeed. */
-static void converge(void)
+static void
+converge(void)
 {
     static const uint8 single[8] = {0x02u, 0x5au, 0xa5u, 0xccu, 0xccu, 0xccu, 0xccu, 0xccu};
     unsigned           i;
@@ -618,7 +627,8 @@ static void converge(void)
     CHECK(tx_results == before + 1u && tx_last == E_OK && !frame_pending);
 }
 
-int CanTpFuzz_TestOneInput(const uint8 *data, size_t size)
+int
+CanTpFuzz_TestOneInput(const uint8 *data, size_t size)
 {
     input      = data;
     input_size = size;

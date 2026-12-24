@@ -31,11 +31,9 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "Nm.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Nm.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -173,8 +171,7 @@ NM_CODE Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle, uin
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType
-Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
+NM_CODE Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
 
 /** Request Repeat Message transmission on an active channel.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -240,8 +237,7 @@ NM_CODE void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType
-Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
+NM_CODE Std_ReturnType Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
 
 /** Publish an NM transmit confirmation timeout through the ECU runtime tracer.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -368,10 +364,8 @@ NM_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_PncBitVectorTxConfirmation(
-    NetworkHandleType NetworkHandle,
-    const uint8      *PncBitVectorPtr,
-    Std_ReturnType    result);
+NM_CODE void
+Nm_PncBitVectorTxConfirmation(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr, Std_ReturnType result);
 
 /** Replace the internal PNC request vector.
  * @param[in] NetworkHandle Configured ComM channel.

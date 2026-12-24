@@ -46,11 +46,8 @@
 #if (CRC_64_MODE == CRC_TABLE)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint64 Crc_CalculateCRC64(
-    const uint8 *Crc_DataPtr,
-    uint32       Crc_Length,
-    uint64       Crc_StartValue64,
-    boolean      Crc_IsFirstCall)
+CRC_CODE uint64
+Crc_CalculateCRC64(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint64 Crc_StartValue64, boolean Crc_IsFirstCall)
 {
     uint64 crc = Crc_IsFirstCall ? 0xFFFFFFFFFFFFFFFFu : (Crc_StartValue64 ^ 0xFFFFFFFFFFFFFFFFu);
     /* Four shifts per entry. The 16 remainders are local to this call. */
@@ -86,11 +83,8 @@ CRC_CODE uint64 Crc_CalculateCRC64(
 #elif (CRC_64_MODE == CRC_RUNTIME)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint64 Crc_CalculateCRC64(
-    const uint8 *Crc_DataPtr,
-    uint32       Crc_Length,
-    uint64       Crc_StartValue64,
-    boolean      Crc_IsFirstCall)
+CRC_CODE uint64
+Crc_CalculateCRC64(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint64 Crc_StartValue64, boolean Crc_IsFirstCall)
 {
     uint64 crc = Crc_IsFirstCall ? 0xFFFFFFFFFFFFFFFFu : (Crc_StartValue64 ^ 0xFFFFFFFFFFFFFFFFu);
     for (uint32 index = 0u; index < Crc_Length; ++index)

@@ -144,14 +144,14 @@ typedef struct
 /** Immutable driver configuration set passed to Adc_Init (SWS_Adc_00505). */
 typedef struct
 {
-    const Adc_GroupConfigType *groups;      /**< Array of group_count group descriptors. */
-    uint16                     group_count; /**< Number of configured groups (1..ADC_MAX_GROUPS). */
-    boolean                    dev_error_detect; /**< TRUE when AdcDevErrorDetect is enabled. */
-    boolean                    deinit_api;       /**< TRUE when AdcDeInitApi is enabled. */
-    boolean enable_start_stop_group_api; /**< TRUE when Start/Stop group APIs are enabled. */
-    boolean read_group_api;              /**< TRUE when AdcReadGroupApi is enabled. */
-    boolean grp_notif_capability;        /**< TRUE when group notification APIs are enabled. */
-    boolean version_info_api;            /**< TRUE when AdcVersionInfoApi is enabled. */
+    const Adc_GroupConfigType *groups;                      /**< Array of group_count group descriptors. */
+    uint16                     group_count;                 /**< Number of configured groups (1..ADC_MAX_GROUPS). */
+    boolean                    dev_error_detect;            /**< TRUE when AdcDevErrorDetect is enabled. */
+    boolean                    deinit_api;                  /**< TRUE when AdcDeInitApi is enabled. */
+    boolean                    enable_start_stop_group_api; /**< TRUE when Start/Stop group APIs are enabled. */
+    boolean                    read_group_api;              /**< TRUE when AdcReadGroupApi is enabled. */
+    boolean                    grp_notif_capability;        /**< TRUE when group notification APIs are enabled. */
+    boolean                    version_info_api;            /**< TRUE when AdcVersionInfoApi is enabled. */
 } Adc_ConfigType;
 
 /* ============================================================================
@@ -202,8 +202,7 @@ ADC_CODE void Adc_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different groups.
  * Ownership: Driver borrows DataBufferPtr until rebound or Adc_DeInit.
  */
-ADC_CODE Std_ReturnType
-Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
+ADC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
 
 /** Start a software-triggered conversion on an ADC channel group (SWS_Adc_00367).
  * @param[in] Group Configured numeric ADC group identifier.

@@ -49,7 +49,8 @@
  * ============================================================================ */
 
 /* The only input consumer owns this private platform read boundary. */
-static int read_byte(char *byte)
+static int
+read_byte(char *byte)
 {
 #ifdef _WIN32
     DWORD count  = 0u;
@@ -78,7 +79,8 @@ static int read_byte(char *byte)
 #endif
 }
 
-static void receipt(Os_HostTextType *text, const Ecu_HostBatchType *state, StatusType status)
+static void
+receipt(Os_HostTextType *text, const Ecu_HostBatchType *state, StatusType status)
 {
     Os_HostTextAppend(text, (status == E_OK) ? "COMMIT_OK" : "COMMIT_ERROR");
     Os_HostTextField(text, " batch=", state->batch_id);
@@ -93,7 +95,8 @@ static void receipt(Os_HostTextType *text, const Ecu_HostBatchType *state, Statu
     Os_HostTextField(text, " transport_count=", state->transport_count);
 }
 #if (ECU_CANSM_ENABLED == STD_ON)
-static int write_network_states(const Ecu_HostBatchType *batch)
+static int
+write_network_states(const Ecu_HostBatchType *batch)
 {
     for (uint16_t ordinal = 0u; ordinal < COMM_CHANNEL_CAPACITY; ++ordinal)
     {
@@ -128,10 +131,8 @@ static int write_network_states(const Ecu_HostBatchType *batch)
 }
 #endif
 #if (ECU_LINIF_ENABLED == STD_ON)
-static int write_lin_frame(
-    const Ecu_LinFrameRecordType *frame,
-    const Ecu_HostBatchType      *state,
-    void                         *context)
+static int
+write_lin_frame(const Ecu_LinFrameRecordType *frame, const Ecu_HostBatchType *state, void *context)
 {
     char            storage[384];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -169,7 +170,8 @@ static int write_lin_frame(
     return Os_HostTextWrite(&text);
 }
 
-static int write_lin_states(const Ecu_HostBatchType *batch)
+static int
+write_lin_states(const Ecu_HostBatchType *batch)
 {
     for (uint16_t ordinal = 0u; ordinal < 8u; ++ordinal)
     {
@@ -216,11 +218,8 @@ static int write_lin_states(const Ecu_HostBatchType *batch)
 }
 #endif
 
-static int write_output(
-    const Ecu_OutputRecordType *output,
-    const Ecu_HostBatchType    *state,
-    StatusType                  status,
-    void                       *context)
+static int
+write_output(const Ecu_OutputRecordType *output, const Ecu_HostBatchType *state, StatusType status, void *context)
 {
     char            storage[512];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -228,15 +227,13 @@ static int write_output(
     if (output == NULL)
     {
 #if (ECU_CANSM_ENABLED == STD_ON)
-        if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) &&
-            (write_network_states(state) == 0))
+        if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) && (write_network_states(state) == 0))
         {
             return 0;
         }
 #endif
 #if (ECU_LINIF_ENABLED == STD_ON)
-        if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) &&
-            (write_lin_states(state) == 0))
+        if ((status == E_OK) && (state->negotiated == ECU_BATCH_VERSION_3) && (write_lin_states(state) == 0))
         {
             return 0;
         }
@@ -257,8 +254,7 @@ static int write_output(
         Os_HostTextField(&text, " channel=", output->channel);
         Os_HostTextAppend(
             &text,
-            ((output->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? " format=EXTENDED"
-                                                            : " format=STANDARD");
+            ((output->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? " format=EXTENDED" : " format=STANDARD");
         Os_HostTextField(&text, " fd=", ((output->can_id & CAN_ID_FD_FLAG) != 0u) ? 1u : 0u);
         Os_HostTextField(&text, " id=", output->can_id & CAN_ID_EXTENDED_MAX);
         Os_HostTextField(&text, " length=", output->dlc);
@@ -276,7 +272,8 @@ static int write_output(
     return Os_HostTextWrite(&text);
 }
 
-static int write_rejection(const Ecu_HostBatchType *state, StatusType status)
+static int
+write_rejection(const Ecu_HostBatchType *state, StatusType status)
 {
     char            storage[128];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
@@ -289,7 +286,8 @@ static int write_rejection(const Ecu_HostBatchType *state, StatusType status)
 
 /* Retain the exact byte count, including embedded NULs, and drain an oversized
  * line before refusing it. fgets/strlen would hide an invalid trailing suffix. */
-static int read_line(char line[ECU_BATCH_LINE_CAPACITY], size_t *length)
+static int
+read_line(char line[ECU_BATCH_LINE_CAPACITY], size_t *length)
 {
     char   byte;
     int    received;
@@ -328,13 +326,13 @@ static int read_line(char line[ECU_BATCH_LINE_CAPACITY], size_t *length)
     return 1;
 }
 
-static Os_HostThreadResultType host_batch_control(void *argument)
+static Os_HostThreadResultType
+host_batch_control(void *argument)
 {
-    static Ecu_HostBatchType
-             batch; /**< Native control only; HostBatchInitialize zeros before use. */
-    uint64_t started = Os_HostMonotonicMs();
-    char     line[ECU_BATCH_LINE_CAPACITY];
-    size_t   length;
+    static Ecu_HostBatchType batch; /**< Native control only; HostBatchInitialize zeros before use. */
+    uint64_t                 started = Os_HostMonotonicMs();
+    char                     line[ECU_BATCH_LINE_CAPACITY];
+    size_t                   length;
     (void)argument;
     while (Ecu_TargetState() != ECU_TARGET_READY)
     {
@@ -406,7 +404,8 @@ static Os_HostThreadResultType host_batch_control(void *argument)
  *  [04] PUBLIC API
  * ============================================================================ */
 
-int main(int argc, char *argv[])
+int
+main(int argc, char *argv[])
 {
     Os_HostHandleType thread;
     if (argc != 1)
@@ -414,8 +413,7 @@ int main(int argc, char *argv[])
         if ((argc != 3) || (strcmp(argv[1], "--nv-store") != 0) || (argv[2][0] == '\0') ||
             (ECU_HOST_STORE_ENABLED == STD_OFF))
         {
-            static const char usage[] =
-                "usage: ecu_host_batch [--nv-store <dir>] (requires NvM/Fee or Dcm restart)\n";
+            static const char usage[] = "usage: ecu_host_batch [--nv-store <dir>] (requires NvM/Fee or Dcm restart)\n";
             (void)Os_HostWriteBytes(1, usage, sizeof(usage) - 1u);
             return 2;
         }

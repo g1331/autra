@@ -15,19 +15,22 @@ void           SchM_Exit_Xcp_XCP_STATE(void);
 Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error);
 Std_ReturnType PduR_XcpTransmit(PduIdType id, const PduInfoType *info);
 
-void SchM_Enter_Xcp_XCP_STATE(void)
+void
+SchM_Enter_Xcp_XCP_STATE(void)
 {
     TEST_ASSERT_FALSE(held);
     held = TRUE;
 }
 
-void SchM_Exit_Xcp_XCP_STATE(void)
+void
+SchM_Exit_Xcp_XCP_STATE(void)
 {
     TEST_ASSERT_TRUE(held);
     held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(212u, module);
@@ -37,7 +40,8 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 e
     return E_OK;
 }
 
-Std_ReturnType PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType
+PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(5u, id);
@@ -47,7 +51,8 @@ Std_ReturnType PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     sends    = 0u;
     last_pid = 0u;
@@ -55,13 +60,15 @@ void setUp(void)
     Xcp_Init(&cfg);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(held);
 }
 
 /* Verifies: SWS_Xcp_00813, 00814 */
-static void test_xcp_header_declares_callbacks(void)
+static void
+test_xcp_header_declares_callbacks(void)
 {
     uint8             connect[8] = {0xFFu};
     const PduInfoType info       = {connect, NULL_PTR, 8u};
@@ -81,7 +88,8 @@ static void test_xcp_header_declares_callbacks(void)
     TEST_ASSERT_EQUAL_UINT(0u, last_det);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_xcp_header_declares_callbacks);

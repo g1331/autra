@@ -37,7 +37,8 @@ typedef struct
  *  [03] PRIVATE FUNCTIONS
  * ============================================================================ */
 
-static int equals(Ecu_BatchTokenType token, const char *word, size_t length)
+static int
+equals(Ecu_BatchTokenType token, const char *word, size_t length)
 {
     int result = 0;
     if ((token.length == length) && (strncmp(token.data, word, length) == 0))
@@ -47,7 +48,8 @@ static int equals(Ecu_BatchTokenType token, const char *word, size_t length)
     return result;
 }
 
-static int hex_digit(char value)
+static int
+hex_digit(char value)
 {
     int result = -1;
     if ((value >= '0') && (value <= '9'))
@@ -65,7 +67,8 @@ static int hex_digit(char value)
     return result;
 }
 
-static boolean number(Ecu_BatchTokenType token, uint64_t maximum, uint64_t *value)
+static boolean
+number(Ecu_BatchTokenType token, uint64_t maximum, uint64_t *value)
 {
     uint64_t result = UINT64_C(0);
     size_t   index  = 0u;
@@ -88,7 +91,8 @@ static boolean number(Ecu_BatchTokenType token, uint64_t maximum, uint64_t *valu
     return valid;
 }
 
-static boolean decode_payload(Ecu_BatchTokenType token, Ecu_BatchFrameType *frame)
+static boolean
+decode_payload(Ecu_BatchTokenType token, Ecu_BatchFrameType *frame)
 {
     boolean valid;
     if (frame->dlc == 0u)
@@ -114,15 +118,15 @@ static boolean decode_payload(Ecu_BatchTokenType token, Ecu_BatchFrameType *fram
     return valid;
 }
 
-static boolean decode_frame(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame)
+static boolean
+decode_frame(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame)
 {
     boolean  extended = equals(tokens[2], "EXTENDED", 8u) != 0;
     boolean  fd       = equals(tokens[3], "1", 1u) != 0;
     uint64_t id;
     uint64_t length;
     uint64_t channel;
-    boolean  valid = number(tokens[1], UINT8_MAX, &channel) &&
-        (fd || (equals(tokens[3], "0", 1u) != 0)) &&
+    boolean  valid = number(tokens[1], UINT8_MAX, &channel) && (fd || (equals(tokens[3], "0", 1u) != 0)) &&
         (extended || (equals(tokens[2], "STANDARD", 8u) != 0));
     if (valid)
     {
@@ -134,19 +138,16 @@ static boolean decode_frame(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameTy
     }
     if (valid)
     {
-        frame->id =
-            (uint32_t)id | (extended ? CAN_ID_EXTENDED_FLAG : 0u) | (fd ? CAN_ID_FD_FLAG : 0u);
+        frame->id      = (uint32_t)id | (extended ? CAN_ID_EXTENDED_FLAG : 0u) | (fd ? CAN_ID_FD_FLAG : 0u);
         frame->dlc     = (uint8_t)length;
         frame->channel = (uint8_t)channel;
-        valid = Can_IsWireLength(frame->id, frame->dlc) && decode_payload(tokens[6], frame);
+        valid          = Can_IsWireLength(frame->id, frame->dlc) && decode_payload(tokens[6], frame);
     }
     return valid;
 }
 
-static boolean decode_mode(
-    const Ecu_BatchTokenType tokens[7],
-    Ecu_BatchFrameType      *frame,
-    uint8_t                  version)
+static boolean
+decode_mode(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame, uint8_t version)
 {
     uint64_t channel;
     boolean  valid = number(tokens[1], UINT8_MAX, &channel);
@@ -185,7 +186,8 @@ static boolean decode_mode(
     return valid;
 }
 
-static boolean decode_comm(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame)
+static boolean
+decode_comm(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame)
 {
     uint64_t channel;
     boolean  valid = number(tokens[1], UINT8_MAX, &channel);
@@ -208,10 +210,8 @@ static boolean decode_comm(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameTyp
     return valid;
 }
 
-static boolean decode_lin(
-    unsigned                 count,
-    const Ecu_BatchTokenType tokens[7],
-    Ecu_BatchFrameType      *frame)
+static boolean
+decode_lin(unsigned count, const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame)
 {
     uint64_t channel = 0u;
     uint64_t param   = 0u;
@@ -220,9 +220,8 @@ static boolean decode_lin(
     boolean  valid   = FALSE;
     if (equals(tokens[0], "LIN_RESP", 8u) != 0)
     {
-        valid = (count == 6u) && number(tokens[1], UINT8_MAX, &channel) &&
-            number(tokens[2], 63u, &param) && number(tokens[3], 1u, &corrupt) &&
-            number(tokens[4], 8u, &length) && (length >= 1u);
+        valid = (count == 6u) && number(tokens[1], UINT8_MAX, &channel) && number(tokens[2], 63u, &param) &&
+            number(tokens[3], 1u, &corrupt) && number(tokens[4], 8u, &length) && (length >= 1u);
         if (valid)
         {
             frame->kind    = ECU_BATCH_LIN_RESP;
@@ -235,8 +234,7 @@ static boolean decode_lin(
     }
     else if (equals(tokens[0], "LIN_CLEAR", 9u) != 0)
     {
-        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel) &&
-            number(tokens[2], 63u, &param);
+        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel) && number(tokens[2], 63u, &param);
         if (valid)
         {
             frame->kind    = ECU_BATCH_LIN_CLEAR;
@@ -255,8 +253,7 @@ static boolean decode_lin(
     }
     else if (equals(tokens[0], "LIN_SCHED", 9u) != 0)
     {
-        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel) &&
-            number(tokens[2], UINT8_MAX, &param);
+        valid = (count == 3u) && number(tokens[1], UINT8_MAX, &channel) && number(tokens[2], UINT8_MAX, &param);
         if (valid)
         {
             frame->kind    = ECU_BATCH_LIN_SCHED;
@@ -291,7 +288,8 @@ static boolean decode_lin(
     return valid;
 }
 
-static unsigned tokenize(const char *line, size_t length, Ecu_BatchTokenType tokens[7])
+static unsigned
+tokenize(const char *line, size_t length, Ecu_BatchTokenType tokens[7])
 {
     unsigned count = 0u;
     size_t   index = 0u;
@@ -322,7 +320,8 @@ static unsigned tokenize(const char *line, size_t length, Ecu_BatchTokenType tok
     return valid ? count : 0u;
 }
 
-static StatusType reject(Ecu_HostBatchType *batch, StatusType status)
+static StatusType
+reject(Ecu_HostBatchType *batch, StatusType status)
 {
     if (batch->open != 0u)
     {
@@ -331,11 +330,8 @@ static StatusType reject(Ecu_HostBatchType *batch, StatusType status)
     return status;
 }
 
-static StatusType begin_batch(
-    Ecu_HostBatchType       *batch,
-    unsigned                 count,
-    const Ecu_BatchTokenType tokens[7],
-    Ecu_BatchCommandType    *command)
+static StatusType
+begin_batch(Ecu_HostBatchType *batch, unsigned count, const Ecu_BatchTokenType tokens[7], Ecu_BatchCommandType *command)
 {
     uint64_t   at;
     StatusType status = E_OS_VALUE;
@@ -346,8 +342,7 @@ static StatusType begin_batch(
     else if (count == 2u)
     {
         boolean valid = number(tokens[1], UINT64_MAX, &at);
-        if (valid && (at >= batch->completed_epoch) &&
-            ((at - batch->completed_epoch) <= ECU_BATCH_MAX_SPAN))
+        if (valid && (at >= batch->completed_epoch) && ((at - batch->completed_epoch) <= ECU_BATCH_MAX_SPAN))
         {
             batch->epoch    = at;
             batch->count    = 0u;
@@ -364,10 +359,8 @@ static StatusType begin_batch(
     return status;
 }
 
-static StatusType commit_batch(
-    Ecu_HostBatchType    *batch,
-    unsigned              count,
-    Ecu_BatchCommandType *command)
+static StatusType
+commit_batch(Ecu_HostBatchType *batch, unsigned count, Ecu_BatchCommandType *command)
 {
     StatusType status = E_OS_STATE;
     if (batch->open != 0u)
@@ -400,7 +393,8 @@ static StatusType commit_batch(
     return status;
 }
 
-static StatusType stage_input(
+static StatusType
+stage_input(
     Ecu_HostBatchType       *batch,
     unsigned                 count,
     const Ecu_BatchTokenType tokens[7],
@@ -455,11 +449,8 @@ static StatusType stage_input(
     return status;
 }
 
-static StatusType negotiate(
-    Ecu_HostBatchType       *batch,
-    unsigned                 count,
-    const Ecu_BatchTokenType tokens[7],
-    Ecu_BatchCommandType    *command)
+static StatusType
+negotiate(Ecu_HostBatchType *batch, unsigned count, const Ecu_BatchTokenType tokens[7], Ecu_BatchCommandType *command)
 {
     StatusType status = E_OS_VALUE;
     if ((count == 2u) && (equals(tokens[0], "PROTOCOL", 8u) != 0))
@@ -485,7 +476,8 @@ static StatusType negotiate(
     return status;
 }
 
-static StatusType dispatch_batch_command(
+static StatusType
+dispatch_batch_command(
     Ecu_HostBatchType       *batch,
     unsigned                 count,
     const Ecu_BatchTokenType tokens[7],
@@ -540,11 +532,8 @@ static StatusType dispatch_batch_command(
  * ============================================================================ */
 
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
-StatusType Ecu_HostBatchParse(
-    Ecu_HostBatchType    *batch,
-    const char           *line,
-    size_t                length,
-    Ecu_BatchCommandType *command)
+StatusType
+Ecu_HostBatchParse(Ecu_HostBatchType *batch, const char *line, size_t length, Ecu_BatchCommandType *command)
 {
     StatusType status;
     if ((batch == NULL) || (line == NULL) || (command == NULL))
@@ -568,7 +557,8 @@ StatusType Ecu_HostBatchParse(
     return status;
 }
 
-StatusType Ecu_HostBatchComplete(Ecu_HostBatchType *batch)
+StatusType
+Ecu_HostBatchComplete(Ecu_HostBatchType *batch)
 {
     StatusType status;
     if (batch == NULL)
@@ -585,8 +575,7 @@ StatusType Ecu_HostBatchComplete(Ecu_HostBatchType *batch)
         ++batch->batch_id;
         if (batch->input_sequences_reserved == 0u)
         {
-            batch->first_input_sequence =
-                (batch->count == 0u) ? UINT64_C(0) : (batch->sequence + UINT64_C(1));
+            batch->first_input_sequence = (batch->count == 0u) ? UINT64_C(0) : (batch->sequence + UINT64_C(1));
             batch->sequence += (uint64_t)batch->count;
         }
         ++batch->sequence;

@@ -78,8 +78,8 @@ fn render_stack_lifecycle_variant(
 }
 RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
 {
-    if ((reached == NULL_PTR) || (*reached != 2u) ||
-        (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) || (Ecu_TargetIsOwner() == 0))
+    if ((reached == NULL_PTR) || (*reached != 2u) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) ||
+        (Ecu_TargetIsOwner() == 0))
     {
         return E_NOT_OK;
     }

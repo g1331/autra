@@ -19,11 +19,9 @@
  */
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
-#if (                                                          \
-    defined(FLS_START_SEC_CODE) + defined(FLS_STOP_SEC_CODE) + \
-    defined(FLS_START_SEC_VAR_CLEARED_UNSPECIFIED) +           \
-    defined(FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED) +            \
-    defined(FLS_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) +  \
+#if (                                                                                                           \
+    defined(FLS_START_SEC_CODE) + defined(FLS_STOP_SEC_CODE) + defined(FLS_START_SEC_VAR_CLEARED_UNSPECIFIED) + \
+    defined(FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED) + defined(FLS_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) +   \
     defined(FLS_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)) != 1
 #error "Fls_MemMap requires exactly one supported marker"
 #else

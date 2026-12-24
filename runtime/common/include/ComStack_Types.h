@@ -32,9 +32,9 @@
 /** SWS_COMTYPE_00011: payload, configured metadata and payload byte length. */
 typedef struct
 {
-    uint8 *SduDataPtr;       /**< Borrowed payload pointer; lifetime follows the called API. */
-    uint8 *MetaDataPtr;      /**< Configured metadata; multi-byte items use platform byte order. */
-    PduLengthType SduLength; /**< SDU payload length in bytes. */
+    uint8        *SduDataPtr;  /**< Borrowed payload pointer; lifetime follows the called API. */
+    uint8        *MetaDataPtr; /**< Configured metadata; multi-byte items use platform byte order. */
+    PduLengthType SduLength;   /**< SDU payload length in bytes. */
 } PduInfoType;
 
 /** SWS_COMTYPE_00012: result of a communication buffer request. */

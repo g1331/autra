@@ -811,7 +811,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                         };
                         let cond = format!("({name}_expired == TRUE)");
                         let one = format!("            return {cond} ? {expired} : {initial};");
-                        if one.len() <= 100 {
+                        if one.len() <= 120 {
                             format!("{cond} ? {expired} : {initial}")
                         } else {
                             let colon_col = "            return ".len() + cond.len() + 1;

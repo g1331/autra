@@ -59,14 +59,12 @@ typedef struct
     uint16          condition_count;  /**< All of these conditions must be fulfilled. */
     sint16          passed_threshold; /**< Negative counter threshold for PASSED. */
     sint16          failed_threshold; /**< Positive counter threshold for FAILED. */
-    uint16          increment; /**< PREFAILED step, or zero for monitor-internal qualification. */
-    uint16          decrement; /**< PREPASSED step, or zero for monitor-internal qualification. */
-    uint8           confirmation; /**< Failed operation cycles needed for confirmation. */
-    Std_ReturnType (*init_monitor)(
-        Dem_InitMonitorReasonType reason); /**< Optional restart notification. */
-    Std_ReturnType (*uds_changed)(
-        Dem_UdsStatusByteType previous,
-        Dem_UdsStatusByteType current);      /**< Optional UDS notification. */
+    uint16          increment;        /**< PREFAILED step, or zero for monitor-internal qualification. */
+    uint16          decrement;        /**< PREPASSED step, or zero for monitor-internal qualification. */
+    uint8           confirmation;     /**< Failed operation cycles needed for confirmation. */
+    Std_ReturnType (*init_monitor)(Dem_InitMonitorReasonType reason); /**< Optional restart notification. */
+    Std_ReturnType (
+        *uds_changed)(Dem_UdsStatusByteType previous, Dem_UdsStatusByteType current); /**< Optional UDS notification. */
     Std_ReturnType (*monitor_changed)(void); /**< Optional synchronous monitor notification. */
     Dem_StoragePolicyType policy;            /**< When confirmed history becomes persistent. */
 } Dem_EventConfigType;
@@ -80,12 +78,10 @@ typedef struct
 
 #define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8               Dem_Cycles[DEM_CYCLE_COUNT];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType
-    Dem_Conditions[DEM_CONDITION_CAPACITY];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16
-    Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType     Dem_Events[DEM_EVENT_COUNT];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8                   Dem_Cycles[DEM_CYCLE_COUNT];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY];
+extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
 #define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
 

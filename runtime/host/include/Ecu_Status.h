@@ -54,7 +54,8 @@ typedef enum
  * Reentrancy: Reentrant; immutable literals only.
  * Ownership: Returned string is runtime-owned static storage; caller must not free or modify it.
  */
-static inline const char *Ecu_StatusName(Ecu_StatusType status)
+static inline const char *
+Ecu_StatusName(Ecu_StatusType status)
 {
     const char *name;
     switch (status)

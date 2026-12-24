@@ -38,25 +38,19 @@ typedef struct
 static const uint8 task_name_0[] = "owner"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_1[] = "basic"; /**< Process-lifetime Task name bytes. */
 
-static Record   records[40]; /**< Ordered ErrorHook snapshots; fixture-owned, no Init reset. */
-static unsigned count;       /**< Used ErrorHook snapshots; fixture-owned, no Init reset. */
-static unsigned vector;      /**< Selected interrupt observation; fixture-owned, no Init reset. */
-static bool     configured =
-    true; /**< Main-owned configured selection before StartOS; no Init reset. */
-static TaskStateType state = 99u; /**< Task-state output sentinel; fixture-owned, no Init reset. */
-static EventMaskType events =
-    UINT32_C(0xdead); /**< Event-mask output sentinel; fixture-owned, no Init reset. */
-static TickType value = UINT64_MAX; /**< Counter output sentinel; fixture-owned, no Init reset. */
-static TickType elapsed =
-    UINT64_MAX; /**< Elapsed-ticks output sentinel; fixture-owned, no Init reset. */
-static AlarmBaseType base = {
-    61u,
-    62u,
-    63u}; /**< Alarm-base output sentinel; fixture-owned, no Init reset. */
-static ScheduleTableStatusType table_status =
-    99u; /**< Schedule-table output sentinel; fixture-owned, no Init reset. */
+static Record        records[40];       /**< Ordered ErrorHook snapshots; fixture-owned, no Init reset. */
+static unsigned      count;             /**< Used ErrorHook snapshots; fixture-owned, no Init reset. */
+static unsigned      vector;            /**< Selected interrupt observation; fixture-owned, no Init reset. */
+static bool          configured = true; /**< Main-owned configured selection before StartOS; no Init reset. */
+static TaskStateType state      = 99u;  /**< Task-state output sentinel; fixture-owned, no Init reset. */
+static EventMaskType events     = UINT32_C(0xdead); /**< Event-mask output sentinel; fixture-owned, no Init reset. */
+static TickType      value      = UINT64_MAX;       /**< Counter output sentinel; fixture-owned, no Init reset. */
+static TickType      elapsed    = UINT64_MAX;       /**< Elapsed-ticks output sentinel; fixture-owned, no Init reset. */
+static AlarmBaseType base       = {61u, 62u, 63u};  /**< Alarm-base output sentinel; fixture-owned, no Init reset. */
+static ScheduleTableStatusType table_status = 99u; /**< Schedule-table output sentinel; fixture-owned, no Init reset. */
 
-static void check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
@@ -64,7 +58,8 @@ static void check(bool condition)
     }
 }
 #if (OS_USE_PARAMETER_ACCESS == STD_ON)
-static void check_parameters(void)
+static void
+check_parameters(void)
 {
     switch (vector)
     {
@@ -98,9 +93,7 @@ static void check_parameters(void)
             check(OSError_ClearEvent_Mask() == UINT32_C(0x80000000));
             break;
         case 10u:
-            check(
-                OSError_SetEvent_TaskID() == 99u &&
-                OSError_SetEvent_Mask() == UINT32_C(0x80000001));
+            check(OSError_SetEvent_TaskID() == 99u && OSError_SetEvent_Mask() == UINT32_C(0x80000001));
             break;
         case 11u:
             check(OSError_GetEvent_TaskID() == 99u && OSError_GetEvent_Event() == &events);
@@ -109,14 +102,11 @@ static void check_parameters(void)
             check(OSError_IncrementCounter_CounterID() == 99u);
             break;
         case 13u:
-            check(
-                OSError_GetCounterValue_CounterID() == 99u &&
-                OSError_GetCounterValue_Value() == &value);
+            check(OSError_GetCounterValue_CounterID() == 99u && OSError_GetCounterValue_Value() == &value);
             break;
         case 14u:
             check(
-                OSError_GetElapsedValue_CounterID() == 0u &&
-                OSError_GetElapsedValue_Value() == NULL &&
+                OSError_GetElapsedValue_CounterID() == 0u && OSError_GetElapsedValue_Value() == NULL &&
                 OSError_GetElapsedValue_ElapsedValue() == &elapsed);
             break;
         case 15u:
@@ -132,8 +122,7 @@ static void check_parameters(void)
             break;
         case 18u:
             check(
-                OSError_SetAbsAlarm_AlarmID() == 0u &&
-                OSError_SetAbsAlarm_Start() == (UINT64_C(1) << 40u) &&
+                OSError_SetAbsAlarm_AlarmID() == 0u && OSError_SetAbsAlarm_Start() == (UINT64_C(1) << 40u) &&
                 OSError_SetAbsAlarm_Cycle() == 0u);
             break;
         case 19u:
@@ -141,8 +130,7 @@ static void check_parameters(void)
             break;
         case 20u:
             check(
-                OSError_StartScheduleTableRel_ScheduleTableID() == 0u &&
-                OSError_StartScheduleTableRel_Offset() == 0u);
+                OSError_StartScheduleTableRel_ScheduleTableID() == 0u && OSError_StartScheduleTableRel_Offset() == 0u);
             break;
         case 21u:
             check(
@@ -164,8 +152,7 @@ static void check_parameters(void)
             break;
         case 25u:
             check(
-                OSError_GetElapsedValue_CounterID() == 0u &&
-                OSError_GetElapsedValue_Value() == &value &&
+                OSError_GetElapsedValue_CounterID() == 0u && OSError_GetElapsedValue_Value() == &value &&
                 OSError_GetElapsedValue_ElapsedValue() == &elapsed);
             break;
         case 26u:
@@ -180,16 +167,15 @@ static void check_parameters(void)
     }
 }
 #endif
-void ErrorHook(StatusType Error)
+void
+ErrorHook(StatusType Error)
 {
     TaskType        caller       = INVALID_TASK;
     TaskStateType   actual_state = 99u;
     OSServiceIdType service      = OSServiceId_Unknown;
     unsigned        checked      = 0u;
     check(count < 40u);
-    check(
-        GetTaskID(&caller) == E_OK &&
-        caller == ((vector == 28u) ? INVALID_TASK : ((vector == 9u) ? 1u : 0u)));
+    check(GetTaskID(&caller) == E_OK && caller == ((vector == 28u) ? INVALID_TASK : ((vector == 9u) ? 1u : 0u)));
     if (vector != 28u)
     {
         check(GetTaskState(caller, &actual_state) == E_OK && actual_state == RUNNING);
@@ -204,9 +190,7 @@ void ErrorHook(StatusType Error)
     /* A forbidden mutating call and a failing permitted query must neither
      * recursively call ErrorHook nor replace the outer service/parameters. */
     check(ActivateTask(99u) == E_OS_CALLEVEL);
-    check(
-        GetTaskState(99u, &actual_state) == E_OS_ID &&
-        actual_state == ((vector == 28u) ? 99u : RUNNING));
+    check(GetTaskState(99u, &actual_state) == E_OS_ID && actual_state == ((vector == 28u) ? 99u : RUNNING));
 #if (OS_USE_GET_SERVICE_ID == STD_ON)
     check(OSErrorGetServiceId() == service);
 #endif
@@ -215,7 +199,8 @@ void ErrorHook(StatusType Error)
 #endif
     records[count++] = (Record){vector, Error, service, caller, checked, Os_StackCurrent()->role};
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     vector = 28u;
     check(GetActiveApplicationMode() == 1u);
@@ -225,7 +210,8 @@ void StartupHook(void)
     check(ActivateTask(99u) == E_OS_CALLEVEL);
     check(count == (configured ? 2u : 0u));
 }
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     printf(
         "errors calls=%u service_access=%u parameter_access=%u configured=%u reason=%u\n",
@@ -251,13 +237,15 @@ void ShutdownHook(StatusType Error)
         ExitProcess(99u);
     }
 }
-static void basic(void)
+static void
+basic(void)
 {
     check(vector == 9u && ClearEvent(UINT32_C(0x80000000)) == E_OS_ACCESS);
     (void)TerminateTask();
     ShutdownOS(E_OS_STATE);
 }
-static StatusType operation(unsigned index)
+static StatusType
+operation(unsigned index)
 {
     StatusType result = E_OK;
     switch (index)
@@ -363,12 +351,14 @@ static StatusType operation(unsigned index)
     }
     return result;
 }
-static uint32_t error_isr(void)
+static uint32_t
+error_isr(void)
 {
     check(ActivateTask(99u) == E_OS_ID);
     return 0u;
 }
-static void owner(void)
+static void
+owner(void)
 {
     static const StatusType expected[28] = {
         3u,
@@ -404,9 +394,7 @@ static void owner(void)
         const unsigned before = count;
         check(operation(vector) == expected[vector]);
         check(count == before + (configured ? 1u : 0u));
-        check(
-            state == 99u && events == UINT32_C(0xdead) && elapsed == UINT64_MAX &&
-            table_status == 99u);
+        check(state == 99u && events == UINT32_C(0xdead) && elapsed == UINT64_MAX && table_status == 99u);
         check(base.maxallowedvalue == 61u && base.ticksperbase == 62u && base.mincycle == 63u);
 #if (OS_USE_GET_SERVICE_ID == STD_ON)
         check(OSErrorGetServiceId() == OSServiceId_Unknown);
@@ -421,26 +409,25 @@ static void owner(void)
     }
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     const Os_TaskConfigType tasks[2] = {
         {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, basic, 20u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
-    const Os_ResourceConfigType resource   = {0u, 10u, 1u, 0u, 0u, 0u};
-    const Os_CounterConfigType counters[2] = {{0u, 15u, 1u, 1u, 1u, 0u}, {1u, 15u, 1u, 1u, 0u, 0u}};
-    const Os_AlarmConfigType  alarm = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    const Os_ExpiryActionType action           = {OS_ALARM_ACTIVATE, 1u, 0u};
-    const Os_ExpiryPointType  point            = {0u, &action, 1u};
-    const Os_ScheduleTableConfigType tables[2] = {
+    const Os_ResourceConfigType      resource    = {0u, 10u, 1u, 0u, 0u, 0u};
+    const Os_CounterConfigType       counters[2] = {{0u, 15u, 1u, 1u, 1u, 0u}, {1u, 15u, 1u, 1u, 0u, 0u}};
+    const Os_AlarmConfigType         alarm       = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
+    const Os_ExpiryActionType        action      = {OS_ALARM_ACTIVATE, 1u, 0u};
+    const Os_ExpiryPointType         point       = {0u, &action, 1u};
+    const Os_ScheduleTableConfigType tables[2]   = {
         {0u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
         {1u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
-    Os_TimeConfigType       time =
-        {counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u, NULL};
-    Os_TargetConfigType target =
-        {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
+    Os_TimeConfigType   time   = {counters, 2u, &alarm, 1u, 0u, 0u, UINT32_C(0x80000000), &ErrorHook, tables, 2u, NULL};
+    Os_TargetConfigType target = {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     if (argc == 2 && strcmp(argv[1], "unconfigured") == 0)
     {
         target.hooks    = NULL;

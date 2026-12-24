@@ -77,49 +77,43 @@ typedef struct
 /** Single validated connection and its application and NM groups. */
 typedef struct
 {
-    const Dcm_SubAccessType *rules; /**< Selected subservices. */
-    uint16                   count; /**< Number of rules. */
-    uint8                    boot;  /**< OEM or supplier prepare mode, zero if absent. */
-    uint8  after;      /**< Bits for hard, programming and soft responses after restart. */
-    uint16 connection; /**< Dsl connection ID. */
-    uint16 tester;     /**< Tester address. */
-    uint16 subnets;    /**< All, specific and receiving-network selectors. */
+    const Dcm_SubAccessType *rules;            /**< Selected subservices. */
+    uint16                   count;            /**< Number of rules. */
+    uint8                    boot;             /**< OEM or supplier prepare mode, zero if absent. */
+    uint8                    after;            /**< Bits for hard, programming and soft responses after restart. */
+    uint16                   connection;       /**< Dsl connection ID. */
+    uint16                   tester;           /**< Tester address. */
+    uint16                   subnets;          /**< All, specific and receiving-network selectors. */
     Std_ReturnType (*switch_mode)(uint8 mode); /**< Immediate SchM network switch. */
     void (*notify)(uint8 Network, Dcm_CommunicationModeType RequestedMode); /**< BswM input. */
-    Std_ReturnType (*reset)(uint8 mode); /**< DcmEcuReset publisher. */
+    Std_ReturnType (*reset)(uint8 mode);                                    /**< DcmEcuReset publisher. */
     Std_ReturnType (*store)(
         Dcm_OpStatusType              OpStatus,
-        const Dcm_ProgConditionsType *ProgConditions); /**< Synchronous retained record commit. */
-    Dcm_EcuStartModeType (*load)(
-        Dcm_ProgConditionsType *ProgConditions); /**< Non-consuming startup query. */
+        const Dcm_ProgConditionsType *ProgConditions);                    /**< Synchronous retained record commit. */
+    Dcm_EcuStartModeType (*load)(Dcm_ProgConditionsType *ProgConditions); /**< Non-consuming startup query. */
 } Dcm_ControlConfigType;
 
 /** One enabled DSD row for an extended service; subfunction bits exclude SPRMIB. */
 typedef struct
 {
-    uint8          sid;    /**< Diagnostic service identifier. */
-    Dcm_AccessType access; /**< Session and security gates. */
-    uint64 subfunctions;   /**< Fixed subfunctions for 0x19, 0x31 and 0x85; 0 for other services. */
+    uint8          sid;          /**< Diagnostic service identifier. */
+    Dcm_AccessType access;       /**< Session and security gates. */
+    uint64         subfunctions; /**< Fixed subfunctions for 0x19, 0x31 and 0x85; 0 for other services. */
 } Dcm_ServiceConfigType;
 
 /** Write the configured bytes; the adapter may return an NRC on failure. */
 typedef Std_ReturnType (*Dcm_WriteDidType)(const uint8 *data, Dcm_NegativeResponseCodeType *error);
 
 /** Supply the configured seed bytes synchronously with OpStatus DCM_INITIAL. */
-typedef Std_ReturnType (
-    *Dcm_GetSeedType)(Dcm_OpStatusType status, uint8 *seed, Dcm_NegativeResponseCodeType *error);
+typedef Std_ReturnType (*Dcm_GetSeedType)(Dcm_OpStatusType status, uint8 *seed, Dcm_NegativeResponseCodeType *error);
 
 /** Validate the configured key bytes against the outstanding seed. */
-typedef Std_ReturnType (*Dcm_CompareKeyType)(
-    const uint8                  *key,
-    Dcm_OpStatusType              status,
-    Dcm_NegativeResponseCodeType *error);
+typedef Std_ReturnType (
+    *Dcm_CompareKeyType)(const uint8 *key, Dcm_OpStatusType status, Dcm_NegativeResponseCodeType *error);
 
 /** Execute one routine operation using its configured records. */
-typedef Std_ReturnType (*Dcm_RoutineOperationType)(
-    const uint8                  *request,
-    uint8                        *response,
-    Dcm_NegativeResponseCodeType *error);
+typedef Std_ReturnType (
+    *Dcm_RoutineOperationType)(const uint8 *request, uint8 *response, Dcm_NegativeResponseCodeType *error);
 
 /** Fixed-length ReadData adapter; the caller provides the configured output size. */
 typedef Std_ReturnType (*Dcm_ReadDidType)(uint8 *data);
@@ -173,10 +167,10 @@ typedef struct
 /** Immutable optional static DSP tables. A zero count allows a NULL table. */
 typedef struct
 {
-    const Dcm_ServiceConfigType *services;      /**< Enabled extension service rows. */
-    uint16                       service_count; /**< Number of extension service rows. */
-    const Dcm_ReadDidConfigType *reads; /**< Readable data identifiers when using a read table. */
-    uint16 read_count; /**< Size of the read table. Zero selects the legacy read adapter. */
+    const Dcm_ServiceConfigType  *services;       /**< Enabled extension service rows. */
+    uint16                        service_count;  /**< Number of extension service rows. */
+    const Dcm_ReadDidConfigType  *reads;          /**< Readable data identifiers when using a read table. */
+    uint16                        read_count;     /**< Size of the read table. Zero selects the legacy read adapter. */
     const Dcm_WriteDidConfigType *writes;         /**< Writable data identifier rows. */
     uint16                        write_count;    /**< Number of writable data identifiers. */
     const Dcm_SecurityConfigType *security;       /**< Configured seed/key rows. */
@@ -184,8 +178,8 @@ typedef struct
     const Dcm_RoutineConfigType  *routines;       /**< Configured routine rows. */
     uint16                        routine_count;  /**< Number of routine rows. */
     uint8                         dem_client;     /**< Client shared by configured DTC services. */
-    uint32 p2_star_ticks;                 /**< Positive P2* interval in Dcm_MainFunction periods. */
-    const Dcm_ControlConfigType *control; /**< Optional 0x28 and restart integration. */
+    uint32                        p2_star_ticks;  /**< Positive P2* interval in Dcm_MainFunction periods. */
+    const Dcm_ControlConfigType  *control;        /**< Optional 0x28 and restart integration. */
 } Dcm_UdsConfigType;
 
 #endif

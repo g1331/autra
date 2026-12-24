@@ -19,17 +19,20 @@ static unsigned             sends;
 static boolean              held;
 static Std_ReturnType       accepted;
 static uint8                det;
-void                        SchM_Enter_Xcp_XCP_STATE(void)
+void
+SchM_Enter_Xcp_XCP_STATE(void)
 {
     TEST_ASSERT_FALSE(held);
     held = TRUE;
 }
-void SchM_Exit_Xcp_XCP_STATE(void)
+void
+SchM_Exit_Xcp_XCP_STATE(void)
 {
     TEST_ASSERT_TRUE(held);
     held = FALSE;
 }
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(212u, module);
@@ -38,7 +41,8 @@ Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 e
     det = error;
     return E_OK;
 }
-Std_ReturnType PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
+Std_ReturnType
+PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
 {
     TEST_ASSERT_FALSE(held);
     TEST_ASSERT_EQUAL_UINT(5u, id);
@@ -47,17 +51,20 @@ Std_ReturnType PduR_XcpTransmit(PduIdType id, const PduInfoType *info)
     ++sends;
     return accepted;
 }
-void setUp(void)
+void
+setUp(void)
 {
     sends    = 0u;
     accepted = E_OK;
     Xcp_Init(&cfg);
 }
-void tearDown(void)
+void
+tearDown(void)
 {
     TEST_ASSERT_FALSE(held);
 }
-static void exchange(uint8 *data, uint8 length, uint8 pid, uint8 value)
+static void
+exchange(uint8 *data, uint8 length, uint8 pid, uint8 value)
 {
     const PduInfoType info   = {data, NULL_PTR, length};
     unsigned          before = sends;
@@ -68,7 +75,8 @@ static void exchange(uint8 *data, uint8 length, uint8 pid, uint8 value)
     Xcp_CanIfTxConfirmation(5u, E_OK);
 }
 #define CTO(pid, value, ...) exchange((uint8[12]){__VA_ARGS__}, 12u, pid, value)
-static void transfers(void)
+static void
+transfers(void)
 {
     CTO(0xff, 1, 0xff);
     TEST_ASSERT_EQUAL_UINT(12, response[3]);
@@ -96,7 +104,8 @@ static void transfers(void)
     CTO(0xff, 0, 0xfe);
 }
 /* Verifies: SWS_Xcp_00813, 00814, 00863 */
-static void lifecycle(void)
+static void
+lifecycle(void)
 {
     uint8       request[8] = {0xff};
     PduInfoType info       = {request, NULL_PTR, 8u};
@@ -115,7 +124,8 @@ static void lifecycle(void)
     Xcp_RxIndication(4u, &info);
     TEST_ASSERT_EQUAL_UINT(3, sends);
 }
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(transfers);

@@ -29,26 +29,27 @@
 static const uint8 task_name_0[] = "Owner"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_1[] = "Peer";  /**< Process-lifetime Task name bytes. */
 
-static unsigned errors; /**< Observed checks/errors; fixture-owned, no Init reset. */
-static unsigned peers;  /**< Peers observations; fixture-owned, no Init reset. */
-static TickType remaining =
-    UINT64_MAX; /**< Alarm remaining-ticks sentinel; fixture-owned, no Init reset. */
-void StartupHook(void)
+static unsigned errors;                 /**< Observed checks/errors; fixture-owned, no Init reset. */
+static unsigned peers;                  /**< Peers observations; fixture-owned, no Init reset. */
+static TickType remaining = UINT64_MAX; /**< Alarm remaining-ticks sentinel; fixture-owned, no Init reset. */
+void
+StartupHook(void)
 {
 }
-static void check(bool condition)
+static void
+check(bool condition)
 {
     if (!condition)
     {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     static const StatusType      statuses[] = {4u, 4u, 5u, 5u, 7u, 7u, 8u, 3u, 9u};
-    static const OSServiceIdType services[] =
-        {130u, 132u, 141u, 144u, 142u, 143u, 142u, 130u, 130u};
-    TaskType caller = INVALID_TASK;
+    static const OSServiceIdType services[] = {130u, 132u, 141u, 144u, 142u, 143u, 142u, 130u, 130u};
+    TaskType                     caller     = INVALID_TASK;
     check(errors < 9u);
     check(error == statuses[errors] && OSErrorGetServiceId() == services[errors]);
     check(GetTaskID(&caller) == E_OK && caller == 0u && GetISRID() == INVALID_ISR);
@@ -89,7 +90,8 @@ void ErrorHook(StatusType error)
     check(OSErrorGetServiceId() == services[errors]);
     ++errors;
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
     (void)printf(
         "status_modes extended=%u errors=%u peers=%u preserved=%u reason=%u\n",
@@ -130,19 +132,18 @@ TASK(Owner)
     check(TerminateTask() == E_OK);
     check(false);
 }
-int main(void)
+int
+main(void)
 {
     const Os_TaskConfigType tasks[] = {
         {0u, task_name_0, OS_TASK_ENTRY(Owner), 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, OS_TASK_ENTRY(Peer), 5u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_CounterConfigType counter = {0u, 15u, 1u, 1u, 1u, 0u};
-    const Os_AlarmConfigType alarm = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    const Os_TimeConfigType  time =
-        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
-    const Os_HookConfigType   hooks = {ErrorHook, NULL, NULL};
-    const Os_TargetConfigType target =
-        {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
+    const Os_AlarmConfigType   alarm   = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
+    const Os_TimeConfigType    time    = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
+    const Os_HookConfigType    hooks   = {ErrorHook, NULL, NULL};
+    const Os_TargetConfigType  target  = {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, NULL, 0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

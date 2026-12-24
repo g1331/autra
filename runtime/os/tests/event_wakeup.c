@@ -24,25 +24,21 @@ static const uint8 task_name_1[] = "P"; /**< Process-lifetime Task name bytes. *
 static const uint8 task_name_2[] = "M"; /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_3[] = "N"; /**< Process-lifetime Task name bytes. */
 
-static const char  *scenario; /**< Main-owned scenario selection before StartOS; no Init reset. */
-static TaskHandle_t observed[4]; /**< Observed Task handles; fixture-owned, no Init reset. */
-static unsigned     checks;      /**< Executed assertions; fixture-owned, no Init reset. */
-static unsigned     rejects;  /**< Rejected service observations; fixture-owned, no Init reset. */
-static unsigned     consumed; /**< Consumed observations; fixture-owned, no Init reset. */
-static unsigned     entries;  /**< Entries observations; fixture-owned, no Init reset. */
-static uint64_t consumed_ticket; /**< Consumed ticket observations; fixture-owned, no Init reset. */
-static volatile LONG
-    request; /**< Atomic native/OS handoff request; fixture-owned, no Init reset. */
-static volatile LONG
-    completed; /**< Atomic native/OS handoff completed; fixture-owned, no Init reset. */
-static volatile LONG
-    notified; /**< Atomic native/OS handoff notified; fixture-owned, no Init reset. */
-static volatile LONG
-    waiting_seen; /**< Atomic native/OS handoff waiting seen; fixture-owned, no Init reset. */
-static volatile LONG
-    bridge_rejected; /**< Atomic native/OS handoff bridge rejected; fixture-owned, no Init reset. */
-static bool mailbox; /**< Main-owned mailbox selection before StartOS; no Init reset. */
-static void check(bool condition)
+static const char   *scenario;        /**< Main-owned scenario selection before StartOS; no Init reset. */
+static TaskHandle_t  observed[4];     /**< Observed Task handles; fixture-owned, no Init reset. */
+static unsigned      checks;          /**< Executed assertions; fixture-owned, no Init reset. */
+static unsigned      rejects;         /**< Rejected service observations; fixture-owned, no Init reset. */
+static unsigned      consumed;        /**< Consumed observations; fixture-owned, no Init reset. */
+static unsigned      entries;         /**< Entries observations; fixture-owned, no Init reset. */
+static uint64_t      consumed_ticket; /**< Consumed ticket observations; fixture-owned, no Init reset. */
+static volatile LONG request;         /**< Atomic native/OS handoff request; fixture-owned, no Init reset. */
+static volatile LONG completed;       /**< Atomic native/OS handoff completed; fixture-owned, no Init reset. */
+static volatile LONG notified;        /**< Atomic native/OS handoff notified; fixture-owned, no Init reset. */
+static volatile LONG waiting_seen;    /**< Atomic native/OS handoff waiting seen; fixture-owned, no Init reset. */
+static volatile LONG bridge_rejected; /**< Atomic native/OS handoff bridge rejected; fixture-owned, no Init reset. */
+static bool          mailbox;         /**< Main-owned mailbox selection before StartOS; no Init reset. */
+static void
+check(bool condition)
 {
     ++checks;
     if (!condition)
@@ -51,18 +47,21 @@ static void check(bool condition)
         ShutdownOS(E_OS_STATE);
     }
 }
-static void refuse(StatusType status, StatusType expected)
+static void
+refuse(StatusType status, StatusType expected)
 {
     check(status == expected);
     ++rejects;
 }
-static EventMaskType bits(TaskType id)
+static EventMaskType
+bits(TaskType id)
 {
     EventMaskType value = UINT32_MAX;
     check(GetEvent(id, &value) == E_OK);
     return value;
 }
-void Os_TestObserve(void)
+void
+Os_TestObserve(void)
 {
     unsigned i;
     for (i = 0u; i < 4u; ++i)
@@ -94,11 +93,13 @@ void Os_TestObserve(void)
         }
     }
 }
-void Os_TestInputNotified(void)
+void
+Os_TestInputNotified(void)
 {
     InterlockedIncrement(&notified);
 }
-static void wait_flag(volatile LONG *flag, LONG expected)
+static void
+wait_flag(volatile LONG *flag, LONG expected)
 {
     DWORD started_at = GetTickCount();
     while (InterlockedCompareExchange(flag, 0, 0) < expected)
@@ -107,16 +108,16 @@ static void wait_flag(volatile LONG *flag, LONG expected)
         Sleep(1u);
     }
 }
-static DWORD WINAPI other_producer(void *argument)
+static DWORD WINAPI
+other_producer(void *argument)
 {
     uint8_t  data   = 99u;
     uint64_t ticket = UINT64_C(777);
     (void)argument;
-    return ((Os_TargetPostInput(&data, 1u, &ticket) == E_OS_ACCESS) && (ticket == UINT64_C(777)))
-        ? 0u
-        : 99u;
+    return ((Os_TargetPostInput(&data, 1u, &ticket) == E_OS_ACCESS) && (ticket == UINT64_C(777))) ? 0u : 99u;
 }
-static DWORD WINAPI producer_thread(void *argument)
+static DWORD WINAPI
+producer_thread(void *argument)
 {
     unsigned total = 0u;
     (void)argument;
@@ -137,8 +138,7 @@ static DWORD WINAPI producer_thread(void *argument)
             data[1]         = (uint8_t)(total % 256u);
             if ((Os_TargetPostInput(data, 2u, &ticket) != E_OK) ||
                 (ticket !=
-                 ((strcmp(scenario, "mailbox-exhaustion") == 0) ? UINT64_MAX
-                                                                : ((uint64_t)total + UINT64_C(1)))))
+                 ((strcmp(scenario, "mailbox-exhaustion") == 0) ? UINT64_MAX : ((uint64_t)total + UINT64_C(1)))))
             {
                 ExitProcess(99u);
             }
@@ -157,31 +157,26 @@ static DWORD WINAPI producer_thread(void *argument)
             if ((Os_TargetPostInput(NULL, 1u, &ticket) != E_OS_ILLEGAL_ADDRESS) ||
                 (Os_TargetPostInput(&data, 1u, NULL) != E_OS_ILLEGAL_ADDRESS) ||
                 (Os_TargetPostInput(&data, 0u, &ticket) != E_OS_VALUE) ||
-                (Os_TargetPostInput(&data, 33u, &ticket) != E_OS_VALUE) ||
-                (ticket != UINT64_C(777)) || (SetEvent(0u, 4u) != E_OS_CALLEVEL) ||
-                (GetEvent(0u, &mask) != E_OS_CALLEVEL) || (mask != 123u) ||
-                (Os_TargetTakeInput(&record) != E_OS_CALLEVEL) ||
-                (record.ticket != UINT64_C(777)) ||
+                (Os_TargetPostInput(&data, 33u, &ticket) != E_OS_VALUE) || (ticket != UINT64_C(777)) ||
+                (SetEvent(0u, 4u) != E_OS_CALLEVEL) || (GetEvent(0u, &mask) != E_OS_CALLEVEL) || (mask != 123u) ||
+                (Os_TargetTakeInput(&record) != E_OS_CALLEVEL) || (record.ticket != UINT64_C(777)) ||
                 (Os_TargetInputCount(&count) != E_OS_CALLEVEL) || (count != 777u))
             {
                 ExitProcess(99u);
             }
             handle = CreateThread(NULL, 0u, other_producer, NULL, 0u, NULL);
             if ((handle == NULL) || (WaitForSingleObject(handle, 4000u) != WAIT_OBJECT_0) ||
-                (GetExitCodeThread(handle, &result) == 0) || (result != 0u) ||
-                (CloseHandle(handle) == 0))
+                (GetExitCodeThread(handle, &result) == 0) || (result != 0u) || (CloseHandle(handle) == 0))
             {
                 ExitProcess(99u);
             }
             InterlockedExchange(&bridge_rejected, 9);
         }
-        if ((strcmp(scenario, "mailbox-full") == 0) ||
-            (strcmp(scenario, "mailbox-exhaustion") == 0))
+        if ((strcmp(scenario, "mailbox-full") == 0) || (strcmp(scenario, "mailbox-exhaustion") == 0))
         {
             uint8_t  data      = 99u;
             uint64_t unchanged = UINT64_C(777);
-            if ((Os_TargetPostInput(&data, 1u, &unchanged) != E_OS_LIMIT) ||
-                (unchanged != UINT64_C(777)))
+            if ((Os_TargetPostInput(&data, 1u, &unchanged) != E_OS_LIMIT) || (unchanged != UINT64_C(777)))
             {
                 ExitProcess(99u);
             }
@@ -190,7 +185,8 @@ static DWORD WINAPI producer_thread(void *argument)
         InterlockedExchange(&completed, (LONG)total);
     }
 }
-static void publish(unsigned count)
+static void
+publish(unsigned count)
 {
     LONG before  = InterlockedCompareExchange(&completed, 0, 0);
     LONG signals = InterlockedCompareExchange(&notified, 0, 0);
@@ -200,7 +196,8 @@ static void publish(unsigned count)
      * than assuming that each record becomes an independent event edge. */
     wait_flag(&notified, (signals + 1));
 }
-static void drain(void)
+static void
+drain(void)
 {
     Os_InputRecordType value;
     StatusType         status = Os_TargetTakeInput(&value);
@@ -209,8 +206,7 @@ static void drain(void)
         check(value.length == 2u);
         check(
             value.ticket ==
-            ((strcmp(scenario, "mailbox-exhaustion") == 0) ? UINT64_MAX
-                                                           : (consumed_ticket + UINT64_C(1))));
+            ((strcmp(scenario, "mailbox-exhaustion") == 0) ? UINT64_MAX : (consumed_ticket + UINT64_C(1))));
         check(value.data[0] == (uint8_t)((consumed % 2u) + 1u));
         check(value.data[1] == (uint8_t)(consumed % 256u));
         consumed_ticket = value.ticket;
@@ -219,13 +215,15 @@ static void drain(void)
     }
     check(status == E_OS_NOFUNC);
 }
-static void finish(void)
+static void
+finish(void)
 {
     (void)TerminateTask();
     Os_TargetTrace('X');
     ShutdownOS(E_OS_STATE);
 }
-static uint32_t interrupt(void)
+static uint32_t
+interrupt(void)
 {
     EventMaskType output = UINT32_C(123);
     TaskStateType state  = 99u;
@@ -255,7 +253,8 @@ static uint32_t interrupt(void)
     Os_TargetTrace('J');
     return 0u;
 }
-static void owner(void)
+static void
+owner(void)
 {
     EventMaskType output = 123u;
     unsigned      count;
@@ -309,9 +308,8 @@ static void owner(void)
         else
         {
             publish(
-                (strcmp(scenario, "mailbox-full") == 0)
-                    ? 256u
-                    : ((strcmp(scenario, "mailbox-exhaustion") == 0) ? 1u : 2u));
+                (strcmp(scenario, "mailbox-full") == 0) ? 256u
+                                                        : ((strcmp(scenario, "mailbox-exhaustion") == 0) ? 1u : 2u));
         }
         drain();
         check(Os_TargetInputCount(&count) == E_OK);
@@ -390,14 +388,13 @@ static void owner(void)
         check(Os_TargetInspectActivation(0u, &after) == E_OK);
         check(
             (before.events == after.events) && (before.count == after.count) &&
-            (before.requests[0] == after.requests[0]) &&
-            (before.kernel_sequence == after.kernel_sequence) && (after.state == RUNNING));
+            (before.requests[0] == after.requests[0]) && (before.kernel_sequence == after.kernel_sequence) &&
+            (after.state == RUNNING));
         Os_TargetTrace('r');
     }
     else
     {
-        bool category1 =
-            (strcmp(scenario, "category1") == 0) || (strcmp(scenario, "category1-ceiling") == 0);
+        bool category1 = (strcmp(scenario, "category1") == 0) || (strcmp(scenario, "category1-ceiling") == 0);
         if (strcmp(scenario, "category1-ceiling") == 0)
         {
             check(GetResource(0u) == E_OK);
@@ -416,7 +413,8 @@ static void owner(void)
     }
     finish();
 }
-static void peer(void)
+static void
+peer(void)
 {
     Os_TargetTrace('P');
     if (strcmp(scenario, "mailbox-api") == 0)
@@ -450,7 +448,8 @@ static void peer(void)
     Os_TargetTrace('p');
     finish();
 }
-static void monitor(void)
+static void
+monitor(void)
 {
     if (strcmp(scenario, "mailbox-wait") == 0)
     {
@@ -468,11 +467,13 @@ static void monitor(void)
     Os_TargetTrace('M');
     ShutdownOS(E_OK);
 }
-static void inactive(void)
+static void
+inactive(void)
 {
     ShutdownOS(E_OS_STATE);
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     unsigned i;
     for (i = 0u; i < 4u; ++i)
@@ -499,7 +500,8 @@ void StartupHook(void)
         ShutdownOS(E_OS_STATE);
     }
 }
-void ShutdownHook(StatusType Error)
+void
+ShutdownHook(StatusType Error)
 {
     Os_TargetTrace('Z');
     if (printf(
@@ -520,7 +522,8 @@ void ShutdownHook(StatusType Error)
         ExitProcess(99u);
     }
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
         {0u, task_name_0, owner, 3u, 3u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
@@ -528,21 +531,8 @@ int main(int argc, char **argv)
         {2u, task_name_2, monitor, 1u, 3u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {3u, task_name_3, inactive, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
     Os_ResourceConfigType resource = {0u, 31u, 1u, UINT32_C(1) << 29u, 0u, 0u};
-    Os_TargetConfigType   config   = {
-        tasks,
-        4u,
-        262144u,
-        &resource,
-        1u,
-        NULL,
-        0u,
-        UINT32_C(1) << 31u,
-        0u,
-        0u,
-        NULL,
-        NULL,
-        NULL,
-        0u};
+    Os_TargetConfigType   config =
+        {tasks, 4u, 262144u, &resource, 1u, NULL, 0u, UINT32_C(1) << 31u, 0u, 0u, NULL, NULL, NULL, 0u};
     scenario = (argc == 2) ? argv[1] : "already";
     mailbox  = strncmp(scenario, "mailbox-", 8u) == 0;
     if (strcmp(scenario, "oracle-wait") == 0)

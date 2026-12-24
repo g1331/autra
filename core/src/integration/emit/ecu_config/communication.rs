@@ -201,7 +201,7 @@ pub(super) fn init_runtime_config_and_can(
         config_callbacks(
             &mut config.private_data,
             "Ecu",
-            "static RTE_Ecu_CODE Std_ReturnType\nEcu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
+            "static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
         );
     }
     let mut baudrates = Vec::new();
@@ -1298,12 +1298,13 @@ pub(super) fn emit_host_frame_policy(
             })
             .map(|driver| Item::Value(name("Can", "CanController", &driver.controller)))
             .collect::<Vec<_>>();
+        selected.push_str("/** Fault injection covers every managed controller. */\n");
         selected.push_str(&c_layout::initializer(
             "static const uint8 host_cansm_drivers[]",
             "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &drivers,
         ));
-        selected.push_str(" /**< Fault injection covers every managed controller. */\n");
+        selected.push('\n');
         if !nm_receive.is_empty() {
             selected.push_str(&c_layout::initializer(
                 "static const Ecu_HostNmWakeType host_nm_wake[]",

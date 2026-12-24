@@ -927,7 +927,7 @@ fn render_storage(
                 " /**< SCHM_MODE; Init resets. */"
             };
             let attribute = format!("{prefix}_VAR_CLEARED_UNSPECIFIED;{note}");
-            let wrapped = declaration.len() + 1 + attribute.len() > 100;
+            let wrapped = declaration.len() + 1 + attribute.len() > 120;
             if prev_wrapped.is_some_and(|prev| prev != wrapped) {
                 data.push('\n');
             }

@@ -11,8 +11,7 @@
 #define FEE_POLLING_MODE STD_ON /**< ECUC_Fee_00114: poll MemAcc job status by default. */
 #endif
 #ifndef FEE_VERSION_INFO_API
-#define FEE_VERSION_INFO_API \
-    STD_OFF /**< ECUC_Fee_00115: version info disabled pending vendor ID. */
+#define FEE_VERSION_INFO_API STD_OFF /**< ECUC_Fee_00115: version info disabled pending vendor ID. */
 #endif
 #ifndef FEE_VIRTUAL_PAGE_SIZE
 #define FEE_VIRTUAL_PAGE_SIZE 32u /**< ECUC_Fee_00116: default virtual page size. */

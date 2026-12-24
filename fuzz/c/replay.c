@@ -8,7 +8,8 @@
 
 int FUZZ_ENTRY(const uint8_t *data, size_t size);
 
-static long file_length(FILE *file)
+static long
+file_length(FILE *file)
 {
     long size = -1;
     if (fseek(file, 0, SEEK_END) == 0)
@@ -22,7 +23,8 @@ static long file_length(FILE *file)
     return size;
 }
 
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     int i;
     for (i = 1; i < argc; ++i)

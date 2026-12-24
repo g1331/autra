@@ -61,8 +61,7 @@ DIO_CODE Std_ReturnType Dio_SetVirtualChannelLevel(Dio_ChannelType ChannelId, Di
  * Reentrancy: Reentrant.
  * Ownership: Caller owns LevelPtr; no pointer is retained.
  */
-DIO_CODE Std_ReturnType
-Dio_GetVirtualChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType *LevelPtr);
+DIO_CODE Std_ReturnType Dio_GetVirtualChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType *LevelPtr);
 
 /** Inject a deterministic bitmask onto a configured virtual DIO port.
  * @param[in] PortId Configured numeric DIO port identifier.
