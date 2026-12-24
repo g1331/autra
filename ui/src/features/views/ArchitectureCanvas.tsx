@@ -1116,7 +1116,16 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     ? arch.modules.FiM.metric
                     : t('editor.arch.notConfigured'),
                 })}
-                {arch.modules.Xcp.present && renderModuleCard('Xcp')}
+                {renderModuleCard('Xcp', {
+                  metricOverride: arch.modules.Xcp.present
+                    ? arch.counts.xcpRegions > 0
+                      ? t('editor.arch.xcpMetricFull', {
+                          pdus: arch.counts.xcpPdus,
+                          count: arch.counts.xcpRegions,
+                        })
+                      : t('editor.arch.xcpMetric', { count: arch.counts.xcpPdus })
+                    : t('editor.arch.notConfigured'),
+                })}
                 {renderModuleCard('WdgM', {
                   metricOverride: arch.modules.WdgM.present
                     ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })
