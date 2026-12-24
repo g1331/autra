@@ -122,6 +122,17 @@ fn looks_like_url(value: &str) -> bool {
     false
 }
 
+fn open_file_manager_failed(
+    path: impl std::fmt::Display,
+    error: impl std::fmt::Display,
+) -> autosar_config_core::LocalizedText {
+    autosar_config_core::product_message!(
+        "backend.desktop.open_file_manager_failed",
+        "path" => path,
+        "error" => error
+    )
+}
+
 fn resolve_file_manager_target(
     raw_path: &str,
 ) -> Result<FileManagerAction, autosar_config_core::LocalizedText> {
@@ -157,10 +168,7 @@ fn resolve_file_manager_target(
             ));
         }
         Err(error) => {
-            return Err(autosar_config_core::product_message!(
-                "backend.desktop.open_file_manager_failed",
-                "error" => error
-            ));
+            return Err(open_file_manager_failed(trimmed, error));
         }
     };
     if meta.file_type().is_symlink() {
@@ -192,20 +200,12 @@ pub(crate) async fn open_in_file_manager(
         FileManagerAction::OpenDirectory(dir) => app
             .opener()
             .open_path(dir.to_string_lossy(), None::<&str>)
-            .map_err(|error| {
-                autosar_config_core::product_message!(
-                    "backend.desktop.open_file_manager_failed",
-                    "error" => error
-                )
-            }),
+            .map_err(|error| open_file_manager_failed(dir.display(), error)),
         FileManagerAction::RevealFile(file) => {
             // Reveal the file inside its parent folder; never execute the file directly.
-            app.opener().reveal_item_in_dir(&file).map_err(|error| {
-                autosar_config_core::product_message!(
-                    "backend.desktop.open_file_manager_failed",
-                    "error" => error
-                )
-            })
+            app.opener()
+                .reveal_item_in_dir(&file)
+                .map_err(|error| open_file_manager_failed(file.display(), error))
         }
     }
 }
@@ -345,6 +345,98 @@ mod tests {
                 key_of(&resolve_file_manager_target(&link.to_string_lossy()).unwrap_err()),
                 "backend.desktop.unsafe_path"
             );
+        }
+    }
+
+    fn render_catalog_template(
+        locale: &str,
+        key: &str,
+        params: &serde_json::Map<String, serde_json::Value>,
+    ) -> String {
+        let catalog: serde_json::Value =
+            serde_json::from_str(include_str!("../../core/src/messages.json"))
+                .expect("valid messages.json");
+        let template = catalog[locale][key]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing template {locale}:{key}"));
+        let mut rendered = String::new();
+        let mut remaining = template;
+        while let Some(start) = remaining.find("{{") {
+            rendered.push_str(&remaining[..start]);
+            let rest = &remaining[start + 2..];
+            let end = rest.find("}}").expect("closed placeholder");
+            let name = &rest[..end];
+            let value = params
+                .get(name)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_else(|| panic!("missing parameter {name:?} for {locale}:{key}"));
+            rendered.push_str(value);
+            remaining = &rest[end + 2..];
+        }
+        rendered.push_str(remaining);
+        rendered
+    }
+
+    #[test]
+    fn open_file_manager_failed_renders_path_in_both_locales() {
+        let sample_path = "/workspace/Chassis/ECU.autra";
+        let sample_error = "permission denied";
+        let message = open_file_manager_failed(sample_path, sample_error);
+        let wire = serde_json::to_value(&message).unwrap();
+        assert_eq!(wire["key"], "backend.desktop.open_file_manager_failed");
+        let params = wire["params"].as_object().unwrap();
+        assert_eq!(
+            params.get("path").and_then(|v| v.as_str()),
+            Some(sample_path)
+        );
+        assert_eq!(
+            params.get("error").and_then(|v| v.as_str()),
+            Some(sample_error)
+        );
+
+        let rendered_en = message.to_string();
+        assert_eq!(
+            rendered_en,
+            format!("Could not open {sample_path} in the file manager: {sample_error}")
+        );
+        assert!(rendered_en.contains(sample_path));
+        assert!(!rendered_en.contains("{path}"));
+        assert!(!rendered_en.contains("{error}"));
+
+        let rendered_zh =
+            render_catalog_template("zh-CN", "backend.desktop.open_file_manager_failed", params);
+        assert_eq!(
+            rendered_zh,
+            format!("无法在文件管理器中打开 {sample_path}：{sample_error}")
+        );
+        assert!(rendered_zh.contains(sample_path));
+        assert!(!rendered_zh.contains("{path}"));
+        assert!(!rendered_zh.contains("{error}"));
+
+        #[cfg(unix)]
+        {
+            let temp = TempDir::new();
+            let file = temp.0.join("ecu_host.exe");
+            fs::write(&file, b"binary").unwrap();
+            let invalid_child = file.join("child").to_string_lossy().into_owned();
+            let err = resolve_file_manager_target(&invalid_child).unwrap_err();
+            let err_wire = serde_json::to_value(&err).unwrap();
+            assert_eq!(err_wire["key"], "backend.desktop.open_file_manager_failed");
+            let err_params = err_wire["params"].as_object().unwrap();
+            assert_eq!(
+                err_params.get("path").and_then(|v| v.as_str()),
+                Some(invalid_child.as_str())
+            );
+            let err_en = err.to_string();
+            assert!(err_en.contains(&invalid_child));
+            assert!(!err_en.contains("{path}"));
+            let err_zh = render_catalog_template(
+                "zh-CN",
+                "backend.desktop.open_file_manager_failed",
+                err_params,
+            );
+            assert!(err_zh.contains(&invalid_child));
+            assert!(!err_zh.contains("{path}"));
         }
     }
 }
