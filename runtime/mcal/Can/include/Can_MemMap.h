@@ -18,9 +18,8 @@
  */
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
-#if (                                                          \
-    defined(CAN_START_SEC_CODE) + defined(CAN_STOP_SEC_CODE) + \
-    defined(CAN_START_SEC_VAR_CLEARED_UNSPECIFIED) +           \
+#if (                                                                                                           \
+    defined(CAN_START_SEC_CODE) + defined(CAN_STOP_SEC_CODE) + defined(CAN_START_SEC_VAR_CLEARED_UNSPECIFIED) + \
     defined(CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED)) != 1
 #error "Can_MemMap requires exactly one supported marker"
 #else

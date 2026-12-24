@@ -133,54 +133,76 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
     let dig_ptr = if config.digital_signals.is_empty() {
         "NULL_PTR"
     } else {
-        let mut rows = String::new();
-        for s in &config.digital_signals {
-            let sym = symbolic_names::name("IoHwAb", "IoHwAbDigitalSignal", &s.path);
-            let dir = if s.output {
-                "IOHWAB_OUTPUT"
-            } else {
-                "IOHWAB_INPUT"
-            };
-            rows.push_str(&format!(
-                "    {{ {sym}, {}u, {dir}, {} }},\n",
-                s.dio_channel_id,
-                bool_lit(s.active_low),
-            ));
-        }
-        private_arrays.push_str(&format!(
-            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_DigitalSignalConfigType iohwab_digital_signals[IOHWAB_DIGITAL_SIGNAL_COUNT] = {{\n{rows}}};\n"
+        let rows: Vec<c_layout::Item> = config
+            .digital_signals
+            .iter()
+            .map(|s| {
+                let sym = symbolic_names::name("IoHwAb", "IoHwAbDigitalSignal", &s.path);
+                let dir = if s.output {
+                    "IOHWAB_OUTPUT"
+                } else {
+                    "IOHWAB_INPUT"
+                };
+                c_layout::Item::Row(vec![
+                    sym,
+                    format!("{}u", s.dio_channel_id),
+                    dir.into(),
+                    bool_lit(s.active_low).into(),
+                ])
+            })
+            .collect();
+        private_arrays.push_str(&c_layout::initializer(
+            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_DigitalSignalConfigType iohwab_digital_signals[IOHWAB_DIGITAL_SIGNAL_COUNT]",
+            "",
+            &rows,
         ));
+        private_arrays.push('\n');
         "iohwab_digital_signals"
     };
 
     let ana_ptr = if config.analog_signals.is_empty() {
         "NULL_PTR"
     } else {
-        let mut rows = String::new();
-        for s in &config.analog_signals {
-            let sym = symbolic_names::name("IoHwAb", "IoHwAbAnalogSignal", &s.path);
-            rows.push_str(&format!(
-                "    {{ {sym}, {}u, {}u, {}u }},\n",
-                s.adc_group_id, s.channel_index, s.group_channel_count,
-            ));
-        }
-        private_arrays.push_str(&format!(
-            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_AnalogSignalConfigType iohwab_analog_signals[IOHWAB_ANALOG_SIGNAL_COUNT] = {{\n{rows}}};\n"
+        let rows: Vec<c_layout::Item> = config
+            .analog_signals
+            .iter()
+            .map(|s| {
+                c_layout::Item::Row(vec![
+                    symbolic_names::name("IoHwAb", "IoHwAbAnalogSignal", &s.path),
+                    format!("{}u", s.adc_group_id),
+                    format!("{}u", s.channel_index),
+                    format!("{}u", s.group_channel_count),
+                ])
+            })
+            .collect();
+        private_arrays.push_str(&c_layout::initializer(
+            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_AnalogSignalConfigType iohwab_analog_signals[IOHWAB_ANALOG_SIGNAL_COUNT]",
+            "",
+            &rows,
         ));
+        private_arrays.push('\n');
         "iohwab_analog_signals"
     };
 
     let pwm_ptr = if config.pwm_signals.is_empty() {
         "NULL_PTR"
     } else {
-        let mut rows = String::new();
-        for s in &config.pwm_signals {
-            let sym = symbolic_names::name("IoHwAb", "IoHwAbPwmSignal", &s.path);
-            rows.push_str(&format!("    {{ {sym}, {}u }},\n", s.pwm_channel_id));
-        }
-        private_arrays.push_str(&format!(
-            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_PwmSignalConfigType iohwab_pwm_signals[IOHWAB_PWM_SIGNAL_COUNT] = {{\n{rows}}};\n"
+        let rows: Vec<c_layout::Item> = config
+            .pwm_signals
+            .iter()
+            .map(|s| {
+                c_layout::Item::Row(vec![
+                    symbolic_names::name("IoHwAb", "IoHwAbPwmSignal", &s.path),
+                    format!("{}u", s.pwm_channel_id),
+                ])
+            })
+            .collect();
+        private_arrays.push_str(&c_layout::initializer(
+            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_PwmSignalConfigType iohwab_pwm_signals[IOHWAB_PWM_SIGNAL_COUNT]",
+            "",
+            &rows,
         ));
+        private_arrays.push('\n');
         "iohwab_pwm_signals"
     };
 
@@ -194,11 +216,11 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             let sym = symbolic_names::name("IoHwAb", "IoHwAbDigitalSignal", &s.path);
             if s.output {
                 body.push_str(&format!(
-                    "    {{\n        IoHwAb_LevelType level = STD_LOW;\n        if ({api}(&level) == E_OK) {{\n            if (IoHwAb_WriteDigital({sym}, level) != E_OK) {{\n                /* Lower-layer error already reported to Det. */\n            }}\n        }}\n    }}\n"
+                    "    {{\n        IoHwAb_LevelType level = STD_LOW;\n        if ({api}(&level) == E_OK)\n        {{\n            if (IoHwAb_WriteDigital({sym}, level) != E_OK)\n            {{\n                /* Lower-layer error already reported to Det. */\n            }}\n        }}\n    }}\n"
                 ));
             } else {
                 body.push_str(&format!(
-                    "    {{\n        IoHwAb_LevelType level = STD_LOW;\n        if (IoHwAb_ReadDigital({sym}, &level) == E_OK) {{\n            if ({api}(level) != E_OK) {{\n                /* RTE lifecycle stopped or unconnected receiver. */\n            }}\n        }}\n    }}\n"
+                    "    {{\n        IoHwAb_LevelType level = STD_LOW;\n        if (IoHwAb_ReadDigital({sym}, &level) == E_OK)\n        {{\n            if ({api}(level) != E_OK)\n            {{\n                /* RTE lifecycle stopped or unconnected receiver. */\n            }}\n        }}\n    }}\n"
                 ));
             }
         }
@@ -209,7 +231,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             let sym = symbolic_names::name("IoHwAb", "IoHwAbAnalogSignal", &s.path);
             if adc_enabled {
                 body.push_str(&format!(
-                    "    {{\n        Adc_StatusType adc_status = Adc_GetGroupStatus({}u);\n        if ((adc_status == ADC_COMPLETED) || (adc_status == ADC_STREAM_COMPLETED)) {{\n            IoHwAb_AnalogValueType sample = 0u;\n            if (IoHwAb_ReadAnalog({sym}, &sample) == E_OK) {{\n                if ({api}(sample) != E_OK) {{\n                    /* RTE lifecycle stopped or unconnected receiver. */\n                }}\n            }}\n        }}\n    }}\n",
+                    "    {{\n        Adc_StatusType adc_status = Adc_GetGroupStatus({}u);\n        if ((adc_status == ADC_COMPLETED) || (adc_status == ADC_STREAM_COMPLETED))\n        {{\n            IoHwAb_AnalogValueType sample = 0u;\n            if (IoHwAb_ReadAnalog({sym}, &sample) == E_OK)\n            {{\n                if ({api}(sample) != E_OK)\n                {{\n                    /* RTE lifecycle stopped or unconnected receiver. */\n                }}\n            }}\n        }}\n    }}\n",
                     s.adc_group_id
                 ));
             }
@@ -220,7 +242,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             };
             let sym = symbolic_names::name("IoHwAb", "IoHwAbPwmSignal", &s.path);
             body.push_str(&format!(
-                "    {{\n        IoHwAb_DutyCycleType duty = 0u;\n        if ({api}(&duty) == E_OK) {{\n            if (IoHwAb_SetPwmDuty({sym}, duty) != E_OK) {{\n                /* Lower-layer error already reported to Det. */\n            }}\n        }}\n    }}\n"
+                "    {{\n        IoHwAb_DutyCycleType duty = 0u;\n        if ({api}(&duty) == E_OK)\n        {{\n            if (IoHwAb_SetPwmDuty({sym}, duty) != E_OK)\n            {{\n                /* Lower-layer error already reported to Det. */\n            }}\n        }}\n    }}\n"
             ));
         }
         main_fn_section = format!(
@@ -265,7 +287,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
     {pwm_period},
     {pwm_idle},
     {det},
-    {ver}
+    {ver},
 }};
 {config_stop}{main_fn_section}"#,
         includes = c_layout::banner("Includes"),

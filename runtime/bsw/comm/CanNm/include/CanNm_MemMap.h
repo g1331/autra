@@ -56,8 +56,7 @@
 #error "CanNm_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(CANNM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                 \
-    defined(CANNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANNM_START_SEC_CODE) || \
-    defined(CANNM_STOP_SEC_CODE)
+#if defined(CANNM_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(CANNM_START_SEC_CODE) || defined(CANNM_STOP_SEC_CODE)
 #error "CanNm_MemMap requires exactly one supported marker"
 #endif

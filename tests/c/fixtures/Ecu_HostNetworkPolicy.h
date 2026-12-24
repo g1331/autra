@@ -2,8 +2,8 @@
 #ifndef TEST_C_ECU_HOSTNETWORKPOLICY_H
 #define TEST_C_ECU_HOSTNETWORKPOLICY_H
 
-static const uint8 host_cansm_drivers[] = {0u};
-static const Ecu_HostNetworkType host_networks[] = {
+static const uint8               host_cansm_drivers[] = {0u};
+static const Ecu_HostNetworkType host_networks[]      = {
     {.network = 0u, .driver = 0u, .can_if = 0u, .user = 0u, .nm = TRUE},
 };
 

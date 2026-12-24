@@ -21,7 +21,8 @@
  * ============================================================================ */
 
 /** @brief Result codes used by the host virtual ECU runtime. */
-typedef enum {
+typedef enum
+{
     ECU_OK = 0,           /**< Operation completed. */
     ECU_ERR_CONFIG,       /**< Generated configuration is invalid or unsupported. */
     ECU_ERR_SIGNAL_ID,    /**< Signal identifier is unknown. */
@@ -53,10 +54,12 @@ typedef enum {
  * Reentrancy: Reentrant; immutable literals only.
  * Ownership: Returned string is runtime-owned static storage; caller must not free or modify it.
  */
-static inline const char *Ecu_StatusName(Ecu_StatusType status)
+static inline const char *
+Ecu_StatusName(Ecu_StatusType status)
 {
     const char *name;
-    switch (status) {
+    switch (status)
+    {
         case ECU_OK:
             name = "OK";
             break;

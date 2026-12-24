@@ -32,11 +32,9 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "LinIf.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "LinIf.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -87,27 +85,31 @@
 typedef uint8 LinIf_SchHandleType;
 
 /** Supported LIN frame types handled by the master scheduler. */
-typedef enum {
+typedef enum
+{
     LINIF_FRAME_UNCONDITIONAL = 0u, /**< Standard unconditional frame. */
-    LINIF_FRAME_MRF = 1u,           /**< Diagnostic master request frame (0x3C). */
-    LINIF_FRAME_SRF = 2u            /**< Diagnostic slave response frame (0x3D). */
+    LINIF_FRAME_MRF           = 1u, /**< Diagnostic master request frame (0x3C). */
+    LINIF_FRAME_SRF           = 2u  /**< Diagnostic slave response frame (0x3D). */
 } LinIf_FrameKindType;
 
 /** PDU direction of a configured LIN frame. */
-typedef enum {
-    LINIF_PDU_TX = 0u,      /**< Master transmits frame response. */
-    LINIF_PDU_RX = 1u,      /**< Master receives slave response. */
-    LINIF_PDU_INTERNAL = 2u /**< Internal or slave-to-slave header only. */
+typedef enum
+{
+    LINIF_PDU_TX       = 0u, /**< Master transmits frame response. */
+    LINIF_PDU_RX       = 1u, /**< Master receives slave response. */
+    LINIF_PDU_INTERNAL = 2u  /**< Internal or slave-to-slave header only. */
 } LinIf_PduDirectionType;
 
 /** Schedule table run mode (ECUC_LinIf_00643). */
-typedef enum {
+typedef enum
+{
     LINIF_RUN_CONTINUOUS = 0u, /**< Loops continuously from entry 0 after the final entry. */
-    LINIF_RUN_ONCE = 1u        /**< Executes once and then returns to NULL_SCHEDULE. */
+    LINIF_RUN_ONCE       = 1u  /**< Executes once and then returns to NULL_SCHEDULE. */
 } LinIf_RunModeType;
 
 /** Schedule table resume position (ECUC_LinIf_00642). */
-typedef enum {
+typedef enum
+{
     LINIF_START_FROM_BEGINNING = 0u, /**< Restart at entry 0 whenever selected. */
     LINIF_CONTINUE_AT_IT_POINT = 1u  /**< Resume from the interrupted entry index. */
 } LinIf_ResumePositionType;
@@ -131,89 +133,95 @@ typedef void (*LinIf_DiagTxHookType)(NetworkHandleType Channel, Std_ReturnType r
 typedef void (*LinIf_ModeConfirmationType)(NetworkHandleType Channel, boolean success);
 
 /** Upper-layer schedule switch confirmation callback (LinSM_ScheduleRequestConfirmation). */
-typedef void (
-    *LinIf_ScheduleConfirmationType)(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTable);
+typedef void (*LinIf_ScheduleConfirmationType)(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTable);
 
 /** Immutable configuration for one LIN frame. */
-typedef struct {
-    Lin_FramePidType pid;             /**< Protected identifier (with parity bits). */
-    Lin_FrameCsModelType cs_model;    /**< Checksum model (enhanced or classic). */
-    Lin_FrameDlType data_length;      /**< Payload length in bytes (1..8). */
-    LinIf_FrameKindType kind;         /**< Unconditional, MRF (0x3C), or SRF (0x3D). */
-    LinIf_PduDirectionType direction; /**< TX, RX, or INTERNAL. */
-    PduIdType tx_pdu_id;              /**< LinIfTxPduId used by LinIf_Transmit. */
-    PduIdType upper_pdu_id;           /**< PduR handle passed to RX/TX/Trigger callbacks. */
-    boolean use_trigger_transmit;     /**< TRUE to pull payload via trigger_transmit. */
+typedef struct
+{
+    Lin_FramePidType       pid;                  /**< Protected identifier (with parity bits). */
+    Lin_FrameCsModelType   cs_model;             /**< Checksum model (enhanced or classic). */
+    Lin_FrameDlType        data_length;          /**< Payload length in bytes (1..8). */
+    LinIf_FrameKindType    kind;                 /**< Unconditional, MRF (0x3C), or SRF (0x3D). */
+    LinIf_PduDirectionType direction;            /**< TX, RX, or INTERNAL. */
+    PduIdType              tx_pdu_id;            /**< LinIfTxPduId used by LinIf_Transmit. */
+    PduIdType              upper_pdu_id;         /**< PduR handle passed to RX/TX/Trigger callbacks. */
+    boolean                use_trigger_transmit; /**< TRUE to pull payload via trigger_transmit. */
 } LinIf_FrameConfigType;
 
 /** One slot entry in a master schedule table. */
-typedef struct {
+typedef struct
+{
     uint16 frame_index; /**< Index into LinIf_ConfigType.frames[]. */
     uint16 delay_ticks; /**< Slot duration in LinIfMainFunctionPeriod ticks (>= 1). */
 } LinIf_ScheduleEntryType;
 
 /** One configured master schedule table (handle >= 1). */
-typedef struct {
-    LinIf_SchHandleType handle;          /**< Schedule table handle (1..255). */
-    LinIf_RunModeType run_mode;          /**< RUN_CONTINUOUS or RUN_ONCE. */
-    LinIf_ResumePositionType resume_pos; /**< START_FROM_BEGINNING or CONTINUE_AT_IT_POINT. */
-    uint16 entry_offset;                 /**< Starting index in LinIf_ConfigType.entries[]. */
-    uint16 entry_count;                  /**< Number of schedule slots in this table. */
+typedef struct
+{
+    LinIf_SchHandleType      handle;       /**< Schedule table handle (1..255). */
+    LinIf_RunModeType        run_mode;     /**< RUN_CONTINUOUS or RUN_ONCE. */
+    LinIf_ResumePositionType resume_pos;   /**< START_FROM_BEGINNING or CONTINUE_AT_IT_POINT. */
+    uint16                   entry_offset; /**< Starting index in LinIf_ConfigType.entries[]. */
+    uint16                   entry_count;  /**< Number of schedule slots in this table. */
 } LinIf_ScheduleTableType;
 
 /** Immutable configuration for one LIN interface channel. */
-typedef struct {
-    NetworkHandleType comm_channel; /**< Associated ComM/LinSM network handle. */
-    uint8 lin_channel;              /**< Underlying Lin MCAL channel ID. */
-    boolean has_trcv;               /**< TRUE when a LinTrcv channel is attached. */
-    uint8 trcv_channel;             /**< Associated LinTrcv channel ID (when has_trcv). */
-    uint16 frame_offset;            /**< Starting index in LinIf_ConfigType.frames[]. */
-    uint16 frame_count;             /**< Number of frames owned by this channel. */
-    uint16 schedule_offset;         /**< Starting index in LinIf_ConfigType.schedules[]. */
-    uint16 schedule_count;          /**< Number of schedule tables owned by this channel. */
+typedef struct
+{
+    NetworkHandleType comm_channel;    /**< Associated ComM/LinSM network handle. */
+    uint8             lin_channel;     /**< Underlying Lin MCAL channel ID. */
+    boolean           has_trcv;        /**< TRUE when a LinTrcv channel is attached. */
+    uint8             trcv_channel;    /**< Associated LinTrcv channel ID (when has_trcv). */
+    uint16            frame_offset;    /**< Starting index in LinIf_ConfigType.frames[]. */
+    uint16            frame_count;     /**< Number of frames owned by this channel. */
+    uint16            schedule_offset; /**< Starting index in LinIf_ConfigType.schedules[]. */
+    uint16            schedule_count;  /**< Number of schedule tables owned by this channel. */
 } LinIf_ChannelConfigType;
 
 /** Immutable configuration set passed to LinIf_Init (SWS_LinIf_00668). */
-typedef struct {
-    const LinIf_ChannelConfigType *channels;           /**< Configured channels (1..8). */
-    uint8 channel_count;                               /**< Number of channels. */
-    const LinIf_FrameConfigType *frames;               /**< Flat table of configured frames. */
-    uint16 frame_count;                                /**< Total frame entries. */
-    const LinIf_ScheduleTableType *schedules;          /**< Flat table of schedule tables. */
-    uint16 schedule_count;                             /**< Total schedule tables. */
-    const LinIf_ScheduleEntryType *entries;            /**< Flat table of schedule entries. */
-    uint16 entry_count;                                /**< Total schedule entries. */
-    LinIf_RxIndicationType rx_indication;              /**< Optional PduR RX callback. */
-    LinIf_TxConfirmationType tx_confirmation;          /**< Optional PduR TX confirm callback. */
-    LinIf_TriggerTransmitType trigger_transmit;        /**< Optional PduR trigger callback. */
-    LinIf_DiagRxHookType diag_rx_indication;           /**< Optional 0x3D diagnostic RX hook. */
-    LinIf_DiagTxHookType diag_tx_confirmation;         /**< Optional 0x3C diagnostic TX hook. */
-    LinIf_ModeConfirmationType wakeup_confirmation;    /**< Optional LinSM wakeup confirmation. */
-    LinIf_ModeConfirmationType sleep_confirmation;     /**< Optional LinSM sleep confirmation. */
-    LinIf_ScheduleConfirmationType sched_confirmation; /**< Optional LinSM schedule confirm. */
-    boolean dev_error_detect;                          /**< TRUE when DET reporting is enabled. */
+typedef struct
+{
+    const LinIf_ChannelConfigType *channels;             /**< Configured channels (1..8). */
+    uint8                          channel_count;        /**< Number of channels. */
+    const LinIf_FrameConfigType   *frames;               /**< Flat table of configured frames. */
+    uint16                         frame_count;          /**< Total frame entries. */
+    const LinIf_ScheduleTableType *schedules;            /**< Flat table of schedule tables. */
+    uint16                         schedule_count;       /**< Total schedule tables. */
+    const LinIf_ScheduleEntryType *entries;              /**< Flat table of schedule entries. */
+    uint16                         entry_count;          /**< Total schedule entries. */
+    LinIf_RxIndicationType         rx_indication;        /**< Optional PduR RX callback. */
+    LinIf_TxConfirmationType       tx_confirmation;      /**< Optional PduR TX confirm callback. */
+    LinIf_TriggerTransmitType      trigger_transmit;     /**< Optional PduR trigger callback. */
+    LinIf_DiagRxHookType           diag_rx_indication;   /**< Optional 0x3D diagnostic RX hook. */
+    LinIf_DiagTxHookType           diag_tx_confirmation; /**< Optional 0x3C diagnostic TX hook. */
+    LinIf_ModeConfirmationType     wakeup_confirmation;  /**< Optional LinSM wakeup confirmation. */
+    LinIf_ModeConfirmationType     sleep_confirmation;   /**< Optional LinSM sleep confirmation. */
+    LinIf_ScheduleConfirmationType sched_confirmation;   /**< Optional LinSM schedule confirm. */
+    boolean                        dev_error_detect;     /**< TRUE when DET reporting is enabled. */
 } LinIf_ConfigType;
 
 /** Exact schedule slot context captured while LinIf dispatches Lin_SendFrame. */
-typedef struct {
-    boolean valid;                       /**< TRUE only while a scheduled slot is dispatching. */
-    NetworkHandleType comm_channel;      /**< Owning ComM/LinIf network handle. */
+typedef struct
+{
+    boolean             valid;           /**< TRUE only while a scheduled slot is dispatching. */
+    NetworkHandleType   comm_channel;    /**< Owning ComM/LinIf network handle. */
     LinIf_SchHandleType schedule_handle; /**< Schedule table handle executing this slot. */
-    uint16 entry_index;                  /**< Zero-based slot index within the schedule table. */
-    uint16 frame_index;                  /**< Flat frame index in LinIf_ConfigType.frames[]. */
+    uint16              entry_index;     /**< Zero-based slot index within the schedule table. */
+    uint16              frame_index;     /**< Flat frame index in LinIf_ConfigType.frames[]. */
 } LinIf_SlotContextType;
 
 /** Read-only snapshot of one LinIf master channel's runtime scheduling state. */
-typedef struct {
-    boolean operational;                  /**< TRUE when channel state is OPERATIONAL. */
+typedef struct
+{
+    boolean             operational;      /**< TRUE when channel state is OPERATIONAL. */
     LinIf_SchHandleType active_schedule;  /**< Currently active schedule table handle (0 = NULL). */
     LinIf_SchHandleType pending_schedule; /**< Queued schedule handle when schedule_pending. */
-    boolean schedule_pending;             /**< TRUE while a schedule switch awaits slot boundary. */
-    boolean has_last_slot;                /**< TRUE after at least one slot has been executed. */
-    LinIf_SchHandleType last_schedule; /**< Schedule handle of the most recently executed slot. */
-    uint16 last_entry;                 /**< Zero-based entry index of the most recent slot. */
-    uint16 next_entry;                 /**< Next entry index to execute on active_schedule. */
-    uint16 remaining_ticks;            /**< Remaining ticks before the next slot boundary. */
+    boolean             schedule_pending; /**< TRUE while a schedule switch awaits slot boundary. */
+    boolean             has_last_slot;    /**< TRUE after at least one slot has been executed. */
+    LinIf_SchHandleType last_schedule;    /**< Schedule handle of the most recently executed slot. */
+    uint16              last_entry;       /**< Zero-based entry index of the most recent slot. */
+    uint16              next_entry;       /**< Next entry index to execute on active_schedule. */
+    uint16              remaining_ticks;  /**< Remaining ticks before the next slot boundary. */
 } LinIf_ChannelRuntimeStateType;
 
 /* ============================================================================
@@ -275,8 +283,7 @@ LINIF_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType
-LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx);
+LINIF_CODE Std_ReturnType LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx);
 
 /** Request transition of the addressed LIN channel into sleep state (SWS_LinIf_00204).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -319,8 +326,7 @@ LINIF_CODE Std_ReturnType LinIf_Transmit(PduIdType TxPduId, const PduInfoType *P
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType
-LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode);
+LINIF_CODE Std_ReturnType LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode);
 
 /** Query the current transceiver operating mode of the addressed channel (SWS_LinIf_00545).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -331,8 +337,7 @@ LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMod
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LINIF_CODE Std_ReturnType
-LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr);
+LINIF_CODE Std_ReturnType LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr);
 
 /** Query the transceiver wakeup reason of the addressed channel (SWS_LinIf_00547).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -367,8 +372,7 @@ LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType Li
  * Reentrancy: Reentrant.
  * Ownership: Copies context into ContextPtr; no caller pointer is retained.
  */
-LINIF_CODE Std_ReturnType
-LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
+LINIF_CODE Std_ReturnType LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
 
 /** Read a snapshot of a configured LinIf channel's schedule runtime state.
  * @param[in] Channel Configured ComM/LinIf network handle.

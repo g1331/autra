@@ -147,14 +147,17 @@
  * Reentrancy: non-reentrant (SWS_Os_00769); callers serialize mode selection.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType ControlIdle(CoreIdType CoreID, IdleModeType IdleMode)
+OS_MEMMAP static inline StatusType
+ControlIdle(CoreIdType CoreID, IdleModeType IdleMode)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ControlIdle, (uint32)IdleMode, 0);
     }
     const StatusType result = Os_Implementation_ControlIdle(CoreID, IdleMode);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_ControlIdle, (uint32)result, 1);
     }
@@ -180,14 +183,17 @@ OS_MEMMAP boolean isOsStarted(void);
  * Reentrancy: reentrant.
  * Ownership: none.
  */
-OS_MEMMAP static inline CoreIdType GetCoreID(void)
+OS_MEMMAP static inline CoreIdType
+GetCoreID(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetCoreID, (uint32)0u, 0);
     }
     const CoreIdType result = Os_Implementation_GetCoreID();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)E_OK);
         Os_ArtiService(OSServiceId_GetCoreID, (uint32)result, 1);
     }
@@ -213,14 +219,17 @@ OS_MEMMAP static inline CoreIdType GetCoreID(void)
  * different logical callers have separate nesting; same-caller pairs must remain balanced.
  * Ownership: no pointer arguments; mask ownership stays with the logical caller.
  */
-OS_MEMMAP static inline void EnableAllInterrupts(void)
+OS_MEMMAP static inline void
+EnableAllInterrupts(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_EnableAllInterrupts, (uint32)0u, 0);
     }
     Os_Implementation_EnableAllInterrupts();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_EnableAllInterrupts, 0u, 1);
     }
     Os_ArtiServiceLeave();
@@ -235,14 +244,17 @@ OS_MEMMAP static inline void EnableAllInterrupts(void)
  * different logical callers have separate nesting; same-caller pairs must remain balanced.
  * Ownership: no pointer arguments; mask ownership stays with the logical caller.
  */
-OS_MEMMAP static inline void DisableAllInterrupts(void)
+OS_MEMMAP static inline void
+DisableAllInterrupts(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_DisableAllInterrupts, (uint32)0u, 0);
     }
     Os_Implementation_DisableAllInterrupts();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_DisableAllInterrupts, 0u, 1);
     }
     Os_ArtiServiceLeave();
@@ -257,14 +269,17 @@ OS_MEMMAP static inline void DisableAllInterrupts(void)
  * different logical callers have separate nesting; same-caller pairs must remain balanced.
  * Ownership: no pointer arguments; mask ownership stays with the logical caller.
  */
-OS_MEMMAP static inline void ResumeAllInterrupts(void)
+OS_MEMMAP static inline void
+ResumeAllInterrupts(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ResumeAllInterrupts, (uint32)0u, 0);
     }
     Os_Implementation_ResumeAllInterrupts();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ResumeAllInterrupts, 0u, 1);
     }
     Os_ArtiServiceLeave();
@@ -279,14 +294,17 @@ OS_MEMMAP static inline void ResumeAllInterrupts(void)
  * different logical callers have separate nesting; same-caller pairs must remain balanced.
  * Ownership: no pointer arguments; mask ownership stays with the logical caller.
  */
-OS_MEMMAP static inline void SuspendAllInterrupts(void)
+OS_MEMMAP static inline void
+SuspendAllInterrupts(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SuspendAllInterrupts, (uint32)0u, 0);
     }
     Os_Implementation_SuspendAllInterrupts();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SuspendAllInterrupts, 0u, 1);
     }
     Os_ArtiServiceLeave();
@@ -300,14 +318,17 @@ OS_MEMMAP static inline void SuspendAllInterrupts(void)
  * masks. Reentrancy: different logical callers have separate nesting; same-caller pairs must remain
  * balanced. Ownership: no pointer arguments; mask ownership stays with the logical caller.
  */
-OS_MEMMAP static inline void ResumeOSInterrupts(void)
+OS_MEMMAP static inline void
+ResumeOSInterrupts(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ResumeOSInterrupts, (uint32)0u, 0);
     }
     Os_Implementation_ResumeOSInterrupts();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ResumeOSInterrupts, 0u, 1);
     }
     Os_ArtiServiceLeave();
@@ -321,14 +342,17 @@ OS_MEMMAP static inline void ResumeOSInterrupts(void)
  * masks. Reentrancy: different logical callers have separate nesting; same-caller pairs must remain
  * balanced. Ownership: no pointer arguments; mask ownership stays with the logical caller.
  */
-OS_MEMMAP static inline void SuspendOSInterrupts(void)
+OS_MEMMAP static inline void
+SuspendOSInterrupts(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SuspendOSInterrupts, (uint32)0u, 0);
     }
     Os_Implementation_SuspendOSInterrupts();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SuspendOSInterrupts, 0u, 1);
     }
     Os_ArtiServiceLeave();
@@ -341,19 +365,19 @@ OS_MEMMAP static inline void SuspendOSInterrupts(void)
  * Reentrancy: reentrant; observes the active logical ISR.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline ISRType GetISRID(void)
+OS_MEMMAP static inline ISRType
+GetISRID(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetISRID, (uint32)0u, 0);
     }
     const ISRType result = Os_Implementation_GetISRID();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
-        Os_ArtiService(
-            OSServiceId_GetISRID,
-            (Os_ArtiAccessValid() != 0) ? (uint32)result : UINT32_MAX,
-            1);
+        Os_ArtiService(OSServiceId_GetISRID, (Os_ArtiAccessValid() != 0) ? (uint32)result : UINT32_MAX, 1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -370,14 +394,17 @@ OS_MEMMAP static inline ISRType GetISRID(void)
  * Category 2 ISRs; mutations use the OS critical section. Ownership: scalar arguments are copied;
  * no application storage is retained.
  */
-OS_MEMMAP static inline StatusType EnableInterruptSource(ISRType ISRID, boolean ClearPending)
+OS_MEMMAP static inline StatusType
+EnableInterruptSource(ISRType ISRID, boolean ClearPending)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_EnableInterruptSource, (uint32)ISRID, 0);
     }
     const StatusType result = Os_Implementation_EnableInterruptSource(ISRID, ClearPending);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_EnableInterruptSource, (uint32)result, 1);
     }
@@ -394,14 +421,17 @@ OS_MEMMAP static inline StatusType EnableInterruptSource(ISRType ISRID, boolean 
  * Category 2 ISRs; mutations use the OS critical section. Ownership: scalar arguments are copied;
  * no application storage is retained.
  */
-OS_MEMMAP static inline StatusType DisableInterruptSource(ISRType ISRID)
+OS_MEMMAP static inline StatusType
+DisableInterruptSource(ISRType ISRID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_DisableInterruptSource, (uint32)ISRID, 0);
     }
     const StatusType result = Os_Implementation_DisableInterruptSource(ISRID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_DisableInterruptSource, (uint32)result, 1);
     }
@@ -418,14 +448,17 @@ OS_MEMMAP static inline StatusType DisableInterruptSource(ISRType ISRID)
  * Category 2 ISRs; mutations use the OS critical section. Ownership: scalar arguments are copied;
  * no application storage is retained.
  */
-OS_MEMMAP static inline StatusType ClearPendingInterrupt(ISRType ISRID)
+OS_MEMMAP static inline StatusType
+ClearPendingInterrupt(ISRType ISRID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ClearPendingInterrupt, (uint32)ISRID, 0);
     }
     const StatusType result = Os_Implementation_ClearPendingInterrupt(ISRID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_ClearPendingInterrupt, (uint32)result, 1);
     }
@@ -442,16 +475,17 @@ OS_MEMMAP static inline StatusType ClearPendingInterrupt(ISRType ISRID)
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType StartScheduleTableRel(
-    ScheduleTableType ScheduleTableID,
-    TickType Offset)
+OS_MEMMAP static inline StatusType
+StartScheduleTableRel(ScheduleTableType ScheduleTableID, TickType Offset)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_StartScheduleTableRel, (uint32)ScheduleTableID, 0);
     }
     const StatusType result = Os_Implementation_StartScheduleTableRel(ScheduleTableID, Offset);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_StartScheduleTableRel, (uint32)result, 1);
     }
@@ -468,16 +502,17 @@ OS_MEMMAP static inline StatusType StartScheduleTableRel(
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType StartScheduleTableAbs(
-    ScheduleTableType ScheduleTableID,
-    TickType Start)
+OS_MEMMAP static inline StatusType
+StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickType Start)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_StartScheduleTableAbs, (uint32)ScheduleTableID, 0);
     }
     const StatusType result = Os_Implementation_StartScheduleTableAbs(ScheduleTableID, Start);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_StartScheduleTableAbs, (uint32)result, 1);
     }
@@ -493,14 +528,17 @@ OS_MEMMAP static inline StatusType StartScheduleTableAbs(
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType StopScheduleTable(ScheduleTableType ScheduleTableID)
+OS_MEMMAP static inline StatusType
+StopScheduleTable(ScheduleTableType ScheduleTableID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_StopScheduleTable, (uint32)ScheduleTableID, 0);
     }
     const StatusType result = Os_Implementation_StopScheduleTable(ScheduleTableID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_StopScheduleTable, (uint32)result, 1);
     }
@@ -517,8 +555,7 @@ OS_MEMMAP static inline StatusType StopScheduleTable(ScheduleTableType ScheduleT
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP StatusType
-NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To);
+OS_MEMMAP StatusType NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType ScheduleTableID_To);
 
 /** Copy the table's current state within the existing OS critical boundary.
  * @param[in] ScheduleTableID Configured table identifier.
@@ -529,22 +566,19 @@ NextScheduleTable(ScheduleTableType ScheduleTableID_From, ScheduleTableType Sche
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: caller retains output storage, borrowed until return and written only on success.
  */
-OS_MEMMAP static inline StatusType GetScheduleTableStatus(
-    ScheduleTableType ScheduleTableID,
-    ScheduleTableStatusRefType ScheduleStatus)
+OS_MEMMAP static inline StatusType
+GetScheduleTableStatus(ScheduleTableType ScheduleTableID, ScheduleTableStatusRefType ScheduleStatus)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetScheduleTableStatus, (uint32)ScheduleTableID, 0);
     }
-    const StatusType result =
-        Os_Implementation_GetScheduleTableStatus(ScheduleTableID, ScheduleStatus);
-    if (service_scope != 0) {
+    const StatusType result = Os_Implementation_GetScheduleTableStatus(ScheduleTableID, ScheduleStatus);
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
-        Os_ArtiService(
-            OSServiceId_GetScheduleTableStatus,
-            (result == E_OK) ? (uint32)*ScheduleStatus : UINT32_MAX,
-            1);
+        Os_ArtiService(OSServiceId_GetScheduleTableStatus, (result == E_OK) ? (uint32)*ScheduleStatus : UINT32_MAX, 1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -560,10 +594,12 @@ OS_MEMMAP static inline StatusType GetScheduleTableStatus(
  * OS startup. Ownership: retains the configuration already published by Os_TargetPrepare; scalar
  * Mode is copied.
  */
-OS_MEMMAP static inline void StartOS(AppModeType Mode)
+OS_MEMMAP static inline void
+StartOS(AppModeType Mode)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_StartOS, (uint32)Mode, 0);
     }
     Os_Implementation_StartOS(Mode);
@@ -580,10 +616,12 @@ OS_MEMMAP static inline void StartOS(AppModeType Mode)
  * Reentrancy: shutdown admission is atomic; the first accepted close wins.
  * Ownership: no caller pointer is retained; accepted shutdown does not return.
  */
-OS_MEMMAP static inline void ShutdownOS(StatusType Error)
+OS_MEMMAP static inline void
+ShutdownOS(StatusType Error)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ShutdownOS, (uint32)Error, 0);
     }
     Os_Implementation_ShutdownOS(Error);
@@ -599,14 +637,17 @@ OS_MEMMAP static inline void ShutdownOS(StatusType Error)
  * critical section. Ownership: caller retains writable output storage; borrowed only until return
  * and unchanged on refusal.
  */
-OS_MEMMAP static inline StatusType GetTaskID(TaskRefType TaskID)
+OS_MEMMAP static inline StatusType
+GetTaskID(TaskRefType TaskID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetTaskID, (uint32)0u, 0);
     }
     const StatusType result = Os_Implementation_GetTaskID(TaskID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_GetTaskID, (result == E_OK) ? (uint32)*TaskID : UINT32_MAX, 1);
     }
@@ -621,14 +662,17 @@ OS_MEMMAP static inline StatusType GetTaskID(TaskRefType TaskID)
  * Reentrancy: reentrant; reads the selected startup mode.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline AppModeType GetActiveApplicationMode(void)
+OS_MEMMAP static inline AppModeType
+GetActiveApplicationMode(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetActiveApplicationMode, (uint32)0u, 0);
     }
     const AppModeType result = Os_Implementation_GetActiveApplicationMode();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)Os_ArtiAccessStatus());
         Os_ArtiService(
             OSServiceId_GetActiveApplicationMode,
@@ -649,14 +693,17 @@ OS_MEMMAP static inline AppModeType GetActiveApplicationMode(void)
  * critical section. Ownership: caller retains writable output storage; borrowed only until return
  * and unchanged on refusal.
  */
-OS_MEMMAP static inline StatusType GetTaskState(TaskType TaskID, TaskStateRefType State)
+OS_MEMMAP static inline StatusType
+GetTaskState(TaskType TaskID, TaskStateRefType State)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetTaskState, (uint32)TaskID, 0);
     }
     const StatusType result = Os_Implementation_GetTaskState(TaskID, State);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_GetTaskState, (result == E_OK) ? (uint32)*State : UINT32_MAX, 1);
     }
@@ -672,14 +719,17 @@ OS_MEMMAP static inline StatusType GetTaskState(TaskType TaskID, TaskStateRefTyp
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType ActivateTask(TaskType TaskID)
+OS_MEMMAP static inline StatusType
+ActivateTask(TaskType TaskID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ActivateTask, (uint32)TaskID, 0);
     }
     const StatusType result = Os_Implementation_ActivateTask(TaskID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_ActivateTask, (uint32)result, 1);
     }
@@ -707,14 +757,17 @@ OS_MEMMAP StatusType TerminateTask(void);
  * Reentrancy: per-Task operation; independent Tasks may call concurrently, serialized by the OS.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType ChainTask(TaskType TaskID)
+OS_MEMMAP static inline StatusType
+ChainTask(TaskType TaskID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ChainTask, (uint32)TaskID, 0);
     }
     const StatusType result = Os_Implementation_ChainTask(TaskID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_ChainTask, (uint32)result, 1);
     }
@@ -732,14 +785,17 @@ OS_MEMMAP static inline StatusType ChainTask(TaskType TaskID)
  * Ownership: resource ownership belongs to the logical Task/ISR until matching release; no pointer
  * retained.
  */
-OS_MEMMAP static inline StatusType GetResource(ResourceType ResID)
+OS_MEMMAP static inline StatusType
+GetResource(ResourceType ResID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetResource, (uint32)ResID, 0);
     }
     const StatusType result = Os_Implementation_GetResource(ResID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_GetResource, (uint32)result, 1);
     }
@@ -757,14 +813,17 @@ OS_MEMMAP static inline StatusType GetResource(ResourceType ResID)
  * Ownership: resource ownership belongs to the logical Task/ISR until matching release; no pointer
  * retained.
  */
-OS_MEMMAP static inline StatusType ReleaseResource(ResourceType ResID)
+OS_MEMMAP static inline StatusType
+ReleaseResource(ResourceType ResID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ReleaseResource, (uint32)ResID, 0);
     }
     const StatusType result = Os_Implementation_ReleaseResource(ResID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_ReleaseResource, (uint32)result, 1);
     }
@@ -781,14 +840,17 @@ OS_MEMMAP static inline StatusType ReleaseResource(ResourceType ResID)
  * Reentrancy: per-Task operation; independent Tasks may call concurrently, serialized by the OS.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType Schedule(void)
+OS_MEMMAP static inline StatusType
+Schedule(void)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_Schedule, (uint32)0u, 0);
     }
     const StatusType result = Os_Implementation_Schedule();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_Schedule, (uint32)result, 1);
     }
@@ -805,14 +867,17 @@ OS_MEMMAP static inline StatusType Schedule(void)
  * Reentrancy: per-Task operation; independent Tasks may call concurrently, serialized by the OS.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType WaitEvent(EventMaskType Mask)
+OS_MEMMAP static inline StatusType
+WaitEvent(EventMaskType Mask)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_WaitEvent, (uint32)Mask, 0);
     }
     const StatusType result = Os_Implementation_WaitEvent(Mask);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_WaitEvent, (uint32)result, 1);
     }
@@ -829,14 +894,17 @@ OS_MEMMAP static inline StatusType WaitEvent(EventMaskType Mask)
  * Reentrancy: per-Task operation; independent Tasks may call concurrently, serialized by the OS.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType ClearEvent(EventMaskType Mask)
+OS_MEMMAP static inline StatusType
+ClearEvent(EventMaskType Mask)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_ClearEvent, (uint32)Mask, 0);
     }
     const StatusType result = Os_Implementation_ClearEvent(Mask);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_ClearEvent, (uint32)result, 1);
     }
@@ -857,14 +925,17 @@ OS_MEMMAP static inline StatusType ClearEvent(EventMaskType Mask)
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType Os_SetEvent(TaskType TaskID, EventMaskType Mask)
+OS_MEMMAP static inline StatusType
+Os_SetEvent(TaskType TaskID, EventMaskType Mask)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SetEvent, (uint32)TaskID, 0);
     }
     const StatusType result = Os_Implementation_SetEvent(TaskID, Mask);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_SetEvent, (uint32)result, 1);
     }
@@ -881,14 +952,17 @@ OS_MEMMAP static inline StatusType Os_SetEvent(TaskType TaskID, EventMaskType Ma
  * critical section. Ownership: caller retains writable output storage; borrowed only until return
  * and unchanged on refusal.
  */
-OS_MEMMAP static inline StatusType GetEvent(TaskType TaskID, EventMaskRefType Event)
+OS_MEMMAP static inline StatusType
+GetEvent(TaskType TaskID, EventMaskRefType Event)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetEvent, (uint32)TaskID, 0);
     }
     const StatusType result = Os_Implementation_GetEvent(TaskID, Event);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_GetEvent, (result == E_OK) ? (uint32)*Event : UINT32_MAX, 1);
     }
@@ -904,14 +978,17 @@ OS_MEMMAP static inline StatusType GetEvent(TaskType TaskID, EventMaskRefType Ev
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType IncrementCounter(CounterType CounterID)
+OS_MEMMAP static inline StatusType
+IncrementCounter(CounterType CounterID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_IncrementCounter, (uint32)CounterID, 0);
     }
     const StatusType result = Os_Implementation_IncrementCounter(CounterID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_IncrementCounter, (uint32)result, 1);
     }
@@ -928,19 +1005,19 @@ OS_MEMMAP static inline StatusType IncrementCounter(CounterType CounterID)
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: caller retains result storage; borrowed until return, updated only on success.
  */
-OS_MEMMAP static inline StatusType GetCounterValue(CounterType CounterID, TickRefType Value)
+OS_MEMMAP static inline StatusType
+GetCounterValue(CounterType CounterID, TickRefType Value)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetCounterValue, (uint32)CounterID, 0);
     }
     const StatusType result = Os_Implementation_GetCounterValue(CounterID, Value);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
-        Os_ArtiService(
-            OSServiceId_GetCounterValue,
-            (result == E_OK) ? (uint32)*Value : UINT32_MAX,
-            1);
+        Os_ArtiService(OSServiceId_GetCounterValue, (result == E_OK) ? (uint32)*Value : UINT32_MAX, 1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -956,22 +1033,19 @@ OS_MEMMAP static inline StatusType GetCounterValue(CounterType CounterID, TickRe
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: caller retains result storage; borrowed until return, updated only on success.
  */
-OS_MEMMAP static inline StatusType GetElapsedValue(
-    CounterType CounterID,
-    TickRefType Value,
-    TickRefType ElapsedValue)
+OS_MEMMAP static inline StatusType
+GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetElapsedValue, (uint32)CounterID, 0);
     }
     const StatusType result = Os_Implementation_GetElapsedValue(CounterID, Value, ElapsedValue);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
-        Os_ArtiService(
-            OSServiceId_GetElapsedValue,
-            (result == E_OK) ? (uint32)*ElapsedValue : UINT32_MAX,
-            1);
+        Os_ArtiService(OSServiceId_GetElapsedValue, (result == E_OK) ? (uint32)*ElapsedValue : UINT32_MAX, 1);
     }
     Os_ArtiServiceLeave();
     return result;
@@ -987,18 +1061,24 @@ OS_MEMMAP static inline StatusType GetElapsedValue(
  * critical section. Ownership: caller retains writable output storage; borrowed only until return
  * and unchanged on refusal.
  */
-OS_MEMMAP static inline StatusType GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
+OS_MEMMAP static inline StatusType
+GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetAlarmBase, (uint32)AlarmID, 0);
     }
     const StatusType result = Os_Implementation_GetAlarmBase(AlarmID, Info);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
-        if (result == E_OK) {
+        if (result == E_OK)
+        {
             Os_ArtiAlarmBaseReturn(Info);
-        } else {
+        }
+        else
+        {
             Os_ArtiService(OSServiceId_GetAlarmBase, UINT32_MAX, 1);
         }
     }
@@ -1016,14 +1096,17 @@ OS_MEMMAP static inline StatusType GetAlarmBase(AlarmType AlarmID, AlarmBaseRefT
  * critical section. Ownership: caller retains writable output storage; borrowed only until return
  * and unchanged on refusal.
  */
-OS_MEMMAP static inline StatusType GetAlarm(AlarmType AlarmID, TickRefType Tick)
+OS_MEMMAP static inline StatusType
+GetAlarm(AlarmType AlarmID, TickRefType Tick)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_GetAlarm, (uint32)AlarmID, 0);
     }
     const StatusType result = Os_Implementation_GetAlarm(AlarmID, Tick);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_GetAlarm, (result == E_OK) ? (uint32)*Tick : UINT32_MAX, 1);
     }
@@ -1041,17 +1124,17 @@ OS_MEMMAP static inline StatusType GetAlarm(AlarmType AlarmID, TickRefType Tick)
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType SetRelAlarm(
-    AlarmType AlarmID,
-    TickType Increment,
-    TickType Cycle)
+OS_MEMMAP static inline StatusType
+SetRelAlarm(AlarmType AlarmID, TickType Increment, TickType Cycle)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SetRelAlarm, (uint32)AlarmID, 0);
     }
     const StatusType result = Os_Implementation_SetRelAlarm(AlarmID, Increment, Cycle);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_SetRelAlarm, (uint32)result, 1);
     }
@@ -1069,14 +1152,17 @@ OS_MEMMAP static inline StatusType SetRelAlarm(
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType SetAbsAlarm(AlarmType AlarmID, TickType Start, TickType Cycle)
+OS_MEMMAP static inline StatusType
+SetAbsAlarm(AlarmType AlarmID, TickType Start, TickType Cycle)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_SetAbsAlarm, (uint32)AlarmID, 0);
     }
     const StatusType result = Os_Implementation_SetAbsAlarm(AlarmID, Start, Cycle);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_SetAbsAlarm, (uint32)result, 1);
     }
@@ -1092,14 +1178,17 @@ OS_MEMMAP static inline StatusType SetAbsAlarm(AlarmType AlarmID, TickType Start
  * Reentrancy: reentrant across Tasks and Category 2 ISRs; mutations use the OS critical section.
  * Ownership: scalar arguments are copied; no application storage is retained.
  */
-OS_MEMMAP static inline StatusType CancelAlarm(AlarmType AlarmID)
+OS_MEMMAP static inline StatusType
+CancelAlarm(AlarmType AlarmID)
 {
     const sint32 service_scope = Os_ArtiServiceEnter();
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Os_ArtiService(OSServiceId_CancelAlarm, (uint32)AlarmID, 0);
     }
     const StatusType result = Os_Implementation_CancelAlarm(AlarmID);
-    if (service_scope != 0) {
+    if (service_scope != 0)
+    {
         Arti_CaptureServiceStatus((uint32)result);
         Os_ArtiService(OSServiceId_CancelAlarm, (uint32)result, 1);
     }

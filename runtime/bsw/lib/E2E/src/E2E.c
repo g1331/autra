@@ -45,11 +45,13 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-E2E_CODE void E2E_GetVersionInfo(Std_VersionInfoType *Versioninfo)
+E2E_CODE void
+E2E_GetVersionInfo(Std_VersionInfoType *Versioninfo)
 {
-    if (Versioninfo != NULL_PTR) {
-        Versioninfo->vendorID = E2E_VENDOR_ID;
-        Versioninfo->moduleID = E2E_MODULE_ID;
+    if (Versioninfo != NULL_PTR)
+    {
+        Versioninfo->vendorID         = E2E_VENDOR_ID;
+        Versioninfo->moduleID         = E2E_MODULE_ID;
         Versioninfo->sw_major_version = E2E_SW_MAJOR_VERSION;
         Versioninfo->sw_minor_version = E2E_SW_MINOR_VERSION;
         Versioninfo->sw_patch_version = E2E_SW_PATCH_VERSION;
@@ -57,57 +59,78 @@ E2E_CODE void E2E_GetVersionInfo(Std_VersionInfoType *Versioninfo)
 }
 
 /* PRS 6.5 and 6.6 use identical transitions with different counter limits. */
-E2E_CODE void E2E_CheckSequence(
+E2E_CODE void
+E2E_CheckSequence(
     E2E_P01CheckStateType *state,
-    uint8 counter,
-    boolean correct,
-    uint8 limit,
-    uint8 deltaInit,
-    uint8 maxQuiet,
-    uint8 syncInit)
+    uint8                  counter,
+    boolean                correct,
+    uint8                  limit,
+    uint8                  deltaInit,
+    uint8                  maxQuiet,
+    uint8                  syncInit)
 {
     const uint16 modulo = (uint16)limit + 1u;
-    const uint16 step = ((uint16)counter + modulo - state->LastValidCounter) % modulo;
-    if (state->MaxDeltaCounter < limit) {
+    const uint16 step   = ((uint16)counter + modulo - state->LastValidCounter) % modulo;
+    if (state->MaxDeltaCounter < limit)
+    {
         state->MaxDeltaCounter++;
     }
-    if (!state->NewDataAvailable) {
+    if (!state->NewDataAvailable)
+    {
         state->Status = E2E_P01STATUS_NONEWDATA;
-    } else if (!correct) {
+    }
+    else if (!correct)
+    {
         state->Status = E2E_P01STATUS_WRONGCRC;
-    } else if (state->WaitForFirstData) {
+    }
+    else if (state->WaitForFirstData)
+    {
         state->WaitForFirstData = FALSE;
-        state->MaxDeltaCounter = deltaInit;
+        state->MaxDeltaCounter  = deltaInit;
         state->LastValidCounter = counter;
-        state->Status = E2E_P01STATUS_INITIAL;
-    } else if (step == 0u) {
+        state->Status           = E2E_P01STATUS_INITIAL;
+    }
+    else if (step == 0u)
+    {
         state->Status = E2E_P01STATUS_REPEATED;
-    } else {
-        if (step > state->MaxDeltaCounter) {
+    }
+    else
+    {
+        if (step > state->MaxDeltaCounter)
+        {
             state->SyncCounter = syncInit;
-            state->Status = E2E_P01STATUS_WRONGSEQUENCE;
-            if (syncInit != 0u) {
-                state->MaxDeltaCounter = deltaInit;
+            state->Status      = E2E_P01STATUS_WRONGSEQUENCE;
+            if (syncInit != 0u)
+            {
+                state->MaxDeltaCounter  = deltaInit;
                 state->LastValidCounter = counter;
             }
-        } else {
-            state->MaxDeltaCounter = deltaInit;
+        }
+        else
+        {
+            state->MaxDeltaCounter  = deltaInit;
             state->LastValidCounter = counter;
-            state->LostData = (uint8)(step - 1u);
-            if (state->NoNewOrRepeatedDataCounter > maxQuiet) {
+            state->LostData         = (uint8)(step - 1u);
+            if (state->NoNewOrRepeatedDataCounter > maxQuiet)
+            {
                 state->SyncCounter = syncInit;
-                state->Status = E2E_P01STATUS_SYNC;
-            } else if (state->SyncCounter != 0u) {
+                state->Status      = E2E_P01STATUS_SYNC;
+            }
+            else if (state->SyncCounter != 0u)
+            {
                 state->SyncCounter--;
                 state->Status = E2E_P01STATUS_SYNC;
-            } else {
+            }
+            else
+            {
                 state->Status = (step == 1u) ? E2E_P01STATUS_OK : E2E_P01STATUS_OKSOMELOST;
             }
         }
         state->NoNewOrRepeatedDataCounter = 0u;
     }
     if (((state->Status == E2E_P01STATUS_REPEATED) || (state->Status == E2E_P01STATUS_NONEWDATA)) &&
-        (state->NoNewOrRepeatedDataCounter < limit)) {
+        (state->NoNewOrRepeatedDataCounter < limit))
+    {
         state->NoNewOrRepeatedDataCounter++;
     }
 }

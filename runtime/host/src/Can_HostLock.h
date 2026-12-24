@@ -23,7 +23,8 @@
 /* Strict SchM areas, one per module; the driver uses Can_Lock. Each
  * protects its module's data only: a thread holding one that enters any area terminates the ECU
  * with status 134. Exit must match the current thread's exact area, including the driver lock. */
-typedef enum {
+typedef enum
+{
     CAN_HOST_AREA_DET = 0,
     CAN_HOST_AREA_CANIF,
     CAN_HOST_AREA_SCHM_MODE,

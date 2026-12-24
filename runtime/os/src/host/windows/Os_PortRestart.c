@@ -26,17 +26,21 @@
 #if defined(_MSC_VER)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_PortTaskLoop(void (*entry)(void *context), void *argument)
+OS_MEMMAP void
+Os_PortTaskLoop(void (*entry)(void *context), void *argument)
 {
     /* Windows SEH unwinds the outgoing frames before starting the next
      * activation on this same thread. Foreign exceptions keep searching. */
-    for (;;) {
-        __try {
+    for (;;)
+    {
+        __try
+        {
             entry(argument);
             AUTRA_TRAP();
-        } __except (
-            (GetExceptionCode() == OS_TASK_RESTART_EXCEPTION) ? EXCEPTION_EXECUTE_HANDLER
-                                                              : EXCEPTION_CONTINUE_SEARCH) {
+        }
+        __except (
+            (GetExceptionCode() == OS_TASK_RESTART_EXCEPTION) ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
+        {
             /* The handler returns to the top of the loop after unwinding. */
         }
     }
@@ -48,22 +52,14 @@ OS_MEMMAP void Os_PortTaskLoop(void (*entry)(void *context), void *argument)
 #include "Os_MemMap.h"
 /* All traversed GNU C frames use -fexceptions, including sanitizer cleanup
  * landing pads. Native unwinding also restores the hardware shadow stack. */
-OS_MEMMAP __attribute__((used)) static EXCEPTION_DISPOSITION Os_PortRestartHandler(
-    EXCEPTION_RECORD *record,
-    void *frame,
-    CONTEXT *context,
-    DISPATCHER_CONTEXT *dispatch)
+OS_MEMMAP __attribute__((used)) static EXCEPTION_DISPOSITION
+Os_PortRestartHandler(EXCEPTION_RECORD *record, void *frame, CONTEXT *context, DISPATCHER_CONTEXT *dispatch)
 {
     (void)context;
     if ((record->ExceptionCode == OS_TASK_RESTART_EXCEPTION) &&
-        ((record->ExceptionFlags & (DWORD)EXCEPTION_UNWINDING) == 0u)) {
-        RtlUnwindEx(
-            frame,
-            Os_PortRestartAddress(),
-            record,
-            NULL,
-            dispatch->ContextRecord,
-            dispatch->HistoryTable);
+        ((record->ExceptionFlags & (DWORD)EXCEPTION_UNWINDING) == 0u))
+    {
+        RtlUnwindEx(frame, Os_PortRestartAddress(), record, NULL, dispatch->ContextRecord, dispatch->HistoryTable);
         Os_BackendShutdown(E_OS_STATE);
     }
     return ExceptionContinueSearch;
@@ -86,7 +82,8 @@ __asm__(".section .os_code,\"xr\"\n.global Os_PortTaskLoop\n.def Os_PortTaskLoop
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_PortRestart(void)
+OS_MEMMAP void
+Os_PortRestart(void)
 {
     RaiseException(OS_TASK_RESTART_EXCEPTION, EXCEPTION_NONCONTINUABLE, 0, NULL);
     Os_BackendShutdown(E_OS_STATE);

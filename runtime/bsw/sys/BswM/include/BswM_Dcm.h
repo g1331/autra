@@ -59,9 +59,8 @@
  * Reentrancy: the Dcm publisher serializes changes on this network.
  * Ownership: None.
  */
-BSWM_CODE void BswM_Dcm_CommunicationMode_CurrentState(
-    NetworkHandleType Network,
-    Dcm_CommunicationModeType RequestedMode);
+BSWM_CODE void
+BswM_Dcm_CommunicationMode_CurrentState(NetworkHandleType Network, Dcm_CommunicationModeType RequestedMode);
 
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

@@ -82,9 +82,7 @@ LINSM_CODE void LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean s
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE void LinSM_ScheduleRequestConfirmation(
-    NetworkHandleType network,
-    LinIf_SchHandleType ScheduleTableIdx);
+LINSM_CODE void LinSM_ScheduleRequestConfirmation(NetworkHandleType network, LinIf_SchHandleType ScheduleTableIdx);
 
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"

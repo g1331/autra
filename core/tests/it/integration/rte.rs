@@ -612,8 +612,7 @@ fn generated_callback_values_use_explicit_function_addresses() {
         .find(|(name, _)| name == "generated/src/Ecu_Config.c")
         .unwrap();
     assert!(
-        std::str::from_utf8(&source.1)
-            .unwrap()
+        super::collapse_c_ws(std::str::from_utf8(&source.1).unwrap())
             .contains(".entry = &OS_TASK_ENTRY(")
     );
 }
@@ -1180,7 +1179,7 @@ fn multi_instance_contract_is_shared_and_mappings_are_instance_local() {
     let header = std::str::from_utf8(&headers.next().unwrap().1).unwrap();
     assert!(headers.next().is_none());
     assert!(header.contains("typedef const Rte_CDS_Observe *Rte_Instance;"));
-    assert!(header.contains("uint8 Instance_Id;"));
+    assert!(super::collapse_c_ws(header).contains("uint8 Instance_Id;"));
     assert!(header.contains("struct Rte_PDS_Observe_ValueInterface_R Result;"));
     assert!(!header.contains("#define Rte_Inst_Observe"));
     let config = prepare_ecu_project_for_mode(

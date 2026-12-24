@@ -64,20 +64,22 @@
 typedef void (*LinTrcv_WakeupNotificationType)(uint32 WakeupSource);
 
 /** Immutable configuration for one LIN transceiver channel. */
-typedef struct {
-    uint8 channel_id;                                   /**< Configured LinTrcvChannelId. */
-    boolean channel_used;                               /**< TRUE when channel is active. */
-    boolean wakeup_by_bus_used;                         /**< TRUE when bus wakeup is enabled. */
-    uint32 wakeup_source_mask;                          /**< Associated EcuM wakeup bitmask. */
+typedef struct
+{
+    uint8                          channel_id;          /**< Configured LinTrcvChannelId. */
+    boolean                        channel_used;        /**< TRUE when channel is active. */
+    boolean                        wakeup_by_bus_used;  /**< TRUE when bus wakeup is enabled. */
+    uint32                         wakeup_source_mask;  /**< Associated EcuM wakeup bitmask. */
     LinTrcv_WakeupNotificationType wakeup_notification; /**< Optional EcuM callback, or NULL_PTR. */
 } LinTrcv_ChannelConfigType;
 
 /** Immutable configuration set passed to LinTrcv_Init (SWS_LinTrcv_00167). */
-typedef struct {
-    const LinTrcv_ChannelConfigType *channels; /**< Array of channel_count descriptors. */
-    uint8 channel_count;                       /**< Number of configured channels (1..8). */
-    boolean dev_error_detect;                  /**< TRUE when DET reporting is enabled. */
-    boolean wakeup_support;                    /**< TRUE when LinTrcvWakeUpSupport is enabled. */
+typedef struct
+{
+    const LinTrcv_ChannelConfigType *channels;         /**< Array of channel_count descriptors. */
+    uint8                            channel_count;    /**< Number of configured channels (1..8). */
+    boolean                          dev_error_detect; /**< TRUE when DET reporting is enabled. */
+    boolean                          wakeup_support;   /**< TRUE when LinTrcvWakeUpSupport is enabled. */
 } LinTrcv_ConfigType;
 
 /* ============================================================================
@@ -140,8 +142,7 @@ LINTRCV_CODE Std_ReturnType LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvMode
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Reason; no pointer is retained.
  */
-LINTRCV_CODE Std_ReturnType
-LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason);
+LINTRCV_CODE Std_ReturnType LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason);
 
 /** Enable, disable, or clear wakeup notification handling on a channel (SWS_LinTrcv_00009).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.
@@ -152,8 +153,7 @@ LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason);
  * Reentrancy: Reentrant for different networks.
  * Ownership: No caller storage is retained.
  */
-LINTRCV_CODE Std_ReturnType
-LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMode);
+LINTRCV_CODE Std_ReturnType LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMode);
 
 /** Check whether a bus wakeup event is pending on a sleeping LIN channel (SWS_LinTrcv_00012).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.

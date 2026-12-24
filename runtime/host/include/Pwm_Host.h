@@ -64,8 +64,7 @@ typedef Pwm_ChannelStateType Pwm_HostChannelStateType;
  * Reentrancy: Reentrant.
  * Ownership: Copies state into StatePtr; no pointer is retained.
  */
-PWM_CODE Std_ReturnType
-Pwm_HostGetChannelState(Pwm_ChannelType ChannelNumber, Pwm_HostChannelStateType *StatePtr);
+PWM_CODE Std_ReturnType Pwm_HostGetChannelState(Pwm_ChannelType ChannelNumber, Pwm_HostChannelStateType *StatePtr);
 
 #define PWM_STOP_SEC_CODE
 #include "Pwm_MemMap.h"

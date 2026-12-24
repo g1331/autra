@@ -95,7 +95,7 @@ extern const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config;
 
     let bool_lit = |v: bool| if v { "TRUE" } else { "FALSE" };
     let level_lit = |high: bool| if high { "PWM_HIGH" } else { "PWM_LOW" };
-    let mut rows = String::new();
+    let mut rows = Vec::new();
     for ch in &config.channels {
         let handle = symbolic_names::name("Pwm", "PwmChannel", &ch.path);
         let class = if ch.variable_period {
@@ -103,20 +103,25 @@ extern const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config;
         } else {
             "PWM_FIXED_PERIOD"
         };
-        rows.push_str(&format!(
-            "    {{ {handle}, {class}, {}u, 0x{:04X}u, {}, {} }},\n",
-            ch.default_period_ticks,
-            ch.default_duty_cycle,
-            level_lit(ch.polarity_high),
-            level_lit(ch.idle_high),
-        ));
+        rows.push(c_layout::Item::Row(vec![
+            handle,
+            class.into(),
+            format!("{}u", ch.default_period_ticks),
+            format!("0x{:04X}u", ch.default_duty_cycle),
+            level_lit(ch.polarity_high).into(),
+            level_lit(ch.idle_high).into(),
+        ]));
     }
+    let channels_table = c_layout::initializer(
+        "static const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ChannelConfigType pwm_cfg_channels[PWM_CHANNEL_COUNT]",
+        "",
+        &rows,
+    );
 
     let source = format!(
         r#"/** @file Selected Pwm channel configuration table. */
 {includes}#include "Pwm_Cfg.h"
-{versions}{checks}{private_data}{config_start}static const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ChannelConfigType pwm_cfg_channels[PWM_CHANNEL_COUNT] = {{
-{rows}}};
+{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config = {{
     pwm_cfg_channels,
     PWM_CHANNEL_COUNT,
@@ -126,7 +131,7 @@ extern const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config;
     {set_period},
     {set_idle},
     {get_out},
-    {ver}
+    {ver},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

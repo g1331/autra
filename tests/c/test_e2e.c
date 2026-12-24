@@ -5,11 +5,18 @@
 #include "E2E_SM.h"
 #include "unity.h"
 
-void setUp(void) {}
-void tearDown(void) {}
+void
+setUp(void)
+{
+}
+void
+tearDown(void)
+{
+}
 
 /* Verifies: SWS_E2E_00032, 00033 */
-static void test_version(void)
+static void
+test_version(void)
 {
     Std_VersionInfoType version = {0};
     E2E_GetVersionInfo(NULL_PTR);
@@ -22,14 +29,14 @@ static void test_version(void)
 }
 
 /* Verifies: SWS_E2E_00166, 00385, 00386, 00158, 00390, 00389 */
-static void test_p01(void)
+static void
+test_p01(void)
 {
-    E2E_P01ConfigType config =
-        {.DataLength = 64u, .DataID = 0x123u, .CounterOffset = 8u, .MaxDeltaCounterInit = 1u};
+    E2E_P01ConfigType config = {.DataLength = 64u, .DataID = 0x123u, .CounterOffset = 8u, .MaxDeltaCounterInit = 1u};
     E2E_P01ProtectStateType tx;
-    E2E_P01CheckStateType rx;
-    uint8 data[8] = {0, 0, 0, 0, 1, 0, 0, 0};
-    const uint8 expected[8] = {0x51, 0, 0, 0, 1, 0, 0, 0};
+    E2E_P01CheckStateType   rx;
+    uint8                   data[8]     = {0, 0, 0, 0, 1, 0, 0, 0};
+    const uint8             expected[8] = {0x51, 0, 0, 0, 1, 0, 0, 0};
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_P01ProtectInit(NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01ProtectInit(&tx));
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_P01Protect(NULL_PTR, &tx, data));
@@ -76,9 +83,9 @@ static void test_p01(void)
      * E2E_E_INPUTERR_WRONG without changing Status to WRONGCRC. */
     {
         uint8 invalid_counter[8] = {0, 0x0Fu, 0, 0, 0, 0, 0, 0};
-        rx.NewDataAvailable = TRUE;
-        rx.Status = E2E_P01STATUS_OK;
-        rx.MaxDeltaCounter = 1u;
+        rx.NewDataAvailable      = TRUE;
+        rx.Status                = E2E_P01STATUS_OK;
+        rx.MaxDeltaCounter       = 1u;
         TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_WRONG, E2E_P01Check(&config, &rx, invalid_counter));
         TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_OK, rx.Status);
         TEST_ASSERT_EQUAL_UINT8(2u, rx.MaxDeltaCounter);
@@ -92,11 +99,11 @@ static void test_p01(void)
         TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_NONEWDATA, rx.Status);
         /* High-nibble counter offset (CounterOffset % 8 != 0) also rejects 0xF. */
         E2E_P01ConfigType high_cfg = config;
-        high_cfg.CounterOffset = 12u;
-        uint8 high_invalid[8] = {0, 0xF0u, 0, 0, 0, 0, 0, 0};
-        rx.NewDataAvailable = TRUE;
-        rx.Status = E2E_P01STATUS_INITIAL;
-        rx.MaxDeltaCounter = 0u;
+        high_cfg.CounterOffset     = 12u;
+        uint8 high_invalid[8]      = {0, 0xF0u, 0, 0, 0, 0, 0, 0};
+        rx.NewDataAvailable        = TRUE;
+        rx.Status                  = E2E_P01STATUS_INITIAL;
+        rx.MaxDeltaCounter         = 0u;
         TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_WRONG, E2E_P01Check(&high_cfg, &rx, high_invalid));
         TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_INITIAL, rx.Status);
         TEST_ASSERT_EQUAL_UINT8(1u, rx.MaxDeltaCounter);
@@ -104,18 +111,18 @@ static void test_p01(void)
     /* PRS Tables 6.8 & 6.9: E2E_P01_DATAID_ALT. */
     {
         E2E_P01ConfigType alt_cfg = {
-            .CounterOffset = 8u,
-            .CRCOffset = 0u,
-            .DataID = 0x123u,
-            .DataIDNibbleOffset = 0u,
-            .DataIDMode = E2E_P01_DATAID_ALT,
-            .DataLength = 64u,
-            .MaxDeltaCounterInit = 1u,
+            .CounterOffset          = 8u,
+            .CRCOffset              = 0u,
+            .DataID                 = 0x123u,
+            .DataIDNibbleOffset     = 0u,
+            .DataIDMode             = E2E_P01_DATAID_ALT,
+            .DataLength             = 64u,
+            .MaxDeltaCounterInit    = 1u,
             .MaxNoNewOrRepeatedData = 15u,
-            .SyncCounterInit = 0u};
+            .SyncCounterInit        = 0u};
         const uint8 alt_c0[8] = {0xCEu, 0x00u, 0, 0, 0, 0, 0, 0};
         const uint8 alt_c1[8] = {0x02u, 0x01u, 0, 0, 0, 0, 0, 0};
-        uint8 frame[8] = {0};
+        uint8       frame[8]  = {0};
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01ProtectInit(&tx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01CheckInit(&rx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Protect(&alt_cfg, &tx, frame));
@@ -134,18 +141,18 @@ static void test_p01(void)
     /* PRS Tables 6.10 & 6.11: E2E_P01_DATAID_LOW (high byte 0x00 per PRS_E2E_00169). */
     {
         E2E_P01ConfigType low_cfg = {
-            .CounterOffset = 8u,
-            .CRCOffset = 0u,
-            .DataID = 0x23u,
-            .DataIDNibbleOffset = 0u,
-            .DataIDMode = E2E_P01_DATAID_LOW,
-            .DataLength = 64u,
-            .MaxDeltaCounterInit = 1u,
+            .CounterOffset          = 8u,
+            .CRCOffset              = 0u,
+            .DataID                 = 0x23u,
+            .DataIDNibbleOffset     = 0u,
+            .DataIDMode             = E2E_P01_DATAID_LOW,
+            .DataLength             = 64u,
+            .MaxDeltaCounterInit    = 1u,
             .MaxNoNewOrRepeatedData = 15u,
-            .SyncCounterInit = 0u};
+            .SyncCounterInit        = 0u};
         const uint8 low_c0[8] = {0xCEu, 0x00u, 0, 0, 0, 0, 0, 0};
         const uint8 low_c1[8] = {0x93u, 0x01u, 0, 0, 0, 0, 0, 0};
-        uint8 frame[8] = {0};
+        uint8       frame[8]  = {0};
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01ProtectInit(&tx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01CheckInit(&rx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Protect(&low_cfg, &tx, frame));
@@ -163,18 +170,18 @@ static void test_p01(void)
     /* PRS Tables 6.12 & 6.13: E2E_P01_DATAID_NIBBLE. */
     {
         E2E_P01ConfigType nib_cfg = {
-            .CounterOffset = 8u,
-            .CRCOffset = 0u,
-            .DataID = 0x123u,
-            .DataIDNibbleOffset = 12u,
-            .DataIDMode = E2E_P01_DATAID_NIBBLE,
-            .DataLength = 64u,
-            .MaxDeltaCounterInit = 1u,
+            .CounterOffset          = 8u,
+            .CRCOffset              = 0u,
+            .DataID                 = 0x123u,
+            .DataIDNibbleOffset     = 12u,
+            .DataIDMode             = E2E_P01_DATAID_NIBBLE,
+            .DataLength             = 64u,
+            .MaxDeltaCounterInit    = 1u,
             .MaxNoNewOrRepeatedData = 15u,
-            .SyncCounterInit = 0u};
+            .SyncCounterInit        = 0u};
         const uint8 nib_c0[8] = {0x2Au, 0x10u, 0, 0, 0, 0, 0, 0};
         const uint8 nib_c1[8] = {0x77u, 0x11u, 0, 0, 0, 0, 0, 0};
-        uint8 frame[8] = {0};
+        uint8       frame[8]  = {0};
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01ProtectInit(&tx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01CheckInit(&rx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Protect(&nib_cfg, &tx, frame));
@@ -187,7 +194,7 @@ static void test_p01(void)
         TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_OK, rx.Status);
         /* Matching CRC over low byte + payload but wrong explicit DataID nibble -> WRONGCRC. */
         E2E_P01ConfigType other_nib_cfg = nib_cfg;
-        other_nib_cfg.DataID = 0x223u;
+        other_nib_cfg.DataID            = 0x223u;
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Protect(&other_nib_cfg, &tx, frame));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Check(&nib_cfg, &rx, frame));
         TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_WRONGCRC, rx.Status);
@@ -195,15 +202,15 @@ static void test_p01(void)
     /* SyncCounterInit > 0: resynchronization cycles after WRONGSEQUENCE. */
     {
         E2E_P01ConfigType sync_cfg = {
-            .CounterOffset = 8u,
-            .CRCOffset = 0u,
-            .DataID = 0x123u,
-            .DataIDNibbleOffset = 0u,
-            .DataIDMode = E2E_P01_DATAID_BOTH,
-            .DataLength = 64u,
-            .MaxDeltaCounterInit = 1u,
+            .CounterOffset          = 8u,
+            .CRCOffset              = 0u,
+            .DataID                 = 0x123u,
+            .DataIDNibbleOffset     = 0u,
+            .DataIDMode             = E2E_P01_DATAID_BOTH,
+            .DataLength             = 64u,
+            .MaxDeltaCounterInit    = 1u,
             .MaxNoNewOrRepeatedData = 15u,
-            .SyncCounterInit = 2u};
+            .SyncCounterInit        = 2u};
         uint8 frame[8] = {0};
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01ProtectInit(&tx));
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01CheckInit(&rx));
@@ -237,32 +244,17 @@ static void test_p01(void)
 }
 
 /* Verifies: SWS_E2E_00160, 00387, 00388, 00161, 00391, 00392 */
-static void test_p02(void)
+static void
+test_p02(void)
 {
     E2E_P02ConfigType config = {
         .DataLength = 64u,
-        .DataIDList =
-            {0,
-             0x11,
-             0x22,
-             0x33,
-             0x44,
-             0x55,
-             0x66,
-             0x77,
-             0x88,
-             0x99,
-             0xaa,
-             0xbb,
-             0xcc,
-             0xdd,
-             0xee,
-             0xff},
+        .DataIDList = {0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
         .MaxDeltaCounterInit = 1u};
     E2E_P02ProtectStateType tx;
-    E2E_P02CheckStateType rx;
-    uint8 data[8] = {0, 0, 0, 0, 1, 0, 0, 0};
-    const uint8 expected[8] = {0x69, 1, 0, 0, 1, 0, 0, 0};
+    E2E_P02CheckStateType   rx;
+    uint8                   data[8]     = {0, 0, 0, 0, 1, 0, 0, 0};
+    const uint8             expected[8] = {0x69, 1, 0, 0, 1, 0, 0, 0};
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_P02ProtectInit(NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P02ProtectInit(&tx));
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_P02Protect(NULL_PTR, &tx, data));
@@ -309,13 +301,14 @@ static void test_p02(void)
 }
 
 /* Verifies: SWS_E2E_00446, 00447, 00448, 00449, 00450, 00451 */
-static void test_p05(void)
+static void
+test_p05(void)
 {
-    E2E_P05ConfigType config = {.DataLength = 64u, .DataID = 0x123u, .MaxDeltaCounter = 2u};
+    E2E_P05ConfigType       config = {.DataLength = 64u, .DataID = 0x123u, .MaxDeltaCounter = 2u};
     E2E_P05ProtectStateType tx;
-    E2E_P05CheckStateType rx;
-    uint8 data[8] = {0, 0, 0, 0, 1, 0, 0, 0};
-    const uint8 expected[8] = {0x0a, 0x37, 0, 0, 1, 0, 0, 0};
+    E2E_P05CheckStateType   rx;
+    uint8                   data[8]     = {0, 0, 0, 0, 1, 0, 0, 0};
+    const uint8             expected[8] = {0x0a, 0x37, 0, 0, 1, 0, 0, 0};
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_P05ProtectInit(NULL_PTR));
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P05ProtectInit(&tx));
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_P05Protect(NULL_PTR, &tx, data, 8u));
@@ -364,66 +357,46 @@ static void test_p05(void)
 
 /* Verifies: SWS_E2E_00382, 00383, 00384, 00476, 00602, 00605, 00379, 00380, 00381, 00477, 00601,
  * 00606, 00452, 00453, 00454, 00603 */
-static void test_mapping(void)
+static void
+test_mapping(void)
 {
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_OKSOMELOST, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_REPEATED,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_REPEATED, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_WRONGSEQUENCE, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_NONEWDATA,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_NONEWDATA, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_REPEATED, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_REPEATED, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_WRONGSEQUENCE, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_NONEWDATA, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_NONEWDATA, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_WRONGCRC, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P01MapStatusToSM(E_NOT_OK, E2E_P01STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_SYNC, TRUE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_SYNC, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_INITIAL, TRUE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_SYNC, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_INITIAL, TRUE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P01MapStatusToSM(E_OK, E2E_P01STATUS_INITIAL, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_OKSOMELOST, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_REPEATED,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_REPEATED, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_WRONGSEQUENCE, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_NONEWDATA,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_NONEWDATA, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_REPEATED, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_REPEATED, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_WRONGSEQUENCE, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_NONEWDATA, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_NONEWDATA, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_WRONGCRC, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P02MapStatusToSM(E_NOT_OK, E2E_P02STATUS_OK, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_SYNC, TRUE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_SYNC, FALSE));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_INITIAL, TRUE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_SYNC, FALSE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_INITIAL, TRUE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P02MapStatusToSM(E_OK, E2E_P02STATUS_INITIAL, FALSE));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_OK));
     TEST_ASSERT_EQUAL_INT(E2E_P_OK, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_OKSOMELOST));
     TEST_ASSERT_EQUAL_INT(E2E_P_REPEATED, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_REPEATED));
-    TEST_ASSERT_EQUAL_INT(
-        E2E_P_WRONGSEQUENCE,
-        E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_WRONGSEQUENCE));
+    TEST_ASSERT_EQUAL_INT(E2E_P_WRONGSEQUENCE, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_WRONGSEQUENCE));
     TEST_ASSERT_EQUAL_INT(E2E_P_NONEWDATA, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_NONEWDATA));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P05MapStatusToSM(E_OK, E2E_P05STATUS_ERROR));
     TEST_ASSERT_EQUAL_INT(E2E_P_ERROR, E2E_P05MapStatusToSM(E_NOT_OK, E2E_P05STATUS_OK));
 }
 /* Verifies: SWS_E2E_00340, 00353, 00370, 00371 */
-static void test_monitor(void)
+static void
+test_monitor(void)
 {
-    uint8 window[4] = {0};
-    E2E_SMConfigType config = {4, 2, 0, 2, 0, 2, 0, 3, 2, TRUE, FALSE};
-    E2E_SMCheckStateType state = {.ProfileStatusWindow = window, .SMState = E2E_SM_DEINIT};
+    uint8                window[4] = {0};
+    E2E_SMConfigType     config    = {4, 2, 0, 2, 0, 2, 0, 3, 2, TRUE, FALSE};
+    E2E_SMCheckStateType state     = {.ProfileStatusWindow = window, .SMState = E2E_SM_DEINIT};
     TEST_ASSERT_EQUAL_UINT8(E2E_E_WRONGSTATE, E2E_SMCheck(E2E_P_OK, &config, &state));
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_SMCheckInit(NULL_PTR, &config));
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_NULL, E2E_SMCheck(E2E_P_OK, NULL_PTR, &state));
@@ -454,13 +427,15 @@ static void test_monitor(void)
         E2E_SM_INVALID,
         E2E_SM_VALID,
         E2E_SM_INVALID};
-    for (unsigned int i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++) {
+    for (unsigned int i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++)
+    {
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheck(inputs[i], &config, &state));
         TEST_ASSERT_EQUAL_INT(expected[i], state.SMState);
     }
     config.transitToInvalidExtended = TRUE;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheckInit(&state, &config));
-    for (unsigned int i = 0; i < 3; i++) {
+    for (unsigned int i = 0; i < 3; i++)
+    {
         TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheck(E2E_P_NONEWDATA, &config, &state));
     }
     TEST_ASSERT_EQUAL_INT(E2E_SM_INVALID, state.SMState);
@@ -528,7 +503,8 @@ static void test_monitor(void)
     config.WindowSizeValid = 0u;
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_WRONG, E2E_SMCheckInit(&state, &config));
 }
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_version);

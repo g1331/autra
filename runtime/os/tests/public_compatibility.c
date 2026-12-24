@@ -75,7 +75,8 @@ static const unsigned errors[] = {
     E_OS_PROTECTION_TIME,
     E_OS_PROTECTION_ARRIVAL}; /**< Immutable standard error-value oracle; C initialization only. */
 
-int main(void)
+int
+main(void)
 {
     unsigned evaluations = 0u;
 #if !defined(OS_PUBLIC_COMPAT_BASELINE) || !(OS_PUBLIC_COMPAT_BASELINE == STD_ON)
@@ -84,29 +85,35 @@ int main(void)
     DeclareEvent(++evaluations);
     DeclareAlarm(++evaluations);
 #endif
-    if ((evaluations != 0u) || (sizeof(errors) / sizeof(errors[0]) != 23u) || (E_OK != 0u) ||
-        (E_OS_STACKFAULT != 13u)) {
+    if ((evaluations != 0u) || (sizeof(errors) / sizeof(errors[0]) != 23u) || (E_OK != 0u) || (E_OS_STACKFAULT != 13u))
+    {
         return 1;
     }
-    for (unsigned i = 0u; i < 23u; ++i) {
-        if ((errors[i] > UINT8_MAX) || ((i != 0u) && (errors[i] == 0u))) {
+    for (unsigned i = 0u; i < 23u; ++i)
+    {
+        if ((errors[i] > UINT8_MAX) || ((i != 0u) && (errors[i] == 0u)))
+        {
             return 2;
         }
-        if ((i < 12u) && (errors[i] != i)) {
+        if ((i < 12u) && (errors[i] != i))
+        {
             return 3;
         }
-        for (unsigned j = 0u; j < i; ++j) {
-            if (errors[i] == errors[j]) {
+        for (unsigned j = 0u; j < i; ++j)
+        {
+            if (errors[i] == errors[j])
+            {
                 return 4;
             }
         }
         const StatusType stored = (StatusType)errors[i];
-        if ((unsigned)stored != errors[i]) {
+        if ((unsigned)stored != errors[i])
+        {
             return 5;
         }
     }
-    if (puts("public_compatibility declarations=16 evaluations=0 error_codes=23 unique=pass") ==
-        EOF) {
+    if (puts("public_compatibility declarations=16 evaluations=0 error_codes=23 unique=pass") == EOF)
+    {
         return 6;
     }
     return 0;

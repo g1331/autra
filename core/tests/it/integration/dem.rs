@@ -1054,9 +1054,11 @@ fn dem_is_a_scheduled_service_in_both_deliveries() {
         }
         let config = fs::read_to_string(root.join("generated/include/Dem_Cfg.h")).unwrap();
         let nvm = fs::read_to_string(root.join("generated/include/NvM_Cfg.h")).unwrap();
-        assert!(nvm.contains("#define NVM_DEM_BLOCK_ID 2u"));
+        assert!(super::collapse_c_ws(&nvm).contains("#define NVM_DEM_BLOCK_ID 2u"));
         assert!(config.contains("#include \"NvM_Cfg.h\""));
-        assert!(config.contains("#define DEM_NVM_BLOCK_ID NVM_DEM_BLOCK_ID"));
+        assert!(
+            super::collapse_c_ws(&config).contains("#define DEM_NVM_BLOCK_ID NVM_DEM_BLOCK_ID")
+        );
         let callbacks =
             fs::read_to_string(root.join("generated/include/Rte_DemCallbacks.h")).unwrap();
         for symbol in [
@@ -1139,16 +1141,9 @@ fn fim_generates_selected_tables_and_rejects_invalid_relations() {
         .iter()
         .find(|(p, _)| p.ends_with("FiM_Cfg.h"))
         .unwrap();
-    assert!(
-        std::str::from_utf8(&config.1)
-            .unwrap()
-            .contains("#define FIM_LINK_COUNT 3u")
-    );
-    assert!(
-        std::str::from_utf8(&config.1)
-            .unwrap()
-            .contains("#define FiMConf_FiMFID_Drive 42u")
-    );
+    let config_ws = super::collapse_c_ws(std::str::from_utf8(&config.1).unwrap());
+    assert!(config_ws.contains("#define FIM_LINK_COUNT 3u"));
+    assert!(config_ws.contains("#define FiMConf_FiMFID_Drive 42u"));
     assert!(
         !std::str::from_utf8(&config.1)
             .unwrap()
@@ -1169,14 +1164,15 @@ fn fim_generates_selected_tables_and_rejects_invalid_relations() {
             .unwrap();
         std::str::from_utf8(&file.1).unwrap()
     };
+    let fim_cfg_ws = super::collapse_c_ws(generated("FiM_Cfg.h"));
     for option in [
         "FIM_DEV_ERROR_DETECT",
         "FIM_AVAILABILITY_SUPPORT",
         "FIM_VERSION_INFO_API",
     ] {
-        assert!(generated("FiM_Cfg.h").contains(&format!("#define {option} STD_OFF")));
+        assert!(fim_cfg_ws.contains(&format!("#define {option} STD_OFF")));
     }
-    assert!(generated("FiM_PBcfg.c").contains("FiM_Triggered = FALSE"));
+    assert!(super::collapse_c_ws(generated("FiM_PBcfg.c")).contains("FiM_Triggered = FALSE"));
     let mut wrong_port = sources.clone();
     xml_edit(
         &mut wrong_port,

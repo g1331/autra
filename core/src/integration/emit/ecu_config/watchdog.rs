@@ -84,7 +84,7 @@ extern const WDG_CONFIG_DATA_PREBUILD_UNSPECIFIED Wdg_ConfigType Wdg_Config;
     {initial_ms}u,
     {max_ms}u,
     {disable_allowed},
-    {det}
+    {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -162,24 +162,32 @@ fn emit_wdg_if(
         ),
     )?;
 
-    let mut rows = String::new();
-    for dev in &config.devices {
-        let handle = symbolic_names::name("WdgIf", "WdgIfDevice", &dev.path);
-        rows.push_str(&format!(
-            "    {{ {handle}, &Wdg_SetMode, &Wdg_SetTriggerCondition }},\n"
-        ));
-    }
+    let rows: Vec<c_layout::Item> = config
+        .devices
+        .iter()
+        .map(|dev| {
+            c_layout::Item::Row(vec![
+                symbolic_names::name("WdgIf", "WdgIfDevice", &dev.path),
+                "&Wdg_SetMode".into(),
+                "&Wdg_SetTriggerCondition".into(),
+            ])
+        })
+        .collect();
+    let devices_table = c_layout::initializer(
+        "static const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_DeviceType wdgif_devices[WDGIF_NUMBER_OF_DEVICES]",
+        "",
+        &rows,
+    );
 
     let source = format!(
         r#"/** @file Selected WdgIf static device routing table. */
 {includes}#include "WdgIf_Cfg.h"
 #include "Wdg.h"
-{versions}{checks}{private_data}{config_start}static const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_DeviceType wdgif_devices[WDGIF_NUMBER_OF_DEVICES] = {{
-{rows}}};
+{versions}{checks}{private_data}{config_start}{devices_table}
 {config_stop}{public_data}{config_start}const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Config = {{
     wdgif_devices,
     WDGIF_NUMBER_OF_DEVICES,
-    {det}
+    {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -268,8 +276,7 @@ fn emit_wdg_m(
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Value; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType
-WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value);
+WDGM_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value);
 
 /** Read elapsed OS counter ticks for WdgM deadline supervision.
  * @param[in] CounterID Configured OS counter identifier.
@@ -281,10 +288,8 @@ WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Value and ElapsedValue; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
-    WdgM_CounterIdType CounterID,
-    WdgM_TickType *Value,
-    WdgM_TickType *ElapsedValue);
+WDGM_CODE Std_ReturnType
+WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_TickType *ElapsedValue);
 {code_stop}"#,
             banner = c_layout::banner("Public Functions & Callbacks"),
             code_start = c_layout::section("WDGM", "WdgM", "CODE", true),
@@ -322,28 +327,28 @@ extern const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ConfigType WdgM_Config;
         extra_includes.push_str("#include \"Os.h\"\n");
         extra_checks.push_str(&c_layout::release_check("WdgM_PBcfg.c", "Os.h", "OS"));
         public_functions.push_str(&format!(
-            r#"{banner}{code_start}WDGM_CODE Std_ReturnType
-WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value)
+            r#"{banner}{code_start}WDGM_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value)
 {{
     TickType tick = 0u;
     const StatusType status = GetCounterValue((CounterType)CounterID, &tick);
-    if ((status == E_OK) && (Value != NULL_PTR)) {{
+    if ((status == E_OK) && (Value != NULL_PTR))
+    {{
         *Value = (WdgM_TickType)tick;
     }}
     return (status == E_OK) ? E_OK : E_NOT_OK;
 }}
 
-WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
-    WdgM_CounterIdType CounterID,
-    WdgM_TickType *Value,
-    WdgM_TickType *ElapsedValue)
+WDGM_CODE Std_ReturnType
+WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_TickType *ElapsedValue)
 {{
     Std_ReturnType result = E_NOT_OK;
-    if ((Value != NULL_PTR) && (ElapsedValue != NULL_PTR)) {{
+    if ((Value != NULL_PTR) && (ElapsedValue != NULL_PTR))
+    {{
         TickType previous = (TickType)(*Value);
         TickType elapsed = 0u;
         const StatusType status = GetElapsedValue((CounterType)CounterID, &previous, &elapsed);
-        if (status == E_OK) {{
+        if (status == E_OK)
+        {{
             *Value = (WdgM_TickType)previous;
             *ElapsedValue = (WdgM_TickType)elapsed;
             result = E_OK;
@@ -362,45 +367,62 @@ WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
     };
 
     let mut private_data = String::new();
-    let mut se_rows = String::new();
+    let mut se_rows = Vec::new();
     for (idx, se) in config.entities.iter().enumerate() {
-        let cps: Vec<String> = se
+        let cps: Vec<c_layout::Item> = se
             .checkpoints
             .iter()
-            .map(|c| format!("{}u", c.id))
+            .map(|c| c_layout::Item::Value(format!("{}u", c.id)))
             .collect();
-        private_data.push_str(&format!(
-            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_CheckpointIdType wdgm_se_{idx}_cps[{}u] = {{ {} }};\n",
-            se.checkpoints.len(),
-            cps.join(", ")
+        private_data.push_str(&c_layout::initializer(
+            &format!(
+                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_CheckpointIdType wdgm_se_{idx}_cps[{}u]",
+                se.checkpoints.len()
+            ),
+            "",
+            &cps,
         ));
-        se_rows.push_str(&format!(
-            "    {{ {}u, wdgm_se_{idx}_cps, {}u }},\n",
-            se.id,
-            se.checkpoints.len()
-        ));
+        private_data.push('\n');
+        se_rows.push(c_layout::Item::Row(vec![
+            format!("{}u", se.id),
+            format!("wdgm_se_{idx}_cps"),
+            format!("{}u", se.checkpoints.len()),
+        ]));
     }
-    private_data.push_str(&format!(
-        "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_SupervisedEntityConfigType wdgm_entities[{}u] = {{\n{se_rows}}};\n",
-        config.entities.len()
+    private_data.push_str(&c_layout::initializer(
+        &format!(
+            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_SupervisedEntityConfigType wdgm_entities[{}u]",
+            config.entities.len()
+        ),
+        "",
+        &se_rows,
     ));
+    private_data.push('\n');
 
-    let mut mode_rows = String::new();
+    let mut mode_rows = Vec::new();
     for (midx, mode) in config.modes.iter().enumerate() {
         let (lp_expr, lp_cnt) = if mode.local_status_params.is_empty() {
             ("NULL_PTR".to_owned(), 0usize)
         } else {
-            let mut rows = String::new();
-            for lp in &mode.local_status_params {
-                rows.push_str(&format!(
-                    "    {{ {}u, {}u }},\n",
-                    lp.se_id, lp.failed_alive_ref_cycle_tol
-                ));
-            }
-            private_data.push_str(&format!(
-                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LocalStatusParamType wdgm_m{midx}_local[{}u] = {{\n{rows}}};\n",
-                mode.local_status_params.len()
+            let rows: Vec<c_layout::Item> = mode
+                .local_status_params
+                .iter()
+                .map(|lp| {
+                    c_layout::Item::Row(vec![
+                        format!("{}u", lp.se_id),
+                        format!("{}u", lp.failed_alive_ref_cycle_tol),
+                    ])
+                })
+                .collect();
+            private_data.push_str(&c_layout::initializer(
+                &format!(
+                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LocalStatusParamType wdgm_m{midx}_local[{}u]",
+                    mode.local_status_params.len()
+                ),
+                "",
+                &rows,
             ));
+            private_data.push('\n');
             (
                 format!("wdgm_m{midx}_local"),
                 mode.local_status_params.len(),
@@ -410,121 +432,187 @@ WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
         let (alive_expr, alive_cnt) = if mode.alive_supervisions.is_empty() {
             ("NULL_PTR".to_owned(), 0usize)
         } else {
-            let mut rows = String::new();
-            for a in &mode.alive_supervisions {
-                rows.push_str(&format!(
-                    "    {{ {}u, {}u, {}u, {}u, {}u, {}u }},\n",
-                    a.se_id,
-                    a.checkpoint_id,
-                    a.expected_indications,
-                    a.min_margin,
-                    a.max_margin,
-                    a.supervision_ref_cycle
-                ));
-            }
-            private_data.push_str(&format!(
-                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_AliveSupervisionConfigType wdgm_m{midx}_alive[{}u] = {{\n{rows}}};\n",
-                mode.alive_supervisions.len()
+            let rows: Vec<c_layout::Item> = mode
+                .alive_supervisions
+                .iter()
+                .map(|a| {
+                    c_layout::Item::Row(vec![
+                        format!("{}u", a.se_id),
+                        format!("{}u", a.checkpoint_id),
+                        format!("{}u", a.expected_indications),
+                        format!("{}u", a.min_margin),
+                        format!("{}u", a.max_margin),
+                        format!("{}u", a.supervision_ref_cycle),
+                    ])
+                })
+                .collect();
+            private_data.push_str(&c_layout::initializer(
+                &format!(
+                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_AliveSupervisionConfigType wdgm_m{midx}_alive[{}u]",
+                    mode.alive_supervisions.len()
+                ),
+                "",
+                &rows,
             ));
+            private_data.push('\n');
             (format!("wdgm_m{midx}_alive"), mode.alive_supervisions.len())
         };
 
         let (dl_expr, dl_cnt) = if mode.deadlines.is_empty() {
             ("NULL_PTR".to_owned(), 0usize)
         } else {
-            let mut rows = String::new();
-            for d in &mode.deadlines {
-                rows.push_str(&format!(
-                    "    {{ {}u, {}u, {}u, {}u, {}u, {}u }},\n",
-                    d.se_id, d.start_cp_id, d.stop_cp_id, d.os_counter_id, d.min_ticks, d.max_ticks
-                ));
-            }
-            private_data.push_str(&format!(
-                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_DeadlineSupervisionConfigType wdgm_m{midx}_deadlines[{}u] = {{\n{rows}}};\n",
-                mode.deadlines.len()
+            let rows: Vec<c_layout::Item> = mode
+                .deadlines
+                .iter()
+                .map(|d| {
+                    c_layout::Item::Row(vec![
+                        format!("{}u", d.se_id),
+                        format!("{}u", d.start_cp_id),
+                        format!("{}u", d.stop_cp_id),
+                        format!("{}u", d.os_counter_id),
+                        format!("{}u", d.min_ticks),
+                        format!("{}u", d.max_ticks),
+                    ])
+                })
+                .collect();
+            private_data.push_str(&c_layout::initializer(
+                &format!(
+                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_DeadlineSupervisionConfigType wdgm_m{midx}_deadlines[{}u]",
+                    mode.deadlines.len()
+                ),
+                "",
+                &rows,
             ));
+            private_data.push('\n');
             (format!("wdgm_m{midx}_deadlines"), mode.deadlines.len())
         };
 
         let (lg_expr, lg_cnt) = if mode.logical_graphs.is_empty() {
             ("NULL_PTR".to_owned(), 0usize)
         } else {
-            let mut g_rows = String::new();
+            let mut g_rows = Vec::new();
             for (gidx, graph) in mode.logical_graphs.iter().enumerate() {
                 let (n_expr, n_cnt) = if graph.nodes.is_empty() {
                     ("NULL_PTR".to_owned(), 0usize)
                 } else {
-                    let mut n_rows = String::new();
-                    for n in &graph.nodes {
-                        n_rows.push_str(&format!(
-                            "    {{ {}u, {}u, {}, {} }},\n",
-                            n.se_id,
-                            n.checkpoint_id,
-                            bool_lit(n.is_initial),
-                            bool_lit(n.is_final)
-                        ));
-                    }
-                    private_data.push_str(&format!(
-                        "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalNodeConfigType wdgm_m{midx}_g{gidx}_nodes[{}u] = {{\n{n_rows}}};\n",
-                        graph.nodes.len()
+                    let n_rows: Vec<c_layout::Item> = graph
+                        .nodes
+                        .iter()
+                        .map(|n| {
+                            c_layout::Item::Row(vec![
+                                format!("{}u", n.se_id),
+                                format!("{}u", n.checkpoint_id),
+                                bool_lit(n.is_initial).into(),
+                                bool_lit(n.is_final).into(),
+                            ])
+                        })
+                        .collect();
+                    private_data.push_str(&c_layout::initializer(
+                        &format!(
+                            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalNodeConfigType wdgm_m{midx}_g{gidx}_nodes[{}u]",
+                            graph.nodes.len()
+                        ),
+                        "",
+                        &n_rows,
                     ));
+                    private_data.push('\n');
                     (format!("wdgm_m{midx}_g{gidx}_nodes"), graph.nodes.len())
                 };
                 let (t_expr, t_cnt) = if graph.transitions.is_empty() {
                     ("NULL_PTR".to_owned(), 0usize)
                 } else {
-                    let mut t_rows = String::new();
-                    for t in &graph.transitions {
-                        t_rows.push_str(&format!(
-                            "    {{ {}u, {}u, {}u, {}u }},\n",
-                            t.src_se_id, t.src_cp_id, t.dst_se_id, t.dst_cp_id
-                        ));
-                    }
-                    private_data.push_str(&format!(
-                        "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalTransitionConfigType wdgm_m{midx}_g{gidx}_tr[{}u] = {{\n{t_rows}}};\n",
-                        graph.transitions.len()
+                    let t_rows: Vec<c_layout::Item> = graph
+                        .transitions
+                        .iter()
+                        .map(|t| {
+                            c_layout::Item::Row(vec![
+                                format!("{}u", t.src_se_id),
+                                format!("{}u", t.src_cp_id),
+                                format!("{}u", t.dst_se_id),
+                                format!("{}u", t.dst_cp_id),
+                            ])
+                        })
+                        .collect();
+                    private_data.push_str(&c_layout::initializer(
+                        &format!(
+                            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalTransitionConfigType wdgm_m{midx}_g{gidx}_tr[{}u]",
+                            graph.transitions.len()
+                        ),
+                        "",
+                        &t_rows,
                     ));
+                    private_data.push('\n');
                     (format!("wdgm_m{midx}_g{gidx}_tr"), graph.transitions.len())
                 };
-                g_rows.push_str(&format!(
-                    "    {{ {n_expr}, {n_cnt}u, {t_expr}, {t_cnt}u }},\n"
-                ));
+                g_rows.push(c_layout::Item::Row(vec![
+                    n_expr,
+                    format!("{n_cnt}u"),
+                    t_expr,
+                    format!("{t_cnt}u"),
+                ]));
             }
-            private_data.push_str(&format!(
-                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalGraphConfigType wdgm_m{midx}_graphs[{}u] = {{\n{g_rows}}};\n",
-                mode.logical_graphs.len()
+            private_data.push_str(&c_layout::initializer(
+                &format!(
+                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalGraphConfigType wdgm_m{midx}_graphs[{}u]",
+                    mode.logical_graphs.len()
+                ),
+                "",
+                &g_rows,
             ));
+            private_data.push('\n');
             (format!("wdgm_m{midx}_graphs"), mode.logical_graphs.len())
         };
 
         let (tr_expr, tr_cnt) = if mode.triggers.is_empty() {
             ("NULL_PTR".to_owned(), 0usize)
         } else {
-            let mut rows = String::new();
-            for tr in &mode.triggers {
-                rows.push_str(&format!(
-                    "    {{ {}u, {}, {}u }},\n",
-                    tr.wdg_device_index,
-                    tr.wdg_mode.c_literal(),
-                    tr.trigger_condition_ms
-                ));
-            }
-            private_data.push_str(&format!(
-                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_TriggerConfigType wdgm_m{midx}_triggers[{}u] = {{\n{rows}}};\n",
-                mode.triggers.len()
+            let rows: Vec<c_layout::Item> = mode
+                .triggers
+                .iter()
+                .map(|tr| {
+                    c_layout::Item::Row(vec![
+                        format!("{}u", tr.wdg_device_index),
+                        tr.wdg_mode.c_literal().into(),
+                        format!("{}u", tr.trigger_condition_ms),
+                    ])
+                })
+                .collect();
+            private_data.push_str(&c_layout::initializer(
+                &format!(
+                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_TriggerConfigType wdgm_m{midx}_triggers[{}u]",
+                    mode.triggers.len()
+                ),
+                "",
+                &rows,
             ));
+            private_data.push('\n');
             (format!("wdgm_m{midx}_triggers"), mode.triggers.len())
         };
 
-        mode_rows.push_str(&format!(
-            "    {{ {}u, {}u, {lp_expr}, {lp_cnt}u, {alive_expr}, {alive_cnt}u, {dl_expr}, {dl_cnt}u, {lg_expr}, {lg_cnt}u, {tr_expr}, {tr_cnt}u }},\n",
-            mode.id, mode.expired_supervision_cycle_tol
-        ));
+        mode_rows.push(c_layout::Item::Row(vec![
+            format!("{}u", mode.id),
+            format!("{}u", mode.expired_supervision_cycle_tol),
+            lp_expr,
+            format!("{lp_cnt}u"),
+            alive_expr,
+            format!("{alive_cnt}u"),
+            dl_expr,
+            format!("{dl_cnt}u"),
+            lg_expr,
+            format!("{lg_cnt}u"),
+            tr_expr,
+            format!("{tr_cnt}u"),
+        ]));
     }
-    private_data.push_str(&format!(
-        "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ModeConfigType wdgm_modes[{}u] = {{\n{mode_rows}}};\n",
-        config.modes.len()
+    private_data.push_str(&c_layout::initializer(
+        &format!(
+            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ModeConfigType wdgm_modes[{}u]",
+            config.modes.len()
+        ),
+        "",
+        &mode_rows,
     ));
+    private_data.push('\n');
 
     let source = format!(
         r#"/** @file Selected WdgM post-build supervision and trigger configuration. */
@@ -540,7 +628,7 @@ WDGM_CODE Std_ReturnType WdgM_OsGetElapsedValue(
     {timeout_det},
     {immediate_reset},
     {get_counter_fn},
-    {get_elapsed_fn}
+    {get_elapsed_fn},
 }};
 {config_stop}{public_functions}"#,
         includes = c_layout::banner("Includes"),

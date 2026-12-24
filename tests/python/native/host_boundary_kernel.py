@@ -118,7 +118,7 @@ class NativeKernelObjectTests(unittest.TestCase):
         port.write_text(port_text, encoding="utf-8")
         fixture = target / "tests/lifecycle.c"
         text = fixture.read_text(encoding="utf-8")
-        entry = "int main(int argc, char **argv)\n{"
+        entry = "int\nmain(int argc, char **argv)\n{"
         self.assertEqual(text.count(entry), 1)
         fixture.write_text(text.replace(entry, "extern const char *" + scenario_symbol + ";\n" + entry +
             '\n    ' + scenario_symbol + ' = argc == 2 ? argv[1] : "normal";'), encoding="utf-8")

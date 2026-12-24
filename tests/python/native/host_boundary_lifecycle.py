@@ -121,7 +121,7 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
             ("ARTI_ATOMIC32_WIDTH", "typedef int32_t Arti_Atomic32Type;",
              "typedef int64_t Arti_Atomic32Type;"),
         )), ("src/host/linux/Os_HostLinuxTypes.h", (
-            ("OS_HOST_LONG_WIDTH", "typedef int32_t LONG;", "typedef int64_t LONG;"),
+            ("OS_HOST_LONG_WIDTH", "typedef int32_t     LONG;", "typedef int64_t LONG;"),
         )))
         retained = os.environ.get("AUTOSAR_OS_OUTPUT_DIRECTORY")
         output = Path(retained) / "atomic-type-guards" if retained else None
@@ -213,14 +213,14 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                         )
                         if operation == "context":
                             helper = helper[helper.index("OS_MEMMAP static void"):]
-                        anchor = "OS_MEMMAP static DWORD WINAPI native_task_start(void *argument)"
+                        anchor = "OS_MEMMAP static DWORD WINAPI\nnative_task_start(void *argument)"
                         self.assertEqual(text.count(anchor), 1)
                         text = text.replace(anchor, helper + anchor)
                         if operation == "context":
                             text = text.replace(
                                 anchor + "\n{", anchor + "\n{\n    argument = NULL;"
                             )
-                            old = ("    if (start == NULL) {\n"
+                            old = ("    if (start == NULL)\n    {\n"
                                    "        ExitProcess(E_OS_STATE);\n    }\n")
                             new = old.replace(
                                 "        ExitProcess(E_OS_STATE);",
@@ -229,13 +229,13 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                             )
                             fatal = "ExitProcess(E_OS_STATE);"
                         elif operation == "wait":
-                            old = ("    if (WaitForSingleObject(start->gate, INFINITE) != (DWORD)WAIT_OBJECT_0) {\n"
+                            old = ("    if (WaitForSingleObject(start->gate, INFINITE) != (DWORD)WAIT_OBJECT_0)\n    {\n"
                                    "        ExitProcess(E_OS_STATE);\n    }\n")
                             new = old.replace("WaitForSingleObject", "startup_gate_failure")
                             fatal = "ExitProcess(E_OS_STATE);"
                         else:
                             old = ("    ++task_thread_count;\n"
-                                   "    if (Os_HostSetEvent(start->gate) == 0) {\n"
+                                   "    if (Os_HostSetEvent(start->gate) == 0)\n    {\n"
                                    "        Os_BackendShutdown(E_OS_STATE);\n    }\n")
                             new = old.replace("Os_HostSetEvent", "startup_gate_failure")
                             fatal = "Os_BackendShutdown(E_OS_STATE);"
@@ -281,19 +281,19 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                     text = text.replace(before, after)
 
                 replace_once(
-                    "OS_MEMMAP static void *actor_start(void *argument)",
+                    "OS_MEMMAP static void *\nactor_start(void *argument)",
                     "static HANDLE startup_actor;\n"
                     "static unsigned startup_created;\n"
                     "static int32_t startup_paused;\n"
                     "static int32_t startup_released;\n"
-                    "OS_MEMMAP static void *actor_start(void *argument)",
+                    "OS_MEMMAP static void *\nactor_start(void *argument)",
                 )
                 # C and D are created first; hold the first Task before TLS publication.
                 replace_once(
-                    "    if (launch_actor(thread, reserve) != 0) {",
+                    "    if (launch_actor(thread, reserve) != 0)\n    {",
                     "    if (++startup_created == 3u) {\n"
                     "        startup_actor = thread;\n    }\n"
-                    "    if (launch_actor(thread, reserve) != 0) {",
+                    "    if (launch_actor(thread, reserve) != 0)\n    {",
                 )
                 replace_once(
                     "    current_thread = thread;\n    OS_LINUX_STACK_START",
@@ -312,28 +312,28 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                     "        (void)InterlockedExchange(&thread->requested, INT32_MAX);\n",
                 )
                 replace_once(
-                    "        if (pthread_kill(thread->thread, SIGRTMIN + 1) == 0) {\n",
+                    "        if (pthread_kill(thread->thread, SIGRTMIN + 1) == 0)\n        {\n",
                     "        if (thread == startup_actor) {\n"
                     '            (void)Os_HostWriteBytes(1, "startup_stop=before_tls\\n", 24u);\n'
                     "        }\n"
-                    "        if (pthread_kill(thread->thread, SIGRTMIN + 1) == 0) {\n"
+                    "        if (pthread_kill(thread->thread, SIGRTMIN + 1) == 0)\n        {\n"
                     "            if (thread == startup_actor) {\n"
                     "                (void)InterlockedExchange(&startup_released, 1);\n"
                     "                futex_wake(&startup_released);\n            }\n",
                 )
                 replace_once(
-                    "    if (thread == NULL) {\n        _exit(1);\n    }",
-                    "    if (thread == NULL) {\n"
+                    "    if (thread == NULL)\n    {\n        _exit(1);\n    }",
+                    "    if (thread == NULL)\n    {\n"
                     '        (void)Os_HostWriteBytes(1, '
                     '"startup_stop=tls_uninitialized\\n", 31u);\n'
                     "        _exit(1);\n    }",
                 )
                 replace_once(
                     "            if (pthread_sigmask(SIG_SETMASK, "
-                    "&thread->startup_mask, NULL) != 0) {\n"
+                    "&thread->startup_mask, NULL) != 0)\n            {\n"
                     "                ExitProcess(1u);\n            }\n",
                     "            if (pthread_sigmask(SIG_SETMASK, "
-                    "&thread->startup_mask, NULL) != 0) {\n"
+                    "&thread->startup_mask, NULL) != 0)\n            {\n"
                     "                ExitProcess(1u);\n            }\n"
                     "            sigset_t actual;\n"
                     "            if (pthread_sigmask(SIG_SETMASK, NULL, &actual) != 0 ||\n"
@@ -352,8 +352,8 @@ class NativeFacilityLifecycleTests(unittest.TestCase):
                 backend = target / "src/Os_Lifecycle.c"
                 text = backend.read_text(encoding="utf-8")
                 replace_once(
-                    "    ++task_thread_count;\n    if (Os_HostSetEvent(start->gate) == 0) {\n",
-                    "    ++task_thread_count;\n    if (0 == 0) {\n",
+                    "    ++task_thread_count;\n    if (Os_HostSetEvent(start->gate) == 0)\n    {\n",
+                    "    ++task_thread_count;\n    if (0 == 0)\n    {\n",
                 )
                 backend.write_text(text, encoding="utf-8")
                 build = directory / "build"
@@ -469,7 +469,7 @@ void Os_TestAfterFaultReader(void)
                     anchor = '#include "Os_Backend.h"\n'
                     self.assertEqual(text.count(anchor), 1)
                     text = text.replace(anchor, anchor + "void Os_TestBeforeFirstSnapshot(void);\nvoid Os_TestAfterFirstSnapshot(void);\n", 1)
-                    before = "        Os_Fault.thread_id = record->thread_id;\n"
+                    before = "        Os_Fault.thread_id     = record->thread_id;\n"
                     after = "        __atomic_store_n(&Os_Fault.published, 1, __ATOMIC_RELEASE);\n"
                     self.assertEqual((text.count(before), text.count(after)), (1, 1))
                     stack.write_text(text.replace(before, "        Os_TestBeforeFirstSnapshot();\n" + before)
@@ -479,8 +479,7 @@ void Os_TestAfterFaultReader(void)
                     anchor = "#include <string.h>\n"
                     self.assertEqual(text.count(anchor), 1)
                     text = text.replace(anchor, anchor + "void Os_TestBeforeFaultReader(void);\nvoid Os_TestAfterFaultReader(void);\n", 1)
-                    read = ("                const LONG healthy =\n"
-                            "                    InterlockedCompareExchange(&controller_healthy[controller], 0, 0);\n")
+                    read = "                const LONG   healthy    = InterlockedCompareExchange(&controller_healthy[controller], 0, 0);\n"
                     self.assertEqual(text.count(read), 1)
                     if variant == "global-read":
                         replacement = "                const LONG healthy = (current->thread_id != Os_Fault.thread_id) ? 1 : 0;\n                (void)controller;\n"
@@ -490,8 +489,8 @@ void Os_TestAfterFaultReader(void)
                                                      + "                Os_TestAfterFaultReader();\n", 1), encoding="utf-8")
                     fixture = target / "tests/native_stack.c"
                     text = fixture.read_text(encoding="utf-8")
-                    start = text.index("void Os_StackTestBeforeClose(void)")
-                    stop = text.index("\nvoid StartupHook(void)", start)
+                    start = text.index("void\nOs_StackTestBeforeClose(void)")
+                    stop = text.index("\nvoid\nStartupHook(void)", start)
                     # This case deliberately proceeds after the second local fault; the normal suite retains its count==2 oracle.
                     text = text[:start] + "void Os_StackTestBeforeClose(void) {}\n" + text[stop:]
                     old = "current->thread_id == Os_Fault.thread_id"
@@ -532,7 +531,7 @@ void Os_TestAfterFaultReader(void)
                 self.assertEqual(text.count(clear), 1)
                 if retained:
                     text = text.replace(clear, "")
-                anchor = "    current_interrupt = interrupt_frames[interrupt_depth].interrupt;\n}\n"
+                anchor = "    current_interrupt                       = interrupt_frames[interrupt_depth].interrupt;\n}\n"
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor, anchor +
                     "\nOS_MEMMAP const void *Os_TestRetiredErrorPointer(void)\n{\n"
@@ -593,7 +592,7 @@ void Os_TestAfterFaultReader(void)
                 source.write_text(text, encoding="utf-8")
                 fixture = target / "tests/error_hooks.c"
                 text = fixture.read_text(encoding="utf-8")
-                anchor = "static void check(bool condition)"
+                anchor = "static void\ncheck(bool condition)"
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor,
                     "const void *Os_TestStoredErrorPointer(void);\n"
@@ -604,7 +603,7 @@ void Os_TestAfterFaultReader(void)
                     '        if (fprintf(stderr, "error_borrow rejected %s\\n", stage) < 0 || fflush(stderr) != 0) { ExitProcess(97u); }\n'
                     "        ExitProcess(73u);\n    }\n}\n" + anchor)
                 text = text.replace("OSError_GetTaskState_State() == &state", "OSError_GetTaskState_State() == expected_state")
-                anchor = "void ErrorHook(StatusType Error)\n{"
+                anchor = "void\nErrorHook(StatusType Error)\n{"
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor, anchor + '\n    borrow_check(error_depth++ == 0u, "recursion");')
                 anchor = "    records[count++] = (Record){vector, Error, service, caller, checked, Os_StackCurrent()->role};"
@@ -662,8 +661,7 @@ void Os_TestAfterFaultReader(void)
                     source.write_text(text.replace(anchor, replacement), encoding="utf-8")
                 fixture = target / "tests/nested_interrupts.c"
                 text = fixture.read_text(encoding="utf-8")
-                anchor = ("static TaskStateType parent_state =\n"
-                          "    77u; /**< Task-state output sentinel; fixture-owned, no Init reset. */")
+                anchor = "static TaskStateType   parent_state = 77u; /**< Task-state output sentinel; fixture-owned, no Init reset. */"
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor, "static TaskStateType *expected_parent_state;")
                 text = text.replace("== &parent_state && parent_state == 77u",
@@ -675,7 +673,7 @@ void Os_TestAfterFaultReader(void)
                 invariant = "OSError_GetTaskState_State() == expected_parent_state && *expected_parent_state == 77u"
                 lines = [i for i, line in enumerate(text.splitlines(), 1) if "check(" + invariant + ");" in line]
                 self.assertEqual(len(lines), 2)
-                anchor = "void ErrorHook(StatusType error)\n{"
+                anchor = "void\nErrorHook(StatusType error)\n{"
                 self.assertEqual(text.count(anchor), 1)
                 text = text.replace(anchor, anchor +
                     '\n    if (errors != 0u) {\n'
@@ -712,7 +710,7 @@ void Os_TestAfterFaultReader(void)
                 shutil.copytree(os_suites.TARGET, target)
                 fixture = target / "tests/error_hooks.c"
                 text = fixture.read_text(encoding="utf-8")
-                anchor = "void ErrorHook(StatusType Error)\n{"
+                anchor = "void\nErrorHook(StatusType Error)\n{"
                 self.assertEqual(text.count(anchor), 1)
                 observations = ("\n#if (OS_USE_PARAMETER_ACCESS == STD_OFF)\n"
                                 "    const Os_ErrorParametersType *const captured = Os_ErrorParametersCurrent();\n")
@@ -727,7 +725,7 @@ void Os_TestAfterFaultReader(void)
                     source = target / "src/Os_Error.c"
                     text = source.read_text(encoding="utf-8")
                     selection = ("const Os_ErrorParametersType *const sources[2] = {&empty_parameters, arguments};\n"
-                                 "        os_error_parameters = *sources[OS_USE_PARAMETER_ACCESS];")
+                                 "        os_error_parameters                            = *sources[OS_USE_PARAMETER_ACCESS];")
                     self.assertEqual(text.count(selection), 1)
                     source.write_text(text.replace(selection, "os_error_parameters = *arguments;"), encoding="utf-8")
                 with os_suites.native_session(directory, "disabled-error-parameters"):

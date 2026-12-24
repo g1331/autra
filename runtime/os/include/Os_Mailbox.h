@@ -22,11 +22,12 @@
 #define OS_INPUT_PAYLOAD   32u  /**< Maximum bytes in one input record. */
 #define OS_INPUT_INTERRUPT 30u  /**< Native vector reserved for mailbox notification. */
 /** Owned mailbox record copied between the native producer and configured automotive owner Task. */
-typedef struct {
-    uint64 ticket;                /**< Accepted monotonic input ticket. */
-    uint8 length;                 /**< Payload bytes, 1 through OS_INPUT_PAYLOAD. */
-    uint8 data[OS_INPUT_PAYLOAD]; /**< Owned payload storage; only length bytes contain the
-                                     submitted input. */
+typedef struct
+{
+    uint64 ticket;                 /**< Accepted monotonic input ticket. */
+    uint8  length;                 /**< Payload bytes, 1 through OS_INPUT_PAYLOAD. */
+    uint8  data[OS_INPUT_PAYLOAD]; /**< Owned payload storage; only length bytes contain the
+                                      submitted input. */
 } Os_InputRecordType;
 
 #define OS_START_SEC_CODE

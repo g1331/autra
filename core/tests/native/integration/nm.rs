@@ -214,7 +214,7 @@ fn reference_handoff_negotiates_v2_after_the_v3_banner() {
         .unwrap();
     let mut source = String::from_utf8(std::mem::take(runtime)).unwrap();
     let startup = source
-        .find("static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)")
+        .find("static RTE_Ecu_CODE Std_ReturnType\nEcu_StartCommunication(void)")
         .unwrap();
     let ready = startup + source[startup..].find("    return E_OK;\n}").unwrap();
     source.insert_str(
@@ -259,10 +259,24 @@ fn nonzero_driver_id_uses_the_only_controller_slot() {
     // by changing the symbolic ID consumed by the driver and host route tables.
     let config = project.join("generated/include/Can_Cfg.h");
     let source = fs::read_to_string(&config).unwrap();
-    let changed = source.replace(
-        "#define CanConf_CanController_Controller 0u",
-        "#define CanConf_CanController_Controller 1u",
-    );
+    let mut replaced = 0usize;
+    let changed = source
+        .lines()
+        .map(|line| {
+            if let Some(rest) = line.strip_prefix("#define CanConf_CanController_Controller")
+                && rest.starts_with(' ')
+                && rest.trim_start().starts_with("0u")
+            {
+                replaced += 1;
+                line.replacen("0u", "1u", 1)
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n";
+    assert_eq!(replaced, 1, "{source}");
     assert_ne!(source, changed);
     fs::write(config, changed).unwrap();
     let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));

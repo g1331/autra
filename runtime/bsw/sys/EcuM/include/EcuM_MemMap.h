@@ -22,8 +22,7 @@
 #if defined(ECUM_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(ECUM_MEMMAP_VAR_ACTIVE) || defined(ECUM_MEMMAP_CODE_ACTIVE) || \
-    defined(ECUM_MEMMAP_CONFIG_ACTIVE)
+#if defined(ECUM_MEMMAP_VAR_ACTIVE) || defined(ECUM_MEMMAP_CODE_ACTIVE) || defined(ECUM_MEMMAP_CONFIG_ACTIVE)
 #error "Nested EcuM memory section"
 #endif
 #define ECUM_MEMMAP_VAR_ACTIVE
@@ -39,8 +38,7 @@
 #elif defined(ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(ECUM_MEMMAP_CONFIG_ACTIVE) || defined(ECUM_MEMMAP_CODE_ACTIVE) || \
-    defined(ECUM_MEMMAP_VAR_ACTIVE)
+#if defined(ECUM_MEMMAP_CONFIG_ACTIVE) || defined(ECUM_MEMMAP_CODE_ACTIVE) || defined(ECUM_MEMMAP_VAR_ACTIVE)
 #error "Nested EcuM memory section"
 #endif
 #define ECUM_MEMMAP_CONFIG_ACTIVE
@@ -58,8 +56,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #elif defined(ECUM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_START_SEC_CODE
-#if defined(ECUM_MEMMAP_VAR_ACTIVE) || defined(ECUM_MEMMAP_CODE_ACTIVE) || \
-    defined(ECUM_MEMMAP_CONFIG_ACTIVE)
+#if defined(ECUM_MEMMAP_VAR_ACTIVE) || defined(ECUM_MEMMAP_CODE_ACTIVE) || defined(ECUM_MEMMAP_CONFIG_ACTIVE)
 #error "Nested EcuM memory section"
 #endif
 #define ECUM_MEMMAP_CODE_ACTIVE
@@ -76,9 +73,9 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "EcuM_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(ECUM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                         \
-    defined(ECUM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(ECUM_START_SEC_CODE) ||          \
-    defined(ECUM_STOP_SEC_CODE) || defined(ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
+#if defined(ECUM_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(ECUM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(ECUM_START_SEC_CODE) || defined(ECUM_STOP_SEC_CODE) ||                                       \
+    defined(ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) ||                                          \
     defined(ECUM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "EcuM_MemMap requires exactly one supported marker"
 #endif

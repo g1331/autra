@@ -78,7 +78,7 @@ pub(super) fn emit(
     ));
 
     let mut callback_symbols = BTreeSet::new();
-    let mut rows = String::new();
+    let mut rows = Vec::new();
     for channel in &config.channels {
         let handle = symbolic_names::name("Gpt", "GptChannelConfiguration", &channel.path);
         let mode = if channel.continuous {
@@ -96,11 +96,27 @@ pub(super) fn emit(
         } else {
             "NULL_PTR".to_owned()
         };
-        rows.push_str(&format!(
-            "    {{ {handle}, {mode}, {}u, {}u, {callback_expr} }},\n",
-            channel.tick_frequency_hz, channel.tick_value_max
-        ));
+        rows.push(c_layout::Item::Row(vec![
+            handle,
+            mode.into(),
+            format!("{}u", channel.tick_frequency_hz),
+            format!("{}u", channel.tick_value_max),
+            callback_expr,
+        ]));
     }
+    let channels_table = c_layout::initializer(
+        "static const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ChannelConfigType gpt_channels[GPT_CHANNEL_COUNT]",
+        "",
+        &rows,
+    );
+    let gpt_config = c_layout::initializer(
+        "const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ConfigType Gpt_Config",
+        "",
+        &[
+            c_layout::Item::Value("gpt_channels".into()),
+            c_layout::Item::Value("GPT_CHANNEL_COUNT".into()),
+        ],
+    );
 
     let mut functions = String::new();
     if !callback_symbols.is_empty() {
@@ -152,9 +168,8 @@ extern const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ConfigType Gpt_Config;
     let source = format!(
         r#"/** @file Selected GPT MCAL channel configuration table. */
 {includes}#include "Gpt_Cfg.h"
-{versions}{checks}{private_data}{config_start}static const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ChannelConfigType gpt_channels[GPT_CHANNEL_COUNT] = {{
-{rows}}};
-{config_stop}{public_data}{config_start}const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ConfigType Gpt_Config = {{ gpt_channels, GPT_CHANNEL_COUNT }};
+{versions}{checks}{private_data}{config_start}{channels_table}
+{config_stop}{public_data}{config_start}{gpt_config}
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),

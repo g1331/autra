@@ -48,38 +48,40 @@
 
 /** Bus frame observer callback invoked outside LIN_STATE on frame/sleep transmission. */
 typedef void (*Lin_BusTxObserverType)(
-    uint8 Channel,
-    Lin_FramePidType Pid,
-    Lin_FrameCsModelType Cs,
+    uint8                 Channel,
+    Lin_FramePidType      Pid,
+    Lin_FrameCsModelType  Cs,
     Lin_FrameResponseType Drc,
-    Lin_FrameDlType Dl,
-    const uint8 *Sdu,
-    uint8 Checksum);
+    Lin_FrameDlType       Dl,
+    const uint8          *Sdu,
+    uint8                 Checksum);
 
 /** Immutable same-slot LIN bus frame observation record captured atomically under LIN_STATE. */
-typedef struct {
-    uint8 channel;                 /**< Configured numeric LIN channel identifier. */
-    Lin_FramePidType pid;          /**< Protected identifier (with parity bits). */
-    Lin_FrameCsModelType cs_model; /**< Checksum model (enhanced or classic). */
-    Lin_FrameResponseType drc;     /**< Frame response direction (TX, RX, or IGNORE). */
-    Lin_FrameDlType length;        /**< Frame payload length (1..8). */
-    uint8 sdu[LIN_MAX_SDU_LENGTH]; /**< Wire payload bytes when has_wire_bytes is TRUE. */
-    uint8 checksum;                /**< Wire checksum byte (0xFF on no-response). */
-    Lin_StatusType status;  /**< Exact same-slot status (TX_OK, RX_OK, RX_NO_RESPONSE, RX_ERROR). */
-    boolean has_wire_bytes; /**< TRUE when response bytes were transmitted on the bus. */
-    boolean payload_valid;  /**< TRUE only when checksum-valid payload bytes were observed. */
-    boolean is_sleep_frame; /**< TRUE when emitted by Lin_GoToSleep (0x3C sleep command). */
+typedef struct
+{
+    uint8                 channel;                 /**< Configured numeric LIN channel identifier. */
+    Lin_FramePidType      pid;                     /**< Protected identifier (with parity bits). */
+    Lin_FrameCsModelType  cs_model;                /**< Checksum model (enhanced or classic). */
+    Lin_FrameResponseType drc;                     /**< Frame response direction (TX, RX, or IGNORE). */
+    Lin_FrameDlType       length;                  /**< Frame payload length (1..8). */
+    uint8                 sdu[LIN_MAX_SDU_LENGTH]; /**< Wire payload bytes when has_wire_bytes is TRUE. */
+    uint8                 checksum;                /**< Wire checksum byte (0xFF on no-response). */
+    Lin_StatusType        status;         /**< Exact same-slot status (TX_OK, RX_OK, RX_NO_RESPONSE, RX_ERROR). */
+    boolean               has_wire_bytes; /**< TRUE when response bytes were transmitted on the bus. */
+    boolean               payload_valid;  /**< TRUE only when checksum-valid payload bytes were observed. */
+    boolean               is_sleep_frame; /**< TRUE when emitted by Lin_GoToSleep (0x3C sleep command). */
 } Lin_BusEventType;
 
 /** Structured same-slot bus event observer invoked outside LIN_STATE. */
 typedef void (*Lin_BusEventObserverType)(const Lin_BusEventType *EventPtr);
 
 /** Read-only snapshot of a virtual LIN channel's driver state. */
-typedef struct {
-    boolean initialized;    /**< TRUE when Lin_Init completed and the channel exists. */
-    Lin_StatusType status;  /**< Current LIN channel/frame status. */
-    boolean wakeup_support; /**< Configured LinChannelWakeupSupport flag. */
-    boolean wakeup_pending; /**< TRUE while a simulated slave bus wakeup pulse is latched. */
+typedef struct
+{
+    boolean        initialized;    /**< TRUE when Lin_Init completed and the channel exists. */
+    Lin_StatusType status;         /**< Current LIN channel/frame status. */
+    boolean        wakeup_support; /**< Configured LinChannelWakeupSupport flag. */
+    boolean        wakeup_pending; /**< TRUE while a simulated slave bus wakeup pulse is latched. */
 } Lin_ChannelDiagStateType;
 
 /* ============================================================================
@@ -135,11 +137,11 @@ LIN_CODE Std_ReturnType Lin_GetChannelDiagState(uint8 Channel, Lin_ChannelDiagSt
  * Ownership: Payload bytes are copied into driver storage; no caller pointer is retained.
  */
 LIN_CODE Std_ReturnType Lin_ProvideSlaveResponse(
-    uint8 Channel,
-    uint8 FrameId,
-    const uint8 *Data,
+    uint8           Channel,
+    uint8           FrameId,
+    const uint8    *Data,
     Lin_FrameDlType Length,
-    boolean CorruptChecksum);
+    boolean         CorruptChecksum);
 
 /** Clear a previously staged simulated slave response for a frame ID on a virtual LIN channel.
  * @param[in] Channel Configured numeric LIN channel identifier.

@@ -43,7 +43,8 @@
  * ============================================================================ */
 
 /** Operation staged for the ECU owner. */
-typedef enum {
+typedef enum
+{
     ECU_BATCH_FRAME = 0,     /**< Receive a CAN frame. */
     ECU_BATCH_STOPPED,       /**< Stop the selected driver controller. */
     ECU_BATCH_OFFLINE,       /**< Disable the selected CanIf PDU channel. */
@@ -62,17 +63,19 @@ typedef enum {
 } Ecu_BatchInputType;
 
 /** One copied CAN/LIN input or channel action staged before automotive admission. */
-typedef struct {
-    uint32_t id;             /**< Encoded CAN identifier, LIN 6-bit frame ID, or schedule handle. */
-    uint8_t dlc;             /**< Payload length in bytes, 0..64 (1..8 for LIN_RESP). */
-    uint8_t data[64];        /**< Copied payload; bytes beyond dlc are ignored. */
-    uint8_t channel;         /**< Driver channel identifier, or ComM handle for COMM/LIN_SCHED. */
-    uint8_t flags;           /**< Action flags (e.g. corrupt checksum for ECU_BATCH_LIN_RESP). */
-    Ecu_BatchInputType kind; /**< Operation to run in the batch input phase. */
+typedef struct
+{
+    uint32_t           id;       /**< Encoded CAN identifier, LIN 6-bit frame ID, or schedule handle. */
+    uint8_t            dlc;      /**< Payload length in bytes, 0..64 (1..8 for LIN_RESP). */
+    uint8_t            data[64]; /**< Copied payload; bytes beyond dlc are ignored. */
+    uint8_t            channel;  /**< Driver channel identifier, or ComM handle for COMM/LIN_SCHED. */
+    uint8_t            flags;    /**< Action flags (e.g. corrupt checksum for ECU_BATCH_LIN_RESP). */
+    Ecu_BatchInputType kind;     /**< Operation to run in the batch input phase. */
 } Ecu_BatchFrameType;
 
 /** HostBatchV2/V3 command accepted by the bounded ASCII codec. */
-typedef enum {
+typedef enum
+{
     ECU_BATCH_NEGOTIATE, /**< Accept the exact protocol version. */
     ECU_BATCH_BEGIN,     /**< Open a batch at an explicit logical epoch. */
     ECU_BATCH_RX,        /**< Append one copied input frame. */
@@ -86,22 +89,23 @@ typedef enum {
  * Completed epoch changes only through Ecu_HostBatchComplete after execution;
  * Ecu_HostBatchExecute (Ecu_HostBridge.h) owns execution and the receipt.
  */
-typedef struct {
-    uint64_t completed_epoch;         /**< Last completed logical epoch, ms; initially zero. */
-    uint64_t epoch;                   /**< Requested current batch epoch, ms. */
-    uint64_t batch_id;                /**< Completed batch count; initially zero. */
-    uint64_t sequence;                /**< Last reserved input/output/receipt sequence. */
-    uint64_t first_input_sequence;    /**< First reserved input sequence; zero for no inputs. */
-    uint16_t count;                   /**< Staged frame count, 0..256. */
-    uint8_t negotiated;               /**< Exact version number, or zero before negotiation. */
-    uint8_t open;                     /**< Nonzero between accepted BEGIN and COMMIT. */
-    uint8_t rejected;                 /**< Nonzero rejects the open batch until COMMIT. */
-    uint8_t executing;                /**< Nonzero after valid COMMIT until completion/refusal. */
-    uint8_t input_sequences_reserved; /**< Nonzero when bridge reserved all input sequences. */
-    Ecu_StatusType input_status;      /**< First actual input refusal, or ECU_OK. */
-    Ecu_StatusType transport_status;  /**< First observed transport failure, or ECU_OK. */
-    uint64_t transport_epoch;         /**< Logical epoch of first transport failure, ms. */
-    uint16_t transport_count; /**< Observed transport failure count; overflow closes target. */
+typedef struct
+{
+    uint64_t           completed_epoch;            /**< Last completed logical epoch, ms; initially zero. */
+    uint64_t           epoch;                      /**< Requested current batch epoch, ms. */
+    uint64_t           batch_id;                   /**< Completed batch count; initially zero. */
+    uint64_t           sequence;                   /**< Last reserved input/output/receipt sequence. */
+    uint64_t           first_input_sequence;       /**< First reserved input sequence; zero for no inputs. */
+    uint16_t           count;                      /**< Staged frame count, 0..256. */
+    uint8_t            negotiated;                 /**< Exact version number, or zero before negotiation. */
+    uint8_t            open;                       /**< Nonzero between accepted BEGIN and COMMIT. */
+    uint8_t            rejected;                   /**< Nonzero rejects the open batch until COMMIT. */
+    uint8_t            executing;                  /**< Nonzero after valid COMMIT until completion/refusal. */
+    uint8_t            input_sequences_reserved;   /**< Nonzero when bridge reserved all input sequences. */
+    Ecu_StatusType     input_status;               /**< First actual input refusal, or ECU_OK. */
+    Ecu_StatusType     transport_status;           /**< First observed transport failure, or ECU_OK. */
+    uint64_t           transport_epoch;            /**< Logical epoch of first transport failure, ms. */
+    uint16_t           transport_count;            /**< Observed transport failure count; overflow closes target. */
     Ecu_BatchFrameType frames[ECU_BATCH_CAPACITY]; /**< Native-owned copied frame storage. */
 } Ecu_HostBatchType;
 
@@ -118,9 +122,11 @@ typedef struct {
  * Reentrancy: Not concurrent with another operation on the same staging object.
  * Ownership: Writes the complete object during the call; retains no pointer.
  */
-static inline void Ecu_HostBatchInitialize(Ecu_HostBatchType *batch)
+static inline void
+Ecu_HostBatchInitialize(Ecu_HostBatchType *batch)
 {
-    if (batch != NULL) {
+    if (batch != NULL)
+    {
         (void)memset(batch, 0, sizeof(*batch));
     }
 }
@@ -137,11 +143,7 @@ static inline void Ecu_HostBatchInitialize(Ecu_HostBatchType *batch)
  * Reentrancy: Not reentrant for the same staging object; independent objects may run concurrently.
  * Ownership: Borrows line until return; copies accepted frames; writes command only on success.
  */
-StatusType Ecu_HostBatchParse(
-    Ecu_HostBatchType *batch,
-    const char *line,
-    size_t length,
-    Ecu_BatchCommandType *command);
+StatusType Ecu_HostBatchParse(Ecu_HostBatchType *batch, const char *line, size_t length, Ecu_BatchCommandType *command);
 
 /** Publish successful execution after a real complete/quiescent boundary.
  * @param[in,out] batch Executing single-producer staging.

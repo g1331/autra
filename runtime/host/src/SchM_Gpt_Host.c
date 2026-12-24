@@ -27,9 +27,17 @@
 
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_Gpt_GPT_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_GPT); }
+RTE_Rte_CODE void
+SchM_Enter_Gpt_GPT_STATE(void)
+{
+    Can_HostAreaEnter(CAN_HOST_AREA_GPT);
+}
 
-RTE_Rte_CODE void SchM_Exit_Gpt_GPT_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_GPT); }
+RTE_Rte_CODE void
+SchM_Exit_Gpt_GPT_STATE(void)
+{
+    Can_HostAreaExit(CAN_HOST_AREA_GPT);
+}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 

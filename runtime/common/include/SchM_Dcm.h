@@ -162,8 +162,7 @@ SchM_Switch_Dcm_DcmCommunicationControl(Rte_ModeType_DcmCommunicationControl mod
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmCommunicationControl
-SchM_Mode_Dcm_DcmCommunicationControl(void);
+SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmCommunicationControl SchM_Mode_Dcm_DcmCommunicationControl(void);
 
 /** Read the selected session mode.
  * @return Current mode.
@@ -172,8 +171,7 @@ SchM_Mode_Dcm_DcmCommunicationControl(void);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmDiagnosticSessionControl
-SchM_Mode_Dcm_DcmDiagnosticSessionControl(void);
+SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmDiagnosticSessionControl SchM_Mode_Dcm_DcmDiagnosticSessionControl(void);
 
 #define RTE_Dcm_STOP_SEC_CODE
 #include "Rte_MemMap.h"

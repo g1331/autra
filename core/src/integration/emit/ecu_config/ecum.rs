@@ -124,71 +124,94 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
     let (users_expr, users_count) = if config.users.is_empty() {
         ("NULL_PTR".to_owned(), 0usize)
     } else {
-        let mut rows = String::new();
-        for user in &config.users {
-            rows.push_str(&format!(
-                "    {{ {}u, {} }},\n",
-                user.id,
-                if user.godown_allowed { "TRUE" } else { "FALSE" }
-            ));
-        }
-        private_data.push_str(&format!(
-            "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_UserConfigType ecum_users[{}u] = {{\n{rows}}};\n",
-            config.users.len()
+        let rows: Vec<c_layout::Item> = config
+            .users
+            .iter()
+            .map(|user| {
+                c_layout::Item::Row(vec![
+                    format!("{}u", user.id),
+                    if user.godown_allowed { "TRUE" } else { "FALSE" }.into(),
+                ])
+            })
+            .collect();
+        private_data.push_str(&c_layout::initializer(
+            &format!(
+                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_UserConfigType ecum_users[{}u]",
+                config.users.len()
+            ),
+            "",
+            &rows,
         ));
+        private_data.push('\n');
         ("ecum_users".to_owned(), config.users.len())
     };
     let (sleep_expr, sleep_count) = if config.sleep_modes.is_empty() {
         ("NULL_PTR".to_owned(), 0usize)
     } else {
-        let items: Vec<String> = config
+        let items: Vec<c_layout::Item> = config
             .sleep_modes
             .iter()
-            .map(|m| format!("{}u", m.id))
+            .map(|m| c_layout::Item::Value(format!("{}u", m.id)))
             .collect();
-        private_data.push_str(&format!(
-            "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ShutdownModeType ecum_sleep_modes[{}u] = {{ {} }};\n",
-            config.sleep_modes.len(),
-            items.join(", ")
+        private_data.push_str(&c_layout::initializer(
+            &format!(
+                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ShutdownModeType ecum_sleep_modes[{}u]",
+                config.sleep_modes.len()
+            ),
+            "",
+            &items,
         ));
+        private_data.push('\n');
         ("ecum_sleep_modes".to_owned(), config.sleep_modes.len())
     };
     let (reset_expr, reset_count) = if config.reset_modes.is_empty() {
         ("NULL_PTR".to_owned(), 0usize)
     } else {
-        let items: Vec<String> = config
+        let items: Vec<c_layout::Item> = config
             .reset_modes
             .iter()
-            .map(|m| format!("{}u", m.id))
+            .map(|m| c_layout::Item::Value(format!("{}u", m.id)))
             .collect();
-        private_data.push_str(&format!(
-            "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ShutdownModeType ecum_reset_modes[{}u] = {{ {} }};\n",
-            config.reset_modes.len(),
-            items.join(", ")
+        private_data.push_str(&c_layout::initializer(
+            &format!(
+                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ShutdownModeType ecum_reset_modes[{}u]",
+                config.reset_modes.len()
+            ),
+            "",
+            &items,
         ));
+        private_data.push('\n');
         ("ecum_reset_modes".to_owned(), config.reset_modes.len())
     };
     let (wk_expr, wk_count) = if config.wakeup_sources.is_empty() {
         ("NULL_PTR".to_owned(), 0usize)
     } else {
-        let mut rows = String::new();
-        for src in &config.wakeup_sources {
-            let (has_ch, ch_id) = match src.comm_channel {
-                Some(id) => ("TRUE", id),
-                None => ("FALSE", 0u8),
-            };
-            rows.push_str(&format!(
-                "    {{ (UINT32_C(1) << {}u), {}u, {}, {has_ch}, {}u }},\n",
-                src.id,
-                src.validation_timeout_cycles,
-                if src.polling { "TRUE" } else { "FALSE" },
-                ch_id
-            ));
-        }
-        private_data.push_str(&format!(
-            "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_WakeupSourceConfigType ecum_wakeup_sources[{}u] = {{\n{rows}}};\n",
-            config.wakeup_sources.len()
+        let rows: Vec<c_layout::Item> = config
+            .wakeup_sources
+            .iter()
+            .map(|src| {
+                let (has_ch, ch_id) = match src.comm_channel {
+                    Some(id) => ("TRUE", id),
+                    None => ("FALSE", 0u8),
+                };
+                c_layout::Item::Row(vec![
+                    format!("(UINT32_C(1) << {}u)", src.id),
+                    format!("{}u", src.validation_timeout_cycles),
+                    if src.polling { "TRUE" } else { "FALSE" }.into(),
+                    has_ch.into(),
+                    format!("{ch_id}u"),
+                ])
+            })
+            .collect();
+        private_data.push_str(&c_layout::initializer(
+            &format!(
+                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_WakeupSourceConfigType ecum_wakeup_sources[{}u]",
+                config.wakeup_sources.len()
+            ),
+            "",
+            &rows,
         ));
+        private_data.push('\n');
         (
             "ecum_wakeup_sources".to_owned(),
             config.wakeup_sources.len(),
@@ -232,7 +255,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
     NULL_PTR,
     NULL_PTR,
     NULL_PTR,
-    {comm_cb}
+    {comm_cb},
 }};
 {config_stop}{func_banner}{code_start}ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void)
 {{

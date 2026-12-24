@@ -29,7 +29,8 @@
 #include "Os_Hooks.h"
 #include "Os_Service.h"
 /** Task transition selectors mapped to standard ARTI task events by Os_ArtiTask. */
-typedef enum {
+typedef enum
+{
     OS_ARTI_TASK_ACTIVATE, /**< Activation admitted. */
     OS_ARTI_TASK_START,    /**< Task begins/resumes running. */
     OS_ARTI_TASK_PREEMPT,  /**< Task preempted by another Task. */
@@ -38,26 +39,29 @@ typedef enum {
     OS_ARTI_TASK_TERMINATE /**< Current Task activation completes. */
 } Os_ArtiTaskEventType;
 /** Debugger/tool Task observation; refreshed under the OS mutex and never used to schedule. */
-typedef struct {
-    TaskStateType state;     /**< Current observed Task state. */
-    uint8 priority;          /**< Current effective Task priority after ceiling adjustments. */
-    uint32 activations;      /**< Number of admitted current/pending activations. */
-    EventMaskType events;    /**< Stored Extended Task event bits. */
-    EventMaskType wait_mask; /**< Current WaitEvent predicate; zero when none. */
+typedef struct
+{
+    TaskStateType state;       /**< Current observed Task state. */
+    uint8         priority;    /**< Current effective Task priority after ceiling adjustments. */
+    uint32        activations; /**< Number of admitted current/pending activations. */
+    EventMaskType events;      /**< Stored Extended Task event bits. */
+    EventMaskType wait_mask;   /**< Current WaitEvent predicate; zero when none. */
 } Os_ArtiTaskStateType;
 /** Authoritative Alarm remaining ticks, cycle and activation state exposed read-only to tools. */
-typedef struct {
+typedef struct
+{
     TickType remaining; /**< Counter ticks remaining before the active Alarm expires. */
     TickType cycle;     /**< Repeat interval in Counter ticks; zero means one-shot. */
-    uint8 active;       /**< Nonzero while the Alarm is active. */
+    uint8    active;    /**< Nonzero while the Alarm is active. */
 } Os_ArtiAlarmStateType;
 /** Authoritative ScheduleTable state and expiry/successor positions exposed read-only to tools. */
-typedef struct {
-    ScheduleTableStatusType status; /**< Current SCHEDULETABLE_* state. */
-    uint32 point;                   /**< Index of the next expiry point. */
-    TickType remaining;             /**< Counter ticks until the next point/final delay. */
-    uint32 next;     /**< Successor table index; OS_MAX_SCHEDULE_TABLES means none. */
-    uint32 previous; /**< Predecessor table index; OS_MAX_SCHEDULE_TABLES means none. */
+typedef struct
+{
+    ScheduleTableStatusType status;    /**< Current SCHEDULETABLE_* state. */
+    uint32                  point;     /**< Index of the next expiry point. */
+    TickType                remaining; /**< Counter ticks until the next point/final delay. */
+    uint32                  next;      /**< Successor table index; OS_MAX_SCHEDULE_TABLES means none. */
+    uint32                  previous;  /**< Predecessor table index; OS_MAX_SCHEDULE_TABLES means none. */
 } Os_ArtiScheduleStateType;
 
 #define OS_START_SEC_VAR_CLEARED_64
@@ -157,11 +161,12 @@ OS_MEMMAP void Os_ArtiHook(Os_HookPhaseType hook, StatusType error, sint32 retur
 #include "Os_MemMap.h"
 /** @brief Caller classification scopes; save/restore when entering logical actors. */
 /** Complete suspended logical caller classification and capture, for balanced save/restore. */
-typedef struct {
-    uint32 internal_depth;           /**< Nested internal-origin scopes to restore. */
-    uint32 service_depth;            /**< Nested service scopes to restore. */
-    StatusType access_status;        /**< Suspended caller access-guard result. */
-    Arti_AddressCaptureType address; /**< Suspended caller lossless address/status capture. */
+typedef struct
+{
+    uint32                  internal_depth; /**< Nested internal-origin scopes to restore. */
+    uint32                  service_depth;  /**< Nested service scopes to restore. */
+    StatusType              access_status;  /**< Suspended caller access-guard result. */
+    Arti_AddressCaptureType address;        /**< Suspended caller lossless address/status capture. */
 } Os_ArtiCallerType;
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"

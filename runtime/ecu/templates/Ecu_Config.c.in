@@ -34,22 +34,22 @@ OS_MEMMAP static const Os_CounterConfigType ecu_counters[] = {
 };
 @OS_OBJECTS@
 OS_MEMMAP static const Os_HookConfigType ecu_hooks = {
-    .error = &ErrorHook,
-    .pre_task = &PreTaskHook,
+    .error     = &ErrorHook,
+    .pre_task  = &PreTaskHook,
     .post_task = &PostTaskHook,
 };
 OS_MEMMAP static const Os_TimeConfigType time_config = {
-    .counters = ecu_counters,
-    .counter_count = @COUNTER_COUNT@u,
-    .alarms = @ALARM_PTR@,
-    .alarm_count = @ALARM_COUNT@u,
-    .system_counter = @COUNTER_SYMBOL@,
-    .owner = @TASK_SYMBOL@,
-    .wake_event = ECU_TARGET_EVENT_WORK,
-    .error_hook = NULL,
-    .schedule_tables = @SCHEDULE_PTR@,
+    .counters             = ecu_counters,
+    .counter_count        = @COUNTER_COUNT@u,
+    .alarms               = @ALARM_PTR@,
+    .alarm_count          = @ALARM_COUNT@u,
+    .system_counter       = @COUNTER_SYMBOL@,
+    .owner                = @TASK_SYMBOL@,
+    .wake_event           = ECU_TARGET_EVENT_WORK,
+    .error_hook           = NULL,
+    .schedule_tables      = @SCHEDULE_PTR@,
     .schedule_table_count = @SCHEDULE_COUNT@u,
-    .hardware_tick = @HARDWARE_TICK@,
+    .hardware_tick        = @HARDWARE_TICK@,
 };
 @ISR_CONFIG@
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
@@ -62,20 +62,20 @@ OS_MEMMAP static const Os_TimeConfigType time_config = {
 #define OS_START_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
-    .tasks = ecu_tasks,
-    .task_count = @TASK_COUNT@u,
-    .host_stack_reserve = 262144u,
-    .resources = @RESOURCE_PTR@,
-    .resource_count = @RESOURCE_COUNT@u,
-    .internal_resources = @INTERNAL_RESOURCE_PTR@,
+    .tasks                   = ecu_tasks,
+    .task_count              = @TASK_COUNT@u,
+    .host_stack_reserve      = 262144u,
+    .resources               = @RESOURCE_PTR@,
+    .resource_count          = @RESOURCE_COUNT@u,
+    .internal_resources      = @INTERNAL_RESOURCE_PTR@,
     .internal_resource_count = @INTERNAL_RESOURCE_COUNT@u,
-    .category1_isrs = @CATEGORY1_MASK@,
-    .input_task = @TASK_SYMBOL@,
-    .input_event = ECU_TARGET_EVENT_IO,
-    .timing = &time_config,
-    .hooks = &ecu_hooks,
-    .interrupts = &ecu_interrupts,
-    .use_res_scheduler = @USE_RES_SCHEDULER@u,
+    .category1_isrs          = @CATEGORY1_MASK@,
+    .input_task              = @TASK_SYMBOL@,
+    .input_event             = ECU_TARGET_EVENT_IO,
+    .timing                  = &time_config,
+    .hooks                   = &ecu_hooks,
+    .interrupts              = &ecu_interrupts,
+    .use_res_scheduler       = @USE_RES_SCHEDULER@u,
 };
 
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64

@@ -6,7 +6,7 @@
 
 #define COMSTACK_PDU_LENGTH_MAX 65535u
 
-typedef uint8 PduIdType;
+typedef uint8  PduIdType;
 typedef uint16 PduLengthType;
 
 #endif

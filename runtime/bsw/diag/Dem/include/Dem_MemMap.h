@@ -21,8 +21,7 @@
 #if defined(DEM_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(DEM_MEMMAP_VAR_ACTIVE) || defined(DEM_MEMMAP_CODE_ACTIVE) || \
-    defined(DEM_MEMMAP_CONFIG_ACTIVE)
+#if defined(DEM_MEMMAP_VAR_ACTIVE) || defined(DEM_MEMMAP_CODE_ACTIVE) || defined(DEM_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_VAR_ACTIVE
@@ -38,8 +37,7 @@
 #elif defined(DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(DEM_MEMMAP_CONFIG_ACTIVE) || defined(DEM_MEMMAP_CODE_ACTIVE) || \
-    defined(DEM_MEMMAP_VAR_ACTIVE)
+#if defined(DEM_MEMMAP_CONFIG_ACTIVE) || defined(DEM_MEMMAP_CODE_ACTIVE) || defined(DEM_MEMMAP_VAR_ACTIVE)
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_CONFIG_ACTIVE
@@ -57,8 +55,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #elif defined(DEM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_START_SEC_CODE
-#if defined(DEM_MEMMAP_VAR_ACTIVE) || defined(DEM_MEMMAP_CODE_ACTIVE) || \
-    defined(DEM_MEMMAP_CONFIG_ACTIVE)
+#if defined(DEM_MEMMAP_VAR_ACTIVE) || defined(DEM_MEMMAP_CODE_ACTIVE) || defined(DEM_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_CODE_ACTIVE
@@ -75,9 +72,8 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Dem_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(DEM_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
-    defined(DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DEM_START_SEC_CODE) ||          \
-    defined(DEM_STOP_SEC_CODE) || defined(DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
-    defined(DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+#if defined(DEM_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(DEM_START_SEC_CODE) || defined(DEM_STOP_SEC_CODE) ||                                       \
+    defined(DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || defined(DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "Dem_MemMap requires exactly one supported marker"
 #endif

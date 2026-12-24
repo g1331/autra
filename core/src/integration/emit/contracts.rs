@@ -244,7 +244,7 @@ typedef uint8 Rte_ModeType_{group};
                     (format!("RTE_MODE_{group}_DCM_AUTHENTICATED"), "1u"),
                     (format!("RTE_TRANSITION_{group}"), "255u"),
                 ],
-                "Authentication mode.",
+                "Auth mode.",
                 if group == "DcmAuthenticationState_Physical" {
                     &[
                         "RTE_MODE_DcmAuthenticationState_Physical_DCM_DEAUTHENTICATED",
@@ -316,7 +316,7 @@ typedef uint8 Rte_ModeType_{group};
         for datatype in &composition.types {
             if !datatype.record_fields.is_empty() {
                 types.push_str(
-                    "\n/** Flat record carried by a COM signal group. */\ntypedef struct {\n",
+                    "\n/** Flat record carried by a COM signal group. */\ntypedef struct\n{\n",
                 );
                 for (field, datatype) in &datatype.record_fields {
                     types.push_str(&format!(
@@ -463,7 +463,16 @@ typedef {} {}{suffix};
                     .iter()
                     .filter(|c| c.component == component.component)
                 {
-                    data.push_str(&format!("extern const Rte_CDS_{scope} Rte_Instance_{}\n    RTE_{scope}_CONST_UNSPECIFIED;\n",c.storage_scope()));
+                    let instance = format!(
+                        "extern const Rte_CDS_{scope} Rte_Instance_{}",
+                        c.storage_scope()
+                    );
+                    let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
+                    if instance.len() + 1 + attribute.len() <= 120 {
+                        data.push_str(&format!("{instance} {attribute}\n"));
+                    } else {
+                        data.push_str(&format!("{instance}\n    {attribute}\n"));
+                    }
                 }
                 data.push_str(&c_layout::section(
                     &format!("RTE_{scope}"),
@@ -476,13 +485,14 @@ typedef {} {}{suffix};
             } else {
                 let instance = format!("extern const Rte_CDS_{scope} Rte_Instance_{scope}");
                 let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
-                let instance = if instance.len() + attribute.len() < 100 {
+                let instance = if instance.len() + 1 + attribute.len() <= 120 {
                     format!("{instance} {attribute}")
                 } else {
                     format!("{instance}\n    {attribute}")
                 };
                 let types = format!(
-                    r#"struct Rte_CDS_{scope} {{
+                    r#"struct Rte_CDS_{scope}
+{{
     uint8 Rte_Dummy; /**< Empty CDS for the source, single-instance component. */
 }};
 
@@ -814,7 +824,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 };
                 let suppression = (unnamed && symbol.arguments.len() > usize::from(multi)).then_some((
                     "misra-c2012-8.2",
-                    "MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless\n * parameters; ordered parameter contracts and typed consumers preserve the interface.",
+                    "MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires\n * nameless parameters; ordered parameter contracts and typed consumers preserve the interface.",
                 ));
                 let brief = if let Some(port) = port {
                     if port.queued_sender {
@@ -901,7 +911,7 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
 "#,
                             c_layout::retained_defines(
                                 &[(alias, symbol.symbol.as_str())],
-                                "API alias.",
+                                "Alias.",
                                 if scope == "DcmService"
                                     && symbol.symbol == "Rte_Call_DcmService_DataServices_ApplicationValue_ReadData"
                                 {
@@ -1084,7 +1094,7 @@ fn multi_types(
         let define = emitted.insert(ty.clone());
         if define {
             types.push_str(&format!(
-                "/** Bound port API functions. */\nstruct {ty} {{\n"
+                "/** Bound port API functions. */\nstruct {ty}\n{{\n"
             ));
         }
         for (field, entry) in entries {
@@ -1148,14 +1158,24 @@ fn multi_types(
             docs.push_str(&format!("@return {status}\nPreconditions: started RTE, current instance and valid argument storage.\nContext: configured runnable outside exclusive areas.\nReentrancy: not reentrant for the same instance.\nOwnership: the RTE borrows argument storage until return."));
             macros.push_str(&api_visibility(component, symbol));
             macros.push_str("#ifndef RTE_CORE\n");
-            declaration(
-                macros,
-                &format!("Invoke {field} on port {port}."),
-                &format!(
+            let macro_one = format!(
+                "#define {}({formal}) ((({handle})->{port}.{field})({}))",
+                entry.alias,
+                values.join(", ")
+            );
+            let macro_def = if macro_one.len() <= 120 {
+                macro_one
+            } else {
+                format!(
                     "#define {}({formal}) \\\n    ((({handle})->{port}.{field})({}))",
                     entry.alias,
                     values.join(", ")
-                ),
+                )
+            };
+            declaration(
+                macros,
+                &format!("Invoke {field} on port {port}."),
+                &macro_def,
                 &docs,
                 None,
             );
@@ -1170,7 +1190,8 @@ fn multi_types(
     }
     types.push_str(&format!(
         r#"/** Immutable port bindings and prototype ordinal (SWS_Rte_07838). */
-struct Rte_CDS_{scope} {{
+struct Rte_CDS_{scope}
+{{
 {fields}    uint8 Instance_Id; /**< Zero-based prototype ordinal. */
 }};
 /** Read-only instance descriptor type. */

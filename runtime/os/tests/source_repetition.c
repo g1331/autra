@@ -22,41 +22,49 @@
 
 static const uint8 task_name_0[] = "owner"; /**< Process-lifetime Task name bytes. */
 
-static const char *scenario;  /**< Main-owned scenario selection before StartOS; no Init reset. */
-static bool configured;       /**< Main-owned configured selection before StartOS; no Init reset. */
-static unsigned errors;       /**< Observed checks/errors; fixture-owned, no Init reset. */
-static unsigned deliveries;   /**< Deliveries observations; fixture-owned, no Init reset. */
-static unsigned parents;      /**< Parents observations; fixture-owned, no Init reset. */
-static char trace[16];        /**< Execution-order bytes; fixture-owned, no Init reset. */
-static unsigned trace_length; /**< Used execution-order bytes; fixture-owned, no Init reset. */
-static StatusType
-    expected_error; /**< Caller-owned expected error for synchronous checks; no Init reset. */
-static OSServiceIdType
-    expected_service; /**< Caller-owned expected service for synchronous checks; no Init reset. */
-static ISRType expected_id; /**< Caller-owned expected id for synchronous checks; no Init reset. */
-static boolean
-    expected_clear; /**< Caller-owned expected clear for synchronous checks; no Init reset. */
-static void check(bool condition)
+static const char     *scenario;         /**< Main-owned scenario selection before StartOS; no Init reset. */
+static bool            configured;       /**< Main-owned configured selection before StartOS; no Init reset. */
+static unsigned        errors;           /**< Observed checks/errors; fixture-owned, no Init reset. */
+static unsigned        deliveries;       /**< Deliveries observations; fixture-owned, no Init reset. */
+static unsigned        parents;          /**< Parents observations; fixture-owned, no Init reset. */
+static char            trace[16];        /**< Execution-order bytes; fixture-owned, no Init reset. */
+static unsigned        trace_length;     /**< Used execution-order bytes; fixture-owned, no Init reset. */
+static StatusType      expected_error;   /**< Caller-owned expected error for synchronous checks; no Init reset. */
+static OSServiceIdType expected_service; /**< Caller-owned expected service for synchronous checks; no Init reset. */
+static ISRType         expected_id;      /**< Caller-owned expected id for synchronous checks; no Init reset. */
+static boolean         expected_clear;   /**< Caller-owned expected clear for synchronous checks; no Init reset. */
+static void
+check(bool condition)
 {
-    if (!condition) {
+    if (!condition)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-static bool is(const char *value) { return strcmp(scenario, value) == 0; }
-static void record(char value)
+static bool
+is(const char *value)
+{
+    return strcmp(scenario, value) == 0;
+}
+static void
+record(char value)
 {
     check(trace_length + 1u < sizeof(trace));
     trace[trace_length++] = value;
-    trace[trace_length] = '\0';
+    trace[trace_length]   = '\0';
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     const OSServiceIdType service = OSErrorGetServiceId();
-    const ISRType caller = GetISRID();
+    const ISRType         caller  = GetISRID();
     check(error == expected_error && service == expected_service && errors == 0u);
-    if (service == 48u) {
+    if (service == 48u)
+    {
         check(OSError_DisableInterruptSource_ISRID() == expected_id);
-    } else {
+    }
+    else
+    {
         check(
             service == 49u && OSError_EnableInterruptSource_ISRID() == expected_id &&
             OSError_EnableInterruptSource_ClearPending() == expected_clear);
@@ -71,41 +79,48 @@ void ErrorHook(StatusType error)
         expected_clear,
         caller);
 }
-static uint32_t receiver(void)
+static uint32_t
+receiver(void)
 {
     check(GetISRID() == 6u && Os_PortInterruptSourceEnabled(6u) != 0);
     ++deliveries;
     record('D');
     return 0u;
 }
-static void repeated_enable(boolean clear)
+static void
+repeated_enable(boolean clear)
 {
-    expected_error = 5u;
+    expected_error   = 5u;
     expected_service = 49u;
-    expected_id = 6u;
-    expected_clear = clear;
+    expected_id      = 6u;
+    expected_clear   = clear;
     check(EnableInterruptSource(6u, clear) == E_OS_NOFUNC);
     check(Os_PortInterruptSourceEnabled(6u) != 0 && deliveries == 0u);
 }
-static void repeated_disable(void)
+static void
+repeated_disable(void)
 {
-    expected_error = 5u;
+    expected_error   = 5u;
     expected_service = 48u;
-    expected_id = 6u;
-    expected_clear = FALSE;
+    expected_id      = 6u;
+    expected_clear   = FALSE;
     check(DisableInterruptSource(6u) == E_OS_NOFUNC);
     check(Os_PortInterruptSourceEnabled(6u) == 0 && deliveries == 0u);
 }
-static uint32_t parent(void)
+static uint32_t
+parent(void)
 {
     ++parents;
     record('P');
-    if (is("isr-disable")) {
+    if (is("isr-disable"))
+    {
         check(DisableInterruptSource(6u) == E_OK);
         vPortGenerateSimulatedInterrupt(6u);
         repeated_disable();
         check(EnableInterruptSource(6u, FALSE) == E_OK);
-    } else {
+    }
+    else
+    {
         Os_PortPostInterrupt(6u);
         repeated_enable(is("isr-enable-true") ? TRUE : FALSE);
     }
@@ -113,12 +128,14 @@ static uint32_t parent(void)
     record('p');
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     vPortSetInterruptHandler(5u, &parent);
     vPortSetInterruptHandler(6u, &receiver);
 }
-void ShutdownHook(StatusType reason)
+void
+ShutdownHook(StatusType reason)
 {
     printf(
         "source_repeat scenario=%s deliveries=%u parents=%u errors=%u trace=%s reason=%u\n",
@@ -128,15 +145,20 @@ void ShutdownHook(StatusType reason)
         errors,
         trace,
         reason);
-    if (fflush(stdout) != 0) {
+    if (fflush(stdout) != 0)
+    {
         ExitProcess(99u);
     }
 }
-static void owner(void)
+static void
+owner(void)
 {
-    if (strncmp(scenario, "isr-", 4u) == 0) {
+    if (strncmp(scenario, "isr-", 4u) == 0)
+    {
         vPortGenerateSimulatedInterrupt(5u);
-    } else if (is("clear-repeat")) {
+    }
+    else if (is("clear-repeat"))
+    {
         SuspendAllInterrupts();
         vPortGenerateSimulatedInterrupt(6u);
         check(ClearPendingInterrupt(6u) == E_OK);
@@ -144,30 +166,40 @@ static void owner(void)
         ResumeAllInterrupts();
         check(deliveries == 0u);
         vPortGenerateSimulatedInterrupt(6u);
-    } else if (strncmp(scenario, "invalid-", 8u) == 0) {
-        expected_error = 3u;
+    }
+    else if (strncmp(scenario, "invalid-", 8u) == 0)
+    {
+        expected_error   = 3u;
         expected_service = 49u;
-        expected_id = is("invalid-kernel") ? 1u : 31u;
-        expected_clear = TRUE;
+        expected_id      = is("invalid-kernel") ? 1u : 31u;
+        expected_clear   = TRUE;
         check(EnableInterruptSource(expected_id, TRUE) == E_OS_ID);
         check(Os_PortInterruptSourceEnabled(6u) != 0 && deliveries == 0u);
         vPortGenerateSimulatedInterrupt(6u);
-    } else if (is("disable") || is("disable-all")) {
+    }
+    else if (is("disable") || is("disable-all"))
+    {
         check(DisableInterruptSource(6u) == E_OK);
-        if (is("disable-all")) {
+        if (is("disable-all"))
+        {
             SuspendAllInterrupts();
         }
         vPortGenerateSimulatedInterrupt(6u);
         repeated_disable();
-        if (is("disable-all")) {
+        if (is("disable-all"))
+        {
             ResumeAllInterrupts();
             check(deliveries == 0u);
         }
         check(EnableInterruptSource(6u, FALSE) == E_OK);
-    } else if (is("default-enable")) {
+    }
+    else if (is("default-enable"))
+    {
         repeated_enable(FALSE);
         vPortGenerateSimulatedInterrupt(6u);
-    } else {
+    }
+    else
+    {
         SuspendAllInterrupts();
         vPortGenerateSimulatedInterrupt(6u);
         repeated_enable(is("enable-false") ? FALSE : TRUE);
@@ -177,16 +209,15 @@ static void owner(void)
     check(errors == ((!configured || is("clear-repeat")) ? 0u : 1u));
     ShutdownOS(E_OK);
 }
-int main(int argc, char **argv)
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
-    scenario = argv[1];
-    configured = !is("unconfigured");
-    const Os_TaskConfigType task =
-        {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
-    const Os_HookConfigType hooks = {configured ? &ErrorHook : NULL, NULL, NULL};
-    const Os_TargetConfigType target =
-        {&task, 1u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, &hooks, NULL, 0u};
+    scenario                         = argv[1];
+    configured                       = !is("unconfigured");
+    const Os_TaskConfigType   task   = {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    const Os_HookConfigType   hooks  = {configured ? &ErrorHook : NULL, NULL, NULL};
+    const Os_TargetConfigType target = {&task, 1u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, &hooks, NULL, 0u};
     check(Os_TargetPrepare(&target) == E_OK);
     StartOS(1u);
     return 99;

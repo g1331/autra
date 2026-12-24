@@ -22,8 +22,7 @@
 #if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || \
-    defined(FEE_MEMMAP_CONFIG_ACTIVE)
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || defined(FEE_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_VAR_ACTIVE
@@ -39,8 +38,7 @@
 #elif defined(FEE_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_CODE
-#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || \
-    defined(FEE_MEMMAP_CONFIG_ACTIVE)
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || defined(FEE_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_CODE_ACTIVE
@@ -56,8 +54,7 @@
 #elif defined(FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || \
-    defined(FEE_MEMMAP_CONFIG_ACTIVE)
+#if defined(FEE_MEMMAP_VAR_ACTIVE) || defined(FEE_MEMMAP_CODE_ACTIVE) || defined(FEE_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_CONFIG_ACTIVE
@@ -74,9 +71,8 @@
 #error "Fee_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
-    defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_START_SEC_CODE) ||          \
-    defined(FEE_STOP_SEC_CODE) || defined(FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
-    defined(FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+#if defined(FEE_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(FEE_START_SEC_CODE) || defined(FEE_STOP_SEC_CODE) ||                                       \
+    defined(FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || defined(FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "Fee_MemMap requires exactly one supported marker"
 #endif

@@ -27,7 +27,8 @@
  * ============================================================================ */
 
 /** Shared network management modes (SWS_Nm_00274). */
-typedef enum {
+typedef enum
+{
     NM_MODE_BUS_SLEEP,         /**< Physical network may sleep. */
     NM_MODE_PREPARE_BUS_SLEEP, /**< Awaiting expiry of the sleep timer. */
     NM_MODE_SYNCHRONIZE,       /**< Reserved for coordinated synchronization. */
@@ -35,19 +36,21 @@ typedef enum {
 } Nm_ModeType;
 
 /** Shared network management states (SWS_Nm_00275). */
-typedef enum {
-    NM_STATE_UNINIT = 0,            /**< Module has no selected configuration. */
-    NM_STATE_BUS_SLEEP = 1,         /**< Waiting for network start. */
+typedef enum
+{
+    NM_STATE_UNINIT            = 0, /**< Module has no selected configuration. */
+    NM_STATE_BUS_SLEEP         = 1, /**< Waiting for network start. */
     NM_STATE_PREPARE_BUS_SLEEP = 2, /**< Awaiting the bus-sleep timer. */
-    NM_STATE_READY_SLEEP = 3,       /**< Communicating without cyclic NM transmission. */
-    NM_STATE_NORMAL_OPERATION = 4,  /**< Locally requested communication. */
-    NM_STATE_REPEAT_MESSAGE = 5,    /**< Announcing the network or answering repeat requests. */
-    NM_STATE_SYNCHRONIZE = 6,       /**< Reserved for coordinated synchronization. */
-    NM_STATE_OFFLINE = 7            /**< Reserved for a bus NM that supports offline. */
+    NM_STATE_READY_SLEEP       = 3, /**< Communicating without cyclic NM transmission. */
+    NM_STATE_NORMAL_OPERATION  = 4, /**< Locally requested communication. */
+    NM_STATE_REPEAT_MESSAGE    = 5, /**< Announcing the network or answering repeat requests. */
+    NM_STATE_SYNCHRONIZE       = 6, /**< Reserved for coordinated synchronization. */
+    NM_STATE_OFFLINE           = 7  /**< Reserved for a bus NM that supports offline. */
 } Nm_StateType;
 
 /** Network management provider (SWS_Nm_00276). */
-typedef enum {
+typedef enum
+{
     NM_BUSNM_CANNM,       /**< CAN. */
     NM_BUSNM_FRNM,        /**< FlexRay. */
     NM_BUSNM_UDPNM,       /**< UDP. */

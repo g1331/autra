@@ -29,10 +29,10 @@ class HostIoTests(unittest.TestCase):
                 if name is not None:
                     source = target / "src/Os_Arti.c"
                     text = source.read_text(encoding="utf-8")
-                    start = text.index("OS_MEMMAP void " + name + "(")
+                    start = text.index("OS_MEMMAP void\n" + name + "(")
                     end = text.index("\n}\n", start) + 2
                     body = text[start:end]
-                    guard = "if (valid == FALSE) {\n        assert(0);\n    }"
+                    guard = "if (valid == FALSE)\n    {\n        assert(0);\n    }"
                     self.assertEqual(body.count(guard), 1)
                     source.write_text(text[:start] + body.replace(guard, "if (valid == FALSE) { (void)0; }")
                                       + text[end:], encoding="utf-8")
@@ -53,7 +53,7 @@ class HostIoTests(unittest.TestCase):
     def test_rejected_kernel_state_preserves_output_and_critical_cleanup(self):
         import os_suites
 
-        anchor = "OS_MEMMAP void Os_BackendGuardService(void)\n{"
+        anchor = "OS_MEMMAP void\nOs_BackendGuardService(void)\n{"
         observer = "\n    extern void Os_StateGuardObserved(void);\n    Os_StateGuardObserved();"
         variants = [
             ("control", None, None, ""),
@@ -63,7 +63,7 @@ class HostIoTests(unittest.TestCase):
              "STATE_REJECTION result=7 output=3 queries=1 guards=2 enter=1 exit=1"),
             ("missing-release", "taskEXIT_CRITICAL();", "(void)0;",
              "STATE_REJECTION result=7 output=99 queries=1 guards=2 enter=1 exit=0"),
-            ("extra-guard", "if (status == E_OK) {\n                Os_BackendGuardService();\n            }",
+            ("extra-guard", "if (status == E_OK)\n            {\n                Os_BackendGuardService();\n            }",
              "Os_BackendGuardService();",
              "STATE_REJECTION result=7 output=99 queries=1 guards=3 enter=1 exit=1"),
         ]
@@ -81,7 +81,7 @@ class HostIoTests(unittest.TestCase):
                 if old is not None:
                     source = target / "src/Os_TaskQueue.c"
                     text = source.read_text(encoding="utf-8")
-                    start = text.index("OS_MEMMAP StatusType Os_BackendState(")
+                    start = text.index("OS_MEMMAP StatusType\nOs_BackendState(")
                     end = text.index("\n}\n", start) + 3
                     body = text[start:end]
                     self.assertEqual(body.count(old), 1)

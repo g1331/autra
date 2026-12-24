@@ -46,11 +46,8 @@
 #if (CRC_32P76_MODE == CRC_TABLE)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint32 Crc_CalculateCRC32P76(
-    const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint32 Crc_StartValue32,
-    boolean Crc_IsFirstCall)
+CRC_CODE uint32
+Crc_CalculateCRC32P76(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint32 Crc_StartValue32, boolean Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0xFFFFFFFFu : Crc_StartValue32;
     /* Four shifts per entry. The 16 remainders are local to this call. */
@@ -71,9 +68,11 @@ CRC_CODE uint32 Crc_CalculateCRC32P76(
         0x566966ABu,
         0xED212DDCu,
         0x841914F1u};
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint32)Crc_DataPtr[index] << 24u;
-        for (uint32 nibble = 0u; nibble < 2u; ++nibble) {
+        for (uint32 nibble = 0u; nibble < 2u; ++nibble)
+        {
             crc = (crc << 4u) ^ table[crc >> 28u];
         }
     }
@@ -84,18 +83,17 @@ CRC_CODE uint32 Crc_CalculateCRC32P76(
 #elif (CRC_32P76_MODE == CRC_RUNTIME)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint32 Crc_CalculateCRC32P76(
-    const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint32 Crc_StartValue32,
-    boolean Crc_IsFirstCall)
+CRC_CODE uint32
+Crc_CalculateCRC32P76(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint32 Crc_StartValue32, boolean Crc_IsFirstCall)
 {
     uint32 crc = Crc_IsFirstCall ? 0xFFFFFFFFu : Crc_StartValue32;
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint32)Crc_DataPtr[index] << 24u;
-        for (uint32 bit = 0u; bit < 8u; ++bit) {
+        for (uint32 bit = 0u; bit < 8u; ++bit)
+        {
             const uint32 feedback = ((crc & 0x80000000u) != 0u) ? 0x6938392Du : 0u;
-            crc = (crc << 1u) ^ feedback;
+            crc                   = (crc << 1u) ^ feedback;
         }
     }
     return crc;

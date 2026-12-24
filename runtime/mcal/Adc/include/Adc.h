@@ -91,60 +91,67 @@ typedef uint16 Adc_StreamNumSampleType;
 typedef void (*Adc_NotificationFnType)(void);
 
 /** Current conversion status of an ADC channel group (SWS_Adc_00513). */
-typedef enum {
-    ADC_IDLE = 0u,            /**< Conversion not started or stopped/consumed. */
-    ADC_BUSY = 1u,            /**< Conversion in progress; no new round available yet. */
-    ADC_COMPLETED = 2u,       /**< At least one round done; streaming buffer not full. */
-    ADC_STREAM_COMPLETED = 3u /**< Requested sample count for all channels is available. */
+typedef enum
+{
+    ADC_IDLE             = 0u, /**< Conversion not started or stopped/consumed. */
+    ADC_BUSY             = 1u, /**< Conversion in progress; no new round available yet. */
+    ADC_COMPLETED        = 2u, /**< At least one round done; streaming buffer not full. */
+    ADC_STREAM_COMPLETED = 3u  /**< Requested sample count for all channels is available. */
 } Adc_StatusType;
 
 /** Trigger source of an ADC channel group (SWS_Adc_00514). */
-typedef enum {
+typedef enum
+{
     ADC_TRIGG_SRC_SW = 0u, /**< Software-triggered group conversion. */
     ADC_TRIGG_SRC_HW = 1u  /**< Hardware-triggered group conversion. */
 } Adc_TriggerSourceType;
 
 /** Conversion mode of an ADC channel group (SWS_Adc_00515). */
-typedef enum {
-    ADC_CONV_MODE_ONESHOT = 0u,   /**< Single conversion pass per trigger. */
-    ADC_CONV_MODE_CONTINUOUS = 1u /**< Continuous repeated conversions until stopped. */
+typedef enum
+{
+    ADC_CONV_MODE_ONESHOT    = 0u, /**< Single conversion pass per trigger. */
+    ADC_CONV_MODE_CONTINUOUS = 1u  /**< Continuous repeated conversions until stopped. */
 } Adc_GroupConvModeType;
 
 /** Access mode of an ADC channel group (SWS_Adc_00528). */
-typedef enum {
-    ADC_ACCESS_MODE_SINGLE = 0u,   /**< Single result per channel in buffer. */
-    ADC_ACCESS_MODE_STREAMING = 1u /**< Multiple sequential samples per channel. */
+typedef enum
+{
+    ADC_ACCESS_MODE_SINGLE    = 0u, /**< Single result per channel in buffer. */
+    ADC_ACCESS_MODE_STREAMING = 1u  /**< Multiple sequential samples per channel. */
 } Adc_GroupAccessModeType;
 
 /** Streaming buffer overwrite policy (SWS_Adc_00519). */
-typedef enum {
-    ADC_STREAM_BUFFER_LINEAR = 0u,  /**< Stop conversion once streaming buffer is full. */
-    ADC_STREAM_BUFFER_CIRCULAR = 1u /**< Wrap around and overwrite oldest samples. */
+typedef enum
+{
+    ADC_STREAM_BUFFER_LINEAR   = 0u, /**< Stop conversion once streaming buffer is full. */
+    ADC_STREAM_BUFFER_CIRCULAR = 1u  /**< Wrap around and overwrite oldest samples. */
 } Adc_StreamBufferModeType;
 
 /** Immutable configuration descriptor for one ADC channel group. */
-typedef struct {
-    Adc_GroupType group_id;                      /**< Configured AdcGroupId. */
-    const Adc_ChannelType *channels;             /**< Ordered array of channel_count channel IDs. */
-    uint16 channel_count;                        /**< Number of channels in this group (>= 1). */
-    Adc_GroupConvModeType conv_mode;             /**< ONESHOT or CONTINUOUS conversion mode. */
-    Adc_GroupAccessModeType access_mode;         /**< SINGLE or STREAMING access mode. */
-    Adc_TriggerSourceType trigg_src;             /**< SW or HW trigger source. */
+typedef struct
+{
+    Adc_GroupType            group_id;           /**< Configured AdcGroupId. */
+    const Adc_ChannelType   *channels;           /**< Ordered array of channel_count channel IDs. */
+    uint16                   channel_count;      /**< Number of channels in this group (>= 1). */
+    Adc_GroupConvModeType    conv_mode;          /**< ONESHOT or CONTINUOUS conversion mode. */
+    Adc_GroupAccessModeType  access_mode;        /**< SINGLE or STREAMING access mode. */
+    Adc_TriggerSourceType    trigg_src;          /**< SW or HW trigger source. */
     Adc_StreamBufferModeType stream_buffer_mode; /**< LINEAR or CIRCULAR streaming buffer mode. */
-    Adc_StreamNumSampleType stream_num_samples;  /**< Samples per channel (>= 1). */
-    Adc_NotificationFnType notification;         /**< Optional completion callback or NULL_PTR. */
+    Adc_StreamNumSampleType  stream_num_samples; /**< Samples per channel (>= 1). */
+    Adc_NotificationFnType   notification;       /**< Optional completion callback or NULL_PTR. */
 } Adc_GroupConfigType;
 
 /** Immutable driver configuration set passed to Adc_Init (SWS_Adc_00505). */
-typedef struct {
-    const Adc_GroupConfigType *groups;   /**< Array of group_count group descriptors. */
-    uint16 group_count;                  /**< Number of configured groups (1..ADC_MAX_GROUPS). */
-    boolean dev_error_detect;            /**< TRUE when AdcDevErrorDetect is enabled. */
-    boolean deinit_api;                  /**< TRUE when AdcDeInitApi is enabled. */
-    boolean enable_start_stop_group_api; /**< TRUE when Start/Stop group APIs are enabled. */
-    boolean read_group_api;              /**< TRUE when AdcReadGroupApi is enabled. */
-    boolean grp_notif_capability;        /**< TRUE when group notification APIs are enabled. */
-    boolean version_info_api;            /**< TRUE when AdcVersionInfoApi is enabled. */
+typedef struct
+{
+    const Adc_GroupConfigType *groups;                      /**< Array of group_count group descriptors. */
+    uint16                     group_count;                 /**< Number of configured groups (1..ADC_MAX_GROUPS). */
+    boolean                    dev_error_detect;            /**< TRUE when AdcDevErrorDetect is enabled. */
+    boolean                    deinit_api;                  /**< TRUE when AdcDeInitApi is enabled. */
+    boolean                    enable_start_stop_group_api; /**< TRUE when Start/Stop group APIs are enabled. */
+    boolean                    read_group_api;              /**< TRUE when AdcReadGroupApi is enabled. */
+    boolean                    grp_notif_capability;        /**< TRUE when group notification APIs are enabled. */
+    boolean                    version_info_api;            /**< TRUE when AdcVersionInfoApi is enabled. */
 } Adc_ConfigType;
 
 /* ============================================================================
@@ -195,8 +202,7 @@ ADC_CODE void Adc_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different groups.
  * Ownership: Driver borrows DataBufferPtr until rebound or Adc_DeInit.
  */
-ADC_CODE Std_ReturnType
-Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
+ADC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
 
 /** Start a software-triggered conversion on an ADC channel group (SWS_Adc_00367).
  * @param[in] Group Configured numeric ADC group identifier.

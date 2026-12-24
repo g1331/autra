@@ -37,11 +37,9 @@
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
-    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
 #error "PduR.h -> ComStack_Types.h: missing AUTOSAR release"
-#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
-    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
 #error "PduR.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
@@ -65,13 +63,15 @@ typedef uint16 PduR_RoutingPathGroupIdType;
 /** Initialization state (SWS_PduR_00742).
  * MR12 RULE 2.3 VIOLATION: Required public declaration remains available even when unused here.
  */
-typedef enum {
+typedef enum
+{
     PDUR_UNINIT = 0, /**< No valid route set has been published. */
     PDUR_ONLINE = 1  /**< The first valid route set remains published. */
 } PduR_StateType;
 
 /** Implementation route owner; keeps equal upper IDs in separate module namespaces. */
-typedef enum {
+typedef enum
+{
     PDUR_UP_COM = 0, /**< Source or destination is COM. */
     PDUR_UP_DCM = 1, /**< Source or destination is DCM. */
     PDUR_UP_XCP = 3, /**< Measurement and calibration on CAN. */
@@ -81,7 +81,8 @@ typedef enum {
 /** Implementation lower-module identity; selects a separate handle namespace.
  * Lower module of a transmit route: each owns a separate handle namespace.
  */
-typedef enum {
+typedef enum
+{
     PDUR_LO_LSDUR = 0, /**< Unbuffered interface route through LSduR. */
     PDUR_LO_CANTP = 1, /**< Transport route through CanTp. */
     PDUR_LO_LINIF = 2, /**< Interface route through LinIf. */
@@ -104,81 +105,76 @@ typedef Std_ReturnType (*PduR_TriggerType)(PduIdType id, PduInfoType *info);
 
 /** Upper TP admission callback; receives borrowed first-frame data and writes available capacity on
  * acceptance. */
-typedef BufReq_ReturnType (*PduR_StartType)(
-    PduIdType id,
-    const PduInfoType *info,
-    PduLengthType length,
-    PduLengthType *available);
+typedef BufReq_ReturnType (
+    *PduR_StartType)(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available);
 
 /** Upper TP copy callback; consumes borrowed segment data and writes remaining capacity. */
-typedef BufReq_ReturnType (
-    *PduR_CopyRxType)(PduIdType id, const PduInfoType *info, PduLengthType *available);
+typedef BufReq_ReturnType (*PduR_CopyRxType)(PduIdType id, const PduInfoType *info, PduLengthType *available);
 
 /** Upper TP fill callback; info and retry are inputs, destination bytes and available count are
  * outputs. */
-typedef BufReq_ReturnType (*PduR_CopyTxType)(
-    PduIdType id,
-    const PduInfoType *info,
-    const RetryInfoType *retry,
-    PduLengthType *available);
+typedef BufReq_ReturnType (
+    *PduR_CopyTxType)(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available);
 
 /** Implementation unbuffered CanTp route, derived from PduR source/destination PDU references.
  * The two directions have independent handle namespaces; each callback is required. */
-typedef struct {
-    PduIdType lower_rx;                 /**< CanTp source Rx N-SDU handle. */
-    PduIdType upper_rx;                 /**< Upper destination Rx N-SDU handle. */
-    PduIdType lower_tx;                 /**< CanTp destination Tx N-SDU handle. */
-    PduIdType upper_tx;                 /**< Upper source Tx N-SDU handle. */
-    PduR_StartType start;               /**< Upper reception-admission callback. */
-    PduR_CopyRxType copy_rx;            /**< Upper segment-consumption callback. */
+typedef struct
+{
+    PduIdType             lower_rx;     /**< CanTp source Rx N-SDU handle. */
+    PduIdType             upper_rx;     /**< Upper destination Rx N-SDU handle. */
+    PduIdType             lower_tx;     /**< CanTp destination Tx N-SDU handle. */
+    PduIdType             upper_tx;     /**< Upper source Tx N-SDU handle. */
+    PduR_StartType        start;        /**< Upper reception-admission callback. */
+    PduR_CopyRxType       copy_rx;      /**< Upper segment-consumption callback. */
     PduR_ConfirmationType receive;      /**< Upper reception-result callback. */
-    PduR_CopyTxType copy_tx;            /**< Upper transmit-buffer callback. */
+    PduR_CopyTxType       copy_tx;      /**< Upper transmit-buffer callback. */
     PduR_ConfirmationType confirmation; /**< Upper transmission-result callback. */
-    boolean receive_only;               /**< Functional Rx route with no Tx callbacks. */
+    boolean               receive_only; /**< Functional Rx route with no Tx callbacks. */
 } PduR_TpRouteType;
 
 /** One statically configured cancellation path for an upper TP CDD. */
-typedef struct {
+typedef struct
+{
     PduIdType upper;                        /**< CDD request source or response destination. */
     PduIdType lower;                        /**< Corresponding Tx or Rx N-SDU. */
     Std_ReturnType (*cancel)(PduIdType id); /**< Lower cancellation service. */
 } PduR_CancelRouteType;
 
 /** Generated one-to-one receive route. Exactly one destination callback is configured. */
-typedef struct {
-    PduIdType lower;             /**< Lower source handle, in the LSduR Rx namespace. */
-    PduIdType destination;       /**< COM Rx or LSduR Tx handle, selected by the callback. */
-    PduR_ReceiveType indication; /**< Synchronous upper receive callback, or NULL. */
-    PduR_TransmitType forward;   /**< Direct gateway transmit callback, or NULL. */
-    PduLengthType maximum;       /**< Configured destination length for a direct gateway. */
+typedef struct
+{
+    PduIdType         lower;       /**< Lower source handle, in the LSduR Rx namespace. */
+    PduIdType         destination; /**< COM Rx or LSduR Tx handle, selected by the callback. */
+    PduR_ReceiveType  indication;  /**< Synchronous upper receive callback, or NULL. */
+    PduR_TransmitType forward;     /**< Direct gateway transmit callback, or NULL. */
+    PduLengthType     maximum;     /**< Configured destination length for a direct gateway. */
 } PduR_RxRouteType;
 
 /** Generated one-to-one transmit route. Handles come from source/destination PDU references; module
  * tags and callbacks are derived implementation bindings. */
-typedef struct {
-    PduR_UpperType module;       /**< Owner of the upper Tx handle. */
-    PduIdType upper;             /**< Source handle, scoped by module. */
-    PduR_LowerType lower_module; /**< Destination module; separates LSduR and CanTp IDs. */
-    PduIdType lower;             /**< Destination handle, scoped by the lower module. */
-    PduR_TransmitType transmit;  /**< Required lower request callback; no buffering in PduR. */
+typedef struct
+{
+    PduR_UpperType        module;       /**< Owner of the upper Tx handle. */
+    PduIdType             upper;        /**< Source handle, scoped by module. */
+    PduR_LowerType        lower_module; /**< Destination module; separates LSduR and CanTp IDs. */
+    PduIdType             lower;        /**< Destination handle, scoped by the lower module. */
+    PduR_TransmitType     transmit;     /**< Required lower request callback; no buffering in PduR. */
     PduR_ConfirmationType confirmation; /**< Required upper result callback for interface routes. */
-    PduR_TriggerType trigger; /**< Upper buffer-fill callback; NULL means trigger is unavailable. */
+    PduR_TriggerType      trigger;      /**< Upper buffer-fill callback; NULL means trigger is unavailable. */
 } PduR_TxRouteType;
 
 /** Implementation configuration (SWS_PduR_00743). Tables, counts and callback bindings are derived
  * from the validated routing plan; LSduR has no accepted standalone ECUC module. The accepted
  * storage lives for the ECU lifetime. */
-typedef struct {
-    PduR_PBConfigIdType id; /**< PduRConfigurationId; zero is a valid configured identity. */
-    const PduR_RxRouteType
-        *receive;         /**< Immutable Rx table; NULL only when receive_count is zero. */
-    uint16 receive_count; /**< Rx route count. */
-    const PduR_TxRouteType
-        *transmit;         /**< Immutable Tx table; NULL only when transmit_count is zero. */
-    uint16 transmit_count; /**< Tx route count. */
-    const PduR_TpRouteType
-        *transport;         /**< Immutable TP table; NULL only when transport_count is zero. */
-    uint16 transport_count; /**< TP route count. */
+typedef struct
+{
+    PduR_PBConfigIdType     id;              /**< PduRConfigurationId; zero is a valid configured identity. */
+    const PduR_RxRouteType *receive;         /**< Immutable Rx table; NULL only when receive_count is zero. */
+    uint16                  receive_count;   /**< Rx route count. */
+    const PduR_TxRouteType *transmit;        /**< Immutable Tx table; NULL only when transmit_count is zero. */
+    uint16                  transmit_count;  /**< Tx route count. */
+    const PduR_TpRouteType *transport;       /**< Immutable TP table; NULL only when transport_count is zero. */
+    uint16                  transport_count; /**< TP route count. */
 } PduR_PBConfigType;
 
 /* ============================================================================

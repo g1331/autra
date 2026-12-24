@@ -22,8 +22,7 @@
 #if defined(CANTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(CANTRCV_MEMMAP_VAR_ACTIVE) || defined(CANTRCV_MEMMAP_CODE_ACTIVE) || \
-    defined(CANTRCV_MEMMAP_CONFIG_ACTIVE)
+#if defined(CANTRCV_MEMMAP_VAR_ACTIVE) || defined(CANTRCV_MEMMAP_CODE_ACTIVE) || defined(CANTRCV_MEMMAP_CONFIG_ACTIVE)
 #error "Nested CanTrcv memory section"
 #endif
 #define CANTRCV_MEMMAP_VAR_ACTIVE
@@ -39,8 +38,7 @@
 #elif defined(CANTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(CANTRCV_MEMMAP_CONFIG_ACTIVE) || defined(CANTRCV_MEMMAP_CODE_ACTIVE) || \
-    defined(CANTRCV_MEMMAP_VAR_ACTIVE)
+#if defined(CANTRCV_MEMMAP_CONFIG_ACTIVE) || defined(CANTRCV_MEMMAP_CODE_ACTIVE) || defined(CANTRCV_MEMMAP_VAR_ACTIVE)
 #error "Nested CanTrcv memory section"
 #endif
 #define CANTRCV_MEMMAP_CONFIG_ACTIVE
@@ -58,8 +56,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #elif defined(CANTRCV_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_START_SEC_CODE
-#if defined(CANTRCV_MEMMAP_VAR_ACTIVE) || defined(CANTRCV_MEMMAP_CODE_ACTIVE) || \
-    defined(CANTRCV_MEMMAP_CONFIG_ACTIVE)
+#if defined(CANTRCV_MEMMAP_VAR_ACTIVE) || defined(CANTRCV_MEMMAP_CODE_ACTIVE) || defined(CANTRCV_MEMMAP_CONFIG_ACTIVE)
 #error "Nested CanTrcv memory section"
 #endif
 #define CANTRCV_MEMMAP_CODE_ACTIVE
@@ -76,10 +73,9 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "CanTrcv_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(CANTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                   \
-    defined(CANTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANTRCV_START_SEC_CODE) || \
-    defined(CANTRCV_STOP_SEC_CODE) ||                                                       \
-    defined(CANTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) ||                          \
+#if defined(CANTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(CANTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(CANTRCV_START_SEC_CODE) || defined(CANTRCV_STOP_SEC_CODE) ||                                       \
+    defined(CANTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) ||                                             \
     defined(CANTRCV_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "CanTrcv_MemMap requires exactly one supported marker"
 #endif

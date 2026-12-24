@@ -49,21 +49,24 @@ pub(super) fn send(
         } else {
             format!("{name}_fifo[slot] = data;")
         };
-        let wake = wake_receiver(plan, &receiver.endpoint)?;
+        let wake = wake_receiver(plan, &receiver.endpoint, "        ")?;
         let mut mark = String::new();
         if !wake.is_empty() {
             declarations.push_str(&format!("    boolean {name}_notify = FALSE;\n"));
             mark = format!("            {name}_notify = TRUE;\n");
             notifications.push_str(&format!(
-                "    if ({name}_notify == TRUE) {{\n{wake}    }}\n"
+                "    if ({name}_notify == TRUE)\n    {{\n{wake}    }}\n"
             ));
         }
         delivery.push_str(&format!(
-            r#"        if ({name}_count < {depth}u) {{
+            r#"        if ({name}_count < {depth}u)
+        {{
             const uint32 slot = ((uint32){name}_head + (uint32){name}_count) % {depth}u;
             {copy}
             ++{name}_count;
-{mark}        }} else {{
+{mark}        }}
+        else
+        {{
             {name}_lost = TRUE;
             result = RTE_E_LIMIT;
         }}
@@ -73,16 +76,19 @@ pub(super) fn send(
     let guard = if port.array_initial.is_empty() && port.record_members.is_empty() {
         ""
     } else {
-        "    if (data == NULL_PTR) {\n        return E_NOT_OK;\n    }\n"
+        "    if (data == NULL_PTR)\n    {\n        return E_NOT_OK;\n    }\n"
     };
     Ok(format!(
         r#"{head}
 {{
     Std_ReturnType result = RTE_E_OK;
 {declarations}{guard}    {enter}
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         result = RTE_E_COM_STOPPED;
-    }} else {{
+    }}
+    else
+    {{
 {delivery}    }}
     {exit}
 {notifications}    return result;

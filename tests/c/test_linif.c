@@ -8,61 +8,79 @@
 #include "SchM_LinTrcv.h"
 #include "unity.h"
 
-static uint32 det_count;
-static uint8 last_det_error;
-static uint32 lin_depth = 0u;
-static uint32 trcv_depth = 0u;
-static uint32 linif_depth = 0u;
-static uint32 wakeup_confirms = 0u;
-static uint32 sleep_confirms = 0u;
-static uint32 sched_confirms = 0u;
-static LinIf_SchHandleType last_sched = 0xFFu;
-static uint32 tx_confirms = 0u;
-static uint32 triggers;
-static uint32 observed_slots;
-static Lin_BusEventType last_frame;
+static uint32              det_count;
+static uint8               last_det_error;
+static uint32              lin_depth       = 0u;
+static uint32              trcv_depth      = 0u;
+static uint32              linif_depth     = 0u;
+static uint32              wakeup_confirms = 0u;
+static uint32              sleep_confirms  = 0u;
+static uint32              sched_confirms  = 0u;
+static LinIf_SchHandleType last_sched      = 0xFFu;
+static uint32              tx_confirms     = 0u;
+static uint32              triggers;
+static uint32              observed_slots;
+static Lin_BusEventType    last_frame;
 
 static boolean refuse_tx;
-static uint32 response_errors;
-static uint32 rx_indications = 0u;
-static uint8 last_rx[LIN_MAX_SDU_LENGTH];
-static uint32 diag_tx_confirms = 0u;
-static uint32 diag_rx_indications = 0u;
-static uint8 last_diag_rx[LIN_MAX_SDU_LENGTH];
+static uint32  response_errors;
+static uint32  rx_indications = 0u;
+static uint8   last_rx[LIN_MAX_SDU_LENGTH];
+static uint32  diag_tx_confirms    = 0u;
+static uint32  diag_rx_indications = 0u;
+static uint8   last_diag_rx[LIN_MAX_SDU_LENGTH];
 
-static void capture_frame(const Lin_BusEventType *event)
+static void
+capture_frame(const Lin_BusEventType *event)
 {
     ++observed_slots;
     last_frame = *event;
 }
 
-void SchM_Enter_Lin_LIN_STATE(void)
+void
+SchM_Enter_Lin_LIN_STATE(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, lin_depth + trcv_depth + linif_depth);
     ++lin_depth;
 }
-void SchM_Exit_Lin_LIN_STATE(void) { --lin_depth; }
+void
+SchM_Exit_Lin_LIN_STATE(void)
+{
+    --lin_depth;
+}
 
-void SchM_Enter_LinTrcv_LINTRCV_STATE(void)
+void
+SchM_Enter_LinTrcv_LINTRCV_STATE(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, lin_depth + trcv_depth + linif_depth);
     ++trcv_depth;
 }
-void SchM_Exit_LinTrcv_LINTRCV_STATE(void) { --trcv_depth; }
+void
+SchM_Exit_LinTrcv_LINTRCV_STATE(void)
+{
+    --trcv_depth;
+}
 
-void SchM_Enter_LinIf_LINIF_STATE(void)
+void
+SchM_Enter_LinIf_LINIF_STATE(void)
 {
     TEST_ASSERT_EQUAL_UINT32(0u, lin_depth + trcv_depth + linif_depth);
     ++linif_depth;
 }
-void SchM_Exit_LinIf_LINIF_STATE(void) { --linif_depth; }
+void
+SchM_Exit_LinIf_LINIF_STATE(void)
+{
+    --linif_depth;
+}
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     (void)ApiId;
     TEST_ASSERT_EQUAL_UINT32(0u, lin_depth + trcv_depth + linif_depth);
-    if (ModuleId == LINTRCV_MODULE_ID) {
+    if (ModuleId == LINTRCV_MODULE_ID)
+    {
         TEST_ASSERT_EQUAL_UINT8(LINTRCV_E_INVALID_TRCV_OPMODE, ErrorId);
         return E_OK;
     }
@@ -72,7 +90,8 @@ Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, u
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
     (void)ApiId;
@@ -83,136 +102,139 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-static void on_wakeup_confirm(NetworkHandleType ch, boolean ok)
+static void
+on_wakeup_confirm(NetworkHandleType ch, boolean ok)
 {
     (void)ch;
     TEST_ASSERT_TRUE(ok);
     ++wakeup_confirms;
 }
 
-static void on_sleep_confirm(NetworkHandleType ch, boolean ok)
+static void
+on_sleep_confirm(NetworkHandleType ch, boolean ok)
 {
     (void)ch;
     TEST_ASSERT_TRUE(ok);
     ++sleep_confirms;
 }
 
-static void on_sched_confirm(NetworkHandleType ch, LinIf_SchHandleType sch)
+static void
+on_sched_confirm(NetworkHandleType ch, LinIf_SchHandleType sch)
 {
     (void)ch;
     ++sched_confirms;
     last_sched = sch;
 }
 
-static void on_tx_confirm(PduIdType id, Std_ReturnType res)
+static void
+on_tx_confirm(PduIdType id, Std_ReturnType res)
 {
     (void)id;
     TEST_ASSERT_EQUAL_UINT8(E_OK, res);
     ++tx_confirms;
 }
 
-static void on_rx_ind(PduIdType id, const PduInfoType *info)
+static void
+on_rx_ind(PduIdType id, const PduInfoType *info)
 {
     (void)id;
     ++rx_indications;
-    for (PduLengthType i = 0u; i < info->SduLength; ++i) {
+    for (PduLengthType i = 0u; i < info->SduLength; ++i)
+    {
         last_rx[i] = info->SduDataPtr[i];
     }
 }
 
-static void on_diag_tx(NetworkHandleType ch, Std_ReturnType res)
+static void
+on_diag_tx(NetworkHandleType ch, Std_ReturnType res)
 {
     (void)ch;
     TEST_ASSERT_EQUAL_UINT8(E_OK, res);
     ++diag_tx_confirms;
 }
 
-static void on_diag_rx(NetworkHandleType ch, const PduInfoType *info)
+static void
+on_diag_rx(NetworkHandleType ch, const PduInfoType *info)
 {
     (void)ch;
     ++diag_rx_indications;
-    for (PduLengthType i = 0u; i < info->SduLength; ++i) {
+    for (PduLengthType i = 0u; i < info->SduLength; ++i)
+    {
         last_diag_rx[i] = info->SduDataPtr[i];
     }
 }
 
-static Std_ReturnType on_trigger_tx(PduIdType id, PduInfoType *info)
+static Std_ReturnType
+on_trigger_tx(PduIdType id, PduInfoType *info)
 {
     TEST_ASSERT_EQUAL_UINT16(10u, id);
     TEST_ASSERT_NOT_NULL(info->SduDataPtr);
     TEST_ASSERT_EQUAL_UINT16(2u, info->SduLength);
     ++triggers;
-    if (refuse_tx) {
+    if (refuse_tx)
+    {
         return E_NOT_OK;
     }
     info->SduDataPtr[0] = 0x5Au;
     info->SduDataPtr[1] = 0xA5u;
-    info->SduLength = 2u;
+    info->SduLength     = 2u;
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
-    det_count = 0u;
-    triggers = 0u;
-    observed_slots = 0u;
-    refuse_tx = FALSE;
-    response_errors = 0u;
-    lin_depth = 0u;
-    trcv_depth = 0u;
-    linif_depth = 0u;
-    wakeup_confirms = 0u;
-    sleep_confirms = 0u;
-    sched_confirms = 0u;
-    last_sched = 0xFFu;
-    tx_confirms = 0u;
-    rx_indications = 0u;
-    diag_tx_confirms = 0u;
+    det_count           = 0u;
+    triggers            = 0u;
+    observed_slots      = 0u;
+    refuse_tx           = FALSE;
+    response_errors     = 0u;
+    lin_depth           = 0u;
+    trcv_depth          = 0u;
+    linif_depth         = 0u;
+    wakeup_confirms     = 0u;
+    sleep_confirms      = 0u;
+    sched_confirms      = 0u;
+    last_sched          = 0xFFu;
+    tx_confirms         = 0u;
+    rx_indications      = 0u;
+    diag_tx_confirms    = 0u;
     diag_rx_indications = 0u;
 }
 
-void tearDown(void) { TEST_ASSERT_EQUAL_UINT32(0u, lin_depth + trcv_depth + linif_depth); }
+void
+tearDown(void)
+{
+    TEST_ASSERT_EQUAL_UINT32(0u, lin_depth + trcv_depth + linif_depth);
+}
 
 /* Verifies: SWS_LinIf_00023, 00028, 00033, 00128, 00225, 00226 */
 /* Verifies: SWS_LinIf_00231, 00233, 00263, 00373, 00389, 00419 */
 /* Verifies: SWS_LinIf_00105, 00478, 00488, 00495, 00496, 00541, 00557, 00706 */
-static void test_linif_schedule_unconditional_and_diagnostic_frames(void)
+static void
+test_linif_schedule_unconditional_and_diagnostic_frames(void)
 {
     const Lin_ChannelConfigType lin_ch[1] = {{0u, 19200u, TRUE, 0u, NULL_PTR}};
-    const Lin_ConfigType lin_cfg = {lin_ch, 1u, TRUE};
+    const Lin_ConfigType        lin_cfg   = {lin_ch, 1u, TRUE};
     Lin_Init(&lin_cfg);
 
     const LinTrcv_ChannelConfigType trcv_ch[1] = {{0u, TRUE, TRUE, 0u, NULL_PTR}};
-    const LinTrcv_ConfigType trcv_cfg = {trcv_ch, 1u, TRUE, TRUE};
+    const LinTrcv_ConfigType        trcv_cfg   = {trcv_ch, 1u, TRUE, TRUE};
     LinTrcv_Init(&trcv_cfg);
 
     const LinIf_FrameConfigType frames[4] = {
-        {Lin_ComputePid(0x10u),
-         LIN_ENHANCED_CS,
-         2u,
-         LINIF_FRAME_UNCONDITIONAL,
-         LINIF_PDU_TX,
-         0u,
-         10u,
-         TRUE},
-        {Lin_ComputePid(0x11u),
-         LIN_ENHANCED_CS,
-         2u,
-         LINIF_FRAME_UNCONDITIONAL,
-         LINIF_PDU_RX,
-         0u,
-         11u,
-         FALSE},
+        {Lin_ComputePid(0x10u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 10u, TRUE},
+        {Lin_ComputePid(0x11u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_RX, 0u, 11u, FALSE},
         {Lin_ComputePid(0x3Cu), LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 12u, FALSE},
         {Lin_ComputePid(0x3Du), LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 13u, FALSE},
     };
-    const LinIf_ScheduleEntryType entries[4] = {{0u, 1u}, {1u, 1u}, {2u, 1u}, {3u, 1u}};
+    const LinIf_ScheduleEntryType entries[4]   = {{0u, 1u}, {1u, 1u}, {2u, 1u}, {3u, 1u}};
     const LinIf_ScheduleTableType schedules[2] = {
         {1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 2u},
         {2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 2u, 2u},
     };
     const LinIf_ChannelConfigType channels[1] = {{0u, 0u, TRUE, 0u, 0u, 4u, 0u, 2u}};
-    const LinIf_ConfigType cfg = {
+    const LinIf_ConfigType        cfg         = {
         channels,
         1u,
         frames,
@@ -288,8 +310,8 @@ static void test_linif_schedule_unconditional_and_diagnostic_frames(void)
     TEST_ASSERT_EQUAL_INT(LIN_RX_ERROR, Lin_GetStatus(0u, &data));
 
     /* Diagnostic MRF 0x3C + SRF 0x3D on RUN_ONCE schedule table 2. */
-    uint8 mrf_req[8] = {0x01u, 0x02u, 0xB2u, 0x00u, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
-    PduInfoType mrf_pdu = {mrf_req, NULL_PTR, 8u};
+    uint8       mrf_req[8] = {0x01u, 0x02u, 0xB2u, 0x00u, 0xFFu, 0xFFu, 0xFFu, 0xFFu};
+    PduInfoType mrf_pdu    = {mrf_req, NULL_PTR, 8u};
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_Transmit(1u, &mrf_pdu));
     const uint8 srf_resp[8] = {0x01u, 0x06u, 0xF2u, 0x34u, 0x56u, 0x78u, 0x9Au, 0xBCu};
     TEST_ASSERT_EQUAL_UINT8(E_OK, Lin_HostSetSlaveResponse(0u, 0x3Du, srf_resp, 8u, FALSE));
@@ -324,31 +346,33 @@ static void test_linif_schedule_unconditional_and_diagnostic_frames(void)
     TEST_ASSERT_EQUAL_INT(LINTRCV_TRCV_MODE_SLEEP, trcv_mode);
 }
 
-static uint32 linif_observed_frames;
+static uint32                linif_observed_frames;
 static LinIf_SlotContextType linif_last_slot_ctx;
 
-static void on_linif_bus_event(const Lin_BusEventType *event)
+static void
+on_linif_bus_event(const Lin_BusEventType *event)
 {
-    if ((event != NULL_PTR) && (event->is_sleep_frame == FALSE)) {
+    if ((event != NULL_PTR) && (event->is_sleep_frame == FALSE))
+    {
         ++linif_observed_frames;
         (void)LinIf_GetCurrentSlotContext(event->channel, &linif_last_slot_ctx);
     }
 }
 
-static void test_linif_slot_context_and_idle_mrf_skips_frame(void)
+static void
+test_linif_slot_context_and_idle_mrf_skips_frame(void)
 {
-    static const Lin_ChannelConfigType lin_ch[1] = {{0u, 19200u, TRUE, 0x01u, NULL_PTR}};
-    static const Lin_ConfigType lin_cfg = {lin_ch, 1u, TRUE};
+    static const Lin_ChannelConfigType     lin_ch[1]  = {{0u, 19200u, TRUE, 0x01u, NULL_PTR}};
+    static const Lin_ConfigType            lin_cfg    = {lin_ch, 1u, TRUE};
     static const LinTrcv_ChannelConfigType trcv_ch[1] = {{0u, TRUE, TRUE, 0x01u, NULL_PTR}};
-    static const LinTrcv_ConfigType trcv_cfg = {trcv_ch, 1u, TRUE, TRUE};
-    static const LinIf_FrameConfigType frames[2] = {
+    static const LinTrcv_ConfigType        trcv_cfg   = {trcv_ch, 1u, TRUE, TRUE};
+    static const LinIf_FrameConfigType     frames[2]  = {
         {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 1u, FALSE},
         {0x7Du, LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 0u, FALSE}};
     static const LinIf_ScheduleEntryType entries[2] = {{0u, 1u}, {1u, 1u}};
-    static const LinIf_ScheduleTableType tables[1] = {
-        {2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}};
-    static const LinIf_ChannelConfigType if_ch[1] = {{0u, 0u, TRUE, 0u, 0u, 2u, 0u, 1u}};
-    static const LinIf_ConfigType if_cfg = {
+    static const LinIf_ScheduleTableType tables[1]  = {{2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}};
+    static const LinIf_ChannelConfigType if_ch[1]   = {{0u, 0u, TRUE, 0u, 0u, 2u, 0u, 1u}};
+    static const LinIf_ConfigType        if_cfg     = {
         if_ch,
         1u,
         frames,
@@ -401,17 +425,15 @@ static void test_linif_slot_context_and_idle_mrf_skips_frame(void)
 
 /* Verifies: SWS_LinIf_00539, 00546, 00549, 00563, 00564, 00565, 00570 */
 /* Verifies: SWS_LinIf_00571, 00573, 00575, 00595, 00640 */
-static void test_channel_pointer_and_pdu_errors(void)
+static void
+test_channel_pointer_and_pdu_errors(void)
 {
     static const LinIf_ChannelConfigType channels[] = {{0u, 0u, TRUE, 0u, 0u, 0u, 0u, 0u}};
-    static const LinIf_ConfigType cfg = {
-        .channels = channels,
-        .channel_count = 1u,
-        .dev_error_detect = TRUE};
-    LinTrcv_TrcvModeType mode;
-    LinTrcv_TrcvWakeupReasonType reason;
-    uint8 byte = 0u;
-    const PduInfoType info = {&byte, NULL_PTR, 1u};
+    static const LinIf_ConfigType        cfg = {.channels = channels, .channel_count = 1u, .dev_error_detect = TRUE};
+    LinTrcv_TrcvModeType                 mode;
+    LinTrcv_TrcvWakeupReasonType         reason;
+    uint8                                byte = 0u;
+    const PduInfoType                    info = {&byte, NULL_PTR, 1u};
     LinIf_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_ScheduleRequest(1u, 0u));
     TEST_ASSERT_EQUAL_UINT32(1u, det_count);
@@ -452,26 +474,20 @@ static void test_channel_pointer_and_pdu_errors(void)
 }
 
 /* Verifies: SWS_LinIf_00290, 00386, 00536, 00538, 00540, 00548 */
-static void test_separate_networks_and_transceiver_mapping(void)
+static void
+test_separate_networks_and_transceiver_mapping(void)
 {
-    static const Lin_ChannelConfigType lin[] = {
-        {0u, 19200u, FALSE, 0u, NULL_PTR},
-        {1u, 19200u, FALSE, 0u, NULL_PTR}};
-    static const Lin_ConfigType driver = {lin, 2u, TRUE};
-    static const LinTrcv_ChannelConfigType trcv[] = {
-        {0u, TRUE, FALSE, 0u, NULL_PTR},
-        {1u, TRUE, FALSE, 0u, NULL_PTR}};
-    static const LinTrcv_ConfigType transceivers = {trcv, 2u, TRUE, FALSE};
-    static const LinIf_ChannelConfigType channels[] = {
+    static const Lin_ChannelConfigType lin[]  = {{0u, 19200u, FALSE, 0u, NULL_PTR}, {1u, 19200u, FALSE, 0u, NULL_PTR}};
+    static const Lin_ConfigType        driver = {lin, 2u, TRUE};
+    static const LinTrcv_ChannelConfigType trcv[] = {{0u, TRUE, FALSE, 0u, NULL_PTR}, {1u, TRUE, FALSE, 0u, NULL_PTR}};
+    static const LinTrcv_ConfigType        transceivers = {trcv, 2u, TRUE, FALSE};
+    static const LinIf_ChannelConfigType   channels[]   = {
         {3u, 0u, TRUE, 1u, 0u, 0u, 0u, 0u},
         {4u, 1u, TRUE, 0u, 0u, 0u, 0u, 0u}};
-    static const LinIf_ConfigType cfg = {
-        .channels = channels,
-        .channel_count = 2u,
-        .dev_error_detect = TRUE};
+    static const LinIf_ConfigType cfg = {.channels = channels, .channel_count = 2u, .dev_error_detect = TRUE};
     LinIf_ChannelRuntimeStateType state;
-    LinTrcv_TrcvModeType mode;
-    LinTrcv_TrcvWakeupReasonType reason;
+    LinTrcv_TrcvModeType          mode;
+    LinTrcv_TrcvWakeupReasonType  reason;
     Lin_Init(&driver);
     LinTrcv_Init(&transceivers);
     LinIf_Init(&cfg);
@@ -493,7 +509,8 @@ static void test_separate_networks_and_transceiver_mapping(void)
     TEST_ASSERT_EQUAL_UINT8(LINIF_E_TRCV_INV_MODE, last_det_error);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_linif_schedule_unconditional_and_diagnostic_frames);

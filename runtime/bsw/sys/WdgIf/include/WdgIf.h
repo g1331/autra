@@ -54,17 +54,19 @@ typedef Std_ReturnType (*WdgIf_SetModeFnType)(WdgIf_ModeType Mode);
 typedef void (*WdgIf_SetTriggerConditionFnType)(uint16 Timeout);
 
 /** Static routing descriptor for one configured watchdog device. */
-typedef struct {
-    uint8 device_index;                                    /**< Configured WdgIfDeviceIndex. */
-    WdgIf_SetModeFnType set_mode;                          /**< Target Wdg_SetMode dispatch. */
+typedef struct
+{
+    uint8                           device_index;          /**< Configured WdgIfDeviceIndex. */
+    WdgIf_SetModeFnType             set_mode;              /**< Target Wdg_SetMode dispatch. */
     WdgIf_SetTriggerConditionFnType set_trigger_condition; /**< Target trigger dispatch. */
 } WdgIf_DeviceType;
 
 /** Static routing configuration for WdgIf. */
-typedef struct {
-    const WdgIf_DeviceType *devices; /**< Array of device_count routing entries. */
-    uint8 device_count;              /**< Number of configured watchdog devices. */
-    boolean dev_error_detect;        /**< TRUE when WdgIfDevErrorDetect is enabled. */
+typedef struct
+{
+    const WdgIf_DeviceType *devices;          /**< Array of device_count routing entries. */
+    uint8                   device_count;     /**< Number of configured watchdog devices. */
+    boolean                 dev_error_detect; /**< TRUE when WdgIfDevErrorDetect is enabled. */
 } WdgIf_ConfigType;
 
 /* ============================================================================

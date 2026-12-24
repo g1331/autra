@@ -62,37 +62,38 @@
  * ============================================================================ */
 
 /** Logical-to-physical sub-address area mapping and driver binding. */
-typedef struct {
-    MemAcc_AddressType logical_start;  /**< Start address in the area logical space. */
-    MemAcc_AddressType physical_start; /**< Corresponding start offset in the lower driver. */
-    MemAcc_LengthType length;          /**< Byte length of the sub-address area. */
-    uint32 sector_size;                /**< Erase sector granularity in bytes. */
-    uint32 write_page_size;            /**< Write page granularity in bytes. */
-    uint32 read_page_size;             /**< Minimum read granularity in bytes. */
-    MemAcc_HwIdType hw_id;             /**< Hardware instance ID reported by GetMemoryInfo. */
-    uint32 mem_instance_id;            /**< Lower driver instance ID. */
-    uint8 erase_retries;               /**< Maximum erase retry attempts on failure. */
-    uint8 write_retries;               /**< Maximum write retry attempts on failure. */
-    boolean use_fls_backend;           /**< TRUE to bind the host-compatible Fls driver. */
-    const MemAcc_MemDriverType
-        *driver; /**< Optional custom Mem driver when use_fls_backend=FALSE. */
+typedef struct
+{
+    MemAcc_AddressType          logical_start;   /**< Start address in the area logical space. */
+    MemAcc_AddressType          physical_start;  /**< Corresponding start offset in the lower driver. */
+    MemAcc_LengthType           length;          /**< Byte length of the sub-address area. */
+    uint32                      sector_size;     /**< Erase sector granularity in bytes. */
+    uint32                      write_page_size; /**< Write page granularity in bytes. */
+    uint32                      read_page_size;  /**< Minimum read granularity in bytes. */
+    MemAcc_HwIdType             hw_id;           /**< Hardware instance ID reported by GetMemoryInfo. */
+    uint32                      mem_instance_id; /**< Lower driver instance ID. */
+    uint8                       erase_retries;   /**< Maximum erase retry attempts on failure. */
+    uint8                       write_retries;   /**< Maximum write retry attempts on failure. */
+    boolean                     use_fls_backend; /**< TRUE to bind the host-compatible Fls driver. */
+    const MemAcc_MemDriverType *driver;          /**< Optional custom Mem driver when use_fls_backend=FALSE. */
 } MemAcc_SubAddressAreaConfigType;
 
 /** Static configuration for one MemAcc logical address area. */
-typedef struct {
-    MemAcc_AddressAreaIdType area_id; /**< Unique area identifier. */
-    uint16 priority;                  /**< Higher value = higher priority. */
-    uint8 buffer_alignment;           /**< Required buffer alignment. */
-    MemAcc_AddressAreaJobEndNotificationType
-        job_end_notification;                         /**< Optional completion callback. */
-    const MemAcc_SubAddressAreaConfigType *sub_areas; /**< Contiguous sub-area table. */
-    uint16 sub_area_count;                            /**< Positive sub-area count. */
+typedef struct
+{
+    MemAcc_AddressAreaIdType                 area_id;              /**< Unique area identifier. */
+    uint16                                   priority;             /**< Higher value = higher priority. */
+    uint8                                    buffer_alignment;     /**< Required buffer alignment. */
+    MemAcc_AddressAreaJobEndNotificationType job_end_notification; /**< Optional completion callback. */
+    const MemAcc_SubAddressAreaConfigType   *sub_areas;            /**< Contiguous sub-area table. */
+    uint16                                   sub_area_count;       /**< Positive sub-area count. */
 } MemAcc_AddressAreaConfigType;
 
 /** Immutable MemAcc module configuration passed to MemAcc_Init (SWS_MemAcc_10002). */
-typedef struct {
-    const MemAcc_AddressAreaConfigType *areas; /**< Array of configured address areas. */
-    uint16 area_count;                         /**< Positive count <= MEMACC_MAX_ADDRESS_AREAS. */
+typedef struct
+{
+    const MemAcc_AddressAreaConfigType *areas;      /**< Array of configured address areas. */
+    uint16                              area_count; /**< Positive count <= MEMACC_MAX_ADDRESS_AREAS. */
 } MemAcc_ConfigType;
 
 /* ============================================================================
@@ -187,8 +188,8 @@ MEMACC_CODE MemAcc_LengthType MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType
  */
 MEMACC_CODE Std_ReturnType MemAcc_GetMemoryInfo(
     MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType Address,
-    MemAcc_MemoryInfoType *MemoryInfoPtr);
+    MemAcc_AddressType       Address,
+    MemAcc_MemoryInfoType   *MemoryInfoPtr);
 
 /** Query full runtime job metadata for an address area (SWS_MemAcc_10022).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -200,9 +201,7 @@ MEMACC_CODE Std_ReturnType MemAcc_GetMemoryInfo(
  * Reentrancy: Reentrant.
  * Ownership: Caller owns JobInfoPtr; no pointer is retained.
  */
-MEMACC_CODE void MemAcc_GetJobInfo(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_JobInfoType *JobInfoPtr);
+MEMACC_CODE void MemAcc_GetJobInfo(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobInfoType *JobInfoPtr);
 
 /** Trigger an asynchronous read from a logical address area (SWS_MemAcc_10023).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -217,9 +216,9 @@ MEMACC_CODE void MemAcc_GetJobInfo(
  */
 MEMACC_CODE Std_ReturnType MemAcc_Read(
     MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType SourceAddress,
-    MemAcc_DataType *DestinationDataPtr,
-    MemAcc_LengthType Length);
+    MemAcc_AddressType       SourceAddress,
+    MemAcc_DataType         *DestinationDataPtr,
+    MemAcc_LengthType        Length);
 
 /** Trigger an asynchronous write to a logical address area (SWS_MemAcc_10024).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -234,9 +233,9 @@ MEMACC_CODE Std_ReturnType MemAcc_Read(
  */
 MEMACC_CODE Std_ReturnType MemAcc_Write(
     MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType TargetAddress,
-    const MemAcc_DataType *SourceDataPtr,
-    MemAcc_LengthType Length);
+    MemAcc_AddressType       TargetAddress,
+    const MemAcc_DataType   *SourceDataPtr,
+    MemAcc_LengthType        Length);
 
 /** Trigger an asynchronous sector erase on a logical address area (SWS_MemAcc_10025).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -248,10 +247,8 @@ MEMACC_CODE Std_ReturnType MemAcc_Write(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_Erase(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType TargetAddress,
-    MemAcc_LengthType Length);
+MEMACC_CODE Std_ReturnType
+MemAcc_Erase(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAddress, MemAcc_LengthType Length);
 
 /** Trigger an asynchronous comparison between memory and caller data (SWS_MemAcc_10026).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -266,9 +263,9 @@ MEMACC_CODE Std_ReturnType MemAcc_Erase(
  */
 MEMACC_CODE Std_ReturnType MemAcc_Compare(
     MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType SourceAddress,
-    const MemAcc_DataType *DataPtr,
-    MemAcc_LengthType Length);
+    MemAcc_AddressType       SourceAddress,
+    const MemAcc_DataType   *DataPtr,
+    MemAcc_LengthType        Length);
 
 /** Trigger an asynchronous erased-state check on a logical address range (SWS_MemAcc_10027).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -280,10 +277,8 @@ MEMACC_CODE Std_ReturnType MemAcc_Compare(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_BlankCheck(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType TargetAddress,
-    MemAcc_LengthType Length);
+MEMACC_CODE Std_ReturnType
+MemAcc_BlankCheck(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAddress, MemAcc_LengthType Length);
 
 /** Trigger a hardware-specific service on the bound memory driver (SWS_MemAcc_10028).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -298,11 +293,11 @@ MEMACC_CODE Std_ReturnType MemAcc_BlankCheck(
  * Ownership: Buffers remain valid until job completion.
  */
 MEMACC_CODE Std_ReturnType MemAcc_HwSpecificService(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_HwIdType HwId,
+    MemAcc_AddressAreaIdType  AddressAreaId,
+    MemAcc_HwIdType           HwId,
     MemAcc_MemHwServiceIdType HwServiceId,
-    MemAcc_DataType *DataPtr,
-    MemAcc_LengthType *LengthPtr);
+    MemAcc_DataType          *DataPtr,
+    MemAcc_LengthType        *LengthPtr);
 
 /** Request an exclusive application lock on an address range (SWS_MemAcc_10030).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -316,9 +311,9 @@ MEMACC_CODE Std_ReturnType MemAcc_HwSpecificService(
  * Ownership: No caller storage is retained.
  */
 MEMACC_CODE Std_ReturnType MemAcc_RequestLock(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType Address,
-    MemAcc_LengthType Length,
+    MemAcc_AddressAreaIdType               AddressAreaId,
+    MemAcc_AddressType                     Address,
+    MemAcc_LengthType                      Length,
     MemAcc_ApplicationLockNotificationType LockNotificationFctPtr);
 
 /** Release a previously granted application lock on an address range (SWS_MemAcc_10031).
@@ -331,10 +326,8 @@ MEMACC_CODE Std_ReturnType MemAcc_RequestLock(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_ReleaseLock(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_AddressType Address,
-    MemAcc_LengthType Length);
+MEMACC_CODE Std_ReturnType
+MemAcc_ReleaseLock(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Address, MemAcc_LengthType Length);
 
 /** Activate a configured hardware driver instance (SWS_MemAcc_10033).
  * @param[in] HeaderAddress Driver header address (0u for statically linked drivers).
@@ -345,8 +338,7 @@ MEMACC_CODE Std_ReturnType MemAcc_ReleaseLock(
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType
-MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
+MEMACC_CODE Std_ReturnType MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 
 /** Deactivate a configured hardware driver instance (SWS_MemAcc_10034).
  * @param[in] HeaderAddress Driver header address (0u for statically linked drivers).
@@ -357,8 +349,7 @@ MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType
-MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
+MEMACC_CODE Std_ReturnType MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 
 /** Advance active MemAcc address-area jobs and arbitration (SWS_MemAcc_10017).
  * @par Return

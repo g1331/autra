@@ -72,9 +72,7 @@ BSWM_CODE void BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-BSWM_CODE void BswM_LinSM_CurrentSchedule(
-    NetworkHandleType Network,
-    LinIf_SchHandleType CurrentSchedule);
+BSWM_CODE void BswM_LinSM_CurrentSchedule(NetworkHandleType Network, LinIf_SchHandleType CurrentSchedule);
 
 /** Read the latest LinSM state published on a configured network port.
  * @param[in] network Configured LIN network handle.
@@ -96,8 +94,7 @@ BSWM_CODE Std_ReturnType BswM_GetLinSMState(NetworkHandleType network, LinSM_Mod
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-BSWM_CODE Std_ReturnType
-BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule);
+BSWM_CODE Std_ReturnType BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule);
 
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

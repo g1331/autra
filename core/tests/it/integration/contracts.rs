@@ -591,7 +591,8 @@ fn source_derived_composition_contract_is_deterministic_and_keeps_local_identity
             .unwrap();
         assert!(
             contract.contains("cppcheck-suppress misra-c2012-8.2")
-                && contract.contains("MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires nameless")
+                && contract.contains("MR12 RULE 8.2 VIOLATION: SWS_Rte_06705 requires")
+                && contract.contains("nameless")
                 && contract.matches("*/").count() == 2
                 && contract.trim_end().ends_with("*/"),
             "{path}: adjacent source disposition for the required nameless prototype"

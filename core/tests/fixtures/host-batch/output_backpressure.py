@@ -48,7 +48,7 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
         path = work_project / name
         text = path.read_text(encoding="utf-8")
         if name.endswith("Ecu_Target.c"):
-            entry = "StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)\n{"
+            entry = "StatusType\nEcu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu)\n{"
             assert text.count(entry) == 1
             text = text.replace(
                 entry,
@@ -59,7 +59,7 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
                 assert text.count(exit_call) == 1
                 text = text.replace(exit_call, "(void)failure;")
         elif name.endswith("Os_Lifecycle.c"):
-            report = "    if (Os_StackReport() != 0) {"
+            report = "    if (Os_StackReport() != 0)\n    {"
             assert text.count(report) == 1
             text = text.replace(
                 report,
@@ -75,7 +75,7 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
             assert text.count(call) == 1
             text = text.replace(call, observer + call)
         elif variant == "no-observer":
-            spawn = "monitor = Os_HostSpawnObserverThread(&watch, NULL);"
+            spawn = "monitor            = Os_HostSpawnObserverThread(&watch, NULL);"
             assert text.count(spawn) == 1
             text = text.replace(spawn, "monitor = host_watch.cancel; (void)&watch;")
         else:

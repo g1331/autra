@@ -22,8 +22,7 @@
 #if defined(MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(MEMACC_MEMMAP_VAR_ACTIVE) || defined(MEMACC_MEMMAP_CODE_ACTIVE) || \
-    defined(MEMACC_MEMMAP_CONFIG_ACTIVE)
+#if defined(MEMACC_MEMMAP_VAR_ACTIVE) || defined(MEMACC_MEMMAP_CODE_ACTIVE) || defined(MEMACC_MEMMAP_CONFIG_ACTIVE)
 #error "Nested MemAcc memory section"
 #endif
 #define MEMACC_MEMMAP_VAR_ACTIVE
@@ -39,8 +38,7 @@
 #elif defined(MEMACC_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_START_SEC_CODE
-#if defined(MEMACC_MEMMAP_VAR_ACTIVE) || defined(MEMACC_MEMMAP_CODE_ACTIVE) || \
-    defined(MEMACC_MEMMAP_CONFIG_ACTIVE)
+#if defined(MEMACC_MEMMAP_VAR_ACTIVE) || defined(MEMACC_MEMMAP_CODE_ACTIVE) || defined(MEMACC_MEMMAP_CONFIG_ACTIVE)
 #error "Nested MemAcc memory section"
 #endif
 #define MEMACC_MEMMAP_CODE_ACTIVE
@@ -56,8 +54,7 @@
 #elif defined(MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(MEMACC_MEMMAP_VAR_ACTIVE) || defined(MEMACC_MEMMAP_CODE_ACTIVE) || \
-    defined(MEMACC_MEMMAP_CONFIG_ACTIVE)
+#if defined(MEMACC_MEMMAP_VAR_ACTIVE) || defined(MEMACC_MEMMAP_CODE_ACTIVE) || defined(MEMACC_MEMMAP_CONFIG_ACTIVE)
 #error "Nested MemAcc memory section"
 #endif
 #define MEMACC_MEMMAP_CONFIG_ACTIVE
@@ -74,9 +71,9 @@
 #error "MemAcc_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                           \
-    defined(MEMACC_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(MEMACC_START_SEC_CODE) ||          \
-    defined(MEMACC_STOP_SEC_CODE) || defined(MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
+#if defined(MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(MEMACC_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(MEMACC_START_SEC_CODE) || defined(MEMACC_STOP_SEC_CODE) ||                                       \
+    defined(MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) ||                                            \
     defined(MEMACC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "MemAcc_MemMap requires exactly one supported marker"
 #endif

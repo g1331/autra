@@ -86,11 +86,12 @@
 typedef void (*Fee_NotificationType)(void);
 
 /** Persistent identity, length and wear attributes of a logical block. */
-typedef struct {
-    uint16 number;       /**< Unique logical Fee block number (excluding 0x0000 and 0xFFFF). */
-    uint16 length;       /**< Full payload length in bytes. */
-    boolean immediate;   /**< TRUE for immediate data blocks supporting EraseImmediateBlock. */
-    uint32 write_cycles; /**< Configured expected write/erase cycles for wear management. */
+typedef struct
+{
+    uint16  number;       /**< Unique logical Fee block number (excluding 0x0000 and 0xFFFF). */
+    uint16  length;       /**< Full payload length in bytes. */
+    boolean immediate;    /**< TRUE for immediate data blocks supporting EraseImmediateBlock. */
+    uint32  write_cycles; /**< Configured expected write/erase cycles for wear management. */
 } Fee_BlockType;
 
 /** Selected layout, MemAcc binding, callbacks and statically allocated workspace for two banks.
@@ -98,20 +99,21 @@ typedef struct {
  * Each record uses that overhead plus the payload rounded up to a page.
  * Each bank must fit one complete block set and one additional largest record.
  */
-typedef struct {
-    const Fee_BlockType *blocks; /**< Immutable table of configured blocks. */
-    uint16 count;                /**< Positive number of configured blocks. */
-    uint32 base;                 /**< Bank 0 logical address inside address_area_id. */
-    uint32 bank_size;            /**< Bytes per bank, a multiple of sector_size. */
-    uint32 sector_size;          /**< Configured erase sector size in bytes. */
-    uint32 page_size;            /**< Configured virtual/write page size in bytes. */
-    uint32 layout_id;            /**< Changes when persisted layout becomes incompatible. */
-    uint32 *index;               /**< Fee-owned workspace with one entry per block. */
-    uint8 *buffer;               /**< Fee-owned aligned transfer workspace. */
-    uint32 buffer_size;          /**< Bytes in buffer, enough for padded payload/header. */
+typedef struct
+{
+    const Fee_BlockType     *blocks;          /**< Immutable table of configured blocks. */
+    uint16                   count;           /**< Positive number of configured blocks. */
+    uint32                   base;            /**< Bank 0 logical address inside address_area_id. */
+    uint32                   bank_size;       /**< Bytes per bank, a multiple of sector_size. */
+    uint32                   sector_size;     /**< Configured erase sector size in bytes. */
+    uint32                   page_size;       /**< Configured virtual/write page size in bytes. */
+    uint32                   layout_id;       /**< Changes when persisted layout becomes incompatible. */
+    uint32                  *index;           /**< Fee-owned workspace with one entry per block. */
+    uint8                   *buffer;          /**< Fee-owned aligned transfer workspace. */
+    uint32                   buffer_size;     /**< Bytes in buffer, enough for padded payload/header. */
     MemAcc_AddressAreaIdType address_area_id; /**< Bound MemAcc address area identifier. */
-    Fee_NotificationType nvm_job_end;         /**< Optional upper success notification callback. */
-    Fee_NotificationType nvm_job_error; /**< Optional upper failure/cancel notification callback. */
+    Fee_NotificationType     nvm_job_end;     /**< Optional upper success notification callback. */
+    Fee_NotificationType     nvm_job_error;   /**< Optional upper failure/cancel notification callback. */
 } Fee_ConfigType;
 
 /* ============================================================================
@@ -154,8 +156,7 @@ FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: The destination remains writable until completion.
  */
-FEE_CODE Std_ReturnType
-Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
+FEE_CODE Std_ReturnType Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
 
 /** Queue a full slot write (SWS_Fee_00088).
  * @param[in] BlockNumber Configured logical block number.
@@ -236,9 +237,7 @@ FEE_CODE void Fee_JobEndNotification(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE void Fee_MemAccJobEndNotification(
-    MemAcc_AddressAreaIdType AddressAreaId,
-    MemAcc_JobResultType JobResult);
+FEE_CODE void Fee_MemAccJobEndNotification(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobResultType JobResult);
 
 /** Advance startup, a logical block job or bank rotation over MemAcc (SWS_Fee_00097).
  * @par Return

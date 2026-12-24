@@ -45,34 +45,38 @@
  * ============================================================================ */
 
 /** One immutable copied output; acknowledgment includes both identity fields. */
-typedef struct {
-    uint64_t ticket;           /**< Monotonic nonzero output or batch identity. */
-    uint64_t epoch;            /**< Owner logical time in milliseconds. */
-    uint32_t can_id;           /**< Encoded CAN identifier. */
-    PduIdType pdu;             /**< Software PDU handle required for acknowledgment. */
-    uint8_t dlc;               /**< Valid payload bytes, 0..64. */
-    uint8_t data[64];          /**< Copied payload; unused bytes zero. */
-    uint32 data_phase_bitrate; /**< Selected FD data phase rate in bit/s; zero for Classical. */
-    boolean brs;               /**< Bitrate switch selected for this FD frame. */
-    uint8_t channel;           /**< Driver channel that owns the frame and its confirmation. */
+typedef struct
+{
+    uint64_t  ticket;             /**< Monotonic nonzero output or batch identity. */
+    uint64_t  epoch;              /**< Owner logical time in milliseconds. */
+    uint32_t  can_id;             /**< Encoded CAN identifier. */
+    PduIdType pdu;                /**< Software PDU handle required for acknowledgment. */
+    uint8_t   dlc;                /**< Valid payload bytes, 0..64. */
+    uint8_t   data[64];           /**< Copied payload; unused bytes zero. */
+    uint32    data_phase_bitrate; /**< Selected FD data phase rate in bit/s; zero for Classical. */
+    boolean   brs;                /**< Bitrate switch selected for this FD frame. */
+    uint8_t   channel;            /**< Driver channel that owns the frame and its confirmation. */
 } Ecu_OutputRecordType;
 
 /** Immutable owner-published transport failure; ordinary timeouts recover. */
-typedef struct {
-    uint64_t epoch;        /**< Owner logical time in milliseconds. */
+typedef struct
+{
+    uint64_t       epoch;  /**< Owner logical time in milliseconds. */
     Ecu_StatusType status; /**< Actual transport failure at this epoch. */
 } Ecu_ProtocolRecordType;
 
 /** Completion published at the real owner waiting/empty boundary. */
-typedef struct {
-    uint64_t ticket;             /**< Monotonic nonzero output or batch identity. */
-    uint64_t epoch;              /**< Owner logical time in milliseconds. */
-    uint16_t input_count;        /**< Number of frames admitted, 0..256. */
+typedef struct
+{
+    uint64_t       ticket;       /**< Monotonic nonzero output or batch identity. */
+    uint64_t       epoch;        /**< Owner logical time in milliseconds. */
+    uint16_t       input_count;  /**< Number of frames admitted, 0..256. */
     Ecu_StatusType input_status; /**< First input refusal, or ECU_OK. */
 } Ecu_BatchCompletionType;
 
 /** Observable network state at a completed batch boundary. */
-typedef struct {
+typedef struct
+{
     uint8_t network;    /**< ComM channel identifier. */
     uint8_t controller; /**< Driver controller identifier. */
     uint8_t comm_state; /**< ComM state and substate. */
@@ -83,47 +87,49 @@ typedef struct {
 } Ecu_HostNetworkStateType;
 
 /** Immutable same-slot LIN bus frame observation record published from the ECU owner. */
-typedef struct {
-    uint64_t epoch;          /**< Owner logical time in milliseconds. */
-    uint8_t lin_channel;     /**< Configured numeric Lin MCAL channel ID. */
-    uint8_t comm_channel;    /**< Associated ComM/LinIf network handle. */
-    uint8_t frame_id;        /**< 6-bit LIN frame identifier (0..63). */
-    uint8_t pid;             /**< Protected identifier (with parity bits). */
-    uint8_t cs_model;        /**< Checksum model (0 = enhanced, 1 = classic). */
-    uint8_t drc;             /**< Direction (0 = TX, 1 = RX, 2 = IGNORE). */
-    uint8_t dl;              /**< Payload length in bytes (1..8). */
-    uint8_t data[8];         /**< Wire payload bytes when has_wire_bytes is TRUE. */
-    uint8_t checksum;        /**< Wire checksum byte (0xFF on no-response). */
-    uint8_t status;          /**< Exact same-slot Lin_StatusType value. */
-    uint8_t has_wire_bytes;  /**< Nonzero when response bytes were observed on the bus. */
-    uint8_t payload_valid;   /**< Nonzero only when checksum-valid payload bytes were observed. */
-    uint8_t is_sleep_frame;  /**< Nonzero for a 0x3C master sleep frame from Lin_GoToSleep. */
-    uint8_t has_slot;        /**< Nonzero when correlated to an active LinIf schedule slot. */
-    uint8_t schedule_handle; /**< Schedule table handle executing this slot (0 = NULL). */
-    uint16_t entry_index;    /**< Zero-based slot index within schedule_handle. */
+typedef struct
+{
+    uint64_t epoch;           /**< Owner logical time in milliseconds. */
+    uint8_t  lin_channel;     /**< Configured numeric Lin MCAL channel ID. */
+    uint8_t  comm_channel;    /**< Associated ComM/LinIf network handle. */
+    uint8_t  frame_id;        /**< 6-bit LIN frame identifier (0..63). */
+    uint8_t  pid;             /**< Protected identifier (with parity bits). */
+    uint8_t  cs_model;        /**< Checksum model (0 = enhanced, 1 = classic). */
+    uint8_t  drc;             /**< Direction (0 = TX, 1 = RX, 2 = IGNORE). */
+    uint8_t  dl;              /**< Payload length in bytes (1..8). */
+    uint8_t  data[8];         /**< Wire payload bytes when has_wire_bytes is TRUE. */
+    uint8_t  checksum;        /**< Wire checksum byte (0xFF on no-response). */
+    uint8_t  status;          /**< Exact same-slot Lin_StatusType value. */
+    uint8_t  has_wire_bytes;  /**< Nonzero when response bytes were observed on the bus. */
+    uint8_t  payload_valid;   /**< Nonzero only when checksum-valid payload bytes were observed. */
+    uint8_t  is_sleep_frame;  /**< Nonzero for a 0x3C master sleep frame from Lin_GoToSleep. */
+    uint8_t  has_slot;        /**< Nonzero when correlated to an active LinIf schedule slot. */
+    uint8_t  schedule_handle; /**< Schedule table handle executing this slot (0 = NULL). */
+    uint16_t entry_index;     /**< Zero-based slot index within schedule_handle. */
 } Ecu_LinFrameRecordType;
 
 /** Observable LIN channel, scheduler, and LinSM state at a completed batch boundary. */
-typedef struct {
-    uint8_t comm_channel;       /**< ComM/LinIf/LinSM network handle. */
-    uint8_t lin_channel;        /**< Numeric Lin MCAL channel ID. */
-    uint8_t lin_status;         /**< Current Lin_StatusType driver status. */
-    uint8_t linif_operational;  /**< Nonzero when LinIf channel is OPERATIONAL. */
-    uint8_t linsm_mode;         /**< Current LinSM mode (1 = FULL_COM, 2 = NO_COM, 0 = none). */
-    uint8_t active_schedule;    /**< Confirmed active schedule table handle. */
-    uint8_t requested_schedule; /**< Pending requested schedule handle when schedule_pending. */
-    uint8_t schedule_pending;   /**< Nonzero while a schedule switch awaits confirmation. */
-    uint8_t has_last_slot;      /**< Nonzero after at least one schedule slot has executed. */
-    uint8_t last_schedule;      /**< Schedule handle of the most recently executed slot. */
-    uint16_t last_entry;        /**< Zero-based entry index of the most recent slot. */
-    uint16_t next_entry;        /**< Next entry index in active_schedule. */
-    uint16_t remaining_ticks;   /**< Ticks remaining before the next slot boundary. */
-    uint8_t wakeup_support;     /**< Configured LinChannelWakeupSupport flag. */
-    uint8_t wakeup_pending;     /**< Nonzero while a slave wakeup pulse is latched. */
-    uint8_t wakeup_pending_sm;  /**< Nonzero while LinSM awaits wakeup confirmation. */
-    uint8_t sleep_pending_sm;   /**< Nonzero while LinSM awaits sleep confirmation. */
-    uint8_t comm_mode;          /**< Last actual bus mode seen by ComM. */
-    uint32_t dropped_frames;    /**< Count of LIN frame events dropped due to queue saturation. */
+typedef struct
+{
+    uint8_t  comm_channel;       /**< ComM/LinIf/LinSM network handle. */
+    uint8_t  lin_channel;        /**< Numeric Lin MCAL channel ID. */
+    uint8_t  lin_status;         /**< Current Lin_StatusType driver status. */
+    uint8_t  linif_operational;  /**< Nonzero when LinIf channel is OPERATIONAL. */
+    uint8_t  linsm_mode;         /**< Current LinSM mode (1 = FULL_COM, 2 = NO_COM, 0 = none). */
+    uint8_t  active_schedule;    /**< Confirmed active schedule table handle. */
+    uint8_t  requested_schedule; /**< Pending requested schedule handle when schedule_pending. */
+    uint8_t  schedule_pending;   /**< Nonzero while a schedule switch awaits confirmation. */
+    uint8_t  has_last_slot;      /**< Nonzero after at least one schedule slot has executed. */
+    uint8_t  last_schedule;      /**< Schedule handle of the most recently executed slot. */
+    uint16_t last_entry;         /**< Zero-based entry index of the most recent slot. */
+    uint16_t next_entry;         /**< Next entry index in active_schedule. */
+    uint16_t remaining_ticks;    /**< Ticks remaining before the next slot boundary. */
+    uint8_t  wakeup_support;     /**< Configured LinChannelWakeupSupport flag. */
+    uint8_t  wakeup_pending;     /**< Nonzero while a slave wakeup pulse is latched. */
+    uint8_t  wakeup_pending_sm;  /**< Nonzero while LinSM awaits wakeup confirmation. */
+    uint8_t  sleep_pending_sm;   /**< Nonzero while LinSM awaits sleep confirmation. */
+    uint8_t  comm_mode;          /**< Last actual bus mode seen by ComM. */
+    uint32_t dropped_frames;     /**< Count of LIN frame events dropped due to queue saturation. */
 } Ecu_HostLinStateType;
 
 /* ============================================================================
@@ -244,12 +250,7 @@ uint64_t Ecu_TargetNow(void);
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies payload into mailbox before acceptance; writes ticket only on success.
  */
-StatusType Ecu_TargetPostFrame(
-    uint64_t at,
-    uint32_t id,
-    uint8_t dlc,
-    const uint8_t data[8],
-    uint64_t *ticket);
+StatusType Ecu_TargetPostFrame(uint64_t at, uint32_t id, uint8_t dlc, const uint8_t data[8], uint64_t *ticket);
 
 /** Copy one complete batch before notifying the automotive owner.
  * @param[in] at Last completed logical epoch or its successor.
@@ -262,11 +263,7 @@ StatusType Ecu_TargetPostFrame(
  * Reentrancy: Not reentrant on the same process-local target.
  * Ownership: Copies all frames before notification; writes ticket only on acceptance.
  */
-StatusType Ecu_TargetPostBatch(
-    uint64_t at,
-    const Ecu_BatchFrameType *frames,
-    uint16_t count,
-    uint64_t *ticket);
+StatusType Ecu_TargetPostBatch(uint64_t at, const Ecu_BatchFrameType *frames, uint16_t count, uint64_t *ticket);
 
 /** Read a completed batch after the owner is waiting with no pending IO.
  * @param[in] ticket Accepted batch identity.
@@ -316,13 +313,13 @@ StatusType Ecu_TargetConfirmOutput(uint64_t ticket, PduIdType pdu);
  * Ownership: Copies payload and driver token before publication; no caller pointer retained.
  */
 Ecu_StatusType Ecu_TargetEnqueueTransmit(
-    uint8 controller,
-    PduIdType pdu,
-    uint32_t id,
-    uint8_t dlc,
+    uint8          controller,
+    PduIdType      pdu,
+    uint32_t       id,
+    uint8_t        dlc,
     const uint8_t *data,
-    boolean brs,
-    uint32 data_phase_bitrate);
+    boolean        brs,
+    uint32         data_phase_bitrate);
 
 /** Generated sole extended Task entry.
  * @par Return

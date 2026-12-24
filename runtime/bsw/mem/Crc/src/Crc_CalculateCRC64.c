@@ -46,11 +46,8 @@
 #if (CRC_64_MODE == CRC_TABLE)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint64 Crc_CalculateCRC64(
-    const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint64 Crc_StartValue64,
-    boolean Crc_IsFirstCall)
+CRC_CODE uint64
+Crc_CalculateCRC64(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint64 Crc_StartValue64, boolean Crc_IsFirstCall)
 {
     uint64 crc = Crc_IsFirstCall ? 0xFFFFFFFFFFFFFFFFu : (Crc_StartValue64 ^ 0xFFFFFFFFFFFFFFFFu);
     /* Four shifts per entry. The 16 remainders are local to this call. */
@@ -71,9 +68,11 @@ CRC_CODE uint64 Crc_CalculateCRC64(
         0xD041DD676D77EEAAu,
         0x56ED3E2F9E224471u,
         0x2B769F17CF112238u};
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint64)Crc_DataPtr[index];
-        for (uint32 nibble = 0u; nibble < 2u; ++nibble) {
+        for (uint32 nibble = 0u; nibble < 2u; ++nibble)
+        {
             crc = (crc >> 4u) ^ table[crc & 0x0Fu];
         }
     }
@@ -84,18 +83,17 @@ CRC_CODE uint64 Crc_CalculateCRC64(
 #elif (CRC_64_MODE == CRC_RUNTIME)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint64 Crc_CalculateCRC64(
-    const uint8 *Crc_DataPtr,
-    uint32 Crc_Length,
-    uint64 Crc_StartValue64,
-    boolean Crc_IsFirstCall)
+CRC_CODE uint64
+Crc_CalculateCRC64(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint64 Crc_StartValue64, boolean Crc_IsFirstCall)
 {
     uint64 crc = Crc_IsFirstCall ? 0xFFFFFFFFFFFFFFFFu : (Crc_StartValue64 ^ 0xFFFFFFFFFFFFFFFFu);
-    for (uint32 index = 0u; index < Crc_Length; ++index) {
+    for (uint32 index = 0u; index < Crc_Length; ++index)
+    {
         crc ^= (uint64)Crc_DataPtr[index];
-        for (uint32 bit = 0u; bit < 8u; ++bit) {
+        for (uint32 bit = 0u; bit < 8u; ++bit)
+        {
             const uint64 feedback = ((crc & 1u) != 0u) ? 0xC96C5795D7870F42u : 0u;
-            crc = (crc >> 1u) ^ feedback;
+            crc                   = (crc >> 1u) ^ feedback;
         }
     }
     return (crc ^ 0xFFFFFFFFFFFFFFFFu);

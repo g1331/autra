@@ -71,7 +71,8 @@
  * ============================================================================ */
 
 /** CanSM bus state indication (SWS_CanSM_00598). */
-typedef enum {
+typedef enum
+{
     CANSM_BSWM_NO_COMMUNICATION,     /**< Controller and data path unavailable. */
     CANSM_BSWM_SILENT_COMMUNICATION, /**< Receive only. */
     CANSM_BSWM_FULL_COMMUNICATION,   /**< Receive and transmit enabled. */
@@ -80,33 +81,33 @@ typedef enum {
 } CanSM_BswMCurrentStateType;
 
 /** Standard Dem event status provider when a monitored network is selected. */
-typedef Std_ReturnType (
-    *CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
+typedef Std_ReturnType (*CanSM_ReportEventType)(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
 
 /** One CAN network with a slice of the controller table. Timing is expressed in main periods. */
-typedef struct {
-    NetworkHandleType network;     /**< CanSMComMNetworkHandleRef handle. */
-    uint16 first;                  /**< First index in the controller table. */
-    uint16 count;                  /**< Number of controllers in this network. */
-    uint8 l2_threshold;            /**< First consecutive bus-off count that selects L2. */
-    uint32 l1_time;                /**< CanSMBorTimeL1. */
-    uint32 l2_time;                /**< CanSMBorTimeL2. */
-    uint32 tx_ensured_time;        /**< CanSMBorTimeTxEnsured. */
-    Dem_EventIdType bus_off_event; /**< CANSM_E_BUS_OFF or 0 if unconfigured. */
-    CanSM_ReportEventType report;  /**< Dem_SetEventStatus when an event is configured. */
-    Dem_EventIdType timeout_event; /**< Optional request timeout event. */
-    boolean polling;               /**< Use real Tx confirmation instead of TxEnsured. */
-    void (
-        *delay)(NetworkHandleType network, uint8 *delayCyclesPtr); /**< Optional extra BOR ticks. */
+typedef struct
+{
+    NetworkHandleType     network;         /**< CanSMComMNetworkHandleRef handle. */
+    uint16                first;           /**< First index in the controller table. */
+    uint16                count;           /**< Number of controllers in this network. */
+    uint8                 l2_threshold;    /**< First consecutive bus-off count that selects L2. */
+    uint32                l1_time;         /**< CanSMBorTimeL1. */
+    uint32                l2_time;         /**< CanSMBorTimeL2. */
+    uint32                tx_ensured_time; /**< CanSMBorTimeTxEnsured. */
+    Dem_EventIdType       bus_off_event;   /**< CANSM_E_BUS_OFF or 0 if unconfigured. */
+    CanSM_ReportEventType report;          /**< Dem_SetEventStatus when an event is configured. */
+    Dem_EventIdType       timeout_event;   /**< Optional request timeout event. */
+    boolean               polling;         /**< Use real Tx confirmation instead of TxEnsured. */
+    void (*delay)(NetworkHandleType network, uint8 *delayCyclesPtr); /**< Optional extra BOR ticks. */
 } CanSM_NetworkType;
 
 /** Selected immutable network and time configuration. */
-typedef struct {
-    const CanSM_NetworkType *networks; /**< Distinct networks. */
-    uint16 network_count;              /**< Number of configured networks. */
-    const uint8 *controllers;          /**< CanIf handles grouped by network. */
-    uint32 retry_ticks;                /**< Wait for a mode indication in main cycles. */
-    uint8 retry_max;                   /**< Allowed repetitions before reporting timeout. */
+typedef struct
+{
+    const CanSM_NetworkType *networks;      /**< Distinct networks. */
+    uint16                   network_count; /**< Number of configured networks. */
+    const uint8             *controllers;   /**< CanIf handles grouped by network. */
+    uint32                   retry_ticks;   /**< Wait for a mode indication in main cycles. */
+    uint8                    retry_max;     /**< Allowed repetitions before reporting timeout. */
 } CanSM_ConfigType;
 
 /* ============================================================================
@@ -147,8 +148,7 @@ CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_M
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType
-CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
+CANSM_CODE Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
 
 /** Record bus-off after CanIf has blocked transmission.
  * @param[in] ControllerId Configured abstract CanIf controller.
@@ -171,9 +171,7 @@ CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_ControllerModeIndication(
-    uint8 ControllerId,
-    Can_ControllerStateType ControllerMode);
+CANSM_CODE void CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Read the count of consecutive bus-off incidents in the current recovery.
  * @param[in] network Configured ComM channel handle.

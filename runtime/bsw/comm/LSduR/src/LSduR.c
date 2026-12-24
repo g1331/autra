@@ -49,36 +49,45 @@ static const LSduR_PBConfigType *lsdur_configuration
 
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
-static LSDUR_CODE boolean LSduR_Valid(const LSduR_PBConfigType *config)
+static LSDUR_CODE boolean
+LSduR_Valid(const LSduR_PBConfigType *config)
 {
     boolean valid = FALSE;
     if ((config != NULL_PTR) && ((config->receive_count == 0u) || (config->receive != NULL_PTR)) &&
-        ((config->transmit_count == 0u) || (config->transmit != NULL_PTR))) {
+        ((config->transmit_count == 0u) || (config->transmit != NULL_PTR)))
+    {
         uint16 i;
         valid = TRUE;
-        for (i = 0u; i < config->receive_count; ++i) {
+        for (i = 0u; i < config->receive_count; ++i)
+        {
             uint16 j;
-            if (config->receive[i].indication == NULL_PTR) {
+            if (config->receive[i].indication == NULL_PTR)
+            {
                 valid = FALSE;
             }
-            for (j = 0u; j < i; ++j) {
-                if (config->receive[i].lower == config->receive[j].lower) {
+            for (j = 0u; j < i; ++j)
+            {
+                if (config->receive[i].lower == config->receive[j].lower)
+                {
                     valid = FALSE;
                 }
             }
         }
-        for (i = 0u; i < config->transmit_count; ++i) {
-            uint16 j;
+        for (i = 0u; i < config->transmit_count; ++i)
+        {
+            uint16                   j;
             const LSduR_TxRouteType *route = &config->transmit[i];
             if (((route->module != LSDUR_UP_PDUR) && (route->module != LSDUR_UP_CANTP) &&
                  (route->module != LSDUR_UP_CANNM)) ||
-                ((route->confirmation == NULL_PTR) && (route->module != LSDUR_UP_CANNM))) {
+                ((route->confirmation == NULL_PTR) && (route->module != LSDUR_UP_CANNM)))
+            {
                 valid = FALSE;
             }
-            for (j = 0u; j < i; ++j) {
+            for (j = 0u; j < i; ++j)
+            {
                 if ((route->lower == config->transmit[j].lower) ||
-                    ((route->module == config->transmit[j].module) &&
-                     (route->upper == config->transmit[j].upper))) {
+                    ((route->module == config->transmit[j].module) && (route->upper == config->transmit[j].upper)))
+                {
                     valid = FALSE;
                 }
             }
@@ -89,7 +98,8 @@ static LSDUR_CODE boolean LSduR_Valid(const LSduR_PBConfigType *config)
 
 /* The area guards only the published pointer. The configuration it points to is
  * immutable and stays published, so routing reads it and calls other modules outside. */
-static LSDUR_CODE const LSduR_PBConfigType *LSduR_Configuration(void)
+static LSDUR_CODE const LSduR_PBConfigType *
+LSduR_Configuration(void)
 {
     const LSduR_PBConfigType *config;
     SchM_Enter_LSduR_LSDUR_STATE();
@@ -102,12 +112,15 @@ static LSDUR_CODE Std_ReturnType
 LSduR_Transmit(LSduR_UpperType module, PduIdType id, const PduInfoType *info)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
-    Std_ReturnType result = E_NOT_OK;
-    if ((config != NULL_PTR) && (info != NULL_PTR)) {
+    Std_ReturnType            result = E_NOT_OK;
+    if ((config != NULL_PTR) && (info != NULL_PTR))
+    {
         uint16 i;
-        for (i = 0u; i < config->transmit_count; ++i) {
+        for (i = 0u; i < config->transmit_count; ++i)
+        {
             const LSduR_TxRouteType *route = &config->transmit[i];
-            if ((route->module == module) && (route->upper == id)) {
+            if ((route->module == module) && (route->upper == id))
+            {
                 result = CanIf_Transmit(route->lower, info);
                 break;
             }
@@ -126,11 +139,14 @@ LSduR_Transmit(LSduR_UpperType module, PduIdType id, const PduInfoType *info)
 #include "LSduR_MemMap.h"
 /* Only LSDUR_UNINIT accepts a configuration: the state machine has no LSDUR_ONLINE ->
  * LSDUR_ONLINE transition, so routes in flight never see another configuration. */
-LSDUR_CODE void LSduR_Init(const LSduR_PBConfigType *ConfigPtr)
+LSDUR_CODE void
+LSduR_Init(const LSduR_PBConfigType *ConfigPtr)
 {
-    if (LSduR_Valid(ConfigPtr) == TRUE) {
+    if (LSduR_Valid(ConfigPtr) == TRUE)
+    {
         SchM_Enter_LSduR_LSDUR_STATE();
-        if (lsdur_configuration == NULL_PTR) {
+        if (lsdur_configuration == NULL_PTR)
+        {
             lsdur_configuration = ConfigPtr;
         }
         SchM_Exit_LSduR_LSDUR_STATE();
@@ -139,35 +155,43 @@ LSDUR_CODE void LSduR_Init(const LSduR_PBConfigType *ConfigPtr)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-LSDUR_CODE LSduR_PBConfigIdType LSduR_GetConfigurationId(void)
+LSDUR_CODE LSduR_PBConfigIdType
+LSduR_GetConfigurationId(void)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
     return (config == NULL_PTR) ? 0u : config->id;
 }
 
-LSDUR_CODE Std_ReturnType LSduR_PduRTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+LSDUR_CODE Std_ReturnType
+LSduR_PduRTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return LSduR_Transmit(LSDUR_UP_PDUR, TxPduId, PduInfoPtr);
 }
 
-LSDUR_CODE Std_ReturnType LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+LSDUR_CODE Std_ReturnType
+LSduR_CanTpTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return LSduR_Transmit(LSDUR_UP_CANTP, TxPduId, PduInfoPtr);
 }
 
-LSDUR_CODE Std_ReturnType LSduR_CanNmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+LSDUR_CODE Std_ReturnType
+LSduR_CanNmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return LSduR_Transmit(LSDUR_UP_CANNM, TxPduId, PduInfoPtr);
 }
 
-LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
+LSDUR_CODE void
+LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
-    if ((config != NULL_PTR) && (PduInfoPtr != NULL_PTR)) {
+    if ((config != NULL_PTR) && (PduInfoPtr != NULL_PTR))
+    {
         uint16 i;
-        for (i = 0u; i < config->receive_count; ++i) {
+        for (i = 0u; i < config->receive_count; ++i)
+        {
             const LSduR_RxRouteType *route = &config->receive[i];
-            if (route->lower == RxPduId) {
+            if (route->lower == RxPduId)
+            {
                 route->indication(route->upper, PduInfoPtr);
                 break;
             }
@@ -175,14 +199,18 @@ LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *Pd
     }
 }
 
-LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
+LSDUR_CODE void
+LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
-    if (config != NULL_PTR) {
+    if (config != NULL_PTR)
+    {
         uint16 i;
-        for (i = 0u; i < config->transmit_count; ++i) {
+        for (i = 0u; i < config->transmit_count; ++i)
+        {
             const LSduR_TxRouteType *route = &config->transmit[i];
-            if ((route->lower == TxPduId) && (route->confirmation != NULL_PTR)) {
+            if ((route->lower == TxPduId) && (route->confirmation != NULL_PTR))
+            {
                 route->confirmation(route->upper, result);
                 break;
             }
@@ -192,15 +220,19 @@ LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType resu
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-LSDUR_CODE Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
+LSDUR_CODE Std_ReturnType
+LSduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     const LSduR_PBConfigType *config = LSduR_Configuration();
-    Std_ReturnType result = E_NOT_OK;
-    if ((config != NULL_PTR) && (PduInfoPtr != NULL_PTR)) {
+    Std_ReturnType            result = E_NOT_OK;
+    if ((config != NULL_PTR) && (PduInfoPtr != NULL_PTR))
+    {
         uint16 i;
-        for (i = 0u; i < config->transmit_count; ++i) {
+        for (i = 0u; i < config->transmit_count; ++i)
+        {
             const LSduR_TxRouteType *route = &config->transmit[i];
-            if ((route->lower == TxPduId) && (route->trigger != NULL_PTR)) {
+            if ((route->lower == TxPduId) && (route->trigger != NULL_PTR))
+            {
                 result = route->trigger(route->upper, PduInfoPtr);
                 break;
             }

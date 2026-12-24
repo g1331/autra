@@ -45,7 +45,7 @@
 #define COMM_FULL_COMMUNICATION   2u /**< Receive and transmit are enabled. */
 /* MR12 RULE 2.5 VIOLATION: retain this numeric preprocessing interface when unused. */
 #define COMM_FULL_COMMUNICATION_WITH_WAKEUP_REQUEST \
-    3u /**< Internal full-communication wakeup mode; not selected here. */
+    3u                               /**< Internal full-communication wakeup mode; not selected here. */
 #define COMM_NOT_USED_USER_ID 65535u /**< Reserved value; never a generated user handle. */
 /* ComM_InhibitionStatusType bit fields (SWS_ComM_00669), named per
  * SWS_Rte_03995-03997. */

@@ -20,20 +20,17 @@
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP int Os_LinuxFutexWait(
-    const volatile int32_t *address,
-    int32_t expected,
-    const struct timespec *interval);
+OS_MEMMAP int Os_LinuxFutexWait(const volatile int32_t *address, int32_t expected, const struct timespec *interval);
 /** Wake count is not an error; a negative kernel result stops the native process. */
-OS_MEMMAP void Os_LinuxFutexWake(const volatile int32_t *address);
+OS_MEMMAP void  Os_LinuxFutexWake(const volatile int32_t *address);
 OS_MEMMAP DWORD Os_LinuxThreadId(void);
-OS_MEMMAP int Os_LinuxAltStack(const stack_t *stack, stack_t *previous);
+OS_MEMMAP int   Os_LinuxAltStack(const stack_t *stack, stack_t *previous);
 /** Project the fixed x64 signal control prefix and legacy FP into owned storage; supports
  * self-copy. */
-OS_MEMMAP void Os_LinuxCaptureContext(CONTEXT *destination, const void *source);
+OS_MEMMAP void      Os_LinuxCaptureContext(CONTEXT *destination, const void *source);
 OS_MEMMAP uintptr_t Os_LinuxSignalSp(const void *context);
-OS_MEMMAP int Os_LinuxMappedStack(uintptr_t *low, uintptr_t *high, size_t *guard);
-OS_MEMMAP DWORD Os_LinuxCallOnStack(void *top, LPTHREAD_START_ROUTINE entry, void *argument);
+OS_MEMMAP int       Os_LinuxMappedStack(uintptr_t *low, uintptr_t *high, size_t *guard);
+OS_MEMMAP DWORD     Os_LinuxCallOnStack(void *top, LPTHREAD_START_ROUTINE entry, void *argument);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

@@ -14,9 +14,9 @@
 #define FLS_SECTOR 16u
 #define FLS_PAGE   4u
 
-static uint8 fls_image[FLS_SIZE];
+static uint8                 fls_image[FLS_SIZE];
 static const Fls_StorageType fls_storage = {fls_image, NULL_PTR};
-static const Fls_ConfigType fls_cfg = {
+static const Fls_ConfigType  fls_cfg     = {
     FLS_SIZE,
     FLS_SECTOR,
     FLS_PAGE,
@@ -29,64 +29,73 @@ static const Fls_ConfigType fls_cfg = {
 
 static boolean memacc_held;
 static boolean fls_held;
-static struct {
+static struct
+{
     unsigned count;
-    uint8 api_id;
-    uint8 error_id;
+    uint8    api_id;
+    uint8    error_id;
 } det_log;
 
-static struct {
-    unsigned count;
+static struct
+{
+    unsigned                 count;
     MemAcc_AddressAreaIdType last_area;
-    MemAcc_JobResultType last_result;
-    unsigned lock_granted;
+    MemAcc_JobResultType     last_result;
+    unsigned                 lock_granted;
     MemAcc_AddressAreaIdType order[4];
-    unsigned order_count;
+    unsigned                 order_count;
 } cb_log;
 
-static struct {
-    unsigned fail_writes;
-    unsigned write_calls;
-    unsigned hw_calls;
+static struct
+{
+    unsigned                fail_writes;
+    unsigned                write_calls;
+    unsigned                hw_calls;
     MemAcc_MemJobResultType next_result;
 } mock_drv;
 
-void SchM_Enter_MemAcc_MEMACC_STATE(void)
+void
+SchM_Enter_MemAcc_MEMACC_STATE(void)
 {
     TEST_ASSERT_FALSE(memacc_held);
     TEST_ASSERT_FALSE(fls_held);
     memacc_held = TRUE;
 }
-void SchM_Exit_MemAcc_MEMACC_STATE(void)
+void
+SchM_Exit_MemAcc_MEMACC_STATE(void)
 {
     TEST_ASSERT_TRUE(memacc_held);
     memacc_held = FALSE;
 }
-void SchM_Enter_Fls_FLS_STATE(void)
+void
+SchM_Enter_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_FALSE(memacc_held);
     TEST_ASSERT_FALSE(fls_held);
     fls_held = TRUE;
 }
-void SchM_Exit_Fls_FLS_STATE(void)
+void
+SchM_Exit_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_TRUE(fls_held);
     fls_held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     TEST_ASSERT_FALSE(memacc_held);
     TEST_ASSERT_FALSE(fls_held);
     TEST_ASSERT_EQUAL_UINT(MEMACC_MODULE_ID, ModuleId);
     TEST_ASSERT_EQUAL_UINT(0u, InstanceId);
     ++det_log.count;
-    det_log.api_id = ApiId;
+    det_log.api_id   = ApiId;
     det_log.error_id = ErrorId;
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)ModuleId;
     (void)InstanceId;
@@ -95,63 +104,73 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 A
     return E_OK;
 }
 
-static void on_job_end(MemAcc_AddressAreaIdType area_id, MemAcc_JobResultType result)
+static void
+on_job_end(MemAcc_AddressAreaIdType area_id, MemAcc_JobResultType result)
 {
     TEST_ASSERT_FALSE(memacc_held);
     TEST_ASSERT_FALSE(fls_held);
     ++cb_log.count;
-    cb_log.last_area = area_id;
+    cb_log.last_area   = area_id;
     cb_log.last_result = result;
-    if (cb_log.order_count < 4u) {
+    if (cb_log.order_count < 4u)
+    {
         cb_log.order[cb_log.order_count] = area_id;
         ++cb_log.order_count;
     }
 }
 
-static void on_lock_granted(void)
+static void
+on_lock_granted(void)
 {
     TEST_ASSERT_FALSE(memacc_held);
     ++cb_log.lock_granted;
 }
 
-static Std_ReturnType mock_write(
-    MemAcc_MemInstanceIdType inst,
-    MemAcc_MemAddressType addr,
+static Std_ReturnType
+mock_write(
+    MemAcc_MemInstanceIdType  inst,
+    MemAcc_MemAddressType     addr,
     const MemAcc_MemDataType *src,
-    MemAcc_MemLengthType len)
+    MemAcc_MemLengthType      len)
 {
     (void)inst;
     (void)addr;
     (void)src;
     (void)len;
     ++mock_drv.write_calls;
-    if (mock_drv.fail_writes > 0u) {
+    if (mock_drv.fail_writes > 0u)
+    {
         --mock_drv.fail_writes;
         mock_drv.next_result = MEM_JOB_FAILED;
-    } else {
+    }
+    else
+    {
         mock_drv.next_result = MEM_JOB_OK;
     }
     return E_OK;
 }
 
-static Std_ReturnType mock_hw_svc(
-    MemAcc_MemInstanceIdType inst,
+static Std_ReturnType
+mock_hw_svc(
+    MemAcc_MemInstanceIdType  inst,
     MemAcc_MemHwServiceIdType svc,
-    MemAcc_MemDataType *data,
-    MemAcc_MemLengthType *len)
+    MemAcc_MemDataType       *data,
+    MemAcc_MemLengthType     *len)
 {
     (void)inst;
     ++mock_drv.hw_calls;
-    if ((svc == 0x42u) && (data != NULL_PTR) && (len != NULL_PTR) && (*len >= 1u)) {
-        data[0] = 0x5Au;
-        *len = 1u;
+    if ((svc == 0x42u) && (data != NULL_PTR) && (len != NULL_PTR) && (*len >= 1u))
+    {
+        data[0]              = 0x5Au;
+        *len                 = 1u;
         mock_drv.next_result = MEM_JOB_OK;
         return E_OK;
     }
     return E_NOT_OK;
 }
 
-static MemAcc_MemJobResultType mock_get_res(MemAcc_MemInstanceIdType inst)
+static MemAcc_MemJobResultType
+mock_get_res(MemAcc_MemInstanceIdType inst)
 {
     (void)inst;
     return mock_drv.next_result;
@@ -161,48 +180,48 @@ static const MemAcc_MemDriverType mock_driver =
     {NULL_PTR, mock_write, NULL_PTR, NULL_PTR, mock_get_res, NULL_PTR, mock_hw_svc, NULL_PTR};
 
 static const MemAcc_SubAddressAreaConfigType fls_sub_low[1] = {{
-    .logical_start = 0x1000u,
-    .physical_start = 0u,
-    .length = 32u,
-    .sector_size = FLS_SECTOR,
+    .logical_start   = 0x1000u,
+    .physical_start  = 0u,
+    .length          = 32u,
+    .sector_size     = FLS_SECTOR,
     .write_page_size = FLS_PAGE,
-    .read_page_size = 1u,
-    .hw_id = 1u,
+    .read_page_size  = 1u,
+    .hw_id           = 1u,
     .mem_instance_id = 0u,
-    .erase_retries = 0u,
-    .write_retries = 0u,
+    .erase_retries   = 0u,
+    .write_retries   = 0u,
     .use_fls_backend = TRUE,
-    .driver = NULL_PTR,
+    .driver          = NULL_PTR,
 }};
 
 static const MemAcc_SubAddressAreaConfigType fls_sub_high[1] = {{
-    .logical_start = 0x2000u,
-    .physical_start = 32u,
-    .length = 32u,
-    .sector_size = FLS_SECTOR,
+    .logical_start   = 0x2000u,
+    .physical_start  = 32u,
+    .length          = 32u,
+    .sector_size     = FLS_SECTOR,
     .write_page_size = FLS_PAGE,
-    .read_page_size = 1u,
-    .hw_id = 1u,
+    .read_page_size  = 1u,
+    .hw_id           = 1u,
     .mem_instance_id = 0u,
-    .erase_retries = 1u,
-    .write_retries = 1u,
+    .erase_retries   = 1u,
+    .write_retries   = 1u,
     .use_fls_backend = TRUE,
-    .driver = NULL_PTR,
+    .driver          = NULL_PTR,
 }};
 
 static const MemAcc_SubAddressAreaConfigType mock_sub[1] = {{
-    .logical_start = 0x3000u,
-    .physical_start = 0u,
-    .length = 32u,
-    .sector_size = 16u,
+    .logical_start   = 0x3000u,
+    .physical_start  = 0u,
+    .length          = 32u,
+    .sector_size     = 16u,
     .write_page_size = 4u,
-    .read_page_size = 1u,
-    .hw_id = 2u,
+    .read_page_size  = 1u,
+    .hw_id           = 2u,
     .mem_instance_id = 0u,
-    .erase_retries = 0u,
-    .write_retries = 2u,
+    .erase_retries   = 0u,
+    .write_retries   = 2u,
     .use_fls_backend = FALSE,
-    .driver = &mock_driver,
+    .driver          = &mock_driver,
 }};
 
 static const MemAcc_AddressAreaConfigType areas[3] = {
@@ -213,29 +232,34 @@ static const MemAcc_AddressAreaConfigType areas[3] = {
 
 static const MemAcc_ConfigType memacc_cfg = {areas, 3u};
 
-static void pump(unsigned ticks)
+static void
+pump(unsigned ticks)
 {
-    for (unsigned i = 0u; i < ticks; ++i) {
+    for (unsigned i = 0u; i < ticks; ++i)
+    {
         MemAcc_MainFunction();
         Fls_MainFunction();
     }
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&det_log, 0, sizeof(det_log));
     (void)memset(&cb_log, 0, sizeof(cb_log));
     (void)memset(&mock_drv, 0, sizeof(mock_drv));
     memacc_held = FALSE;
-    fls_held = FALSE;
+    fls_held    = FALSE;
     Fls_Init(&fls_cfg);
     MemAcc_Init(&memacc_cfg);
 }
 
-void tearDown(void)
+void
+tearDown(void)
 {
     MemAcc_DeInit();
-    if (Fls_GetStatus() != MEMIF_UNINIT) {
+    if (Fls_GetStatus() != MEMIF_UNINIT)
+    {
         Fls_Cancel();
         Fls_HostInjectPowerLossAfterBytes(0u);
         (void)Fls_Erase(0u, FLS_SECTOR);
@@ -246,12 +270,13 @@ void tearDown(void)
 /* Verifies: SWS_MemAcc_00015, 00020, 00092, 00104, 00105, 00106, 00118, 00119, 00120
  * Verifies: SWS_MemAcc_10019, 10020, 10021, 10022, 10023, 10024, 10025, 10026, 10027, 10040
  */
-static void test_logical_to_physical_translation_and_memory_info(void)
+static void
+test_logical_to_physical_translation_and_memory_info(void)
 {
-    const uint8 tx[4] = {0x11u, 0x22u, 0x33u, 0x44u};
-    uint8 rx[4] = {0u};
+    const uint8           tx[4] = {0x11u, 0x22u, 0x33u, 0x44u};
+    uint8                 rx[4] = {0u};
     MemAcc_MemoryInfoType info;
-    MemAcc_JobInfoType job_info;
+    MemAcc_JobInfoType    job_info;
 
     TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_GetMemoryInfo(1u, 0x2004u, &info));
     TEST_ASSERT_EQUAL_UINT(0x2000u, info.LogicalStartAddress);
@@ -300,7 +325,8 @@ static void test_logical_to_physical_translation_and_memory_info(void)
 }
 
 /* Verifies: SWS_MemAcc_00017, 00018, 00047, 00112, 00113, 00114 */
-static void test_pending_area_rejects_read_and_preserves_compare(void)
+static void
+test_pending_area_rejects_read_and_preserves_compare(void)
 {
     uint8 data[4] = {0u};
     TEST_ASSERT_EQUAL_INT(MEMACC_JOB_IDLE, MemAcc_GetJobStatus(1u));
@@ -315,9 +341,10 @@ static void test_pending_area_rejects_read_and_preserves_compare(void)
 }
 
 /* Verifies: SWS_MemAcc_00006, 00008, 00014, 00021 */
-static void test_priority_arbitration_and_cancel(void)
+static void
+test_priority_arbitration_and_cancel(void)
 {
-    const uint8 data_low[4] = {0xAAu, 0xBBu, 0xCCu, 0xDDu};
+    const uint8 data_low[4]  = {0xAAu, 0xBBu, 0xCCu, 0xDDu};
     const uint8 data_high[4] = {0x55u, 0x66u, 0x77u, 0x88u};
     /* Queue low-priority area 0 first, then high-priority area 1 before ticking. */
     TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_Write(0u, 0x1000u, data_low, sizeof(data_low)));
@@ -336,11 +363,12 @@ static void test_priority_arbitration_and_cancel(void)
 }
 
 /* Verifies: SWS_MemAcc_00100, 10028 */
-static void test_retries_lock_activate_and_hw_specific(void)
+static void
+test_retries_lock_activate_and_hw_specific(void)
 {
-    const uint8 data[4] = {1u, 2u, 3u, 4u};
-    uint8 hw_buf[4] = {0u};
-    MemAcc_LengthType hw_len = sizeof(hw_buf);
+    const uint8       data[4]   = {1u, 2u, 3u, 4u};
+    uint8             hw_buf[4] = {0u};
+    MemAcc_LengthType hw_len    = sizeof(hw_buf);
 
     mock_drv.fail_writes = 2u;
     TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_Write(2u, 0x3000u, data, sizeof(data)));
@@ -368,7 +396,8 @@ static void test_retries_lock_activate_and_hw_specific(void)
 }
 
 /* Verifies: SWS_MemAcc_00004, 00043, 00044, 00045, 00051, 00055, 00126 */
-static void test_det_checks_on_uninit_and_invalid_arguments(void)
+static void
+test_det_checks_on_uninit_and_invalid_arguments(void)
 {
     uint8 buf[4] = {0u};
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, MemAcc_Read(99u, 0x1000u, buf, 4u));
@@ -386,7 +415,8 @@ static void test_det_checks_on_uninit_and_invalid_arguments(void)
     MemAcc_Init(&memacc_cfg);
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_logical_to_physical_translation_and_memory_info);

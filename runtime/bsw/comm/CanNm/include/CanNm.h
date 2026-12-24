@@ -55,63 +55,67 @@
  * ============================================================================ */
 
 /** Position encoding of CanNmPduNidPosition and CanNmPduCbvPosition. */
-typedef enum {
+typedef enum
+{
     CANNM_PDU_BYTE_0, /**< Position at offset zero. */
     CANNM_PDU_BYTE_1, /**< Position at offset one. */
     CANNM_PDU_OFF     /**< The field is absent. */
 } CanNm_PduPositionType;
 
 /** Routing of one CanNm Rx PDU. */
-typedef struct {
-    PduIdType pdu;             /**< CanNmRxPduId. */
+typedef struct
+{
+    PduIdType         pdu;     /**< CanNmRxPduId. */
     NetworkHandleType network; /**< Destination ComM channel. */
 } CanNm_RxPduType;
 
 /** Parameters of a channel, with times converted to CanNm main-function ticks. */
-typedef struct {
-    NetworkHandleType network; /**< ComM handle shared with Nm. */
-    PduIdType transmit;        /**< LSduR source handle, used only in active mode. */
-    PduIdType confirmation;    /**< CanNmTxConfirmationPduId in active mode. */
-    uint8 length;              /**< Exact Classical CAN NM PDU payload size. */
-    uint8 node_id;             /**< CanNmNodeId. */
-    CanNm_PduPositionType nid; /**< Node identifier position. */
-    CanNm_PduPositionType cbv; /**< Control Bit Vector position. */
-    boolean node_detection;    /**< Enables repeat message requests. */
-    uint32 cycle;              /**< CanNmMsgCycleTime. */
-    uint32 offset;             /**< CanNmMsgCycleOffset. */
-    uint32 repeat;             /**< CanNmRepeatMessageTime. */
-    uint32 timeout;            /**< CanNmTimeoutTime. */
-    uint32 wait_sleep;         /**< CanNmWaitBusSleepTime. */
-    uint8 user_offset;         /**< First byte following the system fields. */
-    uint8 user_length;         /**< User bytes before the PNC vector. */
-    uint8 immediate;           /**< Accepted transmissions required on active wakeup. */
-    uint32 fast_cycle;         /**< Interval between immediate requests in ticks. */
-    uint32 reduced;            /**< Normal operation reception delay, zero disables reduction. */
-    boolean restart;           /**< Send immediately on local restart from Prepare Bus-Sleep. */
-    boolean active_bit;        /**< Indicate a local wakeup in the CBV. */
-    boolean immediate_confirmation; /**< Accept lower admission as success. */
-    uint32 remote;                  /**< Silence interval in ticks, zero disables detection. */
-    boolean coordinator;            /**< Process the coordinator sleep-ready bit. */
-    boolean synchronize;            /**< Permit on-demand synchronization. */
-    uint8 wake_byte;                /**< Byte containing the car wakeup bit. */
-    uint8 wake_mask;                /**< Zero disables car wakeup. */
-    boolean filter_wake;            /**< Require the configured source node. */
-    uint8 wake_node;                /**< Allowed source when filtering is enabled. */
-    uint8 pn_length;                /**< Number of trailing PNC bytes. */
-    boolean keep_awake;             /**< Accept even unrelated NM frames. */
-    boolean multiple;               /**< Restart Repeat Message on new network requests. */
-    uint32 message_timeout;         /**< PN confirmation deadline in ticks. */
-    boolean com_user;               /**< User data is owned by Com and routed by PduR. */
-    PduIdType user_pdu;             /**< CanNmTxUserDataPduId for the configured Com I-PDU. */
+typedef struct
+{
+    NetworkHandleType     network;                /**< ComM handle shared with Nm. */
+    PduIdType             transmit;               /**< LSduR source handle, used only in active mode. */
+    PduIdType             confirmation;           /**< CanNmTxConfirmationPduId in active mode. */
+    uint8                 length;                 /**< Exact Classical CAN NM PDU payload size. */
+    uint8                 node_id;                /**< CanNmNodeId. */
+    CanNm_PduPositionType nid;                    /**< Node identifier position. */
+    CanNm_PduPositionType cbv;                    /**< Control Bit Vector position. */
+    boolean               node_detection;         /**< Enables repeat message requests. */
+    uint32                cycle;                  /**< CanNmMsgCycleTime. */
+    uint32                offset;                 /**< CanNmMsgCycleOffset. */
+    uint32                repeat;                 /**< CanNmRepeatMessageTime. */
+    uint32                timeout;                /**< CanNmTimeoutTime. */
+    uint32                wait_sleep;             /**< CanNmWaitBusSleepTime. */
+    uint8                 user_offset;            /**< First byte following the system fields. */
+    uint8                 user_length;            /**< User bytes before the PNC vector. */
+    uint8                 immediate;              /**< Accepted transmissions required on active wakeup. */
+    uint32                fast_cycle;             /**< Interval between immediate requests in ticks. */
+    uint32                reduced;                /**< Normal operation reception delay, zero disables reduction. */
+    boolean               restart;                /**< Send immediately on local restart from Prepare Bus-Sleep. */
+    boolean               active_bit;             /**< Indicate a local wakeup in the CBV. */
+    boolean               immediate_confirmation; /**< Accept lower admission as success. */
+    uint32                remote;                 /**< Silence interval in ticks, zero disables detection. */
+    boolean               coordinator;            /**< Process the coordinator sleep-ready bit. */
+    boolean               synchronize;            /**< Permit on-demand synchronization. */
+    uint8                 wake_byte;              /**< Byte containing the car wakeup bit. */
+    uint8                 wake_mask;              /**< Zero disables car wakeup. */
+    boolean               filter_wake;            /**< Require the configured source node. */
+    uint8                 wake_node;              /**< Allowed source when filtering is enabled. */
+    uint8                 pn_length;              /**< Number of trailing PNC bytes. */
+    boolean               keep_awake;             /**< Accept even unrelated NM frames. */
+    boolean               multiple;               /**< Restart Repeat Message on new network requests. */
+    uint32                message_timeout;        /**< PN confirmation deadline in ticks. */
+    boolean               com_user;               /**< User data is owned by Com and routed by PduR. */
+    PduIdType             user_pdu;               /**< CanNmTxUserDataPduId for the configured Com I-PDU. */
 } CanNm_ChannelConfigType;
 
 /** Immutable configuration of a single ECU's CanNm provider. */
-typedef struct {
-    const CanNm_ChannelConfigType *channels; /**< Per-channel timing and transmit routing. */
-    uint16 channel_count;                    /**< Number of distinct channels. */
-    const CanNm_RxPduType *receive;          /**< Receive PDU routes. */
-    uint16 receive_count;                    /**< Number of distinct receive IDs. */
-    boolean passive;                         /**< CanNmPassiveModeEnabled for the entire ECU. */
+typedef struct
+{
+    const CanNm_ChannelConfigType *channels;      /**< Per-channel timing and transmit routing. */
+    uint16                         channel_count; /**< Number of distinct channels. */
+    const CanNm_RxPduType         *receive;       /**< Receive PDU routes. */
+    uint16                         receive_count; /**< Number of distinct receive IDs. */
+    boolean                        passive;       /**< CanNmPassiveModeEnabled for the entire ECU. */
 } CanNm_ConfigType;
 
 /* ============================================================================
@@ -207,8 +211,7 @@ CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, ui
  * Reentrancy: Reentrant.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType
-CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+CANNM_CODE Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
 
 /** Read the configured local node identifier.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -219,8 +222,7 @@ CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
  * Reentrancy: Reentrant.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType
-CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+CANNM_CODE Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
 
 /** Read the current network management state and mode.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -326,8 +328,7 @@ CANNM_CODE void CanNm_DeInit(void);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType
-CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
+CANNM_CODE Std_ReturnType CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -345,8 +346,7 @@ CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr)
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType
-CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
+CANNM_CODE Std_ReturnType CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -419,8 +419,7 @@ CanNm_CheckRemoteSleepIndication(NetworkHandleType nmChannelHandle, boolean *nmR
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType
-CanNm_SetSleepReadyBit(NetworkHandleType nmChannelHandle, boolean nmSleepReadyBit);
+CANNM_CODE Std_ReturnType CanNm_SetSleepReadyBit(NetworkHandleType nmChannelHandle, boolean nmSleepReadyBit);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 

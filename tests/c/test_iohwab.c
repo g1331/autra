@@ -15,7 +15,7 @@
 
 #include <string.h>
 
-static const Dio_PortConfigType test_dio_ports[] = {{0u}};
+static const Dio_PortConfigType    test_dio_ports[]    = {{0u}};
 static const Dio_ChannelConfigType test_dio_channels[] = {
     {0u, 0u, 0u},
     {1u, 0u, 1u},
@@ -24,10 +24,10 @@ static const Dio_ChannelConfigType test_dio_channels[] = {
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {
-    .ports = test_dio_ports,
-    .port_count = 1u,
-    .channels = test_dio_channels,
-    .channel_count = 2u,
+    .ports            = test_dio_ports,
+    .port_count       = 1u,
+    .channels         = test_dio_channels,
+    .channel_count    = 2u,
     .dev_error_detect = TRUE,
     .flip_channel_api = TRUE,
     .version_info_api = TRUE,
@@ -35,7 +35,7 @@ const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {
 #define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 
-static const Adc_ChannelType test_adc_ch[] = {0u, 1u};
+static const Adc_ChannelType     test_adc_ch[]     = {0u, 1u};
 static const Adc_GroupConfigType test_adc_groups[] = {
     {0u,
      test_adc_ch,
@@ -47,14 +47,12 @@ static const Adc_GroupConfigType test_adc_groups[] = {
      1u,
      NULL_PTR},
 };
-static const Adc_ConfigType test_adc_config =
-    {test_adc_groups, 1u, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE};
+static const Adc_ConfigType test_adc_config = {test_adc_groups, 1u, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE};
 
 static const Pwm_ChannelConfigType test_pwm_channels[] = {
     {0u, PWM_VARIABLE_PERIOD, 1000u, 0x0000u, PWM_HIGH, PWM_LOW},
 };
-static const Pwm_ConfigType test_pwm_config =
-    {test_pwm_channels, 1u, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE};
+static const Pwm_ConfigType test_pwm_config = {test_pwm_channels, 1u, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE};
 
 static const IoHwAb_DigitalSignalConfigType test_digital[] = {
     {0u, 0u, IOHWAB_INPUT, TRUE},
@@ -68,32 +66,34 @@ static const IoHwAb_PwmSignalConfigType test_pwm[] = {
 };
 
 static const IoHwAb_ConfigType test_iohwab_config = {
-    .digital_signals = test_digital,
-    .digital_count = 2u,
-    .analog_signals = test_analog,
-    .analog_count = 1u,
-    .pwm_signals = test_pwm,
-    .pwm_count = 1u,
-    .dio_read_channel = &Dio_ReadChannel,
-    .dio_write_channel = &Dio_WriteChannel,
-    .adc_read_group = &Adc_ReadGroup,
-    .pwm_set_duty_cycle = &Pwm_SetDutyCycle,
+    .digital_signals         = test_digital,
+    .digital_count           = 2u,
+    .analog_signals          = test_analog,
+    .analog_count            = 1u,
+    .pwm_signals             = test_pwm,
+    .pwm_count               = 1u,
+    .dio_read_channel        = &Dio_ReadChannel,
+    .dio_write_channel       = &Dio_WriteChannel,
+    .adc_read_group          = &Adc_ReadGroup,
+    .pwm_set_duty_cycle      = &Pwm_SetDutyCycle,
     .pwm_set_period_and_duty = &Pwm_SetPeriodAndDuty,
-    .pwm_set_output_to_idle = &Pwm_SetOutputToIdle,
-    .dev_error_detect = TRUE,
-    .version_info_api = TRUE,
+    .pwm_set_output_to_idle  = &Pwm_SetOutputToIdle,
+    .dev_error_detect        = TRUE,
+    .version_info_api        = TRUE,
 };
 
-static struct {
+static struct
+{
     boolean iohwab_held;
     boolean dio_held;
     boolean adc_held;
     boolean pwm_held;
-    uint16 last_module;
-    uint8 last_error;
+    uint16  last_module;
+    uint8   last_error;
 } obs;
 
-static void assert_no_lock(void)
+static void
+assert_no_lock(void)
 {
     TEST_ASSERT_FALSE(obs.iohwab_held);
     TEST_ASSERT_FALSE(obs.dio_held);
@@ -101,77 +101,92 @@ static void assert_no_lock(void)
     TEST_ASSERT_FALSE(obs.pwm_held);
 }
 
-void SchM_Enter_IoHwAb_IOHWAB_STATE(void)
+void
+SchM_Enter_IoHwAb_IOHWAB_STATE(void)
 {
     assert_no_lock();
     obs.iohwab_held = TRUE;
 }
-void SchM_Exit_IoHwAb_IOHWAB_STATE(void)
+void
+SchM_Exit_IoHwAb_IOHWAB_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.iohwab_held);
     obs.iohwab_held = FALSE;
 }
 
-void SchM_Enter_Dio_DIO_STATE(void)
+void
+SchM_Enter_Dio_DIO_STATE(void)
 {
     assert_no_lock();
     obs.dio_held = TRUE;
 }
-void SchM_Exit_Dio_DIO_STATE(void)
+void
+SchM_Exit_Dio_DIO_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.dio_held);
     obs.dio_held = FALSE;
 }
 
-void SchM_Enter_Adc_ADC_STATE(void)
+void
+SchM_Enter_Adc_ADC_STATE(void)
 {
     assert_no_lock();
     obs.adc_held = TRUE;
 }
-void SchM_Exit_Adc_ADC_STATE(void)
+void
+SchM_Exit_Adc_ADC_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.adc_held);
     obs.adc_held = FALSE;
 }
 
-void SchM_Enter_Pwm_PWM_STATE(void)
+void
+SchM_Enter_Pwm_PWM_STATE(void)
 {
     assert_no_lock();
     obs.pwm_held = TRUE;
 }
-void SchM_Exit_Pwm_PWM_STATE(void)
+void
+SchM_Exit_Pwm_PWM_STATE(void)
 {
     TEST_ASSERT_TRUE(obs.pwm_held);
     obs.pwm_held = FALSE;
 }
 
-Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
+Std_ReturnType
+Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)ApiId;
     assert_no_lock();
     TEST_ASSERT_EQUAL_UINT8(0u, InstanceId);
     obs.last_module = ModuleId;
-    obs.last_error = ErrorId;
+    obs.last_error  = ErrorId;
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
     (void)memset(&obs, 0, sizeof(obs));
     Dio_HostReset();
     Adc_HostResetChannels();
 }
 
-void tearDown(void) { assert_no_lock(); }
+void
+tearDown(void)
+{
+    assert_no_lock();
+}
 
 /* Verifies: SWS_IoHwAb_00059 */
-static void test_iohwab_digital_analog_pwm_end_to_end(void)
+static void
+test_iohwab_digital_analog_pwm_end_to_end(void)
 {
-    Std_VersionInfoType ver = {0};
-    IoHwAb_LevelType level = STD_LOW;
-    IoHwAb_AnalogValueType analog = 0u;
-    Adc_ValueGroupType adc_buf[2] = {0u, 0u};
-    Pwm_HostChannelStateType pwm_snap = {0};
+    Std_VersionInfoType      ver        = {0};
+    IoHwAb_LevelType         level      = STD_LOW;
+    IoHwAb_AnalogValueType   analog     = 0u;
+    Adc_ValueGroupType       adc_buf[2] = {0u, 0u};
+    Pwm_HostChannelStateType pwm_snap   = {0};
 
     IoHwAb_GetVersionInfo(&ver);
     TEST_ASSERT_EQUAL_UINT16(IOHWAB_MODULE_ID, ver.moduleID);
@@ -221,7 +236,8 @@ static void test_iohwab_digital_analog_pwm_end_to_end(void)
     Adc_DeInit();
 }
 
-int main(void)
+int
+main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_iohwab_digital_analog_pwm_end_to_end);

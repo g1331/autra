@@ -19,8 +19,7 @@
 #include "Os_Version.h"
 #include "Os_Types.h"
 #include "Os_Cfg.h"
-#define OSServiceId_Unknown \
-    ((OSServiceIdType)0u) /**< No active failed-service identity. OSEK OS 2.2.3 13.8.3. */
+#define OSServiceId_Unknown ((OSServiceIdType)0u) /**< No active failed-service identity. OSEK OS 2.2.3 13.8.3. */
 #define OSServiceId_GetISRID \
     ((OSServiceIdType)0x01u) /**< Failed-service identity for GetISRID. OSEK OS 2.2.3 13.8.3. */
 #define OSServiceId_GetCoreID \
@@ -118,8 +117,9 @@
                                 OS 2.2.3 13.8.3. */
 #define OSServiceId_ShutdownOS \
     ((OSServiceIdType)0x97u) /**< Failed-service identity for ShutdownOS. OSEK OS 2.2.3 13.8.3. */
-#define OSServiceId_StartOS \
-    ((OSServiceIdType)0x98u) /**< Failed-service identity for StartOS. OSEK OS 2.2.3 13.8.3. */
+#define OSServiceId_StartOS                                                                  \
+    ((OSServiceIdType)0x98u) /**< Failed-service identity for StartOS. OSEK OS 2.2.3 13.8.3. \
+                              */
 #define OSServiceId_GetActiveApplicationMode                                                 \
     ((OSServiceIdType)0x99u) /**< Failed-service identity for GetActiveApplicationMode. OSEK \
                                 OS 2.2.3 13.8.3. */
@@ -140,16 +140,16 @@
                                OS 2.2.3 13.8.3. */
 /** Static optional ErrorHook/Task-hook bindings, retained with Os_TargetConfigType for the process.
  */
-typedef struct {
-    void (*error)(
-        StatusType Error); /**< Optional failed-service callback, valid for the process lifetime. */
-    void (*pre_task)(
-        void); /**< Optional callback before a Task runs, valid for the process lifetime. */
-    void (*post_task)(void); /**< Optional callback before a Task leaves RUNNING, valid for the
-                                process lifetime. */
+typedef struct
+{
+    void (*error)(StatusType Error); /**< Optional failed-service callback, valid for the process lifetime. */
+    void (*pre_task)(void);          /**< Optional callback before a Task runs, valid for the process lifetime. */
+    void (*post_task)(void);         /**< Optional callback before a Task leaves RUNNING, valid for the
+                                        process lifetime. */
 } Os_HookConfigType;
 /** Current logical actor hook phase; NONE means ordinary execution, ALARM an AlarmCallback. */
-typedef enum {
+typedef enum
+{
     OS_HOOK_NONE = 0, /**< Ordinary actor execution, outside a hook. */
     OS_HOOK_ERROR,    /**< Current ErrorHook invocation. */
     OS_HOOK_PRE,      /**< Current PreTaskHook invocation. */
@@ -159,131 +159,156 @@ typedef enum {
     OS_HOOK_ALARM     /**< Current AlarmCallback invocation. */
 } Os_HookPhaseType;
 /** Typed failed-service arguments; active only during the matching ErrorHook invocation. */
-typedef struct {
-    struct {
-        CoreIdType CoreID;     /**< Original ControlIdle core argument; may be foreign. */
+typedef struct
+{
+    struct
+    {
+        CoreIdType   CoreID;   /**< Original ControlIdle core argument; may be foreign. */
         IdleModeType IdleMode; /**< Original ControlIdle mode argument; may be invalid. */
     } service_control_idle;    /**< Failed ControlIdle parameter snapshot. */
-    struct {
+    struct
+    {
         ISRType ISRID;                 /**< Original interrupt-source identifier; may be invalid. */
         boolean ClearPending;          /**< Original pending-edge clear selection. */
     } service_enable_interrupt_source; /**< Failed EnableInterruptSource parameter snapshot. */
-    struct {
-        ISRType ISRID; /**< Original interrupt-source identifier; may be invalid. */
+    struct
+    {
+        ISRType ISRID;                  /**< Original interrupt-source identifier; may be invalid. */
     } service_disable_interrupt_source; /**< Failed DisableInterruptSource parameter snapshot. */
-    struct {
+    struct
+    {
         ISRType ISRID;                 /**< Original interrupt-source identifier; may be invalid. */
     } service_clear_pending_interrupt; /**< Failed ClearPendingInterrupt parameter snapshot. */
-    struct {
+    struct
+    {
         AppModeType Mode; /**< Original startup application-mode argument. */
     } service_start_os;   /**< Failed StartOS parameter snapshot. */
-    struct {
+    struct
+    {
         StatusType Error;  /**< Original shutdown reason. */
     } service_shutdown_os; /**< Failed ShutdownOS parameter snapshot. */
-    struct {
+    struct
+    {
         TaskRefType TaskID; /**< Original Task identifier or output pointer for the selected failed
                                service. */
     } service_get_task_id;  /**< Failed GetTaskID parameter snapshot. */
-    struct {
-        TaskType TaskID; /**< Original Task identifier or output pointer for the selected failed
-                            service. */
+    struct
+    {
+        TaskType TaskID;        /**< Original Task identifier or output pointer for the selected failed
+                                   service. */
         TaskStateRefType State; /**< Original Task-state output pointer; may be NULL on refusal. */
     } service_get_task_state;   /**< Failed GetTaskState parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID;     /**< Original Task identifier or output pointer for the selected failed
                                 service. */
     } service_activate_task; /**< Failed ActivateTask parameter snapshot. */
-    struct {
+    struct
+    {
         uint8 reserved;       /**< Reserved zero byte for an argument-free service. */
     } service_terminate_task; /**< Failed TerminateTask parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID;  /**< Original Task identifier or output pointer for the selected failed
                              service. */
     } service_chain_task; /**< Failed ChainTask parameter snapshot. */
-    struct {
+    struct
+    {
         ResourceType ResID; /**< Original resource identifier; may be invalid. */
     } service_get_resource; /**< Failed GetResource parameter snapshot. */
-    struct {
+    struct
+    {
         ResourceType ResID;     /**< Original resource identifier; may be invalid. */
     } service_release_resource; /**< Failed ReleaseResource parameter snapshot. */
-    struct {
+    struct
+    {
         uint8 reserved; /**< Reserved zero byte for an argument-free service. */
     } service_schedule; /**< Failed Schedule parameter snapshot. */
-    struct {
+    struct
+    {
         EventMaskType Mask; /**< Original event-bit mask. */
     } service_wait_event;   /**< Failed WaitEvent parameter snapshot. */
-    struct {
+    struct
+    {
         EventMaskType Mask; /**< Original event-bit mask. */
     } service_clear_event;  /**< Failed ClearEvent parameter snapshot. */
-    struct {
+    struct
+    {
         TaskType TaskID;    /**< Original Task identifier or output pointer for the selected failed
                                service. */
         EventMaskType Mask; /**< Original event-bit mask. */
     } service_set_event;    /**< Failed SetEvent parameter snapshot. */
-    struct {
-        TaskType TaskID; /**< Original Task identifier or output pointer for the selected failed
-                            service. */
+    struct
+    {
+        TaskType TaskID;        /**< Original Task identifier or output pointer for the selected failed
+                                   service. */
         EventMaskRefType Event; /**< Original event-mask output pointer; may be NULL on refusal. */
     } service_get_event;        /**< Failed GetEvent parameter snapshot. */
-    struct {
+    struct
+    {
         CounterType CounterID;   /**< Original Counter identifier; may be invalid. */
     } service_increment_counter; /**< Failed IncrementCounter parameter snapshot. */
-    struct {
-        CounterType CounterID; /**< Original Counter identifier; may be invalid. */
-        TickRefType Value; /**< Original Counter sample/result pointer; may be NULL on refusal. */
+    struct
+    {
+        CounterType CounterID;   /**< Original Counter identifier; may be invalid. */
+        TickRefType Value;       /**< Original Counter sample/result pointer; may be NULL on refusal. */
     } service_get_counter_value; /**< Failed GetCounterValue parameter snapshot. */
-    struct {
-        CounterType CounterID; /**< Original Counter identifier; may be invalid. */
-        TickRefType Value; /**< Original Counter sample/result pointer; may be NULL on refusal. */
-        TickRefType
-            ElapsedValue; /**< Original elapsed-tick output pointer; may be NULL on refusal. */
-    } service_get_elapsed_value; /**< Failed GetElapsedValue parameter snapshot. */
-    struct {
-        AlarmType AlarmID;     /**< Original Alarm identifier; may be invalid. */
-        AlarmBaseRefType Info; /**< Original AlarmBase output pointer; may be NULL on refusal. */
-    } service_get_alarm_base;  /**< Failed GetAlarmBase parameter snapshot. */
-    struct {
-        AlarmType AlarmID; /**< Original Alarm identifier; may be invalid. */
-        TickRefType
-            Tick; /**< Original Alarm remaining-tick output pointer; may be NULL on refusal. */
-    } service_get_alarm; /**< Failed GetAlarm parameter snapshot. */
-    struct {
-        AlarmType AlarmID;  /**< Original Alarm identifier; may be invalid. */
-        TickType Increment; /**< Original relative Alarm increment in Counter ticks. */
-        TickType Cycle; /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
+    struct
+    {
+        CounterType CounterID;    /**< Original Counter identifier; may be invalid. */
+        TickRefType Value;        /**< Original Counter sample/result pointer; may be NULL on refusal. */
+        TickRefType ElapsedValue; /**< Original elapsed-tick output pointer; may be NULL on refusal. */
+    } service_get_elapsed_value;  /**< Failed GetElapsedValue parameter snapshot. */
+    struct
+    {
+        AlarmType        AlarmID; /**< Original Alarm identifier; may be invalid. */
+        AlarmBaseRefType Info;    /**< Original AlarmBase output pointer; may be NULL on refusal. */
+    } service_get_alarm_base;     /**< Failed GetAlarmBase parameter snapshot. */
+    struct
+    {
+        AlarmType   AlarmID; /**< Original Alarm identifier; may be invalid. */
+        TickRefType Tick;    /**< Original Alarm remaining-tick output pointer; may be NULL on refusal. */
+    } service_get_alarm;     /**< Failed GetAlarm parameter snapshot. */
+    struct
+    {
+        AlarmType AlarmID;   /**< Original Alarm identifier; may be invalid. */
+        TickType  Increment; /**< Original relative Alarm increment in Counter ticks. */
+        TickType  Cycle;     /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
     } service_set_rel_alarm; /**< Failed SetRelAlarm parameter snapshot. */
-    struct {
-        AlarmType AlarmID; /**< Original Alarm identifier; may be invalid. */
-        TickType Start;    /**< Original absolute Counter tick value. */
-        TickType Cycle; /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
+    struct
+    {
+        AlarmType AlarmID;   /**< Original Alarm identifier; may be invalid. */
+        TickType  Start;     /**< Original absolute Counter tick value. */
+        TickType  Cycle;     /**< Original cyclic Alarm period in Counter ticks; zero means one-shot. */
     } service_set_abs_alarm; /**< Failed SetAbsAlarm parameter snapshot. */
-    struct {
+    struct
+    {
         AlarmType AlarmID;  /**< Original Alarm identifier; may be invalid. */
     } service_cancel_alarm; /**< Failed CancelAlarm parameter snapshot. */
-    struct {
-        ScheduleTableType
-            ScheduleTableID;            /**< Original ScheduleTable identifier; may be invalid. */
-        TickType Offset;                /**< Original relative table offset in Counter ticks. */
-    } service_start_schedule_table_rel; /**< Failed StartScheduleTableRel parameter snapshot. */
-    struct {
-        ScheduleTableType
-            ScheduleTableID;            /**< Original ScheduleTable identifier; may be invalid. */
-        TickType Start;                 /**< Original absolute Counter tick value. */
-    } service_start_schedule_table_abs; /**< Failed StartScheduleTableAbs parameter snapshot. */
-    struct {
-        ScheduleTableType
-            ScheduleTableID;       /**< Original ScheduleTable identifier; may be invalid. */
-    } service_stop_schedule_table; /**< Failed StopScheduleTable parameter snapshot. */
-    struct {
+    struct
+    {
+        ScheduleTableType ScheduleTableID; /**< Original ScheduleTable identifier; may be invalid. */
+        TickType          Offset;          /**< Original relative table offset in Counter ticks. */
+    } service_start_schedule_table_rel;    /**< Failed StartScheduleTableRel parameter snapshot. */
+    struct
+    {
+        ScheduleTableType ScheduleTableID; /**< Original ScheduleTable identifier; may be invalid. */
+        TickType          Start;           /**< Original absolute Counter tick value. */
+    } service_start_schedule_table_abs;    /**< Failed StartScheduleTableAbs parameter snapshot. */
+    struct
+    {
+        ScheduleTableType ScheduleTableID; /**< Original ScheduleTable identifier; may be invalid. */
+    } service_stop_schedule_table;         /**< Failed StopScheduleTable parameter snapshot. */
+    struct
+    {
         ScheduleTableType source_table_id;    /**< Original source table identifier. */
         ScheduleTableType successor_table_id; /**< Original successor table identifier. */
     } service_next_schedule_table;            /**< Failed NextScheduleTable parameter snapshot. */
-    struct {
-        ScheduleTableType
-            ScheduleTableID; /**< Original ScheduleTable identifier; may be invalid. */
-        ScheduleTableStatusRefType
-            ScheduleStatus; /**< Original table-state output pointer; may be NULL on refusal. */
-    } service_get_schedule_table_status; /**< Failed GetScheduleTableStatus parameter snapshot. */
+    struct
+    {
+        ScheduleTableType          ScheduleTableID; /**< Original ScheduleTable identifier; may be invalid. */
+        ScheduleTableStatusRefType ScheduleStatus;  /**< Original table-state output pointer; may be NULL on refusal. */
+    } service_get_schedule_table_status;            /**< Failed GetScheduleTableStatus parameter snapshot. */
 } Os_ErrorParametersType;
 
 #define OS_START_SEC_CODE
@@ -356,8 +381,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_EnableInterruptSource_ISRID() \
-    (Os_ErrorParametersCurrent()->service_enable_interrupt_source.ISRID)
+#define OSError_EnableInterruptSource_ISRID() (Os_ErrorParametersCurrent()->service_enable_interrupt_source.ISRID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ClearPending of EnableInterruptSource (OSEK OS 2.2.3 13.8.4).
  * @return Captured ClearPending value, including its original pointer value when applicable.
@@ -378,8 +402,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_DisableInterruptSource_ISRID() \
-    (Os_ErrorParametersCurrent()->service_disable_interrupt_source.ISRID)
+#define OSError_DisableInterruptSource_ISRID() (Os_ErrorParametersCurrent()->service_disable_interrupt_source.ISRID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ISRID of ClearPendingInterrupt (OSEK OS 2.2.3 13.8.4).
  * @return Captured ISRID value, including its original pointer value when applicable.
@@ -389,8 +412,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_ClearPendingInterrupt_ISRID() \
-    (Os_ErrorParametersCurrent()->service_clear_pending_interrupt.ISRID)
+#define OSError_ClearPendingInterrupt_ISRID() (Os_ErrorParametersCurrent()->service_clear_pending_interrupt.ISRID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Mode of StartOS (OSEK OS 2.2.3 13.8.4).
  * @return Captured Mode value, including its original pointer value when applicable.
@@ -485,8 +507,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_ReleaseResource_ResID() \
-    (Os_ErrorParametersCurrent()->service_release_resource.ResID)
+#define OSError_ReleaseResource_ResID() (Os_ErrorParametersCurrent()->service_release_resource.ResID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Mask of WaitEvent (OSEK OS 2.2.3 13.8.4).
  * @return Captured Mask value, including its original pointer value when applicable.
@@ -558,8 +579,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_IncrementCounter_CounterID() \
-    (Os_ErrorParametersCurrent()->service_increment_counter.CounterID)
+#define OSError_IncrementCounter_CounterID() (Os_ErrorParametersCurrent()->service_increment_counter.CounterID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured CounterID of GetCounterValue (OSEK OS 2.2.3 13.8.4).
  * @return Captured CounterID value, including its original pointer value when applicable.
@@ -569,8 +589,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetCounterValue_CounterID() \
-    (Os_ErrorParametersCurrent()->service_get_counter_value.CounterID)
+#define OSError_GetCounterValue_CounterID() (Os_ErrorParametersCurrent()->service_get_counter_value.CounterID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Value of GetCounterValue (OSEK OS 2.2.3 13.8.4).
  * @return Captured Value value, including its original pointer value when applicable.
@@ -580,8 +599,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetCounterValue_Value() \
-    (Os_ErrorParametersCurrent()->service_get_counter_value.Value)
+#define OSError_GetCounterValue_Value() (Os_ErrorParametersCurrent()->service_get_counter_value.Value)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured CounterID of GetElapsedValue (OSEK OS 2.2.3 13.8.4).
  * @return Captured CounterID value, including its original pointer value when applicable.
@@ -591,8 +609,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetElapsedValue_CounterID() \
-    (Os_ErrorParametersCurrent()->service_get_elapsed_value.CounterID)
+#define OSError_GetElapsedValue_CounterID() (Os_ErrorParametersCurrent()->service_get_elapsed_value.CounterID)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Value of GetElapsedValue (OSEK OS 2.2.3 13.8.4).
  * @return Captured Value value, including its original pointer value when applicable.
@@ -602,8 +619,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetElapsedValue_Value() \
-    (Os_ErrorParametersCurrent()->service_get_elapsed_value.Value)
+#define OSError_GetElapsedValue_Value() (Os_ErrorParametersCurrent()->service_get_elapsed_value.Value)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ElapsedValue of GetElapsedValue (OSEK OS 2.2.3 13.8.4).
  * @return Captured ElapsedValue value, including its original pointer value when applicable.
@@ -613,8 +629,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_GetElapsedValue_ElapsedValue() \
-    (Os_ErrorParametersCurrent()->service_get_elapsed_value.ElapsedValue)
+#define OSError_GetElapsedValue_ElapsedValue() (Os_ErrorParametersCurrent()->service_get_elapsed_value.ElapsedValue)
 /* MR12 RULE 2.5 VIOLATION: OSEK 11.2 requires this first-object-id macro, restricted to ErrorHook.
  */
 /** Read the captured AlarmID of GetAlarmBase (OSEK OS 2.2.3 13.8.4).
@@ -677,8 +692,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_SetRelAlarm_Increment() \
-    (Os_ErrorParametersCurrent()->service_set_rel_alarm.Increment)
+#define OSError_SetRelAlarm_Increment() (Os_ErrorParametersCurrent()->service_set_rel_alarm.Increment)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured Cycle of SetRelAlarm (OSEK OS 2.2.3 13.8.4).
  * @return Captured Cycle value, including its original pointer value when applicable.
@@ -751,8 +765,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StartScheduleTableRel_Offset() \
-    (Os_ErrorParametersCurrent()->service_start_schedule_table_rel.Offset)
+#define OSError_StartScheduleTableRel_Offset() (Os_ErrorParametersCurrent()->service_start_schedule_table_rel.Offset)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ScheduleTableID of StartScheduleTableAbs (OSEK OS 2.2.3 13.8.4).
  * @return Captured ScheduleTableID value, including its original pointer value when applicable.
@@ -773,8 +786,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * Ownership: borrows the failed call snapshot until ErrorHook returns; does not copy or own
  * pointed-to storage.
  */
-#define OSError_StartScheduleTableAbs_Start() \
-    (Os_ErrorParametersCurrent()->service_start_schedule_table_abs.Start)
+#define OSError_StartScheduleTableAbs_Start() (Os_ErrorParametersCurrent()->service_start_schedule_table_abs.Start)
 /* MR12 RULE 2.5 VIOLATION: the named ErrorHook getter retains its exact service-field binding. */
 /** Read the captured ScheduleTableID of StopScheduleTable (OSEK OS 2.2.3 13.8.4).
  * @return Captured ScheduleTableID value, including its original pointer value when applicable.

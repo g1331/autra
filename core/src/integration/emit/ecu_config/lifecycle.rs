@@ -26,7 +26,8 @@ fn render_stack_lifecycle_variant(
         let mut text = String::new();
         if testing {
             text.push_str(&format!(
-                r#"    if (Ecu_TargetTestFailStage({number}u) != 0) {{
+                r#"    if (Ecu_TargetTestFailStage({number}u) != 0)
+    {{
         return E_NOT_OK;
     }}
 "#
@@ -44,8 +45,8 @@ fn render_stack_lifecycle_variant(
         "RTE_Ecu_CODE Std_ReturnType {entry}(uint8 *reached)\n{{\n"
     ));
     config.push_str(
-        r#"
-    if ((reached == NULL_PTR) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK)) {
+        r#"    if ((reached == NULL_PTR) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK))
+    {
         return E_NOT_OK;
     }
     *reached = 0u;
@@ -55,7 +56,8 @@ fn render_stack_lifecycle_variant(
     config.push_str(
         r#"    SchM_Init(&Ecu_SchMConfig);
     SchM_Start();
-    if (Ecu_SchMReady() == FALSE) {
+    if (Ecu_SchMReady() == FALSE)
+    {
         return E_NOT_OK;
     }
 "#,
@@ -76,8 +78,9 @@ fn render_stack_lifecycle_variant(
 }
 RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
 {
-    if ((reached == NULL_PTR) || (*reached != 2u) ||
-        (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) || (Ecu_TargetIsOwner() == 0)) {
+    if ((reached == NULL_PTR) || (*reached != 2u) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) ||
+        (Ecu_TargetIsOwner() == 0))
+    {
         return E_NOT_OK;
     }
     EcuM_StartupTwo();
@@ -173,7 +176,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     }
     config.push_str(&stage(8));
     config.push_str(
-        r#"    if ((Rte_Start() != E_OK) || (Ecu_StartCommunication() != E_OK)) {
+        r#"    if ((Rte_Start() != E_OK) || (Ecu_StartCommunication() != E_OK))
+    {
         return E_NOT_OK;
     }
 "#,
@@ -186,7 +190,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
 }
 RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
 {
-    if ((Ecu_TargetIsOwner() == 0) || (Ecu_SchMTimingActive() == FALSE)) {
+    if ((Ecu_TargetIsOwner() == 0) || (Ecu_SchMTimingActive() == FALSE))
+    {
         return E_NOT_OK;
     }
 "#,
@@ -232,7 +237,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
             if active_mask.is_some() {
                 config.push_str("    }\n");
             }
-            config.push_str(&format!("    if ((events & {mask}u) != 0u) {{\n"));
+            config.push_str(&format!("    if ((events & {mask}u) != 0u)\n    {{\n"));
             active_mask = Some(mask);
         }
         config.push_str(&format!("        {symbol}\n"));
@@ -244,7 +249,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
             // Flush remains unconditional and before the next scheduled entity.
             config.push_str(
                 r#"    }
-    if (Can_HostFlush() != ECU_OK) {
+    if (Can_HostFlush() != ECU_OK)
+    {
         return E_NOT_OK;
     }
 "#,
@@ -295,7 +301,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
                 .ok_or_else(|| PlanDiagnostic::plan_premise(&activation.event))?;
             let mask = description.event_mask(event)?;
             config.push_str(&format!(
-                "    if ((events & {mask}u) != 0u) {{\n        {}\n    }}\n",
+                "    if ((events & {mask}u) != 0u)\n    {{\n        {}\n    }}\n",
                 composition.invocation(&activation.instance, &activation.symbol)
             ));
         }
@@ -352,7 +358,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     }
     stage3_retire.push_str(
         r#"Can_MainFunction_BusOff();
-        for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i) {
+        for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i)
+        {
             const Can_ControllerConfigType *controller = &Ecu_Policy.can_config->controllers[i];
             (void)Can_SetControllerMode(controller->controller, CAN_CS_STOPPED);
         }
@@ -368,7 +375,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     stage1_retire.push_str("SchM_Deinit();\n");
     retired.push((1, stage1_retire));
     for (number, body) in retired {
-        config.push_str(&format!("    if (reached >= {number}u) {{\n"));
+        config.push_str(&format!("    if (reached >= {number}u)\n    {{\n"));
         if testing {
             config.push_str(&format!("        Ecu_TargetTestRetire({number}u);\n"));
         }
@@ -618,7 +625,7 @@ pub(super) fn append_stack_lifecycle(
     let config = &mut source.public_functions;
     if description.dem.is_some() {
         config.push_str(
-            "#define DEM_START_SEC_CODE\n#include \"Dem_MemMap.h\"\nDEM_CODE Std_ReturnType Dem_CommitNvStore(void) { return Fls_HostStoreCommit(); }\n#define DEM_STOP_SEC_CODE\n#include \"Dem_MemMap.h\"\n",
+            "#define DEM_START_SEC_CODE\n#include \"Dem_MemMap.h\"\nDEM_CODE Std_ReturnType Dem_CommitNvStore(void)\n{\n    return Fls_HostStoreCommit();\n}\n#define DEM_STOP_SEC_CODE\n#include \"Dem_MemMap.h\"\n",
         );
     }
     for testing in [true, false] {

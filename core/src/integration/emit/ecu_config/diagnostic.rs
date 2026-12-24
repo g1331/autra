@@ -300,18 +300,26 @@ fn append_uds(
             if let Some(action) = action {
                 let symbol = &action.invoke.symbol;
                 let adapter = format!("Ecu_DcmRoutine_{symbol}");
+                let params = [
+                    "const uint8 *request".into(),
+                    "uint8 *response".into(),
+                    "Dcm_NegativeResponseCodeType *error".into(),
+                ];
+                let prototype = c_layout::signature(
+                    "static RTE_Dcm_CODE Std_ReturnType",
+                    &adapter,
+                    &params,
+                    ";",
+                    true,
+                );
                 let signature = c_layout::signature(
                     "static RTE_Dcm_CODE Std_ReturnType",
                     &adapter,
-                    &[
-                        "const uint8 *request".into(),
-                        "uint8 *response".into(),
-                        "Dcm_NegativeResponseCodeType *error".into(),
-                    ],
+                    &params,
                     "",
                     true,
                 );
-                declarations.push_str(&format!("{signature};\n"));
+                declarations.push_str(&format!("{prototype}\n"));
                 adapters.push_str(&format!("{signature}\n{{\n"));
                 let mut arguments = Vec::new();
                 if action.request_length == 0 {
@@ -338,9 +346,15 @@ fn append_uds(
                 entries.push("{0u, 0u, {0u, 0ull}, NULL_PTR}".into());
             }
         }
+        let actions_inline = format!("{{{}}}", entries.join(", "));
+        let actions_field = if actions_inline.len() + 9 <= 120 {
+            actions_inline
+        } else {
+            format!("{{{}}}", entries.join(",\n         "))
+        };
         routine_rows.push(c_layout::Item::Row(vec![
             format!("{}u", routine.id),
-            format!("{{{}}}", entries.join(", ")),
+            actions_field,
         ]));
     }
     if !adapters.is_empty() {
@@ -469,8 +483,7 @@ pub(super) fn client_api(
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: Reserve storage until the final indication. The descriptor is borrowed.
  */
-BufReq_ReturnType {prefix}_StartOfReception(
-    PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available);
+{start_of_rx}
 /** Consume a response segment or report remaining space on a zero-length query.
  * @param[in] id Response destination handle.
  * @param[in] info Borrowed segment descriptor.
@@ -481,8 +494,7 @@ BufReq_ReturnType {prefix}_StartOfReception(
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: Copy borrowed data before returning.
  */
-BufReq_ReturnType {prefix}_CopyRxData(
-    PduIdType id, const PduInfoType *info, PduLengthType *available);
+BufReq_ReturnType {prefix}_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available);
 /** Complete or discard the response identified by its destination handle.
  * @param[in] id Response destination handle.
  * @param[in] result E_OK for a complete response, E_NOT_OK on failure.
@@ -505,8 +517,7 @@ void {prefix}_TpRxIndication(PduIdType id, Std_ReturnType result);
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: The segment buffer is borrowed until return.
  */
-BufReq_ReturnType {prefix}_CopyTxData(
-    PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available);
+{copy_tx}
 /** Release request storage on success, failure or cancellation.
  * @param[in] id Request source handle.
  * @param[in] result E_OK for success, E_NOT_OK on failure or cancellation.
@@ -518,7 +529,31 @@ BufReq_ReturnType {prefix}_CopyTxData(
  * Ownership: The CDD may reuse request storage.
  */
 void {prefix}_TpTxConfirmation(PduIdType id, Std_ReturnType result);
-"#
+"#,
+        start_of_rx = c_layout::signature(
+            "BufReq_ReturnType",
+            &format!("{prefix}_StartOfReception"),
+            &[
+                "PduIdType id".into(),
+                "const PduInfoType *info".into(),
+                "PduLengthType length".into(),
+                "PduLengthType *available".into(),
+            ],
+            ";",
+            false,
+        ),
+        copy_tx = c_layout::signature(
+            "BufReq_ReturnType",
+            &format!("{prefix}_CopyTxData"),
+            &[
+                "PduIdType id".into(),
+                "const PduInfoType *info".into(),
+                "const RetryInfoType *retry".into(),
+                "PduLengthType *available".into(),
+            ],
+            ";",
+            false,
+        ),
     );
     let mut tables = String::new();
     if client.cancel_tx || client.cancel_rx {
@@ -601,7 +636,9 @@ PDUR_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType TxPduId, const PduInfoT
 PDUR_CODE Std_ReturnType {symbol}(PduIdType {pdu}PduId);
 "#
         ));
-        tables.push_str(&format!("extern const PduR_CancelRouteType {table}[PDUR_CDD_CHANNEL_COUNT] RTE_PduR_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n"));
+        tables.push_str(&format!(
+            "extern const PduR_CancelRouteType {table}[PDUR_CDD_CHANNEL_COUNT] RTE_PduR_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n"
+        ));
     }
     functions.push_str(&c_layout::section("PDUR", "PduR", "CODE", false));
     if !tables.is_empty() {

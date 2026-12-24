@@ -44,11 +44,13 @@
 
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE void Crc_GetVersionInfo(Std_VersionInfoType *Versioninfo)
+CRC_CODE void
+Crc_GetVersionInfo(Std_VersionInfoType *Versioninfo)
 {
-    if (Versioninfo != NULL_PTR) {
-        Versioninfo->vendorID = CRC_VENDOR_ID;
-        Versioninfo->moduleID = CRC_MODULE_ID;
+    if (Versioninfo != NULL_PTR)
+    {
+        Versioninfo->vendorID         = CRC_VENDOR_ID;
+        Versioninfo->moduleID         = CRC_MODULE_ID;
         Versioninfo->sw_major_version = CRC_SW_MAJOR_VERSION;
         Versioninfo->sw_minor_version = CRC_SW_MINOR_VERSION;
         Versioninfo->sw_patch_version = CRC_SW_PATCH_VERSION;

@@ -52,24 +52,30 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-static E2E_CODE boolean E2E_P02Valid(const E2E_P02ConfigType *config)
+static E2E_CODE boolean
+E2E_P02Valid(const E2E_P02ConfigType *config)
 {
-    return (config->DataLength >= 16u) && ((config->DataLength % 8u) == 0u) &&
-        (config->Offset == 0u) && (config->MaxDeltaCounterInit <= 15u);
+    return (config->DataLength >= 16u) && ((config->DataLength % 8u) == 0u) && (config->Offset == 0u) &&
+        (config->MaxDeltaCounterInit <= 15u);
 }
 
-static E2E_CODE uint8 E2E_P02Crc(const E2E_P02ConfigType *config, const uint8 *data, uint8 counter)
+static E2E_CODE uint8
+E2E_P02Crc(const E2E_P02ConfigType *config, const uint8 *data, uint8 counter)
 {
     const uint8 value = Crc_CalculateCRC8H2F(&data[1], (config->DataLength / 8u) - 1u, 0u, TRUE);
     return Crc_CalculateCRC8H2F(&config->DataIDList[counter], 1u, value, FALSE);
 }
 
-E2E_CODE Std_ReturnType E2E_P02ProtectInit(E2E_P02ProtectStateType *state)
+E2E_CODE Std_ReturnType
+E2E_P02ProtectInit(E2E_P02ProtectStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
-    if (state == NULL_PTR) {
+    if (state == NULL_PTR)
+    {
         result = E2E_E_INPUTERR_NULL;
-    } else {
+    }
+    else
+    {
         state->Counter = 0u;
     }
     return result;
@@ -79,28 +85,37 @@ E2E_CODE Std_ReturnType
 E2E_P02Protect(const E2E_P02ConfigType *config, E2E_P02ProtectStateType *state, uint8 *data)
 {
     Std_ReturnType result = E2E_E_OK;
-    if ((state == NULL_PTR) || (config == NULL_PTR) || (data == NULL_PTR)) {
+    if ((state == NULL_PTR) || (config == NULL_PTR) || (data == NULL_PTR))
+    {
         result = E2E_E_INPUTERR_NULL;
-    } else if (!E2E_P02Valid(config) || (state->Counter >= 16u)) {
+    }
+    else if (!E2E_P02Valid(config) || (state->Counter >= 16u))
+    {
         result = E2E_E_INPUTERR_WRONG;
-    } else {
+    }
+    else
+    {
         state->Counter = (state->Counter + 1u) % 16u;
-        data[1] = (data[1] & 240u) | state->Counter;
-        data[0] = E2E_P02Crc(config, data, state->Counter);
+        data[1]        = (data[1] & 240u) | state->Counter;
+        data[0]        = E2E_P02Crc(config, data, state->Counter);
     }
     return result;
 }
 
-E2E_CODE Std_ReturnType E2E_P02CheckInit(E2E_P02CheckStateType *state)
+E2E_CODE Std_ReturnType
+E2E_P02CheckInit(E2E_P02CheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
-    if (state == NULL_PTR) {
+    if (state == NULL_PTR)
+    {
         result = E2E_E_INPUTERR_NULL;
-    } else {
+    }
+    else
+    {
         *state = (E2E_P02CheckStateType){
             .NewDataAvailable = TRUE,
             .WaitForFirstData = TRUE,
-            .Status = E2E_P02STATUS_NONEWDATA};
+            .Status           = E2E_P02STATUS_NONEWDATA};
     }
     return result;
 }
@@ -109,14 +124,20 @@ E2E_CODE Std_ReturnType
 E2E_P02Check(const E2E_P02ConfigType *config, E2E_P02CheckStateType *state, const uint8 *data)
 {
     Std_ReturnType result = E2E_E_OK;
-    if ((state == NULL_PTR) || (config == NULL_PTR) || (data == NULL_PTR)) {
+    if ((state == NULL_PTR) || (config == NULL_PTR) || (data == NULL_PTR))
+    {
         result = E2E_E_INPUTERR_NULL;
-    } else if (!E2E_P02Valid(config)) {
+    }
+    else if (!E2E_P02Valid(config))
+    {
         result = E2E_E_INPUTERR_WRONG;
-    } else {
-        uint8 counter = 0u;
+    }
+    else
+    {
+        uint8   counter = 0u;
         boolean correct = FALSE;
-        if (state->NewDataAvailable) {
+        if (state->NewDataAvailable)
+        {
             counter = data[1] & 15u;
             correct = data[0] == E2E_P02Crc(config, data, counter);
         }
@@ -136,8 +157,10 @@ E2E_CODE E2E_PCheckStatusType
 E2E_P02MapStatusToSM(Std_ReturnType result, E2E_P02CheckStatusType status, boolean profileBehavior)
 {
     E2E_PCheckStatusType mapped = E2E_P_ERROR;
-    if (result == E2E_E_OK) {
-        switch (status) {
+    if (result == E2E_E_OK)
+    {
+        switch (status)
+        {
             case E2E_P02STATUS_OK:
             case E2E_P02STATUS_OKSOMELOST:
                 mapped = E2E_P_OK;

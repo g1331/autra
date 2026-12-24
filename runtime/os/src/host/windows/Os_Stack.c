@@ -38,8 +38,7 @@ OS_MEMMAP const Os_NativeStackType *const Os_ArtiStacks =
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Os_MemMap.h"
-OS_MEMMAP static CONTEXT
-    saved_contexts[OS_NATIVE_STACKS]; /**< Observer-owned stopped contexts; no Init reset. */
+OS_MEMMAP static CONTEXT saved_contexts[OS_NATIVE_STACKS]; /**< Observer-owned stopped contexts; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Os_MemMap.h"
 #define OS_START_SEC_CONST_64
@@ -50,7 +49,8 @@ OS_MEMMAP const uint64 Os_ArtiNativeContextSize =
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP const void *Os_StackSavedContext(const Os_NativeStackType *stack)
+OS_MEMMAP const void *
+Os_StackSavedContext(const Os_NativeStackType *stack)
 {
     const unsigned index = Os_StackIndex(stack);
     return (index < OS_NATIVE_STACKS) ? &saved_contexts[index] : NULL;
@@ -62,8 +62,7 @@ OS_MEMMAP const void *Os_StackSavedContext(const Os_NativeStackType *stack)
 OS_MEMMAP static volatile Os_Atomic32Type
     stack_published[OS_NATIVE_STACKS]; /**< Completed registration publication; no Init reset. */
 
-OS_MEMMAP static volatile Os_Atomic32Type
-    stack_count; /**< Atomic native record reservations; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type stack_count; /**< Atomic native record reservations; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
@@ -81,25 +80,21 @@ OS_MEMMAP static OS_HOST_THREAD_LOCAL Os_NativeStackType
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
-OS_MEMMAP Os_StackFaultType
-    Os_Fault; /**< First-fault winner snapshot, atomic publication; no Init reset. */
+OS_MEMMAP Os_StackFaultType Os_Fault; /**< First-fault winner snapshot, atomic publication; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_64
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 /* MR12 RULE 8.9 VIOLATION: the first-fault latch requires its own mapped VAR section. */
-OS_MEMMAP static volatile Os_Atomic32Type
-    fault_claimed; /**< Atomic first-fault claim; no Init reset. */
-OS_MEMMAP static volatile Os_Atomic32Type fault_count; /**< Atomic fault count; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type fault_claimed; /**< Atomic first-fault claim; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type fault_count;   /**< Atomic fault count; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
-OS_MEMMAP static HANDLE
-    fault_output; /**< Startup-only stdout handle for fatal writes; no Init reset. */
+OS_MEMMAP static HANDLE fault_output; /**< Startup-only stdout handle for fatal writes; no Init reset. */
 
-OS_MEMMAP static HANDLE
-    fault_error; /**< Startup-only stderr handle for fatal writes; no Init reset. */
+OS_MEMMAP static HANDLE fault_error; /**< Startup-only stderr handle for fatal writes; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_PTR
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_8
@@ -111,8 +106,7 @@ OS_MEMMAP static char fatal_text[256]; /**< Fatal-path winner owns this buffer; 
 #define OS_START_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 /* MR12 RULE 8.9 VIOLATION: the terminal-report latch requires its mapped atomic storage. */
-OS_MEMMAP static volatile Os_Atomic32Type
-    fatal_claimed; /**< Atomic terminal-report winner latch; no Init reset. */
+OS_MEMMAP static volatile Os_Atomic32Type fatal_claimed; /**< Atomic terminal-report winner latch; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_64
@@ -123,73 +117,85 @@ OS_MEMMAP static Os_StackFaultType fault_records[OS_NATIVE_STACKS]; /**< Per-act
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP int Os_StackHasFault(void)
+OS_MEMMAP int
+Os_StackHasFault(void)
 {
     return (InterlockedCompareExchange(&fault_count, 0, 0) > 0) ? 1 : 0;
 }
 
 /* MR12 RULE 8.7 VIOLATION: the native fault-counter observation export retains its target ABI. */
-OS_MEMMAP LONG Os_StackFaultCount(void) { return InterlockedCompareExchange(&fault_count, 0, 0); }
+OS_MEMMAP LONG
+Os_StackFaultCount(void)
+{
+    return InterlockedCompareExchange(&fault_count, 0, 0);
+}
 
-OS_MEMMAP const Os_NativeStackType *Os_StackCurrent(void) { return current_stack; }
+OS_MEMMAP const Os_NativeStackType *
+Os_StackCurrent(void)
+{
+    return current_stack;
+}
 
-OS_MEMMAP void Os_StackRecordBuffer(const StackType_t *top)
+OS_MEMMAP void
+Os_StackRecordBuffer(const StackType_t *top)
 {
     /* MR12 RULE 11.4 VIOLATION: numeric bounds compare disjoint native and kernel stack storage. */
     current_stack->kernel_buffer_high = (uintptr_t)&top[1];
-    current_stack->kernel_buffer_low = current_stack->kernel_buffer_high - (512u * sizeof(*top));
+    current_stack->kernel_buffer_low  = current_stack->kernel_buffer_high - (512u * sizeof(*top));
     if ((current_stack->reserve_low < current_stack->kernel_buffer_high) &&
-        (current_stack->high > current_stack->kernel_buffer_low)) {
+        (current_stack->high > current_stack->kernel_buffer_low))
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
 
-OS_MEMMAP static void publish_fault(
-    const Os_NativeStackType *record,
-    DWORD code,
-    uintptr_t sp,
-    uintptr_t address,
-    char origin)
+OS_MEMMAP static void
+publish_fault(const Os_NativeStackType *record, DWORD code, uintptr_t sp, uintptr_t address, char origin)
 {
     const unsigned index = Os_StackIndex(record);
-    if (index >= OS_NATIVE_STACKS) {
+    if (index >= OS_NATIVE_STACKS)
+    {
         ExitProcess(E_OS_STATE);
     }
     Os_StackFaultType *local = &fault_records[index];
-    local->thread_id = record->thread_id;
-    local->role = record->role;
-    local->exception = code;
-    local->origin = origin;
-    local->sp = sp;
-    local->address = address;
+    local->thread_id         = record->thread_id;
+    local->role              = record->role;
+    local->exception         = code;
+    local->origin            = origin;
+    local->sp                = sp;
+    local->address           = address;
     (void)InterlockedExchange(&local->published, 1);
-    if (InterlockedCompareExchange(&fault_claimed, 1, 0) == 0) {
+    if (InterlockedCompareExchange(&fault_claimed, 1, 0) == 0)
+    {
         Os_Fault.thread_id = record->thread_id;
-        Os_Fault.role = record->role;
+        Os_Fault.role      = record->role;
         Os_Fault.exception = code;
-        Os_Fault.origin = origin;
-        Os_Fault.sp = sp;
-        Os_Fault.address = address;
+        Os_Fault.origin    = origin;
+        Os_Fault.sp        = sp;
+        Os_Fault.address   = address;
         (void)InterlockedExchange(&Os_Fault.published, 1);
     }
     (void)InterlockedIncrement(&fault_count);
     Os_BackendStackFault((current_stack != NULL) ? current_stack->role : record->role);
 }
 
-OS_MEMMAP static LONG CALLBACK stack_exception(EXCEPTION_POINTERS *exception)
+OS_MEMMAP static LONG CALLBACK
+stack_exception(EXCEPTION_POINTERS *exception)
 {
-    DWORD code = exception->ExceptionRecord->ExceptionCode;
+    DWORD     code    = exception->ExceptionRecord->ExceptionCode;
     uintptr_t address = 0u;
-    if (current_stack == NULL) {
+    if (current_stack == NULL)
+    {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    if ((code == EXCEPTION_ACCESS_VIOLATION) &&
-        (exception->ExceptionRecord->NumberParameters >= 2u)) {
+    if ((code == EXCEPTION_ACCESS_VIOLATION) && (exception->ExceptionRecord->NumberParameters >= 2u))
+    {
         address = exception->ExceptionRecord->ExceptionInformation[1];
     }
     if ((code != EXCEPTION_STACK_OVERFLOW) &&
         !((code == EXCEPTION_ACCESS_VIOLATION) && (address >= current_stack->reserve_low) &&
-          (address < current_stack->committed_low))) {
+          (address < current_stack->committed_low)))
+    {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     /* Only preallocated stores and kernel events; never acquire the port mutex. */
@@ -202,10 +208,12 @@ OS_MEMMAP static LONG CALLBACK stack_exception(EXCEPTION_POINTERS *exception)
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void read_invalid_guarantee(void)
+OS_MEMMAP static void
+read_invalid_guarantee(void)
 {
     char injected[2] = {0};
-    if (GetEnvironmentVariableA("AUTOSAR_OS_BAD_GUARANTEE", injected, sizeof(injected)) == 1u) {
+    if (GetEnvironmentVariableA("AUTOSAR_OS_BAD_GUARANTEE", injected, sizeof(injected)) == 1u)
+    {
         invalid_guarantee_role = injected[0];
     }
 }
@@ -214,23 +222,29 @@ OS_MEMMAP static void read_invalid_guarantee(void)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static void read_invalid_guarantee(void) {}
+OS_MEMMAP static void
+read_invalid_guarantee(void)
+{
+}
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 #endif
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP void Os_StackInit(void)
+OS_MEMMAP void
+Os_StackInit(void)
 {
 
     SetErrorMode((UINT)SEM_FAILCRITICALERRORS | (UINT)SEM_NOGPFAULTERRORBOX);
     fault_output = GetStdHandle(STD_OUTPUT_HANDLE);
-    fault_error = GetStdHandle(STD_ERROR_HANDLE);
+    fault_error  = GetStdHandle(STD_ERROR_HANDLE);
     read_invalid_guarantee();
-    if (AddVectoredExceptionHandler(1u, &stack_exception) == NULL) {
+    if (AddVectoredExceptionHandler(1u, &stack_exception) == NULL)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
-    if (Os_StackRegister('S') == 0) {
+    if (Os_StackRegister('S') == 0)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
@@ -240,7 +254,8 @@ OS_MEMMAP void Os_StackInit(void)
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static ULONG native_stack_guarantee(char role)
+OS_MEMMAP static ULONG
+native_stack_guarantee(char role)
 {
     /* The injected value exceeds the actual reserve and must fail the native API. */
     return (invalid_guarantee_role == role) ? 0xffffffffu : 16384u;
@@ -250,7 +265,8 @@ OS_MEMMAP static ULONG native_stack_guarantee(char role)
 #else
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static ULONG native_stack_guarantee(char role)
+OS_MEMMAP static ULONG
+native_stack_guarantee(char role)
 {
     (void)role;
     return 16384u;
@@ -260,47 +276,57 @@ OS_MEMMAP static ULONG native_stack_guarantee(char role)
 #endif
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP int Os_StackRegister(char role)
+OS_MEMMAP int
+Os_StackRegister(char role)
 {
     MEMORY_BASIC_INFORMATION region;
-    uintptr_t cursor;
-    ULONG guarantee = native_stack_guarantee(role);
-    LONG index = InterlockedIncrement(&stack_count) - 1;
-    Os_NativeStackType *record;
-    if (index >= (LONG)OS_NATIVE_STACKS) {
+    uintptr_t                cursor;
+    ULONG                    guarantee = native_stack_guarantee(role);
+    LONG                     index     = InterlockedIncrement(&stack_count) - 1;
+    Os_NativeStackType      *record;
+    if (index >= (LONG)OS_NATIVE_STACKS)
+    {
         return 0;
     }
-    if (SetThreadStackGuarantee(&guarantee) == 0) {
+    if (SetThreadStackGuarantee(&guarantee) == 0)
+    {
         return 0;
     }
     record = &stacks[index];
-    if (VirtualQuery((const void *)&cursor, &region, sizeof(region)) != sizeof(region)) {
+    if (VirtualQuery((const void *)&cursor, &region, sizeof(region)) != sizeof(region))
+    {
         return 0;
     }
     const void *const allocation_base = region.AllocationBase;
-    record->thread_id = GetCurrentThreadId();
-    record->role = role;
+    record->thread_id                 = GetCurrentThreadId();
+    record->role                      = role;
     /* MR12 RULE 11.6 VIOLATION: VirtualQuery allocation addresses form the native numeric stack
      * bounds. */
-    record->reserve_low = (uintptr_t)region.AllocationBase;
-    cursor = record->reserve_low;
+    record->reserve_low   = (uintptr_t)region.AllocationBase;
+    cursor                = record->reserve_low;
     record->committed_low = UINTPTR_MAX;
-    for (;;) {
+    for (;;)
+    {
         /* MR12 RULE 11.6 VIOLATION: VirtualQuery consumes a checked numeric page address without
          * dereferencing it. */
         if ((VirtualQuery((const void *)cursor, &region, sizeof(region)) != sizeof(region)) ||
-            (region.RegionSize == 0u) || (region.RegionSize > (UINTPTR_MAX - cursor))) {
+            (region.RegionSize == 0u) || (region.RegionSize > (UINTPTR_MAX - cursor)))
+        {
             return 0;
         }
-        if (region.AllocationBase != allocation_base) {
+        if (region.AllocationBase != allocation_base)
+        {
             break;
         }
-        if (region.State == MEM_COMMIT) {
+        if (region.State == MEM_COMMIT)
+        {
             record->committed_bytes += region.RegionSize;
-            if (cursor < record->committed_low) {
+            if (cursor < record->committed_low)
+            {
                 record->committed_low = cursor;
             }
-            if ((region.Protect & (DWORD)PAGE_GUARD) != 0u) {
+            if ((region.Protect & (DWORD)PAGE_GUARD) != 0u)
+            {
                 record->guard += region.RegionSize;
             }
         }
@@ -310,79 +336,90 @@ OS_MEMMAP int Os_StackRegister(char role)
     uintptr_t sp;
     OS_HOST_STACK_POINTER(sp);
     if ((record->reserve_low >= record->high) || (record->committed_low >= record->high) ||
-        (sp < record->committed_low) || (sp >= record->high)) {
+        (sp < record->committed_low) || (sp >= record->high))
+    {
         return 0;
     }
     record->reserve = record->high - record->reserve_low;
-    guarantee = 0u;
-    if (SetThreadStackGuarantee(&guarantee) == 0) {
+    guarantee       = 0u;
+    if (SetThreadStackGuarantee(&guarantee) == 0)
+    {
         return 0;
     }
     record->guarantee = guarantee;
-    current_stack = record;
+    current_stack     = record;
     Os_StackCheck();
     (void)InterlockedExchange(&stack_published[index], 1);
     return 1;
 }
 
-OS_MEMMAP void Os_StackCheck(void)
+OS_MEMMAP void
+Os_StackCheck(void)
 {
-    uintptr_t sp;
+    uintptr_t                sp;
     MEMORY_BASIC_INFORMATION region;
     OS_HOST_STACK_POINTER(sp);
-    if (current_stack == NULL) {
+    if (current_stack == NULL)
+    {
         return; /* Public preparation before StartOS does not yet execute an OS task. */
     }
     boolean invalid = (sp < current_stack->reserve_low) || (sp >= current_stack->high);
-    if (!invalid) {
+    if (!invalid)
+    {
         /* MR12 RULE 11.6 VIOLATION: VirtualQuery checks native RSP metadata without dereferencing
          * the reconstructed pointer. */
         invalid = VirtualQuery((const void *)sp, &region, sizeof(region)) != sizeof(region);
     }
-    if (!invalid) {
-        invalid = (region.State != MEM_COMMIT) ||
-            ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
+    if (!invalid)
+    {
+        invalid = (region.State != MEM_COMMIT) || ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
     }
-    if (invalid) {
+    if (invalid)
+    {
         publish_fault(current_stack, 0u, sp, sp, 'M');
     }
     current_stack->sp = sp;
     ++current_stack->observations;
 }
 
-OS_MEMMAP void Os_StackObserve(HANDLE thread, const CONTEXT *context)
+OS_MEMMAP void
+Os_StackObserve(HANDLE thread, const CONTEXT *context)
 {
     DWORD id = GetThreadId(thread);
-    LONG i;
+    LONG  i;
     i = 0;
-    while ((i < InterlockedCompareExchange(&stack_count, 0, 0)) && (i < (LONG)OS_NATIVE_STACKS)) {
+    while ((i < InterlockedCompareExchange(&stack_count, 0, 0)) && (i < (LONG)OS_NATIVE_STACKS))
+    {
         Os_NativeStackType *record = &stacks[i];
-        if ((InterlockedCompareExchange(&stack_published[i], 0, 0) != 0) &&
-            (record->thread_id == id)) {
-            uintptr_t sp = (uintptr_t)context->Rsp;
+        if ((InterlockedCompareExchange(&stack_published[i], 0, 0) != 0) && (record->thread_id == id))
+        {
+            uintptr_t                sp = (uintptr_t)context->Rsp;
             MEMORY_BASIC_INFORMATION region;
-            boolean invalid = (sp < record->reserve_low) || (sp >= record->high);
-            if (!invalid) {
+            boolean                  invalid = (sp < record->reserve_low) || (sp >= record->high);
+            if (!invalid)
+            {
                 /* MR12 RULE 11.6 VIOLATION: VirtualQuery checks native RSP metadata without
                  * dereferencing the reconstructed pointer. */
                 invalid = VirtualQuery((const void *)sp, &region, sizeof(region)) != sizeof(region);
             }
-            if (!invalid) {
+            if (!invalid)
+            {
                 invalid = (region.State != MEM_COMMIT) ||
                     ((region.Protect & ((DWORD)PAGE_GUARD | (DWORD)PAGE_NOACCESS)) != 0u);
             }
-            if (invalid) {
+            if (invalid)
+            {
                 publish_fault(record, 0u, sp, sp, 'M');
             }
             record->sp = sp;
             /* GetThreadContext with CONTEXT_CONTROL writes only the control registers. */
             saved_contexts[i] = (CONTEXT){
                 .ContextFlags = context->ContextFlags,
-                .SegCs = context->SegCs,
-                .SegSs = context->SegSs,
-                .EFlags = context->EFlags,
-                .Rsp = context->Rsp,
-                .Rip = context->Rip,
+                .SegCs        = context->SegCs,
+                .SegSs        = context->SegSs,
+                .EFlags       = context->EFlags,
+                .Rsp          = context->Rsp,
+                .Rip          = context->Rip,
             };
             record->context_valid = 1u;
             ++record->observations;
@@ -414,63 +451,78 @@ OS_MEMMAP static const char fatal_suffix[] =
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_MEMMAP static int fatal_write(HANDLE handle, const char *data, size_t length)
+OS_MEMMAP static int
+fatal_write(HANDLE handle, const char *data, size_t length)
 {
     size_t offset = 0u;
-    int result = 1;
-    while ((offset < length) && (result != 0)) {
+    int    result = 1;
+    while ((offset < length) && (result != 0))
+    {
         DWORD written = 0u;
-        if ((WriteFile(handle, &data[offset], (DWORD)(length - offset), &written, NULL) == 0) ||
-            (written == 0u)) {
+        if ((WriteFile(handle, &data[offset], (DWORD)(length - offset), &written, NULL) == 0) || (written == 0u))
+        {
             result = 0;
-        } else {
+        }
+        else
+        {
             offset += written;
         }
     }
     return result;
 }
 
-OS_MEMMAP void Os_StackFatalExit(void)
+OS_MEMMAP void
+Os_StackFatalExit(void)
 {
-    size_t used = 0u, i;
+    size_t                   used  = 0u, i;
     const Os_StackFaultType *fault = &Os_Fault;
-    if (InterlockedCompareExchange(&fatal_claimed, 1, 0) != 0) {
+    if (InterlockedCompareExchange(&fatal_claimed, 1, 0) != 0)
+    {
         Sleep(INFINITE);
         (void)TerminateProcess(GetCurrentProcess(), E_OS_STACKFAULT);
         AUTRA_TRAP();
     }
-    if (InterlockedCompareExchange(&Os_Fault.published, 0, 0) == 0) {
-        for (i = 0u; i < OS_NATIVE_STACKS; ++i) {
-            if (InterlockedCompareExchange(&fault_records[i].published, 0, 0) != 0) {
+    if (InterlockedCompareExchange(&Os_Fault.published, 0, 0) == 0)
+    {
+        for (i = 0u; i < OS_NATIVE_STACKS; ++i)
+        {
+            if (InterlockedCompareExchange(&fault_records[i].published, 0, 0) != 0)
+            {
                 fault = &fault_records[i];
                 break;
             }
         }
     }
-    for (i = 0u; i < sizeof(fatal_prefix) - 1u; ++i) {
+    for (i = 0u; i < sizeof(fatal_prefix) - 1u; ++i)
+    {
         fatal_text[used] = fatal_prefix[i];
         ++used;
     }
     fatal_text[used] = fault->role;
     ++used;
-    for (i = 0u; i < sizeof(fatal_middle) - 1u; ++i) {
+    for (i = 0u; i < sizeof(fatal_middle) - 1u; ++i)
+    {
         fatal_text[used] = fatal_middle[i];
         ++used;
     }
-    for (i = 0u; i < 8u; ++i) {
+    for (i = 0u; i < 8u; ++i)
+    {
         fatal_text[used] = "0123456789ABCDEF"[(fault->exception >> (28u - (4u * i))) & 15u];
         ++used;
     }
-    for (i = 0u; i < sizeof(fatal_suffix) - 1u; ++i) {
+    for (i = 0u; i < sizeof(fatal_suffix) - 1u; ++i)
+    {
         fatal_text[used] = fatal_suffix[i];
         ++used;
     }
     /* No CRT/ordinary mutex/allocation or another Hook on exhausted control stacks. */
     int written = 0;
-    if ((fault_output != NULL) && (fault_output != INVALID_HANDLE_VALUE)) {
+    if ((fault_output != NULL) && (fault_output != INVALID_HANDLE_VALUE))
+    {
         written = fatal_write(fault_output, fatal_text, used);
     }
-    if (written == 0) {
+    if (written == 0)
+    {
         (void)fatal_write(fault_error, fatal_text, used);
     }
     /* DLL detach can exhaust the remaining VEH stack after both controllers overflow. */
@@ -479,9 +531,10 @@ OS_MEMMAP void Os_StackFatalExit(void)
     AUTRA_TRAP();
 }
 
-OS_MEMMAP static int report_stack(const Os_NativeStackType *record)
+OS_MEMMAP static int
+report_stack(const Os_NativeStackType *record)
 {
-    char storage[512];
+    char            storage[512];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
     Os_HostTextAppend(&text, "STACK role=");
     Os_HostTextByte(&text, record->role);
@@ -500,9 +553,10 @@ OS_MEMMAP static int report_stack(const Os_NativeStackType *record)
     return Os_HostTextWrite(&text);
 }
 
-OS_MEMMAP static int report_fault(const Os_StackFaultType *fault)
+OS_MEMMAP static int
+report_fault(const Os_StackFaultType *fault)
 {
-    char storage[256];
+    char            storage[256];
     Os_HostTextType text = {storage, sizeof(storage), 0u, 0};
     Os_HostTextAppend(&text, "FAULT role=");
     Os_HostTextByte(&text, fault->role);
@@ -517,23 +571,29 @@ OS_MEMMAP static int report_fault(const Os_StackFaultType *fault)
     return Os_HostTextWrite(&text);
 }
 
-OS_MEMMAP int Os_StackReport(void)
+OS_MEMMAP int
+Os_StackReport(void)
 {
-    int result = 0;
+    int  result = 0;
     LONG index;
     index = 0;
-    while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) &&
-           (index < (LONG)OS_NATIVE_STACKS)) {
-        if (InterlockedCompareExchange(&stack_published[index], 0, 0) != 0) {
-            if (report_stack(&stacks[index]) == 0) {
+    while ((index < InterlockedCompareExchange(&stack_count, 0, 0)) && (index < (LONG)OS_NATIVE_STACKS))
+    {
+        if (InterlockedCompareExchange(&stack_published[index], 0, 0) != 0)
+        {
+            if (report_stack(&stacks[index]) == 0)
+            {
                 result = -1;
             }
         }
         ++index;
     }
-    for (index = 0; index < (LONG)OS_NATIVE_STACKS; ++index) {
-        if (InterlockedCompareExchange(&fault_records[index].published, 0, 0) != 0) {
-            if (report_fault(&fault_records[index]) == 0) {
+    for (index = 0; index < (LONG)OS_NATIVE_STACKS; ++index)
+    {
+        if (InterlockedCompareExchange(&fault_records[index].published, 0, 0) != 0)
+        {
+            if (report_fault(&fault_records[index]) == 0)
+            {
                 result = -1;
             }
         }

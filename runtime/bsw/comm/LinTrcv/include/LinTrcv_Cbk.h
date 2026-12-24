@@ -57,8 +57,7 @@
  * Reentrancy: Reentrant for different networks.
  * Ownership: No caller storage is retained.
  */
-LINTRCV_CODE Std_ReturnType
-LinTrcv_IndicateWakeup(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType Reason);
+LINTRCV_CODE Std_ReturnType LinTrcv_IndicateWakeup(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType Reason);
 
 #define LINTRCV_STOP_SEC_CODE
 #include "LinTrcv_MemMap.h"

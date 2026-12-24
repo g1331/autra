@@ -38,6 +38,6 @@
  *  [03] PUBLIC TYPES
  * ============================================================================ */
 
-typedef uint16 FiM_FunctionIdType; /**< Function handle, independent of the table index. */
-typedef struct FiM_ConfigTag FiM_ConfigType; /**< Pre-compile selection accepts NULL_PTR only. */
+typedef uint16               FiM_FunctionIdType; /**< Function handle, independent of the table index. */
+typedef struct FiM_ConfigTag FiM_ConfigType;     /**< Pre-compile selection accepts NULL_PTR only. */
 #endif

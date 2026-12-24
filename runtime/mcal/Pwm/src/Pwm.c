@@ -59,11 +59,12 @@
  *  [04] PRIVATE TYPES
  * ============================================================================ */
 
-typedef struct {
-    Pwm_PeriodType period;            /**< Current active period in ticks. */
-    uint16 duty_cycle;                /**< Current clamped duty cycle in [0x0000..0x8000]. */
+typedef struct
+{
+    Pwm_PeriodType      period;       /**< Current active period in ticks. */
+    uint16              duty_cycle;   /**< Current clamped duty cycle in [0x0000..0x8000]. */
     Pwm_OutputStateType output_state; /**< Current effective output level. */
-    boolean in_idle;                  /**< TRUE when forced idle or period == 0u. */
+    boolean             in_idle;      /**< TRUE when forced idle or period == 0u. */
 } Pwm_ChannelRuntimeType;
 
 /* ============================================================================
@@ -93,12 +94,14 @@ static Pwm_ChannelRuntimeType pwm_channels[PWM_MAX_CHANNELS] PWM_VAR_CLEARED;
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 
-static PWM_CODE Pwm_OutputStateType pwm_invert(Pwm_OutputStateType state)
+static PWM_CODE Pwm_OutputStateType
+pwm_invert(Pwm_OutputStateType state)
 {
     return (state == PWM_HIGH) ? PWM_LOW : PWM_HIGH;
 }
 
-static PWM_CODE uint16 pwm_clamp_duty(uint16 duty)
+static PWM_CODE uint16
+pwm_clamp_duty(uint16 duty)
 {
     return (duty >= PWM_DUTY_MAX) ? PWM_DUTY_MAX : duty;
 }
@@ -107,29 +110,34 @@ static PWM_CODE Pwm_OutputStateType
 pwm_compute_output(const Pwm_ChannelConfigType *cfg, Pwm_PeriodType period, uint16 duty)
 {
     Pwm_OutputStateType output = cfg->idle_state;
-    if (period != 0u) {
+    if (period != 0u)
+    {
         output = (duty == PWM_DUTY_MIN) ? pwm_invert(cfg->polarity) : cfg->polarity;
     }
     return output;
 }
 
-static PWM_CODE boolean pwm_valid_output(Pwm_OutputStateType state)
+static PWM_CODE boolean
+pwm_valid_output(Pwm_OutputStateType state)
 {
     return (state == PWM_LOW) || (state == PWM_HIGH);
 }
 
-static PWM_CODE boolean pwm_valid_config(const Pwm_ConfigType *config)
+static PWM_CODE boolean
+pwm_valid_config(const Pwm_ConfigType *config)
 {
-    boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) &&
-        (config->channel_count != 0u) && (config->channel_count <= PWM_MAX_CHANNELS);
-    for (uint16 i = 0u; (ok == TRUE) && (i < config->channel_count); ++i) {
+    boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
+        (config->channel_count <= PWM_MAX_CHANNELS);
+    for (uint16 i = 0u; (ok == TRUE) && (i < config->channel_count); ++i)
+    {
         const Pwm_ChannelConfigType *ch = &config->channels[i];
-        ok = ((ch->channel_class == PWM_VARIABLE_PERIOD) ||
-              (ch->channel_class == PWM_FIXED_PERIOD)) &&
+        ok = ((ch->channel_class == PWM_VARIABLE_PERIOD) || (ch->channel_class == PWM_FIXED_PERIOD)) &&
             (ch->default_duty_cycle <= PWM_DUTY_MAX) && pwm_valid_output(ch->polarity) &&
             pwm_valid_output(ch->idle_state);
-        for (uint16 j = 0u; (ok == TRUE) && (j < i); ++j) {
-            if (config->channels[j].channel_id == ch->channel_id) {
+        for (uint16 j = 0u; (ok == TRUE) && (j < i); ++j)
+        {
+            if (config->channels[j].channel_id == ch->channel_id)
+            {
                 ok = FALSE;
             }
         }
@@ -138,11 +146,14 @@ static PWM_CODE boolean pwm_valid_config(const Pwm_ConfigType *config)
 }
 
 /* Called under PWM_STATE when pwm_config != NULL_PTR. */
-static PWM_CODE uint16 pwm_find_slot(Pwm_ChannelType channel)
+static PWM_CODE uint16
+pwm_find_slot(Pwm_ChannelType channel)
 {
     uint16 slot = PWM_MAX_CHANNELS;
-    for (uint16 i = 0u; i < pwm_config->channel_count; ++i) {
-        if (pwm_config->channels[i].channel_id == channel) {
+    for (uint16 i = 0u; i < pwm_config->channel_count; ++i)
+    {
+        if (pwm_config->channels[i].channel_id == channel)
+        {
             slot = i;
             break;
         }
@@ -150,9 +161,11 @@ static PWM_CODE uint16 pwm_find_slot(Pwm_ChannelType channel)
     return slot;
 }
 
-static PWM_CODE void pwm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
+static PWM_CODE void
+pwm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
-    if ((enabled == TRUE) && (error_id != PWM_ERROR_NONE)) {
+    if ((enabled == TRUE) && (error_id != PWM_ERROR_NONE))
+    {
         (void)Det_ReportError(PWM_MODULE_ID, PWM_INSTANCE_ID, api_id, error_id);
     }
 }
@@ -161,50 +174,62 @@ static PWM_CODE void pwm_report_det(boolean enabled, uint8 api_id, uint8 error_i
  *  [07] PUBLIC API
  * ============================================================================ */
 
-PWM_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr)
+PWM_CODE void
+Pwm_Init(const Pwm_ConfigType *ConfigPtr)
 {
-    boolean det_enabled = TRUE;
-    uint8 det_error = PWM_ERROR_NONE;
-    const boolean config_ok = pwm_valid_config(ConfigPtr);
+    boolean       det_enabled = TRUE;
+    uint8         det_error   = PWM_ERROR_NONE;
+    const boolean config_ok   = pwm_valid_config(ConfigPtr);
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config != NULL_PTR) {
+    if (pwm_config != NULL_PTR)
+    {
         det_enabled = pwm_config->dev_error_detect;
-        det_error = PWM_E_ALREADY_INITIALIZED;
-    } else if (config_ok == FALSE) {
-        if (ConfigPtr != NULL_PTR) {
+        det_error   = PWM_E_ALREADY_INITIALIZED;
+    }
+    else if (config_ok == FALSE)
+    {
+        if (ConfigPtr != NULL_PTR)
+        {
             det_enabled = ConfigPtr->dev_error_detect;
         }
         det_error = PWM_E_INIT_FAILED;
-    } else {
+    }
+    else
+    {
         pwm_config = ConfigPtr;
-        for (uint16 i = 0u; i < ConfigPtr->channel_count; ++i) {
-            const Pwm_ChannelConfigType *ch = &ConfigPtr->channels[i];
-            const uint16 duty = pwm_clamp_duty(ch->default_duty_cycle);
-            pwm_channels[i].period = ch->default_period;
-            pwm_channels[i].duty_cycle = (ch->default_period == 0u) ? PWM_DUTY_MIN : duty;
-            pwm_channels[i].in_idle = (ch->default_period == 0u) ? TRUE : FALSE;
-            pwm_channels[i].output_state =
-                pwm_compute_output(ch, ch->default_period, pwm_channels[i].duty_cycle);
+        for (uint16 i = 0u; i < ConfigPtr->channel_count; ++i)
+        {
+            const Pwm_ChannelConfigType *ch   = &ConfigPtr->channels[i];
+            const uint16                 duty = pwm_clamp_duty(ch->default_duty_cycle);
+            pwm_channels[i].period            = ch->default_period;
+            pwm_channels[i].duty_cycle        = (ch->default_period == 0u) ? PWM_DUTY_MIN : duty;
+            pwm_channels[i].in_idle           = (ch->default_period == 0u) ? TRUE : FALSE;
+            pwm_channels[i].output_state      = pwm_compute_output(ch, ch->default_period, pwm_channels[i].duty_cycle);
         }
     }
     SchM_Exit_Pwm_PWM_STATE();
     pwm_report_det(det_enabled, PWM_SID_INIT, det_error);
 }
 
-PWM_CODE void Pwm_DeInit(void)
+PWM_CODE void
+Pwm_DeInit(void)
 {
     boolean det_enabled = TRUE;
-    uint8 det_error = PWM_ERROR_NONE;
+    uint8   det_error   = PWM_ERROR_NONE;
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config == NULL_PTR) {
+    if (pwm_config == NULL_PTR)
+    {
         det_error = PWM_E_UNINIT;
-    } else {
+    }
+    else
+    {
         det_enabled = pwm_config->dev_error_detect;
-        for (uint16 i = 0u; i < pwm_config->channel_count; ++i) {
-            pwm_channels[i].period = 0u;
-            pwm_channels[i].duty_cycle = PWM_DUTY_MIN;
+        for (uint16 i = 0u; i < pwm_config->channel_count; ++i)
+        {
+            pwm_channels[i].period       = 0u;
+            pwm_channels[i].duty_cycle   = PWM_DUTY_MIN;
             pwm_channels[i].output_state = pwm_config->channels[i].idle_state;
-            pwm_channels[i].in_idle = TRUE;
+            pwm_channels[i].in_idle      = TRUE;
         }
         pwm_config = NULL_PTR;
     }
@@ -212,42 +237,54 @@ PWM_CODE void Pwm_DeInit(void)
     pwm_report_det(det_enabled, PWM_SID_DEINIT, det_error);
 }
 
-PWM_CODE void Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo)
+PWM_CODE void
+Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     boolean det_enabled = TRUE;
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config != NULL_PTR) {
+    if (pwm_config != NULL_PTR)
+    {
         det_enabled = pwm_config->dev_error_detect;
     }
     SchM_Exit_Pwm_PWM_STATE();
-    if (versioninfo == NULL_PTR) {
+    if (versioninfo == NULL_PTR)
+    {
         pwm_report_det(det_enabled, PWM_SID_GET_VERSION_INFO, PWM_E_PARAM_POINTER);
-    } else {
-        versioninfo->vendorID = PWM_VENDOR_ID;
-        versioninfo->moduleID = PWM_MODULE_ID;
+    }
+    else
+    {
+        versioninfo->vendorID         = PWM_VENDOR_ID;
+        versioninfo->moduleID         = PWM_MODULE_ID;
         versioninfo->sw_major_version = PWM_SW_MAJOR_VERSION;
         versioninfo->sw_minor_version = PWM_SW_MINOR_VERSION;
         versioninfo->sw_patch_version = PWM_SW_PATCH_VERSION;
     }
 }
 
-PWM_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle)
+PWM_CODE void
+Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle)
 {
     boolean det_enabled = TRUE;
-    uint8 det_error = PWM_ERROR_NONE;
+    uint8   det_error   = PWM_ERROR_NONE;
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config == NULL_PTR) {
+    if (pwm_config == NULL_PTR)
+    {
         det_error = PWM_E_UNINIT;
-    } else {
-        det_enabled = pwm_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled       = pwm_config->dev_error_detect;
         const uint16 slot = pwm_find_slot(ChannelNumber);
-        if (slot >= PWM_MAX_CHANNELS) {
+        if (slot >= PWM_MAX_CHANNELS)
+        {
             det_error = PWM_E_PARAM_CHANNEL;
-        } else {
-            const Pwm_ChannelConfigType *cfg = &pwm_config->channels[slot];
-            const uint16 duty = pwm_clamp_duty(DutyCycle);
-            pwm_channels[slot].duty_cycle = (pwm_channels[slot].period == 0u) ? PWM_DUTY_MIN : duty;
-            pwm_channels[slot].in_idle = (pwm_channels[slot].period == 0u) ? TRUE : FALSE;
+        }
+        else
+        {
+            const Pwm_ChannelConfigType *cfg  = &pwm_config->channels[slot];
+            const uint16                 duty = pwm_clamp_duty(DutyCycle);
+            pwm_channels[slot].duty_cycle     = (pwm_channels[slot].period == 0u) ? PWM_DUTY_MIN : duty;
+            pwm_channels[slot].in_idle        = (pwm_channels[slot].period == 0u) ? TRUE : FALSE;
             pwm_channels[slot].output_state =
                 pwm_compute_output(cfg, pwm_channels[slot].period, pwm_channels[slot].duty_cycle);
         }
@@ -256,50 +293,63 @@ PWM_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle)
     pwm_report_det(det_enabled, PWM_SID_SET_DUTY_CYCLE, det_error);
 }
 
-PWM_CODE void Pwm_SetPeriodAndDuty(
-    Pwm_ChannelType ChannelNumber,
-    Pwm_PeriodType Period,
-    uint16 DutyCycle)
+PWM_CODE void
+Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle)
 {
     boolean det_enabled = TRUE;
-    uint8 det_error = PWM_ERROR_NONE;
+    uint8   det_error   = PWM_ERROR_NONE;
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config == NULL_PTR) {
+    if (pwm_config == NULL_PTR)
+    {
         det_error = PWM_E_UNINIT;
-    } else {
-        det_enabled = pwm_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled       = pwm_config->dev_error_detect;
         const uint16 slot = pwm_find_slot(ChannelNumber);
-        if (slot >= PWM_MAX_CHANNELS) {
+        if (slot >= PWM_MAX_CHANNELS)
+        {
             det_error = PWM_E_PARAM_CHANNEL;
-        } else if (pwm_config->channels[slot].channel_class != PWM_VARIABLE_PERIOD) {
+        }
+        else if (pwm_config->channels[slot].channel_class != PWM_VARIABLE_PERIOD)
+        {
             det_error = PWM_E_PERIOD_UNCHANGEABLE;
-        } else {
-            const Pwm_ChannelConfigType *cfg = &pwm_config->channels[slot];
-            const uint16 duty = (Period == 0u) ? PWM_DUTY_MIN : pwm_clamp_duty(DutyCycle);
-            pwm_channels[slot].period = Period;
-            pwm_channels[slot].duty_cycle = duty;
-            pwm_channels[slot].in_idle = (Period == 0u) ? TRUE : FALSE;
-            pwm_channels[slot].output_state = pwm_compute_output(cfg, Period, duty);
+        }
+        else
+        {
+            const Pwm_ChannelConfigType *cfg  = &pwm_config->channels[slot];
+            const uint16                 duty = (Period == 0u) ? PWM_DUTY_MIN : pwm_clamp_duty(DutyCycle);
+            pwm_channels[slot].period         = Period;
+            pwm_channels[slot].duty_cycle     = duty;
+            pwm_channels[slot].in_idle        = (Period == 0u) ? TRUE : FALSE;
+            pwm_channels[slot].output_state   = pwm_compute_output(cfg, Period, duty);
         }
     }
     SchM_Exit_Pwm_PWM_STATE();
     pwm_report_det(det_enabled, PWM_SID_SET_PERIOD_AND_DUTY, det_error);
 }
 
-PWM_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber)
+PWM_CODE void
+Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber)
 {
     boolean det_enabled = TRUE;
-    uint8 det_error = PWM_ERROR_NONE;
+    uint8   det_error   = PWM_ERROR_NONE;
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config == NULL_PTR) {
+    if (pwm_config == NULL_PTR)
+    {
         det_error = PWM_E_UNINIT;
-    } else {
-        det_enabled = pwm_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled       = pwm_config->dev_error_detect;
         const uint16 slot = pwm_find_slot(ChannelNumber);
-        if (slot >= PWM_MAX_CHANNELS) {
+        if (slot >= PWM_MAX_CHANNELS)
+        {
             det_error = PWM_E_PARAM_CHANNEL;
-        } else {
-            pwm_channels[slot].in_idle = TRUE;
+        }
+        else
+        {
+            pwm_channels[slot].in_idle      = TRUE;
             pwm_channels[slot].output_state = pwm_config->channels[slot].idle_state;
         }
     }
@@ -307,20 +357,27 @@ PWM_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber)
     pwm_report_det(det_enabled, PWM_SID_SET_OUTPUT_TO_IDLE, det_error);
 }
 
-PWM_CODE Pwm_OutputStateType Pwm_GetOutputState(Pwm_ChannelType ChannelNumber)
+PWM_CODE Pwm_OutputStateType
+Pwm_GetOutputState(Pwm_ChannelType ChannelNumber)
 {
-    Pwm_OutputStateType state = PWM_LOW;
-    boolean det_enabled = TRUE;
-    uint8 det_error = PWM_ERROR_NONE;
+    Pwm_OutputStateType state       = PWM_LOW;
+    boolean             det_enabled = TRUE;
+    uint8               det_error   = PWM_ERROR_NONE;
     SchM_Enter_Pwm_PWM_STATE();
-    if (pwm_config == NULL_PTR) {
+    if (pwm_config == NULL_PTR)
+    {
         det_error = PWM_E_UNINIT;
-    } else {
-        det_enabled = pwm_config->dev_error_detect;
+    }
+    else
+    {
+        det_enabled       = pwm_config->dev_error_detect;
         const uint16 slot = pwm_find_slot(ChannelNumber);
-        if (slot >= PWM_MAX_CHANNELS) {
+        if (slot >= PWM_MAX_CHANNELS)
+        {
             det_error = PWM_E_PARAM_CHANNEL;
-        } else {
+        }
+        else
+        {
             state = pwm_channels[slot].output_state;
         }
     }
@@ -333,18 +390,21 @@ PWM_CODE Std_ReturnType
 Pwm_GetVirtualChannelState(Pwm_ChannelType ChannelNumber, Pwm_ChannelStateType *StatePtr)
 {
     Std_ReturnType status = E_NOT_OK;
-    if (StatePtr != NULL_PTR) {
+    if (StatePtr != NULL_PTR)
+    {
         SchM_Enter_Pwm_PWM_STATE();
-        if (pwm_config != NULL_PTR) {
+        if (pwm_config != NULL_PTR)
+        {
             const uint16 slot = pwm_find_slot(ChannelNumber);
-            if (slot < PWM_MAX_CHANNELS) {
-                StatePtr->initialized = TRUE;
-                StatePtr->in_idle = pwm_channels[slot].in_idle;
-                StatePtr->period = pwm_channels[slot].period;
-                StatePtr->duty_cycle = pwm_channels[slot].duty_cycle;
-                StatePtr->output_state = pwm_channels[slot].output_state;
+            if (slot < PWM_MAX_CHANNELS)
+            {
+                StatePtr->initialized   = TRUE;
+                StatePtr->in_idle       = pwm_channels[slot].in_idle;
+                StatePtr->period        = pwm_channels[slot].period;
+                StatePtr->duty_cycle    = pwm_channels[slot].duty_cycle;
+                StatePtr->output_state  = pwm_channels[slot].output_state;
                 StatePtr->channel_class = pwm_config->channels[slot].channel_class;
-                status = E_OK;
+                status                  = E_OK;
             }
         }
         SchM_Exit_Pwm_PWM_STATE();

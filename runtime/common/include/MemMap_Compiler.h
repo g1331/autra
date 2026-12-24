@@ -61,8 +61,7 @@
  * Preconditions: declaration belongs to the indicated writable memory class.
  * Context: file scope. Reentrancy: compile-time only. Ownership: no runtime storage.
  */
-#define MEMMAP_ALLOCATE(section_name) \
-    __pragma(section(section_name, read, write)) __declspec(allocate(section_name))
+#define MEMMAP_ALLOCATE(section_name) __pragma(section(section_name, read, write)) __declspec(allocate(section_name))
 /** Select the compiler placement for a thread-local object.
  * @param[in] section_name Section name string literal.
  * @return Declaration attributes for the selected compiler.
@@ -106,7 +105,7 @@
  * Context: file scope. Reentrancy: compile-time only. Ownership: no runtime storage.
  */
 #define MEMMAP_MSVC_PRAGMA(directive)
-#define MEMMAP_ALLOCATE MEMMAP_DATA /**< GNU prefix allocation uses the same section attribute. */
+#define MEMMAP_ALLOCATE             MEMMAP_DATA /**< GNU prefix allocation uses the same section attribute. */
 /** Select the compiler placement for a thread-local object.
  * @param[in] section_name Section name string literal.
  * @return Declaration attributes for the selected compiler.

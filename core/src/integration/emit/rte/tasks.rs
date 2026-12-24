@@ -56,7 +56,7 @@ static Std_ReturnType {name}_result RTE_Rte_VAR_CLEARED_UNSPECIFIED;
         ));
         if pointer || array {
             checks.push_str(&format!(
-                "    if ({var} == NULL_PTR) {{\n        return E_NOT_OK;\n    }}\n"
+                "    if ({var} == NULL_PTR)\n    {{\n        return E_NOT_OK;\n    }}\n"
             ));
         }
         let indirect = if pointer { "*" } else { "" };
@@ -85,15 +85,18 @@ static Std_ReturnType {name}_result RTE_Rte_VAR_CLEARED_UNSPECIFIED;
         r#"{head}
 {{
     TaskType rte_server_caller = INVALID_TASK;
-    if (rte_lifecycle != RTE_LIFECYCLE_STARTED) {{
+    if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
+    {{
         return RTE_E_COM_STOPPED;
     }}
-    if ((GetTaskID(&rte_server_caller) != E_OK) || (rte_server_caller != {owner})) {{
+    if ((GetTaskID(&rte_server_caller) != E_OK) || (rte_server_caller != {owner}))
+    {{
         return E_NOT_OK;
     }}
 {checks}{request}    {name}_pending = TRUE;
     const StatusType rte_server_dispatch = {wake};
-    if ((rte_server_dispatch != E_OK) || ({name}_pending == TRUE)) {{
+    if ((rte_server_dispatch != E_OK) || ({name}_pending == TRUE))
+    {{
         {name}_pending = FALSE;
         return E_NOT_OK;
     }}
@@ -101,13 +104,25 @@ static Std_ReturnType {name}_result RTE_Rte_VAR_CLEARED_UNSPECIFIED;
 }}
 "#
     );
-    let mut dispatch = format!("if ({name}_pending == TRUE) {{\n");
+    let mut dispatch = format!("if ({name}_pending == TRUE)\n{{\n");
     let target = if op.application_errors.is_empty() {
         symbol.to_owned()
     } else {
         format!("{name}_result = {symbol}")
     };
-    dispatch.push_str(&c_layout::call("    ", &target, &args, ";"));
+    let outer_indent = if task.events.is_empty() {
+        "    "
+    } else {
+        "            "
+    };
+    let full_indent = format!("{outer_indent}    ");
+    let rendered_call = c_layout::call(&full_indent, &target, &args, ";");
+    for (idx, line) in rendered_call.lines().enumerate() {
+        if idx > 0 {
+            dispatch.push('\n');
+        }
+        dispatch.push_str(line.strip_prefix(outer_indent).unwrap_or(line));
+    }
     if op.application_errors.is_empty() {
         dispatch.push_str(&format!("\n    {name}_result = E_OK;"));
     }
@@ -171,30 +186,36 @@ pub(super) fn emit(
                     source.push_str(&format!("    {line}\n"));
                 }
             }
-            source.push_str("    const StatusType status = TerminateTask();\n    if (status != E_OK) {\n        ShutdownOS(status);\n    }\n");
+            source.push_str("    const StatusType status = TerminateTask();\n    if (status != E_OK)\n    {\n        ShutdownOS(status);\n    }\n");
         } else {
             let mut mask = 0;
             let mut body = String::new();
             for (_, event, code) in calls {
                 let bit = plan.event_mask(event)?;
                 mask |= bit;
-                body.push_str(&format!("        if ((events & {bit}u) != 0u) {{\n"));
+                body.push_str(&format!(
+                    "        if ((events & {bit}u) != 0u)\n        {{\n"
+                ));
                 for line in code.lines() {
                     body.push_str(&format!("            {line}\n"));
                 }
                 body.push_str("        }\n");
             }
             source.push_str(&format!(
-                r#"    for (;;) {{
+                r#"    for (;;)
+    {{
         EventMaskType events = 0u;
         StatusType status = WaitEvent({mask}u);
-        if (status == E_OK) {{
+        if (status == E_OK)
+        {{
             status = GetEvent({symbol}, &events);
         }}
-        if (status == E_OK) {{
+        if (status == E_OK)
+        {{
             status = ClearEvent(events & {mask}u);
         }}
-        if (status != E_OK) {{
+        if (status != E_OK)
+        {{
             ShutdownOS(status);
         }}
 {body}    }}

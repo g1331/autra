@@ -95,11 +95,11 @@ LIN_CODE Std_ReturnType Lin_HostGetChannelState(uint8 Channel, Lin_ChannelDiagSt
  * Ownership: Payload bytes are copied; no caller pointer is retained.
  */
 LIN_CODE Std_ReturnType Lin_HostSetSlaveResponse(
-    uint8 Channel,
-    uint8 FrameId,
-    const uint8 *Data,
+    uint8           Channel,
+    uint8           FrameId,
+    const uint8    *Data,
     Lin_FrameDlType Length,
-    boolean CorruptChecksum);
+    boolean         CorruptChecksum);
 
 /** Clear a previously staged simulated LIN slave response on a virtual LIN channel.
  * @param[in] Channel Configured numeric LIN channel identifier.

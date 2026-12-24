@@ -65,44 +65,48 @@
 typedef Ecu_StatusType (*Can_TxSinkType)(uint32 id, uint8 dlc, const uint8 *data);
 
 /** One selectable nominal rate. */
-typedef struct {
+typedef struct
+{
     uint16 id;      /**< CanControllerBaudRateConfigID. */
     uint32 bitrate; /**< Nominal bits per second. */
 } Can_BaudrateType;
 
 /** One generated CanController and its explicit CanIf binding. */
-typedef struct {
-    uint8 controller;              /**< Driver controller identifier. */
-    uint8 can_if;                  /**< CanIf controller used in callbacks. */
-    uint32 nominal_bitrate;        /**< Configured nominal rate in bit/s. */
-    uint32 data_bitrate;           /**< Configured FD rate in bit/s, zero for Classical. */
-    boolean brs;                   /**< Select FD data bitrate on transmission. */
-    const Can_BaudrateType *rates; /**< Selectable nominal rates. */
-    uint32 rate_count;             /**< Number of rate entries. */
+typedef struct
+{
+    uint8                   controller;      /**< Driver controller identifier. */
+    uint8                   can_if;          /**< CanIf controller used in callbacks. */
+    uint32                  nominal_bitrate; /**< Configured nominal rate in bit/s. */
+    uint32                  data_bitrate;    /**< Configured FD rate in bit/s, zero for Classical. */
+    boolean                 brs;             /**< Select FD data bitrate on transmission. */
+    const Can_BaudrateType *rates;           /**< Selectable nominal rates. */
+    uint32                  rate_count;      /**< Number of rate entries. */
 } Can_ControllerConfigType;
 
 /** One configured hardware object in the driver's shared handle namespace. */
-typedef struct {
-    Can_HwHandleType handle; /**< Configured driver HOH identifier. */
-    uint8 controller;        /**< Owning driver controller identifier. */
-    uint8 format;            /**< Configured CAN_HOH_ID_* acceptance. */
-    boolean receive;         /**< TRUE for an HRH, FALSE for an HTH. */
-    uint8 fd_padding;        /**< Wire padding for an FD transmit object. */
+typedef struct
+{
+    Can_HwHandleType handle;     /**< Configured driver HOH identifier. */
+    uint8            controller; /**< Owning driver controller identifier. */
+    uint8            format;     /**< Configured CAN_HOH_ID_* acceptance. */
+    boolean          receive;    /**< TRUE for an HRH, FALSE for an HTH. */
+    uint8            fd_padding; /**< Wire padding for an FD transmit object. */
 } Can_HohConfigType;
 
 /** @brief Implementation-specific Can_Init data for the host target (SWS_Can_00413). */
-typedef struct {
+typedef struct
+{
     /** Synchronous sink for each frame; NULL selects the linked queued adapter. Set by the
      * generated host configuration, no ECUC parameter. */
-    Can_TxSinkType sink;
-    uint32 nominal_bitrate; /**< CanControllerBaudRate in bits per second. */
-    uint32 data_bitrate;    /**< CanControllerFdBaudRate in bits per second; zero disables FD. */
-    boolean brs;      /**< CanControllerTxBitRateSwitch; TRUE selects the data bitrate for FD Tx. */
-    uint8 fd_padding; /**< CanFdPaddingValue of the transmit HOH. */
-    const Can_ControllerConfigType *controllers; /**< Generated controller rows. */
-    uint16 controller_count;                     /**< Number of controller rows. */
-    const Can_HohConfigType *hardware;           /**< Generated hardware objects. */
-    uint32 hardware_count;                       /**< Number of hardware objects. */
+    Can_TxSinkType                  sink;
+    uint32                          nominal_bitrate; /**< CanControllerBaudRate in bits per second. */
+    uint32                          data_bitrate; /**< CanControllerFdBaudRate in bits per second; zero disables FD. */
+    boolean                         brs; /**< CanControllerTxBitRateSwitch; TRUE selects the data bitrate for FD Tx. */
+    uint8                           fd_padding;       /**< CanFdPaddingValue of the transmit HOH. */
+    const Can_ControllerConfigType *controllers;      /**< Generated controller rows. */
+    uint16                          controller_count; /**< Number of controller rows. */
+    const Can_HohConfigType        *hardware;         /**< Generated hardware objects. */
+    uint32                          hardware_count;   /**< Number of hardware objects. */
 } Can_ConfigType;
 
 #endif

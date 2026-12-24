@@ -47,12 +47,13 @@
  * ============================================================================ */
 
 /** Observable runtime snapshot of the virtual Watchdog driver. */
-typedef struct {
-    boolean initialized;         /**< TRUE after a valid Wdg_Init call. */
-    WdgIf_ModeType mode;         /**< Active operating mode (OFF, SLOW, or FAST). */
-    uint16 remaining_timeout_ms; /**< Remaining countdown time in ms before reset. */
-    uint32 trigger_count;        /**< Number of nonzero trigger refreshes since Wdg_Init. */
-    boolean reset_triggered;     /**< TRUE when countdown expired or timeout == 0u was requested. */
+typedef struct
+{
+    boolean        initialized;          /**< TRUE after a valid Wdg_Init call. */
+    WdgIf_ModeType mode;                 /**< Active operating mode (OFF, SLOW, or FAST). */
+    uint16         remaining_timeout_ms; /**< Remaining countdown time in ms before reset. */
+    uint32         trigger_count;        /**< Number of nonzero trigger refreshes since Wdg_Init. */
+    boolean        reset_triggered;      /**< TRUE when countdown expired or timeout == 0u was requested. */
 } Wdg_HostStateType;
 
 /* ============================================================================

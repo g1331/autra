@@ -15,10 +15,10 @@ fn sc1_isrs_generate_one_identity_across_c_and_descriptions() {
         &scratch.0,
         BuildTarget::LinuxX64ControlledV1,
     );
-    let header = file(&files, "generated/include/Os_Cfg.h");
+    let header = super::collapse_c_ws(file(&files, "generated/include/Os_Cfg.h"));
     assert!(header.contains("#define OS_ISR_ID_ProbeCat1 4u"));
     assert!(header.contains("#define OS_ISR_ID_ProbeCat2 31u"));
-    let config = file(&files, "generated/src/Ecu_Config.c");
+    let config = super::collapse_c_ws(file(&files, "generated/src/Ecu_Config.c"));
     assert!(config.contains(".category1_isrs = UINT32_C(16)"));
     assert!(config.contains("[OS_ISR_ID_ProbeCat1] = &OS_ISR_ENTRY(ProbeCat1)"));
     assert!(config.contains("[OS_ISR_ID_ProbeCat2] = &OS_ISR_ENTRY(ProbeCat2)"));
@@ -1054,7 +1054,7 @@ fn counter_macros_keep_compatibility_aliases_and_reject_colliding_names() {
     let mut sources = sc1_timing_variant();
     let scratch = Scratch::new();
     let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
-    let header = file(&files, "generated/include/Os_Counter.h");
+    let header = super::collapse_c_ws(file(&files, "generated/include/Os_Counter.h"));
     for prefix in ["OSMAXALLOWEDVALUE", "OSTICKSPERBASE", "OSMINCYCLE"] {
         assert!(header.contains(&format!(
             "#define {prefix}_OS_COUNTER_ID_Hardware {prefix}_Hardware"
@@ -1283,7 +1283,7 @@ fn gpt_os_driver_hardware_counter_binding_and_generation_contracts() {
     let gpt_dir = scratch.0.join("gpt");
     std::fs::create_dir_all(&gpt_dir).unwrap();
     let (_, standalone_files) = project(&sources, &gpt_dir, BuildTarget::LinuxX64ControlledV1);
-    let gpt_cfg = file(&standalone_files, "generated/include/Gpt_Cfg.h");
+    let gpt_cfg = super::collapse_c_ws(file(&standalone_files, "generated/include/Gpt_Cfg.h"));
     assert!(gpt_cfg.contains("#define GPT_DEV_ERROR_DETECT STD_ON"));
     assert!(gpt_cfg.contains("#define GPT_CHANNEL_COUNT 2u"));
     assert!(gpt_cfg.contains("#define GptConf_GptChannelConfiguration_GptCh_Os2ms 0u"));
@@ -1296,7 +1296,7 @@ fn gpt_os_driver_hardware_counter_binding_and_generation_contracts() {
     assert!(gpt_pbcfg.contains("GPT_CH_MODE_ONESHOT"));
     assert!(gpt_pbcfg.contains("&Os_GptNotification_GptHwCounter"));
 
-    let ecu_cfg = file(&standalone_files, "generated/src/Ecu_Config.c");
+    let ecu_cfg = super::collapse_c_ws(file(&standalone_files, "generated/src/Ecu_Config.c"));
     assert!(ecu_cfg.contains(".external_driver = 1u"));
     assert!(ecu_cfg.contains(".hardware_tick = &Ecu_GptHardwareTick"));
     assert!(ecu_cfg.contains("Gpt_HostAdvanceNanoseconds(UINT64_C(1000000));"));
@@ -1360,7 +1360,7 @@ fn gpt_os_driver_hardware_counter_binding_and_generation_contracts() {
         BuildTarget::LinuxX64ControlledV1,
     );
     assert!(!legacy_files.iter().any(|(p, _)| p.contains("Gpt")));
-    let legacy_ecu_cfg = file(&legacy_files, "generated/src/Ecu_Config.c");
+    let legacy_ecu_cfg = super::collapse_c_ws(file(&legacy_files, "generated/src/Ecu_Config.c"));
     assert!(legacy_ecu_cfg.contains(".hardware_tick = NULL"));
     assert!(!legacy_ecu_cfg.contains(".external_driver = 1u"));
 }

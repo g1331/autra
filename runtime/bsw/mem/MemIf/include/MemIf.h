@@ -71,8 +71,7 @@
  * ============================================================================ */
 
 /** Lower-layer memory abstraction Read entry point. */
-typedef Std_ReturnType (
-    *MemIf_ReadFnType)(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
+typedef Std_ReturnType (*MemIf_ReadFnType)(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
 
 /** Lower-layer memory abstraction Write entry point. */
 typedef Std_ReturnType (*MemIf_WriteFnType)(uint16 BlockNumber, const uint8 *DataBufferPtr);
@@ -93,23 +92,24 @@ typedef Std_ReturnType (*MemIf_InvalidateBlockFnType)(uint16 BlockNumber);
 typedef Std_ReturnType (*MemIf_EraseImmediateBlockFnType)(uint16 BlockNumber);
 
 /** Static routing descriptor binding one MemIf device index to an underlying abstraction module. */
-typedef struct {
-    uint8 device_index;                           /**< Zero-based MemIf device index. */
-    MemIf_ReadFnType read;                        /**< Target Read dispatch. */
-    MemIf_WriteFnType write;                      /**< Target Write dispatch. */
-    MemIf_CancelFnType cancel;                    /**< Target Cancel dispatch. */
-    MemIf_GetStatusFnType get_status;             /**< Target GetStatus dispatch. */
-    MemIf_GetJobResultFnType get_job_result;      /**< Target GetJobResult dispatch. */
-    MemIf_InvalidateBlockFnType invalidate_block; /**< Target InvalidateBlock dispatch. */
-    MemIf_EraseImmediateBlockFnType
-        erase_immediate_block; /**< Target EraseImmediateBlock dispatch. */
+typedef struct
+{
+    uint8                           device_index;          /**< Zero-based MemIf device index. */
+    MemIf_ReadFnType                read;                  /**< Target Read dispatch. */
+    MemIf_WriteFnType               write;                 /**< Target Write dispatch. */
+    MemIf_CancelFnType              cancel;                /**< Target Cancel dispatch. */
+    MemIf_GetStatusFnType           get_status;            /**< Target GetStatus dispatch. */
+    MemIf_GetJobResultFnType        get_job_result;        /**< Target GetJobResult dispatch. */
+    MemIf_InvalidateBlockFnType     invalidate_block;      /**< Target InvalidateBlock dispatch. */
+    MemIf_EraseImmediateBlockFnType erase_immediate_block; /**< Target EraseImmediateBlock dispatch. */
 } MemIf_DeviceConfigType;
 
 /** Static pre-compile routing configuration for MemIf. */
-typedef struct {
-    const MemIf_DeviceConfigType *devices; /**< Array of device_count device routing entries. */
-    uint8 device_count;                    /**< Configured MemIfNumberOfDevices count. */
-    boolean dev_error_detect;              /**< TRUE when MemIfDevErrorDetect is enabled. */
+typedef struct
+{
+    const MemIf_DeviceConfigType *devices;          /**< Array of device_count device routing entries. */
+    uint8                         device_count;     /**< Configured MemIfNumberOfDevices count. */
+    boolean                       dev_error_detect; /**< TRUE when MemIfDevErrorDetect is enabled. */
 } MemIf_ConfigType;
 
 /* ============================================================================
@@ -142,12 +142,8 @@ extern const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Confi
  * Reentrancy: Non-reentrant.
  * Ownership: Caller retains DataBufferPtr until the asynchronous read settles.
  */
-MEMIF_CODE Std_ReturnType MemIf_Read(
-    uint16 DeviceIndex,
-    uint16 BlockNumber,
-    uint16 BlockOffset,
-    uint8 *DataBufferPtr,
-    uint16 Length);
+MEMIF_CODE Std_ReturnType
+MemIf_Read(uint16 DeviceIndex, uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
 
 /** Invoke the Write service of the underlying memory abstraction module (SWS_MemIf_00040).
  * @param[in] DeviceIndex Configured zero-based memory device index.
@@ -159,8 +155,7 @@ MEMIF_CODE Std_ReturnType MemIf_Read(
  * Reentrancy: Non-reentrant.
  * Ownership: Caller keeps DataBufferPtr stable until the asynchronous write settles.
  */
-MEMIF_CODE Std_ReturnType
-MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, const uint8 *DataBufferPtr);
+MEMIF_CODE Std_ReturnType MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, const uint8 *DataBufferPtr);
 
 /** Invoke the Cancel service of the underlying memory abstraction module (SWS_MemIf_00041).
  * @param[in] DeviceIndex Configured zero-based memory device index.

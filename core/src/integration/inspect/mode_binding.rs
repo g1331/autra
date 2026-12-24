@@ -918,6 +918,7 @@ fn render_storage(
             "VAR_CLEARED_UNSPECIFIED",
             true,
         ));
+        let mut prev_wrapped: Option<bool> = None;
         for machine in machines.iter().filter(|machine| machine.read) {
             let declaration = format!("static {} {}", machine.native, machine.variable);
             let note = if diagnostic {
@@ -926,7 +927,12 @@ fn render_storage(
                 " /**< SCHM_MODE; Init resets. */"
             };
             let attribute = format!("{prefix}_VAR_CLEARED_UNSPECIFIED;{note}");
-            if declaration.len() + attribute.len() < 100 {
+            let wrapped = declaration.len() + 1 + attribute.len() > 120;
+            if prev_wrapped.is_some_and(|prev| prev != wrapped) {
+                data.push('\n');
+            }
+            prev_wrapped = Some(wrapped);
+            if !wrapped {
                 data.push_str(&format!("{declaration} {attribute}\n"));
             } else {
                 data.push_str(&format!("{declaration}\n    {attribute}\n"));

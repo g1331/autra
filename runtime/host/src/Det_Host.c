@@ -66,12 +66,14 @@ DET_VAR_CLEARED_8 static AUTRA_THREAD_LOCAL boolean
 
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)
+DET_CODE boolean
+Det_PlatformEnterDevelopmentReport(void)
 {
     boolean entered = FALSE;
-    if (reporting_development == FALSE) {
+    if (reporting_development == FALSE)
+    {
         reporting_development = TRUE;
-        entered = TRUE;
+        entered               = TRUE;
     }
     return entered;
 }
@@ -80,7 +82,8 @@ DET_CODE boolean Det_PlatformEnterDevelopmentReport(void)
 #if defined(_WIN32)
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void Det_PlatformHalt(void)
+DET_CODE void
+Det_PlatformHalt(void)
 {
     /* Stop the entire ECU without CRT cleanup, locks or buffered output. */
     (void)TerminateProcess(GetCurrentProcess(), DET_HOST_FATAL_STATUS);
@@ -92,7 +95,8 @@ DET_CODE void Det_PlatformHalt(void)
 #else
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void Det_PlatformHalt(void)
+DET_CODE void
+Det_PlatformHalt(void)
 {
     /* Stop the entire ECU without CRT cleanup, locks or buffered output. */
     _exit(DET_HOST_FATAL_STATUS);

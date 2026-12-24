@@ -22,8 +22,7 @@
 #if defined(GPT_START_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef GPT_START_SEC_VAR_CLEARED_UNSPECIFIED
-#if defined(GPT_MEMMAP_VAR_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || \
-    defined(GPT_MEMMAP_CONFIG_ACTIVE)
+#if defined(GPT_MEMMAP_VAR_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || defined(GPT_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Gpt memory section"
 #endif
 #define GPT_MEMMAP_VAR_ACTIVE
@@ -39,8 +38,7 @@
 #elif defined(GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
-#if defined(GPT_MEMMAP_CONFIG_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || \
-    defined(GPT_MEMMAP_VAR_ACTIVE)
+#if defined(GPT_MEMMAP_CONFIG_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || defined(GPT_MEMMAP_VAR_ACTIVE)
 #error "Nested Gpt memory section"
 #endif
 #define GPT_MEMMAP_CONFIG_ACTIVE
@@ -58,8 +56,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #elif defined(GPT_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef GPT_START_SEC_CODE
-#if defined(GPT_MEMMAP_VAR_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || \
-    defined(GPT_MEMMAP_CONFIG_ACTIVE)
+#if defined(GPT_MEMMAP_VAR_ACTIVE) || defined(GPT_MEMMAP_CODE_ACTIVE) || defined(GPT_MEMMAP_CONFIG_ACTIVE)
 #error "Nested Gpt memory section"
 #endif
 #define GPT_MEMMAP_CODE_ACTIVE
@@ -76,9 +73,8 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Gpt_MemMap requires exactly one supported marker"
 #endif
 
-#if defined(GPT_START_SEC_VAR_CLEARED_UNSPECIFIED) ||                                        \
-    defined(GPT_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || defined(GPT_START_SEC_CODE) ||          \
-    defined(GPT_STOP_SEC_CODE) || defined(GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || \
-    defined(GPT_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
+#if defined(GPT_START_SEC_VAR_CLEARED_UNSPECIFIED) || defined(GPT_STOP_SEC_VAR_CLEARED_UNSPECIFIED) || \
+    defined(GPT_START_SEC_CODE) || defined(GPT_STOP_SEC_CODE) ||                                       \
+    defined(GPT_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED) || defined(GPT_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 #error "Gpt_MemMap requires exactly one supported marker"
 #endif

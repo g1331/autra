@@ -57,7 +57,7 @@ pub(super) fn emit(
     )));
     let mut declarations = String::new();
     let mut storage = String::new();
-    let mut regions = String::new();
+    let mut regions = Vec::new();
     for r in &x.regions {
         let name = &r.symbol;
         let size = r.size;
@@ -68,8 +68,29 @@ pub(super) fn emit(
         } else {
             "NULL_PTR"
         };
-        regions += &format!("    {{ {}u, {size}u, {name}, {write} }},\n", r.address);
+        regions.push(c_layout::Item::Row(vec![
+            format!("{}u", r.address),
+            format!("{size}u"),
+            name.clone(),
+            write.into(),
+        ]));
     }
+    let regions_table = c_layout::initializer(
+        "static XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_MemoryRegionType Xcp_Regions[]",
+        "",
+        &regions,
+    );
+    let xcp_config = c_layout::initializer(
+        "XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_ConfigType Xcp_Config",
+        "",
+        &[
+            c_layout::Item::Value("Xcp_Regions".into()),
+            c_layout::Item::Value(format!("{}u", x.regions.len())),
+            c_layout::Item::Value(format!("{}u", x.rx_id)),
+            c_layout::Item::Value(format!("{}u", x.tx_id)),
+            c_layout::Item::Value(format!("{}u", x.rx.length)),
+        ],
+    );
     let mut header =
         c_layout::banner("Includes") + "#include \"Xcp_Types.h\"\n#include \"MemMap_Version.h\"\n";
     header += &c_layout::banner("Version Checks");
@@ -104,11 +125,8 @@ extern XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_ConfigType Xcp_Config;
 
 #define XCP_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Xcp_MemMap.h"
-static XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_MemoryRegionType Xcp_Regions[] = {{
-{regions}}};
-XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_ConfigType Xcp_Config = {{
-    Xcp_Regions, {}u, {}u, {}u, {}u
-}};
+{regions_table}
+{xcp_config}
 #define XCP_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Xcp_MemMap.h"
 "#,
@@ -116,10 +134,6 @@ XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_ConfigType Xcp_Config = {{
         c_layout::banner("Version Checks"),
         c_layout::release_check("Xcp_PBcfg.c", "Xcp_Cfg.h", "XCP"),
         c_layout::banner("Public Data"),
-        x.regions.len(),
-        x.rx_id,
-        x.tx_id,
-        x.rx.length
     );
     out.emit(ECU, "src/Xcp_PBcfg.c", source)?;
     out.emit(ECU, "generated/Xcp.a2l", a2l(x))

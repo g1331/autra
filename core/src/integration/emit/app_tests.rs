@@ -651,12 +651,14 @@ fn render_mock_rte_source(
             let len = entry.port.array_initial.len();
             source.push_str(&format!(
                 "\nvoid Mock_Rte_Set_{key}(const uint8 *value)\n{{\n\
-                 \x20   if (value != NULL_PTR) {{\n\
+                 \x20   if (value != NULL_PTR)\n\
+                 \x20   {{\n\
                  \x20       (void)memcpy(mock_sr_{key}_value, value, {len}u);\n\
                  \x20   }}\n\
                  }}\n\
                  void Mock_Rte_Get_{key}(uint8 *out_value)\n{{\n\
-                 \x20   if (out_value != NULL_PTR) {{\n\
+                 \x20   if (out_value != NULL_PTR)\n\
+                 \x20   {{\n\
                  \x20       (void)memcpy(out_value, mock_sr_{key}_value, {len}u);\n\
                  \x20   }}\n\
                  }}\n"
@@ -664,7 +666,8 @@ fn render_mock_rte_source(
         } else if !entry.port.record_members.is_empty() {
             source.push_str(&format!(
                 "\nvoid Mock_Rte_Set_{key}(const {ty} *value)\n{{\n\
-                 \x20   if (value != NULL_PTR) {{\n\
+                 \x20   if (value != NULL_PTR)\n\
+                 \x20   {{\n\
                  \x20       mock_sr_{key}_value = *value;\n\
                  \x20   }}\n\
                  }}\n\
@@ -739,7 +742,8 @@ fn render_mock_rte_source(
                 ArgSnapshotKind::FixedArrayIn(len) => {
                     source.push_str(&format!(
                         "void Mock_Rte_Get_{key}_Last_{}(uint8 *out_value)\n{{\n\
-                         \x20   if (out_value != NULL_PTR) {{\n\
+                         \x20   if (out_value != NULL_PTR)\n\
+                         \x20   {{\n\
                          \x20       (void)memcpy(out_value, mock_cs_{key}_last_{}, {len}u);\n\
                          \x20   }}\n\
                          }}\n",
@@ -829,10 +833,12 @@ fn render_mock_rte_source(
                     source.push_str(&format!(
                         "{head}\n{{\n\
                          \x20   ++mock_sr_{key}_read_count;\n\
-                         \x20   if (data == NULL_PTR) {{\n\
+                         \x20   if (data == NULL_PTR)\n\
+                         \x20   {{\n\
                          \x20       return E_NOT_OK;\n\
                          \x20   }}\n\
-                         \x20   if (mock_sr_{key}_status != RTE_E_NO_DATA) {{\n\
+                         \x20   if (mock_sr_{key}_status != RTE_E_NO_DATA)\n\
+                         \x20   {{\n\
                          \x20       {copy_out}\n\
                          \x20   }}\n\
                          \x20   return mock_sr_{key}_status;\n\
@@ -842,7 +848,8 @@ fn render_mock_rte_source(
                     source.push_str(&format!(
                         "{head}\n{{\n\
                          \x20   ++mock_sr_{key}_read_count;\n\
-                         \x20   if (data == NULL_PTR) {{\n\
+                         \x20   if (data == NULL_PTR)\n\
+                         \x20   {{\n\
                          \x20       return E_NOT_OK;\n\
                          \x20   }}\n\
                          \x20   {copy_out}\n\
@@ -855,7 +862,8 @@ fn render_mock_rte_source(
                 source.push_str(&format!(
                     "{head}\n{{\n\
                      \x20   ++mock_sr_{key}_write_count;\n\
-                     \x20   if (data == NULL_PTR) {{\n\
+                     \x20   if (data == NULL_PTR)\n\
+                     \x20   {{\n\
                      \x20       return E_NOT_OK;\n\
                      \x20   }}\n\
                      \x20   (void)memcpy(mock_sr_{key}_value, data, {len}u);\n\
@@ -866,7 +874,8 @@ fn render_mock_rte_source(
                 source.push_str(&format!(
                     "{head}\n{{\n\
                      \x20   ++mock_sr_{key}_write_count;\n\
-                     \x20   if (data == NULL_PTR) {{\n\
+                     \x20   if (data == NULL_PTR)\n\
+                     \x20   {{\n\
                      \x20       return E_NOT_OK;\n\
                      \x20   }}\n\
                      \x20   mock_sr_{key}_value = *data;\n\
@@ -915,13 +924,13 @@ fn render_mock_rte_source(
                     }
                     ArgSnapshotKind::PointerIn | ArgSnapshotKind::PointerInOut => {
                         source.push_str(&format!(
-                            "    if ({} != NULL_PTR) {{\n        mock_cs_{key}_last_{} = *{};\n    }}\n",
+                            "    if ({} != NULL_PTR)\n    {{\n        mock_cs_{key}_last_{} = *{};\n    }}\n",
                             arg.name, arg.name, arg.name
                         ));
                     }
                     ArgSnapshotKind::FixedArrayIn(len) => {
                         source.push_str(&format!(
-                            "    if ({} != NULL_PTR) {{\n        (void)memcpy(mock_cs_{key}_last_{}, {}, {len}u);\n    }}\n",
+                            "    if ({} != NULL_PTR)\n    {{\n        (void)memcpy(mock_cs_{key}_last_{}, {}, {len}u);\n    }}\n",
                             arg.name, arg.name, arg.name
                         ));
                     }
@@ -940,7 +949,7 @@ fn render_mock_rte_source(
                 ";",
             );
             source.push_str(&format!(
-                "    if (mock_cs_{key}_handler != NULL_PTR) {{\n{handler_call}\n    }}\n"
+                "    if (mock_cs_{key}_handler != NULL_PTR)\n    {{\n{handler_call}\n    }}\n"
             ));
             for arg in &entry.operation.arguments {
                 if matches!(

@@ -26,14 +26,16 @@
 #include "Os_Arti.h"
 #define OS_KERNEL_YIELD_INTERRUPT    0u
 #define OS_CONTROLLED_TICK_INTERRUPT 1u
-typedef struct {
-    Os_HookPhaseType phase;
-    OSServiceIdType service;
+typedef struct
+{
+    Os_HookPhaseType       phase;
+    OSServiceIdType        service;
     Os_ErrorParametersType parameters;
-    Os_ArtiCallerType arti;
+    Os_ArtiCallerType      arti;
 } Os_ErrorContextType;
 
-typedef struct {
+typedef struct
+{
     uint32 tasks;
     uint32 isrs;
 } Os_ResourceAccessType;
@@ -153,7 +155,11 @@ OS_MEMMAP void Os_BackendRequestShutdown(StatusType error);
 void Os_HostCaptureBeforeClose(StatusType error);
 #else
 /* No emitted function or sanitizer entry in ordinary builds. */
-static AUTRA_FORCE_INLINE void Os_HostCaptureBeforeClose(StatusType error) { (void)error; }
+static AUTRA_FORCE_INLINE void
+Os_HostCaptureBeforeClose(StatusType error)
+{
+    (void)error;
+}
 #endif
 #ifdef __linux__
 #define OS_START_SEC_CODE
@@ -241,13 +247,11 @@ OS_MEMMAP StatusType Os_BackendInspect(TaskType id, Os_ActivationInfoType *info)
 
 OS_MEMMAP sint32 Os_BackendTakeIsrReschedule(void);
 
-OS_MEMMAP HANDLE
-Os_PortEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name);
+OS_MEMMAP HANDLE Os_PortEvent(LPSECURITY_ATTRIBUTES attributes, BOOL manual, BOOL initial, LPCSTR name);
 
 OS_MEMMAP HANDLE Os_PortMutex(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCSTR name);
 
-OS_MEMMAP HANDLE
-Os_PortTaskThread(TaskFunction_t code, void *argument, const StackType_t *buffer_top);
+OS_MEMMAP HANDLE Os_PortTaskThread(TaskFunction_t code, void *argument, const StackType_t *buffer_top);
 
 OS_MEMMAP void Os_PortResumeThread(HANDLE thread);
 
@@ -271,9 +275,8 @@ OS_MEMMAP boolean Os_Implementation_isOsStarted(void);
 
 OS_MEMMAP StatusType Os_Implementation_TerminateTask(void);
 
-OS_MEMMAP StatusType Os_Implementation_NextScheduleTable(
-    ScheduleTableType source_table_id,
-    ScheduleTableType successor_table_id);
+OS_MEMMAP StatusType
+Os_Implementation_NextScheduleTable(ScheduleTableType source_table_id, ScheduleTableType successor_table_id);
 
 /* Resource lookup shared across the OS implementation units. */
 
@@ -283,8 +286,7 @@ OS_MEMMAP uint32 Os_ResourceIndex(const Os_TargetConfigType *config, ResourceTyp
  * resource_count for a missing or cyclic link. */
 OS_MEMMAP uint32 Os_ResourceRoot(const Os_TargetConfigType *config, uint32 index);
 
-OS_MEMMAP Os_ResourceAccessType
-Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root);
+OS_MEMMAP Os_ResourceAccessType Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root);
 
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

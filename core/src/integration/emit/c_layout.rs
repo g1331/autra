@@ -268,7 +268,8 @@ pub(crate) fn stamp_generated_file(
     let module_name = module.unwrap_or(&inferred);
     let header = generated_file_header(filename, module_name, project, details.as_deref());
     let combined = format!("{header}{body}");
-    renumber_sections(&combined)
+    let numbered = renumber_sections(&combined);
+    normalize_c_formatting(&numbered)
 }
 
 /// Omit a section when the selected configuration produces no content.
@@ -304,7 +305,8 @@ pub(crate) fn begin_section(output: &mut String, prefix: &str, module: &str, seg
 pub(crate) fn linkage(start: bool) -> &'static str {
     if start {
         r#"#ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 "#
     } else {
@@ -356,10 +358,111 @@ pub(crate) fn contract_comment<'a>(
 }
 
 /// Soft line width for readable wrapping of generated C.
-const COLUMNS: usize = 100;
+const COLUMNS: usize = 120;
 
 fn fits(text: &str) -> bool {
     text.lines().all(|line| line.len() <= COLUMNS)
+}
+
+/// Align consecutive `Type [*]*name` parameter or declaration strings with right-aligned `*`.
+fn align_declarations(items: &[String]) -> Vec<String> {
+    let parsed: Vec<_> = items
+        .iter()
+        .map(|item| split_simple_declaration(item))
+        .collect();
+    let max_col = parsed
+        .iter()
+        .filter_map(|p| p.as_ref().map(|(ty, stars, _)| ty.len() + 1 + stars.len()))
+        .max()
+        .unwrap_or(0);
+    if max_col == 0 {
+        return items.to_vec();
+    }
+    items
+        .iter()
+        .zip(parsed)
+        .map(|(orig, entry)| match entry {
+            Some((ty, stars, rest)) => {
+                let pad = max_col.saturating_sub(ty.len() + stars.len()).max(1);
+                format!("{ty}{}{stars}{rest}", " ".repeat(pad))
+            }
+            None => orig.clone(),
+        })
+        .collect()
+}
+
+/// Split `Type [*]*ident[suffix]` into `(type_prefix, stars, ident_and_suffix)`.
+fn split_simple_declaration(text: &str) -> Option<(&str, &str, &str)> {
+    let trimmed = text.trim();
+    if trimmed.is_empty()
+        || trimmed == "void"
+        || trimmed.contains('(')
+        || trimmed.contains(')')
+        || trimmed.contains('{')
+        || trimmed.contains('}')
+    {
+        return None;
+    }
+    // Find start of final declarator token (identifier optionally followed by `[...]`).
+    let bytes = trimmed.as_bytes();
+    let mut end = bytes.len();
+    if end > 0 && bytes[end - 1] == b']' {
+        let mut depth = 0usize;
+        while end > 0 {
+            end -= 1;
+            if bytes[end] == b']' {
+                depth += 1;
+            } else if bytes[end] == b'[' {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    let mut ident_start = end;
+    while ident_start > 0
+        && (bytes[ident_start - 1].is_ascii_alphanumeric() || bytes[ident_start - 1] == b'_')
+    {
+        ident_start -= 1;
+    }
+    if ident_start == end
+        || (!bytes[ident_start].is_ascii_alphabetic() && bytes[ident_start] != b'_')
+    {
+        return None;
+    }
+    let rest = &trimmed[ident_start..];
+    let mut star_start = ident_start;
+    while star_start > 0 && bytes[star_start - 1] == b'*' {
+        star_start -= 1;
+    }
+    let stars = &trimmed[star_start..ident_start];
+    let ty = trimmed[..star_start].trim_end();
+    if ty.is_empty() {
+        return None;
+    }
+    // Every whitespace-separated word in `ty` must be a valid C identifier/qualifier or `*const`/`*`.
+    let valid_type_word = |word: &str| {
+        let w = word.trim_start_matches('*');
+        if w.is_empty() {
+            return !word.is_empty();
+        }
+        let b = w.as_bytes();
+        (b[0].is_ascii_alphabetic() || b[0] == b'_')
+            && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+    };
+    if !ty.split_whitespace().all(valid_type_word) {
+        return None;
+    }
+    // Reject keywords that are statements rather than types.
+    let first_word = ty.split_whitespace().next().unwrap_or("");
+    if matches!(
+        first_word,
+        "return" | "if" | "else" | "for" | "while" | "switch" | "case" | "default" | "goto"
+    ) {
+        return None;
+    }
+    Some((ty, stars, rest))
 }
 
 /// A function head `{prefix} {name}({params}){end}`; `end` is `;` for a
@@ -371,13 +474,32 @@ pub(crate) fn signature(
     end: &str,
     _sectioned: bool,
 ) -> String {
+    let joined = params.join(", ");
+    if end.is_empty() {
+        let def_sig = format!("{name}({joined})");
+        if fits(&def_sig) || params.is_empty() {
+            return format!("{prefix}\n{def_sig}");
+        }
+        let aligned = align_declarations(params);
+        let items = aligned.join(",\n    ");
+        return format!("{prefix}\n{name}(\n    {items})");
+    }
     let head = format!("{prefix} {name}");
-    let one = format!("{head}({}){end}", params.join(", "));
+    let one = format!("{head}({joined}){end}");
     if fits(&one) || params.is_empty() {
         return one;
     }
-    let items = params.join(",\n    ");
-    format!("{head}(\n    {items}){end}")
+    let split_head = format!("{name}({joined}){end}");
+    if fits(&split_head) {
+        return format!("{prefix}\n{split_head}");
+    }
+    let aligned = align_declarations(params);
+    let items = aligned.join(",\n    ");
+    if head.len() + 1 > COLUMNS {
+        format!("{prefix}\n{name}(\n    {items}){end}")
+    } else {
+        format!("{head}(\n    {items}){end}")
+    }
 }
 
 /// A parameter declaration; a pointer's `*` binds to the name (`uint32 *data`).
@@ -390,25 +512,24 @@ pub(crate) fn parameter(native_type: &str, name: &str) -> String {
 
 /// A call statement `{indent}{head}({args}){end}`; long argument lists wrap one per line.
 pub(crate) fn call(indent: &str, head: &str, args: &[String], end: &str) -> String {
-    let one = format!("{indent}{head}({}){end}", args.join(", "));
+    let joined = args.join(", ");
+    let one = format!("{indent}{head}({joined}){end}");
     if fits(&one) || args.is_empty() {
         return one;
+    }
+    if let Some((lhs, rhs)) = head.split_once(" = ") {
+        let broken = format!("{indent}{lhs} =\n{indent}    {rhs}({joined}){end}");
+        if fits(&broken) {
+            return broken;
+        }
     }
     let items = args.join(&format!(",\n{indent}    "));
     format!("{indent}{head}(\n{indent}    {items}){end}")
 }
 
-/// A definition whose body is one statement, or empty; on one line when it fits.
+/// A definition whose body is one statement, or empty; always uses Allman braces.
 pub(crate) fn short_function(head: &str, statement: &str) -> String {
-    let body = if statement.is_empty() {
-        "{}".to_owned()
-    } else {
-        format!("{{ {statement} }}")
-    };
-    let one = format!("{head} {body}");
-    if fits(&one) {
-        one
-    } else if statement.is_empty() {
+    if statement.is_empty() {
         format!("{head}\n{{\n}}")
     } else {
         format!("{head}\n{{\n    {statement}\n}}")
@@ -451,30 +572,109 @@ pub(crate) fn initializer(declaration: &str, attribute: &str, items: &[Item]) ->
     if fits(&one) && !table {
         return one;
     }
+    let open_one = format!("{head} = {{");
+    let (open, row_indent) = if fits(&open_one) {
+        (open_one, "    ")
+    } else if !attribute.is_empty() && !declaration.ends_with(']') && fits(declaration) {
+        (format!("{declaration}\n    {attribute} = {{"), "        ")
+    } else if let Some((decl_prefix, decl_name)) = declaration.rsplit_once(' ') {
+        let wrapped = if attribute.is_empty() {
+            format!("{decl_prefix}\n    {decl_name} = {{")
+        } else {
+            format!("{decl_prefix}\n    {decl_name} {attribute} = {{")
+        };
+        (wrapped, "        ")
+    } else {
+        (open_one, "    ")
+    };
     let mut body = String::new();
     for item in items {
-        let line = format!("    {},", item.inline());
+        let line = format!("{row_indent}{},", item.inline());
         match item {
-            Item::Row(fields) if !fits(&line) => {
-                body.push_str("    {\n");
+            Item::Row(fields) if !fits(&line) || line.contains('\n') => {
+                body.push_str(&format!("{row_indent}{{\n"));
                 for field in fields {
-                    body.push_str(&format!("        {field},\n"));
+                    body.push_str(&format!("{row_indent}    {field},\n"));
                 }
-                body.push_str("    },\n");
+                body.push_str(&format!("{row_indent}}},\n"));
             }
             _ => body.push_str(&format!("{line}\n")),
         }
     }
-    format!("{head} = {{\n{body}}};")
+    format!("{open}\n{body}}};")
 }
 
-/// A preprocessor disjunction; long conditions break with explicit line continuations.
+/// A preprocessor disjunction; long conditions pack to 120 columns with left-aligned continuations.
 pub(crate) fn condition(directive: &str, clauses: &[String]) -> String {
     let one = format!("#{directive} {}", clauses.join(" || "));
     if fits(&one) || clauses.len() <= 1 {
         return format!("{one}\n");
     }
-    format!("#{directive} {}\n", clauses.join(" || \\\n    "))
+    let mut lines: Vec<String> = Vec::new();
+    let mut current = format!("#{directive} {}", clauses[0]);
+    let mut current_multiline_paren = false;
+    for (idx, clause) in clauses.iter().enumerate().skip(1) {
+        let is_last = idx + 1 == clauses.len();
+        let tail_reserve = if is_last { 0 } else { 5 };
+        let candidate = format!("{current} || {clause}");
+        if !current_multiline_paren && candidate.len() + tail_reserve <= COLUMNS {
+            current = candidate;
+            continue;
+        }
+        lines.push(format!("{current} ||"));
+        current_multiline_paren = false;
+        // Wrap long parenthesized `&&` conjunctions across continuation lines (5-space indent).
+        if clause.len() + 4 + tail_reserve > COLUMNS
+            && clause.starts_with('(')
+            && clause.ends_with(')')
+            && clause.contains(" && ")
+        {
+            let inner = &clause[1..clause.len() - 1];
+            let parts: Vec<&str> = inner.split(" && ").collect();
+            let mut sub = format!("    ({}", parts[0]);
+            let mut wrapped = false;
+            for (p_idx, part) in parts.iter().enumerate().skip(1) {
+                let p_last = p_idx + 1 == parts.len();
+                let next = if p_last {
+                    format!("{sub} && {part})")
+                } else {
+                    format!("{sub} && {part}")
+                };
+                let reserve = if p_last { tail_reserve } else { 5 };
+                if next.len() + reserve <= COLUMNS {
+                    sub = next;
+                } else {
+                    lines.push(format!("{sub} &&"));
+                    wrapped = true;
+                    sub = if p_last {
+                        format!("     {part})")
+                    } else {
+                        format!("     {part}")
+                    };
+                }
+            }
+            current = sub;
+            current_multiline_paren = wrapped;
+        } else {
+            current = format!("    {clause}");
+        }
+    }
+    lines.push(current);
+    let max_cont = lines[..lines.len() - 1]
+        .iter()
+        .map(String::len)
+        .max()
+        .unwrap_or(0);
+    let mut output = String::new();
+    for line in &lines[..lines.len() - 1] {
+        let pad = max_cont.saturating_sub(line.len()) + 1;
+        output.push_str(line);
+        output.push_str(&" ".repeat(pad));
+        output.push_str("\\\n");
+    }
+    output.push_str(&lines[lines.len() - 1]);
+    output.push('\n');
+    output
 }
 
 /// Consecutive `#define name value` lines, each ending with a newline.
@@ -580,6 +780,734 @@ pub(crate) fn release_check(consumer: &str, header: &str, prefix: &str) -> Strin
     )
 }
 
+/// Normalize consecutive C formatting constructs to match the repository `.clang-format`:
+/// single blank lines, consecutive `#define` alignment/wrapping, consecutive designated
+/// initializers, and consecutive declarations/assignments (never bleeding across blank lines).
+pub(crate) fn normalize_c_formatting(source: &str) -> String {
+    let step0 = break_definition_return_types(source);
+    let step1 = collapse_blank_lines(&step0);
+    let step2 = align_define_runs(&step1);
+    let step3 = align_designated_init_runs(&step2);
+    let step4 = align_decl_and_assign_runs(&step3);
+    align_trailing_comment_runs(&step4)
+}
+
+fn break_definition_return_types(source: &str) -> String {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut out = String::with_capacity(source.len() + 256);
+    let mut in_block = false;
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i];
+        let was_block = in_block;
+        let _ = update_block_comment_state(line, &mut in_block);
+        if !was_block
+            && !in_block
+            && !line.is_empty()
+            && !line.starts_with(' ')
+            && !line.starts_with('\t')
+            && !line.starts_with('#')
+            && !line.starts_with("typedef ")
+            && !line.contains('=')
+            && !line.trim_end().ends_with(';')
+            && let Some(open_paren) = line.find('(')
+        {
+            let mut depth = 0i32;
+            let mut close_line = None;
+            'scan: for (j, candidate) in lines.iter().enumerate().skip(i) {
+                for b in candidate.bytes() {
+                    if b == b'(' {
+                        depth += 1;
+                    } else if b == b')' {
+                        depth -= 1;
+                        if depth == 0 {
+                            close_line = Some(j);
+                            break 'scan;
+                        }
+                    }
+                }
+            }
+            if let Some(j) = close_line
+                && lines.get(j + 1).is_some_and(|next| *next == "{")
+            {
+                let before_paren = line[..open_paren].trim_end();
+                let bytes = before_paren.as_bytes();
+                let mut name_start = bytes.len();
+                while name_start > 0
+                    && (bytes[name_start - 1].is_ascii_alphanumeric()
+                        || bytes[name_start - 1] == b'_')
+                {
+                    name_start -= 1;
+                }
+                if name_start > 0 && name_start < bytes.len() {
+                    let prefix = before_paren[..name_start].trim_end();
+                    let rest = &line[name_start..];
+                    if !prefix.is_empty() && !prefix.contains('(') && !prefix.contains(')') {
+                        out.push_str(prefix);
+                        out.push('\n');
+                        out.push_str(rest);
+                        out.push('\n');
+                        i += 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+        i += 1;
+    }
+    out
+}
+
+fn update_block_comment_state(line: &str, in_block: &mut bool) -> bool {
+    let was_in = *in_block;
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        if *in_block {
+            if i + 1 < bytes.len() && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                *in_block = false;
+                i += 2;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if in_str {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if bytes[i] == b'"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if bytes[i] == b'"' {
+            in_str = true;
+            i += 1;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            *in_block = true;
+            i += 2;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+            break;
+        }
+        i += 1;
+    }
+    was_in || *in_block
+}
+
+fn collapse_blank_lines(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut in_block = false;
+    let mut prev_blank = false;
+    for raw in source.lines() {
+        let line = raw.trim_end();
+        let comment_active = update_block_comment_state(line, &mut in_block);
+        if !comment_active && line.is_empty() {
+            if prev_blank {
+                continue;
+            }
+            prev_blank = true;
+        } else {
+            prev_blank = false;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+struct DefineLine {
+    name: String,
+    value: String,
+    comment: Option<String>,
+}
+
+fn parse_object_define(line: &str) -> Option<DefineLine> {
+    let rest = line.strip_prefix("#define ")?;
+    if line.ends_with('\\') {
+        return None;
+    }
+    let name_end = rest.find(|c: char| c.is_ascii_whitespace())?;
+    let name = &rest[..name_end];
+    if name.is_empty()
+        || name.contains('(')
+        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return None;
+    }
+    let after_name = rest[name_end..].trim();
+    if after_name.is_empty() {
+        return None;
+    }
+    let (value, comment) = if let Some(idx) = after_name.find("/**<") {
+        let val = after_name[..idx].trim_end();
+        let cmt = after_name[idx..].trim();
+        if val.is_empty() || !cmt.ends_with("*/") {
+            return None;
+        }
+        (val.to_owned(), Some(cmt.to_owned()))
+    } else if after_name.contains("/*") || after_name.contains("//") {
+        return None;
+    } else {
+        (after_name.to_owned(), None)
+    };
+    Some(DefineLine {
+        name: name.to_owned(),
+        value,
+        comment,
+    })
+}
+
+fn render_wrapped_define(entry: &DefineLine) -> String {
+    match &entry.comment {
+        Some(cmt) => format!("#define {} \\\n    {} {cmt}\n", entry.name, entry.value),
+        None => format!("#define {} \\\n    {}\n", entry.name, entry.value),
+    }
+}
+
+fn flush_define_run(run: &[DefineLine], out: &mut String) {
+    if run.is_empty() {
+        return;
+    }
+    // Individual `#define ... /**< ... */` lines reserve 2 columns for ` \` during clang-format
+    // comment reflow; consecutive macro alignment runs after reflow up to the full `COLUMNS`.
+    let reflow_len = |e: &DefineLine| -> usize {
+        let base = 8 + e.name.len() + 1 + e.value.len();
+        match &e.comment {
+            Some(c) => base + 1 + c.len() + 2,
+            None => base,
+        }
+    };
+    let aligned_len = |e: &DefineLine, name_col: usize| -> usize {
+        let base = 8 + name_col + 1 + e.value.len();
+        match &e.comment {
+            Some(c) => base + 1 + c.len(),
+            None => base,
+        }
+    };
+    let mut start = 0usize;
+    while start < run.len() {
+        if reflow_len(&run[start]) > COLUMNS {
+            let raw_no_cmt = 8 + run[start].name.len() + 1 + run[start].value.len();
+            if raw_no_cmt > COLUMNS {
+                out.push_str(&render_wrapped_define(&run[start]));
+            } else if let Some(cmt) = &run[start].comment {
+                let raw_with_cmt = raw_no_cmt + 1 + cmt.len();
+                if raw_with_cmt > COLUMNS {
+                    out.push_str(&render_wrapped_define(&run[start]));
+                } else {
+                    // 119..=120 col `#define ... /**< ... */`: hoist comment above to avoid `*/` wrap.
+                    let body = cmt.trim_start_matches("/**<").trim_end_matches("*/").trim();
+                    out.push_str(&format!(
+                        "/** {body} */\n#define {} {}\n",
+                        run[start].name, run[start].value
+                    ));
+                }
+            } else {
+                out.push_str(&render_wrapped_define(&run[start]));
+            }
+            start += 1;
+            continue;
+        }
+        // Greedily grow the aligned macro sub-run while every line stays within COLUMNS.
+        let mut end = start + 1;
+        let mut max_name = run[start].name.len();
+        while end < run.len() {
+            if reflow_len(&run[end]) > COLUMNS {
+                break;
+            }
+            let next_max = max_name.max(run[end].name.len());
+            if (start..=end).all(|k| aligned_len(&run[k], next_max) <= COLUMNS) {
+                max_name = next_max;
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        for e in &run[start..end] {
+            let pad = max_name - e.name.len() + 1;
+            match &e.comment {
+                Some(cmt) => out.push_str(&format!(
+                    "#define {}{}{} {cmt}\n",
+                    e.name,
+                    " ".repeat(pad),
+                    e.value
+                )),
+                None => out.push_str(&format!(
+                    "#define {}{}{}\n",
+                    e.name,
+                    " ".repeat(pad),
+                    e.value
+                )),
+            }
+        }
+        start = end;
+    }
+}
+
+fn align_define_runs(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 128);
+    let mut in_block = false;
+    let mut in_pp_cont = false;
+    let mut run: Vec<DefineLine> = Vec::new();
+    for line in source.lines() {
+        let was_block = in_block;
+        let _ = update_block_comment_state(line, &mut in_block);
+        if was_block || in_block || in_pp_cont {
+            flush_define_run(&run, &mut out);
+            run.clear();
+            out.push_str(line);
+            out.push('\n');
+            in_pp_cont = !in_block && line.ends_with('\\');
+            continue;
+        }
+        if let Some(parsed) = parse_object_define(line) {
+            run.push(parsed);
+        } else {
+            flush_define_run(&run, &mut out);
+            run.clear();
+            out.push_str(line);
+            out.push('\n');
+            in_pp_cont = line.ends_with('\\');
+        }
+    }
+    flush_define_run(&run, &mut out);
+    out
+}
+
+fn parse_designated_init(line: &str) -> Option<(&str, &str, &str)> {
+    let trimmed = line.trim_start();
+    let indent = &line[..line.len() - trimmed.len()];
+    if !trimmed.starts_with('.') || trimmed.contains("/*") || trimmed.contains("//") {
+        return None;
+    }
+    let eq = trimmed.find('=')?;
+    // Ignore `==`, `!=`, etc.
+    if trimmed.as_bytes().get(eq + 1) == Some(&b'=') {
+        return None;
+    }
+    let field = trimmed[..eq].trim_end();
+    if field.len() < 2
+        || !field[1..]
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return None;
+    }
+    let value = trimmed[eq + 1..].trim_start();
+    if value.is_empty() {
+        return None;
+    }
+    Some((indent, field, value))
+}
+
+fn align_designated_init_runs(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 64);
+    let mut in_block = false;
+    let mut run: Vec<(String, String, String)> = Vec::new();
+    let flush = |run: &mut Vec<(String, String, String)>, out: &mut String| {
+        if run.is_empty() {
+            return;
+        }
+        let max_field = run.iter().map(|(_, f, _)| f.len()).max().unwrap_or(0);
+        for (indent, field, value) in run.drain(..) {
+            let pad = max_field - field.len() + 1;
+            let candidate = format!("{indent}{field}{}= {value}", " ".repeat(pad));
+            if candidate.len() <= COLUMNS {
+                out.push_str(&candidate);
+            } else {
+                out.push_str(&format!("{indent}{field} = {value}"));
+            }
+            out.push('\n');
+        }
+    };
+    for line in source.lines() {
+        let comment_active = update_block_comment_state(line, &mut in_block);
+        if comment_active {
+            flush(&mut run, &mut out);
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if let Some((indent, field, value)) = parse_designated_init(line) {
+            if run.first().is_some_and(|(ind, _, _)| ind != indent) {
+                flush(&mut run, &mut out);
+            }
+            run.push((indent.to_owned(), field.to_owned(), value.to_owned()));
+        } else {
+            flush(&mut run, &mut out);
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+struct DeclOrAssign {
+    indent: String,
+    decl: Option<(String, String, String)>,
+    assign_lhs: Option<String>,
+    assign_rhs: Option<String>,
+    tail: String,
+    comment: Option<String>,
+    original: String,
+}
+
+fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
+    let trimmed = line.trim_start();
+    if trimmed.is_empty()
+        || trimmed.starts_with('#')
+        || trimmed.starts_with('.')
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with("//")
+        || trimmed == "*"
+        || trimmed.starts_with("* ")
+        || trimmed.starts_with("typedef ")
+        || trimmed.starts_with("return ")
+        || trimmed.starts_with("if ")
+        || trimmed.starts_with("else")
+        || trimmed.starts_with("for ")
+        || trimmed.starts_with("while ")
+        || trimmed.starts_with("switch ")
+        || trimmed.starts_with("case ")
+        || trimmed.starts_with("default:")
+        || trimmed.starts_with("goto ")
+        || trimmed.starts_with("(void)")
+        || trimmed.contains("/* ")
+    {
+        return None;
+    }
+    let indent = &line[..line.len() - trimmed.len()];
+    let (code, comment) = if let Some(idx) = trimmed.find("/**<") {
+        let c = trimmed[idx..].trim();
+        if !c.ends_with("*/") {
+            return None;
+        }
+        (trimmed[..idx].trim_end(), Some(c.to_owned()))
+    } else if trimmed.contains("/*") || trimmed.contains("//") {
+        return None;
+    } else {
+        (trimmed, None)
+    };
+    if code.is_empty() {
+        return None;
+    }
+    // Check for `=` (not `==`, `!=`, `<=`, `>=`, `+=`, etc.).
+    let eq_pos = code.as_bytes().windows(2).enumerate().find_map(|(i, w)| {
+        if w[0] == b'='
+            && w[1] != b'='
+            && (i == 0
+                || !matches!(
+                    code.as_bytes()[i - 1],
+                    b'=' | b'!'
+                        | b'<'
+                        | b'>'
+                        | b'+'
+                        | b'-'
+                        | b'*'
+                        | b'/'
+                        | b'%'
+                        | b'&'
+                        | b'|'
+                        | b'^'
+                ))
+        {
+            Some(i)
+        } else {
+            None
+        }
+    });
+    if let Some(eq) = eq_pos {
+        let lhs = code[..eq].trim_end();
+        let rhs = code[eq + 1..].trim_start();
+        if lhs.is_empty() || rhs.is_empty() || !(rhs.ends_with(';') || rhs.ends_with('{')) {
+            return None;
+        }
+        if let Some((ty, stars, rest)) = split_simple_declaration(lhs) {
+            return Some(DeclOrAssign {
+                indent: indent.to_owned(),
+                decl: Some((ty.to_owned(), stars.to_owned(), rest.to_owned())),
+                assign_lhs: None,
+                assign_rhs: Some(rhs.to_owned()),
+                tail: String::new(),
+                comment,
+                original: line.to_owned(),
+            });
+        }
+        if let Some((left, right)) = lhs.rsplit_once(' ')
+            && left.ends_with(']')
+            && (right.contains("_VAR_")
+                || right.contains("_CONST_")
+                || right.contains("_CONFIG_DATA_"))
+            && let Some((ty, stars, rest)) = split_simple_declaration(left)
+        {
+            return Some(DeclOrAssign {
+                indent: indent.to_owned(),
+                decl: Some((ty.to_owned(), stars.to_owned(), format!("{rest} {right}"))),
+                assign_lhs: None,
+                assign_rhs: Some(rhs.to_owned()),
+                tail: String::new(),
+                comment,
+                original: line.to_owned(),
+            });
+        }
+        if !lhs.contains(' ') && !lhs.contains('(') {
+            return Some(DeclOrAssign {
+                indent: indent.to_owned(),
+                decl: None,
+                assign_lhs: Some(lhs.to_owned()),
+                assign_rhs: Some(rhs.to_owned()),
+                tail: String::new(),
+                comment,
+                original: line.to_owned(),
+            });
+        }
+        return None;
+    }
+    // No `=`: must be a simple declaration ending in `;` (no function calls/prototypes).
+    let no_semi = code.strip_suffix(';')?;
+    if no_semi.contains('(') || no_semi.contains(')') {
+        return None;
+    }
+    // Handle trailing section attribute macro only after an array declarator (`foo[N] RTE_...`);
+    // for scalars (`T name RTE_...`), clang-format treats the trailing macro as the declarator.
+    let (decl_part, tail) = if let Some((left, right)) = no_semi.rsplit_once(' ')
+        && left.ends_with(']')
+        && (right.contains("_VAR_") || right.contains("_CONST_") || right.contains("_CONFIG_DATA_"))
+    {
+        (left, format!(" {right};"))
+    } else {
+        (no_semi, ";".to_owned())
+    };
+    let (ty, stars, rest) = split_simple_declaration(decl_part)?;
+    Some(DeclOrAssign {
+        indent: indent.to_owned(),
+        decl: Some((ty.to_owned(), stars.to_owned(), rest.to_owned())),
+        assign_lhs: None,
+        assign_rhs: None,
+        tail,
+        comment,
+        original: line.to_owned(),
+    })
+}
+
+fn flush_decl_assign_run(run: &[DeclOrAssign], out: &mut String) {
+    if run.is_empty() {
+        return;
+    }
+    let mut start = 0usize;
+    while start < run.len() {
+        let mut end = start + 1;
+        while end < run.len() {
+            let sub = &run[start..=end];
+            let max_decl_col = sub
+                .iter()
+                .filter_map(|item| {
+                    item.decl
+                        .as_ref()
+                        .map(|(ty, stars, _)| ty.len() + 1 + stars.len())
+                })
+                .max()
+                .unwrap_or(0);
+            let fits_all = sub.iter().all(|item| {
+                let lhs_len = if let Some((ty, stars, rest)) = &item.decl {
+                    let pad = max_decl_col.saturating_sub(ty.len() + stars.len()).max(1);
+                    item.indent.len() + ty.len() + pad + stars.len() + rest.len()
+                } else if let Some(lhs) = &item.assign_lhs {
+                    item.indent.len() + lhs.len()
+                } else {
+                    item.original.len()
+                };
+                let full_len = lhs_len
+                    + item
+                        .assign_rhs
+                        .as_deref()
+                        .map_or(item.tail.len(), |r| 3 + r.len())
+                    + item.comment.as_deref().map_or(0, |c| 1 + c.len());
+                full_len <= COLUMNS
+            });
+            if fits_all {
+                end += 1;
+            } else {
+                break;
+            }
+        }
+        flush_decl_assign_subrun(&run[start..end], out);
+        start = end;
+    }
+}
+
+fn flush_decl_assign_subrun(run: &[DeclOrAssign], out: &mut String) {
+    if run.is_empty() {
+        return;
+    }
+    if run.len() == 1 {
+        out.push_str(&run[0].original);
+        out.push('\n');
+        return;
+    }
+    let max_decl_col = run
+        .iter()
+        .filter_map(|item| {
+            item.decl
+                .as_ref()
+                .map(|(ty, stars, _)| ty.len() + 1 + stars.len())
+        })
+        .max()
+        .unwrap_or(0);
+    let mut rendered_lhs: Vec<String> = Vec::with_capacity(run.len());
+    for item in run {
+        if let Some((ty, stars, rest)) = &item.decl {
+            let pad = max_decl_col.saturating_sub(ty.len() + stars.len()).max(1);
+            rendered_lhs.push(format!(
+                "{}{ty}{}{stars}{rest}",
+                item.indent,
+                " ".repeat(pad)
+            ));
+        } else if let Some(lhs) = &item.assign_lhs {
+            rendered_lhs.push(format!("{}{lhs}", item.indent));
+        } else {
+            rendered_lhs.push(item.original.clone());
+        }
+    }
+    let assign_count = run.iter().filter(|item| item.assign_rhs.is_some()).count();
+    let max_eq_col = if assign_count >= 2 {
+        run.iter()
+            .zip(&rendered_lhs)
+            .filter_map(|(item, lhs)| item.assign_rhs.as_ref().map(|_| lhs.len() + 1))
+            .max()
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    for (item, lhs) in run.iter().zip(&rendered_lhs) {
+        let code = if let Some(rhs) = &item.assign_rhs {
+            let candidate = if max_eq_col > 0 {
+                let pad = max_eq_col.saturating_sub(lhs.len()).max(1);
+                format!("{lhs}{}= {rhs}", " ".repeat(pad))
+            } else {
+                format!("{lhs} = {rhs}")
+            };
+            if candidate.len() + item.comment.as_deref().map_or(0, |c| 1 + c.len()) <= COLUMNS {
+                candidate
+            } else {
+                format!("{lhs} = {rhs}")
+            }
+        } else {
+            format!("{lhs}{}", item.tail)
+        };
+        match &item.comment {
+            Some(cmt) => out.push_str(&format!("{code} {cmt}\n")),
+            None => out.push_str(&format!("{code}\n")),
+        }
+    }
+}
+
+fn align_trailing_comment_runs(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 128);
+    let mut in_block = false;
+    let mut run: Vec<(String, String)> = Vec::new();
+    let flush = |run: &mut Vec<(String, String)>, out: &mut String| {
+        let mut start = 0usize;
+        while start < run.len() {
+            let mut end = start + 1;
+            let mut max_code = run[start].0.len();
+            while end < run.len() {
+                let next_max = max_code.max(run[end].0.len());
+                let fits = (start..=end).all(|k| next_max + 1 + run[k].1.len() <= COLUMNS);
+                if fits {
+                    max_code = next_max;
+                    end += 1;
+                } else {
+                    break;
+                }
+            }
+            for (code, cmt) in &run[start..end] {
+                let pad = max_code - code.len() + 1;
+                out.push_str(&format!("{code}{}{cmt}\n", " ".repeat(pad)));
+            }
+            start = end;
+        }
+        run.clear();
+    };
+    for line in source.lines() {
+        let was_block = in_block;
+        let _ = update_block_comment_state(line, &mut in_block);
+        if was_block || in_block {
+            flush(&mut run, &mut out);
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if let Some(idx) = line.find("/**<")
+            && line.ends_with("*/")
+            && !line[..idx].trim().is_empty()
+            && !line[..idx].contains("/*")
+        {
+            let code = line[..idx].trim_end().to_owned();
+            let cmt = line[idx..].trim().to_owned();
+            run.push((code, cmt));
+        } else {
+            flush(&mut run, &mut out);
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+fn align_decl_and_assign_runs(source: &str) -> String {
+    let mut out = String::with_capacity(source.len() + 128);
+    let mut in_block = false;
+    let mut run: Vec<DeclOrAssign> = Vec::new();
+    for line in source.lines() {
+        let comment_active = update_block_comment_state(line, &mut in_block);
+        if comment_active {
+            flush_decl_assign_run(&run, &mut out);
+            run.clear();
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        if let Some(parsed) = parse_decl_or_assign(line) {
+            let same_indent = run
+                .first()
+                .is_none_or(|first| first.indent == parsed.indent);
+            let opens_brace = parsed
+                .assign_rhs
+                .as_deref()
+                .is_some_and(|rhs| rhs.ends_with('{'));
+            if !same_indent {
+                flush_decl_assign_run(&run, &mut out);
+                run.clear();
+            }
+            run.push(parsed);
+            if opens_brace {
+                flush_decl_assign_run(&run, &mut out);
+                run.clear();
+            }
+        } else {
+            flush_decl_assign_run(&run, &mut out);
+            run.clear();
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    flush_decl_assign_run(&run, &mut out);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,7 +1543,7 @@ mod tests {
         );
         assert_eq!(
             linkage(true),
-            "#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
+            "#ifdef __cplusplus\nextern \"C\"\n{\n#endif\n"
         );
         assert_eq!(linkage(false), "#ifdef __cplusplus\n}\n#endif\n");
         assert_eq!(
@@ -663,14 +1591,29 @@ mod tests {
         );
         let long = signature(
             "RTE_CODE StatusType",
-            "OsService_SystemCounter_GetCounterValue",
+            "OsService_SystemCounter_GetExtendedCounterValue",
             &params,
             "",
             true,
         );
         assert_eq!(
             long,
-            "RTE_CODE StatusType OsService_SystemCounter_GetCounterValue(\n    CounterType CounterID,\n    TimeInMicrosecondsType *Value)"
+            "RTE_CODE StatusType\nOsService_SystemCounter_GetExtendedCounterValue(CounterType CounterID, TimeInMicrosecondsType *Value)"
+        );
+        let very_long = signature(
+            "RTE_Rte_CODE StatusType",
+            "OsService_SystemCounter_GetElapsedValue",
+            &strings(&[
+                "CounterType CounterID",
+                "TimeInMicrosecondsType *Value",
+                "TimeInMicrosecondsType *ElapsedValue",
+            ]),
+            ";",
+            true,
+        );
+        assert_eq!(
+            very_long,
+            "RTE_Rte_CODE StatusType OsService_SystemCounter_GetElapsedValue(\n    CounterType             CounterID,\n    TimeInMicrosecondsType *Value,\n    TimeInMicrosecondsType *ElapsedValue);"
         );
         let cond = condition(
             "if",
@@ -682,7 +1625,7 @@ mod tests {
         );
         assert_eq!(
             cond,
-            "#if defined(RTE_EchoApplication_STOP_SEC_VAR_INIT_UNSPECIFIED) || \\\n    defined(RTE_Ecu_START_SEC_CODE) || \\\n    defined(RTE_Ecu_STOP_SEC_CODE)\n"
+            "#if defined(RTE_EchoApplication_STOP_SEC_VAR_INIT_UNSPECIFIED) || defined(RTE_Ecu_START_SEC_CODE) || \\\n    defined(RTE_Ecu_STOP_SEC_CODE)\n"
         );
     }
 

@@ -8,33 +8,44 @@
 #include "unity.h"
 #include "SchM_Nm.h"
 
-static boolean nm_locked;
-static uint8 last_era, last_eira;
+static boolean           nm_locked;
+static uint8             last_era, last_eira;
 static NetworkHandleType last_network;
-void ComM_Nm_UpdateERA(NetworkHandleType network, const uint8 *data)
+void
+ComM_Nm_UpdateERA(NetworkHandleType network, const uint8 *data)
 {
     TEST_ASSERT_FALSE(nm_locked);
     last_network = network;
-    last_era = *data;
+    last_era     = *data;
 }
-void ComM_Nm_UpdateEIRA(const uint8 *data)
+void
+ComM_Nm_UpdateEIRA(const uint8 *data)
 {
     TEST_ASSERT_FALSE(nm_locked);
     last_eira = *data;
 }
-void SchM_Enter_Nm_NM_STATE(void)
+void
+SchM_Enter_Nm_NM_STATE(void)
 {
     TEST_ASSERT_FALSE(nm_locked);
     nm_locked = TRUE;
 }
-void SchM_Exit_Nm_NM_STATE(void)
+void
+SchM_Exit_Nm_NM_STATE(void)
 {
     TEST_ASSERT_TRUE(nm_locked);
     nm_locked = FALSE;
 }
 
-enum { NETWORK = 6u, OTHER_NETWORK = 9u, UNKNOWN_NETWORK = 7u, PASSIVE = 8u };
-typedef enum {
+enum
+{
+    NETWORK         = 6u,
+    OTHER_NETWORK   = 9u,
+    UNKNOWN_NETWORK = 7u,
+    PASSIVE         = 8u
+};
+typedef enum
+{
     NO_CALL,
     PASSIVE_START,
     REQUEST,
@@ -52,13 +63,14 @@ typedef enum {
     BUS_SLEEP
 } CallType;
 
-static struct {
-    CallType call;
+static struct
+{
+    CallType          call;
     NetworkHandleType channel;
-    Std_ReturnType result;
-    uint8 errors;
-    uint8 error;
-    uint8 service;
+    Std_ReturnType    result;
+    uint8             errors;
+    uint8             error;
+    uint8             service;
 } observed;
 
 static const Nm_ChannelConfigType channels[] = {
@@ -67,97 +79,129 @@ static const Nm_ChannelConfigType channels[] = {
     {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE, 0u, 0u}};
 const Nm_ConfigType Nm_Config = {channels, 3u, 3u, NULL_PTR};
 
-static void record(CallType call, NetworkHandleType channel)
+static void
+record(CallType call, NetworkHandleType channel)
 {
     TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
-    observed.call = call;
+    observed.call    = call;
     observed.channel = channel;
 }
 
-Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType channel)
+Std_ReturnType
+CanNm_PassiveStartUp(NetworkHandleType channel)
 {
     record(PASSIVE_START, channel);
     return observed.result;
 }
 
-Std_ReturnType CanNm_DisableCommunication(NetworkHandleType channel)
+Std_ReturnType
+CanNm_DisableCommunication(NetworkHandleType channel)
 {
     record(DISABLE_COMMUNICATION, channel);
     return observed.result;
 }
 
-Std_ReturnType CanNm_EnableCommunication(NetworkHandleType channel)
+Std_ReturnType
+CanNm_EnableCommunication(NetworkHandleType channel)
 {
     record(ENABLE_COMMUNICATION, channel);
     return observed.result;
 }
 
-Std_ReturnType CanNm_NetworkRequest(NetworkHandleType channel)
+Std_ReturnType
+CanNm_NetworkRequest(NetworkHandleType channel)
 {
     record(REQUEST, channel);
     return observed.result;
 }
 
-Std_ReturnType CanNm_NetworkRelease(NetworkHandleType channel)
+Std_ReturnType
+CanNm_NetworkRelease(NetworkHandleType channel)
 {
     record(RELEASE, channel);
     return observed.result;
 }
 
-Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType channel)
+Std_ReturnType
+CanNm_RepeatMessageRequest(NetworkHandleType channel)
 {
     record(REPEAT, channel);
     return observed.result;
 }
 
-static Std_ReturnType read_data(CallType call, NetworkHandleType channel, uint8 *data)
+static Std_ReturnType
+read_data(CallType call, NetworkHandleType channel, uint8 *data)
 {
     record(call, channel);
-    if (observed.result == E_OK) {
+    if (observed.result == E_OK)
+    {
         *data = 0xabu;
     }
     return observed.result;
 }
 
-Std_ReturnType CanNm_GetPduData(NetworkHandleType channel, uint8 *data)
+Std_ReturnType
+CanNm_GetPduData(NetworkHandleType channel, uint8 *data)
 {
     return read_data(PDU, channel, data);
 }
-Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType channel, uint8 *data)
+Std_ReturnType
+CanNm_GetNodeIdentifier(NetworkHandleType channel, uint8 *data)
 {
     return read_data(NODE, channel, data);
 }
-Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType channel, uint8 *data)
+Std_ReturnType
+CanNm_GetLocalNodeIdentifier(NetworkHandleType channel, uint8 *data)
 {
     return read_data(LOCAL_NODE, channel, data);
 }
 
-Std_ReturnType CanNm_GetState(NetworkHandleType channel, Nm_StateType *state, Nm_ModeType *mode)
+Std_ReturnType
+CanNm_GetState(NetworkHandleType channel, Nm_StateType *state, Nm_ModeType *mode)
 {
     record(GET_STATE, channel);
-    if (observed.result == E_OK) {
+    if (observed.result == E_OK)
+    {
         *state = NM_STATE_READY_SLEEP;
-        *mode = NM_MODE_NETWORK;
+        *mode  = NM_MODE_NETWORK;
     }
     return observed.result;
 }
 
-void ComM_Nm_NetworkStartIndication(NetworkHandleType channel) { record(NETWORK_START, channel); }
-void ComM_Nm_NetworkMode(NetworkHandleType channel) { record(NETWORK_MODE, channel); }
-void ComM_Nm_PrepareBusSleepMode(NetworkHandleType channel) { record(PREPARE_SLEEP, channel); }
-void ComM_Nm_BusSleepMode(NetworkHandleType channel) { record(BUS_SLEEP, channel); }
+void
+ComM_Nm_NetworkStartIndication(NetworkHandleType channel)
+{
+    record(NETWORK_START, channel);
+}
+void
+ComM_Nm_NetworkMode(NetworkHandleType channel)
+{
+    record(NETWORK_MODE, channel);
+}
+void
+ComM_Nm_PrepareBusSleepMode(NetworkHandleType channel)
+{
+    record(PREPARE_SLEEP, channel);
+}
+void
+ComM_Nm_BusSleepMode(NetworkHandleType channel)
+{
+    record(BUS_SLEEP, channel);
+}
 
-Std_ReturnType Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_EQUAL_UINT(29u, module);
     TEST_ASSERT_EQUAL_UINT(0u, instance);
     ++observed.errors;
-    observed.error = error;
+    observed.error   = error;
     observed.service = service;
     return E_OK;
 }
 
-Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
+Std_ReturnType
+Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 service, uint8 error)
 {
     TEST_ASSERT_EQUAL_UINT(29u, module);
     TEST_ASSERT_EQUAL_UINT(0u, instance);
@@ -167,20 +211,25 @@ Std_ReturnType Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 servi
     return E_OK;
 }
 
-void setUp(void)
+void
+setUp(void)
 {
-    observed.call = NO_CALL;
+    observed.call   = NO_CALL;
     observed.result = E_OK;
     observed.errors = 0u;
 }
 
-void tearDown(void) {}
+void
+tearDown(void)
+{
+}
 
 /* Verifies: SWS_Nm_00283, 00500 */
-static void test_SWS_Nm_00232_development_errors_have_standard_codes(void)
+static void
+test_SWS_Nm_00232_development_errors_have_standard_codes(void)
 {
     Nm_StateType state = NM_STATE_UNINIT;
-    Nm_ModeType mode = NM_MODE_BUS_SLEEP;
+    Nm_ModeType  mode  = NM_MODE_BUS_SLEEP;
 
     uint8 sentinel = 0xa5u;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetPduData(NETWORK, &sentinel));
@@ -197,7 +246,7 @@ static void test_SWS_Nm_00232_development_errors_have_standard_codes(void)
     TEST_ASSERT_EQUAL_HEX8(0u, observed.error);
     TEST_ASSERT_EQUAL_UINT(4u, observed.errors);
     TEST_ASSERT_EQUAL_HEX8(0xa5u, sentinel);
-    observed.errors = 0u;
+    observed.errors             = 0u;
     const Nm_ConfigType foreign = {0};
     Nm_Init(&foreign);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(NETWORK));
@@ -222,12 +271,14 @@ static void test_SWS_Nm_00232_development_errors_have_standard_codes(void)
 }
 
 /* Verifies: SWS_Nm_00038, 00496, 00006, 00030, 00031, 00032, 00046, 00119, 00488–00490 */
-static void test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
+static void
+test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
 {
-    static const struct {
+    static const struct
+    {
         Std_ReturnType (*function)(NetworkHandleType channel);
         CallType call;
-        uint8 service;
+        uint8    service;
     } operations[] = {
         {Nm_PassiveStartUp, PASSIVE_START, 0x01u},
         {Nm_RepeatMessageRequest, REPEAT, 0x09u},
@@ -237,20 +288,21 @@ static void test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
         {Nm_EnableCommunication, ENABLE_COMMUNICATION, 0x05u},
     };
 
-    for (size_t i = 0u; i < sizeof(operations) / sizeof(operations[0]); ++i) {
-        observed.call = NO_CALL;
+    for (size_t i = 0u; i < sizeof(operations) / sizeof(operations[0]); ++i)
+    {
+        observed.call   = NO_CALL;
         observed.result = E_OK;
         TEST_ASSERT_EQUAL_UINT(E_OK, operations[i].function(NETWORK));
         TEST_ASSERT_EQUAL_UINT(operations[i].call, observed.call);
         TEST_ASSERT_EQUAL_UINT(NETWORK, observed.channel);
 
-        observed.call = NO_CALL;
+        observed.call   = NO_CALL;
         observed.result = E_NOT_OK;
         TEST_ASSERT_EQUAL_UINT(E_NOT_OK, operations[i].function(OTHER_NETWORK));
         TEST_ASSERT_EQUAL_UINT(operations[i].call, observed.call);
         TEST_ASSERT_EQUAL_UINT(OTHER_NETWORK, observed.channel);
 
-        observed.call = NO_CALL;
+        observed.call   = NO_CALL;
         observed.errors = 0u;
         TEST_ASSERT_EQUAL_UINT(E_NOT_OK, operations[i].function(UNKNOWN_NETWORK));
         TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
@@ -260,12 +312,12 @@ static void test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
     }
 }
 
-static void test_SWS_Nm_00043_get_state_copies_mode_and_state(void)
+static void
+test_SWS_Nm_00043_get_state_copies_mode_and_state(void)
 {
-    Nm_StateType state = NM_STATE_UNINIT;
-    Nm_ModeType mode = NM_MODE_BUS_SLEEP;
-    Std_ReturnType (*const get_state)(NetworkHandleType, Nm_StateType *, Nm_ModeType *) =
-        Nm_GetState;
+    Nm_StateType state                                                                  = NM_STATE_UNINIT;
+    Nm_ModeType  mode                                                                   = NM_MODE_BUS_SLEEP;
+    Std_ReturnType (*const get_state)(NetworkHandleType, Nm_StateType *, Nm_ModeType *) = Nm_GetState;
 
     TEST_ASSERT_EQUAL_UINT(E_OK, get_state(OTHER_NETWORK, &state, &mode));
     TEST_ASSERT_EQUAL_UINT(GET_STATE, observed.call);
@@ -273,7 +325,7 @@ static void test_SWS_Nm_00043_get_state_copies_mode_and_state(void)
     TEST_ASSERT_EQUAL_UINT(NM_STATE_READY_SLEEP, state);
     TEST_ASSERT_EQUAL_UINT(NM_MODE_NETWORK, mode);
 
-    observed.call = NO_CALL;
+    observed.call   = NO_CALL;
     observed.result = E_NOT_OK;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, get_state(NETWORK, &state, &mode));
     TEST_ASSERT_EQUAL_UINT(GET_STATE, observed.call);
@@ -283,9 +335,11 @@ static void test_SWS_Nm_00043_get_state_copies_mode_and_state(void)
 }
 
 /* Verifies: SWS_Nm_00154, 00155, 00156, 00158, 00159, 00161, 00162, 00163 */
-static void test_SWS_Nm_00012_forwards_bus_callbacks_to_comm(void)
+static void
+test_SWS_Nm_00012_forwards_bus_callbacks_to_comm(void)
 {
-    static const struct {
+    static const struct
+    {
         void (*function)(NetworkHandleType channel);
         CallType call;
     } callbacks[] = {
@@ -295,7 +349,8 @@ static void test_SWS_Nm_00012_forwards_bus_callbacks_to_comm(void)
         {Nm_BusSleepMode, BUS_SLEEP},
     };
 
-    for (size_t i = 0u; i < sizeof(callbacks) / sizeof(callbacks[0]); ++i) {
+    for (size_t i = 0u; i < sizeof(callbacks) / sizeof(callbacks[0]); ++i)
+    {
         observed.call = NO_CALL;
         callbacks[i].function(OTHER_NETWORK);
         TEST_ASSERT_EQUAL_UINT(callbacks[i].call, observed.call);
@@ -304,7 +359,8 @@ static void test_SWS_Nm_00012_forwards_bus_callbacks_to_comm(void)
     TEST_ASSERT_EQUAL_UINT(0u, observed.errors);
 }
 
-static void test_SWS_Nm_00234_reports_transmit_timeout(void)
+static void
+test_SWS_Nm_00234_reports_transmit_timeout(void)
 {
     Nm_TxTimeoutException(NETWORK);
     TEST_ASSERT_EQUAL_UINT(1u, observed.errors);
@@ -312,7 +368,8 @@ static void test_SWS_Nm_00234_reports_transmit_timeout(void)
 }
 
 /* Verifies: SWS_Nm_00117, 00274, 00275, 00276 */
-static void test_stack_types(void)
+static void
+test_stack_types(void)
 {
     const Nm_StateType states[] = {
         NM_STATE_UNINIT,
@@ -323,8 +380,7 @@ static void test_stack_types(void)
         NM_STATE_REPEAT_MESSAGE,
         NM_STATE_SYNCHRONIZE,
         NM_STATE_OFFLINE};
-    const Nm_ModeType modes[] =
-        {NM_MODE_BUS_SLEEP, NM_MODE_PREPARE_BUS_SLEEP, NM_MODE_SYNCHRONIZE, NM_MODE_NETWORK};
+    const Nm_ModeType  modes[] = {NM_MODE_BUS_SLEEP, NM_MODE_PREPARE_BUS_SLEEP, NM_MODE_SYNCHRONIZE, NM_MODE_NETWORK};
     const Nm_BusNmType buses[] = {
         NM_BUSNM_CANNM,
         NM_BUSNM_FRNM,
@@ -333,13 +389,17 @@ static void test_stack_types(void)
         NM_BUSNM_J1939NM,
         NM_BUSNM_LOCALNM,
         NM_BUSNM_UNDEF};
-    for (size_t i = 0; i < 8; ++i) {
+    for (size_t i = 0; i < 8; ++i)
+    {
         TEST_ASSERT_EQUAL_UINT(i, states[i]);
-        for (size_t j = 0; j < i; ++j) {
-            if (i < 7) {
+        for (size_t j = 0; j < i; ++j)
+        {
+            if (i < 7)
+            {
                 TEST_ASSERT_NOT_EQUAL(buses[i], buses[j]);
             }
-            if (i < 4) {
+            if (i < 4)
+            {
                 TEST_ASSERT_NOT_EQUAL(modes[i], modes[j]);
             }
         }
@@ -352,19 +412,22 @@ static void test_stack_types(void)
 }
 
 /* Verifies: SWS_Nm_00037, 00039, 00040, 00166, 00495, 00497, 00498 */
-static void test_read_services(void)
+static void
+test_read_services(void)
 {
-    static const struct {
+    static const struct
+    {
         Std_ReturnType (*read)(NetworkHandleType handle, uint8 *data);
         CallType call;
-        uint8 service;
+        uint8    service;
     } reads[] = {
         {Nm_GetPduData, PDU, 0x08u},
         {Nm_GetNodeIdentifier, NODE, 0x0au},
         {Nm_GetLocalNodeIdentifier, LOCAL_NODE, 0x0bu}};
-    for (size_t i = 0u; i < 3u; ++i) {
-        uint8 data[8] = {0x55u};
-        observed.call = NO_CALL;
+    for (size_t i = 0u; i < 3u; ++i)
+    {
+        uint8 data[8]   = {0x55u};
+        observed.call   = NO_CALL;
         observed.errors = 0u;
         TEST_ASSERT_EQUAL_UINT(E_NOT_OK, reads[i].read(UNKNOWN_NETWORK, data));
         TEST_ASSERT_EQUAL_UINT(1u, observed.error);
@@ -378,7 +441,7 @@ static void test_read_services(void)
         TEST_ASSERT_EQUAL_UINT(E_NOT_OK, reads[i].read(OTHER_NETWORK, data));
         TEST_ASSERT_EQUAL_HEX8(0x55u, data[0]);
         TEST_ASSERT_EQUAL_UINT(OTHER_NETWORK, observed.channel);
-        observed.call = NO_CALL;
+        observed.call   = NO_CALL;
         observed.result = E_OK;
         TEST_ASSERT_EQUAL_UINT(E_OK, reads[i].read(PASSIVE, data));
         TEST_ASSERT_EQUAL_UINT(reads[i].call, observed.call);
@@ -388,7 +451,8 @@ static void test_read_services(void)
 }
 
 /* Verifies: SWS_Nm_00130, 00132, 00289 */
-static void test_passive_boundary(void)
+static void
+test_passive_boundary(void)
 {
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(PASSIVE));
     TEST_ASSERT_EQUAL_UINT(2u, observed.service);
@@ -407,10 +471,11 @@ static void test_passive_boundary(void)
 
 /* Verifies: SWS_Nm_00302, 00308, 00312, 00313, 00322–00325, 00533–00535, 91006–91008 */
 /* Verifies: SWS_Nm_00317–00321, 00326–00331 */
-static void test_pnc_per_bit_and_per_channel_expiry(void)
+static void
+test_pnc_per_bit_and_per_channel_expiry(void)
 {
     Nm_Init(NULL_PTR);
-    uint8 data = 4u;
+    uint8   data     = 4u;
     boolean relevant = TRUE;
     Nm_PncBitVectorRxIndication(NETWORK, &data, &relevant);
     TEST_ASSERT_FALSE(relevant);
@@ -441,7 +506,8 @@ static void test_pnc_per_bit_and_per_channel_expiry(void)
     TEST_ASSERT_EQUAL_UINT(0u, last_eira);
 }
 
-int main(void)
+int
+main(void)
 {
     (void)UNITY_BEGIN();
     /* Only the first test observes the power-on state. */

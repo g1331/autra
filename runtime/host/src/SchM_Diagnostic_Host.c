@@ -28,9 +28,17 @@
 
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Enter_Dcm_DCM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_DCM); }
+RTE_Rte_CODE void
+SchM_Enter_Dcm_DCM_STATE(void)
+{
+    Can_HostAreaEnter(CAN_HOST_AREA_DCM);
+}
 
-RTE_Rte_CODE void SchM_Exit_Dcm_DCM_STATE(void) { Can_HostAreaExit(CAN_HOST_AREA_DCM); }
+RTE_Rte_CODE void
+SchM_Exit_Dcm_DCM_STATE(void)
+{
+    Can_HostAreaExit(CAN_HOST_AREA_DCM);
+}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 

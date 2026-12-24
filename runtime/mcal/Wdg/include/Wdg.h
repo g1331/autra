@@ -66,12 +66,13 @@
  * ============================================================================ */
 
 /** Driver configuration set passed to Wdg_Init (SWS_Wdg_00171). */
-typedef struct {
-    WdgIf_ModeType default_mode; /**< Initial watchdog mode applied by Wdg_Init. */
-    uint16 initial_timeout_ms;   /**< Initial trigger window in ms (<= max_timeout_ms). */
-    uint16 max_timeout_ms;       /**< Maximum allowed trigger timeout in ms (1..65535). */
-    boolean disable_allowed;     /**< TRUE when WDGIF_OFF_MODE transitions are permitted. */
-    boolean dev_error_detect;    /**< TRUE when DET reporting is enabled for this driver. */
+typedef struct
+{
+    WdgIf_ModeType default_mode;       /**< Initial watchdog mode applied by Wdg_Init. */
+    uint16         initial_timeout_ms; /**< Initial trigger window in ms (<= max_timeout_ms). */
+    uint16         max_timeout_ms;     /**< Maximum allowed trigger timeout in ms (1..65535). */
+    boolean        disable_allowed;    /**< TRUE when WDGIF_OFF_MODE transitions are permitted. */
+    boolean        dev_error_detect;   /**< TRUE when DET reporting is enabled for this driver. */
 } Wdg_ConfigType;
 
 /* ============================================================================

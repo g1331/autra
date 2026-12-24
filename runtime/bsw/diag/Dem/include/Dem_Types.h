@@ -74,7 +74,7 @@
 #define DEM_WRONG_DTCORIGIN            9u        /**< DTC origin is unsupported. */
 #define DEM_NO_SUCH_ELEMENT            48u       /**< Filter enumeration is exhausted. */
 #define DEM_BUFFER_TOO_SMALL           21u       /**< Caller capacity is insufficient. */
-#define DEM_BUSY                       22u /**< A selection-dependent operation is in progress. */
+#define DEM_BUSY                       22u       /**< A selection-dependent operation is in progress. */
 
 #define DEM_MONITOR_STATUS_TF      1u  /**< Test failed. */
 #define DEM_MONITOR_STATUS_TNCTOC  2u  /**< Test not completed in this cycle. */

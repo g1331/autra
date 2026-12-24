@@ -23,26 +23,26 @@
 static const uint8 task_name_0[] = "owner";   /**< Process-lifetime Task name bytes. */
 static const uint8 task_name_1[] = "monitor"; /**< Process-lifetime Task name bytes. */
 
-static const char *scenario;    /**< Main-owned scenario selection before StartOS; no Init reset. */
-static bool probed;             /**< Context probe completion; fixture-owned, no Init reset. */
-static unsigned errors;         /**< Observed checks/errors; fixture-owned, no Init reset. */
-static StatusType statuses[29]; /**< Observed service results; fixture-owned, no Init reset. */
-static StatusType
-    error_status[64]; /**< Observed ErrorHook results; fixture-owned, no Init reset. */
-static OSServiceIdType
-    error_service[64]; /**< Observed ErrorHook services; fixture-owned, no Init reset. */
-static void check(bool condition)
+static const char     *scenario;          /**< Main-owned scenario selection before StartOS; no Init reset. */
+static bool            probed;            /**< Context probe completion; fixture-owned, no Init reset. */
+static unsigned        errors;            /**< Observed checks/errors; fixture-owned, no Init reset. */
+static StatusType      statuses[29];      /**< Observed service results; fixture-owned, no Init reset. */
+static StatusType      error_status[64];  /**< Observed ErrorHook results; fixture-owned, no Init reset. */
+static OSServiceIdType error_service[64]; /**< Observed ErrorHook services; fixture-owned, no Init reset. */
+static void
+check(bool condition)
 {
-    if (!condition) {
+    if (!condition)
+    {
         Os_BackendShutdown(E_OS_STATE);
     }
 }
-static void mask_pairs(void)
+static void
+mask_pairs(void)
 {
     TaskType unchanged = 42u;
     DisableAllInterrupts();
-    check(
-        Os_InterruptDisabled() != 0 && Os_InterruptAllows(4u) == 0 && Os_InterruptAllows(5u) == 0);
+    check(Os_InterruptDisabled() != 0 && Os_InterruptAllows(4u) == 0 && Os_InterruptAllows(5u) == 0);
     check(GetTaskID(&unchanged) == 9u && unchanged == 42u);
     check(GetActiveApplicationMode() == 0u && GetISRID() == INVALID_ISR);
     check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == 9u && isOsStarted() == FALSE);
@@ -62,46 +62,50 @@ static void mask_pairs(void)
 }
 /* Outside any Task or ISR the six void services are refused without ErrorHook
  * (SWS_Os_00367) and leave every mask unchanged. */
-static void refused_mask_pairs(void)
+static void
+refused_mask_pairs(void)
 {
     const unsigned before = errors;
     DisableAllInterrupts();
     SuspendAllInterrupts();
     SuspendOSInterrupts();
-    check(
-        Os_InterruptDisabled() == 0 && Os_InterruptAllows(4u) != 0 && Os_InterruptAllows(5u) != 0);
+    check(Os_InterruptDisabled() == 0 && Os_InterruptAllows(4u) != 0 && Os_InterruptAllows(5u) != 0);
     ResumeOSInterrupts();
     ResumeAllInterrupts();
     EnableAllInterrupts();
     check(errors == before);
 }
-static void probe_calls(void)
+static void
+probe_calls(void)
 {
-    TaskType task = 42u;
-    TaskStateType state = 42u;
-    EventMaskType event = 42u;
-    TickType value = UINT64_MAX;
-    TickType elapsed = UINT64_MAX;
-    AlarmBaseType base = {61u, 62u, 63u};
-    ScheduleTableStatusType table = 42u;
-    const bool queries = strcmp(scenario, "pre") == 0 || strcmp(scenario, "post") == 0 ||
-        strncmp(scenario, "error", 5u) == 0;
+    TaskType                task    = 42u;
+    TaskStateType           state   = 42u;
+    EventMaskType           event   = 42u;
+    TickType                value   = UINT64_MAX;
+    TickType                elapsed = UINT64_MAX;
+    AlarmBaseType           base    = {61u, 62u, 63u};
+    ScheduleTableStatusType table   = 42u;
+    const bool              queries =
+        strcmp(scenario, "pre") == 0 || strcmp(scenario, "post") == 0 || strncmp(scenario, "error", 5u) == 0;
     probed = true;
-    if (strcmp(scenario, "outside-isr") != 0) {
+    if (strcmp(scenario, "outside-isr") != 0)
+    {
         mask_pairs();
-    } else {
+    }
+    else
+    {
         refused_mask_pairs();
     }
-    statuses[0] = GetTaskID(&task);
-    statuses[1] = GetTaskState(99u, &state);
-    statuses[2] = ActivateTask(99u);
-    statuses[3] = TerminateTask();
-    statuses[4] = ChainTask(99u);
-    statuses[5] = GetResource(99u);
-    statuses[6] = ReleaseResource(99u);
-    statuses[7] = Schedule();
-    statuses[8] = WaitEvent(1u);
-    statuses[9] = ClearEvent(1u);
+    statuses[0]  = GetTaskID(&task);
+    statuses[1]  = GetTaskState(99u, &state);
+    statuses[2]  = ActivateTask(99u);
+    statuses[3]  = TerminateTask();
+    statuses[4]  = ChainTask(99u);
+    statuses[5]  = GetResource(99u);
+    statuses[6]  = ReleaseResource(99u);
+    statuses[7]  = Schedule();
+    statuses[8]  = WaitEvent(1u);
+    statuses[9]  = ClearEvent(1u);
     statuses[10] = SetEvent(99u, 1u);
     statuses[11] = GetEvent(99u, &event);
     statuses[12] = IncrementCounter(99u);
@@ -127,45 +131,50 @@ static void probe_calls(void)
     check(base.maxallowedvalue == 61u && base.ticksperbase == 62u && base.mincycle == 63u);
     check(
         GetActiveApplicationMode() ==
-        ((strcmp(scenario, "alarm-callback") == 0 || strcmp(scenario, "outside-isr") == 0) ? 0u
-                                                                                           : 1u));
+        ((strcmp(scenario, "alarm-callback") == 0 || strcmp(scenario, "outside-isr") == 0) ? 0u : 1u));
     check(GetISRID() == INVALID_ISR);
     StartOS(2u);
-    if (strcmp(scenario, "pre") == 0 || strcmp(scenario, "post") == 0 ||
-        strcmp(scenario, "alarm-callback") == 0 || strcmp(scenario, "shutdown") == 0 ||
-        strcmp(scenario, "outside-isr") == 0) {
+    if (strcmp(scenario, "pre") == 0 || strcmp(scenario, "post") == 0 || strcmp(scenario, "alarm-callback") == 0 ||
+        strcmp(scenario, "shutdown") == 0 || strcmp(scenario, "outside-isr") == 0)
+    {
         ShutdownOS(8u);
     }
 }
-void ErrorHook(StatusType error)
+void
+ErrorHook(StatusType error)
 {
     const OSServiceIdType service = OSErrorGetServiceId();
-    check(
-        errors < 64u && GetActiveApplicationMode() == 1u && GetISRID() == INVALID_ISR &&
-        isOsStarted() == TRUE);
-    error_status[errors] = error;
+    check(errors < 64u && GetActiveApplicationMode() == 1u && GetISRID() == INVALID_ISR && isOsStarted() == TRUE);
+    error_status[errors]    = error;
     error_service[errors++] = service;
-    if (!probed && strncmp(scenario, "error", 5u) == 0) {
+    if (!probed && strncmp(scenario, "error", 5u) == 0)
+    {
         probe_calls();
     }
     check(OSErrorGetServiceId() == service);
-    if (strcmp(scenario, "error-shutdown") == 0) {
+    if (strcmp(scenario, "error-shutdown") == 0)
+    {
         ShutdownOS(8u);
     }
 }
-static void pre(void)
+static void
+pre(void)
 {
-    if (!probed && strcmp(scenario, "pre") == 0) {
+    if (!probed && strcmp(scenario, "pre") == 0)
+    {
         probe_calls();
     }
 }
-static void post(void)
+static void
+post(void)
 {
-    if (!probed && strcmp(scenario, "post") == 0) {
+    if (!probed && strcmp(scenario, "post") == 0)
+    {
         probe_calls();
     }
 }
-static uint32_t outside_isr(void)
+static uint32_t
+outside_isr(void)
 {
     /* Boundary fault injection on a real ISR stack, without a logical ISR. */
     Os_BackendInterruptLeave();
@@ -173,64 +182,83 @@ static uint32_t outside_isr(void)
     Os_BackendInterruptEnter(5u);
     return 0u;
 }
-void StartupHook(void)
+void
+StartupHook(void)
 {
     vPortSetInterruptHandler(5u, &outside_isr);
-    if (strncmp(scenario, "startup", 7u) == 0) {
+    if (strncmp(scenario, "startup", 7u) == 0)
+    {
         probe_calls();
-        if (strcmp(scenario, "startup-shutdown") == 0) {
+        if (strcmp(scenario, "startup-shutdown") == 0)
+        {
             ShutdownOS(8u);
         }
     }
 }
-void ShutdownHook(StatusType error)
+void
+ShutdownHook(StatusType error)
 {
-    if (!probed && strcmp(scenario, "shutdown") == 0) {
+    if (!probed && strcmp(scenario, "shutdown") == 0)
+    {
         probe_calls();
     }
     check(probed);
     printf("calling scenario=%s errors=%u reason=%u statuses=", scenario, errors, error);
-    for (unsigned i = 0u; i < 29u; ++i) {
+    for (unsigned i = 0u; i < 29u; ++i)
+    {
         printf("%s%u", i != 0u ? "," : "", statuses[i]);
     }
     printf("\n");
-    for (unsigned i = 0u; i < errors; ++i) {
+    for (unsigned i = 0u; i < errors; ++i)
+    {
         printf("matrix_error status=%u service=%u\n", error_status[i], error_service[i]);
     }
-    if (fflush(stdout) != 0) {
+    if (fflush(stdout) != 0)
+    {
         ExitProcess(99u);
     }
 }
-static void owner(void)
+static void
+owner(void)
 {
-    if (strncmp(scenario, "error", 5u) == 0) {
+    if (strncmp(scenario, "error", 5u) == 0)
+    {
         check(ActivateTask(99u) == E_OS_ID);
-    } else if (strcmp(scenario, "outside-isr") == 0) {
+    }
+    else if (strcmp(scenario, "outside-isr") == 0)
+    {
         vPortGenerateSimulatedInterrupt(5u);
-    } else if (strcmp(scenario, "alarm-callback") == 0) {
+    }
+    else if (strcmp(scenario, "alarm-callback") == 0)
+    {
         check(IncrementCounter(0u) == E_OK);
-    } else if (strcmp(scenario, "post") == 0) {
+    }
+    else if (strcmp(scenario, "post") == 0)
+    {
         (void)TerminateTask();
         Os_BackendShutdown(E_OS_STATE);
     }
     ShutdownOS(E_OK);
 }
-static void monitor(void) { ShutdownOS(E_OK); }
-int main(int argc, char **argv)
+static void
+monitor(void)
+{
+    ShutdownOS(E_OK);
+}
+int
+main(int argc, char **argv)
 {
     check(argc == 2);
-    scenario = argv[1];
+    scenario                         = argv[1];
     const Os_TaskConfigType tasks[2] = {
         {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, monitor, 5u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
-    const Os_HookConfigType hooks = {&ErrorHook, &pre, &post};
+    const Os_HookConfigType    hooks   = {&ErrorHook, &pre, &post};
     const Os_CounterConfigType counter = {0u, 1000u, 1u, 1u, 1u, 0u};
-    const Os_AlarmConfigType alarm =
-        {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, &probe_calls, 1u, 0u, 1u, 0u, 0u};
-    const Os_TimeConfigType time =
-        {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
-    const Os_TargetConfigType target = {
+    const Os_AlarmConfigType   alarm   = {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, &probe_calls, 1u, 0u, 1u, 0u, 0u};
+    const Os_TimeConfigType    time    = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
+    const Os_TargetConfigType  target  = {
         tasks,
         2u,
         262144u,
