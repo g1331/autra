@@ -1718,7 +1718,7 @@ export const editorResources: {
     'editor.source.boundaryTitle': '当前工作台能力边界',
     'editor.source.boundarySupportedLabel': '当前已交付能力',
     'editor.source.boundarySupported':
-      '35 个 Classic AUTOSAR R24-11 BSW/MCAL 模块与 RTE：多任务抢占 SC1 OS 与图形化多 SWC 端口装配、多路 CAN / CAN FD 与无损 DBC 差量合入、LIN 协议栈与 LDF 工作台、物理 DoCAN UDS（0x10–0x85）与 Dem/NvM/MemIf/Fee/MemAcc/Fls/Crc 掉电持久化、EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm、确定性虚拟 ECU 与开放虚拟总线桥接、autra 无头 CLI 及独立离线 CMake 工程交付。',
+      '38 个 Classic AUTOSAR R24-11 BSW/MCAL 模块与 RTE：多任务抢占 SC1 OS 与图形化多 SWC 端口装配、多路 CAN / CAN FD 与无损 DBC 差量合入、LIN 协议栈与 LDF 工作台、物理 DoCAN UDS（0x10–0x85）与 Dem/FiM/Xcp/E2E 及 NvM/MemIf/Fee/MemAcc/Fls/Crc 掉电持久化、EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm、确定性虚拟 ECU 与开放虚拟总线桥接、autra 无头 CLI 及独立离线 CMake 工程交付。',
     'editor.source.boundaryReadonlyLabel': '仿真边界与后续规划',
     'editor.source.boundaryReadonly':
       '协议栈、网络管理、看门狗、I/O 与掉电持久化均在确定性主机仿真（Host SIL）或开放虚拟总线中运行，用于验证协议行为、状态机与逻辑时序；物理缩放/单位用于展示与 DBC 透传，物理车规 MCU 电气特性、硬件中断延迟与硬实时签核属于后续实板里程碑规划。',
@@ -3711,7 +3711,7 @@ export const editorResources: {
     'editor.source.boundaryTitle': 'Current workbench capability scope',
     'editor.source.boundarySupportedLabel': 'Delivered capabilities',
     'editor.source.boundarySupported':
-      '35 Classic AUTOSAR R24-11 BSW/MCAL modules + RTE: multi-task preemptive SC1 OS with visual multi-SWC port assembly, multi-channel CAN / CAN FD with lossless DBC delta merge, LIN stack & LDF workbench, DoCAN UDS (0x10–0x85) with Dem/NvM/MemIf/Fee/MemAcc/Fls/Crc persistence, EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm, deterministic virtual ECU & open virtual bus bridge, autra headless CLI, and standalone offline CMake delivery.',
+      '38 Classic AUTOSAR R24-11 BSW/MCAL modules + RTE: multi-task preemptive SC1 OS with visual multi-SWC port assembly, multi-channel CAN / CAN FD with lossless DBC delta merge, LIN stack & LDF workbench, DoCAN UDS (0x10–0x85) with Dem/FiM/Xcp/E2E and NvM/MemIf/Fee/MemAcc/Fls/Crc persistence, EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm, deterministic virtual ECU & open virtual bus bridge, autra headless CLI, and standalone offline CMake delivery.',
     'editor.source.boundaryReadonlyLabel': 'Simulation boundary & upcoming',
     'editor.source.boundaryReadonly':
       'Protocol stacks, network management, watchdog, I/O, and power-cycle persistence run in deterministic Host SIL or over the open virtual bus bridge to validate protocol behavior, state machines, and logical timing; physical scale/offset/unit are display and DBC pass-through only, while physical automotive MCU electrical, interrupt-latency, and hard real-time sign-off belong to upcoming hardware milestones.',

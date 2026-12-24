@@ -242,9 +242,10 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
       'zh-CN',
       '开始使用',
       [
-        '35',
+        '38',
         '0x10–0x85',
-        'Dem/NvM/MemIf/Fee/MemAcc/Fls/Crc',
+        'Dem/FiM/Xcp/E2E',
+        'NvM/MemIf/Fee/MemAcc/Fls/Crc',
         'LIN',
         'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm',
         'autra',
@@ -255,9 +256,10 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
       'en',
       'Get Started',
       [
-        '35',
+        '38',
         '0x10–0x85',
-        'Dem/NvM/MemIf/Fee/MemAcc/Fls/Crc',
+        'Dem/FiM/Xcp/E2E',
+        'NvM/MemIf/Fee/MemAcc/Fls/Crc',
         'LIN',
         'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm',
         'autra',
@@ -271,7 +273,7 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
       workspace: null,
       native: true,
       capabilities: {
-        appVersion: '0.4.0',
+        appVersion: '0.5.0',
         ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
         ruleError: null,
         recentProjects: [
@@ -337,7 +339,7 @@ test('Welcome screen unavailable entry actions preserve aria-describedby and eli
     workspace: null,
     native: true,
     capabilities: {
-      appVersion: '0.4.0',
+      appVersion: '0.5.0',
       ruleSetIdentity: { release: 'R24-11', rulesVersion: '1.0', sha256: 'abc' },
       ruleError: null,
       recentProjects: [],

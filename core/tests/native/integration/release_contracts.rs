@@ -583,7 +583,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
             let source = format!(
                 "#include \"{path}\"\n#if !defined({prefix}_AR_RELEASE_MAJOR_VERSION) || !defined({prefix}_AR_RELEASE_MINOR_VERSION) || !defined({prefix}_AR_RELEASE_REVISION_VERSION)\n#error Missing owner release\n#endif\n#if ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || ({prefix}_AR_RELEASE_MINOR_VERSION != 10U) || ({prefix}_AR_RELEASE_REVISION_VERSION != 0U)\n#error Wrong owner release\n#endif\n"
             );
-            let (major, minor) = if prefix == "ARTI" { (1, 0) } else { (0, 4) };
+            let (major, minor) = if prefix == "ARTI" { (1, 0) } else { (0, 5) };
             let source = format!(
                 "{source}#if !defined({prefix}_SW_MAJOR_VERSION) || !defined({prefix}_SW_MINOR_VERSION) || !defined({prefix}_SW_PATCH_VERSION)\n#error Missing owner software version\n#endif\n#if ({prefix}_SW_MAJOR_VERSION != {major}U) || ({prefix}_SW_MINOR_VERSION != {minor}U) || ({prefix}_SW_PATCH_VERSION != 0U)\n#error Wrong owner software version\n#endif\n"
             );
@@ -668,7 +668,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
             for _ in 0..2 {
                 source.push_str(&format!("#define {scope}_START_SEC_CODE\n#include \"{path}\"\n#ifdef {scope}_START_SEC_CODE\n#error Unconsumed start\n#endif\n#define {scope}_STOP_SEC_CODE\n#include \"{path}\"\n#ifdef {scope}_STOP_SEC_CODE\n#error Unconsumed stop\n#endif\n"));
             }
-            source.push_str("#if MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U || MEMMAP_AR_RELEASE_MINOR_VERSION != 10U || MEMMAP_AR_RELEASE_REVISION_VERSION != 0U\n#error Wrong MemMap release\n#endif\n#if MEMMAP_SW_MAJOR_VERSION != 0U || MEMMAP_SW_MINOR_VERSION != 4U || MEMMAP_SW_PATCH_VERSION != 0U\n#error Wrong MemMap software version\n#endif\nint mapped_consumer;\n");
+            source.push_str("#if MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U || MEMMAP_AR_RELEASE_MINOR_VERSION != 10U || MEMMAP_AR_RELEASE_REVISION_VERSION != 0U\n#error Wrong MemMap release\n#endif\n#if MEMMAP_SW_MAJOR_VERSION != 0U || MEMMAP_SW_MINOR_VERSION != 5U || MEMMAP_SW_PATCH_VERSION != 0U\n#error Wrong MemMap software version\n#endif\nint mapped_consumer;\n");
             compile(
                 &scratch.0,
                 &scratch.0.join(path),
@@ -823,7 +823,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
         "",
     );
     let position = original.find("/* SWS_ComM_00418: source software").unwrap();
-    for (part, current, next) in [("MAJOR", 0, 1), ("MINOR", 4, 5), ("PATCH", 0, 1)] {
+    for (part, current, next) in [("MAJOR", 0, 1), ("MINOR", 5, 6), ("PATCH", 0, 1)] {
         let name = format!("COMM_SW_{part}_VERSION");
         for missing in [false, true] {
             let change = if missing {
@@ -871,7 +871,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
     let upgraded = std::fs::read_to_string(&owner)
         .unwrap()
         .replace("AUTRA_SW_MAJOR_VERSION 0U", "AUTRA_SW_MAJOR_VERSION 1U")
-        .replace("AUTRA_SW_MINOR_VERSION 4U", "AUTRA_SW_MINOR_VERSION 0U");
+        .replace("AUTRA_SW_MINOR_VERSION 5U", "AUTRA_SW_MINOR_VERSION 0U");
     std::fs::write(owner, upgraded).unwrap();
     let synchronized = original
         .lines()
