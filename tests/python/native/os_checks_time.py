@@ -291,9 +291,9 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
                       encoding="utf-8")
     print(f"counter_service counter={counter} stage=signature-negative compile", flush=True)
     signature = os_suites.run_native(signature_command)
-    # GCC prints the include stack. Clang points directly at the conflicting definition.
+    # Both GCC and Clang point directly at the conflicting definition line.
     function = f"OsService_{counter}_GetCounterValue"
-    location = original.count("\n", 0, original.index(function)) + 1 if coverage else 4
+    location = original.count("\n", 0, original.index(function)) + 1
     os_suites.require(signature.returncode != 0 and "conflicting types" in signature.stderr
             and function in signature.stderr
             and f"Rte_OsService.c:{location}:" in signature.stderr, signature)
