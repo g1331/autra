@@ -80,6 +80,10 @@ Signal_representation {
 /// Build a full standard-ECU ARXML input set extended with a COMM_BUS_TYPE_LIN ComM channel,
 /// BswMLinSMEnabled=true, and LDF-imported Lin/LinTrcv/LinIf/LinSM ECUC modules.
 pub(crate) fn full_lin_stack_variant() -> Vec<InputSource> {
+    lin_stack_from_ldf(SAMPLE_LIN22_LDF)
+}
+
+pub(crate) fn lin_stack_from_ldf(ldf: &str) -> Vec<InputSource> {
     let mut sources = counter_variant(false, 65535);
     let comm_lin_channel_xml = r#"
 <ECUC-CONTAINER-VALUE>
@@ -156,7 +160,7 @@ pub(crate) fn full_lin_stack_variant() -> Vec<InputSource> {
         comm_channel_ref: "/Configuration/ComM/Config/LinBody".into(),
         ecuc_pdu_collection_path: Some("/Configuration/EcuC/Config/Pdus".into()),
     };
-    let preview = preview_ldf_import(SAMPLE_LIN22_LDF, &options).expect("valid LIN 2.2 LDF");
+    let preview = preview_ldf_import(ldf, &options).expect("valid LIN 2.2 LDF");
 
     // 2. Extend ecuc.arxml with ComM LinBody channel, BswMLinSMEnabled=true, BswM port, EcuC PDUs, and Rte mapping.
     let ecuc = sources
@@ -288,4 +292,35 @@ pub(crate) fn full_lin_stack_variant() -> Vec<InputSource> {
 
     sources.push(InputSource::new("lin_ecuc.arxml", preview.generated_arxml.into_bytes()).unwrap());
     sources
+}
+
+/// Insert independent frames before BodyCmdFrame in short-name order.
+pub(crate) fn lin_stack_with_extra_frames(count: usize, publisher: &str) -> Vec<InputSource> {
+    let mut signals = String::new();
+    let mut frames = String::new();
+    let receiver = if publisher == "BodyMaster" {
+        "WindowSlave"
+    } else {
+        "BodyMaster"
+    };
+    for id in (0..60).filter(|id| !(16..=18).contains(id)).take(count) {
+        signals.push_str(&format!("  Extra{id}: 8, 0, {publisher}, {receiver};\n"));
+        frames.push_str(&format!(
+            "  AFrame{id}: {id}, {publisher}, 1 {{ Extra{id}, 0; }}\n"
+        ));
+    }
+    lin_stack_from_ldf(
+        &SAMPLE_LIN22_LDF
+            .replace("Signals {", &format!("Signals {{\n{signals}"))
+            .replace("Frames {", &format!("Frames {{\n{frames}")),
+    )
+}
+
+pub(crate) fn edit_lin_ecuc(sources: &mut [InputSource], edit: impl FnOnce(&str) -> String) {
+    let source = sources
+        .iter_mut()
+        .find(|s| s.logical_path() == "lin_ecuc.arxml")
+        .unwrap();
+    let xml = edit(std::str::from_utf8(source.bytes()).unwrap());
+    *source = InputSource::new("lin_ecuc.arxml", xml.into_bytes()).unwrap();
 }

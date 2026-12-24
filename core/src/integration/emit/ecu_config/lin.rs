@@ -421,6 +421,10 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
                 format!("{}u", frame.tx_pdu_id),
                 format!("{}u", frame.upper_pdu_id),
                 bool_lit(frame.use_trigger_transmit).into(),
+                frame.tx_buffer_slot.map_or_else(
+                    || "LINIF_INVALID_TX_BUFFER_SLOT".into(),
+                    |slot| format!("{slot}u"),
+                ),
             ]));
             frame_offset = frame_offset.saturating_add(1);
         }

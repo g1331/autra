@@ -63,9 +63,10 @@
  *  [03] PUBLIC MACROS & CONSTANTS
  * ============================================================================ */
 
-#define LINIF_MAX_CHANNELS   8u  /**< Maximum configured LIN interface channels. */
-#define LINIF_MAX_TX_BUFFERS 32u /**< Maximum staged TX frame buffers across channels. */
-#define LINIF_NULL_SCHEDULE  0u  /**< Standard NULL_SCHEDULE table handle (SWS_LinIf_00197). */
+#define LINIF_MAX_CHANNELS           8u    /**< Maximum configured LIN interface channels. */
+#define LINIF_INVALID_TX_BUFFER_SLOT 0xFFu /**< No staged payload for RX or internal frames. */
+#define LINIF_MAX_TX_BUFFERS         32u   /**< Maximum staged TX frame buffers across channels. */
+#define LINIF_NULL_SCHEDULE          0u    /**< Standard NULL_SCHEDULE table handle (SWS_LinIf_00197). */
 
 /* Development errors (SWS_LinIf_00376) and runtime errors (SWS_LinIf_00729). */
 #define LINIF_E_UNINIT                 0x00u /**< API called before LinIf_Init. */
@@ -146,6 +147,7 @@ typedef struct
     PduIdType              tx_pdu_id;            /**< LinIfTxPduId used by LinIf_Transmit. */
     PduIdType              upper_pdu_id;         /**< PduR handle passed to RX/TX/Trigger callbacks. */
     boolean                use_trigger_transmit; /**< TRUE to pull payload via trigger_transmit. */
+    uint8                  tx_buffer_slot; /**< Global staging slot for TX, LINIF_INVALID_TX_BUFFER_SLOT otherwise. */
 } LinIf_FrameConfigType;
 
 /** One slot entry in a master schedule table. */

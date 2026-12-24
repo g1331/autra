@@ -197,11 +197,49 @@ linif_find_schedule(const LinIf_ConfigType *cfg, const LinIf_ChannelConfigType *
 }
 
 static LINIF_CODE boolean
+linif_valid_frames(const LinIf_ConfigType *cfg)
+{
+    uint16  tx_indices[LINIF_MAX_TX_BUFFERS] = {0};
+    uint8   count                            = 0u;
+    boolean ok                               = TRUE;
+    for (uint16 i = 0u; ok && (i < cfg->frame_count); ++i)
+    {
+        const LinIf_FrameConfigType *frame = &cfg->frames[i];
+        if ((frame->data_length == 0u) || (frame->data_length > LIN_MAX_SDU_LENGTH) ||
+            ((frame->kind == LINIF_FRAME_MRF) &&
+             ((frame->direction != LINIF_PDU_TX) || (frame->data_length != LIN_MAX_SDU_LENGTH))))
+        {
+            ok = FALSE;
+        }
+        else if (frame->direction == LINIF_PDU_TX)
+        {
+            ok = (count < LINIF_MAX_TX_BUFFERS) && (frame->tx_buffer_slot < LINIF_MAX_TX_BUFFERS);
+            for (uint8 j = 0u; ok && (j < count); ++j)
+            {
+                const LinIf_FrameConfigType *prior = &cfg->frames[tx_indices[j]];
+                ok = (prior->tx_buffer_slot != frame->tx_buffer_slot) && (prior->tx_pdu_id != frame->tx_pdu_id);
+            }
+            if (ok == TRUE)
+            {
+                tx_indices[count] = i;
+                ++count;
+            }
+        }
+        else
+        {
+            ok = (frame->tx_buffer_slot == LINIF_INVALID_TX_BUFFER_SLOT);
+        }
+    }
+    return ok;
+}
+
+static LINIF_CODE boolean
 linif_valid_config(const LinIf_ConfigType *cfg)
 {
     boolean ok = (cfg != NULL_PTR) && (cfg->channels != NULL_PTR) && (cfg->channel_count != 0u) &&
         (cfg->channel_count <= LINIF_MAX_CHANNELS);
     ok = ok && ((cfg->frame_count == 0u) || (cfg->frames != NULL_PTR));
+    ok = ok && linif_valid_frames(cfg);
     ok = ok && ((cfg->schedule_count == 0u) || (cfg->schedules != NULL_PTR));
     ok = ok && ((cfg->entry_count == 0u) || (cfg->entries != NULL_PTR));
     for (uint8 i = 0u; ok && (i < cfg->channel_count); ++i)
@@ -404,8 +442,16 @@ linif_complete_in_flight(uint8 slot)
     boolean               in_flight    = FALSE;
     uint8                 lin_channel  = 0u;
     NetworkHandleType     comm_channel = 0u;
-    LinIf_FrameConfigType frame =
-        {0u, LIN_ENHANCED_CS, 0u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_INTERNAL, 0u, 0u, FALSE};
+    LinIf_FrameConfigType frame        = {
+        0u,
+        LIN_ENHANCED_CS,
+        0u,
+        LINIF_FRAME_UNCONDITIONAL,
+        LINIF_PDU_INTERNAL,
+        0u,
+        0u,
+        FALSE,
+        LINIF_INVALID_TX_BUFFER_SLOT};
     LinIf_RxIndicationType   rx_cb       = NULL_PTR;
     LinIf_TxConfirmationType tx_cb       = NULL_PTR;
     LinIf_DiagRxHookType     diag_rx_cb  = NULL_PTR;
@@ -482,28 +528,27 @@ linif_stage_slot_entry_locked(
     action->send_frame                   = TRUE;
     action->executed_schedule            = tbl->handle;
     action->executed_entry               = rt->active_entry;
-    if ((action->frame.direction == LINIF_PDU_TX) && (entry->frame_index < LINIF_MAX_TX_BUFFERS))
+    if (action->frame.direction == LINIF_PDU_TX)
     {
-        LinIf_TxBufferType *buf = &linif_tx_buffers[entry->frame_index];
-        if (action->frame.kind == LINIF_FRAME_MRF)
+        const uint8 slot   = action->frame.tx_buffer_slot;
+        action->send_frame = FALSE;
+        if (slot < LINIF_MAX_TX_BUFFERS)
         {
-            if (buf->pending_once == TRUE)
+            LinIf_TxBufferType *buf = &linif_tx_buffers[slot];
+            if (action->frame.kind == LINIF_FRAME_MRF)
             {
-                buf->pending_once = FALSE;
-                linif_copy_bytes(action->staged_sdu, buf->data, action->frame.data_length);
+                action->send_frame = (buf->valid == TRUE) && (buf->pending_once == TRUE);
+                buf->pending_once  = FALSE;
             }
             else
             {
-                action->send_frame = FALSE;
+                action->send_frame = (buf->valid == TRUE) ||
+                    ((action->frame.use_trigger_transmit == TRUE) && (linif_config->trigger_transmit != NULL_PTR));
             }
-        }
-        else if (buf->valid == TRUE)
-        {
-            linif_copy_bytes(action->staged_sdu, buf->data, action->frame.data_length);
-        }
-        else
-        {
-            /* Zero-initialized staged_sdu used until trigger or first transmit. */
+            if ((action->send_frame == TRUE) && (buf->valid == TRUE))
+            {
+                linif_copy_bytes(action->staged_sdu, buf->data, action->frame.data_length);
+            }
         }
     }
     rt->remaining_ticks = entry->delay_ticks;
@@ -592,6 +637,8 @@ linif_execute_slot_action(
             {
                 PduInfoType info = {action->staged_sdu, NULL_PTR, action->frame.data_length};
                 ready            = (trigger_cb(action->frame.upper_pdu_id, &info) == E_OK);
+                ready =
+                    ready && (info.SduLength == action->frame.data_length) && (info.SduDataPtr == action->staged_sdu);
             }
         }
         else if (action->frame.direction == LINIF_PDU_RX)
@@ -911,33 +958,33 @@ LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         }
         else
         {
-            uint16 found = LINIF_INVALID_FRAME_IDX;
+            const LinIf_FrameConfigType *found = NULL_PTR;
             for (uint16 i = 0u; i < linif_config->frame_count; ++i)
             {
                 if ((linif_config->frames[i].direction == LINIF_PDU_TX) &&
                     (linif_config->frames[i].tx_pdu_id == TxPduId))
                 {
-                    found = i;
+                    found = &linif_config->frames[i];
                     break;
                 }
             }
-            if ((found == LINIF_INVALID_FRAME_IDX) || (found >= LINIF_MAX_TX_BUFFERS) ||
-                (PduInfoPtr->SduLength == 0u) ||
-                (PduInfoPtr->SduLength > (PduLengthType)linif_config->frames[found].data_length))
+            if ((found == NULL_PTR) || (found->tx_buffer_slot >= LINIF_MAX_TX_BUFFERS) ||
+                (PduInfoPtr->SduLength == 0u) || (PduInfoPtr->SduLength > (PduLengthType)found->data_length))
             {
                 det_error = LINIF_E_PARAMETER;
             }
             else
             {
-                const uint8 copy_len = (uint8)PduInfoPtr->SduLength;
+                LinIf_TxBufferType *buf      = &linif_tx_buffers[found->tx_buffer_slot];
+                const uint8         copy_len = (uint8)PduInfoPtr->SduLength;
                 for (uint8 k = 0u; k < LIN_MAX_SDU_LENGTH; ++k)
                 {
-                    linif_tx_buffers[found].data[k] = 0xFFu;
+                    buf->data[k] = 0xFFu;
                 }
-                linif_copy_bytes(linif_tx_buffers[found].data, PduInfoPtr->SduDataPtr, copy_len);
-                linif_tx_buffers[found].valid        = TRUE;
-                linif_tx_buffers[found].pending_once = TRUE;
-                status                               = E_OK;
+                linif_copy_bytes(buf->data, PduInfoPtr->SduDataPtr, copy_len);
+                buf->valid        = TRUE;
+                buf->pending_once = TRUE;
+                status            = E_OK;
             }
         }
     }

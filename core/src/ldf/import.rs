@@ -145,6 +145,14 @@ fn render_lin_ecuc_arxml(
     let mut pdu_xml = String::new();
     let mut frames_xml = String::new();
     let mut frame_path_by_name = std::collections::BTreeMap::new();
+    // Tx PDU short names form global symbolic handles. Keep the existing
+    // single-Tx path, but distinguish frames when importing multiple handles.
+    let multiple_tx = parsed
+        .frames
+        .iter()
+        .filter(|frame| frame.direction == LdfFrameDirection::Tx)
+        .nth(1)
+        .is_some();
     let mut tx_pdu_id = 0u16;
 
     let pdu_collection_base = options
@@ -163,10 +171,15 @@ fn render_lin_ecuc_arxml(
 
         let dir_sub = match frame.direction {
             LdfFrameDirection::Tx => {
+                let tx_name = if multiple_tx {
+                    fname.as_str()
+                } else {
+                    "LinIfTxPdu"
+                };
                 let id_str = tx_pdu_id.to_string();
                 tx_pdu_id = tx_pdu_id.saturating_add(1);
                 format!(
-                    "                <ECUC-CONTAINER-VALUE>\n                  <SHORT-NAME>LinIfTxPdu</SHORT-NAME>\n                  <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection/LinIfTxPdu</DEFINITION-REF>\n                  <PARAMETER-VALUES>\n{}                  </PARAMETER-VALUES>\n                  <REFERENCE-VALUES>\n{}                  </REFERENCE-VALUES>\n                </ECUC-CONTAINER-VALUE>\n",
+                    "                <ECUC-CONTAINER-VALUE>\n                  <SHORT-NAME>{tx_name}</SHORT-NAME>\n                  <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection/LinIfTxPdu</DEFINITION-REF>\n                  <PARAMETER-VALUES>\n{}                  </PARAMETER-VALUES>\n                  <REFERENCE-VALUES>\n{}                  </REFERENCE-VALUES>\n                </ECUC-CONTAINER-VALUE>\n",
                     num_param(
                         "/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection/LinIfTxPdu/LinIfTxPduId",
                         "ECUC-INTEGER-PARAM-DEF",
