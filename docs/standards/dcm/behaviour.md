@@ -11,7 +11,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | 对象／条件 | 处置 |
 | --- | --- |
 | 未选择的 UDS／OBD 服务 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00004–00005、00008、00077、00135、00243–00249、00255–00259、00279、00284、00286–00287、00289、00293、00295、00330、00376–00382、00386、00388–00389、00392–00414、00417–00423、00464–00470、00473、00488–00496、00499、00502–00505、00519、00562–00571、00574、00579–00581、00587–00590、00621–00623、00628、00632、00639–00641、00643–00647、00680–00682、00684、00701、00703–00705、00707–00708、00718、00723–00726、00751–00753、00757–00759、00766、00783–00784、00818、00821–00823、00825–00826、00828–00829、00837–00841、00852–00859、00861、00866–00869、00894、00944、00947–00948、00956–00958、00966–00967、00972–00974、01043、01051–01053、01055–01057、01060–01061、01063、01067、01077–01083、01088、01090–01091、01129–01134、01139–01141、01158、01167、01169–01171、01173、01191–01193、01226–01230、01232–01233、01240、01252–01254、01263、01265、01268–01269、01273–01275、01277、01330–01334、01343–01346、01358–01364、01390、01392–01393、01399–01400、01402–01406、01408、01410、01417–01422、01433–01458、01496、01534、01545–01547、01554–01557、01564、01580–01586、01591–01598、01600–01601、01607–01612、01614–01620、01624–01632、01640、01642–01665、SWS_Dcm_CONSTR_06018、06030、06039、06045–06046、06048、06050–06051、06059–06060、06063–06066、06068–06069、06071–06073、06081–06082、06084–06086、06097、06099–06100、06104–06107 |
-| SecurityAccess 与持久化 attempt counter | 已核对（逐等级种子密钥顺序、门禁、尝试计数和延时）：SWS_Dcm_00252、SWS_Dcm_00321、SWS_Dcm_00323、SWS_Dcm_00324、SWS_Dcm_00659、SWS_Dcm_00660、SWS_Dcm_01349、SWS_Dcm_01397、SWS_Dcm_01599；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #773：SWS_Dcm_00325、SWS_Dcm_00862、SWS_Dcm_00863、SWS_Dcm_01150、SWS_Dcm_01154、SWS_Dcm_01155、SWS_Dcm_01156、SWS_Dcm_01350、SWS_Dcm_01351、SWS_Dcm_01352、SWS_Dcm_01353、SWS_Dcm_01354、SWS_Dcm_01355、SWS_Dcm_01356、SWS_Dcm_01357、SWS_Dcm_CONSTR_06074、SWS_Dcm_CONSTR_06075、SWS_Dcm_CONSTR_06076、SWS_Dcm_CONSTR_06077、SWS_Dcm_CONSTR_06078 |
+| SecurityAccess 与持久化 attempt counter | 已核对（逐等级种子密钥顺序、门禁、尝试计数和延时）：SWS_Dcm_00252、SWS_Dcm_00321、SWS_Dcm_00323、SWS_Dcm_00324、SWS_Dcm_00659、SWS_Dcm_00660、SWS_Dcm_01349、SWS_Dcm_01397、SWS_Dcm_01599；其余接口或配置变体见[扩展服务](extended-services.md)。差距 #1103：SWS_Dcm_00325、SWS_Dcm_00862、SWS_Dcm_00863、SWS_Dcm_01150、SWS_Dcm_01154、SWS_Dcm_01155、SWS_Dcm_01156、SWS_Dcm_01350、SWS_Dcm_01351、SWS_Dcm_01352、SWS_Dcm_01353、SWS_Dcm_01354、SWS_Dcm_01355、SWS_Dcm_01356、SWS_Dcm_01357、SWS_Dcm_CONSTR_06074、SWS_Dcm_CONSTR_06075、SWS_Dcm_CONSTR_06076、SWS_Dcm_CONSTR_06077、SWS_Dcm_CONSTR_06078 |
 | Authentication、角色、白名单与异步加密 | 不适用（配置：ECUC_Dcm_01151）：SWS_Dcm_01459–01473、01475–01476、01493、01503–01504、01506–01518、01521–01533、01536–01542、01544、01551、01559–01562、01565、01579、01588、01621、01681–01683、SWS_Dcm_CONSTR_06087–06088、06091–06096、06098 |
 | 周期诊断发送与确认 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00122–00123、00125–00126、00721–00722、00820、00843、01096–01099、01101、01103–01106、01111–01112、01115、01117–01118、01552–01553、01568–01578、01613 |
 | Generic connection 与 MetaData 寻址 | 不适用（配置：ECUC_Dcm_01081）：SWS_Dcm_00848–00849、01347–01348、01429、SWS_Dcm_CONSTR_06044 |
@@ -25,7 +25,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | OpStatus／pending 异步处理 | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_00120、00527–00530、00760、01184、01187–01189、01412–01413 |
 | CommunicationControl | 已核对（单 CAN 通道，Dcm_ControlRequest、Dcm_ConfirmControl、Dcm_SetSession）：SWS_Dcm_00511–00512、00785–00786、00860 |
 | ECUReset 与编程跳转 | 已核对（同步存储、无重启前 pending，test_SWS_Dcm_00512_control_and_restart）：SWS_Dcm_00260、00373、00532、00536–00537、00592、00594、00715、00719–00720、00767、00834、01178–01183、01185、01423–01424、SWS_Dcm_CONSTR_06080 |
-| Bootloader 其他路径 | （重启前 pending、异步写入、应用更新通知和实际刷写不在此配置内）差距 #871：SWS_Dcm_00535、00654、00768、00995、00997、01163–01164、01175、01177、01425 |
+| Bootloader 其他路径 | （重启前 pending、异步写入、应用更新通知和实际刷写不在此配置内）差距 #1103：SWS_Dcm_00535、00654、00768、00995、00997、01163–01164、01175、01177、01425 |
 | 可选 VIN 预读与 GetVin | 不适用（配置：ECUC_Dcm_00984）：SWS_Dcm_01174 |
 | DID range | 不适用（配置：ECUC_Dcm_00937）：SWS_Dcm_CONSTR_06020–06021 |
 | 非 OPAQUE 数据端序 | 不适用（配置：ECUC_Dcm_00986）：SWS_Dcm_00971 |
@@ -44,7 +44,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | 异步 force response pending | 不适用（配置：ECUC_Dcm_00713）：SWS_Dcm_01143 |
 | RoE 与周期模式门控 | 不适用（配置：ECUC_Dcm_00735）：SWS_Dcm_00149–00150、00154–00155、00159–00160、00162 |
 | 外置服务 OpStatus | 不适用（配置：ECUC_Dcm_00777）：SWS_Dcm_00732–00733、00735 |
-| 功能寻址 | 已核对（按 Dcm Rx PDU 句柄确定请求类型，功能请求抑制 NRC 0x11、0x12、0x31、0x7E、0x7F）：SWS_Dcm_00001；差距 #821：SWS_Dcm_01666、01667，并发 TesterPresent |
+| 功能寻址 | 已核对（按 Dcm Rx PDU 句柄确定请求类型，功能请求抑制 NRC 0x11、0x12、0x31、0x7E、0x7F）：SWS_Dcm_00001；差距 #1103：SWS_Dcm_01666、01667，并发 TesterPresent |
 | 请求通知与确认 | 不适用（配置：ECUC_Dcm_00681、ECUC_Dcm_00816）：SWS_Dcm_00677–00678、00741–00742 |
 | ISO 计时及DSL直接闭包 | 已核对（下文固定原文与角色；dcm_contract.c response_deadline／session_transport_boundaries，生成配置与封存协议消费者）：SWS_Dcm_00027、00030 |
 | ISO 请求检查与NRC顺序 | 已核对（ISO14229-1图5/6/15；Dcm_ReadData先核算总容量，dcm_contract.c read_validation_priority／failure_and_dispatch）：SWS_Dcm_00827、01075、01622 |
@@ -74,7 +74,7 @@ PduR 发送在 Dcm 区内一次判定 FullCom 并提交 admission，这是发送
 | 带 ErrorCode 的应用服务 | 不适用（配置：ECUC_Dcm_00713、ECUC_Dcm_00777）：SWS_Dcm_00228、01414–01415 |
 | Negative Response Codes handling | 已核对（dcm_contract.c ordered_reads_and_limits：无支持 DID 回 NRC 0x31）：SWS_Dcm_00275 |
 | Diagnostic mode declaration groups | 已核对（artifacts.rs 生成 provided mode group；contracts.rs 核对）：SWS_Dcm_00777、00781、00807、01327；不适用（配置：ECUC_Dcm_00759）：SWS_Dcm_01328 |
-| CommunicationControl mode prototype | （单网络 SchM 模式，未生成按网络名展开的全部端口）差距 #871：SWS_Dcm_00780 |
+| CommunicationControl mode prototype | （单网络 SchM 模式，未生成按网络名展开的全部端口）差距 #1103：SWS_Dcm_00780 |
 | ResponseOnEvent mode prototype | 不适用（配置：ECUC_Dcm_00858）：SWS_Dcm_00933–00934 |
 | Service 0x10 - Diagnostic Session Control | 已核对（dcm_contract.c sessions_and_keepalive／failure_and_dispatch）：SWS_Dcm_00250 |
 | Service 0x22 - ReadDataByIdentifier | 已核对（dcm_contract.c ordered_reads_and_limits）：SWS_Dcm_00253 |
