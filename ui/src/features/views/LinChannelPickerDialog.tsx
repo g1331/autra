@@ -73,7 +73,9 @@ export function LinChannelPickerDialog({
                 onClick={() => onSelect(choice)}
               >
                 <span className="arch-picker-item-head">
-                  <span className="mono arch-instance-picker-name">{channel.shortName}</span>
+                  <span className="mono arch-instance-picker-name" title={channel.shortName}>
+                    {channel.shortName}
+                  </span>
                   {channel.linChannelId !== null ? (
                     <span className="role-tag role-blue mono">Ch #{channel.linChannelId}</span>
                   ) : null}

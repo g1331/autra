@@ -443,7 +443,7 @@ export function LdfImportDialog({
           </div>
 
           {activeTab === 'summary' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div className="ldf-summary-stack">
               {/* In-file vs Will-write Summary */}
               <div className="ldf-summary-grid" data-testid="ldf-summary-grid">
                 <div className="ldf-summary-card">
@@ -461,7 +461,10 @@ export function LdfImportDialog({
                     </div>
                     <div className="ldf-metric-item">
                       <span className="ldf-metric-label">{t('workflow.ldf.metricMaster')}</span>
-                      <span className="ldf-metric-value mono">
+                      <span
+                        className="ldf-metric-value mono"
+                        title={preview.stats.masterNode || undefined}
+                      >
                         {preview.stats.masterNode || '—'}
                       </span>
                     </div>
@@ -505,7 +508,10 @@ export function LdfImportDialog({
                       <span className="ldf-metric-label">
                         {t('workflow.ldf.metricChannelShortName')}
                       </span>
-                      <span className="ldf-metric-value mono">
+                      <span
+                        className="ldf-metric-value mono"
+                        title={preview.stats.effectiveChannelName}
+                      >
                         {preview.stats.effectiveChannelName}
                       </span>
                     </div>

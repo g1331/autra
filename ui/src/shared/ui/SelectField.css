@@ -97,7 +97,7 @@ label > .select-trigger {
 .select-content {
   z-index: 220;
   min-width: max(var(--radix-select-trigger-width), 148px);
-  max-width: min(400px, 92vw);
+  max-width: min(max(var(--radix-select-trigger-width), 400px), 92vw);
   max-height: min(var(--radix-select-content-available-height, 280px), 280px);
   overflow: hidden;
   background: var(--overlay);

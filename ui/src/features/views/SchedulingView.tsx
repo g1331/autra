@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { AlertTriangle, BarChart3, Clock, GitFork, ListOrdered, Menu, X } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
@@ -44,6 +44,20 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const [highlightedEventPath, setHighlightedEventPath] = useState<string | null>(
     () => c.schedFocus?.eventPath ?? null,
   );
+  const [highlightedEventInstance, setHighlightedEventInstance] = useState<string | null>(() =>
+    c.schedFocus?.eventPath ? (c.schedFocus.instancePath ?? null) : null,
+  );
+  const [focusRestore, setFocusRestore] = useState<{ id: number; active: boolean }>({
+    id: 0,
+    active: false,
+  });
+  const disarmFocusRestore = () =>
+    setFocusRestore((prev) => (prev.active ? { id: prev.id, active: false } : prev));
+  const consumeFocusRestore = useCallback((consumedId: number) => {
+    setFocusRestore((prev) =>
+      prev.active && prev.id === consumedId ? { id: prev.id, active: false } : prev,
+    );
+  }, []);
   const [selectedInstancePath, setSelectedInstancePath] = useState<string | null>(() =>
     c.schedFocus?.tab === 'assembly' ? (c.schedFocus.instancePath ?? null) : null,
   );
@@ -118,10 +132,17 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           }
         }
         setHighlightedEventPath(focus.eventPath ?? null);
+        setHighlightedEventInstance(focus.eventPath ? (focus.instancePath ?? null) : null);
+        if (focus.eventPath) {
+          setFocusRestore((prev) => ({ id: prev.id + 1, active: true }));
+        } else {
+          disarmFocusRestore();
+        }
         setTaskInstanceFilter(
           !focus.taskPath && !focus.eventPath ? (focus.instancePath ?? null) : null,
         );
       } else {
+        disarmFocusRestore();
         setSelectedInstancePath(focus.instancePath ?? null);
         setAssemblyInstanceFilter(
           !focus.portEndpoint && !focus.connectorPath ? (focus.instancePath ?? null) : null,
@@ -176,10 +197,27 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     }
   };
 
-  const handleInspectPortFromEvent = (instancePath: string, portPath: string | null) => {
+  const handleInspectPortFromEvent = (
+    instancePath: string,
+    portPath: string | null,
+    sourceEvent?: InstanceEvent,
+  ) => {
     let nextDelegation = false;
     let nextLockedEndpoint: PortEndpoint | null = null;
     let nextConnectorPath: string | null = null;
+
+    if (sourceEvent) {
+      setHighlightedEventPath(sourceEvent.event);
+      setHighlightedEventInstance(sourceEvent.instance);
+      // Anchor the Tasks selection in navigation history before jumping to Assembly so Back returns to the exact same instance.
+      recordSchedulingNavigation({
+        tab: 'tasks',
+        composition: effectiveComposition || undefined,
+        instancePath: sourceEvent.instance,
+        taskPath: sourceEvent.task ?? undefined,
+        eventPath: sourceEvent.event,
+      });
+    }
 
     if (portPath) {
       const endpoint: PortEndpoint = { context: instancePath, port: portPath };
@@ -200,6 +238,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
       }
     }
 
+    disarmFocusRestore();
     setDelegationMode(nextDelegation);
     setSelectedInstancePath(instancePath);
     setAssemblyInstanceFilter(null);
@@ -229,6 +268,8 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     setSelectedTaskBucket(targetBucket);
     setTaskInstanceFilter(null);
     setHighlightedEventPath(ev.event);
+    setHighlightedEventInstance(ev.instance);
+    setFocusRestore((prev) => ({ id: prev.id + 1, active: true }));
     setTimelineMode(false);
     setMobileRailOpen(false);
     setActiveTab('tasks');
@@ -243,8 +284,10 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   };
 
   const handleInspectTriggersFromAssembly = (instancePath: string) => {
+    disarmFocusRestore();
     setTaskInstanceFilter(instancePath);
     setHighlightedEventPath(null);
+    setHighlightedEventInstance(null);
     setTimelineMode(false);
     setMobileRailOpen(false);
     setActiveTab('tasks');
@@ -257,6 +300,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   };
 
   const switchTab = (nextTab: SchedFocusTab) => {
+    disarmFocusRestore();
     setActiveTab(nextTab);
     setTimelineMode(false);
     setMobileRailOpen(false);
@@ -394,10 +438,17 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           }}
           instanceFilter={taskInstanceFilter}
           highlightedEventPath={highlightedEventPath}
-          onSelectEventPath={setHighlightedEventPath}
+          highlightedEventInstance={highlightedEventInstance}
+          focusRestoreNonce={focusRestore.active ? focusRestore.id : 0}
+          onFocusRestoreConsumed={consumeFocusRestore}
+          onSelectEvent={(ev) => {
+            setHighlightedEventPath(ev?.event ?? null);
+            setHighlightedEventInstance(ev?.instance ?? null);
+          }}
           onClearInstanceFilter={() => {
             setTaskInstanceFilter(null);
             setHighlightedEventPath(null);
+            setHighlightedEventInstance(null);
           }}
           onInspectPort={handleInspectPortFromEvent}
         />

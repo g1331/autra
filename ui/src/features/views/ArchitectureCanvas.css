@@ -412,10 +412,14 @@
 }
 .arch-instance-picker-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 3px;
   width: 100%;
+  height: auto;
+  min-height: 44px;
+  flex-shrink: 0;
   padding: 8px 10px;
   border-radius: 5px;
   border: 1px solid var(--line);
@@ -423,35 +427,38 @@
   text-align: left;
   cursor: pointer;
   min-width: 0;
+  white-space: normal;
 }
 .arch-instance-picker-item:hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--hover);
 }
 .arch-picker-item-head {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
-  max-width: 100%;
-  flex-shrink: 1;
+  width: 100%;
 }
 .arch-instance-picker-name {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .arch-instance-picker-path {
   font-size: 11px;
   color: var(--secondary);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .arch-row-cards {
   display: grid;
