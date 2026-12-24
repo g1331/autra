@@ -8,7 +8,7 @@
 
 所有工作流仅使用 GitHub 托管 runner（[ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)）：
 
-- **`checks.yml`**：PR 按路径并行运行 Linux 轻量作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 4 分片）及触及 C 链时的 `native-windows` 冒烟，汇总为唯一必需检查 `CI required`；`master` push 启用 `cancel-in-progress: true`，补跑全分片 Windows 原生、`native-os`、Windows 桌面构建及双平台 E2E（`desktop.yml`）。
+- **`checks.yml`**：PR 按路径并行运行 Linux 轻量作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`c-analysis-linux`、`c-native-linux` 4 分片）、Windows 拆分作业（`core-windows`、`desktop-windows`）及触及 C 链时的 3 分片 `native-windows`，汇总为唯一必需检查 `CI required`；`master` push 启用 `cancel-in-progress: true`，补跑完整 6 分片 Windows 原生、`native-os` 与双平台 E2E（`desktop.yml`）。
 - **`extended.yml` / `acceptance.yml` / `test-coverage.yml`**：每日定时与手动触发，运行次要矩阵、离线 CMake `receiver`、Bounded Fuzzing、官方档案对照（见[官方对照](testing/official.md)）及覆盖率报告（见[覆盖率](testing/coverage.md)）。官网更换 TLS 证书链时须先核验新证书再更新 `official.py` 中间证书指纹，禁止关闭证书校验。
 
 ## 双通道发版与桌面 OTA（`release.yml`）

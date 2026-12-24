@@ -796,6 +796,46 @@ def clippy_config_errors(root: Path | None = None) -> list[str]:
     return errors
 
 
+def resolve_ci_baseline(
+    *,
+    pull_request: bool,
+    base_revision: str = "",
+    commit_head: str = "HEAD",
+) -> tuple[str, str]:
+    """Resolve the `(base, commit_head)` pair for CI `quality` checks.
+
+    On `pull_request` runs, GitHub Actions checks out a synthetic merge commit
+    (`refs/pull/<n>/merge`) where `HEAD^1` is the live target branch commit
+    (matching the `changes` job diff) and `HEAD^2` is the PR head commit. Using
+    `HEAD^1` avoids diffing against a stale `pull_request.base.sha` when the
+    target branch advances after PR creation, while `HEAD^1..HEAD^2` still
+    evaluates every PR commit.
+    """
+    resolved_head = commit_head or "HEAD"
+    if pull_request:
+        parent1 = run(["git", "rev-parse", "--verify", "HEAD^1^{commit}"])
+        parent2 = run(["git", "rev-parse", "--verify", "HEAD^2^{commit}"])
+        if parent1.returncode == 0 and parent2.returncode == 0:
+            head_sha = parent2.stdout.strip()
+            expected_head = run(["git", "rev-parse", "--verify", f"{resolved_head}^{{commit}}"])
+            if resolved_head == "HEAD" or (
+                expected_head.returncode == 0 and expected_head.stdout.strip() == head_sha
+            ):
+                return parent1.stdout.strip(), head_sha
+
+    base = base_revision.strip()
+    if not base or set(base) == {"0"}:
+        empty = run(["git", "hash-object", "-w", "-t", "tree", "--stdin"], input_text="")
+        if empty.returncode:
+            raise RuntimeError(empty.stderr.strip())
+        return empty.stdout.strip(), resolved_head
+
+    verified = run(["git", "rev-parse", "--verify", f"{base}^{{commit}}"])
+    if verified.returncode:
+        raise RuntimeError(verified.stderr.strip())
+    return verified.stdout.strip(), resolved_head
+
+
 def changed_files(base: str) -> set[Path]:
     """Return paths modified relative to base in a single git diff invocation."""
     result = run(["git", "diff", "--no-ext-diff", "--name-only", "-z", base])

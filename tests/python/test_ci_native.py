@@ -1,15 +1,17 @@
-"""Unit tests for Linux native sharding and C analysis orchestration."""
+"""Unit tests for Linux/Windows native sharding and C analysis orchestration."""
 
 from __future__ import annotations
 
 import io
+import json
+import re
 import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from autosar_tooling import ci_native
+from autosar_tooling import ROOT, ci_native
 
 
 def _parse_libtest_filters(command: list[str]) -> tuple[list[str], list[str]]:
@@ -98,6 +100,175 @@ class CiNativeTests(unittest.TestCase):
     def test_unknown_shard_raises_value_error(self):
         with self.assertRaises(ValueError):
             ci_native.linux_shard_commands("nonexistent")
+        with self.assertRaises(ValueError):
+            ci_native.windows_shard_commands("nonexistent")
+
+    def test_windows_shards_partition_pr_and_push_suites_disjointly_with_full_parity(self):
+        # `--lib` must run unfiltered exactly once in WINDOWS_LIB_SHARD (included on PR and push).
+        self.assertIn(ci_native.WINDOWS_LIB_SHARD, ci_native.WINDOWS_PR_SHARDS)
+        self.assertIn(ci_native.WINDOWS_LIB_SHARD, ci_native.WINDOWS_PUSH_SHARDS)
+        lib_shards = [
+            shard
+            for shard in ci_native.WINDOWS_PUSH_SHARDS
+            if any(
+                label == "lib"
+                for label, _ in ci_native.windows_shard_commands(shard)
+            )
+        ]
+        self.assertEqual(lib_shards, [ci_native.WINDOWS_LIB_SHARD])
+        lib_plan = dict(ci_native.windows_shard_commands(ci_native.WINDOWS_LIB_SHARD))
+        self.assertIn("--no-run", lib_plan["build"])
+        self.assertIn("--lib", lib_plan["build"])
+        self.assertIn("--test", lib_plan["build"])
+        self.assertNotIn("--", lib_plan["lib"])
+        self.assertIn("--features", lib_plan["lib"])
+        self.assertIn("native-tests", lib_plan["lib"])
+
+        native_specs = {}
+        for shard in ci_native.WINDOWS_PUSH_SHARDS:
+            native_cmds = [
+                cmd
+                for label, cmd in ci_native.windows_shard_commands(shard)
+                if label.startswith("native:")
+            ]
+            self.assertEqual(len(native_cmds), 1, shard)
+            native_specs[shard] = _parse_libtest_filters(native_cmds[0])
+
+        # Enumerate every actual module in core/tests/native/{main,integration}.rs plus future ones.
+        main_mods = re.findall(
+            r"^mod\s+([A-Za-z0-9_]+);",
+            (ROOT / "core/tests/native/main.rs").read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        integration_mods = re.findall(
+            r"^mod\s+([A-Za-z0-9_]+);",
+            (ROOT / "core/tests/native/integration.rs").read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        self.assertGreater(len(integration_mods), 10)
+        all_tests = [
+            f"{mod}::sample_test"
+            for mod in main_mods
+            if mod not in {"support", "integration"}
+        ]
+        all_tests.extend(f"integration::{mod}::sample_test" for mod in integration_mods)
+        all_tests.extend([
+            "integration::protocol::capture::timing_failure_preserves_budget",
+            "integration::protocol::scheduling::schedule_table_test",
+            "integration::future_module::future_test",
+            "future_top_module::future_test",
+        ])
+
+        # Legacy single-shard PR scope: `integration::` + `links::`, excluding protocol & projects.
+        legacy_pr_filters = ["integration::", "links::"]
+        legacy_pr_skips = [
+            "integration::protocol::",
+            "integration::release_contracts::",
+            "integration::sealed_projects::",
+            "integration::single_component::",
+        ]
+
+        for test_name in all_tests:
+            pr_owners = [
+                shard
+                for shard in ci_native.WINDOWS_PR_SHARDS
+                if _matches_libtest(test_name, *native_specs[shard])
+            ]
+            in_legacy_pr = _matches_libtest(test_name, legacy_pr_filters, legacy_pr_skips)
+            if in_legacy_pr:
+                self.assertEqual(
+                    len(pr_owners),
+                    1,
+                    f"PR scope test {test_name} matched PR shards: {pr_owners}",
+                )
+            else:
+                self.assertEqual(
+                    pr_owners,
+                    [],
+                    f"Non-PR-scope test {test_name} leaked into PR shards: {pr_owners}",
+                )
+
+            push_owners = [
+                shard
+                for shard in ci_native.WINDOWS_PUSH_SHARDS
+                if _matches_libtest(test_name, *native_specs[shard])
+            ]
+            self.assertEqual(
+                len(push_owners),
+                1,
+                f"Push scope test {test_name} matched push shards: {push_owners}",
+            )
+
+        # Ensure every PR shard owns at least one real integration module (no empty shard),
+        # and verify `integration::uds::` is assigned to the balanced second shard.
+        for shard in ci_native.WINDOWS_PR_SHARDS:
+            owned = [
+                test_name
+                for test_name in all_tests
+                if _matches_libtest(test_name, *native_specs[shard])
+            ]
+            self.assertGreater(len(owned), 0, f"PR shard {shard} matched zero tests")
+        self.assertTrue(_matches_libtest("integration::uds::sample_test", *native_specs["integration-os-nm-uds"]))
+        self.assertFalse(_matches_libtest("integration::uds::sample_test", *native_specs["integration-rest"]))
+
+    def test_run_windows_shard_runs_native_even_after_lib_failure_but_stops_on_build_failure(self):
+        seen: list[list[str]] = []
+
+        def fake_run(cmd, **_kwargs):
+            seen.append(cmd)
+            code = 101 if "--lib" in cmd and "--no-run" not in cmd else 0
+            return subprocess.CompletedProcess(cmd, code)
+
+        buf = io.StringIO()
+        with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
+            rc = ci_native.run_windows_shard(ci_native.WINDOWS_LIB_SHARD)
+
+        self.assertEqual(rc, 101)
+        self.assertEqual(len(seen), 3)
+        self.assertIn("--no-run", seen[0])
+        self.assertIn("--lib", seen[1])
+        self.assertIn("--test", seen[2])
+
+        seen.clear()
+
+        def fail_build(cmd, **_kwargs):
+            seen.append(cmd)
+            return subprocess.CompletedProcess(cmd, 101)
+
+        with mock.patch.object(ci_native.subprocess, "run", side_effect=fail_build), redirect_stdout(buf):
+            rc = ci_native.run_windows_shard(ci_native.WINDOWS_LIB_SHARD)
+
+        self.assertEqual(rc, 101)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("--no-run", seen[0])
+
+    def test_checks_workflow_matrices_and_required_mapping_match_ci_definitions(self):
+        workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
+
+        linux_match = re.search(r"shard:\s*\[([^\]]+)\]", workflow)
+        self.assertIsNotNone(linux_match)
+        linux_shards = tuple(item.strip() for item in linux_match.group(1).split(","))
+        self.assertEqual(linux_shards, ci_native.LINUX_SHARDS)
+
+        win_match = re.search(
+            r"fromJSON\(github\.event_name == 'pull_request' &&\s*'(\[[^\']+\])'\s*\|\|\s*'(\[[^\']+\])'\)",
+            workflow,
+        )
+        self.assertIsNotNone(win_match)
+        self.assertEqual(tuple(json.loads(win_match.group(1))), ci_native.WINDOWS_PR_SHARDS)
+        self.assertEqual(tuple(json.loads(win_match.group(2))), ci_native.WINDOWS_PUSH_SHARDS)
+
+        required_needs = re.search(r"name: CI required\s+needs:\s*\[([^\]]+)\]", workflow)
+        self.assertIsNotNone(required_needs)
+        needs_set = {item.strip() for item in required_needs.group(1).split(",")}
+        for job_id in ("core-windows", "desktop-windows", "native-windows"):
+            self.assertIn(job_id, needs_set)
+        for entry in (
+            "'core-windows': 'core_windows'",
+            "'desktop-windows': 'desktop_windows'",
+            "'native-windows': 'c_native_windows'",
+        ):
+            self.assertIn(entry, workflow)
 
     def test_run_linux_shard_runs_native_even_after_lib_failure_but_stops_on_build_failure(self):
         seen: list[list[str]] = []

@@ -33,6 +33,7 @@ class CiSelectionTests(unittest.TestCase):
             {
                 "python": False,
                 "core": False,
+                "core_windows": False,
                 "ui": False,
                 "desktop": False,
                 "desktop_windows": False,
@@ -166,27 +167,51 @@ class CiSelectionTests(unittest.TestCase):
         selected = select_changes([{"filename": "fuzz/c/replay.c", "status": "modified"}])
         self.assertTrue(selected["c_unit"])
 
-    def test_cli_changes_select_core_and_windows_desktop(self):
+    def test_cli_changes_select_core_and_windows_core_without_windows_desktop(self):
         selected = select_changes([{"filename": "cli/src/main.rs", "status": "modified"}])
         self.assertTrue(selected["core"])
-        self.assertTrue(selected["desktop_windows"])
+        self.assertTrue(selected["core_windows"])
+        self.assertFalse(selected["desktop"])
+        self.assertFalse(selected["desktop_windows"])
         self.assertFalse(selected["ui"])
 
-    def test_windows_desktop_covers_core_python_and_checkout_inputs(self):
+    def test_windows_core_covers_core_runtime_and_python_without_windows_desktop(self):
         for path in (
             "core/tests/it/workspace.rs",
+            "core-assets/build.rs",
+            "cli/src/main.rs",
+            "runtime/mcal/Can/src/Can.c",
+            "third_party/freertos/LICENSE.md",
             "tools/python/src/autosar_tooling/cli.py",
             "tests/python/test_documentation.py",
+            "pyproject.toml",
+            "uv.lock",
+            ".python-version",
+        ):
+            with self.subTest(path=path):
+                selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["core_windows"])
+                self.assertFalse(selected["desktop"])
+                self.assertFalse(selected["desktop_windows"])
+
+    def test_shared_windows_harness_and_workspace_files_select_both_windows_jobs(self):
+        for path in (
             "justfile",
             ".gitattributes",
             ".github/workflows/checks.yml",
             ".github/actions/core-build-dependencies/action.yml",
             ".github/actions/native-analysis-compiler/action.yml",
+            "Cargo.toml",
+            "Cargo.lock",
+            "rust-toolchain.toml",
+            "core/src/prepared.rs",
+            "core/src/project_model.rs",
+            "core/src/messages.json",
         ):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])
+                self.assertTrue(selected["core_windows"])
                 self.assertTrue(selected["desktop_windows"])
-                self.assertFalse(selected["desktop"])
 
     def test_ui_change_runs_ui_and_desktop_without_core_or_native(self):
         for path in ("ui/src/App.tsx", "ui/src/i18n/actions.ts"):
@@ -196,11 +221,14 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertTrue(selected["desktop"])
                 self.assertTrue(selected["desktop_windows"])
                 self.assertFalse(selected["core"])
+                self.assertFalse(selected["core_windows"])
                 self.assertFalse(selected["c_native"])
+                self.assertFalse(selected["c_native_windows"])
                 self.assertFalse(selected["python"])
 
-    def test_desktop_harness_change_runs_desktop_checks(self):
+    def test_desktop_harness_and_tauri_changes_run_desktop_without_windows_core(self):
         for path in (
+            "src-tauri/src/workbench.rs",
             "tests/desktop/support/workbench.mjs",
             "tests/desktop/unit/ui-labels.test.mjs",
         ):
@@ -209,6 +237,7 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertTrue(selected["desktop"])
                 self.assertTrue(selected["desktop_windows"])
                 self.assertFalse(selected["core"])
+                self.assertFalse(selected["core_windows"])
                 self.assertFalse(selected["c_native"])
 
     def test_python_and_workflow_changes_select_their_areas(self):
