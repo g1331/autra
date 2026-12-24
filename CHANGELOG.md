@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## v0.5.0
+
+### Highlights
+
+- **38 Classic AUTOSAR R24-11 BSW / MCAL modules + RTE** (adding 3 core modules on top of the `v0.4.0` 35-module baseline):
+  - **End-to-End Protection (`E2E`)**: Standalone `E2E` library delivering R24-11 Profiles `P01`, `P02`, `P05` and `E2E_SM` state machine, delegating `Com` protection cleanly.
+  - **Function Inhibition (`FiM`)**: R24-11 `FiM` inhibition management integrated with `Dem` event status, RTE permissions, and Cortex-M budget verification.
+  - **Calibration (`Xcp`)**: Allowlisted `Xcp` on CAN calibration stack with R24-11 ECUC definitions and standard A2L export.
+- **Day-0 Onboarding & Full-Workbench UI Polish**:
+  - One-click ready-to-run Demo ECU, streamlined 2-step project wizard, and collapsible 4-step architecture guide.
+  - Virtual-scroll code & ARXML viewer with tree/list export preview and collapsed Git-style save diff.
+  - Refined IDE shell with sticky-scroll object tree, subtree toggles, clean bottom drawer, zero redundant left accent bars, master-detail Tasks/Events & Port Assembly tabs with Runnable round-trip, and full-module smart Problems routing.
+  - Automatic encoding detection (`GB18030` / `Windows-1252` / UTF-8) for legacy `.dbc` and `.ldf` inputs in both workbench and `autra` CLI.
+- **C99 Engineering & Coverage Standardization**:
+  - Standardized AUTRA file header banners, numbered section dividers, and `.clang-format` Allman 120-column formatting across runtime and generated C sources, plus VS Code Unity / native C coverage integration and SAE J1939 roadmap reclassification (`38 / 7 / 41 / 37`).
+
 ## v0.4.0
 
 ### Highlights

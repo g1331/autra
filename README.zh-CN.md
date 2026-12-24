@@ -1,7 +1,7 @@
 <div align="center">
   <img src="ui/public/logo-app.png" width="112" alt="Autra">
   <h1>Autra</h1>
-  <p><strong>Classic AUTOSAR R24-11 车控基础软件栈（35 个 BSW / MCAL 模块 + RTE）、可视化配置工作台、无头 CLI 与交互式虚拟 ECU 平台。</strong></p>
+  <p><strong>Classic AUTOSAR R24-11 车控基础软件栈（38 个 BSW / MCAL 模块 + RTE）、可视化配置工作台、无头 CLI 与交互式虚拟 ECU 平台。</strong></p>
   <p>
     <a href="README.md">English</a> · <strong>简体中文</strong>
   </p>
@@ -27,23 +27,23 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 交互式分层架构全景画布：展示应用层 SWC、RTE、35 个 Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时的实时信号通路高亮">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 交互式分层架构全景画布：展示应用层 SWC、RTE、38 个 Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时的实时信号通路高亮">
 </picture>
 
 <br>
 
-**Autra** 将自有 **Classic AUTOSAR R24-11** C99 基础软件栈（**35 个 BSW / MCAL 模块 + RTE**）与桌面工程工作台、`autra` 无头命令行工具融为一体，覆盖可视化配置与多 SWC 装配、`.dbc`／`.ldf`／`.arxml` 双向流转、独立或 Config-Only `CMake` 工程交付，以及工作台内 **交互式虚拟 ECU 测试台与开放虚拟总线桥接**。日常配置、校验与 C99 源码生成完全离线运行，无需官方 AUTOSAR XSD／MOD 受控档案或预装编译器。
+**Autra** 将自有 **Classic AUTOSAR R24-11** C99 基础软件栈（**38 个 BSW / MCAL 模块 + RTE**）与桌面工程工作台、`autra` 无头命令行工具融为一体，覆盖可视化配置与多 SWC 装配、`.dbc`／`.ldf`／`.arxml` 双向流转、独立或 Config-Only `CMake` 工程交付，以及工作台内 **交互式虚拟 ECU 测试台与开放虚拟总线桥接**。日常配置、校验与 C99 源码生成完全离线运行，无需官方 AUTOSAR XSD／MOD 受控档案或预装编译器。
 
 ---
 
 ## 为什么选择 Autra
 
-- **35 模块交互式分层架构全景与图形化多 SWC 装配** — 沿 `Application SWCs → RTE → BSW → MCAL → Virtual Host Runtime` 架构画布即时点亮 CAN、LIN、五层存储、看门狗与 I/O 链路；在工作台内图形化完成多 SWC / 多实例端口连线、Runnable 任务事件绑定与跨通道网关映射，并与底层标准 AUTOSAR ECUC／ARXML 保持单一事实来源双向同步。
-- **CAN / CAN FD 与 LIN 全栈 + LDF 工作台** — 支持多通道 `.dbc` 导入、ECU 节点选择、无损差量对比合入与按通道导出；内置 `.ldf` 导入与 LIN 通道／报文／调度表可视化工作台，完整贯通 `LinIf / LinSM / LinTrcv / Lin`。
-- **8／64 字节信号位图、深度 UDS 诊断与步进撤销重做** — 行内编辑 Classical CAN 与 CAN FD（最高 64 字节）信号布局并实时检测重叠与 DLC 越界；支持 DID、安全访问、`Dem` 冻结帧（`0x19 04`）与老化、`0x28` 通信控制、`0x10 02 / 0x11` 编程会话交接、`NvM` 存储块与 `ODX-D` 导出；全程支持 `Ctrl+Z`／`Ctrl+Shift+Z` 步进撤销重做与 Git 风格 ARXML 差异预览。
-- **无头 `autra` CLI、外置芯片 SDK 接缝与裸机门禁** — 通过 `autra` 命令（打包于 `autra-cli` 压缩包）在 CI 中执行无头校验、检视、DBC／ODX-D 导出、HTML／JSON／SARIF 报告与 `autra sdk-check`；支持独立离线 `CMakeLists.txt + Ninja + CTest`（保留 `app/` 与可选 `app/` SWC 单测支架）及 `Config-Only / GenData`（`autra_gendata.cmake`）外置芯片 SDK 编译接缝，并引入 `arm-none-eabi-gcc` Cortex-M 裸机预算与 `QEMU Cortex-M` 中断抢占 CI 门禁。
+- **38 模块交互式分层架构全景、首日开箱体验与图形化多 SWC 装配** — 内置一键演示 ECU 与两步新建向导，数秒进入可运行工作流；沿 `Application SWCs → RTE → BSW → MCAL → Virtual Host Runtime` 架构画布（涵盖 `E2E`、`FiM` 与 `Xcp`）即时点亮 CAN、LIN、五层存储、看门狗与 I/O 链路，通过全模块智能 Problems 路由一键直达问题位置，并在主从分栏工作台内完成多 SWC / 多实例端口连线、Runnable 任务事件往返编排与跨通道网关映射，与底层标准 AUTOSAR ECUC／ARXML 保持单一事实来源双向同步。
+- **CAN / CAN FD、LIN + LDF 与端到端保护（`E2E`）** — 支持多通道 `.dbc` 导入、ECU 节点选择、无损差量对比合入与按通道导出，并在工作台与 CLI 中自动识别 `.dbc`／`.ldf` 遗留编码（`GB18030`／`Windows-1252`／UTF-8）；内置 LIN 通道／报文／调度表可视化工作台（`LinIf / LinSM / LinTrcv / Lin`）与独立 `E2E` 端到端保护库（`P01`／`P02`／`P05` + `E2E_SM`）。
+- **8／64 字节信号位图、深度诊断（`Dem`/`FiM`）、标定（`Xcp` + A2L）与虚拟滚动差异预览** — 行内编辑 Classical CAN 与 CAN FD（最高 64 字节）信号布局并实时检测重叠与 DLC 越界；支持 DID、安全访问、`Dem` 冻结帧（`0x19 04`）与老化、`FiM` 功能抑制联动 `Dem`、`0x28` 通信控制、`0x10 02 / 0x11` 编程会话交接、`Xcp` on CAN 在线标定与 A2L 导出、`NvM` 存储块及 `ODX-D` 导出；内置虚拟滚动代码／ARXML 查看器、步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`）与可折叠 Git 风格 ARXML 差异预览。
+- **无头 `autra` CLI、外置芯片 SDK 接缝与标准 Allman C99 代码生成** — 通过 `autra` 命令（打包于 `autra-cli` 压缩包）在 CI 中执行无头校验、检视、DBC／LDF／ODX-D 导出、HTML／JSON／SARIF 报告与 `autra sdk-check`；交付统一 AUTRA 文件头横幅与 120 列 Allman C99 风格的独立离线 `CMakeLists.txt + Ninja + CTest`（保留 `app/` 与可选 `app/` SWC 单测支架）及 `Config-Only / GenData`（`autra_gendata.cmake`）外置芯片 SDK 编译接缝，并引入 `arm-none-eabi-gcc` Cortex-M 裸机预算与 `QEMU Cortex-M` 中断抢占 CI 门禁。
 - **确定性虚拟 ECU（Host SIL）与开放虚拟总线桥接 — 真协议栈运行，而非前端 Mock**：
-  - **35 模块真 C99 协议栈 + 多任务抢占 FreeRTOS SC1 内核** — 直接通过 `CMake + Ninja` 编译运行生成的 C99 完整运行时（`Os`、`EcuM`、`BswM`、`Det`、`WdgM`、`WdgIf`、`Dcm`、`Dem`、`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`、`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm`、`CanTrcv`、`LinIf`、`LinSM`、`LinTrcv`、`IoHwAb`、`Can`、`Lin`、`Dio`、`Adc`、`Gpt`、`Pwm`、`Wdg` 及 `RTE / SchM`），支持 Cat1/Cat2 ISR、多软硬件 Counter、任务栈保护页、纯 C `Unity` 单测（`just test-c`）与全目录 `clangd` 编译数据库。
+  - **38 模块真 C99 协议栈 + 多任务抢占 FreeRTOS SC1 内核** — 直接通过 `CMake + Ninja` 编译运行生成的 C99 完整运行时（`Os`、`EcuM`、`BswM`、`Det`、`WdgM`、`WdgIf`、`FiM`、`Dcm`、`Dem`、`Xcp`、`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`、`E2E`、`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm`、`CanTrcv`、`LinIf`、`LinSM`、`LinTrcv`、`IoHwAb`、`Can`、`Lin`、`Dio`、`Adc`、`Gpt`、`Pwm`、`Wdg` 及 `RTE / SchM`），支持 Cat1/Cat2 ISR、多软硬件 Counter、任务栈保护页、纯 C `Unity` 单测（`just test-c`）与全目录 `clangd` 编译数据库。
   - **毫秒级确定性逻辑时钟 + 实时流式虚拟总线桥** — 确定性仿真完全解耦宿主墙钟抖动，稳定复现多帧 ISO-TP、`S3Server`、`0x27` 冷却、`CanSM` L1/L2 Bus-Off 恢复、`CanNm` 休眠唤醒、`WdgM` 监督与故障去抖；同时支持 Linux `SocketCAN` 与 Windows `python-can` 实时流式桥接、故障注入开关及 `.asc`／JSONL 帧日志回放。
   - **严格 `SchM` 独占区防护与五层存储链 `NvM → MemIf → Fee → MemAcc → Fls + Crc`** — 在主机侧直接捕获持锁跨模块调用与重入隐患，在双 Bank `Fee` 与异步虚拟 NOR `Fls` 上验证 `ShutdownOS -> Dem_Shutdown -> NvM_WriteAll()` 热重启与冷复位掉电持久化差异。
 
@@ -51,16 +51,16 @@
 
 ## 界面与功能画廊
 
-以下全部界面图均由 `v0.4.0` 工作台的浅色／深色双主题实拍导出，并随您的 GitHub 外观主题自动切换。
+以下全部界面图均由 `v0.5.0` 工作台的浅色／深色双主题实拍导出，并随您的 GitHub 外观主题自动切换。
 
-### 35 模块交互式分层架构全景
+### 38 模块交互式分层架构全景
 
-完整展示应用层 SWC、RTE + BSW 调度器、系统服务（`Os`、`EcuM`、`BswM`、`Det`、`WdgM`、`WdgIf`）、五层存储与校验（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`）、通信与诊断（`Com`、`Dcm`、`Dem`、`ComM`、`PduR`、`LSduR`、`CanTp`、`CanSM`、`CanNm`、`Nm`、`CanIf`、`CanTrcv`、`LinSM`、`LinIf`、`LinTrcv`）、I/O 与 CDD（`IoHwAb`、`CDD`）及 MCAL 驱动（`Wdg`、`Gpt`、`Can`、`Lin`、`Dio`、`Adc`、`Pwm`），支持交互式链路高亮与一键跳转。
+完整展示应用层 SWC、RTE + BSW 调度器、系统服务（`Os`、`EcuM`、`BswM`、`Det`、`Dem`、`FiM`、`WdgM`、`WdgIf`）、五层存储与校验库（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`、`E2E`）、通信与诊断标定（`Com`、`Dcm`、`Xcp`、`ComM`、`PduR`、`LSduR`、`CanTp`、`CanSM`、`CanNm`、`Nm`、`CanIf`、`CanTrcv`、`LinSM`、`LinIf`、`LinTrcv`）、I/O 与 CDD（`IoHwAb`、`CDD`）及 MCAL 驱动（`Wdg`、`Gpt`、`Can`、`Lin`、`Dio`、`Adc`、`Pwm`），支持交互式链路高亮与一键跳转。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 35 模块交互式分层架构全景画布：展示应用层 SWC、RTE、Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 38 模块交互式分层架构全景画布：展示应用层 SWC、RTE、Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时">
 </picture>
 
 ### 可视化通信矩阵与 8／64 字节信号位图
@@ -83,9 +83,9 @@
   <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra 交互式虚拟 ECU 测试台：展示运行中状态、信号滑块与编码预览、UDS 快捷诊断按钮以及实时 CAN 与 UDS 总线报文流">
 </picture>
 
-### Git 风格保存差异预览与业务语义摘要
+### 虚拟滚动预览与可折叠 Git 风格保存差异
 
-每次保存均经由非破坏性差异预览窗口：支持 Unified／Split 双视图、红绿行内词级高亮与结构化业务语义摘要切换，未修改文件保持原字节不变。
+每次保存与导出均经由非破坏性预览窗口：提供虚拟滚动代码／ARXML 查看器、未变更上下文折叠、Unified／Split 双视图、红绿行内词级高亮与结构化业务语义摘要切换，未修改文件保持原字节不变。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-diff-dark.png">
@@ -108,8 +108,8 @@
 
 ### 4 步极速闭环路径
 
-1. **新建或导入** — 在欢迎页选择内置标准 ECU 模板、导入或差量合入 `.dbc`／`.ldf` 通信输入，或打开多文件 `.arxml` 工程（亦可在 CI 中用 `autra validate` 无头校验）。
-2. **可视化配置与装配** — 从 35 模块架构画布直达通信、LIN、诊断、存储与调度视图，图形化完成多 SWC 端口连线与网关映射，支持 `Ctrl+Z`／`Ctrl+Shift+Z` 步进撤销重做，并在 Git 风格保存差异中确认改动。
+1. **新建或导入** — 在欢迎页一键打开内置演示 ECU 或经两步新建向导启动工程、导入或差量合入 `.dbc`／`.ldf` 通信输入（自动识别遗留编码），或打开多文件 `.arxml` 工程（亦可在 CI 中用 `autra validate` 无头校验）。
+2. **可视化配置与装配** — 从 38 模块架构画布（含 `E2E`、`FiM` 与 `Xcp`）直达通信、LIN、诊断、存储与调度视图，图形化完成多 SWC 端口连线、主从分栏 Runnable 编排与网关映射，支持 `Ctrl+Z`／`Ctrl+Shift+Z` 步进撤销重做，并在可折叠 Git 风格保存差异中确认改动。
 3. **环境自检与生成** — 运行 **Toolchain Doctor**（外置芯片 SDK 场景可用 `autra sdk-check`），再交付独立离线 `C99 + CMake + Ninja + CTest` 工程包或 `Config-Only / GenData` 纯配置输出；重复生成保护 `app/` 用户源码。
 4. **确定性虚拟运行与诊断** — 打开 **交互式测试台**，编译并启动确定性虚拟 ECU，激励 CAN／LIN 信号、按需连接 `SocketCAN`／`python-can`、验证 UDS `0x10`–`0x85` 诊断服务，并测试五层存储热重启与冷复位掉电持久化。
 
@@ -136,16 +136,16 @@ npm run tauri --prefix ui -- build
 
 Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当前已落地范围与后续规划。
 
-### 当前已实测能力（`v0.4.0` · Classic AUTOSAR R24-11）
+### 当前已实测能力（`v0.5.0` · Classic AUTOSAR R24-11）
 
 | 领域 | 当前已验证支持 |
 | --- | --- |
-| **核心协议栈（35 个 BSW / MCAL + RTE）** | 自有 C99 Classic AUTOSAR R24-11 运行时，累计交付 **35 个 BSW / MCAL 模块 + RTE**：系统服务（`Os` 多任务抢占 FreeRTOS SC1 内核、Cat1/Cat2 ISR、多 Counter/Alarm/ScheduleTable 与执行栈保护、`EcuM`、`BswM`、`Det`、`WdgM`、`WdgIf`）；诊断（`Dcm`、`Dem`）；五层存储与校验（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`）；通信与 CAN（`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm`、`CanTrcv`、`Can`）；LIN（`LinIf`、`LinSM`、`LinTrcv`、`Lin`）；I/O 与外设 MCAL（`IoHwAb`、`Dio`、`Adc`、`Gpt` 含 `Os` 硬件 Counter 绑定、`Pwm`、`Wdg`）；以及多 SWC / 多实例事件触发 `RTE / SchM` |
-| **CAN / CAN FD、LIN 与网络管理** | 多路 Classical CAN 与 CAN FD（最高 64 字节、`ComSignalGroup`、`BOOLEAN`/`FLOAT32`/`UINT8_N`、`QueuedReceiverComSpec`、`DIRECT/MIXED` 发送、`MDT`、Rx Deadline 联动 `Dem`、`CanIf` 发送缓冲／Range-Mask 过滤／CDD 直通、`CanTp` `0x7DF` 与 `BS > 0`、跨通道 `PduR / LSduR` 网关）、`CanSM` L1/L2 Bus-Off 恢复、`CanNm / Nm / ComM / CanTrcv`，以及 `LinIf / LinSM / LinTrcv / Lin` 全栈与 `.ldf` 导入／调度表工作台 |
-| **DBC、LDF、ARXML 与图形化装配** | 多文件 `.arxml` 导入、分层基座／项目覆盖／变体配置、Git 风格差异预览与保字节保存、无损 `.dbc` 差量对比合入与按通道导出、`.ldf` 导入、图形化多 SWC 端口连线与 Runnable／网关装配，以及工作区步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`） |
-| **诊断深化与五层掉电持久存储** | 物理与功能寻址 DoCAN UDS（`0x10`／`0x11`／`0x14`／`0x19` 含 `0x19 04` 冻结帧／`0x22`／`0x27`／`0x28`／`0x2E`／`0x31`／`0x3E`／`0x85`）与 ISO 14229-1 NRC、主动 UDS Client、`Dem` DTC 状态解析与老化、`ODX-D` 导出，以及五层存储链 `NvM → MemIf → Fee → MemAcc → Fls + Crc` 热重启／冷复位掉电持久化 |
-| **确定性 SIL、开放虚拟总线与裸机门禁** | 工作台内确定性虚拟 ECU（真 C99 协议栈 + FreeRTOS SC1 内核、毫秒级逻辑时钟、严格 `SchM` 防护）、Linux `SocketCAN`／Windows `python-can` 实时流式虚拟总线桥与故障注入开关及 `.asc`／JSONL 日志回放、纯 C `Unity` 单测（`just test-c`），以及 `arm-none-eabi-gcc` Cortex-M 裸机预算与 `QEMU Cortex-M` 硬件中断抢占 CI 门禁 |
-| **无头 `autra` CLI、外置 SDK 接缝与工作台体验** | `autra` 无头 CLI（`validate`、`inspect`、`generate`、`export-dbc`、`export-odx`、`sdk-check`、HTML／JSON／SARIF 报告）、独立离线 `CMake + Ninja + CTest` 与 `Config-Only / GenData`（`autra_gendata.cmake`）双模式交付及可选 `app/` SWC 单测支架、外置芯片 SDK／MCAL 导入校验向导、四档深浅主题 IDE 壳层、全局缩放、标签拖拽、通知中心、中英双语、Toolchain Doctor 与签名 OTA |
+| **核心协议栈（38 个 BSW / MCAL + RTE）** | 自有 C99 Classic AUTOSAR R24-11 运行时，累计交付 **38 个 BSW / MCAL 模块 + RTE**：系统服务（`Os` 多任务抢占 FreeRTOS SC1 内核、Cat1/Cat2 ISR、多 Counter/Alarm/ScheduleTable 与执行栈保护、`EcuM`、`BswM`、`Det`、`WdgM`、`WdgIf`、`FiM`）；诊断与标定（`Dcm`、`Dem`、`Xcp` on CAN + A2L 导出）；五层存储与校验库（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Fls`、`Crc`、`E2E` `P01`/`P02`/`P05` + `E2E_SM`）；通信与 CAN（`Com`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanIf`、`CanTp`、`CanSM`、`CanNm`、`CanTrcv`、`Can`）；LIN（`LinIf`、`LinSM`、`LinTrcv`、`Lin`）；I/O 与外设 MCAL（`IoHwAb`、`Dio`、`Adc`、`Gpt` 含 `Os` 硬件 Counter 绑定、`Pwm`、`Wdg`）；以及多 SWC / 多实例事件触发 `RTE / SchM` |
+| **CAN / CAN FD、LIN、`E2E` 与网络管理** | 多路 Classical CAN 与 CAN FD（最高 64 字节、`ComSignalGroup`、`BOOLEAN`/`FLOAT32`/`UINT8_N`、`QueuedReceiverComSpec`、`DIRECT/MIXED` 发送、`MDT`、Rx Deadline 联动 `Dem`、独立 `E2E` 库 `P01`/`P02`/`P05` + `E2E_SM` 委托 `Com` 保护、`CanIf` 发送缓冲／Range-Mask 过滤／CDD 直通、`CanTp` `0x7DF` 与 `BS > 0`、跨通道 `PduR / LSduR` 网关）、`CanSM` L1/L2 Bus-Off 恢复、`CanNm / Nm / ComM / CanTrcv`，以及 `LinIf / LinSM / LinTrcv / Lin` 全栈与 `.ldf` 导入／调度表工作台 |
+| **DBC、LDF、ARXML 与图形化装配** | 多文件 `.arxml` 导入、分层基座／项目覆盖／变体配置、可折叠 Git 风格差异预览／虚拟滚动查看器与保字节保存、无损 `.dbc` 差量对比合入与按通道导出、`.ldf` 导入与 `GB18030`／`Windows-1252`／UTF-8 编码自动检测、主从分栏任务／事件与图形化多 SWC 端口连线（支持 Runnable 往返编排）及网关装配，以及工作区步进撤销重做（`Ctrl+Z`／`Ctrl+Shift+Z`） |
+| **诊断深化、`FiM`、`Xcp` 与五层掉电持久存储** | 物理与功能寻址 DoCAN UDS（`0x10`／`0x11`／`0x14`／`0x19` 含 `0x19 04` 冻结帧／`0x22`／`0x27`／`0x28`／`0x2E`／`0x31`／`0x3E`／`0x85`）与 ISO 14229-1 NRC、主动 UDS Client、`Dem` DTC 状态解析与老化、`FiM` 功能抑制管理（联动 `Dem` 与 RTE）、`Xcp` on CAN 白名单在线标定与 A2L 导出、`ODX-D` 导出，以及五层存储链 `NvM → MemIf → Fee → MemAcc → Fls + Crc` 热重启／冷复位掉电持久化 |
+| **确定性 SIL、开放虚拟总线与裸机门禁** | 工作台内确定性虚拟 ECU（真 C99 协议栈 + FreeRTOS SC1 内核、毫秒级逻辑时钟、严格 `SchM` 防护）、Linux `SocketCAN`／Windows `python-can` 实时流式虚拟总线桥与故障注入开关及 `.asc`／JSONL 日志回放、统一 AUTRA 文件头横幅与 120 列 Allman C99 规范代码、纯 C `Unity` 单测（`just test-c`），以及 `arm-none-eabi-gcc` Cortex-M 裸机预算与 `QEMU Cortex-M` 硬件中断抢占 CI 门禁 |
+| **无头 `autra` CLI、外置 SDK 接缝与工作台体验** | `autra` 无头 CLI（`validate`、`inspect`、`generate`、`export-dbc`、`export-odx`、`import-ldf`、`sdk-check`、HTML／JSON／SARIF 报告）、独立离线 `CMake + Ninja + CTest` 与 `Config-Only / GenData`（`autra_gendata.cmake`）双模式交付及可选 `app/` SWC 单测支架、外置芯片 SDK／MCAL 导入校验向导、首日一键演示 ECU 与两步新建向导、Sticky-Scroll 对象树、全模块智能 Problems 路由、四档深浅主题 IDE 壳层、全局缩放、标签拖拽、通知中心、中英双语、Toolchain Doctor 与签名 OTA |
 
 ### 演进路线（M1–M5）
 
@@ -153,9 +153,9 @@ Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当�
 | --- | --- | --- |
 | **M1（`v0.1.0`）** | 已发布 | 统一配置工作台、双通道 CAN／CAN FD 与 DBC 往返、首批 10 个 BSW 模块、单核 FreeRTOS SC1、交互式虚拟 ECU 测试台、`.autra` 工程与双通道 OTA |
 | **M2（`v0.2.0`）** | 已发布 | 实用级 UDS（`0x10`–`0x85`）、`Dem` DTC 解析、双 Bank `Fee` + 虚拟 NOR `Fls` + `NvM`／`Crc`、`CanSM`／`CanNm`／`Nm` 与 L1/L2 Bus-Off 恢复（**19 个 BSW / MCAL + RTE**）、无损 DBC 差量合入、Undo/Redo、Toolchain Doctor、四档色阶 IDE 壳层与零 `clang-tidy` 基线 |
-| **M3 + M4（`v0.4.0`）** | 封板就绪 | **主线核心功能闭环（35 个 BSW / MCAL + RTE）**：多任务抢占 SC1 OS（ISR1/2、多 Counter/Alarm/ScheduleTable）、多 SWC / 多实例事件触发 RTE 与图形化端口／网关装配；CAN 与 UDS 深度能力（`ComSignalGroup`、`QueuedReceiverComSpec`、`DIRECT/MIXED`、Rx Deadline → `Dem`、`CanTp` `0x7DF`/`BS > 0`、`CanIf` Range/Mask 与 CDD、`Dem` 冻结帧与老化、`0x28`、`0x10 02 / 0x11`、主动 UDS Client、`ODX-D`）；`LIN + LDF`（`LinIf`/`LinSM`/`LinTrcv`/`Lin`）、标准 `EcuM`、`WdgM`/`WdgIf`/`Wdg`、`CanTrcv`、`Gpt`、`IoHwAb`/`Dio`/`Adc`/`Pwm` 与五层存储链（`NvM → MemIf → Fee → MemAcc → Fls + Crc`）；开放虚拟总线桥接（`SocketCAN`／`python-can`）；`autra` 无头 CLI、`Config-Only / GenData` 与外置芯片 SDK 接缝、`app/` SWC 单测支架及 `arm-none-eabi-gcc` + `QEMU Cortex-M` 裸机门禁 |
-| **`v0.5.0`** | 下一短周期 | **上手体验与全站 UI 精雕**：聚焦降低新手首次上手门槛、优化默认引导与信息层级，并对工作台全站界面与交互细节进行系统性精雕打磨 |
-| **M5（`v1.0.0`）** | 规划中 | **真车规 MCU 全模块物理层实证与正式分发**：在 `v0.4.0` 验通的裸机与外置芯片 SDK 接缝上，将 35 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN／LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、休眠唤醒电流与硬实时中断端到端取证，并完成 Windows／Linux 正式代码签名与 `v1.0.0` 正式版发布 |
+| **M3 + M4（`v0.4.0`）** | 已发布 | **主线核心功能闭环（35 个 BSW / MCAL + RTE）**：多任务抢占 SC1 OS（ISR1/2、多 Counter/Alarm/ScheduleTable）、多 SWC / 多实例事件触发 RTE 与图形化端口／网关装配；CAN 与 UDS 深度能力（`ComSignalGroup`、`QueuedReceiverComSpec`、`DIRECT/MIXED`、Rx Deadline → `Dem`、`CanTp` `0x7DF`/`BS > 0`、`CanIf` Range/Mask 与 CDD、`Dem` 冻结帧与老化、`0x28`、`0x10 02 / 0x11`、主动 UDS Client、`ODX-D`）；`LIN + LDF`（`LinIf`/`LinSM`/`LinTrcv`/`Lin`）、标准 `EcuM`、`WdgM`/`WdgIf`/`Wdg`、`CanTrcv`、`Gpt`、`IoHwAb`/`Dio`/`Adc`/`Pwm` 与五层存储链（`NvM → MemIf → Fee → MemAcc → Fls + Crc`）；开放虚拟总线桥接（`SocketCAN`／`python-can`）；`autra` 无头 CLI、`Config-Only / GenData` 与外置芯片 SDK 接缝、`app/` SWC 单测支架及 `arm-none-eabi-gcc` + `QEMU Cortex-M` 裸机门禁 |
+| **`v0.5.0`** | 封板就绪 | **38 模块扩展、首日开箱体验与全站 UI 精雕**：新增独立 `E2E`（`P01`/`P02`/`P05` + `E2E_SM`）、`FiM` 功能抑制（联动 `Dem` 与 RTE）与 `Xcp` on CAN + A2L 导出（**38 个 BSW / MCAL + RTE**）；落地一键演示 ECU 与两步新建向导、虚拟滚动代码／ARXML 预览与可折叠 Git 差异、IDE 壳层精雕（Sticky-Scroll 树、清爽底部抽屉、零冗余装饰色条）、DBC／LDF 编码自动检测、全模块智能 Problems 路由与 Runnable 往返编排，以及统一 AUTRA C 头文件横幅与 120 列 Allman C99 规范格式 |
+| **M5（`v1.0.0`）** | 规划中 | **真车规 MCU 全模块物理层实证与正式分发**：在 `v0.4.0` / `v0.5.0` 验通的裸机与外置芯片 SDK 接缝上，将 38 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN／LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、休眠唤醒电流与硬实时中断端到端取证，并完成 Windows／Linux 正式代码签名与 `v1.0.0` 正式版发布 |
 
 ### 条款核算与实时测试覆盖率
 
@@ -171,7 +171,7 @@ Autra 严守 **“所见即真实已验证能力”** 原则，如实区分当�
 
 每个环覆盖对应模块 R24-11 SWS 的全部条目（已核对、已知差距、尚未核对以及当前所支持配置以外的条目）。该图由 `master` 分支条款核算自动生成，**不代表**官方符合性认证结论。
 
-关于 Classic AUTOSAR R24-11 全部 123 个 BSW / MCAL 模块的完整边界归类（当前 `master` **38 个已交付**、**7 个 `v1.0.0` 核心规划**、**36 个 `v1.x+` 生态扩展**、**42 个明确不做／芯片原厂边界**），请参阅 [完整 R24-11 SWS 模块矩阵](https://g1331.github.io/autra/architecture-full.svg) 与 [产品与技术路线](docs/architecture/roadmap.md)。
+关于 Classic AUTOSAR R24-11 全部 123 个 BSW / MCAL 模块的完整边界归类（当前 `master` **38 个已交付**、**7 个 `v1.0.0` 核心规划**、**41 个 `v1.x+` 生态扩展**、**37 个明确不做／芯片原厂边界**），请参阅 [完整 R24-11 SWS 模块矩阵](https://g1331.github.io/autra/architecture-full.svg) 与 [产品与技术路线](docs/architecture/roadmap.md)。
 
 ### 边界与独立声明
 

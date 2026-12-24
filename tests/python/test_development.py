@@ -546,7 +546,7 @@ class CoverageTests(unittest.TestCase):
                 self.assertNotIn("v0.3.0", svg)
                 self.assertIn("E2E: SWS_E2ELibrary", svg)
                 self.assertNotIn("v0.4.0", svg)
-                self.assertIn("38 delivered · 7 core planned · 36 v1.x+ extensions · 42 out of scope (123 total)", svg)
+                self.assertIn("38 delivered · 7 core planned · 41 v1.x+ extensions · 37 out of scope (123 total)", svg)
                 for legend_label in ("delivered", "planned (v1.0.0)", "planned (v1.x+)", "out of scope", "cross-cutting"):
                     self.assertIn(f">{legend_label}</text>", svg)
             self.assertIn("v1.0.0", svg)
@@ -565,8 +565,14 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(len(coverage.BSW), 123)
         self.assertEqual(counts[coverage.DELIVERED], 38)
         self.assertEqual(counts[coverage.PLANNED_CORE], 7)
-        self.assertEqual(counts[coverage.PLANNED_EXTENSION], 36)
-        self.assertEqual(counts[coverage.OUT_OF_SCOPE], 42)
+        self.assertEqual(counts[coverage.PLANNED_EXTENSION], 41)
+        self.assertEqual(counts[coverage.OUT_OF_SCOPE], 37)
+        for label in ("J1939Dcm", "J1939Tp", "J1939Nm", "J1939Rm", "J1939FSP"):
+            with self.subTest(j1939_module=label):
+                module = coverage.BY_LABEL[label]
+                self.assertEqual(module.status, coverage.ABSENT)
+                self.assertEqual(module.tier, coverage.PLANNED_EXTENSION)
+                self.assertIn("OsekNm", module.note)
         self.assertEqual(
             counts[coverage.PLANNED_CORE] + counts[coverage.PLANNED_EXTENSION] + counts[coverage.OUT_OF_SCOPE],
             len(absent_bsw),

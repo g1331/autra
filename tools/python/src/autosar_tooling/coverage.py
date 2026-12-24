@@ -50,9 +50,9 @@ NOTE_EXT_DLT = "v1.x+ — diagnostic log & trace extension"
 NOTE_EXT_MEM = "v1.x+ — bulk NV / EEPROM / memory extension"
 NOTE_EXT_COM = "v1.x+ — large-data, mirroring & transformer extension"
 NOTE_EXT_MCLIB = "v1.x+ — multicore BSW library extension"
+NOTE_EXT_J1939 = "v1.x+ — SAE J1939 commercial-vehicle protocol stack (scheduled after OsekNm)"
 NOTE_OOS_V2X = "out of scope — V2X & EV charging stack"
 NOTE_OOS_FLEXRAY = "out of scope — FlexRay legacy bus stack"
-NOTE_OOS_J1939 = "out of scope — SAE J1939 heavy-duty stack"
 NOTE_OOS_SPECIAL_BUS = "out of scope — CAN XL / TTCAN / wireless Ethernet"
 NOTE_OOS_HW_TEST = "out of scope — vendor MCU hardware self-test"
 NOTE_OOS_SWCLUC = "out of scope — software cluster connection"
@@ -107,7 +107,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
     ("Diagnostics", [
         d("Dcm", "DiagnosticCommunicationManager"), d("Dem", "DiagnosticEventManager"),
         planned_ext("Dlt", "DiagnosticLogAndTrace", NOTE_EXT_DLT), d("Xcp", "XCP"),
-        out_of_scope("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager", NOTE_OOS_J1939)]),
+        planned_ext("J1939Dcm", "SAEJ1939DiagnosticCommunicationManager", NOTE_EXT_J1939)]),
     ("Memory", [
         d("NvM", "NVRAMManager"), planned_ext("BulkNvM", "BulkNvDataManager", NOTE_EXT_MEM),
         d("MemIf", "MemoryAbstractionInterface"), d("MemAcc", "MemoryAccess"),
@@ -128,10 +128,10 @@ GROUPS: list[tuple[str, list[Module]]] = [
         d("CanTrcv", "CANTransceiverDriver"),
         out_of_scope("CanXLTrcv", "CANXLTransceiverDriver", NOTE_OOS_SPECIAL_BUS),
         planned_ext("CanTSyn", "TimeSyncOverCAN", NOTE_EXT_TIME),
-        out_of_scope("J1939Tp", "SAEJ1939TransportLayer", NOTE_OOS_J1939),
-        out_of_scope("J1939Nm", "SAEJ1939NetworkManagement", NOTE_OOS_J1939),
-        out_of_scope("J1939Rm", "SAEJ1939RequestManager", NOTE_OOS_J1939),
-        out_of_scope("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol", NOTE_OOS_J1939),
+        planned_ext("J1939Tp", "SAEJ1939TransportLayer", NOTE_EXT_J1939),
+        planned_ext("J1939Nm", "SAEJ1939NetworkManagement", NOTE_EXT_J1939),
+        planned_ext("J1939Rm", "SAEJ1939RequestManager", NOTE_EXT_J1939),
+        planned_ext("J1939FSP", "SAEJ1939FunctionalSafetyCommProtocol", NOTE_EXT_J1939),
         out_of_scope("TtcanIf", "TTCANInterface", NOTE_OOS_SPECIAL_BUS)]),
     ("LIN", [
         d("LinIf", "LINInterface"), d("LinSM", "LINStateManager"),

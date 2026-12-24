@@ -2,7 +2,7 @@
 
 本文件汇总 Autra 的阶段里程碑与长期演进方向，具体任务与进度统一在 GitHub Issues 和 Milestones 跟踪。
 
-整体推进遵循 **AUTOSAR 核心能力 > 工作台装配与开放仿真 > 外设栈、工程链与外置 SDK 契约 > 新手体验与界面精雕 > 真车规 MCU 实证** 的优先级：目前已在 `v0.4.0`（合并 M3 + M4）完成 **35 个 Classic AUTOSAR R24-11 BSW / MCAL 模块 + RTE** 的主线功能闭环、开放虚拟总线桥接、`autra` 无头 CLI、外置芯片 SDK 编译接缝与 Cortex-M 裸机仿真门禁；下一短周期 `v0.5.0` 将聚焦降低新手上手门槛与全站 UI 细节精雕，随后在 M5（`v1.0.0`）进入真实车规 MCU 开发板全模块物理层端到端取证与正式分发。
+整体推进遵循 **AUTOSAR 核心能力 > 工作台装配与开放仿真 > 外设栈、工程链与外置 SDK 契约 > 新手体验与界面精雕 > 真车规 MCU 实证** 的优先级：目前已在 `v0.5.0` 累计交付 **38 个 Classic AUTOSAR R24-11 BSW / MCAL 模块 + RTE**（在 `v0.4.0` 35 模块基线上新增 `E2E`、`FiM` 与 `Xcp` + A2L 导出），完成新手首日开箱体验、工作台全站界面精雕与标准化 C99 代码工程收口；下一阶段将进入 M5（`v1.0.0`）真实车规 MCU 开发板全模块物理层端到端取证与正式分发。
 
 ## 演进路线总览
 
@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | **M1（v0.1.0）** | 已发布 | 统一配置工作台、双通道 CAN / CAN FD 与 DBC 导入导出、首批 10 个核心 BSW 模块、单核 FreeRTOS SC1 调度、零硬件交互式虚拟 ECU 测试台、`.autra` 工程与双通道 OTA（`stable` / `nightly`） |
 | **M2（v0.2.0）** | 已发布 | 实用级 UDS 诊断服务族（`0x10` / `0x3E` / `0x22` / `0x2E` / `0x27` / `0x31` / `0x19` / `0x14` / `0x85`）、4 页签诊断视图与 5 页签测试台 UDS 控制台、`Dem` 故障事件与 ISO 14229-1 8-bit DTC 状态解析；硬件无关双 Bank `Fee` + 标准异步虚拟 NOR `Fls` + `NvM` / `Crc` 掉电持久存储与 `runtime/mcal/` 分层（`#800`）；`CanSM` / `CanNm` / `Nm` 网络管理与 L1/L2 Bus-Off 恢复（`#774`，累计交付 **19 个 BSW / MCAL 模块 + RTE**）；无损 DBC 差量对比合入（`#785`）、步进撤销重做、Toolchain Doctor（`#786`）、版本化 Nightly 与实时进度 OTA；现代 IDE 四档色阶壳层、全局缩放、克制动效、标签拖拽与状态栏通知中心；`clang-tidy` 存量基线清零、纯 C `Unity` 单测与全目录 `clangd` 编译数据库 |
-| **M3 + M4（v0.4.0）** | 封板就绪 | **主线核心功能闭环（累计交付 35 个 BSW / MCAL 模块 + RTE）**：清零主机并发与时序隐患，落地通用多任务抢占 SC1 OS（Cat1/Cat2 ISR、多 Counter/Alarm/ScheduleTable）、多组件/多实例事件触发 RTE 与图形化多 SWC 端口/网关装配；量产级 CAN 与 UDS 深化（`ComSignalGroup`、`QueuedReceiverComSpec`、`DIRECT/MIXED`、Rx Deadline 联动 `Dem`、`CanTp` `0x7DF` 与 `BS > 0`、`CanIf` Range/Mask 与 CDD 直通、`Dem` 冻结帧与老化、`0x28`、`0x10 02 / 0x11`、主动 UDS Client、`ODX-D`）；补齐 `LinIf` / `LinSM` / `LinTrcv` / `Lin` + LDF 工作台、标准 `EcuM`、`WdgM` / `WdgIf` / `Wdg`、`CanTrcv`、`Gpt`（含 `Os` 硬件 Counter 绑定）、`IoHwAb` / `Dio` / `Adc` / `Pwm` 与五层存储链 `NvM → MemIf → Fee → MemAcc → Fls + Crc`；落地 Linux `SocketCAN` / Windows `python-can` 实时虚拟总线桥与轻量故障开关台、`autra` 无头 CLI（`autra-cli` 压缩包）、`Config-Only / GenData`（`autra_gendata.cmake`）、`app/` SWC 单测支架、外置芯片 SDK / MCAL 导入校验向导，以及 `arm-none-eabi-gcc` 裸机预算 + `QEMU Cortex-M` 硬件中断抢占 CI 门禁 |
-| **v0.5.0** | 下一短周期 | **上手体验与全站 UI 细节精雕**：聚焦降低新手首次上手门槛、优化引导流程与默认配置清晰度，并对工作台全站视觉层级、信息密度、交互细节与边缘状态进行系统性精雕打磨 |
-| **M5（v1.0.0）** | 规划中 | **真车规 MCU 全模块物理层实证与正式分发**：在 `v0.4.0` 验通的裸机与外置芯片 SDK 接缝上，将 35 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、低功耗休眠唤醒电流与硬实时中断端到端取证（`#170`、`#200`、`#202`）；完成 Windows / Linux 正式代码签名、Windows 11 原生窗口体验打磨与 `v1.0.0` 正式版发布（`#67`、`#69`） |
+| **M3 + M4（v0.4.0）** | 已发布 | **主线核心功能闭环（累计交付 35 个 BSW / MCAL 模块 + RTE）**：清零主机并发与时序隐患，落地通用多任务抢占 SC1 OS（Cat1/Cat2 ISR、多 Counter/Alarm/ScheduleTable）、多组件/多实例事件触发 RTE 与图形化多 SWC 端口/网关装配；量产级 CAN 与 UDS 深化（`ComSignalGroup`、`QueuedReceiverComSpec`、`DIRECT/MIXED`、Rx Deadline 联动 `Dem`、`CanTp` `0x7DF` 与 `BS > 0`、`CanIf` Range/Mask 与 CDD 直通、`Dem` 冻结帧与老化、`0x28`、`0x10 02 / 0x11`、主动 UDS Client、`ODX-D`）；补齐 `LinIf` / `LinSM` / `LinTrcv` / `Lin` + LDF 工作台、标准 `EcuM`、`WdgM` / `WdgIf` / `Wdg`、`CanTrcv`、`Gpt`（含 `Os` 硬件 Counter 绑定）、`IoHwAb` / `Dio` / `Adc` / `Pwm` 与五层存储链 `NvM → MemIf → Fee → MemAcc → Fls + Crc`；落地 Linux `SocketCAN` / Windows `python-can` 实时虚拟总线桥与轻量故障开关台、`autra` 无头 CLI（`autra-cli` 压缩包）、`Config-Only / GenData`（`autra_gendata.cmake`）、`app/` SWC 单测支架、外置芯片 SDK / MCAL 导入校验向导，以及 `arm-none-eabi-gcc` 裸机预算 + `QEMU Cortex-M` 硬件中断抢占 CI 门禁 |
+| **v0.5.0** | 封板就绪 | **38 模块扩展、首日开箱体验与全站 UI 精雕**：新增独立 `E2E` 端到端保护库（`P01`/`P02`/`P05` + `E2E_SM`）、`FiM` 功能抑制管理（联动 `Dem` 与 RTE）及 `Xcp` on CAN 标定与 A2L 导出（累计交付 **38 个 BSW / MCAL 模块 + RTE**）；落地首日一键演示 ECU 与两步新建向导、虚拟滚动代码／ARXML 预览与折叠 Git 差异视图、IDE 壳层与树形导航精雕、DBC／LDF 编码自动检测、智能 Problems 路由与 Runnable 往返编排，以及统一 AUTRA C 头文件横幅与 Allman 120 列 C99 规范格式 |
+| **M5（v1.0.0）** | 规划中 | **真车规 MCU 全模块物理层实证与正式分发**：在 `v0.4.0` / `v0.5.0` 验通的裸机与外置芯片 SDK 接缝上，将 38 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、低功耗休眠唤醒电流与硬实时中断端到端取证（`#170`、`#200`、`#202`）；完成 Windows / Linux 正式代码签名、Windows 11 原生窗口体验打磨与 `v1.0.0` 正式版发布（`#67`、`#69`） |
 
 ## 各阶段核心目标
 
@@ -29,7 +29,7 @@
 - **现代 IDE 壳层与高频工程体验**：落地四档色阶壳层、全局缩放、克制动效、标签拖拽与状态栏通知中心；完成无损 DBC 差量对比合入（`#785`）、工程步进撤销重做（`Ctrl+Z` / `Ctrl+Shift+Z`）、一键 Toolchain Doctor 环境自检与 C99 编译冒烟（`#786`）、版本化 Nightly 发布及带实时进度的应用内 OTA 更新。
 - **C 研发流与静态分析基线**：实现 `clang-tidy` 存量基线清零（`#788`）；建立 `runtime/` 独立 `CMake + Unity + CTest` 纯 C 单测、全目录 `clangd` 编译数据库与跨平台 Windows / Linux 工程验证收口。
 
-### M3 + M4（v0.4.0，封板就绪）— 35 模块主线核心闭环、开放虚拟总线、无头 CLI 与裸机 SDK 契约
+### M3 + M4（v0.4.0，已发布）— 35 模块主线核心闭环、开放虚拟总线、无头 CLI 与裸机 SDK 契约
 
 - **OS / 并发排雷、多任务底座与图形化组件装配**：
   - 清零既有主机并发与时序隐患，落地通用多任务抢占 SC1 OS（Cat1/Cat2 ISR、多软硬件 Counter、Alarm 与 ScheduleTable，`#198`）、多组件/多实例事件触发 RTE（`#212`）与 C 分区/单一状态事实源治理。
@@ -46,43 +46,44 @@
   - 引入 `arm-none-eabi-gcc`（`.elf` / `.map` 静态 RAM / Flash 预算与零宿主头文件泄漏门禁）+ `QEMU Cortex-M` 硬件中断抢占（`SysTick` / `PendSV` / NVIC 与 `SchM` 独占区保护）CI 门禁（`#823`）。
   - **软件仿真边界声明**：软件仿真与 QEMU 裸机门禁不替代物理硬件证据；物理 CAN / LIN 收发器错误帧与硬件 Bus-Off、片上 Data Flash RWW 总线停顿、硬件看门狗复位与低功耗休眠唤醒电流留待 M5 实物开发板取证。
 
-### v0.5.0（下一短周期）— 上手体验与全站 UI 细节精雕
+### v0.5.0（封板就绪）— 38 模块扩展、首日开箱体验与全站 UI 精雕
 
-- 聚焦降低新手首次上手门槛，梳理开箱引导、模板与默认配置体验，减少学习与排查成本。
-- 对工作台全站界面层级、排版密度、视觉一致性、交互反馈与异常空态进行系统性细节精雕，为后续实板开发与 `v1.0.0` 正式分发打好体验基座。
+- **新增 3 个核心 BSW 模块（累计交付 38 个 BSW / MCAL 模块 + RTE）**：交付独立 `E2E` 端到端保护库（Profile `P01`/`P02`/`P05` 与 `E2E_SM` 状态机并委托 `Com` 保护）、`FiM` 功能抑制管理（与 `Dem` 事件及 RTE 联动）以及 `Xcp` on CAN 在线标定协议栈与 A2L 文件导出。
+- **首日上手体验与工作台全站 UI 精雕**：落地一键演示 ECU 与两步新建向导、架构画布四步引导、虚拟滚动代码／ARXML 查看器与可折叠 Git 差异预览、Sticky-Scroll 对象树与子树折叠开关、清爽底部抽屉与零冗余装饰色条、DBC／LDF 遗留编码自动检测（`GB18030`/`Windows-1252`）、覆盖全模块的智能 Problems 跳转路由，以及主从分栏任务／事件与 Runnable 往返编排。
+- **C99 代码风格与测试工程收口**：全仓库运行时与生成 C 代码统一采用 AUTRA 标准文件头横幅、编号分段与 Allman 120 列格式化基线，集成纯 C `Unity` 单测与全量原生覆盖率工作流。
 
 ### M5（v1.0.0，规划中）— 真车规 MCU 全模块物理层实证与正式分发
 
-- 在 `v0.4.0` 验通的裸机与外置芯片 SDK 接缝上，将 35 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、低功耗休眠唤醒电流与硬实时中断端到端取证（`#170`、`#200`、`#202`）。
+- 在 `v0.4.0` / `v0.5.0` 验通的裸机与外置芯片 SDK 接缝上，将 38 个核心模块工程烧录至真实车规 MCU 开发板，完成物理 CAN / LIN 收发器、硬件级 Bus-Off 恢复、片上 Data Flash 擦写、硬件看门狗复位、低功耗休眠唤醒电流与硬实时中断端到端取证（`#170`、`#200`、`#202`）。
 - 完成 Windows / Linux 正式代码签名、Windows 11 原生窗口体验打磨与 `v1.0.0` 正式版发布（`#67`、`#69`）。
 
 ## Classic AUTOSAR R24-11 123 模块覆盖与三档边界
 
-Classic AUTOSAR R24-11 固定规范归档共包含 **123 个 BSW / MCAL 模块**（另含第 2 层 `RTE` 与 6 份跨层规范 `StdTypes`、`PlatformTypes`、`ComStackTypes`、`MemMap`、`ARTI`、`BSW General`）。为避免全景矩阵出现模糊灰块，仓库在 `tools/python/src/autosar_tooling/coverage.py` 与 `architecture-full.svg` 中将 123 个 BSW / MCAL 模块严格划分为以下四类，并由 Python 单元测试机械锁定 100% 闭合（**38 + 7 + 36 + 42 = 123**，0 未分类）：
+Classic AUTOSAR R24-11 固定规范归档共包含 **123 个 BSW / MCAL 模块**（另含第 2 层 `RTE` 与 6 份跨层规范 `StdTypes`、`PlatformTypes`、`ComStackTypes`、`MemMap`、`ARTI`、`BSW General`）。为避免全景矩阵出现模糊灰块，仓库在 `tools/python/src/autosar_tooling/coverage.py` 与 `architecture-full.svg` 中将 123 个 BSW / MCAL 模块严格划分为以下四类，并由 Python 单元测试机械锁定 100% 闭合（**38 + 7 + 41 + 37 = 123**，0 未分类）：
 
 | 类别 | `architecture-full.svg` 图例 | 数量 | 定位与演进边界 |
 | --- | --- | ---: | --- |
-| **已交付** | `delivered` | **38** | 当前 `master` 主线已落地并纳入 R24-11 条款核算的 38 个 BSW / MCAL 模块（含 `v0.4.0` 35 模块基线及 `v0.5.0` 周期已并入的 `E2E`、`FiM`、`Xcp`）及 `RTE` |
+| **已交付** | `delivered` | **38** | 当前 `v0.5.0` 已落地并纳入 R24-11 条款核算的 38 个 BSW / MCAL 模块（在 `v0.4.0` 35 模块基线上新增 `E2E`、`FiM`、`Xcp`）及 `RTE` |
 | **核心规划（`v1.0.0` 前后）** | `planned (v1.0.0)` | **7** | 主线通用复用 BSW 与真实车规 MCU 开发板原厂 MCAL 接缝，围绕 `v1.0.0` 实板闭环补齐 |
-| **`v1.x+` 生态扩展** | `planned (v1.x+)` | **36** | 车载以太网 / SOA、信息安全、时间同步与中阶 BSW / 存储扩展，在 `v1.0.0` 稳固后按生态需求分批推进 |
-| **明确不做 / 原厂边界** | `out of scope` | **42** | 垂直专用或退场总线、芯片原厂安全自检库、软件集群及应用级定点数学库，设计阶段明确划出核心运行时边界 |
+| **`v1.x+` 生态扩展** | `planned (v1.x+)` | **41** | 车载以太网 / SOA、信息安全、时间同步、中阶 BSW / 存储扩展与商用车 SAE J1939 协议栈（`#1097`，排在 `OsekNm` 之后），在 `v1.0.0` 稳固后按生态需求分批推进 |
+| **明确不做 / 原厂边界** | `out of scope` | **37** | 垂直专用或退场总线、芯片原厂安全自检库、软件集群及应用级定点数学库，设计阶段明确划出核心运行时边界 |
 
 ### 1. 核心规划（`planned (v1.0.0)`，7 项）
 
 - **主机通用 BSW（1 项）**：`IpduM`（多路复用 I-PDU 编解码与网关扩展，服务常见量产 CAN 报文复用场景）。
 - **真板芯片原厂 MCAL 接缝（6 项）**：`Mcu`、`Port`、`Icu`、`Ocu`、`Spi`、`I2c`（配合外置芯片原厂 SDK / MCAL 接缝，在真实车规 MCU 实板阶段对齐时钟、引脚、输入捕获、输出比较及片外总线配置契约）。
 
-### 2. `v1.x+` 生态扩展（`planned (v1.x+)`，36 项）
+### 2. `v1.x+` 生态扩展（`planned (v1.x+)`，41 项）
 
 - **车载以太网 / SOA 生态（16 项，不含无线以太网 `WEth*`）**：`EthIf`、`EthSM`、`EthSwt`、`EthTrcv`、`TcpIp`、`SoAd`、`DoIP`、`Sd`、`SomeIpTp`、`SomeIpXf`、`UdpNm`、`EthTSyn`、`MACsec`、`1722Tp`、`DDS`、`Eth`。
 - **信息安全栈（7 项）**：`SecOC`、`Csm`、`CryIf`、`Crypto`、`KeyM`、`IdsM`、`Firewall`。
 - **时间同步与中阶扩展（13 项）**：`StbM`、`Tm`、`CanTSyn`（全局时间同步与时间服务）；`Dlt`（诊断日志与追踪）；`BulkNvM`、`Ea`、`Eep`、`Mem`（大容量非易失存储与外部 EEPROM / 通用存储驱动扩展）；`LdCom`、`Mirror`、`ComXf`、`E2EXf`（大数据通信、总线镜像与 Transformer 序列化扩展）；`McLib`（多核 BSW 辅助库）。
+- **SAE J1939 商用车协议栈（5 项，`#1097`，排在 `OsekNm` 之后）**：`J1939Dcm`、`J1939Tp`、`J1939Nm`、`J1939Rm`、`J1939FSP`。
 
-### 3. 明确不做 / 原厂边界（`out of scope`，42 项）
+### 3. 明确不做 / 原厂边界（`out of scope`，37 项）
 
 - **V2X 与充电通信（11 项）**：`V2xM`、`V2xBtp`、`V2xGn`、`V2xFac`、`V2xDm`、`CnV2xM`、`CnV2xMsg`、`CnV2xNet`、`CnV2xSec`、`ISO15118`、`CV2x`（垂直领域专用协议栈，超出通用车控基础软件定位）。
 - **FlexRay 全家桶（8 项）**：`FrIf`、`FrSM`、`FrNm`、`FrTp`、`FrArTp`、`FrTrcv`、`FrTSyn`、`Fr`（传统逐步退场总线，研发资源聚焦 CAN / LIN 与后续车载以太网）。
-- **SAE J1939 全家桶（5 项）**：`J1939Dcm`、`J1939Tp`、`J1939Nm`、`J1939Rm`、`J1939FSP`（商用车专用协议簇）。
 - **CAN XL / TTCAN / 无线以太网（6 项）**：`CanXLTrcv`、`CanXL`、`TtcanIf`、`Ttcan`、`WEthTrcv`、`WEth`（小众或演进中的专用物理层，不纳入核心通用栈）。
 - **硬件自检与软件集群（5 项）**：`HwTm`、`CorTst`、`FlsTst`、`RamTst`（芯片微架构强绑定的硬件安全自检库，属于芯片原厂安全包边界）；`SwCluC`（跨软件集群编排，超出当前单核 SC1 控制器定位）。
 - **定点数学 / 插值 / 位操作库（7 项）**：`Bfx`、`Efx`、`Ifl`、`Ifx`、`Mfl`、`Mfx`、`Msfl`（应用算法辅助数学与位操作库，不纳入核心 BSW 运行时）。

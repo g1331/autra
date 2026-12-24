@@ -63,7 +63,7 @@
 #endif
 /* SWS_ComM_00418: source software release is independent of the header owner. */
 #define COMM_C_SW_MAJOR_VERSION 0U
-#define COMM_C_SW_MINOR_VERSION 4U
+#define COMM_C_SW_MINOR_VERSION 5U
 #define COMM_C_SW_PATCH_VERSION 0U
 #if !defined(COMM_SW_MAJOR_VERSION) || !defined(COMM_SW_MINOR_VERSION) || !defined(COMM_SW_PATCH_VERSION)
 #error "ComM.c -> ComM.h: missing internal software version"
