@@ -1,14 +1,33 @@
-/** @file Analog-to-Digital Converter (Adc) MCAL driver implementation.
- * ADC_STATE serializes group state machines and channel samples; DET and completion
- * notifications always run outside ADC_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Adc.c
+ *  @module    Adc  (MCAL)
+ *  @brief     Analog-to-Digital Converter (Adc) MCAL driver implementation.
+ *  @details   ADC_STATE serializes group state machines and channel samples;
+ *             DET and completion notifications always run outside ADC_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Adc_Cbk.h"
 #include "Det.h"
 #include "SchM_Adc.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Adc.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +40,10 @@
 #error "Adc.c -> SchM_Adc.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define ADC_INSTANCE_ID             0u
 #define ADC_VENDOR_ID               0u
 #define ADC_ERROR_NONE              0u
@@ -36,7 +58,10 @@
 #define ADC_SID_GET_VERSION_INFO    0x0Au
 #define ADC_SID_SETUP_RESULT_BUFFER 0x0Cu
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     Adc_StatusType status;          /**< Current conversion status of this group slot. */
     Adc_ValueGroupType *result_buf; /**< Borrowed result buffer bound by Adc_SetupResultBuffer. */
@@ -46,7 +71,10 @@ typedef struct {
     boolean notification_enabled;   /**< TRUE when group completion notifications are enabled. */
 } Adc_GroupRuntimeType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define ADC_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Adc_MemMap.h"
 /** Active driver configuration pointer; protected by ADC_STATE, set by Init, cleared by DeInit. */
@@ -65,7 +93,10 @@ static Adc_ValueGroupType adc_channel_inputs[ADC_MAX_CHANNELS] ADC_VAR_CLEARED;
 #error "Adc.c -> Adc_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define ADC_START_SEC_CODE
 #include "Adc_MemMap.h"
 
@@ -158,7 +189,10 @@ static ADC_CODE void adc_set_notification(Adc_GroupType group_id, boolean enable
     adc_report_det(det_enabled, api_id, det_error);
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 ADC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr)
 {
     boolean det_enabled = TRUE;

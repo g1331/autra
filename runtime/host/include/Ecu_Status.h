@@ -1,10 +1,25 @@
-/** @file
- * @brief Status codes shared by the host runtime.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_Status.h
+ *  @module    Ecu  (Host / Simulation Adapter)
+ *  @brief     Status codes shared by the host runtime.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef ECU_STATUS_H
 #define ECU_STATUS_H
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [01] PUBLIC TYPES
+ * ============================================================================ */
+
 /** @brief Result codes used by the host virtual ECU runtime. */
 typedef enum {
     ECU_OK = 0,           /**< Operation completed. */
@@ -26,7 +41,10 @@ typedef enum {
     ECU_ERR_CAN_BUSY      /**< Host CAN transmit object has no free slot. */
 } Ecu_StatusType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [02] PUBLIC API
+ * ============================================================================ */
+
 /** @brief Return a stable text name for a host status code.
  * @param[in] status Status value to describe.
  * @return Static text owned by the runtime.

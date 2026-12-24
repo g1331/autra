@@ -71,6 +71,7 @@ pub(in crate::integration) fn files(
             can_nm: !mode.network.can_nm.is_empty(),
         },
     )?;
+    outputs.set_project(super::short_name(&composition.composition));
 
     det::emit(
         description.det_notifications()?,

@@ -1,14 +1,34 @@
-/** @file Selected standard PDU routing, immutable one-to-one routes. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      PduR.h
+ *  @module    PduR  (BSW / Communication)
+ *  @brief     Selected standard PDU routing, immutable one-to-one routes.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef PDUR_H
 #define PDUR_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "PduR_Version.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "PduR.h -> Std_Types.h: missing AUTOSAR release"
@@ -32,7 +52,10 @@
 #error "PduR.h -> PduR_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Configuration identity (SWS_PduR_00771). */
 typedef uint16 PduR_PBConfigIdType;
 
@@ -158,7 +181,10 @@ typedef struct {
     uint16 transport_count; /**< TP route count. */
 } PduR_PBConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
 

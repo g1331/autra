@@ -1,4 +1,18 @@
-/** @file R24-11 ARTI tool binding for the controlled x64 host targets. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Arti.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     R24-11 ARTI tool binding for the controlled x64 host targets.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_HOST_ARTI_H
 #define AUTOSAR_HOST_ARTI_H
 #include "Arti_Version.h"

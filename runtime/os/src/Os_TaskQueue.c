@@ -1,4 +1,19 @@
-/** @file Task TCB storage, activation FIFO ledger, switching hooks and ARTI task state. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_TaskQueue.c
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Task TCB storage, activation FIFO ledger, switching hooks and
+ *             ARTI task state.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_BackendInternal.h"
 #include "Os_PortRestart.h"
 #include <string.h>

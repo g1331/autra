@@ -777,9 +777,15 @@ def deviation_findings(
                 direct = function(declarator)
                 macro = re.match(r"\s*#\s*define\s+(\w+)", words[0]) if words else None
                 included = directive_scope(words[0]) if words else None
-                file_scoped = (match[1] == "DIR" and match[2] == "4.10" and path.suffix == ".h"
-                               and index == 0 and is_comment(token)
-                               and re.match(r"/\*\*\s*@file(?:\s|$)", token.text))
+                file_scoped = (
+                    match[1] == "DIR"
+                    and match[2] == "4.10"
+                    and path.suffix == ".h"
+                    and index == 0
+                    and is_comment(token)
+                    and token.text.startswith("/**")
+                    and bool(re.search(r"(?m)(?:^/\*\*|\*)\s*@file(?:\s|$)", token.text))
+                )
                 symbol = "@file" if file_scoped else included or (
                     direct[0]
                     if direct

@@ -158,6 +158,7 @@ pub(crate) type EcuFiles = BTreeMap<String, Cow<'static, [u8]>>;
 pub(crate) struct EcuOutputs {
     files: BTreeMap<String, (Producer, Cow<'static, [u8]>)>,
     templates: BTreeMap<String, (&'static AssetEntry, &'static str)>,
+    project: Option<String>,
 }
 
 /// Templates exclusive to the standalone virtual-ECU host target; never emitted in config-only mode.
@@ -229,6 +230,7 @@ impl EcuOutputs {
         let mut outputs = Self {
             files: BTreeMap::new(),
             templates: BTreeMap::new(),
+            project: None,
         };
         let dem = modules.dem;
         let can_sm = modules.can_sm;
@@ -378,17 +380,37 @@ impl EcuOutputs {
         Ok(())
     }
 
+    pub(in crate::integration) fn set_project(&mut self, project: impl Into<String>) {
+        let value = project.into();
+        if !value.trim().is_empty() {
+            self.project = Some(value);
+        }
+    }
+
+    fn finalize_emitted(&self, delivered_path: &str, bytes: Vec<u8>) -> Vec<u8> {
+        if (delivered_path.ends_with(".c") || delivered_path.ends_with(".h"))
+            && let Ok(text) = std::str::from_utf8(&bytes)
+        {
+            return super::c_layout::stamp_generated_file(
+                delivered_path,
+                None,
+                self.project.as_deref(),
+                text,
+            )
+            .into_bytes();
+        }
+        bytes
+    }
+
     pub(in crate::integration) fn emit(
         &mut self,
         producer: &'static str,
         path: impl Into<String>,
         bytes: impl Into<Vec<u8>>,
     ) -> Result<(), Vec<PlanDiagnostic>> {
-        self.register(
-            delivered(path.into()),
-            Producer::Emitter(producer),
-            Cow::Owned(bytes.into()),
-        )
+        let path = delivered(path.into());
+        let bytes = self.finalize_emitted(&path, bytes.into());
+        self.register(path, Producer::Emitter(producer), Cow::Owned(bytes))
     }
 
     pub(in crate::integration) fn emit_all(
@@ -428,11 +450,8 @@ impl EcuOutputs {
             .remove(&path)
             .filter(|(_, owner)| *owner == producer)
             .ok_or_else(|| PlanDiagnostic::output_missing(&path))?;
-        self.register(
-            path,
-            Producer::Emitter(producer),
-            Cow::Owned(text.into_bytes()),
-        )
+        let bytes = self.finalize_emitted(&path, text.into_bytes());
+        self.register(path, Producer::Emitter(producer), Cow::Owned(bytes))
     }
 
     /// Delivers every template reserved for `producer` unchanged.

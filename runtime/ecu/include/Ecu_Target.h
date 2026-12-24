@@ -1,10 +1,26 @@
-/** @file
- * @brief Controlled single-owner ECU target boundary (Windows and Linux hosts).
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_Target.h
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Controlled single-owner ECU target boundary (Windows and Linux
+ *             hosts).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef ECU_TARGET_H
 #define ECU_TARGET_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComStack_Types.h"
 #include "Ecu_Status.h"
 #include "Ecu_HostBatch.h"
@@ -13,7 +29,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define ECU_TARGET_UNPREPARED      0u   /**< Process-local target not prepared. */
 #define ECU_TARGET_INITIALIZING    1u   /**< Preparation/startup in progress. */
 #define ECU_TARGET_READY           2u   /**< Bootstrap and OS release complete. */
@@ -21,7 +40,10 @@
 #define ECU_TARGET_CLOSED          4u   /**< Orderly terminal shutdown. */
 #define ECU_TARGET_OUTPUT_CAPACITY 256u /**< Slots per copied output/failure queue. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** One immutable copied output; acknowledgment includes both identity fields. */
 typedef struct {
     uint64_t ticket;           /**< Monotonic nonzero output or batch identity. */
@@ -104,7 +126,10 @@ typedef struct {
     uint32_t dropped_frames;    /**< Count of LIN frame events dropped due to queue saturation. */
 } Ecu_HostLinStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 /** Copy and retire the next transport failure on the sole native consumer.
  * @param[out] record Caller-owned storage, unchanged on empty/context refusal.
  * @return E_OK, E_OS_NOFUNC or standard context/pointer errors.

@@ -4,7 +4,10 @@
 #ifndef RTE_H
 #define RTE_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Rte_Version.h"
 
 #include "Rte_Cfg.h"
@@ -12,7 +15,10 @@
 #include "ComStack_Types.h"
 #include "Rte_Main.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Rte.h -> Std_Types.h: missing AUTOSAR release"
@@ -29,7 +35,10 @@
 #error "Rte.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** Standard RTE and SchM statuses (SWS_Rte_07712/07713). */
 @STATUSES@
 /** Test the infrastructure bit (SWS_Rte_07404); the argument is evaluated once.

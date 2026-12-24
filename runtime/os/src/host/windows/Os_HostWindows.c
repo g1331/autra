@@ -1,4 +1,19 @@
-/** @file Windows-only adapter calling the Win32 SetEvent without the OS macro. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_HostWindows.c
+ *  @module    Os  (OS / Host Windows)
+ *  @brief     Windows-only adapter calling the Win32 SetEvent without the OS
+ *             macro.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Host.h"
 #include "Os_HostIo.h"
 #define OS_START_SEC_CODE

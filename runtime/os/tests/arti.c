@@ -1,4 +1,19 @@
-/** @file ARTI trace of task transitions, hook events and event-buffer bounds. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      arti.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     ARTI trace of task transitions, hook events and event-buffer
+ *             bounds.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include <limits.h>
 #include "Os_Arti.h"
 #ifdef __linux__

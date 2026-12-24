@@ -1,14 +1,35 @@
-/** @file LIN State Manager (LinSM) state machine and confirmation timeout handler.
- * LINSM_STATE serializes channel mode, pending transition, and timer state; all LinIf, ComM,
- * BswM, and DET calls execute strictly outside LINSM_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      LinSM.c
+ *  @module    LinSM  (BSW / Communication)
+ *  @brief     LIN State Manager (LinSM) state machine and confirmation timeout
+ *             handler.
+ *  @details   LINSM_STATE serializes channel mode, pending transition, and
+ *             timer state; all LinIf, ComM, BswM, and DET calls execute
+ *             strictly outside LINSM_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "LinSM_Cbk.h"
 #include "Det.h"
 #include "SchM_LinSM.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "LinSM.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "LinSM.c -> SchM_LinSM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define LINSM_INSTANCE_ID           0u
 #define LINSM_VENDOR_ID             0u
 #define LINSM_ERROR_NONE            0u
@@ -35,7 +59,10 @@
 #define LINSM_GOTO_SLEEP_CONFIRM_ID 0x22u
 #define LINSM_MAIN_FUNCTION_ID      0x30u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     LINSM_PENDING_NONE = 0u,    /**< No confirmation pending. */
     LINSM_PENDING_WAKEUP = 1u,  /**< Awaiting LinSM_WakeupConfirmation. */
@@ -60,7 +87,10 @@ typedef struct {
     NetworkHandleType network;          /**< Target LIN network handle. */
 } LinSM_TimeoutActionType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define LINSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinSM_MemMap.h"
 /** Active LinSM configuration pointer; protected by LINSM_STATE, set by LinSM_Init. */
@@ -77,7 +107,10 @@ static LinSM_ChannelStateType linsm_states[LINSM_MAX_CHANNELS] LINSM_VAR_CLEARED
 #error "LinSM.c -> LinSM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define LINSM_START_SEC_CODE
 #include "LinSM_MemMap.h"
 
@@ -166,7 +199,10 @@ static LINSM_CODE void linsm_tick_channel_locked(uint8 slot, LinSM_TimeoutAction
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define LINSM_START_SEC_CODE
 #include "LinSM_MemMap.h"
 

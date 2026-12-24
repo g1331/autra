@@ -1,16 +1,36 @@
-/** @file Dcm exclusive area, main function and diagnostic session mode switch.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      SchM_Dcm.h
+ *  @module    SchM / Dcm  (Common / Interface)
+ *  @brief     Dcm exclusive area, main function and diagnostic session mode
+ *             switch.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef SCHM_DCM_H
 #define SCHM_DCM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Rte_Version.h"
 #include "SchM_Dcm_Type.h"
 #include "Rte_Dcm_Type.h"
 #include "Rte.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DCM_AR_RELEASE_MAJOR_VERSION) || !defined(DCM_AR_RELEASE_MINOR_VERSION)
 #error "SchM_Dcm.h -> Rte_Dcm_Type.h: missing AUTOSAR release"
@@ -32,7 +52,10 @@
 #error "SchM_Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** Preserve the C ABI for C++ consumers without conditional directives in mapped sections. */
 #ifdef __cplusplus
 #define SCHM_DCM_LINKAGE extern "C" /**< C ABI for C++ consumers. */
@@ -40,7 +63,10 @@
 #define SCHM_DCM_LINKAGE /**< C declarations already have C linkage. */
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 

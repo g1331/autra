@@ -1,8 +1,26 @@
-/** @file Standard Can driver for configured CAN controllers on the controlled host.
- * CAN_STATE protects controller state; the captured driver lifetime guards callback settlement.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can.c
+ *  @module    Can  (MCAL)
+ *  @brief     Standard Can driver for configured CAN controllers on the
+ *             controlled host.
+ *  @details   CAN_STATE protects controller state; the captured driver
+ *             lifetime guards callback settlement.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_Internal.h"
 #include "Ecu_ProfileConfig.h"
 #include "CanIf.h"
@@ -10,7 +28,10 @@
 #include "Det.h"
 #include "SchM_Can.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Can.c -> Det.h: missing AUTOSAR release"
@@ -30,7 +51,10 @@
 #error "Can.c -> SchM_Can.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 /* Static controller options are supplied by the validated integrated configuration. */
 /* Driver IDs and callback IDs are distinct configured namespaces. */
 #ifndef CAN_CONTROLLER_CAPACITY
@@ -73,7 +97,10 @@
 #define CAN_INDICATION_MODE   0u
 #define CAN_INDICATION_BUSOFF 1u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     uint8 controller;                     /**< Driver identifier; installed by Init. */
     uint8 can_if;                         /**< Callback identifier; installed by Init. */
@@ -108,7 +135,10 @@ typedef struct {
     uint8 rx_overrun_pending;                        /**< CAN_E_DATALOST to report; Init resets. */
 } Can_ControllerRuntimeType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Can_MemMap.h"
 /* Storage belongs to CAN_STATE, including configuration and every controller slot. */
@@ -130,7 +160,10 @@ static Can_ControllerRuntimeType controllers[CAN_CONTROLLER_CAPACITY] CAN_VAR_CL
 #error "Can.c -> Can_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state);
@@ -705,7 +738,10 @@ static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state
 #include "Can_MemMap.h"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 CAN_CODE void Can_Init(const Can_ConfigType *Config)

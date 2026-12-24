@@ -1,13 +1,33 @@
-/** @file Watchdog Interface (WdgIf) static device routing interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      WdgIf.h
+ *  @module    WdgIf  (BSW / System)
+ *  @brief     Watchdog Interface (WdgIf) static device routing interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef WDGIF_H
 #define WDGIF_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "WdgIf_Version.h"
 #include "WdgIf_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "WdgIf.h -> WdgIf_MemMap.h: missing AUTOSAR release"
@@ -15,12 +35,18 @@
 #error "WdgIf.h -> WdgIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_WdgIf_00006). */
 #define WDGIF_E_PARAM_DEVICE  0x01u /**< API service called with an invalid device index. */
 #define WDGIF_E_PARAM_POINTER 0x03u /**< API service called with a NULL pointer parameter. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Lower-layer watchdog driver SetMode entry point. */
 typedef Std_ReturnType (*WdgIf_SetModeFnType)(WdgIf_ModeType Mode);
 
@@ -41,7 +67,10 @@ typedef struct {
     boolean dev_error_detect;        /**< TRUE when WdgIfDevErrorDetect is enabled. */
 } WdgIf_ConfigType;
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [05] PUBLIC DATA
+ * ============================================================================ */
+
 #define WDGIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "WdgIf_MemMap.h"
 /** Active pre-compile routing table provided by WdgIf_PBcfg.c or test fixture. */
@@ -49,7 +78,10 @@ extern const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Confi
 #define WDGIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "WdgIf_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define WDGIF_START_SEC_CODE
 #include "WdgIf_MemMap.h"
 

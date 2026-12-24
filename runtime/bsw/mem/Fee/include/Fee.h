@@ -1,15 +1,35 @@
-/** @file Flash EEPROM emulation (Fee) APIs over MemAcc (R24-11). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fee.h
+ *  @module    Fee  (BSW / Memory)
+ *  @brief     Flash EEPROM emulation (Fee) APIs over MemAcc (R24-11).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef FEE_H
 #define FEE_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fee_Version.h"
 #include "MemAcc_GeneralTypes.h"
 #include "MemIf_Types.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
 #error "Fee.h -> Fee_Version.h: missing AUTOSAR release"
@@ -45,7 +65,10 @@
 #error "Fee.h -> Fee_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development and runtime errors (SWS_Fee_00010, SWS_Fee_91002). */
 #define FEE_E_UNINIT            0x01u /**< Service called when Fee is uninitialized. */
 #define FEE_E_INVALID_BLOCK_NO  0x02u /**< Unknown, reserved, or non-immediate block number. */
@@ -55,7 +78,10 @@
 #define FEE_E_BUSY              0x06u /**< Service called while a job is already pending. */
 #define FEE_E_INVALID_CANCEL    0x08u /**< Fee_Cancel called when status is not MEMIF_BUSY. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Upper-layer completion or error notification callback (FeeNvmJobEnd/ErrorNotification). */
 typedef void (*Fee_NotificationType)(void);
 
@@ -88,7 +114,10 @@ typedef struct {
     Fee_NotificationType nvm_job_error; /**< Optional upper failure/cancel notification callback. */
 } Fee_ConfigType;
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [05] PUBLIC DATA
+ * ============================================================================ */
+
 #define FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Fee_MemMap.h"
 /** Active pre-compile Fee layout provided by Fee_PBcfg.c when generated. */
@@ -96,7 +125,10 @@ extern const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType Fee_Config;
 #define FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Fee_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 

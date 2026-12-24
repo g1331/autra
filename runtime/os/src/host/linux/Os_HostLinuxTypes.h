@@ -1,4 +1,19 @@
-/** @file Linux native ABI aliases, constants and lock-free cell requirements. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_HostLinuxTypes.h
+ *  @module    Os  (OS / Host Linux)
+ *  @brief     Linux native ABI aliases, constants and lock-free cell
+ *             requirements.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_HOST_LINUX_TYPES_H
 #define AUTOSAR_OS_HOST_LINUX_TYPES_H
 #include "Os_Version.h"

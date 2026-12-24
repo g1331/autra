@@ -1,12 +1,32 @@
-/** @file XCP on CAN Xcp_Types interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Xcp_Types.h
+ *  @module    Xcp  (BSW / Diagnostic)
+ *  @brief     XCP on CAN Xcp_Types interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef XCP_TYPES_H
 #define XCP_TYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Xcp_Version.h"
 #include "ComStack_Types.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
     !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
@@ -16,7 +36,10 @@
 #error "Xcp_Types.h -> ComStack_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Logical byte range. Only calibration storage has a non-null write alias. */
 typedef struct {
     uint32 address;    /**< Base in address extension zero. */

@@ -199,7 +199,9 @@ fn generated_c_analysis_samples() {
             let contents = std::fs::read_to_string(&path).unwrap();
             let file_comment = contents.split_once("*/").unwrap().0;
             assert!(
-                file_comment.starts_with("/** @file")
+                file_comment.starts_with("/**\n")
+                    && file_comment.contains("AUTO-GENERATED  |  DO NOT EDIT")
+                    && file_comment.contains("@file")
                     && file_comment.contains("MR12 DIR 4.10 VIOLATION:"),
                 "{sample}: {} requires its D4.10 file record",
                 path.display()

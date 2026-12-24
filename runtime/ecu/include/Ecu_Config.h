@@ -1,11 +1,31 @@
-/** @file Generated from the selected source contract. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_Config.h
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Generated from the selected source contract.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef ECU_CONFIG_H
 #define ECU_CONFIG_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_CfgTypes.h"
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [02] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Host transmission completion policy selected by the target. */
 typedef enum {
     ECU_TX_SYNCHRONOUS = 0, /**< Complete in the lower transmit call. */
@@ -23,7 +43,10 @@ typedef struct {
     EcuHostIngressType ingress;        /**< Selected host frame admission operation. */
 } EcuPolicyConfig;
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [03] PUBLIC DATA
+ * ============================================================================ */
+
 extern const EcuPolicyConfig Ecu_Policy;
 
 #endif

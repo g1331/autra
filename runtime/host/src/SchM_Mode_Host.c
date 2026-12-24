@@ -1,9 +1,26 @@
-/** @file Strict ComM and BswM exclusive areas on the host.
- * Each module enters only its own area and makes cross-module calls outside it.
- * Configured exclusive-area declarations/provenance belong to full generation.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      SchM_Mode_Host.c
+ *  @module    SchM / Mode  (Host / Simulation Adapter)
+ *  @brief     Strict ComM and BswM exclusive areas on the host.
+ *  @details   Each module enters only its own area and makes cross-module
+ *             calls outside it. Configured exclusive-area
+ *             declarations/provenance belong to full generation.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "SchM_ComM.h"
 #include "SchM_BswM.h"
 #include "Can_HostLock.h"
@@ -16,7 +33,10 @@
 #include "SchM_Nm.h"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [02] PUBLIC API
+ * ============================================================================ */
+
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Enter_ComM_COMM_STATE(void) { Can_HostAreaEnter(CAN_HOST_AREA_COMM); }

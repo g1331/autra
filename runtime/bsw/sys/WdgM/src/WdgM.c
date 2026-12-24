@@ -1,15 +1,35 @@
-/** @file Watchdog Manager (WdgM) Alive, Deadline, and Logical supervision implementation.
- * WDGM_STATE serializes supervision counters and status transitions; DET, OS counter reads, and
- * WdgIf calls always execute outside WDGM_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      WdgM.c
+ *  @module    WdgM  (BSW / System)
+ *  @brief     Watchdog Manager (WdgM) Alive, Deadline, and Logical supervision
+ *             implementation. WDGM_STATE serializes supervision counters and
+ *             status transitions; DET, OS counter reads, and WdgIf calls
+ *             always execute outside WDGM_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "WdgM.h"
 #include "WdgIf.h"
 #include "Det.h"
 #include "SchM_WdgM.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "WdgM.c -> Det.h: missing AUTOSAR release"
@@ -27,7 +47,10 @@
 #error "WdgM.c -> SchM_WdgM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define WDGM_INSTANCE_ID          0u
 #define WDGM_VENDOR_ID            0u
 #define WDGM_ERROR_NONE           0u
@@ -43,7 +66,10 @@
 #define WDGM_PERFORM_RESET_ID     0x0Fu
 #define WDGM_GET_FIRST_EXPIRED_ID 0x10u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     WdgM_LocalStatusType local_status; /**< Current local status of this SE slot. */
     uint8 failed_alive_cycles;         /**< Consecutive failed alive reference cycles. */
@@ -80,7 +106,10 @@ typedef struct {
     uint16 timeout_ms;   /**< Timeout to apply on WdgIf_SetTriggerCondition. */
 } WdgM_TriggerWorkType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define WDGM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "WdgM_MemMap.h"
 /** Active configuration pointer; protected by WDGM_STATE, set by Init, cleared by DeInit. */
@@ -113,7 +142,10 @@ static WdgM_LogicalStateType wdgm_logical_states[WDGM_MAX_LOGICAL_GRAPHS] WDGM_V
 #error "WdgM.c -> WdgM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define WDGM_START_SEC_CODE
 #include "WdgM_MemMap.h"
 
@@ -538,7 +570,10 @@ static WDGM_CODE void wdgm_process_deadlines(
     }
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 WDGM_CODE void WdgM_Init(const WdgM_ConfigType *ConfigPtr)
 {
     uint8 det_error = WDGM_ERROR_NONE;

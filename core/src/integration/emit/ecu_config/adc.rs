@@ -97,7 +97,6 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
     }
     let mut notif_decls = String::new();
     if !notifications.is_empty() {
-        notif_decls.push_str(&c_layout::banner("External Callbacks"));
         notif_decls.push_str(&c_layout::section("ADC", "Adc", "CODE", true));
         for cb in notifications {
             notif_decls.push_str(&format!("extern ADC_CODE void {cb}(void);\n"));
@@ -146,7 +145,7 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
     let source = format!(
         r#"/** @file Selected Adc channel-group configuration tables. */
 {includes}#include "Adc_Cfg.h"
-{versions}{checks}{notif_decls}{private_data}{config_start}{channel_arrays}static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT] = {{
+{versions}{checks}{private_data}{notif_decls}{config_start}{channel_arrays}static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT] = {{
 {group_rows}}};
 {config_stop}{public_data}{config_start}const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config = {{
     adc_cfg_groups,

@@ -1,13 +1,34 @@
-/** @file Analog-to-Digital Converter (Adc) MCAL driver interface (R24-11 SWS_ADCDriver). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Adc.h
+ *  @module    Adc  (MCAL)
+ *  @brief     Analog-to-Digital Converter (Adc) MCAL driver interface (R24-11
+ *             SWS_ADCDriver).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef ADC_H
 #define ADC_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Adc_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(ADC_AR_RELEASE_MAJOR_VERSION) || !defined(ADC_AR_RELEASE_MINOR_VERSION)
 #error "Adc.h -> Adc_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "Adc.h -> Adc_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development and runtime errors (SWS_Adc_00506 / SWS_Adc_00507). */
 #define ADC_E_UNINIT              0x0Au /**< API service called prior to Adc_Init. */
 #define ADC_E_BUSY                0x0Bu /**< Group conversion is ongoing or buffer busy. */
@@ -47,7 +71,10 @@
 #define ADC_MAX_GROUPS   16u /**< Maximum configured ADC channel groups. */
 #define ADC_MAX_CHANNELS 64u /**< Maximum addressable virtual ADC channel IDs (0..63). */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Numeric identifier of an ADC channel (SWS_Adc_00506). */
 typedef uint16 Adc_ChannelType;
 
@@ -120,7 +147,10 @@ typedef struct {
     boolean version_info_api;            /**< TRUE when AdcVersionInfoApi is enabled. */
 } Adc_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define ADC_START_SEC_CODE
 #include "Adc_MemMap.h"
 

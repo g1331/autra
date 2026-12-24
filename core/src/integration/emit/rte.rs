@@ -1321,17 +1321,22 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 
     preamble.push_str(&source);
     preamble.push_str(&tasks::emit(description, &servers)?);
+    let project = super::short_name(&composition.composition);
+    let rte_memmap = c_layout::stamp_generated_file(
+        "include/Rte_MemMap.h",
+        Some("Rte"),
+        Some(project),
+        &super::memmap::rte(
+            &scopes,
+            Some(".rte_code"),
+            super::memmap::dcm_scope(composition),
+        ),
+    );
+    let rte_source =
+        c_layout::stamp_generated_file("src/Rte.c", Some("Rte"), Some(project), &preamble);
     Ok(BTreeMap::from([
         // The delivered targets place all RTE code in their executable RTE section.
-        (
-            "include/Rte_MemMap.h".into(),
-            super::memmap::rte(
-                &scopes,
-                Some(".rte_code"),
-                super::memmap::dcm_scope(composition),
-            )
-            .into_bytes(),
-        ),
-        ("src/Rte.c".into(), preamble.into_bytes()),
+        ("include/Rte_MemMap.h".into(), rte_memmap.into_bytes()),
+        ("src/Rte.c".into(), rte_source.into_bytes()),
     ]))
 }

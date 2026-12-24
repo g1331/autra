@@ -1,14 +1,34 @@
-/** @file BswM exclusive area and main function for the selected all-IMMEDIATE
- * configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      SchM_BswM.h
+ *  @module    SchM / BswM  (Common / Interface)
+ *  @brief     BswM exclusive area and main function for the selected
+ *             all-IMMEDIATE configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef SCHM_BSWM_H
 #define SCHM_BSWM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Rte_Version.h"
 #include "SchM_BswM_Type.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "SchM_BswM.h -> BswM_MemMap.h: missing AUTOSAR release"
@@ -23,7 +43,10 @@
 #error "SchM_BswM.h -> Rte_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** Preserve the C ABI for C++ consumers without conditional directives in mapped sections. */
 #ifdef __cplusplus
 #define SCHM_BSWM_LINKAGE extern "C" /**< C ABI for C++ consumers. */
@@ -31,7 +54,10 @@
 #define SCHM_BSWM_LINKAGE /**< C declarations already have C linkage. */
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 

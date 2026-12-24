@@ -1,8 +1,26 @@
-/** @file One physical UDS connection with synchronous reads and caller-owned configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dcm.h
+ *  @module    Dcm  (BSW / Diagnostic)
+ *  @brief     One physical UDS connection with synchronous reads and
+ *             caller-owned configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DCM_H
 #define DCM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dcm_Version.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
@@ -10,7 +28,10 @@
 #include "Dcm_DspTypes.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Dcm.h -> Std_Types.h: missing AUTOSAR release"
@@ -34,7 +55,10 @@
 #error "Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_Dcm_00989: one diagnostic payload byte. */
 typedef uint8 Dcm_MsgItemType;
 
@@ -100,7 +124,10 @@ typedef struct {
     const Dcm_UdsConfigType *uds; /**< Optional extensions; NULL retains the read-only profile. */
 } Dcm_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
 

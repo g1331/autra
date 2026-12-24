@@ -1,13 +1,33 @@
-/** @file AUTOSAR CP R24-11 E2E communication protection interfaces. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      E2E.h
+ *  @module    E2E  (BSW / Library)
+ *  @brief     AUTOSAR CP R24-11 E2E communication protection interfaces.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef E2E_H
 #define E2E_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "E2E_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(E2E_AR_RELEASE_MAJOR_VERSION) || !defined(E2E_AR_RELEASE_MINOR_VERSION)
 #error "E2E.h -> E2E_Version.h: missing AUTOSAR release"
@@ -29,7 +49,10 @@
 #error "E2E.h -> E2E_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 #define E2E_E_OK             E_OK  /**< Successful check. */
 #define E2E_E_INPUTERR_NULL  0x13u /**< Required pointer missing. */
 #define E2E_E_INPUTERR_WRONG 0x17u /**< Invalid input or layout. */
@@ -175,7 +198,10 @@ typedef struct {
     uint8 Counter; /**< Current profile counter. */
 } E2E_P05ProtectStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
 /** Read implementation identity.

@@ -1,6 +1,24 @@
-/** @file HostBatchV2 and HostBatchV3 execution: admit, drive ticks and write the receipt. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Ecu_HostBridge.c
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     HostBatchV2 and HostBatchV3 execution: admit, drive ticks and
+ *             write the receipt.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ComRejection.h"
@@ -8,19 +26,28 @@
 #include "Ecu_ProfileConfig.h"
 #include "Os_Host.h"
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [02] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     Os_HostHandleType cancel;
     uint64_t started;
 } Ecu_HostWatchType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [03] PRIVATE DATA
+ * ============================================================================ */
+
 static Ecu_HostWatchType
     host_watch; /**< Sole producer joins its observer before reuse; no Init reset. */
 static Ecu_HostLinSinkType
     host_lin_sink; /**< Optional sole-producer sink for LIN frame observations. */
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [04] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define ECU_HOSTBRIDGE_START_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"
 static ECU_HOSTBRIDGE_CODE Os_HostThreadResultType watch(void *argument)
@@ -226,7 +253,10 @@ static ECU_HOSTBRIDGE_CODE void run_admitted_batch(
 #define ECU_HOSTBRIDGE_STOP_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define ECU_HOSTBRIDGE_START_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */

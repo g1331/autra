@@ -1,12 +1,33 @@
-/** @file Controlled host wakeup stimulus bridge for the virtual CanTrcv driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanTrcv_Host.h
+ *  @module    CanTrcv  (Host / Simulation Adapter)
+ *  @brief     Controlled host wakeup stimulus bridge for the virtual CanTrcv
+ *             driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CANTRCV_HOST_H
 #define CANTRCV_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanTrcv.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANTRCV_AR_RELEASE_MAJOR_VERSION) || !defined(CANTRCV_AR_RELEASE_MINOR_VERSION)
 #error "CanTrcv_Host.h -> CanTrcv.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "CanTrcv_Host.h -> CanTrcv_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [03] PUBLIC API
+ * ============================================================================ */
+
 #define CANTRCV_START_SEC_CODE
 #include "CanTrcv_MemMap.h"
 

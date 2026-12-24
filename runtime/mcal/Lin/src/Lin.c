@@ -1,14 +1,35 @@
-/** @file LIN MCAL Driver (Lin) protocol and virtual bus channel implementation.
- * LIN_STATE serializes per-channel frame state and staged slave responses; DET, EcuM wakeup
- * notifications, and virtual bus observers always execute outside LIN_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Lin.c
+ *  @module    Lin  (MCAL)
+ *  @brief     LIN MCAL Driver (Lin) protocol and virtual bus channel
+ *             implementation.
+ *  @details   LIN_STATE serializes per-channel frame state and staged slave
+ *             responses; DET, EcuM wakeup notifications, and virtual bus
+ *             observers always execute outside LIN_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Lin_Cbk.h"
 #include "Det.h"
 #include "SchM_Lin.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Lin.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "Lin.c -> SchM_Lin.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define LIN_INSTANCE_ID             0u
 #define LIN_VENDOR_ID               0u
 #define LIN_ERROR_NONE              0u
@@ -40,7 +64,10 @@
 #define LIN_CHECK_WAKEUP_ID         0x0Au
 #define LIN_WAKEUP_INTERNAL_ID      0x0Bu
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     boolean valid;                  /**< TRUE when a slave response is staged for this ID. */
     boolean corrupt_checksum;       /**< TRUE to simulate a checksum error on reception. */
@@ -55,7 +82,10 @@ typedef struct {
     Lin_SlaveSlotType slave_slots[LIN_FRAME_SLOTS]; /**< Staged virtual slave responses by ID. */
 } Lin_ChannelStateType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define LIN_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Lin_MemMap.h"
 /** Active driver configuration pointer; protected by LIN_STATE, set by Lin_Init. */
@@ -77,7 +107,10 @@ static Lin_ChannelStateType lin_states[LIN_MAX_CHANNELS] LIN_VAR_CLEARED;
 #error "Lin.c -> Lin_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define LIN_START_SEC_CODE
 #include "Lin_MemMap.h"
 
@@ -341,7 +374,10 @@ static LIN_CODE boolean lin_valid_pdu(const Lin_PduType *pdu)
 #define LIN_STOP_SEC_CODE
 #include "Lin_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define LIN_START_SEC_CODE
 #include "Lin_MemMap.h"
 

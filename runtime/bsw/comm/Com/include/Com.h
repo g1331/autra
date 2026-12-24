@@ -1,15 +1,36 @@
-/** @file Selected R24-11 immediate integer COM interface and immutable configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Com.h
+ *  @module    Com  (BSW / Communication)
+ *  @brief     Selected R24-11 immediate integer COM interface and immutable
+ *             configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef COM_H
 #define COM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Com_Version.h"
 #include "Com_Cfg.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Com.h -> Std_Types.h: missing AUTOSAR release"
@@ -33,13 +54,19 @@
 #error "Com.h -> Com_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define COM_SERVICE_NOT_AVAILABLE 0x80u /**< Service unavailable (SWS_Com_00865). */
 /* MR12 RULE 2.5 VIOLATION: standard return code (SWS_Com_00865) that is never returned,
  * because the selected profile has no large or TP I-PDUs; see the Com deviation record. */
 #define COM_BUSY 0x81u /**< Large/TP buffer busy (SWS_Com_00865); not returned here. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** COM initialization state (SWS_Com_00819). */
 typedef enum {
     COM_UNINIT = 0, /**< No valid configuration; reset state. */
@@ -188,7 +215,10 @@ typedef struct {
 #endif
 } Com_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 

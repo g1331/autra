@@ -1,13 +1,34 @@
-/** @file Digital Input/Output (Dio) MCAL driver interface (R24-11 SWS_DIODriver). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dio.h
+ *  @module    Dio  (MCAL)
+ *  @brief     Digital Input/Output (Dio) MCAL driver interface (R24-11
+ *             SWS_DIODriver).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef DIO_H
 #define DIO_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dio_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DIO_AR_RELEASE_MAJOR_VERSION) || !defined(DIO_AR_RELEASE_MINOR_VERSION)
 #error "Dio.h -> Dio_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "Dio.h -> Dio_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_Dio_00175). */
 #define DIO_E_PARAM_INVALID_CHANNEL_ID 0x0Au /**< Invalid DIO channel identifier passed. */
 #define DIO_E_PARAM_INVALID_PORT_ID    0x14u /**< Invalid DIO port identifier passed. */
@@ -40,7 +64,10 @@
 #define DIO_MAX_PORTS    16u /**< Maximum configured DIO ports supported by this driver. */
 #define DIO_MAX_CHANNELS 64u /**< Maximum configured DIO channels supported by this driver. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Numeric identifier of a DIO channel (SWS_Dio_00182). */
 typedef uint32 Dio_ChannelType;
 
@@ -83,7 +110,10 @@ typedef struct {
     boolean version_info_api; /**< TRUE when DioVersionInfoApi is enabled. */
 } Dio_ConfigType;
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [05] PUBLIC DATA
+ * ============================================================================ */
+
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 /** Active pre-compile Dio configuration provided by Dio_PBcfg.c or test fixture. */
@@ -91,7 +121,10 @@ extern const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config;
 #define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define DIO_START_SEC_CODE
 #include "Dio_MemMap.h"
 

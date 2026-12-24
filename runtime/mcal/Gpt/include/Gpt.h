@@ -1,13 +1,33 @@
-/** @file General Purpose Timer (GPT) MCAL channel driver interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Gpt.h
+ *  @module    Gpt  (MCAL)
+ *  @brief     General Purpose Timer (GPT) MCAL channel driver interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef GPT_H
 #define GPT_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Gpt_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(GPT_AR_RELEASE_MAJOR_VERSION) || !defined(GPT_AR_RELEASE_MINOR_VERSION)
 #error "Gpt.h -> Gpt_Version.h: missing AUTOSAR release"
@@ -29,7 +49,10 @@
 #error "Gpt.h -> Gpt_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define GPT_MAX_CHANNELS 16u /**< Maximum configured GPT channels supported by this driver. */
 
 /* Development errors (SWS_Gpt_91000). */
@@ -45,7 +68,10 @@
 #define GPT_E_BUSY 0x0Bu /**< API service called while a timer channel is running. */
 #define GPT_E_MODE 0x0Cu /**< API service called in an incompatible driver mode. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Numeric identifier of a GPT channel (SWS_Gpt_00358). */
 typedef uint32 Gpt_ChannelType;
 
@@ -82,7 +108,10 @@ typedef struct {
     uint32 channel_count; /**< Number of configured channels, 1..GPT_MAX_CHANNELS. */
 } Gpt_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define GPT_START_SEC_CODE
 #include "Gpt_MemMap.h"
 

@@ -1,9 +1,26 @@
-/** @file CDD channel ComM for NM variant NONE, without PNC, inhibition or NvM.
- * COMM_STATE protects module data only: bus requests, the actual mode
- * publication and the bus mode query run outside it.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      ComM.c
+ *  @module    ComM  (BSW / Communication)
+ *  @brief     CDD channel ComM for NM variant NONE, without PNC, inhibition or
+ *             NvM.
+ *  @details   COMM_STATE protects module data only: bus requests, the actual
+ *             mode publication and the bus mode query run outside it.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComM.h"
 #include "ComM_BswM.h"
 #include "ComM_Dcm.h"
@@ -16,7 +33,10 @@
 #endif
 #include "SchM_ComM.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(BSWM_AR_RELEASE_MAJOR_VERSION) || !defined(BSWM_AR_RELEASE_MINOR_VERSION)
 #error "ComM.c -> BswM_ComM.h: missing AUTOSAR release"
@@ -54,7 +74,10 @@
 #error "ComM.c -> ComM.h: inconsistent internal software version"
 #endif
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [03] PRIVATE TYPES
+ * ============================================================================ */
+
 /* Ordered handshake with <Bus>SM_RequestComMode. Entering a main state claims the
  * target here; one caller at a time issues it outside COMM_STATE and settles the
  * result. A target claimed while a call is in flight is issued after that call. */
@@ -87,7 +110,10 @@ typedef struct {
     ComM_ModeType mode;       /**< Lowest indicated channel mode. */
 } ComM_UserPublicationType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 #define COMM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "ComM_MemMap.h"
 static const ComM_ConfigType *comm_configuration COMM_VAR_CLEARED; /**< NULL when uninitialized. */
@@ -110,7 +136,10 @@ static struct {
 #error "ComM.c -> ComM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 /* Configuration positions index the generated state table; public handles may be sparse. */
@@ -488,7 +517,10 @@ ComM_NmOperation(const ComM_NmFunctionsType *nm, ComM_NmActionType action)
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 COMM_CODE void ComM_Init(const ComM_ConfigType *ConfigPtr)

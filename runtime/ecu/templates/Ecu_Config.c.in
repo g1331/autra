@@ -1,12 +1,18 @@
 /** @file Static OS configuration and the single generated ECU owner task. */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_Config.h"
 #include "Ecu_Target.h"
 #include "Ecu_TargetConfig.h"
 #include "Os_Mailbox.h"@GPT_INCLUDES@@GPT_VERSION_CHECKS@
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [02] PRIVATE DATA
+ * ============================================================================ */
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 @TASK_DECLARATIONS@
@@ -49,7 +55,10 @@ OS_MEMMAP static const Os_TimeConfigType time_config = {
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [03] PUBLIC DATA
+ * ============================================================================ */
+
 #define OS_START_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
@@ -72,7 +81,10 @@ OS_MEMMAP const Os_TargetConfigType Ecu_OsConfig = {
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 @TASK@@GPT_OS_FUNCTIONS@

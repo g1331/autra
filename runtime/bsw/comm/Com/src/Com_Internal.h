@@ -1,13 +1,34 @@
-/** @file Private scheduler implementation shared by generated SchM instances. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Com_Internal.h
+ *  @module    Com  (BSW / Communication)
+ *  @brief     Private scheduler implementation shared by generated SchM
+ *             instances.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef COM_INTERNAL_H
 #define COM_INTERNAL_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Com_Version.h"
 #include "Com.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "Com_Internal.h -> Com_MemMap.h: missing AUTOSAR release"
@@ -15,7 +36,10 @@
 #error "Com_Internal.h -> Com_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define COM_START_SEC_CODE
 #include "Com_MemMap.h"
 

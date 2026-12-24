@@ -1,12 +1,32 @@
-/** @file Controlled host observation bridge for the virtual Pwm driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Pwm_Host.h
+ *  @module    Pwm  (Host / Simulation Adapter)
+ *  @brief     Controlled host observation bridge for the virtual Pwm driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef PWM_HOST_H
 #define PWM_HOST_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Pwm_Cbk.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PWM_AR_RELEASE_MAJOR_VERSION) || !defined(PWM_AR_RELEASE_MINOR_VERSION)
 #error "Pwm_Host.h -> Pwm_Cbk.h: missing AUTOSAR release"
@@ -21,11 +41,17 @@
 #error "Pwm_Host.h -> Pwm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Host-side alias for the observable virtual PWM channel snapshot. */
 typedef Pwm_ChannelStateType Pwm_HostChannelStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 

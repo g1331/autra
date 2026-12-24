@@ -1159,13 +1159,24 @@ pub(crate) fn files(
     let app_components = collect_app_components(composition, slots);
     let (sr_entries, cs_entries, mode_entries) = collect_entries(composition, &app_components);
 
-    let mock_header = render_mock_rte_header(composition, &sr_entries, &cs_entries, &mode_entries);
-    let mock_source = render_mock_rte_source(
-        composition,
-        &app_components,
-        &sr_entries,
-        &cs_entries,
-        &mode_entries,
+    let project = super::short_name(&composition.composition);
+    let mock_header = c_layout::stamp_generated_file(
+        "Mock_Rte.h",
+        Some("Rte"),
+        Some(project),
+        &render_mock_rte_header(composition, &sr_entries, &cs_entries, &mode_entries),
+    );
+    let mock_source = c_layout::stamp_generated_file(
+        "Mock_Rte.c",
+        Some("Rte"),
+        Some(project),
+        &render_mock_rte_source(
+            composition,
+            &app_components,
+            &sr_entries,
+            &cs_entries,
+            &mode_entries,
+        ),
     );
     let example_test = render_example_test(
         plan,

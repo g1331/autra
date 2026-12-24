@@ -1,6 +1,24 @@
-/** @file Host batch ECU control and network observations over standard streams. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      ecu_host_batch.c
+ *  @module    Ecu  (ECU / Host Target)
+ *  @brief     Host batch ECU control and network observations over standard
+ *             streams.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_HostBridge.h"
 #include "Ecu_TargetConfig.h"
 #include "Ecu_ProfileConfig.h"
@@ -16,14 +34,20 @@
 #include <unistd.h>
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [02] PRIVATE MACROS
+ * ============================================================================ */
+
 #if defined(DCM_RESTART_SUPPORT) && (DCM_RESTART_SUPPORT == STD_ON)
 #define ECU_HOST_STORE_ENABLED STD_ON
 #else
 #define ECU_HOST_STORE_ENABLED ECU_TARGET_PERSISTENCE
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 /* The only input consumer owns this private platform read boundary. */
 static int read_byte(char *byte)
 {
@@ -330,7 +354,10 @@ static Os_HostThreadResultType host_batch_control(void *argument)
     return 0u;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 int main(int argc, char *argv[])
 {
     Os_HostHandleType thread;

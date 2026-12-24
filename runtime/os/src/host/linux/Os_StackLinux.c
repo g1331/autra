@@ -1,4 +1,19 @@
-/** @file Linux native stack registration, alternate signal stacks and fault reporting. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_StackLinux.c
+ *  @module    Os  (OS / Host Linux)
+ *  @brief     Linux native stack registration, alternate signal stacks and
+ *             fault reporting.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Backend.h"
 #include "Os_Stack.h"
 #include "Os_LinuxNative.h"

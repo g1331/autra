@@ -260,7 +260,7 @@ fn cansm_options_drive_generated_switches_and_timing() {
     assert!(source.contains("TRUE"));
     assert!(source.contains("ComMConf_ComMChannel_Host"));
     assert!(source.contains("const CanSM_ConfigType CanSM_Config"));
-    assert!(source.find("#define RTE_CORE").unwrap() < source.find("Includes").unwrap());
+    assert!(source.find("#define RTE_CORE").unwrap() < source.find("[01] INCLUDES").unwrap());
     assert!(external.contains("RTE_CanSM_START_SEC_CALLOUT_CODE"));
     assert!(external.contains("RTE_CanSM_STOP_SEC_CALLOUT_CODE"));
     assert!(source.contains("&ExtraDelay"));

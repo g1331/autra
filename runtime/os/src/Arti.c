@@ -1,4 +1,19 @@
-/** @file ARTI event buffer with lock-free slot reservation; read only after shutdown. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Arti.c
+ *  @module    Os  (OS / Runtime)
+ *  @brief     ARTI event buffer with lock-free slot reservation; read only
+ *             after shutdown.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Arti.h"
 #include "Os_Host.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

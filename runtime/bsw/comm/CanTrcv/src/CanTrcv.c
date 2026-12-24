@@ -1,14 +1,35 @@
-/** @file CAN Transceiver Driver (CanTrcv) state machine and wakeup implementation.
- * CANTRCV_STATE serializes per-channel mode and wakeup latches; DET and EcuM wakeup callbacks
- * always execute outside CANTRCV_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanTrcv.c
+ *  @module    CanTrcv  (BSW / Communication)
+ *  @brief     CAN Transceiver Driver (CanTrcv) state machine and wakeup
+ *             implementation.
+ *  @details   CANTRCV_STATE serializes per-channel mode and wakeup latches;
+ *             DET and EcuM wakeup callbacks always execute outside
+ *             CANTRCV_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanTrcv_Cbk.h"
 #include "Det.h"
 #include "SchM_CanTrcv.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "CanTrcv.c -> Det.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "CanTrcv.c -> SchM_CanTrcv.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define CANTRCV_INSTANCE_ID         0u
 #define CANTRCV_VENDOR_ID           0u
 #define CANTRCV_ERROR_NONE          0u
@@ -33,7 +57,10 @@
 #define CANTRCV_SET_WAKEUP_MODE_ID  0x05u
 #define CANTRCV_CHECK_WAKEUP_ID     0x07u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     CanTrcv_TrcvModeType op_mode;           /**< Current channel mode (NORMAL/STANDBY/SLEEP). */
     CanTrcv_TrcvWakeupModeType wakeup_mode; /**< ENABLE or DISABLE wakeup notification state. */
@@ -41,7 +68,10 @@ typedef struct {
     boolean wakeup_pending;                 /**< TRUE while an unconsumed wakeup is latched. */
 } CanTrcv_ChannelStateType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define CANTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTrcv_MemMap.h"
 /** Active driver configuration pointer; protected by CANTRCV_STATE, set by CanTrcv_Init. */
@@ -58,7 +88,10 @@ static CanTrcv_ChannelStateType cantrcv_states[CANTRCV_MAX_CHANNELS] CANTRCV_VAR
 #error "CanTrcv.c -> CanTrcv_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define CANTRCV_START_SEC_CODE
 #include "CanTrcv_MemMap.h"
 
@@ -119,7 +152,10 @@ static CANTRCV_CODE void cantrcv_report_det(boolean enabled, uint8 api_id, uint8
     }
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 CANTRCV_CODE void CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr)
 {
     const boolean det_enabled = (ConfigPtr != NULL_PTR) ? ConfigPtr->dev_error_detect : TRUE;

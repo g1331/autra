@@ -642,24 +642,23 @@ fn render_config_only_schm_main(
     init_modes: &str,
     mode_functions: &str,
 ) -> String {
+    let includes = c_layout::banner("Includes");
+    let private_macros = c_layout::banner("Private Macros");
+    let private_data = c_layout::banner("Private Data");
+    let public_data = c_layout::banner("Public Data");
+    let public_api = c_layout::banner("Public Functions & Callbacks");
     format!(
         r#"/** @file SchM lifecycle and mode state generated for target-neutral GenData delivery. */
-
-/* === Includes =========================================================== */
-#include "Rte_Main.h"
+{includes}#include "Rte_Main.h"
 #include "Rte_Type.h"
 #include "Os.h"
 #include "SchM_Dcm.h"
-{mode_includes}/* === Private Macros ===================================================== */
-
-#define SCHM_LIFECYCLE_UNALLOCATED 0U
+{mode_includes}{private_macros}#define SCHM_LIFECYCLE_UNALLOCATED 0U
 #define SCHM_LIFECYCLE_INITIALIZED 1U
 #define SCHM_LIFECYCLE_STARTED     2U
 #define SCHM_LIFECYCLE_TIMING      3U
 #define SCHM_LIFECYCLE_RETIRED     4U
-
-/* === Private Data ======================================================= */
-#define RTE_Rte_START_SEC_VAR_CLEARED_UNSPECIFIED
+{private_data}#define RTE_Rte_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
 static uint8 schm_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
 #define RTE_Rte_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -671,15 +670,12 @@ static uint8 schm_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
 #elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "SchM_Main.c -> Rte_MemMap.h: incompatible AUTOSAR release"
 #endif
-{mode_data}/* === Public Data ======================================================== */
-#define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+{mode_data}{public_data}#define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
 const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECIFIED = {{{partition_id}u}};
 #define RTE_Rte_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
-
-/* === Public Functions & Callbacks ======================================= */
-#define RTE_Rte_START_SEC_CODE
+{public_api}#define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
 {{

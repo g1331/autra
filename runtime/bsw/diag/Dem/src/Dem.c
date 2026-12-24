@@ -1,8 +1,25 @@
-/** @file Diagnostic monitor state, UDS DTC queries and asynchronous NvM storage.
- * DEM_STATE protects monitor, operation-cycle and DTC state.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dem.c
+ *  @module    Dem  (BSW / Diagnostic)
+ *  @brief     Diagnostic monitor state, UDS DTC queries and asynchronous NvM
+ *             storage.
+ *  @details   DEM_STATE protects monitor, operation-cycle and DTC state.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dem.h"
 #include "Dem_Cfg.h"
 #if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
@@ -14,7 +31,10 @@
 #include "SchM_Dem.h"
 #include "Rte_DemCallbacks.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DEM_AR_RELEASE_MAJOR_VERSION) || !defined(DEM_AR_RELEASE_MINOR_VERSION)
 #error "Dem.c -> Dem.h: missing AUTOSAR release"
@@ -73,7 +93,10 @@
 #endif
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
 #define DEM_NOTIFY_FIM(id, previous, current) Dem_NotifyFiM((id), (previous), (current))
 #define DEM_INIT_FIM(error)                   Dem_InitFiM(error)
@@ -136,7 +159,10 @@
 #define DEM_STORED_MASK \
     (DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_CDTC | DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TFSLC)
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     uint64 first;
     uint64 recent;
@@ -191,7 +217,10 @@ typedef struct {
     uint8 record;  /**< Requested record, 255 selects all. */
 } Dem_FrameSelectionType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 static DEM_VAR_CLEARED Dem_MonitorType dem_monitors[DEM_EVENT_COUNT]; /**< State by event index. */
@@ -245,7 +274,10 @@ static DEM_VAR_CLEARED uint8 dem_protected[DEM_HISTORY_SIZE]; /**< Stable view w
 #error "Dem.c -> Dem_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (DEM_TRIGGER_FIM_REPORTS == STD_ON)
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
@@ -1328,7 +1360,10 @@ static DEM_CODE void Dem_FinishWrite(void)
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 DEM_CODE Std_ReturnType Dem_SetFreezeFrameRecordFilter(uint8 ClientId, Dem_DTCFormatType DTCFormat)

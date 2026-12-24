@@ -1,8 +1,25 @@
-/** @file Asynchronous, dual-bank flash EEPROM emulation over the MemAcc service (R24-11).
- * FEE_STATE protects job admission and lower notification state; MainFunction owns the engine.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fee.c
+ *  @module    Fee  (BSW / Memory)
+ *  @brief     Asynchronous, dual-bank flash EEPROM emulation over the MemAcc
+ *             service (R24-11). FEE_STATE protects job admission and lower
+ *             notification state; MainFunction owns the engine.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fee.h"
 #include "Fee_Cfg.h"
 #include "MemAcc.h"
@@ -10,7 +27,10 @@
 #include "Det.h"
 #include "SchM_Fee.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(FEE_AR_RELEASE_MAJOR_VERSION) || !defined(FEE_AR_RELEASE_MINOR_VERSION)
 #error "Fee.c -> Fee.h: missing AUTOSAR release"
@@ -39,7 +59,10 @@
 #error "Fee.c -> SchM_Fee.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define FEE_API_INIT                  0x00u
 #define FEE_API_READ                  0x02u
 #define FEE_API_WRITE                 0x03u
@@ -61,7 +84,10 @@
 #define FEE_INDEX_INVALID 0xFFFFFFFFu
 #define FEE_BLOCK_NO_MAX  0xFFFFu
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     FEE_IDLE,
     FEE_READ,
@@ -120,7 +146,10 @@ typedef struct {
     uint32 length;         /**< Current record payload length, zero for an invalidation. */
 } Fee_EngineType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
 static const Fee_ConfigType *fee_config FEE_VAR_CLEARED; /**< Borrowed until the next Init. */
@@ -143,7 +172,10 @@ static Fee_EngineType fee_engine FEE_VAR_CLEARED; /**< Engine state owned by Mai
 #error "Fee.c -> Fee_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (FEE_DEV_ERROR_DETECT == STD_ON)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
@@ -929,7 +961,10 @@ static FEE_CODE void Fee_Tick(const Fee_JobType *job)
 #define FEE_STOP_SEC_CODE
 #include "Fee_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 

@@ -1,9 +1,26 @@
-/** @file AUTOSAR R24-11 NVRAM Manager (NvM) runtime implementation.
- * NVM_STATE protects queue admission, admin state and active job transitions.
- * All MemIf, Det, Dem, Crc and upper-layer callback calls execute outside NVM_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      NvM.c
+ *  @module    NvM  (BSW / Memory)
+ *  @brief     AUTOSAR R24-11 NVRAM Manager (NvM) runtime implementation.
+ *  @details   NVM_STATE protects queue admission, admin state and active job
+ *             transitions. All MemIf, Det, Dem, Crc and upper-layer callback
+ *             calls execute outside NVM_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "NvM.h"
 #include "Crc.h"
 #include "MemIf.h"
@@ -12,7 +29,10 @@
 #include "SchM_NvM.h"
 #include <string.h>
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(NVM_AR_RELEASE_MAJOR_VERSION) || !defined(NVM_AR_RELEASE_MINOR_VERSION)
 #error "NvM.c -> NvM.h: missing AUTOSAR release"
@@ -48,7 +68,10 @@
 #error "NvM.c -> SchM_NvM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define NVM_API_SET_DATA_INDEX              0x01u
 #define NVM_API_GET_DATA_INDEX              0x02u
 #define NVM_API_SET_BLOCK_PROTECTION        0x03u
@@ -94,7 +117,10 @@
 #define NVM_DEM_MASK_REQ_FAIL  0x20u
 #define NVM_DEM_MASK_WPROT     0x40u
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum {
     NVM_OP_NONE = 0u,      /**< Idle slot with no request. */
     NVM_OP_READ = 1u,      /**< Single-block or ReadAll read request. */
@@ -186,7 +212,10 @@ typedef struct {
     uint8 write_once_det;                  /**< Optional DET error from WriteAll skip. */
 } NvM_CommitNotifyType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 /** Active pre-compile configuration; owned by NVM_STATE, set in NvM_Init. */
@@ -247,7 +276,10 @@ static NVM_VAR_CLEARED uint16 nvm_imm_count;
 #error "NvM.c -> NvM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (NVM_DEV_ERROR_DETECT == STD_ON)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
@@ -1420,7 +1452,10 @@ NvM_CommitOutcome(NvM_JobType *job, const NvM_StepOutcomeType *out)
 #define NVM_STOP_SEC_CODE
 #include "NvM_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
 

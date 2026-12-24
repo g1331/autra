@@ -1,8 +1,25 @@
-/** @file Host driver lock and per-module strict exclusive areas. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_HostLock.h
+ *  @module    Can  (Host / Simulation Adapter)
+ *  @brief     Host driver lock and per-module strict exclusive areas.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CAN_HOSTLOCK_H
 #define CAN_HOSTLOCK_H
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [01] PRIVATE TYPES
+ * ============================================================================ */
+
 /* Strict SchM areas, one per module; the driver uses Can_Lock. Each
  * protects its module's data only: a thread holding one that enters any area terminates the ECU
  * with status 134. Exit must match the current thread's exact area, including the driver lock. */
@@ -47,7 +64,10 @@ typedef enum {
     CAN_HOST_AREA_COUNT
 } Can_HostAreaType;
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [02] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 void Can_Lock(void);
 
 void Can_Unlock(void);

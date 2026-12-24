@@ -1,12 +1,32 @@
-/** @file Standard BSW statuses for the controlled multi-component stack. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Std_Types.h
+ *  @module    Std  (Common / Types)
+ *  @brief     Standard BSW statuses for the controlled multi-component stack.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef STD_TYPES_H
 #define STD_TYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Autra_Version.h"
 #include "Platform_Types.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PLATFORM_AR_RELEASE_MAJOR_VERSION) || !defined(PLATFORM_AR_RELEASE_MINOR_VERSION)
 #error "Std_Types.h -> Platform_Types.h: missing AUTOSAR release"
@@ -14,7 +34,10 @@
 #error "Std_Types.h -> Platform_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** Published information (SWS_BSW_00059): fixed R24-11 interface release, 4.10.0. */
 #define STD_TYPES_AR_RELEASE_MAJOR_VERSION 4U
 #define STD_TYPES_AR_RELEASE_MINOR_VERSION 10U
@@ -45,7 +68,10 @@
 #define STD_ON   0x01u /**< SWS_Std_00010: enabled configuration value. */
 #define STD_OFF  0x00u /**< SWS_Std_00010: disabled configuration value. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_Std_00005: API return: E_OK/E_NOT_OK; 0x02..0x3f for module errors. */
 typedef uint8 Std_ReturnType;
 

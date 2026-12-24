@@ -1,11 +1,32 @@
-/** @file Target-neutral observation hooks for the virtual Pwm MCAL driver. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Pwm_Cbk.h
+ *  @module    Pwm  (MCAL)
+ *  @brief     Target-neutral observation hooks for the virtual Pwm MCAL
+ *             driver.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef PWM_CBK_H
 #define PWM_CBK_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Pwm.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PWM_AR_RELEASE_MAJOR_VERSION) || !defined(PWM_AR_RELEASE_MINOR_VERSION)
 #error "Pwm_Cbk.h -> Pwm.h: missing AUTOSAR release"
@@ -13,7 +34,10 @@
 #error "Pwm_Cbk.h -> Pwm.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Observable runtime snapshot of one virtual PWM channel. */
 typedef struct {
     boolean initialized;                /**< TRUE while the PWM driver is initialized. */
@@ -24,7 +48,10 @@ typedef struct {
     Pwm_ChannelClassType channel_class; /**< Configured channel period mutability class. */
 } Pwm_ChannelStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 

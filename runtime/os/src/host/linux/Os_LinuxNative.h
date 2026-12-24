@@ -1,4 +1,18 @@
-/** @file Private typed Linux kernel and native execution-stack boundary. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_LinuxNative.h
+ *  @module    Os  (OS / Host Linux)
+ *  @brief     Private typed Linux kernel and native execution-stack boundary.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_LINUX_NATIVE_H
 #define AUTOSAR_OS_LINUX_NATIVE_H
 #include "Os_Host.h"

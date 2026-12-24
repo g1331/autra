@@ -1,4 +1,19 @@
-/** @file Resource ceilings, internal resources and preemption by Tasks and ISRs. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      resource_preemption.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     Resource ceilings, internal resources and preemption by Tasks
+ *             and ISRs.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 /* Standard OS behavior with an independent native-state observer/injector. */
 #include "Os_Target.h"
 #include "Os_Backend.h"

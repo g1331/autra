@@ -1,11 +1,28 @@
-/** @file Explicit repeated-include OS mapping for the controlled GCC x64 targets.
- * SWS_MemMap_00003: a matching pair surrounds only declarations/definitions of its class.
- * OS_MEMMAP applies the active section attribute; it is unavailable outside a pair.
- * OS_CODE remains the published entry attribute used by the OSEK body macros.
- * CLEARED/INIT preserve C startup and actor TLS initialization, never an Init-time reset.
- * The native vector refinement retains the existing writable, eight-byte-aligned .os_vec ABI.
- * This header intentionally has no include guard.
- * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_MemMap.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Explicit repeated-include OS mapping for the controlled GCC x64
+ *             targets.
+ *  @details   SWS_MemMap_00003: a matching pair surrounds only
+ *             declarations/definitions of its class. OS_MEMMAP applies the
+ *             active section attribute; it is unavailable outside a pair.
+ *             OS_CODE remains the published entry attribute used by the OSEK
+ *             body macros. CLEARED/INIT preserve C startup and actor TLS
+ *             initialization, never an Init-time reset. The native vector
+ *             refinement retains the existing writable, eight-byte-aligned
+ *             .os_vec ABI. This header intentionally has no include guard.
+ *             MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed
+ *             attributes only.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"

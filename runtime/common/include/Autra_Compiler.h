@@ -1,13 +1,33 @@
-/** @file Compiler primitives used by the native host adapters. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Autra_Compiler.h
+ *  @module    Autra  (Common / Types)
+ *  @brief     Compiler primitives used by the native host adapters.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTRA_COMPILER_H
 #define AUTRA_COMPILER_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #if defined(_MSC_VER)
 #define AUTRA_NORETURN     __declspec(noreturn) /**< Declares that the function does not return. */
 #define AUTRA_THREAD_LOCAL __declspec(thread)   /**< Storage belongs to the calling actor. */

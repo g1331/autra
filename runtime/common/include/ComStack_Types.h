@@ -1,13 +1,34 @@
-/** @file R24-11 common communication types; widths come from ECU configuration. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      ComStack_Types.h
+ *  @module    ComStack  (Common / Types)
+ *  @brief     R24-11 common communication types; widths come from ECU
+ *             configuration.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef COMSTACK_TYPES_H
 #define COMSTACK_TYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComStack_Version.h"
 #include "Std_Types.h"
 #include "ComStack_Cfg.h"
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [02] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_COMTYPE_00011: payload, configured metadata and payload byte length. */
 typedef struct {
     uint8 *SduDataPtr;       /**< Borrowed payload pointer; lifetime follows the called API. */

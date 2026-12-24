@@ -1,9 +1,26 @@
-/** @file Standard CanIf for configured CAN controllers and immutable routes.
- * CANIF_STATE protects controller modes and Tx ledgers; driver and upper-layer calls run outside
- * it.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanIf.c
+ *  @module    CanIf  (BSW / Communication)
+ *  @brief     Standard CanIf for configured CAN controllers and immutable
+ *             routes.
+ *  @details   CANIF_STATE protects controller modes and Tx ledgers; driver and
+ *             upper-layer calls run outside it.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanIf.h"
 #include "Can.h"
 #include "LSduR_CanIf.h"
@@ -11,7 +28,10 @@
 #include "Det.h"
 #include "SchM_CanIf.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> Can.h: missing AUTOSAR release"
@@ -37,7 +57,10 @@
 #error "CanIf.c -> SchM_CanIf.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [03] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     Can_ControllerStateType mode; /**< Latest indicated controller mode. */
     CanIf_PduModeType pdu_mode;   /**< Channel-local admission mode. */
@@ -71,7 +94,10 @@ typedef struct {
     uint8 frame[CAN_FD_MAX_LENGTH]; /**< Buffered physical payload held by CanIf. */
 } CanIf_BufferSlotType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 #define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanIf_MemMap.h"
 /* CANIF_STATE protects every object below. Init and DeInit clear the configuration/controller state
@@ -109,7 +135,10 @@ static CanIf_BufferSlotType canif_pool[CANIF_TX_BUFFER_CAPACITY] CANIF_VAR_CLEAR
 #error "CanIf.c -> CanIf_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 static CANIF_CODE boolean CanIf_Matches(const CanIf_RxPduConfigType *route, Can_IdType id)
@@ -717,7 +746,10 @@ static CANIF_CODE void CanIf_DeliverRx(
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 /* An invalid set leaves CanIf uninitialized, never on a previous set (SWS_CANIF_00661). */

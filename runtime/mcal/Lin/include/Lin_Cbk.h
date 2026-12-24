@@ -1,12 +1,33 @@
-/** @file Pure-C LIN virtual bus observation and slave response callback hooks. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Lin_Cbk.h
+ *  @module    Lin  (MCAL)
+ *  @brief     Pure-C LIN virtual bus observation and slave response callback
+ *             hooks.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef LIN_CBK_H
 #define LIN_CBK_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Lin.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(LIN_AR_RELEASE_MAJOR_VERSION) || !defined(LIN_AR_RELEASE_MINOR_VERSION)
 #error "Lin_Cbk.h -> Lin.h: missing AUTOSAR release"
@@ -21,7 +42,10 @@
 #error "Lin_Cbk.h -> Lin_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Bus frame observer callback invoked outside LIN_STATE on frame/sleep transmission. */
 typedef void (*Lin_BusTxObserverType)(
     uint8 Channel,
@@ -58,7 +82,10 @@ typedef struct {
     boolean wakeup_pending; /**< TRUE while a simulated slave bus wakeup pulse is latched. */
 } Lin_ChannelDiagStateType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define LIN_START_SEC_CODE
 #include "Lin_MemMap.h"
 

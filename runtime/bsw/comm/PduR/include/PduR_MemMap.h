@@ -1,7 +1,22 @@
-/** @file Flat controlled x64 mapping: code .text, cleared state .bss.
- * Repeated inclusion consumes balanced module markers. Native host TLS remains
- * in the toolchain's TLS sections. This mapping makes no MCU placement claim.
- * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      PduR_MemMap.h
+ *  @module    PduR  (BSW / Communication)
+ *  @brief     Flat controlled x64 mapping: code .text, cleared state .bss.
+ *  @details   Repeated inclusion consumes balanced module markers. Native host
+ *             TLS remains in the toolchain's TLS sections. This mapping makes
+ *             no MCU placement claim.
+ *             MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed
+ *             attributes only.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"

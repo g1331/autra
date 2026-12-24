@@ -1,4 +1,19 @@
-/** @file OS ARTI binding; include the tool header before module declarations. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Arti.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     OS ARTI binding; include the tool header before module
+ *             declarations.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_HOST_OS_ARTI_H
 #define AUTOSAR_HOST_OS_ARTI_H
 #include "Os_Version.h"

@@ -1,13 +1,33 @@
-/** @file CAN Transceiver Driver (CanTrcv) public state machine interface. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      CanTrcv.h
+ *  @module    CanTrcv  (BSW / Communication)
+ *  @brief     CAN Transceiver Driver (CanTrcv) public state machine interface.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef CANTRCV_H
 #define CANTRCV_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "CanTrcv_Version.h"
 #include "Can_GeneralTypes.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANTRCV_AR_RELEASE_MAJOR_VERSION) || !defined(CANTRCV_AR_RELEASE_MINOR_VERSION)
 #error "CanTrcv.h -> CanTrcv_Version.h: missing AUTOSAR release"
@@ -29,7 +49,10 @@
 #error "CanTrcv.h -> CanTrcv_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define CANTRCV_MAX_CHANNELS 8u /**< Maximum configured CAN transceiver channels. */
 
 /* Development errors (SWS_CanTrcv_91000). */
@@ -42,7 +65,10 @@
 #define CANTRCV_E_PARAM_TRCV_OPMODE      0x24u /**< Invalid CanTrcv_TrcvModeType value. */
 #define CANTRCV_E_INIT_FAILED            0x27u /**< Invalid configuration passed to CanTrcv_Init. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Optional wakeup event notification callback (compatible with EcuM_SetWakeupEvent). */
 typedef void (*CanTrcv_WakeupNotificationType)(uint32 WakeupSource);
 
@@ -65,7 +91,10 @@ typedef struct {
     boolean wakeup_by_polling;                 /**< TRUE for CANTRCV_WAKEUP_BY_POLLING. */
 } CanTrcv_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define CANTRCV_START_SEC_CODE
 #include "CanTrcv_MemMap.h"
 

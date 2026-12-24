@@ -1,13 +1,34 @@
-/** @file Controlled x64 platform types for the standard multi-component stack. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Platform_Types.h
+ *  @module    Platform  (Common / Types)
+ *  @brief     Controlled x64 platform types for the standard multi-component
+ *             stack.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef PLATFORM_TYPES_H
 #define PLATFORM_TYPES_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Autra_Version.h"
 #include <stdbool.h>
 #include <stdint.h>
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [02] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /** Published information (SWS_BSW_00059): fixed R24-11 interface release, 4.10.0. */
 #define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
 #define PLATFORM_AR_RELEASE_MINOR_VERSION 10U
@@ -61,7 +82,10 @@
 #define FALSE false /**< SWS_Platform_00056: boolean false. */
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 #ifdef __cplusplus
 /** SWS_Platform_00026: Boolean value; use TRUE and FALSE. */
 typedef bool boolean;

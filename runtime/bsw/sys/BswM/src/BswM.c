@@ -1,8 +1,25 @@
-/** @file BswM with IMMEDIATE ComM mode inputs and generated actions, run in caller context.
- * BSWM_STATE protects module data only; the action runs outside it.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      BswM.c
+ *  @module    BswM  (BSW / System)
+ *  @brief     BswM with IMMEDIATE ComM mode inputs and generated actions, run
+ *             in caller context. BSWM_STATE protects module data only; the
+ *             action runs outside it.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "BswM.h"
 #include "BswM_ComM.h"
 #include "Ecu_ProfileConfig.h"
@@ -20,7 +37,10 @@
 #include "Nm.h"
 #endif
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #if !defined(COM_AR_RELEASE_MAJOR_VERSION) || !defined(COM_AR_RELEASE_MINOR_VERSION)
@@ -45,14 +65,20 @@
 #error "BswM.c -> SchM_BswM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #if defined(ECU_LINSM_ENABLED) && (ECU_LINSM_ENABLED == STD_ON)
 #define BSWM_LINSM_ACTIVE STD_ON
 #else
 #define BSWM_LINSM_ACTIVE STD_OFF
 #endif
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     ComM_ModeType mode;  /**< Latest indication for this port. */
     uint32 postponed;    /**< Inputs awaiting arbitration. */
@@ -62,7 +88,10 @@ typedef struct {
     uint8 linsm_sched;   /**< Independent LinSM schedule input, reset by Init. */
 } BswM_PortType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
 /* All BSWM_STATE. Postponed inputs imply processing: an input received while an action
@@ -86,7 +115,10 @@ static boolean processing BSWM_VAR_CLEARED; /**< An arbitration is in flight. */
 #error "BswM.c -> BswM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_CODE void BswM_ResetPorts(void)
@@ -177,7 +209,10 @@ static BSWM_CODE uint16 BswM_Network(NetworkHandleType network)
 #include "BswM_MemMap.h"
 #endif
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr)

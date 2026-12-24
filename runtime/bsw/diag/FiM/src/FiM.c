@@ -1,13 +1,34 @@
-/** @file Monitor-based function inhibition. FIM_STATE protects all mutable state. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      FiM.c
+ *  @module    FiM  (BSW / Diagnostic)
+ *  @brief     Monitor-based function inhibition.
+ *  @details   FIM_STATE protects all mutable state.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "FiM.h"
 #include "FiM_Dem.h"
 #include "Dem.h"
 #include "Det.h"
 #include "SchM_FiM.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(FIM_AR_RELEASE_MAJOR_VERSION) || !defined(FIM_AR_RELEASE_MINOR_VERSION)
 #error "FiM.c -> FiM.h: missing AUTOSAR release"
@@ -43,10 +64,16 @@
 #error "FiM.c -> SchM_FiM.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [03] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef enum { FIM_OFF, FIM_PREPARED, FIM_READY } FiM_PhaseType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 #define FIM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "FiM_MemMap.h"
 static FIM_VAR_CLEARED FiM_PhaseType fim_phase; /**< Ready only after all initial reads. */
@@ -58,7 +85,10 @@ static FIM_VAR_CLEARED boolean fim_available[FIM_FID_COUNT]; /**< Independent av
 #define FIM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "FiM_MemMap.h"
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (FIM_DEV_ERROR_DETECT == STD_ON)
 #define FIM_START_SEC_CODE
 #include "FiM_MemMap.h"
@@ -155,7 +185,10 @@ static FIM_CODE uint8 FiM_Find(FiM_FunctionIdType id, uint32 *index)
     return error;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 FIM_CODE void FiM_Init(const FiM_ConfigType *FiMConfigPtr)
 {
     SchM_Enter_FiM_FIM_STATE();

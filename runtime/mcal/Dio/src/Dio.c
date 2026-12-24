@@ -1,13 +1,33 @@
-/** @file Digital Input/Output (Dio) MCAL driver implementation.
- * DIO_STATE serializes access to port latches; DET reporting always runs outside DIO_STATE.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Dio.c
+ *  @module    Dio  (MCAL)
+ *  @brief     Digital Input/Output (Dio) MCAL driver implementation.
+ *  @details   DIO_STATE serializes access to port latches; DET reporting
+ *             always runs outside DIO_STATE.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Dio_Cbk.h"
 #include "Det.h"
 #include "SchM_Dio.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Dio.c -> Det.h: missing AUTOSAR release"
@@ -20,7 +40,10 @@
 #error "Dio.c -> SchM_Dio.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define DIO_INSTANCE_ID             0u
 #define DIO_VENDOR_ID               0u
 #define DIO_ERROR_NONE              0u
@@ -34,7 +57,10 @@
 #define DIO_SID_GET_VERSION_INFO    0x12u
 #define DIO_PORT_BIT_WIDTH          32u
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [04] PRIVATE DATA
+ * ============================================================================ */
+
 #define DIO_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dio_MemMap.h"
 /** Virtual port bit latches indexed by Dio_Config.ports slot; protected by DIO_STATE. */
@@ -49,7 +75,10 @@ static Dio_PortLevelType dio_port_levels[DIO_MAX_PORTS] DIO_VAR_CLEARED;
 #error "Dio.c -> Dio_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [05] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define DIO_START_SEC_CODE
 #include "Dio_MemMap.h"
 
@@ -108,7 +137,10 @@ static DIO_CODE boolean dio_valid_group(const Dio_ChannelGroupType *group, uint3
     return ok;
 }
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [06] PUBLIC API
+ * ============================================================================ */
+
 DIO_CODE void Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo)
 {
     if (VersionInfo == NULL_PTR) {

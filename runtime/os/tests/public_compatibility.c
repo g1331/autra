@@ -1,4 +1,19 @@
-/** @file Public Os.h declarations, DeclareX macros and StatusType codes stay compatible. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      public_compatibility.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     Public Os.h declarations, DeclareX macros and StatusType codes
+ *             stay compatible.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Std_Types.h"
 #if defined(OS_PUBLIC_TYPES_HOST_BEFORE) && (OS_PUBLIC_TYPES_HOST_BEFORE == STD_ON)
 #include "Os_Host.h"

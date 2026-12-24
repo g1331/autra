@@ -1,6 +1,20 @@
-/** @file Flat controlled x64 mapping: code .text, cleared state .bss.
- * Repeated inclusion consumes balanced module markers.
- * MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed attributes only.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Xcp_MemMap.h
+ *  @module    Xcp  (BSW / Diagnostic)
+ *  @brief     Flat controlled x64 mapping: code .text, cleared state .bss.
+ *  @details   Repeated inclusion consumes balanced module markers.
+ *             MR12 DIR 4.10 VIOLATION: Process each required pair; guard fixed
+ *             attributes only.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"

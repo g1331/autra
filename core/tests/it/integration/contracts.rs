@@ -515,13 +515,20 @@ fn source_derived_composition_contract_is_deterministic_and_keeps_local_identity
     for (path, bytes) in mappings {
         let header = std::str::from_utf8(bytes).unwrap();
         let file_comment = header.split_once("*/").unwrap().0;
+        let normalized = file_comment
+            .lines()
+            .map(|line| line.trim().trim_start_matches('*').trim())
+            .collect::<Vec<_>>()
+            .join(" ");
         assert!(
-            file_comment.starts_with("/** @file")
-                && file_comment.contains(
+            file_comment.starts_with("/**\n")
+                && file_comment.contains("AUTO-GENERATED  |  DO NOT EDIT")
+                && file_comment.contains("@file")
+                && normalized.contains(
                     "MR12 DIR 4.10 VIOLATION: Re-enter for each required START/STOP request;"
                 )
-                && file_comment.contains("consume the request, reject nested or mismatched")
-                && file_comment.contains("section attributes at STOP."),
+                && normalized.contains("consume the request, reject nested or mismatched")
+                && normalized.contains("section attributes at STOP."),
             "{path}: standalone mapping requires its D4.10 file record"
         );
     }

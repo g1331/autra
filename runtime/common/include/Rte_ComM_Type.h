@@ -1,14 +1,34 @@
-/** @file R24-11 ComM service types (SWS_ComM_00669/00670/00672).
- * Final RTE producer ownership must be selected by the generated profile.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Rte_ComM_Type.h
+ *  @module    Rte / ComM  (Common / Types)
+ *  @brief     R24-11 ComM service types (SWS_ComM_00669/00670/00672).
+ *  @details   Final RTE producer ownership must be selected by the generated
+ *             profile.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef RTE_COMM_TYPE_H
 #define RTE_COMM_TYPE_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Rte_Version.h"
 #include "Std_Types.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
 #error "Rte_ComM_Type.h -> Std_Types.h: missing AUTOSAR release"
@@ -16,7 +36,10 @@
 #error "Rte_ComM_Type.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 #define COMM_NO_COMMUNICATION     0u /**< Neither receive nor transmit is allowed. */
 #define COMM_SILENT_COMMUNICATION 1u /**< Receive only; transmission is disabled. */
 #define COMM_FULL_COMMUNICATION   2u /**< Receive and transmit are enabled. */
@@ -47,7 +70,10 @@
 #define LimitedToNoCom_BflLn 1U /**< Inhibition field width in bits. */
 #endif                          /* LimitedToNoCom_BflLn */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_ComM_00672: Selected channel communication mode. */
 typedef uint8 ComM_ModeType;
 

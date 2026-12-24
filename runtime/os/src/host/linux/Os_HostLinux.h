@@ -1,4 +1,19 @@
-/** @file Private Linux host declarations: Win32-style types, atomics and thread/event calls. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_HostLinux.h
+ *  @module    Os  (OS / Host Linux)
+ *  @brief     Private Linux host declarations: Win32-style types, atomics and
+ *             thread/event calls.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_HOST_LINUX_H
 #define AUTOSAR_OS_HOST_LINUX_H
 #include "Os_HostLinuxTypes.h"

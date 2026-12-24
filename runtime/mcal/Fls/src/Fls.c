@@ -1,8 +1,25 @@
-/** @file Bounded asynchronous job processing for virtual NOR flash.
- * FLS_STATE serializes job admission and reserves the backend for one Init or job step.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fls.c
+ *  @module    Fls  (MCAL)
+ *  @brief     Bounded asynchronous job processing for virtual NOR flash.
+ *  @details   FLS_STATE serializes job admission and reserves the backend for
+ *             one Init or job step.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fls.h"
 #include "Fls_Cfg.h"
 #include "Fls_HostSector.h"
@@ -10,7 +27,10 @@
 #include "Det.h"
 #include "SchM_Fls.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
 #error "Fls.c -> Fls.h: missing AUTOSAR release"
@@ -32,7 +52,10 @@
 #error "Fls.c -> SchM_Fls.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #define FLS_INIT_ID        0x00u
 #define FLS_ERASE_ID       0x01u
 #define FLS_WRITE_ID       0x02u
@@ -44,7 +67,10 @@
 #define FLS_SET_MODE_ID    0x09u
 #define FLS_BLANK_CHECK_ID 0x0Au
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     Fls_AddressType address; /**< Start offset of the accepted interval. */
     Fls_LengthType length;   /**< Nonzero only for an accepted request. */
@@ -60,7 +86,10 @@ typedef struct {
     Fls_LengthType count;           /**< Maximum bytes borrowed by this step. */
 } Fls_StepType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define FLS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 static const Fls_ConfigType *configuration FLS_VAR_CLEARED; /**< NULL_PTR when uninitialized. */
@@ -82,7 +111,10 @@ static boolean cancel_pending FLS_VAR_CLEARED; /**< Cancel requested while a ste
 #error "Fls.c -> Fls_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #if (FLS_DEV_ERROR_DETECT == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
@@ -396,7 +428,10 @@ mutate_step(const Fls_StepType *step, Fls_AddressType address, Fls_HostResultTyp
 #define FLS_STOP_SEC_CODE
 #include "Fls_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
 

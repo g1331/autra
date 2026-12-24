@@ -1,15 +1,36 @@
-/** @file One IMMEDIATE ComM input with mode-dependent lower admission rule.
- * Each selected action runs in caller context; no deferred rules are selected.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      BswM.h
+ *  @module    BswM  (BSW / System)
+ *  @brief     One IMMEDIATE ComM input with mode-dependent lower admission
+ *             rule.
+ *  @details   Each selected action runs in caller context; no deferred rules
+ *             are selected.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef BSWM_H
 #define BSWM_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "BswM_Version.h"
 #include "ComM.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION)
 #error "BswM.h -> ComM.h: missing AUTOSAR release"
@@ -24,7 +45,10 @@
 #error "BswM.h -> BswM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [03] PUBLIC TYPES
+ * ============================================================================ */
+
 /** SWS_BswM_00214: mode requested by a BswM user. */
 /* MR12 RULE 2.3 VIOLATION: standard type (SWS_BswM_00214) without the generic request that
  * uses it; see the BswM deviation record. */
@@ -51,7 +75,10 @@ typedef struct {
     void (*action_failed)(NetworkHandleType Network); /**< Optional channel failure callout. */
 } BswM_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [04] PUBLIC API
+ * ============================================================================ */
+
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 

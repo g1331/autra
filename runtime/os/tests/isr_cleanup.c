@@ -1,4 +1,19 @@
-/** @file Category 2 ISR return reports and releases leaked resources and interrupt masks. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      isr_cleanup.c
+ *  @module    Os  (OS / Unit Tests)
+ *  @brief     Category 2 ISR return reports and releases leaked resources and
+ *             interrupt masks.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Target.h"
 #include "Os_Backend.h"
 #include <stdbool.h>

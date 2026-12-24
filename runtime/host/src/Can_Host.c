@@ -1,9 +1,30 @@
-/** @file Host-facing Can_Host entry points forwarding to the private driver operations. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Can_Host.c
+ *  @module    Can  (Host / Simulation Adapter)
+ *  @brief     Host-facing Can_Host entry points forwarding to the private
+ *             driver operations.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Can_Internal.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [02] PUBLIC API
+ * ============================================================================ */
+
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
 CAN_CODE Ecu_StatusType Can_HostFlush(void) { return Can_InternalHostFlush(); }

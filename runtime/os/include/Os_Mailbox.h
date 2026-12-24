@@ -1,4 +1,19 @@
-/** @file Single-producer native input mailbox between the host bridge and an owner Task. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Mailbox.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Single-producer native input mailbox between the host bridge and
+ *             an owner Task.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_MAILBOX_H
 #define AUTOSAR_OS_MAILBOX_H
 #include "Os_Version.h"

@@ -1,14 +1,35 @@
-/** @file Asynchronous flash driver for the controlled virtual NOR target (R24-11 compat). */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Fls.h
+ *  @module    Fls  (MCAL)
+ *  @brief     Asynchronous flash driver for the controlled virtual NOR target
+ *             (R24-11 compat).
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef FLS_H
 #define FLS_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Fls_Version.h"
 #include "MemIf_Types.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(FLS_AR_RELEASE_MAJOR_VERSION) || !defined(FLS_AR_RELEASE_MINOR_VERSION)
 #error "Fls.h -> Fls_Version.h: missing AUTOSAR release"
@@ -37,7 +58,10 @@
 #error "Fls.h -> Fls_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors (SWS_Fls_00004). */
 #define FLS_E_PARAM_CONFIG        0x01u /**< Invalid configuration pointer or geometry. */
 #define FLS_E_PARAM_ADDRESS       0x02u /**< Misaligned or out-of-range flash address. */
@@ -58,7 +82,10 @@
 #define FLS_E_VERIFY_WRITE_FAILED 0x08u /**< Write verification detected mismatched bytes. */
 #define FLS_E_TIMEOUT             0x09u /**< Timeout supervision expired. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Byte offset from the start of the configured flash device. */
 typedef uint32 Fls_AddressType;
 
@@ -90,7 +117,10 @@ typedef struct {
     const Fls_StorageType *storage; /**< Platform storage with at least total_size bytes. */
 } Fls_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
 

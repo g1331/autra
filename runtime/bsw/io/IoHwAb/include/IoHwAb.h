@@ -1,13 +1,34 @@
-/** @file I/O Hardware Abstraction (IoHwAb) interface mapping logical signals to Dio, Adc, Pwm. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      IoHwAb.h
+ *  @module    IoHwAb  (BSW / I/O)
+ *  @brief     I/O Hardware Abstraction (IoHwAb) interface mapping logical
+ *             signals to Dio, Adc, Pwm.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef IOHWAB_H
 #define IOHWAB_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "IoHwAb_Version.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(IOHWAB_AR_RELEASE_MAJOR_VERSION) || !defined(IOHWAB_AR_RELEASE_MINOR_VERSION)
 #error "IoHwAb.h -> IoHwAb_Version.h: missing AUTOSAR release"
@@ -29,7 +50,10 @@
 #error "IoHwAb.h -> IoHwAb_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 /* Development errors. */
 #define IOHWAB_E_UNINIT        0x01u /**< API service called prior to IoHwAb_Init. */
 #define IOHWAB_E_PARAM_CONFIG  0x02u /**< Invalid configuration set passed to IoHwAb_Init. */
@@ -42,7 +66,10 @@
 #define IOHWAB_MAX_SIGNALS            64u /**< Maximum configured logical signals per category. */
 #define IOHWAB_MAX_ADC_GROUP_CHANNELS 16u /**< Maximum channels per mapped ADC group readout. */
 
-/* === Public Types ======================================================= */
+/* ============================================================================
+ *  [04] PUBLIC TYPES
+ * ============================================================================ */
+
 /** Logical IoHwAb signal handle passed by SWC ports and RTE port-defined arguments. */
 typedef uint16 IoHwAb_SignalIdType;
 
@@ -123,7 +150,10 @@ typedef struct {
     boolean version_info_api;                                 /**< TRUE when VersionInfo enabled. */
 } IoHwAb_ConfigType;
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define IOHWAB_START_SEC_CODE
 #include "IoHwAb_MemMap.h"
 

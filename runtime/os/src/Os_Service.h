@@ -1,4 +1,19 @@
-/** @file Internal implementation and trace declarations used by the typed OS service entries. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Service.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Internal implementation and trace declarations used by the typed
+ *             OS service entries.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_OS_SERVICE_H
 #define AUTOSAR_OS_SERVICE_H
 #include "Os_Version.h"

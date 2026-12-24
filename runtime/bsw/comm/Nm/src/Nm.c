@@ -1,8 +1,25 @@
-/** @file Nm dispatches selected CAN channels between ComM and CanNm.
- * Init publishes the immutable channel configuration before requests begin.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Nm.c
+ *  @module    Nm  (BSW / Communication)
+ *  @brief     Nm dispatches selected CAN channels between ComM and CanNm.
+ *  @details   Init publishes the immutable channel configuration before
+ *             requests begin.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Nm.h"
 #include "Ecu_ProfileConfig.h"
 #include "CanNm.h"
@@ -13,7 +30,10 @@
 #include "Det.h"
 #endif
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(NM_AR_RELEASE_MAJOR_VERSION) || !defined(NM_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> Nm.h: missing AUTOSAR release"
@@ -47,7 +67,10 @@
 #endif
 #endif
 
-/* === Private Macros ===================================================== */
+/* ============================================================================
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #define NM_SID_DISABLE 0x04u
 #define NM_SID_ENABLE  0x05u
@@ -73,7 +96,10 @@
 #define NM_E_TX_TIMEOUT 0x80u
 #endif
 
-/* === Private Types ====================================================== */
+/* ============================================================================
+ *  [04] PRIVATE TYPES
+ * ============================================================================ */
+
 typedef struct {
     uint32 remaining[8]; /**< Independent PNC reset timers in Nm ticks. */
     uint8 pending;       /**< Requests observed since last Nm tick. */
@@ -88,7 +114,10 @@ typedef struct {
     boolean ready;            /**< Peer coordinator requests sleep. */
 } Nm_NetworkStateType;
 
-/* === Private Data ======================================================= */
+/* ============================================================================
+ *  [05] PRIVATE DATA
+ * ============================================================================ */
+
 #define NM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Nm_MemMap.h"
 static NM_VAR_CLEARED Nm_RequestsType nm_aggregate; /**< ECU-wide EIRA, protected by NM_STATE. */
@@ -105,7 +134,10 @@ static NM_VAR_CLEARED const Nm_ConfigType *nm_config; /**< Written only during I
 #error "Nm.c -> Nm_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [06] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE const Nm_ChannelConfigType *Nm_Find(NetworkHandleType network, uint16 *slot)
@@ -377,7 +409,10 @@ static NM_CODE void Nm_Callback(NetworkHandleType network, uint8 service)
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [07] PUBLIC API
+ * ============================================================================ */
+
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE boolean Nm_Expire(Nm_RequestsType *requests, uint32 reset)

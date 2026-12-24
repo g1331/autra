@@ -1,4 +1,18 @@
-/** @file WdgIf AUTOSAR release identity shared by its delivered headers. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      WdgIf_Version.h
+ *  @module    WdgIf  (BSW / System)
+ *  @brief     WdgIf AUTOSAR release identity shared by its delivered headers.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef WDGIF_VERSION_H
 #define WDGIF_VERSION_H
 #include "Autra_Version.h"

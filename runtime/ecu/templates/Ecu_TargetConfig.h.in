@@ -2,13 +2,19 @@
 #ifndef ECU_TARGET_CONFIG_H
 #define ECU_TARGET_CONFIG_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "Ecu_ProfileConfig.h"
 #include "Os_Target.h"
 #include "Os_Cfg.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(OS_AR_RELEASE_MAJOR_VERSION) || !defined(OS_AR_RELEASE_MINOR_VERSION)
 #error "Ecu_TargetConfig.h -> Os_Cfg.h: missing AUTOSAR release"
@@ -23,16 +29,25 @@
 #error "Ecu_TargetConfig.h -> Rte_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Public Macros ====================================================== */
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
 @DEFINES@
-/* === Public Data ======================================================== */
+/* ============================================================================
+ *  [04] PUBLIC DATA
+ * ============================================================================ */
+
 #define OS_START_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 OS_MEMMAP extern const Os_TargetConfigType Ecu_OsConfig;
 #define OS_STOP_SEC_CONFIG_DATA_PREBUILD_64
 #include "Os_MemMap.h"
 
-/* === Public Functions & Callbacks ======================================= */
+/* ============================================================================
+ *  [05] PUBLIC API
+ * ============================================================================ */
+
 #define RTE_Ecu_START_SEC_CODE
 #include "Rte_MemMap.h"
 /** Initialize the generated communication stack in dependency order.

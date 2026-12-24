@@ -1,4 +1,19 @@
-/** @file Interrupt vector table of the native port, placed in its own data section. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      Os_Vector.c
+ *  @module    Os  (OS / Runtime)
+ *  @brief     Interrupt vector table of the native port, placed in its own
+ *             data section.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #include "Os_Vector.h"
 /* The fixed GCC target emits writable storage in its own PE section. The
  * native port installs handlers before delivery; this is its actual table,

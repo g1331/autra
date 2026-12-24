@@ -1,4 +1,19 @@
-/** @file FreeRTOS kernel configuration: static allocation, 1 kHz tick, 32 priorities. */
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      FreeRTOSConfig.h
+ *  @module    Os  (OS / Runtime)
+ *  @brief     FreeRTOS kernel configuration: static allocation, 1 kHz tick, 32
+ *             priorities.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
+ */
 #ifndef AUTOSAR_FREERTOS_CONFIG_H
 #define AUTOSAR_FREERTOS_CONFIG_H
 #include "Autra_Compiler.h"

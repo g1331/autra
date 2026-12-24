@@ -34,7 +34,7 @@ fn persistence_accepts_dataset_blocks_and_rejects_a_second_device() {
         .unwrap();
     assert!(pbcfg.contains("NVM_BLOCK_DATASET"));
     let rte_core_pos = pbcfg.find("#define RTE_CORE").unwrap();
-    let includes_pos = pbcfg.find("/* === Includes").unwrap();
+    let includes_pos = pbcfg.find("[01] INCLUDES").unwrap();
     assert!(rte_core_pos < includes_pos);
 
     // Rejects: ECUC_NvM_00035 => ECUC_NvM_00035
@@ -654,7 +654,7 @@ fn nvm_r24_11_consumes_classes_queues_dataset_dem_refs_and_rejects_unsupported_o
     assert!(cfg_h.contains("#define NVM_SIZE_IMMEDIATE_JOB_QUEUE 2u"));
     assert!(cfg_h.contains("#define NVM_DEM_EVENT_REPORTING STD_ON"));
     let rte_core_pos = pbcfg_c.find("#define RTE_CORE").unwrap();
-    let includes_pos = pbcfg_c.find("/* === Includes").unwrap();
+    let includes_pos = pbcfg_c.find("[01] INCLUDES").unwrap();
     assert!(rte_core_pos < includes_pos);
     assert!(pbcfg_c.contains("#include \"Dem.h\""));
     assert!(pbcfg_c.contains("Dem_SetEventStatus"));

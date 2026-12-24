@@ -1,16 +1,36 @@
-/** @file Private body for the generated per-channel SchM main wrapper.
- * One call consumes one configured period. Returned state is the resulting
- * state, not a second scheduler or host clock. Wrapper identity is generated.
+/**
+ * ============================================================================
+ *      ___     __  __  ______   ____     ___
+ *     /   |   / / / / /_  __/  / __ \   /   |
+ *    / /| |  / / / /   / /    / /_/ /  / /| |
+ *   / ___ | / /_/ /   / /    / _, _/  / ___ |
+ *  /_/  |_| \____/   /_/    /_/ |_|  /_/  |_|   Classic AUTOSAR R24-11 Runtime
+ * ----------------------------------------------------------------------------
+ *  @file      ComM_Internal.h
+ *  @module    ComM  (BSW / Communication)
+ *  @brief     Private body for the generated per-channel SchM main wrapper.
+ *  @details   One call consumes one configured period. Returned state is the
+ *             resulting state, not a second scheduler or host clock. Wrapper
+ *             identity is generated.
+ *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
+ *  @license   SPDX-License-Identifier: Apache-2.0
+ * ============================================================================
  */
 #ifndef COMM_INTERNAL_H
 #define COMM_INTERNAL_H
 
-/* === Includes =========================================================== */
+/* ============================================================================
+ *  [01] INCLUDES
+ * ============================================================================ */
+
 #include "ComM_Version.h"
 #include "ComM.h"
 #include "MemMap_Version.h"
 
-/* === Version Checks ===================================================== */
+/* ============================================================================
+ *  [02] VERSION CHECKS
+ * ============================================================================ */
+
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
 #error "ComM_Internal.h -> ComM_MemMap.h: missing AUTOSAR release"
@@ -18,7 +38,10 @@
 #error "ComM_Internal.h -> ComM_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* === Private Functions ================================================== */
+/* ============================================================================
+ *  [03] PRIVATE FUNCTIONS
+ * ============================================================================ */
+
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 
