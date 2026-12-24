@@ -58,7 +58,6 @@
 #define WDGM_DEINIT_ID            0x01u
 #define WDGM_GET_VERSION_INFO_ID  0x02u
 #define WDGM_SET_MODE_ID          0x03u
-#define WDGM_MAIN_FUNCTION_ID     0x08u
 #define WDGM_GET_MODE_ID          0x0Bu
 #define WDGM_GET_LOCAL_STATUS_ID  0x0Cu
 #define WDGM_GET_GLOBAL_STATUS_ID 0x0Du

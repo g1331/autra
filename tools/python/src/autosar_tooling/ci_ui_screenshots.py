@@ -332,12 +332,6 @@ def read_pr_event_info(event_path: Path) -> PullRequestEventInfo:
     )
 
 
-def read_pr_body_from_event(event_path: Path) -> tuple[bool, str]:
-    """Read `(is_pull_request, pr_body)` from a GitHub Actions event payload JSON file."""
-    info = read_pr_event_info(event_path)
-    return info.is_pull_request, info.body
-
-
 def fetch_live_pr_body(
     repository: str,
     pr_number: int,
