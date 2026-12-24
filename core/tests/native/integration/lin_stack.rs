@@ -1,6 +1,9 @@
 //! Native E2E execution for LDF-imported LIN stack (ComM <-> LinSM <-> LinIf <-> LinTrcv/Lin).
 use super::*;
-use crate::support::lin_stack::full_lin_stack_variant;
+use crate::support::lin_stack::{
+    SAMPLE_LIN22_LDF, edit_lin_ecuc, full_lin_stack_variant, lin_stack_from_ldf,
+    lin_stack_with_extra_frames,
+};
 use crate::support::mainline::{build, single_component_project_from};
 use autosar_config_core::integration::testbench::{
     TestbenchFreshness, TestbenchLinReceptionStatus, TestbenchTraceKind,
@@ -11,8 +14,49 @@ use autosar_config_core::integration::testbench::{
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
 #[test]
 fn ldf_imported_lin_stack_comm_linsm_schedule_and_sleep_run_end_to_end() {
+    run_staged_frames(full_lin_stack_variant(), 0, 0, 1);
+}
+
+#[test]
+fn lin_stack_mrf_sorted_before_normal_tx() {
+    run_staged_frames(
+        lin_stack_from_ldf(&SAMPLE_LIN22_LDF.replace("BodyCmdFrame", "ZCmdFrame")),
+        4,
+        0,
+        1,
+    );
+}
+
+#[test]
+fn lin_stack_first_tx_after_32_rx() {
+    let mut sources = lin_stack_with_extra_frames(32, "WindowSlave");
+    edit_lin_ecuc(&mut sources, |xml| {
+        xml.replace(
+            "LinIfTxPduId</DEFINITION-REF>\n                  <VALUE>0",
+            "LinIfTxPduId</DEFINITION-REF>\n                  <VALUE>7",
+        )
+    });
+    run_staged_frames(sources, 32, 7, 0);
+}
+
+fn run_staged_frames(
+    sources: Vec<autosar_config_core::integration::InputSource>,
+    index: usize,
+    normal: u16,
+    mrf: u16,
+) {
     let scratch = Scratch::new();
-    let plan = build(&full_lin_stack_variant()).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let frames = &plan.description().lin.lin_if.as_ref().unwrap().channels[0].frames;
+    assert_eq!((frames[index].pid, frames[index].tx_pdu_id), (0x50, normal));
+    assert_eq!(
+        frames.iter().find(|f| f.pid == 0x3c).unwrap().tx_pdu_id,
+        mrf
+    );
+    if index == 32 {
+        assert!(frames[..index].iter().all(|f| f.tx_buffer_slot.is_none()));
+        assert_eq!(frames[index].tx_buffer_slot, Some(0));
+    }
     let (project_dir, _) =
         single_component_project_from(&scratch.0, tooling::native_target(), &plan);
     let binary = os::build_ecu(

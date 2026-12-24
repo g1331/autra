@@ -358,3 +358,76 @@ fn mixed_bus_profile_rejects_selective_wakeup_and_power_control() {
         }
     }
 }
+
+#[test]
+fn lin_stack_limits_staging_slots_across_normal_and_diagnostic_frames() {
+    use crate::support::lin_stack::lin_stack_with_extra_frames;
+
+    let plan = build(&lin_stack_with_extra_frames(30, "BodyMaster")).unwrap();
+    let frames = &plan.description().lin.lin_if.as_ref().unwrap().channels[0].frames;
+    let slots: Vec<_> = frames
+        .iter()
+        .filter_map(|frame| frame.tx_buffer_slot)
+        .collect();
+    assert_eq!(slots, (0..32).collect::<Vec<_>>());
+    let mrf = frames.iter().find(|f| f.pid == 0x3c).unwrap();
+    assert_eq!((mrf.tx_pdu_id, mrf.tx_buffer_slot), (31, Some(31)));
+    let errors = build(&lin_stack_with_extra_frames(31, "BodyMaster"))
+        .err()
+        .unwrap();
+    assert!(
+        errors.iter().any(|d| d.code == "LINIF_TX_BUFFER_CAPACITY"),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn lin_stack_explicit_mrf_handle_shares_the_normal_tx_namespace() {
+    use crate::support::lin_stack::{edit_lin_ecuc, lin_stack_from_ldf};
+
+    let mut sources =
+        lin_stack_from_ldf(&SAMPLE_LIN22_LDF.replace("0x10, BodyMaster, 2", "0x10, BodyMaster, 8"));
+    edit_lin_ecuc(&mut sources, |xml| {
+        // Reuse the eight-byte Tx PDU reference and direction for an explicit MRF.
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let frame = |name: &str| {
+            doc.descendants()
+                .find(|node| node.has_tag_name("SHORT-NAME") && node.text() == Some(name))
+                .unwrap()
+                .parent()
+                .unwrap()
+        };
+        let direction = frame("BodyCmdFrame")
+            .children()
+            .find(|node| node.has_tag_name("SUB-CONTAINERS"))
+            .unwrap();
+        let pos = frame("MasterReq")
+            .children()
+            .find(|node| node.has_tag_name("PARAMETER-VALUES"))
+            .unwrap()
+            .range()
+            .end;
+        let tx = xml[direction.range()].replace(
+            "<SHORT-NAME>LinIfTxPdu</SHORT-NAME>",
+            "<SHORT-NAME>DiagTx</SHORT-NAME>",
+        );
+        format!("{}{tx}{}", &xml[..pos], &xml[pos..])
+    });
+    let errors = build(&sources).err().unwrap();
+    assert!(
+        errors.iter().any(|d| d.code == "LINIF_TX_PDU_ID_DUPLICATE"),
+        "{errors:#?}"
+    );
+    edit_lin_ecuc(&mut sources, |xml| {
+        let (before, after) = xml
+            .split_once("<SHORT-NAME>MasterReq</SHORT-NAME>")
+            .unwrap();
+        format!(
+            "{before}<SHORT-NAME>MasterReq</SHORT-NAME>{}",
+            after.replacen("<VALUE>0</VALUE>", "<VALUE>9</VALUE>", 1)
+        )
+    });
+    let plan = build(&sources).unwrap();
+    let frames = &plan.description().lin.lin_if.as_ref().unwrap().channels[0].frames;
+    assert_eq!(frames.iter().find(|f| f.pid == 0x3c).unwrap().tx_pdu_id, 9);
+}

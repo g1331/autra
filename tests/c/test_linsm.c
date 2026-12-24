@@ -171,7 +171,7 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
     Lin_Init(&lin_cfg);
 
     const LinIf_FrameConfigType frames[1] = {
-        {Lin_ComputePid(0x20u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 0u, FALSE}};
+        {Lin_ComputePid(0x20u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 0u, FALSE, 0u}};
     const LinIf_ScheduleEntryType entries[1]   = {{0u, 1u}};
     const LinIf_ScheduleTableType schedules[1] = {{1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}};
     const LinIf_ChannelConfigType linif_ch[1]  = {{0u, 0u, FALSE, 0u, 0u, 1u, 0u, 1u}};

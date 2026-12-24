@@ -8,6 +8,8 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_LIN_CHANNELS: usize = 8;
+// Shared runtime pool across all channels (LINIF_MAX_TX_BUFFERS).
+const MAX_LINIF_TX_BUFFERS: u8 = 32;
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -101,6 +103,8 @@ pub struct LinIfFrameContract {
     pub kind: LinIfFrameKind,
     pub direction: LinIfFrameDirection,
     pub tx_pdu_id: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tx_buffer_slot: Option<u8>,
     pub upper_pdu_id: u16,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pdu_ref: Option<String>,
@@ -583,7 +587,7 @@ fn inspect_lin_if(
     let mut seen_comm = BTreeSet::new();
     let mut seen_tx_ids = BTreeSet::new();
     let mut next_upper_rx = 0u16;
-    let mut next_upper_tx = 0u16;
+    let mut tx_count = 0u8;
     for ch_node in ch_nodes {
         let short_name = graph
             .text(ch_node, "SHORT-NAME")
@@ -690,9 +694,8 @@ fn inspect_lin_if(
             let (direction, dl, tx_pdu_id, upper_pdu_id, pdu_ref) =
                 match (kind, dir_nodes.as_slice()) {
                     (LinIfFrameKind::Mrf, []) => {
-                        let tx_id = next_upper_tx;
-                        next_upper_tx = next_upper_tx.saturating_add(1);
-                        (LinIfFrameDirection::Tx, 8u8, tx_id, tx_id, None)
+                        // Resolve after collecting explicit handles from every channel.
+                        (LinIfFrameDirection::Tx, 8u8, 0, 0, None)
                     }
                     (LinIfFrameKind::Srf, []) => {
                         let rx_id = next_upper_rx;
@@ -757,6 +760,19 @@ fn inspect_lin_if(
                     }
                     _ => return Err(reject(graph, fnode, "LINIF_CONFIGURATION")),
                 };
+            if kind == LinIfFrameKind::Mrf && (direction != LinIfFrameDirection::Tx || dl != 8) {
+                return Err(reject(graph, fnode, "LINIF_CONFIGURATION"));
+            }
+            let tx_buffer_slot = if direction == LinIfFrameDirection::Tx {
+                if tx_count == MAX_LINIF_TX_BUFFERS {
+                    return Err(reject(graph, fnode, "LINIF_TX_BUFFER_CAPACITY"));
+                }
+                let slot = tx_count;
+                tx_count += 1;
+                Some(slot)
+            } else {
+                None
+            };
             let fpath = graph.elements[fnode].object.clone();
             frame_index_by_path.insert(fpath.clone(), local_idx as u16);
             frames.push(LinIfFrameContract {
@@ -768,6 +784,7 @@ fn inspect_lin_if(
                 kind,
                 direction,
                 tx_pdu_id,
+                tx_buffer_slot,
                 upper_pdu_id,
                 pdu_ref,
                 use_trigger_transmit: false,
@@ -850,6 +867,18 @@ fn inspect_lin_if(
         });
     }
     channels.sort_by_key(|ch| ch.comm_channel_handle);
+    // LDF import already materializes normal Tx IDs in declaration order.
+    // Only directionless MRFs need a handle, independent of frame short-name order.
+    let mut free_ids = (0..=u16::MAX).filter(|id| !seen_tx_ids.contains(id));
+    for frame in channels.iter_mut().flat_map(|ch| &mut ch.frames) {
+        if frame.kind == LinIfFrameKind::Mrf && frame.pdu_ref.is_none() {
+            let id = free_ids
+                .next()
+                .ok_or_else(|| reject(graph, global, "LINIF_TX_BUFFER_CAPACITY"))?;
+            frame.tx_pdu_id = id;
+            frame.upper_pdu_id = id;
+        }
+    }
     Ok(Some(LinIfContract {
         dev_error_detect,
         version_info_api,

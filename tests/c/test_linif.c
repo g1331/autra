@@ -223,10 +223,26 @@ test_linif_schedule_unconditional_and_diagnostic_frames(void)
     LinTrcv_Init(&trcv_cfg);
 
     const LinIf_FrameConfigType frames[4] = {
-        {Lin_ComputePid(0x10u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 10u, TRUE},
-        {Lin_ComputePid(0x11u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_RX, 0u, 11u, FALSE},
-        {Lin_ComputePid(0x3Cu), LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 12u, FALSE},
-        {Lin_ComputePid(0x3Du), LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 13u, FALSE},
+        {Lin_ComputePid(0x10u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 10u, TRUE, 0u},
+        {Lin_ComputePid(0x11u),
+         LIN_ENHANCED_CS,
+         2u,
+         LINIF_FRAME_UNCONDITIONAL,
+         LINIF_PDU_RX,
+         0u,
+         11u,
+         FALSE,
+         LINIF_INVALID_TX_BUFFER_SLOT},
+        {Lin_ComputePid(0x3Cu), LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 12u, FALSE, 1u},
+        {Lin_ComputePid(0x3Du),
+         LIN_CLASSIC_CS,
+         8u,
+         LINIF_FRAME_SRF,
+         LINIF_PDU_RX,
+         0u,
+         13u,
+         FALSE,
+         LINIF_INVALID_TX_BUFFER_SLOT},
     };
     const LinIf_ScheduleEntryType entries[4]   = {{0u, 1u}, {1u, 1u}, {2u, 1u}, {3u, 1u}};
     const LinIf_ScheduleTableType schedules[2] = {
@@ -367,8 +383,8 @@ test_linif_slot_context_and_idle_mrf_skips_frame(void)
     static const LinTrcv_ChannelConfigType trcv_ch[1] = {{0u, TRUE, TRUE, 0x01u, NULL_PTR}};
     static const LinTrcv_ConfigType        trcv_cfg   = {trcv_ch, 1u, TRUE, TRUE};
     static const LinIf_FrameConfigType     frames[2]  = {
-        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 1u, FALSE},
-        {0x7Du, LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 0u, FALSE}};
+        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 1u, FALSE, 0u},
+        {0x7Du, LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 0u, FALSE, LINIF_INVALID_TX_BUFFER_SLOT}};
     static const LinIf_ScheduleEntryType entries[2] = {{0u, 1u}, {1u, 1u}};
     static const LinIf_ScheduleTableType tables[1]  = {{2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}};
     static const LinIf_ChannelConfigType if_ch[1]   = {{0u, 0u, TRUE, 0u, 0u, 2u, 0u, 1u}};
@@ -509,6 +525,65 @@ test_separate_networks_and_transceiver_mapping(void)
     TEST_ASSERT_EQUAL_UINT8(LINIF_E_TRCV_INV_MODE, last_det_error);
 }
 
+static void
+test_tx_slot_boundary_and_invalid_mappings(void)
+{
+    static const Lin_ChannelConfigType   lin[]      = {{0u, 19200u, FALSE, 0u, NULL_PTR}};
+    static const Lin_ConfigType          driver     = {lin, 1u, TRUE};
+    static const LinIf_ChannelConfigType channels[] = {{0u, 0u, FALSE, 0u, 0u, 2u, 0u, 1u}};
+    static const LinIf_ScheduleEntryType entries[]  = {{0u, 1u}};
+    static const LinIf_ScheduleTableType tables[]   = {{1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}};
+    static LinIf_FrameConfigType         frames[]   = {
+        {0x50u, LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 7u, 10u, FALSE, 31u},
+        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 8u, 12u, FALSE, 31u}};
+    static const LinIf_ConfigType cfg = {
+        .channels         = channels,
+        .channel_count    = 1u,
+        .frames           = frames,
+        .frame_count      = 2u,
+        .schedules        = tables,
+        .schedule_count   = 1u,
+        .entries          = entries,
+        .entry_count      = 1u,
+        .tx_confirmation  = &on_tx_confirm,
+        .dev_error_detect = TRUE};
+    uint8       bytes[] = {0x12u, 0x34u};
+    PduInfoType info    = {bytes, NULL_PTR, 2u};
+    Lin_Init(&driver);
+    Lin_HostRegisterEventObserver(&capture_frame);
+    LinIf_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(LINIF_E_INIT_FAILED, last_det_error);
+    frames[1].tx_buffer_slot = LINIF_MAX_TX_BUFFERS;
+    LinIf_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT32(2u, det_count);
+    frames[1].tx_buffer_slot = 0u;
+    frames[1].tx_pdu_id      = 7u;
+    LinIf_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT32(3u, det_count);
+    frames[1].tx_pdu_id = 8u;
+    LinIf_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT32(3u, det_count);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_Wakeup(0u));
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_ScheduleRequest(0u, 1u));
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, observed_slots);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinIf_Transmit(7u, &info));
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, observed_slots);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(bytes, last_frame.sdu, 2u);
+
+    /* Fault injection after init exercises the read and write guards independently of validation. */
+    frames[0].tx_buffer_slot = LINIF_MAX_TX_BUFFERS;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_Transmit(7u, &info));
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, tx_confirms);
+    TEST_ASSERT_EQUAL_UINT32(1u, observed_slots);
+    frames[0].tx_buffer_slot = LINIF_INVALID_TX_BUFFER_SLOT;
+    LinIf_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(1u, observed_slots);
+}
+
 int
 main(void)
 {
@@ -517,5 +592,6 @@ main(void)
     RUN_TEST(test_linif_slot_context_and_idle_mrf_skips_frame);
     RUN_TEST(test_channel_pointer_and_pdu_errors);
     RUN_TEST(test_separate_networks_and_transceiver_mapping);
+    RUN_TEST(test_tx_slot_boundary_and_invalid_mappings);
     return UNITY_END();
 }
