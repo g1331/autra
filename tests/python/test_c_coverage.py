@@ -268,7 +268,8 @@ class CoverageSourceTests(unittest.TestCase):
         data = {"lines": {"9": True, "10": False},
                 "branches": {"9:2-9:8 [4.0] true": True, "9:2-9:8 [4.0] false": False}}
         report = self.scratch / "coverage.json"
-        report.write_text(json.dumps({"runtime/host/os/linux/Os_Port.c": data, "generated/src/demo.c": data}))
+        report.write_text(json.dumps({"runtime/host/os/linux/Os_Port.c": data, "generated/src/demo.c": data}),
+                          encoding="utf-8")
         output = self.scratch / "build/c-tests/coverage/lcov.info"
         with patch.object(c_coverage_local, "ROOT", self.scratch):
             c_coverage_local.export(self.scratch)

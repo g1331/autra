@@ -298,3 +298,12 @@ add_test(NAME xcp COMMAND test_xcp)
 add_executable(test_xcp_header test_xcp_header.c)
 target_link_libraries(test_xcp_header PRIVATE bsw_reference unity)
 add_test(NAME xcp_header COMMAND test_xcp_header)
+
+# CTest checks the original executable dependency even when the test
+# command is redirected to the instrumented binary (e.g. on a clean tree).
+if(TARGET coverage-prepare)
+    get_property(unity_tests DIRECTORY PROPERTY TESTS)
+    foreach(suite IN LISTS unity_tests)
+        add_dependencies(coverage-prepare test_${suite})
+    endforeach()
+endif()
