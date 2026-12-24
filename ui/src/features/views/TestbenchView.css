@@ -109,15 +109,8 @@
   color: var(--error);
   font-weight: 600;
 }
-.tb-meta-sep {
-  color: var(--muted);
-}
 .tb-meta-ok {
   color: var(--success);
-  font-weight: 600;
-}
-.tb-meta-warn {
-  color: var(--warning);
   font-weight: 600;
 }
 .tb-meta-err {
@@ -515,11 +508,6 @@
   justify-content: space-between;
   gap: 6px;
   flex-wrap: wrap;
-}
-.tb-uds-btn-row-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
 }
 .tb-uds-btn.is-active {
   border-color: var(--primary);
@@ -1171,18 +1159,6 @@
 .tb-uds-custom button {
   white-space: nowrap;
   flex-shrink: 0;
-}
-.tb-planned-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--border-control);
-}
-.tb-planned-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
 }
 
 /* Right Monitor Area */

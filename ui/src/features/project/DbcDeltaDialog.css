@@ -165,9 +165,6 @@
   flex: none;
   min-width: 0;
 }
-.dbc-delta-bar .view-toggle {
-  flex-shrink: 0;
-}
 .dbc-delta-stats {
   display: inline-flex;
   align-items: center;

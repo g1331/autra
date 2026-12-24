@@ -64,10 +64,6 @@
   margin-right: 4px;
   white-space: nowrap;
 }
-.service-bar-sep {
-  color: var(--muted);
-  margin: 0 2px;
-}
 .svc-chip {
   display: inline-flex;
   align-items: center;
@@ -479,48 +475,6 @@
   }
 }
 
-/* Honest M2 Extension Disclosure Box */
-.disclosure-box {
-  margin-top: 14px;
-  border: 1px dashed var(--border-control);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.disclosure-head {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--secondary);
-  text-align: left;
-}
-.disclosure-head:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--text);
-}
-.disclosure-head-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.disclosure-body {
-  padding: 10px 12px 12px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--secondary);
-  line-height: 1.55;
-}
-
 /* Scheduling Controlled Boundary Notice */
 .scope-notice {
   display: flex;
@@ -536,62 +490,6 @@
   color: var(--secondary);
 }
 
-/* Visual SC1 Schedule Beat Ruler */
-.timeline-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 8px 11px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  margin-bottom: 2px;
-}
-.timeline-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 11.5px;
-  color: var(--secondary);
-  margin-bottom: 2px;
-}
-.tl-row {
-  display: grid;
-  grid-template-columns: 196px minmax(0, 1fr) 64px;
-  align-items: center;
-  gap: 10px;
-  font-size: 11.5px;
-}
-.tl-track {
-  height: 14px;
-  background: var(--canvas);
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  position: relative;
-  overflow: hidden;
-}
-.tl-pulse {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  border-radius: 2px;
-  background: var(--primary);
-  opacity: 0.78;
-}
-.tl-pulse.is-app {
-  background: var(--purple);
-}
-.tl-period {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.sched-section-title {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0 0 8px;
-}
 .sched-table-gap {
   margin-bottom: 16px;
 }

@@ -110,34 +110,6 @@ export function removeObject(c: MenuController, object: ObjectProjection) {
   });
 }
 
-/**
- * Context menu of an object in the tree or the sub-container table (ADR 0020 D9): add an
- * allowed child, rename or remove; each only stages a draft for the batch preview.
- */
-export function ObjectContextMenu({
-  controller,
-  object,
-  children,
-}: {
-  /** A getter reads the controller when the menu opens, for callers that memoize their rows. */
-  controller: MenuController | (() => MenuController);
-  object: ObjectProjection;
-  children: ReactNode;
-}) {
-  return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild disabled={!object.writable && !isAtomicComponent(object)}>
-        {children}
-      </ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content className="menu-popup" loop>
-          <ObjectMenuItems controller={controller} object={object} />
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
-  );
-}
-
 export type TreeSubtreeContextActions = {
   canExpand: (treeKey: string) => boolean;
   canCollapse: (treeKey: string) => boolean;

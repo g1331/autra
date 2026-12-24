@@ -236,51 +236,6 @@
   flex-shrink: 0;
 }
 
-.ldf-diff-layout {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  gap: 10px;
-  min-height: 260px;
-}
-
-.ldf-diff-file-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--card);
-  padding: 6px;
-  overflow-y: auto;
-  max-height: 420px;
-}
-
-.ldf-diff-file-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  text-align: left;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-  font-size: 12px;
-  min-width: 0;
-}
-
-.ldf-diff-file-btn:hover {
-  background: var(--hover);
-}
-
-.ldf-diff-file-btn.active {
-  background: var(--selection);
-  color: var(--selection-text);
-  border-color: var(--border-control);
-  font-weight: 600;
-}
-
 .ldf-diff-file-picker {
   display: none;
 }
@@ -331,12 +286,6 @@
 }
 
 @media (max-width: 1120px) {
-  .ldf-diff-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ldf-diff-file-list {
-    display: none;
-  }
   .ldf-diff-file-picker {
     display: block;
     margin-bottom: 8px;

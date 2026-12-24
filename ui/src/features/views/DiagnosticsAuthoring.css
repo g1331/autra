@@ -8,34 +8,6 @@
   flex-wrap: wrap;
   margin-bottom: 10px;
 }
-.arch-quick-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 5px;
-  border: 1px solid var(--border-control);
-  background: var(--card);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 400;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-.arch-quick-chip:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--hover);
-  color: var(--text);
-}
-.arch-quick-chip-arrow {
-  color: var(--muted);
-  font-size: 11px;
-}
-.arch-quick-chip:hover:not(:disabled) .arch-quick-chip-arrow {
-  color: var(--primary);
-}
 
 /* Diagnostics Table Header Controls, Row Actions & Empty-State CTAs */
 .diag-section-actions {
