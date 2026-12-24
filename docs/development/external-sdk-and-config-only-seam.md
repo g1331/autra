@@ -29,10 +29,11 @@
 - 暴露的输入变量：
   - `AUTRA_EXTERNAL_SDK_DIR`：外置芯片 SDK 根目录；
   - `AUTRA_EXTERNAL_SDK_INCLUDE_DIRS`：分号分隔的外置 SDK 头目录列表（相对路径自动基于 `AUTRA_EXTERNAL_SDK_DIR` 解析，优先于 `AUTRA_BSW_INCLUDE_DIRS`）；
+  - `AUTRA_GENDATA_WERROR` 默认开启。外部工程可用 `-DAUTRA_GENDATA_WERROR=OFF` 关闭 GenData 目标的 `-Werror`，保留 `-Wall -Wextra`。
   - `AUTRA_BSW_INCLUDE_DIRS`：分号分隔的外部标准 BSW / OS / Common 头目录（与既往独立静态分析入口完全兼容）。
 - 导出的目标：
-  - `autra_gendata_headers`（`INTERFACE`）：汇总 `generated/include` 与外置 SDK / BSW 头路径；
-  - `autra_gendata`（`OBJECT`）：以 `-std=c99 -Wall -Wextra -Werror`（MSVC 下为 C11）编译全部 `generated/src/*.c`。
+  - `autra_gendata_headers`（`INTERFACE`）：优先搜索 `generated/include`。接入 SDK 时，SDK 和 BSW 回退目录按此顺序作为 `SYSTEM` 目录传递。单独提供 BSW 目录时保留普通头文件检查；
+  - `autra_gendata`（`OBJECT`）：编译全部 `generated/src/*.c`。GNU、Clang 和 AppleClang 默认使用 `-std=c99 -Wall -Wextra -Werror`，MSVC 使用 C11，其他编译器沿用工具链设置。
 
 ### 最小外部工程接入示例
 
@@ -43,7 +44,8 @@ set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS
   "${AUTRA_EXTERNAL_SDK_DIR}/mcal/Can/include"
 )
 
-include("${CMAKE_CURRENT_LIST_DIR}/generated/autra_gendata.cmake")
+# 将 gendata 替换为导出的 GenData 根目录相对当前 CMake 文件的路径。
+include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")
 target_link_libraries(my_ecu_firmware PRIVATE autra_gendata)
 ```
 

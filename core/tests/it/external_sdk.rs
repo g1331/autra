@@ -80,6 +80,8 @@ const MOCK_COMPILER_H: &str = r#"/** @file Minimal external vendor Compiler.h st
 #define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
 #define CONST(consttype, memclass) const consttype
 #define VAR(vartype, memclass) vartype
+/* Deliberate -Wextra warning outside a system include directory. */
+static inline int vendor_value(int unused) { return 1; }
 #endif
 "#;
 
@@ -228,11 +230,14 @@ fn probe_detects_headers_startup_linker_cmake_and_skips_symlink_loops() {
             .cmake_integration_snippet
             .contains("AUTRA_EXTERNAL_SDK_DIR")
     );
+    let snippet = &report.cmake_integration_snippet;
     assert!(
-        report
-            .cmake_integration_snippet
-            .contains("autra_gendata.cmake")
+        snippet
+            .lines()
+            .any(|line| line
+                == r#"include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")"#)
     );
+    assert!(!snippet.contains("generated/autra_gendata.cmake"));
     assert!(
         report
             .toolchains
@@ -438,6 +443,45 @@ fn config_only_external_sdk_cmake_seam_compiles_with_mock_sdk_and_fails_on_missi
 }
 
 #[test]
+fn probe_reports_synthesized_routing_and_selected_diagnostic_and_communication_modules() {
+    let scratch = Scratch::new();
+    populate_mock_sdk(&scratch.0);
+    let check = |sources: Vec<autosar_config_core::integration::InputSource>, expected: &[&str]| {
+        let plan = mainline::build(&sources).unwrap();
+        let modules = probe_external_sdk(&plan, &scratch.0, None)
+            .unwrap()
+            .enabled_modules;
+        for name in expected {
+            assert!(
+                modules.iter().any(|m| m == name),
+                "missing {name} in {modules:?}"
+            );
+        }
+        assert_eq!(
+            modules.iter().any(|m| m == "FiM"),
+            expected.contains(&"FiM")
+        );
+    };
+    check(
+        dem::sources(),
+        &[
+            "Dem", "Os", "Det", "BswM", "Crc", "Can", "CanIf", "LSduR", "PduR", "Com", "ComM",
+            "CanTp", "Dcm",
+        ],
+    );
+    check(dem::with_fim(dem::sources()), &["Dem", "FiM"]);
+    check(
+        nm::sources(1, 1, false, true),
+        &["CanSM", "CanNm", "Nm", "LSduR"],
+    );
+    check(nm::xcp_sources(false), &["Xcp", "LSduR"]);
+    check(
+        com_protection::sources(com_protection::PROFILES[0]),
+        &["E2E"],
+    );
+}
+
+#[test]
 fn probe_derives_enabled_modules_and_required_mcal_headers_for_all_m4_stacks() {
     use crate::support::external_sdk::{MOCK_LIN_GENERAL_TYPES_H, populate_full_mcal_mock_sdk};
 
@@ -488,7 +532,7 @@ fn probe_derives_enabled_modules_and_required_mcal_headers_for_all_m4_stacks() {
         StackCase {
             name: "persistence-fls",
             sources: crate::support::persistence::sources(),
-            expected_modules: &["NvM", "Fee", "Fls", "Can"],
+            expected_modules: &["NvM", "MemIf", "Fee", "MemAcc", "Fls", "Can"],
             expected_required_headers: &["Platform_Types.h", "Compiler.h", "Can.h", "Fls.h"],
             removed_header: ("Fls.h", "mcal/Fls/include/Fls.h"),
         },

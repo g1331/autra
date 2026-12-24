@@ -276,6 +276,7 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
         modules.extend([
             "Can".to_owned(),
             "CanIf".to_owned(),
+            "LSduR".to_owned(),
             "PduR".to_owned(),
             "Com".to_owned(),
         ]);
@@ -299,6 +300,9 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
     }
     if d.dem.is_some() {
         modules.push("Dem".to_owned());
+    }
+    if d.dem.as_ref().is_some_and(|dem| dem.fim.is_some()) {
+        modules.push("FiM".to_owned());
     }
     if d.persistence.is_some() {
         modules.extend([
@@ -434,7 +438,7 @@ fn render_cmake_integration_snippet(sdk_root: &str, include_dirs: &[String]) -> 
         snippet.push_str(")\n");
     }
     snippet.push_str(
-        "include(\"${CMAKE_CURRENT_LIST_DIR}/generated/autra_gendata.cmake\")\ntarget_link_libraries(my_ecu_firmware PRIVATE autra_gendata)\n",
+        "# Replace gendata with the path to the exported GenData root.\ninclude(\"${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake\")\ntarget_link_libraries(my_ecu_firmware PRIVATE autra_gendata)\n",
     );
     snippet
 }
