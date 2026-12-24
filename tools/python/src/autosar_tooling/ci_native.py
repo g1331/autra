@@ -35,7 +35,7 @@ LINUX_LIB_SHARD = "projects"
 # `integration::*` modules are covered automatically on PRs; `rest` skips
 # `integration::` and `links::` so newly added top-level native modules are
 # covered automatically on `master`.
-WINDOWS_PR_SHARDS = ("integration-generated", "integration-os-nm", "integration-rest")
+WINDOWS_PR_SHARDS = ("integration-generated", "integration-os-nm-uds", "integration-rest")
 WINDOWS_PUSH_SHARDS = (
     "protocol",
     "projects",
@@ -47,7 +47,7 @@ WINDOWS_EXPLICIT_GROUPS: dict[str, tuple[str, ...]] = {
     "protocol": ("integration::protocol::", "integration::release_contracts::"),
     "projects": ("integration::sealed_projects::", "integration::single_component::"),
     "integration-generated": ("integration::generated_c::",),
-    "integration-os-nm": ("integration::os::", "integration::nm::"),
+    "integration-os-nm-uds": ("integration::os::", "integration::nm::", "integration::uds::"),
 }
 WINDOWS_INTEGRATION_SCOPE = ("integration::", "links::")
 
@@ -113,8 +113,8 @@ def windows_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
             native_cmd.extend(["--skip", prefix])
     elif shard == "integration-rest":
         native_cmd.extend(WINDOWS_INTEGRATION_SCOPE)
-        for group_shard in ("protocol", "projects", "integration-generated", "integration-os-nm"):
-            for prefix in WINDOWS_EXPLICIT_GROUPS[group_shard]:
+        for prefixes in WINDOWS_EXPLICIT_GROUPS.values():
+            for prefix in prefixes:
                 native_cmd.extend(["--skip", prefix])
     else:
         native_cmd.extend(WINDOWS_EXPLICIT_GROUPS[shard])

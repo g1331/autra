@@ -199,7 +199,8 @@ class CiNativeTests(unittest.TestCase):
                 f"Push scope test {test_name} matched push shards: {push_owners}",
             )
 
-        # Ensure every PR shard owns at least one real integration module (no empty shard).
+        # Ensure every PR shard owns at least one real integration module (no empty shard),
+        # and verify `integration::uds::` is assigned to the balanced second shard.
         for shard in ci_native.WINDOWS_PR_SHARDS:
             owned = [
                 test_name
@@ -207,6 +208,8 @@ class CiNativeTests(unittest.TestCase):
                 if _matches_libtest(test_name, *native_specs[shard])
             ]
             self.assertGreater(len(owned), 0, f"PR shard {shard} matched zero tests")
+        self.assertTrue(_matches_libtest("integration::uds::sample_test", *native_specs["integration-os-nm-uds"]))
+        self.assertFalse(_matches_libtest("integration::uds::sample_test", *native_specs["integration-rest"]))
 
     def test_run_windows_shard_runs_native_even_after_lib_failure_but_stops_on_build_failure(self):
         seen: list[list[str]] = []
