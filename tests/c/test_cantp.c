@@ -404,6 +404,36 @@ wait_reloads_n_bs_between_transmit_blocks(void)
     CanTp_Shutdown();
 }
 
+/* SWS_CanTp_00033, ISO 15765-2:2011 8.3 and 8.5.5.5: a new CTS can increase
+ * STmin. Count from CF confirmation, including the period already spent waiting. */
+static void
+changed_stmin_uses_elapsed_time_at_block_boundary(void)
+{
+    const PduInfoType          request        = {.SduLength = sizeof(payload)};
+    CanTp_ConnectionConfigType segmented      = connection;
+    segmented.maximum_length                  = sizeof(payload);
+    const CanTp_ConfigType routes             = {&segmented, 1u};
+    uint8                  bytes[FRAME_BYTES] = {0x30u, 1u, 2u, PADDING, PADDING, PADDING, PADDING, PADDING};
+    const PduInfoType      cts                = {.SduDataPtr = bytes, .SduLength = FRAME_BYTES};
+    CanTp_Init(&routes);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_Transmit(TX_NSDU, &request));
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x30u, 1u);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    CanTp_MainFunction();
+    CanTp_RxIndication(RX_NPDU, &cts);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x22u, observed.last_frame[0]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.confirmation_count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.confirmation_result);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.error_count);
+    CanTp_Shutdown();
+}
+
 static void
 cancel_preserves_the_lower_owner_and_rejects_idle(void)
 {
@@ -491,6 +521,7 @@ main(void)
     RUN_TEST(receive_block_sizes_apply_at_each_flow_control);
     RUN_TEST(temporarily_unavailable_block_uses_n_br_before_wait);
     RUN_TEST(wait_reloads_n_bs_between_transmit_blocks);
+    RUN_TEST(changed_stmin_uses_elapsed_time_at_block_boundary);
     RUN_TEST(cancel_preserves_the_lower_owner_and_rejects_idle);
     RUN_TEST(client_routes_isolate_target_flow_and_timeouts);
     return UNITY_END();

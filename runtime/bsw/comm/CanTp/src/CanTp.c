@@ -102,6 +102,7 @@ typedef enum
 {
     CANTP_TX_IDLE,
     CANTP_TX_COPY,
+    CANTP_TX_SEPARATE, /* The CF is complete, but STmin still prevents submission. */
     CANTP_TX_SEND,
     CANTP_TX_CONFIRM,
     CANTP_TX_FLOW,
@@ -167,8 +168,9 @@ typedef struct
     CanTp_TxStateType state;                    /**< Step of the transmission. */
     uint32            generation;               /**< Advanced at each end or reset. */
     CanTp_TimerType   timer;                    /**< N_As, N_Bs or N_Cs. */
-    uint32            delay;                    /**< Remaining periods of STmin before the next CF. */
-    uint32            separation;               /**< STmin of the last FC, in periods. */
+    uint32            since_cf;                 /**< Periods since CF confirmation, saturated at the largest gap. */
+    uint32            separation;               /**< Effective STmin in periods. */
+    boolean           reserved_stmin;           /**< A reserved CTS value binds the rest of this N-SDU. */
     boolean           due;                      /**< The next SF, FF or CF may be copied now. */
     PduLengthType     total;                    /**< N-SDU length in bytes. */
     PduLengthType     position;                 /**< Bytes already sent. */
@@ -416,9 +418,9 @@ CanTp_Pad(uint8 *frame, uint8 used, uint8 length, uint8 padding)
 
 /* Ticks before the next CF: one more than STmin needs, because the first tick may follow
  * the confirmation at once and STmin is a minimum. Reserved values mean 127 ms and
- * 100-900 us one tick (ISO 15765-2). */
+ * 100-900 us round up to 1 ms (SWS_CanTp_00033, ISO 15765-2:2011 8.5.5.5-6, Table 15). */
 static CANTP_CODE uint32
-CanTp_Separation(const CanTp_ConnectionType *connection, uint8 stmin)
+CanTp_Separation(CanTp_ConnectionType *connection, uint8 stmin)
 {
     uint32 milliseconds = stmin;
     uint32 ticks;
@@ -428,11 +430,15 @@ CanTp_Separation(const CanTp_ConnectionType *connection, uint8 stmin)
     }
     else if (stmin > CANTP_STMIN_MAX_MS)
     {
-        milliseconds = CANTP_STMIN_MAX_MS;
+        connection->tx.reserved_stmin = TRUE;
     }
     else
     {
         /* Whole milliseconds. */
+    }
+    if (connection->tx.reserved_stmin)
+    {
+        milliseconds = CANTP_STMIN_MAX_MS;
     }
     ticks = (milliseconds + connection->config->main_period_ms - 1u) / connection->config->main_period_ms;
     return (ticks == 0u) ? 0u : (ticks + 1u);
@@ -458,9 +464,9 @@ CanTp_ReceiveFlow(CanTp_ConnectionType *connection, const uint8 *data, uint8 len
         connection->tx.block_size = data[1];
         connection->tx.block_sent = 0u;
         connection->tx.separation = CanTp_Separation(connection, data[2]);
-        connection->tx.delay      = 0u; /* STmin separates CFs; the first follows the FC at once. */
-        connection->tx.due        = TRUE;
-        connection->tx.state      = CANTP_TX_COPY;
+        /* Keep the elapsed gap across WAIT and CTS (ISO 15765-2:2011 8.3, 8.5.5.2, 8.5.5.5). */
+        connection->tx.due   = TRUE;
+        connection->tx.state = CANTP_TX_COPY;
         CanTp_StartTimer(&connection->tx.timer, connection->config->n_cs);
     }
     else if (status == CANTP_FS_WAIT)
@@ -485,6 +491,11 @@ CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
     else
     {
         const boolean first = (connection->tx.position == 0u);
+        if (first == FALSE)
+        {
+            connection->tx.since_cf = 0u;
+            connection->tx.sequence = (uint8)((connection->tx.sequence + 1u) % 16u);
+        }
         connection->tx.position += connection->tx.payload;
         if (connection->tx.position == connection->tx.total)
         {
@@ -496,19 +507,13 @@ CanTp_TxConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
         {
             connection->tx.state = CANTP_TX_FLOW;
             CanTp_StartTimer(&connection->tx.timer, connection->config->n_bs);
-            if (first == FALSE)
-            {
-                connection->tx.sequence = (uint8)((connection->tx.sequence + 1u) % 16u);
-            }
         }
         else
         {
             ++connection->tx.block_sent;
-            connection->tx.sequence = (uint8)((connection->tx.sequence + 1u) % 16u);
-            connection->tx.state    = CANTP_TX_COPY;
+            connection->tx.state = CANTP_TX_COPY;
             CanTp_StartTimer(&connection->tx.timer, connection->config->n_cs);
-            connection->tx.delay = connection->tx.separation;
-            connection->tx.due   = (connection->tx.delay == 0u) ? TRUE : FALSE;
+            connection->tx.due = TRUE;
         }
     }
 }
@@ -538,14 +543,31 @@ CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
     }
 }
 
+/* A prepared CF must not spend its N_As budget on separation (ISO 15765-2:2011 8.7.1,
+ * SWS_CanTp_00310). Preserve the bounded wait for a shared lower slot. */
+static CANTP_CODE void
+CanTp_ReadyToSend(CanTp_ConnectionType *connection)
+{
+    connection->tx.state = CANTP_TX_SEND;
+    CanTp_StartTimer(&connection->tx.timer, connection->config->n_as);
+}
+
 static CANTP_CODE uint8
 CanTp_TxTick(CanTp_ConnectionType *connection)
 {
     uint8 error = 0u;
-    if ((connection->tx.state == CANTP_TX_COPY) && (connection->tx.delay > 0u))
+    /* ISO 15765-2:2011 8.7.1 Table 16 and Figure 8, SWS_CanTp_00167/00184/00280:
+     * N_Cs runs during separation. Only an already copied CF may wait without a data deadline. */
+    if ((connection->tx.state != CANTP_TX_IDLE) && (connection->tx.since_cf < (CANTP_STMIN_MAX_MS + 1u)))
     {
-        --connection->tx.delay;
-        connection->tx.due = (connection->tx.delay == 0u) ? TRUE : FALSE;
+        ++connection->tx.since_cf;
+    }
+    if (connection->tx.state == CANTP_TX_SEPARATE)
+    {
+        if (connection->tx.since_cf >= connection->tx.separation)
+        {
+            CanTp_ReadyToSend(connection);
+        }
     }
     else if ((connection->tx.state != CANTP_TX_IDLE) && (connection->tx.state != CANTP_TX_DONE))
     {
@@ -801,8 +823,14 @@ CanTp_Copied(CanTp_ConnectionType *connection, const CanTp_WorkType *work, BufRe
         if (result == BUFREQ_OK)
         {
             connection->tx.payload = work->length;
-            connection->tx.state   = CANTP_TX_SEND;
-            CanTp_StartTimer(&connection->tx.timer, connection->config->n_as);
+            if (connection->tx.since_cf < connection->tx.separation)
+            {
+                connection->tx.state = CANTP_TX_SEPARATE;
+            }
+            else
+            {
+                CanTp_ReadyToSend(connection);
+            }
         }
         else if (result != BUFREQ_E_BUSY)
         {
@@ -1341,8 +1369,10 @@ CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
         connection->tx.block_size = 0u;
         connection->tx.block_sent = 0u;
         connection->tx.separation = 0u;
-        connection->tx.delay      = 0u;
-        connection->tx.due        = TRUE;
+        /* No preceding CF for the first block. Even 127 ms needs at most 128 ticks. */
+        connection->tx.since_cf       = CANTP_STMIN_MAX_MS + 1u;
+        connection->tx.reserved_stmin = FALSE;
+        connection->tx.due            = TRUE;
         CanTp_StartTimer(
             &connection->tx.timer,
             connection->config->n_cs); /* Before the first copy (SWS_CanTp_00167). */
