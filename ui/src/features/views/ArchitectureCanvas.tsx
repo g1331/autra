@@ -1472,7 +1472,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   });
                 }}
               >
-                <span className="mono arch-instance-picker-name">{shortPathName(inst.path)}</span>
+                <span className="mono arch-instance-picker-name" title={shortPathName(inst.path)}>
+                  {shortPathName(inst.path)}
+                </span>
                 <span className="mono arch-instance-picker-path" title={inst.path}>
                   {inst.path}
                 </span>

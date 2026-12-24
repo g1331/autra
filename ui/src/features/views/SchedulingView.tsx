@@ -44,6 +44,10 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const [highlightedEventPath, setHighlightedEventPath] = useState<string | null>(
     () => c.schedFocus?.eventPath ?? null,
   );
+  const [highlightedEventInstance, setHighlightedEventInstance] = useState<string | null>(() =>
+    c.schedFocus?.eventPath ? (c.schedFocus.instancePath ?? null) : null,
+  );
+  const [focusRestoreNonce, setFocusRestoreNonce] = useState(0);
   const [selectedInstancePath, setSelectedInstancePath] = useState<string | null>(() =>
     c.schedFocus?.tab === 'assembly' ? (c.schedFocus.instancePath ?? null) : null,
   );
@@ -118,6 +122,10 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           }
         }
         setHighlightedEventPath(focus.eventPath ?? null);
+        setHighlightedEventInstance(focus.eventPath ? (focus.instancePath ?? null) : null);
+        if (focus.eventPath) {
+          setFocusRestoreNonce((n) => n + 1);
+        }
         setTaskInstanceFilter(
           !focus.taskPath && !focus.eventPath ? (focus.instancePath ?? null) : null,
         );
@@ -176,10 +184,27 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     }
   };
 
-  const handleInspectPortFromEvent = (instancePath: string, portPath: string | null) => {
+  const handleInspectPortFromEvent = (
+    instancePath: string,
+    portPath: string | null,
+    sourceEvent?: InstanceEvent,
+  ) => {
     let nextDelegation = false;
     let nextLockedEndpoint: PortEndpoint | null = null;
     let nextConnectorPath: string | null = null;
+
+    if (sourceEvent) {
+      setHighlightedEventPath(sourceEvent.event);
+      setHighlightedEventInstance(sourceEvent.instance);
+      // Anchor the Tasks selection in navigation history before jumping to Assembly so Back returns to the exact same instance.
+      recordSchedulingNavigation({
+        tab: 'tasks',
+        composition: effectiveComposition || undefined,
+        instancePath: sourceEvent.instance,
+        taskPath: sourceEvent.task ?? undefined,
+        eventPath: sourceEvent.event,
+      });
+    }
 
     if (portPath) {
       const endpoint: PortEndpoint = { context: instancePath, port: portPath };
@@ -229,6 +254,8 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     setSelectedTaskBucket(targetBucket);
     setTaskInstanceFilter(null);
     setHighlightedEventPath(ev.event);
+    setHighlightedEventInstance(ev.instance);
+    setFocusRestoreNonce((n) => n + 1);
     setTimelineMode(false);
     setMobileRailOpen(false);
     setActiveTab('tasks');
@@ -245,6 +272,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const handleInspectTriggersFromAssembly = (instancePath: string) => {
     setTaskInstanceFilter(instancePath);
     setHighlightedEventPath(null);
+    setHighlightedEventInstance(null);
     setTimelineMode(false);
     setMobileRailOpen(false);
     setActiveTab('tasks');
@@ -394,10 +422,16 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           }}
           instanceFilter={taskInstanceFilter}
           highlightedEventPath={highlightedEventPath}
-          onSelectEventPath={setHighlightedEventPath}
+          highlightedEventInstance={highlightedEventInstance}
+          focusRestoreNonce={focusRestoreNonce}
+          onSelectEvent={(ev) => {
+            setHighlightedEventPath(ev?.event ?? null);
+            setHighlightedEventInstance(ev?.instance ?? null);
+          }}
           onClearInstanceFilter={() => {
             setTaskInstanceFilter(null);
             setHighlightedEventPath(null);
+            setHighlightedEventInstance(null);
           }}
           onInspectPort={handleInspectPortFromEvent}
         />

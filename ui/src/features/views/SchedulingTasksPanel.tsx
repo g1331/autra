@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
   AlertTriangle,
@@ -103,7 +103,9 @@ export function SchedulingTasksPanel({
   onSelectBucket,
   instanceFilter,
   highlightedEventPath,
-  onSelectEventPath,
+  highlightedEventInstance,
+  focusRestoreNonce = 0,
+  onSelectEvent,
   onClearInstanceFilter,
   onInspectPort,
 }: {
@@ -118,9 +120,15 @@ export function SchedulingTasksPanel({
   onSelectBucket: (bucket: string) => void;
   instanceFilter: string | null;
   highlightedEventPath: string | null;
-  onSelectEventPath: (eventPath: string | null) => void;
+  highlightedEventInstance: string | null;
+  focusRestoreNonce?: number;
+  onSelectEvent: (ev: Pick<InstanceEvent, 'instance' | 'event'> | null) => void;
   onClearInstanceFilter: () => void;
-  onInspectPort: (instancePath: string, portPath: string | null) => void;
+  onInspectPort: (
+    instancePath: string,
+    portPath: string | null,
+    sourceEvent?: InstanceEvent,
+  ) => void;
 }) {
   const { t, text } = useLocale();
   const railRef = useRef<HTMLElement | null>(null);
@@ -244,7 +252,12 @@ export function SchedulingTasksPanel({
   // Resolve active bucket cleanly
   const defaultTaskPath = useMemo(() => {
     if (highlightedEventPath) {
-      const hit = assembly.allEvents.find((ev) => ev.event === highlightedEventPath);
+      const hit =
+        (highlightedEventInstance
+          ? assembly.allEvents.find(
+              (ev) => ev.event === highlightedEventPath && ev.instance === highlightedEventInstance,
+            )
+          : null) ?? assembly.allEvents.find((ev) => ev.event === highlightedEventPath);
       if (hit) {
         if (hit.state === 'bound' && hit.task) return hit.task;
         if (hit.state === 'unbound') return UNBOUND_BUCKET_ID;
@@ -272,6 +285,7 @@ export function SchedulingTasksPanel({
     assembly.tasks,
     assembly.allEvents,
     highlightedEventPath,
+    highlightedEventInstance,
     instanceFilter,
     filteredUnbound.length,
     filteredUnknown.length,
@@ -305,20 +319,42 @@ export function SchedulingTasksPanel({
   const selectedEvent: InstanceEvent | null = useMemo(() => {
     if (displayedEvents.length === 0) return null;
     if (highlightedEventPath) {
-      const byHighlight = displayedEvents.find((ev) => ev.event === highlightedEventPath);
-      if (byHighlight) return byHighlight;
+      if (highlightedEventInstance) {
+        const byExact = displayedEvents.find(
+          (ev) => ev.event === highlightedEventPath && ev.instance === highlightedEventInstance,
+        );
+        if (byExact) return byExact;
+      } else {
+        const byHighlight = displayedEvents.find((ev) => ev.event === highlightedEventPath);
+        if (byHighlight) return byHighlight;
+      }
     }
     if (selectedEventKey) {
       const byKey = displayedEvents.find((ev) => eventIdentityKey(ev) === selectedEventKey);
       if (byKey) return byKey;
     }
     return displayedEvents[0];
-  }, [displayedEvents, highlightedEventPath, selectedEventKey]);
+  }, [displayedEvents, highlightedEventPath, highlightedEventInstance, selectedEventKey]);
 
   const selectedFullIndex =
     activeTaskGroup && selectedEvent ? activeTaskGroup.boundEvents.indexOf(selectedEvent) : -1;
   const selectedRowKey = selectedEvent ? eventIdentityKey(selectedEvent) : null;
   const selectedBusy = selectedRowKey !== null && reorderingKey === selectedRowKey;
+
+  // Restore keyboard focus to the exact selected Runnable row when returning from Port Assembly or history.
+  const lastRestoredNonceRef = useRef(0);
+  useEffect(() => {
+    if (focusRestoreNonce <= 0 || focusRestoreNonce === lastRestoredNonceRef.current) return;
+    if (!selectedRowKey || timelineMode) return;
+    const container = seqListRef.current;
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll<HTMLButtonElement>('[data-event-row]'));
+    const target = rows.find((row) => row.dataset.eventRow === selectedRowKey);
+    if (target) {
+      lastRestoredNonceRef.current = focusRestoreNonce;
+      target.focus({ preventScroll: false });
+    }
+  }, [focusRestoreNonce, selectedRowKey, timelineMode]);
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
     const staged = findStagedChange(c.changes, fieldId);
@@ -361,7 +397,7 @@ export function SchedulingTasksPanel({
       const targetEv = displayedEvents[nextIdx];
       if (targetEv) {
         setSelectedEventKey(eventIdentityKey(targetEv));
-        onSelectEventPath(targetEv.event);
+        onSelectEvent({ instance: targetEv.instance, event: targetEv.event });
       }
       rows[nextIdx].focus();
     }
@@ -811,7 +847,7 @@ export function SchedulingTasksPanel({
                     onKeyDown={handleRailKeyDown}
                     onClick={() => {
                       setSelectedEventKey(null);
-                      onSelectEventPath(null);
+                      onSelectEvent(null);
                       onSelectBucket(group.task.path);
                     }}
                   >
@@ -848,7 +884,7 @@ export function SchedulingTasksPanel({
                   onKeyDown={handleRailKeyDown}
                   onClick={() => {
                     setSelectedEventKey(null);
-                    onSelectEventPath(null);
+                    onSelectEvent(null);
                     onSelectBucket(UNBOUND_BUCKET_ID);
                   }}
                 >
@@ -874,7 +910,7 @@ export function SchedulingTasksPanel({
                   onKeyDown={handleRailKeyDown}
                   onClick={() => {
                     setSelectedEventKey(null);
-                    onSelectEventPath(null);
+                    onSelectEvent(null);
                     onSelectBucket(UNKNOWN_BUCKET_ID);
                   }}
                 >
@@ -1189,7 +1225,7 @@ export function SchedulingTasksPanel({
                         onKeyDown={(e) => handleSeqRowKeyDown(e, idx)}
                         onClick={() => {
                           setSelectedEventKey(rowKey);
-                          onSelectEventPath(ev.event);
+                          onSelectEvent({ instance: ev.instance, event: ev.event });
                         }}
                       >
                         <span className="sched-seq-stem" aria-hidden="true">
@@ -1259,7 +1295,11 @@ export function SchedulingTasksPanel({
                         type="button"
                         data-testid={`event-inspect-port-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`}
                         onClick={() =>
-                          onInspectPort(selectedEvent.instance, selectedEvent.sourcePort)
+                          onInspectPort(
+                            selectedEvent.instance,
+                            selectedEvent.sourcePort,
+                            selectedEvent,
+                          )
                         }
                       >
                         <GitFork size={13} aria-hidden="true" />
@@ -1349,7 +1389,7 @@ export function SchedulingTasksPanel({
             setBindDialog(null);
             onSelectBucket(taskPath);
             setSelectedEventKey(eventIdentityKey(appliedEvent));
-            onSelectEventPath(appliedEvent.event);
+            onSelectEvent({ instance: appliedEvent.instance, event: appliedEvent.event });
           }}
         />
       ) : null}
