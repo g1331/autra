@@ -525,12 +525,6 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
-.comm-status-cell-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
 
 /* Authoring Dialog candidate list */
 .gw-candidate-list {
