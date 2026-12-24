@@ -1164,7 +1164,7 @@ Schedule_tables {
         serde_json::json!(["Lin.h"])
     );
     let enabled = missing_json["enabledModules"].as_array().unwrap();
-    for expected in ["Lin", "LinIf", "LinSM"] {
+    for expected in ["Lin", "LinIf", "LinSM", "LSduR"] {
         assert!(
             enabled.iter().any(|item| item == expected),
             "expected {expected} in enabledModules: {enabled:?}"
@@ -1197,6 +1197,12 @@ Schedule_tables {
     let ready_json: serde_json::Value = serde_json::from_slice(&ready.stdout).unwrap();
     assert_eq!(ready_json["readyForConfigOnlyBuild"], true);
     assert_eq!(ready_json["missingRequiredHeaders"], serde_json::json!([]));
+    assert!(
+        ready_json["cmakeIntegrationSnippet"]
+            .as_str()
+            .unwrap()
+            .contains(r#"include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")"#)
+    );
     assert!(
         ready_json["requiredHeaders"]
             .as_array()

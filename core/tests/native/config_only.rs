@@ -105,6 +105,91 @@ OS_MEMMAP StatusType GetElapsedValue(
 }
 
 #[test]
+fn external_sdk_snippet_isolates_vendor_headers_and_keeps_gendata_strict_by_default() {
+    use autosar_config_core::integration::external_sdk::probe_external_sdk;
+
+    let scratch = Scratch::new();
+    let root = &scratch.0;
+    let plan = mainline::build(&mainline::inputs()).unwrap();
+    prepare_ecu_project_for_mode(
+        &plan,
+        tooling::native_target(),
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&root.join("gendata"))
+    .unwrap();
+    let bsw = root.join("bsw");
+    pure_bsw_include_dirs(&repo_root(), &bsw);
+    let sdk = root.join("sdk");
+    fs::create_dir_all(sdk.join("include")).unwrap();
+    let warning = "int read_value(int unused) { return 1; }\n";
+    fs::write(
+        sdk.join("include/Compiler.h"),
+        format!("static inline {warning}"),
+    )
+    .unwrap();
+    fs::write(bsw.join("Compiler.h"), "#error BSW shadowed the SDK\n").unwrap();
+    let snippet = probe_external_sdk(&plan, &sdk, None)
+        .unwrap()
+        .cmake_integration_snippet;
+    fs::write(
+        root.join("CMakeLists.txt"),
+        format!(
+            r#"cmake_minimum_required(VERSION 3.20)
+project(firmware LANGUAGES C)
+add_library(my_ecu_firmware STATIC firmware.c)
+set(AUTRA_BSW_INCLUDE_DIRS "${{CMAKE_CURRENT_LIST_DIR}}/bsw")
+{snippet}
+target_sources(autra_gendata PRIVATE check.c)
+"#
+        ),
+    )
+    .unwrap();
+    fs::write(root.join("firmware.c"), "#include <Compiler.h>\n").unwrap();
+    let check = root.join("check.c");
+    fs::write(&check, "#include <Compiler.h>\n").unwrap();
+    let cmake = tooling::cmake_executable();
+    let run = |args: &[&str], success: bool| {
+        let output = tooling::run_public_command(
+            Command::new(&cmake).args(args).current_dir(root),
+            root,
+            "sdk-cmake",
+            Duration::from_secs(60),
+        );
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.success(), success, "{args:?}: {log}");
+        log
+    };
+    run(&["-S", ".", "-B", "build", "-G", "Ninja"], true);
+    let build = ["--build", "build", "--verbose"];
+    let strict = run(&build, true);
+    assert!(
+        strict.contains("-std=c99") && strict.contains("-Werror"),
+        "{strict}"
+    );
+
+    // The same warning in an ordinary translation unit must still be fatal.
+    fs::write(check, warning).unwrap();
+    let failed = run(&build, false);
+    assert!(failed.contains("unused-parameter"), "{failed}");
+    run(
+        &["-S", ".", "-B", "build", "-DAUTRA_GENDATA_WERROR=OFF"],
+        true,
+    );
+    let relaxed = run(&build, true);
+    assert!(
+        relaxed.contains("-Wextra") && relaxed.contains("unused-parameter"),
+        "{relaxed}"
+    );
+}
+
+#[test]
 fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diagnostics() {
     let root = repo_root();
     let scratch = Scratch::new();

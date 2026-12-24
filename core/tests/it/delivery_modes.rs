@@ -462,6 +462,17 @@ fn config_only_zero_host_dependencies_across_all_module_profiles() {
         );
         assert!(seam_cmake.contains("autra_gendata"), "{name}");
         assert!(!seam_cmake.contains("FreeRTOS"), "{name}");
+        for entry in [&cmake, &seam_cmake] {
+            assert!(
+                entry.contains(r#"elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang""#),
+                "{name}"
+            );
+            assert!(entry.contains("if(AUTRA_GENDATA_WERROR)"), "{name}");
+            assert!(
+                !entry.contains("else()\n    target_compile_options(autra_gendata"),
+                "{name}"
+            );
+        }
 
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(out.join(GENDATA_MANIFEST_PATH)).unwrap()).unwrap();
