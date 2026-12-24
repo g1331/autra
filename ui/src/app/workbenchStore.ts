@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useSyncExternalStore } from 'react';
 import {
   initialDomains,
   reduceWorkbench,
@@ -58,23 +58,6 @@ export function createWorkbenchStore(initial: WorkbenchDomains = initialDomains(
 }
 
 export const WorkbenchStoreContext = createContext<WorkbenchStore | null>(null);
-
-export function useWorkbenchStore(): WorkbenchStore {
-  const store = useContext(WorkbenchStoreContext);
-  if (!store) throw new Error('useWorkbenchStore requires WorkbenchStoreContext');
-  return store;
-}
-
-export function useWorkbenchSlice<K extends WorkbenchSliceKey>(
-  store: WorkbenchStore,
-  slice: K,
-): WorkbenchDomains[K] {
-  return useSyncExternalStore(
-    store.subscribe,
-    () => store.getSlice(slice),
-    () => store.getSlice(slice),
-  );
-}
 
 export function useWorkbenchState(store: WorkbenchStore): WorkbenchState {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);

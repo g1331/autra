@@ -256,22 +256,6 @@ export function markNotificationReadById(
   return next;
 }
 
-export function markNotificationsReadByIds(
-  items: NotificationItem[],
-  ids: ReadonlySet<string>,
-): NotificationItem[] {
-  if (ids.size === 0) return items;
-  let changed = false;
-  const next = items.map((item) => {
-    if (!item.read && ids.has(item.id)) {
-      changed = true;
-      return { ...item, read: true };
-    }
-    return item;
-  });
-  return changed ? next : items;
-}
-
 export function markAllNotificationsReadList(items: NotificationItem[]): NotificationItem[] {
   if (!items.some((item) => !item.read)) return items;
   return items.map((item) => (item.read ? item : { ...item, read: true }));

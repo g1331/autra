@@ -106,13 +106,6 @@
   flex-shrink: 0;
 }
 
-.comm-filter-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
-}
 .comm-search-wrap {
   display: inline-flex;
   align-items: center;
@@ -142,9 +135,6 @@
 .comm-search-input:focus {
   border: 0;
   outline: none;
-}
-.comm-filter-spacer {
-  flex: 1;
 }
 .seg-group {
   display: inline-flex;
@@ -634,31 +624,6 @@
 }
 
 /* Column minimum widths protecting values & selects from truncation */
-.col-frame-name {
-  min-width: 170px;
-}
-.col-can-id {
-  width: 124px;
-}
-.col-format {
-  width: 136px;
-}
-.col-dlc {
-  width: 96px;
-}
-.col-dir {
-  width: 68px;
-}
-.col-period {
-  width: 116px;
-}
-.col-count {
-  width: 68px;
-}
-.col-layout-status {
-  width: 96px;
-}
-
 .col-sig-name {
   min-width: 185px;
 }
@@ -784,13 +749,6 @@
   margin-bottom: 6px;
   flex-wrap: wrap;
 }
-.comm-subhead-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  min-width: 0;
-}
 .comm-subhead-hint {
   font-size: 11.5px;
   color: var(--muted);
@@ -824,9 +782,6 @@
   padding: 0 6px;
   font-size: 11.5px;
   color: var(--primary);
-}
-.comm-gw-intro {
-  margin-bottom: 10px;
 }
 
 /* Channel Sub-Tab Switcher & Network Management Panel */

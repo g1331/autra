@@ -179,15 +179,12 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       '从已保存的标准输入生成目标中立的 AUTOSAR 配置与接口层，直接接入外部芯片 SDK、IAR、GreenHills 或 CMake 工程。',
     'shell.delivery.modeLabel': '交付形态',
     'shell.delivery.modeStandalone': '独立虚拟 ECU 工程',
-    'shell.delivery.modeStandaloneSummary': '含 FreeRTOS 主机仿真、完整 BSW 与交互测试台',
     'shell.delivery.modeConfigOnly': '纯配置层 (Config-Only / GenData)',
-    'shell.delivery.modeConfigOnlySummary': '仅标准配置头、PBcfg、RTE、MemMap 与轻量 CMake',
     'shell.delivery.modeCardHostSilTag': '主机 SIL',
     'shell.delivery.modeCardHostSil': '主机 FreeRTOS 仿真与交互测试台 · 需 C/CMake 工具链',
     'shell.delivery.modeCardConfigOnlyTag': '纯配置层',
     'shell.delivery.modeCardConfigOnly': '仅标准 *_Cfg.h / PBcfg / RTE / MemMap · 无需主机运行时',
     'shell.delivery.modeCardExternalSdkTitle': '外置芯片 SDK 接缝',
-    'shell.delivery.modeCardExternalSdkTag': 'SDK 校验',
     'shell.delivery.modeCardExternalSdk': '探测并编译校验本地商业 MCAL 头 · 基于纯配置层与外置目录',
     'shell.delivery.configOnlyBoundaryTitle': '纯配置层产物边界',
     'shell.delivery.configOnlyIncludedTitle': '包含的标准配置层产物',
@@ -228,7 +225,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkProbeFailedPath': '目标路径：{{path}}',
     'shell.delivery.externalSdkUnprobedHint':
       '已填写本地目录路径，尚未执行探测；请点击“探测外置 SDK”核验目录与必选标准头文件。',
-    'shell.delivery.externalSdkStatusReady': '必选头文件就绪',
     'shell.delivery.externalSdkStatusMissing': '缺失 {{count}} 项必选头',
     'shell.delivery.externalSdkScanSummary':
       '已扫描 {{entries}} 项（跳过 {{symlinks}} 处符号链接）',
@@ -513,10 +509,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.app.noSource': '原文未读取。',
     'shell.app.browser': '请在桌面应用中打开工作台。',
     'shell.app.noProject': '未打开工程',
-    'shell.app.standardEcu': '标准 ECU',
     'shell.app.sourceReadonly': '只读来源：配置修改不会写回本文件。',
     'shell.app.sourceTransaction': '修改请在配置对象中进行，保存时写回本文件。',
-    'shell.app.properties': '属性',
     'shell.app.references': '引用',
     'shell.app.changes': '差异',
     'shell.app.fieldHelp': '帮助',
@@ -808,11 +802,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       'Generate target-neutral standard AUTOSAR configuration and interface files for external MCU SDKs, IAR, GreenHills, or CMake projects.',
     'shell.delivery.modeLabel': 'Delivery mode',
     'shell.delivery.modeStandalone': 'Standalone Virtual ECU',
-    'shell.delivery.modeStandaloneSummary':
-      'Includes FreeRTOS host simulation, bundled BSW, and interactive testbench',
     'shell.delivery.modeConfigOnly': 'Config-Only / GenData',
-    'shell.delivery.modeConfigOnlySummary':
-      'Standard *_Cfg.h, *_PBcfg.c, RTE, MemMap, and minimal CMake only',
     'shell.delivery.modeCardHostSilTag': 'Host SIL',
     'shell.delivery.modeCardHostSil':
       'Host FreeRTOS SIL & testbench · requires local C/CMake toolchain',
@@ -820,7 +810,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.modeCardConfigOnly':
       'Target-neutral *_Cfg.h / PBcfg / RTE / MemMap · no host runtime needed',
     'shell.delivery.modeCardExternalSdkTitle': 'External Chip SDK Seam',
-    'shell.delivery.modeCardExternalSdkTag': 'SDK Seam',
     'shell.delivery.modeCardExternalSdk':
       'Probe & compile-check local vendor MCAL headers · Config-Only + SDK dir',
     'shell.delivery.configOnlyBoundaryTitle': 'Config-Only artifact boundary',
@@ -864,7 +853,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkProbeFailedPath': 'Target path: {{path}}',
     'shell.delivery.externalSdkUnprobedHint':
       'Local directory path entered but not yet probed. Run Probe external SDK to check the directory and required headers.',
-    'shell.delivery.externalSdkStatusReady': 'Required headers ready',
     'shell.delivery.externalSdkStatusMissing': 'Missing {{count}} required header(s)',
     'shell.delivery.externalSdkScanSummary':
       'Scanned {{entries}} entries ({{symlinks}} symlink(s) skipped)',
@@ -1160,12 +1148,10 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.app.noSource': 'Source text has not been read.',
     'shell.app.browser': 'Open the workbench in the desktop application.',
     'shell.app.noProject': 'No project open',
-    'shell.app.standardEcu': 'Standard ECU',
     'shell.app.sourceReadonly':
       'Read-only source: configuration changes are not written to this file.',
     'shell.app.sourceTransaction':
       'Edit in Configuration objects; saving writes the changes back to this file.',
-    'shell.app.properties': 'Properties',
     'shell.app.references': 'References',
     'shell.app.changes': 'Changes',
     'shell.app.fieldHelp': 'Help',

@@ -191,8 +191,7 @@
   display: none;
 }
 .section-actions,
-.inspector-actions,
-.field-actions {
+.inspector-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

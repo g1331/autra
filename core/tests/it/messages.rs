@@ -433,7 +433,7 @@ fn parse_product_message_calls(file_label: &str, source: &str) -> Vec<ProductMes
                 index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_');
             if !prev_is_ident {
                 let open = skip_ws_and_comments(bytes, index + needle.len());
-                if bytes.get(open) == Some(&b'(') {
+                if matches!(bytes.get(open), Some(b'(' | b'[' | b'{')) {
                     let line = bytes[..index].iter().filter(|&&b| b == b'\n').count() + 1;
                     let body_start = open + 1;
                     let mut cursor = body_start;
@@ -564,29 +564,48 @@ fn product_message_callsites_match_declared_template_placeholders() {
         })
         .collect();
 
-    let src_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let workspace_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("workspace root");
+    let scanned_roots = ["core/src", "src-tauri/src", "cli/src", "core-assets/src"];
     let mut files = Vec::new();
-    collect_rust_files(&src_root, &mut files);
+    for rel_root in scanned_roots {
+        let dir = workspace_root.join(rel_root);
+        assert!(
+            dir.is_dir(),
+            "expected workspace source directory {rel_root}"
+        );
+        collect_rust_files(&dir, &mut files);
+    }
 
-    let mut total_calls = 0usize;
+    let mut core_calls = 0usize;
+    let mut desktop_calls = 0usize;
     let mut layout_field_calls = 0usize;
     let mut type_map_calls = 0usize;
+    let mut desktop_open_failed_calls = 0usize;
     let mut mismatches = Vec::new();
 
     for path in files {
         let rel = path
-            .strip_prefix(&src_root)
+            .strip_prefix(workspace_root)
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
         let source = std::fs::read_to_string(&path).unwrap();
         for call in parse_product_message_calls(&rel, &source) {
-            total_calls += 1;
+            if rel.starts_with("core/src/") {
+                core_calls += 1;
+            } else if rel.starts_with("src-tauri/src/") {
+                desktop_calls += 1;
+            }
             if call.key == "backend.integration.communication.invalid_signal_layout_field" {
                 layout_field_calls += 1;
             }
             if call.key == "backend.integration.component.sr_unique_data_type_map_required" {
                 type_map_calls += 1;
+            }
+            if call.key == "backend.desktop.open_file_manager_failed" {
+                desktop_open_failed_calls += 1;
             }
 
             let Some(expected) = declared.get(&call.key) else {
@@ -608,7 +627,7 @@ fn product_message_callsites_match_declared_template_placeholders() {
 
             // `core/src/message.rs` intentionally supplies an extra `"other"` param in
             // `interpolation_does_not_reinterpret_user_text` to prove single-pass interpolation.
-            let allowed_extra_test_param = call.file == "message.rs"
+            let allowed_extra_test_param = call.file == "core/src/message.rs"
                 && call.key == "backend.test.evidence"
                 && provided == BTreeSet::from(["evidence".to_string(), "other".to_string()]);
 
@@ -622,11 +641,19 @@ fn product_message_callsites_match_declared_template_placeholders() {
     }
 
     assert!(
-        total_calls > 1000,
-        "expected scanner to inspect all core/src product_message! callsites, found {total_calls}"
+        core_calls > 1000,
+        "expected scanner to inspect all core/src product_message! callsites, found {core_calls}"
+    );
+    assert!(
+        desktop_calls > 100,
+        "expected scanner to inspect all src-tauri/src product_message! callsites, found {desktop_calls}"
     );
     assert_eq!(layout_field_calls, 6);
     assert_eq!(type_map_calls, 1);
+    assert!(
+        desktop_open_failed_calls >= 1,
+        "expected scanner to inspect backend.desktop.open_file_manager_failed callsites"
+    );
     assert!(
         mismatches.is_empty(),
         "product_message! placeholder mismatches:\n{}",

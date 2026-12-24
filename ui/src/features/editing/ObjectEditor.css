@@ -188,19 +188,6 @@
 .descriptor-field .field-help span {
   display: block;
 }
-.field-actions {
-  gap: 5px;
-}
-.field-actions button {
-  font-size: 11px;
-  padding: 3px 5px;
-  min-height: 24px;
-}
-.readonly-value {
-  user-select: text;
-  border-bottom: 1px solid var(--line);
-  padding: 8px 0;
-}
 .role-tag,
 .stage-pill {
   display: inline-flex;
@@ -316,18 +303,6 @@
 }
 .property-list dd {
   margin: 4px 0 0;
-}
-.copy-value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.copy-value > span {
-  min-width: 0;
-}
-.copy-value > button {
-  flex: none;
-  white-space: nowrap;
 }
 .form-fields {
   display: grid;
