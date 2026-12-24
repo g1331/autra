@@ -78,7 +78,7 @@ uv run --locked python -m autosar_tooling requirements
 | [LinIf](linif.md)、[LinSM](linsm.md)、[LinTrcv](lintrcv.md)、[Lin](lin.md) | LIN 主节点调度、状态管理、收发器与虚拟总线驱动 |
 | [E2E](e2e.md) | P01、P02、P05、通信监督与 Com 委托 |
 | [Crc](crc.md) | CRC 计算与供应方发布缺口 |
-| [MemIf](memif.md)、[Fee](fee.md)、[MemAcc](memacc.md)、[Fls](fls.md) | 持久化下层存储链（设备路由、双 Bank 仿真、地址区段仲裁与主机虚拟 NOR 扇区） |
+| [NvM](nvm.md)、[MemIf](memif.md)、[Fee](fee.md)、[MemAcc](memacc.md)、[Fls](fls.md) | 非易失持久化存储链（NVRAM 块管理、设备路由、双 Bank 仿真、地址区段仲裁与主机虚拟 NOR 扇区） |
 | [Gpt](gpt.md) | 通用定时器通道驱动与 OS 硬件计数器绑定 |
 | [EcuM](ecum.md) | ECU 生命周期状态机与唤醒事件校验 |
 | [WdgM](wdgm.md)、[WdgIf](wdgif.md)、[Wdg](wdg.md) | 看门狗监督栈（Alive/Deadline/Logical）与虚拟驱动 |

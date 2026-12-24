@@ -24,21 +24,21 @@ Dcm 使用自己的 `DCM_STATE`，跨模块调用与应用回调都在区外。�
 | 配置方式 | 使用 ECUC 工具生成可读配置源，只接纳 VARIANT-PRE-COMPILE，未选择的可选功能拒绝启用。已核对（配置模型）[Dcm]：SWS_BSW_00029、00116、00126、00157、00183、00237 |
 | 多分区 | 主线只允许一个分区；线程安全仍按模块协议验证，不由单 owner 假定替代。已核对（配置模型与源码）[Dcm]：SWS_BSW_00190–00192 |
 | 错误分类 | 原文表定义错误分类和类型描述格式；没有实现专有错误。已核对（原文与源码）[Dcm]：SWS_BSW_00073、00125、00144、00209 |
-| 开发错误开关 | DcmDevErrorDetect 由配置选择，开启后 Dcm_Init 的无效配置通过标准 Det_ReportError 报告。已核对（配置生成及初始化路径）[Dcm]：SWS_BSW_00042、00045、00049、00050；其他入口的 DET 覆盖差距 #773[Dcm]：SWS_BSW_00201、00203、00212、00243、00255 |
+| 开发错误开关 | DcmDevErrorDetect 由配置选择，开启后 Dcm_Init 的无效配置通过标准 Det_ReportError 报告。已核对（配置生成及初始化路径）[Dcm]：SWS_BSW_00042、00045、00049、00050；其他入口的 DET 覆盖差距 #1103[Dcm]：SWS_BSW_00201、00203、00212、00243、00255 |
 | 运行时错误 | Dcm 的接口 timeout／buffer-overflow 类别按其原文表核对。所选同步、静态长度接口不接纳 pending；正常 API 的容量拒绝返回规定的 BufReq／NRC，不伪装成异步 timeout；本模块未检测到需报告的运行时错误时不调用 Det。已核对（所选调用路径与原文条件）[Dcm]：SWS_BSW_00219、00222 |
 | 生产错误 | Dcm SWS §7.10.3／7.10.4 明确没有 production／extended production errors；没有 Dem event monitor。已核对（原文）[Dcm]：SWS_BSW_00046、00066、00143、00204–00208 |
 | 安全事件 | 开关位于 DcmGeneral，默认 false；主线拒绝启用及事件配置。已核对（配置模型）[Dcm]：SWS_BSW_00250；不适用（配置：ECUC_Dcm_01187=true）[Dcm]：SWS_BSW_00244、00251–00253、00258 |
 | 版本 API | DcmVersionInfoApi 默认 false，仅预编译选择。已核对（配置模型）[Dcm]：SWS_BSW_00051、00236；不适用（配置：ECUC_Dcm_00821=true）[Dcm]：SWS_BSW_00052、00064、00164 |
 | MetaData | 接收和配置均只接纳非 generic 的物理连接；generic ECU 地址配置拒绝。 不适用（配置：ECUC_Dcm_01081）[Dcm]：SWS_BSW_00239–00242 |
 | Post-build variation | 主线拒绝 link-time／post-build 模块变体。 不适用（配置：ECUC_Dcm_01082）[Dcm]：SWS_BSW_00226–00228 |
-| 发布版本信息 | 已核对（`Dcm.h`／`Dcm.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[Dcm]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #59[Dcm]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autra_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Dcm]：SWS_BSW_00162 |
-| MISRA | 差距 #58[Dcm]：SWS_BSW_00115 |
+| 发布版本信息 | 已核对（`Dcm.h`／`Dcm.c` 及 `release_contracts::direct_external_headers_refuse_only_missing_or_wrong_major_minor`）[Dcm]：SWS_BSW_00036；release 4.10.0 已发布，正式 vendor 身份仍为差距 #1099[Dcm]：SWS_BSW_00059、00161、00256；已核对（[软件发行政策](README.md#软件发行版本)、`Autra_Version.h` 及 `shared_software_owner_propagates_independent_component_upgrades`）[Dcm]：SWS_BSW_00162 |
+| MISRA | 差距 #1099[Dcm]：SWS_BSW_00115 |
 | 交付描述 Dcm 00001 | 已核对（artifacts::files 从交付公开头补齐真实入口，保留计划所选动态入口；descriptions::module_descriptions_include_delivered_public_entries 与固定 XSD oracle 检查实际交付 BSWMD）[Dcm]：SWS_BSW_00001 |
-| 交付描述 Dcm 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #64[Dcm]：SWS_BSW_00002 |
+| 交付描述 Dcm 00002 | 本文及对应模块规范篇记录当前模块接口、集成约束与范围。完整实现参考手册仍属差距。差距 #1099[Dcm]：SWS_BSW_00002 |
 | 交付描述 Dcm 00038 | 已核对（artifacts::exclusive_area 与 validate_areas 核对 Dcm 所选区域、实际 SchM Enter/Exit 声明及调用；mismatched_schm_declarations_and_calls_are_rejected_before_delivery 检查错配拒绝）[Dcm]：SWS_BSW_00038 |
-| SW-C 服务接口 | DCMServices 服务端口不由本次描述补全提供，保持原支持边界。差距 #187[Dcm]：SWS_BSW_00040 |
+| SW-C 服务接口 | DCMServices C/S 服务端口（GetSecurityLevel、GetSesCtrlType、ResetToDefaultSession、SetActiveDiagnostic）已在 `services.arxml`、BSWMD 映射及原生契约消费者中交付并核验（见 `core/tests/fixtures/bsw-contracts/rte_dcm_contract.c`、`core/tests/it/integration/diagnostics.rs`）。已核对（`services.arxml`、`rte_dcm_contract.c` 与 `diagnostics.rs`）[Dcm]：SWS_BSW_00040 |
 | 交付描述 Dcm 00054 | 已核对（计划 schedule.entities 记录任务、位置、周期与触发源，生成调度器按位置执行；见 selected_catalog_binds_standard_signatures_and_actual_periodic_producers）[Dcm]：SWS_BSW_00054 |
-| 交付描述 Dcm 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #64[Dcm]：SWS_BSW_00061 |
+| 交付描述 Dcm 00061 | ECUC 定义提供参数说明、值域、单位与默认值；配置支持范围见本表的配置条目。完整实现参考手册的配置章节仍属差距。差距 #1099[Dcm]：SWS_BSW_00061 |
 | 交付描述 Dcm 00238 | 已核对（artifacts 的 providedModeGroup 与 SwcBswMapping 保留 #186/#213 已交付关系；dcm_entities_declare_both_modes_for_every_possible_publisher 核对两个模式组及发布实体）[Dcm]：SWS_BSW_00238 |
 | Symbolic Name Value | Dcm_Cfg.h 导出所选接收／发送／连接／会话及协议符号；Ecu_RuntimeConfig.c 从 PduR_Cfg.h／ComM_Cfg.h 导入对端句柄。已核对（生成头与真实消费者）[Dcm]：SWS_BSW_00200 |
 

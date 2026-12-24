@@ -20,13 +20,13 @@
 - 已核对（`WdgIf.h` 定义设备与指针错误 0x01、0x03，经 `WdgIf_Types.h` 引入三种模式及标准类型）：SWS_WdgIf_00006, 00041, 00061。
 - 已核对（`WdgIf.h` 与 `WdgIf.c` 的版本查询服务 0x03，`Det.h` 提供开发错误接口）：SWS_WdgIf_00046, 00048。
 - 已核对（`emit/ecu_config/watchdog.rs` 将 `Wdg.h` 的两个驱动入口绑定到设备表）：SWS_WdgIf_00047。
-- `WdgIf.h` 将两个写接口声明为不同设备可重入，官方表列为不可重入。差距 #1059：SWS_WdgIf_00042, 00044。
-- `inspect/watchdog.rs` 仅查重并排序，允许稀疏索引。单设备仍走 `wdgif_find_device`，多设备线性查找的效率未验证。差距 #1059：SWS_WdgIf_00013, 00018, 00019, 00020。
+- `WdgIf.h` 将两个写接口声明为不同设备可重入，官方表列为不可重入。差距 #1101：SWS_WdgIf_00042, 00044。
+- `inspect/watchdog.rs` 仅查重并排序，允许稀疏索引。单设备仍走 `wdgif_find_device`，多设备线性查找的效率未验证。差距 #1101：SWS_WdgIf_00013, 00018, 00019, 00020。
 
 ### 配置
 
 - 已核对（`core/src/definitions/builtin_system_watchdog.rs` 中一个 General、至少一个 Device，DET 布尔值默认关闭，设备索引为 0–255，引用唯一 WdgGeneral；`watchdog.rs` 生成设备符号）：ECUC_WdgIf_00001, 00002, 00005, 00006, 00007。
-- 尚未证明只接受预编译变体。版本开关未裁剪 API，生成注释将版本开关误标为设备索引编号。差距 #1059：ECUC_WdgIf_00033, 00003。
+- 尚未证明只接受预编译变体。版本开关未裁剪 API，生成注释将版本开关误标为设备索引编号。差距 #1101：ECUC_WdgIf_00033, 00003。
 - 不适用（归属：官方文档自身排除的上游需求集合）：SWS_WdgIf_NA_00999。
 
 ## MISRA 记录

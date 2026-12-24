@@ -3,8 +3,8 @@
 固定依据为 [AUTOSAR CP R24-11 CAN State Manager](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf)。
 
 - 不适用（归属：AUTOSAR 上游需求映射）：SWS_CanSM_NA_00001–00003。
-- 差距 #1068：SWS_CanSM_00399–00401、00413–00422、00436–00462、00472–00486、00607–00634。CanSM.c 尚未调用收发器服务，仍须补齐 CanTrcv 的模式、唤醒标志和 PN 回调，并接通 EcuM 唤醒验证。
-- 差距 #1068：ECUC_CanSM_00137、00344。提供收发器引用与选择性唤醒配置。
+- 差距 #1081：SWS_CanSM_00399–00401、00413–00422、00436–00462、00472–00486、00607–00634。CanSM.c 尚未调用收发器服务，仍须补齐 CanTrcv 的模式、唤醒标志和 PN 回调，并接通 EcuM 唤醒验证。
+- 差距 #1081：ECUC_CanSM_00137、00344。提供收发器引用与选择性唤醒配置。
 
 ## 无收发器网络的状态与时序
 

@@ -93,7 +93,7 @@ MISRA 2013主文R8.2（Required，页64–66／PDF72–74）仍要求声明参�
 已核对（所选 generation 参数明确关闭 measurement、calibration、emulation，输出 MC-Support NONE）：SWS_Rte_03903、03971、03942。
 启用能力与独立开启 measurement/calibration 的工具模式仍未支持，见其他生成能力。
 
-差距 #58：SWS_Rte_01168。
+差距 #1099：SWS_Rte_01168。
 
 已核对（源码：Rte.h 的固定标准状态值与 bit accessor、直接 C/S 的 application error 转发、const instance 类型）：SWS_Rte_02593、02573、07143、01058、02594、04582、01060、01064、01317、01061、01065、02739、02757、08065、08725、08726、08551、01389、02571、02312、91176。
 
