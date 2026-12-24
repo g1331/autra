@@ -258,3 +258,7 @@ add_test(NAME fim_polling COMMAND test_fim_polling)
 add_executable(test_xcp test_xcp.c)
 target_link_libraries(test_xcp PRIVATE bsw_reference unity)
 add_test(NAME xcp COMMAND test_xcp)
+
+add_executable(test_xcp_header test_xcp_header.c)
+target_link_libraries(test_xcp_header PRIVATE bsw_reference unity)
+add_test(NAME xcp_header COMMAND test_xcp_header)

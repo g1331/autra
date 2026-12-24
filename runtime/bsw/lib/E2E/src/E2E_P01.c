@@ -170,21 +170,33 @@ E2E_P01Check(const E2E_P01ConfigType *config, E2E_P01CheckStateType *state, cons
         boolean correct = FALSE;
         if (state->NewDataAvailable) {
             counter = E2E_ReadNibble(data, config->CounterOffset);
-            const uint8 crc = E2E_P01Crc(config, data, counter);
-            correct = (counter < 15u) && (data[config->CRCOffset / 8u] == crc);
-            if (config->DataIDMode == E2E_P01_DATAID_NIBBLE) {
-                const uint8 nibble = E2E_ReadNibble(data, config->DataIDNibbleOffset);
-                correct = correct && (nibble == (config->DataID >> 8u));
+            if (counter >= 15u) {
+                /* PRS Figure 6.58: saturate MaxDeltaCounter before rejecting counter 0xF. */
+                if (state->MaxDeltaCounter < 14u) {
+                    state->MaxDeltaCounter++;
+                } else {
+                    state->MaxDeltaCounter = 14u;
+                }
+                result = E2E_E_INPUTERR_WRONG;
+            } else {
+                const uint8 crc = E2E_P01Crc(config, data, counter);
+                correct = data[config->CRCOffset / 8u] == crc;
+                if (config->DataIDMode == E2E_P01_DATAID_NIBBLE) {
+                    const uint8 nibble = E2E_ReadNibble(data, config->DataIDNibbleOffset);
+                    correct = correct && (nibble == (config->DataID >> 8u));
+                }
             }
         }
-        E2E_CheckSequence(
-            state,
-            counter,
-            correct,
-            14u,
-            config->MaxDeltaCounterInit,
-            config->MaxNoNewOrRepeatedData,
-            config->SyncCounterInit);
+        if (result == E2E_E_OK) {
+            E2E_CheckSequence(
+                state,
+                counter,
+                correct,
+                14u,
+                config->MaxDeltaCounterInit,
+                config->MaxNoNewOrRepeatedData,
+                config->SyncCounterInit);
+        }
     }
     return result;
 }

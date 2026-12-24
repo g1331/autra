@@ -216,15 +216,26 @@ FIM_CODE void FiM_Init(const FiM_ConfigType *FiMConfigPtr)
 FIM_CODE void FiM_DemInit(void)
 {
     SchM_Enter_FiM_FIM_STATE();
-    const boolean prepared = fim_phase == FIM_PREPARED;
-    if (prepared) {
+    const boolean initialized = fim_phase != FIM_OFF;
+    if (initialized) {
+        fim_phase = FIM_PREPARED;
+        /* Invalidate any in-flight reads and clear stale inhibition counts before recomputing. */
+        for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
+            ++fim_revision[i];
+        }
+        for (uint32 i = 0u; i < FIM_FID_COUNT; ++i) {
+            fim_counts[i] = 0u;
+        }
+        for (uint32 i = 0u; i < FIM_LINK_COUNT; ++i) {
+            fim_inhibited[i] = FALSE;
+        }
         for (uint32 i = 0u; i < FIM_EVENT_COUNT; ++i) {
             FiM_Update(i);
         }
         fim_phase = FIM_READY;
     }
     SchM_Exit_FiM_FIM_STATE();
-    if (!prepared) {
+    if (!initialized) {
         FiM_Report(3u, FIM_E_UNINIT);
     }
 }

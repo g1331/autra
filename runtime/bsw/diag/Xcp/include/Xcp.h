@@ -21,12 +21,22 @@
  * ============================================================================ */
 
 #include "Xcp_Version.h"
+#include "ComStack_Types.h"
 #include "Xcp_Types.h"
 #include "MemMap_Version.h"
 
 /* ============================================================================
  *  [02] VERSION CHECKS
  * ============================================================================ */
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || \
+    !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)
+#error "Xcp.h -> ComStack_Types.h: missing AUTOSAR release"
+#elif (COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \
+    (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Xcp.h -> ComStack_Types.h: incompatible AUTOSAR release"
+#endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
@@ -52,6 +62,30 @@
  * Ownership: Configuration and objects have static lifetime.
  */
 XCP_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr);
+
+/** Accept one command.
+ * @param[in] RxPduId Receive handle.
+ * @param[in] PduInfoPtr Command payload.
+ * @par Return
+ * None.
+ * Preconditions: Initialized channel.
+ * Context: Communication callback.
+ * Reentrancy: Non-reentrant for the same channel.
+ * Ownership: Borrowed data are consumed before return.
+ */
+XCP_CODE void Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+
+/** Release the outstanding response.
+ * @param[in] TxPduId Transmit handle.
+ * @param[in] result Lower layer result.
+ * @par Return
+ * None.
+ * Preconditions: Initialized channel.
+ * Context: Communication callback.
+ * Reentrancy: Non-reentrant for the same channel.
+ * Ownership: Borrowed data are consumed before return.
+ */
+XCP_CODE void Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #define XCP_STOP_SEC_CODE
 #include "Xcp_MemMap.h"

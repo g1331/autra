@@ -1216,4 +1216,48 @@ fn fim_generates_selected_tables_and_rejects_invalid_relations() {
         );
         assert!(build(&invalid).is_err(), "accepted {after}");
     }
+    // SWS_Fim_CONSTR_00001: FiMInhibitionConfiguration without FiMInhEventRef or FiMInhSumRef.
+    let mut empty_rule = sources.clone();
+    xml_edit(
+        &mut empty_rule,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", "DisableBrake"),
+        |xml| {
+            let start = xml.find("<ECUC-REFERENCE-VALUE><DEFINITION-REF DEST=\"ECUC-REFERENCE-DEF\">/AUTOSAR/EcucDefs/FiM/FiMConfigSet/FiMInhibitionConfiguration/FiMInhEventRef").unwrap();
+            let end = start
+                + xml[start..].find("</ECUC-REFERENCE-VALUE>").unwrap()
+                + "</ECUC-REFERENCE-VALUE>".len();
+            format!("{}{}", &xml[..start], &xml[end..])
+        },
+    );
+    super::single_component::rejected_at(
+        &empty_rule,
+        "FIM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/FiM/Set/DisableBrake",
+    );
+    // ECUC_FiM_00091: exceeding FiMMaxSummaryEvents limit.
+    let mut too_many_summaries = sources;
+    let summary = subtree(
+        &too_many_summaries,
+        "ecuc.arxml",
+        "ECUC-CONTAINER-VALUE",
+        "Summary",
+    );
+    let extra_summary = summary.replace(
+        "<SHORT-NAME>Summary</SHORT-NAME>",
+        "<SHORT-NAME>SummaryExtra</SHORT-NAME>",
+    );
+    change(
+        &mut too_many_summaries,
+        "ecuc.arxml",
+        &summary,
+        &format!("{summary}{extra_summary}"),
+    );
+    super::single_component::rejected_at(
+        &too_many_summaries,
+        "FIM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/FiM/FimGeneral",
+    );
 }
