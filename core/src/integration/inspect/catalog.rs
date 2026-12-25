@@ -662,6 +662,7 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "Ecu_HostBusSM_GetCurrentComMode"
                 | "Ecu_HostBusSM_ApplyMode"
                 | "Ecu_HostBusSM_ConfirmMode"
+                | "Ecu_HostBusSM_ConfirmControllerMode"
                 | "Ecu_HostBusSM_ControllerModeIndication"
                 | "Ecu_HostBusSM_ControllerBusOff"
                 | "isOsStarted"
