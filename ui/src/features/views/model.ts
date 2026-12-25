@@ -133,8 +133,12 @@ export {
 } from './model/shared';
 export {
   formatSignalScaling,
+  lookupFrameDbcMeta,
+  parseDbcFrameMetadataFromArxml,
   parseDbcSignalMetadataFromArxml,
+  type FrameDbcMeta,
   type SignalScalingMeta,
+  type SignalValueDescription,
 } from './model/signalScaling';
 export {
   PERIPHERAL_IO_IDS,

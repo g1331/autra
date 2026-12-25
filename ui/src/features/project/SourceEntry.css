@@ -612,6 +612,48 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+.dbc-import-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dbc-encoding-field {
+  min-width: 170px;
+  max-width: 220px;
+  margin-top: 0;
+}
+.dbc-comments-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--canvas);
+}
+.dbc-comments-preview-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+}
+.dbc-comments-preview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text);
+}
+.dbc-comments-preview-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .dbc-fd-tag {
   padding: 1px 5px;
   border-radius: 3px;

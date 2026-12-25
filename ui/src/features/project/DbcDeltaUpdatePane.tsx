@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import type { DbcFieldDiff, DbcMessageDelta } from '../../ipc/types';
+import type { DbcFieldDiff, DbcMessageDelta, NetworkTextEncoding } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -16,9 +16,11 @@ import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
+  buildDbcEncodingSelectOptions,
   deltaKindClass,
   deltaKindSigil,
   formatCanIdHex,
+  formatDbcEncodingName,
   referenceCategoryKey,
 } from './dbcDialogHelpers';
 
@@ -31,6 +33,7 @@ export type DbcDeltaUpdatePaneController = Pick<
   | 'dbcDeltaChannels'
   | 'dbcDeltaDiffPath'
   | 'dbcDeltaEcuNode'
+  | 'dbcDeltaEncoding'
   | 'dbcDeltaPath'
   | 'dbcDeltaPreview'
   | 'dbcDeltaTargetChannel'
@@ -38,6 +41,7 @@ export type DbcDeltaUpdatePaneController = Pick<
   | 'previewDbcDeltaUpdate'
   | 'setDbcDeltaDiffPath'
   | 'setDbcDeltaEcuNode'
+  | 'setDbcDeltaEncoding'
   | 'setDbcDeltaPath'
   | 'setDbcDeltaTargetChannel'
 >;
@@ -221,6 +225,34 @@ export function DbcDeltaUpdatePane({
               </button>
             </DisabledTooltip>
           </div>
+        </div>
+
+        <div className="dbc-delta-field dbc-delta-field-encoding">
+          <div className="dbc-add-label-row">
+            <span className="dbc-delta-label">{t('workflow.dbc.encoding')}</span>
+            {(c.dbcDeltaEncoding ?? 'auto') === 'auto' && preview?.detectedEncoding ? (
+              <span
+                className="dbc-encoding-detected mono"
+                data-testid="dbc-delta-detected-encoding"
+              >
+                {formatDbcEncodingName(preview.detectedEncoding)}
+              </span>
+            ) : null}
+          </div>
+          <SelectField
+            name="dbcDeltaEncoding"
+            ariaLabel={t('workflow.dbc.encoding')}
+            value={c.dbcDeltaEncoding ?? 'auto'}
+            options={buildDbcEncodingSelectOptions(t('workflow.dbc.encodingAuto'))}
+            disabled={Boolean(c.busy)}
+            onValueChange={(next) => {
+              const enc = next as NetworkTextEncoding;
+              c.setDbcDeltaEncoding(enc);
+              if (c.dbcDeltaPath.trim() && c.dbcDeltaTargetChannel.trim()) {
+                void c.previewDbcDeltaUpdate({ encoding: enc });
+              }
+            }}
+          />
         </div>
 
         <div className="dbc-delta-field dbc-delta-field-ecu">

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import type { DbcMessageSummary, DbcNameRemap } from '../../ipc/types';
+import type { DbcMessageSummary, DbcNameRemap, NetworkTextEncoding } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -21,9 +21,11 @@ import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
   DATA_BITRATE_KBPS_PRESETS,
   NOMINAL_BITRATE_KBPS_PRESETS,
+  buildDbcEncodingSelectOptions,
   classifyDbcAddBlockers,
   formatBitrateKbpsLabel,
   formatCanIdHex,
+  formatDbcEncodingName,
   isChannelNameTaken,
   isValidArxmlShortName,
 } from './dbcDialogHelpers';
@@ -37,6 +39,7 @@ export type DbcChannelAddPaneController = Pick<
   | 'dbcAddDataBitrate'
   | 'dbcAddDiffPath'
   | 'dbcAddEcuNode'
+  | 'dbcAddEncoding'
   | 'dbcAddFdMode'
   | 'dbcAddNominalBitrate'
   | 'dbcAddPath'
@@ -48,6 +51,7 @@ export type DbcChannelAddPaneController = Pick<
   | 'setDbcAddDataBitrate'
   | 'setDbcAddDiffPath'
   | 'setDbcAddEcuNode'
+  | 'setDbcAddEncoding'
   | 'setDbcAddFdMode'
   | 'setDbcAddNominalBitrate'
   | 'setDbcAddPath'
@@ -128,6 +132,11 @@ function renderAddedMessageRow(msg: DbcMessageSummary, t: ReturnType<typeof useL
           </span>
         </span>
       </div>
+      {msg.comment ? (
+        <div className="dbc-delta-msg-comment" title={msg.comment}>
+          {msg.comment}
+        </div>
+      ) : null}
       {msg.signals.length > 0 ? (
         <ul className="dbc-delta-sig-list">
           {msg.signals.map((sig) => (
@@ -151,6 +160,11 @@ function renderAddedMessageRow(msg: DbcMessageSummary, t: ReturnType<typeof useL
                   {sig.unit ? ` · ${sig.unit}` : ''}
                 </span>
               </div>
+              {sig.comment ? (
+                <div className="dbc-delta-sig-comment" title={sig.comment}>
+                  {sig.comment}
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -323,6 +337,34 @@ export function DbcChannelAddPane({
                 </button>
               </DisabledTooltip>
             </div>
+          </div>
+
+          <div className="dbc-delta-field dbc-delta-field-encoding">
+            <div className="dbc-add-label-row">
+              <span className="dbc-delta-label">{t('workflow.dbc.encoding')}</span>
+              {(c.dbcAddEncoding ?? 'auto') === 'auto' && preview?.detectedEncoding ? (
+                <span
+                  className="dbc-encoding-detected mono"
+                  data-testid="dbc-add-detected-encoding"
+                >
+                  {formatDbcEncodingName(preview.detectedEncoding)}
+                </span>
+              ) : null}
+            </div>
+            <SelectField
+              name="dbcAddEncoding"
+              ariaLabel={t('workflow.dbc.encoding')}
+              value={c.dbcAddEncoding ?? 'auto'}
+              options={buildDbcEncodingSelectOptions(t('workflow.dbc.encodingAuto'))}
+              disabled={Boolean(c.busy)}
+              onValueChange={(next) => {
+                const enc = next as NetworkTextEncoding;
+                c.setDbcAddEncoding(enc);
+                if (c.dbcAddPath.trim()) {
+                  void c.previewDbcChannelAddition({ encoding: enc });
+                }
+              }}
+            />
           </div>
 
           <div className="dbc-delta-field dbc-delta-field-ecu">

@@ -266,6 +266,14 @@ function useWorkbenchController() {
         dbcDeltaDiffPath: '',
       });
     },
+    setDbcDeltaEncoding: (next: import('../ipc/types').NetworkTextEncoding) => {
+      session.patchState({
+        dbcDeltaEncoding: next,
+        dbcDeltaPreview: null,
+        dbcDeltaPreviewInputs: null,
+        dbcDeltaDiffPath: '',
+      });
+    },
     setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
     setDbcDialogMode: (next: DbcDialogMode) => {
       if (next === 'delta' && session.stateRef.current.dbcDeltaChannels.length === 0) return;
@@ -326,6 +334,15 @@ function useWorkbenchController() {
     setDbcAddDataBitrate: (next: string) => {
       session.patchState({
         dbcAddDataBitrate: next,
+        dbcAddPreview: null,
+        dbcAddPreviewInputs: null,
+        dbcAddPreviewRequest: null,
+        dbcAddDiffPath: '',
+      });
+    },
+    setDbcAddEncoding: (next: import('../ipc/types').NetworkTextEncoding) => {
+      session.patchState({
+        dbcAddEncoding: next,
         dbcAddPreview: null,
         dbcAddPreviewInputs: null,
         dbcAddPreviewRequest: null,

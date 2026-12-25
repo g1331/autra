@@ -12,7 +12,7 @@ pub(super) use types::render_types;
 
 use super::parse::{
     ParsedChannel, ParsedDbcBundle, ParsedMessage, ParsedSignal, ParsedSignalGroup, format_f64,
-    parse_dbc_bundle, read_channel_inputs,
+    parse_dbc_bundle, parse_dbc_bundle_with_encoding, read_channel_inputs,
 };
 use super::{DbcDirection, DbcProjectCreationPreview, DbcProjectCreationRequest, DbcTextInput};
 use crate::Workspace;
@@ -292,7 +292,8 @@ pub fn preview_dbc_project_creation(
         return Err(crate::product_message!("backend.dbc.ecu_node_required"));
     }
     let inputs = read_channel_inputs(&request.channels)?;
-    let bundle = parse_dbc_bundle(&inputs, Some(ecu_node))?;
+    let encoding = request.encoding.unwrap_or_default();
+    let bundle = parse_dbc_bundle_with_encoding(&inputs, Some(ecu_node), encoding)?;
     if !bundle.report.conflicts.is_empty() {
         let mut messages = vec![crate::product_message!(
             "backend.dbc.import_blocked_by_conflicts",
@@ -326,6 +327,8 @@ pub fn preview_dbc_project_creation(
     let mut digest = Sha256::new();
     digest.update(b"dbc-import-v1\0");
     digest.update(ecu_node.as_bytes());
+    digest.update(b"\0");
+    digest.update(encoding.as_str().as_bytes());
     for input in &inputs {
         digest.update((input.channel_name.len() as u64).to_le_bytes());
         digest.update(input.channel_name.as_bytes());

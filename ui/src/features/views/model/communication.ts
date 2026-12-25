@@ -20,8 +20,8 @@ import {
   resolveChannelForCanIfPdu,
 } from './canChannels';
 import type { CommChannelInfo } from './canChannels';
-import { formatSignalScaling, lookupSignalScaling } from './signalScaling';
-import type { SignalScalingMeta } from './signalScaling';
+import { formatSignalScaling, lookupFrameDbcMeta, lookupSignalScaling } from './signalScaling';
+import type { FrameDbcMeta, SignalScalingMeta, SignalValueDescription } from './signalScaling';
 import {
   effectiveFieldLexeme,
   findStagedChange,
@@ -55,6 +55,8 @@ export type CommSignalView = BitSignalInput & {
   unit: string;
   scaleText: string;
   scalingMeta: SignalScalingMeta | null;
+  comment: string | null;
+  valueDescriptions: readonly SignalValueDescription[];
   timeoutMs: number | null;
   firstTimeoutMs: number | null;
   startBitField: FieldDescriptor | null;
@@ -81,6 +83,7 @@ export type CommFrameView = {
   dlc: number;
   direction: 'TX' | 'RX';
   periodText: string;
+  comment: string | null;
   objectId: string | null;
   comPduObjectId: string | null;
   canIdField: FieldDescriptor | null;
@@ -144,6 +147,7 @@ type CommCacheEntry = {
   marks: ReadonlyMap<string, ObjectMarks>;
   savedValues: Readonly<Record<string, string>> | null;
   scalingBySignal: ReadonlyMap<string, SignalScalingMeta> | null;
+  frameMetaByFrame: ReadonlyMap<string, FrameDbcMeta> | null;
   result: CommunicationModel;
 };
 
@@ -156,6 +160,7 @@ export function buildCommunicationModel(
   marks: ReadonlyMap<string, ObjectMarks>,
   savedValues: Readonly<Record<string, string>> | null,
   scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
+  frameMetaByFrame?: ReadonlyMap<string, FrameDbcMeta> | null,
 ): CommunicationModel {
   if (!projection) {
     return {
@@ -169,6 +174,7 @@ export function buildCommunicationModel(
     };
   }
   const normalizedScaling = scalingBySignal && scalingBySignal.size > 0 ? scalingBySignal : null;
+  const normalizedFrames = frameMetaByFrame && frameMetaByFrame.size > 0 ? frameMetaByFrame : null;
   const bucket = communicationModelCache.get(projection);
   const hit = bucket?.find(
     (entry) =>
@@ -176,7 +182,8 @@ export function buildCommunicationModel(
       sameArrayOrBothEmpty(entry.changes, changes) &&
       entry.marks === marks &&
       entry.savedValues === savedValues &&
-      entry.scalingBySignal === normalizedScaling,
+      entry.scalingBySignal === normalizedScaling &&
+      entry.frameMetaByFrame === normalizedFrames,
   );
   if (hit) return hit.result;
   const result = computeCommunicationModel(
@@ -186,6 +193,7 @@ export function buildCommunicationModel(
     marks,
     savedValues,
     normalizedScaling,
+    normalizedFrames,
   );
   const entry: CommCacheEntry = {
     inspection,
@@ -193,6 +201,7 @@ export function buildCommunicationModel(
     marks,
     savedValues,
     scalingBySignal: normalizedScaling,
+    frameMetaByFrame: normalizedFrames,
     result,
   };
   if (bucket) {
@@ -211,6 +220,7 @@ function computeCommunicationModel(
   marks: ReadonlyMap<string, ObjectMarks>,
   savedValues: Readonly<Record<string, string>> | null,
   scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
+  frameMetaByFrame?: ReadonlyMap<string, FrameDbcMeta> | null,
 ): CommunicationModel {
   const lookup = indexProjection(projection);
   const plan = inspection?.description ?? null;
@@ -372,6 +382,8 @@ function computeCommunicationModel(
       unit: scalingMeta?.unit || startBitField?.unit || 'raw',
       scaleText: formatSignalScaling(scalingMeta, planSig?.nativeType),
       scalingMeta,
+      comment: scalingMeta?.comment?.trim() || null,
+      valueDescriptions: scalingMeta?.valueDescriptions ?? [],
       timeoutMs,
       firstTimeoutMs,
       startBitField,
@@ -567,6 +579,8 @@ function computeCommunicationModel(
           unit: scalingMeta?.unit || 'raw',
           scaleText: formatSignalScaling(scalingMeta, pSig.nativeType),
           scalingMeta,
+          comment: scalingMeta?.comment?.trim() || null,
+          valueDescriptions: scalingMeta?.valueDescriptions ?? [],
           timeoutMs: pSig.deadlineMs,
           firstTimeoutMs: null,
           startBitField: null,
@@ -619,10 +633,12 @@ function computeCommunicationModel(
       (comPduObj ? (marks.get(comPduObj.objectId)?.errors ?? 0) : 0) +
       groupErrors;
 
+    const frameName = comPduObj?.shortName ?? obj.shortName;
+    const frameMeta = lookupFrameDbcMeta(frameMetaByFrame, frameName, primaryPlanSig?.frame);
     frames.push({
       id: obj.objectId,
       channelId,
-      name: comPduObj?.shortName ?? obj.shortName,
+      name: frameName,
       canIdDisplay,
       canIdRaw,
       idType: isExtended ? '29-bit' : '11-bit',
@@ -631,6 +647,7 @@ function computeCommunicationModel(
       dlc,
       direction: isTx ? 'TX' : 'RX',
       periodText,
+      comment: frameMeta?.comment?.trim() || null,
       objectId: obj.objectId,
       comPduObjectId: comPduObj?.objectId ?? null,
       canIdField,
@@ -690,6 +707,8 @@ function computeCommunicationModel(
           unit: scalingMeta?.unit || 'raw',
           scaleText: formatSignalScaling(scalingMeta, sig.nativeType),
           scalingMeta,
+          comment: scalingMeta?.comment?.trim() || null,
+          valueDescriptions: scalingMeta?.valueDescriptions ?? [],
           timeoutMs: sig.deadlineMs ?? null,
           firstTimeoutMs: null,
           startBitField: null,
@@ -706,10 +725,16 @@ function computeCommunicationModel(
       });
       const dlc = Math.max(1, Math.min(64, first.dlc || 8));
       const analysis = analyzeFrameBitLayout(dlc, signals);
+      const fallbackName = framePath.split('/').at(-1) ?? framePath;
+      const fallbackMeta = lookupFrameDbcMeta(
+        frameMetaByFrame,
+        fallbackName,
+        first.frame ?? framePath,
+      );
       frames.push({
         id: framePath,
         channelId,
-        name: framePath.split('/').at(-1) ?? framePath,
+        name: fallbackName,
         canIdDisplay: formatHexIdentifier(first.canId, first.extended ? 8 : 3),
         canIdRaw: String(first.canId ?? ''),
         idType: first.extended ? '29-bit' : '11-bit',
@@ -722,6 +747,7 @@ function computeCommunicationModel(
           : first.deadlineMs
             ? `T: ${first.deadlineMs} ms`
             : '—',
+        comment: fallbackMeta?.comment?.trim() || null,
         objectId: first.canIfPdu
           ? (lookup.objectByPath.get(first.canIfPdu)?.objectId ?? null)
           : null,

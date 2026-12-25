@@ -63,7 +63,8 @@ export function DbcDeltaDialog({
         (c.dbcDeltaPreviewInputs?.targetChannel ?? preview.clusterPath).trim() &&
       c.dbcDeltaPath.trim() === (c.dbcDeltaPreviewInputs?.dbcPath ?? preview.dbcPath).trim() &&
       c.dbcDeltaPath.trim().length > 0 &&
-      c.dbcDeltaEcuNode.trim() === (c.dbcDeltaPreviewInputs?.ecuNode ?? preview.ecuNode).trim(),
+      c.dbcDeltaEcuNode.trim() === (c.dbcDeltaPreviewInputs?.ecuNode ?? preview.ecuNode).trim() &&
+      (c.dbcDeltaEncoding ?? 'auto') === (c.dbcDeltaPreviewInputs?.encoding ?? 'auto'),
     );
 
     footerBlocked = blockingCount > 0;
@@ -113,7 +114,8 @@ export function DbcDeltaDialog({
       c.dbcAddEcuNode.trim() === bound.ecuNode.trim() &&
       c.dbcAddFdMode === bound.fdMode &&
       c.dbcAddNominalBitrate.trim() === bound.nominalBitrate.trim() &&
-      c.dbcAddDataBitrate.trim() === bound.dataBitrate.trim(),
+      c.dbcAddDataBitrate.trim() === bound.dataBitrate.trim() &&
+      (c.dbcAddEncoding ?? 'auto') === (bound.encoding ?? 'auto'),
     );
 
     footerBlocked = blockingCount > 0;

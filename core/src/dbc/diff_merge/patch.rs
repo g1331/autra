@@ -1101,6 +1101,7 @@ fn patch_modified_frame(
             || has_field("canId")
             || has_field("transmitter")
             || has_field("cycleTimeMs")
+            || has_field("comment")
         {
             let xml = &model.files[loc.file_idx].1;
             let entries = frame_admin_entries(incoming);
@@ -1287,6 +1288,8 @@ fn patch_modified_signal(
             || has_field("max")
             || has_field("unit")
             || has_field("receivers")
+            || has_field("comment")
+            || has_field("valueTable")
         {
             let xml = &model.files[loc.file_idx].1;
             let entries = signal_admin_entries(incoming);
@@ -1730,6 +1733,11 @@ fn signal_admin_entries(sig: &ParsedSignal) -> Vec<(&'static str, String)> {
     ];
     if let Some(comment) = &sig.comment {
         entries.push(("comment", comment.clone()));
+    }
+    if !sig.value_descriptions.is_empty()
+        && let Ok(encoded) = serde_json::to_string(&sig.value_descriptions)
+    {
+        entries.push(("valueTable", encoded));
     }
     entries
 }

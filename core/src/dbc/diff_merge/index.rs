@@ -47,6 +47,8 @@ pub(in crate::dbc) struct ExistingSignal {
     pub(super) max: String,
     pub(super) unit: String,
     pub(super) receivers: Vec<String>,
+    pub(super) comment: Option<String>,
+    pub(super) value_descriptions: Vec<crate::dbc::DbcValueDescription>,
     pub(super) timeout_ms: u32,
     pub(in crate::dbc) i_signal_path: String,
     pub(in crate::dbc) system_signal_path: Option<String>,
@@ -94,6 +96,7 @@ pub(in crate::dbc) struct ExistingFrame {
     pub(super) receive: bool,
     pub(super) transmitter: String,
     pub(super) cycle_time_ms: Option<u32>,
+    pub(super) comment: Option<String>,
     pub(super) com_tx_period_ms: Option<u32>,
     pub(in crate::dbc) triggering_path: String,
     pub(in crate::dbc) pdu_triggering_path: Option<String>,
@@ -748,6 +751,22 @@ pub(in crate::dbc) fn inspect_workspace_comm(
                         .unwrap_or_else(|| "0".into()),
                     unit: raw_sig.meta.get("unit").cloned().unwrap_or_default(),
                     receivers,
+                    comment: raw_sig
+                        .meta
+                        .get("comment")
+                        .cloned()
+                        .filter(|c| !c.is_empty()),
+                    value_descriptions: raw_sig
+                        .meta
+                        .get("valueTable")
+                        .and_then(|raw| {
+                            serde_json::from_str::<Vec<crate::dbc::DbcValueDescription>>(raw).ok()
+                        })
+                        .map(|mut list| {
+                            list.sort_by_key(|entry| entry.value);
+                            list
+                        })
+                        .unwrap_or_default(),
                     timeout_ms,
                     i_signal_path: mapping.i_signal_ref.clone(),
                     system_signal_path: raw_sig.system_signal_ref.clone(),
@@ -868,6 +887,11 @@ pub(in crate::dbc) fn inspect_workspace_comm(
                 receive,
                 transmitter,
                 cycle_time_ms,
+                comment: raw_frame
+                    .meta
+                    .get("comment")
+                    .cloned()
+                    .filter(|c| !c.is_empty()),
                 com_tx_period_ms: com_ipdu.and_then(|c| c.tx_period_ms),
                 triggering_path: trig.path,
                 pdu_triggering_path: trig.pdu_trigger_ref,

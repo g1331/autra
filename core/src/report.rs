@@ -878,6 +878,7 @@ BO_ 512 StatusMsg: 8 BodyEcu
                 channel_name: "MainCan".to_owned(),
                 path: dbc_path.to_string_lossy().into_owned(),
             }],
+            encoding: None,
         })
         .unwrap();
         Workspace::create_dbc_project_previewed(&preview).unwrap()

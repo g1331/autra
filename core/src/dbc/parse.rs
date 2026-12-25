@@ -1,9 +1,10 @@
 use super::{
     DbcChannelInput, DbcChannelSummary, DbcDirection, DbcFinding, DbcFindingCode,
     DbcInspectionReport, DbcMessageSummary, DbcNoticeSeverity, DbcSignalSummary, DbcTextInput,
-    channel_source_id, frame_source_id, occupied_bits, signal_group_source_id, signal_source_id,
-    valid_wire_length,
+    DbcValueDescription, channel_source_id, frame_source_id, occupied_bits, signal_group_source_id,
+    signal_source_id, valid_wire_length,
 };
+use crate::NetworkTextEncoding;
 use crate::message::LocalizedText;
 use can_dbc::{
     AttributeDefinition, AttributeValue, AttributeValueType, ByteOrder, Dbc, Message, MessageId,
@@ -40,6 +41,7 @@ pub(crate) struct ParsedSignal {
     pub unit: String,
     pub receivers: Vec<String>,
     pub comment: Option<String>,
+    pub value_descriptions: Vec<DbcValueDescription>,
     pub timeout_ms: u32,
     pub supported: bool,
 }
@@ -76,6 +78,7 @@ pub(crate) struct ParsedChannel {
     pub channel_name: String,
     pub source_id: String,
     pub file_name: String,
+    pub detected_encoding: NetworkTextEncoding,
     pub nominal_bitrate: u32,
     pub nominal_bitrate_explicit: bool,
     pub fd_enabled: bool,
@@ -97,8 +100,17 @@ pub fn inspect_dbc_files(
     channels: &[DbcChannelInput],
     ecu_node: Option<&str>,
 ) -> Result<DbcInspectionReport, LocalizedText> {
+    inspect_dbc_files_with_encoding(channels, ecu_node, NetworkTextEncoding::Auto)
+}
+
+/// Inspect one or more `.dbc` files on disk using an explicit text encoding (or `Auto`).
+pub fn inspect_dbc_files_with_encoding(
+    channels: &[DbcChannelInput],
+    ecu_node: Option<&str>,
+    encoding: NetworkTextEncoding,
+) -> Result<DbcInspectionReport, LocalizedText> {
     let inputs = read_channel_inputs(channels)?;
-    Ok(parse_dbc_bundle(&inputs, ecu_node)?.report)
+    Ok(parse_dbc_bundle_with_encoding(&inputs, ecu_node, encoding)?.report)
 }
 
 /// Inspect one or more in-memory `.dbc` byte buffers (used by tests and callers).
@@ -106,7 +118,16 @@ pub fn inspect_dbc_texts(
     channels: &[DbcTextInput],
     ecu_node: Option<&str>,
 ) -> Result<DbcInspectionReport, LocalizedText> {
-    Ok(parse_dbc_bundle(channels, ecu_node)?.report)
+    inspect_dbc_texts_with_encoding(channels, ecu_node, NetworkTextEncoding::Auto)
+}
+
+/// Inspect one or more in-memory `.dbc` byte buffers using an explicit text encoding (or `Auto`).
+pub fn inspect_dbc_texts_with_encoding(
+    channels: &[DbcTextInput],
+    ecu_node: Option<&str>,
+    encoding: NetworkTextEncoding,
+) -> Result<DbcInspectionReport, LocalizedText> {
+    Ok(parse_dbc_bundle_with_encoding(channels, ecu_node, encoding)?.report)
 }
 
 pub(crate) fn read_channel_inputs(
@@ -150,11 +171,15 @@ pub(crate) fn read_channel_inputs(
     Ok(inputs)
 }
 
-fn parse_single_dbc(input: &DbcTextInput) -> Result<Dbc, LocalizedText> {
+fn parse_single_dbc(
+    input: &DbcTextInput,
+    encoding: NetworkTextEncoding,
+) -> Result<(Dbc, NetworkTextEncoding), LocalizedText> {
     if input.bytes.is_empty() {
         return Err(crate::product_message!("backend.dbc.empty_file"));
     }
-    let text = crate::network_text::decode(&input.bytes);
+    let decoded = crate::network_text::decode_with_encoding(&input.bytes, encoding);
+    let text = decoded.text;
     if text.trim().is_empty() {
         return Err(crate::product_message!(
             "backend.dbc.parse_failed",
@@ -180,31 +205,49 @@ fn parse_single_dbc(input: &DbcTextInput) -> Result<Dbc, LocalizedText> {
             "file" => &input.file_name
         ));
     }
-    Ok(dbc)
+    Ok((dbc, decoded.encoding))
 }
 
 pub(crate) fn parse_dbc_bundle(
     inputs: &[DbcTextInput],
     ecu_node: Option<&str>,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
-    parse_dbc_bundle_with_options(inputs, ecu_node, true)
+    parse_dbc_bundle_with_encoding(inputs, ecu_node, NetworkTextEncoding::Auto)
 }
 
+pub(crate) fn parse_dbc_bundle_with_encoding(
+    inputs: &[DbcTextInput],
+    ecu_node: Option<&str>,
+    encoding: NetworkTextEncoding,
+) -> Result<ParsedDbcBundle, LocalizedText> {
+    parse_dbc_bundle_with_options(inputs, ecu_node, true, encoding)
+}
+
+#[cfg(test)]
 pub(crate) fn parse_dbc_bundle_for_delta(
     inputs: &[DbcTextInput],
     ecu_node: Option<&str>,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
-    parse_dbc_bundle_with_options(inputs, ecu_node, false)
+    parse_dbc_bundle_for_delta_with_encoding(inputs, ecu_node, NetworkTextEncoding::Auto)
+}
+
+pub(crate) fn parse_dbc_bundle_for_delta_with_encoding(
+    inputs: &[DbcTextInput],
+    ecu_node: Option<&str>,
+    encoding: NetworkTextEncoding,
+) -> Result<ParsedDbcBundle, LocalizedText> {
+    parse_dbc_bundle_with_options(inputs, ecu_node, false, encoding)
 }
 
 fn parse_dbc_bundle_with_options(
     inputs: &[DbcTextInput],
     ecu_node: Option<&str>,
     require_rx_signals: bool,
+    encoding: NetworkTextEncoding,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
     summarize_dbc_bundle(
         inputs,
-        inputs.iter().map(parse_single_dbc),
+        inputs.iter().map(|input| parse_single_dbc(input, encoding)),
         ecu_node,
         require_rx_signals,
     )
@@ -214,8 +257,9 @@ pub(super) fn parse_dbc_for_channel_addition(
     input: &DbcTextInput,
     explicit_node: Option<&str>,
     default_node: &str,
+    encoding: NetworkTextEncoding,
 ) -> Result<(ParsedDbcBundle, bool), LocalizedText> {
-    let dbc = parse_single_dbc(input)?;
+    let (dbc, detected_encoding) = parse_single_dbc(input, encoding)?;
     let nodes = dbc_nodes(&dbc);
     let matched = explicit_node.is_none() && nodes.contains(default_node);
     let selected = explicit_node
@@ -228,7 +272,7 @@ pub(super) fn parse_dbc_for_channel_addition(
         });
     let bundle = summarize_dbc_bundle(
         std::slice::from_ref(input),
-        std::iter::once(Ok(dbc)),
+        std::iter::once(Ok((dbc, detected_encoding))),
         selected,
         false,
     )?;
@@ -237,7 +281,7 @@ pub(super) fn parse_dbc_for_channel_addition(
 
 fn summarize_dbc_bundle(
     inputs: &[DbcTextInput],
-    databases: impl Iterator<Item = Result<Dbc, LocalizedText>>,
+    databases: impl Iterator<Item = Result<(Dbc, NetworkTextEncoding), LocalizedText>>,
     ecu_node: Option<&str>,
     require_rx_signals: bool,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
@@ -276,10 +320,11 @@ fn summarize_dbc_bundle(
                 ),
             });
         }
-        let dbc = dbc?;
+        let (dbc, detected_encoding) = dbc?;
         let channel = analyze_channel(
             &channel_name,
             &input.file_name,
+            detected_encoding,
             &dbc,
             selected_ecu.as_deref(),
             &mut unsupported_items,
@@ -379,6 +424,8 @@ fn summarize_dbc_bundle(
                     unit: signal.unit.clone(),
                     timeout_ms: (signal.timeout_ms > 0).then_some(signal.timeout_ms),
                     supported: signal.supported,
+                    comment: signal.comment.clone(),
+                    value_descriptions: signal.value_descriptions.clone(),
                 });
             }
             if mapped_sig_count > 0 {
@@ -400,6 +447,7 @@ fn summarize_dbc_bundle(
                 cycle_time_ms: message.cycle_time_ms,
                 mapped_signal_count: mapped_sig_count,
                 total_signal_count: u32::try_from(message.signals.len()).unwrap_or(u32::MAX),
+                comment: message.comment.clone(),
                 signals: sig_summaries,
             });
         }
@@ -413,6 +461,7 @@ fn summarize_dbc_bundle(
             channel_name: channel.channel_name.clone(),
             source_id: channel.source_id.clone(),
             file_name: channel.file_name.clone(),
+            detected_encoding: channel.detected_encoding,
             nominal_bitrate: channel.nominal_bitrate,
             fd_enabled: channel.fd_enabled,
             data_bitrate: channel.data_bitrate,
@@ -515,6 +564,7 @@ fn dbc_nodes(dbc: &Dbc) -> BTreeSet<String> {
 fn analyze_channel(
     channel_name: &str,
     file_name: &str,
+    detected_encoding: NetworkTextEncoding,
     dbc: &Dbc,
     ecu_node: Option<&str>,
     unsupported: &mut Vec<DbcFinding>,
@@ -834,6 +884,7 @@ fn analyze_channel(
         channel_name: channel_name.to_owned(),
         source_id: channel_source_id(channel_name),
         file_name: file_name.to_owned(),
+        detected_encoding,
         nominal_bitrate,
         nominal_bitrate_explicit: explicit_nominal_bitrate.is_some(),
         fd_enabled: any_fd,
@@ -1104,6 +1155,20 @@ impl MessageSignalAnalysis<'_> {
             .cloned()
             .collect();
 
+        let mut value_descriptions: Vec<DbcValueDescription> = dbc
+            .value_descriptions_for_signal(msg.id, &sig.name)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(|vd| DbcValueDescription {
+                        value: vd.id,
+                        description: vd.description.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        value_descriptions.sort_by_key(|entry| entry.value);
+
         ParsedSignal {
             name: sig.name.clone(),
             source_id: signal_source_id(channel_name, extended, can_id, &sig.name),
@@ -1121,6 +1186,7 @@ impl MessageSignalAnalysis<'_> {
             unit: sig.unit.clone(),
             receivers,
             comment: dbc.signal_comment(msg.id, &sig.name).map(str::to_owned),
+            value_descriptions,
             timeout_ms,
             supported: supported && valid_len,
         }
