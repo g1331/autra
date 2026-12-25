@@ -402,6 +402,17 @@ export function TestbenchUdsConsole({
     parsedKey.ok &&
     parsedKey.bytes.length > 0 &&
     parsedKey.bytes.length <= keyMaxPayload;
+  const sendKeyDisabledReason = !canInteract
+    ? t('editor.testbench.secSendKeyDisabledNotRunning')
+    : !activeSec
+      ? t('editor.testbench.secNotConfigured')
+      : !parsedKey.ok
+        ? t('editor.testbench.secSendKeyDisabledInvalidHex')
+        : parsedKey.bytes.length === 0
+          ? t('editor.testbench.secSendKeyDisabledEmpty')
+          : parsedKey.bytes.length > keyMaxPayload
+            ? t('editor.testbench.secSendKeyDisabledTooLong', { max: keyMaxPayload })
+            : undefined;
 
   // 0x2E Write DID parsing
   const parsedDidWrite = useMemo(() => parseHexPayload(didWriteHex), [didWriteHex]);
@@ -1175,6 +1186,7 @@ export function TestbenchUdsConsole({
                                 type="button"
                                 className="primary-button"
                                 disabled={!canSendKey}
+                                title={!canSendKey ? sendKeyDisabledReason : undefined}
                                 onClick={() => {
                                   if (!parsedKey.ok) return;
                                   setLastSentKeyHex(parsedKey.hex);

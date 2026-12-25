@@ -262,6 +262,15 @@ export function IntegrationDelivery({
             <button
               type="button"
               disabled={busy || !native || !canRestoreDefaults}
+              title={
+                busy
+                  ? t('shell.busy', { operation: text(controller.busy) })
+                  : !native
+                    ? t('controller.error.desktopRequired')
+                    : !canRestoreDefaults
+                      ? t('shell.delivery.defaultPathsActive')
+                      : undefined
+              }
               data-testid="delivery-restore-defaults"
               onClick={() => controller.restoreDeliveryDefaults?.()}
             >

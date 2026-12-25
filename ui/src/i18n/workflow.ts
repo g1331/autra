@@ -194,7 +194,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.addStatSignals': '{{count}} 信号',
     'workflow.dbc.addStatRemapped': '{{count}} 项重映射',
     'workflow.dbc.addBlockingBanner':
-      '检测到 {{count}} 项阻断问题（如 Classic CAN 下存在 >8B 帧、通道名冲突或未选本 ECU 节点），已禁用确认新增通道。',
+      '检测到 {{count}} 项 DBC 导入冲突（如 Classic CAN 下存在 >8B 帧、通道名冲突或未选本 ECU 节点），已禁用确认新增通道。',
+    'workflow.dbc.addBlockingBannerWorkspace':
+      '检测到 {{count}} 项既有工作区校验约束（如 BswM 或组件装配等工程约束），请先修复下方阻断项后再新增通道。',
+    'workflow.dbc.addBlockingBannerMixed':
+      '检测到 {{dbcCount}} 项 DBC 导入冲突与 {{workspaceCount}} 项既有工作区校验约束，已禁用确认新增通道。',
     'workflow.dbc.addBlockingHeading': '阻断告警（{{count}}）',
     'workflow.dbc.addRemapHeading': '名称重映射对照表（{{count}} 项跨通道冲突已自动隔离）',
     'workflow.dbc.addRemapColKind': '类型',
@@ -686,7 +690,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.addStatSignals': '{{count}} signals',
     'workflow.dbc.addStatRemapped': '{{count}} remapped',
     'workflow.dbc.addBlockingBanner':
-      'Blocked by {{count}} issue(s) (such as >8B frames in Classic CAN, channel name conflict, or missing ECU node); confirm is disabled.',
+      'Blocked by {{count}} DBC import issue(s) (such as >8B frames in Classic CAN, channel name conflict, or missing ECU node); confirm is disabled.',
+    'workflow.dbc.addBlockingBannerWorkspace':
+      'Blocked by {{count}} pre-existing workspace validation constraint(s) (such as BswM or composition contracts); resolve the blocking findings below before adding the channel.',
+    'workflow.dbc.addBlockingBannerMixed':
+      'Blocked by {{dbcCount}} DBC import issue(s) and {{workspaceCount}} pre-existing workspace constraint(s); confirm is disabled.',
     'workflow.dbc.addBlockingHeading': 'Blocking alerts ({{count}})',
     'workflow.dbc.addRemapHeading':
       'Name remapping table ({{count}} cross-channel collision(s) isolated)',

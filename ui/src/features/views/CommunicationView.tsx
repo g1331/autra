@@ -660,7 +660,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
       {/* Channel Tabs + Gateway Tab */}
       <div className="comm-tab-strip">
-        <div className="comm-tab-list" role="tablist" aria-label={t('editor.comm.channelTabs')}>
+        <div
+          className="comm-tab-list"
+          role="tablist"
+          aria-label={t('editor.comm.channelTabs')}
+          data-allow-hscroll="true"
+        >
           {comm.channels.map((ch, idx) => (
             <ContextMenu.Root key={ch.id}>
               <ContextMenu.Trigger asChild>

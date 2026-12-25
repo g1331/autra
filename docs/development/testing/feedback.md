@@ -5,7 +5,7 @@
 | 改动范围 | 推荐本地命令 |
 | --- | --- |
 | 仅文档（`*.md`） | `just quality` |
-| `ui/` 前端 | `just test-ui`、`npm --prefix ui run build` |
+| `ui/` 前端 | `just test-ui`、`npm --prefix ui run build`、`npm --prefix ui run ui:review`（视觉与核心任务回归，见 [desktop.md](desktop.md)） |
 | `core/` 配置与生成 | `just test-core` + `just lint` 中的 core Clippy 命令 |
 | `src-tauri/` 或 IPC | `just test-desktop`、`just ipc-check` |
 | `runtime/` 或 C emitter | `just test-core`、`just test-native`、Cppcheck MISRA（见 [generated-c.md](generated-c.md)） |

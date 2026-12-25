@@ -1164,6 +1164,12 @@ export const editorResources: {
     'editor.testbench.secRecallKey': '回填上次密钥',
     'editor.testbench.copySeedAria': '复制当前种子 Hex',
     'editor.testbench.secNoFakeKeygenHint': '密钥算法由用户 app/ 实现，工作台不内置伪造算 Key。',
+    'editor.testbench.secSendKeyDisabledNotRunning':
+      '请先启动虚拟 ECU 并确保配置已最新后再发送密钥。',
+    'editor.testbench.secSendKeyDisabledEmpty': '请先输入由用户 app/ 算法计算的密钥 Hex 后再发送。',
+    'editor.testbench.secSendKeyDisabledInvalidHex':
+      '密钥格式无效，请输入偶数位十六进制字节（如 12 34 56 78）。',
+    'editor.testbench.secSendKeyDisabledTooLong': '密钥长度超过 UDS 缓冲区上限（最多 {{max}} B）。',
     'editor.testbench.didSelectLabel': '目标 DID',
     'editor.testbench.didReadBtn': '读取 DID ({{hex}})',
     'editor.testbench.didLastRead': '最近读值:',
@@ -3130,6 +3136,14 @@ export const editorResources: {
     'editor.testbench.copySeedAria': 'Copy latest seed hex',
     'editor.testbench.secNoFakeKeygenHint':
       'Key verification lives in user app/; the workbench never embeds a fake keygen.',
+    'editor.testbench.secSendKeyDisabledNotRunning':
+      'Start the virtual ECU with up-to-date configuration before sending a key.',
+    'editor.testbench.secSendKeyDisabledEmpty':
+      'Enter the key hex computed by user app/ before sending.',
+    'editor.testbench.secSendKeyDisabledInvalidHex':
+      'Invalid key hex; enter even-length hexadecimal bytes (for example, 12 34 56 78).',
+    'editor.testbench.secSendKeyDisabledTooLong':
+      'Key payload exceeds UDS buffer limit (max {{max}} B).',
     'editor.testbench.didSelectLabel': 'Target DID',
     'editor.testbench.didReadBtn': 'Read DID ({{hex}})',
     'editor.testbench.didLastRead': 'Last read:',

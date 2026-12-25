@@ -140,6 +140,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.directoryHintConfigOnly':
       '默认预填工程下的 generated 目录；纯配置层仅刷新受控 GenData 目录，保留用户应用与外部工程文件。',
     'shell.delivery.customPathHint': '已记住本机自定义目录（仅存于本机设置，不写入工程仓库）。',
+    'shell.delivery.defaultPathsActive': '当前已使用工程默认交付目录。',
     'shell.drop.title': '松开以打开或导入',
     'shell.drop.subtitle': '支持 .autra 工程文件、workbench-project.json、.dbc、.ldf 或 .arxml',
     'shell.drop.unsupported':
@@ -536,6 +537,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.app.unapplied': '未应用的更改',
     'shell.app.unsaved': '未保存',
     'shell.app.nativeExecution': '本机可运行',
+    'shell.app.compilerMissing': '缺少编译器',
+    'shell.app.environmentBlocked': '运行环境异常',
     'shell.app.noNativeExecution': '本机不可运行',
     'shell.app.updateAvailableShort': '可更新 {{version}}',
     'shell.app.updateDownloadingShort': '正在更新 {{percent}}%',
@@ -759,6 +762,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       'Defaults to the generated folder under the project root; config-only refreshes managed GenData folders while preserving user application and external project files.',
     'shell.delivery.customPathHint':
       'Custom local directory remembered (stored locally, never written to the project repository).',
+    'shell.delivery.defaultPathsActive': 'Project default delivery directories are already active.',
     'shell.drop.title': 'Drop to open or import',
     'shell.drop.subtitle':
       'Supports .autra projects, workbench-project.json, .dbc, .ldf, or .arxml',
@@ -1177,6 +1181,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.app.unapplied': 'Unapplied changes',
     'shell.app.unsaved': 'Unsaved',
     'shell.app.nativeExecution': 'Runs on this computer',
+    'shell.app.compilerMissing': 'Compiler missing',
+    'shell.app.environmentBlocked': 'Environment blocked',
     'shell.app.noNativeExecution': 'Cannot run on this computer',
     'shell.app.updateAvailableShort': 'Update {{version}}',
     'shell.app.updateDownloadingShort': 'Updating {{percent}}%',

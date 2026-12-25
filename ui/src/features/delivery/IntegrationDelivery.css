@@ -183,7 +183,7 @@ label.checkbox-field > input[type='checkbox'] {
 }
 .delivery-mode-card-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
@@ -196,9 +196,8 @@ label.checkbox-field > input[type='checkbox'] {
   font-size: 12.5px;
   line-height: 1.3;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .delivery-mode-card-title > svg {
   flex: none;
