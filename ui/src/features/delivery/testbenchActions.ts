@@ -168,7 +168,11 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
             ? {
                 notice: {
                   tone: 'info',
-                  text: message('editor.testbench.externalKeptNotice'),
+                  text: message(
+                    outcome.reloadedFiles.length > 0
+                      ? 'editor.testbench.externalKeptNotice'
+                      : 'editor.testbench.externalKeptNoAppReloadNotice',
+                  ),
                 },
               }
             : {}),

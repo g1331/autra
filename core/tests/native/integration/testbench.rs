@@ -708,3 +708,172 @@ fn virtual_ecu_session_host_batch_v3_dual_channel_isolation() {
 
     session.stop().expect("stop dual-channel session");
 }
+
+#[test]
+fn virtual_ecu_external_did_c_edit_reload_and_rebuild_returns_updated_did_without_reopen() {
+    use autosar_config_core::Workspace;
+    use autosar_config_core::arxml::diagnostics::{DiagnosticChange, DidRequest};
+    use autosar_config_core::arxml::{ExternalReloadMode, ExternalSourceKind};
+    use autosar_config_core::integration::testbench::TestbenchStaleReason;
+    use autosar_config_core::prepared::prepare_ecu_project_for_workspace;
+
+    let scratch = Scratch::new();
+    let project_dir = scratch.0.join("DidReloadProject");
+
+    // 1. Create a workspace with custom DID 0xF195 (4 bytes), save, and scaffold application/*.c.
+    let mut workspace = Workspace::create(&project_dir, "DidReloadEcu").unwrap();
+    workspace
+        .apply_diagnostic_change(
+            &DiagnosticChange::Did(DidRequest {
+                id: "0xF195".into(),
+                name: "CustomBuildId".into(),
+                length: Some(4),
+                writable: Some(false),
+                read_sessions: None,
+                write_sessions: None,
+                write_security: None,
+                data_ref: None,
+                byte_offset: None,
+                use_port: None,
+                read_callback: Some("ReadCustomBuildId".into()),
+                write_callback: None,
+                nvm_block: None,
+            }),
+            None,
+        )
+        .unwrap();
+    workspace.save().unwrap();
+    let mut workspace = workspace.with_app_scaffold().unwrap();
+
+    // 2. Build and launch the real compiled virtual ECU (v1) and assert 22 F1 95 -> 62 F1 95 00 00 00 00.
+    let plan_v1 = workspace.saved_integration_plan().unwrap();
+    let catalog_v1 = TestbenchCatalog::from_plan(plan_v1.description());
+    let gen_v1 = scratch.0.join("gen-v1");
+    prepare_ecu_project_for_workspace(&workspace, &plan_v1, tooling::native_target(), false)
+        .unwrap()
+        .generate(&gen_v1)
+        .unwrap();
+    let build_v1 = scratch.0.join("build-v1");
+    let binary_v1 = sealed_builds::host_batch(&gen_v1, &build_v1);
+
+    let mut session_v1 = VirtualEcuSession::start(
+        binary_v1,
+        gen_v1,
+        build_v1,
+        "did-reload-v1".into(),
+        catalog_v1,
+        None,
+    )
+    .expect("start v1 virtual ECU session");
+    let v1_turn = session_v1
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: "22 F1 95".into(),
+                label: Some("Read DID 0xF195 before edit".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("send UDS 22 F1 95 on v1");
+    let v1_rsp = v1_turn.uds_response.expect("v1 UDS response");
+    assert_eq!(v1_rsp.status, UdsResponseStatus::Positive);
+    assert_eq!(v1_rsp.did, Some(0xF195));
+    assert_eq!(
+        v1_rsp.response_hex.as_deref(),
+        Some("62 F1 95 00 00 00 00"),
+        "initial compiled virtual ECU must return four zero bytes for DID 0xF195"
+    );
+    session_v1.stop().expect("stop v1 session cleanly");
+
+    // 3. Externally edit application/*.c on disk while keeping the EXACT same Workspace open.
+    let manifest = workspace.project_manifest().unwrap().clone();
+    let app_rel = manifest.application_inputs[0].path.clone();
+    let app_abs = project_dir.join(&app_rel);
+    let original_c = fs::read_to_string(&app_abs).unwrap();
+    assert!(
+        original_c.contains("ReadCustomBuildId"),
+        "expected ReadCustomBuildId callback in {app_rel}:\n{original_c}"
+    );
+    let fn_pos = original_c.find("ReadCustomBuildId").unwrap();
+    let body_open = original_c[fn_pos..].find('{').unwrap() + fn_pos;
+    let body_close = original_c[body_open..].find('}').unwrap() + body_open;
+    let updated_c = format!(
+        "{}{{\n    Data[0] = 0x41u;\n    Data[1] = 0x42u;\n    Data[2] = 0x43u;\n    Data[3] = 0x44u;\n    return E_OK;\n}}{}",
+        &original_c[..body_open],
+        &original_c[body_close + 1..],
+    );
+    fs::write(&app_abs, &updated_c).unwrap();
+
+    // 4. Verify external change detection AND stale / un-reloaded build rejection.
+    let check = workspace.inspect_external_changes().unwrap();
+    assert!(check.has_changes);
+    assert!(!check.has_unsaved_edits);
+    assert_eq!(check.changed_files.len(), 1);
+    assert_eq!(check.changed_files[0].path, app_rel);
+    assert_eq!(check.changed_files[0].kind, ExternalSourceKind::Application);
+    assert!(workspace.verify_saved_sources().is_err());
+
+    let rejected = workspace
+        .saved_integration_plan()
+        .err()
+        .expect("un-reloaded plan must be rejected after external C edit");
+    assert_eq!(rejected[0].code, "SOURCE_CHANGED");
+    assert_eq!(rejected[0].file.as_deref(), Some(app_rel.as_str()));
+
+    let stale_snapshot = session_v1.snapshot(
+        TestbenchFreshness::Stale,
+        Some(TestbenchStaleReason::ExternalChanges),
+    );
+    assert_eq!(stale_snapshot.freshness, TestbenchFreshness::Stale);
+    assert_eq!(
+        stale_snapshot.stale_reason,
+        Some(TestbenchStaleReason::ExternalChanges)
+    );
+
+    // 5. Reload external sources on the EXACT same Workspace (no reopen), rebuild, and verify 62 F1 95 41 42 43 44.
+    let reloaded = workspace
+        .reload_external_sources(ExternalReloadMode::ReloadAll)
+        .unwrap();
+    assert_eq!(reloaded.reloaded_files, vec![app_rel]);
+    assert!(!reloaded.kept_unsaved_edits);
+    assert!(!workspace.inspect_external_changes().unwrap().has_changes);
+
+    let plan_v2 = workspace.saved_integration_plan().unwrap();
+    let catalog_v2 = TestbenchCatalog::from_plan(plan_v2.description());
+    let gen_v2 = scratch.0.join("gen-v2");
+    prepare_ecu_project_for_workspace(&workspace, &plan_v2, tooling::native_target(), false)
+        .unwrap()
+        .generate(&gen_v2)
+        .unwrap();
+    let build_v2 = scratch.0.join("build-v2");
+    let binary_v2 = sealed_builds::host_batch(&gen_v2, &build_v2);
+
+    let mut session_v2 = VirtualEcuSession::start(
+        binary_v2,
+        gen_v2,
+        build_v2,
+        "did-reload-v2".into(),
+        catalog_v2,
+        None,
+    )
+    .expect("start v2 virtual ECU session after reload and rebuild");
+    let v2_turn = session_v2
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: "22 F1 95".into(),
+                label: Some("Read DID 0xF195 after external C reload".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("send UDS 22 F1 95 on v2");
+    let v2_rsp = v2_turn.uds_response.expect("v2 UDS response");
+    assert_eq!(v2_rsp.status, UdsResponseStatus::Positive);
+    assert_eq!(v2_rsp.did, Some(0xF195));
+    assert_eq!(
+        v2_rsp.response_hex.as_deref(),
+        Some("62 F1 95 41 42 43 44"),
+        "reloaded and rebuilt virtual ECU must return updated DID 0xF195 bytes (ABCD)"
+    );
+    session_v2.stop().expect("stop v2 session cleanly");
+}

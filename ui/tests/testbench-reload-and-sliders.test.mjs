@@ -6,10 +6,15 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
 
 import { TestbenchView, computeEncodedPayload } from '../src/features/views/TestbenchView';
+import { GitDiffViewer } from '../src/features/delivery/GitDiffViewer';
 import {
+  formatPhysicalNumber,
   formatPhysicalValue,
   formatRawWithPhysical,
+  formatSliderValueText,
+  getSafeIntegerBounds,
   getSignalSliderConfig,
+  parseSafeIntegerInput,
   resolveSignalScaling,
 } from '../src/features/views/testbenchSignals';
 import { createTestbenchActions } from '../src/features/delivery/testbenchActions';
@@ -263,7 +268,186 @@ describe('Testbench full-range signal sliders & physical value display (#1134)',
 
     // Trivial unitless identity scaling returns null
     expect(resolveSignalScaling({ scaleFactor: 1, scaleOffset: 0, unit: '' })).toBeNull();
+
+    // Preserves 12 significant digits while eliminating IEEE-754 noise
+    expect(formatPhysicalNumber(0.1 + 0.2)).toBe('0.3');
+    expect(formatPhysicalNumber(123456789.123)).toBe('123456789.123');
+    expect(formatSliderValueText(500, 'raw', speedScale)).toBe('500 raw (50 km/h)');
+    expect(formatSliderValueText(500, 'raw', null)).toBe('500 raw');
   });
+
+  test('safe-integer parser rejects >53-bit values instead of silently rounding via JS Number', () => {
+    const bounds64 = getSafeIntegerBounds({
+      bitLength: 64,
+      minValue: 0,
+      maxValue: 18446744073709552000,
+    });
+    expect(bounds64).toEqual({
+      min: 0,
+      max: Number.MAX_SAFE_INTEGER,
+      clippedToSafeInteger: true,
+    });
+
+    expect(parseSafeIntegerInput('9007199254740991', bounds64.min, bounds64.max)).toEqual({
+      ok: true,
+      value: 9007199254740991,
+    });
+    expect(parseSafeIntegerInput('9007199254740993', bounds64.min, bounds64.max)).toEqual({
+      ok: false,
+      reason: 'unsafe_integer',
+      minSafe: Number.MIN_SAFE_INTEGER,
+      maxSafe: Number.MAX_SAFE_INTEGER,
+    });
+    expect(
+      parseSafeIntegerInput('-9007199254740993', Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+    ).toEqual({
+      ok: false,
+      reason: 'unsafe_integer',
+      minSafe: Number.MIN_SAFE_INTEGER,
+      maxSafe: Number.MAX_SAFE_INTEGER,
+    });
+    expect(parseSafeIntegerInput(9007199254740992, bounds64.min, bounds64.max)).toEqual({
+      ok: false,
+      reason: 'unsafe_integer',
+      minSafe: Number.MIN_SAFE_INTEGER,
+      maxSafe: Number.MAX_SAFE_INTEGER,
+    });
+  });
+
+  test.each(['zh-CN', 'en'])(
+    '%s: accessible raw/physical semantics on sliders, numeric inputs, unscaled signals, wide signals, and >53-bit precision guard',
+    (language) => {
+      previewLanguage(language);
+      const sendVirtualEcuCan = vi.fn();
+      const baseCatalog = chassisCatalog();
+      baseCatalog.frames[0].signals.push(
+        {
+          id: '/Com/RawCounter',
+          name: 'RawCounter',
+          comSignalPath: '/Com/RawCounter',
+          framePath: '/Frames/VehicleSpeed',
+          startBit: 0,
+          bitLength: 8,
+          bigEndian: false,
+          signed: false,
+          nativeType: 'uint8',
+          signalKind: 'integer',
+          signalGroup: null,
+          initialValue: 42,
+          initialFloat: null,
+          initialBytesHex: null,
+          minValue: 0,
+          maxValue: 255,
+          scaleFactor: null,
+          scaleOffset: null,
+          unit: null,
+        },
+        {
+          id: '/Com/Timestamp64',
+          name: 'Timestamp64',
+          comSignalPath: '/Com/Timestamp64',
+          framePath: '/Frames/VehicleSpeed',
+          startBit: 0,
+          bitLength: 64,
+          bigEndian: false,
+          signed: false,
+          nativeType: 'uint64',
+          signalKind: 'integer',
+          signalGroup: null,
+          initialValue: 0,
+          initialFloat: null,
+          initialBytesHex: null,
+          minValue: 0,
+          maxValue: 18446744073709552000,
+          scaleFactor: null,
+          scaleOffset: null,
+          unit: null,
+        },
+      );
+
+      const controller = mockController({
+        workspace: mockWorkspace({ dirty: false }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        projection: mockProjection(),
+        testbenchSnapshot: makeSnapshot({ catalog: baseCatalog }),
+        sendVirtualEcuCan,
+      });
+
+      const view = render(React.createElement(TestbenchView, { controller }));
+      const canToggle = view.getByTestId('tb-can-toggle');
+      if (canToggle.getAttribute('aria-expanded') === 'false') {
+        fireEvent.click(canToggle);
+      }
+
+      // 1. Scaled signal SpeedKph (raw = 500, factor = 0.1, unit = km/h)
+      const speedRow = view.getByTestId('tb-signal-row-SpeedKph');
+      const speedSlider = speedRow.querySelector('input[type="range"]');
+      const speedNumber = speedRow.querySelector('input[type="number"]');
+      const speedReadout = view.getByTestId('tb-signal-physical-SpeedKph');
+
+      expect(speedSlider.getAttribute('aria-label')).toContain('SpeedKph');
+      expect(speedSlider.getAttribute('aria-label')).toContain('raw');
+      expect(speedNumber.getAttribute('aria-label')).toContain('SpeedKph');
+      expect(speedNumber.getAttribute('aria-label')).toContain('raw');
+      expect(speedSlider.getAttribute('aria-label')).not.toBe(
+        speedNumber.getAttribute('aria-label'),
+      );
+
+      expect(speedSlider.getAttribute('aria-valuetext')).toContain('500 raw');
+      expect(speedSlider.getAttribute('aria-valuetext')).toContain('50 km/h');
+
+      const readoutId = speedReadout.getAttribute('id');
+      expect(readoutId).toBeTruthy();
+      expect(speedNumber.getAttribute('aria-describedby')).toBe(readoutId);
+      expect(speedSlider.getAttribute('aria-describedby')).toBe(readoutId);
+      expect(document.getElementById(readoutId).textContent).toContain('50 km/h');
+
+      // Keyboard / value update dynamically updates aria-valuetext & linked readout
+      fireEvent.change(speedSlider, { target: { value: '1250' } });
+      expect(speedSlider.getAttribute('aria-valuetext')).toContain('1250 raw');
+      expect(speedSlider.getAttribute('aria-valuetext')).toContain('125 km/h');
+      expect(document.getElementById(readoutId).textContent).toContain('125 km/h');
+
+      // 2. Unscaled signal RawCounter reports raw only and omits aria-describedby
+      const rawRow = view.getByTestId('tb-signal-row-RawCounter');
+      const rawSlider = rawRow.querySelector('input[type="range"]');
+      const rawNumber = rawRow.querySelector('input[type="number"]');
+      expect(rawSlider.getAttribute('aria-valuetext')).toBe('42 raw');
+      expect(rawSlider.getAttribute('aria-describedby')).toBeNull();
+      expect(rawNumber.getAttribute('aria-describedby')).toBeNull();
+      expect(view.queryByTestId('tb-signal-physical-RawCounter')).toBeNull();
+
+      // 3. Wide 48-bit Odometer48 has distinguishable wide label and no slider
+      const wide48Row = view.getByTestId('tb-signal-row-Odometer48');
+      expect(wide48Row.querySelector('input[type="range"]')).toBeNull();
+      const wide48Input = wide48Row.querySelector('input[type="number"]');
+      expect(wide48Input.getAttribute('aria-label')).toBe(
+        translate('editor.testbench.signalWideRawInputAria', { signal: 'Odometer48' }),
+      );
+      expect(wide48Input.getAttribute('aria-label')).toContain('raw');
+
+      // 4. >53-bit (64-bit) Timestamp64 rejects 9007199254740993 without silently rounding
+      const wide64Row = view.getByTestId('tb-signal-row-Timestamp64');
+      expect(wide64Row.querySelector('input[type="range"]')).toBeNull();
+      const wide64Input = wide64Row.querySelector('input[type="number"]');
+      const sendBtn = view.getByTestId('tb-send-can-btn');
+      expect(sendBtn.disabled).toBe(false);
+
+      fireEvent.change(wide64Input, { target: { value: '9007199254740993' } });
+      expect(wide64Input.value).toBe('9007199254740993');
+      expect(wide64Input.getAttribute('aria-invalid')).toBe('true');
+      expect(view.getByTestId('tb-signal-error-Timestamp64').textContent).toContain(
+        String(Number.MAX_SAFE_INTEGER),
+      );
+      expect(sendBtn.disabled).toBe(true);
+
+      // Restoring exact MAX_SAFE_INTEGER clears error and re-enables Send
+      fireEvent.change(wide64Input, { target: { value: '9007199254740991' } });
+      expect(wide64Input.getAttribute('aria-invalid')).toBeNull();
+      expect(view.queryByTestId('tb-signal-error-Timestamp64')).toBeNull();
+      expect(sendBtn.disabled).toBe(false);
+    },
+  );
 
   test('signed (-32768..32767) and unsigned (0..65535) sliders map full range, transmit exact CAN bytes, and wide >32-bit renders exact input only', () => {
     previewLanguage('en');
@@ -433,48 +617,166 @@ describe('Testbench external C source change detection, diff preview & safe relo
     },
   );
 
-  test('View Diff dialog renders GitDiffViewer with before/after diff for externally changed C file', () => {
-    previewLanguage('zh-CN');
-    const closeExternalSourceDiff = vi.fn();
-    const requestLoadExternalChangesAndRebuild = vi.fn();
-    const controller = mockController({
-      workspace: mockWorkspace({ dirty: false }),
-      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
-      projection: mockProjection(),
-      testbenchSnapshot: makeSnapshot({
-        state: 'stopped',
-        freshness: 'stale',
-        staleReason: 'external_changes',
-        externalChanges: ['application/EchoApplication.c'],
-      }),
-      testbenchExternalDiffOpen: true,
-      testbenchExternalDiffPath: 'application/EchoApplication.c',
-      testbenchExternalDiff: {
-        hasChanges: true,
-        hasUnsavedEdits: false,
-        changedFiles: [
-          {
-            path: 'application/EchoApplication.c',
-            kind: 'application',
-            before: 'uint8 did_f195[4] = {0x00, 0x00, 0x00, 0x00};\n',
-            after: 'uint8 did_f195[4] = {0x41, 0x42, 0x43, 0x44};\n',
-            missing: false,
-          },
-        ],
-      },
-      closeExternalSourceDiff,
-      requestLoadExternalChangesAndRebuild,
-    });
+  test.each([
+    {
+      language: 'zh-CN',
+      expectedTitle: '文件差异',
+      expectedDirection: '工作台已保存版本 → 当前磁盘版本',
+      expectedModified: '磁盘已修改',
+      expectedMissing: '磁盘已删除',
+      expectedUnsavedNotice: '本次对比不含当前未保存的内存草稿',
+      forbidden: ['ARXML 源码差异', '业务语义摘要', '将修改'],
+    },
+    {
+      language: 'en',
+      expectedTitle: 'File Diff',
+      expectedDirection: 'Workbench saved baseline → Current disk version',
+      expectedModified: 'Modified on disk',
+      expectedMissing: 'Missing on disk',
+      expectedUnsavedNotice: 'This comparison excludes unsaved in-memory drafts',
+      forbidden: ['ARXML Git Diff', 'Semantic summary', 'Will change'],
+    },
+  ])(
+    '$language: View Diff dialog uses truthful external-disk-change copy (no ARXML/write-intent copy) and shows unsaved draft notice when dirty',
+    ({
+      language,
+      expectedTitle,
+      expectedDirection,
+      expectedModified,
+      expectedMissing,
+      expectedUnsavedNotice,
+      forbidden,
+    }) => {
+      previewLanguage(language);
+      const closeExternalSourceDiff = vi.fn();
+      const requestLoadExternalChangesAndRebuild = vi.fn();
+      const controller = mockController({
+        workspace: mockWorkspace({ dirty: false }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        projection: mockProjection(),
+        testbenchSnapshot: makeSnapshot({
+          state: 'stopped',
+          freshness: 'stale',
+          staleReason: 'external_changes',
+          externalChanges: ['application/EchoApplication.c'],
+        }),
+        testbenchExternalDiffOpen: true,
+        testbenchExternalDiffPath: 'application/EchoApplication.c',
+        testbenchExternalDiff: {
+          hasChanges: true,
+          hasUnsavedEdits: false,
+          changedFiles: [
+            {
+              path: 'application/EchoApplication.c',
+              kind: 'application',
+              before: 'uint8 did_f195[4] = {0x00, 0x00, 0x00, 0x00};\n',
+              after: 'uint8 did_f195[4] = {0x41, 0x42, 0x43, 0x44};\n',
+              missing: false,
+            },
+          ],
+        },
+        closeExternalSourceDiff,
+        requestLoadExternalChangesAndRebuild,
+      });
 
-    const view = render(React.createElement(TestbenchView, { controller }));
-    const diffDialog = view.getByTestId('tb-external-diff-dialog');
-    expect(within(diffDialog).getByTestId('git-diff-viewer')).toBeTruthy();
-    expect(diffDialog.textContent).toContain('application/EchoApplication.c');
-    expect(diffDialog.textContent).toContain('0x41, 0x42, 0x43, 0x44');
+      const view = render(React.createElement(TestbenchView, { controller }));
+      const diffDialog = view.getByTestId('tb-external-diff-dialog');
+      expect(within(diffDialog).getByTestId('git-diff-viewer')).toBeTruthy();
+      expect(diffDialog.textContent).toContain(expectedTitle);
+      expect(diffDialog.textContent).toContain(expectedDirection);
+      expect(within(diffDialog).getByTestId('git-diff-file-status').textContent).toBe(
+        expectedModified,
+      );
+      expect(diffDialog.textContent).toContain('application/EchoApplication.c');
+      expect(diffDialog.textContent).toContain('0x41, 0x42, 0x43, 0x44');
+      expect(within(diffDialog).queryByTestId('git-diff-unsaved-notice')).toBeNull();
+      for (const bad of forbidden) {
+        expect(diffDialog.textContent).not.toContain(bad);
+      }
 
-    fireEvent.click(view.getByTestId('tb-external-diff-close'));
-    expect(closeExternalSourceDiff).toHaveBeenCalledTimes(1);
-  });
+      fireEvent.click(view.getByTestId('tb-external-diff-close'));
+      expect(closeExternalSourceDiff).toHaveBeenCalledTimes(1);
+      cleanup();
+
+      // Dirty workspace + missing file on disk -> shows unsaved-draft disclaimer + Missing on disk badge
+      const dirtyController = mockController({
+        workspace: mockWorkspace({ dirty: true }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        projection: mockProjection({ dirty: true }),
+        testbenchSnapshot: makeSnapshot({
+          state: 'stopped',
+          freshness: 'stale',
+          staleReason: 'external_changes',
+          externalChanges: ['application/DeletedApp.c'],
+        }),
+        testbenchExternalDiffOpen: true,
+        testbenchExternalDiffPath: 'application/DeletedApp.c',
+        testbenchExternalDiff: {
+          hasChanges: true,
+          hasUnsavedEdits: true,
+          changedFiles: [
+            {
+              path: 'application/DeletedApp.c',
+              kind: 'application',
+              before: 'void App_Main(void) {}\n',
+              after: null,
+              missing: true,
+            },
+          ],
+        },
+      });
+      const dirtyView = render(React.createElement(TestbenchView, { controller: dirtyController }));
+      const dirtyDialog = dirtyView.getByTestId('tb-external-diff-dialog');
+      expect(within(dirtyDialog).getByTestId('git-diff-unsaved-notice').textContent).toContain(
+        expectedUnsavedNotice,
+      );
+      expect(within(dirtyDialog).getByTestId('git-diff-file-status').textContent).toBe(
+        expectedMissing,
+      );
+      for (const bad of forbidden) {
+        expect(dirtyDialog.textContent).not.toContain(bad);
+      }
+    },
+  );
+
+  test.each([
+    {
+      language: 'zh-CN',
+      modeDiff: 'ARXML 源码差异',
+      modeSummary: '业务语义摘要',
+      changed: '将修改',
+    },
+    {
+      language: 'en',
+      modeDiff: 'ARXML Git Diff',
+      modeSummary: 'Semantic summary',
+      changed: 'Will change',
+    },
+  ])(
+    '$language: default ARXML save GitDiffViewer retains original ARXML save copy',
+    ({ language, modeDiff, modeSummary, changed }) => {
+      previewLanguage(language);
+      const view = render(
+        React.createElement(GitDiffViewer, {
+          files: [
+            {
+              path: 'arxml/CanIf.arxml',
+              changed: true,
+              before: '<VALUE>1</VALUE>\n',
+              after: '<VALUE>2</VALUE>\n',
+            },
+          ],
+          selectedPath: 'arxml/CanIf.arxml',
+          onSelectPath: vi.fn(),
+        }),
+      );
+      const viewer = view.getByTestId('git-diff-viewer');
+      expect(viewer.textContent).toContain(modeDiff);
+      expect(viewer.textContent).toContain(modeSummary);
+      expect(within(viewer).getByTestId('git-diff-file-status').textContent).toBe(changed);
+      expect(within(viewer).queryByTestId('git-diff-context-banner')).toBeNull();
+    },
+  );
 
   test('unsaved in-app edits guard prompts Keep / Compare / Cancel and canceling leaves both disk and memory untouched', async () => {
     previewLanguage('zh-CN');
@@ -582,6 +884,28 @@ describe('Testbench external C source change detection, diff preview & safe relo
     expect(state.workspace.dirty).toBe(true);
     expect(state.testbenchSnapshot.externalChanges).toEqual([]);
     expect(state.testbenchSnapshot.staleReason).toBe('unsaved_changes');
+    expect(state.notice?.text).toEqual(message('editor.testbench.externalKeptNotice'));
+
+    // 2b. KeepInMemoryEdits when NO application files were reloaded (reloadedFiles: []) shows accurate notice
+    session.call.mockImplementationOnce(async () => ({
+      workspace: mockWorkspace({ dirty: true }),
+      projection: mockProjection({ dirty: true }),
+      snapshot: makeSnapshot({
+        state: 'stopped',
+        freshness: 'stale',
+        staleReason: 'unsaved_changes',
+        externalChanges: [],
+      }),
+      reloadedFiles: [],
+      keptUnsavedEdits: true,
+    }));
+    await act(async () => {
+      actions.keepInMemoryEditsAndSyncExternalSources();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(state.notice?.text).toEqual(message('editor.testbench.externalKeptNoAppReloadNotice')),
+    );
 
     // 3. When clean (no unsaved edits): requestLoadExternalChangesAndRebuild reloads AND rebuilds immediately
     calls.length = 0;

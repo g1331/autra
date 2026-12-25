@@ -46,8 +46,12 @@ import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
 import {
   formatPhysicalValue,
+  formatSliderValueText,
+  getSafeIntegerBounds,
   getSignalSliderConfig,
+  parseSafeIntegerInput,
   resolveSignalScaling,
+  signalPhysicalReadoutId,
 } from './testbenchSignals';
 import { TESTBENCH_CAN_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
@@ -422,17 +426,25 @@ export function computeEncodedPayload(
       packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, flag ? 1n : 0n);
       continue;
     }
-    let intVal = sig.initialValue;
+    let intVal = Number.isSafeInteger(sig.initialValue) ? sig.initialValue : 0;
     if (rawOverride !== undefined) {
-      if (isTypedSignalValue(rawOverride) && rawOverride.kind === 'integer') {
-        intVal = rawOverride.value;
-      } else if (typeof rawOverride === 'number' && Number.isFinite(rawOverride)) {
-        intVal = rawOverride;
+      const candidate =
+        isTypedSignalValue(rawOverride) && rawOverride.kind === 'integer'
+          ? rawOverride.value
+          : typeof rawOverride === 'number' || typeof rawOverride === 'string'
+            ? rawOverride
+            : null;
+      if (candidate !== null) {
+        const bounds = getSafeIntegerBounds(sig);
+        const parsed = parseSafeIntegerInput(candidate, bounds.min, bounds.max);
+        if (parsed.ok) {
+          intVal = parsed.value;
+        }
       }
     }
-    const width = Math.max(1, Math.min(32, sig.bitLength));
-    const mask = width === 32 ? 0xffffffffn : (1n << BigInt(width)) - 1n;
-    const encoded = BigInt.asUintN(64, BigInt(Math.trunc(intVal))) & mask;
+    const width = Math.max(1, Math.min(64, sig.bitLength));
+    const mask = width === 64 ? 0xffffffffffffffffn : (1n << BigInt(width)) - 1n;
+    const encoded = BigInt.asUintN(64, BigInt(intVal)) & mask;
     packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, encoded);
   }
   const list = Array.from(bytes);
@@ -740,12 +752,26 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             }
           }
         } else if (kind === 'integer') {
-          const numVal = typeof draft === 'number' ? draft : Number(draft);
-          if (!Number.isFinite(numVal) || numVal < sig.minValue || numVal > sig.maxValue) {
-            errors[sig.id] = t('editor.testbench.signalIntOutOfRange', {
-              min: sig.minValue,
-              max: sig.maxValue,
-            });
+          const bounds = getSafeIntegerBounds(sig);
+          const parsed = parseSafeIntegerInput(
+            typeof draft === 'boolean' ? (draft ? 1 : 0) : draft,
+            bounds.min,
+            bounds.max,
+          );
+          if (!parsed.ok) {
+            if (parsed.reason === 'unsafe_integer') {
+              errors[sig.id] = t('editor.testbench.signalIntUnsafePrecision', {
+                min: parsed.minSafe,
+                max: parsed.maxSafe,
+              });
+            } else if (parsed.reason === 'out_of_range') {
+              errors[sig.id] = t('editor.testbench.signalIntOutOfRange', {
+                min: parsed.min,
+                max: parsed.max,
+              });
+            } else {
+              errors[sig.id] = t('editor.testbench.signalIntInvalid');
+            }
             hasError = true;
           } else {
             errors[sig.id] = null;
@@ -867,9 +893,15 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         signalValues[sig.id] = flag ? 1 : 0;
         typedSignalValues[sig.id] = { kind: 'boolean', value: flag };
       } else {
-        const numVal = typeof draft === 'number' ? Math.trunc(draft) : sig.initialValue;
-        signalValues[sig.id] = numVal;
-        typedSignalValues[sig.id] = { kind: 'integer', value: numVal };
+        const bounds = getSafeIntegerBounds(sig);
+        const parsed = parseSafeIntegerInput(
+          typeof draft === 'boolean' ? (draft ? 1 : 0) : draft,
+          bounds.min,
+          bounds.max,
+        );
+        if (!parsed.ok) return;
+        signalValues[sig.id] = parsed.value;
+        typedSignalValues[sig.id] = { kind: 'integer', value: parsed.value };
       }
     }
     c.sendVirtualEcuCan({
@@ -1196,6 +1228,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 files={externalDiffFiles}
                 selectedPath={c.testbenchExternalDiffPath || externalDiffFiles[0]!.path}
                 onSelectPath={(path) => c.selectExternalSourceDiffPath(path)}
+                mode="external-disk-change"
+                excludesUnsavedDrafts={Boolean(
+                  c.testbenchExternalDiff?.hasUnsavedEdits || effectiveUnsaved,
+                )}
               />
             ) : (
               <p className="tb-confirm-text">{t('editor.testbench.externalDiffEmpty')}</p>
@@ -1688,12 +1724,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                         type: sig.nativeType,
                                         bits: sig.bitLength,
                                       });
-                            const val =
-                              kind === 'integer'
-                                ? typeof draft === 'number'
-                                  ? draft
-                                  : sig.initialValue
+                            const safeIntBounds =
+                              kind === 'integer' ? getSafeIntegerBounds(sig) : null;
+                            const parsedInt =
+                              kind === 'integer' && safeIntBounds
+                                ? parseSafeIntegerInput(
+                                    typeof draft === 'boolean' ? (draft ? 1 : 0) : draft,
+                                    safeIntBounds.min,
+                                    safeIntBounds.max,
+                                  )
                                 : null;
+                            const val = parsedInt?.ok ? parsedInt.value : null;
+                            const intInputValue =
+                              typeof draft === 'string' || typeof draft === 'number'
+                                ? draft
+                                : sig.initialValue;
                             const sliderConfig =
                               kind === 'integer' ? getSignalSliderConfig(sig) : null;
                             const scaling =
@@ -1707,6 +1752,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 : null;
                             const physicalDisplay =
                               val !== null ? formatPhysicalValue(val, scaling) : null;
+                            const rawUnit = t('editor.testbench.signalRawUnit');
+                            const physicalReadoutId =
+                              physicalDisplay && val !== null
+                                ? signalPhysicalReadoutId(sig.id)
+                                : undefined;
+                            const sliderValue = sliderConfig?.supported
+                              ? Math.max(
+                                  sliderConfig.min,
+                                  Math.min(sliderConfig.max, val ?? sig.initialValue),
+                                )
+                              : null;
+                            const sliderValueText =
+                              sliderValue !== null
+                                ? formatSliderValueText(sliderValue, rawUnit, scaling)
+                                : undefined;
                             const rowLayoutClass =
                               kind !== 'integer' || !sliderConfig?.supported ? ' is-typed' : '';
                             return (
@@ -1845,14 +1905,15 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                           <input
                                             type="range"
                                             className="tb-signal-range"
-                                            aria-label={sig.name}
+                                            aria-label={t('editor.testbench.signalRawSliderAria', {
+                                              signal: sig.name,
+                                            })}
+                                            aria-valuetext={sliderValueText}
+                                            aria-describedby={physicalReadoutId}
                                             min={sliderConfig.min}
                                             max={sliderConfig.max}
                                             step={sliderConfig.step}
-                                            value={Math.max(
-                                              sliderConfig.min,
-                                              Math.min(sliderConfig.max, val ?? sig.initialValue),
-                                            )}
+                                            value={sliderValue ?? sliderConfig.min}
                                             onFocus={() => setActiveSignalId(sig.id)}
                                             onChange={(e) => {
                                               const next = Number(e.target.value);
@@ -1868,60 +1929,72 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                               type="number"
                                               step={1}
                                               className={`tb-signal-input mono${sigError ? ' is-invalid' : ''}`}
-                                              aria-label={`${sig.name} value`}
-                                              min={sig.minValue}
-                                              max={sig.maxValue}
-                                              value={val ?? sig.initialValue}
+                                              aria-label={t('editor.testbench.signalRawInputAria', {
+                                                signal: sig.name,
+                                              })}
+                                              aria-describedby={physicalReadoutId}
+                                              aria-invalid={sigError ? true : undefined}
+                                              min={safeIntBounds?.min ?? sig.minValue}
+                                              max={safeIntBounds?.max ?? sig.maxValue}
+                                              value={intInputValue}
                                               onFocus={() => setActiveSignalId(sig.id)}
                                               onChange={(e) => {
-                                                const next = Number(e.target.value);
+                                                const rawText = e.target.value;
                                                 setActiveSignalId(sig.id);
-                                                if (Number.isFinite(next)) {
-                                                  setSignalDrafts((prev) => ({
-                                                    ...prev,
-                                                    [sig.id]: Math.trunc(next),
-                                                  }));
-                                                }
+                                                setSignalDrafts((prev) => ({
+                                                  ...prev,
+                                                  [sig.id]: rawText,
+                                                }));
                                               }}
                                             />
                                             <span
                                               className="tb-signal-raw-tag mono"
                                               data-testid={`tb-signal-raw-tag-${sig.name}`}
                                             >
-                                              {t('editor.testbench.signalRawUnit')}
+                                              {rawUnit}
                                             </span>
                                           </div>
                                         </>
                                       ) : (
                                         <div
                                           className="tb-signal-typed-control"
-                                          title={t('editor.testbench.signalWideExactHint')}
+                                          title={
+                                            safeIntBounds?.clippedToSafeInteger
+                                              ? t('editor.testbench.signalWideSafeBoundsHint', {
+                                                  min: safeIntBounds.min,
+                                                  max: safeIntBounds.max,
+                                                })
+                                              : t('editor.testbench.signalWideExactHint')
+                                          }
                                         >
                                           <input
                                             type="number"
                                             step={1}
                                             className={`tb-signal-input tb-signal-wide-input mono${sigError ? ' is-invalid' : ''}`}
-                                            aria-label={`${sig.name} value`}
-                                            min={sig.minValue}
-                                            max={sig.maxValue}
-                                            value={val ?? sig.initialValue}
+                                            aria-label={t(
+                                              'editor.testbench.signalWideRawInputAria',
+                                              { signal: sig.name },
+                                            )}
+                                            aria-describedby={physicalReadoutId}
+                                            aria-invalid={sigError ? true : undefined}
+                                            min={safeIntBounds?.min ?? sig.minValue}
+                                            max={safeIntBounds?.max ?? sig.maxValue}
+                                            value={intInputValue}
                                             onFocus={() => setActiveSignalId(sig.id)}
                                             onChange={(e) => {
-                                              const next = Number(e.target.value);
+                                              const rawText = e.target.value;
                                               setActiveSignalId(sig.id);
-                                              if (Number.isFinite(next)) {
-                                                setSignalDrafts((prev) => ({
-                                                  ...prev,
-                                                  [sig.id]: Math.trunc(next),
-                                                }));
-                                              }
+                                              setSignalDrafts((prev) => ({
+                                                ...prev,
+                                                [sig.id]: rawText,
+                                              }));
                                             }}
                                           />
                                           <span
                                             className="tb-signal-meta-chip mono"
                                             data-testid={`tb-signal-raw-tag-${sig.name}`}
                                           >
-                                            {t('editor.testbench.signalRawUnit')} · {sig.bitLength}b
+                                            {rawUnit} · {sig.bitLength}b
                                           </span>
                                         </div>
                                       )}
@@ -1930,12 +2003,12 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 </div>
                                 {physicalDisplay && val !== null ? (
                                   <div
+                                    id={physicalReadoutId}
                                     className="tb-signal-scale-readout mono"
                                     data-testid={`tb-signal-physical-${sig.name}`}
                                   >
                                     <span>
-                                      {val} {t('editor.testbench.signalRawUnit')} →{' '}
-                                      {physicalDisplay}
+                                      {val} {rawUnit} → {physicalDisplay}
                                     </span>
                                   </div>
                                 ) : null}

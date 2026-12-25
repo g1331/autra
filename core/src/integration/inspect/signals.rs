@@ -1314,10 +1314,18 @@ fn extract_signal_scaling(
                     unit = Some(d.to_owned());
                 }
             }
-            if let Some(&coeffs) = graph
-                .descendants(compu_idx, "COMPU-RATIONAL-COEFFS")
-                .first()
-            {
+            let coeffs = graph
+                .descendants(compu_idx, "COMPU-INTERNAL-TO-PHYS")
+                .into_iter()
+                .flat_map(|dir| graph.descendants(dir, "COMPU-RATIONAL-COEFFS"))
+                .next()
+                .or_else(|| {
+                    graph
+                        .descendants(compu_idx, "COMPU-RATIONAL-COEFFS")
+                        .into_iter()
+                        .next()
+                });
+            if let Some(coeffs) = coeffs {
                 let nums: Vec<f64> = graph
                     .children(coeffs, "COMPU-NUMERATOR")
                     .into_iter()
@@ -1363,4 +1371,82 @@ pub(in crate::integration) fn pdus(
     channels
         .iter()
         .filter(move |signal| seen.insert(signal.com_pdu.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_signal_scaling;
+    use crate::integration::InputSource;
+    use crate::integration::graph::Graph;
+
+    #[test]
+    fn compu_method_prefers_internal_to_phys_over_phys_to_internal() {
+        let arxml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Compu</SHORT-NAME>
+      <ELEMENTS>
+        <UNIT>
+          <SHORT-NAME>KphUnit</SHORT-NAME>
+          <DISPLAY-NAME>km/h</DISPLAY-NAME>
+        </UNIT>
+        <COMPU-METHOD>
+          <SHORT-NAME>SpeedMethod</SHORT-NAME>
+          <CATEGORY>LINEAR</CATEGORY>
+          <UNIT-REF DEST="UNIT">/Compu/KphUnit</UNIT-REF>
+          <COMPU-PHYS-TO-INTERNAL>
+            <COMPU-SCALES>
+              <COMPU-SCALE>
+                <COMPU-RATIONAL-COEFFS>
+                  <COMPU-NUMERATOR><V>400</V><V>10</V></COMPU-NUMERATOR>
+                  <COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>
+                </COMPU-RATIONAL-COEFFS>
+              </COMPU-SCALE>
+            </COMPU-SCALES>
+          </COMPU-PHYS-TO-INTERNAL>
+          <COMPU-INTERNAL-TO-PHYS>
+            <COMPU-SCALES>
+              <COMPU-SCALE>
+                <COMPU-RATIONAL-COEFFS>
+                  <COMPU-NUMERATOR><V>-400</V><V>1</V></COMPU-NUMERATOR>
+                  <COMPU-DENOMINATOR><V>10</V></COMPU-DENOMINATOR>
+                </COMPU-RATIONAL-COEFFS>
+              </COMPU-SCALE>
+            </COMPU-SCALES>
+          </COMPU-INTERNAL-TO-PHYS>
+        </COMPU-METHOD>
+      </ELEMENTS>
+    </AR-PACKAGE>
+    <AR-PACKAGE>
+      <SHORT-NAME>Extract</SHORT-NAME>
+      <ELEMENTS>
+        <I-SIGNAL>
+          <SHORT-NAME>SpeedKphSignal</SHORT-NAME>
+          <NETWORK-REPRESENTATION-PROPS>
+            <SW-DATA-DEF-PROPS-VARIANTS>
+              <SW-DATA-DEF-PROPS-CONDITIONAL>
+                <COMPU-METHOD-REF DEST="COMPU-METHOD">/Compu/SpeedMethod</COMPU-METHOD-REF>
+              </SW-DATA-DEF-PROPS-CONDITIONAL>
+            </SW-DATA-DEF-PROPS-VARIANTS>
+          </NETWORK-REPRESENTATION-PROPS>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/Extract/SpeedKphSystemSignal</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>SpeedKphSystemSignal</SHORT-NAME>
+        </SYSTEM-SIGNAL>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>"#;
+        let source = InputSource::new("compu.arxml", arxml.as_bytes().to_vec()).unwrap();
+        let catalog = crate::definitions::DefinitionCatalog::builtin().unwrap();
+        let graph = Graph::from_catalog_target_scope(&[source], &catalog).unwrap();
+        let sig = *graph.objects.get("/Extract/SpeedKphSignal").unwrap();
+        let sys = *graph.objects.get("/Extract/SpeedKphSystemSignal").unwrap();
+        let (factor, offset, unit) = extract_signal_scaling(&graph, sig, sys);
+        assert_eq!(factor, Some(0.1));
+        assert_eq!(offset, Some(-40.0));
+        assert_eq!(unit.as_deref(), Some("km/h"));
+    }
 }

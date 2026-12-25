@@ -899,8 +899,18 @@ export const editorResources: {
       '当前工程同时存在未保存的内存编辑与磁盘外部修改。请选择保留内存编辑（仅同步应用源码基线，不覆盖内存更改）、先比较磁盘差异，或取消以保持内存与磁盘原样不变。',
     'editor.testbench.externalKeptNotice':
       '已保留未保存的内存编辑，并同步磁盘应用源码基线；保存配置后即可重新构建。',
+    'editor.testbench.externalKeptNoAppReloadNotice':
+      '已保留未保存的内存编辑（无磁盘应用源码需同步）；保存配置后即可重新构建。',
     'editor.testbench.signalRawUnit': 'raw',
+    'editor.testbench.signalRawSliderAria': '{{signal}} 原始值滑杆（raw）',
+    'editor.testbench.signalRawInputAria': '{{signal}} 原始值输入（raw）',
+    'editor.testbench.signalWideRawInputAria': '{{signal}} 宽信号精确原始值输入（raw）',
     'editor.testbench.signalWideExactHint': '超过 32 位信号仅提供精确数值输入（raw）',
+    'editor.testbench.signalWideSafeBoundsHint':
+      '超过 32 位信号仅提供精确数值输入（raw）；支持无损安全整数范围 [{{min}}, {{max}}]',
+    'editor.testbench.signalIntInvalid': '请输入有效的整数原始值（raw）。',
+    'editor.testbench.signalIntUnsafePrecision':
+      '数值超出 JavaScript 53 位安全整数精度范围 [{{min}}, {{max}}]，无法无损编码。',
     'editor.testbench.runtimeErrorTitle': '发帧参数或运行期请求错误',
     'editor.testbench.runtimeErrorHint':
       '虚拟 ECU 正在运行，无需修改执行工具配置；请按下方说明修正参数后重新发送。',
@@ -2883,9 +2893,19 @@ export const editorResources: {
       'This project has both unsaved in-memory edits and external disk modifications. Choose to keep your in-memory edits (syncing application sources without overwriting in-memory changes), compare the disk diff first, or cancel to leave both disk and memory untouched.',
     'editor.testbench.externalKeptNotice':
       'Kept unsaved in-memory edits and synced disk application sources; save your configuration to rebuild.',
+    'editor.testbench.externalKeptNoAppReloadNotice':
+      'Kept unsaved in-memory edits (no disk application sources needed syncing); save your configuration to rebuild.',
     'editor.testbench.signalRawUnit': 'raw',
+    'editor.testbench.signalRawSliderAria': '{{signal}} raw value slider',
+    'editor.testbench.signalRawInputAria': '{{signal}} raw value input',
+    'editor.testbench.signalWideRawInputAria': '{{signal}} wide signal exact raw input',
     'editor.testbench.signalWideExactHint':
       'Exact numeric input only (raw) for signals wider than 32 bits',
+    'editor.testbench.signalWideSafeBoundsHint':
+      'Exact numeric input only (raw) for signals wider than 32 bits; lossless safe integer range [{{min}}, {{max}}]',
+    'editor.testbench.signalIntInvalid': 'Enter a valid integer raw value.',
+    'editor.testbench.signalIntUnsafePrecision':
+      'Value exceeds JavaScript 53-bit safe integer precision [{{min}}, {{max}}] and cannot be encoded losslessly.',
     'editor.testbench.runtimeErrorTitle': 'Frame parameter or runtime request error',
     'editor.testbench.runtimeErrorHint':
       'The virtual ECU session is running; no toolchain changes are needed. Fix the frame parameters below and resend.',
