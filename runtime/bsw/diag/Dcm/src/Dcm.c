@@ -23,7 +23,7 @@
 #include "Dcm_ComM.h"
 #include "PduR_Dcm.h"
 #include "ComM_Dcm.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #if defined(DCM_DEM_SUPPORT) && (DCM_DEM_SUPPORT == STD_ON)
 #include "Dem_Dcm.h"
 #endif

@@ -425,6 +425,9 @@ pub(super) fn emit(
     delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
+    if delivery_mode.is_config_only() && persistence.is_none() && storage_lower.is_none() {
+        return Ok(());
+    }
     let synthesized;
     let lower = match storage_lower {
         Some(lower) => lower,

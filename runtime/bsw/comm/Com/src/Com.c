@@ -23,7 +23,7 @@
  * ============================================================================ */
 
 #include "Com.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #include "Com_Cfg.h"
 #if (COM_EXTENDED == STD_ON)
 #include "E2E.h"

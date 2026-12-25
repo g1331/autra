@@ -64,9 +64,30 @@ fn assert_config_only_tree_is_pure(dir: &Path) {
     assert!(dir.join(INTEGRATION_PATH).is_file());
     assert!(dir.join("meta/contract.json").is_file());
     assert!(dir.join("generated/include/Os_Cfg.h").is_file());
+    assert!(dir.join("generated/include/Bsw_ProfileConfig.h").is_file());
+    assert!(dir.join("generated/include/Com_PBcfg.h").is_file());
+    assert!(dir.join("generated/src/Com_PBcfg.c").is_file());
     assert!(dir.join("generated/src/Rte.c").is_file());
     assert!(dir.join("generated/src/SchM_Main.c").is_file());
     assert!(dir.join("generated/descriptions/Os_Arti.arxml").is_file());
+    assert!(dir.join("generated/mcal/include/Can_Cfg.h").is_file());
+    assert!(!dir.join("generated/include/Can_Cfg.h").exists());
+    let bsw_profile =
+        fs::read_to_string(dir.join("generated/include/Bsw_ProfileConfig.h")).unwrap();
+    for forbidden_macro in [
+        "CAN_HOST_QUEUED_COMPLETION",
+        "CAN_RX_POLLING",
+        "CAN_TX_POLLING",
+        "CAN_BUSOFF_POLLING",
+        "CAN_CONTROLLER_ID",
+        "CAN_TX_HOH",
+        "Can_Cfg.h",
+    ] {
+        assert!(
+            !bsw_profile.contains(forbidden_macro),
+            "Bsw_ProfileConfig.h must not leak host/virtual-Can symbol {forbidden_macro}"
+        );
+    }
 
     for forbidden in FORBIDDEN_CONFIG_ONLY_PATHS {
         assert!(

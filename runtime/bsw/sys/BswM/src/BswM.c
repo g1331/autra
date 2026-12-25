@@ -22,7 +22,7 @@
 
 #include "BswM.h"
 #include "BswM_ComM.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #if (ECU_CANSM_ENABLED == STD_ON)
 #include "BswM_CanSM.h"
 #endif

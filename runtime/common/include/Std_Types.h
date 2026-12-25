@@ -30,7 +30,10 @@
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(PLATFORM_AR_RELEASE_MAJOR_VERSION) || !defined(PLATFORM_AR_RELEASE_MINOR_VERSION)
 #error "Std_Types.h -> Platform_Types.h: missing AUTOSAR release"
-#elif (PLATFORM_AR_RELEASE_MAJOR_VERSION != 4U) || (PLATFORM_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (PLATFORM_AR_RELEASE_MAJOR_VERSION != 4U) ||              \
+    ((PLATFORM_AR_RELEASE_MINOR_VERSION != 10U) &&              \
+     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (PLATFORM_AR_RELEASE_MINOR_VERSION == 4U)))
 #error "Std_Types.h -> Platform_Types.h: incompatible AUTOSAR release"
 #endif
 

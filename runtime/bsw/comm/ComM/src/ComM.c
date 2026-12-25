@@ -27,7 +27,7 @@
 #include "ComM_EcuM.h"
 #include "ComM_Internal.h"
 #include "BswM_ComM.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #if (ECU_CANNM_ENABLED == STD_ON)
 #include "ComM_Nm.h"
 #endif

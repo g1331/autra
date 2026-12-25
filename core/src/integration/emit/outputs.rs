@@ -323,7 +323,19 @@ impl EcuOutputs {
                 continue;
             }
             if let Some((producer, path)) = template_of(asset) {
-                let path = delivered(path);
+                let path = if delivery_mode.is_config_only()
+                    && matches!(
+                        asset.relative_path,
+                        "runtime/mcal/Can/include/Can_MemMap.h"
+                            | "runtime/common/include/SchM_Can.h"
+                    ) {
+                    format!(
+                        "generated/mcal/include/{}",
+                        path.rsplit('/').next().unwrap_or(&path)
+                    )
+                } else {
+                    delivered(path)
+                };
                 if outputs.templates.contains_key(&path) {
                     return Err(PlanDiagnostic::output_conflict(&path, producer, producer));
                 }

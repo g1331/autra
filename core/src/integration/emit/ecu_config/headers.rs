@@ -387,29 +387,30 @@ pub(super) fn emit_os_and_cfg_headers(
         outputs.emit_rendered(outputs::OS, ecu::ECU_CONFIG, os_config)?;
     }
     outputs.emit_all(ECU, can_runtime::type_headers(communication))?;
+    let configured_count = |kind| {
+        description
+            .configuration
+            .iter()
+            .filter(|record| short_name(&record.definition) == kind)
+            .count()
+    };
+    let can_if_counts = ["CanIfCtrlCfg", "CanIfRxPduCfg", "CanIfTxPduCfg"].map(configured_count);
+    let (bsw_profile_path, bsw_profile_bytes) = can_runtime::bsw_profile_header(
+        communication,
+        mode.channels.len(),
+        mode.users.len(),
+        can_if_counts,
+        description,
+        &mode.network,
+        description
+            .routes
+            .iter()
+            .filter(|route| !route.receive)
+            .find_map(|route| route.cdd.as_ref().map(|cdd| cdd.prefix.as_str())),
+    );
+    outputs.emit(ECU, bsw_profile_path, bsw_profile_bytes)?;
     if !delivery_mode.is_config_only() {
-        let configured_count = |kind| {
-            description
-                .configuration
-                .iter()
-                .filter(|record| short_name(&record.definition) == kind)
-                .count()
-        };
-        let can_if_counts =
-            ["CanIfCtrlCfg", "CanIfRxPduCfg", "CanIfTxPduCfg"].map(configured_count);
-        let (path, bytes) = can_runtime::profile_header(
-            communication,
-            mode.channels.len(),
-            mode.users.len(),
-            can_if_counts,
-            description,
-            &mode.network,
-            description
-                .routes
-                .iter()
-                .filter(|route| !route.receive)
-                .find_map(|route| route.cdd.as_ref().map(|cdd| cdd.prefix.as_str())),
-        );
+        let (path, bytes) = can_runtime::profile_header(communication);
         outputs.emit(ECU, path, bytes)?;
     }
     for (module, definitions) in &symbolic.headers {
@@ -512,9 +513,14 @@ pub(super) fn emit_os_and_cfg_headers(
         }
         let mut sections = String::new();
         c_layout::append_banner(&mut sections, "Public Macros", &body);
+        let cfg_path = if delivery_mode.is_config_only() && module == "Can" {
+            "generated/mcal/include/Can_Cfg.h".to_owned()
+        } else {
+            format!("include/{module}_Cfg.h")
+        };
         outputs.emit(
             ECU,
-            format!("include/{module}_Cfg.h"),
+            cfg_path,
             header(
                 module,
                 &format!("{}_CFG_H", module.to_uppercase()),

@@ -68,6 +68,8 @@ pub(super) struct RoutingTables {
     can_if_configuration: String,
     ls_configuration: String,
     pub(super) pd_configuration: String,
+    com_private_data: String,
+    com_config_values: String,
     pub(super) receive: Vec<Item>,
     pub(super) transmit: Vec<Item>,
     pub(super) ls_rx: Vec<Item>,
@@ -295,19 +297,32 @@ pub(super) fn build_signal_and_gateway_routes(
     delivery_mode: crate::arxml::DeliveryMode,
     config: &mut RuntimeConfigSource,
 ) -> Result<RoutingTables, Vec<PlanDiagnostic>> {
-    let routing_headers = r#"#include "Com_Cfg.h"
+    let mut routing_headers = String::from(
+        r#"#include "Com_Cfg.h"
 #include "CanIf_Cfg.h"
-#include "CanTp_Cfg.h"
-#include "Dcm_Cfg.h"
-#include "Com.h"
-#include "Dcm.h"
-#include "CanTp.h"
-#include "PduR.h"
+"#,
+    );
+    if description.has_transport() {
+        routing_headers.push_str("#include \"CanTp_Cfg.h\"\n");
+    }
+    if description.diagnostic_transport.is_some() {
+        routing_headers.push_str("#include \"Dcm_Cfg.h\"\n");
+    }
+    routing_headers.push_str("#include \"Com.h\"\n");
+    if description.diagnostic_transport.is_some() {
+        routing_headers.push_str("#include \"Dcm.h\"\n");
+    }
+    if description.has_transport() {
+        routing_headers.push_str("#include \"CanTp.h\"\n");
+    }
+    routing_headers.push_str(
+        r#"#include "PduR.h"
 #include "PduR_Com.h"
 #include "PduR_CanIf.h"
 #include "LSduR.h"
 #include "LSduR_PduR.h"
-"#;
+"#,
+    );
     let mut pd_configuration = format!(
         r#"/** @file Source-derived selected PduR configuration. */
 #define RTE_CORE
@@ -363,7 +378,7 @@ pub(super) fn build_signal_and_gateway_routes(
         can_if_configuration.push_str("#include \"CanSM_CanIf.h\"\n");
     }
     can_if_configuration.push_str(&c_layout::banner("Version Checks"));
-    can_if_configuration.push_str(&c_layout::release_check(
+    can_if_configuration.push_str(&c_layout::external_mcal_release_check(
         "CanIf_PBcfg.c",
         "Can_Cfg.h",
         "CAN",
@@ -376,18 +391,24 @@ pub(super) fn build_signal_and_gateway_routes(
             "XCP",
         ));
     }
-    for (header, prefix) in [
-        ("Com_Cfg.h", "COM"),
-        ("CanIf_Cfg.h", "CANIF"),
-        ("CanTp_Cfg.h", "CANTP"),
-        ("Dcm_Cfg.h", "DCM"),
-        ("LSduR_Cfg.h", "LSDUR"),
-        ("Com.h", "COM"),
-        ("Dcm.h", "DCM"),
-        ("CanTp.h", "CANTP"),
-        ("LSduR.h", "LSDUR"),
-        ("LSduR_PduR.h", "LSDUR"),
-    ] {
+    let mut pd_version_headers = vec![("Com_Cfg.h", "COM"), ("CanIf_Cfg.h", "CANIF")];
+    if description.has_transport() {
+        pd_version_headers.push(("CanTp_Cfg.h", "CANTP"));
+    }
+    if description.diagnostic_transport.is_some() {
+        pd_version_headers.push(("Dcm_Cfg.h", "DCM"));
+    }
+    pd_version_headers.push(("LSduR_Cfg.h", "LSDUR"));
+    pd_version_headers.push(("Com.h", "COM"));
+    if description.diagnostic_transport.is_some() {
+        pd_version_headers.push(("Dcm.h", "DCM"));
+    }
+    if description.has_transport() {
+        pd_version_headers.push(("CanTp.h", "CANTP"));
+    }
+    pd_version_headers.push(("LSduR.h", "LSDUR"));
+    pd_version_headers.push(("LSduR_PduR.h", "LSDUR"));
+    for (header, prefix) in pd_version_headers {
         pd_configuration.push_str(&c_layout::release_check("PduR_PBcfg.c", header, prefix));
     }
     for source in [
@@ -409,6 +430,7 @@ pub(super) fn build_signal_and_gateway_routes(
     let mut signal_rows = Vec::new();
     let mut array_initializers = Vec::new();
     let mut groups = std::collections::BTreeMap::<&str, (usize, usize)>::new();
+    let mut com_private_data = String::new();
     for signal in signals::pdus(&description.signals) {
         let route = description
             .routes
@@ -527,7 +549,7 @@ pub(super) fn build_signal_and_gateway_routes(
                 if let Some(ids) = format.list {
                     list = format!("com_ids_{index}");
                     config_data(
-                        &mut config.private_data,
+                        &mut com_private_data,
                         "Com",
                         &format!("static const uint8 {list}[]"),
                         &ids.iter()
@@ -537,7 +559,7 @@ pub(super) fn build_signal_and_gateway_routes(
                 }
                 let name = format!("com_protection_{index}");
                 config_data(
-                    &mut config.private_data,
+                    &mut com_private_data,
                     "Com",
                     &format!("static const Com_ProtectionType {name}"),
                     &values(&format!(
@@ -660,20 +682,20 @@ pub(super) fn build_signal_and_gateway_routes(
             .map(|byte| c_layout::Item::Value(format!("{byte}u")))
             .collect::<Vec<_>>();
         config_data(
-            &mut config.private_data,
+            &mut com_private_data,
             "Com",
             &format!("static const uint8 {name}[]"),
             &bytes,
         );
     }
     config_data(
-        &mut config.private_data,
+        &mut com_private_data,
         "Com",
         "static const Com_PduConfigType com_pdus[]",
         &pdus,
     );
     config_data(
-        &mut config.private_data,
+        &mut com_private_data,
         "Com",
         "static const Com_SignalConfigType com_signals[]",
         &signal_rows,
@@ -682,13 +704,13 @@ pub(super) fn build_signal_and_gateway_routes(
         ""
     } else {
         config_data(
-            &mut config.private_data,
+            &mut com_private_data,
             "Com",
             "static const Com_PolicyType com_policies[]",
             &policies,
         );
         config_data(
-            &mut config.private_data,
+            &mut com_private_data,
             "Com",
             "static const Com_TransferType com_transfers[]",
             &transfers,
@@ -705,7 +727,7 @@ pub(super) fn build_signal_and_gateway_routes(
             })
             .collect::<Vec<_>>();
         config_data(
-            &mut config.private_data,
+            &mut com_private_data,
             "Com",
             "static const Com_SignalGroupConfigType com_groups[]",
             &rows,
@@ -716,21 +738,29 @@ pub(super) fn build_signal_and_gateway_routes(
     } else {
         "com_groups"
     };
+    config.private_data.push_str(&com_private_data);
+    let receive_group = name("Com", "ComIPduGroup", &com.receive_group.path);
     init_data(
         &mut config.private_data,
         "Com",
         "static const Com_ConfigType com_config",
         &values(&format!(
-            "com_pdus, {}u, com_signals, {}u, {}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection, {group_table}, {group_count}u{extra}",
+            "com_pdus, {}u, com_signals, {}u, {receive_group}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection, {group_table}, {group_count}u{extra}",
             pdus.len(),
             signal_rows.len(),
-            name("Com", "ComIPduGroup", &com.receive_group.path)
         )),
+    );
+    let com_config_values = format!(
+        "com_pdus, {}u, com_signals, {}u, {receive_group}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Com_ConfigNoopTxRejection, {group_table}, {group_count}u{extra}",
+        pdus.len(),
+        signal_rows.len(),
     );
     Ok(RoutingTables {
         can_if_configuration,
         ls_configuration,
         pd_configuration,
+        com_private_data,
+        com_config_values,
         receive,
         transmit,
         ls_rx,
@@ -1145,6 +1175,75 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             )
         };
         outputs.emit(ECU, format!("src/{module}_PBcfg.c"), source)?;
+    }
+    if delivery_mode.is_config_only() {
+        let mut com_pbcfg_hdr_body = c_layout::banner("Version Checks")
+            + &c_layout::release_check("Com_PBcfg.h", "Com.h", "COM")
+            + &c_layout::release_check("Com_PBcfg.h", "Rte_MemMap.h", "MEMMAP");
+        com_pbcfg_hdr_body.push_str(&format!(
+            "{}{}extern const Com_ConfigType Com_Config RTE_Com_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}",
+            c_layout::banner("Public Data"),
+            c_layout::section("RTE_Com", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
+            c_layout::section("RTE_Com", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
+        ));
+        outputs.emit(
+            ECU,
+            "include/Com_PBcfg.h",
+            header(
+                "Com",
+                "COM_PBCFG_H",
+                "#include \"Com.h\"\n#include \"MemMap_Version.h\"\n",
+                &com_pbcfg_hdr_body,
+            ),
+        )?;
+
+        let mut com_pbcfg = format!(
+            r#"/** @file Source-derived selected Com configuration. */
+#define RTE_CORE
+{includes}#include "Com_PBcfg.h"
+#include "PduR_Cfg.h"
+#include "PduR_Com.h"
+#include "Rte_Cfg.h"
+#include "Rte_Com.h"
+{versions}"#,
+            includes = c_layout::banner("Includes"),
+            versions = c_layout::banner("Version Checks"),
+        );
+        for (hdr, prefix) in [
+            ("Com_PBcfg.h", "COM"),
+            ("PduR_Cfg.h", "PDUR"),
+            ("PduR_Com.h", "PDUR"),
+            ("Rte_Cfg.h", "RTE"),
+            ("Rte_Com.h", "RTE"),
+        ] {
+            com_pbcfg.push_str(&c_layout::release_check("Com_PBcfg.c", hdr, prefix));
+        }
+        com_pbcfg.push_str(&c_layout::banner("Private Data"));
+        config_callbacks(
+            &mut com_pbcfg,
+            "Com",
+            "static RTE_Com_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result);\n",
+        );
+        com_pbcfg.push_str(&routing.com_private_data);
+        com_pbcfg.push_str(&c_layout::banner("Public Data"));
+        config_data(
+            &mut com_pbcfg,
+            "Com",
+            "const Com_ConfigType Com_Config",
+            &values(&routing.com_config_values),
+        );
+        let noop_fn = format!(
+            "{}static RTE_Com_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result)\n{{\n    (void)id;\n    (void)result;\n}}\n{}",
+            c_layout::section("RTE_Com", "Rte", "CODE", true),
+            c_layout::section("RTE_Com", "Rte", "CODE", false),
+        );
+        c_layout::append_banner(&mut com_pbcfg, "Private Functions", &noop_fn);
+        com_pbcfg.push_str(&c_layout::release_check(
+            "Com_PBcfg.c",
+            "Rte_MemMap.h",
+            "MEMMAP",
+        ));
+        outputs.emit(ECU, "src/Com_PBcfg.c", com_pbcfg)?;
     }
     Ok(())
 }

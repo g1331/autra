@@ -203,7 +203,7 @@ fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
 
     let profile_cfg = super::collapse_c_ws(file(
         &standalone_files,
-        "generated/include/Ecu_ProfileConfig.h",
+        "generated/include/Bsw_ProfileConfig.h",
     ));
     assert!(profile_cfg.contains("#define ECU_LINIF_ENABLED STD_ON"));
     assert!(profile_cfg.contains("#define ECU_LINSM_ENABLED STD_ON"));

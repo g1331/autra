@@ -28,7 +28,8 @@
 #include "PduR_CanTp.h"
 #include "LSduR_CanTp.h"
 #include "Can_GeneralTypes.h"
-#include "Ecu_ProfileConfig.h"
+#include "Autra_CanHelpers.h"
+#include "Bsw_ProfileConfig.h"
 #include "SchM_CanTp.h"
 #include "Det.h"
 
@@ -61,9 +62,19 @@
 #error "CanTp.c -> Det.h: incompatible AUTOSAR release"
 #endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
+#if (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) &&                              \
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && \
+      defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION))
 #error "CanTp.c -> Can_GeneralTypes.h: missing AUTOSAR release"
-#elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
+#elif defined(CAN_AR_RELEASE_MAJOR_VERSION) && defined(CAN_AR_RELEASE_MINOR_VERSION) && \
+    ((CAN_AR_RELEASE_MAJOR_VERSION != 4U) ||                                            \
+     ((CAN_AR_RELEASE_MINOR_VERSION != 10U) &&                                          \
+      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                        \
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (CAN_AR_RELEASE_MINOR_VERSION == 4U))))
+#error "CanTp.c -> Can_GeneralTypes.h: incompatible AUTOSAR release"
+#elif (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) &&                     \
+    defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION) && \
+    ((CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION != 4U))
 #error "CanTp.c -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
 
@@ -78,10 +89,10 @@
 #define CANTP_E_COM            0xb0u
 #define CANTP_E_RX_COM         0xc0u
 #define CANTP_E_TX_COM         0xd0u
-#define CANTP_FRAME_BYTES      CAN_FD_MAX_LENGTH /**< Largest N-PDU buffer in the FD profile. */
-#define CANTP_MIN_PADDED_DL    8u                /**< Padded small frames and FC use eight bytes. */
-#define CANTP_SHORT_SF_MAX     7u                /**< Data bytes after one SF PCI byte. */
-#define CANTP_SHORT_FF_MAX     4095u             /**< Largest 12-bit FF_DL before escape. */
+#define CANTP_FRAME_BYTES      AUTRA_CAN_FD_MAX_LENGTH /**< Largest N-PDU buffer in the FD profile. */
+#define CANTP_MIN_PADDED_DL    8u                      /**< Padded small frames and FC use eight bytes. */
+#define CANTP_SHORT_SF_MAX     7u                      /**< Data bytes after one SF PCI byte. */
+#define CANTP_SHORT_FF_MAX     4095u                   /**< Largest 12-bit FF_DL before escape. */
 #define CANTP_PCI_SF           0u
 #define CANTP_PCI_FF           1u
 #define CANTP_PCI_CF           2u
@@ -337,7 +348,8 @@ CanTp_Receiving(const CanTp_ConnectionType *connection)
 static CANTP_CODE uint8
 CanTp_WireLength(uint8 length)
 {
-    return (length <= CANTP_MIN_PADDED_DL) ? CANTP_MIN_PADDED_DL : Can_FdDlcToLength(Can_FdLengthToDlc(length));
+    return (length <= CANTP_MIN_PADDED_DL) ? CANTP_MIN_PADDED_DL
+                                           : Autra_CanFdDlcToLength(Autra_CanFdLengthToDlc(length));
 }
 
 static CANTP_CODE uint8
@@ -1259,8 +1271,8 @@ CanTp_ValidConnection(const CanTp_ConnectionConfigType *config)
             (config->n_ar >= CANTP_TIMER_MIN) && (config->n_bs >= CANTP_TIMER_MIN) &&
             (config->n_br >= CANTP_TIMER_MIN) && (config->n_cr >= CANTP_TIMER_MIN) &&
             (config->n_cs >= CANTP_TIMER_MIN) && (config->main_period_ms > 0u) && (config->tx_dl >= 8u) &&
-            (config->rx_max_dl >= 8u) && Can_IsWireLength(CAN_ID_FD_FLAG, config->tx_dl) &&
-            Can_IsWireLength(CAN_ID_FD_FLAG, config->rx_max_dl);
+            (config->rx_max_dl >= 8u) && Autra_CanIsWireLength(AUTRA_CAN_ID_FD_FLAG, config->tx_dl) &&
+            Autra_CanIsWireLength(AUTRA_CAN_ID_FD_FLAG, config->rx_max_dl);
     }
     return valid;
 }
@@ -1479,7 +1491,7 @@ CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     if ((connection != NULL_PTR) && (PduInfoPtr != NULL_PTR) && (PduInfoPtr->SduDataPtr != NULL_PTR) &&
         (PduInfoPtr->MetaDataPtr == NULL_PTR) && (PduInfoPtr->SduLength > 0u) &&
         (PduInfoPtr->SduLength <= connection->config->rx_max_dl) &&
-        Can_IsWireLength(CAN_ID_FD_FLAG, PduInfoPtr->SduLength))
+        Autra_CanIsWireLength(AUTRA_CAN_ID_FD_FLAG, PduInfoPtr->SduLength))
     {
         const uint8 length = (uint8)PduInfoPtr->SduLength;
         const uint8 kind   = PduInfoPtr->SduDataPtr[0] / 16u;

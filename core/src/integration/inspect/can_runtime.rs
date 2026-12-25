@@ -718,8 +718,9 @@ pub(in crate::integration) fn inspect<'a>(
     })
 }
 
-/// ECU-only CAN selection; component contracts do not consume driver configuration.
-pub(in crate::integration) fn profile_header(
+/// Pure target-neutral BSW capacity and feature-switch companion header.
+/// Emitted in both Config-Only and StandaloneVirtualEcu modes with zero host or virtual-Can macros.
+pub(in crate::integration) fn bsw_profile_header(
     communication: &CommunicationRuntimeContract,
     comm_channel_count: usize,
     comm_user_count: usize,
@@ -728,7 +729,6 @@ pub(in crate::integration) fn profile_header(
     network_management: &super::network_management::NetworkManagement,
     cdd_transmit: Option<&str>,
 ) -> (String, Vec<u8>) {
-    let can = &communication.can;
     let tx_buffer_slots = communication
         .tx_buffer_routes
         .iter()
@@ -745,14 +745,6 @@ pub(in crate::integration) fn profile_header(
     let cdd_transmit = cdd_transmit.or_else(|| client.map(|c| c.prefix.as_str()));
     let mut profile = super::c_layout::commented_defines(
         &[
-            (
-                "CAN_CONTROLLER_CAPACITY",
-                format!("{}u", communication.channels.len()),
-            ),
-            (
-                "CAN_HOH_CAPACITY",
-                format!("{}u", communication.hardware.len()),
-            ),
             ("COMM_USER_CAPACITY", format!("{comm_user_count}u")),
             ("COMM_CHANNEL_CAPACITY", format!("{comm_channel_count}u")),
             (
@@ -820,36 +812,8 @@ pub(in crate::integration) fn profile_header(
                 "CANTP_CONNECTION_CAPACITY",
                 format!("{}u", cantp_count.max(1)),
             ),
-            ("CAN_HOST_QUEUED_COMPLETION", "STD_ON".to_owned()),
-            ("CAN_RX_POLLING", "STD_ON".to_owned()),
-            ("CAN_TX_POLLING", "STD_ON".to_owned()),
-            ("CAN_BUSOFF_POLLING", "STD_ON".to_owned()),
-            (
-                "CAN_CONTROLLER_ID",
-                super::symbolic_names::name("Can", "CanController", &can.controller),
-            ),
-            (
-                "CAN_CANIF_CONTROLLER_ID",
-                super::symbolic_names::name("CanIf", "CanIfCtrlCfg", &can.can_if_controller),
-            ),
-            (
-                "CAN_RX_ID_TYPE",
-                format!("CAN_HOH_ID_{}", can.receive_id_type),
-            ),
-            (
-                "CAN_TX_ID_TYPE",
-                format!("CAN_HOH_ID_{}", can.transmit_id_type),
-            ),
-            (
-                "CAN_TX_HOH",
-                super::symbolic_names::name("Can", "CanHardwareObject", &can.transmit_hardware),
-            ),
-            (
-                "CAN_RX_HOH",
-                super::symbolic_names::name("Can", "CanHardwareObject", &can.receive_hardware),
-            ),
         ],
-        "CAN profile.",
+        "ECUC BSW communication profile.",
     );
     if let Some(prefix) = cdd_transmit {
         let switch = |enabled| if enabled { "STD_ON" } else { "STD_OFF" };
@@ -864,7 +828,7 @@ pub(in crate::integration) fn profile_header(
                     switch(client.is_some_and(|c| c.cancel_rx)),
                 ),
             ],
-            "Upper CDD cancellation services.",
+            "ECUC PduR upper CDD cancellation services.",
         ));
         let lower = if client.is_some() {
             "PDUR_LO_CANTP"
@@ -913,13 +877,84 @@ pub(in crate::integration) fn profile_header(
         if tp.uds.dev_error_detect {
             dcm.push(("DCM_DEV_ERROR_DETECT", "STD_ON".to_owned()));
         }
-        profile.push_str(&super::c_layout::commented_defines(&dcm, "Dcm profile."));
+        profile.push_str(&super::c_layout::commented_defines(
+            &dcm,
+            "ECUC Dcm diagnostic profile.",
+        ));
     }
+    (
+        "include/Bsw_ProfileConfig.h".into(),
+        format!(
+            r#"/** @file Generated target-neutral BSW capacity and feature profile. */
+{guard_start}{includes}#include "Std_Types.h"
+{versions}{checks}{macros}{profile}#endif
+"#,
+            includes = c_layout::banner("Includes"),
+            versions = c_layout::banner("Version Checks"),
+            macros = c_layout::banner("Public Macros"),
+            checks = c_layout::external_mcal_release_check(
+                "Bsw_ProfileConfig.h",
+                "Std_Types.h",
+                "STD_TYPES",
+            ),
+            guard_start = c_layout::header_start("BSW_PROFILE_CONFIG_H")
+        )
+        .into_bytes(),
+    )
+}
+
+/// Host virtual-ECU CAN selection; extends Bsw_ProfileConfig.h with host virtual-Can macros.
+pub(in crate::integration) fn profile_header(
+    communication: &CommunicationRuntimeContract,
+) -> (String, Vec<u8>) {
+    let can = &communication.can;
+    let profile = super::c_layout::commented_defines(
+        &[
+            (
+                "CAN_CONTROLLER_CAPACITY",
+                format!("{}u", communication.channels.len()),
+            ),
+            (
+                "CAN_HOH_CAPACITY",
+                format!("{}u", communication.hardware.len()),
+            ),
+            ("CAN_HOST_QUEUED_COMPLETION", "STD_ON".to_owned()),
+            ("CAN_RX_POLLING", "STD_ON".to_owned()),
+            ("CAN_TX_POLLING", "STD_ON".to_owned()),
+            ("CAN_BUSOFF_POLLING", "STD_ON".to_owned()),
+            (
+                "CAN_CONTROLLER_ID",
+                super::symbolic_names::name("Can", "CanController", &can.controller),
+            ),
+            (
+                "CAN_CANIF_CONTROLLER_ID",
+                super::symbolic_names::name("CanIf", "CanIfCtrlCfg", &can.can_if_controller),
+            ),
+            (
+                "CAN_RX_ID_TYPE",
+                format!("CAN_HOH_ID_{}", can.receive_id_type),
+            ),
+            (
+                "CAN_TX_ID_TYPE",
+                format!("CAN_HOH_ID_{}", can.transmit_id_type),
+            ),
+            (
+                "CAN_TX_HOH",
+                super::symbolic_names::name("Can", "CanHardwareObject", &can.transmit_hardware),
+            ),
+            (
+                "CAN_RX_HOH",
+                super::symbolic_names::name("Can", "CanHardwareObject", &can.receive_hardware),
+            ),
+        ],
+        "Host virtual CAN profile.",
+    );
     (
         "include/Ecu_ProfileConfig.h".into(),
         format!(
             r#"/** @file Generated communication selection. */
-{guard_start}{includes}#include "Std_Types.h"
+{guard_start}{includes}#include "Bsw_ProfileConfig.h"
+#include "Std_Types.h"
 #include "Can_Cfg.h"
 #include "CanIf_Cfg.h"
 {versions}{checks}{macros}/** ECUC CanRxProcessing, CanTxProcessing and CanBusoffProcessing select POLLING.

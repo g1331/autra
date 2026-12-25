@@ -38,14 +38,6 @@
  *  [03] PUBLIC MACROS & CONSTANTS
  * ============================================================================ */
 
-/** Can_IdType layout (SWS_Can_00416). Bit 29 is reserved. */
-#define CAN_ID_EXTENDED_FLAG     0x80000000u
-#define CAN_ID_FD_FLAG           0x40000000u
-#define CAN_ID_EXTENDED_MAX      0x1fffffffu
-#define CAN_ID_STANDARD_MAX      0x7ffu
-#define CAN_CLASSICAL_MAX_LENGTH 8u  /**< Maximum Classical payload in bytes. */
-#define CAN_FD_MAX_LENGTH        64u /**< Maximum FD payload in bytes. */
-#define CAN_FD_MAX_DLC           15u /**< Largest raw CAN DLC. */
 /** SWS_Can_00039: Can_Write found the transmit object occupied. */
 #define CAN_BUSY 0x02u
 /** SWS_Can_91020: an already received frame was overwritten before CanIf took it. */
@@ -123,102 +115,5 @@ typedef enum
     CANTRCV_WU_BY_PIN        = 0x06, /**< Local wakeup pin triggered wakeup. */
     CANTRCV_WU_BY_SYSERR     = 0x07  /**< Hardware system error triggered wakeup. */
 } CanTrcv_TrcvWakeupReasonType;
-
-/* ============================================================================
- *  [05] PUBLIC API
- * ============================================================================ */
-
-/** Check an encoded Classical CAN identifier at a driver or host boundary.
- * @param[in] id Encoded CAN identifier.
- * @return TRUE for standard or extended Classical CAN, FALSE for other encodings.
- * Preconditions: None.
- * Context: Any.
- * Reentrancy: Reentrant.
- * Ownership: No shared state or retained references.
- */
-static inline boolean
-Can_IsClassicalId(Can_IdType id)
-{
-    return ((id & CAN_ID_EXTENDED_FLAG) != 0u) ? ((id & ~CAN_ID_EXTENDED_FLAG) <= CAN_ID_EXTENDED_MAX)
-                                               : (id <= CAN_ID_STANDARD_MAX);
-}
-
-/** Check an encoded CAN identifier.
- * @param[in] id Encoded CAN identifier including the FD flag.
- * @return TRUE for the four supported formats with an in-range numeric identifier.
- * Preconditions: None.
- * Context: Any.
- * Reentrancy: Reentrant.
- * Ownership: No shared state or retained references.
- */
-static inline boolean
-Can_IsValidId(Can_IdType id)
-{
-    return Can_IsClassicalId(id & ~CAN_ID_FD_FLAG);
-}
-
-/** Decode a raw CAN FD DLC into a wire payload length.
- * @param[in] dlc Raw DLC, 0 through CAN_FD_MAX_DLC.
- * @return Wire payload bytes, or zero for an out-of-range DLC.
- * Preconditions: None.
- * Context: Any.
- * Reentrancy: Reentrant.
- * Ownership: No shared state or retained references.
- */
-static inline uint8
-Can_FdDlcToLength(uint8 dlc)
-{
-    static const uint8 lengths[CAN_FD_MAX_DLC + 1u] =
-        {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 12u, 16u, 20u, 24u, 32u, 48u, 64u};
-    return (dlc <= CAN_FD_MAX_DLC) ? lengths[dlc] : 0u;
-}
-
-/** Encode an FD request length, rounding up to the next available DLC.
- * @param[in] length Logical payload bytes.
- * @return Raw DLC, or UINT8_MAX when length exceeds CAN_FD_MAX_LENGTH.
- * Preconditions: None.
- * Context: Any.
- * Reentrancy: Reentrant.
- * Ownership: No shared state or retained references.
- */
-static inline uint8
-Can_FdLengthToDlc(uint8 length)
-{
-    uint8 dlc = length;
-    if (length > CAN_FD_MAX_LENGTH)
-    {
-        dlc = (uint8)UINT8_MAX;
-    }
-    else if (length > CAN_CLASSICAL_MAX_LENGTH)
-    {
-        dlc = CAN_CLASSICAL_MAX_LENGTH + 1u;
-        while ((dlc < CAN_FD_MAX_DLC) && (Can_FdDlcToLength(dlc) < length))
-        {
-            ++dlc;
-        }
-    }
-    else
-    {
-        /* The byte count is already the DLC. */
-    }
-    return dlc;
-}
-
-/** Check the byte count of an already encoded wire frame.
- * @param[in] id Encoded CAN identifier; only the FD flag is used.
- * @param[in] length Payload bytes on the wire.
- * @return TRUE if this frame format can carry exactly that byte count.
- * Preconditions: None.
- * Context: Any.
- * Reentrancy: Reentrant.
- * Ownership: No shared state or retained references.
- */
-static inline boolean
-Can_IsWireLength(Can_IdType id, PduLengthType length)
-{
-    return (length <= CAN_CLASSICAL_MAX_LENGTH) ||
-        (((id & CAN_ID_FD_FLAG) != 0u) && (length <= CAN_FD_MAX_LENGTH) &&
-         (Can_FdDlcToLength(Can_FdLengthToDlc((uint8)length)) == length));
-}
 
 #endif

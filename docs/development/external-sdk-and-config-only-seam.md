@@ -29,11 +29,13 @@
 - 暴露的输入变量：
   - `AUTRA_EXTERNAL_SDK_DIR`：外置芯片 SDK 根目录；
   - `AUTRA_EXTERNAL_SDK_INCLUDE_DIRS`：分号分隔的外置 SDK 头目录列表（相对路径自动基于 `AUTRA_EXTERNAL_SDK_DIR` 解析，优先于 `AUTRA_BSW_INCLUDE_DIRS`）；
-  - `AUTRA_GENDATA_WERROR` 默认开启。外部工程可用 `-DAUTRA_GENDATA_WERROR=OFF` 关闭 GenData 目标的 `-Werror`，保留 `-Wall -Wextra`。
-  - `AUTRA_BSW_INCLUDE_DIRS`：分号分隔的外部标准 BSW / OS / Common 头目录（与既往独立静态分析入口完全兼容）。
+  - `AUTRA_GENDATA_WERROR` 默认开启。外部工程可用 `-DAUTRA_GENDATA_WERROR=OFF` 关闭 GenData 目标的 `-Werror`，保留 `-Wall -Wextra`；
+  - `AUTRA_BSW_INCLUDE_DIRS`：分号分隔的外部标准 BSW / OS / Common 头目录（与既往独立静态分析入口完全兼容）；
+  - `AUTRA_EXTERNAL_CAN_MCAL`（默认 `OFF`）：设为 `ON` 时排除 `generated/mcal/include/`（`Can_Cfg.h`、`Can_MemMap.h`、`SchM_Can.h`），防止 Autra 的 CAN MCAL 回退头遮蔽外置原厂 CAN MCAL 的同名头文件；
+  - `AUTRA_EXTERNAL_MCAL_AR_MINOR`（默认空，严格 `4.10`）：显式设为 `4` 时，在 `autra_gendata`（`PUBLIC`）与 `autra_gendata_headers`（`INTERFACE`）上传递 `AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=4U`，仅在外置平台/CAN MCAL 边界头文件（`Platform_Types.h`、`Std_Types.h`、`Os.h`、`Can_GeneralTypes.h`、`Can.h`、`Can_Cfg.h`）上精确接受 AUTOSAR R4.4（`4.4`）；空值继续强制 R24-11 `4.10`，其他任何非 `4` 取值在 CMake 配置阶段即拒绝，且所有 Autra 内部 BSW 互检保持严格 `4.10`。
 - 导出的目标：
-  - `autra_gendata_headers`（`INTERFACE`）：优先搜索 `generated/include`。接入 SDK 时，SDK 和 BSW 回退目录按此顺序作为 `SYSTEM` 目录传递。单独提供 BSW 目录时保留普通头文件检查；
-  - `autra_gendata`（`OBJECT`）：编译全部 `generated/src/*.c`。GNU、Clang 和 AppleClang 默认使用 `-std=c99 -Wall -Wextra -Werror`，MSVC 使用 C11，其他编译器沿用工具链设置。
+  - `autra_gendata_headers`（`INTERFACE`）：优先搜索 `generated/include`（当 `AUTRA_EXTERNAL_CAN_MCAL=OFF` 时附带 `generated/mcal/include`）。接入 SDK 时，SDK 和 BSW 回退目录按此顺序作为 `SYSTEM` 目录传递。单独提供 BSW 目录时保留普通头文件检查；
+  - `autra_gendata`（`OBJECT`）：编译全部 `generated/src/*.c`（含 `CanIf_PBcfg.c`、`LSduR_PBcfg.c`、`PduR_PBcfg.c`、`Com_PBcfg.c`、`Rte.c`、`SchM_Main.c` 及已启用模块 `*_PBcfg.c`）。GNU、Clang 和 AppleClang 默认使用 `-std=c99 -Wall -Wextra -Werror`，MSVC 使用 C11，其他编译器沿用工具链设置。
 
 ### 最小外部工程接入示例
 
@@ -43,6 +45,9 @@ set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS
   "${AUTRA_EXTERNAL_SDK_DIR}/include"
   "${AUTRA_EXTERNAL_SDK_DIR}/mcal/Can/include"
 )
+# 当外置原厂 MCAL 提供自有 Can_Cfg.h / Can.h / Can.c（如 AUTOSAR R4.4 MCAL）时：
+set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_MCAL_AR_MINOR "4" CACHE STRING "" FORCE)
 
 # 将 gendata 替换为导出的 GenData 根目录相对当前 CMake 文件的路径。
 include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")
@@ -50,6 +55,17 @@ target_link_libraries(my_ecu_firmware PRIVATE autra_gendata)
 ```
 
 或使用 `add_subdirectory(<path-to-gendata> autra_gendata)` 接入同一组变量与目标。
+
+## 2.1 冻结的最小可链接 CAN 外置 MCAL 供应方清单
+
+当外部固件工程将 Autra `Config-Only`（`GenData`）与 Apache-2.0 CAN BSW 协议栈链接至外置标准 AUTOSAR R4.4 / R24-11 `Can` MCAL 驱动时，文件归属与头依赖冻结如下：
+
+| 供应方 | 提供的源码 / 头文件 | 说明与边界约束 |
+| --- | --- | --- |
+| **Autra `GenData` (`Config-Only`)** | `generated/include/`: `Bsw_ProfileConfig.h`、`ComStack_Cfg.h`、`Os_Cfg.h`、`CanIf_Cfg.h`、`LSduR_Cfg.h`、`PduR_Cfg.h`、`Com_Cfg.h`、`Com_PBcfg.h`、`CanSM_Cfg.h`、`ComM_Cfg.h`、`BswM_Cfg.h`、`Rte*.h`、`SchM_*.h`、`*_MemMap.h`<br>`generated/src/`: `CanIf_PBcfg.c`、`LSduR_PBcfg.c`、`PduR_PBcfg.c`、`Com_PBcfg.c`、`CanSM_PBcfg.c`、`Rte.c`、`SchM_Main.c` | `Bsw_ProfileConfig.h` 仅包含纯 BSW 容量与功能开关，零主机/虚拟 CAN 宏；启用 `AUTRA_EXTERNAL_CAN_MCAL=ON` 后排除 `generated/mcal/include/`（`Can_Cfg.h`、`Can_MemMap.h`、`SchM_Can.h`），由外置 MCAL 独占提供。未启用诊断传输时 `PduR_PBcfg.c`/`LSduR_PBcfg.c` 不包含 `CanTp`/`Dcm` 头 |
+| **Autra `runtime/common`（排除平台基础头与生成模板）** | `Autra_Version.h`、`Autra_CanHelpers.h`、`ComStack_Types.h`、`ComStack_Version.h`、`MemMap_Compiler.h`、`MemMap_Version.h`、`Rte_Version.h` | 排除 Autra 的 `Platform_Types.h`、`Std_Types.h`、`Compiler.h`（由外置 SDK 提供）以及 `Rte_ComM_Type.h`、`Rte_Dcm_Type.h`（由 `generated/include/` 提供）。`Autra_CanHelpers.h` 承载全部 CAN ID / FD DLC 辅助逻辑，不再要求外置 `Can_GeneralTypes.h` 提供任何非标准宏 |
+| **Autra `runtime/bsw`（CAN 协议栈核）** | `CanIf`（含 `CanIf_Can.h` 与 R4.4 兼容 `CanIf_Cbk.h`）、`LSduR`、`PduR`、`Com`（含 `Com_Internal.h`）、`CanSM`、`ComM`（含 `ComM_Internal.h`）、`BswM`、`Det`；可选 `CanTp`、`CanTrcv`、`Dcm`、`Crc`、`E2E`；仅头文件依赖：`Dem_Types.h` + `Dem_Version.h`（供 `CanSM.h` 引用，不启用 `Dem` 时无需编译 `Dem.c`） | `CanIf_Can.h`（R24-11）与 `CanIf_Cbk.h`（R4.4）统一转发至 `CanIf.h`，无重复声明；内部 BSW 间 `SWS_BSW_00036` 版本检查始终保持严格 `4.10` |
+| **外置原厂 MCAL / 芯片 SDK（位于仓库外）** | `Platform_Types.h`、`Compiler.h`、`Std_Types.h`、`Can_GeneralTypes.h`、`Can.h`、`Can_Cfg.h`（导出标准 `TPS_ECUC_02108` `CanConf_CanController_*` 与 `CanConf_CanHardwareObject_*`）、`Can.c`、目标 `Os.h` + `SchM_Enter/Exit_*` + `Det_Platform*` + 启动/链接脚本 | 必须声明标准版本宏（R24-11 `4.10`；或在 `AUTRA_EXTERNAL_MCAL_AR_MINOR=4` 下精确 `4.4`，支持 R4.4 `STD_AR_RELEASE_*` 与 `CAN_GENERALTYPES_AR_RELEASE_*`）。缺失版本宏或非预期次版本（如 `4.3`、`4.5`）均触发编译期 `#error` 拒绝 |
 
 ## 3. 无头 CLI 探测与校验（`autra sdk-check`）
 

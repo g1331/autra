@@ -30,7 +30,7 @@
 #include "PduR_CanTp.h"
 #include "SchM_PduR.h"
 #include "Det.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #if defined(ECU_LINIF_ENABLED) && (ECU_LINIF_ENABLED == STD_ON)
 #include "PduR_LinIf.h"
 #endif
