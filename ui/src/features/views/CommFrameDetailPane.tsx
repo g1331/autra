@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CircleCheck, GitFork, Info, Layers, MessageSquareText } from 'lucide-react';
 import { useLocale } from '../../i18n';
@@ -19,9 +19,12 @@ import { CommSignalBitGrid } from './CommSignalBitGrid';
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
-const DEFAULT_SIGNAL_RATIO = 0.37;
+const DEFAULT_SIGNAL_RATIO = 0.42;
 const MIN_SIGNAL_RATIO = 0.22;
 const MAX_SIGNAL_RATIO = 0.72;
+const LONG_FRAME_COMMENT_LEN = 48;
+const LONG_SIGNAL_COMMENT_LEN = 48;
+const DEFAULT_VISIBLE_VAL_CHIPS = 4;
 
 function endianOptionLabel(lexeme: string): string {
   const upper = lexeme.toUpperCase();
@@ -80,15 +83,79 @@ export function CommFrameDetailPane({
   const { t } = useLocale();
   const analysis = frame.analysis;
   const splitBodyRef = useRef<HTMLDivElement>(null);
+  const tableWrapRef = useRef<HTMLDivElement>(null);
   const [signalRatio, setSignalRatio] = useState(DEFAULT_SIGNAL_RATIO);
   const [resizingSplit, setResizingSplit] = useState(false);
   const [narrowTab, setNarrowTab] = useState<'signals' | 'bitgrid'>('signals');
+  const [expandedFrameCommentId, setExpandedFrameCommentId] = useState<string | null>(null);
+  const [expandedSignalMetaId, setExpandedSignalMetaId] = useState<string | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
     startRatio: number;
     height: number;
   } | null>(null);
+
+  const frameCommentExpanded = expandedFrameCommentId === frame.id;
+  const selectedSignalId = selectedSignal?.id ?? null;
+  const signalMetaExpanded = selectedSignalId !== null && expandedSignalMetaId === selectedSignalId;
+  const frameCommentExpandable = Boolean(
+    frame.comment &&
+    (frame.comment.length > LONG_FRAME_COMMENT_LEN || frame.comment.includes('\n')),
+  );
+  const selectedSignalValCount = selectedSignal?.valueDescriptions.length ?? 0;
+  const signalMetaExpandable = Boolean(
+    selectedSignal &&
+    ((selectedSignal.comment &&
+      (selectedSignal.comment.length > LONG_SIGNAL_COMMENT_LEN ||
+        selectedSignal.comment.includes('\n'))) ||
+      selectedSignalValCount > DEFAULT_VISIBLE_VAL_CHIPS),
+  );
+  const visibleSignalValueDescriptions = useMemo(() => {
+    if (!selectedSignal) return [];
+    if (
+      signalMetaExpanded ||
+      selectedSignal.valueDescriptions.length <= DEFAULT_VISIBLE_VAL_CHIPS
+    ) {
+      return selectedSignal.valueDescriptions;
+    }
+    return selectedSignal.valueDescriptions.slice(0, DEFAULT_VISIBLE_VAL_CHIPS);
+  }, [selectedSignal, signalMetaExpanded]);
+  const hiddenValCount = Math.max(
+    0,
+    selectedSignalValCount - visibleSignalValueDescriptions.length,
+  );
+
+  useEffect(() => {
+    if (!selectedSignalId || (narrowDetail && narrowTab !== 'signals')) return;
+    const ensureSelectedRowVisible = () => {
+      const wrap = tableWrapRef.current;
+      if (!wrap) return;
+      const rows = wrap.querySelectorAll<HTMLTableRowElement>('tbody tr[data-signal-row]');
+      const row = Array.from(rows).find((el) => el.dataset.signalRow === selectedSignalId);
+      if (!row) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      if (wrapRect.height <= 0 || rowRect.height <= 0) return;
+      const theadHeight = wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      const visibleTop = wrapRect.top + theadHeight;
+      if (rowRect.top < visibleTop) {
+        wrap.scrollTop = Math.max(0, wrap.scrollTop - (visibleTop - rowRect.top) - 2);
+      } else if (rowRect.bottom > wrapRect.bottom) {
+        wrap.scrollTop += rowRect.bottom - wrapRect.bottom + 2;
+      }
+    };
+    ensureSelectedRowVisible();
+    const rafId = window.requestAnimationFrame(ensureSelectedRowVisible);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [
+    frame.id,
+    selectedSignalId,
+    frameCommentExpanded,
+    signalMetaExpanded,
+    narrowDetail,
+    narrowTab,
+  ]);
 
   const overlapIds = useMemo(() => {
     const ids = new Set<string>();
@@ -321,14 +388,37 @@ export function CommFrameDetailPane({
       </div>
 
       {frame.comment ? (
-        <div className="comm-frame-comment" data-testid="comm-frame-comment" title={frame.comment}>
+        <div
+          className={`comm-frame-comment${frameCommentExpanded ? ' is-expanded' : ''}`}
+          data-testid="comm-frame-comment"
+          title={frame.comment}
+        >
           <MessageSquareText
             size={iconSize.inline - 1}
             className="comm-frame-comment-icon"
             aria-hidden="true"
           />
           <span className="comm-frame-comment-label">{t('editor.comm.frameCommentLabel')}</span>
-          <span className="comm-frame-comment-text">{frame.comment}</span>
+          <span
+            className={`comm-frame-comment-text${frameCommentExpanded ? ' is-expanded' : ' is-clamped'}`}
+          >
+            {frame.comment}
+          </span>
+          {frameCommentExpandable ? (
+            <button
+              type="button"
+              className="ghost-button comm-meta-toggle-btn"
+              data-testid="comm-frame-comment-toggle"
+              aria-expanded={frameCommentExpanded}
+              onClick={() =>
+                setExpandedFrameCommentId((prev) => (prev === frame.id ? null : frame.id))
+              }
+            >
+              {frameCommentExpanded
+                ? t('editor.comm.commentCollapse')
+                : t('editor.comm.commentExpand')}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -368,8 +458,14 @@ export function CommFrameDetailPane({
               <span className="comm-subhead-hint">{t('editor.comm.placeBitHint')}</span>
             ) : null}
           </div>
-          <div className="eng-table-wrap comm-signals-table-wrap" data-allow-hscroll="true">
-            <table className="eng-table comm-signals-table">
+          <div
+            ref={tableWrapRef}
+            className="eng-table-wrap comm-signals-table-wrap"
+            data-allow-hscroll="true"
+          >
+            <table
+              className={`eng-table comm-signals-table${showFirstTimeoutColumn ? ' has-first-timeout' : ''}`}
+            >
               <thead>
                 <tr>
                   <th scope="col" className="col-sig-name">
@@ -803,7 +899,7 @@ export function CommFrameDetailPane({
                           </td>
                         ) : null}
                         <td
-                          className="mono secondary cell-nowrap"
+                          className="mono secondary comm-sig-scale-cell"
                           data-signal-scale={sig.id}
                           title={
                             sig.scalingMeta
@@ -817,7 +913,7 @@ export function CommFrameDetailPane({
                         >
                           {sig.scaleText}
                         </td>
-                        <td className="cell-nowrap">
+                        <td className="comm-sig-pos-cell">
                           {isOverlap ? (
                             <span className="status-pill-err">
                               {t('editor.comm.statusOverlap')}
@@ -862,13 +958,42 @@ export function CommFrameDetailPane({
           </div>
           {selectedSignal &&
           (selectedSignal.comment || selectedSignal.valueDescriptions.length > 0) ? (
-            <div className="comm-selected-signal-meta" data-testid="comm-selected-signal-meta">
-              <span className="mono cell-strong comm-selected-signal-name">
-                {selectedSignal.name}
-              </span>
-              {selectedSignal.comment ? (
-                <span className="comm-selected-signal-comment">{selectedSignal.comment}</span>
-              ) : null}
+            <div
+              className={`comm-selected-signal-meta${signalMetaExpanded ? ' is-expanded' : ''}`}
+              data-testid="comm-selected-signal-meta"
+            >
+              <div className="comm-selected-signal-head">
+                <span className="mono cell-strong comm-selected-signal-name">
+                  {selectedSignal.name}
+                </span>
+                {selectedSignal.comment ? (
+                  <span
+                    className={`comm-selected-signal-comment${signalMetaExpanded ? ' is-expanded' : ' is-clamped'}`}
+                    title={selectedSignal.comment}
+                  >
+                    {selectedSignal.comment}
+                  </span>
+                ) : null}
+                {signalMetaExpandable ? (
+                  <button
+                    type="button"
+                    className="ghost-button comm-meta-toggle-btn"
+                    data-testid="comm-selected-meta-toggle"
+                    aria-expanded={signalMetaExpanded}
+                    onClick={() =>
+                      setExpandedSignalMetaId((prev) =>
+                        prev === selectedSignal.id ? null : selectedSignal.id,
+                      )
+                    }
+                  >
+                    {signalMetaExpanded
+                      ? t('editor.comm.commentCollapse')
+                      : hiddenValCount > 0
+                        ? t('editor.comm.valueTableMore', { count: hiddenValCount })
+                        : t('editor.comm.commentExpand')}
+                  </button>
+                ) : null}
+              </div>
               {selectedSignal.valueDescriptions.length > 0 ? (
                 <div
                   className="comm-val-chip-list"
@@ -876,7 +1001,7 @@ export function CommFrameDetailPane({
                   aria-label={t('editor.comm.valueTableLabel')}
                 >
                   <span className="comm-val-list-label">{t('editor.comm.valueTableLabel')}</span>
-                  {selectedSignal.valueDescriptions.map((vd) => (
+                  {visibleSignalValueDescriptions.map((vd) => (
                     <span
                       key={`${vd.value}:${vd.description}`}
                       className="comm-val-chip"

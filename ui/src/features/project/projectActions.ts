@@ -330,7 +330,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function selectDbcEncoding(encoding: import('../../ipc/types').NetworkTextEncoding) {
-    patchState({ dbcEncoding: encoding });
+    patchState({
+      dbcEncoding: encoding,
+      dbcInspection: null,
+      dbcProjectPreview: null,
+    });
     if (stateRef.current.dbcChannels.length) {
       await inspectDbcImport(
         stateRef.current.dbcChannels,

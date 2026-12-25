@@ -3004,3 +3004,65 @@ VAL_ 288 ModeTw 0 \"關閉\" 1 \"運轉\" ;\n";
         .unwrap();
     assert!(ws.validate().unwrap().issues.is_empty());
 }
+
+#[test]
+fn dbc_auto_detect_parses_ascii_only_bomless_utf16_le_and_be() {
+    let ascii_dbc = "VERSION \"\"\nNS_ :\nBS_:\nBU_: BodyEcu Sensor\n\n\
+BO_ 256 MotorAscii: 8 Sensor\n\
+ SG_ Speed : 0|16@1+ (0.1,0) [0|6553.5] \"rpm\" BodyEcu\n\n\
+CM_ BO_ 256 \"Motor status ASCII\";\n\
+CM_ SG_ 256 Speed \"Motor speed\";\n";
+    assert!(ascii_dbc.is_ascii());
+
+    let le_bytes: Vec<u8> = ascii_dbc
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let le_report = inspect_dbc_texts_with_encoding(
+        &[DbcTextInput {
+            channel_name: "CanLe".into(),
+            file_name: "motor_le.dbc".into(),
+            bytes: le_bytes,
+        }],
+        Some("BodyEcu"),
+        NetworkTextEncoding::Auto,
+    )
+    .expect("ASCII-only BOM-less UTF-16 LE DBC must parse cleanly");
+    assert_eq!(
+        le_report.channels[0].detected_encoding,
+        NetworkTextEncoding::Utf16Le
+    );
+    assert_eq!(le_report.channels[0].messages.len(), 1);
+    assert_eq!(le_report.channels[0].messages[0].name, "MotorAscii");
+    assert_eq!(
+        le_report.channels[0].messages[0].comment.as_deref(),
+        Some("Motor status ASCII")
+    );
+    assert_eq!(le_report.channels[0].messages[0].signals[0].name, "Speed");
+
+    let be_bytes: Vec<u8> = ascii_dbc
+        .encode_utf16()
+        .flat_map(u16::to_be_bytes)
+        .collect();
+    let be_report = inspect_dbc_texts_with_encoding(
+        &[DbcTextInput {
+            channel_name: "CanBe".into(),
+            file_name: "motor_be.dbc".into(),
+            bytes: be_bytes,
+        }],
+        Some("BodyEcu"),
+        NetworkTextEncoding::Auto,
+    )
+    .expect("ASCII-only BOM-less UTF-16 BE DBC must parse cleanly");
+    assert_eq!(
+        be_report.channels[0].detected_encoding,
+        NetworkTextEncoding::Utf16Be
+    );
+    assert_eq!(be_report.channels[0].messages.len(), 1);
+    assert_eq!(be_report.channels[0].messages[0].name, "MotorAscii");
+    assert_eq!(
+        be_report.channels[0].messages[0].comment.as_deref(),
+        Some("Motor status ASCII")
+    );
+    assert_eq!(be_report.channels[0].messages[0].signals[0].name, "Speed");
+}

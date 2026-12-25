@@ -144,17 +144,21 @@ fn decode_auto(bytes: &[u8]) -> DecodedNetworkText<'_> {
         };
     }
 
-    // 2. Strict UTF-8 (including pure ASCII).
+    // 2. BOM-less UTF-16 LE / BE heuristic before strict UTF-8, because ASCII-only
+    //    UTF-16 bytes (`[ascii, 0x00]` / `[0x00, ascii]`) are all <= 0x7F and would
+    //    otherwise be misclassified as UTF-8 containing embedded NUL bytes.
+    if bytes.contains(&0)
+        && let Some(detected) = detect_bomless_utf16(bytes)
+    {
+        return detected;
+    }
+
+    // 3. Strict UTF-8 (including pure ASCII).
     if let Ok(text) = std::str::from_utf8(bytes) {
         return DecodedNetworkText {
             text: Cow::Borrowed(text.strip_prefix('\u{feff}').unwrap_or(text)),
             encoding: NetworkTextEncoding::Utf8,
         };
-    }
-
-    // 3. BOM-less UTF-16 LE / BE heuristic based on NUL byte parity on ASCII code units.
-    if let Some(detected) = detect_bomless_utf16(bytes) {
-        return detected;
     }
 
     // 4. Score GB18030 vs Western European Windows-1252.
@@ -433,6 +437,28 @@ mod tests {
         let dec_be_nobom = decode_with_encoding(&be_bom[2..], NetworkTextEncoding::Auto);
         assert_eq!(dec_be_nobom.encoding, NetworkTextEncoding::Utf16Be);
         assert_eq!(dec_be_nobom.text, src);
+    }
+
+    #[test]
+    fn ascii_only_bomless_utf16_le_and_be_auto_detect_without_nul_bytes() {
+        let src = "VERSION \"\"\nNS_ :\nBS_:\nBU_: ECU Sensor\n\nBO_ 256 Motor: 8 Sensor\n SG_ Speed : 0|16@1+ (0.1,0) [0|6553.5] \"rpm\" ECU\n";
+        assert!(src.is_ascii());
+
+        let le_nobom: Vec<u8> = src.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        // Raw bytes are all <= 0x7F so std::str::from_utf8 succeeds on them, yet auto-detect
+        // must classify them as UTF-16 LE rather than UTF-8 with embedded NULs.
+        assert!(std::str::from_utf8(&le_nobom).is_ok());
+        let dec_le = decode_with_encoding(&le_nobom, NetworkTextEncoding::Auto);
+        assert_eq!(dec_le.encoding, NetworkTextEncoding::Utf16Le);
+        assert_eq!(dec_le.text, src);
+        assert!(!dec_le.text.contains('\0'));
+
+        let be_nobom: Vec<u8> = src.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        assert!(std::str::from_utf8(&be_nobom).is_ok());
+        let dec_be = decode_with_encoding(&be_nobom, NetworkTextEncoding::Auto);
+        assert_eq!(dec_be.encoding, NetworkTextEncoding::Utf16Be);
+        assert_eq!(dec_be.text, src);
+        assert!(!dec_be.text.contains('\0'));
     }
 
     #[test]

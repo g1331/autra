@@ -643,4 +643,299 @@ describe('Manual encoding selector across DBC delta, channel-add, and project im
     expect(deltaCss).not.toMatch(/border-left-width\s*:\s*[2-9]\d*px/);
     expect(commCss).not.toMatch(/border-left-width\s*:\s*[2-9]\d*px/);
   });
+
+  test('DbcChannelAddPane invalidates stale preview when encoding changes so confirm button stays disabled until re-previewed', () => {
+    previewLanguage('zh-CN');
+    const previewDbcChannelAddition = vi.fn();
+    const setDbcAddEncoding = vi.fn();
+
+    const makeAddController = (dbcAddEncoding) =>
+      mockController({
+        dbcDeltaOpen: true,
+        dbcDialogMode: 'add',
+        dbcDeltaChannels: [],
+        dbcAddPath: '/inputs/aux_gbk.dbc',
+        dbcAddChannelName: 'AuxCan',
+        dbcAddEcuNode: 'BodyEcu',
+        dbcAddFdMode: 'auto',
+        dbcAddNominalBitrate: '',
+        dbcAddDataBitrate: '',
+        dbcAddEncoding,
+        dbcAddPreviewInputs: {
+          dbcPath: '/inputs/aux_gbk.dbc',
+          channelName: 'AuxCan',
+          ecuNode: 'BodyEcu',
+          fdMode: 'auto',
+          nominalBitrate: '',
+          dataBitrate: '',
+          encoding: 'auto',
+        },
+        dbcAddPreview: {
+          revision: 'rev-add-1',
+          channelName: 'AuxCan',
+          clusterShortName: 'AuxCanCluster',
+          ecuNode: 'BodyEcu',
+          availableEcuNodes: ['BodyEcu'],
+          dbcFileName: 'aux_gbk.dbc',
+          detectedEncoding: 'gb18030',
+          fdEnabled: false,
+          nominalBitrate: 500000,
+          dataBitrate: null,
+          assignedControllerId: 1,
+          assignedCanIfCtrlId: 1,
+          rxFrameCount: 1,
+          txFrameCount: 0,
+          mappedSignalCount: 1,
+          remappedNames: [],
+          findings: [],
+          preserved: { otherChannels: [], preservedModules: [], diagnosticFrames: [] },
+          messages: [
+            {
+              name: 'AuxStatus',
+              canId: 512,
+              extended: false,
+              fd: false,
+              dlc: 8,
+              direction: 'rx',
+              comment: '辅助状态报文',
+              signals: [],
+            },
+          ],
+          files: [{ path: 'extract.arxml', changed: true, before: '', after: '' }],
+          canApply: true,
+        },
+        setDbcAddEncoding,
+        previewDbcChannelAddition,
+        closeDbcDeltaUpdate: vi.fn(),
+        confirmDbcDeltaUpdate: vi.fn(),
+        confirmDbcChannelAddition: vi.fn(),
+        setDbcDialogMode: vi.fn(),
+        setDbcAddPath: vi.fn(),
+        setDbcAddChannelName: vi.fn(),
+        setDbcAddEcuNode: vi.fn(),
+        setDbcAddFdMode: vi.fn(),
+        setDbcAddNominalBitrate: vi.fn(),
+        setDbcAddDataBitrate: vi.fn(),
+        pickDbcAddFile: vi.fn(),
+      });
+
+    const view = render(
+      React.createElement(DialogHarness, { controller: makeAddController('auto') }),
+    );
+    expect(document.querySelectorAll('select')).toHaveLength(0);
+    const confirmBtnBefore = view.getByTestId('dbc-add-confirm-btn');
+    expect(confirmBtnBefore.disabled).toBe(false);
+
+    // Changing encoding triggers setDbcAddEncoding + re-preview with the new encoding.
+    const encTrigger = document.querySelector('[data-select-name="dbcAddEncoding"]');
+    expect(encTrigger).not.toBeNull();
+    fireEvent.click(encTrigger);
+    const gbOption = document.querySelector('[data-select-option-value="gb18030"]');
+    expect(gbOption).not.toBeNull();
+    fireEvent.click(gbOption);
+    expect(setDbcAddEncoding).toHaveBeenCalledWith('gb18030');
+    expect(previewDbcChannelAddition).toHaveBeenCalledWith({ encoding: 'gb18030' });
+
+    // While dbcAddEncoding differs from the bound dbcAddPreviewInputs.encoding, confirm must be disabled.
+    view.rerender(React.createElement(DialogHarness, { controller: makeAddController('gb18030') }));
+    const confirmBtnStale = view.getByTestId('dbc-add-confirm-btn');
+    expect(confirmBtnStale.disabled).toBe(true);
+  });
+
+  test('Communication Matrix bounds long comments and >4 VAL_ entries with expand-on-demand toggles', async () => {
+    previewLanguage('zh-CN');
+    const longFrameComment =
+      '电机控制主状态监控报文，用于上报实时转速、工作模式状态字、母线电流告警与定子绕组温度热保护诊断信息，超出阈值时触发限扭保护策略';
+    const longSignalComment =
+      '工作模式复合状态字，反映控制器当前处于关闭、预充、待机、正常驱动、限扭降额、热保护或故障锁存等完整运行阶段';
+    const manyVals = Array.from({ length: 8 }, (_, idx) => ({
+      value: idx,
+      description: `运行状态_${idx}`,
+    }));
+    const stressExtractXml = `<?xml version='1.0' encoding='utf-8'?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Extract</SHORT-NAME>
+      <ELEMENTS>
+        <CAN-FRAME>
+          <SHORT-NAME>MotorStatusFrame</SHORT-NAME>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource">
+            <SD GID="messageName">MotorStatus</SD>
+            <SD GID="comment">${longFrameComment}</SD>
+          </SDG></SDGS></ADMIN-DATA>
+        </CAN-FRAME>
+        <I-SIGNAL>
+          <SHORT-NAME>WorkModeSignal</SHORT-NAME>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource">
+            <SD GID="signalName">WorkMode</SD>
+            <SD GID="comment">${longSignalComment}</SD>
+            <SD GID="valueTable">${JSON.stringify(manyVals)}</SD>
+          </SDG></SDGS></ADMIN-DATA>
+        </I-SIGNAL>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>`;
+
+    native.invoke.mockResolvedValue({ value: stressExtractXml });
+    const projection = mockProjection({
+      sources: [
+        { sourceId: 's-ext', path: 'extract.arxml', sha256: 'sha-stress', readonly: false },
+      ],
+      objects: [
+        {
+          objectId: 'canif-rx',
+          parentId: null,
+          sourceId: 's-ecuc',
+          path: '/Config/CanIf/MotorStatusRx',
+          shortName: 'MotorStatusRx',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfRxPduCfg',
+          writable: true,
+          reason: null,
+        },
+        {
+          objectId: 'pdu-1',
+          parentId: null,
+          sourceId: 's-ecuc',
+          path: '/Config/EcuC/MotorStatusPdu',
+          shortName: 'MotorStatusPdu',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/EcucDefs/EcuC/Pdu',
+          writable: true,
+          reason: null,
+        },
+        {
+          objectId: 'com-pdu',
+          parentId: null,
+          sourceId: 's-ecuc',
+          path: '/Config/Com/MotorStatus',
+          shortName: 'MotorStatus',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/EcucDefs/Com/ComIPdu',
+          writable: true,
+          reason: null,
+        },
+        {
+          objectId: 'sig-mode',
+          parentId: null,
+          sourceId: 's-ecuc',
+          path: '/Config/Com/WorkMode',
+          shortName: 'WorkMode',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/EcucDefs/Com/ComSignal',
+          writable: true,
+          reason: null,
+        },
+      ],
+      fields: [
+        {
+          fieldId: 'f-rx-pdu',
+          objectId: 'canif-rx',
+          definitionId: 'CanIfRxPduRef',
+          elementKind: 'ECUC-REFERENCE-VALUE',
+          kind: 'reference',
+          lowerMultiplicity: 1,
+          upperMultiplicity: 1,
+          unit: null,
+          minimum: null,
+          maximum: null,
+          enumeration: [],
+          defaultValue: null,
+          defaultOrigin: null,
+          referenceDestinations: [],
+          description: null,
+          writable: true,
+          reason: null,
+          current: { state: 'absent' },
+          reference: {
+            state: 'explicit',
+            rawPath: '/Config/EcuC/MotorStatusPdu',
+            dest: 'ECUC-CONTAINER-VALUE',
+            target: { kind: 'existing', objectId: 'pdu-1' },
+          },
+          linkedEdit: null,
+        },
+        {
+          fieldId: 'f-com-pdu',
+          objectId: 'com-pdu',
+          definitionId: 'ComPduIdRef',
+          elementKind: 'ECUC-REFERENCE-VALUE',
+          kind: 'reference',
+          lowerMultiplicity: 1,
+          upperMultiplicity: 1,
+          unit: null,
+          minimum: null,
+          maximum: null,
+          enumeration: [],
+          defaultValue: null,
+          defaultOrigin: null,
+          referenceDestinations: [],
+          description: null,
+          writable: true,
+          reason: null,
+          current: { state: 'absent' },
+          reference: {
+            state: 'explicit',
+            rawPath: '/Config/EcuC/MotorStatusPdu',
+            dest: 'ECUC-CONTAINER-VALUE',
+            target: { kind: 'existing', objectId: 'pdu-1' },
+          },
+          linkedEdit: null,
+        },
+        {
+          fieldId: 'f-com-sig',
+          objectId: 'com-pdu',
+          definitionId: 'ComIPduSignalRef',
+          elementKind: 'ECUC-REFERENCE-VALUE',
+          kind: 'reference',
+          lowerMultiplicity: 1,
+          upperMultiplicity: 1,
+          unit: null,
+          minimum: null,
+          maximum: null,
+          enumeration: [],
+          defaultValue: null,
+          defaultOrigin: null,
+          referenceDestinations: [],
+          description: null,
+          writable: true,
+          reason: null,
+          current: { state: 'absent' },
+          reference: {
+            state: 'explicit',
+            rawPath: '/Config/Com/WorkMode',
+            dest: 'ECUC-CONTAINER-VALUE',
+            target: { kind: 'existing', objectId: 'sig-mode' },
+          },
+          linkedEdit: null,
+        },
+      ],
+      references: [],
+    });
+
+    const controller = withCommands(mockController({ workspace: mockWorkspace(), projection }));
+    const view = render(React.createElement(CommunicationView, { controller }));
+
+    await waitFor(() => {
+      expect(view.getByTestId('comm-frame-comment-toggle')).toBeTruthy();
+    });
+
+    const frameToggle = view.getByTestId('comm-frame-comment-toggle');
+    expect(frameToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(frameToggle);
+    expect(frameToggle.getAttribute('aria-expanded')).toBe('true');
+
+    const metaToggle = view.getByTestId('comm-selected-meta-toggle');
+    expect(metaToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      view.getByTestId('comm-signal-val-list').querySelectorAll('.comm-val-chip'),
+    ).toHaveLength(4);
+    fireEvent.click(metaToggle);
+    expect(metaToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      view.getByTestId('comm-signal-val-list').querySelectorAll('.comm-val-chip'),
+    ).toHaveLength(8);
+  });
 });

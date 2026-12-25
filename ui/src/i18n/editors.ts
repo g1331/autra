@@ -610,6 +610,9 @@ export const editorResources: {
     'editor.comm.signalCommentLabel': '信号说明',
     'editor.comm.valueTableLabel': '枚举值',
     'editor.comm.valueTableCount': '{{count}} 枚举值',
+    'editor.comm.commentExpand': '展开',
+    'editor.comm.commentCollapse': '收起',
+    'editor.comm.valueTableMore': '+{{count}} 项',
     'editor.comm.rxAcceptsFdHint':
       '帧线格式为 Classical CAN；当前 CanIf 接收配置兼容接收同 ID 的 CAN FD 帧。',
     'editor.comm.posStatus': '位置 / 状态',
@@ -2555,6 +2558,9 @@ export const editorResources: {
     'editor.comm.signalCommentLabel': 'Signal comment',
     'editor.comm.valueTableLabel': 'Values',
     'editor.comm.valueTableCount': '{{count}} values',
+    'editor.comm.commentExpand': 'Expand',
+    'editor.comm.commentCollapse': 'Collapse',
+    'editor.comm.valueTableMore': '+{{count}} more',
     'editor.comm.rxAcceptsFdHint':
       'Wire format is Classical CAN; this CanIf Rx handle also accepts CAN FD frames with the same ID.',
     'editor.comm.posStatus': 'Position / Status',
