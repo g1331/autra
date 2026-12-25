@@ -1472,7 +1472,8 @@ fn render_module_entries_and_entities(
         let callout = hook
             || delay
             || entry.declaration_owner == "generated/include/Det_Externals.h"
-            || name == "Ecu_HostBusSM_ConfirmMode";
+            || name == "Ecu_HostBusSM_ConfirmMode"
+            || name == "Ecu_HostBusSM_ConfirmControllerMode";
         let main = scheduled.is_some() || name.contains("_MainFunction");
         let call_type = if callout {
             "CALLOUT"

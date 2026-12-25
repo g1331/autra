@@ -313,3 +313,242 @@ fn module_contents<'a>(xml: &'a str, name: &str) -> &'a str {
         .unwrap();
     &xml[module.range()]
 }
+
+#[test]
+fn demo_ecu_uses_symbolic_canif_bswm_callouts_and_accepts_second_dbc_channel() {
+    use autosar_config_core::prepared::prepare_ecu_project_for_workspace;
+
+    let scratch = Scratch::new();
+    let project_dir = scratch.0.join("DemoEcu");
+    let mut workspace = Workspace::create_demo_ecu(&project_dir).unwrap();
+
+    // 1. Shipped DemoEcu validates cleanly with zero diagnostics and explicit symbolic
+    //    CanIfConf_CanIfCtrlCfg_* BswM static callouts.
+    let initial_validation = workspace.validate().unwrap();
+    assert!(
+        initial_validation.issues.is_empty(),
+        "shipped DemoEcu must validate cleanly: {:?}",
+        initial_validation.issues
+    );
+    let initial_plan = workspace.saved_integration_plan().unwrap();
+    let initial_mode = initial_plan.description().mode_runtime.as_ref().unwrap();
+    assert_eq!(initial_mode.channels.len(), 1);
+    assert_eq!(initial_mode.rules.len(), 3);
+    for (rule, expected_mode) in initial_mode.rules.iter().zip([
+        "COMM_NO_COMMUNICATION",
+        "COMM_SILENT_COMMUNICATION",
+        "COMM_FULL_COMMUNICATION",
+    ]) {
+        assert_eq!(
+            rule.callout,
+            format!(
+                "Ecu_HostBusSM_ConfirmControllerMode(0u, CanIfConf_CanIfCtrlCfg_Controller, {expected_mode})"
+            )
+        );
+    }
+
+    let initial_dir = scratch.0.join("demo-initial-gen");
+    prepare_ecu_project_for_workspace(&workspace, &initial_plan, tooling::native_target(), false)
+        .unwrap()
+        .generate(&initial_dir)
+        .unwrap();
+    let initial_canif_cfg =
+        fs::read_to_string(initial_dir.join("generated/include/CanIf_Cfg.h")).unwrap();
+    assert!(
+        initial_canif_cfg
+            .lines()
+            .any(|line| line.split_whitespace().take(3).eq([
+                "#define",
+                "CanIfConf_CanIfCtrlCfg_Controller",
+                "0u"
+            ])),
+        "{initial_canif_cfg}"
+    );
+    let initial_runtime_cfg =
+        fs::read_to_string(initial_dir.join("generated/src/Ecu_RuntimeConfig.c")).unwrap();
+    assert!(
+        initial_runtime_cfg.contains("Ecu_HostBusSM_ConfirmControllerMode("),
+        "{initial_runtime_cfg}"
+    );
+    assert!(
+        initial_runtime_cfg.contains("CanIfConf_CanIfCtrlCfg_Controller"),
+        "{initial_runtime_cfg}"
+    );
+    assert!(
+        !initial_runtime_cfg.contains("Ecu_HostBusSM_ConfirmMode("),
+        "shipped DemoEcu should not fall back to single-channel ConfirmMode: {initial_runtime_cfg}"
+    );
+    let host_impl =
+        fs::read_to_string(initial_dir.join("generated/descriptions/Host_Implementation.arxml"))
+            .unwrap();
+    let host_doc = roxmltree::Document::parse(&host_impl).unwrap();
+    let confirm_ctrl_entry = host_doc
+        .descendants()
+        .find(|node| {
+            node.has_tag_name("BSW-MODULE-ENTRY")
+                && node.children().any(|child| {
+                    child.has_tag_name("SHORT-NAME")
+                        && child.text() == Some("Ecu_HostBusSM_ConfirmControllerMode")
+                })
+        })
+        .expect("Host_Implementation.arxml must describe Ecu_HostBusSM_ConfirmControllerMode");
+    assert_eq!(
+        confirm_ctrl_entry
+            .children()
+            .find(|node| node.has_tag_name("IS-REENTRANT"))
+            .and_then(|node| node.text()),
+        Some("true")
+    );
+    assert_eq!(
+        confirm_ctrl_entry
+            .children()
+            .find(|node| node.has_tag_name("CALL-TYPE"))
+            .and_then(|node| node.text()),
+        Some("CALLOUT")
+    );
+
+    // 2. Adding a second valid CAN channel via DBC import onto DemoEcu succeeds with zero
+    //    MODE_STATIC_CALLOUT blockers, validates cleanly, and prepares/generates cleanly.
+    let second_dbc = BUS
+        .replace("BU_: Ecu Sensor", "BU_: DemoEcu Sensor")
+        .replace(" Ecu\n", " DemoEcu\n")
+        .replace("8 Ecu\n", "8 DemoEcu\n");
+    let add_req = request("AuxCan");
+    let add_input = input(&second_dbc);
+    let preview = workspace
+        .preview_dbc_channel_addition_text(&add_req, &add_input)
+        .unwrap();
+    assert!(
+        preview.can_apply,
+        "adding a second CAN channel to DemoEcu must not be blocked: {:?}",
+        preview.findings
+    );
+    assert!(
+        preview.findings.is_empty(),
+        "unexpected findings when adding second channel to DemoEcu: {:?}",
+        preview.findings
+    );
+    assert!(preview.matched_workspace_ecu_node);
+    assert_eq!(
+        (
+            preview.assigned_controller_id,
+            preview.assigned_can_if_ctrl_id
+        ),
+        (1, 1)
+    );
+
+    let stats = workspace
+        .apply_dbc_channel_addition_text(&add_req, &add_input, &preview.revision)
+        .unwrap();
+    assert_eq!((stats.added_frames, stats.added_signals), (2, 2));
+
+    let post_validation = workspace.validate().unwrap();
+    assert!(
+        post_validation.issues.is_empty(),
+        "DemoEcu with second CAN channel must validate cleanly: {:?}",
+        post_validation.issues
+    );
+    workspace.save().unwrap();
+
+    let post_plan = workspace.saved_integration_plan().unwrap();
+    let post_comm = post_plan
+        .description()
+        .communication_runtime
+        .as_ref()
+        .unwrap();
+    assert_eq!(post_comm.channels.len(), 2);
+    let post_mode = post_plan.description().mode_runtime.as_ref().unwrap();
+    assert_eq!(post_mode.channels.len(), 2);
+    assert_eq!(post_mode.rules.len(), 6);
+    for channel in &post_mode.channels {
+        let ctrl_short = channel
+            .can_if_controller
+            .rsplit('/')
+            .next()
+            .unwrap_or(&channel.can_if_controller);
+        let expected_symbol = format!("CanIfConf_CanIfCtrlCfg_{ctrl_short}");
+        let channel_rules: Vec<_> = post_mode
+            .rules
+            .iter()
+            .filter(|rule| rule.channel == channel.channel)
+            .collect();
+        assert_eq!(channel_rules.len(), 3, "{channel:?}");
+        for rule in channel_rules {
+            assert!(
+                rule.callout.contains(&expected_symbol),
+                "expected symbolic controller {expected_symbol} in rule callout: {}",
+                rule.callout
+            );
+        }
+    }
+
+    let post_dir = scratch.0.join("demo-two-channel-gen");
+    prepare_ecu_project_for_workspace(&workspace, &post_plan, tooling::native_target(), false)
+        .unwrap()
+        .generate(&post_dir)
+        .unwrap();
+    assert!(post_dir.join("CMakeLists.txt").is_file());
+    let post_canif_cfg =
+        fs::read_to_string(post_dir.join("generated/include/CanIf_Cfg.h")).unwrap();
+    assert!(post_canif_cfg.contains("#define CanIfConf_CanIfCtrlCfg_Controller "));
+    assert_eq!(
+        post_canif_cfg
+            .lines()
+            .filter(|line| line.starts_with("#define CanIfConf_CanIfCtrlCfg_"))
+            .count(),
+        2,
+        "{post_canif_cfg}"
+    );
+    let post_runtime_cfg =
+        fs::read_to_string(post_dir.join("generated/src/Ecu_RuntimeConfig.c")).unwrap();
+    assert!(
+        post_runtime_cfg.contains("Ecu_HostBusSM_ConfirmControllerMode("),
+        "{post_runtime_cfg}"
+    );
+}
+
+#[test]
+fn standard_ecu_template_uses_symbolic_canif_bswm_callouts_and_accepts_second_dbc_channel() {
+    let scratch = Scratch::new();
+    let project_dir = scratch.0.join("StandardEcu");
+    let mut workspace = Workspace::create(&project_dir, "StandardEcu").unwrap();
+
+    let initial_validation = workspace.validate().unwrap();
+    assert!(
+        initial_validation.issues.is_empty(),
+        "shipped StandardEcu must validate cleanly: {:?}",
+        initial_validation.issues
+    );
+    let initial_plan = workspace.integration_plan().unwrap();
+    let initial_mode = initial_plan.description().mode_runtime.as_ref().unwrap();
+    assert_eq!(initial_mode.rules.len(), 3);
+    assert!(initial_mode.rules.iter().all(|rule| {
+        rule.callout.starts_with(
+            "Ecu_HostBusSM_ConfirmControllerMode(0u, CanIfConf_CanIfCtrlCfg_Controller, COMM_",
+        )
+    }));
+
+    let second_dbc = BUS
+        .replace("BU_: Ecu Sensor", "BU_: StandardEcu Sensor")
+        .replace(" Ecu\n", " StandardEcu\n")
+        .replace("8 Ecu\n", "8 StandardEcu\n");
+    let add_req = request("BodyCan");
+    let add_input = input(&second_dbc);
+    let preview = workspace
+        .preview_dbc_channel_addition_text(&add_req, &add_input)
+        .unwrap();
+    assert!(
+        preview.can_apply,
+        "adding a second CAN channel to StandardEcu must succeed: {:?}",
+        preview.findings
+    );
+    workspace
+        .apply_dbc_channel_addition_text(&add_req, &add_input, &preview.revision)
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    let plan = workspace.integration_plan().unwrap();
+    let mode = plan.description().mode_runtime.as_ref().unwrap();
+    assert_eq!(mode.channels.len(), 2);
+    assert_eq!(mode.rules.len(), 6);
+    generate(&workspace, &scratch);
+}
