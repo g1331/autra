@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::time::Instant;
 
@@ -33,13 +34,18 @@ const MAX_SCAN_DEPTH: usize = 12;
 const MAX_SCAN_ENTRIES: usize = 20_000;
 const MAX_ITEMS_PER_CATEGORY: usize = 256;
 const MAX_MATCHES_PER_HEADER: usize = 16;
+const MAX_HEADER_INSPECT_BYTES: u64 = 256 * 1024;
 
-const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 16] = [
+const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 20] = [
     ("Platform_Types.h", "Platform"),
     ("Compiler.h", "Platform"),
     ("Std_Types.h", "Platform"),
+    ("ComStack_Cfg.h", "Platform"),
+    ("ComStack_Types.h", "Platform"),
     ("Os.h", "Os"),
+    ("Os_Cfg.h", "Os"),
     ("Can_GeneralTypes.h", "Can"),
+    ("Can_Cfg.h", "Can"),
     ("Can.h", "Can"),
     ("Fls.h", "Fls"),
     ("Gpt.h", "Gpt"),
@@ -141,6 +147,69 @@ pub struct SdkToolchainProbeEntry {
     pub path: Option<String>,
 }
 
+/// Supported AUTOSAR Classic release boundaries for external chip SDK / MCAL headers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExternalMcalArMinor {
+    /// AUTOSAR R4.4 (`4.4`), passes `AUTRA_EXTERNAL_MCAL_AR_MINOR=4`.
+    R4_4,
+    /// AUTOSAR R21-11 (`4.7`), passes `AUTRA_EXTERNAL_MCAL_AR_MINOR=7`.
+    R21_11,
+    /// AUTOSAR R24-11 (`4.10`), strict default (omits `AUTRA_EXTERNAL_MCAL_AR_MINOR`).
+    R24_11,
+}
+
+impl ExternalMcalArMinor {
+    pub fn parse_minor(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "4" => Some(Self::R4_4),
+            "7" => Some(Self::R21_11),
+            "10" => Some(Self::R24_11),
+            _ => None,
+        }
+    }
+
+    pub const fn release_label(self) -> &'static str {
+        match self {
+            Self::R4_4 => "4.4",
+            Self::R21_11 => "4.7",
+            Self::R24_11 => "4.10",
+        }
+    }
+
+    pub const fn cmake_minor_arg(self) -> Option<&'static str> {
+        match self {
+            Self::R4_4 => Some("4"),
+            Self::R21_11 => Some("7"),
+            Self::R24_11 => None,
+        }
+    }
+
+    fn from_major_minor(major: u32, minor: u32) -> Option<Self> {
+        match (major, minor) {
+            (4, 4) => Some(Self::R4_4),
+            (4, 7) => Some(Self::R21_11),
+            (4, 10) => Some(Self::R24_11),
+            _ => None,
+        }
+    }
+}
+
+/// Optional explicit overrides for external SDK probing and Config-Only seam verification.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExternalSdkSeamOptions {
+    /// Explicit AUTOSAR minor release (`4`, `7`, or `10`). When `None`, auto-detected from
+    /// discovered external SDK headers while keeping strict R24-11 (`4.10`) as the default.
+    pub external_mcal_ar_minor: Option<ExternalMcalArMinor>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct SeamIsolationConfig {
+    external_can_mcal: bool,
+    external_comstack_cfg: bool,
+    external_os: bool,
+    external_mcal_ar_minor: Option<ExternalMcalArMinor>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -156,6 +225,8 @@ pub struct ExternalSdkProbeReport {
     pub required_headers: Vec<SdkHeaderProbeEntry>,
     pub optional_headers: Vec<SdkHeaderProbeEntry>,
     pub missing_required_headers: Vec<String>,
+    pub detected_autosar_release: Option<String>,
+    pub autosar_release_diagnostic: Option<String>,
     pub startup_files: Vec<String>,
     pub linker_scripts: Vec<String>,
     pub cmake_files: Vec<String>,
@@ -418,7 +489,273 @@ fn probe_local_toolchains(settings: Option<&ExecutionSettings>) -> Vec<SdkToolch
     ]
 }
 
-fn render_cmake_integration_snippet(sdk_root: &str, include_dirs: &[String]) -> String {
+fn release_macro_prefixes_for_header(canonical_header: &str) -> &'static [&'static str] {
+    match canonical_header {
+        "Platform_Types.h" => &["PLATFORM", "PLATFORM_TYPES"],
+        "Compiler.h" => &["COMPILER"],
+        "Std_Types.h" => &["STD_TYPES", "STD"],
+        "ComStack_Cfg.h" => &["COMSTACKTYPE", "COMTYPE", "COMSTACK", "COMSTACK_CFG"],
+        "ComStack_Types.h" => &["COMSTACKTYPE", "COMTYPE", "COMSTACK"],
+        "Os.h" => &["OS"],
+        "Os_Cfg.h" => &["OS", "OS_CFG"],
+        "Can_GeneralTypes.h" => &["CAN", "CAN_GENERALTYPES"],
+        "Can_Cfg.h" => &["CAN", "CAN_CFG"],
+        "Can.h" => &["CAN"],
+        _ => &[],
+    }
+}
+
+fn strip_c_comments(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            out.push(' ');
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                if bytes[i] == b'\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            let quote = b;
+            out.push(quote as char);
+            i += 1;
+            while i < bytes.len() {
+                let ch = bytes[i];
+                out.push(ch as char);
+                i += 1;
+                if ch == b'\\' && i < bytes.len() {
+                    out.push(bytes[i] as char);
+                    i += 1;
+                    continue;
+                }
+                if ch == quote {
+                    break;
+                }
+            }
+            continue;
+        }
+        if let Some(ch) = source[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
+}
+
+fn join_c_line_continuations(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut lines = source.lines().peekable();
+    while let Some(line) = lines.next() {
+        let trimmed_end = line.trim_end_matches('\r');
+        if let Some(prefix) = trimmed_end.strip_suffix('\\') {
+            out.push_str(prefix);
+        } else {
+            out.push_str(trimmed_end);
+            if lines.peek().is_some() {
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
+fn parse_c_u32_literal(raw: &str) -> Option<u32> {
+    let mut token = raw.trim();
+    while let Some(inner) = token.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+        token = inner.trim();
+    }
+    if token.is_empty() {
+        return None;
+    }
+    let body = token.trim_end_matches(['u', 'U', 'l', 'L']);
+    if body.is_empty() {
+        return None;
+    }
+    let suffix = &token[body.len()..];
+    let suffix_valid = matches!(
+        suffix.to_ascii_lowercase().as_str(),
+        "" | "u" | "l" | "ul" | "lu" | "ll" | "ull" | "llu"
+    );
+    if !suffix_valid {
+        return None;
+    }
+    if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        u32::from_str_radix(hex, 16).ok()
+    } else if body.bytes().all(|b| b.is_ascii_digit()) {
+        body.parse::<u32>().ok()
+    } else {
+        None
+    }
+}
+
+fn extract_autosar_releases_from_header_source(
+    source: &str,
+    accepted_prefixes: &[&str],
+) -> BTreeSet<(u32, u32)> {
+    if accepted_prefixes.is_empty() {
+        return BTreeSet::new();
+    }
+    let preprocessed = join_c_line_continuations(&strip_c_comments(source));
+    let mut majors: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+    let mut minors: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+
+    for line in preprocessed.lines() {
+        let trimmed = line.trim_start();
+        let Some(after_hash) = trimmed.strip_prefix('#') else {
+            continue;
+        };
+        let after_hash = after_hash.trim_start();
+        let Some(after_define) = after_hash.strip_prefix("define") else {
+            continue;
+        };
+        if !after_define
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_whitespace())
+        {
+            continue;
+        }
+        let rest = after_define.trim_start();
+        let ident_len = rest
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+            .count();
+        if ident_len == 0 {
+            continue;
+        }
+        let ident = &rest[..ident_len];
+        let after_ident = &rest[ident_len..];
+        if after_ident.starts_with('(') {
+            continue;
+        }
+        let value_raw = after_ident.trim();
+        let Some(value) = parse_c_u32_literal(value_raw) else {
+            continue;
+        };
+
+        if let Some(prefix) = ident.strip_suffix("_AR_RELEASE_MAJOR_VERSION") {
+            if let Some(&matched) = accepted_prefixes.iter().find(|&&item| item == prefix) {
+                majors.entry(matched).or_default().insert(value);
+            }
+        } else if let Some(prefix) = ident.strip_suffix("_AR_RELEASE_MINOR_VERSION")
+            && let Some(&matched) = accepted_prefixes.iter().find(|&&item| item == prefix)
+        {
+            minors.entry(matched).or_default().insert(value);
+        }
+    }
+
+    let mut releases = BTreeSet::new();
+    for (prefix, major_values) in majors {
+        if let Some(minor_values) = minors.get(prefix) {
+            for &major in &major_values {
+                for &minor in minor_values {
+                    releases.insert((major, minor));
+                }
+            }
+        }
+    }
+    releases
+}
+
+fn read_header_prefix_lossy(path: &Path) -> Option<String> {
+    let file = fs::File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_HEADER_INSPECT_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[derive(Debug, Default)]
+struct DetectedAutosarReleaseOutcome {
+    detected: Option<ExternalMcalArMinor>,
+    diagnostic: Option<String>,
+}
+
+fn detect_external_sdk_autosar_release(
+    canonical_root: &Path,
+    header_matches: &BTreeMap<&'static str, Vec<String>>,
+) -> DetectedAutosarReleaseOutcome {
+    let mut observed: BTreeMap<(u32, u32), BTreeSet<String>> = BTreeMap::new();
+
+    for (&canonical_header, rel_paths) in header_matches {
+        let prefixes = release_macro_prefixes_for_header(canonical_header);
+        if prefixes.is_empty() {
+            continue;
+        }
+        for rel in rel_paths {
+            let full_path = canonical_root.join(rel);
+            let Some(source) = read_header_prefix_lossy(&full_path) else {
+                continue;
+            };
+            for release in extract_autosar_releases_from_header_source(&source, prefixes) {
+                observed.entry(release).or_default().insert(rel.clone());
+            }
+        }
+    }
+
+    match observed.len() {
+        0 => DetectedAutosarReleaseOutcome::default(),
+        1 => {
+            let Some((&(major, minor), files)) = observed.iter().next() else {
+                return DetectedAutosarReleaseOutcome::default();
+            };
+            if let Some(supported) = ExternalMcalArMinor::from_major_minor(major, minor) {
+                DetectedAutosarReleaseOutcome {
+                    detected: Some(supported),
+                    diagnostic: None,
+                }
+            } else {
+                let file_list = files.iter().cloned().collect::<Vec<_>>().join(", ");
+                DetectedAutosarReleaseOutcome {
+                    detected: None,
+                    diagnostic: Some(format!(
+                        "Unsupported external SDK AUTOSAR release {major}.{minor} declared in {file_list}. Supported external MCAL boundaries are 4.4 (R4.4), 4.7 (R21-11), and 4.10 (R24-11)."
+                    )),
+                }
+            }
+        }
+        _ => {
+            let summary = observed
+                .iter()
+                .map(|((major, minor), files)| {
+                    let list = files.iter().cloned().collect::<Vec<_>>().join(", ");
+                    format!("{major}.{minor} ({list})")
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            DetectedAutosarReleaseOutcome {
+                detected: None,
+                diagnostic: Some(format!(
+                    "Conflicting external SDK AUTOSAR releases detected: {summary}. Align external SDK headers to a single supported release: 4.4 (R4.4), 4.7 (R21-11), or 4.10 (R24-11)."
+                )),
+            }
+        }
+    }
+}
+
+fn render_cmake_integration_snippet(
+    sdk_root: &str,
+    include_dirs: &[String],
+    isolation: SeamIsolationConfig,
+) -> String {
     let escaped_root = cmake_escaped_path(sdk_root);
     let mut snippet = format!(
         "# Autra Config-Only GenData + External Vendor SDK CMake seam\nset(AUTRA_EXTERNAL_SDK_DIR \"{escaped_root}\")\n"
@@ -437,6 +774,23 @@ fn render_cmake_integration_snippet(sdk_root: &str, include_dirs: &[String]) -> 
         }
         snippet.push_str(")\n");
     }
+    if isolation.external_can_mcal {
+        snippet.push_str("set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL \"\" FORCE)\n");
+    }
+    if isolation.external_comstack_cfg {
+        snippet.push_str("set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL \"\" FORCE)\n");
+    }
+    if isolation.external_os {
+        snippet.push_str("set(AUTRA_EXTERNAL_OS ON CACHE BOOL \"\" FORCE)\n");
+    }
+    if let Some(minor) = isolation
+        .external_mcal_ar_minor
+        .and_then(ExternalMcalArMinor::cmake_minor_arg)
+    {
+        snippet.push_str(&format!(
+            "set(AUTRA_EXTERNAL_MCAL_AR_MINOR \"{minor}\" CACHE STRING \"\" FORCE)\n"
+        ));
+    }
     snippet.push_str(
         "# Replace gendata with the path to the exported GenData root.\ninclude(\"${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake\")\ntarget_link_libraries(my_ecu_firmware PRIVATE autra_gendata)\n",
     );
@@ -449,6 +803,17 @@ pub fn probe_external_sdk(
     plan: &ValidatedIntegrationPlan,
     sdk_dir: &Path,
     settings: Option<&ExecutionSettings>,
+) -> Result<ExternalSdkProbeReport, LocalizedText> {
+    probe_external_sdk_with_options(plan, sdk_dir, settings, ExternalSdkSeamOptions::default())
+}
+
+/// Safely probe a user-provided local external chip SDK / MCAL directory with optional
+/// explicit seam overrides (such as `external_mcal_ar_minor`).
+pub fn probe_external_sdk_with_options(
+    plan: &ValidatedIntegrationPlan,
+    sdk_dir: &Path,
+    settings: Option<&ExecutionSettings>,
+    options: ExternalSdkSeamOptions,
 ) -> Result<ExternalSdkProbeReport, LocalizedText> {
     if sdk_dir.as_os_str().is_empty() || sdk_dir.to_str().is_some_and(|raw| raw.trim().is_empty()) {
         return Err(crate::product_message!("backend.external_sdk.path_empty"));
@@ -582,14 +947,19 @@ pub fn probe_external_sdk(
     linker_scripts.sort();
     cmake_files.sort();
 
+    for paths in header_matches.values_mut() {
+        paths.sort();
+    }
+
+    let release_outcome = detect_external_sdk_autosar_release(&canonical_root, &header_matches);
+
     let required_set = required_header_names_for_plan(plan);
     let mut required_headers = Vec::new();
     let mut optional_headers = Vec::new();
     let mut missing_required_headers = Vec::new();
 
     for &(header, module) in &STANDARD_MCAL_AND_PLATFORM_HEADERS {
-        let mut paths = header_matches.remove(header).unwrap_or_default();
-        paths.sort();
+        let paths = header_matches.remove(header).unwrap_or_default();
         let found = !paths.is_empty();
         let required = required_set.contains(header);
         if required && !found {
@@ -610,14 +980,30 @@ pub fn probe_external_sdk(
     }
 
     let discovered_include_dirs: Vec<String> = include_dirs.into_iter().collect();
+    let found_header = |name: &str| {
+        optional_headers
+            .iter()
+            .chain(&required_headers)
+            .any(|entry| entry.header == name && entry.found)
+    };
+    let effective_ar_minor = options.external_mcal_ar_minor.or(release_outcome.detected);
+    let isolation = SeamIsolationConfig {
+        external_can_mcal: found_header("Can_Cfg.h"),
+        external_comstack_cfg: found_header("ComStack_Cfg.h"),
+        external_os: found_header("Os.h") || found_header("Os_Cfg.h"),
+        external_mcal_ar_minor: effective_ar_minor,
+    };
     let cmake_integration_snippet =
-        render_cmake_integration_snippet(&sdk_root, &discovered_include_dirs);
+        render_cmake_integration_snippet(&sdk_root, &discovered_include_dirs, isolation);
+    let release_blocks_readiness =
+        release_outcome.diagnostic.is_some() && options.external_mcal_ar_minor.is_none();
 
     Ok(ExternalSdkProbeReport {
         schema: EXTERNAL_SDK_PROBE_SCHEMA.to_owned(),
         format_version: EXTERNAL_SDK_PROBE_FORMAT_VERSION,
         sdk_root,
-        ready_for_config_only_build: missing_required_headers.is_empty(),
+        ready_for_config_only_build: missing_required_headers.is_empty()
+            && !release_blocks_readiness,
         scanned_entries,
         skipped_symlinks,
         truncated,
@@ -625,6 +1011,10 @@ pub fn probe_external_sdk(
         required_headers,
         optional_headers,
         missing_required_headers,
+        detected_autosar_release: release_outcome
+            .detected
+            .map(|rel| rel.release_label().to_owned()),
+        autosar_release_diagnostic: release_outcome.diagnostic,
         startup_files,
         linker_scripts,
         cmake_files,
@@ -645,6 +1035,8 @@ impl Drop for TempDirCleanup {
 
 #[derive(Clone, Copy, Debug, Default)]
 struct FallbackHeaderOptions {
+    sdk_provides_std_types_h: bool,
+    sdk_provides_comstack_types_h: bool,
     sdk_provides_os_h: bool,
     sdk_provides_can_general_types_h: bool,
     sdk_provides_lin_general_types_h: bool,
@@ -658,6 +1050,27 @@ fn probe_found_header(probe: &ExternalSdkProbeReport, header_name: &str) -> bool
         .any(|entry| entry.header == header_name && entry.found)
 }
 
+fn isolation_config_for_probe(
+    probe: &ExternalSdkProbeReport,
+    options: ExternalSdkSeamOptions,
+) -> SeamIsolationConfig {
+    let detected = probe
+        .detected_autosar_release
+        .as_deref()
+        .and_then(|label| match label {
+            "4.4" => Some(ExternalMcalArMinor::R4_4),
+            "4.7" => Some(ExternalMcalArMinor::R21_11),
+            "4.10" => Some(ExternalMcalArMinor::R24_11),
+            _ => None,
+        });
+    SeamIsolationConfig {
+        external_can_mcal: probe_found_header(probe, "Can_Cfg.h"),
+        external_comstack_cfg: probe_found_header(probe, "ComStack_Cfg.h"),
+        external_os: probe_found_header(probe, "Os.h") || probe_found_header(probe, "Os_Cfg.h"),
+        external_mcal_ar_minor: options.external_mcal_ar_minor.or(detected),
+    }
+}
+
 /// Stage pure target-neutral Apache-2.0 BSW/OS/common headers from embedded assets,
 /// deliberately excluding host/FreeRTOS headers, wildcard `runtime/mcal/` headers, and all
 /// external-SDK-owned MCAL/platform headers (`Platform_Types.h`, `Compiler.h`, `Can.h`,
@@ -665,8 +1078,9 @@ fn probe_found_header(probe: &ExternalSdkProbeReport, header_name: &str) -> bool
 /// resolve those strictly from the user's external chip SDK directory.
 ///
 /// Only minimal audited BSW/GenData bridge headers (`Can_Version.h`, and optional
-/// `Can_GeneralTypes.h` / `Lin_GeneralTypes.h` + `Lin_Version.h` when not provided by the
-/// external SDK) are staged as fallbacks for Apache-2.0 BSW headers.
+/// `Std_Types.h` / `ComStack_Types.h` / `Os.h` / `Can_GeneralTypes.h` / `Lin_GeneralTypes.h` +
+/// `Lin_Version.h` when not provided by the external SDK) are staged as fallbacks for Apache-2.0
+/// BSW headers.
 fn stage_apache_bsw_fallback_headers(
     dest_dir: &Path,
     options: FallbackHeaderOptions,
@@ -700,6 +1114,17 @@ fn stage_apache_bsw_fallback_headers(
         {
             continue;
         }
+        if options.sdk_provides_std_types_h && file_name == "Std_Types.h" {
+            continue;
+        }
+        if options.sdk_provides_comstack_types_h
+            && matches!(file_name, "ComStack_Types.h" | "ComStack_Version.h")
+        {
+            continue;
+        }
+        if options.sdk_provides_os_h && matches!(file_name, "Os_Types.h" | "Os_Version.h") {
+            continue;
+        }
         fs::write(dest_dir.join(file_name), asset.bytes)
             .map_err(|error| LocalizedText::from(error.to_string()))?;
     }
@@ -731,8 +1156,13 @@ add_library(autra_external_sdk_seam_probe OBJECT
 target_link_libraries(autra_external_sdk_seam_probe PRIVATE autra_gendata_headers)
 if(MSVC)
   set_target_properties(autra_external_sdk_seam_probe PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-else()
-  target_compile_options(autra_external_sdk_seam_probe PRIVATE -std=c99 -Wall -Wextra -Werror)
+elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang" AND
+       CMAKE_C_COMPILER_ID STREQUAL CMAKE_MATCH_0)
+  # Require a full ID match to exclude other frontends such as ARMClang.
+  target_compile_options(autra_external_sdk_seam_probe PRIVATE -std=c99 -Wall -Wextra)
+  if(AUTRA_GENDATA_WERROR)
+    target_compile_options(autra_external_sdk_seam_probe PRIVATE -Werror)
+  endif()
 endif()
 
 add_custom_target(autra_external_sdk_verify
@@ -754,8 +1184,30 @@ pub fn verify_external_sdk_config_only_build(
     settings: &ExecutionSettings,
     owner: &ProcessOwner,
 ) -> Result<ExternalSdkBuildReport, LocalizedText> {
+    verify_external_sdk_config_only_build_with_options(
+        workspace,
+        plan,
+        target,
+        sdk_dir,
+        settings,
+        owner,
+        ExternalSdkSeamOptions::default(),
+    )
+}
+
+/// Run a real CMake + C99 compilation check of the project's `Config-Only` (`GenData`) layer
+/// against the user's external chip SDK directory with optional explicit seam overrides.
+pub fn verify_external_sdk_config_only_build_with_options(
+    workspace: &Workspace,
+    plan: &ValidatedIntegrationPlan,
+    target: BuildTarget,
+    sdk_dir: &Path,
+    settings: &ExecutionSettings,
+    owner: &ProcessOwner,
+    options: ExternalSdkSeamOptions,
+) -> Result<ExternalSdkBuildReport, LocalizedText> {
     let started = Instant::now();
-    let probe = probe_external_sdk(plan, sdk_dir, Some(settings))?;
+    let probe = probe_external_sdk_with_options(plan, sdk_dir, Some(settings), options)?;
     if !probe.missing_required_headers.is_empty() {
         let missing = probe.missing_required_headers.join(", ");
         return Ok(ExternalSdkBuildReport {
@@ -772,6 +1224,25 @@ pub fn verify_external_sdk_config_only_build(
             boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
         });
     }
+    if options.external_mcal_ar_minor.is_none()
+        && let Some(release_diag) = &probe.autosar_release_diagnostic
+    {
+        return Ok(ExternalSdkBuildReport {
+            passed: false,
+            sdk_root: probe.sdk_root,
+            stage: ExternalSdkVerifyStage::Probe,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            compiled_units: 0,
+            missing_required_headers: Vec::new(),
+            summary: release_diag.clone(),
+            log: format!(
+                "External SDK probe blocked Config-Only build verification.\n{release_diag}"
+            ),
+            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+        });
+    }
+
+    let isolation = isolation_config_for_probe(&probe, options);
 
     let prepared = prepare_ecu_project_for_workspace_with_options(
         workspace,
@@ -810,7 +1281,11 @@ pub fn verify_external_sdk_config_only_build(
     let compiled_units = u32::try_from(
         files
             .iter()
-            .filter(|(path, _)| path.starts_with("generated/src/") && path.ends_with(".c"))
+            .filter(|(path, _)| {
+                path.starts_with("generated/src/")
+                    && path.ends_with(".c")
+                    && !(isolation.external_os && path == "generated/src/Rte_OsService.c")
+            })
             .count(),
     )
     .unwrap_or(u32::MAX);
@@ -824,6 +1299,8 @@ pub fn verify_external_sdk_config_only_build(
     }
 
     let fallback_options = FallbackHeaderOptions {
+        sdk_provides_std_types_h: probe_found_header(&probe, "Std_Types.h"),
+        sdk_provides_comstack_types_h: probe_found_header(&probe, "ComStack_Types.h"),
         sdk_provides_os_h: probe_found_header(&probe, "Os.h"),
         sdk_provides_can_general_types_h: probe_found_header(&probe, "Can_GeneralTypes.h"),
         sdk_provides_lin_general_types_h: probe_found_header(&probe, "Lin_GeneralTypes.h"),
@@ -873,6 +1350,23 @@ pub fn verify_external_sdk_config_only_build(
         "-DAUTRA_BSW_INCLUDE_DIRS={}",
         cmake_escaped_path(&normalize_display_path(&bsw_fallback_dir))
     )));
+    if isolation.external_can_mcal {
+        extra_args.push(OsString::from("-DAUTRA_EXTERNAL_CAN_MCAL=ON"));
+    }
+    if isolation.external_comstack_cfg {
+        extra_args.push(OsString::from("-DAUTRA_EXTERNAL_COMSTACK_CFG=ON"));
+    }
+    if isolation.external_os {
+        extra_args.push(OsString::from("-DAUTRA_EXTERNAL_OS=ON"));
+    }
+    if let Some(minor) = isolation
+        .external_mcal_ar_minor
+        .and_then(ExternalMcalArMinor::cmake_minor_arg)
+    {
+        extra_args.push(OsString::from(format!(
+            "-DAUTRA_EXTERNAL_MCAL_AR_MINOR={minor}"
+        )));
+    }
 
     match handoff::run_cmake_build_with_extra_args(
         &wrapper_dir,
@@ -974,22 +1468,54 @@ mod tests {
         assert!(default_dir.join("Os.h").is_file());
         assert!(default_dir.join("Std_Types.h").is_file());
 
-        // When the external SDK provides Os.h / Can_GeneralTypes.h / Lin_GeneralTypes.h,
-        // fallback staging omits those bridge headers so external versions take precedence.
+        // When the external SDK provides Std_Types.h / ComStack_Types.h / Os.h /
+        // Can_GeneralTypes.h / Lin_GeneralTypes.h, fallback staging omits those bridge headers
+        // so external versions take precedence.
         let external_dir = dir.join("external-provided");
         stage_apache_bsw_fallback_headers(
             &external_dir,
             FallbackHeaderOptions {
+                sdk_provides_std_types_h: true,
+                sdk_provides_comstack_types_h: true,
                 sdk_provides_os_h: true,
                 sdk_provides_can_general_types_h: true,
                 sdk_provides_lin_general_types_h: true,
             },
         )
         .unwrap();
+        assert!(!external_dir.join("Std_Types.h").exists());
+        assert!(!external_dir.join("ComStack_Types.h").exists());
+        assert!(!external_dir.join("ComStack_Version.h").exists());
         assert!(!external_dir.join("Os.h").exists());
+        assert!(!external_dir.join("Os_Types.h").exists());
+        assert!(!external_dir.join("Os_Version.h").exists());
         assert!(!external_dir.join("Can_GeneralTypes.h").exists());
         assert!(!external_dir.join("Lin_GeneralTypes.h").exists());
         assert!(!external_dir.join("Lin_Version.h").exists());
         assert!(external_dir.join("Can_Version.h").is_file());
+    }
+
+    #[test]
+    fn parses_standard_and_alias_autosar_release_macros_ignoring_comments() {
+        let src = r#"
+/* #define STD_AR_RELEASE_MAJOR_VERSION 3U
+   #define STD_AR_RELEASE_MINOR_VERSION 2U */
+// #define STD_TYPES_AR_RELEASE_MINOR_VERSION 5U
+#define STD_AR_RELEASE_MAJOR_VERSION (4U)
+# define STD_AR_RELEASE_MINOR_VERSION \
+    0x07u // R21-11
+#define STD_AR_RELEASE_MINOR_VERSION AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION
+"#;
+        let found = extract_autosar_releases_from_header_source(src, &["STD_TYPES", "STD"]);
+        assert_eq!(found, BTreeSet::from([(4, 7)]));
+    }
+
+    #[test]
+    fn seam_wrapper_cmake_guards_compiler_id_and_werror_like_autra_gendata() {
+        let (cmake, _) = render_seam_wrapper_cmake(&["Platform_Types.h".to_owned()]);
+        assert!(cmake.contains(r#"CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang""#));
+        assert!(cmake.contains("CMAKE_C_COMPILER_ID STREQUAL CMAKE_MATCH_0"));
+        assert!(cmake.contains("if(AUTRA_GENDATA_WERROR)"));
+        assert!(!cmake.contains("else()\n  target_compile_options"));
     }
 }

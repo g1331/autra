@@ -10,7 +10,8 @@ use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::generator::remove_dir_all_best_effort;
 use autosar_config_core::integration::build_ecu_project;
 use autosar_config_core::integration::external_sdk::{
-    probe_external_sdk, verify_external_sdk_config_only_build,
+    ExternalMcalArMinor, ExternalSdkSeamOptions, probe_external_sdk_with_options,
+    verify_external_sdk_config_only_build_with_options,
 };
 use autosar_config_core::integration::testbench::{
     TestbenchBridgeTransport, TestbenchCatalog, TestbenchFreshness, TestbenchTraceFormat,
@@ -819,6 +820,7 @@ fn run_replay(opts: ReplayOptions<'_>) -> ExitCode {
 fn run_sdk_check(
     project: &Path,
     sdk_dir: Option<&Path>,
+    external_mcal_ar_minor: Option<ExternalMcalArMinor>,
     json: bool,
     verify_build: bool,
 ) -> ExitCode {
@@ -874,8 +876,16 @@ fn run_sdk_check(
         BuildTarget::LinuxX64ControlledV1
     };
     let settings_opt = ExecutionSettings::from_environment().ok();
+    let seam_options = ExternalSdkSeamOptions {
+        external_mcal_ar_minor,
+    };
 
-    let report = match probe_external_sdk(&plan, &resolved_sdk_dir, settings_opt.as_ref()) {
+    let report = match probe_external_sdk_with_options(
+        &plan,
+        &resolved_sdk_dir,
+        settings_opt.as_ref(),
+        seam_options,
+    ) {
         Ok(report) => report,
         Err(err) => {
             let _ = writeln!(io::stderr(), "error: failed to probe external SDK: {err}");
@@ -901,13 +911,14 @@ fn run_sdk_check(
                 return ExitCode::from(EXIT_RUNTIME_ERROR);
             }
         };
-        match verify_external_sdk_config_only_build(
+        match verify_external_sdk_config_only_build_with_options(
             &workspace,
             &plan,
             target,
             &resolved_sdk_dir,
             settings,
             &owner,
+            seam_options,
         ) {
             Ok(build) => Some(build),
             Err(err) => {
@@ -962,6 +973,20 @@ fn run_sdk_check(
             "Enabled modules: {}",
             report.enabled_modules.join(", ")
         );
+        if let Some(override_rel) = external_mcal_ar_minor {
+            let _ = writeln!(
+                io::stdout(),
+                "AUTOSAR release: {} (explicit override)",
+                override_rel.release_label()
+            );
+        } else if let Some(detected) = &report.detected_autosar_release {
+            let _ = writeln!(io::stdout(), "AUTOSAR release: {detected} (auto-detected)");
+        } else {
+            let _ = writeln!(io::stdout(), "AUTOSAR release: 4.10 (default)");
+        }
+        if let Some(diag) = &report.autosar_release_diagnostic {
+            let _ = writeln!(io::stdout(), "AUTOSAR release issue: {diag}");
+        }
         for item in &report.required_headers {
             let status = if item.found { "FOUND" } else { "MISSING" };
             let detail = if item.relative_paths.is_empty() {
@@ -1238,9 +1263,16 @@ fn main() -> ExitCode {
         Ok(Command::SdkCheck {
             project,
             sdk_dir,
+            external_mcal_ar_minor,
             json,
             verify_build,
-        }) => run_sdk_check(&project, sdk_dir.as_deref(), json, verify_build),
+        }) => run_sdk_check(
+            &project,
+            sdk_dir.as_deref(),
+            external_mcal_ar_minor,
+            json,
+            verify_build,
+        ),
         Ok(Command::ImportLdf {
             ldf,
             project,

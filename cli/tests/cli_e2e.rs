@@ -1232,6 +1232,325 @@ Schedule_tables {
     let _ = fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn cli_sdk_check_verifies_conflict_header_r21_11_external_sdk_and_rejects_version_conflicts() {
+    let dir = temp_dir("sdk-check-r47-conflict");
+    let (manifest, _ws) = create_dbc_project(&dir, "CliR47SdkEcu", false);
+
+    let sdk_dir = dir.join("mock-r47-sdk");
+    fs::create_dir_all(sdk_dir.join("include")).unwrap();
+    fs::create_dir_all(sdk_dir.join("mcal/Can/include")).unwrap();
+    fs::create_dir_all(sdk_dir.join("os/include")).unwrap();
+
+    fs::write(
+        sdk_dir.join("include/Platform_Types.h"),
+        r#"#ifndef PLATFORM_TYPES_H
+#define PLATFORM_TYPES_H
+#include <stdbool.h>
+#include <stdint.h>
+#define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
+#define PLATFORM_AR_RELEASE_MINOR_VERSION 7U
+#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
+#define CPU_TYPE_32 32u
+#define CPU_TYPE CPU_TYPE_32
+#define LSB_FIRST 1u
+#define CPU_BIT_ORDER LSB_FIRST
+#define LOW_BYTE_FIRST 1u
+#define CPU_BYTE_ORDER LOW_BYTE_FIRST
+#ifndef TRUE
+#define TRUE true
+#endif
+#ifndef FALSE
+#define FALSE false
+#endif
+typedef _Bool boolean;
+typedef int8_t sint8;
+typedef int16_t sint16;
+typedef int32_t sint32;
+typedef int64_t sint64;
+typedef uint8_t uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef uint64_t uint64;
+typedef int_least8_t sint8_least;
+typedef int_least16_t sint16_least;
+typedef int_least32_t sint32_least;
+typedef uint_least8_t uint8_least;
+typedef uint_least16_t uint16_least;
+typedef uint_least32_t uint32_least;
+typedef float float32;
+typedef double float64;
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("include/Compiler.h"),
+        r#"#ifndef COMPILER_H
+#define COMPILER_H
+#define COMPILER_AR_RELEASE_MAJOR_VERSION 4U
+#define COMPILER_AR_RELEASE_MINOR_VERSION 7U
+#define AUTOMATIC
+#define TYPEDEF
+#define STATIC static
+#define INLINE inline
+#define LOCAL_INLINE static inline
+#define FUNC(rettype, memclass) rettype
+#define P2VAR(ptrtype, memclass, ptrclass) ptrtype *
+#define P2CONST(ptrtype, memclass, ptrclass) const ptrtype *
+#define CONSTP2VAR(ptrtype, memclass, ptrclass) ptrtype * const
+#define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
+#define CONST(consttype, memclass) const consttype
+#define VAR(vartype, memclass) vartype
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("include/Std_Types.h"),
+        r#"#ifndef STD_TYPES_H
+#define STD_TYPES_H
+#include "Platform_Types.h"
+#include "Compiler.h"
+#define STD_AR_RELEASE_MAJOR_VERSION 4U
+#define STD_AR_RELEASE_MINOR_VERSION 7U
+#define STD_AR_RELEASE_REVISION_VERSION 0U
+#define NULL_PTR ((void *)0)
+#define E_OK 0x00u
+#define E_NOT_OK 0x01u
+#define STD_HIGH 0x01u
+#define STD_LOW 0x00u
+#define STD_ACTIVE 0x01u
+#define STD_IDLE 0x00u
+#define STD_ON 0x01u
+#define STD_OFF 0x00u
+typedef uint8 Std_ReturnType;
+#ifndef STATUSTYPEDEFINED
+#define STATUSTYPEDEFINED
+typedef uint8 StatusType;
+#endif
+typedef struct {
+    uint16 vendorID;
+    uint16 moduleID;
+    uint8 sw_major_version;
+    uint8 sw_minor_version;
+    uint8 sw_patch_version;
+} Std_VersionInfoType;
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("include/ComStack_Cfg.h"),
+        r#"#ifndef COMSTACK_CFG_H
+#define COMSTACK_CFG_H
+#include "Platform_Types.h"
+#define MOCK_CLI_COMSTACK_CFG_LOADED 1U
+typedef uint16 PduIdType;
+typedef uint32 PduLengthType;
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("include/ComStack_Types.h"),
+        r#"#ifndef COMSTACK_TYPES_H
+#define COMSTACK_TYPES_H
+#include "Std_Types.h"
+#include "ComStack_Cfg.h"
+#define COMTYPE_AR_RELEASE_MAJOR_VERSION 4U
+#define COMTYPE_AR_RELEASE_MINOR_VERSION 7U
+#define COMTYPE_AR_RELEASE_REVISION_VERSION 0U
+typedef struct {
+    uint8 *SduDataPtr;
+    uint8 *MetaDataPtr;
+    PduLengthType SduLength;
+} PduInfoType;
+typedef enum { BUFREQ_OK = 0, BUFREQ_E_NOT_OK = 1, BUFREQ_E_BUSY = 2, BUFREQ_E_OVFL = 3 } BufReq_ReturnType;
+typedef enum { TP_DATACONF = 0, TP_DATARETRY = 1, TP_CONFPENDING = 2 } TpDataStateType;
+typedef struct { TpDataStateType TpDataState; PduLengthType TxTpDataCnt; } RetryInfoType;
+typedef uint16 PNCHandleType;
+typedef uint8 NetworkHandleType;
+typedef uint16 CbkHandleIdType;
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("mcal/Can/include/Can_GeneralTypes.h"),
+        r#"#ifndef CAN_GENERALTYPES_H
+#define CAN_GENERALTYPES_H
+#include "ComStack_Types.h"
+#define CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION 4U
+#define CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION 7U
+#define CAN_GENERALTYPES_AR_RELEASE_REVISION_VERSION 0U
+#define CAN_BUSY 0x02U
+#define CAN_E_DATALOST 0x01U
+typedef uint32 Can_IdType;
+typedef uint16 Can_HwHandleType;
+typedef struct { Can_IdType CanId; Can_HwHandleType Hoh; uint8 ControllerId; } Can_HwType;
+typedef struct { PduIdType swPduHandle; uint8 length; Can_IdType id; uint8 *sdu; } Can_PduType;
+typedef enum { CAN_CS_UNINIT = 0, CAN_CS_STARTED = 1, CAN_CS_STOPPED = 2, CAN_CS_SLEEP = 3 } Can_ControllerStateType;
+typedef enum { CAN_ERRORSTATE_ACTIVE = 0, CAN_ERRORSTATE_PASSIVE = 1, CAN_ERRORSTATE_BUSOFF = 2 } Can_ErrorStateType;
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("mcal/Can/include/Can_Cfg.h"),
+        r#"#ifndef CAN_CFG_H
+#define CAN_CFG_H
+#include "Std_Types.h"
+#define CAN_AR_RELEASE_MAJOR_VERSION 4U
+#define CAN_AR_RELEASE_MINOR_VERSION 7U
+#define CAN_AR_RELEASE_REVISION_VERSION 0U
+#define MOCK_CLI_CAN_CFG_LOADED 1U
+#define CanConf_CanController_Controller 0U
+#define CanConf_CanHardwareObject_Transmit 0U
+#define CanConf_CanHardwareObject_Receive 1U
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("os/include/Os_cfg.h"),
+        "#ifndef MOCK_CLI_OS_CFG_H\n#define MOCK_CLI_OS_CFG_H\n#define MOCK_CLI_OS_CFG_LOADED 1U\n#endif\n",
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("os/include/Os.h"),
+        r#"#ifndef MOCK_CLI_OS_H
+#define MOCK_CLI_OS_H
+#include "Std_Types.h"
+#include "Os_cfg.h"
+#define OS_AR_RELEASE_MAJOR_VERSION 4U
+#define OS_AR_RELEASE_MINOR_VERSION 7U
+#define OS_AR_RELEASE_REVISION_VERSION 0U
+typedef uint16 TaskType;
+typedef uint32 EventMaskType;
+typedef uint32 CounterType;
+typedef uint32 TickType;
+typedef TickType *TickRefType;
+StatusType SetEvent(TaskType TaskID, EventMaskType Mask);
+void SuspendAllInterrupts(void);
+void ResumeAllInterrupts(void);
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
+        sdk_dir.join("mcal/Can/include/Can.h"),
+        r#"#ifndef CAN_H
+#define CAN_H
+#include "Can_GeneralTypes.h"
+#include "Can_Cfg.h"
+#include "ComStack_Cfg.h"
+#include "Os.h"
+#define CAN_AR_RELEASE_MAJOR_VERSION 4U
+#define CAN_AR_RELEASE_MINOR_VERSION 7U
+#define CAN_AR_RELEASE_REVISION_VERSION 0U
+#if !defined(MOCK_CLI_CAN_CFG_LOADED)
+#error "Autra fallback Can_Cfg.h hijacked external SDK Can_Cfg.h"
+#endif
+#if !defined(MOCK_CLI_COMSTACK_CFG_LOADED)
+#error "Autra fallback ComStack_Cfg.h hijacked external SDK ComStack_Cfg.h"
+#endif
+#if !defined(MOCK_CLI_OS_CFG_LOADED)
+#error "Autra fallback Os_Cfg.h hijacked external SDK Os_Cfg.h"
+#endif
+typedef char cli_assert_pdu_len_32[(sizeof(PduLengthType) == 4U) ? 1 : -1];
+typedef struct { uint8 controller_count; } Can_ConfigType;
+void Can_Init(const Can_ConfigType *Config);
+Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+#endif
+"#,
+    )
+    .unwrap();
+
+    // 1. Auto-detected R21-11 (4.7) + conflict-header isolation passes real --verify-build.
+    let verified = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--json",
+            "--verify-build",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&verified.stdout);
+    let stderr = String::from_utf8_lossy(&verified.stderr);
+    assert_eq!(
+        verified.status.code(),
+        Some(0),
+        "expected sdk-check --verify-build exit 0:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&verified.stdout).unwrap();
+    assert_eq!(payload["probe"]["readyForConfigOnlyBuild"], true);
+    assert_eq!(payload["probe"]["detectedAutosarRelease"], "4.7");
+    assert!(payload["probe"]["autosarReleaseDiagnostic"].is_null());
+    let snippet = payload["probe"]["cmakeIntegrationSnippet"]
+        .as_str()
+        .unwrap();
+    assert!(snippet.contains(r#"set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)"#));
+    assert!(snippet.contains(r#"set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)"#));
+    assert!(snippet.contains(r#"set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)"#));
+    assert!(snippet.contains(r#"set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)"#));
+    assert_eq!(payload["build"]["passed"], true);
+    assert_eq!(payload["build"]["stage"], "passed");
+    assert!(payload["build"]["compiledUnits"].as_u64().unwrap() > 0);
+
+    // 2. Explicit --external-mcal-ar-minor 10 enforces strict R24-11 and rejects 4.7 at build stage.
+    let strict_override = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--external-mcal-ar-minor",
+            "10",
+            "--json",
+            "--verify-build",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(strict_override.status.code(), Some(1));
+    let strict_payload: serde_json::Value =
+        serde_json::from_slice(&strict_override.stdout).unwrap();
+    assert_eq!(strict_payload["build"]["passed"], false);
+    assert_eq!(strict_payload["build"]["stage"], "build");
+
+    // 3. Conflicting versions (4.4 in Std_Types.h + 4.7 in Can.h) fail at probe stage with exit 1.
+    let std_types = sdk_dir.join("include/Std_Types.h");
+    let mixed_std = fs::read_to_string(&std_types).unwrap().replace(
+        "#define STD_AR_RELEASE_MINOR_VERSION 7U",
+        "#define STD_AR_RELEASE_MINOR_VERSION 4U",
+    );
+    fs::write(&std_types, mixed_std).unwrap();
+    let conflict = Command::new(autra_bin())
+        .args([
+            "sdk-check",
+            manifest.to_str().unwrap(),
+            "--sdk-dir",
+            sdk_dir.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(conflict.status.code(), Some(1));
+    let conflict_json: serde_json::Value = serde_json::from_slice(&conflict.stdout).unwrap();
+    assert_eq!(conflict_json["readyForConfigOnlyBuild"], false);
+    assert!(conflict_json["detectedAutosarRelease"].is_null());
+    let diag = conflict_json["autosarReleaseDiagnostic"].as_str().unwrap();
+    assert!(diag.contains("Conflicting") && diag.contains("4.4") && diag.contains("4.7"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
 fn build_ldf_bytes(
     header_comment: &[u8],
     logical_zero_desc: &[u8],
