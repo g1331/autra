@@ -87,6 +87,8 @@ macro_rules! ipc_commands {
             delivery::probe_external_sdk,
             delivery::verify_external_sdk_build,
             testbench::testbench_status,
+            testbench::inspect_external_source_changes,
+            testbench::reload_external_sources,
             testbench::build_testbench_ecu,
             testbench::start_virtual_ecu,
             testbench::restart_virtual_ecu,

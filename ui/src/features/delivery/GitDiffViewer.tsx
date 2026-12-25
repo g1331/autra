@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Columns2, FileCode2, FileDiff, ListTree } from 'lucide-react';
+import { AlertTriangle, Columns2, FileCode2, FileDiff, ListTree } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { iconSize } from '../../shared/ui/icons';
@@ -11,6 +11,8 @@ export type SaveDiffFile = {
   before: string | null;
   after: string | null;
 };
+
+export type GitDiffViewerMode = 'arxml-save' | 'external-disk-change';
 
 type ViewMode = 'diff' | 'summary';
 type DiffLayout = 'unified' | 'split';
@@ -39,24 +41,32 @@ export function GitDiffViewer({
   files,
   selectedPath,
   onSelectPath,
+  mode = 'arxml-save',
+  excludesUnsavedDrafts = false,
 }: {
   files: readonly SaveDiffFile[];
   selectedPath: string;
   onSelectPath: (path: string) => void;
+  mode?: GitDiffViewerMode;
+  excludesUnsavedDrafts?: boolean;
 }) {
   const { t } = useLocale();
+  const isExternalDiskChange = mode === 'external-disk-change';
   const [viewMode, setViewMode] = useState<ViewMode>('diff');
   const [layout, setLayout] = useState<DiffLayout>('unified');
   const [changedOnly, setChangedOnly] = useState(true);
+  const effectiveViewMode: ViewMode = isExternalDiskChange ? 'diff' : viewMode;
 
   const analyzed = useMemo(
     () =>
       files.map((file) => {
         const diff = computeFileDiff(file.before, file.after);
-        const semantic = extractSemanticChanges(file.before, file.after, diff);
+        const semantic = isExternalDiskChange
+          ? []
+          : extractSemanticChanges(file.before, file.after, diff);
         return { file, diff, semantic };
       }),
-    [files],
+    [files, isExternalDiskChange],
   );
 
   const changedFiles = analyzed.filter((entry) => entry.file.changed);
@@ -70,31 +80,64 @@ export function GitDiffViewer({
   const totalAdditions = analyzed.reduce((sum, item) => sum + item.diff.additions, 0);
   const totalDeletions = analyzed.reduce((sum, item) => sum + item.diff.deletions, 0);
 
-  return (
-    <div className="git-diff-viewer" data-testid="git-diff-viewer">
-      <div className="diff-toolbar">
-        <div className="diff-toolbar-group" role="group" aria-label={t('workflow.save.modeDiff')}>
-          <button
-            type="button"
-            className="diff-seg-btn"
-            aria-pressed={viewMode === 'diff'}
-            onClick={() => setViewMode('diff')}
-          >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
-            <span>{t('workflow.save.modeDiff')}</span>
-          </button>
-          <button
-            type="button"
-            className="diff-seg-btn"
-            aria-pressed={viewMode === 'summary'}
-            onClick={() => setViewMode('summary')}
-          >
-            <ListTree size={iconSize.inline} aria-hidden="true" />
-            <span>{t('workflow.save.modeSummary')}</span>
-          </button>
-        </div>
+  const fileStatusBadge = (file: SaveDiffFile) => {
+    if (isExternalDiskChange) {
+      if (file.before === null && file.after !== null) return t('workflow.externalDiff.added');
+      if (file.before !== null && file.after === null) return t('workflow.externalDiff.missing');
+      return file.changed ? t('workflow.externalDiff.modified') : t('workflow.save.unchanged');
+    }
+    if (file.before === null && file.after !== null) return t('workflow.save.newFile');
+    if (file.before !== null && file.after === null) return t('workflow.save.deletedFile');
+    return file.changed ? t('workflow.save.changed') : t('workflow.save.unchanged');
+  };
 
-        {viewMode === 'diff' ? (
+  return (
+    <div className="git-diff-viewer" data-testid="git-diff-viewer" data-diff-mode={mode}>
+      {isExternalDiskChange ? (
+        <div className="diff-context-banner" data-testid="git-diff-context-banner">
+          <div className="diff-context-main">
+            <span className="diff-context-title">
+              <FileDiff size={iconSize.inline} aria-hidden="true" />
+              <span>{t('workflow.externalDiff.title')}</span>
+            </span>
+            <span className="diff-context-direction" data-testid="git-diff-direction">
+              {t('workflow.externalDiff.direction')}
+            </span>
+          </div>
+          {excludesUnsavedDrafts ? (
+            <div className="diff-context-notice" role="note" data-testid="git-diff-unsaved-notice">
+              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+              <span>{t('workflow.externalDiff.excludesUnsavedDrafts')}</span>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="diff-toolbar">
+        {!isExternalDiskChange ? (
+          <div className="diff-toolbar-group" role="group" aria-label={t('workflow.save.modeDiff')}>
+            <button
+              type="button"
+              className="diff-seg-btn"
+              aria-pressed={effectiveViewMode === 'diff'}
+              onClick={() => setViewMode('diff')}
+            >
+              <FileDiff size={iconSize.inline} aria-hidden="true" />
+              <span>{t('workflow.save.modeDiff')}</span>
+            </button>
+            <button
+              type="button"
+              className="diff-seg-btn"
+              aria-pressed={effectiveViewMode === 'summary'}
+              onClick={() => setViewMode('summary')}
+            >
+              <ListTree size={iconSize.inline} aria-hidden="true" />
+              <span>{t('workflow.save.modeSummary')}</span>
+            </button>
+          </div>
+        ) : null}
+
+        {effectiveViewMode === 'diff' ? (
           <div
             className="diff-toolbar-group"
             role="group"
@@ -177,14 +220,8 @@ export function GitDiffViewer({
                   {displayPath(activeEntry.file.path)}
                 </span>
                 <span className="diff-file-head-right">
-                  <span className="role-tag">
-                    {activeEntry.file.before === null && activeEntry.file.after !== null
-                      ? t('workflow.save.newFile')
-                      : activeEntry.file.before !== null && activeEntry.file.after === null
-                        ? t('workflow.save.deletedFile')
-                        : activeEntry.file.changed
-                          ? t('workflow.save.changed')
-                          : t('workflow.save.unchanged')}
+                  <span className="role-tag" data-testid="git-diff-file-status">
+                    {fileStatusBadge(activeEntry.file)}
                   </span>
                   <span className="diff-stats mono">
                     <span className="diff-stat-add">+{activeEntry.diff.additions}</span>
@@ -195,7 +232,7 @@ export function GitDiffViewer({
 
               {!activeEntry.file.changed || activeEntry.diff.hunks.length === 0 ? (
                 <p className="diff-empty">{t('workflow.save.noDiffChanges')}</p>
-              ) : viewMode === 'summary' ? (
+              ) : effectiveViewMode === 'summary' ? (
                 activeEntry.semantic.length > 0 ? (
                   <div className="table-wrap">
                     <table className="diff-summary-table">

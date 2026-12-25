@@ -393,6 +393,38 @@ export function createMockIpcDispatcher(sessionConfig) {
       case 'testbench_status':
         return reply(inputFp, state.testbenchSnapshot);
 
+      case 'inspect_external_source_changes':
+        return reply(
+          inputFp,
+          state.externalSourceCheck || {
+            hasChanges: false,
+            hasUnsavedEdits: Boolean(state.workspace?.dirty),
+            changedFiles: [],
+          },
+        );
+
+      case 'reload_external_sources': {
+        const mode = args.mode || 'reload_all';
+        const kept = mode === 'keep_in_memory_edits' && Boolean(state.workspace?.dirty);
+        if (state.testbenchSnapshot) {
+          state.testbenchSnapshot = {
+            ...state.testbenchSnapshot,
+            externalChanges: [],
+            staleReason: kept ? 'unsaved_changes' : 'config_changed',
+            freshness: 'stale',
+          };
+        }
+        rev += 1;
+        syncFingerprints();
+        return reply(inputFp, {
+          workspace: state.workspace,
+          projection: state.projection,
+          snapshot: state.testbenchSnapshot,
+          reloadedFiles: (state.externalSourceCheck?.changedFiles || []).map((f) => f.path),
+          keptUnsavedEdits: kept,
+        });
+      }
+
       case 'toolchain_doctor':
         return reply(inputFp, state.toolchainDoctor);
 

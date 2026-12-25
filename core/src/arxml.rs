@@ -42,7 +42,10 @@ pub(crate) use project::{
     read_bounded as read_bounded_file, safe_path,
 };
 
-pub use persistence::{PreparedSave, SaveFailure};
+pub use persistence::{
+    ExternalReloadMode, ExternalReloadResult, ExternalSourceChange, ExternalSourceCheck,
+    ExternalSourceKind, PreparedSave, SaveFailure,
+};
 
 use persistence::{Patch, apply_patches, patch_text};
 pub(crate) use xml::valid_name;

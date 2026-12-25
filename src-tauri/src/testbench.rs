@@ -1,6 +1,7 @@
 use crate::delivery::{ecu_plan, prepare_ecu_for_operation};
 use crate::workbench::{AppState, OperationKind, Reply, TestbenchArtifact};
 use crate::{background, integration_background, integration_failure};
+use autosar_config_core::arxml::{ExternalReloadMode, ExternalSourceCheck};
 use autosar_config_core::generator::{StagedBuild, remove_dir_all_best_effort};
 use autosar_config_core::integration::testbench::{
     TestbenchBuildReport, TestbenchCanSmState, TestbenchCatalog, TestbenchChannelMode,
@@ -29,6 +30,7 @@ struct WorkspaceFreshness {
     target: BuildTarget,
     current_fingerprint: Option<String>,
     catalog: Option<TestbenchCatalog>,
+    external_changes: Vec<String>,
 }
 
 fn inspect_workspace_freshness(
@@ -36,6 +38,16 @@ fn inspect_workspace_freshness(
     target: BuildTarget,
 ) -> WorkspaceFreshness {
     let dirty = workspace.view().dirty;
+    let external_changes = workspace
+        .inspect_external_changes()
+        .map(|check| {
+            check
+                .changed_files
+                .into_iter()
+                .map(|file| file.path)
+                .collect()
+        })
+        .unwrap_or_default();
     let plan = workspace.saved_integration_plan().ok();
     let catalog = plan
         .as_ref()
@@ -49,6 +61,7 @@ fn inspect_workspace_freshness(
         target,
         current_fingerprint,
         catalog,
+        external_changes,
     }
 }
 
@@ -56,6 +69,12 @@ fn evaluate_freshness(
     ws: &WorkspaceFreshness,
     artifact: Option<&TestbenchArtifact>,
 ) -> (TestbenchFreshness, Option<TestbenchStaleReason>) {
+    if !ws.external_changes.is_empty() {
+        return (
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::ExternalChanges),
+        );
+    }
     let Some(artifact) = artifact else {
         return (
             TestbenchFreshness::NotBuilt,
@@ -223,6 +242,7 @@ fn stopped_snapshot(
         state: TestbenchSessionState::Stopped,
         freshness,
         stale_reason,
+        external_changes: ws.external_changes.clone(),
         protocol_version,
         binary_path: artifact.map(|a| a.binary_path.display().to_string()),
         source_directory: artifact.map(|a| a.source_directory.display().to_string()),
@@ -317,11 +337,114 @@ fn require_fresh_for_execution(
             Some(TestbenchStaleReason::UnsavedChanges) => Err(
                 autosar_config_core::product_message!("backend.testbench.unsaved_changes"),
             ),
+            Some(TestbenchStaleReason::ExternalChanges) => Err(
+                autosar_config_core::product_message!("backend.testbench.external_changes"),
+            ),
             _ => Err(autosar_config_core::product_message!(
                 "backend.testbench.build_stale"
             )),
         },
     }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(super) struct ExternalReloadOutcome {
+    pub workspace: autosar_config_core::WorkspaceView,
+    pub projection: autosar_config_core::project_model::ProjectProjection,
+    pub snapshot: TestbenchSessionSnapshot,
+    pub reloaded_files: Vec<String>,
+    pub kept_unsaved_edits: bool,
+}
+
+fn inspect_external_source_changes_impl(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<ExternalSourceCheck>, autosar_config_core::LocalizedText> {
+    state.read_workspace_with_target(fingerprint, |workspace, _target| {
+        workspace.inspect_external_changes()
+    })
+}
+
+fn reload_external_sources_impl(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    mode: ExternalReloadMode,
+) -> Result<Reply<ExternalReloadOutcome>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.reload_external_sources"),
+        OperationKind::Edit,
+    )?;
+    let mut workspace = operation.snapshot.workspace()?.clone();
+    let target = operation.snapshot.target;
+    let reload = workspace.reload_external_sources(mode)?;
+    if mode == ExternalReloadMode::ReloadAll && !reload.reloaded_files.is_empty() {
+        state.stop_testbench_session();
+    }
+    let ws = inspect_workspace_freshness(&workspace, target);
+    let view = workspace.view();
+    let reloaded_files = reload.reloaded_files;
+    let kept_unsaved_edits = reload.kept_unsaved_edits;
+    let state_for_commit = Arc::clone(state);
+    operation.commit(move |session| {
+        if !reloaded_files.is_empty() {
+            session.invalidate()?;
+        }
+        let next_fingerprint = state_for_commit.fingerprint(session);
+        let projection = workspace.project_projection(&next_fingerprint)?;
+        session.workspace = Some(Arc::new(workspace));
+        let runtime = state_for_commit.testbench_lock();
+        let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+        let snapshot = if let Some(active) = runtime.session.as_ref() {
+            let mut snap = active.lock().snapshot(freshness, stale_reason);
+            snap.external_changes = ws.external_changes.clone();
+            snap.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+            snap
+        } else {
+            stopped_snapshot(
+                &ws,
+                runtime.artifact.as_ref(),
+                freshness,
+                stale_reason,
+                runtime.last_stopped.as_ref(),
+                runtime.nv_store_dir.as_deref(),
+            )
+        };
+        Ok(ExternalReloadOutcome {
+            workspace: view,
+            projection,
+            snapshot,
+            reloaded_files,
+            kept_unsaved_edits,
+        })
+    })
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn inspect_external_source_changes(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<ExternalSourceCheck>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        inspect_external_source_changes_impl(&state, &fingerprint)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn reload_external_sources(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    mode: ExternalReloadMode,
+) -> Result<Reply<ExternalReloadOutcome>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        reload_external_sources_impl(&state, &fingerprint, mode)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -344,6 +467,7 @@ pub(super) async fn testbench_status(
             }
             if let Some(session) = runtime.session.as_ref() {
                 let mut snap = session.lock().snapshot(freshness, stale_reason);
+                snap.external_changes = ws.external_changes.clone();
                 snap.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
                 Ok(snap)
             } else {
@@ -486,6 +610,7 @@ pub(super) async fn build_testbench_ecu(
             target: operation.snapshot.target,
             current_fingerprint: Some(plan_fp.clone()),
             catalog: Some(catalog),
+            external_changes: Vec::new(),
         };
         let snapshot = stopped_snapshot(
             &ws_fresh,
@@ -1113,6 +1238,7 @@ pub(super) async fn virtual_ecu_start_bridge(
             let status = handle.status();
             runtime.bridge = Some(handle);
             let mut snap = session.lock().snapshot(freshness, stale_reason);
+            snap.external_changes = ws.external_changes.clone();
             snap.bridge_status = Some(status);
             Ok(snap)
         })
@@ -1134,6 +1260,7 @@ pub(super) async fn virtual_ecu_stop_bridge(
             let stopped_status = runtime.bridge.take().map(|mut b| b.stop());
             if let Some(session) = runtime.session.as_ref() {
                 let mut snap = session.lock().snapshot(freshness, stale_reason);
+                snap.external_changes = ws.external_changes.clone();
                 snap.bridge_status = stopped_status;
                 Ok(snap)
             } else {
@@ -1301,6 +1428,7 @@ mod tests {
             target: BuildTarget::LinuxX64ControlledV1,
             current_fingerprint: Some("fp-1".into()),
             catalog: None,
+            external_changes: Vec::new(),
         };
         assert_eq!(
             evaluate_freshness(&ws, None),
@@ -1324,12 +1452,36 @@ mod tests {
         );
         assert!(require_fresh_for_execution(TestbenchFreshness::Fresh, None).is_ok());
 
+        // External disk changes -> Stale(ExternalChanges), even with a built artifact
+        let ws_external = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: Some("fp-1".into()),
+            catalog: None,
+            external_changes: vec!["application/EchoApplication.c".into()],
+        };
+        assert_eq!(
+            evaluate_freshness(&ws_external, Some(&artifact)),
+            (
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::ExternalChanges)
+            )
+        );
+        assert!(
+            require_fresh_for_execution(
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::ExternalChanges)
+            )
+            .is_err()
+        );
+
         // Unsaved changes -> Stale(UnsavedChanges)
         let ws_dirty = WorkspaceFreshness {
             dirty: true,
             target: BuildTarget::LinuxX64ControlledV1,
             current_fingerprint: Some("fp-1".into()),
             catalog: None,
+            external_changes: Vec::new(),
         };
         assert_eq!(
             evaluate_freshness(&ws_dirty, Some(&artifact)),
@@ -1352,6 +1504,7 @@ mod tests {
             target: BuildTarget::LinuxX64ControlledV1,
             current_fingerprint: Some("fp-2".into()),
             catalog: None,
+            external_changes: Vec::new(),
         };
         assert_eq!(
             evaluate_freshness(&ws_changed, Some(&artifact)),
@@ -1367,6 +1520,7 @@ mod tests {
             target: BuildTarget::WindowsX64ControlledV1,
             current_fingerprint: Some("fp-1".into()),
             catalog: None,
+            external_changes: Vec::new(),
         };
         assert_eq!(
             evaluate_freshness(&ws_target, Some(&artifact)),
@@ -1432,11 +1586,13 @@ mod tests {
             target: BuildTarget::LinuxX64ControlledV1,
             current_fingerprint: Some("fp-2".into()),
             catalog: Some(dummy_catalog()),
+            external_changes: Vec::new(),
         };
         let retained = TestbenchSessionSnapshot {
             state: TestbenchSessionState::Stopped,
             freshness: TestbenchFreshness::Fresh,
             stale_reason: None,
+            external_changes: Vec::new(),
             protocol_version: "HostBatchV2".into(),
             binary_path: Some("/tmp/ecu".into()),
             source_directory: Some("/tmp/src".into()),
@@ -1544,6 +1700,240 @@ mod tests {
             final_binary,
             committed_dir.join("Debug").join("ecu_host_batch.exe")
         );
+
+        remove_dir_all_best_effort(&root);
+    }
+
+    #[test]
+    fn external_c_source_edit_detection_guard_and_reload_without_reopen() {
+        use autosar_config_core::arxml::ExternalSourceKind;
+        use autosar_config_core::integration::IntegrationEdit;
+
+        let root = reserve_testbench_work_directory().unwrap();
+        let settings_path = root.join("settings.json");
+        let project_dir = root.join("ExternalReloadEcu");
+        std::fs::create_dir_all(&project_dir).unwrap();
+
+        let state = AppState::new(settings_path).unwrap();
+        let workspace = autosar_config_core::Workspace::create_demo_ecu(&project_dir).unwrap();
+        let manifest = workspace.project_manifest().unwrap().clone();
+        let app_rel = manifest.application_inputs[0].path.clone();
+        let app_abs = project_dir.join(&app_rel);
+        let original_c = std::fs::read_to_string(&app_abs).unwrap();
+
+        // Populate state with the open workspace and a simulated built testbench artifact.
+        let plan = workspace.saved_integration_plan().unwrap();
+        let ws_fp = workspace.input_fingerprint().unwrap();
+        let target = state.capabilities().unwrap().target;
+        let plan_fp = plan_build_fingerprint(plan.description(), &ws_fp, target.spec().id).unwrap();
+        let fake_bin = root.join("ecu_host_batch");
+        std::fs::write(&fake_bin, b"fake-binary").unwrap();
+        state.set_testbench_artifact(TestbenchArtifact {
+            binary_path: fake_bin,
+            source_directory: root.join("source"),
+            build_directory: root.join("build"),
+            plan_fingerprint: plan_fp,
+            target,
+            catalog: TestbenchCatalog::from_plan(plan.description()),
+            managed_root: None,
+        });
+
+        let open_reply =
+            crate::project::run_open_demo(&state, &state.capabilities().unwrap().fingerprint);
+        // Replace demo workspace with our deterministic project_dir workspace via open_project_manifest.
+        let _ = open_reply;
+        {
+            let operation = state
+                .begin(
+                    &state.capabilities().unwrap().fingerprint,
+                    autosar_config_core::product_message!("backend.operation.open"),
+                    OperationKind::Open,
+                )
+                .unwrap();
+            let ws_clone = workspace.clone();
+            operation
+                .commit(move |session| {
+                    session.invalidate()?;
+                    session.workspace = Some(Arc::new(ws_clone));
+                    Ok(())
+                })
+                .unwrap();
+        }
+        // Re-attach artifact matching our deterministic workspace after Open invalidated runtime.
+        let fp_after_open = state.capabilities().unwrap().fingerprint;
+        let ws_fp_open = state
+            .read_workspace_with_target(&fp_after_open, |ws, t| {
+                let p = ws.saved_integration_plan().unwrap();
+                let wf = ws.input_fingerprint().unwrap();
+                Ok((
+                    plan_build_fingerprint(p.description(), &wf, t.spec().id).unwrap(),
+                    TestbenchCatalog::from_plan(p.description()),
+                ))
+            })
+            .unwrap()
+            .value;
+        let fake_bin2 = root.join("ecu_host_batch_2");
+        std::fs::write(&fake_bin2, b"fake-binary-2").unwrap();
+        state.set_testbench_artifact(TestbenchArtifact {
+            binary_path: fake_bin2,
+            source_directory: root.join("source2"),
+            build_directory: root.join("build2"),
+            plan_fingerprint: ws_fp_open.0,
+            target,
+            catalog: ws_fp_open.1,
+            managed_root: None,
+        });
+
+        // 1. Before external edit: binary is Fresh.
+        let before_fresh = state
+            .read_workspace_with_target(&fp_after_open, |ws, t| {
+                let fresh = inspect_workspace_freshness(ws, t);
+                let rt = state.testbench_lock();
+                Ok((
+                    evaluate_freshness(&fresh, rt.artifact.as_ref()),
+                    fresh.external_changes,
+                ))
+            })
+            .unwrap()
+            .value;
+        assert_eq!(before_fresh.0, (TestbenchFreshness::Fresh, None));
+        assert!(before_fresh.1.is_empty());
+
+        // 2. Edit application/*.c externally on disk.
+        let edited_c = format!("{original_c}\n/* external edit #1134 */\n");
+        std::fs::write(&app_abs, &edited_c).unwrap();
+
+        // Stale state & structured SOURCE_CHANGED file list are immediately reported.
+        let after_edit = state
+            .read_workspace_with_target(&fp_after_open, |ws, t| {
+                let fresh = inspect_workspace_freshness(ws, t);
+                let rt = state.testbench_lock();
+                let eval = evaluate_freshness(&fresh, rt.artifact.as_ref());
+                let rejected = ws.saved_integration_plan().err().unwrap();
+                Ok((eval, fresh.external_changes, rejected))
+            })
+            .unwrap()
+            .value;
+        assert_eq!(
+            after_edit.0,
+            (
+                TestbenchFreshness::Stale,
+                Some(TestbenchStaleReason::ExternalChanges)
+            )
+        );
+        assert_eq!(after_edit.1, vec![app_rel.clone()]);
+        assert_eq!(after_edit.2[0].code, "SOURCE_CHANGED");
+        assert_eq!(after_edit.2[0].file.as_deref(), Some(app_rel.as_str()));
+        assert!(require_fresh_for_execution(after_edit.0.0, after_edit.0.1).is_err());
+
+        // Inspect external diff returns structured before/after text.
+        let diff_reply = inspect_external_source_changes_impl(&state, &fp_after_open).unwrap();
+        assert!(diff_reply.value.has_changes);
+        assert!(!diff_reply.value.has_unsaved_edits);
+        assert_eq!(diff_reply.value.changed_files.len(), 1);
+        assert_eq!(diff_reply.value.changed_files[0].path, app_rel);
+        assert_eq!(
+            diff_reply.value.changed_files[0].kind,
+            ExternalSourceKind::Application
+        );
+        assert_eq!(
+            diff_reply.value.changed_files[0].before.as_deref(),
+            Some(original_c.as_str())
+        );
+        assert_eq!(
+            diff_reply.value.changed_files[0].after.as_deref(),
+            Some(edited_c.as_str())
+        );
+
+        // 3. ReloadAll when clean succeeds WITHOUT closing/reopening the project!
+        let reload_reply =
+            reload_external_sources_impl(&state, &fp_after_open, ExternalReloadMode::ReloadAll)
+                .unwrap();
+        assert_eq!(reload_reply.value.reloaded_files, vec![app_rel.clone()]);
+        assert!(!reload_reply.value.kept_unsaved_edits);
+        assert!(!reload_reply.value.workspace.dirty);
+        assert!(reload_reply.value.snapshot.external_changes.is_empty());
+        assert_ne!(reload_reply.capabilities.fingerprint, fp_after_open);
+
+        // Verify workspace passes verify_saved_sources() and saved_integration_plan() immediately without reopening!
+        let fp_reloaded = reload_reply.capabilities.fingerprint;
+        state
+            .read_workspace_with_target(&fp_reloaded, |ws, _t| {
+                ws.verify_saved_sources()?;
+                let _ = ws
+                    .saved_integration_plan()
+                    .map_err(|d| d[0].message.clone())?;
+                Ok(())
+            })
+            .unwrap();
+
+        // 4. Make an unsaved in-app edit FIRST, then edit application/*.c externally on disk.
+        {
+            let operation = state
+                .begin(
+                    &fp_reloaded,
+                    autosar_config_core::product_message!("backend.operation.edit_integration"),
+                    OperationKind::Edit,
+                )
+                .unwrap();
+            let mut dirty_ws = operation.snapshot.workspace().unwrap().clone();
+            dirty_ws
+                .edit_integration(IntegrationEdit {
+                    application_period_ms: Some(20),
+                    ..IntegrationEdit::default()
+                })
+                .unwrap();
+            operation
+                .commit(move |session| {
+                    session.invalidate()?;
+                    session.workspace = Some(Arc::new(dirty_ws));
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let edited_c_v2 = format!("{edited_c}\n/* external edit #1134 v2 */\n");
+        std::fs::write(&app_abs, &edited_c_v2).unwrap();
+
+        let fp_dirty = state.capabilities().unwrap().fingerprint;
+        let dirty_check = inspect_external_source_changes_impl(&state, &fp_dirty).unwrap();
+        assert!(dirty_check.value.has_changes);
+        assert!(dirty_check.value.has_unsaved_edits);
+
+        // ReloadAll refuses while dirty; BOTH disk changes and unsaved in-memory edits remain intact.
+        assert!(
+            reload_external_sources_impl(&state, &fp_dirty, ExternalReloadMode::ReloadAll).is_err()
+        );
+        assert_eq!(std::fs::read_to_string(&app_abs).unwrap(), edited_c_v2);
+        assert!(state.view().unwrap().value.dirty);
+
+        // KeepInMemoryEdits syncs application/*.c without touching unsaved ARXML edits.
+        let keep_reply =
+            reload_external_sources_impl(&state, &fp_dirty, ExternalReloadMode::KeepInMemoryEdits)
+                .unwrap();
+        assert_eq!(keep_reply.value.reloaded_files, vec![app_rel.clone()]);
+        assert!(keep_reply.value.kept_unsaved_edits);
+        assert!(keep_reply.value.workspace.dirty);
+        assert!(keep_reply.value.snapshot.external_changes.is_empty());
+        assert_eq!(
+            keep_reply.value.snapshot.stale_reason,
+            Some(TestbenchStaleReason::UnsavedChanges)
+        );
+        assert_eq!(std::fs::read_to_string(&app_abs).unwrap(), edited_c_v2);
+
+        // Undo the unsaved edit -> workspace is clean AND already has edited_c_v2 synced!
+        let undo_reply = state
+            .undo_workspace(&keep_reply.capabilities.fingerprint)
+            .unwrap();
+        assert!(!undo_reply.value.workspace.dirty);
+        state
+            .read_workspace_with_target(&undo_reply.capabilities.fingerprint, |ws, _t| {
+                ws.verify_saved_sources()?;
+                let _ = ws
+                    .saved_integration_plan()
+                    .map_err(|d| d[0].message.clone())?;
+                Ok(())
+            })
+            .unwrap();
 
         remove_dir_all_best_effort(&root);
     }

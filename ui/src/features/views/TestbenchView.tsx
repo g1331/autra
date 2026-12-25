@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  FileDiff,
   FolderPlus,
   Layers,
   Play,
@@ -40,8 +41,18 @@ import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
+import { GitDiffViewer, type SaveDiffFile } from '../delivery/GitDiffViewer';
 import { buildCommunicationModel } from './model';
 import { formatHexIdentifier } from './bitLayout';
+import {
+  formatPhysicalValue,
+  formatSliderValueText,
+  getSafeIntegerBounds,
+  getSignalSliderConfig,
+  parseSafeIntegerInput,
+  resolveSignalScaling,
+  signalPhysicalReadoutId,
+} from './testbenchSignals';
 import { TESTBENCH_CAN_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 import { TestbenchDoctorChip } from '../settings/ToolchainDoctorPanel';
 import { TestbenchNmConsole } from './TestbenchNmConsole';
@@ -415,17 +426,25 @@ export function computeEncodedPayload(
       packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, flag ? 1n : 0n);
       continue;
     }
-    let intVal = sig.initialValue;
+    let intVal = Number.isSafeInteger(sig.initialValue) ? sig.initialValue : 0;
     if (rawOverride !== undefined) {
-      if (isTypedSignalValue(rawOverride) && rawOverride.kind === 'integer') {
-        intVal = rawOverride.value;
-      } else if (typeof rawOverride === 'number' && Number.isFinite(rawOverride)) {
-        intVal = rawOverride;
+      const candidate =
+        isTypedSignalValue(rawOverride) && rawOverride.kind === 'integer'
+          ? rawOverride.value
+          : typeof rawOverride === 'number' || typeof rawOverride === 'string'
+            ? rawOverride
+            : null;
+      if (candidate !== null) {
+        const bounds = getSafeIntegerBounds(sig);
+        const parsed = parseSafeIntegerInput(candidate, bounds.min, bounds.max);
+        if (parsed.ok) {
+          intVal = parsed.value;
+        }
       }
     }
-    const width = Math.max(1, Math.min(32, sig.bitLength));
-    const mask = width === 32 ? 0xffffffffn : (1n << BigInt(width)) - 1n;
-    const encoded = BigInt.asUintN(64, BigInt(Math.trunc(intVal))) & mask;
+    const width = Math.max(1, Math.min(64, sig.bitLength));
+    const mask = width === 64 ? 0xffffffffffffffffn : (1n << BigInt(width)) - 1n;
+    const encoded = BigInt.asUintN(64, BigInt(intVal)) & mask;
     packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, encoded);
   }
   const list = Array.from(bytes);
@@ -559,6 +578,27 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     () => (catalog?.frames ?? []).filter((f) => f.direction === 'rx'),
     [catalog],
   );
+  const catalogSignalById = useMemo(() => {
+    const map = new Map<string, TestbenchSignal>();
+    for (const frame of catalog?.frames ?? []) {
+      for (const sig of frame.signals) {
+        map.set(sig.id, sig);
+        map.set(sig.name, sig);
+      }
+    }
+    return map;
+  }, [catalog]);
+  const commScalingByName = useMemo(() => {
+    const map = new Map<string, { factor: string; offset: string; unit: string }>();
+    for (const frame of comm.frames) {
+      for (const sig of frame.signals) {
+        if (!sig.scalingMeta) continue;
+        map.set(sig.name, sig.scalingMeta);
+        if (sig.comSignalPath) map.set(sig.comSignalPath, sig.scalingMeta);
+      }
+    }
+    return map;
+  }, [comm.frames]);
   const activeFrame = useMemo(() => {
     if (!rxFrames.length) return null;
     return rxFrames.find((f) => f.id === selectedFrameId) ?? rxFrames[0]!;
@@ -566,30 +606,36 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   const effectiveUnsaved =
     c.unapplied || projectNeedsSave(c) || snapshot?.staleReason === 'unsaved_changes';
+  const externalChangedFiles = useMemo(
+    () => snapshot?.externalChanges ?? [],
+    [snapshot?.externalChanges],
+  );
+  const hasExternalChanges =
+    snapshot?.staleReason === 'external_changes' || externalChangedFiles.length > 0;
   const backendStale = snapshot?.freshness === 'stale';
-  const isStale = effectiveUnsaved || backendStale;
+  const isStale = effectiveUnsaved || hasExternalChanges || backendStale;
   const isRunning = snapshot?.state === 'running';
-  const isFresh = snapshot?.freshness === 'fresh' && !effectiveUnsaved;
+  const isFresh = snapshot?.freshness === 'fresh' && !effectiveUnsaved && !hasExternalChanges;
   const canInteract = isRunning && isFresh && !c.busy;
   const nativeBlocked = Boolean(c.executionReason) || !c.capabilities?.nativeExecution;
   const appNotInitialized = Boolean(c.workspace && !c.workspace.applicationInitialized);
   // Configuration validation errors stay cleanly separated from transient build/tool failures
-  // so a failed build never mislabels itself as a validation error or locks out retry.
+  // and external disk modifications so recovery actions are never locked out.
   const configErrorCount = useMemo(() => {
     const diagErrors = (c.diagnostics ?? []).filter((issue) => issue.severity === 'error').length;
     const wsErrors = (c.issues ?? []).filter((issue) => issue.severity === 'error').length;
     const planErrors = (c.integrationIssues ?? []).filter(
-      (issue) => issue.category !== 'tool',
+      (issue) => issue.category !== 'tool' && issue.code !== 'SOURCE_CHANGED',
     ).length;
     return diagErrors + wsErrors + planErrors;
   }, [c.diagnostics, c.issues, c.integrationIssues]);
   const canBuild =
     !c.busy &&
-    !effectiveUnsaved &&
     !nativeBlocked &&
     !appNotInitialized &&
     configErrorCount === 0 &&
-    Boolean(c.workspace?.integrationCandidate);
+    Boolean(c.workspace?.integrationCandidate) &&
+    (hasExternalChanges || !effectiveUnsaved);
   const canStart = !c.busy && isFresh && !isRunning && !nativeBlocked;
   const buildDisabledReason = canBuild
     ? undefined
@@ -614,9 +660,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         ? t('editor.testbench.envUnavailable', {
             reason: c.executionReason ? text(c.executionReason) : t('shell.app.noNativeExecution'),
           })
-        : !isFresh
-          ? t('editor.testbench.bannerNotBuilt')
-          : t('editor.testbench.bannerRunning');
+        : hasExternalChanges
+          ? t('editor.testbench.externalChangesStartBlocked')
+          : !isFresh
+            ? t('editor.testbench.bannerNotBuilt')
+            : t('editor.testbench.bannerRunning');
+  const externalDiffFiles: SaveDiffFile[] = useMemo(
+    () =>
+      (c.testbenchExternalDiff?.changedFiles ?? []).map((item) => ({
+        path: item.path,
+        changed: true,
+        before: item.before,
+        after: item.after,
+      })),
+    [c.testbenchExternalDiff],
+  );
   const runtimeErrorActive = isRuntimeTestbenchError(c.testbenchError, isRunning);
 
   const unfilteredTraces = useMemo(
@@ -694,12 +752,26 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             }
           }
         } else if (kind === 'integer') {
-          const numVal = typeof draft === 'number' ? draft : Number(draft);
-          if (!Number.isFinite(numVal) || numVal < sig.minValue || numVal > sig.maxValue) {
-            errors[sig.id] = t('editor.testbench.signalIntOutOfRange', {
-              min: sig.minValue,
-              max: sig.maxValue,
-            });
+          const bounds = getSafeIntegerBounds(sig);
+          const parsed = parseSafeIntegerInput(
+            typeof draft === 'boolean' ? (draft ? 1 : 0) : draft,
+            bounds.min,
+            bounds.max,
+          );
+          if (!parsed.ok) {
+            if (parsed.reason === 'unsafe_integer') {
+              errors[sig.id] = t('editor.testbench.signalIntUnsafePrecision', {
+                min: parsed.minSafe,
+                max: parsed.maxSafe,
+              });
+            } else if (parsed.reason === 'out_of_range') {
+              errors[sig.id] = t('editor.testbench.signalIntOutOfRange', {
+                min: parsed.min,
+                max: parsed.max,
+              });
+            } else {
+              errors[sig.id] = t('editor.testbench.signalIntInvalid');
+            }
             hasError = true;
           } else {
             errors[sig.id] = null;
@@ -821,9 +893,15 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         signalValues[sig.id] = flag ? 1 : 0;
         typedSignalValues[sig.id] = { kind: 'boolean', value: flag };
       } else {
-        const numVal = typeof draft === 'number' ? Math.trunc(draft) : sig.initialValue;
-        signalValues[sig.id] = numVal;
-        typedSignalValues[sig.id] = { kind: 'integer', value: numVal };
+        const bounds = getSafeIntegerBounds(sig);
+        const parsed = parseSafeIntegerInput(
+          typeof draft === 'boolean' ? (draft ? 1 : 0) : draft,
+          bounds.min,
+          bounds.max,
+        );
+        if (!parsed.ok) return;
+        signalValues[sig.id] = parsed.value;
+        typedSignalValues[sig.id] = { kind: 'integer', value: parsed.value };
       }
     }
     c.sendVirtualEcuCan({
@@ -866,21 +944,25 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     ? 'is-stale'
     : isRunning
       ? 'is-running'
-      : c.testbenchError && !runtimeErrorActive
+      : c.testbenchError && !runtimeErrorActive && !hasExternalChanges
         ? 'is-error'
         : '';
 
-  const bannerTitle = effectiveUnsaved
-    ? t('editor.testbench.bannerUnsaved')
-    : isRunning && isStale
-      ? t('editor.testbench.bannerStaleRunning')
-      : isStale
-        ? t('editor.testbench.bannerStale')
-        : isRunning
-          ? t('editor.testbench.bannerRunning')
-          : isFresh
-            ? t('editor.testbench.bannerReady')
-            : t('editor.testbench.bannerNotBuilt');
+  const bannerTitle = hasExternalChanges
+    ? isRunning
+      ? t('editor.testbench.bannerExternalChangesRunning')
+      : t('editor.testbench.bannerExternalChanges')
+    : effectiveUnsaved
+      ? t('editor.testbench.bannerUnsaved')
+      : isRunning && isStale
+        ? t('editor.testbench.bannerStaleRunning')
+        : isStale
+          ? t('editor.testbench.bannerStale')
+          : isRunning
+            ? t('editor.testbench.bannerRunning')
+            : isFresh
+              ? t('editor.testbench.bannerReady')
+              : t('editor.testbench.bannerNotBuilt');
 
   const defaultStepMs = catalog?.defaultStepMs ?? 10;
   const nmCatalog = catalog?.networkManagement ?? null;
@@ -999,13 +1081,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               type="button"
               disabled={!canBuild}
               title={buildDisabledReason}
-              onClick={() => c.buildTestbenchEcu()}
+              onClick={() =>
+                hasExternalChanges
+                  ? c.requestLoadExternalChangesAndRebuild()
+                  : c.buildTestbenchEcu()
+              }
               data-testid="tb-rebuild-btn"
             >
               <RefreshCw size={iconSize.inline} aria-hidden="true" />
-              {isRunning && isStale
-                ? t('editor.testbench.stopAndRebuild')
-                : t('action.rebuildTestbench')}
+              {hasExternalChanges
+                ? t('action.loadDiskChangesRebuild')
+                : isRunning && isStale
+                  ? t('editor.testbench.stopAndRebuild')
+                  : t('action.rebuildTestbench')}
             </button>
           </DisabledTooltip>
           {isRunning && isFresh ? (
@@ -1101,11 +1189,123 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </Dialog>
       ) : null}
 
+      {c.testbenchExternalDiffOpen ? (
+        <Dialog
+          size="preview"
+          title={message('editor.testbench.externalDiffDialogTitle')}
+          onClose={() => c.closeExternalSourceDiff()}
+          busy={c.busy}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={Boolean(c.busy)}
+                data-initial-focus=""
+                onClick={() => c.closeExternalSourceDiff()}
+                data-testid="tb-external-diff-close"
+              >
+                {t('action.close')}
+              </button>
+              {externalDiffFiles.length > 0 ? (
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={!canBuild}
+                  onClick={() => c.requestLoadExternalChangesAndRebuild()}
+                  data-testid="tb-external-diff-reload-btn"
+                >
+                  <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                  {t('action.loadDiskChangesRebuild')}
+                </button>
+              ) : null}
+            </>
+          }
+        >
+          <div data-testid="tb-external-diff-dialog">
+            {externalDiffFiles.length > 0 ? (
+              <GitDiffViewer
+                files={externalDiffFiles}
+                selectedPath={c.testbenchExternalDiffPath || externalDiffFiles[0]!.path}
+                onSelectPath={(path) => c.selectExternalSourceDiffPath(path)}
+                mode="external-disk-change"
+                excludesUnsavedDrafts={Boolean(
+                  c.testbenchExternalDiff?.hasUnsavedEdits || effectiveUnsaved,
+                )}
+              />
+            ) : (
+              <p className="tb-confirm-text">{t('editor.testbench.externalDiffEmpty')}</p>
+            )}
+          </div>
+        </Dialog>
+      ) : null}
+
+      {c.testbenchExternalUnsavedPromptOpen ? (
+        <Dialog
+          alert
+          size="confirm"
+          title={message('editor.testbench.externalUnsavedTitle')}
+          onClose={() => c.closeExternalUnsavedPrompt()}
+          busy={c.busy}
+          footer={
+            <>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={Boolean(c.busy)}
+                data-initial-focus=""
+                onClick={() => c.closeExternalUnsavedPrompt()}
+                data-testid="tb-external-unsaved-cancel"
+              >
+                {t('action.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(c.busy)}
+                onClick={() => c.inspectExternalSourceChanges()}
+                data-testid="tb-external-unsaved-compare"
+              >
+                <FileDiff size={iconSize.inline} aria-hidden="true" />
+                {t('action.compareExternalDiff')}
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={Boolean(c.busy)}
+                onClick={() => c.keepInMemoryEditsAndSyncExternalSources()}
+                data-testid="tb-external-unsaved-keep"
+              >
+                {t('action.keepInMemoryEdits')}
+              </button>
+            </>
+          }
+        >
+          <div className="tb-external-unsaved-body" data-testid="tb-external-unsaved-dialog">
+            <p className="tb-confirm-text">{t('editor.testbench.externalUnsavedBody')}</p>
+            {externalChangedFiles.length > 0 ? (
+              <div className="tb-external-file-list">
+                {externalChangedFiles.map((filePath) => (
+                  <span key={filePath} className="tb-external-file-chip mono" title={filePath}>
+                    {filePath}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </Dialog>
+      ) : null}
+
       {/* Honest Freshness & Session Status Banner */}
       <section
         className={`tb-status-banner ${bannerToneClass}`}
         data-testid="tb-status-banner"
-        data-freshness={effectiveUnsaved ? 'unsaved' : (snapshot?.freshness ?? 'not_built')}
+        data-freshness={
+          hasExternalChanges
+            ? 'external_changes'
+            : effectiveUnsaved
+              ? 'unsaved'
+              : (snapshot?.freshness ?? 'not_built')
+        }
       >
         <div className="tb-status-left">
           <span className={`tb-status-dot ${bannerToneClass}`} aria-hidden="true" />
@@ -1270,7 +1470,55 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       ) : null}
 
-      {c.testbenchError ? (
+      {/* External Disk Source Changes Recovery Banner */}
+      {hasExternalChanges ? (
+        <section
+          className="tb-alert-box is-warning tb-external-banner"
+          role="alert"
+          data-testid="tb-external-changes-banner"
+        >
+          <div className="tb-alert-head tb-external-head">
+            <span className="tb-alert-title">
+              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+              {t('editor.testbench.externalChangesTitle')}
+            </span>
+            <div className="tb-external-actions">
+              <button
+                type="button"
+                disabled={Boolean(c.busy)}
+                onClick={() => c.inspectExternalSourceChanges()}
+                data-testid="tb-external-diff-btn"
+              >
+                <FileDiff size={iconSize.inline} aria-hidden="true" />
+                {t('action.viewExternalDiff')}
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!canBuild}
+                title={buildDisabledReason}
+                onClick={() => c.requestLoadExternalChangesAndRebuild()}
+                data-testid="tb-external-reload-rebuild-btn"
+              >
+                <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                {t('action.loadDiskChangesRebuild')}
+              </button>
+            </div>
+          </div>
+          <p className="tb-alert-text">{t('editor.testbench.externalChangesHint')}</p>
+          {externalChangedFiles.length > 0 ? (
+            <div className="tb-external-file-list" data-testid="tb-external-file-list">
+              {externalChangedFiles.map((filePath) => (
+                <span key={filePath} className="tb-external-file-chip mono" title={filePath}>
+                  {filePath}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {c.testbenchError && !hasExternalChanges ? (
         runtimeErrorActive ? (
           <div className="tb-alert-box is-warning" role="alert" data-testid="tb-runtime-error-box">
             <div className="tb-alert-head">
@@ -1476,6 +1724,51 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                         type: sig.nativeType,
                                         bits: sig.bitLength,
                                       });
+                            const safeIntBounds =
+                              kind === 'integer' ? getSafeIntegerBounds(sig) : null;
+                            const parsedInt =
+                              kind === 'integer' && safeIntBounds
+                                ? parseSafeIntegerInput(
+                                    typeof draft === 'boolean' ? (draft ? 1 : 0) : draft,
+                                    safeIntBounds.min,
+                                    safeIntBounds.max,
+                                  )
+                                : null;
+                            const val = parsedInt?.ok ? parsedInt.value : null;
+                            const intInputValue =
+                              typeof draft === 'string' || typeof draft === 'number'
+                                ? draft
+                                : sig.initialValue;
+                            const sliderConfig =
+                              kind === 'integer' ? getSignalSliderConfig(sig) : null;
+                            const scaling =
+                              kind === 'integer'
+                                ? resolveSignalScaling(
+                                    sig,
+                                    commScalingByName.get(sig.id) ??
+                                      commScalingByName.get(sig.name) ??
+                                      null,
+                                  )
+                                : null;
+                            const physicalDisplay =
+                              val !== null ? formatPhysicalValue(val, scaling) : null;
+                            const rawUnit = t('editor.testbench.signalRawUnit');
+                            const physicalReadoutId =
+                              physicalDisplay && val !== null
+                                ? signalPhysicalReadoutId(sig.id)
+                                : undefined;
+                            const sliderValue = sliderConfig?.supported
+                              ? Math.max(
+                                  sliderConfig.min,
+                                  Math.min(sliderConfig.max, val ?? sig.initialValue),
+                                )
+                              : null;
+                            const sliderValueText =
+                              sliderValue !== null
+                                ? formatSliderValueText(sliderValue, rawUnit, scaling)
+                                : undefined;
+                            const rowLayoutClass =
+                              kind !== 'integer' || !sliderConfig?.supported ? ' is-typed' : '';
                             return (
                               <div
                                 key={sig.id}
@@ -1485,7 +1778,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 data-signal-group={sig.signalGroup ?? undefined}
                               >
                                 <div
-                                  className={`tb-signal-row${isActiveSig ? ' is-active' : ''}${kind !== 'integer' ? ' is-typed' : ''}`}
+                                  className={`tb-signal-row${isActiveSig ? ' is-active' : ''}${rowLayoutClass}`}
                                   title={rangeTitle}
                                   onMouseEnter={() => setActiveSignalId(sig.id)}
                                 >
@@ -1607,60 +1900,118 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                     </div>
                                   ) : (
                                     <>
-                                      {(() => {
-                                        const val =
-                                          typeof draft === 'number' ? draft : sig.initialValue;
-                                        const sliderMax = Math.min(
-                                          sig.maxValue,
-                                          sig.minValue + 4095,
-                                        );
-                                        return (
-                                          <>
+                                      {sliderConfig?.supported ? (
+                                        <>
+                                          <input
+                                            type="range"
+                                            className="tb-signal-range"
+                                            aria-label={t('editor.testbench.signalRawSliderAria', {
+                                              signal: sig.name,
+                                            })}
+                                            aria-valuetext={sliderValueText}
+                                            aria-describedby={physicalReadoutId}
+                                            min={sliderConfig.min}
+                                            max={sliderConfig.max}
+                                            step={sliderConfig.step}
+                                            value={sliderValue ?? sliderConfig.min}
+                                            onFocus={() => setActiveSignalId(sig.id)}
+                                            onChange={(e) => {
+                                              const next = Number(e.target.value);
+                                              setActiveSignalId(sig.id);
+                                              setSignalDrafts((prev) => ({
+                                                ...prev,
+                                                [sig.id]: next,
+                                              }));
+                                            }}
+                                          />
+                                          <div className="tb-signal-num-wrap">
                                             <input
-                                              type="range"
-                                              className="tb-signal-range"
-                                              aria-label={sig.name}
-                                              min={sig.minValue}
-                                              max={sliderMax}
-                                              value={Math.max(
-                                                sig.minValue,
-                                                Math.min(sliderMax, val),
-                                              )}
+                                              type="number"
+                                              step={1}
+                                              className={`tb-signal-input mono${sigError ? ' is-invalid' : ''}`}
+                                              aria-label={t('editor.testbench.signalRawInputAria', {
+                                                signal: sig.name,
+                                              })}
+                                              aria-describedby={physicalReadoutId}
+                                              aria-invalid={sigError ? true : undefined}
+                                              min={safeIntBounds?.min ?? sig.minValue}
+                                              max={safeIntBounds?.max ?? sig.maxValue}
+                                              value={intInputValue}
                                               onFocus={() => setActiveSignalId(sig.id)}
                                               onChange={(e) => {
-                                                const next = Number(e.target.value);
+                                                const rawText = e.target.value;
                                                 setActiveSignalId(sig.id);
                                                 setSignalDrafts((prev) => ({
                                                   ...prev,
-                                                  [sig.id]: next,
+                                                  [sig.id]: rawText,
                                                 }));
                                               }}
                                             />
-                                            <input
-                                              type="number"
-                                              className={`tb-signal-input mono${sigError ? ' is-invalid' : ''}`}
-                                              aria-label={`${sig.name} value`}
-                                              min={sig.minValue}
-                                              max={sig.maxValue}
-                                              value={val}
-                                              onFocus={() => setActiveSignalId(sig.id)}
-                                              onChange={(e) => {
-                                                const next = Number(e.target.value);
-                                                setActiveSignalId(sig.id);
-                                                if (Number.isFinite(next)) {
-                                                  setSignalDrafts((prev) => ({
-                                                    ...prev,
-                                                    [sig.id]: Math.trunc(next),
-                                                  }));
-                                                }
-                                              }}
-                                            />
-                                          </>
-                                        );
-                                      })()}
+                                            <span
+                                              className="tb-signal-raw-tag mono"
+                                              data-testid={`tb-signal-raw-tag-${sig.name}`}
+                                            >
+                                              {rawUnit}
+                                            </span>
+                                          </div>
+                                        </>
+                                      ) : (
+                                        <div
+                                          className="tb-signal-typed-control"
+                                          title={
+                                            safeIntBounds?.clippedToSafeInteger
+                                              ? t('editor.testbench.signalWideSafeBoundsHint', {
+                                                  min: safeIntBounds.min,
+                                                  max: safeIntBounds.max,
+                                                })
+                                              : t('editor.testbench.signalWideExactHint')
+                                          }
+                                        >
+                                          <input
+                                            type="number"
+                                            step={1}
+                                            className={`tb-signal-input tb-signal-wide-input mono${sigError ? ' is-invalid' : ''}`}
+                                            aria-label={t(
+                                              'editor.testbench.signalWideRawInputAria',
+                                              { signal: sig.name },
+                                            )}
+                                            aria-describedby={physicalReadoutId}
+                                            aria-invalid={sigError ? true : undefined}
+                                            min={safeIntBounds?.min ?? sig.minValue}
+                                            max={safeIntBounds?.max ?? sig.maxValue}
+                                            value={intInputValue}
+                                            onFocus={() => setActiveSignalId(sig.id)}
+                                            onChange={(e) => {
+                                              const rawText = e.target.value;
+                                              setActiveSignalId(sig.id);
+                                              setSignalDrafts((prev) => ({
+                                                ...prev,
+                                                [sig.id]: rawText,
+                                              }));
+                                            }}
+                                          />
+                                          <span
+                                            className="tb-signal-meta-chip mono"
+                                            data-testid={`tb-signal-raw-tag-${sig.name}`}
+                                          >
+                                            {rawUnit} · {sig.bitLength}b
+                                          </span>
+                                        </div>
+                                      )}
                                     </>
                                   )}
                                 </div>
+                                {physicalDisplay && val !== null ? (
+                                  <div
+                                    id={physicalReadoutId}
+                                    className="tb-signal-scale-readout mono"
+                                    data-testid={`tb-signal-physical-${sig.name}`}
+                                  >
+                                    <span>
+                                      {val} {rawUnit} → {physicalDisplay}
+                                    </span>
+                                  </div>
+                                ) : null}
                                 {sigError ? (
                                   <p
                                     className="tb-field-error tb-signal-error"
@@ -2448,12 +2799,36 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                       ) : null}
                                     </>
                                   ) : (
-                                    <>
-                                      <strong>{sig.rawValue}</strong>
-                                      <span className="secondary tb-sig-val-sub">
-                                        {sig.hexValue}
-                                      </span>
-                                    </>
+                                    (() => {
+                                      const catSig =
+                                        catalogSignalById.get(sig.signalId) ??
+                                        catalogSignalById.get(sig.signalName);
+                                      const sigScaling = resolveSignalScaling(
+                                        catSig ?? {},
+                                        commScalingByName.get(sig.signalId) ??
+                                          commScalingByName.get(sig.signalName) ??
+                                          null,
+                                      );
+                                      const phys = formatPhysicalValue(sig.rawValue, sigScaling);
+                                      return phys ? (
+                                        <>
+                                          <strong>{phys}</strong>
+                                          <span className="secondary tb-sig-val-sub">
+                                            {sig.rawValue} {t('editor.testbench.signalRawUnit')} ·{' '}
+                                            {sig.hexValue}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <strong>
+                                            {sig.rawValue} {t('editor.testbench.signalRawUnit')}
+                                          </strong>
+                                          <span className="secondary tb-sig-val-sub">
+                                            {sig.hexValue}
+                                          </span>
+                                        </>
+                                      );
+                                    })()
                                   )}
                                 </div>
                               </td>

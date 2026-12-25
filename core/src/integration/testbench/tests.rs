@@ -68,6 +68,9 @@ fn sample_frame(
             initial_bytes_hex: None,
             min_value,
             max_value,
+            scale_factor: None,
+            scale_offset: None,
+            unit: None,
         }],
     }
 }
@@ -1508,6 +1511,9 @@ fn float32_little_and_big_endian_roundtrip_and_non_finite_rejection() {
             initial_bytes_hex: None,
             min_value: 0,
             max_value: 0,
+            scale_factor: None,
+            scale_offset: None,
+            unit: None,
         }],
     };
 
@@ -1614,6 +1620,9 @@ fn uint8_n_opaque_byte_order_can_fd_and_length_validation() {
             initial_bytes_hex: Some("01 A2 FF 3C".into()),
             min_value: 0,
             max_value: 0,
+            scale_factor: None,
+            scale_offset: None,
+            unit: None,
         },
         TestbenchSignal {
             id: "/Com/TailBlob".into(),
@@ -1632,6 +1641,9 @@ fn uint8_n_opaque_byte_order_can_fd_and_length_validation() {
             initial_bytes_hex: Some("DE AD BE EF".into()),
             min_value: 0,
             max_value: 0,
+            scale_factor: None,
+            scale_offset: None,
+            unit: None,
         },
     ];
 
@@ -1701,6 +1713,9 @@ fn boolean_signal_constraints_and_request_merge() {
             initial_bytes_hex: None,
             min_value: 0,
             max_value: 1,
+            scale_factor: None,
+            scale_offset: None,
+            unit: None,
         },
         TestbenchSignal {
             id: "/Com/Bool1".into(),
@@ -1719,6 +1734,9 @@ fn boolean_signal_constraints_and_request_merge() {
             initial_bytes_hex: None,
             min_value: 0,
             max_value: 1,
+            scale_factor: None,
+            scale_offset: None,
+            unit: None,
         },
     ];
 
@@ -1803,6 +1821,9 @@ fn catalog_from_plan_includes_float32_uint8_n_boolean_and_signal_group_metadata(
         unused_byte: 0,
         deadline_ms: None,
         transmit_period_ms: None,
+        scale_factor: None,
+        scale_offset: None,
+        unit: None,
     };
 
     let plan = PlanDescription {

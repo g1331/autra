@@ -5,6 +5,7 @@ import type {
   DeliveryMode,
   ExternalSdkBuildReport,
   ExternalSdkProbeReport,
+  ExternalSourceCheck,
   GenerateResult,
   GenerationPreview,
   Issue,
@@ -55,6 +56,10 @@ export type DeliveryState = {
   testbenchRejection: string | null;
   testbenchUdsHistory: UdsResponseView[];
   testbenchClearedBeforeId: number;
+  testbenchExternalDiff: ExternalSourceCheck | null;
+  testbenchExternalDiffPath: string;
+  testbenchExternalDiffOpen: boolean;
+  testbenchExternalUnsavedPromptOpen: boolean;
 };
 
 export function initialDeliveryState(): DeliveryState {
@@ -94,5 +99,9 @@ export function initialDeliveryState(): DeliveryState {
     testbenchRejection: null,
     testbenchUdsHistory: [],
     testbenchClearedBeforeId: 0,
+    testbenchExternalDiff: null,
+    testbenchExternalDiffPath: '',
+    testbenchExternalDiffOpen: false,
+    testbenchExternalUnsavedPromptOpen: false,
   };
 }

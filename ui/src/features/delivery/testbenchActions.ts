@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import { message } from '../../i18n';
 import type {
+  ExternalReloadMode,
   TestbenchChannelMode,
   VirtualEcuBridgeStartRequest,
   VirtualEcuBusOffRequest,
@@ -15,8 +16,9 @@ import type {
   VirtualEcuTraceReplayRequest,
   VirtualEcuUdsRequest,
 } from '../../ipc/types';
-import type { RunOperation } from '../../app/operationRunner';
+import { isExternalSourceChangedError, type RunOperation } from '../../app/operationRunner';
 import type { WorkbenchSession } from '../../app/session';
+import { projectNeedsSave } from '../project/state';
 import { errorText } from '../../shared/ui/forms';
 import { native } from '../../ipc/native';
 
@@ -33,7 +35,12 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
       return;
     try {
       const snapshot = await call('testbench_status');
-      patchState({ testbenchSnapshot: snapshot });
+      const hasExternal =
+        snapshot.staleReason === 'external_changes' || (snapshot.externalChanges?.length ?? 0) > 0;
+      patchState({
+        testbenchSnapshot: snapshot,
+        ...(hasExternal ? { testbenchError: null } : {}),
+      });
     } catch {
       // Status refresh is opportunistic; explicit operations surface actionable errors.
     }
@@ -52,15 +59,32 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
             buildDirectory: null,
           });
         } catch (error) {
+          if (isExternalSourceChangedError(error)) {
+            const currentIssues = stateRef.current.integrationIssues ?? [];
+            const cleanedIssues = currentIssues.filter((issue) => issue.code !== 'SOURCE_CHANGED');
+            patchState({
+              testbenchError: null,
+              ...(cleanedIssues.length !== currentIssues.length
+                ? { integrationIssues: cleanedIssues }
+                : {}),
+            });
+            await refreshTestbenchStatus();
+            return null;
+          }
           patchState({ testbenchError: errorText(error) });
+          void refreshTestbenchStatus();
           throw error;
         }
       },
       (report) => {
+        if (!report) return;
         const current = stateRef.current;
         const currentIssues = current.integrationIssues ?? [];
         const remainingConfigIssues = currentIssues.filter(
-          (issue) => issue.category !== 'tool' && issue.code !== 'UNSAVED_CHANGES',
+          (issue) =>
+            issue.category !== 'tool' &&
+            issue.code !== 'UNSAVED_CHANGES' &&
+            issue.code !== 'SOURCE_CHANGED',
         );
         // Isolated managed testbench builds own only testbench state and transient tool errors;
         // formal Source Delivery artifacts (`generated`/`built`/`virtualResult`) and stage pills
@@ -70,6 +94,9 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchBuildLog: report.log,
           testbenchError: null,
           testbenchRejection: null,
+          testbenchExternalDiff: null,
+          testbenchExternalDiffOpen: false,
+          testbenchExternalUnsavedPromptOpen: false,
           ...(remainingConfigIssues.length !== currentIssues.length
             ? {
                 integrationIssues: remainingConfigIssues,
@@ -82,6 +109,103 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
+  function inspectExternalSourceChanges() {
+    patchState({ testbenchExternalUnsavedPromptOpen: false });
+    void run(
+      { kind: 'action', label: message('activity.inspectExternalSources') },
+      async () => call('inspect_external_source_changes'),
+      (check) => {
+        patchState({
+          testbenchExternalDiff: check,
+          testbenchExternalDiffPath: check.changedFiles[0]?.path ?? '',
+          testbenchExternalDiffOpen: true,
+          testbenchExternalUnsavedPromptOpen: false,
+        });
+      },
+    );
+  }
+
+  function closeExternalSourceDiff() {
+    patchState({ testbenchExternalDiffOpen: false });
+  }
+
+  function selectExternalSourceDiffPath(path: string) {
+    patchState({ testbenchExternalDiffPath: path });
+  }
+
+  function closeExternalUnsavedPrompt() {
+    patchState({ testbenchExternalUnsavedPromptOpen: false });
+  }
+
+  async function reloadExternalSourcesAndMaybeRebuild(
+    mode: ExternalReloadMode,
+    rebuildAfter: boolean,
+  ) {
+    let shouldRebuild = false;
+    await run(
+      { kind: 'action', label: message('activity.reloadExternalSources') },
+      async () => call('reload_external_sources', { mode }),
+      (outcome) => {
+        const currentIssues = stateRef.current.integrationIssues ?? [];
+        const remainingIssues = currentIssues.filter((issue) => issue.code !== 'SOURCE_CHANGED');
+        patchState({
+          workspace: outcome.workspace,
+          projection: outcome.projection,
+          testbenchSnapshot: outcome.snapshot,
+          testbenchError: null,
+          testbenchRejection: null,
+          testbenchExternalDiff: null,
+          testbenchExternalDiffPath: '',
+          testbenchExternalDiffOpen: false,
+          testbenchExternalUnsavedPromptOpen: false,
+          ...(remainingIssues.length !== currentIssues.length
+            ? {
+                integrationIssues: remainingIssues,
+                ...(remainingIssues.length === 0 ? { integrationNotice: '' } : {}),
+              }
+            : {}),
+          ...(outcome.keptUnsavedEdits
+            ? {
+                notice: {
+                  tone: 'info',
+                  text: message(
+                    outcome.reloadedFiles.length > 0
+                      ? 'editor.testbench.externalKeptNotice'
+                      : 'editor.testbench.externalKeptNoAppReloadNotice',
+                  ),
+                },
+              }
+            : {}),
+        });
+        if (rebuildAfter && !outcome.keptUnsavedEdits) {
+          shouldRebuild = true;
+        }
+      },
+    );
+    if (shouldRebuild) {
+      buildTestbenchEcu();
+    }
+  }
+
+  function requestLoadExternalChangesAndRebuild() {
+    const current = stateRef.current;
+    const hasUnsaved =
+      current.integrationUnapplied || current.changes.length > 0 || projectNeedsSave(current);
+    if (hasUnsaved) {
+      patchState({
+        testbenchExternalDiffOpen: false,
+        testbenchExternalUnsavedPromptOpen: true,
+      });
+      return;
+    }
+    void reloadExternalSourcesAndMaybeRebuild('reload_all', true);
+  }
+
+  function keepInMemoryEditsAndSyncExternalSources() {
+    patchState({ testbenchExternalUnsavedPromptOpen: false });
+    void reloadExternalSourcesAndMaybeRebuild('keep_in_memory_edits', false);
+  }
+
   function startVirtualEcu() {
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
@@ -90,11 +214,18 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         try {
           return await call('start_virtual_ecu');
         } catch (error) {
+          if (isExternalSourceChangedError(error)) {
+            patchState({ testbenchError: null });
+            await refreshTestbenchStatus();
+            return null;
+          }
           patchState({ testbenchError: errorText(error) });
+          void refreshTestbenchStatus();
           throw error;
         }
       },
       (snapshot) => {
+        if (!snapshot) return;
         patchState({
           testbenchSnapshot: snapshot,
           testbenchError: null,
@@ -114,12 +245,18 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         try {
           return await call('restart_virtual_ecu', { preserveNvStore });
         } catch (error) {
+          if (isExternalSourceChangedError(error)) {
+            patchState({ testbenchError: null });
+            await refreshTestbenchStatus();
+            return null;
+          }
           patchState({ testbenchError: errorText(error) });
           void refreshTestbenchStatus();
           throw error;
         }
       },
       (snapshot) => {
+        if (!snapshot) return;
         patchState({
           testbenchSnapshot: snapshot,
           testbenchError: null,
@@ -520,6 +657,12 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   return {
     refreshTestbenchStatus,
     buildTestbenchEcu,
+    inspectExternalSourceChanges,
+    closeExternalSourceDiff,
+    selectExternalSourceDiffPath,
+    closeExternalUnsavedPrompt,
+    requestLoadExternalChangesAndRebuild,
+    keepInMemoryEditsAndSyncExternalSources,
     startVirtualEcu,
     restartVirtualEcu,
     stopVirtualEcu,
@@ -567,6 +710,21 @@ export function useSyncTestbenchStatus(
   useEffect(() => {
     syncExistingSnapshot();
   }, [workspace, fingerprint, dirty]);
+  useEffect(() => {
+    if (!native || !workspace || activeDocument.kind !== 'testbench') return;
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!session.stateRef.current.busy) {
+        void refreshTestbenchStatus();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [workspace, activeDocument.kind, refreshTestbenchStatus, session.stateRef]);
   useEffect(() => {
     if (!native || !workspace || activeDocument.kind !== 'testbench' || !bridgeRunning) return;
     const timer = window.setInterval(() => {

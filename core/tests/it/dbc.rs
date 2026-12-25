@@ -2704,6 +2704,143 @@ fn exports_pr921_com_signal_group_with_float32_uint8n_and_rejects_over_64bit_uin
 }
 
 #[test]
+fn chassis_dbc_testbench_scaling_bounds_and_external_c_reload_without_reopen() {
+    use autosar_config_core::arxml::diagnostics::{DiagnosticChange, DidRequest};
+    use autosar_config_core::arxml::{ExternalReloadMode, ExternalSourceKind};
+    use autosar_config_core::integration::testbench::{
+        TestbenchCatalog, decode_frame_signals, encode_frame_signals,
+    };
+    use std::collections::BTreeMap;
+
+    let scratch = Scratch::new();
+    let dbc_path = scratch.0.join("chassis.dbc");
+    fs::write(&dbc_path, CHASSIS_DBC).unwrap();
+
+    let project_dir = scratch.0.join("ChassisDidProject");
+    let request = DbcProjectCreationRequest {
+        directory: project_dir.to_string_lossy().into_owned(),
+        name: "ChassisEcu".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "ChassisCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+        encoding: None,
+    };
+    let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
+    let mut workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+
+    // Add custom DID 0xF195 (4 bytes) and save + initialize application scaffold.
+    workspace
+        .apply_diagnostic_change(
+            &DiagnosticChange::Did(DidRequest {
+                id: "0xF195".into(),
+                name: "CustomBuildId".into(),
+                length: Some(4),
+                writable: Some(false),
+                read_sessions: None,
+                write_sessions: None,
+                write_security: None,
+                data_ref: None,
+                byte_offset: None,
+                use_port: None,
+                read_callback: None,
+                write_callback: None,
+                nvm_block: None,
+            }),
+            None,
+        )
+        .unwrap();
+    workspace.save().unwrap();
+    let mut workspace = workspace.with_app_scaffold().unwrap();
+
+    // 1. Verify TestbenchCatalog exposes full-range bounds and DBC scaling metadata.
+    let plan = workspace.saved_integration_plan().unwrap();
+    let catalog = TestbenchCatalog::from_plan(plan.description());
+    let rx_frame = catalog
+        .frames
+        .iter()
+        .find(|f| f.can_id == 0x100 && f.signals.iter().any(|s| s.name.contains("YawRate")))
+        .expect("VehicleSpeed Rx frame must exist in TestbenchCatalog");
+
+    let yaw = rx_frame
+        .signals
+        .iter()
+        .find(|s| s.name.contains("YawRate"))
+        .unwrap();
+    assert!(yaw.signed);
+    assert_eq!(yaw.bit_length, 16);
+    assert_eq!(yaw.min_value, -32768);
+    assert_eq!(yaw.max_value, 32767);
+    assert_eq!(yaw.unit.as_deref(), Some("deg/s"));
+
+    let speed = rx_frame
+        .signals
+        .iter()
+        .find(|s| s.name.contains("SpeedKph"))
+        .unwrap();
+    assert!(!speed.signed);
+    assert_eq!(speed.bit_length, 16);
+    assert_eq!(speed.min_value, 0);
+    assert_eq!(speed.max_value, 65535);
+    assert_eq!(speed.scale_factor, Some(0.1));
+    assert_eq!(speed.scale_offset, Some(0.0));
+    assert_eq!(speed.unit.as_deref(), Some("km/h"));
+
+    // Verify full-range encode/decode roundtrip (min, zero, midpoint, max).
+    for (yaw_raw, speed_raw) in [(-32768i64, 0i64), (0, 500), (0, 32768), (32767, 65535)] {
+        let bytes = encode_frame_signals(
+            rx_frame,
+            &BTreeMap::from([(yaw.id.clone(), yaw_raw), (speed.id.clone(), speed_raw)]),
+        )
+        .unwrap();
+        let decoded = decode_frame_signals(rx_frame, &bytes, 10);
+        let decoded_yaw = decoded.iter().find(|d| d.signal_id == yaw.id).unwrap();
+        let decoded_speed = decoded.iter().find(|d| d.signal_id == speed.id).unwrap();
+        assert_eq!(decoded_yaw.raw_value, yaw_raw);
+        assert_eq!(decoded_speed.raw_value, speed_raw);
+    }
+
+    // 2. Externally edit application C source on disk and verify structured detection + reload.
+    let manifest = workspace.project_manifest().unwrap().clone();
+    let app_rel = manifest.application_inputs[0].path.clone();
+    let app_abs = project_dir.join(&app_rel);
+    let original_c = fs::read_to_string(&app_abs).unwrap();
+    let updated_c = format!("{original_c}\n/* custom DID 0xF195 payload 41 42 43 44 */\n");
+    fs::write(&app_abs, &updated_c).unwrap();
+
+    // Backend MUST reject stale plan with structured SOURCE_CHANGED pointing at app_rel.
+    let rejected = workspace.saved_integration_plan().err().unwrap();
+    assert_eq!(rejected[0].code, "SOURCE_CHANGED");
+    assert_eq!(rejected[0].file.as_deref(), Some(app_rel.as_str()));
+
+    let check = workspace.inspect_external_changes().unwrap();
+    assert!(check.has_changes);
+    assert!(!check.has_unsaved_edits);
+    assert_eq!(check.changed_files.len(), 1);
+    assert_eq!(check.changed_files[0].path, app_rel);
+    assert_eq!(check.changed_files[0].kind, ExternalSourceKind::Application);
+
+    // Reload directly without closing/reopening the project; verify new baseline & generation snapshot.
+    let reloaded = workspace
+        .reload_external_sources(ExternalReloadMode::ReloadAll)
+        .unwrap();
+    assert_eq!(reloaded.reloaded_files, vec![app_rel.clone()]);
+    assert!(!reloaded.kept_unsaved_edits);
+    assert!(!workspace.inspect_external_changes().unwrap().has_changes);
+    let plan_after = workspace.saved_integration_plan().unwrap();
+    let prepared =
+        prepare_ecu_project_for_workspace(&workspace, &plan_after, tooling::native_target(), false)
+            .unwrap();
+    let files = prepared.into_files();
+    assert!(
+        files.iter().any(|(_, bytes)| String::from_utf8_lossy(bytes)
+            .contains("custom DID 0xF195 payload 41 42 43 44")),
+        "reloaded external C edit must propagate into prepared ECU project without reopening"
+    );
+}
+
+#[test]
 fn mixed_gbk_dbc_with_latin1_units_and_val_table_roundtrips_through_arxml_and_export() {
     let scratch = Scratch::new();
 

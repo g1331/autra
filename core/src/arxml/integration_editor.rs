@@ -33,14 +33,28 @@ impl Workspace {
     }
 
     pub fn saved_integration_plan(&self) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
-        self.verify_saved_sources().map_err(|error| {
-            let code = if self.is_dirty() {
-                "SOURCE_DIRTY"
-            } else {
-                "SOURCE_CHANGED"
-            };
-            failure(code, error)
-        })?;
+        if let Err(error) = self.verify_saved_sources() {
+            if self.is_dirty() {
+                return Err(failure("SOURCE_DIRTY", error));
+            }
+            if let Ok(check) = self.inspect_external_changes()
+                && !check.changed_files.is_empty()
+            {
+                return Err(check
+                    .changed_files
+                    .into_iter()
+                    .map(|changed| PlanDiagnostic {
+                        category: DiagnosticCategory::Input,
+                        code: "SOURCE_CHANGED".into(),
+                        file: Some(changed.path),
+                        object: None,
+                        message: error.clone(),
+                        remedy: crate::product_message!("backend.arxml.reopen_inputs_remedy"),
+                    })
+                    .collect());
+            }
+            return Err(failure("SOURCE_CHANGED", error));
+        }
         // The saved-source check above seals this same in-memory snapshot.
         // integration_plan would immediately read every source a second time.
         self.build_workspace_plan(&self.integration_source_snapshot()?, &self.catalog)

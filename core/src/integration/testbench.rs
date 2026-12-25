@@ -89,6 +89,7 @@ pub enum TestbenchFreshness {
 pub enum TestbenchStaleReason {
     NotBuilt,
     UnsavedChanges,
+    ExternalChanges,
     ConfigChanged,
     TargetChanged,
 }
@@ -367,6 +368,12 @@ pub struct TestbenchSignal {
     pub initial_bytes_hex: Option<String>,
     pub min_value: i64,
     pub max_value: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_factor: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_offset: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1186,6 +1193,8 @@ pub struct TestbenchSessionSnapshot {
     pub state: TestbenchSessionState,
     pub freshness: TestbenchFreshness,
     pub stale_reason: Option<TestbenchStaleReason>,
+    #[serde(default)]
+    pub external_changes: Vec<String>,
     pub protocol_version: String,
     pub binary_path: Option<String>,
     pub source_directory: Option<String>,
