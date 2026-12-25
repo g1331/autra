@@ -813,7 +813,7 @@ pub(in crate::integration) fn bsw_profile_header(
                 format!("{}u", cantp_count.max(1)),
             ),
         ],
-        "BSW communication profile.",
+        "ECUC BSW communication profile.",
     );
     if let Some(prefix) = cdd_transmit {
         let switch = |enabled| if enabled { "STD_ON" } else { "STD_OFF" };
@@ -828,7 +828,7 @@ pub(in crate::integration) fn bsw_profile_header(
                     switch(client.is_some_and(|c| c.cancel_rx)),
                 ),
             ],
-            "Upper CDD cancellation services.",
+            "ECUC PduR upper CDD cancellation services.",
         ));
         let lower = if client.is_some() {
             "PDUR_LO_CANTP"
@@ -877,7 +877,10 @@ pub(in crate::integration) fn bsw_profile_header(
         if tp.uds.dev_error_detect {
             dcm.push(("DCM_DEV_ERROR_DETECT", "STD_ON".to_owned()));
         }
-        profile.push_str(&super::c_layout::commented_defines(&dcm, "Dcm profile."));
+        profile.push_str(&super::c_layout::commented_defines(
+            &dcm,
+            "ECUC Dcm diagnostic profile.",
+        ));
     }
     (
         "include/Bsw_ProfileConfig.h".into(),
