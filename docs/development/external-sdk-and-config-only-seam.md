@@ -59,6 +59,14 @@ include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")
 target_link_libraries(my_ecu_firmware PRIVATE autra_gendata)
 ```
 
+- 最小裸机 Cortex-M 无外部完整 RTOS 时的 opt-in `Os.h` 接缝：若目标固件使用 `AUTRA_EXTERNAL_OS=ON` 且没有完整外置 RTOS 提供 `Os.h`，可在引入 `runtime/ports/cortex-m/autra_target_cortex_m.cmake` 前开启 `AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON`（默认 `OFF`，且依赖 `AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON`），并通过导出的 `autra_target_cortex_m_os_header` `INTERFACE` 目标为 `Config-Only` `SchM_Main.c`（例如含 `Dcm` 模式切换调用 `SuspendAllInterrupts()` / `ResumeAllInterrupts()` 的工程）提供位于隔离子目录 `runtime/ports/cortex-m/include/os-wrappers/Os.h` 的标准中断控制与 `ShutdownOS` 声明，无需混入 Autra 宿主 `runtime/os/include/` 或任何原厂空操作（NOP）OS 桩：
+
+```cmake
+set(AUTRA_CORTEXM_PROVIDE_OS_HEADER ON CACHE BOOL "" FORCE)
+target_link_libraries(autra_gendata PUBLIC autra_target_cortex_m_os_header)
+target_link_libraries(autra_gendata_headers INTERFACE autra_target_cortex_m_os_header)
+```
+
 或使用 `add_subdirectory(<path-to-gendata> autra_gendata)` 接入同一组变量与目标。
 
 ## 2.1 冻结的最小可链接 CAN 外置 MCAL 供应方清单

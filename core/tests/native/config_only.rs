@@ -3152,3 +3152,465 @@ endif()
         "AUTOSAR release",
     );
 }
+
+#[test]
+fn config_only_cortex_m_opt_in_os_header_compiles_links_schm_mode_switch_and_guards_invalid_combo()
+{
+    let root = repo_root();
+    let scratch = Scratch::new();
+    let work = &scratch.0;
+    let cmake = tooling::cmake_executable();
+
+    // 1. Export a Config-Only project with Dcm mode switching so SchM_Main.c includes Os.h and
+    //    calls SuspendAllInterrupts() / ResumeAllInterrupts() inside SchM_Switch_Dcm_*.
+    let plan = super::mainline::build(&super::nm::sources(1, 0, false, false)).unwrap();
+    let gendata_dir = work.join("gendata");
+    prepare_ecu_project_for_mode(
+        &plan,
+        tooling::native_target(),
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&gendata_dir)
+    .unwrap();
+
+    let schm_main_text = fs::read_to_string(gendata_dir.join("generated/src/SchM_Main.c")).unwrap();
+    assert!(
+        schm_main_text.contains("#include \"Os.h\""),
+        "Config-Only SchM_Main.c with Dcm mode switching must include Os.h"
+    );
+    assert!(
+        schm_main_text.contains("SchM_Switch_Dcm_DcmDiagnosticSessionControl"),
+        "Config-Only SchM_Main.c must emit SchM_Switch_Dcm_DcmDiagnosticSessionControl"
+    );
+    assert!(
+        schm_main_text.contains("SuspendAllInterrupts();")
+            && schm_main_text.contains("ResumeAllInterrupts();"),
+        "Config-Only SchM_Main.c must bracket mode switch state with SuspendAllInterrupts/ResumeAllInterrupts"
+    );
+
+    // 2. Stage pure Autra BSW headers with ZERO runtime/os/include/ files and ZERO MCAL/platform headers.
+    let bsw_inc = work.join("autra-bsw-inc");
+    stage_autra_bsw_headers_without_mcal_or_platform(&root, &bsw_inc);
+    for removed in [
+        "ComStack_Types.h",
+        "ComStack_Version.h",
+        "Os_Types.h",
+        "Os_Version.h",
+        "Os.h",
+    ] {
+        let p = bsw_inc.join(removed);
+        if p.exists() {
+            fs::remove_file(p).unwrap();
+        }
+    }
+    for forbidden in ["Os.h", "Os_Types.h", "Os_Version.h", "Os_Cfg.h"] {
+        assert!(
+            !bsw_inc.join(forbidden).exists(),
+            "BSW staging must not provide host OS header {forbidden}"
+        );
+    }
+
+    // 3. Stage R21-11 (4.7) external MCAL headers with NO external Os.h or Os_cfg.h, so Os.h MUST
+    //    come exclusively from runtime/ports/cortex-m/include/os-wrappers/Os.h via opt-in.
+    let sdk_dir = work.join("mock-r47-baremetal-sdk");
+    let sdk_inc = sdk_dir.join("include");
+    write_mock_r47_external_mcal_headers(&sdk_inc, MockR47HeaderSpec::default());
+    for removed in ["Os.h", "Os_cfg.h"] {
+        let p = sdk_inc.join(removed);
+        if p.exists() {
+            fs::remove_file(p).unwrap();
+        }
+    }
+    assert!(!sdk_inc.join("Os.h").exists());
+
+    let app_dir = work.join("app");
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::write(
+        app_dir.join("main.c"),
+        r#"#include <stdio.h>
+
+#include "Os.h"
+#include "Rte_Main.h"
+#include "SchM_Dcm.h"
+#include "Target_CortexM_Irq.h"
+#include "Target_CortexM_Os.h"
+#include "Target_CortexM_SchM.h"
+
+#if !defined(OS_AR_RELEASE_MAJOR_VERSION) || (OS_AR_RELEASE_MAJOR_VERSION != 4U) || \
+    !defined(OS_AR_RELEASE_MINOR_VERSION) || (OS_AR_RELEASE_MINOR_VERSION != 7U) || \
+    !defined(OS_AR_RELEASE_REVISION_VERSION) || (OS_AR_RELEASE_REVISION_VERSION != 0U)
+#error "Opt-in Cortex-M Os.h failed to publish exact R21-11 4.7.0 release macros"
+#endif
+
+static uint32 mock_primask = 0U;
+static uint32 mock_basepri = 0U;
+static uint32 mock_disable_irq_calls = 0U;
+static uint32 mock_write_primask_calls = 0U;
+
+uint32 TargetCortexM_ReadPrimask(void)
+{
+    return mock_primask;
+}
+
+void TargetCortexM_DisableIrq(void)
+{
+    mock_primask = 1U;
+    mock_disable_irq_calls += 1U;
+}
+
+void TargetCortexM_WritePrimask(uint32 primask)
+{
+    mock_primask = primask;
+    mock_write_primask_calls += 1U;
+}
+
+uint32 TargetCortexM_ReadBasepri(void)
+{
+    return mock_basepri;
+}
+
+void TargetCortexM_WriteBasepri(uint32 basepri)
+{
+    mock_basepri = basepri;
+}
+
+void TargetCortexM_QuiesceSysTickAndPendSv(void) {}
+void TargetCortexM_WaitForInterrupt(void) {}
+
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+OS_CODE void ShutdownHook(StatusType Error)
+{
+    (void)Error;
+}
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+
+int main(void)
+{
+    TargetCortexM_SchMInit();
+    TargetCortexM_OsInit();
+    SchM_Init(&Ecu_SchMConfig);
+    SchM_Start();
+
+    mock_disable_irq_calls = 0U;
+    mock_write_primask_calls = 0U;
+
+    const Std_ReturnType switch_rc = SchM_Switch_Dcm_DcmDiagnosticSessionControl(1U);
+    if (switch_rc != E_OK)
+    {
+        fprintf(stderr, "SchM_Switch_Dcm_DcmDiagnosticSessionControl failed: %u\n", (unsigned)switch_rc);
+        return 1;
+    }
+    if ((mock_disable_irq_calls == 0U) || (mock_write_primask_calls == 0U) ||
+        (TargetCortexM_SchMGetDepth() != 0U) || (mock_primask != 0U))
+    {
+        fprintf(stderr,
+                "Expected SuspendAllInterrupts/ResumeAllInterrupts lock cycle, got disable=%u write=%u depth=%u primask=%u\n",
+                (unsigned)mock_disable_irq_calls,
+                (unsigned)mock_write_primask_calls,
+                (unsigned)TargetCortexM_SchMGetDepth(),
+                (unsigned)mock_primask);
+        return 2;
+    }
+
+    DisableAllInterrupts();
+    if (mock_primask != 1U)
+    {
+        fprintf(stderr, "DisableAllInterrupts did not mask PRIMASK\n");
+        return 3;
+    }
+    EnableAllInterrupts();
+    if (mock_primask != 0U)
+    {
+        fprintf(stderr, "EnableAllInterrupts did not restore PRIMASK\n");
+        return 4;
+    }
+
+    SuspendOSInterrupts();
+    if ((TargetCortexM_OsGetCat2SuspendDepth() != 1U) || (mock_basepri == 0U))
+    {
+        fprintf(stderr, "SuspendOSInterrupts did not raise BASEPRI\n");
+        return 5;
+    }
+    ResumeOSInterrupts();
+    if ((TargetCortexM_OsGetCat2SuspendDepth() != 0U) || (mock_basepri != 0U))
+    {
+        fprintf(stderr, "ResumeOSInterrupts did not restore BASEPRI\n");
+        return 6;
+    }
+
+    printf("CORTEXM_OS_HEADER_E2E_PASS major=%u minor=%u disable_irq=%u\n",
+           (unsigned)OS_AR_RELEASE_MAJOR_VERSION,
+           (unsigned)OS_AR_RELEASE_MINOR_VERSION,
+           (unsigned)mock_disable_irq_calls);
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+
+    let cmake_escape = |p: &Path| p.display().to_string().replace('\\', "/");
+    let cortex_m_cmake = root.join("runtime/ports/cortex-m/autra_target_cortex_m.cmake");
+    fs::write(
+        work.join("CMakeLists.txt"),
+        format!(
+            r#"cmake_minimum_required(VERSION 3.20)
+project(autra_cortexm_os_header_e2e LANGUAGES C)
+
+set(AUTRA_EXTERNAL_SDK_DIR "{sdk_dir}")
+set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS "{sdk_inc}")
+set(AUTRA_BSW_INCLUDE_DIRS "{bsw_inc}")
+set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)
+set(AUTRA_GENDATA_WERROR ON CACHE BOOL "" FORCE)
+
+set(AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS ON CACHE BOOL "" FORCE)
+set(AUTRA_CORTEXM_PROVIDE_OS_HEADER ON CACHE BOOL "" FORCE)
+set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS
+  "{sdk_inc}"
+  "{bsw_inc}"
+  "{gendata_inc}"
+)
+
+include("{gendata_cmake}")
+include("{cortex_m_cmake}")
+
+target_compile_definitions(autra_target_cortex_m PRIVATE TARGET_CORTEXM_HOST_MOCK=STD_ON)
+target_link_libraries(autra_gendata PUBLIC autra_target_cortex_m_os_header)
+target_link_libraries(autra_gendata_headers INTERFACE autra_target_cortex_m_os_header)
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(autra_gendata PRIVATE -Wundef)
+  target_compile_options(autra_target_cortex_m PRIVATE -Wundef)
+endif()
+
+add_executable(cortex_m_os_header_e2e
+  "{gendata_schm_main}"
+  "{app_dir}/main.c"
+)
+target_link_libraries(cortex_m_os_header_e2e PRIVATE
+  autra_gendata_headers
+  autra_target_cortex_m
+)
+target_compile_definitions(cortex_m_os_header_e2e PRIVATE TARGET_CORTEXM_HOST_MOCK=STD_ON)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(cortex_m_os_header_e2e PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
+endif()
+"#,
+            sdk_dir = cmake_escape(&sdk_dir),
+            sdk_inc = cmake_escape(&sdk_inc),
+            bsw_inc = cmake_escape(&bsw_inc),
+            gendata_inc = cmake_escape(&gendata_dir.join("generated/include")),
+            gendata_cmake = cmake_escape(&gendata_dir.join("autra_gendata.cmake")),
+            cortex_m_cmake = cmake_escape(&cortex_m_cmake),
+            gendata_schm_main = cmake_escape(&gendata_dir.join("generated/src/SchM_Main.c")),
+            app_dir = cmake_escape(&app_dir),
+        ),
+    )
+    .unwrap();
+
+    let run_cmake = |dir: &Path, args: &[&str], expect_ok: bool, label: &str| {
+        let out = tooling::run_public_command(
+            Command::new(&cmake).args(args).current_dir(dir),
+            dir,
+            label,
+            Duration::from_secs(60),
+        );
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.success(), expect_ok, "{label}: {log}");
+        log
+    };
+
+    run_cmake(
+        work,
+        &["-S", ".", "-B", "build-pos", "-G", "Ninja"],
+        true,
+        "cortexm-os-header-configure",
+    );
+    run_cmake(
+        work,
+        &[
+            "--build",
+            "build-pos",
+            "--target",
+            "autra_gendata",
+            "cortex_m_os_header_e2e",
+        ],
+        true,
+        "cortexm-os-header-build",
+    );
+
+    let exe = work.join("build-pos").join(if cfg!(windows) {
+        "cortex_m_os_header_e2e.exe"
+    } else {
+        "cortex_m_os_header_e2e"
+    });
+    let ran = tooling::run_public_command(
+        &mut Command::new(&exe),
+        work,
+        "cortexm-os-header-run",
+        Duration::from_secs(30),
+    );
+    let stdout = String::from_utf8_lossy(&ran.stdout);
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        ran.status.success(),
+        "cortex_m_os_header_e2e failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("CORTEXM_OS_HEADER_E2E_PASS major=4 minor=7"),
+        "unexpected cortex_m_os_header_e2e stdout: {stdout}"
+    );
+
+    // 4. Verify OS_AR_RELEASE_MINOR_VERSION under default (10U) and opt-in 4U with -Wundef.
+    let cortex_m_inc = root.join("runtime/ports/cortex-m/include");
+    let cortex_m_os_inc = root.join("runtime/ports/cortex-m/include/os-wrappers");
+    for (label, use_r24_std, std_minor, opt_in, expected_os_minor) in [
+        ("default-4-10", true, 10u32, None, 10u32),
+        ("opt-in-4-4", false, 4u32, Some("4U"), 4u32),
+    ] {
+        let ver_sdk = work.join(format!("ver-sdk-{label}"));
+        if use_r24_std {
+            fs::create_dir_all(&ver_sdk).unwrap();
+            for name in ["Platform_Types.h", "Autra_Compiler.h", "Std_Types.h"] {
+                fs::copy(
+                    root.join("runtime/common/include").join(name),
+                    ver_sdk.join(name),
+                )
+                .unwrap();
+            }
+        } else {
+            write_mock_r47_external_mcal_headers(
+                &ver_sdk,
+                MockR47HeaderSpec {
+                    std_minor,
+                    ..MockR47HeaderSpec::default()
+                },
+            );
+            let _ = fs::remove_file(ver_sdk.join("Os.h"));
+            let _ = fs::remove_file(ver_sdk.join("Os_cfg.h"));
+        }
+        let probe_c = work.join(format!("probe-{label}.c"));
+        fs::write(
+            &probe_c,
+            format!(
+                r#"#include "Os.h"
+#if !defined(OS_AR_RELEASE_MAJOR_VERSION) || (OS_AR_RELEASE_MAJOR_VERSION != 4U) || \
+    !defined(OS_AR_RELEASE_MINOR_VERSION) || (OS_AR_RELEASE_MINOR_VERSION != {expected_os_minor}U) || \
+    !defined(OS_AR_RELEASE_REVISION_VERSION) || (OS_AR_RELEASE_REVISION_VERSION != 0U)
+#error "Unexpected OS_AR_RELEASE_*_VERSION macro"
+#endif
+typedef int autra_os_ver_probe_ok;
+"#
+            ),
+        )
+        .unwrap();
+        let mut cmd = tooling::c_compiler();
+        cmd.arg("-std=c99")
+            .arg("-fsyntax-only")
+            .arg("-Wall")
+            .arg("-Wextra")
+            .arg("-Werror")
+            .arg("-Wundef")
+            .arg("-I")
+            .arg(&cortex_m_os_inc)
+            .arg("-I")
+            .arg(&cortex_m_inc)
+            .arg("-I")
+            .arg(&ver_sdk)
+            .arg("-I")
+            .arg(&bsw_inc)
+            .arg("-I")
+            .arg(gendata_dir.join("generated/include"));
+        if let Some(minor) = opt_in {
+            cmd.arg(format!(
+                "-DAUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION={minor}"
+            ));
+        }
+        cmd.arg(&probe_c);
+        let out = tooling::run_public_command(&mut cmd, work, label, Duration::from_secs(30));
+        assert!(
+            out.status.success(),
+            "{label} failed:\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    // 5. Verify negative CMake guard: AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON +
+    //    AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=OFF must fail configure with FATAL_ERROR.
+    let neg_dir = work.join("neg-guard");
+    fs::create_dir_all(&neg_dir).unwrap();
+    fs::write(
+        neg_dir.join("CMakeLists.txt"),
+        format!(
+            r#"cmake_minimum_required(VERSION 3.20)
+project(autra_cortexm_os_header_neg LANGUAGES C)
+set(AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS OFF CACHE BOOL "" FORCE)
+set(AUTRA_CORTEXM_PROVIDE_OS_HEADER ON CACHE BOOL "" FORCE)
+include("{cortex_m_cmake}")
+"#,
+            cortex_m_cmake = cmake_escape(&cortex_m_cmake),
+        ),
+    )
+    .unwrap();
+    let neg_log = run_cmake(
+        &neg_dir,
+        &["-S", ".", "-B", "build", "-G", "Ninja"],
+        false,
+        "cortexm-os-header-neg-guard",
+    );
+    let normalized_neg_log = neg_log.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        normalized_neg_log.contains(
+            "AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON requires AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON"
+        ),
+        "expected FATAL_ERROR guard message, got:\n{neg_log}"
+    );
+
+    // 6. Verify default OFF isolation: autra_target_cortex_m_os_header is not created and
+    //    include/os-wrappers is not added to autra_target_cortex_m's include path.
+    let off_dir = work.join("default-off");
+    fs::create_dir_all(&off_dir).unwrap();
+    fs::write(
+        off_dir.join("CMakeLists.txt"),
+        format!(
+            r#"cmake_minimum_required(VERSION 3.20)
+project(autra_cortexm_os_header_default_off LANGUAGES C)
+set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS
+  "{sdk_inc}"
+  "{bsw_inc}"
+  "{gendata_inc}"
+)
+set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)
+include("{cortex_m_cmake}")
+if(TARGET autra_target_cortex_m_os_header)
+  message(FATAL_ERROR "autra_target_cortex_m_os_header must not exist when AUTRA_CORTEXM_PROVIDE_OS_HEADER=OFF")
+endif()
+get_target_property(_inc autra_target_cortex_m INTERFACE_INCLUDE_DIRECTORIES)
+if(_inc MATCHES "os-wrappers")
+  message(FATAL_ERROR "os-wrappers must not leak into INTERFACE_INCLUDE_DIRECTORIES by default: ${{_inc}}")
+endif()
+"#,
+            sdk_inc = cmake_escape(&sdk_inc),
+            bsw_inc = cmake_escape(&bsw_inc),
+            gendata_inc = cmake_escape(&gendata_dir.join("generated/include")),
+            cortex_m_cmake = cmake_escape(&cortex_m_cmake),
+        ),
+    )
+    .unwrap();
+    run_cmake(
+        &off_dir,
+        &["-S", ".", "-B", "build", "-G", "Ninja"],
+        true,
+        "cortexm-os-header-default-off",
+    );
+}

@@ -6,9 +6,10 @@ Apache-2.0, silicon-independent ARMv7-M (Cortex-M3 / M4 / M4F / M7) target port 
    - Single shared interrupt-mask ownership across all **33 / 33** Autra BSW/MCAL exclusive areas (`SchM_Enter_*` / `SchM_Exit_*`) and `SuspendAllInterrupts` / `ResumeAllInterrupts`.
    - Captures outer `PRIMASK` on the `0 -> 1` transition before disabling interrupts (`cpsid i` + `isb`), and restores the saved `PRIMASK` only on the outermost `1 -> 0` exit when no depth overflow has latched.
    - Supports distinct-area reverse-order nesting (`SWS_Rte_07252`), Task / Category 1 ISR / Category 2 ISR mutual exclusion (`SWS_Rte_07579`), and fail-safe handling for non-LIFO exits, unmatched/underflow exits, and nesting-depth overflow (`TARGET_CORTEXM_SCHM_MAX_DEPTH = 32`).
-2. **Generic Cortex-M OS Interrupt Control & `ShutdownOS` Halt** (`Target_CortexM_Os.c`):
+2. **Generic Cortex-M OS Interrupt Control & `ShutdownOS` Halt** (`Target_CortexM_Os.c`, optional `include/os-wrappers/Os.h`):
    - Implements `Os_Implementation_DisableAllInterrupts` / `Os_Implementation_EnableAllInterrupts` (strictly non-nesting), `Os_Implementation_SuspendAllInterrupts` / `Os_Implementation_ResumeAllInterrupts` (unified with `SchM`), `Os_Implementation_SuspendOSInterrupts` / `Os_Implementation_ResumeOSInterrupts` (`BASEPRI`-based without lowering an already stricter nonzero `BASEPRI`), and `Os_Implementation_ShutdownOS` (plus direct AUTOSAR OS wrappers when `AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON`).
    - Complies with AUTOSAR CP R24-11 `SWS_Os_00425`: quiesces core interrupts/SysTick/PendSV, invokes `ShutdownHook(Error)` at most once, unconditionally re-disables all interrupts (`PRIMASK = 1`) after `ShutdownHook` returns, and enters a non-returning `wfi` halt loop.
+   - **Opt-In Standard `Os.h` Wrapper Header (`AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON`, default `OFF`)**: keeps `include/os-wrappers/Os.h` isolated in its own subdirectory so it never shadows Autra's host `runtime/os/include/Os.h` or a full external RTOS `Os.h` unless explicitly opted in. Declares only the 7 standard interrupt control and `ShutdownOS` wrappers plus `OS_AR_RELEASE_*_VERSION` (`4.10.0` default; exact `4.4.0` or `4.7.0` under `AUTRA_EXTERNAL_MCAL_AR_MINOR=4`/`7`), with zero `Os_Types.h`, `Os_Version.h`, `Os_cfg.h`, `TaskType`, or `TickType` dependencies. Requires `AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON` (enforced by CMake `FATAL_ERROR`).
 
 ## Concurrency & Exception Preconditions
 
@@ -38,4 +39,15 @@ target_link_libraries(my_ecu_firmware PRIVATE
   autra_gendata
   autra_target_cortex_m
 )
+```
+
+### Bare-Metal Config-Only Without a Full External RTOS (`AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON`)
+
+When `AUTRA_EXTERNAL_OS=ON` is set for a bare-metal Cortex-M firmware image that has no full external RTOS `Os.h`, enable `AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON` (alongside the default `AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON`) and link the exported `autra_target_cortex_m_os_header` `INTERFACE` target onto `autra_gendata_headers` so Config-Only `SchM_Main.c` (for example, `Dcm` mode-switch routines calling `SuspendAllInterrupts()` / `ResumeAllInterrupts()`) resolves standard `Os.h` without pulling in Autra's host `runtime/os/include/` or any vendor NOP OS stub:
+
+```cmake
+set(AUTRA_CORTEXM_PROVIDE_OS_HEADER ON CACHE BOOL "" FORCE)
+# After including autra_gendata.cmake and autra_target_cortex_m.cmake:
+target_link_libraries(autra_gendata PUBLIC autra_target_cortex_m_os_header)
+target_link_libraries(autra_gendata_headers INTERFACE autra_target_cortex_m_os_header)
 ```
