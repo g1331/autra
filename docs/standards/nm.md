@@ -13,6 +13,7 @@
 - 启动先初始化 CanNm，再调用 `Nm_Init(NULL_PTR)` 选择链接的 `Nm_Config`。非空入参不改变选择。config-only 由外部集成方提供模块头和启动调用。预编译目标校验 NmNumberOfChannels 与通道数相等。MOD 另允许链接期变体，当前目标拒绝该选择。
 - NmDevErrorDetect 默认关闭。关闭后不包含 Det.h，不报告开发错误，仍安全拒绝错误参数。当前 OEM 超时跟踪也随该依赖关闭。被动通道允许 PassiveStartUp、状态和数据查询，拒绝主动请求、释放和 Repeat。节点标识启用时，读取以 CanNm 最近一次通过长度和接收策略检查的帧为准，读取失败保留输出。总线服务与配置裁剪见 [CanNm](cannm.md)。
 - NmEcucPartitionRef 省略时取唯一通信分区，显式指定时必须匹配该分区。生成表将 Nm 和 ComM 内核、CanNm 通道绑定至该分区。分区适配器须提供当前分区和同步转发，返回前完成调用，不保留调用帧及输出地址。目的端复查归属，转发失败不在原分区重试。线程测试不证明目标隔离或中断上下文。发布身份与手册沿用 #59、#64。
+- 已核对（oseknm_only_range_mask_and_extended_generate_complete_stack、dual_bus_nm_unites_cannm_and_oseknm_channels_in_one_ecu、nm_rejects_sleep_master_and_generic_bus_configuration、oseknm_rejects_invalid_configurations_and_validation_escapes、oseknm_three_node_ring_dropout_sleep_wakeup_busoff_and_peer_metadata_sil、dual_bus_nm_coexistence_isolates_cannm_and_oseknm_channels）：ECUC_Nm_00219、00225、00239。NmBusType 下的 NmGenericBusNmConfig 接受 NmGenericBusNmPrefix 为 OsekNm 的通用总线配置，在 Nm_PBcfg.c 中生成 NM_BUSNM_GENERICNM 并支持与 CanNm 通道共存；未知前缀和该通道上的局部网络均在生成前拒绝，NmGenericBusNmShutdownTime 须与 OsekNmWaitBusSleepTime 在主函数时基上一致。
 
 ## 静态局部网络
 
