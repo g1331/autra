@@ -320,6 +320,20 @@ Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId,
 
     def test_switch_definition_and_value_validation_are_not_feature_selection(self):
         self.assertNotIn("config-switch", self.rules("#ifndef TEST_API\n#define TEST_API STD_ON\n#endif"))
+        self.assertNotIn("config-switch", self.rules("#ifndef STATUSTYPEDEFINED\n#define STATUSTYPEDEFINED\ntypedef uint8 StatusType;\n#endif"))
+        self.assertNotIn(
+            "config-switch",
+            self.rules(
+                "#if defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && "
+                "((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || "
+                "(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U))\n"
+                "#define CANIF_CAN_AR_RELEASE_MINOR_VERSION AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION\n"
+                "#else\n"
+                "#define CANIF_CAN_AR_RELEASE_MINOR_VERSION 10U\n"
+                "#endif\n",
+                "runtime/bsw/comm/CanIf/include/CanIf_Can.h",
+            ),
+        )
         self.assertNotIn("config-switch", self.rules("#define TEST_API STD_ON\n#if (TEST_API != 0) && (TEST_API != 1)\n#error Invalid\n#endif"))
         self.assertIn("config-switch", self.rules("#define TEST_API STD_OFF\n#ifdef TEST_API\n#error Unsupported\n#endif"))
 

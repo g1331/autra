@@ -112,6 +112,7 @@ pub(in crate::integration) fn contract(counter: &str, id: u8) -> Component {
 /// package so existing clients retain the system Counter identities.
 pub(in crate::integration) fn files(
     plan: &super::PlanDescription,
+    delivery_mode: crate::arxml::DeliveryMode,
 ) -> Result<BTreeMap<String, Vec<u8>>, Vec<super::PlanDiagnostic>> {
     let mut header = format!(
         r#"/** @file Generated synchronous Counter service bindings.
@@ -191,7 +192,11 @@ pub(in crate::integration) fn files(
         .composition
         .as_ref()
         .map(|composition| super::short_name(&composition.composition));
-    let header_path = format!("include/{HEADER}");
+    let header_path = if delivery_mode.is_config_only() {
+        format!("generated/os/include/{HEADER}")
+    } else {
+        format!("include/{HEADER}")
+    };
     let header = c_layout::stamp_generated_file(&header_path, Some("Rte / Os"), project, &header);
     let source =
         c_layout::stamp_generated_file("src/Rte_OsService.c", Some("Rte / Os"), project, &source);

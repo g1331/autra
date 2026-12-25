@@ -398,6 +398,7 @@ fn counter_conversions(counter_name: &str, tick_ns: u32) -> (String, String) {
 
 pub(in crate::integration) fn configure_os(
     plan: &super::PlanDescription,
+    delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut super::outputs::EcuOutputs,
 ) -> Result<OsGeneration, Vec<PlanDiagnostic>> {
     let counters = &plan.schedule.timing.counters;
@@ -439,8 +440,13 @@ pub(in crate::integration) fn configure_os(
         public_macros = c_layout::banner("Public Macros"),
         functions = c_layout::banner("Public Functions & Callbacks"),
     );
-    outputs.emit_all("os-service", super::os_service::files(plan)?)?;
-    outputs.emit(super::outputs::OS, "include/Os_Counter.h", counter_header)?;
+    outputs.emit_all("os-service", super::os_service::files(plan, delivery_mode)?)?;
+    let counter_path = if delivery_mode.is_config_only() {
+        "generated/os/include/Os_Counter.h"
+    } else {
+        "include/Os_Counter.h"
+    };
+    outputs.emit(super::outputs::OS, counter_path, counter_header)?;
     let os_value = |parameter: &str| {
         plan.configuration.iter().find_map(|record| {
             record.parameters.iter().find_map(|(name, values)| {
@@ -591,7 +597,11 @@ pub(in crate::integration) fn configure_os(
             ));
         }
     }
-    let path = "include/Os_Cfg.h";
+    let path = if delivery_mode.is_config_only() {
+        "generated/os/include/Os_Cfg.h"
+    } else {
+        "include/Os_Cfg.h"
+    };
     let configuration = super::outputs::render(
         outputs.template(super::outputs::OS, path)?,
         path,

@@ -15,10 +15,17 @@ Apache-2.0, silicon-independent ARMv7-M (Cortex-M3 / M4 / M4F / M7) target port 
 - Normal Task, Category 1 ISR, and Category 2 ISR contexts may call `SchM_Enter_*` / `SchM_Exit_*` and OS interrupt services when idle or nested.
 - **NMI and HardFault handlers are strictly forbidden** from calling `SchM_Enter_*` / `SchM_Exit_*` or OS interrupt services, because ARMv7-M `PRIMASK` does not mask NMI (`-2`) or HardFault (`-1`).
 - Zero vendor SDK headers or silicon-specific registers are referenced; only architectural ARMv7-M core registers (`PRIMASK`, `BASEPRI`, `SYST_CSR` at `0xE000E010`, `SCB_ICSR` at `0xE000ED04`) are touched.
+- Zero dependency on Autra's host `runtime/os/include/` (`Os_Types.h` or `Os_Version.h`): `Target_CortexM_Os.h` and `Target_CortexM_SchM.h` depend only on standard `Std_Types.h` (including `STATUSTYPEDEFINED`-guarded `StatusType`, `boolean`, and `uint32`), `Platform_Types.h`, `MemMap_Version.h`, `Os_MemMap.h`, and `Rte_MemMap.h`. Never mix Autra's host `runtime/os/include/` or vendor NOP OS stubs into a target firmware image alongside an external target OS.
 
 ## CMake Integration (External SDK / `Config-Only` Projects)
 
 ```cmake
+set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)
+# Optional exact external MCAL AUTOSAR minor release ("4" for R4.4, "7" for R21-11 4.7, empty for strict 4.10):
+set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)
+
 set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS
   ${AUTRA_EXTERNAL_SDK_INCLUDE_DIRS}
   ${AUTRA_BSW_INCLUDE_DIRS}

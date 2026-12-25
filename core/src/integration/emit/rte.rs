@@ -255,6 +255,18 @@ pub(in crate::integration) fn files(
     let has_queues = receivers
         .iter()
         .any(|receiver| receiver.queue_length.is_some());
+    let needs_os = !config_only
+        || has_queues
+        || !description.schedule.data_received.is_empty()
+        || !description.schedule.servers.is_empty()
+        || description.schedule.os.tasks.iter().skip(1).any(|task| {
+            description
+                .schedule
+                .entities
+                .iter()
+                .any(|entity| entity.task == task.path)
+        });
+    let os_include = if needs_os { "#include \"Os.h\"\n" } else { "" };
     let target_include = if config_only {
         ""
     } else {
@@ -268,8 +280,7 @@ pub(in crate::integration) fn files(
 #include "Rte_Com.h"
 #include "Com.h"
 #include "Com_Cfg.h"
-#include "Os.h"
-#include "Rte.h"
+{os_include}#include "Rte.h"
 {target_include}"#,
         includes = c_layout::banner("Includes"),
     );
@@ -301,22 +312,54 @@ pub(in crate::integration) fn files(
         ("Platform", "PLATFORM"),
         ("ComStack_Types", "COMSTACKTYPE"),
     ] {
+        if prefix == "OS" && !needs_os {
+            continue;
+        }
         if prefix == "STD_TYPES" {
             versions.push_str(&format!(
                 "#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-      (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
-      defined(STD_AR_RELEASE_MINOR_VERSION))\n\
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+      defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION))\n\
 #error Missing {module} AUTOSAR release\n\
 #elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \\\n\
     ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
      ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))\n\
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+        (STD_TYPES_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))\n\
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
+    defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
+    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+     (STD_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))\n\
+#error Incompatible {module} AUTOSAR release\n\
+#endif\n"
+            ));
+        } else if prefix == "COMSTACKTYPE" {
+            versions.push_str(&format!(
+                "#if (!defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)) && \\\n\
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+      defined(COMTYPE_AR_RELEASE_MAJOR_VERSION) && defined(COMTYPE_AR_RELEASE_MINOR_VERSION))\n\
+#error Missing {module} AUTOSAR release\n\
+#elif defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) && defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION) && \\\n\
+    ((COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+     ((COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
+      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+        (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))\n\
+#error Incompatible {module} AUTOSAR release\n\
+#elif (!defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)) && \\\n\
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(COMTYPE_AR_RELEASE_MAJOR_VERSION) && \\\n\
+    defined(COMTYPE_AR_RELEASE_MINOR_VERSION) && \\\n\
+    ((COMTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+     (COMTYPE_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #endif\n"
             ));
@@ -327,7 +370,9 @@ pub(in crate::integration) fn files(
 #elif ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
     (({prefix}_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && ({prefix}_AR_RELEASE_MINOR_VERSION == 4U)))\n\
+       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+       ({prefix}_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION)))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #endif\n"
             ));
