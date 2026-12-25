@@ -2,8 +2,10 @@ import { useId, useMemo, useState } from 'react';
 import { ChevronDown, Copy, RefreshCw, RotateCcw } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { TestbenchDiagnosticInfo, UdsResponseView } from '../../ipc/types';
+import type { TestbenchHistoricalUdsEntry } from '../delivery/state';
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { parseHexPayload } from './TestbenchView';
 import {
   buildUds1904RequestHex,
   decodeIso14229DtcStatusBits,
@@ -37,6 +39,7 @@ function copyText(text: string) {
 export function TestbenchUdsMonitor({
   diag,
   udsHistory,
+  historicalUdsHistory = [],
   bufferBytes,
   canInteract,
   onSendUds,
@@ -45,6 +48,7 @@ export function TestbenchUdsMonitor({
 }: {
   diag?: TestbenchDiagnosticInfo | null;
   udsHistory: UdsResponseView[];
+  historicalUdsHistory?: TestbenchHistoricalUdsEntry[];
   bufferBytes: number;
   canInteract: boolean;
   onSendUds: (hex: string, label?: string) => void;
@@ -91,6 +95,17 @@ export function TestbenchUdsMonitor({
     const decoded = resolveUdsSnapshotView(item, diag);
     return { item, decoded, clearedAfterRead };
   }, [udsHistory, diag]);
+
+  const displayHistory = useMemo(
+    () => [
+      ...udsHistory.map((item) => ({ item, historical: false as const })),
+      ...historicalUdsHistory.map((entry) => ({
+        item: entry.response,
+        historical: true as const,
+      })),
+    ],
+    [udsHistory, historicalUdsHistory],
+  );
 
   return (
     <div data-testid="tb-uds-detail">
@@ -471,19 +486,55 @@ export function TestbenchUdsMonitor({
 
       {/* UDS Exchange History Feed */}
       <div className="tb-uds-detail">
-        {udsHistory.length > 0 ? (
-          udsHistory.map((item, idx) => {
+        {displayHistory.length > 0 ? (
+          displayHistory.map(({ item, historical }, idx) => {
             const asciiDid = decodePrintableAsciiFromHex(item.didDataHex);
             const nrc = item.nrcCode;
             const decodedSnapshot = resolveUdsSnapshotView(item, diag);
+            const expectedDidBytes =
+              item.did != null
+                ? (diag?.dids.find((d) => d.did === item.did)?.byteLength ?? null)
+                : null;
+            const parsedDidData = item.didDataHex != null ? parseHexPayload(item.didDataHex) : null;
+            const actualDidBytes = parsedDidData?.ok ? parsedDidData.bytes.length : null;
+            const didLengthText =
+              actualDidBytes != null && expectedDidBytes != null
+                ? t('editor.testbench.didActualExpectedLength', {
+                    actual: actualDidBytes,
+                    expected: expectedDidBytes,
+                  })
+                : expectedDidBytes != null
+                  ? t('editor.testbench.didExpectedLength', { bytes: expectedDidBytes })
+                  : actualDidBytes != null
+                    ? t('editor.testbench.didActualLengthOnly', { actual: actualDidBytes })
+                    : null;
             return (
               <div
-                key={`${item.epochMs}-${item.requestHex}-${idx}`}
-                className={`tb-uds-card${item.status === 'positive' ? ' is-positive' : item.status === 'negative' ? ' is-negative' : ''}`}
+                key={`${historical ? 'hist' : 'live'}-${item.epochMs}-${item.requestHex}-${idx}`}
+                className={`tb-uds-card${
+                  historical
+                    ? ' is-historical'
+                    : item.status === 'positive'
+                      ? ' is-positive'
+                      : item.status === 'negative'
+                        ? ' is-negative'
+                        : ''
+                }`}
                 data-testid={`tb-uds-card-${idx}`}
+                data-historical={historical ? 'true' : undefined}
               >
                 <div className="tb-alert-head">
-                  <strong className="mono">{udsStatusLabel(item.status, t)}</strong>
+                  <div className="tb-uds-card-title-group">
+                    <strong className="mono">{udsStatusLabel(item.status, t)}</strong>
+                    {historical ? (
+                      <span
+                        className="tb-uds-historical-badge"
+                        data-testid={`tb-uds-historical-badge-${idx}`}
+                      >
+                        {t('editor.testbench.udsHistoricalBuildBadge')}
+                      </span>
+                    ) : null}
+                  </div>
                   <div className="tb-uds-card-actions">
                     <span className="role-tag mono">
                       SID 0x{item.serviceId.toString(16).toUpperCase().padStart(2, '0')}
@@ -501,6 +552,9 @@ export function TestbenchUdsMonitor({
                       type="button"
                       className="ghost-button tb-jump-btn"
                       disabled={!canInteract}
+                      title={
+                        !canInteract ? t('editor.testbench.didReadDisabledNotRunning') : undefined
+                      }
                       onClick={() => onSendUds(item.requestHex, 'Resend UDS')}
                     >
                       <RotateCcw size={12} aria-hidden="true" />
@@ -557,6 +611,16 @@ export function TestbenchUdsMonitor({
                           : ''}
                         {asciiDid ? ` · "${asciiDid}"` : ''}
                       </span>
+                      {didLengthText ? (
+                        <>
+                          <span className="tb-uds-k">
+                            {t('editor.testbench.udsExpectedLength')}
+                          </span>
+                          <span className="tb-uds-v mono" data-testid={`tb-uds-card-length-${idx}`}>
+                            {didLengthText}
+                          </span>
+                        </>
+                      ) : null}
                     </>
                   ) : null}
 

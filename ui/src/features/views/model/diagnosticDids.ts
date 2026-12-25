@@ -51,7 +51,70 @@ export type DiagnosticDidView = {
   totalBits: number | null;
   exceedsBuffer: boolean;
   staged: boolean;
+  readCallbackSymbol: string | null;
+  writeCallbackSymbol: string | null;
+  callbackSourcePath: string | null;
 };
+
+type PlanSymbol = PlanDescription['symbols'][number];
+
+function resolveDidCallbacks(
+  dataNames: readonly string[],
+  ecucReadFnc: string | null,
+  ecucWriteFnc: string | null,
+  symbols: readonly PlanSymbol[],
+): {
+  readCallbackSymbol: string | null;
+  writeCallbackSymbol: string | null;
+  callbackSourcePath: string | null;
+} {
+  const appSymbols = symbols.filter((sym) => sym.definitionOwner.startsWith('application/'));
+  let readCallbackSymbol: string | null = ecucReadFnc || null;
+  let writeCallbackSymbol: string | null = ecucWriteFnc || null;
+  let callbackSourcePath: string | null = null;
+
+  for (const dataName of dataNames) {
+    if (!dataName || dataName === '—') continue;
+    const serviceSuffix = `DataServices_${dataName}`;
+    const typeCandidates = new Set([
+      `Dcm_DataElement_${dataName}Type`,
+      `Dcm_DataElement_${dataName}_ArrayType`,
+      `Dcm_DataArrayTypeUint8_${dataName}Type`,
+    ]);
+    for (const sym of appSymbols) {
+      const matchesConsumer = sym.consumers.some((consumer) => consumer.includes(serviceSuffix));
+      const matchedArg = sym.arguments.find((arg) =>
+        typeCandidates.has(arg.nativeType.replace(/^const\s+/, '').trim()),
+      );
+      if (!matchesConsumer && !matchedArg) continue;
+      const isWrite =
+        matchedArg?.direction === 'IN' ||
+        sym.arguments.some((arg) => arg.nativeType.includes('NegativeResponseCode'));
+      if (isWrite) {
+        writeCallbackSymbol ??= sym.symbol;
+      } else {
+        readCallbackSymbol ??= sym.symbol;
+      }
+      callbackSourcePath ??= sym.definitionOwner;
+    }
+  }
+
+  if (!callbackSourcePath && (readCallbackSymbol || writeCallbackSymbol)) {
+    const byName = appSymbols.find(
+      (sym) => sym.symbol === readCallbackSymbol || sym.symbol === writeCallbackSymbol,
+    );
+    if (byName) callbackSourcePath = byName.definitionOwner;
+  }
+
+  if (!callbackSourcePath) {
+    const uniqueOwners = Array.from(new Set(appSymbols.map((sym) => sym.definitionOwner)));
+    if (uniqueOwners.length === 1) {
+      callbackSourcePath = uniqueOwners[0]!;
+    }
+  }
+
+  return { readCallbackSymbol, writeCallbackSymbol, callbackSourcePath };
+}
 
 export function buildDiagnosticDids(
   projection: ProjectProjection,
@@ -64,6 +127,7 @@ export function buildDiagnosticDids(
     sessionShortById: ReadonlyMap<string, string>;
     securityLabelById: ReadonlyMap<string, string>;
   },
+  symbols: readonly PlanSymbol[] = [],
 ): DiagnosticDidView[] {
   const { sessionLabelById, sessionShortById, securityLabelById } = sessionLabels;
 
@@ -223,6 +287,28 @@ export function buildDiagnosticDids(
           Boolean(b.dataRefField && findStagedChange(changes, b.dataRefField.fieldId)),
       );
 
+    let ecucReadFnc: string | null = null;
+    let ecucWriteFnc: string | null = null;
+    for (const binding of bindings) {
+      if (!binding.targetObjectId) continue;
+      ecucReadFnc ??=
+        effectiveFieldLexeme(
+          getField(lookup, binding.targetObjectId, 'DcmDspDataReadFnc'),
+          changes,
+        ) || null;
+      ecucWriteFnc ??=
+        effectiveFieldLexeme(
+          getField(lookup, binding.targetObjectId, 'DcmDspDataWriteFnc'),
+          changes,
+        ) || null;
+    }
+    const resolvedCallbacks = resolveDidCallbacks(
+      bindings.map((binding) => binding.targetName),
+      ecucReadFnc,
+      ecucWriteFnc,
+      symbols,
+    );
+
     dids.push({
       id: obj.objectId,
       objectId: obj.objectId,
@@ -246,11 +332,16 @@ export function buildDiagnosticDids(
       totalBits,
       exceedsBuffer,
       staged,
+      readCallbackSymbol: resolvedCallbacks.readCallbackSymbol,
+      writeCallbackSymbol: resolvedCallbacks.writeCallbackSymbol,
+      callbackSourcePath: resolvedCallbacks.callbackSourcePath,
     });
   }
 
   // Fallback if integration description reports a DID not found in ECUC DcmDspDid
   if (!dids.length && diag) {
+    const fallbackDataName = diag.data.split('/').at(-1) ?? diag.data;
+    const fallbackCallbacks = resolveDidCallbacks([fallbackDataName], null, null, symbols);
     dids.push({
       id: diag.didObject,
       objectId: lookup.objectByPath.get(diag.didObject)?.objectId ?? null,
@@ -282,7 +373,7 @@ export function buildDiagnosticDids(
           byteOffsetField: null,
           dataRefField: null,
           dataRefCandidates: [],
-          targetName: diag.data.split('/').at(-1) ?? diag.data,
+          targetName: fallbackDataName,
           targetObjectId: lookup.objectByPath.get(diag.data)?.objectId ?? null,
           bitLength: null,
           byteLength: null,
@@ -292,6 +383,9 @@ export function buildDiagnosticDids(
       totalBits: null,
       exceedsBuffer: false,
       staged: false,
+      readCallbackSymbol: fallbackCallbacks.readCallbackSymbol,
+      writeCallbackSymbol: fallbackCallbacks.writeCallbackSymbol,
+      callbackSourcePath: fallbackCallbacks.callbackSourcePath,
     });
   }
 

@@ -89,9 +89,32 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         // Isolated managed testbench builds own only testbench state and transient tool errors;
         // formal Source Delivery artifacts (`generated`/`built`/`virtualResult`) and stage pills
         // must remain strictly isolated until the user runs delivery on the formal paths.
+        const prevLiveHistory =
+          current.testbenchUdsHistory.length > 0
+            ? current.testbenchUdsHistory
+            : current.testbenchSnapshot?.lastUds
+              ? [current.testbenchSnapshot.lastUds]
+              : [];
+        const prevGeneration = current.testbenchBuildGeneration ?? 0;
+        const prevFingerprint =
+          current.testbenchBuildFingerprint ?? current.testbenchSnapshot?.sessionId ?? null;
+        const archivedFromPrev = prevLiveHistory.map((response) => ({
+          response,
+          buildGeneration: prevGeneration,
+          buildFingerprint: prevFingerprint,
+        }));
+        const nextHistorical = [
+          ...archivedFromPrev,
+          ...(current.testbenchHistoricalUdsHistory ?? []),
+        ].slice(0, 30);
         patchState({
           testbenchSnapshot: report.snapshot,
           testbenchBuildLog: report.log,
+          testbenchBuildGeneration: prevGeneration + 1,
+          testbenchBuildFingerprint:
+            report.planFingerprint ?? report.snapshot.sessionId ?? prevFingerprint,
+          testbenchUdsHistory: [],
+          testbenchHistoricalUdsHistory: nextHistorical,
           testbenchError: null,
           testbenchRejection: null,
           testbenchExternalDiff: null,
@@ -284,7 +307,6 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
           testbenchSnapshot: snapshot,
           testbenchError: null,
           testbenchRejection: null,
-          testbenchUdsHistory: [],
         });
       },
     );

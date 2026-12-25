@@ -88,6 +88,17 @@ export type SystemIoFocusRequest = {
   requestId?: number;
 };
 
+export type TestbenchFocusRequest = {
+  requestId?: number;
+  udsTab?: 'session' | 'did' | 'routine' | 'dtc' | 'raw';
+  monitorTab?: 'traces' | 'signals' | 'uds' | 'logs';
+  didHex?: string;
+  didNumeric?: number | null;
+  didName?: string;
+  expectedByteLength?: number | null;
+  buildVersion?: string | null;
+};
+
 export type TreeRevealRequest = {
   kind: 'object' | 'source';
   id: string;
@@ -119,6 +130,7 @@ export type ShellState = {
   diagFocus: DiagFocusRequest | null;
   schedFocus: SchedFocusRequest | null;
   systemIoFocus: SystemIoFocusRequest | null;
+  testbenchFocus: TestbenchFocusRequest | null;
   navigationHistory: NavigationHistory;
   treeMode: 'objects' | 'files';
   treeFilter: string;
@@ -164,6 +176,7 @@ export function initialShellState(): ShellState {
     diagFocus: null,
     schedFocus: null,
     systemIoFocus: null,
+    testbenchFocus: null,
     navigationHistory: emptyNavigationHistory(),
     treeMode: 'objects',
     treeFilter: '',

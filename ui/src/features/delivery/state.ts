@@ -20,6 +20,20 @@ import type { ApplicationInitializationPreview } from '../../ipc/types';
 import type { ExternalSdkProbeFailure } from './externalSdkStatus';
 import { stageDefaults } from './stages';
 
+export type TestbenchHistoricalUdsEntry = {
+  response: UdsResponseView;
+  buildGeneration: number;
+  buildFingerprint: string | null;
+};
+
+export type TestbenchDidTargetContext = {
+  didHex: string;
+  didNumeric: number | null;
+  didName: string | null;
+  expectedByteLength: number | null;
+  buildVersion: string | null;
+};
+
 export type DeliveryState = {
   stages: Record<Stage, StageRecord>;
   generated: GenerateResult | null;
@@ -52,9 +66,13 @@ export type DeliveryState = {
   applicationRecoveryFiles: string[];
   testbenchSnapshot: TestbenchSessionSnapshot | null;
   testbenchBuildLog: string;
+  testbenchBuildGeneration: number;
+  testbenchBuildFingerprint: string | null;
   testbenchError: Text | null;
   testbenchRejection: string | null;
   testbenchUdsHistory: UdsResponseView[];
+  testbenchHistoricalUdsHistory: TestbenchHistoricalUdsEntry[];
+  testbenchSelectedDid: TestbenchDidTargetContext | null;
   testbenchClearedBeforeId: number;
   testbenchExternalDiff: ExternalSourceCheck | null;
   testbenchExternalDiffPath: string;
@@ -95,9 +113,13 @@ export function initialDeliveryState(): DeliveryState {
     applicationRecoveryFiles: [],
     testbenchSnapshot: null,
     testbenchBuildLog: '',
+    testbenchBuildGeneration: 0,
+    testbenchBuildFingerprint: null,
     testbenchError: null,
     testbenchRejection: null,
     testbenchUdsHistory: [],
+    testbenchHistoricalUdsHistory: [],
+    testbenchSelectedDid: null,
     testbenchClearedBeforeId: 0,
     testbenchExternalDiff: null,
     testbenchExternalDiffPath: '',

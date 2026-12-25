@@ -3,9 +3,11 @@ import { Check, Copy, RotateCcw, Send, StepForward } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchDiagnosticInfo,
+  TestbenchDid,
   TestbenchSessionSnapshot,
   UdsResponseView,
 } from '../../ipc/types';
+import type { TestbenchDidTargetContext, TestbenchHistoricalUdsEntry } from '../delivery/state';
 import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { formatHexIdentifier } from './bitLayout';
@@ -110,7 +112,23 @@ export function formatPowerDownTimeLabel(
   });
 }
 
-function formatDidOptionLabel(did: TestbenchDiagnosticInfo['dids'][number]): string {
+function normalizeDidHex(raw: string): string {
+  const trimmed = raw.trim();
+  const hexPart = trimmed.startsWith('0x') || trimmed.startsWith('0X') ? trimmed.slice(2) : trimmed;
+  if (!/^[0-9a-fA-F]{1,4}$/.test(hexPart)) return trimmed.toUpperCase();
+  return `0x${hexPart.toUpperCase().padStart(4, '0')}`;
+}
+
+function parseDidHexNumeric(raw: string): number | null {
+  const trimmed = raw.trim();
+  const hexPart = trimmed.startsWith('0x') || trimmed.startsWith('0X') ? trimmed.slice(2) : trimmed;
+  if (!/^[0-9a-fA-F]{1,4}$/.test(hexPart)) return null;
+  return Number.parseInt(hexPart, 16);
+}
+
+type ConsoleDidEntry = TestbenchDid & { pendingRebuild?: boolean };
+
+function formatDidOptionLabel(did: ConsoleDidEntry): string {
   const lenPart = did.byteLength != null ? `${did.byteLength} B` : '? B';
   const accessPart = did.builtIn
     ? 'Built-in RO'
@@ -124,6 +142,11 @@ export function TestbenchUdsConsole({
   diag,
   snapshot,
   udsHistory,
+  historicalUdsHistory = [],
+  buildGeneration = 0,
+  buildVersion = null,
+  selectedDidTarget = null,
+  onSelectDid,
   canInteract,
   activeTab,
   onTabChange,
@@ -133,6 +156,11 @@ export function TestbenchUdsConsole({
   diag: TestbenchDiagnosticInfo | null;
   snapshot: TestbenchSessionSnapshot | null;
   udsHistory: UdsResponseView[];
+  historicalUdsHistory?: TestbenchHistoricalUdsEntry[];
+  buildGeneration?: number;
+  buildVersion?: string | null;
+  selectedDidTarget?: TestbenchDidTargetContext | null;
+  onSelectDid?: (next: TestbenchDidTargetContext) => void;
   canInteract: boolean;
   activeTab: UdsConsoleTab;
   onTabChange: (tab: UdsConsoleTab) => void;
@@ -151,8 +179,24 @@ export function TestbenchUdsConsole({
   const [selectedCcSubnet, setSelectedCcSubnet] = useState<string>('');
   const [selectedResetType, setSelectedResetType] = useState<string>('');
 
-  const [selectedDidHex, setSelectedDidHex] = useState<string>('');
+  const [selectedDidHex, setSelectedDidHex] = useState<string>(() =>
+    selectedDidTarget?.didHex ? normalizeDidHex(selectedDidTarget.didHex) : '',
+  );
+  const [appliedDidTarget, setAppliedDidTarget] = useState<TestbenchDidTargetContext | null>(
+    selectedDidTarget,
+  );
   const [didWriteHex, setDidWriteHex] = useState<string>('');
+
+  if (selectedDidTarget !== appliedDidTarget) {
+    setAppliedDidTarget(selectedDidTarget);
+    if (selectedDidTarget?.didHex) {
+      const normalized = normalizeDidHex(selectedDidTarget.didHex);
+      if (normalized !== selectedDidHex) {
+        setSelectedDidHex(normalized);
+        setDidWriteHex('');
+      }
+    }
+  }
 
   const [selectedRoutineHex, setSelectedRoutineHex] = useState<string>('');
   const [routineSubFn, setRoutineSubFn] = useState<'01' | '02' | '03'>('01');
@@ -183,11 +227,65 @@ export function TestbenchUdsConsole({
     );
   }, [securityLevels, selectedSecLevel]);
 
-  const dids = useMemo(() => diag?.dids ?? [], [diag]);
-  const activeDid = useMemo(() => {
+  const rawDids = useMemo(() => diag?.dids ?? [], [diag]);
+  const dids = useMemo<ConsoleDidEntry[]>(() => {
+    const base: ConsoleDidEntry[] = rawDids.map((item) => {
+      if (
+        selectedDidTarget &&
+        (normalizeDidHex(item.hex) === normalizeDidHex(selectedDidTarget.didHex) ||
+          (selectedDidTarget.didNumeric != null && item.did === selectedDidTarget.didNumeric)) &&
+        item.byteLength == null &&
+        selectedDidTarget.expectedByteLength != null
+      ) {
+        return { ...item, byteLength: selectedDidTarget.expectedByteLength };
+      }
+      return item;
+    });
+    if (selectedDidTarget?.didHex) {
+      const targetNorm = normalizeDidHex(selectedDidTarget.didHex);
+      const targetNum = selectedDidTarget.didNumeric ?? parseDidHexNumeric(targetNorm);
+      const exists = base.some(
+        (d) => normalizeDidHex(d.hex) === targetNorm || (targetNum != null && d.did === targetNum),
+      );
+      if (!exists && targetNum != null) {
+        return [
+          {
+            did: targetNum,
+            hex: targetNorm,
+            name: selectedDidTarget.didName || `DID_${targetNorm.slice(2)}`,
+            builtIn: false,
+            readable: true,
+            writable: false,
+            byteLength: selectedDidTarget.expectedByteLength ?? null,
+            sessions: [0x01, 0x03],
+            writeSessions: [],
+            writeSecurityLevels: [],
+            nvmBacked: false,
+            pendingRebuild: true,
+          },
+          ...base,
+        ];
+      }
+    }
+    return base;
+  }, [rawDids, selectedDidTarget]);
+  const activeDid = useMemo<ConsoleDidEntry | null>(() => {
     if (!dids.length) return null;
-    return dids.find((d) => d.hex === selectedDidHex) ?? dids[0]!;
-  }, [dids, selectedDidHex]);
+    if (selectedDidHex) {
+      const norm = normalizeDidHex(selectedDidHex);
+      const match = dids.find((d) => normalizeDidHex(d.hex) === norm);
+      if (match) return match;
+    }
+    if (selectedDidTarget?.didHex) {
+      const targetNorm = normalizeDidHex(selectedDidTarget.didHex);
+      const targetNum = selectedDidTarget.didNumeric ?? parseDidHexNumeric(targetNorm);
+      const match = dids.find(
+        (d) => normalizeDidHex(d.hex) === targetNorm || (targetNum != null && d.did === targetNum),
+      );
+      if (match) return match;
+    }
+    return dids[0]!;
+  }, [dids, selectedDidHex, selectedDidTarget]);
 
   const routines = useMemo(() => diag?.routines ?? [], [diag]);
   const activeRoutine = useMemo(() => {
@@ -357,24 +455,41 @@ export function TestbenchUdsConsole({
   }, [activeSec, activeSecState, udsHistory, securityLevels.length]);
   const seedIsAllZero = isAllZeroHex(latestSeedHex);
 
+  const isSingleDidReadResponse = (item: UdsResponseView, didNum: number): boolean => {
+    if (
+      item.status !== 'positive' ||
+      item.responseSid !== 0x62 ||
+      item.did !== didNum ||
+      item.didDataHex == null
+    ) {
+      return false;
+    }
+    // Only treat confirmed single-DID 0x22 responses (`22 HH LL` = 3 bytes) as autofill sources.
+    const reqParsed = parseHexPayload(item.requestHex);
+    return reqParsed.ok && reqParsed.bytes.length === 3;
+  };
+
   const latestDidRead = useMemo(() => {
     if (!activeDid) return null;
-    return (
-      udsHistory.find((item) => {
-        if (
-          item.status !== 'positive' ||
-          item.responseSid !== 0x62 ||
-          item.did !== activeDid.did ||
-          item.didDataHex == null
-        ) {
-          return false;
-        }
-        // Only treat confirmed single-DID 0x22 responses (`22 HH LL` = 3 bytes) as autofill sources.
-        const reqParsed = parseHexPayload(item.requestHex);
-        return reqParsed.ok && reqParsed.bytes.length === 3;
-      }) ?? null
-    );
+    return udsHistory.find((item) => isSingleDidReadResponse(item, activeDid.did)) ?? null;
   }, [udsHistory, activeDid]);
+  const latestHistoricalDidRead = useMemo(() => {
+    if (!activeDid || latestDidRead) return null;
+    return (
+      historicalUdsHistory.find((entry) =>
+        isSingleDidReadResponse(entry.response, activeDid.did),
+      ) ?? null
+    );
+  }, [historicalUdsHistory, activeDid, latestDidRead]);
+  const displayedDidRead = latestDidRead
+    ? { response: latestDidRead, historical: false as const, buildGeneration }
+    : latestHistoricalDidRead
+      ? {
+          response: latestHistoricalDidRead.response,
+          historical: true as const,
+          buildGeneration: latestHistoricalDidRead.buildGeneration,
+        }
+      : null;
   const canFillLastDidRead = useMemo(() => {
     if (!latestDidRead?.didDataHex || activeDid?.byteLength == null) return false;
     const parsed = parseHexPayload(latestDidRead.didDataHex);
@@ -1230,6 +1345,18 @@ export function TestbenchUdsConsole({
                         onValueChange={(nextHex) => {
                           setSelectedDidHex(nextHex);
                           setDidWriteHex('');
+                          const chosen = dids.find(
+                            (item) => normalizeDidHex(item.hex) === normalizeDidHex(nextHex),
+                          );
+                          if (chosen && onSelectDid) {
+                            onSelectDid({
+                              didHex: chosen.hex,
+                              didNumeric: chosen.did,
+                              didName: chosen.name,
+                              expectedByteLength: chosen.byteLength,
+                              buildVersion,
+                            });
+                          }
                         }}
                         options={dids.map((d) => ({
                           value: d.hex,
@@ -1246,31 +1373,130 @@ export function TestbenchUdsConsole({
                       const lo = (activeDid.did & 0xff).toString(16).toUpperCase().padStart(2, '0');
                       const readReq = `22 ${hi} ${lo}`;
                       const writePrefix = `2E ${hi} ${lo}`;
-                      const asciiRead = decodePrintableAsciiFromHex(latestDidRead?.didDataHex);
+                      const activeRead = displayedDidRead?.response ?? null;
+                      const isHistoricalRead = Boolean(displayedDidRead?.historical);
+                      const asciiRead = decodePrintableAsciiFromHex(activeRead?.didDataHex);
+                      const parsedReadPayload = activeRead?.didDataHex
+                        ? parseHexPayload(activeRead.didDataHex)
+                        : null;
+                      const actualBytes = parsedReadPayload?.ok
+                        ? parsedReadPayload.bytes.length
+                        : null;
+                      const expectedBytes = activeDid.byteLength;
+                      const lengthSummary =
+                        actualBytes != null && expectedBytes != null
+                          ? t('editor.testbench.didActualExpectedLength', {
+                              actual: actualBytes,
+                              expected: expectedBytes,
+                            })
+                          : expectedBytes != null
+                            ? t('editor.testbench.didExpectedLength', { bytes: expectedBytes })
+                            : actualBytes != null
+                              ? t('editor.testbench.didActualLengthOnly', { actual: actualBytes })
+                              : t('editor.testbench.didExpectedLengthUnknown');
+                      const canReadDid = canInteract && !activeDid.pendingRebuild;
+                      const readDisabledTitle = activeDid.pendingRebuild
+                        ? t('editor.testbench.didReadDisabledNotInBuild')
+                        : !canInteract
+                          ? t('editor.testbench.didReadDisabledNotRunning')
+                          : undefined;
+                      const buildTag =
+                        buildGeneration > 0
+                          ? t('editor.testbench.didBuildContext', { gen: buildGeneration })
+                          : buildVersion;
                       return (
                         <>
-                          <div className="tb-seed-strip mono">
-                            <span
-                              className="tb-seed-text"
-                              title={latestDidRead?.didDataHex ?? undefined}
-                            >
-                              {t('editor.testbench.didLastRead')}{' '}
-                              <strong data-testid="tb-did-last-read">
-                                {latestDidRead?.didDataHex ?? '—'}
-                              </strong>
-                              {latestDidRead?.didDecodedU32 != null
-                                ? ` (${latestDidRead.didDecodedU32})`
-                                : ''}
-                              {asciiRead ? ` "${asciiRead}"` : ''}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={!canInteract}
-                              onClick={() => onSendUds(readReq, `Read ${activeDid.name}`)}
-                              data-testid={`tb-uds-22-${hi}${lo}`}
-                            >
-                              {t('editor.testbench.didReadBtn', { hex: readReq })}
-                            </button>
+                          <div
+                            className={`tb-did-readout-box${isHistoricalRead ? ' is-historical' : ''}`}
+                            data-testid="tb-did-readout-box"
+                            data-historical={isHistoricalRead ? 'true' : undefined}
+                          >
+                            <div className="tb-did-readout-head">
+                              <div className="tb-did-readout-badges mono">
+                                <span className="tb-byte-badge" data-testid="tb-did-expected-len">
+                                  {expectedBytes != null
+                                    ? t('editor.testbench.didExpectedLength', {
+                                        bytes: expectedBytes,
+                                      })
+                                    : t('editor.testbench.didExpectedLengthUnknown')}
+                                </span>
+                                {buildTag ? (
+                                  <span
+                                    className="role-tag mono"
+                                    data-testid="tb-did-build-context"
+                                  >
+                                    {buildTag}
+                                  </span>
+                                ) : null}
+                                {isHistoricalRead ? (
+                                  <span
+                                    className="tb-uds-historical-badge"
+                                    data-testid="tb-did-read-historical-badge"
+                                  >
+                                    {t('editor.testbench.udsHistoricalBuildBadge')}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <button
+                                type="button"
+                                className="primary-button"
+                                disabled={!canReadDid}
+                                title={readDisabledTitle}
+                                onClick={() => onSendUds(readReq, `Read ${activeDid.name}`)}
+                                data-testid={`tb-uds-22-${hi}${lo}`}
+                              >
+                                {t('editor.testbench.didReadBtn', { hex: readReq })}
+                              </button>
+                            </div>
+
+                            <div className="tb-did-readout-kv mono">
+                              <span className="tb-uds-k">
+                                {t('editor.testbench.didRequestLabel')}
+                              </span>
+                              <span className="tb-uds-v" data-testid="tb-did-read-request">
+                                {activeRead?.requestHex ?? readReq}
+                              </span>
+
+                              <span className="tb-uds-k">
+                                {t('editor.testbench.didResponseLabel')}
+                              </span>
+                              <span className="tb-uds-v" data-testid="tb-did-read-response">
+                                {activeRead?.responseHex ?? '—'}
+                              </span>
+
+                              <span className="tb-uds-k">
+                                {t('editor.testbench.didPayloadLabel')}
+                              </span>
+                              <span className="tb-uds-v">
+                                <strong data-testid="tb-did-last-read">
+                                  {activeRead?.didDataHex ?? '—'}
+                                </strong>
+                                {activeRead?.didDecodedU32 != null
+                                  ? ` (${activeRead.didDecodedU32})`
+                                  : ''}
+                                {asciiRead ? ` "${asciiRead}"` : ''}
+                                <span
+                                  className="tb-did-length-inline secondary"
+                                  data-testid="tb-did-payload-length"
+                                >
+                                  {' · '}
+                                  {lengthSummary}
+                                </span>
+                              </span>
+                            </div>
+
+                            {activeDid.pendingRebuild ? (
+                              <p
+                                className="tb-field-warn"
+                                role="status"
+                                data-testid="tb-did-pending-rebuild-hint"
+                              >
+                                {t('editor.testbench.didPendingRebuildHint', {
+                                  did: activeDid.hex,
+                                  len: expectedBytes != null ? `${expectedBytes} B` : '? B',
+                                })}
+                              </p>
+                            ) : null}
                           </div>
 
                           {activeDid.writable ? (

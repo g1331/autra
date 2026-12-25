@@ -455,11 +455,19 @@ function computeDiagnosticsModel(
   }
   sessions.sort((a, b) => (a.level ?? 999) - (b.level ?? 999) || a.name.localeCompare(b.name));
 
-  const dids = buildDiagnosticDids(projection, lookup, changes, diag, bufferBytes, {
-    sessionLabelById,
-    sessionShortById,
-    securityLabelById,
-  });
+  const dids = buildDiagnosticDids(
+    projection,
+    lookup,
+    changes,
+    diag,
+    bufferBytes,
+    {
+      sessionLabelById,
+      sessionShortById,
+      securityLabelById,
+    },
+    plan?.symbols ?? [],
+  );
 
   // Security Rows (DcmDspSecurityRow)
   const securityResetOnTimeout =

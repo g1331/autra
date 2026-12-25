@@ -1410,10 +1410,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       canChannelRemovalDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
+      testbenchBuildGeneration: 0,
+      testbenchBuildFingerprint: null,
       testbenchError: null,
       testbenchRejection: null,
       testbenchUdsHistory: [],
+      testbenchHistoricalUdsHistory: [],
+      testbenchSelectedDid: null,
       testbenchClearedBeforeId: 0,
+      testbenchFocus: null,
     });
     setStages({ ...stageDefaults, save: importedSaveStage(view) });
     setGenerated(null);
@@ -1456,10 +1461,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         virtualResult: null,
         testbenchSnapshot: null,
         testbenchBuildLog: '',
+        testbenchBuildGeneration: 0,
+        testbenchBuildFingerprint: null,
         testbenchError: null,
         testbenchRejection: null,
         testbenchUdsHistory: [],
+        testbenchHistoricalUdsHistory: [],
+        testbenchSelectedDid: null,
         testbenchClearedBeforeId: 0,
+        testbenchFocus: null,
         stages: { ...stageDefaults },
         operationIssues: [],
         integrationInspection: null,
@@ -1860,6 +1870,45 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
               activeObjectId: current.activeObjectId,
               commFocus: null,
               diagFocus: focus,
+            }),
+          }
+        : {}),
+    });
+  }
+
+  let testbenchFocusSeq = 0;
+
+  function focusTestbench(focus: import('../../app/shellState').TestbenchFocusRequest) {
+    const current = stateRef.current;
+    const tab: DocumentTab = { kind: 'testbench' };
+    const stampedFocus = {
+      ...focus,
+      requestId: focus.requestId ?? (testbenchFocusSeq += 1),
+    };
+    patchState({
+      testbenchFocus: stampedFocus,
+      ...(stampedFocus.didHex
+        ? {
+            testbenchSelectedDid: {
+              didHex: stampedFocus.didHex,
+              didNumeric: stampedFocus.didNumeric ?? null,
+              didName: stampedFocus.didName ?? null,
+              expectedByteLength: stampedFocus.expectedByteLength ?? null,
+              buildVersion: stampedFocus.buildVersion ?? null,
+            },
+          }
+        : {}),
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
+      activeDocument: tab,
+      ...(current.workspace
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: null,
+              diagFocus: null,
             }),
           }
         : {}),
@@ -2600,6 +2649,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     closeAllDocuments,
     focusCommunication,
     focusDiagnostics,
+    focusTestbench,
     focusScheduling,
     focusSystemIo,
     cycleDocumentTab,

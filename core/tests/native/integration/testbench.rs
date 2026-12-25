@@ -797,6 +797,11 @@ fn virtual_ecu_external_did_c_edit_reload_and_rebuild_returns_updated_did_withou
     let fn_pos = original_c.find("ReadCustomBuildId").unwrap();
     let body_open = original_c[fn_pos..].find('{').unwrap() + fn_pos;
     let body_close = original_c[body_open..].find('}').unwrap() + body_open;
+    let original_body = &original_c[body_open..=body_close];
+    assert!(
+        original_body.contains("Example zero-fill placeholder"),
+        "expected placeholder annotation in newly generated DID callback body:\n{original_body}"
+    );
     let updated_c = format!(
         "{}{{\n    Data[0] = 0x41u;\n    Data[1] = 0x42u;\n    Data[2] = 0x43u;\n    Data[3] = 0x44u;\n    return E_OK;\n}}{}",
         &original_c[..body_open],
