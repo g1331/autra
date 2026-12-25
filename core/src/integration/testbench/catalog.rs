@@ -245,6 +245,9 @@ impl TestbenchCatalog {
                 initial_bytes_hex,
                 min_value,
                 max_value,
+                scale_factor: sig.scale_factor,
+                scale_offset: sig.scale_offset,
+                unit: sig.unit.clone(),
             });
         }
 

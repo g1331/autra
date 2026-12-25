@@ -354,74 +354,97 @@ export const commands = {
       sdkDirectory,
     }),
   testbenchStatus: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('testbench_status', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('testbench_status', { fingerprint }),
+  inspectExternalSourceChanges: (fingerprint: string) =>
+    __TAURI_INVOKE<Reply<ExternalSourceCheck>>('inspect_external_source_changes', { fingerprint }),
+  reloadExternalSources: (fingerprint: string, mode: ExternalReloadMode) =>
+    __TAURI_INVOKE<Reply<ExternalReloadOutcome_Serialize>>('reload_external_sources', {
+      fingerprint,
+      mode,
+    }),
   buildTestbenchEcu: (
     fingerprint: string,
     outputDirectory: string | null,
     buildDirectory: string | null,
   ) =>
-    __TAURI_INVOKE<Reply<TestbenchBuildReport>>('build_testbench_ecu', {
+    __TAURI_INVOKE<Reply<TestbenchBuildReport_Serialize>>('build_testbench_ecu', {
       fingerprint,
       outputDirectory,
       buildDirectory,
     }),
   startVirtualEcu: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('start_virtual_ecu', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('start_virtual_ecu', { fingerprint }),
   restartVirtualEcu: (fingerprint: string, preserveNvStore: boolean) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('restart_virtual_ecu', {
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('restart_virtual_ecu', {
       fingerprint,
       preserveNvStore,
     }),
   stopVirtualEcu: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('stop_virtual_ecu', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('stop_virtual_ecu', { fingerprint }),
   virtualEcuSendCan: (fingerprint: string, request: VirtualEcuCanRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_send_can', { fingerprint, request }),
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_send_can', {
+      fingerprint,
+      request,
+    }),
   virtualEcuSendUds: (fingerprint: string, request: VirtualEcuUdsRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_send_uds', { fingerprint, request }),
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_send_uds', {
+      fingerprint,
+      request,
+    }),
   virtualEcuStep: (fingerprint: string, advanceMs: number) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_step', { fingerprint, advanceMs }),
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_step', {
+      fingerprint,
+      advanceMs,
+    }),
   virtualEcuSetMode: (fingerprint: string, channelId: number, mode: TestbenchChannelMode) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_set_mode', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_set_mode', {
       fingerprint,
       channelId,
       mode,
     }),
   virtualEcuSetCommRequest: (fingerprint: string, request: VirtualEcuComMRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_set_comm_request', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_set_comm_request', {
       fingerprint,
       request,
     }),
   virtualEcuInjectNmFrame: (fingerprint: string, request: VirtualEcuNmFrameRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_inject_nm_frame', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_inject_nm_frame', {
       fingerprint,
       request,
     }),
   virtualEcuInjectBusOff: (fingerprint: string, request: VirtualEcuBusOffRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_inject_bus_off', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_inject_bus_off', {
       fingerprint,
       request,
     }),
   virtualEcuSetRxMute: (fingerprint: string, request: VirtualEcuRxMuteRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_set_rx_mute', { fingerprint, request }),
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_set_rx_mute', {
+      fingerprint,
+      request,
+    }),
   virtualEcuRefreshDtcs: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_refresh_dtcs', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_refresh_dtcs', {
+      fingerprint,
+    }),
   virtualEcuReplayTrace: (fingerprint: string, request: VirtualEcuTraceReplayRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_replay_trace', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_replay_trace', {
       fingerprint,
       request,
     }),
   virtualEcuStartBridge: (fingerprint: string, request: VirtualEcuBridgeStartRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('virtual_ecu_start_bridge', {
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('virtual_ecu_start_bridge', {
       fingerprint,
       request,
     }),
   virtualEcuStopBridge: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot>>('virtual_ecu_stop_bridge', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('virtual_ecu_stop_bridge', {
+      fingerprint,
+    }),
   virtualEcuLinSetSlaveResponse: (
     fingerprint: string,
     request: VirtualEcuLinSetSlaveResponseRequest,
   ) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_set_slave_response', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_lin_set_slave_response', {
       fingerprint,
       request,
     }),
@@ -429,17 +452,17 @@ export const commands = {
     fingerprint: string,
     request: VirtualEcuLinClearSlaveResponseRequest,
   ) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_clear_slave_response', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_lin_clear_slave_response', {
       fingerprint,
       request,
     }),
   virtualEcuLinTriggerWakeup: (fingerprint: string, request: VirtualEcuLinWakeupRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_trigger_wakeup', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_lin_trigger_wakeup', {
       fingerprint,
       request,
     }),
   virtualEcuLinRequestSchedule: (fingerprint: string, request: VirtualEcuLinScheduleRequest) =>
-    __TAURI_INVOKE<Reply<TestbenchTurnResult>>('virtual_ecu_lin_request_schedule', {
+    __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_lin_request_schedule', {
       fingerprint,
       request,
     }),
@@ -948,14 +971,31 @@ export type Component = {
   runnables: Runnable[];
 };
 
-export type CompositionContract = {
+export type CompositionContract = CompositionContract_Serialize | CompositionContract_Deserialize;
+
+export type CompositionContract_Deserialize = {
   system: string;
   composition: string;
   ecu: string;
   generation: RteGenerationContract;
   components: Component[];
   connections: Connection[];
-  networkEndpoints: NetworkEndpoint[];
+  networkEndpoints: NetworkEndpoint_Deserialize[];
+  arrayTypes: { [key in string]: string };
+  types: RteDataType[];
+  dcmModes: DcmModeDefinition[];
+  modeMachines: ModeMachine[];
+  modeConnections: Connection[];
+};
+
+export type CompositionContract_Serialize = {
+  system: string;
+  composition: string;
+  ecu: string;
+  generation: RteGenerationContract;
+  components: Component[];
+  connections: Connection[];
+  networkEndpoints: NetworkEndpoint_Serialize[];
   arrayTypes: { [key in string]: string };
   types: RteDataType[];
   dcmModes: DcmModeDefinition[];
@@ -1764,6 +1804,27 @@ export type ExternalOpenRequest = {
   paths: string[];
 };
 
+export type ExternalReloadMode = 'reload_all' | 'keep_in_memory_edits';
+
+export type ExternalReloadOutcome =
+  ExternalReloadOutcome_Serialize | ExternalReloadOutcome_Deserialize;
+
+export type ExternalReloadOutcome_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  projection: ProjectProjection;
+  snapshot: TestbenchSessionSnapshot_Deserialize;
+  reloadedFiles: string[];
+  keptUnsavedEdits: boolean;
+};
+
+export type ExternalReloadOutcome_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  projection: ProjectProjection;
+  snapshot: TestbenchSessionSnapshot_Serialize;
+  reloadedFiles: string[];
+  keptUnsavedEdits: boolean;
+};
+
 export type ExternalSdkBuildReport = {
   passed: boolean;
   sdkRoot: string;
@@ -1798,6 +1859,22 @@ export type ExternalSdkProbeReport = {
 };
 
 export type ExternalSdkVerifyStage = 'probe' | 'stage' | 'configure' | 'build' | 'passed';
+
+export type ExternalSourceChange = {
+  path: string;
+  kind: ExternalSourceKind;
+  before: string | null;
+  after: string | null;
+  missing: boolean;
+};
+
+export type ExternalSourceCheck = {
+  hasChanges: boolean;
+  hasUnsavedEdits: boolean;
+  changedFiles: ExternalSourceChange[];
+};
+
+export type ExternalSourceKind = 'application' | 'manifest' | 'arxml';
 
 export type FieldDescriptor = {
   fieldId: string;
@@ -2569,11 +2646,20 @@ export type ModeUser = {
   channels: string[];
 };
 
-export type NetworkEndpoint = {
+export type NetworkEndpoint = NetworkEndpoint_Serialize | NetworkEndpoint_Deserialize;
+
+export type NetworkEndpoint_Deserialize = {
   endpoint: Endpoint;
   network: string;
   channel: string;
-  transport: SignalChannel;
+  transport: SignalChannel_Deserialize;
+};
+
+export type NetworkEndpoint_Serialize = {
+  endpoint: Endpoint;
+  network: string;
+  channel: string;
+  transport: SignalChannel_Serialize;
 };
 
 export type NvmBlockRequest = {
@@ -2776,7 +2862,7 @@ export type PlanDescription_Deserialize = {
   profile: string;
   sources: SourceIdentity[];
   objects: ObjectIdentity[];
-  composition: CompositionContract | null;
+  composition: CompositionContract_Deserialize | null;
   comRuntime: ComRuntimeContract | null;
   communicationRuntime: CommunicationRuntimeContract | null;
   modeRuntime: ModeRuntimeContract | null;
@@ -2785,7 +2871,7 @@ export type PlanDescription_Deserialize = {
   schedule: ScheduleContract_Deserialize;
   counterService: Component;
   additionalCounterServices: Component[];
-  signals: SignalChannel[];
+  signals: SignalChannel_Deserialize[];
   diagnostic: DiagnosticContract | null;
   diagnosticTransport: DiagnosticTransportContract | null;
   routes: PduRoute_Deserialize[];
@@ -2808,7 +2894,7 @@ export type PlanDescription_Serialize = {
   profile: string;
   sources: SourceIdentity[];
   objects: ObjectIdentity[];
-  composition?: CompositionContract | null;
+  composition?: CompositionContract_Serialize | null;
   comRuntime?: ComRuntimeContract | null;
   communicationRuntime?: CommunicationRuntimeContract | null;
   modeRuntime?: ModeRuntimeContract | null;
@@ -2817,7 +2903,7 @@ export type PlanDescription_Serialize = {
   schedule: ScheduleContract_Serialize;
   counterService: Component;
   additionalCounterServices?: Component[];
-  signals: SignalChannel[];
+  signals: SignalChannel_Serialize[];
   diagnostic?: DiagnosticContract | null;
   diagnosticTransport?: DiagnosticTransportContract | null;
   routes: PduRoute_Serialize[];
@@ -3199,7 +3285,9 @@ export type SecurityRequest = {
 
 export type Severity = 'error' | 'warning' | 'info';
 
-export type SignalChannel = {
+export type SignalChannel = SignalChannel_Serialize | SignalChannel_Deserialize;
+
+export type SignalChannel_Deserialize = {
   port: string;
   systemSignal: string;
   signal: string;
@@ -3231,6 +3319,46 @@ export type SignalChannel = {
   unusedByte: number;
   deadlineMs: number | null;
   transmitPeriodMs: number | null;
+  scaleFactor?: number | null;
+  scaleOffset?: number | null;
+  unit?: string | null;
+};
+
+export type SignalChannel_Serialize = {
+  port: string;
+  systemSignal: string;
+  signal: string;
+  signalMapping: string;
+  systemPdu: string;
+  globalPdu: string;
+  comSignal: string;
+  comPdu: string;
+  frame: string;
+  trigger: string;
+  canIfPdu: string;
+  canId: number;
+  extended: boolean;
+  acceptsFd: boolean;
+  fd: boolean;
+  canIfHandle: number;
+  receive: boolean;
+  dlc: number;
+  startBit: number;
+  bitLength: number;
+  bigEndian: boolean;
+  nativeType: string;
+  initialValue: number;
+  pduLength: number;
+  frameMapping: string;
+  frameStartBit: number;
+  frameBigEndian: boolean;
+  frameOffset: number;
+  unusedByte: number;
+  deadlineMs: number | null;
+  transmitPeriodMs: number | null;
+  scaleFactor?: number | null;
+  scaleOffset?: number | null;
+  unit?: string | null;
 };
 
 export type SignalSetting =
@@ -3334,30 +3462,58 @@ export type TestbenchBridgeStatus = {
 
 export type TestbenchBridgeTransport = 'tcp_jsonl' | 'socket_can';
 
-export type TestbenchBuildReport = {
+export type TestbenchBuildReport =
+  TestbenchBuildReport_Serialize | TestbenchBuildReport_Deserialize;
+
+export type TestbenchBuildReport_Deserialize = {
   binaryPath: string;
   sourceDirectory: string;
   buildDirectory: string;
   planFingerprint: string;
   log: string;
-  snapshot: TestbenchSessionSnapshot;
+  snapshot: TestbenchSessionSnapshot_Deserialize;
+};
+
+export type TestbenchBuildReport_Serialize = {
+  binaryPath: string;
+  sourceDirectory: string;
+  buildDirectory: string;
+  planFingerprint: string;
+  log: string;
+  snapshot: TestbenchSessionSnapshot_Serialize;
 };
 
 export type TestbenchCanSmState =
   'NO_COM' | 'SILENT_COM' | 'FULL_COM' | 'BUS_OFF' | 'CHANGE_BAUDRATE';
 
-export type TestbenchCatalog = {
+export type TestbenchCatalog = TestbenchCatalog_Serialize | TestbenchCatalog_Deserialize;
+
+export type TestbenchCatalog_Deserialize = {
   profile: string;
   protocolVersion: string;
   defaultStepMs: number;
   persistenceEnabled: boolean;
   channels: TestbenchChannel[];
-  frames: TestbenchFrame[];
+  frames: TestbenchFrame_Deserialize[];
   diagnostic: TestbenchDiagnosticInfo | null;
   networkManagement: TestbenchNmCatalog | null;
   linChannels?: TestbenchLinChannelCatalog[];
   osTasks?: TestbenchOsTaskCatalog[];
   counterTickMs?: number;
+};
+
+export type TestbenchCatalog_Serialize = {
+  profile: string;
+  protocolVersion: string;
+  defaultStepMs: number;
+  persistenceEnabled: boolean;
+  channels: TestbenchChannel[];
+  frames: TestbenchFrame_Serialize[];
+  diagnostic: TestbenchDiagnosticInfo | null;
+  networkManagement: TestbenchNmCatalog | null;
+  linChannels: TestbenchLinChannelCatalog[];
+  osTasks: TestbenchOsTaskCatalog[];
+  counterTickMs: number;
 };
 
 export type TestbenchChannel = {
@@ -3494,7 +3650,9 @@ export type TestbenchEcuResetTypeInfo = {
   securityLevels: number[];
 };
 
-export type TestbenchFrame = {
+export type TestbenchFrame = TestbenchFrame_Serialize | TestbenchFrame_Deserialize;
+
+export type TestbenchFrame_Deserialize = {
   id: string;
   name: string;
   framePath: string;
@@ -3515,7 +3673,31 @@ export type TestbenchFrame = {
   firstTimeoutMs?: number | null;
   gatewayTargetChannel: number | null;
   gatewayTargetCanId: number | null;
-  signals: TestbenchSignal[];
+  signals: TestbenchSignal_Deserialize[];
+};
+
+export type TestbenchFrame_Serialize = {
+  id: string;
+  name: string;
+  framePath: string;
+  canIfPdu: string;
+  channelId: number;
+  channelName: string;
+  direction: TestbenchDirection;
+  canId: number;
+  extended: boolean;
+  fd: boolean;
+  acceptsFd: boolean;
+  dlc: number;
+  pduLength: number;
+  frameOffset: number;
+  unusedByte: number;
+  periodMs: number | null;
+  timeoutMs: number | null;
+  firstTimeoutMs: number | null;
+  gatewayTargetChannel: number | null;
+  gatewayTargetCanId: number | null;
+  signals: TestbenchSignal_Serialize[];
 };
 
 export type TestbenchFreezeFrameDid = {
@@ -3781,10 +3963,14 @@ export type TestbenchSecurityLevelState = {
   latestSeedHex: string | null;
 };
 
-export type TestbenchSessionSnapshot = {
+export type TestbenchSessionSnapshot =
+  TestbenchSessionSnapshot_Serialize | TestbenchSessionSnapshot_Deserialize;
+
+export type TestbenchSessionSnapshot_Deserialize = {
   state: TestbenchSessionState;
   freshness: TestbenchFreshness;
   staleReason: TestbenchStaleReason | null;
+  externalChanges?: string[];
   protocolVersion: string;
   binaryPath: string | null;
   sourceDirectory: string | null;
@@ -3801,7 +3987,7 @@ export type TestbenchSessionSnapshot = {
   nvStoreLabel: string | null;
   allChannelsBusSleep: boolean;
   nvShutdownCommitted: boolean;
-  catalog: TestbenchCatalog | null;
+  catalog: TestbenchCatalog_Deserialize | null;
   channelModes: { [key in number]: TestbenchChannelMode };
   nmChannels: TestbenchNmChannelState[];
   linChannels?: TestbenchLinChannelState[];
@@ -3816,9 +4002,55 @@ export type TestbenchSessionSnapshot = {
   lastReplaySummary?: TestbenchTraceReplaySummary | null;
 };
 
+export type TestbenchSessionSnapshot_Serialize = {
+  state: TestbenchSessionState;
+  freshness: TestbenchFreshness;
+  staleReason: TestbenchStaleReason | null;
+  externalChanges: string[];
+  protocolVersion: string;
+  binaryPath: string | null;
+  sourceDirectory: string | null;
+  buildDirectory: string | null;
+  epochMs: number;
+  activeSession: number;
+  s3RemainingMs: number | null;
+  activeSecurityLevel: number;
+  securityAttemptCount: number;
+  securityDelayRemainingMs: number;
+  securityLevelStates: TestbenchSecurityLevelState[];
+  dtcSettingEnabled: boolean;
+  nvStoreActive: boolean;
+  nvStoreLabel: string | null;
+  allChannelsBusSleep: boolean;
+  nvShutdownCommitted: boolean;
+  catalog: TestbenchCatalog_Serialize | null;
+  channelModes: { [key in number]: TestbenchChannelMode };
+  nmChannels: TestbenchNmChannelState[];
+  linChannels: TestbenchLinChannelState[];
+  linDroppedEvents: number;
+  sessionId: string | null;
+  signals: DecodedSignalValue[];
+  traces: TestbenchTraceEntry[];
+  lastUds: UdsResponseView | null;
+  rawLogTail: string[];
+  runtimeObservation: TestbenchRuntimeObservation | null;
+  bridgeStatus: TestbenchBridgeStatus | null;
+  lastReplaySummary: TestbenchTraceReplaySummary | null;
+};
+
 export type TestbenchSessionState = 'stopped' | 'running';
 
-export type TestbenchSignal = {
+export type TestbenchSignal = TestbenchSignal_Serialize | TestbenchSignal_Deserialize;
+
+export type TestbenchSignalKind = 'integer' | 'float32' | 'uint8_n' | 'boolean';
+
+export type TestbenchSignalValue =
+  | { kind: 'integer'; value: number }
+  | { kind: 'float32'; value: number | null }
+  | { kind: 'uint8_n'; value: string }
+  | { kind: 'boolean'; value: boolean };
+
+export type TestbenchSignal_Deserialize = {
   id: string;
   name: string;
   comSignalPath: string;
@@ -3835,15 +4067,32 @@ export type TestbenchSignal = {
   initialBytesHex?: string | null;
   minValue: number;
   maxValue: number;
+  scaleFactor?: number | null;
+  scaleOffset?: number | null;
+  unit?: string | null;
 };
 
-export type TestbenchSignalKind = 'integer' | 'float32' | 'uint8_n' | 'boolean';
-
-export type TestbenchSignalValue =
-  | { kind: 'integer'; value: number }
-  | { kind: 'float32'; value: number | null }
-  | { kind: 'uint8_n'; value: string }
-  | { kind: 'boolean'; value: boolean };
+export type TestbenchSignal_Serialize = {
+  id: string;
+  name: string;
+  comSignalPath: string;
+  framePath: string;
+  startBit: number;
+  bitLength: number;
+  bigEndian: boolean;
+  signed: boolean;
+  nativeType: string;
+  signalKind: TestbenchSignalKind;
+  signalGroup: string | null;
+  initialValue: number;
+  initialFloat: number | null;
+  initialBytesHex: string | null;
+  minValue: number;
+  maxValue: number;
+  scaleFactor?: number | null;
+  scaleOffset?: number | null;
+  unit?: string | null;
+};
 
 export type TestbenchSnapshotDidItem = {
   did: number;
@@ -3862,7 +4111,7 @@ export type TestbenchSnapshotRecord = {
 };
 
 export type TestbenchStaleReason =
-  'not_built' | 'unsaved_changes' | 'config_changed' | 'target_changed';
+  'not_built' | 'unsaved_changes' | 'external_changes' | 'config_changed' | 'target_changed';
 
 export type TestbenchSubfunctionAccess = {
   subfunction: number;
@@ -3917,8 +4166,17 @@ export type TestbenchTraceReplaySummary = {
   durationMs: number;
 };
 
-export type TestbenchTurnResult = {
-  snapshot: TestbenchSessionSnapshot;
+export type TestbenchTurnResult = TestbenchTurnResult_Serialize | TestbenchTurnResult_Deserialize;
+
+export type TestbenchTurnResult_Deserialize = {
+  snapshot: TestbenchSessionSnapshot_Deserialize;
+  newTraces: TestbenchTraceEntry[];
+  udsResponse: UdsResponseView | null;
+  rejection: string | null;
+};
+
+export type TestbenchTurnResult_Serialize = {
+  snapshot: TestbenchSessionSnapshot_Serialize;
   newTraces: TestbenchTraceEntry[];
   udsResponse: UdsResponseView | null;
   rejection: string | null;
@@ -4769,6 +5027,17 @@ export type CommandMap = {
   testbench_status: {
     args: { fingerprint: Parameters<typeof commands.testbenchStatus>[0] };
     result: Awaited<ReturnType<typeof commands.testbenchStatus>>;
+  };
+  inspect_external_source_changes: {
+    args: { fingerprint: Parameters<typeof commands.inspectExternalSourceChanges>[0] };
+    result: Awaited<ReturnType<typeof commands.inspectExternalSourceChanges>>;
+  };
+  reload_external_sources: {
+    args: {
+      fingerprint: Parameters<typeof commands.reloadExternalSources>[0];
+      mode: Parameters<typeof commands.reloadExternalSources>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.reloadExternalSources>>;
   };
   build_testbench_ecu: {
     args: {

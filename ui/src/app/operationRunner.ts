@@ -34,6 +34,29 @@ export function isPlanDiagnostics(error: unknown): error is PlanDiagnostic[] {
   );
 }
 
+const EXTERNAL_SOURCE_ERROR_KEYS = new Set([
+  'backend.testbench.external_changes',
+  'backend.arxml.persistence.application_source_externally_modified',
+  'backend.arxml.persistence.project_manifest_externally_modified',
+  'backend.arxml.persistence.stale_source_reimport_required',
+  'backend.arxml.persistence.external_modification_overwrite_refused',
+]);
+
+export function isExternalSourceChangedError(error: unknown): boolean {
+  if (isPlanDiagnostics(error) && error.some((issue) => issue.code === 'SOURCE_CHANGED')) {
+    return true;
+  }
+  if (isLocalizedText(error)) {
+    if (typeof error === 'object' && error !== null && !Array.isArray(error) && 'key' in error) {
+      return EXTERNAL_SOURCE_ERROR_KEYS.has(error.key);
+    }
+    if (Array.isArray(error)) {
+      return error.some((part) => isExternalSourceChangedError(part));
+    }
+  }
+  return false;
+}
+
 export type RunOperation = <T>(
   operation: WorkbenchOperation,
   job: () => Promise<T>,

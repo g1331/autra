@@ -3429,6 +3429,7 @@ impl VirtualEcuSession {
             },
             freshness,
             stale_reason,
+            external_changes: Vec::new(),
             protocol_version: self.negotiated_protocol.as_str().to_owned(),
             binary_path: Some(self.binary_path.display().to_string()),
             source_directory: Some(self.source_directory.display().to_string()),

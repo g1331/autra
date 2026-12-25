@@ -1,4 +1,67 @@
 use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum ExternalSourceKind {
+    Application,
+    Manifest,
+    Arxml,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ExternalSourceChange {
+    pub path: String,
+    pub kind: ExternalSourceKind,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub missing: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ExternalSourceCheck {
+    pub has_changes: bool,
+    pub has_unsaved_edits: bool,
+    pub changed_files: Vec<ExternalSourceChange>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum ExternalReloadMode {
+    ReloadAll,
+    KeepInMemoryEdits,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct ExternalReloadResult {
+    pub reloaded_files: Vec<String>,
+    pub kept_unsaved_edits: bool,
+}
+
+fn external_display_path(root: Option<&Path>, path: &Path) -> String {
+    if let Some(root) = root
+        && let Ok(rel) = path.strip_prefix(root)
+    {
+        return rel.to_string_lossy().replace('\\', "/");
+    }
+    path.display().to_string()
+}
+
+fn read_external_disk_bytes(path: &Path) -> Result<Option<Vec<u8>>, crate::message::LocalizedText> {
+    super::project::safe_path(path, true)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    super::project::read_bounded(path).map(Some)
+}
 
 pub(super) struct Patch {
     pub(super) range: std::ops::Range<usize>,
@@ -373,6 +436,179 @@ impl Workspace {
     ) -> Result<PreparedSave, crate::message::LocalizedText> {
         self.ensure_save_allowed()?;
         PreparedSave::validated(self, revision)
+    }
+
+    pub fn inspect_external_changes(
+        &self,
+    ) -> Result<ExternalSourceCheck, crate::message::LocalizedText> {
+        let project_root = self
+            .project
+            .as_ref()
+            .and_then(|project| project.path.parent())
+            .or(self.integration_input_root.as_deref());
+        let mut changed_files = Vec::new();
+
+        if let Some(project) = &self.project {
+            let disk = read_external_disk_bytes(&project.path)?;
+            if disk.as_deref() != Some(project.saved.as_bytes()) {
+                let missing = disk.is_none();
+                changed_files.push(ExternalSourceChange {
+                    path: external_display_path(project_root, &project.path),
+                    kind: ExternalSourceKind::Manifest,
+                    before: Some(project.saved.clone()),
+                    after: disk.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+                    missing,
+                });
+            }
+            let root = project.path.parent().ok_or_else(|| {
+                crate::product_message!("backend.arxml.persistence.project_root_missing")
+            })?;
+            for (rel_path, saved) in &project.application_bytes {
+                let full_path = root.join(rel_path);
+                let disk = read_external_disk_bytes(&full_path)?;
+                if disk.as_deref() != Some(saved.as_slice()) {
+                    let missing = disk.is_none();
+                    changed_files.push(ExternalSourceChange {
+                        path: rel_path.replace('\\', "/"),
+                        kind: ExternalSourceKind::Application,
+                        before: Some(String::from_utf8_lossy(saved).into_owned()),
+                        after: disk.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+                        missing,
+                    });
+                }
+            }
+        }
+
+        for file in &self.files {
+            let disk = read_external_disk_bytes(&file.path)?;
+            if file.created_in_memory {
+                if let Some(bytes) = disk {
+                    changed_files.push(ExternalSourceChange {
+                        path: external_display_path(project_root, &file.path),
+                        kind: ExternalSourceKind::Arxml,
+                        before: None,
+                        after: Some(String::from_utf8_lossy(&bytes).into_owned()),
+                        missing: false,
+                    });
+                }
+                continue;
+            }
+            if disk.as_deref() != Some(file.saved.as_bytes()) {
+                let missing = disk.is_none();
+                changed_files.push(ExternalSourceChange {
+                    path: external_display_path(project_root, &file.path),
+                    kind: ExternalSourceKind::Arxml,
+                    before: Some(file.saved.clone()),
+                    after: disk.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+                    missing,
+                });
+            }
+        }
+
+        Ok(ExternalSourceCheck {
+            has_changes: !changed_files.is_empty(),
+            has_unsaved_edits: self.is_dirty(),
+            changed_files,
+        })
+    }
+
+    pub fn reload_external_sources(
+        &mut self,
+        mode: ExternalReloadMode,
+    ) -> Result<ExternalReloadResult, crate::message::LocalizedText> {
+        let check = self.inspect_external_changes()?;
+        if !check.has_changes {
+            return Ok(ExternalReloadResult {
+                reloaded_files: Vec::new(),
+                kept_unsaved_edits: check.has_unsaved_edits,
+            });
+        }
+
+        match mode {
+            ExternalReloadMode::ReloadAll => {
+                if self.is_dirty() {
+                    return Err(crate::product_message!(
+                        "backend.arxml.persistence.reload_refused_unsaved_edits"
+                    ));
+                }
+                let non_app_changed = check
+                    .changed_files
+                    .iter()
+                    .any(|file| file.kind != ExternalSourceKind::Application);
+                if !non_app_changed {
+                    let mut reloaded = Vec::new();
+                    if let Some(project) = &mut self.project {
+                        let root = project.path.parent().ok_or_else(|| {
+                            crate::product_message!(
+                                "backend.arxml.persistence.project_root_missing"
+                            )
+                        })?;
+                        for (rel_path, saved) in &mut project.application_bytes {
+                            let full_path = root.join(rel_path);
+                            super::project::safe_path(&full_path, false)?;
+                            let disk = super::project::read_bounded(&full_path)?;
+                            if disk != *saved {
+                                *saved = disk;
+                                reloaded.push(rel_path.replace('\\', "/"));
+                            }
+                        }
+                    }
+                    if !reloaded.is_empty() {
+                        self.revision = self.revision.checked_add(1).ok_or_else(|| {
+                            crate::product_message!(
+                                "backend.arxml.changes.workspace_revision_overflow"
+                            )
+                        })?;
+                    }
+                    return Ok(ExternalReloadResult {
+                        reloaded_files: reloaded,
+                        kept_unsaved_edits: false,
+                    });
+                }
+
+                let reloaded_workspace = if let Some(project) = &self.project {
+                    Workspace::open_project_with_catalog(&project.path, &self.catalog)?
+                } else {
+                    let paths = self.files.iter().map(|file| file.path.clone()).collect();
+                    let catalog = self.catalog.clone();
+                    super::load_sources_with(paths, |workspace| {
+                        workspace.catalog = catalog;
+                    })?
+                };
+                let reloaded_files = check.changed_files.into_iter().map(|f| f.path).collect();
+                *self = reloaded_workspace;
+                Ok(ExternalReloadResult {
+                    reloaded_files,
+                    kept_unsaved_edits: false,
+                })
+            }
+            ExternalReloadMode::KeepInMemoryEdits => {
+                let mut reloaded = Vec::new();
+                if let Some(project) = &mut self.project {
+                    let root = project.path.parent().ok_or_else(|| {
+                        crate::product_message!("backend.arxml.persistence.project_root_missing")
+                    })?;
+                    for (rel_path, saved) in &mut project.application_bytes {
+                        let full_path = root.join(rel_path);
+                        super::project::safe_path(&full_path, false)?;
+                        let disk = super::project::read_bounded(&full_path)?;
+                        if disk != *saved {
+                            *saved = disk;
+                            reloaded.push(rel_path.replace('\\', "/"));
+                        }
+                    }
+                }
+                if !reloaded.is_empty() {
+                    self.revision = self.revision.checked_add(1).ok_or_else(|| {
+                        crate::product_message!("backend.arxml.changes.workspace_revision_overflow")
+                    })?;
+                }
+                Ok(ExternalReloadResult {
+                    reloaded_files: reloaded,
+                    kept_unsaved_edits: self.is_dirty(),
+                })
+            }
+        }
     }
 
     pub(super) fn ensure_sources_current(&self) -> Result<(), crate::message::LocalizedText> {

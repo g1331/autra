@@ -860,6 +860,9 @@ export const editorResources: {
     'editor.testbench.subtitle':
       '在工作台内构建并运行虚拟 ECU，发送 CAN 帧、设置信号值，验证网络管理与 UDS 诊断功能',
     'editor.testbench.bannerUnsaved': '当前工程存在未保存更改，请先保存后再重新生成并构建',
+    'editor.testbench.bannerExternalChanges': '检测到磁盘外部修改 · 请载入磁盘修改并重新构建',
+    'editor.testbench.bannerExternalChangesRunning':
+      '虚拟 ECU 正在运行旧构建产物 — 检测到磁盘外部修改，请载入磁盘修改并重新构建',
     'editor.testbench.bannerStale': '当前配置已变动，请先重新生成并构建',
     'editor.testbench.bannerStaleRunning':
       '虚拟 ECU 正在运行旧构建产物 — 当前配置已变动，请停止并重新生成构建',
@@ -877,6 +880,20 @@ export const editorResources: {
     'editor.testbench.buildFailureTitle': '虚拟 ECU 构建或启动失败',
     'editor.testbench.buildFailureHint':
       '请核对下方原始输出与执行工具配置（CMake / Ninja / C 编译器），修复后重新构建。',
+    'editor.testbench.externalChangesTitle': '检测到外部修改的磁盘文件',
+    'editor.testbench.externalChangesHint':
+      '以下文件已在工作台之外被修改；旧二进制已失效，载入磁盘基线后可直接重新构建并测试，无需关闭工程。',
+    'editor.testbench.externalChangesStartBlocked':
+      '检测到磁盘外部修改，请先载入磁盘修改并重新构建后再启动。',
+    'editor.testbench.externalDiffDialogTitle': '磁盘外部修改差异预览',
+    'editor.testbench.externalDiffEmpty': '未检测到磁盘差异，工作台基线与磁盘文件一致。',
+    'editor.testbench.externalUnsavedTitle': '检测到未保存的内存编辑',
+    'editor.testbench.externalUnsavedBody':
+      '当前工程同时存在未保存的内存编辑与磁盘外部修改。请选择保留内存编辑（仅同步应用源码基线，不覆盖内存更改）、先比较磁盘差异，或取消以保持内存与磁盘原样不变。',
+    'editor.testbench.externalKeptNotice':
+      '已保留未保存的内存编辑，并同步磁盘应用源码基线；保存配置后即可重新构建。',
+    'editor.testbench.signalRawUnit': 'raw',
+    'editor.testbench.signalWideExactHint': '超过 32 位信号仅提供精确数值输入（raw）',
     'editor.testbench.runtimeErrorTitle': '发帧参数或运行期请求错误',
     'editor.testbench.runtimeErrorHint':
       '虚拟 ECU 正在运行，无需修改执行工具配置；请按下方说明修正参数后重新发送。',
@@ -2811,6 +2828,10 @@ export const editorResources: {
       'Build and run the virtual ECU to send CAN frames, set signal values, and test network management and UDS diagnostics.',
     'editor.testbench.bannerUnsaved':
       'Unsaved configuration changes exist; save before regenerating and building',
+    'editor.testbench.bannerExternalChanges':
+      'External disk changes detected · Load disk changes and rebuild required',
+    'editor.testbench.bannerExternalChangesRunning':
+      'Virtual ECU is running an outdated binary — external disk changes detected; load and rebuild',
     'editor.testbench.bannerStale':
       'Configuration changed since the last build; regenerate and rebuild first',
     'editor.testbench.bannerStaleRunning':
@@ -2832,6 +2853,22 @@ export const editorResources: {
     'editor.testbench.buildFailureTitle': 'Virtual ECU build or launch failed',
     'editor.testbench.buildFailureHint':
       'Inspect the raw output below and verify CMake, Ninja, and C compiler settings before retrying.',
+    'editor.testbench.externalChangesTitle': 'External disk changes detected',
+    'editor.testbench.externalChangesHint':
+      'The files below were modified on disk outside the workbench. Load the updated disk baseline to rebuild and test directly without reopening the project.',
+    'editor.testbench.externalChangesStartBlocked':
+      'External disk changes detected; load disk changes and rebuild before starting.',
+    'editor.testbench.externalDiffDialogTitle': 'External disk changes diff',
+    'editor.testbench.externalDiffEmpty':
+      'No external disk differences remain; the workbench baseline matches disk.',
+    'editor.testbench.externalUnsavedTitle': 'Unsaved in-memory edits detected',
+    'editor.testbench.externalUnsavedBody':
+      'This project has both unsaved in-memory edits and external disk modifications. Choose to keep your in-memory edits (syncing application sources without overwriting in-memory changes), compare the disk diff first, or cancel to leave both disk and memory untouched.',
+    'editor.testbench.externalKeptNotice':
+      'Kept unsaved in-memory edits and synced disk application sources; save your configuration to rebuild.',
+    'editor.testbench.signalRawUnit': 'raw',
+    'editor.testbench.signalWideExactHint':
+      'Exact numeric input only (raw) for signals wider than 32 bits',
     'editor.testbench.runtimeErrorTitle': 'Frame parameter or runtime request error',
     'editor.testbench.runtimeErrorHint':
       'The virtual ECU session is running; no toolchain changes are needed. Fix the frame parameters below and resend.',

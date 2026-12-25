@@ -139,6 +139,11 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("run_toolchain_doctor:"));
     assert!(generated.contains("run_toolchain_smoke:"));
     assert!(generated.contains("restart_virtual_ecu:"));
+    assert!(generated.contains("inspect_external_source_changes:"));
+    assert!(generated.contains("reload_external_sources:"));
+    assert!(generated.contains("export type ExternalSourceCheck ="));
+    assert!(generated.contains("export type ExternalReloadMode ="));
+    assert!(generated.contains("export type ExternalReloadOutcome ="));
     assert!(generated.contains("virtual_ecu_set_comm_request:"));
     assert!(generated.contains("virtual_ecu_inject_nm_frame:"));
     assert!(generated.contains("virtual_ecu_inject_bus_off:"));
