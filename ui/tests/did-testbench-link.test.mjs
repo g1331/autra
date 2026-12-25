@@ -1299,6 +1299,80 @@ describe('PR #1145 Round-1 fixes: exact NRC matching, historical length separati
     expect(within(card1).getByTestId('tb-uds-card-length-1').textContent).not.toContain('预期');
   });
 
+  test('Fix 2c: no-focus rebuild with archived 0xF195 (4/4 B from #1) does NOT promote 0xF195 / 8 B into Monitor current target while Console defaults to 22 12 34', () => {
+    const v1Read = makeUdsDidReadResponse('41 42 43 44', {
+      epochMs: 20,
+      decodedU32: 0x41424344,
+    });
+    const v2Snap = makeSnapshotWithDidLength({
+      f195ByteLength: 8,
+      includeF195: true,
+      sessionId: 'build-v2',
+    });
+    expect(v2Snap.catalog.diagnostic.dids[0]).toMatchObject({ did: 0x1234, byteLength: 4 });
+    expect(v2Snap.catalog.diagnostic.dids[1]).toMatchObject({ did: 0xf195, byteLength: 8 });
+
+    const view = render(
+      React.createElement(TestbenchView, {
+        controller: mockController({
+          native: true,
+          workspace: mockWorkspace({ name: 'DidEcu', applicationInitialized: true }),
+          capabilities: mockCapabilities(),
+          projection: makeDidProjection(),
+          testbenchSnapshot: v2Snap,
+          testbenchBuildGeneration: 2,
+          testbenchFocus: null,
+          testbenchSelectedDid: null,
+          testbenchUdsHistory: [],
+          testbenchHistoricalUdsHistory: [
+            {
+              response: v1Read,
+              expectedBytes: 4,
+              buildGeneration: 1,
+              buildFingerprint: 'fp-v1',
+            },
+          ],
+        }),
+      }),
+    );
+
+    fireEvent.click(view.getByTestId('tb-uds-tab-did'));
+    fireEvent.click(view.getByTestId('tb-tab-uds'));
+
+    // Console defaults to catalog's first DID (0x1234, 4 B) -> Read button targets 22 12 34
+    const didPanel = view.getByTestId('tb-uds-panel-did');
+    const readBtn = within(didPanel).getByTestId('tb-uds-22-1234');
+    expect(readBtn.textContent).toContain('22 12 34');
+    expect(within(didPanel).queryByTestId('tb-uds-22-F195')).toBeNull();
+    expect(within(didPanel).getByTestId('tb-did-expected-len').textContent).toBe('预期长度 4 B');
+
+    // Monitor shows ONLY current build generation (#2), never mislabeling archived 0xF195 / 8 B as current target
+    const monitorTarget = view.getByTestId('tb-uds-monitor-current-target');
+    expect(within(monitorTarget).getByTestId('tb-uds-monitor-current-build').textContent).toBe(
+      '构建 #2',
+    );
+    expect(within(monitorTarget).queryByTestId('tb-uds-monitor-expected-len')).toBeNull();
+    expect(monitorTarget.textContent).not.toContain('0xF195');
+    expect(monitorTarget.textContent).not.toContain('8 B');
+
+    // Archived card still clearly identifies 0xF195, Build #1, and 4/4 B metadata
+    const card0 = view.getByTestId('tb-uds-card-0');
+    expect(card0.getAttribute('data-historical')).toBe('true');
+    expect(within(card0).getByTestId('tb-uds-historical-badge-0').textContent).toBe(
+      '历史记录 · 构建 #1',
+    );
+    expect(within(card0).getByTestId('tb-uds-card-payload-historical-0').textContent).toBe(
+      '旧构建 #1',
+    );
+    expect(card0.textContent).toContain('0xF195');
+    expect(card0.textContent).toContain('62 F1 95 41 42 43 44');
+    expect(within(card0).getByTestId('tb-uds-card-length-0').textContent).toBe(
+      '实际 4 B / 当时预期 4 B',
+    );
+    expect(card0.textContent).not.toContain('构建 #2');
+    expect(card0.textContent).not.toContain('8 B');
+  });
+
   test('Fix 3: raw multi-DID read (22 F1 95 F1 86 -> 62 F1 95 41 42 43 44 F1 86 01) does NOT render false 7 B / 4 B mismatch in UDS monitor', () => {
     const multiDidResp = {
       ...makeUdsDidReadResponse('41 42 43 44 F1 86 01', { epochMs: 30, decodedU32: null }),

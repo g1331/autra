@@ -105,42 +105,27 @@ export function TestbenchUdsMonitor({
   }, [udsHistory, diag]);
 
   const monitorTargetDid = useMemo(() => {
-    if (selectedDidTarget?.didHex) {
-      const targetNum = selectedDidTarget.didNumeric;
-      const inCatalog =
-        targetNum != null
-          ? diag?.dids.find((d) => d.did === targetNum)
-          : diag?.dids.find(
-              (d) => d.hex.toUpperCase() === selectedDidTarget.didHex.trim().toUpperCase(),
-            );
-      if (inCatalog) {
-        return {
-          hex: inCatalog.hex,
-          name: inCatalog.name,
-          expectedBytes: inCatalog.byteLength,
-        };
-      }
+    if (!selectedDidTarget?.didHex) return null;
+    const targetNum = selectedDidTarget.didNumeric;
+    const inCatalog =
+      targetNum != null
+        ? diag?.dids.find((d) => d.did === targetNum)
+        : diag?.dids.find(
+            (d) => d.hex.toUpperCase() === selectedDidTarget.didHex.trim().toUpperCase(),
+          );
+    if (inCatalog) {
       return {
-        hex: selectedDidTarget.didHex,
-        name: selectedDidTarget.didName,
-        expectedBytes: selectedDidTarget.expectedByteLength,
+        hex: inCatalog.hex,
+        name: inCatalog.name,
+        expectedBytes: inCatalog.byteLength,
       };
     }
-    const firstHistDid = historicalUdsHistory
-      .map((entry) => parseSingleDidReadRequest(entry.response.requestHex))
-      .find((did): did is number => did !== null);
-    if (firstHistDid != null) {
-      const inCatalog = diag?.dids.find((d) => d.did === firstHistDid);
-      if (inCatalog) {
-        return {
-          hex: inCatalog.hex,
-          name: inCatalog.name,
-          expectedBytes: inCatalog.byteLength,
-        };
-      }
-    }
-    return null;
-  }, [selectedDidTarget, diag, historicalUdsHistory]);
+    return {
+      hex: selectedDidTarget.didHex,
+      name: selectedDidTarget.didName,
+      expectedBytes: selectedDidTarget.expectedByteLength,
+    };
+  }, [selectedDidTarget, diag]);
 
   const displayHistory = useMemo(
     () => [
@@ -539,7 +524,7 @@ export function TestbenchUdsMonitor({
 
       {/* UDS Exchange History Feed */}
       <div className="tb-uds-detail">
-        {buildGeneration > 0 && (selectedDidTarget != null || historicalUdsHistory.length > 0) ? (
+        {buildGeneration > 0 && (monitorTargetDid != null || historicalUdsHistory.length > 0) ? (
           <div
             className="tb-uds-monitor-target-bar mono"
             data-testid="tb-uds-monitor-current-target"
