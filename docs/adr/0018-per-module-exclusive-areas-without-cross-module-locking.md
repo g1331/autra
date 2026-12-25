@@ -18,6 +18,7 @@
 ## 否决与后果
 
 - 否决保留单把共享递归锁、带锁序的多模块嵌套锁（关中断时间仍覆盖整条链），以及在取消接口内排空在途回调（会在回调合法重入取消时死锁）。
+- **主机仿真映射与目标端口的显式分层**：主机仿真适配层（`runtime/host/src/Can_HostLock.c`）有意保留“不同区嵌套立即失败”的严格单区检测作为主机侧架构守门偏离，以在全部原生 BSW 测试中机械保证第 2、3 条不变量；通用 Cortex-M 目标端口（`runtime/ports/cortex-m/`）通过统一的 `PRIMASK` 保存／恢复嵌套引擎完整满足 `SWS_Rte_07252`（不同区逆序嵌套）与 `SWS_Rte_07579`（Task／Category 1 ISR／Category 2 ISR 互斥），并与 `SuspendAllInterrupts`／`ResumeAllInterrupts` 共享单一嵌套所有权。
 - 细化 [ADR 0009](0009-standard-private-and-host-interface-separation.md) 第 6 条；历史旧共享锁兼容不保留（[ADR 0011](archive/0011-no-backward-compatibility-before-stable.md)）。
 
 ## 状态

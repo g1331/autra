@@ -14,7 +14,7 @@ SchM 由生成器输出：生命周期在 `SchM_Main.c`，声明在 `Rte_Main.h`
 | 只由声明 canEnter 的实体使用 | 已核对（BSWMD：`non_entering_functions` 只对模块源码中不进入本模块区的函数省略 canEnter，生成的包装函数保留；`prepared_bsw_entries_describe_actual_call_mechanisms_and_implementation_policy` 的 canEnter 断言）：SWS_Rte_CONSTR_09046、SWS_Rte_CONSTR_09048 |
 | 调用方不嵌套同一区 | 已核对（ADR 0018：模块不同时持有两个区；主机映射检测嵌套并终止，`test_host_boundaries.py` 的 `nest-strict`／`nest-same`）：SWS_Rte_CONSTR_09047 |
 | SchM_Init 之前可用 Enter／Exit | 已核对（源码：`Can_HostAreaEnter` 经 `InitOnceExecuteOnce`／`pthread_once` 自行初始化区锁，不依赖 `SchM_Init`）：SWS_Rte_07578 |
-| 不同区逆序嵌套；Task、Cat1、Cat2 上下文 | 差距 #202：SWS_Rte_07252、07579 |
+| 不同区逆序嵌套；Task、Cat1、Cat2 上下文 | 已核对（通用 Cortex-M 目标端口 `runtime/ports/cortex-m/` 统一 `PRIMASK` 嵌套实现覆盖全部 33/33 独占区，经 `test_cortex_m_port` 与 QEMU `mps2-an386` 探针 `SCHM_PRIMASK_PRESERVE`／`SCHM_REVERSE_NESTING`／`SCHM_CAT1_CAT2_ISR_MUTEX` 验证；主机仿真严格单区偏离已记入 ADR 0018）：SWS_Rte_07252、07579 |
 | EcuM 调用次序 | 已核对（源码：`Ecu_StackBootstrap` 在 StartupHook 中先调用 `SchM_Init`／`SchM_Start`，最后调用 `SchM_StartTiming`；`Ecu_StackRetire` 在 ShutdownHook 中先 `Rte_Stop`，最后 `SchM_Deinit`；`SchM_Init` 每进程只接受一次）：SWS_Rte_CONSTR_09055、SWS_Rte_CONSTR_09056、SWS_Rte_CONSTR_09057 |
 | SchM_GetVersionInfo | 不适用（配置：ECUC_Rte_09062=true）：SWS_Rte_91174、07278、07279、07280、07281 |
 
@@ -23,4 +23,4 @@ SchM 由生成器输出：生命周期在 `SchM_Main.c`，声明在 `Rte_Main.h`
 ## 差距
 
 - **SchM_GetVersionInfo**：RteBswGeneral 与其必填 RteSchMVersionInfoApi 已进入内置定义，所选配置为 false；参数处拒绝 true 的证据在 `integration/rte.rs`。不生成无条件版本 API。R24-11 RTE p954 要求返回的 build version 同时依赖生成器版本与输入配置，不能单用 Cargo、头中的实现版本或 BSWMD 的 DOC-REVISION；启用 API 前须与 #59 的真实身份及 build-version 方案一起闭合。
-- **嵌套与中断上下文**：见 #202。
+- **嵌套与中断上下文**：SchM 通用 Cortex-M 目标机制与主机严格单区偏离已分别在 `runtime/ports/cortex-m/` 与 ADR 0018 中落地并经 QEMU `mps2-an386` 实证；其余具体通信模块在目标 ISR 上下文中的回调重入仍由 #202 跟踪至 M5 实物验证。

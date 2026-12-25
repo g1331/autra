@@ -123,10 +123,13 @@ PASSING_PROBE_OUTPUT = """\
 PROBE_BEGIN target=cortex-m machine=mps2-an386
 CHECK SYSTICK_PENDSV PASS ticks=6 switches=6 task_a=3 task_b=3
 CHECK NVIC_BASEPRI_PREEMPT PASS irq0=2 irq1=1 ipsr=16
-CHECK SCHM_NESTING PASS depth_peak=2 deferred_before_outer=0 fired_after_outer=1
+CHECK SCHM_PRIMASK_PRESERVE PASS primask_kept=1 unmatched=1 stricter_basepri=0x00000020
+CHECK SCHM_REVERSE_NESTING PASS depth_peak=3 lifo_fired=2 interleaved_masked=1
+CHECK SCHM_CAT1_CAT2_ISR_MUTEX PASS torn=0 seq=6 cat1_ipsr=16 cat2_ipsr=17
 CHECK BSW_SMOKE PASS crc8=75 crc32=3421780262
 CHECK STACK_BOUNDARY PASS msp_used=384 msp_total=4096 task_a_used=256 task_a_total=2048 task_b_used=192 task_b_total=2048
-PROBE_SUMMARY PASS passed=5 failed=0
+CHECK OS_SHUTDOWN_HALT PASS primask=1 halt_iters=2 irq0=0 irq1=0 reason=7
+PROBE_SUMMARY PASS passed=8 failed=0
 """
 
 
@@ -169,6 +172,10 @@ class BaremetalToolingTests(unittest.TestCase):
     def test_repository_target_sources_have_zero_host_header_leaks(self):
         paths = collect_target_source_paths(gendata_dir=None)
         self.assertGreater(len(paths), 30)
+        self.assertTrue(
+            any("runtime/ports/cortex-m/" in p.as_posix() for p in paths),
+            "runtime/ports/cortex-m/ must be included in bare-metal header leak scan",
+        )
         leaks = scan_source_includes(paths)
         self.assertEqual(leaks, [], f"Unexpected host header leaks: {leaks}")
 
@@ -279,11 +286,11 @@ class BaremetalToolingTests(unittest.TestCase):
 
         # Single failed check
         failed_check = PASSING_PROBE_OUTPUT.replace(
-            "CHECK SCHM_NESTING PASS", "CHECK SCHM_NESTING FAIL"
-        ).replace("PROBE_SUMMARY PASS passed=5 failed=0", "PROBE_SUMMARY FAIL passed=4 failed=1")
+            "CHECK SCHM_REVERSE_NESTING PASS", "CHECK SCHM_REVERSE_NESTING FAIL"
+        ).replace("PROBE_SUMMARY PASS passed=8 failed=0", "PROBE_SUMMARY FAIL passed=7 failed=1")
         schm_fail = parse_probe_output(failed_check, exit_code=1)
         self.assertFalse(schm_fail.passed)
-        self.assertTrue(any("SCHM_NESTING" in e for e in schm_fail.errors))
+        self.assertTrue(any("SCHM_REVERSE_NESTING" in e for e in schm_fail.errors))
 
         # Hardware fault
         fault = parse_probe_output("PROBE_BEGIN target=cortex-m\nPROBE_FAULT HARDFAULT\n", exit_code=1)
@@ -295,6 +302,17 @@ class BaremetalToolingTests(unittest.TestCase):
         stack_fail = parse_probe_output(zero_stack, exit_code=0)
         self.assertFalse(stack_fail.passed)
         self.assertTrue(any("out-of-bounds watermark" in e for e in stack_fail.errors))
+
+        # Bogus OS_SHUTDOWN_HALT without proven halt loop iterations or PRIMASK=1 rejected
+        no_loop_halt = PASSING_PROBE_OUTPUT.replace("halt_iters=2", "halt_iters=1")
+        halt_fail = parse_probe_output(no_loop_halt, exit_code=0)
+        self.assertFalse(halt_fail.passed)
+        self.assertTrue(any("halt_iters>=2" in e for e in halt_fail.errors))
+
+        unmasked_halt = PASSING_PROBE_OUTPUT.replace("primask=1", "primask=0")
+        unmasked_fail = parse_probe_output(unmasked_halt, exit_code=0)
+        self.assertFalse(unmasked_fail.passed)
+        self.assertTrue(any("primask=1" in e for e in unmasked_fail.errors))
 
     def test_summary_markdown_renders_tables_and_scope_boundary(self):
         policy = load_budget_policy(DEFAULT_BUDGET_POLICY)
@@ -308,7 +326,8 @@ class BaremetalToolingTests(unittest.TestCase):
         md = render_summary_markdown(budget, probe, [], cpu="cortex-m4", machine="mps2-an386")
         self.assertIn("Per-Module Static Footprint", md)
         self.assertIn("`autra_gendata`", md)
-        self.assertIn("`SCHM_NESTING`", md)
+        self.assertIn("`SCHM_REVERSE_NESTING`", md)
+        self.assertIn("`OS_SHUTDOWN_HALT`", md)
         self.assertIn("M5", md)
 
     def test_s32k144_profile_resolution_and_backward_compatibility(self):

@@ -1,0 +1,75 @@
+# Reusable CMake library definition for Autra's generic ARMv7-M Cortex-M target port.
+#
+# Consumers may either `include(path/to/runtime/ports/cortex-m/autra_target_cortex_m.cmake)`
+# or `add_subdirectory(path/to/runtime/ports/cortex-m <build_dir>)`.
+#
+# Optional caller-supplied CMake variables (set before including/adding):
+#   AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS  Include directories providing Platform_Types.h,
+#                                        Std_Types.h, Os_Types.h, Os_MemMap.h, Rte_MemMap.h
+#   AUTRA_CORTEXM_ENABLE_SHUTDOWN_LOOP_HOOK  ON only for test/probe ELFs inspecting ShutdownOS
+#   AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS    ON (default) to emit direct OS wrappers alongside Os_Implementation_*
+#   AUTRA_CORTEXM_CAT2_BASEPRI           Override SuspendOSInterrupts BASEPRI threshold (default 0x40u)
+
+if(TARGET autra_target_cortex_m)
+    return()
+endif()
+
+option(AUTRA_CORTEXM_ENABLE_SHUTDOWN_LOOP_HOOK
+    "Enable halt-loop observer callback inside ShutdownOS (test/probe images only)"
+    OFF
+)
+option(AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS
+    "Emit direct AUTOSAR OS wrapper symbols alongside Os_Implementation_* entry points"
+    ON
+)
+set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS "" CACHE STRING
+    "Include directories supplying AUTOSAR Platform/Std/Os/Rte_MemMap headers"
+)
+set(AUTRA_CORTEXM_CAT2_BASEPRI "" CACHE STRING
+    "Optional BASEPRI mask threshold override for SuspendOSInterrupts (e.g. 0x40u)"
+)
+
+set(_autra_cortexm_root "${CMAKE_CURRENT_LIST_DIR}")
+
+add_library(autra_target_cortex_m STATIC
+    "${_autra_cortexm_root}/src/Target_CortexM_SchM.c"
+    "${_autra_cortexm_root}/src/Target_CortexM_SchM_Areas.c"
+    "${_autra_cortexm_root}/src/Target_CortexM_Os.c"
+)
+
+target_include_directories(autra_target_cortex_m
+    PUBLIC
+        "${_autra_cortexm_root}/include"
+        ${AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS}
+    PRIVATE
+        "${_autra_cortexm_root}/src"
+)
+
+target_compile_features(autra_target_cortex_m PRIVATE c_std_99)
+
+if(AUTRA_CORTEXM_ENABLE_SHUTDOWN_LOOP_HOOK)
+    target_compile_definitions(autra_target_cortex_m PRIVATE
+        TARGET_CORTEXM_OS_SHUTDOWN_LOOP_HOOK=STD_ON
+    )
+endif()
+
+if(NOT AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS)
+    target_compile_definitions(autra_target_cortex_m PRIVATE
+        TARGET_CORTEXM_PROVIDE_OS_WRAPPERS=STD_OFF
+    )
+endif()
+
+if(AUTRA_CORTEXM_CAT2_BASEPRI)
+    target_compile_definitions(autra_target_cortex_m PUBLIC
+        "TARGET_CORTEXM_OS_CAT2_BASEPRI=${AUTRA_CORTEXM_CAT2_BASEPRI}"
+    )
+endif()
+
+if(NOT MSVC)
+    target_compile_options(autra_target_cortex_m PRIVATE
+        -std=c99
+        -Wall
+        -Wextra
+        -Werror
+    )
+endif()

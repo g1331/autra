@@ -12,8 +12,8 @@
 | QEMU 仿真机型 | `mps2-an386`（Cortex-M4，CMSDK APB UART0 @ `0x40004000`）；`cortex-m7` 交叉编译与预算对等校验对应 `mps2-an500` |
 | 链接脚本窗口（`mps2_an386.ld`） | `FLASH 512 KiB @ 0x00000000`、`RAM 128 KiB @ 0x20000000`（含 4 KiB 8 字节对齐 MSP 栈 `.stack`），映射 `.isr_vector`、`.text`/`.rte_code`/`.os_code`、`.rodata`/`.data.rel.ro`、`.data`、`.bss`/`.os_vec` |
 | 全量协议栈预算闭包（`autra_bsw_mcal_stack`） | 交叉编译全部 16 个 `runtime/bsw/*/*/src/*.c` 与 2 个 `runtime/mcal/*/src/*.c`，由 CMake 暂存 `runtime/common/include/`（排除 x64 `Platform_Types.h`）并强制解析至 32 位裸机 `Platform_Types.h`（`CPU_TYPE_32`） |
-| Config-Only 联编闭包（`autra_gendata_archive` + `autra_baremetal_probe.elf`） | 由 `core` 实时导出 `standard-ecu` Config-Only 产物，复用 `autra_gendata.cmake` 接缝与裸机目标桩（freestanding `memcpy`/`memset`/`memcmp`、`Det_Platform*`、`Fls_HostSector*` RAM 桩、`BASEPRI`-backed `SchM`）编链为可运行的 `.elf` 与 `.map` |
-| OS 边界说明 | `runtime/os/src/*.c` 当前绑定宿主机 `Os_HostTypes.h` 与仅含 Posix / MinGW 端口的 `third_party/freertos/`；裸机探针复用 `runtime/os/include/` 公共头接口并在 `tests/baremetal/cortex-m/src/cortex_m_port.c` 提供最小 Cortex-M NVIC / `BASEPRI` / `SysTick` / `PendSV` 调度核心 |
+| Config-Only 联编闭包（`autra_gendata_archive` + `autra_target_cortex_m` + `autra_baremetal_probe.elf`） | 由 `core` 实时导出 `standard-ecu` Config-Only 产物，复用 `autra_gendata.cmake` 接缝、通用 Apache-2.0 目标端口 `runtime/ports/cortex-m/`（统一 `PRIMASK` 嵌套 33/33 `SchM` 独占区与 `SWS_Os_00425` `ShutdownOS` 停机）与裸机探针桩（freestanding `memcpy`/`memset`/`memcmp`、`Det_Platform*`、`Fls_HostSector*` RAM 桩）编链为可运行的 `.elf` 与 `.map` |
+| OS 边界说明 | `runtime/os/src/*.c` 当前绑定宿主机 `Os_HostTypes.h` 与仅含 Posix / MinGW 端口的 `third_party/freertos/`；通用 Cortex-M 中断屏蔽与 `ShutdownOS` 停机实现由 `runtime/ports/cortex-m/` 提供，裸机探针在 `tests/baremetal/cortex-m/src/cortex_m_port.c` 补充最小 NVIC / `SysTick` / `PendSV` 调度核心 |
 
 ## 2. 零宿主机头泄漏与静态 Flash / RAM 预算门禁
 
@@ -30,15 +30,18 @@
 
 ## 3. QEMU Cortex-M 硬件中断抢占与栈边界门禁
 
-在 `qemu-system-arm -M mps2-an386 -cpu cortex-m4 -nographic -monitor none -serial stdio -semihosting-config enable=on,target=native` 下运行 `autra_baremetal_probe.elf`（Python runner 附 15 秒硬超时），顺序执行 5 项结构化断言并通过 UART0 输出结果、经 ARM semihosting `SYS_EXIT`（`bkpt #0xAB`）返回确定性退出码（0 成功 / 非 0 失败）：
+在 `qemu-system-arm -M mps2-an386 -cpu cortex-m4 -nographic -monitor none -serial stdio -semihosting-config enable=on,target=native` 下运行 `autra_baremetal_probe.elf`（Python runner 附 15 秒硬超时），顺序执行 8 项结构化断言并通过 UART0 输出结果、经 ARM semihosting `SYS_EXIT`（`bkpt #0xAB`）返回确定性退出码（0 成功 / 非 0 失败）：
 
 | 断言 | 验证内容 |
 | --- | --- |
 | `SYSTICK_PENDSV` | 真实 `SysTick`（`0xE000E010`）定时触发并置位 `ICSR.PENDSVSET`，驱动最低优先级 `PendSV` 在双任务 8 字节对齐 `PSP` 栈之间完成真实上下文切换（核验 `CONTROL.SPSEL == 1`、节拍数与切换次数） |
 | `NVIC_BASEPRI_PREEMPT` | 在运行中的 `PSP` 任务期间经 `NVIC->ISPR` 触发高优先级外部中断 `IRQ0`（`0x40`），实证真实硬件 **ISR2 抢占 Task**（`IPSR == 16`）；随后置 `BASEPRI = 0x60`，实证同级 `IRQ1`（`0x60`）保持屏蔽而更高优先级 `IRQ0`（`0x40`）仍立即抢占，清零 `BASEPRI` 后 `IRQ1` 立即执行 |
-| `SCHM_NESTING` | 双层嵌套调用 `SchM_Enter_Det_DET_STATE()` 与 `SchM_Enter_Com_COM_STATE()`（驱动 `BASEPRI = 0x40` 嵌套计数），在内层持有期间挂起 `IRQ1`（`0x60`），实证**内层 `SchM_Exit` 不提前解锁（`IRQ1` 仍未执行），外层 `SchM_Exit` 恢复 `BASEPRI = 0` 后 `IRQ1` 立即抢占** |
+| `SCHM_PRIMASK_PRESERVE` | 外层已置 `PRIMASK = 1`（及非嵌套 `DisableAllInterrupts`／`EnableAllInterrupts`）时嵌套进出 `SchM`，实证最外层退出后保持 `PRIMASK == 1` 且挂起的 Cat1（`0x20`）／Cat2（`0x60`）中断不提前触发；同时验证空栈 `SchM_Exit` 不下溢解掩以及 `SuspendOSInterrupts` 不降低更严格的既有 `BASEPRI` |
+| `SCHM_REVERSE_NESTING` | 覆盖三层逆序嵌套（`Det -> Com -> CanIf`）、非 LIFO 交错退出（`Enter A -> Enter B -> Exit A -> Exit B`）以及 `SchM_Enter -> SuspendAllInterrupts -> SchM_Exit -> ResumeAllInterrupts` 统一所有权交错，实证在最外层退出前 Cat1／Cat2 中断始终保持屏蔽 |
+| `SCHM_CAT1_CAT2_ISR_MUTEX` | 实证 Task 持 `SchM` 期间同时互斥阻塞 Cat1（`0x20`）与 Cat2（`0x60`）中断，以及 Cat2 持 `SchM` 期间阻塞 Cat1、出区后 Cat1 立即抢占 Cat2 且共享状态零撕裂（`torn=0`） |
 | `BSW_SMOKE` | 在 Cortex-M4 裸机指令流中直接运行已链接的 `Det_Init` 与 `Crc_CalculateCRC8` / `Crc_CalculateCRC32` 标准测试向量 |
 | `STACK_BOUNDARY` | 启动前在 MSP（4 KiB）与 Task A / Task B 的 PSP（各 2 KiB）栈底预填 `0xA55A5AA5` canary 与全栈 watermark，结束时核验三段栈底 64 字节 canary 完好且实测高水位字节数满足 `0 < used < total` |
+| `OS_SHUTDOWN_HALT` | 末尾调用 `ShutdownOS(E_OS_STATE)`，在 `ShutdownHook` 内故意重新开中断（`PRIMASK = 0`）后返回，实证 `Os_Implementation_ShutdownOS` 强制重新关中断（`PRIMASK = 1`）、停止 SysTick 并进入真实 `wfi` 死循环至少两轮迭代（期间挂起 Cat1／Cat2 均不触发，且永不返回调用方） |
 
 ## 4. 本地与 CI 运行方式
 

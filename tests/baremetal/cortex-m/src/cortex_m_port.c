@@ -50,10 +50,6 @@ static boolean probe_scheduler_started = FALSE;
 static volatile uint32 probe_systick_count = 0U;
 static volatile uint32 probe_pendsv_switches = 0U;
 
-static volatile uint32 probe_schm_depth = 0U;
-static volatile uint32 probe_schm_peak_depth = 0U;
-static volatile uint32 probe_schm_saved_basepri = 0U;
-
 static void (*probe_irq0_callback)(void) = NULL;
 static void (*probe_irq1_callback)(void) = NULL;
 
@@ -166,33 +162,6 @@ void CortexM_WriteBasepri(uint32 priority_value)
                      : "r"(priority_value)
                      : "memory");
 }
-
-void CortexM_SchMEnter(void)
-{
-    if (probe_schm_depth == 0U) {
-        probe_schm_saved_basepri = CortexM_ReadBasepri();
-        CortexM_WriteBasepri(CORTEX_M_PRIO_SCHM_MASK);
-    }
-    probe_schm_depth += 1U;
-    if (probe_schm_depth > probe_schm_peak_depth) {
-        probe_schm_peak_depth = probe_schm_depth;
-    }
-}
-
-void CortexM_SchMExit(void)
-{
-    if (probe_schm_depth == 0U) {
-        return;
-    }
-    probe_schm_depth -= 1U;
-    if (probe_schm_depth == 0U) {
-        CortexM_WriteBasepri(probe_schm_saved_basepri);
-    }
-}
-
-uint32 CortexM_SchMGetDepth(void) { return probe_schm_depth; }
-
-uint32 CortexM_SchMGetPeakDepth(void) { return probe_schm_peak_depth; }
 
 void CortexM_NvicConfigureIrq(uint32 irq_number, uint8 priority)
 {
