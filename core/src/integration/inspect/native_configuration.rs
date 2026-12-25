@@ -175,13 +175,15 @@ pub(in crate::integration) fn consumer_objects(
         if graph
             .text(module, "DEFINITION-REF")
             .is_some_and(|definition| {
-                [
-                    "Adc", "Can", "CanIf", "CanTp", "CanTrcv", "Com", "ComM", "BswM", "Dcm", "Det",
-                    "Dio", "EcuC", "EcuM", "Gpt", "IoHwAb", "Lin", "LinIf", "LinSM", "LinTrcv",
-                    "Os", "PduR", "Pwm", "Rte", "CanSM", "CanNm", "Nm", "Wdg", "WdgIf", "WdgM",
-                ]
-                .iter()
-                .any(|name| definition.strip_prefix("/AUTOSAR/EcucDefs/") == Some(*name))
+                definition == "/AUTOSAR_Autra/EcucDefs/OsekNm"
+                    || [
+                        "Adc", "Can", "CanIf", "CanTp", "CanTrcv", "Com", "ComM", "BswM", "Dcm",
+                        "Det", "Dio", "EcuC", "EcuM", "Gpt", "IoHwAb", "Lin", "LinIf", "LinSM",
+                        "LinTrcv", "Os", "PduR", "Pwm", "Rte", "CanSM", "CanNm", "Nm", "Wdg",
+                        "WdgIf", "WdgM",
+                    ]
+                    .iter()
+                    .any(|name| definition.strip_prefix("/AUTOSAR/EcucDefs/") == Some(*name))
             })
         {
             roots.push(module);

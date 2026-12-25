@@ -136,8 +136,12 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
     // direct Com Rx timeout-to-Dem event binding, allowlisted host XCP RAM windows,
     // and vendor-specific IoHwAb ECUC mappings (SWS_IOHardwareAbstraction has no
     // standardized ECUC-MODULE-DEF in MOD) up to the implementation.
+    let autra_companion_oseknm = |id: &str| {
+        id == "/AUTOSAR_Autra/EcucDefs/OsekNm" || id.starts_with("/AUTOSAR_Autra/EcucDefs/OsekNm/")
+    };
     let autra_host_extension = |id: &str| {
-        id == "/AUTOSAR/EcucDefs/IoHwAb"
+        autra_companion_oseknm(id)
+            || id == "/AUTOSAR/EcucDefs/IoHwAb"
             || id.starts_with("/AUTOSAR/EcucDefs/IoHwAb/")
             || matches!(
                 id,
@@ -279,6 +283,55 @@ fn fixed_r24_11_mod_agrees_on_ecuc_integer_precision_enum_and_default() {
     assert!(
         defaults > 0 && without_defaults > 0,
         "expected to compare parameters with and without a declared default"
+    );
+    // Companion OSEK Direct NM 2.5.3 definitions live exclusively under /AUTOSAR_Autra/EcucDefs/OsekNm;
+    // verify the exact subtree and cross-module /AUTOSAR/EcucDefs/ reference targets separately.
+    let oseknm_entries: std::collections::BTreeSet<_> = catalog
+        .definitions()
+        .map(|entry| entry.definition_id.as_str())
+        .filter(|id| autra_companion_oseknm(id))
+        .collect();
+    let expected_oseknm: std::collections::BTreeSet<_> = [
+        "/AUTOSAR_Autra/EcucDefs/OsekNm",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmMainFunctionPeriod",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmDevErrorDetect",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmVersionInfoApi",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmPassiveModeEnabled",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmComControlEnabled",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmUserDataEnabled",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmComMNetworkHandleRef",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmNodeId",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmBaseId",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmTypTime",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmMaxTime",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmErrorTime",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmWaitBusSleepTime",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmRxLimit",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmTxLimit",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmUserDataInitValue",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmRxPdu",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmRxPdu/OsekNmRxPduId",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmRxPdu/OsekNmRxPduRef",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmTxPdu",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmTxPdu/OsekNmTxConfirmationPduId",
+        "/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmTxPdu/OsekNmTxPduRef",
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(oseknm_entries, expected_oseknm);
+    assert!(
+        catalog
+            .definitions()
+            .filter(|entry| entry.definition_id.starts_with("/AUTOSAR_Autra/"))
+            .all(|entry| autra_companion_oseknm(&entry.definition_id)),
+        "unexpected /AUTOSAR_Autra/ definition outside /AUTOSAR_Autra/EcucDefs/OsekNm"
+    );
+    assert!(
+        catalog
+            .get("/AUTOSAR/EcucDefs/Nm/NmChannelConfig/NmBusType/NmGenericBusNmConfig")
+            .is_some()
     );
     eprintln!("R24-11 default comparison: {defaults} declared, {without_defaults} absent");
 }

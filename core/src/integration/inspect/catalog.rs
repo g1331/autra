@@ -299,6 +299,7 @@ pub(in crate::integration) fn bsw_catalog(
     let network_modules = [
         ("CanSM", !mode.network.can_sm.is_empty()),
         ("CanNm", !mode.network.can_nm.is_empty()),
+        ("OsekNm", !mode.network.osek_nm.is_empty()),
         (
             "Nm",
             graph
@@ -543,6 +544,7 @@ pub(in crate::integration) fn module_id(module: &str) -> Option<u32> {
         "CanIf" => Some(60),
         "CanSM" => Some(140),
         "CanNm" => Some(31),
+        "OsekNm" => Some(2048),
         "Nm" => Some(29),
         "CanTp" => Some(35),
         "Crc" => Some(201),
@@ -616,6 +618,7 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
     if let Some(service) = symbol
         .strip_prefix("Nm_")
         .or_else(|| symbol.strip_prefix("CanNm_"))
+        .or_else(|| symbol.strip_prefix("OsekNm_"))
     {
         match service {
             "GetUserData"
@@ -624,7 +627,8 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
             | "GetPduData"
             | "GetNodeIdentifier"
             | "GetLocalNodeIdentifier"
-            | "GetState" => {
+            | "GetState"
+            | "HasChannel" => {
                 return (true, true);
             }
             "SetUserData"
@@ -635,7 +639,9 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
             | "NetworkRelease"
             | "RepeatMessageRequest"
             | "DisableCommunication"
-            | "EnableCommunication" => return (true, false),
+            | "EnableCommunication"
+            | "SetRxDisabled"
+            | "BusOff" => return (true, false),
             _ => {}
         }
     }
@@ -791,6 +797,7 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
                 | "BswM_ComM_CurrentMode"
                 | "LSduR_PduRTransmit"
                 | "LSduR_CanTpTransmit"
+                | "LSduR_OsekNmTransmit"
                 | "LSduR_CanIfRxIndication"
                 | "LSduR_CanIfTxConfirmation"
                 | "LSduR_CanIfTriggerTransmit"

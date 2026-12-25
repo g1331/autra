@@ -30,6 +30,11 @@
 #endif
 #if (ECU_CANNM_ENABLED == STD_ON)
 #include "SchM_CanNm.h"
+#endif
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#include "SchM_OsekNm.h"
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #include "SchM_Nm.h"
 #endif
 
@@ -81,7 +86,7 @@ SchM_Exit_CanSM_CANSM_STATE(void)
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
 RTE_Rte_CODE void
@@ -94,7 +99,12 @@ SchM_Exit_Nm_NM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_NM);
 }
-
+#define RTE_Rte_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON)
+#define RTE_Rte_START_SEC_CODE
+#include "Rte_MemMap.h"
 RTE_Rte_CODE void
 SchM_Enter_CanNm_CANNM_STATE(void)
 {
@@ -105,6 +115,23 @@ RTE_Rte_CODE void
 SchM_Exit_CanNm_CANNM_STATE(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_CANNM);
+}
+#define RTE_Rte_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#endif
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#define RTE_Rte_START_SEC_CODE
+#include "Rte_MemMap.h"
+RTE_Rte_CODE void
+SchM_Enter_OsekNm_OSEKNM_STATE(void)
+{
+    Can_HostAreaEnter(CAN_HOST_AREA_OSEKNM);
+}
+
+RTE_Rte_CODE void
+SchM_Exit_OsekNm_OSEKNM_STATE(void)
+{
+    Can_HostAreaExit(CAN_HOST_AREA_OSEKNM);
 }
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"

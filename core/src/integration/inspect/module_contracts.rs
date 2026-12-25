@@ -192,6 +192,7 @@ pub(in crate::integration) fn declarations(
             .trim_start_matches("CANIF_CODE ")
             .trim_start_matches("CANSM_CODE ")
             .trim_start_matches("CANNM_CODE ")
+            .trim_start_matches("OSEKNM_CODE ")
             .trim_start_matches("NM_CODE ")
             .trim_start_matches("CANTP_CODE ")
             .trim_start_matches("COM_CODE ")

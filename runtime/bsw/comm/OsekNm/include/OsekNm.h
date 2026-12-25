@@ -200,6 +200,16 @@ OSEKNM_CODE Std_ReturnType OsekNm_EnableCommunication(NetworkHandleType nmChanne
  */
 OSEKNM_CODE void OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
 
+/** Report whether a ComM channel handle is managed by OsekNm without reporting DET.
+ * @param[in] nmChannelHandle ComM channel handle to query.
+ * @return TRUE when initialized and configured on OsekNm, FALSE otherwise.
+ * Preconditions: None.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: None.
+ */
+OSEKNM_CODE boolean OsekNm_HasChannel(NetworkHandleType nmChannelHandle);
+
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
 

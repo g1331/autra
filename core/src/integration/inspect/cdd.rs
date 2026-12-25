@@ -226,30 +226,52 @@ impl Cdd {
     }
 }
 
-fn check_metadata(graph: &Graph, pdu: usize) -> Result<(), Vec<PlanDiagnostic>> {
+pub(super) fn check_can_id_32_metadata(
+    graph: &Graph,
+    pdu: usize,
+    require_can_if_explicit: bool,
+) -> Result<(), Vec<PlanDiagnostic>> {
     let metadata =
         reference(graph, pdu, "MetaDataTypeRef").ok_or_else(|| fail(graph, pdu, "CDD_METADATA"))?;
     let items: Vec<_> = containers(graph, "MetaDataItem")
         .filter(|item| graph.within(*item, metadata))
         .collect();
-    if !matches!(items.as_slice(), [item]
-        if value(graph, *item, "MetaDataItemType", false) == Some("CAN_ID_32") &&
-            integer(graph, *item, "MetaDataItemLength") == Some(4))
-        || !containers(graph, "PduRGeneral")
-            .any(|index| enabled(graph, index, "PduRMetaDataSupport"))
-        || containers(graph, "CanIfPublicCfg").any(|index| {
+    let can_if_ok = if require_can_if_explicit {
+        containers(graph, "CanIfPublicCfg")
+            .any(|index| enabled(graph, index, "CanIfMetaDataSupport"))
+    } else {
+        !containers(graph, "CanIfPublicCfg").any(|index| {
             matches!(
                 value(graph, index, "CanIfMetaDataSupport", false),
                 Some("false" | "0")
             )
         })
+    };
+    if !matches!(items.as_slice(), [item]
+        if value(graph, *item, "MetaDataItemType", false) == Some("CAN_ID_32") &&
+            integer(graph, *item, "MetaDataItemLength") == Some(4))
+        || !can_if_ok
     {
         return Err(fail(graph, metadata, "CDD_METADATA"));
     }
     Ok(())
 }
 
-fn inspect_filter(graph: &Graph, rx: usize, id: u32) -> Result<Filter, Vec<PlanDiagnostic>> {
+fn check_metadata(graph: &Graph, pdu: usize) -> Result<(), Vec<PlanDiagnostic>> {
+    check_can_id_32_metadata(graph, pdu, false)?;
+    let metadata =
+        reference(graph, pdu, "MetaDataTypeRef").ok_or_else(|| fail(graph, pdu, "CDD_METADATA"))?;
+    if !containers(graph, "PduRGeneral").any(|index| enabled(graph, index, "PduRMetaDataSupport")) {
+        return Err(fail(graph, metadata, "CDD_METADATA"));
+    }
+    Ok(())
+}
+
+pub(super) fn inspect_filter(
+    graph: &Graph,
+    rx: usize,
+    id: u32,
+) -> Result<Filter, Vec<PlanDiagnostic>> {
     let range = containers(graph, "CanIfRxPduCanIdRange").find(|range| graph.within(*range, rx));
     let mask = integer(graph, rx, "CanIfRxPduCanIdMask");
     let max = if id & EXTENDED != 0 {
@@ -342,8 +364,26 @@ fn intersects_mask(lower: u32, upper: u32, base: u32, mask: u32) -> bool {
     })
 }
 
-fn overlaps(a: &CddRoute, b: &CddRoute) -> bool {
-    if (a.can_id & EXTENDED) != (b.can_id & EXTENDED)
+pub(super) struct RxRouteCheck<'a> {
+    pub can_if_pdu: &'a str,
+    pub channel: &'a str,
+    pub can_id: u32,
+    pub accepts_fd: bool,
+    pub filter: Filter,
+    pub strict_against_exact: bool,
+}
+
+fn filter_matches_exact(base: u32, filter: Filter, exact: u32) -> bool {
+    match filter {
+        Filter::Exact => base == exact,
+        Filter::Range(end) => base <= exact && exact <= end,
+        Filter::Mask(mask) => (exact & mask) == (base & mask),
+    }
+}
+
+fn routes_conflict(a: &RxRouteCheck<'_>, a_hrh: usize, b: &RxRouteCheck<'_>, b_hrh: usize) -> bool {
+    if a.channel != b.channel
+        || (a.can_id & EXTENDED) != (b.can_id & EXTENDED)
         || ((a.can_id & FD != b.can_id & FD) && !a.accepts_fd && !b.accepts_fd)
     {
         return false;
@@ -351,19 +391,26 @@ fn overlaps(a: &CddRoute, b: &CddRoute) -> bool {
     let base = a.can_id & EXTENDED_MAX;
     let other = b.can_id & EXTENDED_MAX;
     match (a.filter, b.filter) {
+        (Filter::Exact, Filter::Exact) => false,
         (Filter::Range(end), Filter::Range(other_end)) => base <= other_end && other <= end,
         (Filter::Mask(mask), Filter::Mask(other_mask)) => ((base ^ other) & mask & other_mask) == 0,
         (Filter::Range(end), Filter::Mask(mask)) => intersects_mask(base, end, other, mask),
         (Filter::Mask(mask), Filter::Range(end)) => intersects_mask(other, end, base, mask),
-        _ => false, // An exact PDU owns the frame ahead of range or mask fallback.
+        (Filter::Exact, filter) => {
+            (a_hrh != b_hrh || b.strict_against_exact) && filter_matches_exact(other, filter, base)
+        }
+        (filter, Filter::Exact) => {
+            (a_hrh != b_hrh || a.strict_against_exact) && filter_matches_exact(base, filter, other)
+        }
     }
 }
 
 pub(super) fn validate_receives(
     graph: &Graph,
     routes: &[super::routing::PduRoute],
+    osek_nm: &[super::network_management::OsekNmChannel],
+    all_rx: &[RxRouteCheck<'_>],
 ) -> Result<(), Vec<PlanDiagnostic>> {
-    let mut filters: BTreeMap<usize, Vec<&CddRoute>> = BTreeMap::new();
     let mut configured = BTreeSet::new();
     let mut metadata_pdus = BTreeSet::new();
     for route in routes
@@ -371,6 +418,9 @@ pub(super) fn validate_receives(
         .filter(|route| route.receive && route.cdd.is_some())
     {
         metadata_pdus.insert(route.pdu.as_str());
+    }
+    for nm in osek_nm {
+        metadata_pdus.insert(nm.rx_pdu.as_str());
     }
     for pdu in containers(graph, "Pdu") {
         if value(graph, pdu, "MetaDataTypeRef", true).is_some()
@@ -384,15 +434,24 @@ pub(super) fn validate_receives(
         .filter(|route| route.receive)
         .filter_map(|route| route.cdd.as_ref())
     {
-        let index = graph.index(&route.can_if_pdu)?;
-        configured.insert(index);
+        configured.insert(graph.index(&route.can_if_pdu)?);
+    }
+    for nm in osek_nm {
+        configured.insert(graph.index(&nm.receive.can_if_pdu)?);
+    }
+    let mut checked: BTreeMap<&str, Vec<(usize, &RxRouteCheck<'_>)>> = BTreeMap::new();
+    for route in all_rx {
+        let index = graph.index(route.can_if_pdu)?;
         let hrh = reference(graph, index, "CanIfRxPduHrhIdRef")
             .ok_or_else(|| fail(graph, index, "CANIF_RX_FILTER"))?;
-        let siblings = filters.entry(hrh).or_default();
-        if siblings.iter().any(|prior| overlaps(prior, route)) {
+        let siblings = checked.entry(route.channel).or_default();
+        if siblings
+            .iter()
+            .any(|(prior_hrh, prior)| routes_conflict(prior, *prior_hrh, route, hrh))
+        {
             return Err(fail(graph, index, "CANIF_RX_FILTER_CONFLICT"));
         }
-        siblings.push(route);
+        siblings.push((hrh, route));
     }
     for index in containers(graph, "CanIfRxPduCfg") {
         if !configured.contains(&index)

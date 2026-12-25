@@ -3,6 +3,7 @@ use super::super::{PlanDescription, PlanDiagnostic, c_layout, outputs, symbolic_
 use super::communication::{RoutingTables, can_if_route};
 use super::configuration_data::{RuntimeConfigSource, config_data, row, values};
 use crate::integration::ModeRuntimeContract;
+use crate::integration::inspect::cdd::Filter;
 use outputs::ECU;
 
 fn config_header(
@@ -31,6 +32,8 @@ fn config_header(
                 "ECUC CanSM selection."
             } else if module == "Nm" {
                 "ECUC_Nm_00203: NmDevErrorDetect."
+            } else if module == "OsekNm" {
+                "ECUC OsekNm selection."
             } else {
                 "ECUC CanNm selection."
             },
@@ -323,101 +326,8 @@ fn emit_nm(
     config: &mut RuntimeConfigSource,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
-    let mut receive = Vec::new();
-    let mut channels = Vec::new();
     let mut dispatch = Vec::new();
     let partition = description.ecu_communication()?.partition.id;
-    let passive = if mode.network.passive {
-        "TRUE"
-    } else {
-        "FALSE"
-    };
-    for nm in &mode.network.can_nm {
-        let network = channel(&nm.channel);
-        for (rx, upper) in nm.receive.iter().zip(&nm.rx_ids) {
-            let handle = append_route(
-                description,
-                routing,
-                &rx.can_if_pdu,
-                rx.can_id,
-                rx.length,
-                true,
-            )?;
-            routing
-                .ls_rx
-                .push(row(&format!("{handle}, {upper}u, &CanNm_RxIndication")));
-            receive.push(row(&format!("{upper}u, {network}")));
-        }
-        let transmit = match &nm.transmit {
-            Some(pdu) => {
-                let lower = append_route(
-                    description,
-                    routing,
-                    &pdu.can_if_pdu,
-                    pdu.can_id,
-                    pdu.length,
-                    false,
-                )?;
-                routing.ls_tx.push(row(&format!(
-                    "LSDUR_UP_CANNM, {}u, {lower}, {}, &CanNm_TriggerTransmit",
-                    nm.confirmation,
-                    if nm.options.confirm {
-                        "NULL_PTR"
-                    } else {
-                        "&CanNm_TxConfirmation"
-                    }
-                )));
-                format!("{}u", nm.confirmation)
-            }
-            None => "0u".into(),
-        };
-        let o = &nm.options;
-        let boolean = |value| if value { "TRUE" } else { "FALSE" };
-        let options = format!(
-            "{}u, {}u, {}u, {}u, {}u, {}, {}, {}, {}u, {}, {}, {}u, {}u, {}, {}u, {}u, {}, {}, {}u, {}, {}u",
-            o.user_offset,
-            o.user_length,
-            o.immediate,
-            o.fast_cycle,
-            o.reduced,
-            boolean(o.restart),
-            boolean(o.active),
-            boolean(o.confirm),
-            o.remote,
-            boolean(o.coordinator),
-            boolean(o.synchronize),
-            o.wake_byte,
-            o.wake_mask,
-            boolean(o.filter),
-            o.wake_node,
-            o.pn_length,
-            boolean(o.keep_awake),
-            boolean(o.multiple),
-            o.message_timeout,
-            boolean(o.user.is_some()),
-            o.user.as_ref().map_or(0, |(_, id)| *id)
-        );
-        channels.push(row(&format!(
-            "{network}, {transmit}, {}u, {}u, {}u, {}, {}, {}, {}u, {}u, {}u, {}u, {}u, {options}",
-            nm.confirmation,
-            nm.length,
-            nm.node_id,
-            nm.nid,
-            nm.cbv,
-            if nm.node_detection { "TRUE" } else { "FALSE" },
-            nm.cycle,
-            nm.offset,
-            nm.repeat,
-            nm.timeout,
-            nm.wait_sleep,
-        )));
-        dispatch.push(row(&format!(
-            "{network}, NM_BUSNM_CANNM, {partition}u, {passive}, {}u, {}u",
-            o.mask, o.reset
-        )));
-    }
-    let count = channels.len();
-    let first = &mode.network.can_nm[0].options;
     let switch = |enabled: bool| {
         if enabled {
             "STD_ON".to_owned()
@@ -425,63 +335,351 @@ fn emit_nm(
             "STD_OFF".to_owned()
         }
     };
-    let api = c_layout::commented_defines(
-        &[
-            ("CANNM_PASSIVE_MODE_ENABLED", switch(mode.network.passive)),
-            ("CANNM_IMMEDIATE_TXCONF_ENABLED", switch(first.confirm)),
-            ("CANNM_USER_DATA_ENABLED", switch(first.user_enabled)),
-            ("CANNM_COM_USER_DATA_SUPPORT", switch(first.user.is_some())),
-            (
-                "CANNM_GLOBAL_PN_SUPPORT",
-                switch(
-                    mode.network
-                        .can_nm
-                        .iter()
-                        .any(|ch| ch.options.pn_length != 0),
-                ),
-            ),
-            (
-                "CANNM_BUS_SYNCHRONIZATION_ENABLED",
-                switch(first.synchronize),
-            ),
-            ("CANNM_COORDINATOR_SYNC_SUPPORT", switch(first.coordinator)),
-            ("CANNM_REMOTE_SLEEP_IND_ENABLED", switch(first.remote != 0)),
-        ],
-        "ECUC CanNmGlobalConfig API selection.",
-    );
-    let body = format!(
-        "{}#include \"Std_Types.h\"\n{}{}{}{}",
-        c_layout::banner("Includes"),
-        c_layout::banner("Version Checks"),
-        c_layout::external_mcal_release_check("CanNm_Api_Cfg.h", "Std_Types.h", "STD_TYPES"),
-        c_layout::banner("Public Macros"),
-        api
-    );
-    outputs.emit(
-        ECU,
-        "include/CanNm_Api_Cfg.h",
-        format!(
-            "/** @file Generated CanNm service selection. */\n{}",
-            c_layout::header("CANNM_API_CFG_H", &body)
-        ),
-    )?;
-    config_header(
-        "CanNm",
-        &[
-            ("CANNM_CHANNEL_CAPACITY", format!("{count}u")),
-            (
-                "CANNM_DEV_ERROR_DETECT",
-                if mode.network.can_nm[0].options.dev {
-                    "STD_ON"
-                } else {
-                    "STD_OFF"
+    if !mode.network.can_nm.is_empty() {
+        let mut receive = Vec::new();
+        let mut channels = Vec::new();
+        let passive = if mode.network.passive {
+            "TRUE"
+        } else {
+            "FALSE"
+        };
+        for nm in &mode.network.can_nm {
+            let network = channel(&nm.channel);
+            for (rx, upper) in nm.receive.iter().zip(&nm.rx_ids) {
+                let handle = append_route(
+                    description,
+                    routing,
+                    &rx.can_if_pdu,
+                    rx.can_id,
+                    rx.length,
+                    true,
+                )?;
+                routing
+                    .ls_rx
+                    .push(row(&format!("{handle}, {upper}u, &CanNm_RxIndication")));
+                receive.push(row(&format!("{upper}u, {network}")));
+            }
+            let transmit = match &nm.transmit {
+                Some(pdu) => {
+                    let lower = append_route(
+                        description,
+                        routing,
+                        &pdu.can_if_pdu,
+                        pdu.can_id,
+                        pdu.length,
+                        false,
+                    )?;
+                    routing.ls_tx.push(row(&format!(
+                        "LSDUR_UP_CANNM, {}u, {lower}, {}, &CanNm_TriggerTransmit",
+                        nm.confirmation,
+                        if nm.options.confirm {
+                            "NULL_PTR"
+                        } else {
+                            "&CanNm_TxConfirmation"
+                        }
+                    )));
+                    format!("{}u", nm.confirmation)
                 }
-                .into(),
+                None => "0u".into(),
+            };
+            let o = &nm.options;
+            let boolean = |value| if value { "TRUE" } else { "FALSE" };
+            let options = format!(
+                "{}u, {}u, {}u, {}u, {}u, {}, {}, {}, {}u, {}, {}, {}u, {}u, {}, {}u, {}u, {}, {}, {}u, {}, {}u",
+                o.user_offset,
+                o.user_length,
+                o.immediate,
+                o.fast_cycle,
+                o.reduced,
+                boolean(o.restart),
+                boolean(o.active),
+                boolean(o.confirm),
+                o.remote,
+                boolean(o.coordinator),
+                boolean(o.synchronize),
+                o.wake_byte,
+                o.wake_mask,
+                boolean(o.filter),
+                o.wake_node,
+                o.pn_length,
+                boolean(o.keep_awake),
+                boolean(o.multiple),
+                o.message_timeout,
+                boolean(o.user.is_some()),
+                o.user.as_ref().map_or(0, |(_, id)| *id)
+            );
+            channels.push(row(&format!(
+                "{network}, {transmit}, {}u, {}u, {}u, {}, {}, {}, {}u, {}u, {}u, {}u, {}u, {options}",
+                nm.confirmation,
+                nm.length,
+                nm.node_id,
+                nm.nid,
+                nm.cbv,
+                if nm.node_detection { "TRUE" } else { "FALSE" },
+                nm.cycle,
+                nm.offset,
+                nm.repeat,
+                nm.timeout,
+                nm.wait_sleep,
+            )));
+            dispatch.push(row(&format!(
+                "{network}, NM_BUSNM_CANNM, {partition}u, {passive}, {}u, {}u",
+                o.mask, o.reset
+            )));
+        }
+        let count = channels.len();
+        let first = &mode.network.can_nm[0].options;
+        let api = c_layout::commented_defines(
+            &[
+                ("CANNM_PASSIVE_MODE_ENABLED", switch(mode.network.passive)),
+                ("CANNM_IMMEDIATE_TXCONF_ENABLED", switch(first.confirm)),
+                ("CANNM_USER_DATA_ENABLED", switch(first.user_enabled)),
+                ("CANNM_COM_USER_DATA_SUPPORT", switch(first.user.is_some())),
+                (
+                    "CANNM_GLOBAL_PN_SUPPORT",
+                    switch(
+                        mode.network
+                            .can_nm
+                            .iter()
+                            .any(|ch| ch.options.pn_length != 0),
+                    ),
+                ),
+                (
+                    "CANNM_BUS_SYNCHRONIZATION_ENABLED",
+                    switch(first.synchronize),
+                ),
+                ("CANNM_COORDINATOR_SYNC_SUPPORT", switch(first.coordinator)),
+                ("CANNM_REMOTE_SLEEP_IND_ENABLED", switch(first.remote != 0)),
+            ],
+            "ECUC CanNmGlobalConfig API selection.",
+        );
+        let body = format!(
+            "{}#include \"Std_Types.h\"\n{}{}{}{}",
+            c_layout::banner("Includes"),
+            c_layout::banner("Version Checks"),
+            c_layout::external_mcal_release_check("CanNm_Api_Cfg.h", "Std_Types.h", "STD_TYPES"),
+            c_layout::banner("Public Macros"),
+            api
+        );
+        outputs.emit(
+            ECU,
+            "include/CanNm_Api_Cfg.h",
+            format!(
+                "/** @file Generated CanNm service selection. */\n{}",
+                c_layout::header("CANNM_API_CFG_H", &body)
             ),
-            ("CANNM_VERSION_INFO_API", "STD_OFF".into()),
-        ],
-        outputs,
-    )?;
+        )?;
+        config_header(
+            "CanNm",
+            &[
+                ("CANNM_CHANNEL_CAPACITY", format!("{count}u")),
+                (
+                    "CANNM_DEV_ERROR_DETECT",
+                    if mode.network.can_nm[0].options.dev {
+                        "STD_ON"
+                    } else {
+                        "STD_OFF"
+                    }
+                    .into(),
+                ),
+                ("CANNM_VERSION_INFO_API", "STD_OFF".into()),
+            ],
+            outputs,
+        )?;
+        sch_m("CanNm", outputs)?;
+        let mut source = format!(
+            "/** @file Selected CanNm channel and PDU tables. */\n#define RTE_CORE\n{}",
+            c_layout::banner("Includes")
+                + "#include \"CanNm_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
+        );
+        source.push_str(&c_layout::banner("Version Checks"));
+        for (header, prefix) in [
+            ("CanNm_Cfg.h", "CANNM"),
+            ("CanIf_Cfg.h", "CANIF"),
+            ("ComM_Cfg.h", "COMM"),
+        ] {
+            source.push_str(&c_layout::release_check("CanNm_PBcfg.c", header, prefix));
+        }
+        source.push_str(&c_layout::banner("Private Data"));
+        config_data(
+            &mut source,
+            "CanNm",
+            "static const CanNm_ChannelConfigType cannm_channels[]",
+            &channels,
+        );
+        config_data(
+            &mut source,
+            "CanNm",
+            "static const CanNm_RxPduType cannm_receive[]",
+            &receive,
+        );
+        source.push_str(&c_layout::banner("Public Data"));
+        config_data(
+            &mut source,
+            "CanNm",
+            "const CanNm_ConfigType CanNm_Config",
+            &values(&format!(
+                "cannm_channels, {count}u, cannm_receive, {}u, {passive}",
+                receive.len()
+            )),
+        );
+        outputs.emit(ECU, "src/CanNm_PBcfg.c", source)?;
+        config.includes.push_str("#include \"CanNm_Cfg.h\"\n");
+        config
+            .scheduler_includes
+            .push_str("#include \"SchM_CanNm.h\"\n");
+    }
+    if !mode.network.osek_nm.is_empty() {
+        let mut receive = Vec::new();
+        let mut channels = Vec::new();
+        let passive = if mode.network.osek_passive {
+            "TRUE"
+        } else {
+            "FALSE"
+        };
+        for nm in &mode.network.osek_nm {
+            let network = channel(&nm.channel);
+            // Frame length 0u enables CanIf's explicit filter + CAN_ID_32 metadata synthesis.
+            let rx_handle = append_route(
+                description,
+                routing,
+                &nm.receive.can_if_pdu,
+                nm.receive.can_id,
+                0,
+                true,
+            )?;
+            let (kind, limit) = match nm.filter {
+                Filter::Exact => ("CANIF_RX_EXACT", 0),
+                Filter::Range(limit) => ("CANIF_RX_RANGE", limit),
+                Filter::Mask(limit) => ("CANIF_RX_MASK", limit),
+            };
+            routing
+                .rx_filters
+                .push(row(&format!("{rx_handle}, {kind}, {limit}u")));
+            routing.ls_rx.push(row(&format!(
+                "{rx_handle}, {}u, &OsekNm_RxIndication",
+                nm.rx_id
+            )));
+            receive.push(row(&format!("{}u, {network}", nm.rx_id)));
+            let transmit = match &nm.transmit {
+                Some(pdu) => {
+                    let lower = append_route(
+                        description,
+                        routing,
+                        &pdu.can_if_pdu,
+                        pdu.can_id,
+                        pdu.length,
+                        false,
+                    )?;
+                    routing.ls_tx.push(row(&format!(
+                        "LSDUR_UP_OSEKNM, {}u, {lower}, &OsekNm_TxConfirmation, NULL_PTR",
+                        nm.confirmation
+                    )));
+                    format!("{}u", nm.confirmation)
+                }
+                None => "0u".into(),
+            };
+            let extended = if nm.extended { "TRUE" } else { "FALSE" };
+            channels.push(row(&format!(
+                "{network}, {transmit}, {}u, {}u, {}u, {}u, {}u, {extended}, {}u, {}u, {}u, {}u, {}u, {}u, {}u",
+                nm.confirmation,
+                nm.node_id,
+                nm.base_id,
+                nm.id_mask,
+                nm.max_node_offset,
+                nm.t_typ,
+                nm.t_max,
+                nm.t_error,
+                nm.t_wait_bus_sleep,
+                nm.rx_limit,
+                nm.tx_limit,
+                nm.user_data_init,
+            )));
+            dispatch.push(row(&format!(
+                "{network}, NM_BUSNM_GENERICNM, {partition}u, {passive}, 0u, 0u"
+            )));
+        }
+        let count = channels.len();
+        let first = &mode.network.osek_nm[0].options;
+        let api = c_layout::commented_defines(
+            &[
+                (
+                    "OSEKNM_PASSIVE_MODE_ENABLED",
+                    switch(mode.network.osek_passive),
+                ),
+                ("OSEKNM_USER_DATA_ENABLED", switch(first.user_enabled)),
+                ("OSEKNM_VERSION_INFO_API", "STD_OFF".into()),
+            ],
+            "ECUC OsekNmGlobalConfig API selection.",
+        );
+        let body = format!(
+            "{}#include \"Std_Types.h\"\n{}{}{}{}",
+            c_layout::banner("Includes"),
+            c_layout::banner("Version Checks"),
+            c_layout::external_mcal_release_check("OsekNm_Api_Cfg.h", "Std_Types.h", "STD_TYPES"),
+            c_layout::banner("Public Macros"),
+            api
+        );
+        outputs.emit(
+            ECU,
+            "include/OsekNm_Api_Cfg.h",
+            format!(
+                "/** @file Generated OsekNm service selection. */\n{}",
+                c_layout::header("OSEKNM_API_CFG_H", &body)
+            ),
+        )?;
+        config_header(
+            "OsekNm",
+            &[
+                ("OSEKNM_CHANNEL_CAPACITY", format!("{count}u")),
+                ("OSEKNM_DEV_ERROR_DETECT", switch(first.dev)),
+            ],
+            outputs,
+        )?;
+        sch_m("OsekNm", outputs)?;
+        let mut source = format!(
+            "/** @file Selected OsekNm channel and PDU tables. */\n#define RTE_CORE\n{}",
+            c_layout::banner("Includes")
+                + "#include \"OsekNm_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
+        );
+        source.push_str(&c_layout::banner("Version Checks"));
+        for (header, prefix) in [
+            ("OsekNm_Cfg.h", "OSEKNM"),
+            ("CanIf_Cfg.h", "CANIF"),
+            ("ComM_Cfg.h", "COMM"),
+        ] {
+            source.push_str(&c_layout::release_check("OsekNm_PBcfg.c", header, prefix));
+        }
+        source.push_str(&c_layout::banner("Private Data"));
+        config_data(
+            &mut source,
+            "OsekNm",
+            "static const OsekNm_ChannelConfigType oseknm_channels[]",
+            &channels,
+        );
+        config_data(
+            &mut source,
+            "OsekNm",
+            "static const OsekNm_RxPduType oseknm_receive[]",
+            &receive,
+        );
+        source.push_str(&c_layout::banner("Public Data"));
+        config_data(
+            &mut source,
+            "OsekNm",
+            "const OsekNm_ConfigType OsekNm_Config",
+            &values(&format!(
+                "oseknm_channels, {count}u, oseknm_receive, {}u, {passive}",
+                receive.len()
+            )),
+        );
+        outputs.emit(ECU, "src/OsekNm_PBcfg.c", source)?;
+        config.includes.push_str("#include \"OsekNm_Cfg.h\"\n");
+        config
+            .scheduler_includes
+            .push_str("#include \"SchM_OsekNm.h\"\n");
+    }
+    let total_count = dispatch.len();
     let detect = if mode.network.dev_error_detect {
         "STD_ON"
     } else {
@@ -491,49 +689,11 @@ fn emit_nm(
         "Nm",
         &[
             ("NM_DEV_ERROR_DETECT", detect.into()),
-            ("NM_CHANNEL_CAPACITY", format!("{count}u")),
+            ("NM_CHANNEL_CAPACITY", format!("{total_count}u")),
         ],
         outputs,
     )?;
-    sch_m("CanNm", outputs)?;
     sch_m("Nm", outputs)?;
-    let mut source = format!(
-        "/** @file Selected CanNm channel and PDU tables. */\n#define RTE_CORE\n{}",
-        c_layout::banner("Includes")
-            + "#include \"CanNm_Cfg.h\"\n#include \"CanIf_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
-    );
-    source.push_str(&c_layout::banner("Version Checks"));
-    for (header, prefix) in [
-        ("CanNm_Cfg.h", "CANNM"),
-        ("CanIf_Cfg.h", "CANIF"),
-        ("ComM_Cfg.h", "COMM"),
-    ] {
-        source.push_str(&c_layout::release_check("CanNm_PBcfg.c", header, prefix));
-    }
-    source.push_str(&c_layout::banner("Private Data"));
-    config_data(
-        &mut source,
-        "CanNm",
-        "static const CanNm_ChannelConfigType cannm_channels[]",
-        &channels,
-    );
-    config_data(
-        &mut source,
-        "CanNm",
-        "static const CanNm_RxPduType cannm_receive[]",
-        &receive,
-    );
-    source.push_str(&c_layout::banner("Public Data"));
-    config_data(
-        &mut source,
-        "CanNm",
-        "const CanNm_ConfigType CanNm_Config",
-        &values(&format!(
-            "cannm_channels, {count}u, cannm_receive, {}u, {passive}",
-            receive.len()
-        )),
-    );
-    outputs.emit(ECU, "src/CanNm_PBcfg.c", source)?;
     let mut source = format!(
         "/** @file Selected Nm channel bindings. */\n#define RTE_CORE\n{}",
         c_layout::banner("Includes") + "#include \"Nm_Cfg.h\"\n#include \"ComM_Cfg.h\"\n",
@@ -550,15 +710,15 @@ fn emit_nm(
         &mut source,
         "Nm",
         "const Nm_ConfigType Nm_Config",
-        &values(&format!("nm_channels, {count}u, {partition}u, NULL_PTR")),
+        &values(&format!(
+            "nm_channels, {total_count}u, {partition}u, NULL_PTR"
+        )),
     );
     outputs.emit(ECU, "src/Nm_PBcfg.c", source)?;
-    config
-        .includes
-        .push_str("#include \"CanNm_Cfg.h\"\n#include \"Nm_Cfg.h\"\n");
+    config.includes.push_str("#include \"Nm_Cfg.h\"\n");
     config
         .scheduler_includes
-        .push_str("#include \"SchM_CanNm.h\"\n#include \"SchM_Nm.h\"\n");
+        .push_str("#include \"SchM_Nm.h\"\n");
     Ok(())
 }
 
@@ -572,7 +732,7 @@ pub(super) fn emit(
     if !mode.network.can_sm.is_empty() {
         emit_can_sm(mode, config, outputs)?;
     }
-    if !mode.network.can_nm.is_empty() {
+    if mode.network.has_nm() {
         emit_nm(description, mode, routing, config, outputs)?;
     }
     if description

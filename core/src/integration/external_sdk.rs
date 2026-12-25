@@ -362,6 +362,11 @@ fn enabled_modules_for_plan(plan: &ValidatedIntegrationPlan) -> Vec<String> {
         }
         if !mode.network.can_nm.is_empty() {
             modules.push("CanNm".to_owned());
+        }
+        if !mode.network.osek_nm.is_empty() {
+            modules.push("OsekNm".to_owned());
+        }
+        if !mode.network.can_nm.is_empty() || !mode.network.osek_nm.is_empty() {
             modules.push("Nm".to_owned());
         }
     }

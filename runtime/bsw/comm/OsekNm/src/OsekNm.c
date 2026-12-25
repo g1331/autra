@@ -427,7 +427,7 @@ OsekNm_FindChannel(NetworkHandleType channel, uint8 *error)
     }
     else
     {
-        for (uint16 i = 0u; i < oseknm_config->channel_count; ++i)
+        for (uint16 i = 0u; (i < oseknm_config->channel_count) && (i < OSEKNM_CHANNEL_CAPACITY); ++i)
         {
             if (oseknm_config->channels[i].network == channel)
             {
@@ -1083,7 +1083,7 @@ OsekNm_DeInit(void)
     else
     {
         boolean all_sleep = TRUE;
-        for (uint16 i = 0u; i < oseknm_config->channel_count; ++i)
+        for (uint16 i = 0u; (i < oseknm_config->channel_count) && (i < OSEKNM_CHANNEL_CAPACITY); ++i)
         {
             if (oseknm_state[i].state != OSEKNM_STATE_BUS_SLEEP)
             {
@@ -1272,6 +1272,17 @@ OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
     }
     SchM_Exit_OsekNm_OSEKNM_STATE();
     (void)error;
+}
+
+OSEKNM_CODE boolean
+OsekNm_HasChannel(NetworkHandleType nmChannelHandle)
+{
+    uint8 error = 0u;
+    SchM_Enter_OsekNm_OSEKNM_STATE();
+    const boolean found = OsekNm_FindChannel(nmChannelHandle, &error) < OSEKNM_CHANNEL_CAPACITY;
+    SchM_Exit_OsekNm_OSEKNM_STATE();
+    (void)error;
+    return found;
 }
 
 #define OSEKNM_STOP_SEC_CODE
@@ -1524,7 +1535,7 @@ OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     }
     else
     {
-        for (uint16 i = 0u; i < oseknm_config->channel_count; ++i)
+        for (uint16 i = 0u; (i < oseknm_config->channel_count) && (i < OSEKNM_CHANNEL_CAPACITY); ++i)
         {
             if (oseknm_config->channels[i].confirmation == TxPduId)
             {
@@ -1616,7 +1627,7 @@ OsekNm_MainFunction(void)
         OsekNm_NoticeType notice  = OSEKNM_NOTICE_NONE;
         OsekNm_TxPlanType plan    = {0};
         SchM_Enter_OsekNm_OSEKNM_STATE();
-        if ((oseknm_config != NULL_PTR) && (slot < oseknm_config->channel_count))
+        if ((oseknm_config != NULL_PTR) && (slot < oseknm_config->channel_count) && (slot < OSEKNM_CHANNEL_CAPACITY))
         {
             const OsekNm_ChannelConfigType *config = &oseknm_config->channels[slot];
             OsekNm_ChannelStateType        *state  = &oseknm_state[slot];

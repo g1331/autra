@@ -101,6 +101,12 @@ OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
     (void)network;
     (void)disabled;
 }
+boolean
+OsekNm_HasChannel(NetworkHandleType network)
+{
+    (void)network;
+    return FALSE;
+}
 Std_ReturnType
 Nm_DisableCommunication(NetworkHandleType network)
 {

@@ -150,7 +150,7 @@ fn nm_rejects_sleep_master_and_generic_bus_configuration() {
     );
 
     let mut sources = crate::support::nm::sources(1, 1, false, false);
-    // Rejects: ECUC_Nm_00225 => ECUC_Nm_00225, 00219, 00239
+    // Rejects unknown generic bus prefixes with NM_CONFIGURATION (ECUC_Nm_00225/00219/00239).
     xml_edit(
         &mut sources,
         "ecuc.arxml",
@@ -164,15 +164,19 @@ fn nm_rejects_sleep_master_and_generic_bus_configuration() {
             format!(
                 "<ECUC-CONTAINER-VALUE><SHORT-NAME>Generic</SHORT-NAME>\
              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{CHANNEL}/NmBusType/NmGenericBusNmConfig</DEFINITION-REF>\
+             <PARAMETER-VALUES>\
+             <ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-STRING-PARAM-DEF\">{CHANNEL}/NmBusType/NmGenericBusNmConfig/NmGenericBusNmPrefix</DEFINITION-REF><VALUE>UnknownBusNm</VALUE></ECUC-TEXTUAL-PARAM-VALUE>\
+             <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-FLOAT-PARAM-DEF\">{CHANNEL}/NmBusType/NmGenericBusNmConfig/NmGenericBusNmShutdownTime</DEFINITION-REF><VALUE>0.015</VALUE></ECUC-NUMERICAL-PARAM-VALUE>\
+             </PARAMETER-VALUES>\
              </ECUC-CONTAINER-VALUE>",
             )
         },
     );
-    rejected_with(
+    rejected_at(
         &sources,
-        ("REFERENCE_UNRESOLVED", "DEFINITION_UNKNOWN"),
+        "NM_CONFIGURATION",
         "ecuc.arxml",
-        "/Configuration/Nm/Channel0/Bus/Generic",
+        "/Configuration/Nm/Channel0",
     );
 }
 
@@ -1058,5 +1062,412 @@ fn cannm_user_data_needs_an_available_byte() {
         "NM_CONFIGURATION",
         "ecuc.arxml",
         "/Configuration/CanNm/Global/Channel0",
+    );
+}
+
+#[test]
+fn oseknm_only_range_mask_and_extended_generate_complete_stack() {
+    for spec in [
+        crate::support::nm::OsekNmFixtureSpec::default(),
+        crate::support::nm::OsekNmFixtureSpec {
+            node_id: 3,
+            base_id: 0x400,
+            max_offset: 0x3F,
+            use_mask: true,
+            ..Default::default()
+        },
+        crate::support::nm::OsekNmFixtureSpec {
+            node_id: 5,
+            base_id: 0x18FF_1000,
+            max_offset: 0xFF,
+            use_mask: false,
+            extended: true,
+            ..Default::default()
+        },
+    ] {
+        let sources = crate::support::nm::osek_nm_sources(&spec);
+        let plan = build(&sources).unwrap_or_else(|issues| panic!("{spec:?}: {issues:#?}"));
+        let files = prepared_pipeline_files(&plan);
+        let text = |suffix: &str| {
+            let (_, bytes) = files
+                .iter()
+                .find(|(name, _)| name.ends_with(suffix))
+                .unwrap_or_else(|| panic!("missing {suffix}"));
+            std::str::from_utf8(bytes).unwrap().to_owned()
+        };
+        let integration: serde_json::Value =
+            serde_json::from_str(&text("meta/integration.json")).unwrap();
+        let network = &integration["networkManagement"];
+        assert!(network["canNm"].as_array().unwrap().is_empty());
+        let osek = network["osekNm"].as_array().unwrap();
+        assert_eq!(osek.len(), 1);
+        assert_eq!(osek[0]["nodeId"], spec.node_id);
+        assert_eq!(osek[0]["baseId"], spec.base_id);
+        assert_eq!(osek[0]["extended"], spec.extended);
+
+        let has_define = |src: &str, name: &str, val: &str| {
+            src.lines().any(|line| {
+                let parts: Vec<_> = line.split_whitespace().collect();
+                parts.len() >= 3 && parts[0] == "#define" && parts[1] == name && parts[2] == val
+            })
+        };
+        let profile = text("Bsw_ProfileConfig.h");
+        assert!(
+            has_define(&profile, "ECU_OSEKNM_ENABLED", "STD_ON"),
+            "{profile}"
+        );
+        assert!(
+            has_define(&profile, "ECU_CANNM_ENABLED", "STD_OFF"),
+            "{profile}"
+        );
+
+        let api_cfg = text("OsekNm_Api_Cfg.h");
+        assert!(
+            has_define(&api_cfg, "OSEKNM_PASSIVE_MODE_ENABLED", "STD_OFF"),
+            "{api_cfg}"
+        );
+        assert!(
+            has_define(&api_cfg, "OSEKNM_USER_DATA_ENABLED", "STD_ON"),
+            "{api_cfg}"
+        );
+        assert!(
+            has_define(&api_cfg, "OSEKNM_VERSION_INFO_API", "STD_OFF"),
+            "{api_cfg}"
+        );
+
+        let osek_cfg = text("OsekNm_Cfg.h");
+        assert!(
+            has_define(&osek_cfg, "OSEKNM_CHANNEL_CAPACITY", "1u"),
+            "{osek_cfg}"
+        );
+        assert!(
+            has_define(&osek_cfg, "OSEKNM_DEV_ERROR_DETECT", "STD_ON"),
+            "{osek_cfg}"
+        );
+
+        let nm_pbcfg = text("/Nm_PBcfg.c");
+        assert!(nm_pbcfg.contains("NM_BUSNM_GENERICNM"), "{nm_pbcfg}");
+        assert!(!nm_pbcfg.contains("NM_BUSNM_CANNM"), "{nm_pbcfg}");
+
+        let lsdur_pbcfg = text("LSduR_PBcfg.c");
+        assert!(lsdur_pbcfg.contains("LSDUR_UP_OSEKNM"), "{lsdur_pbcfg}");
+        assert!(
+            lsdur_pbcfg.contains("&OsekNm_RxIndication"),
+            "{lsdur_pbcfg}"
+        );
+        assert!(
+            lsdur_pbcfg.contains("&OsekNm_TxConfirmation"),
+            "{lsdur_pbcfg}"
+        );
+
+        let canif_pbcfg = text("CanIf_PBcfg.c");
+        let expected_filter = if spec.use_mask {
+            "CANIF_RX_MASK"
+        } else {
+            "CANIF_RX_RANGE"
+        };
+        assert!(canif_pbcfg.contains(expected_filter), "{canif_pbcfg}");
+        assert!(canif_pbcfg.contains("OsekNm_BusOff("), "{canif_pbcfg}");
+        assert!(
+            canif_pbcfg.contains("CanSM_ControllerBusOff("),
+            "{canif_pbcfg}"
+        );
+
+        let runtime_cfg = text("Ecu_RuntimeConfig.c");
+        assert!(
+            runtime_cfg.contains("OsekNm_Init(&OsekNm_Config);"),
+            "{runtime_cfg}"
+        );
+        assert!(runtime_cfg.contains("Nm_Init(NULL_PTR);"), "{runtime_cfg}");
+        assert!(runtime_cfg.contains("&comm_nm"), "{runtime_cfg}");
+        assert!(!runtime_cfg.contains("CanNm_Init"), "{runtime_cfg}");
+
+        let wake = text("Ecu_HostNetworkPolicy.h");
+        let expected_wake = if spec.use_mask {
+            "ECU_HOST_NM_WAKE_MASK"
+        } else {
+            "ECU_HOST_NM_WAKE_RANGE"
+        };
+        assert!(wake.contains(expected_wake), "{wake}");
+
+        assert!(!files.iter().any(|(name, _)| name.ends_with("CanNm.c")));
+        assert!(files.iter().any(|(name, _)| name.ends_with("OsekNm.c")));
+        assert!(
+            files
+                .iter()
+                .any(|(name, _)| name.ends_with("SchM_OsekNm.h"))
+        );
+        let bswmd = text("Host_Implementation.arxml");
+        assert!(bswmd.contains("<SHORT-NAME>OsekNm</SHORT-NAME>"), "{bswmd}");
+        assert!(
+            bswmd.contains("<SHORT-NAME>OSEKNM_STATE</SHORT-NAME>"),
+            "{bswmd}"
+        );
+    }
+}
+
+#[test]
+fn dual_bus_nm_unites_cannm_and_oseknm_channels_in_one_ecu() {
+    let spec = crate::support::nm::OsekNmFixtureSpec::default();
+    let sources = crate::support::nm::dual_bus_nm_sources(&spec);
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let files = prepared_pipeline_files(&plan);
+    let text = |suffix: &str| {
+        let (_, bytes) = files
+            .iter()
+            .find(|(name, _)| name.ends_with(suffix))
+            .unwrap_or_else(|| panic!("missing {suffix}"));
+        std::str::from_utf8(bytes).unwrap().to_owned()
+    };
+    let integration: serde_json::Value =
+        serde_json::from_str(&text("meta/integration.json")).unwrap();
+    let network = &integration["networkManagement"];
+    assert_eq!(network["canNm"].as_array().unwrap().len(), 1);
+    assert_eq!(network["osekNm"].as_array().unwrap().len(), 1);
+
+    let has_define = |src: &str, name: &str, val: &str| {
+        src.lines().any(|line| {
+            let parts: Vec<_> = line.split_whitespace().collect();
+            parts.len() >= 3 && parts[0] == "#define" && parts[1] == name && parts[2] == val
+        })
+    };
+    let profile = text("Bsw_ProfileConfig.h");
+    assert!(
+        has_define(&profile, "ECU_CANNM_ENABLED", "STD_ON"),
+        "{profile}"
+    );
+    assert!(
+        has_define(&profile, "ECU_OSEKNM_ENABLED", "STD_ON"),
+        "{profile}"
+    );
+
+    let nm_cfg = text("/Nm_Cfg.h");
+    assert!(has_define(&nm_cfg, "NM_CHANNEL_CAPACITY", "2u"), "{nm_cfg}");
+    let nm_pbcfg = text("/Nm_PBcfg.c");
+    assert!(nm_pbcfg.contains("NM_BUSNM_CANNM"), "{nm_pbcfg}");
+    assert!(nm_pbcfg.contains("NM_BUSNM_GENERICNM"), "{nm_pbcfg}");
+
+    let runtime_cfg = text("Ecu_RuntimeConfig.c");
+    assert!(
+        runtime_cfg.contains("CanNm_Init(&CanNm_Config);"),
+        "{runtime_cfg}"
+    );
+    assert!(
+        runtime_cfg.contains("OsekNm_Init(&OsekNm_Config);"),
+        "{runtime_cfg}"
+    );
+    assert!(runtime_cfg.contains("Nm_Init(NULL_PTR);"), "{runtime_cfg}");
+    assert!(runtime_cfg.contains("&comm_nm"), "{runtime_cfg}");
+
+    let canif_pbcfg = text("CanIf_PBcfg.c");
+    assert!(
+        canif_pbcfg.contains("CanIfConf_CanIfCtrlCfg_Controller1"),
+        "{canif_pbcfg}"
+    );
+    assert!(
+        canif_pbcfg.contains("OsekNm_BusOff(ComMConf_ComMChannel_Host1)"),
+        "{canif_pbcfg}"
+    );
+}
+
+#[test]
+fn oseknm_rejects_invalid_configurations_and_validation_escapes() {
+    let base =
+        crate::support::nm::osek_nm_sources(&crate::support::nm::OsekNmFixtureSpec::default());
+
+    // 1. Partial Networking on OsekNm channel is rejected.
+    let mut pn = base.clone();
+    parameter(&mut pn, "Channel0", "NmPncBitVectorLength", "1");
+    rejected_at(
+        &pn,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/Nm/Channel0",
+    );
+
+    // 2. CAN FD on OsekNm Rx PDU is rejected (both explicit FD and dual-FD STANDARD_CAN).
+    for bad_type in ["STANDARD_FD_CAN", "STANDARD_CAN"] {
+        let mut fd = base.clone();
+        parameter(&mut fd, "RxOsekNm0", "CanIfRxPduCanIdType", bad_type);
+        rejected_at(
+            &fd,
+            "NM_CONFIGURATION",
+            "ecuc.arxml",
+            "/Configuration/CanIf/Config/RxOsekNm0",
+        );
+    }
+
+    // 3. Misaligned base_id with mask (0x401 with mask 0x700) and non-contiguous mask (0x705).
+    let mask_base = crate::support::nm::osek_nm_sources(&crate::support::nm::OsekNmFixtureSpec {
+        node_id: 1,
+        base_id: 0x400,
+        max_offset: 0xFF,
+        use_mask: true,
+        ..Default::default()
+    });
+    let mut misaligned = mask_base.clone();
+    parameter(&mut misaligned, "OsekChannel0", "OsekNmBaseId", "1025");
+    parameter(&mut misaligned, "RxOsekNm0", "CanIfRxPduCanId", "1025");
+    parameter(
+        &mut misaligned,
+        "OsekNmRange0",
+        "CanIfHrhRangeBaseId",
+        "1025",
+    );
+    parameter(&mut misaligned, "TxOsekNm0", "CanIfTxPduCanId", "1026");
+    rejected_at(
+        &misaligned,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/OsekNm/Global/OsekChannel0",
+    );
+
+    let mut non_contiguous = mask_base.clone();
+    parameter(
+        &mut non_contiguous,
+        "RxOsekNm0",
+        "CanIfRxPduCanIdMask",
+        "1797",
+    );
+    parameter(
+        &mut non_contiguous,
+        "OsekNmRange0",
+        "CanIfHrhRangeMask",
+        "1797",
+    );
+    rejected_at(
+        &non_contiguous,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/OsekNm/Global/OsekChannel0",
+    );
+
+    // 4. Dangling OsekNm PDU reference is never silently dropped.
+    let mut dangling = base.clone();
+    xml_edit(
+        &mut dangling,
+        "ecuc.arxml",
+        |node| {
+            named(node, "ECUC-CONTAINER-VALUE", "Rx")
+                && node
+                    .ancestors()
+                    .any(|parent| named(parent, "ECUC-MODULE-CONFIGURATION-VALUES", "OsekNm"))
+        },
+        |xml| {
+            xml.replace(
+                "/Configuration/EcuC/Config/Pdus/RxOsekNm0Pdu",
+                "/Configuration/EcuC/Config/Pdus/MissingPdu",
+            )
+        },
+    );
+    rejected_with(
+        &dangling,
+        ("REFERENCE_UNRESOLVED", "REFERENCE_UNRESOLVED"),
+        "ecuc.arxml",
+        "/Configuration/OsekNm/Global/OsekChannel0/Rx",
+    );
+
+    // 5. Invalid IMPLEMENTATION-CONFIG-VARIANT on /AUTOSAR_Autra/EcucDefs/OsekNm is rejected.
+    let mut bad_variant = base.clone();
+    xml_edit(
+        &mut bad_variant,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "OsekNm"),
+        |xml| xml.replace("VARIANT-PRE-COMPILE", "VARIANT-POST-BUILD"),
+    );
+    rejected_at(
+        &bad_variant,
+        "TARGET_PARAMETER_UNSUPPORTED",
+        "ecuc.arxml",
+        "/Configuration/OsekNm",
+    );
+
+    // 6. Lookalike vendor module path (/FakeVendor/EcucDefs/OsekNm) is rejected.
+    let mut lookalike = base.clone();
+    xml_edit(
+        &mut lookalike,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "OsekNm"),
+        |xml| {
+            xml.replace(
+                "/AUTOSAR_Autra/EcucDefs/OsekNm",
+                "/FakeVendor/EcucDefs/OsekNm",
+            )
+        },
+    );
+    assert!(
+        build(&lookalike).is_err(),
+        "lookalike vendor OsekNm module path must be rejected"
+    );
+
+    // Also test a stray lookalike vendor OsekNm module added to a CanNm-only ECU.
+    let mut stray_lookalike = crate::support::nm::sources(1, 1, false, false);
+    xml_edit(
+        &mut stray_lookalike,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "CanNm"),
+        |xml| {
+            format!(
+                "{xml}<ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>FakeOsek</SHORT-NAME>\
+                 <DEFINITION-REF DEST=\"ECUC-MODULE-DEF\">/FakeVendor/EcucDefs/OsekNm</DEFINITION-REF>\
+                 <CONTAINERS><ECUC-CONTAINER-VALUE><SHORT-NAME>Global</SHORT-NAME>\
+                 <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/FakeVendor/EcucDefs/OsekNm/OsekNmGlobalConfig</DEFINITION-REF>\
+                 </ECUC-CONTAINER-VALUE></CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES>"
+            )
+        },
+    );
+    rejected_at(
+        &stray_lookalike,
+        "MODULE_UNSUPPORTED",
+        "ecuc.arxml",
+        "/Configuration/FakeOsek",
+    );
+
+    // 7. HRH overlap: exact Com Rx PDU colliding with OsekNm Rx range [0x400, 0x4FF].
+    let mut overlap = base.clone();
+    parameter(&mut overlap, "RxValue", "CanIfRxPduCanId", "1040");
+    xml_edit(
+        &mut overlap,
+        "extract.arxml",
+        |node| named(node, "CAN-FRAME-TRIGGERING", "RxValueTrigger"),
+        |xml| {
+            let start = xml.find("<IDENTIFIER>").unwrap();
+            let end = xml.find("</IDENTIFIER>").unwrap() + "</IDENTIFIER>".len();
+            format!(
+                "{}<IDENTIFIER>1040</IDENTIFIER>{}",
+                &xml[..start],
+                &xml[end..]
+            )
+        },
+    );
+    rejected_at(
+        &overlap,
+        "CANIF_RX_FILTER_CONFLICT",
+        "ecuc.arxml",
+        "/Configuration/CanIf/Config/RxValue",
+    );
+
+    // 8. Timing invariants: T_Typ >= T_Max and ShutdownTime != WaitBusSleepTime.
+    let mut bad_time = base.clone();
+    parameter(&mut bad_time, "OsekChannel0", "OsekNmMaxTime", "0.005");
+    rejected_at(
+        &bad_time,
+        "NM_TIMEBASE",
+        "ecuc.arxml",
+        "/Configuration/OsekNm/Global/OsekChannel0",
+    );
+
+    let mut bad_shutdown = base;
+    parameter(
+        &mut bad_shutdown,
+        "Osek",
+        "NmGenericBusNmShutdownTime",
+        "0.020",
+    );
+    rejected_at(
+        &bad_shutdown,
+        "NM_TIMEBASE",
+        "ecuc.arxml",
+        "/Configuration/OsekNm/Global/OsekChannel0",
     );
 }

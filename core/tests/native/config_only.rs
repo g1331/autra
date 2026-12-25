@@ -258,6 +258,20 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             "host-lin-stack",
             super::mainline::build(&super::lin_stack::full_lin_stack_variant()).unwrap(),
         ),
+        (
+            "host-osek-nm",
+            super::mainline::build(&super::nm::osek_nm_sources(
+                &super::nm::OsekNmFixtureSpec::default(),
+            ))
+            .unwrap(),
+        ),
+        (
+            "host-dual-bus-nm",
+            super::mainline::build(&super::nm::dual_bus_nm_sources(
+                &super::nm::OsekNmFixtureSpec::default(),
+            ))
+            .unwrap(),
+        ),
     ];
 
     let clang = which_tool("clang");
@@ -513,6 +527,8 @@ fn stage_autra_bsw_headers_without_mcal_or_platform(root: &Path, dest: &Path) {
         "runtime/bsw/comm/CanTp/include",
         "runtime/bsw/comm/CanTrcv/include",
         "runtime/bsw/comm/LSduR/include",
+        "runtime/bsw/comm/Nm/include",
+        "runtime/bsw/comm/OsekNm/include",
         "runtime/bsw/comm/PduR/include",
         "runtime/bsw/comm/Com/include",
         "runtime/bsw/comm/ComM/include",
@@ -3613,4 +3629,140 @@ endif()
         true,
         "cortexm-os-header-default-off",
     );
+}
+
+#[test]
+fn oseknm_config_only_compiles_with_external_r44_and_r21_11_can_mcal() {
+    let root = repo_root();
+    let scratch = Scratch::new();
+    let cmake = tooling::cmake_executable();
+    let cmake_escape = |path: &Path| path.to_string_lossy().replace('\\', "/");
+    let run_cmake = |dir: &Path, args: &[&str], label: &str| {
+        let mut cmd = std::process::Command::new(&cmake);
+        cmd.args(args);
+        let out = tooling::run_public_command(&mut cmd, dir, label, Duration::from_secs(120));
+        assert!(
+            out.status.success(),
+            "{label} failed:\nstdout:\n{}\nstderr:\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+
+    let sources =
+        crate::support::nm::osek_nm_sources(&crate::support::nm::OsekNmFixtureSpec::default());
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let gendata_dir = scratch.0.join("oseknm-gendata");
+    prepare_ecu_project_for_mode(
+        &plan,
+        tooling::native_target(),
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&gendata_dir)
+    .unwrap();
+
+    // Verify Config-Only generated OsekNm_PBcfg.c and CanIf_PBcfg.c Bus-Off fan-out exist.
+    let canif_pbcfg = fs::read_to_string(gendata_dir.join("generated/src/CanIf_PBcfg.c")).unwrap();
+    assert!(
+        canif_pbcfg.contains("CanIf_ConfigControllerBusOff")
+            && canif_pbcfg.contains("CanSM_ControllerBusOff(controller)")
+            && canif_pbcfg.contains("OsekNm_BusOff("),
+        "{canif_pbcfg}"
+    );
+    assert!(gendata_dir.join("generated/src/OsekNm_PBcfg.c").is_file());
+    assert!(
+        gendata_dir
+            .join("generated/include/OsekNm_Api_Cfg.h")
+            .is_file()
+    );
+
+    let bsw_sources = [
+        "runtime/bsw/comm/CanIf/src/CanIf.c",
+        "runtime/bsw/comm/CanSM/src/CanSM.c",
+        "runtime/bsw/comm/LSduR/src/LSduR.c",
+        "runtime/bsw/comm/Nm/src/Nm.c",
+        "runtime/bsw/comm/OsekNm/src/OsekNm.c",
+    ]
+    .iter()
+    .map(|rel| format!("  \"{}\"", cmake_escape(&root.join(rel))))
+    .collect::<Vec<_>>()
+    .join("\n");
+
+    for minor in ["4", "7"] {
+        let work = scratch.0.join(format!("ext-mcal-4_{minor}"));
+        let bsw_inc = work.join("bsw-inc");
+        stage_autra_bsw_headers_without_mcal_or_platform(&root, &bsw_inc);
+        let sdk_dir = work.join("ext-sdk");
+        let sdk_inc = sdk_dir.join("include");
+        fs::create_dir_all(&sdk_inc).unwrap();
+        let extra_flags = if minor == "4" {
+            write_mock_r44_external_mcal_headers(&sdk_inc, MockR44HeaderSpec::default());
+            ""
+        } else {
+            for removed in [
+                "ComStack_Types.h",
+                "ComStack_Version.h",
+                "Os_Types.h",
+                "Os_Version.h",
+            ] {
+                let p = bsw_inc.join(removed);
+                if p.exists() {
+                    fs::remove_file(p).unwrap();
+                }
+            }
+            write_mock_r47_external_mcal_headers(&sdk_inc, MockR47HeaderSpec::default());
+            "set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL \"\" FORCE)\nset(AUTRA_EXTERNAL_OS ON CACHE BOOL \"\" FORCE)\n"
+        };
+        fs::write(
+            work.join("CMakeLists.txt"),
+            format!(
+                r#"cmake_minimum_required(VERSION 3.20)
+project(autra_oseknm_ext_mcal_4_{minor} LANGUAGES C)
+
+set(AUTRA_EXTERNAL_SDK_DIR "{sdk_dir}")
+set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS "{sdk_inc}")
+set(AUTRA_BSW_INCLUDE_DIRS "{bsw_inc}")
+set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
+{extra_flags}set(AUTRA_EXTERNAL_MCAL_AR_MINOR "{minor}" CACHE STRING "" FORCE)
+set(AUTRA_GENDATA_WERROR ON CACHE BOOL "" FORCE)
+
+include("{gendata_cmake}")
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(autra_gendata PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
+endif()
+
+add_library(autra_oseknm_bsw OBJECT
+{bsw_sources}
+)
+target_link_libraries(autra_oseknm_bsw PRIVATE autra_gendata_headers)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(autra_oseknm_bsw PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
+endif()
+"#,
+                sdk_dir = cmake_escape(&sdk_dir),
+                sdk_inc = cmake_escape(&sdk_inc),
+                bsw_inc = cmake_escape(&bsw_inc),
+                gendata_cmake = cmake_escape(&gendata_dir.join("autra_gendata.cmake")),
+            ),
+        )
+        .unwrap();
+        run_cmake(
+            &work,
+            &["-S", ".", "-B", "build", "-G", "Ninja"],
+            &format!("oseknm-config-only-r4{minor}-configure"),
+        );
+        run_cmake(
+            &work,
+            &[
+                "--build",
+                "build",
+                "--target",
+                "autra_gendata",
+                "autra_oseknm_bsw",
+            ],
+            &format!("oseknm-config-only-r4{minor}-build"),
+        );
+    }
 }

@@ -1,6 +1,6 @@
 //! AUTOSAR CP R24-11 ECUC vocabulary for the supported CAN network management configuration.
 
-use super::{Author, PDU, U8, U16, ValueKind};
+use super::{AUTRA_ROOT, Author, PDU, U8, U16, ValueKind};
 use crate::message::LocalizedText;
 
 const COMM: &str = "ComM/ComMConfigSet/ComMChannel";
@@ -9,7 +9,8 @@ const DEM: &str = "Dem/DemConfigSet/DemEventParameter";
 pub(super) fn populate(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     can_sm(a)?;
     can_nm(a)?;
-    nm(a)
+    nm(a)?;
+    osek_nm(&mut a.with_root(AUTRA_ROOT))
 }
 
 fn can_sm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
@@ -193,6 +194,7 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     let channel = "Nm/NmChannelConfig";
     let bus_type = "Nm/NmChannelConfig/NmBusType";
     let bus = "Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig";
+    let generic = "Nm/NmChannelConfig/NmBusType/NmGenericBusNmConfig";
     a.container(channel, 1, None)?;
     a.integers(channel, "NmPncBitVectorLength", "0", "63", 1)?;
     a.default(channel, "NmPncBitVectorLength", "0");
@@ -213,7 +215,55 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
         "NM_BUSNM_CANNM NM_BUSNM_FRNM NM_BUSNM_J1939NM NM_BUSNM_LOCALNM NM_BUSNM_UDPNM",
         1,
     )?;
+    a.container(generic, 0, Some(1))?;
+    a.field(generic, "NmGenericBusNmPrefix", ValueKind::String, 1)?;
+    a.floats(generic, "NmGenericBusNmShutdownTime", None, 1)?;
     a.reference(channel, "NmComMChannelRef", COMM, 1, Some(1))?;
     a.booleans(channel, "NmPassiveModeEnabled NmChannelSleepMaster", 1)?;
     Ok(())
+}
+
+fn osek_nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
+    a.container("OsekNm", 0, Some(1))?;
+    let global = "OsekNm/OsekNmGlobalConfig";
+    let channel = "OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig";
+    a.container(global, 1, Some(1))?;
+    a.container(channel, 1, None)?;
+    a.floats_min(
+        global,
+        "OsekNmMainFunctionPeriod",
+        "0.001",
+        Some("65.535"),
+        1,
+    )?;
+    let flags = "OsekNmDevErrorDetect OsekNmVersionInfoApi OsekNmPassiveModeEnabled OsekNmComControlEnabled OsekNmUserDataEnabled";
+    a.booleans(global, flags, 1)?;
+    for name in flags.split_whitespace() {
+        a.default(global, name, "false");
+    }
+    a.reference(channel, "OsekNmComMNetworkHandleRef", COMM, 1, Some(1))?;
+    a.integers(channel, "OsekNmNodeId", "0", U8, 1)?;
+    a.integers(channel, "OsekNmBaseId", "0", "536870911", 1)?;
+    a.floats_min(channel, "OsekNmTypTime", "0.001", Some("65.535"), 1)?;
+    a.floats_min(channel, "OsekNmMaxTime", "0.002", Some("65.535"), 1)?;
+    a.floats_min(
+        channel,
+        "OsekNmErrorTime OsekNmWaitBusSleepTime",
+        "0.001",
+        Some("65.535"),
+        1,
+    )?;
+    a.integers(channel, "OsekNmRxLimit OsekNmTxLimit", "1", U8, 0)?;
+    a.default(channel, "OsekNmRxLimit", "4");
+    a.default(channel, "OsekNmTxLimit", "8");
+    a.integers(channel, "OsekNmUserDataInitValue", "0", U8, 0)?;
+    a.default(channel, "OsekNmUserDataInitValue", "255");
+    let receive = format!("{channel}/OsekNmRxPdu");
+    let transmit = format!("{channel}/OsekNmTxPdu");
+    a.container(&receive, 1, Some(1))?;
+    a.container(&transmit, 0, Some(1))?;
+    a.integers(&receive, "OsekNmRxPduId", "0", U16, 1)?;
+    a.reference(&receive, "OsekNmRxPduRef", PDU, 1, Some(1))?;
+    a.integers(&transmit, "OsekNmTxConfirmationPduId", "0", U16, 1)?;
+    a.reference(&transmit, "OsekNmTxPduRef", PDU, 1, Some(1))
 }

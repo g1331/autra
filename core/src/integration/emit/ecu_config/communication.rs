@@ -77,6 +77,7 @@ pub(super) struct RoutingTables {
     pub(super) pd_rx: Vec<Item>,
     pub(super) pd_tx: Vec<Item>,
     pub(super) tp_routes: Vec<Item>,
+    pub(super) rx_filters: Vec<Item>,
 }
 
 pub(super) fn init_runtime_config_and_can(
@@ -343,24 +344,39 @@ pub(super) fn build_signal_and_gateway_routes(
         includes = c_layout::banner("Includes"),
     );
     let mode = description.ecu_mode()?;
-    if !mode.network.can_nm.is_empty() {
-        if mode
+    if !mode.network.can_nm.is_empty()
+        && mode
             .network
             .can_nm
             .iter()
             .any(|nm| nm.options.user.is_some())
-        {
-            pd_configuration.push_str("#include \"CanNm.h\"\n");
-            pd_configuration.push_str(&c_layout::banner("Version Checks"));
-            pd_configuration.push_str(&c_layout::release_check("PduR_PBcfg.c", "CanNm.h", "CANNM"));
-        }
+    {
+        pd_configuration.push_str("#include \"CanNm.h\"\n");
+        pd_configuration.push_str(&c_layout::banner("Version Checks"));
+        pd_configuration.push_str(&c_layout::release_check("PduR_PBcfg.c", "CanNm.h", "CANNM"));
+    }
+    if !mode.network.can_nm.is_empty() {
         ls_configuration.push_str("#include \"CanNm.h\"\n");
+    }
+    if !mode.network.osek_nm.is_empty() {
+        ls_configuration.push_str("#include \"OsekNm.h\"\n");
+    }
+    if mode.network.has_nm() {
         ls_configuration.push_str(&c_layout::banner("Version Checks"));
-        ls_configuration.push_str(&c_layout::release_check(
-            "LSduR_PBcfg.c",
-            "CanNm.h",
-            "CANNM",
-        ));
+        if !mode.network.can_nm.is_empty() {
+            ls_configuration.push_str(&c_layout::release_check(
+                "LSduR_PBcfg.c",
+                "CanNm.h",
+                "CANNM",
+            ));
+        }
+        if !mode.network.osek_nm.is_empty() {
+            ls_configuration.push_str(&c_layout::release_check(
+                "LSduR_PBcfg.c",
+                "OsekNm.h",
+                "OSEKNM",
+            ));
+        }
     }
     let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
     let mut can_if_configuration = format!(
@@ -377,12 +393,27 @@ pub(super) fn build_signal_and_gateway_routes(
     if !mode.network.can_sm.is_empty() {
         can_if_configuration.push_str("#include \"CanSM_CanIf.h\"\n");
     }
+    if !mode.network.osek_nm.is_empty() {
+        can_if_configuration.push_str("#include \"OsekNm.h\"\n#include \"ComM_Cfg.h\"\n");
+    }
     can_if_configuration.push_str(&c_layout::banner("Version Checks"));
     can_if_configuration.push_str(&c_layout::external_mcal_release_check(
         "CanIf_PBcfg.c",
         "Can_Cfg.h",
         "CAN",
     ));
+    if !mode.network.osek_nm.is_empty() {
+        can_if_configuration.push_str(&c_layout::release_check(
+            "CanIf_PBcfg.c",
+            "OsekNm.h",
+            "OSEKNM",
+        ));
+        can_if_configuration.push_str(&c_layout::release_check(
+            "CanIf_PBcfg.c",
+            "ComM_Cfg.h",
+            "COMM",
+        ));
+    }
     pd_configuration.push_str(&c_layout::banner("Version Checks"));
     if description.xcp.is_some() {
         pd_configuration.push_str(&c_layout::release_check(
@@ -768,6 +799,7 @@ pub(super) fn build_signal_and_gateway_routes(
         pd_rx,
         pd_tx,
         tp_routes: Vec::new(),
+        rx_filters: Vec::new(),
     })
 }
 
@@ -778,7 +810,7 @@ pub(super) fn emit_post_build_modules(
     routing: &mut RoutingTables,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<(), Vec<PlanDiagnostic>> {
-    let mut filters = Vec::new();
+    let mut filters = std::mem::take(&mut routing.rx_filters);
     let mut cdd_api = super::diagnostic::client_api(description, &mut routing.pd_configuration)?;
     let mut cdd_receive = false;
     let mut cdd_transmit = false;
@@ -889,14 +921,46 @@ pub(super) fn emit_post_build_modules(
     );
     let mode = description.ecu_mode()?;
     let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
+    let has_osek = !mode.network.osek_nm.is_empty();
+    let osek_bus_off_dispatch = if has_osek {
+        let mut lines = String::new();
+        for (idx, nm) in mode.network.osek_nm.iter().enumerate() {
+            let ctrl = name("CanIf", "CanIfCtrlCfg", &nm.controller);
+            let comm = name("ComM", "ComMChannel", &nm.channel);
+            let kw = if idx == 0 { "if" } else { "else if" };
+            lines.push_str(&format!(
+                "    {kw} (controller == {ctrl})\n    {{\n        OsekNm_BusOff({comm});\n    }}\n"
+            ));
+        }
+        lines.push_str("    else\n    {\n        /* Controller does not belong to an OsekNm channel. */\n    }\n");
+        lines
+    } else {
+        String::new()
+    };
     let mut can_if_callbacks = String::new();
     let (mode_callback, bus_off_callback) = if delivery_mode.is_config_only() {
-        match (has_cdd, mode.network.can_sm.is_empty()) {
-            (false, _) => ("&CanSM_ControllerModeIndication", "&CanSM_ControllerBusOff"),
+        match (has_cdd, mode.network.can_sm.is_empty(), has_osek) {
+            (false, _, false) => ("&CanSM_ControllerModeIndication", "&CanSM_ControllerBusOff"),
+            (false, _, true) => {
+                config_callbacks(
+                    &mut routing.can_if_configuration,
+                    "CanIf",
+                    "static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
+                );
+                can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", true));
+                can_if_callbacks.push_str(&format!(
+                    "static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)\n{{\n    CanSM_ControllerBusOff(controller);\n{osek_bus_off_dispatch}}}\n"
+                ));
+                can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", false));
+                (
+                    "&CanSM_ControllerModeIndication",
+                    "&CanIf_ConfigControllerBusOff",
+                )
+            }
             // Legacy CDD-only host BusSM has no standard target counterpart; leave NULL_PTR
             // for the external target integrator to bind its CanSM/BusSM callbacks.
-            (true, true) => ("NULL_PTR", "NULL_PTR"),
-            (true, false) => {
+            (true, true, _) => ("NULL_PTR", "NULL_PTR"),
+            (true, false, _) => {
                 let ids = mode
                     .network
                     .can_sm
@@ -916,34 +980,34 @@ pub(super) fn emit_post_build_modules(
                     "static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
                 );
                 can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", true));
-                can_if_callbacks.push_str(
+                can_if_callbacks.push_str(&format!(
                     r#"static RTE_CanIf_CODE boolean CanIf_ConfigUsesCanSM(uint8 controller)
-{
+{{
     boolean uses_cansm = FALSE;
-    for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {
-        if (cansm_controllers[i] == controller) {
+    for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {{
+        if (cansm_controllers[i] == controller) {{
             uses_cansm = TRUE;
             break;
-        }
-    }
+        }}
+    }}
     return uses_cansm;
-}
+}}
 static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(
     uint8 controller,
     Can_ControllerStateType mode)
-{
-    if (CanIf_ConfigUsesCanSM(controller) == TRUE) {
+{{
+    if (CanIf_ConfigUsesCanSM(controller) == TRUE) {{
         CanSM_ControllerModeIndication(controller, mode);
-    }
-}
+    }}
+}}
 static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
-{
-    if (CanIf_ConfigUsesCanSM(controller) == TRUE) {
+{{
+    if (CanIf_ConfigUsesCanSM(controller) == TRUE) {{
         CanSM_ControllerBusOff(controller);
-    }
-}
-"#,
-                );
+    }}
+{osek_bus_off_dispatch}}}
+"#
+                ));
                 can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", false));
                 (
                     "&CanIf_ConfigControllerModeIndication",
@@ -977,39 +1041,53 @@ static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
                 "static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
             );
             can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
-            can_if_callbacks.push_str(r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
-{
+            can_if_callbacks.push_str(&format!(
+                r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
+{{
     boolean uses_cansm = FALSE;
-    for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {
-        if (cansm_controllers[i] == controller) {
+    for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {{
+        if (cansm_controllers[i] == controller) {{
             uses_cansm = TRUE;
             break;
-        }
-    }
+        }}
+    }}
     return uses_cansm;
-}
+}}
 static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode)
-{
-    if (Ecu_UsesCanSM(controller)) {
+{{
+    if (Ecu_UsesCanSM(controller)) {{
         CanSM_ControllerModeIndication(controller, mode);
-    } else {
+    }} else {{
         Ecu_HostBusSM_ControllerModeIndication(controller, mode);
-    }
-}
+    }}
+}}
 static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
-{
-    if (Ecu_UsesCanSM(controller)) {
+{{
+    if (Ecu_UsesCanSM(controller)) {{
         CanSM_ControllerBusOff(controller);
-    } else {
+    }} else {{
         Ecu_HostBusSM_ControllerBusOff(controller);
-    }
-}
-"#);
+    }}
+{osek_bus_off_dispatch}}}
+"#
+            ));
+            can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
+        } else if callback_owner == "CanSM" && has_osek {
+            config_callbacks(
+                &mut routing.can_if_configuration,
+                "Ecu",
+                "static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
+            );
+            can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
+            can_if_callbacks.push_str(&format!(
+                "static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)\n{{\n    CanSM_ControllerBusOff(controller);\n{osek_bus_off_dispatch}}}\n"
+            ));
             can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
         }
-        match callback_owner {
-            "CanSM" => ("&CanSM_ControllerModeIndication", "&CanSM_ControllerBusOff"),
-            "Ecu_HostBusSM" => (
+        match (callback_owner, has_osek) {
+            ("CanSM", false) => ("&CanSM_ControllerModeIndication", "&CanSM_ControllerBusOff"),
+            ("CanSM", true) => ("&CanSM_ControllerModeIndication", "&Ecu_ControllerBusOff"),
+            ("Ecu_HostBusSM", _) => (
                 "&Ecu_HostBusSM_ControllerModeIndication",
                 "&Ecu_HostBusSM_ControllerBusOff",
             ),
@@ -1364,11 +1442,28 @@ pub(super) fn emit_host_frame_policy(
             {
                 for route in &nm.receive {
                     nm_receive.push(row(&format!(
-                        "{}u, {}, {handle}",
+                        "{}u, 0u, ECU_HOST_NM_WAKE_EXACT, {}, {handle}",
                         route.can_id,
                         name("Can", "CanController", &driver.controller)
                     )));
                 }
+            }
+            if let Some(nm) = mode
+                .network
+                .osek_nm
+                .iter()
+                .find(|nm| nm.channel == channel.channel)
+            {
+                let (filter, limit) = match nm.filter {
+                    Filter::Exact => ("ECU_HOST_NM_WAKE_EXACT", 0),
+                    Filter::Range(upper) => ("ECU_HOST_NM_WAKE_RANGE", upper),
+                    Filter::Mask(mask) => ("ECU_HOST_NM_WAKE_MASK", mask),
+                };
+                nm_receive.push(row(&format!(
+                    "{}u, {limit}u, {filter}, {}, {handle}",
+                    nm.receive.can_id,
+                    name("Can", "CanController", &driver.controller)
+                )));
             }
         }
         let mut selected = String::from(

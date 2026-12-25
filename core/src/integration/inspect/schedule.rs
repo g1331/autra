@@ -199,7 +199,14 @@ fn reject(
 pub(in crate::integration) fn definition_is(graph: &Graph, index: usize, kind: &str) -> bool {
     graph
         .text(index, "DEFINITION-REF")
-        .is_some_and(|definition| definition.ends_with(&format!("/{kind}")))
+        .is_some_and(|definition| {
+            let is_oseknm = definition == "/AUTOSAR_Autra/EcucDefs/OsekNm"
+                || definition.starts_with("/AUTOSAR_Autra/EcucDefs/OsekNm/");
+            let is_standard = definition.starts_with("/AUTOSAR/EcucDefs/")
+                && definition != "/AUTOSAR/EcucDefs/OsekNm"
+                && !definition.starts_with("/AUTOSAR/EcucDefs/OsekNm/");
+            (is_standard || is_oseknm) && definition.ends_with(&format!("/{kind}"))
+        })
 }
 
 pub(in crate::integration) fn values<'a>(
@@ -1041,13 +1048,18 @@ pub(in crate::integration) fn inspect_events(
         .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
         .into_iter()
         .filter_map(|index| graph.text(index, "DEFINITION-REF"))
-        .filter_map(|path| path.rsplit('/').next())
+        .filter_map(|path| {
+            path.strip_prefix("/AUTOSAR/EcucDefs/")
+                .filter(|name| *name != "OsekNm")
+                .or_else(|| (path == "/AUTOSAR_Autra/EcucDefs/OsekNm").then_some("OsekNm"))
+        })
         .collect();
     let mut groups = vec![comm_main];
     for (module, symbol) in [
         ("Can", "Can_MainFunction_Wakeup"),
         ("CanSM", "CanSM_MainFunction"),
         ("CanNm", "CanNm_MainFunction"),
+        ("OsekNm", "OsekNm_MainFunction"),
         ("Nm", "Nm_MainFunction"),
         ("BswM", "BswM_MainFunction"),
         ("CanTp", "CanTp_MainFunction"),
@@ -1075,7 +1087,7 @@ pub(in crate::integration) fn inspect_events(
         } else if (module == "Dem" && super::dem::configured(graph))
             || (modules.contains(module)
                 && module != "Dem"
-                && (!matches!(module, "CanSM" | "CanNm" | "Nm" | "BswM")
+                && (!matches!(module, "CanSM" | "CanNm" | "OsekNm" | "Nm" | "BswM")
                 // These modules can have authoring configuration without a runtime integration.
                 || graph.objects.contains_key(&format!("/AUTOSAR_{module}/BswModuleEntrys/{symbol}"))))
         {
