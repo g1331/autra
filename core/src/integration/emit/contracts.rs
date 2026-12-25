@@ -448,6 +448,7 @@ typedef {} {}{suffix};
                 let types = multi_types(
                     component,
                     &description.symbols,
+                    &composition.array_types,
                     &mut macros,
                     instance_disposition,
                 )?;
@@ -785,11 +786,23 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 } else {
                     " * Reentrancy: not reentrant for the same single-instance component."
                 });
-                docs.push_str(
-                    r#"
- * Ownership: pointer storage is borrowed for this call; no pointer is retained.
-"#,
-                );
+                let has_pointer_param =
+                    symbol
+                        .arguments
+                        .iter()
+                        .enumerate()
+                        .any(|(index, argument)| {
+                            (multi && runnable && index == 0)
+                                || composition.array_types.values().any(|native| {
+                                    native == argument.native_type.trim_start_matches("const ")
+                                })
+                                || argument.native_type.contains('*')
+                        });
+                docs.push_str(if has_pointer_param {
+                    "\n * Ownership: pointer storage is borrowed for this call; no pointer is retained.\n"
+                } else {
+                    "\n * Ownership: None.\n"
+                });
                 let scope = super::short_name(&component.component);
                 if !runnable {
                     if multi {
@@ -928,16 +941,8 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 .header
                 .trim_start_matches("include/Rte_")
                 .trim_end_matches(".h");
-            let mut checks =
+            let checks =
                 c_layout::release_check(&format!("Rte_{name}.h"), "Rte_MemMap.h", "MEMMAP");
-            if functions.contains(&format!("\"{scope}_MemMap.h\"")) {
-                checks.push('\n');
-                checks.push_str(&c_layout::release_check(
-                    &format!("Rte_{name}.h"),
-                    &format!("{scope}_MemMap.h"),
-                    "MEMMAP",
-                ));
-            }
             let guard = format!("RTE_{}_H", name.to_uppercase());
             let mut body = format!(
                 r#"{includes}#include "Rte_Version.h"
@@ -1083,6 +1088,7 @@ fn application_guard() -> &'static str {
 fn multi_types(
     component: &super::composition::Component,
     symbols: &[super::SymbolContract],
+    array_types: &std::collections::BTreeMap<String, String>,
     macros: &mut String,
     instance_disposition: &str,
 ) -> Result<String, Vec<PlanDiagnostic>> {
@@ -1155,7 +1161,18 @@ fn multi_types(
             } else {
                 "Server status or RTE_E_OK for a void server. RTE_E_UNCONNECTED leaves outputs untouched."
             };
-            docs.push_str(&format!("@return {status}\nPreconditions: started RTE, current instance and valid argument storage.\nContext: configured runnable outside exclusive areas.\nReentrancy: not reentrant for the same instance.\nOwnership: the RTE borrows argument storage until return."));
+            let has_pointer_arg = symbol.arguments.iter().any(|argument| {
+                array_types
+                    .values()
+                    .any(|native| native == argument.native_type.trim_start_matches("const "))
+                    || argument.native_type.contains('*')
+            });
+            let ownership = if has_pointer_arg {
+                "the RTE borrows argument storage until return."
+            } else {
+                "self handle is borrowed for this call; no pointer is retained."
+            };
+            docs.push_str(&format!("@return {status}\nPreconditions: started RTE, current instance and valid argument storage.\nContext: configured runnable outside exclusive areas.\nReentrancy: not reentrant for the same instance.\nOwnership: {ownership}"));
             macros.push_str(&api_visibility(component, symbol));
             macros.push_str("#ifndef RTE_CORE\n");
             let macro_one = format!(

@@ -21,11 +21,17 @@ pub(super) fn header(owner: &str, name: &str, includes: &str, body: &str) -> Str
 
 /// Module interlink headers share the standard type import and C++ linkage.
 fn schm_header(module: &str, body: &str) -> String {
-    let checks = [format!("{module}_MemMap.h"), "Rte_MemMap.h".to_owned()]
-        .iter()
-        .filter(|header| body.contains(&format!("\"{header}\"")))
+    let memmap_header = if body.contains("\"Rte_MemMap.h\"") {
+        Some("Rte_MemMap.h".to_owned())
+    } else if body.contains(&format!("\"{module}_MemMap.h\"")) {
+        Some(format!("{module}_MemMap.h"))
+    } else {
+        None
+    };
+    let checks = memmap_header
+        .as_deref()
         .map(|header| c_layout::release_check(&format!("SchM_{module}.h"), header, "MEMMAP"))
-        .collect::<String>();
+        .unwrap_or_default();
     let mut includes = format!("#include \"SchM_{module}_Type.h\"\n");
     if !checks.is_empty() {
         includes.push_str("#include \"MemMap_Version.h\"\n");
@@ -291,7 +297,7 @@ RTE_{partition}_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType
  * Preconditions: initialized ECU.
  * Context: ECU task or callback; not inside an exclusive area.
  * Reentrancy: reentrant; the Dcm publisher orders updates.
- * Ownership: no pointer is retained.
+ * Ownership: None.
  */
 {}
 

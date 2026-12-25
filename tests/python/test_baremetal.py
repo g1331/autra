@@ -7,8 +7,12 @@ import unittest
 from pathlib import Path
 
 from autosar_tooling.baremetal import (
+    DEFAULT_BAREMETAL_DIR,
     DEFAULT_BUDGET_POLICY,
+    DEFAULT_LINKER_SCRIPT,
     REQUIRED_PROBE_CHECKS,
+    S32K144_BUDGET_POLICY,
+    S32K144_LINKER_SCRIPT,
     SectionFootprint,
     aggregate_module_footprints,
     check_depfile_host_leaks,
@@ -21,6 +25,7 @@ from autosar_tooling.baremetal import (
     parse_probe_output,
     parse_size_sysv,
     render_summary_markdown,
+    resolve_run_config,
     scan_source_includes,
 )
 
@@ -305,6 +310,107 @@ class BaremetalToolingTests(unittest.TestCase):
         self.assertIn("`autra_gendata`", md)
         self.assertIn("`SCHM_NESTING`", md)
         self.assertIn("M5", md)
+
+    def test_s32k144_profile_resolution_and_backward_compatibility(self):
+        # Default invocation stays 100% backward-compatible (cortex-m4 soft-float + QEMU mps2-an386)
+        default_cfg = resolve_run_config()
+        self.assertEqual(
+            default_cfg,
+            ("cortex-m4", None, "soft", "mps2-an386", DEFAULT_BUDGET_POLICY, DEFAULT_LINKER_SCRIPT, True),
+        )
+
+        # Opt-in s32k144 preset selects Cortex-M4F hard-float (fpv4-sp-d16) and 512K/60K budget
+        s32k_cfg = resolve_run_config(profile="s32k144")
+        self.assertEqual(
+            s32k_cfg,
+            ("cortex-m4", "fpv4-sp-d16", "hard", "s32k144", S32K144_BUDGET_POLICY, S32K144_LINKER_SCRIPT, False),
+        )
+
+        # Explicit --fpu / --float-abi flags work without --profile
+        explicit_cfg = resolve_run_config(cpu="cortex-m4", fpu="fpv4-sp-d16", float_abi="hard", no_qemu=True)
+        self.assertEqual(explicit_cfg[:3], ("cortex-m4", "fpv4-sp-d16", "hard"))
+        self.assertFalse(explicit_cfg[6])
+
+        # Hard-float without --fpu is rejected immediately
+        with self.assertRaises(ValueError):
+            resolve_run_config(float_abi="hard")
+
+    def test_s32k144_budget_enforces_512k_pflash_and_60k_contiguous_sram_with_data_in_both(self):
+        default_policy = load_budget_policy(DEFAULT_BUDGET_POLICY)
+        policy = load_budget_policy(S32K144_BUDGET_POLICY)
+        self.assertEqual(policy["requiredModules"], default_policy["requiredModules"])
+        self.assertEqual(policy["target"]["cpu"], "cortex-m4")
+        self.assertEqual(policy["target"]["fpu"], "fpv4-sp-d16")
+        self.assertEqual(policy["target"]["floatAbi"], "hard")
+        self.assertEqual(policy["target"]["flashCapacityBytes"], 524288)
+        self.assertEqual(policy["target"]["ramCapacityBytes"], 61440)
+
+        modules = {
+            name: SectionFootprint(name=name, text=1024, rodata=256, data=16, bss=128)
+            for name in policy["requiredModules"]
+        }
+        # .data (512 B) counts in BOTH Flash (text + rodata + data) and SRAM (data + bss)
+        fit_elf = SectionFootprint(
+            name="autra_baremetal_probe.elf",
+            text=60000,
+            rodata=4000,
+            data=512,
+            bss=20000,
+            stack=4096,
+        )
+        self.assertEqual(fit_elf.flash_bytes, 64512)
+        self.assertEqual(fit_elf.ram_bytes, 20512)
+        ok = evaluate_budget(modules, fit_elf, policy)
+        self.assertTrue(ok.passed, ok.violations)
+
+        # Strictly exclude 4 KiB FlexRAM: 58 KiB (.data+.bss) + 4 KiB stack = 62 KiB (< 64 KiB, > 60 KiB) MUST FAIL
+        over_60k_ram = SectionFootprint(
+            name="autra_baremetal_probe.elf",
+            text=4096,
+            rodata=512,
+            data=1024,
+            bss=57344,
+            stack=4096,
+        )
+        self.assertGreater(over_60k_ram.ram_bytes + over_60k_ram.stack, 61440)
+        self.assertLess(over_60k_ram.ram_bytes + over_60k_ram.stack, 65536)
+        ram_fail = evaluate_budget(modules, over_60k_ram, policy)
+        self.assertFalse(ram_fail.passed)
+        self.assertTrue(any("exceeds target capacity 61440 B" in v for v in ram_fail.violations))
+
+        # Exceeding 512 KiB PFlash via .data load image MUST FAIL
+        over_512k_flash = SectionFootprint(
+            name="autra_baremetal_probe.elf",
+            text=520000,
+            rodata=4000,
+            data=512,
+            bss=1024,
+            stack=4096,
+        )
+        self.assertGreater(over_512k_flash.flash_bytes, 524288)
+        flash_fail = evaluate_budget(modules, over_512k_flash, policy)
+        self.assertFalse(flash_fail.passed)
+        self.assertTrue(any("exceeds target capacity 524288 B" in v for v in flash_fail.violations))
+
+        # Summary markdown includes hard-float ABI metadata and linker script enforces 512K/60K
+        md = render_summary_markdown(
+            ok,
+            None,
+            [],
+            cpu="cortex-m4",
+            machine="s32k144",
+            fpu="fpv4-sp-d16",
+            float_abi="hard",
+            profile="s32k144",
+        )
+        self.assertIn("cortex-m4 / fpv4-sp-d16 / hard / s32k144", md)
+        ld_text = S32K144_LINKER_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("LENGTH = 512K", ld_text)
+        self.assertIn("ORIGIN = 0x1FFF8000, LENGTH = 60K", ld_text)
+        self.assertIn("> RAM AT> FLASH", ld_text)
+        toolchain_text = (DEFAULT_BAREMETAL_DIR / "arm-none-eabi-toolchain.cmake").read_text(encoding="utf-8")
+        self.assertIn("AUTRA_ARM_FLOAT_ABI", toolchain_text)
+        self.assertIn("-mfpu=${AUTRA_ARM_FPU}", toolchain_text)
 
 
 if __name__ == "__main__":

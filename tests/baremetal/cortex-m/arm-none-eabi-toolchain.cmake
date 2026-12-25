@@ -10,6 +10,24 @@ if(NOT AUTRA_ARM_CPU STREQUAL "cortex-m4" AND NOT AUTRA_ARM_CPU STREQUAL "cortex
     message(FATAL_ERROR "Unsupported AUTRA_ARM_CPU='${AUTRA_ARM_CPU}'; expected cortex-m4 or cortex-m7")
 endif()
 
+set(AUTRA_ARM_FLOAT_ABI "soft" CACHE STRING "Target ARM float ABI (soft, softfp, or hard)")
+if(NOT AUTRA_ARM_FLOAT_ABI STREQUAL "soft"
+    AND NOT AUTRA_ARM_FLOAT_ABI STREQUAL "softfp"
+    AND NOT AUTRA_ARM_FLOAT_ABI STREQUAL "hard")
+    message(FATAL_ERROR "Unsupported AUTRA_ARM_FLOAT_ABI='${AUTRA_ARM_FLOAT_ABI}'; expected soft, softfp, or hard")
+endif()
+
+set(AUTRA_ARM_FPU "" CACHE STRING "Optional ARM FPU option (e.g. fpv4-sp-d16)")
+set(AUTRA_ARM_FPU_FLAG "")
+if(NOT AUTRA_ARM_FPU STREQUAL "")
+    if(NOT AUTRA_ARM_FPU MATCHES "^[A-Za-z0-9_-]+$")
+        message(FATAL_ERROR "Invalid AUTRA_ARM_FPU='${AUTRA_ARM_FPU}'")
+    endif()
+    set(AUTRA_ARM_FPU_FLAG " -mfpu=${AUTRA_ARM_FPU}")
+elseif(NOT AUTRA_ARM_FLOAT_ABI STREQUAL "soft")
+    message(FATAL_ERROR "AUTRA_ARM_FLOAT_ABI='${AUTRA_ARM_FLOAT_ABI}' requires non-empty AUTRA_ARM_FPU")
+endif()
+
 find_program(ARM_NONE_EABI_GCC NAMES arm-none-eabi-gcc REQUIRED)
 find_program(ARM_NONE_EABI_AR NAMES arm-none-eabi-ar REQUIRED)
 find_program(ARM_NONE_EABI_OBJCOPY NAMES arm-none-eabi-objcopy REQUIRED)
@@ -23,11 +41,13 @@ set(CMAKE_OBJDUMP "${ARM_NONE_EABI_OBJDUMP}")
 set(CMAKE_SIZE "${ARM_NONE_EABI_SIZE}")
 
 set(AUTRA_ARM_COMMON_FLAGS
-    "-mcpu=${AUTRA_ARM_CPU} -mthumb -mfloat-abi=soft -ffunction-sections -fdata-sections -fno-common -fomit-frame-pointer"
+    "-mcpu=${AUTRA_ARM_CPU} -mthumb${AUTRA_ARM_FPU_FLAG} -mfloat-abi=${AUTRA_ARM_FLOAT_ABI} -ffunction-sections -fdata-sections -fno-common -fomit-frame-pointer"
 )
 
 set(CMAKE_C_FLAGS_INIT "${AUTRA_ARM_COMMON_FLAGS}")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-mcpu=${AUTRA_ARM_CPU} -mthumb -mfloat-abi=soft -Wl,--gc-sections")
+set(CMAKE_EXE_LINKER_FLAGS_INIT
+    "-mcpu=${AUTRA_ARM_CPU} -mthumb${AUTRA_ARM_FPU_FLAG} -mfloat-abi=${AUTRA_ARM_FLOAT_ABI} -Wl,--gc-sections"
+)
 
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)

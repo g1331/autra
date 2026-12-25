@@ -534,3 +534,96 @@ fn baremetal_config_only_export() {
     assert_config_only_tree_is_pure(&output);
     assert!(output.join("autra_gendata.cmake").is_file());
 }
+
+#[test]
+fn exported_readme_and_rte_schm_memmap_hygiene_contracts() {
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("Live"), "Hygiene");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+
+    for (label, mode) in [
+        ("standalone", DeliveryMode::StandaloneVirtualEcu),
+        ("config-only", DeliveryMode::ConfigOnly),
+    ] {
+        let dir = scratch.0.join(format!("out-{label}"));
+        prepare_ecu_project_for_workspace_mode(&workspace, &plan, target, mode, true)
+            .unwrap()
+            .generate(&dir)
+            .unwrap();
+
+        let readme = fs::read_to_string(dir.join("README.md")).unwrap();
+        assert!(
+            !readme.contains("COM_TX_REJECT"),
+            "{label} README.md must not contain internal COM_TX_REJECT commentary"
+        );
+        if mode.is_config_only() {
+            for forbidden in ["ecu_host_batch", "ecu_probe"] {
+                assert!(
+                    !readme.contains(forbidden),
+                    "config-only README.md must not mention host testbench binary {forbidden}"
+                );
+            }
+        }
+
+        let mut header_dirs = vec![dir.join("generated/include")];
+        if dir.join("common/include").is_dir() {
+            header_dirs.push(dir.join("common/include"));
+        }
+        let mut checked_rte = 0usize;
+        let mut checked_schm = 0usize;
+        for include_dir in header_dirs {
+            for entry in fs::read_dir(&include_dir).unwrap() {
+                let path = entry.unwrap().path();
+                let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                if !name.ends_with(".h") {
+                    continue;
+                }
+                if name.starts_with("Rte_") || name.starts_with("SchM_") {
+                    let text = fs::read_to_string(&path).unwrap();
+                    let guard_count = text
+                        .matches("!defined(MEMMAP_AR_RELEASE_MAJOR_VERSION)")
+                        .count();
+                    assert!(
+                        guard_count <= 1,
+                        "{label}: {} emits duplicate MEMMAP_AR_RELEASE_MAJOR_VERSION checks ({guard_count})",
+                        path.display()
+                    );
+                    if name.starts_with("Rte_") {
+                        checked_rte += 1;
+                    } else {
+                        checked_schm += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked_rte > 0 && checked_schm > 0, "{label}");
+
+        // Value-passed Rte_Write_* and void runnables must not claim borrowed pointer storage,
+        // while pointer-taking Rte_Read_* retains accurate pointer-ownership documentation.
+        let rte_header =
+            fs::read_to_string(dir.join("generated/include/Rte_EchoApplication.h")).unwrap();
+        let write_decl = rte_header
+            .find("Rte_Write_EchoApplication_TxValue_Value(uint32 data);")
+            .expect("Rte_Write scalar declaration");
+        let write_doc_start = rte_header[..write_decl].rfind("/**").unwrap();
+        let write_doc = &rte_header[write_doc_start..write_decl];
+        assert!(
+            write_doc.contains("Ownership: None.")
+                && !write_doc.contains("pointer storage is borrowed"),
+            "{label}: unexpected value-parameter ownership doc:\n{write_doc}"
+        );
+
+        let read_decl = rte_header
+            .find("Rte_Read_EchoApplication_RxValue_Value(uint32 *data);")
+            .expect("Rte_Read pointer declaration");
+        let read_doc_start = rte_header[..read_decl].rfind("/**").unwrap();
+        let read_doc = &rte_header[read_doc_start..read_decl];
+        assert!(
+            read_doc.contains("Ownership: pointer storage is borrowed"),
+            "{label}: missing pointer-parameter ownership doc:\n{read_doc}"
+        );
+    }
+}

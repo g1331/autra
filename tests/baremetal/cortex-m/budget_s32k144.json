@@ -1,0 +1,92 @@
+{
+  "schema": "autra-baremetal-budget-policy-v1",
+  "target": {
+    "profile": "s32k144",
+    "cpu": "cortex-m4",
+    "fpu": "fpv4-sp-d16",
+    "floatAbi": "hard",
+    "machine": "s32k144",
+    "flashCapacityBytes": 524288,
+    "ramCapacityBytes": 61440
+  },
+  "totalLimits": {
+    "stackFlashMaxBytes": 196608,
+    "stackRamMaxBytes": 49152,
+    "firmwareFlashMaxBytes": 131072,
+    "firmwareRamMaxBytes": 32768
+  },
+  "defaultModuleLimit": {
+    "flashMaxBytes": 24576,
+    "ramMaxBytes": 8192
+  },
+  "moduleLimits": {
+    "Can": {
+      "flashMaxBytes": 24576,
+      "ramMaxBytes": 8192
+    },
+    "CanTp": {
+      "flashMaxBytes": 24576,
+      "ramMaxBytes": 8192
+    },
+    "Com": {
+      "flashMaxBytes": 32768,
+      "ramMaxBytes": 8192
+    },
+    "Crc": {
+      "flashMaxBytes": 24576,
+      "ramMaxBytes": 2048
+    },
+    "Dcm": {
+      "flashMaxBytes": 40960,
+      "ramMaxBytes": 12288
+    },
+    "Dem": {
+      "flashMaxBytes": 32768,
+      "ramMaxBytes": 12288
+    },
+    "autra_gendata": {
+      "flashMaxBytes": 32768,
+      "ramMaxBytes": 8192
+    }
+  },
+  "requiredModules": [
+    "Adc",
+    "BswM",
+    "Can",
+    "CanIf",
+    "CanNm",
+    "CanSM",
+    "CanTp",
+    "CanTrcv",
+    "Com",
+    "ComM",
+    "Crc",
+    "Dcm",
+    "Dem",
+    "Det",
+    "Dio",
+    "E2E",
+    "EcuM",
+    "Fee",
+    "FiM",
+    "Fls",
+    "Gpt",
+    "IoHwAb",
+    "LSduR",
+    "Lin",
+    "LinIf",
+    "LinSM",
+    "LinTrcv",
+    "MemAcc",
+    "MemIf",
+    "Nm",
+    "NvM",
+    "PduR",
+    "Pwm",
+    "Wdg",
+    "WdgIf",
+    "WdgM",
+    "Xcp",
+    "autra_gendata"
+  ]
+}

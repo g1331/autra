@@ -525,6 +525,17 @@ jobs:
           --machine mps2-an500
           --no-qemu
           --report-json "$REPORT_JSON"
+      - name: Cortex-M4F hard-float (S32K144 512 KiB PFlash / 60 KiB SRAM) budget check
+        env:
+          GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
+          BUILD_DIR: ${{ runner.temp }}/baremetal-build-s32k144
+          REPORT_JSON: ${{ runner.temp }}/baremetal-report-s32k144.json
+        run: >-
+          uv run --locked python -m autosar_tooling baremetal run
+          --gendata-dir "$GENDATA_DIR"
+          --build-dir "$BUILD_DIR"
+          --profile s32k144
+          --report-json "$REPORT_JSON"
 
   required:
     name: CI required

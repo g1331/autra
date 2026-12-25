@@ -8,7 +8,7 @@
 
 | 项目 | 约定 |
 | --- | --- |
-| 目标架构 | 默认 `cortex-m4`（`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c99 -Wall -Wextra -Werror -Os`），支持通过 `-DAUTRA_ARM_CPU=cortex-m7` 切换至 Cortex-M7 |
+| 目标架构 | 默认 `cortex-m4`（`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c99 -Wall -Wextra -Werror -Os`），支持通过 `-DAUTRA_ARM_CPU=cortex-m7` 切换至 Cortex-M7，以及通过 `--profile s32k144`（或 `--fpu fpv4-sp-d16 --float-abi hard`）验证 Cortex-M4F 硬浮点预算（`512 KiB PFlash` / `60 KiB` 连续 SRAM，不含独立 `4 KiB FlexRAM`，`.data` 双计 Flash 加载与 SRAM 运行时） |
 | QEMU 仿真机型 | `mps2-an386`（Cortex-M4，CMSDK APB UART0 @ `0x40004000`）；`cortex-m7` 交叉编译与预算对等校验对应 `mps2-an500` |
 | 链接脚本窗口（`mps2_an386.ld`） | `FLASH 512 KiB @ 0x00000000`、`RAM 128 KiB @ 0x20000000`（含 4 KiB 8 字节对齐 MSP 栈 `.stack`），映射 `.isr_vector`、`.text`/`.rte_code`/`.os_code`、`.rodata`/`.data.rel.ro`、`.data`、`.bss`/`.os_vec` |
 | 全量协议栈预算闭包（`autra_bsw_mcal_stack`） | 交叉编译全部 16 个 `runtime/bsw/*/*/src/*.c` 与 2 个 `runtime/mcal/*/src/*.c`，由 CMake 暂存 `runtime/common/include/`（排除 x64 `Platform_Types.h`）并强制解析至 32 位裸机 `Platform_Types.h`（`CPU_TYPE_32`） |

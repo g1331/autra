@@ -45,13 +45,6 @@
 #error "SchM_Dcm.h -> Rte_MemMap.h: incompatible AUTOSAR release"
 #endif
 
-/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
-#error "SchM_Dcm.h -> Dcm_MemMap.h: missing AUTOSAR release"
-#elif (MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U) || (MEMMAP_AR_RELEASE_MINOR_VERSION != 10U)
-#error "SchM_Dcm.h -> Dcm_MemMap.h: incompatible AUTOSAR release"
-#endif
-
 /* ============================================================================
  *  [03] PUBLIC MACROS & CONSTANTS
  * ============================================================================ */
