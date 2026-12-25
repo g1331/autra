@@ -46,7 +46,7 @@
 #if (ECU_CANSM_ENABLED == STD_ON)
 #include "BswM_CanSM.h"
 #include "CanSM.h"
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #include "Nm.h"
 #endif
 #endif
@@ -426,14 +426,39 @@ find_network(uint8_t handle)
     }
     return network;
 }
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
+static boolean
+nm_wake_matches(const Ecu_HostNmWakeType *route, uint32_t frame_id)
+{
+    if (route->filter == ECU_HOST_NM_WAKE_EXACT)
+    {
+        return frame_id == route->id;
+    }
+    const uint32_t flags_mask = ~AUTRA_CAN_ID_EXTENDED_MAX;
+    if ((frame_id & flags_mask) != (route->id & flags_mask))
+    {
+        return FALSE;
+    }
+    const uint32_t raw  = frame_id & AUTRA_CAN_ID_EXTENDED_MAX;
+    const uint32_t base = route->id & AUTRA_CAN_ID_EXTENDED_MAX;
+    if (route->filter == ECU_HOST_NM_WAKE_RANGE)
+    {
+        return (raw >= base) && (raw <= route->limit);
+    }
+    if (route->filter == ECU_HOST_NM_WAKE_MASK)
+    {
+        return (raw & route->limit) == (base & route->limit);
+    }
+    return FALSE;
+}
+
 static Ecu_StatusType
 wake_nm_receiver(const Ecu_BatchFrameType *frame)
 {
     for (size_t i = 0u; i < (sizeof(host_nm_wake) / sizeof(host_nm_wake[0])); ++i)
     {
         const Ecu_HostNmWakeType *route = &host_nm_wake[i];
-        if ((frame->channel == route->driver) && (frame->id == route->id))
+        if ((frame->channel == route->driver) && nm_wake_matches(route, frame->id))
         {
             const Ecu_HostNetworkType *network = find_network(route->network);
             const uint16_t             slot    = host_controller_slot(frame->channel);
@@ -565,7 +590,7 @@ static Ecu_StatusType
 consume_can_frame_input(const Ecu_BatchFrameType *frame)
 {
     Ecu_StatusType status = ECU_OK;
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
     status = wake_nm_receiver(frame);
     if (status != ECU_OK)
     {
@@ -1128,7 +1153,7 @@ Ecu_TargetNetworkState(uint16_t ordinal, Ecu_HostNetworkStateType *state)
     {
         return E_OS_STATE;
     }
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
     if (network->nm)
     {
         Nm_StateType current;

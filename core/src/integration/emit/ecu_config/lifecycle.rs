@@ -152,7 +152,13 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
         config.push_str("    Xcp_Init(&Xcp_Config);\n");
     }
     if !mode.network.can_nm.is_empty() {
-        config.push_str("    CanNm_Init(&CanNm_Config);\n    Nm_Init(NULL_PTR);\n");
+        config.push_str("    CanNm_Init(&CanNm_Config);\n");
+    }
+    if !mode.network.osek_nm.is_empty() {
+        config.push_str("    OsekNm_Init(&OsekNm_Config);\n");
+    }
+    if mode.network.has_nm() {
+        config.push_str("    Nm_Init(NULL_PTR);\n");
     }
     config.push_str(&stage(6));
     config.push_str(

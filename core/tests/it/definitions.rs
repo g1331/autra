@@ -1161,16 +1161,19 @@ fn every_builtin_ecuc_parameter_has_product_guidance_in_both_languages() {
     let mut used = std::collections::BTreeSet::new();
     let mut modules = std::collections::BTreeSet::new();
     let mut count = 0;
+    const AUTRA_ROOT: &str = "/AUTOSAR_Autra/EcucDefs/";
     for definition in catalog.definitions().filter(|definition| {
-        definition.definition_id.starts_with(ROOT) && definition.kind.is_some()
+        (definition.definition_id.starts_with(ROOT)
+            || definition.definition_id.starts_with(AUTRA_ROOT))
+            && definition.kind.is_some()
     }) {
         count += 1;
-        modules.insert(
-            definition.definition_id[ROOT.len()..]
-                .split('/')
-                .next()
-                .unwrap(),
-        );
+        let suffix = definition
+            .definition_id
+            .strip_prefix(ROOT)
+            .or_else(|| definition.definition_id.strip_prefix(AUTRA_ROOT))
+            .unwrap();
+        modules.insert(suffix.split('/').next().unwrap());
         let Some(autosar_config_core::LocalizedText::Message(message)) = &definition.description
         else {
             panic!("{} has no product guidance", definition.definition_id);
@@ -1206,8 +1209,8 @@ fn every_builtin_ecuc_parameter_has_product_guidance_in_both_languages() {
         used, authored,
         "orphaned guidance is not reachable through the catalog"
     );
-    assert_eq!(count, 1160);
-    assert_eq!(modules.len(), 39);
+    assert_eq!(count, 1182);
+    assert_eq!(modules.len(), 40);
 }
 
 #[test]

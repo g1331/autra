@@ -582,11 +582,12 @@ fn inspect_with_catalog(
     allowed.extend(super::persistence::LOWER_PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::persistence::LOWER_REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
-    if let Some(module) = modules
-        .iter()
-        .copied()
-        .find(|module| graph.text(*module, "DEFINITION-REF") == Some("/AUTOSAR/EcucDefs/LSduR"))
-    {
+    if let Some(module) = modules.iter().copied().find(|module| {
+        graph.text(*module, "DEFINITION-REF").is_some_and(|def| {
+            def == "/AUTOSAR/EcucDefs/LSduR"
+                || (def.ends_with("/OsekNm") && def != "/AUTOSAR_Autra/EcucDefs/OsekNm")
+        })
+    }) {
         return Err(reject(
             graph,
             module,
@@ -701,6 +702,7 @@ fn inspect_with_catalog(
             || ["CanSM", "CanNm", "Nm"]
                 .iter()
                 .any(|module| definition_is(graph, *index, module))
+            || graph.text(*index, "DEFINITION-REF") == Some("/AUTOSAR_Autra/EcucDefs/OsekNm")
             || definition_is(graph, *index, "FiM")
             || definition_is(graph, *index, "Xcp")
             || (super::dem::configured(graph) && definition_is(graph, *index, "Dem"))
@@ -1106,6 +1108,7 @@ fn inspect_with_catalog(
                     | "CanIfHrhRangeRxPduUpperCanId"
                     | "CanIfRxPduCanIdRangeLowerCanId"
                     | "CanIfRxPduCanIdRangeUpperCanId"
+                    | "OsekNmBaseId"
             ) && (name.ends_with("Id") || name.ends_with("HandleId"))
                 && graph.external.get(definition).map(String::as_str)
                     == Some("ECUC-INTEGER-PARAM-DEF")

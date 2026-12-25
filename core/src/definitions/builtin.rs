@@ -5,13 +5,14 @@ use super::{DefinitionCatalog, descriptor};
 use crate::project_model::{DefinitionDescriptor, TypedValue, ValueKind};
 
 const ROOT: &str = "/AUTOSAR/EcucDefs/";
+const AUTRA_ROOT: &str = "/AUTOSAR_Autra/EcucDefs/";
 const U8: &str = "255";
 const U16: &str = "65535";
 const U32: &str = "4294967295";
 const U64: &str = "18446744073709551615";
 const PDU: &str = "EcuC/EcucConfigSet/EcucPduCollection/Pdu";
 
-struct Author<'a>(&'a mut DefinitionCatalog);
+struct Author<'a>(&'a mut DefinitionCatalog, &'static str);
 #[path = "builtin_io.rs"]
 mod io;
 #[path = "builtin_lin.rs"]
@@ -23,15 +24,27 @@ mod storage;
 #[path = "builtin_system_watchdog.rs"]
 mod system_watchdog;
 impl Author<'_> {
+    fn with_root(&mut self, root: &'static str) -> Author<'_> {
+        Author(self.0, root)
+    }
+
+    fn id(&self, path: &str) -> String {
+        format!("{}{path}", self.1)
+    }
+
+    fn id_field(&self, path: &str, name: &str) -> String {
+        format!("{}{path}/{name}", self.1)
+    }
+
     fn container(
         &mut self,
         path: &str,
         lower: u32,
         upper: Option<u32>,
     ) -> Result<(), crate::message::LocalizedText> {
-        let id = format!("{ROOT}{path}");
+        let id = self.id(path);
         if let Some((parent, _)) = path.rsplit_once('/')
-            && self.0.get(&format!("{ROOT}{parent}")).is_none()
+            && self.0.get(&self.id(parent)).is_none()
         {
             self.container(parent, 0, None)?;
         }
@@ -67,7 +80,8 @@ impl Author<'_> {
         upper: Option<u32>,
     ) -> Result<(), crate::message::LocalizedText> {
         self.container(path, lower, upper)?;
-        self.entry_mut(&format!("{ROOT}{path}"))?.element_kind = "ECUC-CHOICE-CONTAINER-DEF".into();
+        let id = self.id(path);
+        self.entry_mut(&id)?.element_kind = "ECUC-CHOICE-CONTAINER-DEF".into();
         Ok(())
     }
 
@@ -87,10 +101,10 @@ impl Author<'_> {
             ValueKind::FunctionName => "ECUC-FUNCTION-NAME-DEF",
             ValueKind::Reference => "ECUC-REFERENCE-DEF",
         };
-        if self.0.get(&format!("{ROOT}{path}")).is_none() {
+        if self.0.get(&self.id(path)).is_none() {
             self.container(path, 0, None)?;
         }
-        let mut entry = descriptor(format!("{ROOT}{path}/{name}"), tag, Some(kind));
+        let mut entry = descriptor(self.id_field(path, name), tag, Some(kind));
         entry.lower_multiplicity = lower;
         entry.description = super::descriptions::parameter(name);
         self.0.insert(entry, Vec::new())
@@ -118,7 +132,8 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Integer, lower)?;
-            let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
+            let id = self.id_field(path, name);
+            let entry = self.entry_mut(&id)?;
             entry.minimum = Some(minimum.into());
             entry.maximum = Some(maximum.into());
         }
@@ -145,7 +160,8 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Float, lower)?;
-            let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
+            let id = self.id_field(path, name);
+            let entry = self.entry_mut(&id)?;
             entry.minimum = Some(minimum.into());
             entry.maximum = maximum.map(str::to_string);
             entry.unit = Some("s".into());
@@ -162,7 +178,8 @@ impl Author<'_> {
     ) -> Result<(), crate::message::LocalizedText> {
         for name in names.split_whitespace() {
             self.field(path, name, ValueKind::Enumeration, lower)?;
-            self.entry_mut(&format!("{ROOT}{path}/{name}"))?.enumeration =
+            let id = self.id_field(path, name);
+            self.entry_mut(&id)?.enumeration =
                 literals.split_whitespace().map(str::to_string).collect();
         }
         Ok(())
@@ -177,7 +194,7 @@ impl Author<'_> {
         upper: Option<u32>,
     ) -> Result<(), crate::message::LocalizedText> {
         self.field(path, name, ValueKind::Reference, lower)?;
-        let id = format!("{ROOT}{path}/{name}");
+        let id = self.id_field(path, name);
         let entry = self.entry_mut(&id)?;
         entry.upper_multiplicity = upper;
         entry.reference_destinations = vec!["ECUC-CONTAINER-VALUE".into()];
@@ -200,7 +217,8 @@ impl Author<'_> {
         upper: Option<u32>,
     ) -> Result<(), crate::message::LocalizedText> {
         self.field(path, name, ValueKind::Reference, lower)?;
-        let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
+        let id = self.id_field(path, name);
+        let entry = self.entry_mut(&id)?;
         entry.element_kind = "ECUC-FOREIGN-REFERENCE-DEF".into();
         entry.upper_multiplicity = upper;
         entry.reference_destinations = destinations
@@ -212,7 +230,8 @@ impl Author<'_> {
 
     fn instance(&mut self, path: &str, name: &str) -> Result<(), crate::message::LocalizedText> {
         self.field(path, name, ValueKind::Reference, 0)?;
-        let entry = self.entry_mut(&format!("{ROOT}{path}/{name}"))?;
+        let id = self.id_field(path, name);
+        let entry = self.entry_mut(&id)?;
         entry.element_kind = "ECUC-INSTANCE-REFERENCE-DEF".into();
         entry.upper_multiplicity = None;
         entry.reference_destinations = vec!["SW-COMPONENT-PROTOTYPE".into()];
@@ -220,17 +239,20 @@ impl Author<'_> {
     }
 
     fn default(&mut self, path: &str, name: &str, lexeme: &str) {
-        if let Some(entry) = self
-            .0
-            .entries_mut()
-            .get_mut(&format!("{ROOT}{path}/{name}"))
+        let id = self.id_field(path, name);
+        let origin = if self.1 == ROOT {
+            "builtin:product-ecuc-r24-11"
+        } else {
+            "builtin:product-ecuc-autra"
+        };
+        if let Some(entry) = self.0.entries_mut().get_mut(&id)
             && let Some(kind) = entry.kind
         {
             entry.default_value = Some(TypedValue {
                 kind,
                 lexeme: lexeme.into(),
             });
-            entry.default_origin = Some("builtin:product-ecuc-r24-11".into());
+            entry.default_origin = Some(origin.into());
         }
     }
 }
@@ -238,7 +260,7 @@ impl Author<'_> {
 pub(super) fn populate(
     catalog: &mut DefinitionCatalog,
 ) -> Result<(), crate::message::LocalizedText> {
-    let mut a = Author(catalog);
+    let mut a = Author(catalog, ROOT);
     for module in [
         "Can", "CanIf", "CanTp", "Com", "Dcm", "EcuC", "Gpt", "Os", "PduR", "Rte", "Mcu", "Dem",
         "NvM", "FiM", "Xcp",

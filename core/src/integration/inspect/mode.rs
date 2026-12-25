@@ -220,8 +220,7 @@ pub(in crate::integration) fn inspect(
     }
     let can_sm =
         network_management::inspect_can_sm(graph, schedule, &mut channels, communication, dem)?;
-    let (can_nm, passive) =
-        network_management::inspect_can_nm(graph, schedule, &channels, communication)?;
+    let nm = network_management::inspect_nm(graph, schedule, &channels, communication)?;
     let cdd_count = channels
         .values()
         .filter(|channel| !channel.can_bus && !channel.lin_bus)
@@ -591,16 +590,18 @@ pub(in crate::integration) fn inspect(
         rules,
         dcm_connections,
         network: NetworkManagement {
-            partition: (!can_sm.is_empty() || !can_nm.is_empty())
+            partition: (!can_sm.is_empty() || !nm.can_nm.is_empty() || !nm.osek_nm.is_empty())
                 .then(|| communication.partition.path.clone()),
             can_sm,
             dev_error_detect: network_management::inspect_nm_globals(
                 graph,
                 communication,
-                can_nm.len(),
+                nm.can_nm.len() + nm.osek_nm.len(),
             )?,
-            can_nm,
-            passive,
+            can_nm: nm.can_nm,
+            osek_nm: nm.osek_nm,
+            passive: nm.passive,
+            osek_passive: nm.osek_passive,
         },
     })
 }

@@ -1,5 +1,5 @@
 use super::can_id;
-use super::cdd::{self, Cdd, CddRoute};
+use super::cdd::{Cdd, CddRoute};
 use super::diagnostic::DiagnosticTransportContract;
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
@@ -269,7 +269,6 @@ pub(super) fn inspect_transport<'a>(
         }
     }
     routes.sort_by(|left, right| left.path.cmp(&right.path));
-    cdd::validate_receives(graph, &routes)?;
     Ok(routes)
 }
 

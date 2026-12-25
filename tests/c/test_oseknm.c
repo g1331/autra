@@ -229,7 +229,7 @@ test_init_deinit_det_version_and_config_validation(void)
     OsekNm_RxPduType         rx  = {RX_PDU, NETWORK};
     OsekNm_ConfigType        cfg = {&bad, 1u, &rx, 1u, FALSE};
 
-    bad.base_id = 0x401u; /* Misaligned with id_mask = 0x700 (Critique P1 #7). */
+    bad.base_id = 0x401u; /* Misaligned base_id with id_mask = 0x700. */
     OsekNm_Init(&cfg);
     TEST_ASSERT_EQUAL_HEX8(0x05u, det_error);
 
@@ -659,6 +659,9 @@ test_bus_sleep_rx_notifies_start_without_state_change_and_rx_disable(void)
 
     OsekNm_Init(&cfg);
     OsekNm_SetRxDisabled(NETWORK, TRUE);
+    TEST_ASSERT_TRUE(OsekNm_HasChannel(NETWORK));
+    TEST_ASSERT_FALSE(OsekNm_HasChannel(0x99u));
+    TEST_ASSERT_EQUAL_UINT(0u, det_count);
     inject_rx(BASE_CAN_ID + 3u, 3u, TEST_OP_ALIVE, NULL_PTR, 8u);
     TEST_ASSERT_EQUAL_UINT(0u, notice_count);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, OsekNm_GetNodeIdentifier(NETWORK, &src));

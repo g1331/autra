@@ -227,7 +227,7 @@ static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, Com
         ));
         functions.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
     }
-    let nm = if mode.network.can_nm.is_empty() {
+    let nm = if !mode.network.has_nm() {
         "NULL_PTR"
     } else {
         config_data(

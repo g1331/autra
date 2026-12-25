@@ -230,7 +230,27 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         &plan,
     );
-    assert_eq!(fs::read_dir(output).unwrap().count(), 25);
+    let plan = super::mainline::build(&super::nm::osek_nm_sources(
+        &super::nm::OsekNmFixtureSpec::default(),
+    ))
+    .unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-osek-nm"),
+        target,
+        &plan,
+    );
+    let plan = super::mainline::build(&super::nm::dual_bus_nm_sources(
+        &super::nm::OsekNmFixtureSpec::default(),
+    ))
+    .unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-dual-bus-nm"),
+        target,
+        &plan,
+    );
+    assert_eq!(fs::read_dir(output).unwrap().count(), 27);
 }
 
 /// The fixture application sources for each component slot of `plan`.

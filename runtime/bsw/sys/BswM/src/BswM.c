@@ -408,34 +408,38 @@ BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule)
 #endif
 
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) && (ECU_OSEKNM_ENABLED == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_CODE void
-BswM_SetCanNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    if (OsekNm_HasChannel(Network))
+    {
+        OsekNm_SetRxDisabled(Network, stop_rx);
+    }
+    else
+    {
+        CanNm_SetRxDisabled(Network, stop_rx);
+    }
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#elif (ECU_CANNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
 {
     CanNm_SetRxDisabled(Network, stop_rx);
 }
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
-#else
+#elif (ECU_OSEKNM_ENABLED == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_CODE void
-BswM_SetCanNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
-{
-    (void)Network;
-    (void)stop_rx;
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#endif
-
-#if (ECU_OSEKNM_ENABLED == STD_ON)
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_CODE void
-BswM_SetOsekNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
 {
     OsekNm_SetRxDisabled(Network, stop_rx);
 }
@@ -445,7 +449,7 @@ BswM_SetOsekNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_CODE void
-BswM_SetOsekNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
 {
     (void)Network;
     (void)stop_rx;
@@ -549,8 +553,7 @@ BswM_Dcm_CommunicationMode_CurrentState(NetworkHandleType Network, Dcm_Communica
         }
         if (RequestedMode >= 4u)
         {
-            BswM_SetCanNmRxDisabled(Network, stop_rx);
-            BswM_SetOsekNmRxDisabled(Network, stop_rx);
+            BswM_SetNmRxDisabled(Network, stop_rx);
             BswM_ApplyNmTxControl(slot, Network, stop_tx, change, failed);
         }
     }

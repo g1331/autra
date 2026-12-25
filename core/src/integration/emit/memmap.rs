@@ -85,7 +85,9 @@ pub(in crate::integration) fn rte_sections_for_mode(
         for scope in ["Com", "ComM"] {
             sections.push((scope.into(), "CODE"));
         }
-        if mode.channels.iter().any(|channel| !channel.can_bus) && !mode.network.can_sm.is_empty() {
+        if (mode.channels.iter().any(|channel| !channel.can_bus) && !mode.network.can_sm.is_empty())
+            || !mode.network.osek_nm.is_empty()
+        {
             sections.push(("CanIf".into(), "CODE"));
         }
         if !mode.network.can_sm.is_empty() {
@@ -93,6 +95,11 @@ pub(in crate::integration) fn rte_sections_for_mode(
         }
         if !mode.network.can_nm.is_empty() {
             sections.push(("CanNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if !mode.network.osek_nm.is_empty() {
+            sections.push(("OsekNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if mode.network.has_nm() {
             sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
         }
     } else {
@@ -121,6 +128,11 @@ pub(in crate::integration) fn rte_sections_for_mode(
         }
         if !mode.network.can_nm.is_empty() {
             sections.push(("CanNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if !mode.network.osek_nm.is_empty() {
+            sections.push(("OsekNm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
+        }
+        if mode.network.has_nm() {
             sections.push(("Nm".into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
         }
         sections.push(("ECUM".into(), "CODE"));

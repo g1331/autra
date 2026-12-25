@@ -874,23 +874,31 @@ pub(in crate::integration) fn inspect_composition(
                 )
             })
         });
-    let nm_endpoints = mode_runtime.network.can_nm.iter().flat_map(|nm| {
-        nm.receive
-            .iter()
-            .map(|route| (route, true))
-            .chain(nm.transmit.iter().map(|route| (route, false)))
-            .map(|(route, receive)| {
-                (
-                    route.can_if_pdu.as_str(),
-                    route.channel.as_str(),
-                    route.can_id,
-                    route.handle,
-                    receive,
-                    false,
-                    false,
-                )
-            })
-    });
+    let nm_endpoints = mode_runtime
+        .network
+        .can_nm
+        .iter()
+        .flat_map(|nm| {
+            nm.receive
+                .iter()
+                .map(|route| (route, true))
+                .chain(nm.transmit.iter().map(|route| (route, false)))
+        })
+        .chain(mode_runtime.network.osek_nm.iter().flat_map(|nm| {
+            std::iter::once((&nm.receive, true))
+                .chain(nm.transmit.iter().map(|route| (route, false)))
+        }))
+        .map(|(route, receive)| {
+            (
+                route.can_if_pdu.as_str(),
+                route.channel.as_str(),
+                route.can_id,
+                route.handle,
+                receive,
+                false,
+                false,
+            )
+        });
     let xcp_endpoints = xcp
         .iter()
         .flat_map(|x| [(&x.rx, true), (&x.tx, false)])
@@ -905,8 +913,12 @@ pub(in crate::integration) fn inspect_composition(
                 p.fd_trigger,
             )
         });
-    let mut cdd_filters = BTreeSet::new();
+    let mut filtered_rx = BTreeSet::new();
+    for nm in &mode_runtime.network.osek_nm {
+        filtered_rx.insert(nm.receive.can_if_pdu.as_str());
+    }
     let mut cdd_endpoints = Vec::new();
+    let mut cdd_rx_checks = Vec::new();
     for route in &routes {
         let Some(cdd) = &route.cdd else {
             continue;
@@ -919,7 +931,17 @@ pub(in crate::integration) fn inspect_composition(
             .find(|channel| channel.controller == graph.elements[controller].object)
             .ok_or_else(|| PlanDiagnostic::plan_premise(&cdd.can_if_pdu))?;
         if cdd.filter != super::cdd::Filter::Exact {
-            cdd_filters.insert(cdd.can_if_pdu.as_str());
+            filtered_rx.insert(cdd.can_if_pdu.as_str());
+        }
+        if route.receive {
+            cdd_rx_checks.push(super::cdd::RxRouteCheck {
+                can_if_pdu: cdd.can_if_pdu.as_str(),
+                channel: channel.physical_channel.as_str(),
+                can_id: cdd.can_id,
+                accepts_fd: cdd.accepts_fd,
+                filter: cdd.filter,
+                strict_against_exact: false,
+            });
         }
         cdd_endpoints.push((
             cdd.can_if_pdu.as_str(),
@@ -931,14 +953,41 @@ pub(in crate::integration) fn inspect_composition(
             false,
         ));
     }
-    for (object, channel, id, handle, receive, dual, fd_trigger) in signal_endpoints
+    let all_endpoints: Vec<_> = signal_endpoints
         .into_iter()
         .chain(diagnostic_endpoints)
         .chain(gateway_endpoints)
         .chain(xcp_endpoints)
         .chain(nm_endpoints)
         .chain(cdd_endpoints)
-    {
+        .collect();
+    let mut rx_checks = Vec::new();
+    for nm in &mode_runtime.network.osek_nm {
+        rx_checks.push(super::cdd::RxRouteCheck {
+            can_if_pdu: nm.receive.can_if_pdu.as_str(),
+            channel: nm.receive.channel.as_str(),
+            can_id: nm.receive.can_id,
+            accepts_fd: false,
+            filter: nm.filter,
+            strict_against_exact: true,
+        });
+    }
+    rx_checks.extend(cdd_rx_checks);
+    let checked_pdus: BTreeSet<&str> = rx_checks.iter().map(|r| r.can_if_pdu).collect();
+    for &(object, channel, id, _, receive, dual, _) in &all_endpoints {
+        if receive && !checked_pdus.contains(object) {
+            rx_checks.push(super::cdd::RxRouteCheck {
+                can_if_pdu: object,
+                channel,
+                can_id: id,
+                accepts_fd: dual,
+                filter: super::cdd::Filter::Exact,
+                strict_against_exact: false,
+            });
+        }
+    }
+    super::cdd::validate_receives(graph, &routes, &mode_runtime.network.osek_nm, &rx_checks)?;
+    for (object, channel, id, handle, receive, dual, fd_trigger) in all_endpoints {
         let supports_fd = communication_runtime.channels.iter().any(|controller| {
             controller.physical_channel == channel && controller.data_bitrate.is_some()
         });
@@ -952,7 +1001,7 @@ pub(in crate::integration) fn inspect_composition(
             )]);
         }
         let dual_on_fd_controller = dual && supports_fd;
-        if (!cdd_filters.contains(object)
+        if (!filtered_rx.contains(object)
             && (!can_ids.insert((channel, receive, id))
                 || (dual_on_fd_controller
                     && !can_ids.insert((channel, receive, id | super::can_id::FD)))))
@@ -1071,6 +1120,13 @@ fn can_if_buffer_routes<'a>(
                         nm.transmit.as_slice()
                     }
                 })
+                .chain(mode.network.osek_nm.iter().flat_map(|nm| {
+                    if receive {
+                        std::slice::from_ref(&nm.receive)
+                    } else {
+                        nm.transmit.as_slice()
+                    }
+                }))
                 .map(|endpoint| (endpoint.handle, endpoint.can_if_pdu.as_str())),
         );
         if let Some(x) = xcp {

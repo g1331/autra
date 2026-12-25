@@ -765,7 +765,15 @@ pub(in crate::integration) fn bsw_profile_header(
                 }
                 .into(),
             ),
-            ("ECU_OSEKNM_ENABLED", "STD_OFF".into()),
+            (
+                "ECU_OSEKNM_ENABLED",
+                if !network_management.osek_nm.is_empty() {
+                    "STD_ON"
+                } else {
+                    "STD_OFF"
+                }
+                .into(),
+            ),
             (
                 "CANIF_TX_OFFLINE_ACTIVE_SUPPORT",
                 if network_management.can_sm.iter().any(|net| net.passive) {

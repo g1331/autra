@@ -33,6 +33,7 @@ pub(in crate::integration) fn exclusive_area(module: &str) -> Option<&'static st
         "CanIf" => Some("CANIF_STATE"),
         "CanSM" => Some("CANSM_STATE"),
         "CanNm" => Some("CANNM_STATE"),
+        "OsekNm" => Some("OSEKNM_STATE"),
         "Nm" => Some("NM_STATE"),
         "CanTp" => Some("CANTP_STATE"),
         "Com" => Some("COM_STATE"),
@@ -272,9 +273,13 @@ fn validate_areas(delivered: &BTreeMap<&str, &[u8]>) -> Result<(), Vec<PlanDiagn
             .contains_key("bsw/comm/LinSM/src/LinSM.c")
             .then_some("LinSM"),
     )
-    .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
-        delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
-    })) {
+    .chain(
+        ["CanSM", "CanNm", "OsekNm", "Nm"]
+            .into_iter()
+            .filter(|module| {
+                delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
+            }),
+    ) {
         let path = format!("generated/include/SchM_{module}.h");
         let bytes = delivered
             .get(path.as_str())
@@ -1357,7 +1362,8 @@ fn select_module_sources(
                     || *name == format!("{module}.h")
                     || (name.starts_with(&format!("{module}_")) && name.ends_with(".h"))
                     || name.starts_with(&format!("SchM_{module}_Host"))
-                    || (matches!(module, "CanSM" | "CanNm" | "Nm") && name == "SchM_Mode_Host.c")
+                    || (matches!(module, "CanSM" | "CanNm" | "OsekNm" | "Nm")
+                        && name == "SchM_Mode_Host.c")
                     || *name == format!("SchM_{module}.h")
                     || (module == "CanTrcv" && name == "CanTrcv_Host.c")
                     || (module == "Dio" && name == "Dio_Host.c")
@@ -1445,6 +1451,9 @@ fn render_module_entries_and_entities(
                     | "CanNm_TxConfirmation"
                     | "CanNm_TriggerTransmit"
                     | "CanNm_ConfirmPnAvailability"
+                    | "OsekNm_RxIndication"
+                    | "OsekNm_TxConfirmation"
+                    | "OsekNm_BusOff"
                     | "ComM_Nm_UpdateERA"
                     | "ComM_Nm_UpdateEIRA"
                     | "PduR_CanNmTxConfirmation"
@@ -1779,6 +1788,36 @@ fn render_module_dependencies(
                     if !first.options.confirm {
                         imported_entries.push(("CanNm", "CanNm_TxConfirmation"));
                     }
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network)
+        && let Some(first) = network.osek_nm.first()
+    {
+        match module {
+            "OsekNm" => {
+                imported_entries.extend([
+                    ("Nm", "Nm_NetworkStartIndication"),
+                    ("Nm", "Nm_NetworkMode"),
+                    ("Nm", "Nm_PrepareBusSleepMode"),
+                    ("Nm", "Nm_BusSleepMode"),
+                ]);
+                if first.options.dev {
+                    imported_entries.push(("Det", "Det_ReportError"));
+                }
+                if !network.osek_passive {
+                    imported_entries.push(("LSduR", "LSduR_OsekNmTransmit"));
+                }
+            }
+            "CanIf" => {
+                imported_entries.push(("OsekNm", "OsekNm_BusOff"));
+            }
+            "LSduR" => {
+                imported_entries.push(("OsekNm", "OsekNm_RxIndication"));
+                if !network.osek_passive {
+                    imported_entries.push(("OsekNm", "OsekNm_TxConfirmation"));
                 }
             }
             _ => {}
@@ -2345,7 +2384,7 @@ pub(in crate::integration) fn files(
         .as_ref()
         .is_none_or(|tp| tp.uds.control.subnets == 0)
     {
-        for module in ["Nm", "CanNm"] {
+        for module in ["Nm", "CanNm", "OsekNm"] {
             if let Some(contracts) = entries.get_mut(module) {
                 contracts.retain(|entry| {
                     !matches!(
@@ -2355,10 +2394,29 @@ pub(in crate::integration) fn files(
                             | "CanNm_DisableCommunication"
                             | "CanNm_EnableCommunication"
                             | "CanNm_SetRxDisabled"
+                            | "OsekNm_DisableCommunication"
+                            | "OsekNm_EnableCommunication"
+                            | "OsekNm_SetRxDisabled"
                     )
                 });
             }
         }
+    }
+    if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network)
+        && let Some(contracts) = entries.get_mut("OsekNm")
+    {
+        let channels = &network.osek_nm;
+        contracts.retain(|entry| match entry.symbol.as_str() {
+            "OsekNm_NetworkRequest" | "OsekNm_NetworkRelease" | "OsekNm_TxConfirmation" => {
+                !network.osek_passive
+            }
+            "OsekNm_GetUserData" => channels.iter().any(|ch| ch.options.user_enabled),
+            "OsekNm_SetUserData" => {
+                !network.osek_passive && channels.iter().any(|ch| ch.options.user_enabled)
+            }
+            "OsekNm_GetVersionInfo" => false,
+            _ => true,
+        });
     }
     if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network)
         && let Some(contracts) = entries.get_mut("CanNm")
@@ -2444,9 +2502,13 @@ pub(in crate::integration) fn files(
         .chain(plan.lin.lin_trcv.as_ref().map(|_| "LinTrcv"))
         .chain(plan.lin.lin_if.as_ref().map(|_| "LinIf"))
         .chain(plan.lin.lin_sm.as_ref().map(|_| "LinSM"))
-        .chain(["CanSM", "CanNm", "Nm"].into_iter().filter(|module| {
-            delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
-        }))
+        .chain(
+            ["CanSM", "CanNm", "OsekNm", "Nm"]
+                .into_iter()
+                .filter(|module| {
+                    delivered_module_source(module).is_some_and(|path| delivered.contains_key(path))
+                }),
+        )
     {
         packages.render_module(plan, module, &sources, composition, &entries, &types)?;
     }
