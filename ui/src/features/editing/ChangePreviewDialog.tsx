@@ -216,7 +216,7 @@ export function renderChangePreview(
                 </p>
                 <KeyValueList>
                   {changeIdEntries.map((entry) => (
-                    <KeyValueRow key={entry.key} label={entry.label}>
+                    <KeyValueRow key={entry.key} label={renderBreakablePath(entry.label)}>
                       <CopyInline value={entry.changeId} />
                     </KeyValueRow>
                   ))}

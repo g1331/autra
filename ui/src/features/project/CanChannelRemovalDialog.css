@@ -112,7 +112,16 @@
   color: var(--error);
 }
 .can-remove-ref-table {
-  min-width: 680px;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+.can-remove-ref-table th:nth-child(1) {
+  width: 148px;
+}
+.can-remove-ref-table th:nth-child(2),
+.can-remove-ref-table th:nth-child(3) {
+  width: 27%;
 }
 .can-remove-ref-status {
   width: 148px;
@@ -167,7 +176,6 @@
   gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--line);
-  border-left-width: 3px;
   border-radius: 5px;
   background: var(--canvas);
   font-size: 12px;
@@ -176,16 +184,16 @@
   min-width: 0;
 }
 .can-remove-finding-item.is-error {
-  border-left-color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 38%, var(--line));
   background: var(--error-bg);
   color: var(--error);
 }
 .can-remove-finding-item.is-warning {
-  border-left-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 38%, var(--line));
   background: var(--warning-bg);
 }
 .can-remove-finding-item.is-info {
-  border-left-color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 32%, var(--line));
   background: var(--surface);
 }
 .can-remove-finding-text {

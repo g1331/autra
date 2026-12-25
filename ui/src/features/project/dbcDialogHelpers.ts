@@ -1,6 +1,7 @@
 import type {
   DbcChannelAdditionRequest,
   DbcDeltaChangeKind,
+  DbcFinding,
   DbcReferenceCategory,
   WorkspaceDbcChannelInfo,
 } from '../../ipc/types';
@@ -99,4 +100,49 @@ export function formatBitrateKbpsLabel(kbps: number): string {
     return `${kbps / 1000} Mbps`;
   }
   return `${kbps} kbps`;
+}
+
+export type DbcAddBlockerKind = 'workspace' | 'dbc' | 'mixed';
+
+export type DbcAddBlockerClassification = {
+  kind: DbcAddBlockerKind;
+  workspaceCount: number;
+  dbcCount: number;
+};
+
+function isDbcInputValidationMessage(message: DbcFinding['message']): boolean {
+  if (typeof message === 'object' && message !== null && 'key' in message) {
+    return typeof message.key === 'string' && message.key.startsWith('backend.dbc.');
+  }
+  return false;
+}
+
+/**
+ * Distinguishes pre-existing workspace validation blockers (e.g. BswM/composition
+ * contracts such as MODE_STATIC_CALLOUT) from incoming DBC channel/input conflicts.
+ */
+export function isWorkspaceConstraintFinding(finding: DbcFinding): boolean {
+  if (finding.code !== 'validationFailed') return false;
+  return !isDbcInputValidationMessage(finding.message);
+}
+
+export function classifyDbcAddBlockers(
+  errorFindings: readonly DbcFinding[],
+): DbcAddBlockerClassification {
+  let workspaceCount = 0;
+  let dbcCount = 0;
+  for (const finding of errorFindings) {
+    if (isWorkspaceConstraintFinding(finding)) {
+      workspaceCount += 1;
+    } else {
+      dbcCount += 1;
+    }
+  }
+  if (workspaceCount > 0 && dbcCount > 0) {
+    return { kind: 'mixed', workspaceCount, dbcCount };
+  }
+  if (workspaceCount > 0) {
+    return { kind: 'workspace', workspaceCount, dbcCount: 0 };
+  }
+  return { kind: 'dbc', workspaceCount: 0, dbcCount };
 }

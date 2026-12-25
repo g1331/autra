@@ -1864,12 +1864,49 @@ export default function App() {
                 </button>
               </Tooltip>
             ) : null}
-            <span>
-              {targetLabel(c.buildTarget)} ·{' '}
-              {c.capabilities?.nativeExecution
-                ? t('shell.app.nativeExecution')
-                : t('shell.app.noNativeExecution')}
-            </span>
+            {(() => {
+              const savedDoctorReport = c.doctorReport?.usingDraftOverrides ? null : c.doctorReport;
+              const nativeSupported = Boolean(c.capabilities?.nativeExecution);
+              const toolchainMissing =
+                nativeSupported &&
+                (Boolean(c.capabilities?.toolError) ||
+                  Boolean(c.executionReason) ||
+                  savedDoctorReport?.overallStatus === 'blocked');
+              const nativeStatusLabel = !nativeSupported
+                ? t('shell.app.noNativeExecution')
+                : toolchainMissing
+                  ? t('shell.app.toolchainMissing')
+                  : t('shell.app.nativeExecution');
+              const nativeStatusTooltip =
+                toolchainMissing && c.capabilities?.toolError
+                  ? text(c.capabilities.toolError)
+                  : undefined;
+              return (
+                <span
+                  className="statusbar-item"
+                  data-testid="statusbar-native-status"
+                  data-native-state={
+                    !nativeSupported
+                      ? 'unsupported'
+                      : toolchainMissing
+                        ? 'toolchain-missing'
+                        : 'ready'
+                  }
+                  title={nativeStatusTooltip}
+                >
+                  {toolchainMissing ? (
+                    <TriangleAlert
+                      size={12}
+                      className="statusbar-icon is-warning"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span>
+                    {targetLabel(c.buildTarget)} · {nativeStatusLabel}
+                  </span>
+                </span>
+              );
+            })()}
             <NotificationCenter
               items={notifications}
               open={notificationCenterOpen}
