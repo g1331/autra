@@ -797,8 +797,8 @@ pub(crate) fn external_mcal_release_check(consumer: &str, header: &str, prefix: 
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
-#elif !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
-    defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
+#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
+    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
     ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
 #endif\n"

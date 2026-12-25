@@ -41,8 +41,8 @@
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                                    \
         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))
 #error "CanIf.h -> Std_Types.h: incompatible AUTOSAR release"
-#elif !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \
-    defined(STD_AR_RELEASE_MINOR_VERSION) &&                                                   \
+#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \
+    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) &&                   \
     ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))
 #error "CanIf.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
@@ -65,8 +65,8 @@
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                        \
         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (CAN_AR_RELEASE_MINOR_VERSION == 4U))))
 #error "CanIf.h -> Can_GeneralTypes.h: incompatible AUTOSAR release"
-#elif !defined(CAN_AR_RELEASE_MAJOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && \
-    defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION) &&                                             \
+#elif (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) &&                     \
+    defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION) && \
     ((CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION != 4U))
 #error "CanIf.h -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif

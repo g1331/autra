@@ -31,8 +31,8 @@
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                                    \
         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))
 #error "Os_Types.h -> Std_Types.h: incompatible AUTOSAR release"
-#elif !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \
-    defined(STD_AR_RELEASE_MINOR_VERSION) &&                                                   \
+#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \
+    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) &&                   \
     ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))
 #error "Os_Types.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif

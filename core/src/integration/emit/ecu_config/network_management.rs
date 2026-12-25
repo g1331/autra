@@ -453,7 +453,7 @@ fn emit_nm(
         "{}#include \"Std_Types.h\"\n{}{}{}{}",
         c_layout::banner("Includes"),
         c_layout::banner("Version Checks"),
-        c_layout::release_check("CanNm_Api_Cfg.h", "Std_Types.h", "STD_TYPES"),
+        c_layout::external_mcal_release_check("CanNm_Api_Cfg.h", "Std_Types.h", "STD_TYPES"),
         c_layout::banner("Public Macros"),
         api
     );

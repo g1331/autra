@@ -521,7 +521,32 @@ fn stage_autra_bsw_headers_without_mcal_or_platform(root: &Path, dest: &Path) {
     }
 }
 
-fn write_mock_r44_external_mcal_headers(sdk_inc: &Path, can_minor: Option<u32>, std_minor: u32) {
+#[derive(Clone, Copy)]
+struct MockR44HeaderSpec {
+    std_major: u32,
+    std_minor: u32,
+    std_primary_major_only: bool,
+    can_major: u32,
+    can_minor: Option<u32>,
+    can_use_generaltypes_alias: bool,
+    can_primary_major_only: bool,
+}
+
+impl Default for MockR44HeaderSpec {
+    fn default() -> Self {
+        Self {
+            std_major: 4,
+            std_minor: 4,
+            std_primary_major_only: false,
+            can_major: 4,
+            can_minor: Some(4),
+            can_use_generaltypes_alias: false,
+            can_primary_major_only: false,
+        }
+    }
+}
+
+fn write_mock_r44_external_mcal_headers(sdk_inc: &Path, spec: MockR44HeaderSpec) {
     fs::create_dir_all(sdk_inc).unwrap();
 
     // Strict AUTOSAR R4.4 Platform_Types.h with unsigned char boolean (no <stdint.h> dependency).
@@ -598,6 +623,13 @@ typedef double             float64;
     )
     .unwrap();
 
+    let std_partial_primary = if spec.std_primary_major_only {
+        "#define STD_TYPES_AR_RELEASE_MAJOR_VERSION 4U\n"
+    } else {
+        ""
+    };
+    let std_major = spec.std_major;
+    let std_minor = spec.std_minor;
     // Pure AUTOSAR R4.4 Std_Types.h using R4.4 STD_AR_RELEASE_* macro names (zero Autra extensions).
     fs::write(
         sdk_inc.join("Std_Types.h"),
@@ -607,13 +639,13 @@ typedef double             float64;
 #include "Platform_Types.h"
 #include "Compiler.h"
 
-#define STD_AR_RELEASE_MAJOR_VERSION    4U
+{std_partial_primary}#define STD_AR_RELEASE_MAJOR_VERSION    {std_major}U
 #define STD_AR_RELEASE_MINOR_VERSION    {std_minor}U
 #define STD_AR_RELEASE_REVISION_VERSION 0U
 
 #define NULL_PTR   ((void *)0)
-#define E_OK       0x00U
-#define E_NOT_OK   0x01U
+#define E_OK       0x00u
+#define E_NOT_OK   0x01u
 #define STD_HIGH   0x01U
 #define STD_LOW    0x00U
 #define STD_ACTIVE 0x01U
@@ -637,9 +669,29 @@ typedef struct
     )
     .unwrap();
 
-    let can_minor_line = can_minor
+    let can_major = spec.can_major;
+    let can_minor_line = spec
+        .can_minor
         .map(|minor| format!("#define CAN_AR_RELEASE_MINOR_VERSION    {minor}U\n"))
         .unwrap_or_default();
+    let can_generaltypes_version = if spec.can_use_generaltypes_alias {
+        let partial = if spec.can_primary_major_only {
+            "#define CAN_AR_RELEASE_MAJOR_VERSION    4U\n"
+        } else {
+            ""
+        };
+        let alias_minor = spec
+            .can_minor
+            .map(|minor| format!("#define CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION    {minor}U\n"))
+            .unwrap_or_default();
+        format!(
+            "{partial}#define CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION    {can_major}U\n{alias_minor}#define CAN_GENERALTYPES_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    } else {
+        format!(
+            "#define CAN_AR_RELEASE_MAJOR_VERSION    {can_major}U\n{can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    };
 
     // Pure standard AUTOSAR R4.4 Can_GeneralTypes.h with ZERO Autra-only macros or inline helpers.
     fs::write(
@@ -649,8 +701,7 @@ typedef struct
 #define CAN_GENERALTYPES_H
 #include "ComStack_Types.h"
 
-#define CAN_AR_RELEASE_MAJOR_VERSION    4U
-{can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U
+{can_generaltypes_version}
 
 #define CAN_BUSY       0x02U
 #define CAN_E_DATALOST 0x01U
@@ -727,7 +778,7 @@ typedef enum
 #define CAN_CFG_H
 #include "Std_Types.h"
 
-#define CAN_AR_RELEASE_MAJOR_VERSION    4U
+#define CAN_AR_RELEASE_MAJOR_VERSION    {can_major}U
 {can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U
 #define MOCK_R44_CAN_CFG_ACTIVE         1U
 
@@ -748,7 +799,7 @@ typedef enum
 #include "Can_GeneralTypes.h"
 #include "Can_Cfg.h"
 
-#define CAN_AR_RELEASE_MAJOR_VERSION    4U
+#define CAN_AR_RELEASE_MAJOR_VERSION    {can_major}U
 {can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U
 
 typedef struct
@@ -861,7 +912,7 @@ fn config_only_external_r44_can_mcal_compiles_links_runs_and_enforces_strict_ver
     // 3. Supply strict minimal AUTOSAR R4.4 (4.4) mock external MCAL SDK + mock Can.c + app main.
     let sdk_dir = work.join("mock-r44-sdk");
     let sdk_inc = sdk_dir.join("include");
-    write_mock_r44_external_mcal_headers(&sdk_inc, Some(4), 4);
+    write_mock_r44_external_mcal_headers(&sdk_inc, MockR44HeaderSpec::default());
 
     let app_dir = work.join("app");
     fs::create_dir_all(&app_dir).unwrap();
@@ -1298,30 +1349,39 @@ endif()
         "unexpected r44_can_e2e stdout: {stdout}"
     );
 
-    // 5. Negative compile assertions: strict version checks MUST reject wrong & missing versions!
-    let check_compile = |label: &str,
-                         can_minor: Option<u32>,
-                         std_minor: u32,
-                         opt_in_r44: bool,
-                         unit: &Path,
-                         expect_ok: bool,
-                         expected_diag: &str| {
+    // 5. Negative & hardening compile assertions: strict version checks MUST reject wrong & missing versions!
+    let check_compile_with = |label: &str,
+                              spec: MockR44HeaderSpec,
+                              opt_in_minor: Option<&str>,
+                              wundef: bool,
+                              extra_includes: &[&Path],
+                              unit: &Path,
+                              expect_ok: bool,
+                              expected_diag: &str| {
         let neg_sdk = work.join(format!("neg-sdk-{label}"));
-        write_mock_r44_external_mcal_headers(&neg_sdk, can_minor, std_minor);
+        write_mock_r44_external_mcal_headers(&neg_sdk, spec);
         let mut cmd = tooling::c_compiler();
         cmd.arg("-std=c99")
             .arg("-fsyntax-only")
             .arg("-Wall")
             .arg("-Wextra")
-            .arg("-Werror")
-            .arg("-I")
+            .arg("-Werror");
+        if wundef {
+            cmd.arg("-Wundef");
+        }
+        cmd.arg("-I")
             .arg(gendata_dir.join("generated/include"))
             .arg("-I")
             .arg(&neg_sdk)
             .arg("-I")
             .arg(&bsw_inc);
-        if opt_in_r44 {
-            cmd.arg("-DAUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=4U");
+        for dir in extra_includes {
+            cmd.arg("-I").arg(dir);
+        }
+        if let Some(minor) = opt_in_minor {
+            cmd.arg(format!(
+                "-DAUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION={minor}"
+            ));
         }
         cmd.arg(unit);
         let out = tooling::run_public_command(&mut cmd, work, label, Duration::from_secs(30));
@@ -1334,46 +1394,148 @@ endif()
             );
         }
     };
+    let check_compile = |label: &str,
+                         can_minor: Option<u32>,
+                         std_minor: u32,
+                         opt_in_r44: bool,
+                         unit: &Path,
+                         expect_ok: bool,
+                         expected_diag: &str| {
+        check_compile_with(
+            label,
+            MockR44HeaderSpec {
+                can_minor,
+                std_minor,
+                ..MockR44HeaderSpec::default()
+            },
+            opt_in_r44.then_some("4U"),
+            false,
+            &[],
+            unit,
+            expect_ok,
+            expected_diag,
+        );
+    };
 
     let canif_c = root.join("runtime/bsw/comm/CanIf/src/CanIf.c");
     let canif_pbcfg_c = gendata_dir.join("generated/src/CanIf_PBcfg.c");
     let cantp_c = root.join("runtime/bsw/comm/CanTp/src/CanTp.c");
-
-    // 5a. Positive control: exact 4.4 with R4.4 opt-in succeeds (including CanTrcv.h).
-    check_compile("r44-pos-canif", Some(4), 4, true, &canif_c, true, "");
-    check_compile("r44-pos-pbcfg", Some(4), 4, true, &canif_pbcfg_c, true, "");
-    check_compile("r44-pos-cantp", Some(4), 4, true, &cantp_c, true, "");
+    let rte_c = gendata_dir.join("generated/src/Rte.c");
+    let cantrcv_inc = root.join("runtime/bsw/comm/CanTrcv/include");
     let cantrcv_check = work.join("cantrcv_r44_check.c");
     fs::write(
         &cantrcv_check,
         "#include \"CanTrcv.h\"\ntypedef int cantrcv_r44_ok;\n",
     )
     .unwrap();
-    {
-        let mut cmd = tooling::c_compiler();
-        cmd.arg("-std=c99")
-            .arg("-fsyntax-only")
-            .arg("-Wall")
-            .arg("-Wextra")
-            .arg("-Werror")
-            .arg("-DAUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=4U")
-            .arg("-I")
-            .arg(gendata_dir.join("generated/include"))
-            .arg("-I")
-            .arg(&sdk_inc)
-            .arg("-I")
-            .arg(&bsw_inc)
-            .arg("-I")
-            .arg(root.join("runtime/bsw/comm/CanTrcv/include"))
-            .arg(&cantrcv_check);
-        let out =
-            tooling::run_public_command(&mut cmd, work, "r44-pos-cantrcv", Duration::from_secs(30));
-        assert!(
-            out.status.success(),
-            "r44-pos-cantrcv: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
-    }
+
+    // 5a. Positive control: exact 4.4 with R4.4 opt-in AND -Wundef succeeds across CAN stack & Rte.c.
+    check_compile_with(
+        "r44-pos-canif-wundef",
+        MockR44HeaderSpec::default(),
+        Some("4U"),
+        true,
+        &[],
+        &canif_c,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-pos-pbcfg-wundef",
+        MockR44HeaderSpec::default(),
+        Some("4U"),
+        true,
+        &[],
+        &canif_pbcfg_c,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-pos-cantp-wundef",
+        MockR44HeaderSpec::default(),
+        Some("4U"),
+        true,
+        &[],
+        &cantp_c,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-pos-cantrcv-wundef",
+        MockR44HeaderSpec::default(),
+        Some("4U"),
+        true,
+        &[cantrcv_inc.as_path()],
+        &cantrcv_check,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-pos-rte-wundef",
+        MockR44HeaderSpec::default(),
+        Some("4U"),
+        true,
+        &[],
+        &rte_c,
+        true,
+        "",
+    );
+
+    // 5a-2. Generated CanNm_Api_Cfg.h uses external_mcal_release_check: accepts exact 4.4 with opt-in (-Wundef),
+    // rejects 4.4 without opt-in, and rejects partial primary + incompatible 4.3 alias.
+    let cannm_plan = super::mainline::build(&super::nm::sources(1, 1, false, false)).unwrap();
+    let cannm_gendata = work.join("gendata-cannm");
+    prepare_ecu_project_for_mode(
+        &cannm_plan,
+        tooling::native_target(),
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&cannm_gendata)
+    .unwrap();
+    let cannm_inc = cannm_gendata.join("generated/include");
+    assert!(cannm_inc.join("CanNm_Api_Cfg.h").is_file());
+    let cannm_check = work.join("cannm_api_cfg_r44_check.c");
+    fs::write(
+        &cannm_check,
+        "#include \"CanNm_Api_Cfg.h\"\ntypedef int cannm_api_cfg_r44_ok;\n",
+    )
+    .unwrap();
+    check_compile_with(
+        "r44-pos-cannm-api-cfg-wundef",
+        MockR44HeaderSpec::default(),
+        Some("4U"),
+        true,
+        &[cannm_inc.as_path()],
+        &cannm_check,
+        true,
+        "",
+    );
+    check_compile_with(
+        "default-4-10-rejects-4-4-cannm-api-cfg",
+        MockR44HeaderSpec::default(),
+        None,
+        false,
+        &[cannm_inc.as_path()],
+        &cannm_check,
+        false,
+        "AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-partial-std-primary-4-3-cannm-api-cfg",
+        MockR44HeaderSpec {
+            std_minor: 3,
+            std_primary_major_only: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[cannm_inc.as_path()],
+        &cannm_check,
+        false,
+        "incompatible AUTOSAR release",
+    );
 
     // 5b. With R4.4 opt-in enabled, wrong CAN minor (4.3 or 4.5) MUST STILL FAIL!
     check_compile(
@@ -1473,7 +1635,234 @@ endif()
         "AUTOSAR release",
     );
 
-    // 5f. Invalid AUTRA_EXTERNAL_MCAL_AR_MINOR value in CMake MUST FAIL configure!
+    // 5f. Partial-primary macro + incompatible R4.4 alias MUST FAIL (no bypass of alias checks).
+    check_compile_with(
+        "r44-neg-partial-std-primary-4-3-canif",
+        MockR44HeaderSpec {
+            std_minor: 3,
+            std_primary_major_only: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-partial-std-primary-4-3-rte",
+        MockR44HeaderSpec {
+            std_minor: 3,
+            std_primary_major_only: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &rte_c,
+        false,
+        "Incompatible Std_Types AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-partial-can-primary-4-5-canif",
+        MockR44HeaderSpec {
+            can_minor: Some(5),
+            can_use_generaltypes_alias: true,
+            can_primary_major_only: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-partial-can-primary-4-5-cantp",
+        MockR44HeaderSpec {
+            can_minor: Some(5),
+            can_use_generaltypes_alias: true,
+            can_primary_major_only: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &cantp_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-partial-can-primary-4-5-cantrcv",
+        MockR44HeaderSpec {
+            can_minor: Some(5),
+            can_use_generaltypes_alias: true,
+            can_primary_major_only: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[cantrcv_inc.as_path()],
+        &cantrcv_check,
+        false,
+        "incompatible AUTOSAR release",
+    );
+
+    // 5g. CAN_GENERALTYPES_AR_RELEASE_* alias: exact 4.4 succeeds (-Wundef), 4.3 and 4.5 MUST FAIL.
+    check_compile_with(
+        "r44-pos-can-generaltypes-alias-4-4-canif",
+        MockR44HeaderSpec {
+            can_use_generaltypes_alias: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        true,
+        &[],
+        &canif_c,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-pos-can-generaltypes-alias-4-4-cantp",
+        MockR44HeaderSpec {
+            can_use_generaltypes_alias: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        true,
+        &[],
+        &cantp_c,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-pos-can-generaltypes-alias-4-4-cantrcv",
+        MockR44HeaderSpec {
+            can_use_generaltypes_alias: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        true,
+        &[cantrcv_inc.as_path()],
+        &cantrcv_check,
+        true,
+        "",
+    );
+    check_compile_with(
+        "r44-neg-can-generaltypes-alias-4-3-canif",
+        MockR44HeaderSpec {
+            can_minor: Some(3),
+            can_use_generaltypes_alias: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-can-generaltypes-alias-4-5-cantp",
+        MockR44HeaderSpec {
+            can_minor: Some(5),
+            can_use_generaltypes_alias: true,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &cantp_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+
+    // 5h. Wrong major version (5.4) MUST FAIL even with R4.4 opt-in enabled!
+    check_compile_with(
+        "r44-neg-std-major-5-4-canif",
+        MockR44HeaderSpec {
+            std_major: 5,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-can-major-5-4-canif",
+        MockR44HeaderSpec {
+            can_major: 5,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-can-major-5-4-pbcfg",
+        MockR44HeaderSpec {
+            can_major: 5,
+            ..MockR44HeaderSpec::default()
+        },
+        Some("4U"),
+        false,
+        &[],
+        &canif_pbcfg_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+
+    // 5i. Non-4 C preprocessor opt-in values (5U, 0U) MUST REJECT 4.4!
+    check_compile_with(
+        "r44-neg-opt-in-5u-canif",
+        MockR44HeaderSpec::default(),
+        Some("5U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-opt-in-0u-canif",
+        MockR44HeaderSpec::default(),
+        Some("0U"),
+        false,
+        &[],
+        &canif_c,
+        false,
+        "AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-opt-in-5u-pbcfg",
+        MockR44HeaderSpec::default(),
+        Some("5U"),
+        false,
+        &[],
+        &canif_pbcfg_c,
+        false,
+        "AUTOSAR release",
+    );
+    check_compile_with(
+        "r44-neg-opt-in-0u-pbcfg",
+        MockR44HeaderSpec::default(),
+        Some("0U"),
+        false,
+        &[],
+        &canif_pbcfg_c,
+        false,
+        "AUTOSAR release",
+    );
+
+    // 5j. Invalid AUTRA_EXTERNAL_MCAL_AR_MINOR value in CMake MUST FAIL configure!
     let bad_cmake = run_cmake(
         &[
             "-S",

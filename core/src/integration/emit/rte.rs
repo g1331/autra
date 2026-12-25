@@ -314,8 +314,8 @@ pub(in crate::integration) fn files(
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))\n\
 #error Incompatible {module} AUTOSAR release\n\
-#elif !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
-    defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
+#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
+    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
     ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #endif\n"
