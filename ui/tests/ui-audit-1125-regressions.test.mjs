@@ -626,7 +626,24 @@ describe('Issue #1125 Item 6: DbcChannelAddPane workspace vs DBC blocker attribu
   });
 });
 
-describe('Issue #1125 Item 7: App status bar aligns with Testbench missing-toolchain state', () => {
+describe('Issue #1125 Item 7: App status bar aligns with Testbench environment and compiler state', () => {
+  function makeDoctorTool(overrides) {
+    return {
+      id: 'compiler',
+      settingsField: 'compiler',
+      envVar: 'AUTOSAR_CC',
+      required: true,
+      status: 'ok',
+      source: 'auto_discovered',
+      resolvedPath: '/usr/bin/gcc',
+      version: '13.2.0',
+      rawVersionLine: 'gcc 13.2.0',
+      remedy: null,
+      detail: null,
+      ...overrides,
+    };
+  }
+
   function makeAppController(overrides = {}) {
     const capabilities = mockCapabilities({
       hasWorkspace: true,
@@ -648,11 +665,11 @@ describe('Issue #1125 Item 7: App status bar aligns with Testbench missing-toolc
     });
   }
 
-  test('shows missing-toolchain status when host supports native execution but compiler is missing (zh-CN & en)', () => {
+  test('shows compiler-missing status and tooltip when compiler is explicitly missing (zh-CN & en)', () => {
     const compilerMissing = message('backend.workbench.compiler_required');
-    for (const [lang, expectedMissing, forbiddenReady] of [
-      ['zh-CN', '缺少编译器', '本机可运行'],
-      ['en', 'Toolchain missing', 'Runs on this computer'],
+    for (const [lang, expectedMissing, forbiddenReady, forbiddenGeneric] of [
+      ['zh-CN', '缺少编译器', '本机可运行', '运行环境异常'],
+      ['en', 'Compiler missing', 'Runs on this computer', 'Environment blocked'],
     ]) {
       previewLanguage(lang);
       mockedWorkbenchController = makeAppController({
@@ -660,35 +677,78 @@ describe('Issue #1125 Item 7: App status bar aligns with Testbench missing-toolc
       });
       const view = render(React.createElement(App));
       const status = view.getByTestId('statusbar-native-status');
-      expect(status.getAttribute('data-native-state')).toBe('toolchain-missing');
+      expect(status.getAttribute('data-native-state')).toBe('compiler-missing');
       expect(status.textContent).toContain(expectedMissing);
       expect(status.textContent).not.toContain(forbiddenReady);
+      expect(status.textContent).not.toContain(forbiddenGeneric);
+      expect(status.getAttribute('title')).toBe(translate('backend.workbench.compiler_required'));
+      cleanup();
+
+      // Saved doctor report with missing compiler tool also maps to compiler-missing and surfaces remedy tooltip
+      const compilerRemedy = message('backend.doctor.remedy_missing', {
+        tool: 'C Compiler (GCC / Clang / MSVC)',
+      });
+      mockedWorkbenchController = makeAppController({
+        capabilities: { nativeExecution: true, toolError: null },
+        doctorReport: {
+          overallStatus: 'blocked',
+          checkedAtMs: Date.now(),
+          durationMs: 15,
+          target: 'linux-x64-controlled-v1',
+          nativeTargetSupported: true,
+          usingDraftOverrides: false,
+          tools: [
+            makeDoctorTool({
+              id: 'compiler',
+              status: 'missing',
+              source: 'not_found',
+              resolvedPath: null,
+              version: null,
+              rawVersionLine: null,
+              remedy: compilerRemedy,
+            }),
+          ],
+        },
+      });
+      const doctorView = render(React.createElement(App));
+      const doctorStatus = doctorView.getByTestId('statusbar-native-status');
+      expect(doctorStatus.getAttribute('data-native-state')).toBe('compiler-missing');
+      expect(doctorStatus.textContent).toContain(expectedMissing);
+      expect(doctorStatus.getAttribute('title')).toBe(
+        translate('backend.doctor.remedy_missing', { tool: 'C Compiler (GCC / Clang / MSVC)' }),
+      );
       cleanup();
     }
   });
 
-  test('also reflects saved blocked ToolchainDoctorReport, and restores native-ready once compiler is configured', () => {
-    previewLanguage('zh-CN');
-    mockedWorkbenchController = makeAppController({
-      capabilities: { nativeExecution: true, toolError: null },
-      doctorReport: {
-        overallStatus: 'blocked',
-        checkedAtMs: Date.now(),
-        durationMs: 20,
-        target: 'linux-x64-controlled-v1',
-        nativeTargetSupported: true,
-        usingDraftOverrides: false,
-        tools: [],
-      },
-    });
-    const blockedView = render(React.createElement(App));
-    expect(
-      blockedView.getByTestId('statusbar-native-status').getAttribute('data-native-state'),
-    ).toBe('toolchain-missing');
-    expect(blockedView.getByTestId('statusbar-native-status').textContent).toContain('缺少编译器');
-    cleanup();
+  test('attributes generic blocked doctor reports without compiler evidence to environment-blocked, and restores native-ready once configured', () => {
+    for (const [lang, expectedBlocked, forbiddenCompiler] of [
+      ['zh-CN', '运行环境异常', '缺少编译器'],
+      ['en', 'Environment blocked', 'Compiler missing'],
+    ]) {
+      previewLanguage(lang);
+      mockedWorkbenchController = makeAppController({
+        capabilities: { nativeExecution: true, toolError: null },
+        doctorReport: {
+          overallStatus: 'blocked',
+          checkedAtMs: Date.now(),
+          durationMs: 20,
+          target: 'linux-x64-controlled-v1',
+          nativeTargetSupported: true,
+          usingDraftOverrides: false,
+          tools: [],
+        },
+      });
+      const blockedView = render(React.createElement(App));
+      const blockedStatus = blockedView.getByTestId('statusbar-native-status');
+      expect(blockedStatus.getAttribute('data-native-state')).toBe('environment-blocked');
+      expect(blockedStatus.textContent).toContain(expectedBlocked);
+      expect(blockedStatus.textContent).not.toContain(forbiddenCompiler);
+      expect(blockedStatus.getAttribute('title')).toBe(translate('shell.doctor.overallBlocked'));
+      cleanup();
+    }
 
-    // Once valid compiler is configured, status bar restores native-ready
+    // Once valid toolchain is configured, status bar restores native-ready
     for (const [lang, expectedReady] of [
       ['zh-CN', '本机可运行'],
       ['en', 'Runs on this computer'],
@@ -721,6 +781,151 @@ describe('Issue #1125 Item 7: App status bar aligns with Testbench missing-toolc
       const status = readyView.getByTestId('statusbar-native-status');
       expect(status.getAttribute('data-native-state')).toBe('ready');
       expect(status.textContent).toContain(expectedReady);
+      expect(status.getAttribute('title')).toBeNull();
+      cleanup();
+    }
+  });
+
+  test('attributes non-compiler missing tools (e.g. cmake/ninja) to environment-blocked with real reason tooltip (zh-CN & en)', () => {
+    const cmakeRemedy = message('backend.doctor.remedy_missing', { tool: 'CMake' });
+    const ninjaInvalidError = message('backend.workbench.tool_path_invalid', {
+      name: 'ninja',
+      path: '/opt/missing/ninja',
+    });
+    const cmakeExecutionReason = message('backend.target.cmake_missing');
+
+    for (const [lang, expectedBlocked, forbiddenCompiler] of [
+      ['zh-CN', '运行环境异常', '缺少编译器'],
+      ['en', 'Environment blocked', 'Compiler missing'],
+    ]) {
+      previewLanguage(lang);
+
+      // Counterexample 1: compiler is present/ok while CMake is missing in saved doctorReport
+      mockedWorkbenchController = makeAppController({
+        capabilities: { nativeExecution: true, toolError: null },
+        doctorReport: {
+          overallStatus: 'blocked',
+          checkedAtMs: Date.now(),
+          durationMs: 19,
+          target: 'linux-x64-controlled-v1',
+          nativeTargetSupported: true,
+          usingDraftOverrides: false,
+          tools: [
+            makeDoctorTool({ id: 'compiler', status: 'ok', resolvedPath: '/usr/bin/gcc' }),
+            makeDoctorTool({
+              id: 'cmake',
+              settingsField: 'cmake',
+              envVar: 'CMAKE',
+              status: 'missing',
+              source: 'not_found',
+              resolvedPath: null,
+              version: null,
+              rawVersionLine: null,
+              remedy: cmakeRemedy,
+            }),
+          ],
+        },
+      });
+      const cmakeView = render(React.createElement(App));
+      const cmakeStatus = cmakeView.getByTestId('statusbar-native-status');
+      expect(cmakeStatus.getAttribute('data-native-state')).toBe('environment-blocked');
+      expect(cmakeStatus.textContent).toContain(expectedBlocked);
+      expect(cmakeStatus.textContent).not.toContain(forbiddenCompiler);
+      expect(cmakeStatus.getAttribute('title')).toBe(
+        translate('backend.doctor.remedy_missing', { tool: 'CMake' }),
+      );
+      cleanup();
+
+      // Counterexample 2: compiler is present while Ninja path toolError is active (toolError takes tooltip priority)
+      mockedWorkbenchController = makeAppController({
+        capabilities: { nativeExecution: true, toolError: ninjaInvalidError },
+        doctorReport: {
+          overallStatus: 'blocked',
+          checkedAtMs: Date.now(),
+          durationMs: 19,
+          target: 'linux-x64-controlled-v1',
+          nativeTargetSupported: true,
+          usingDraftOverrides: false,
+          tools: [
+            makeDoctorTool({ id: 'compiler', status: 'ok', resolvedPath: '/usr/bin/gcc' }),
+            makeDoctorTool({
+              id: 'ninja',
+              settingsField: 'ninja',
+              envVar: 'NINJA',
+              required: false,
+              status: 'missing',
+              source: 'custom_override',
+              resolvedPath: '/opt/missing/ninja',
+              version: null,
+              rawVersionLine: null,
+              remedy: cmakeRemedy,
+            }),
+          ],
+        },
+      });
+      const ninjaView = render(React.createElement(App));
+      const ninjaStatus = ninjaView.getByTestId('statusbar-native-status');
+      expect(ninjaStatus.getAttribute('data-native-state')).toBe('environment-blocked');
+      expect(ninjaStatus.textContent).toContain(expectedBlocked);
+      expect(ninjaStatus.textContent).not.toContain(forbiddenCompiler);
+      expect(ninjaStatus.getAttribute('title')).toBe(
+        translate('backend.workbench.tool_path_invalid', {
+          name: 'ninja',
+          path: '/opt/missing/ninja',
+        }),
+      );
+      cleanup();
+
+      // Counterexample 3: executionReason falls back in tooltip when toolError is null
+      mockedWorkbenchController = makeAppController({
+        capabilities: { nativeExecution: true, toolError: null },
+        rest: { executionReason: cmakeExecutionReason },
+      });
+      const reasonView = render(React.createElement(App));
+      const reasonStatus = reasonView.getByTestId('statusbar-native-status');
+      expect(reasonStatus.getAttribute('data-native-state')).toBe('environment-blocked');
+      expect(reasonStatus.textContent).toContain(expectedBlocked);
+      expect(reasonStatus.textContent).not.toContain(forbiddenCompiler);
+      expect(reasonStatus.getAttribute('title')).toBe(translate('backend.target.cmake_missing'));
+      cleanup();
+    }
+  });
+
+  test('ignores draft-override blocked doctor reports so unsaved settings drafts do not flip status bar to blocked', () => {
+    for (const [lang, expectedReady] of [
+      ['zh-CN', '本机可运行'],
+      ['en', 'Runs on this computer'],
+    ]) {
+      previewLanguage(lang);
+      mockedWorkbenchController = makeAppController({
+        capabilities: { nativeExecution: true, toolError: null },
+        doctorReport: {
+          overallStatus: 'blocked',
+          checkedAtMs: Date.now(),
+          durationMs: 16,
+          target: 'linux-x64-controlled-v1',
+          nativeTargetSupported: true,
+          usingDraftOverrides: true,
+          tools: [
+            makeDoctorTool({
+              id: 'compiler',
+              status: 'missing',
+              source: 'custom_override',
+              resolvedPath: '/nonexistent/gcc',
+              version: null,
+              rawVersionLine: null,
+              remedy: message('backend.doctor.remedy_missing', {
+                tool: 'C Compiler (GCC / Clang / MSVC)',
+              }),
+            }),
+          ],
+        },
+      });
+      const view = render(React.createElement(App));
+      const status = view.getByTestId('statusbar-native-status');
+      expect(status.getAttribute('data-native-state')).toBe('ready');
+      expect(status.textContent).toContain(expectedReady);
+      expect(status.getAttribute('title')).toBeNull();
       cleanup();
     }
   });

@@ -111,6 +111,9 @@ export type DbcAddBlockerClassification = {
 };
 
 function isDbcInputValidationMessage(message: DbcFinding['message']): boolean {
+  if (Array.isArray(message)) {
+    return message.length > 0 && message.every(isDbcInputValidationMessage);
+  }
   if (typeof message === 'object' && message !== null && 'key' in message) {
     return typeof message.key === 'string' && message.key.startsWith('backend.dbc.');
   }

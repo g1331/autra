@@ -129,6 +129,7 @@
 }
 .can-remove-ref-badges {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   white-space: nowrap;
