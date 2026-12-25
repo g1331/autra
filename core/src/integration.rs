@@ -37,8 +37,10 @@ use emit::{c_layout, contracts, outputs};
 pub(crate) use emit::{ecu, handoff};
 pub use external_sdk::{
     EXTERNAL_SDK_BOUNDARY_NOTICE, EXTERNAL_SDK_PROBE_FORMAT_VERSION, EXTERNAL_SDK_PROBE_SCHEMA,
-    ExternalSdkBuildReport, ExternalSdkProbeReport, ExternalSdkVerifyStage, SdkHeaderProbeEntry,
-    SdkToolchainProbeEntry, probe_external_sdk, verify_external_sdk_config_only_build,
+    ExternalMcalArMinor, ExternalSdkBuildReport, ExternalSdkProbeReport, ExternalSdkSeamOptions,
+    ExternalSdkVerifyStage, SdkHeaderProbeEntry, SdkToolchainProbeEntry, probe_external_sdk,
+    probe_external_sdk_with_options, verify_external_sdk_config_only_build,
+    verify_external_sdk_config_only_build_with_options,
 };
 
 pub(crate) use inspect::can_id;

@@ -90,7 +90,12 @@ autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk
 autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk --json
 
 # 同步执行一次隔离的 Config-Only GenData CMake C99 编译接缝校验
+# 自动识别外部 SDK 提供的 Can_Cfg.h / ComStack_Cfg.h / Os.h / Os_Cfg.h 隔离开关，
+# 并从标准 *_AR_RELEASE_*_VERSION 宏识别 R4.4 (4.4) / R21-11 (4.7) / R24-11 (4.10)
 autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk --verify-build
+
+# 可选：显式覆盖外部 MCAL AUTOSAR 次版本接缝（4=R4.4，7=R21-11 4.7，10=严格 R24-11 4.10）
+autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk --external-mcal-ar-minor 7 --verify-build
 ```
 
 - 探测安全边界：限制目录深度（12 层）与扫描条目上限（20,000 条），跳过全部符号链接与 Windows 重解析点以防死循环；若达到上限，报告中通过 `truncated: true` 明确提示。

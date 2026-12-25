@@ -1,4 +1,5 @@
 use autosar_config_core::DeliveryMode;
+use autosar_config_core::integration::external_sdk::ExternalMcalArMinor;
 use autosar_config_core::integration::testbench::{TestbenchBridgeTransport, TestbenchTraceFormat};
 use autosar_config_core::report::ReportFormat;
 use autosar_config_core::target::BuildTarget;
@@ -95,6 +96,7 @@ pub(crate) enum Command {
     SdkCheck {
         project: PathBuf,
         sdk_dir: Option<PathBuf>,
+        external_mcal_ar_minor: Option<ExternalMcalArMinor>,
         json: bool,
         verify_build: bool,
     },
@@ -693,6 +695,7 @@ fn parse_replay(args: &[String]) -> Result<Command, String> {
 fn parse_sdk_check(args: &[String]) -> Result<Command, String> {
     let mut project: Option<PathBuf> = None;
     let mut sdk_dir: Option<PathBuf> = None;
+    let mut external_mcal_ar_minor: Option<ExternalMcalArMinor> = None;
     let mut json = false;
     let mut verify_build = false;
     let mut positional_only = false;
@@ -714,6 +717,15 @@ fn parse_sdk_check(args: &[String]) -> Result<Command, String> {
                 "--sdk-dir" | "-s" => {
                     let raw = take_flag_value(args, &mut index, flag, inline)?;
                     sdk_dir = Some(PathBuf::from(raw));
+                }
+                "--external-mcal-ar-minor" => {
+                    let raw = take_flag_value(args, &mut index, flag, inline)?;
+                    let parsed = ExternalMcalArMinor::parse_minor(&raw).ok_or_else(|| {
+                        format!(
+                            "invalid --external-mcal-ar-minor value '{raw}' (expected 4 for R4.4, 7 for R21-11 4.7, or 10 for strict R24-11 4.10)"
+                        )
+                    })?;
+                    external_mcal_ar_minor = Some(parsed);
                 }
                 "--json" => {
                     if inline.is_some() {
@@ -738,12 +750,13 @@ fn parse_sdk_check(args: &[String]) -> Result<Command, String> {
     }
 
     let project = project.ok_or_else(|| {
-        "missing required <project> path (usage: autra sdk-check <project> --sdk-dir <path> [--json] [--verify-build])".to_owned()
+        "missing required <project> path (usage: autra sdk-check <project> --sdk-dir <path> [--external-mcal-ar-minor <4|7|10>] [--json] [--verify-build])".to_owned()
     })?;
 
     Ok(Command::SdkCheck {
         project,
         sdk_dir,
+        external_mcal_ar_minor,
         json,
         verify_build,
     })
@@ -903,17 +916,18 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                -h, --help            Print help\n"
         }
         Some("sdk-check") => {
-            "Usage: autra sdk-check <project> [--sdk-dir <path>] [--json] [--verify-build]\n\n\
+            "Usage: autra sdk-check <project> [--sdk-dir <path>] [--external-mcal-ar-minor <4|7|10>] [--json] [--verify-build]\n\n\
              Probe a local external chip SDK / MCAL directory against the project's enabled modules\n\
              and optionally run a Config-Only GenData CMake seam compilation check.\n\n\
              Options:\n  \
-               -s, --sdk-dir <path>  Local external vendor SDK / MCAL root directory (defaults to manifest delivery.externalSdk.path)\n  \
-                   --json            Emit machine-readable JSON report\n  \
-                   --verify-build    Also run a CMake C99 compilation check of Config-Only GenData against the SDK\n  \
-               -h, --help            Print help\n\n\
+               -s, --sdk-dir <path>              Local external vendor SDK / MCAL root directory (defaults to manifest delivery.externalSdk.path)\n  \
+                   --external-mcal-ar-minor <n>  Override AUTOSAR release minor boundary: 4 (R4.4), 7 (R21-11 4.7), or 10 (strict R24-11 4.10)\n  \
+                   --json                        Emit machine-readable JSON report\n  \
+                   --verify-build                Also run a CMake C99 compilation check of Config-Only GenData against the SDK\n  \
+               -h, --help                        Print help\n\n\
              Exit codes:\n  \
                0  SDK satisfies required headers (and Config-Only seam build passed if --verify-build)\n  \
-               1  Required headers missing or Config-Only seam build failed\n  \
+               1  Required headers missing, AUTOSAR release conflict/unsupported, or Config-Only seam build failed\n  \
                2  Invalid CLI arguments\n  \
                3  Failed to load project or probe SDK directory\n"
         }
@@ -1135,8 +1149,58 @@ mod tests {
             Command::SdkCheck {
                 project: PathBuf::from("demo.autra"),
                 sdk_dir: Some(PathBuf::from("/opt/vendor/sdk")),
+                external_mcal_ar_minor: None,
                 json: true,
                 verify_build: true,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "sdk-check",
+                "demo.autra",
+                "--sdk-dir=/opt/vendor/sdk",
+                "--external-mcal-ar-minor=7",
+                "--verify-build"
+            ]))
+            .unwrap(),
+            Command::SdkCheck {
+                project: PathBuf::from("demo.autra"),
+                sdk_dir: Some(PathBuf::from("/opt/vendor/sdk")),
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R21_11),
+                json: false,
+                verify_build: true,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "sdk-check",
+                "demo.autra",
+                "--external-mcal-ar-minor",
+                "4"
+            ]))
+            .unwrap(),
+            Command::SdkCheck {
+                project: PathBuf::from("demo.autra"),
+                sdk_dir: None,
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R4_4),
+                json: false,
+                verify_build: false,
+            }
+        );
+        assert_eq!(
+            parse_args(&vec_s(&[
+                "sdk-check",
+                "demo.autra",
+                "--external-mcal-ar-minor",
+                "10"
+            ]))
+            .unwrap(),
+            Command::SdkCheck {
+                project: PathBuf::from("demo.autra"),
+                sdk_dir: None,
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R24_11),
+                json: false,
+                verify_build: false,
             }
         );
         assert_eq!(
@@ -1225,6 +1289,23 @@ mod tests {
         assert!(parse_args(&vec_s(&["sdk-check"])).is_err());
         assert!(parse_args(&vec_s(&["sdk-check", "demo.autra", "--bogus"])).is_err());
         assert!(parse_args(&vec_s(&["sdk-check", "demo.autra", "--sdk-dir"])).is_err());
+        assert!(
+            parse_args(&vec_s(&[
+                "sdk-check",
+                "demo.autra",
+                "--external-mcal-ar-minor"
+            ]))
+            .is_err()
+        );
+        assert!(
+            parse_args(&vec_s(&[
+                "sdk-check",
+                "demo.autra",
+                "--external-mcal-ar-minor",
+                "5"
+            ]))
+            .is_err()
+        );
         assert!(parse_args(&vec_s(&["import-ldf"])).is_err());
         assert!(parse_args(&vec_s(&["import-ldf", "bus.ldf", "--check", "--write"])).is_err());
         assert!(parse_args(&vec_s(&["import-ldf", "bus.ldf", "--write"])).is_err());

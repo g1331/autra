@@ -7,8 +7,10 @@ use autosar_config_core::Workspace;
 use autosar_config_core::arxml::{DeliveryMode, ExternalSdkBinding, ProjectDeliveryDefaults};
 use autosar_config_core::execution::ProcessOwner;
 use autosar_config_core::integration::external_sdk::{
-    EXTERNAL_SDK_PROBE_FORMAT_VERSION, EXTERNAL_SDK_PROBE_SCHEMA, ExternalSdkVerifyStage,
-    probe_external_sdk, verify_external_sdk_config_only_build,
+    EXTERNAL_SDK_PROBE_FORMAT_VERSION, EXTERNAL_SDK_PROBE_SCHEMA, ExternalMcalArMinor,
+    ExternalSdkSeamOptions, ExternalSdkVerifyStage, probe_external_sdk,
+    probe_external_sdk_with_options, verify_external_sdk_config_only_build,
+    verify_external_sdk_config_only_build_with_options,
 };
 use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use std::fs;
@@ -606,4 +608,647 @@ fn probe_derives_enabled_modules_and_required_mcal_headers_for_all_m4_stacks() {
             && h.found
             && h.relative_paths == ["mcal/Lin/include/Lin_GeneralTypes.h"]
     }));
+}
+
+fn populate_conflict_header_external_sdk(
+    sdk_root: &Path,
+    ar_major: u32,
+    ar_minor: u32,
+    use_lowercase_os_cfg: bool,
+) {
+    fs::create_dir_all(sdk_root.join("include")).unwrap();
+    fs::create_dir_all(sdk_root.join("mcal/Can/include")).unwrap();
+    fs::create_dir_all(sdk_root.join("os/include")).unwrap();
+
+    fs::write(
+        sdk_root.join("include/Platform_Types.h"),
+        format!(
+            r#"#ifndef PLATFORM_TYPES_H
+#define PLATFORM_TYPES_H
+#include <stdbool.h>
+#include <stdint.h>
+
+#define PLATFORM_AR_RELEASE_MAJOR_VERSION {ar_major}U
+#define PLATFORM_AR_RELEASE_MINOR_VERSION {ar_minor}U
+#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
+
+#define CPU_TYPE_8 8u
+#define CPU_TYPE_16 16u
+#define CPU_TYPE_32 32u
+#define CPU_TYPE_64 64u
+#define CPU_TYPE CPU_TYPE_32
+#define MSB_FIRST 0u
+#define LSB_FIRST 1u
+#define CPU_BIT_ORDER LSB_FIRST
+#define HIGH_BYTE_FIRST 0u
+#define LOW_BYTE_FIRST 1u
+#define CPU_BYTE_ORDER LOW_BYTE_FIRST
+
+#ifndef TRUE
+#define TRUE true
+#endif
+#ifndef FALSE
+#define FALSE false
+#endif
+
+typedef _Bool boolean;
+typedef int8_t sint8;
+typedef int16_t sint16;
+typedef int32_t sint32;
+typedef int64_t sint64;
+typedef uint8_t uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef uint64_t uint64;
+typedef int_least8_t sint8_least;
+typedef int_least16_t sint16_least;
+typedef int_least32_t sint32_least;
+typedef uint_least8_t uint8_least;
+typedef uint_least16_t uint16_least;
+typedef uint_least32_t uint32_least;
+typedef float float32;
+typedef double float64;
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_root.join("include/Compiler.h"),
+        format!(
+            r#"#ifndef COMPILER_H
+#define COMPILER_H
+#define COMPILER_AR_RELEASE_MAJOR_VERSION {ar_major}U
+#define COMPILER_AR_RELEASE_MINOR_VERSION {ar_minor}U
+#define AUTOMATIC
+#define TYPEDEF
+#define STATIC static
+#define INLINE inline
+#define LOCAL_INLINE static inline
+#define FUNC(rettype, memclass) rettype
+#define P2VAR(ptrtype, memclass, ptrclass) ptrtype *
+#define P2CONST(ptrtype, memclass, ptrclass) const ptrtype *
+#define CONSTP2VAR(ptrtype, memclass, ptrclass) ptrtype * const
+#define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
+#define CONST(consttype, memclass) const consttype
+#define VAR(vartype, memclass) vartype
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    // Use standard STD_AR_RELEASE_* alias for 4.4 / 4.7 and STD_TYPES_AR_RELEASE_* for 4.10.
+    let std_ver_macros = if ar_major == 4 && ar_minor == 10 {
+        format!(
+            "#define STD_TYPES_AR_RELEASE_MAJOR_VERSION {ar_major}U\n#define STD_TYPES_AR_RELEASE_MINOR_VERSION {ar_minor}U\n#define STD_TYPES_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    } else {
+        format!(
+            "#define STD_AR_RELEASE_MAJOR_VERSION {ar_major}U\n#define STD_AR_RELEASE_MINOR_VERSION {ar_minor}U\n#define STD_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    };
+    fs::write(
+        sdk_root.join("include/Std_Types.h"),
+        format!(
+            r#"#ifndef STD_TYPES_H
+#define STD_TYPES_H
+#include "Platform_Types.h"
+#include "Compiler.h"
+
+{std_ver_macros}
+
+#define NULL_PTR ((void *)0)
+#define E_OK     0x00u
+#define E_NOT_OK 0x01u
+#define STD_HIGH 0x01u
+#define STD_LOW  0x00u
+#define STD_ACTIVE 0x01u
+#define STD_IDLE 0x00u
+#define STD_ON   0x01u
+#define STD_OFF  0x00u
+
+typedef uint8 Std_ReturnType;
+#ifndef STATUSTYPEDEFINED
+#define STATUSTYPEDEFINED
+typedef uint8 StatusType;
+#endif
+
+typedef struct {{
+    uint16 vendorID;
+    uint16 moduleID;
+    uint8 sw_major_version;
+    uint8 sw_minor_version;
+    uint8 sw_patch_version;
+}} Std_VersionInfoType;
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_root.join("include/ComStack_Cfg.h"),
+        r#"#ifndef COMSTACK_CFG_H
+#define COMSTACK_CFG_H
+#include "Platform_Types.h"
+
+#define MOCK_EXT_COMSTACK_CFG_LOADED 1U
+
+typedef uint16 PduIdType;
+typedef uint32 PduLengthType;
+#endif
+"#,
+    )
+    .unwrap();
+
+    let comstack_ver_macros = if ar_major == 4 && ar_minor == 10 {
+        format!(
+            "#define COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION {ar_major}U\n#define COMSTACKTYPE_AR_RELEASE_MINOR_VERSION {ar_minor}U\n#define COMSTACKTYPE_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    } else {
+        format!(
+            "#define COMTYPE_AR_RELEASE_MAJOR_VERSION {ar_major}U\n#define COMTYPE_AR_RELEASE_MINOR_VERSION {ar_minor}U\n#define COMTYPE_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    };
+    fs::write(
+        sdk_root.join("include/ComStack_Types.h"),
+        format!(
+            r#"#ifndef COMSTACK_TYPES_H
+#define COMSTACK_TYPES_H
+#include "Std_Types.h"
+#include "ComStack_Cfg.h"
+
+{comstack_ver_macros}
+
+typedef struct {{
+    uint8 *SduDataPtr;
+    uint8 *MetaDataPtr;
+    PduLengthType SduLength;
+}} PduInfoType;
+
+typedef enum {{
+    BUFREQ_OK = 0,
+    BUFREQ_E_NOT_OK = 1,
+    BUFREQ_E_BUSY = 2,
+    BUFREQ_E_OVFL = 3
+}} BufReq_ReturnType;
+
+typedef enum {{
+    TP_DATACONF = 0,
+    TP_DATARETRY = 1,
+    TP_CONFPENDING = 2
+}} TpDataStateType;
+
+typedef struct {{
+    TpDataStateType TpDataState;
+    PduLengthType TxTpDataCnt;
+}} RetryInfoType;
+
+typedef uint16 PNCHandleType;
+typedef uint8 NetworkHandleType;
+typedef uint16 CbkHandleIdType;
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    let can_gt_ver_macros = if ar_major == 4 && ar_minor == 10 {
+        format!(
+            "#define CAN_AR_RELEASE_MAJOR_VERSION {ar_major}U\n#define CAN_AR_RELEASE_MINOR_VERSION {ar_minor}U\n#define CAN_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    } else {
+        format!(
+            "#define CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION {ar_major}U\n#define CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION {ar_minor}U\n#define CAN_GENERALTYPES_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    };
+    fs::write(
+        sdk_root.join("mcal/Can/include/Can_GeneralTypes.h"),
+        format!(
+            r#"#ifndef CAN_GENERALTYPES_H
+#define CAN_GENERALTYPES_H
+#include "ComStack_Types.h"
+
+{can_gt_ver_macros}
+
+#define CAN_BUSY 0x02U
+#define CAN_E_DATALOST 0x01U
+
+typedef uint32 Can_IdType;
+typedef uint16 Can_HwHandleType;
+
+typedef struct {{
+    Can_IdType CanId;
+    Can_HwHandleType Hoh;
+    uint8 ControllerId;
+}} Can_HwType;
+
+typedef struct {{
+    PduIdType swPduHandle;
+    uint8 length;
+    Can_IdType id;
+    uint8 *sdu;
+}} Can_PduType;
+
+typedef enum {{
+    CAN_CS_UNINIT = 0x00,
+    CAN_CS_STARTED = 0x01,
+    CAN_CS_STOPPED = 0x02,
+    CAN_CS_SLEEP = 0x03
+}} Can_ControllerStateType;
+
+typedef enum {{
+    CAN_ERRORSTATE_ACTIVE = 0,
+    CAN_ERRORSTATE_PASSIVE = 1,
+    CAN_ERRORSTATE_BUSOFF = 2
+}} Can_ErrorStateType;
+
+typedef enum {{
+    CANTRCV_TRCVMODE_NORMAL = 0x00,
+    CANTRCV_TRCVMODE_SLEEP = 0x01,
+    CANTRCV_TRCVMODE_STANDBY = 0x02
+}} CanTrcv_TrcvModeType;
+
+typedef enum {{
+    CANTRCV_WUMODE_ENABLE = 0x00,
+    CANTRCV_WUMODE_DISABLE = 0x01,
+    CANTRCV_WUMODE_CLEAR = 0x02
+}} CanTrcv_TrcvWakeupModeType;
+
+typedef enum {{
+    CANTRCV_WU_ERROR = 0x00,
+    CANTRCV_WU_NOT_SUPPORTED = 0x01,
+    CANTRCV_WU_BY_BUS = 0x02,
+    CANTRCV_WU_INTERNALLY = 0x03,
+    CANTRCV_WU_RESET = 0x04,
+    CANTRCV_WU_POWER_ON = 0x05,
+    CANTRCV_WU_BY_PIN = 0x06,
+    CANTRCV_WU_BY_SYSERR = 0x07
+}} CanTrcv_TrcvWakeupReasonType;
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_root.join("mcal/Can/include/Can_Cfg.h"),
+        format!(
+            r#"#ifndef CAN_CFG_H
+#define CAN_CFG_H
+#include "Std_Types.h"
+
+#define CAN_AR_RELEASE_MAJOR_VERSION {ar_major}U
+#define CAN_AR_RELEASE_MINOR_VERSION {ar_minor}U
+#define CAN_AR_RELEASE_REVISION_VERSION 0U
+#define MOCK_EXT_CAN_CFG_LOADED 1U
+
+#define CanConf_CanController_Controller 0U
+#define CanConf_CanHardwareObject_Transmit 0U
+#define CanConf_CanHardwareObject_Receive 1U
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    let os_cfg_file = if use_lowercase_os_cfg {
+        "Os_cfg.h"
+    } else {
+        "Os_Cfg.h"
+    };
+    fs::write(
+        sdk_root.join("os/include").join(os_cfg_file),
+        r#"#ifndef MOCK_EXT_OS_CFG_H
+#define MOCK_EXT_OS_CFG_H
+#define MOCK_EXT_OS_CFG_LOADED 1U
+#endif
+"#,
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_root.join("os/include/Os.h"),
+        format!(
+            r#"#ifndef MOCK_EXT_OS_H
+#define MOCK_EXT_OS_H
+#include "Std_Types.h"
+#include "{os_cfg_file}"
+
+#define OS_AR_RELEASE_MAJOR_VERSION {ar_major}U
+#define OS_AR_RELEASE_MINOR_VERSION {ar_minor}U
+#define OS_AR_RELEASE_REVISION_VERSION 0U
+
+typedef uint16 TaskType;
+typedef uint32 EventMaskType;
+typedef uint32 CounterType;
+typedef uint32 TickType;
+typedef TickType *TickRefType;
+
+StatusType SetEvent(TaskType TaskID, EventMaskType Mask);
+void SuspendAllInterrupts(void);
+void ResumeAllInterrupts(void);
+StatusType GetCounterValue(CounterType CounterID, TickRefType Value);
+StatusType GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue);
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    // Can.h explicitly includes Can_Cfg.h, ComStack_Cfg.h, and Os.h and fails compilation if any
+    // Autra fallback header hijacks the external SDK headers.
+    fs::write(
+        sdk_root.join("mcal/Can/include/Can.h"),
+        format!(
+            r#"#ifndef CAN_H
+#define CAN_H
+#include "Can_GeneralTypes.h"
+#include "Can_Cfg.h"
+#include "ComStack_Cfg.h"
+#include "Os.h"
+
+#define CAN_AR_RELEASE_MAJOR_VERSION {ar_major}U
+#define CAN_AR_RELEASE_MINOR_VERSION {ar_minor}U
+#define CAN_AR_RELEASE_REVISION_VERSION 0U
+
+#if !defined(MOCK_EXT_CAN_CFG_LOADED) || (MOCK_EXT_CAN_CFG_LOADED != 1U)
+#error "Autra fallback Can_Cfg.h hijacked external SDK Can_Cfg.h"
+#endif
+#if !defined(MOCK_EXT_COMSTACK_CFG_LOADED) || (MOCK_EXT_COMSTACK_CFG_LOADED != 1U)
+#error "Autra fallback ComStack_Cfg.h hijacked external SDK ComStack_Cfg.h"
+#endif
+#if !defined(MOCK_EXT_OS_CFG_LOADED) || (MOCK_EXT_OS_CFG_LOADED != 1U)
+#error "Autra fallback Os_Cfg.h hijacked external SDK Os_Cfg.h"
+#endif
+
+typedef char autra_assert_ext_pdu_length_32[(sizeof(PduLengthType) == 4U) ? 1 : -1];
+typedef char autra_assert_ext_task_16[(sizeof(TaskType) == 2U) ? 1 : -1];
+typedef char autra_assert_ext_tick_32[(sizeof(TickType) == 4U) ? 1 : -1];
+
+typedef struct {{
+    uint8 controller_count;
+}} Can_ConfigType;
+
+void Can_Init(const Can_ConfigType *Config);
+Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+#endif
+"#
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn conflict_header_and_cross_version_external_sdks_probe_emit_snippet_and_compile_cleanly() {
+    let target = if cfg!(windows) {
+        BuildTarget::WindowsX64ControlledV1
+    } else {
+        BuildTarget::LinuxX64ControlledV1
+    };
+    let settings_opt = ExecutionSettings::from_environment().ok();
+    let owner_opt = settings_opt
+        .as_ref()
+        .map(|settings| ProcessOwner::with_python(&settings.python).unwrap());
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("Project"), "ConflictSeamEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+
+    for (label, minor, expected_release, expected_cmake_minor, lowercase_os_cfg) in [
+        ("r24-11-4-10", 10u32, "4.10", None, false),
+        ("r21-11-4-7", 7u32, "4.7", Some("7"), true),
+        ("r4-4", 4u32, "4.4", Some("4"), false),
+    ] {
+        let sdk_root = scratch.0.join(format!("conflict-sdk-{label}"));
+        populate_conflict_header_external_sdk(&sdk_root, 4, minor, lowercase_os_cfg);
+
+        let probe = probe_external_sdk(&plan, &sdk_root, settings_opt.as_ref()).unwrap();
+        assert!(
+            probe.ready_for_config_only_build,
+            "{label}: expected ready probe, missing={:?}, diag={:?}",
+            probe.missing_required_headers, probe.autosar_release_diagnostic
+        );
+        assert_eq!(
+            probe.detected_autosar_release.as_deref(),
+            Some(expected_release),
+            "{label}: unexpected detected_autosar_release"
+        );
+        assert!(probe.autosar_release_diagnostic.is_none());
+
+        for expected_opt in [
+            "ComStack_Cfg.h",
+            "ComStack_Types.h",
+            "Can_Cfg.h",
+            "Os.h",
+            "Os_Cfg.h",
+        ] {
+            assert!(
+                probe
+                    .optional_headers
+                    .iter()
+                    .any(|entry| entry.header == expected_opt && entry.found),
+                "{label}: expected optional header {expected_opt} to be discovered"
+            );
+        }
+
+        let snippet = &probe.cmake_integration_snippet;
+        let include_pos = snippet
+            .find(r#"include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")"#)
+            .expect("snippet must include autra_gendata.cmake");
+        for switch in [
+            r#"set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)"#,
+            r#"set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)"#,
+            r#"set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)"#,
+        ] {
+            let pos = snippet
+                .find(switch)
+                .unwrap_or_else(|| panic!("{label}: missing '{switch}' in snippet:\n{snippet}"));
+            assert!(
+                pos < include_pos,
+                "{label}: '{switch}' must appear before include(autra_gendata.cmake)"
+            );
+        }
+        match expected_cmake_minor {
+            Some(expected_minor) => {
+                let minor_line = format!(
+                    r#"set(AUTRA_EXTERNAL_MCAL_AR_MINOR "{expected_minor}" CACHE STRING "" FORCE)"#
+                );
+                let pos = snippet.find(&minor_line).unwrap_or_else(|| {
+                    panic!("{label}: missing '{minor_line}' in snippet:\n{snippet}")
+                });
+                assert!(pos < include_pos);
+            }
+            None => {
+                assert!(
+                    !snippet.contains("AUTRA_EXTERNAL_MCAL_AR_MINOR"),
+                    "{label}: strict 4.10 must omit AUTRA_EXTERNAL_MCAL_AR_MINOR:\n{snippet}"
+                );
+            }
+        }
+
+        if let (Some(settings), Some(owner)) = (settings_opt.as_ref(), owner_opt.as_ref()) {
+            let report = verify_external_sdk_config_only_build(
+                &workspace, &plan, target, &sdk_root, settings, owner,
+            )
+            .unwrap();
+            assert!(
+                report.passed,
+                "{label}: expected Config-Only seam build to pass:\nsummary: {}\nlog:\n{}",
+                report.summary, report.log
+            );
+            assert_eq!(report.stage, ExternalSdkVerifyStage::Passed);
+            assert!(report.compiled_units > 0);
+        }
+    }
+
+    // Explicit override strictness proof: forcing 4.10 or 4.4 against a 4.7 SDK must fail C compilation.
+    if let (Some(settings), Some(owner)) = (settings_opt.as_ref(), owner_opt.as_ref()) {
+        let r47_sdk = scratch.0.join("conflict-sdk-r21-11-4-7");
+        for (override_label, forced_minor) in [
+            ("force-4-10-rejects-4-7", ExternalMcalArMinor::R24_11),
+            ("force-4-4-rejects-4-7", ExternalMcalArMinor::R4_4),
+        ] {
+            let report = verify_external_sdk_config_only_build_with_options(
+                &workspace,
+                &plan,
+                target,
+                &r47_sdk,
+                settings,
+                owner,
+                ExternalSdkSeamOptions {
+                    external_mcal_ar_minor: Some(forced_minor),
+                },
+            )
+            .unwrap();
+            assert!(
+                !report.passed,
+                "{override_label}: mismatched explicit minor must fail build"
+            );
+            assert_eq!(report.stage, ExternalSdkVerifyStage::Build);
+            assert!(
+                report.log.contains("AUTOSAR release"),
+                "{override_label}: expected SWS_BSW_00036 release error, got:\n{}",
+                report.log
+            );
+        }
+    }
+}
+
+#[test]
+fn probe_and_build_reject_unsupported_and_conflicting_autosar_release_versions() {
+    let target = if cfg!(windows) {
+        BuildTarget::WindowsX64ControlledV1
+    } else {
+        BuildTarget::LinuxX64ControlledV1
+    };
+    let settings_opt = ExecutionSettings::from_environment().ok();
+    let owner_opt = settings_opt
+        .as_ref()
+        .map(|settings| ProcessOwner::with_python(&settings.python).unwrap());
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("Project"), "BadReleaseEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+
+    // 1. Unsupported releases (4.3, 4.5, 5.0) must be rejected explicitly without guessing.
+    for (label, major, minor, expected_token) in [
+        ("unsupported-4-3", 4u32, 3u32, "4.3"),
+        ("unsupported-4-5", 4u32, 5u32, "4.5"),
+        ("unsupported-5-0", 5u32, 0u32, "5.0"),
+    ] {
+        let sdk_root = scratch.0.join(label);
+        populate_conflict_header_external_sdk(&sdk_root, major, minor, false);
+        let probe = probe_external_sdk(&plan, &sdk_root, None).unwrap();
+        assert!(
+            !probe.ready_for_config_only_build,
+            "{label}: unsupported release must mark ready_for_config_only_build=false"
+        );
+        assert!(probe.detected_autosar_release.is_none());
+        let diag = probe
+            .autosar_release_diagnostic
+            .as_deref()
+            .expect("unsupported release must set autosar_release_diagnostic");
+        assert!(
+            diag.contains(expected_token) && diag.contains("Unsupported"),
+            "{label}: unexpected diagnostic: {diag}"
+        );
+        assert!(
+            !probe
+                .cmake_integration_snippet
+                .contains("AUTRA_EXTERNAL_MCAL_AR_MINOR"),
+            "{label}: must not emit AUTRA_EXTERNAL_MCAL_AR_MINOR for unsupported release"
+        );
+
+        if let (Some(settings), Some(owner)) = (settings_opt.as_ref(), owner_opt.as_ref()) {
+            let build = verify_external_sdk_config_only_build(
+                &workspace, &plan, target, &sdk_root, settings, owner,
+            )
+            .unwrap();
+            assert!(!build.passed);
+            assert_eq!(build.stage, ExternalSdkVerifyStage::Probe);
+            assert!(build.summary.contains(expected_token));
+        }
+    }
+
+    // 2. Mixed/conflicting releases (4.4 in Std_Types.h + 4.7 in Can.h) must be diagnosed explicitly.
+    let mixed_sdk = scratch.0.join("conflicting-4-4-and-4-7");
+    populate_conflict_header_external_sdk(&mixed_sdk, 4, 7, false);
+    let std_types_path = mixed_sdk.join("include/Std_Types.h");
+    let std_types_44 = fs::read_to_string(&std_types_path).unwrap().replace(
+        "#define STD_AR_RELEASE_MINOR_VERSION 7U",
+        "#define STD_AR_RELEASE_MINOR_VERSION 4U",
+    );
+    fs::write(&std_types_path, std_types_44).unwrap();
+
+    let mixed_probe = probe_external_sdk(&plan, &mixed_sdk, None).unwrap();
+    assert!(!mixed_probe.ready_for_config_only_build);
+    assert!(mixed_probe.detected_autosar_release.is_none());
+    let mixed_diag = mixed_probe
+        .autosar_release_diagnostic
+        .as_deref()
+        .expect("conflicting releases must set autosar_release_diagnostic");
+    assert!(
+        mixed_diag.contains("Conflicting")
+            && mixed_diag.contains("4.4")
+            && mixed_diag.contains("4.7"),
+        "unexpected conflicting diagnostic: {mixed_diag}"
+    );
+    assert!(
+        !mixed_probe
+            .cmake_integration_snippet
+            .contains("AUTRA_EXTERNAL_MCAL_AR_MINOR"),
+        "conflicting releases must not guess AUTRA_EXTERNAL_MCAL_AR_MINOR"
+    );
+
+    if let (Some(settings), Some(owner)) = (settings_opt.as_ref(), owner_opt.as_ref()) {
+        let mixed_build = verify_external_sdk_config_only_build(
+            &workspace, &plan, target, &mixed_sdk, settings, owner,
+        )
+        .unwrap();
+        assert!(!mixed_build.passed);
+        assert_eq!(mixed_build.stage, ExternalSdkVerifyStage::Probe);
+        assert!(mixed_build.summary.contains("Conflicting"));
+
+        // Explicit probe with override reflects the override in the CMake snippet.
+        let override_probe = probe_external_sdk_with_options(
+            &plan,
+            &mixed_sdk,
+            Some(settings),
+            ExternalSdkSeamOptions {
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R21_11),
+            },
+        )
+        .unwrap();
+        assert!(
+            override_probe
+                .cmake_integration_snippet
+                .contains(r#"set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)"#)
+        );
+    }
 }

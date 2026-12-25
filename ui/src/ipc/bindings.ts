@@ -1990,6 +1990,8 @@ export type ExternalSdkProbeReport = {
   requiredHeaders: SdkHeaderProbeEntry[];
   optionalHeaders: SdkHeaderProbeEntry[];
   missingRequiredHeaders: string[];
+  detectedAutosarRelease: string | null;
+  autosarReleaseDiagnostic: string | null;
   startupFiles: string[];
   linkerScripts: string[];
   cmakeFiles: string[];
