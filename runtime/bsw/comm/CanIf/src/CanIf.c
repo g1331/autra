@@ -23,8 +23,9 @@
 
 #include "CanIf.h"
 #include "Can.h"
+#include "Autra_CanHelpers.h"
 #include "LSduR_CanIf.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #include "Det.h"
 #include "SchM_CanIf.h"
 
@@ -35,7 +36,10 @@
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> Can.h: missing AUTOSAR release"
-#elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_AR_RELEASE_MINOR_VERSION != 10U)
+#elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) ||                   \
+    ((CAN_AR_RELEASE_MINOR_VERSION != 10U) &&                   \
+     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (CAN_AR_RELEASE_MINOR_VERSION == 4U)))
 #error "CanIf.c -> Can.h: incompatible AUTOSAR release"
 #endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -58,7 +62,13 @@
 #endif
 
 /* ============================================================================
- *  [03] PRIVATE TYPES
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
+#define CANIF_UINT32_MAX 0xffffffffu
+
+/* ============================================================================
+ *  [04] PRIVATE TYPES
  * ============================================================================ */
 
 typedef struct
@@ -90,15 +100,15 @@ typedef struct
 
 typedef struct
 {
-    uint32  revision;                 /**< Advances on every replacement and release. */
-    uint16  route;                    /**< Index into the installed transmit table. */
-    boolean occupied;                 /**< TRUE when this slot contains a pending L-PDU. */
-    uint8   length;                   /**< Wire payload bytes in this slot. */
-    uint8   frame[CAN_FD_MAX_LENGTH]; /**< Buffered physical payload held by CanIf. */
+    uint32  revision;                       /**< Advances on every replacement and release. */
+    uint16  route;                          /**< Index into the installed transmit table. */
+    boolean occupied;                       /**< TRUE when this slot contains a pending L-PDU. */
+    uint8   length;                         /**< Wire payload bytes in this slot. */
+    uint8   frame[AUTRA_CAN_FD_MAX_LENGTH]; /**< Buffered physical payload held by CanIf. */
 } CanIf_BufferSlotType;
 
 /* ============================================================================
- *  [04] PRIVATE DATA
+ *  [05] PRIVATE DATA
  * ============================================================================ */
 
 #define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -136,7 +146,7 @@ static CanIf_BufferSlotType canif_pool[CANIF_TX_BUFFER_CAPACITY] CANIF_VAR_CLEAR
 #endif
 
 /* ============================================================================
- *  [05] PRIVATE FUNCTIONS
+ *  [06] PRIVATE FUNCTIONS
  * ============================================================================ */
 
 #define CANIF_START_SEC_CODE
@@ -145,7 +155,7 @@ static CANIF_CODE boolean
 CanIf_Matches(const CanIf_RxPduConfigType *route, Can_IdType id)
 {
     /* SWS_CANIF_00877: for a dual policy ignore only the FD bit. */
-    return (route->can_id == id) || (route->accepts_fd && (route->can_id == (id & ~CAN_ID_FD_FLAG)));
+    return (route->can_id == id) || (route->accepts_fd && (route->can_id == (id & ~AUTRA_CAN_ID_FD_FLAG)));
 }
 
 static CANIF_CODE const CanIf_RxFilterType *
@@ -179,9 +189,9 @@ CanIf_FilterMatches(const CanIf_RxPduConfigType *route, const CanIf_RxFilterType
     }
     else
     {
-        const Can_IdType bits          = id & CAN_ID_EXTENDED_MAX;
-        const Can_IdType base          = route->can_id & CAN_ID_EXTENDED_MAX;
-        const boolean    type_matches  = CanIf_Matches(route, (id & ~CAN_ID_EXTENDED_MAX) | base);
+        const Can_IdType bits          = id & AUTRA_CAN_ID_EXTENDED_MAX;
+        const Can_IdType base          = route->can_id & AUTRA_CAN_ID_EXTENDED_MAX;
+        const boolean    type_matches  = CanIf_Matches(route, (id & ~AUTRA_CAN_ID_EXTENDED_MAX) | base);
         const Can_IdType mask_result   = bits & filter->limit;
         const Can_IdType mask_expected = base & filter->limit;
         if (filter->kind == CANIF_RX_RANGE)
@@ -202,12 +212,12 @@ CanIf_ValidFilter(const CanIf_RxPduConfigType *route, const CanIf_RxFilterType *
     boolean valid = TRUE;
     if (filter != NULL_PTR)
     {
-        const Can_IdType max =
-            ((route->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? CAN_ID_EXTENDED_MAX : CAN_ID_STANDARD_MAX;
-        valid = (route->frame_length == 0u) && (route->upper_layer == CANIF_UL_LSDUR) &&
+        const Can_IdType max = ((route->can_id & AUTRA_CAN_ID_EXTENDED_FLAG) != 0u) ? AUTRA_CAN_ID_EXTENDED_MAX
+                                                                                    : AUTRA_CAN_ID_STANDARD_MAX;
+        valid                = (route->frame_length == 0u) && (route->upper_layer == CANIF_UL_LSDUR) &&
             ((filter->kind == CANIF_RX_EXACT) || ((filter->kind == CANIF_RX_MASK) && (filter->limit <= max)) ||
              ((filter->kind == CANIF_RX_RANGE) && (filter->limit <= max) &&
-              (filter->limit >= (route->can_id & CAN_ID_EXTENDED_MAX))));
+              (filter->limit >= (route->can_id & AUTRA_CAN_ID_EXTENDED_MAX))));
     }
     return valid;
 }
@@ -254,10 +264,10 @@ CanIf_ValidRx(const CanIf_ConfigType *config)
     {
         const CanIf_RxPduConfigType *route   = &config->receive[i];
         const CanIf_RxFilterType    *filter  = CanIf_Filter(config, route->pdu);
-        const boolean                fd_only = (route->can_id & CAN_ID_FD_FLAG) != 0u;
-        const uint8   maximum         = (fd_only || route->accepts_fd) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
+        const boolean                fd_only = (route->can_id & AUTRA_CAN_ID_FD_FLAG) != 0u;
+        const uint8 maximum = (fd_only || route->accepts_fd) ? AUTRA_CAN_FD_MAX_LENGTH : AUTRA_CAN_CLASSICAL_MAX_LENGTH;
         const boolean upper_supported = (route->upper_layer == CANIF_UL_LSDUR);
-        valid = upper_supported && Can_IsValidId(route->can_id) && CanIf_ValidFilter(route, filter) &&
+        valid = upper_supported && Autra_CanIsValidId(route->can_id) && CanIf_ValidFilter(route, filter) &&
             ((!fd_only) || (!route->accepts_fd)) && (route->minimum_length <= maximum) &&
             CanIf_ValidMapping(route->frame_offset, route->minimum_length, route->frame_length, maximum) &&
             (CanIf_Controller(config, route->controller) < CANIF_CONTROLLER_CAPACITY);
@@ -280,8 +290,10 @@ CanIf_ValidTx(const CanIf_ConfigType *config)
     for (uint16 i = 0u; (i < config->transmit_count) && valid; ++i)
     {
         const CanIf_TxPduConfigType *route = &config->transmit[i];
-        const uint8 maximum = ((route->can_id & CAN_ID_FD_FLAG) != 0u) ? CAN_FD_MAX_LENGTH : CAN_CLASSICAL_MAX_LENGTH;
-        valid = Can_IsValidId(route->can_id) && (route->maximum_length != 0u) && (route->maximum_length <= maximum) &&
+        const uint8                  maximum =
+            ((route->can_id & AUTRA_CAN_ID_FD_FLAG) != 0u) ? AUTRA_CAN_FD_MAX_LENGTH : AUTRA_CAN_CLASSICAL_MAX_LENGTH;
+        valid = Autra_CanIsValidId(route->can_id) && (route->maximum_length != 0u) &&
+            (route->maximum_length <= maximum) &&
             CanIf_ValidMapping(route->frame_offset, route->maximum_length, route->frame_length, maximum) &&
             (CanIf_Controller(config, route->controller) < CANIF_CONTROLLER_CAPACITY);
         for (uint16 j = 0u; (j < i) && valid; ++j)
@@ -480,8 +492,8 @@ CanIf_ReserveTx(CanIf_TxAdmissionType *request, uint16 index, const PduInfoType 
             /* TX_OFFLINE rejects without CANIF_E_STOPPED (SWS_CANIF_00382, 00489). */
         }
         else if (
-            (info->SduLength > CAN_FD_MAX_LENGTH) ||
-            (((route->can_id & CAN_ID_FD_FLAG) == 0u) && (info->SduLength > CAN_CLASSICAL_MAX_LENGTH)))
+            (info->SduLength > AUTRA_CAN_FD_MAX_LENGTH) ||
+            (((route->can_id & AUTRA_CAN_ID_FD_FLAG) == 0u) && (info->SduLength > AUTRA_CAN_CLASSICAL_MAX_LENGTH)))
         {
             request->errors[0] = CANIF_E_DATA_LENGTH_MISMATCH;
             request->errors[1] = CANIF_E_TXPDU_LENGTH_EXCEEDED;
@@ -495,8 +507,8 @@ CanIf_ReserveTx(CanIf_TxAdmissionType *request, uint16 index, const PduInfoType 
             request->simulated = TRUE;
         }
         else if (
-            (state->mode == CAN_CS_STARTED) && (owed[index] == 0u) && (canif_accepted[index] < (UINT32_MAX - 255u)) &&
-            (writing[index] < 255u))
+            (state->mode == CAN_CS_STARTED) && (owed[index] == 0u) &&
+            (canif_accepted[index] < (CANIF_UINT32_MAX - 255u)) && (writing[index] < 255u))
         {
             /* Keep a newer request behind any buffered write of the same PDU. */
             request->deferred = state->draining && (writing[index] != 0u);
@@ -646,16 +658,16 @@ CanIf_Queue(const CanIf_TxAdmissionType *request, boolean *retry)
 static CANIF_CODE uint32
 CanIf_ArbitrationKey(Can_IdType id)
 {
-    const uint32 bits = id & CAN_ID_EXTENDED_MAX;
-    return ((id & CAN_ID_EXTENDED_FLAG) == 0u) ? (bits << 19u)
-                                               : ((bits & 0x1ffc0000u) << 1u) | 0x40000u | (bits & 0x3ffffu);
+    const uint32 bits = id & AUTRA_CAN_ID_EXTENDED_MAX;
+    return ((id & AUTRA_CAN_ID_EXTENDED_FLAG) == 0u) ? (bits << 19u)
+                                                     : ((bits & 0x1ffc0000u) << 1u) | 0x40000u | (bits & 0x3ffffu);
 }
 
 static CANIF_CODE CanIf_BufferSlotType *
 CanIf_PendingBuffer(uint8 controller)
 {
     CanIf_BufferSlotType *selected = NULL_PTR;
-    uint32                priority = UINT32_MAX;
+    uint32                priority = CANIF_UINT32_MAX;
     for (uint32 i = 0u; i < CANIF_TX_BUFFER_CAPACITY; ++i)
     {
         CanIf_BufferSlotType *slot = &canif_pool[i];
@@ -679,7 +691,7 @@ CanIf_ReserveBuffered(
     CanIf_TxAdmissionType      *request,
     const CanIf_BufferSlotType *buffer,
     uint16                      controller,
-    uint8                       frame[CAN_FD_MAX_LENGTH])
+    uint8                       frame[AUTRA_CAN_FD_MAX_LENGTH])
 {
     const uint16                           index = buffer->route;
     const CanIf_TxPduConfigType *const     route = &canif_configuration->transmit[index];
@@ -717,7 +729,7 @@ static CANIF_CODE void
 CanIf_DrainFrames(uint8 controller, uint16 index)
 {
     CanIf_TxAdmissionType                  request = {0};
-    uint8                                  frame[CAN_FD_MAX_LENGTH];
+    uint8                                  frame[AUTRA_CAN_FD_MAX_LENGTH];
     boolean                                retry = TRUE;
     const CanIf_ControllerStateType *const state = &canif_controllers[index];
     for (uint32 i = 0u; (i < CANIF_TX_BUFFER_CAPACITY) && retry; ++i)
@@ -795,7 +807,7 @@ CanIf_DeliverRx(
     const PduInfoType           *info)
 {
     const uint8 minimum = (route->frame_length == 0u) ? route->minimum_length : route->frame_length;
-    if ((info->SduLength < minimum) || (!Can_IsWireLength(mailbox->CanId, info->SduLength)))
+    if ((info->SduLength < minimum) || (!Autra_CanIsWireLength(mailbox->CanId, info->SduLength)))
     {
         (void)Det_ReportRuntimeError(CANIF_MODULE_ID, 0u, CANIF_SID_RX_INDICATION, CANIF_E_INVALID_DATA_LENGTH);
     }
@@ -821,7 +833,7 @@ CanIf_DeliverRx(
 #include "CanIf_MemMap.h"
 
 /* ============================================================================
- *  [06] PUBLIC API
+ *  [07] PUBLIC API
  * ============================================================================ */
 
 #define CANIF_START_SEC_CODE
@@ -1080,7 +1092,7 @@ CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     }
     else if (request.route < CANIF_TX_CAPACITY)
     {
-        uint8 frame[CAN_FD_MAX_LENGTH];
+        uint8 frame[AUTRA_CAN_FD_MAX_LENGTH];
         if (request.frame_length != 0u)
         {
             for (uint8 byte = 0u; byte < request.frame_length; ++byte)

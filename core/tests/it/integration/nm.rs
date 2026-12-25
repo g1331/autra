@@ -267,7 +267,7 @@ fn cansm_options_drive_generated_switches_and_timing() {
     assert!(source.contains("#include \"ExtraDelay.h\""));
     assert!(header.contains("CANSM_SET_BAUDRATE_API STD_ON"));
     assert!(header.contains("CANSM_TX_OFFLINE_ACTIVE_SUPPORT STD_ON"));
-    assert!(file("Ecu_ProfileConfig.h").contains("CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_ON"));
+    assert!(file("Bsw_ProfileConfig.h").contains("CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_ON"));
     let external_files = autosar_config_core::prepared::prepare_ecu_project_for_mode(
         &plan,
         autosar_config_core::target::BuildTarget::LinuxX64ControlledV1,

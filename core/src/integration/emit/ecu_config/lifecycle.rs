@@ -804,8 +804,8 @@ It intentionally excludes host simulation glue, virtual ECU testbench executable
 
 Consume this directory directly from an external MCU SDK, IAR, GreenHills, Make, or CMake project:
 
-- **CMake (`add_subdirectory`)**: include this directory with `add_subdirectory(<path-to-gendata> autra_gendata)` and link against `autra_gendata` (object library) or `autra_gendata_headers` (interface headers), supplying your BSW/MCAL/OS headers via `AUTRA_BSW_INCLUDE_DIRS` or target include directories.
-- **File inventory (`meta/gendata-manifest.json`)**: machine-readable list of `includeDirs`, `sources`, `headers`, `memmapHeaders`, `descriptions`, `templates`, and input provenance SHA-256 fingerprints for non-CMake toolchains.
+- **CMake (`add_subdirectory` or `include`)**: include `autra_gendata.cmake` or `add_subdirectory(<path-to-gendata> autra_gendata)` and link against `autra_gendata` (object library) or `autra_gendata_headers` (interface headers), supplying your external SDK headers via `AUTRA_EXTERNAL_SDK_INCLUDE_DIRS` and BSW headers via `AUTRA_BSW_INCLUDE_DIRS`. Pass `-DAUTRA_EXTERNAL_CAN_MCAL=ON` when an external vendor CAN MCAL supplies its own `Can_Cfg.h`/`Can_MemMap.h`/`SchM_Can.h`, and optionally `-DAUTRA_EXTERNAL_MCAL_AR_MINOR=4` to opt into exact AUTOSAR R4.4 external MCAL header boundaries (default remains strict R24-11 `4.10`).
+- **File inventory (`meta/gendata-manifest.json`)**: machine-readable list of `includeDirs`, `mcalFallbackIncludeDirs`, `sources`, `headers`, `memmapHeaders`, `mcalFallbackHeaders`, `descriptions`, `templates`, and input provenance SHA-256 fingerprints for non-CMake toolchains.
 - **Standalone static/syntax check**:
 
 ```sh
@@ -815,8 +815,9 @@ cmake --build build
 
 ## Layout
 
-- `generated/include/`: Standard `*_Cfg.h`, `ComStack_Cfg.h`, `Os_Cfg.h`, `Rte*.h`, `SchM_*.h`, and `{Mip}_MemMap.h`.
-- `generated/src/`: Standard `*_PBcfg.c`, target-neutral `Rte.c`, and `SchM_Main.c`.
+- `generated/include/`: Standard `*_Cfg.h`, `Bsw_ProfileConfig.h`, `Com_PBcfg.h`, `ComStack_Cfg.h`, `Os_Cfg.h`, `Rte*.h`, `SchM_*.h`, and `{Mip}_MemMap.h`.
+- `generated/mcal/include/`: Optional Autra CAN MCAL fallback headers (`Can_Cfg.h`, `Can_MemMap.h`, `SchM_Can.h`), automatically excluded when `AUTRA_EXTERNAL_CAN_MCAL=ON`.
+- `generated/src/`: Standard `*_PBcfg.c` (including `Com_PBcfg.c`), target-neutral `Rte.c`, and `SchM_Main.c`.
 - `generated/descriptions/`: `Os_Arti.arxml` description.
 - `generated/templates/`: Reference SW-C entry-point skeletons (not compiled).
 - `meta/`: `contract.json`, `integration.json`, `gendata-manifest.json` (and `handoff.json` when `--handoff` is requested).

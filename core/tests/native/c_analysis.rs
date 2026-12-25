@@ -165,7 +165,7 @@ int main(void) {{
                state->rx_length == 0u && state->rx_overrun_pending == 0u);
         assert(state->host_tx_sequence == 0u && state->host_tx_cancelled_through == 0u &&
                state->host_tx_completed_through == 0u);
-        for (uint8 i = 0u; i < CAN_FD_MAX_LENGTH; ++i) {{
+        for (uint8 i = 0u; i < AUTRA_CAN_FD_MAX_LENGTH; ++i) {{
             assert(state->tx_payload[i] == 0u && state->rx_payload[i] == 0u);
         }}
     }}

@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "Can_GeneralTypes.h"
+#include "Autra_CanHelpers.h"
 #include "Ecu_ComRejection.h"
 #include "Os_Host.h"
 #include "Os_HostIo.h"
@@ -240,7 +241,7 @@ write_output(const Ecu_OutputRecordType *output, const Ecu_HostBatchType *state,
 #endif
         receipt(&text, state, status);
     }
-    else if ((!Can_IsWireLength(output->can_id, output->dlc)) || (!Can_IsValidId(output->can_id)))
+    else if ((!Autra_CanIsWireLength(output->can_id, output->dlc)) || (!Autra_CanIsValidId(output->can_id)))
     {
         text.failed = 1;
     }
@@ -254,9 +255,9 @@ write_output(const Ecu_OutputRecordType *output, const Ecu_HostBatchType *state,
         Os_HostTextField(&text, " channel=", output->channel);
         Os_HostTextAppend(
             &text,
-            ((output->can_id & CAN_ID_EXTENDED_FLAG) != 0u) ? " format=EXTENDED" : " format=STANDARD");
-        Os_HostTextField(&text, " fd=", ((output->can_id & CAN_ID_FD_FLAG) != 0u) ? 1u : 0u);
-        Os_HostTextField(&text, " id=", output->can_id & CAN_ID_EXTENDED_MAX);
+            ((output->can_id & AUTRA_CAN_ID_EXTENDED_FLAG) != 0u) ? " format=EXTENDED" : " format=STANDARD");
+        Os_HostTextField(&text, " fd=", ((output->can_id & AUTRA_CAN_ID_FD_FLAG) != 0u) ? 1u : 0u);
+        Os_HostTextField(&text, " id=", output->can_id & AUTRA_CAN_ID_EXTENDED_MAX);
         Os_HostTextField(&text, " length=", output->dlc);
         Os_HostTextAppend(&text, " data=");
         if (output->dlc == 0u)

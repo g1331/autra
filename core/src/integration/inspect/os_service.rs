@@ -125,7 +125,7 @@ pub(in crate::integration) fn files(
         guard_start = c_layout::header_start("AUTOSAR_GENERATED_RTE_OS_H"),
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
-        release_check = c_layout::release_check("Rte_Os.h", "Os.h", "OS")
+        release_check = c_layout::external_mcal_release_check("Rte_Os.h", "Os.h", "OS")
             + &c_layout::release_check(HEADER, "Rte_MemMap.h", "MEMMAP"),
         functions = c_layout::banner("Public Functions & Callbacks"),
         linkage_begin = c_layout::linkage(true),

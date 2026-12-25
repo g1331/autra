@@ -109,7 +109,7 @@ fn cantp_transport_configuration_is_derived_from_arxml() {
         std::str::from_utf8(&files.iter().find(|(name, _)| name == path).unwrap().1).unwrap()
     };
     assert!(
-        delivered("generated/include/Ecu_ProfileConfig.h")
+        delivered("generated/include/Bsw_ProfileConfig.h")
             .split_whitespace()
             .collect::<Vec<_>>()
             .windows(3)

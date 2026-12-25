@@ -22,6 +22,7 @@
  * ============================================================================ */
 
 #include "Can_Internal.h"
+#include "Autra_CanHelpers.h"
 #include "Ecu_ProfileConfig.h"
 #include "CanIf.h"
 #include "Ecu_Execution.h"
@@ -103,37 +104,37 @@
 
 typedef struct
 {
-    uint8                   controller;                    /**< Driver identifier; installed by Init. */
-    uint8                   can_if;                        /**< Callback identifier; installed by Init. */
-    uint32                  nominal_bitrate;               /**< Current nominal bit rate. */
-    uint32                  fd_tx_bitrate;                 /**< FD Tx bitrate; zero disables FD; set by Init. */
-    boolean                 fd_tx_brs;                     /**< FD bitrate switch; set by Init. */
-    Can_HostModeType        can_controller_mode;           /**< Controller state; Init: STOPPED. */
-    uint8                   can_bus_off;                   /**< In bus-off; Init resets. */
-    uint8                   busoff_notification_pending;   /**< Bus-off for CanIf; Init resets. */
-    uint8                   tx_pending;                    /**< Admitted, not yet output. */
-    uint8                   tx_in_flight;                  /**< Host output running. */
-    uint8                   tx_cancelled;                  /**< Output gets no confirmation. */
-    uint8                   tx_confirmation_pending;       /**< Confirmation for CanIf. */
-    uint8                   tx_confirming;                 /**< CanIf_TxConfirmation running. */
-    uint32                  tx_id;                         /**< Encoded identifier. */
-    uint8                   tx_length;                     /**< Wire length, 0 to 64 bytes. */
-    uint8                   tx_payload[CAN_FD_MAX_LENGTH]; /**< tx_length bytes valid. */
-    PduIdType               tx_handle;                     /**< swPduHandle of the frame. */
-    PduIdType               tx_confirmation_handle;        /**< swPduHandle to confirm. */
-    uint64                  host_tx_sequence;              /**< Token of the last admitted frame. */
-    uint64                  host_tx_cancelled_through;     /**< Tokens up to here never complete. */
-    uint64                  host_tx_completed_through;     /**< Tokens up to here have completed. */
-    uint32                  interrupt_disable_count;       /**< Disable nesting; Init resets. */
-    Can_ControllerStateType pending_controller_mode;       /**< Mode to indicate. */
-    uint8                   mode_notification_pending;     /**< Mode not yet sent. */
-    uint8                   indication_processing[2];      /**< Kind in delivery. */
-    uint8                   rx_pending;                    /**< Frame buffered; Init resets. */
-    uint8                   rx_processing;                 /**< CanIf_RxIndication running. */
-    uint32                  rx_id;                         /**< Encoded identifier. */
-    uint8                   rx_length;                     /**< Wire length, 0 to 64 bytes. */
-    uint8                   rx_payload[CAN_FD_MAX_LENGTH]; /**< rx_length bytes valid. */
-    uint8                   rx_overrun_pending;            /**< CAN_E_DATALOST to report; Init resets. */
+    uint8                   controller;                          /**< Driver identifier; installed by Init. */
+    uint8                   can_if;                              /**< Callback identifier; installed by Init. */
+    uint32                  nominal_bitrate;                     /**< Current nominal bit rate. */
+    uint32                  fd_tx_bitrate;                       /**< FD Tx bitrate; zero disables FD; set by Init. */
+    boolean                 fd_tx_brs;                           /**< FD bitrate switch; set by Init. */
+    Can_HostModeType        can_controller_mode;                 /**< Controller state; Init: STOPPED. */
+    uint8                   can_bus_off;                         /**< In bus-off; Init resets. */
+    uint8                   busoff_notification_pending;         /**< Bus-off for CanIf; Init resets. */
+    uint8                   tx_pending;                          /**< Admitted, not yet output. */
+    uint8                   tx_in_flight;                        /**< Host output running. */
+    uint8                   tx_cancelled;                        /**< Output gets no confirmation. */
+    uint8                   tx_confirmation_pending;             /**< Confirmation for CanIf. */
+    uint8                   tx_confirming;                       /**< CanIf_TxConfirmation running. */
+    uint32                  tx_id;                               /**< Encoded identifier. */
+    uint8                   tx_length;                           /**< Wire length, 0 to 64 bytes. */
+    uint8                   tx_payload[AUTRA_CAN_FD_MAX_LENGTH]; /**< tx_length bytes valid. */
+    PduIdType               tx_handle;                           /**< swPduHandle of the frame. */
+    PduIdType               tx_confirmation_handle;              /**< swPduHandle to confirm. */
+    uint64                  host_tx_sequence;                    /**< Token of the last admitted frame. */
+    uint64                  host_tx_cancelled_through;           /**< Tokens up to here never complete. */
+    uint64                  host_tx_completed_through;           /**< Tokens up to here have completed. */
+    uint32                  interrupt_disable_count;             /**< Disable nesting; Init resets. */
+    Can_ControllerStateType pending_controller_mode;             /**< Mode to indicate. */
+    uint8                   mode_notification_pending;           /**< Mode not yet sent. */
+    uint8                   indication_processing[2];            /**< Kind in delivery. */
+    uint8                   rx_pending;                          /**< Frame buffered; Init resets. */
+    uint8                   rx_processing;                       /**< CanIf_RxIndication running. */
+    uint32                  rx_id;                               /**< Encoded identifier. */
+    uint8                   rx_length;                           /**< Wire length, 0 to 64 bytes. */
+    uint8                   rx_payload[AUTRA_CAN_FD_MAX_LENGTH]; /**< rx_length bytes valid. */
+    uint8                   rx_overrun_pending;                  /**< CAN_E_DATALOST to report; Init resets. */
 } Can_ControllerRuntimeType;
 
 /* ============================================================================
@@ -276,12 +277,12 @@ Can_StoreTransmit(
 {
     uint8 i;
     /* SWS_Can_00486: a non-FD controller ignores the FD bit. */
-    state->tx_id     = (state->fd_tx_bitrate != 0u) ? pdu->id : (pdu->id & ~CAN_ID_FD_FLAG);
+    state->tx_id     = (state->fd_tx_bitrate != 0u) ? pdu->id : (pdu->id & ~AUTRA_CAN_ID_FD_FLAG);
     state->tx_handle = pdu->swPduHandle;
     state->tx_length = pdu->length;
-    if ((state->tx_id & CAN_ID_FD_FLAG) != 0u)
+    if ((state->tx_id & AUTRA_CAN_ID_FD_FLAG) != 0u)
     {
-        state->tx_length = Can_FdDlcToLength(Can_FdLengthToDlc(pdu->length));
+        state->tx_length = Autra_CanFdDlcToLength(Autra_CanFdLengthToDlc(pdu->length));
     }
     for (i = 0u; i < pdu->length; ++i)
     {
@@ -299,7 +300,8 @@ Can_StoreTransmit(
 static CAN_CODE boolean
 Can_HohMatchesId(uint8 format, Can_IdType id)
 {
-    return (format == CAN_HOH_ID_MIXED) || ((format == CAN_HOH_ID_EXTENDED) == ((id & CAN_ID_EXTENDED_FLAG) != 0u));
+    return (format == CAN_HOH_ID_MIXED) ||
+        ((format == CAN_HOH_ID_EXTENDED) == ((id & AUTRA_CAN_ID_EXTENDED_FLAG) != 0u));
 }
 
 /* Array positions are independent of the configured identifiers. */
@@ -353,7 +355,7 @@ Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
     if ((pdu != NULL_PTR) && (data != NULL_PTR) && Can_TransmitHoh(hth, &hoh))
     {
         Can_ControllerRuntimeType *state = Can_Controller(hoh.controller);
-        if ((!Can_IsValidId(pdu->id)) || (!Can_HohMatchesId(hoh.format, pdu->id)))
+        if ((!Autra_CanIsValidId(pdu->id)) || (!Can_HohMatchesId(hoh.format, pdu->id)))
         {
             result = ECU_ERR_FRAME_ID;
         }
@@ -362,9 +364,9 @@ Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
             /* No installed controller owns this object. */
         }
         else if (
-            (pdu->length > CAN_FD_MAX_LENGTH) ||
-            ((pdu->length > CAN_CLASSICAL_MAX_LENGTH) &&
-             ((state->fd_tx_bitrate == 0u) || ((pdu->id & CAN_ID_FD_FLAG) == 0u))))
+            (pdu->length > AUTRA_CAN_FD_MAX_LENGTH) ||
+            ((pdu->length > AUTRA_CAN_CLASSICAL_MAX_LENGTH) &&
+             ((state->fd_tx_bitrate == 0u) || ((pdu->id & AUTRA_CAN_ID_FD_FLAG) == 0u))))
         {
             result = ECU_ERR_FRAME_DLC;
         }
@@ -396,16 +398,16 @@ Can_Flush(Can_ControllerRuntimeType *state)
     }
     else if ((state->tx_pending != 0u) && (state->tx_in_flight == 0u))
     {
-        const uint32         id                         = state->tx_id;
-        const uint8          length                     = state->tx_length;
-        const boolean        fd                         = (id & CAN_ID_FD_FLAG) != 0u;
-        const boolean        brs                        = fd && state->fd_tx_brs;
-        const uint32         data_phase_bitrate         = fd ? state->fd_tx_bitrate : 0u;
-        const PduIdType      handle                     = state->tx_handle;
-        const Can_TxSinkType sink                       = can_configuration->sink;
-        const uint8          controller                 = state->controller;
-        const uint64         lifetime                   = driver_lifetime;
-        uint8                payload[CAN_FD_MAX_LENGTH] = {0};
+        const uint32         id                               = state->tx_id;
+        const uint8          length                           = state->tx_length;
+        const boolean        fd                               = (id & AUTRA_CAN_ID_FD_FLAG) != 0u;
+        const boolean        brs                              = fd && state->fd_tx_brs;
+        const uint32         data_phase_bitrate               = fd ? state->fd_tx_bitrate : 0u;
+        const PduIdType      handle                           = state->tx_handle;
+        const Can_TxSinkType sink                             = can_configuration->sink;
+        const uint8          controller                       = state->controller;
+        const uint64         lifetime                         = driver_lifetime;
+        uint8                payload[AUTRA_CAN_FD_MAX_LENGTH] = {0};
         uint8                i;
         for (i = 0u; i < length; ++i)
         {
@@ -541,7 +543,7 @@ Can_ReceiveHost(uint8 controller, uint32 id, uint8 dlc, const uint8 *data, uint8
     uint8          lost   = 0u;
     SchM_Enter_Can_CAN_STATE();
     Can_ControllerRuntimeType *state = Can_Controller(controller);
-    if (!Can_IsValidId(id))
+    if (!Autra_CanIsValidId(id))
     {
         result = ECU_ERR_FRAME_ID;
     }
@@ -549,7 +551,7 @@ Can_ReceiveHost(uint8 controller, uint32 id, uint8 dlc, const uint8 *data, uint8
     {
         result = ECU_ERR_CONTROLLER;
     }
-    else if ((!Can_IsWireLength(id, dlc)) || (((id & CAN_ID_FD_FLAG) != 0u) && (state->fd_tx_bitrate == 0u)))
+    else if ((!Autra_CanIsWireLength(id, dlc)) || (((id & AUTRA_CAN_ID_FD_FLAG) != 0u) && (state->fd_tx_bitrate == 0u)))
     {
         result = ECU_ERR_FRAME_DLC;
     }
@@ -602,14 +604,14 @@ Can_DeliverRx(Can_ControllerRuntimeType *state)
     Ecu_StatusType result = ECU_OK;
     if ((can_initialized != 0u) && (state->rx_processing == 0u) && (state->rx_pending != 0u))
     {
-        uint32                id                         = state->rx_id;
-        uint8                 length                     = state->rx_length;
-        uint8                 payload[CAN_FD_MAX_LENGTH] = {0};
-        const uint64          lifetime                   = driver_lifetime;
-        const Can_ConfigType *config                     = can_configuration;
-        const uint8           controller                 = state->controller;
-        const uint8           can_if                     = state->can_if;
-        PduInfoType           info                       = {payload, NULL_PTR, length};
+        uint32                id                               = state->rx_id;
+        uint8                 length                           = state->rx_length;
+        uint8                 payload[AUTRA_CAN_FD_MAX_LENGTH] = {0};
+        const uint64          lifetime                         = driver_lifetime;
+        const Can_ConfigType *config                           = can_configuration;
+        const uint8           controller                       = state->controller;
+        const uint8           can_if                           = state->can_if;
+        PduInfoType           info                             = {payload, NULL_PTR, length};
         uint8                 i;
         for (i = 0u; i < length; ++i)
         {

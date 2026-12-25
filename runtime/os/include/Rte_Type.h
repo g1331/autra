@@ -18,9 +18,19 @@
 #include "Rte_Version.h"
 #include "Std_Types.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)
+#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) &&                  \
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && \
+      defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION))
 #error "Rte_Type.h -> Std_Types.h: missing AUTOSAR release"
-#elif (STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U)
+#elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \
+    ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) ||                                                  \
+     ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) &&                                                \
+      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                                    \
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))
+#error "Rte_Type.h -> Std_Types.h: incompatible AUTOSAR release"
+#elif !defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \
+    defined(STD_AR_RELEASE_MINOR_VERSION) &&                                                   \
+    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))
 #error "Rte_Type.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 /** SWS_Os_00786 Counter handle; full uint32 domain, independent of table capacity. */

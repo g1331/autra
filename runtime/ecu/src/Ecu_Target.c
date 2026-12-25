@@ -25,6 +25,7 @@
 #include "Os_IntegrationHooks.h"
 #include "Os_Backend.h"
 #include "Can_Host.h"
+#include "Autra_CanHelpers.h"
 #include "Can_Cfg.h"
 #include "Ecu_ProfileConfig.h"
 #include "Ecu_Config.h"
@@ -513,8 +514,8 @@ host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
 {
     int            result = 0;
     const uint16_t slot   = host_controller_slot(channel);
-    const boolean  fd     = (id & CAN_ID_FD_FLAG) != 0u;
-    if ((slot < CAN_CONTROLLER_CAPACITY) && Can_IsValidId(id) && Can_IsWireLength(id, dlc) &&
+    const boolean  fd     = (id & AUTRA_CAN_ID_FD_FLAG) != 0u;
+    if ((slot < CAN_CONTROLLER_CAPACITY) && Autra_CanIsValidId(id) && Autra_CanIsWireLength(id, dlc) &&
         ((!fd) || (Ecu_Policy.can_config->controllers[slot].data_bitrate != 0u)))
     {
         result = 1;
@@ -522,7 +523,7 @@ host_frame_shape(uint8 channel, uint32 id, uint8 dlc)
         {
             const Ecu_HostFramePolicyType *frame = &frame_policies[i];
             if ((frame->channel == channel) &&
-                ((frame->id == id) || (frame->dual && (frame->id == (id & ~CAN_ID_FD_FLAG)))))
+                ((frame->id == id) || (frame->dual && (frame->id == (id & ~AUTRA_CAN_ID_FD_FLAG)))))
             {
                 result = 0;
                 if (frame->receive)
@@ -1069,7 +1070,7 @@ Ecu_TargetPostFrame(uint64_t at, uint32_t id, uint8_t dlc, const uint8_t data[8]
     {
         return E_OS_ILLEGAL_ADDRESS;
     }
-    if ((!Can_IsClassicalId(id)) || (dlc == 0u) || (dlc > 8u))
+    if ((!Autra_CanIsClassicalId(id)) || (dlc == 0u) || (dlc > 8u))
     {
         return E_OS_VALUE;
     }
@@ -1453,8 +1454,8 @@ Ecu_TargetEnqueueTransmit(
     {
         return ECU_ERR_IO;
     }
-    boolean writable =
-        Can_IsWireLength(id, dlc) && (data != NULL) && Can_IsValidId(id) && (next_output_ticket != UINT64_MAX);
+    boolean writable = Autra_CanIsWireLength(id, dlc) && (data != NULL) && Autra_CanIsValidId(id) &&
+        (next_output_ticket != UINT64_MAX);
     if (writable)
     {
         writable = load(&slot->state) == 0;

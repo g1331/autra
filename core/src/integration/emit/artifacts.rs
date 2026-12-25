@@ -1300,6 +1300,7 @@ fn select_module_sources(
                         "Ecu_Config.c"
                             | "Ecu_Config.h"
                             | "Ecu_TargetConfig.h"
+                            | "Bsw_ProfileConfig.h"
                             | "Ecu_ProfileConfig.h"
                             | "ComStack_Cfg.h"
                             | "SchM_Main.c"

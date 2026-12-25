@@ -21,7 +21,7 @@
  * ============================================================================ */
 
 #include "Nm.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #include "CanNm.h"
 #include "ComM_Nm.h"
 #include "Nm_Cfg.h"

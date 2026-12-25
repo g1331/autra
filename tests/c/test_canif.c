@@ -1,6 +1,7 @@
 /** @file CanIf software-buffer and raw receive filtering behavior. */
 #include "CanIf.h"
 #include "Can.h"
+#include "Autra_CanHelpers.h"
 #include "CanNm.h"
 #include "Det.h"
 #include "LSduR_CanIf.h"
@@ -188,7 +189,7 @@ busoff(uint8 id)
 
 static const CanIf_RxPduConfigType rx[] = {
     {0x100u, RANGE, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
-    {CAN_ID_EXTENDED_FLAG | 0x18DB3300u, MASK, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
+    {AUTRA_CAN_ID_EXTENDED_FLAG | 0x18DB3300u, MASK, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
     {0x102u, EXACT, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_RxFilterType    filters[] = {{RANGE, CANIF_RX_RANGE, 0x10Fu}, {MASK, CANIF_RX_MASK, 0x1FFFFF00u}};
 static const CanIf_TxPduConfigType tx[]      = {
@@ -380,13 +381,13 @@ exact_routes_win_and_range_mask_publish_real_identifier(void)
     TEST_ASSERT_EQUAL_UINT(RANGE, seen.route);
     TEST_ASSERT_EQUAL_HEX32(0x10Fu, seen.received_id);
     receive(0x110u);
-    const Can_IdType extended = CAN_ID_EXTENDED_FLAG | 0x18DB339Au;
+    const Can_IdType extended = AUTRA_CAN_ID_EXTENDED_FLAG | 0x18DB339Au;
     receive(extended);
     TEST_ASSERT_EQUAL_UINT(MASK, seen.route);
     TEST_ASSERT_EQUAL_HEX32(extended, seen.received_id);
     TEST_ASSERT_EQUAL_UINT(3u, seen.length);
     TEST_ASSERT_EQUAL_HEX8(0x5Eu, seen.byte);
-    receive(CAN_ID_EXTENDED_FLAG | 0x18DB349Au);
+    receive(AUTRA_CAN_ID_EXTENDED_FLAG | 0x18DB349Au);
     TEST_ASSERT_EQUAL_UINT(3u, seen.received);
 }
 

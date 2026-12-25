@@ -21,6 +21,7 @@
 
 #include "Ecu_HostBatch.h"
 #include "Can_GeneralTypes.h"
+#include "Autra_CanHelpers.h"
 #include <string.h>
 
 /* ============================================================================
@@ -130,18 +131,18 @@ decode_frame(const Ecu_BatchTokenType tokens[7], Ecu_BatchFrameType *frame)
         (extended || (equals(tokens[2], "STANDARD", 8u) != 0));
     if (valid)
     {
-        valid = number(tokens[4], extended ? CAN_ID_EXTENDED_MAX : CAN_ID_STANDARD_MAX, &id);
+        valid = number(tokens[4], extended ? AUTRA_CAN_ID_EXTENDED_MAX : AUTRA_CAN_ID_STANDARD_MAX, &id);
     }
     if (valid)
     {
-        valid = number(tokens[5], CAN_FD_MAX_LENGTH, &length);
+        valid = number(tokens[5], AUTRA_CAN_FD_MAX_LENGTH, &length);
     }
     if (valid)
     {
-        frame->id      = (uint32_t)id | (extended ? CAN_ID_EXTENDED_FLAG : 0u) | (fd ? CAN_ID_FD_FLAG : 0u);
+        frame->id      = (uint32_t)id | (extended ? AUTRA_CAN_ID_EXTENDED_FLAG : 0u) | (fd ? AUTRA_CAN_ID_FD_FLAG : 0u);
         frame->dlc     = (uint8_t)length;
         frame->channel = (uint8_t)channel;
-        valid          = Can_IsWireLength(frame->id, frame->dlc) && decode_payload(tokens[6], frame);
+        valid          = Autra_CanIsWireLength(frame->id, frame->dlc) && decode_payload(tokens[6], frame);
     }
     return valid;
 }

@@ -1,6 +1,7 @@
 /** Can driver contract oracle (SWS_CANDriver) with recording CanIf callbacks.
  * The driver and CanIf controller IDs differ, so every callback proves which one it carries. */
 #include "Can.h"
+#include "Autra_CanHelpers.h"
 #include "Can_Host.h"
 #include "Can_Internal.h"
 #include "CanIf.h"
@@ -13,52 +14,50 @@
 typedef char id_is_uint32[(sizeof(Can_IdType) == 4u) ? 1 : -1];
 typedef char handle_is_uint16[(sizeof(Can_HwHandleType) == 2u) ? 1 : -1];
 typedef char states_are_standard
-    [((CAN_CS_UNINIT == 0) && (CAN_CS_STARTED == 1) && (CAN_CS_STOPPED == 2) && (CAN_CS_SLEEP == 3))
-         ? 1
-         : -1];
+    [((CAN_CS_UNINIT == 0) && (CAN_CS_STARTED == 1) && (CAN_CS_STOPPED == 2) && (CAN_CS_SLEEP == 3)) ? 1 : -1];
 typedef char error_states_are_standard
-    [((CAN_ERRORSTATE_ACTIVE == 0) && (CAN_ERRORSTATE_PASSIVE == 1) && (CAN_ERRORSTATE_BUSOFF == 2))
-         ? 1
-         : -1];
-typedef char codes_are_standard[((CAN_BUSY == 2u) && (CAN_E_DATALOST == 1u)) ? 1 : -1];
-static unsigned frames;
-static uint32 frame_id;
-static uint8 frame_length;
-static uint8 frame_data[64];
-static unsigned modes;
-static uint8 mode_controller;
+    [((CAN_ERRORSTATE_ACTIVE == 0) && (CAN_ERRORSTATE_PASSIVE == 1) && (CAN_ERRORSTATE_BUSOFF == 2)) ? 1 : -1];
+typedef char                   codes_are_standard[((CAN_BUSY == 2u) && (CAN_E_DATALOST == 1u)) ? 1 : -1];
+static unsigned                frames;
+static uint32                  frame_id;
+static uint8                   frame_length;
+static uint8                   frame_data[64];
+static unsigned                modes;
+static uint8                   mode_controller;
 static Can_ControllerStateType last_mode;
-static unsigned busoffs;
-static uint8 busoff_controller;
-static unsigned confirmations;
-static PduIdType confirmed;
-static unsigned receptions;
-static Can_HwType mailbox;
-static uint8 received_length;
-static uint8 received[64];
-static unsigned lost;
-const EcuPolicyConfig Ecu_Policy = {.tx_confirmation = ECU_TX_SYNCHRONOUS};
-static Ecu_StatusType sink(uint32 id, uint8 length, const uint8 data[8])
+static unsigned                busoffs;
+static uint8                   busoff_controller;
+static unsigned                confirmations;
+static PduIdType               confirmed;
+static unsigned                receptions;
+static Can_HwType              mailbox;
+static uint8                   received_length;
+static uint8                   received[64];
+static unsigned                lost;
+const EcuPolicyConfig          Ecu_Policy = {.tx_confirmation = ECU_TX_SYNCHRONOUS};
+static Ecu_StatusType
+sink(uint32 id, uint8 length, const uint8 data[8])
 {
     uint8 i;
-    frame_id = id;
+    frame_id     = id;
     frame_length = length;
-    for (i = 0u; i < length; ++i) {
+    for (i = 0u; i < length; ++i)
+    {
         frame_data[i] = data[i];
     }
     ++frames;
     return ECU_OK;
 }
 /* Verifies: SWS_Can_00234 */
-void __wrap_CanIf_ControllerModeIndication(
-    uint8 ControllerId,
-    Can_ControllerStateType ControllerMode)
+void
+__wrap_CanIf_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode)
 {
     mode_controller = ControllerId;
-    last_mode = ControllerMode;
+    last_mode       = ControllerMode;
     ++modes;
 }
-void __wrap_CanIf_ControllerBusOff(uint8 ControllerId)
+void
+__wrap_CanIf_ControllerBusOff(uint8 ControllerId)
 {
     Can_ControllerStateType actual = CAN_CS_STARTED;
     /* STOPPED is reached before the indication (SWS_Can_00020). */
@@ -66,59 +65,67 @@ void __wrap_CanIf_ControllerBusOff(uint8 ControllerId)
     busoff_controller = ControllerId;
     ++busoffs;
 }
-void __wrap_CanIf_TxConfirmation(PduIdType CanTxPduId)
+void
+__wrap_CanIf_TxConfirmation(PduIdType CanTxPduId)
 {
     confirmed = CanTxPduId;
     ++confirmations;
 }
-void __wrap_CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
+void
+__wrap_CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
 {
     uint8 i;
     assert(Mailbox != NULL_PTR && PduInfoPtr != NULL_PTR && PduInfoPtr->MetaDataPtr == NULL_PTR);
-    mailbox = *Mailbox;
+    mailbox         = *Mailbox;
     received_length = (uint8)PduInfoPtr->SduLength;
-    for (i = 0u; i < received_length; ++i) {
+    for (i = 0u; i < received_length; ++i)
+    {
         received[i] = PduInfoPtr->SduDataPtr[i];
     }
     ++receptions;
 }
-static Std_ReturnType report_runtime(uint16 module, uint8 instance, uint8 api, uint8 error)
+static Std_ReturnType
+report_runtime(uint16 module, uint8 instance, uint8 api, uint8 error)
 {
     assert(module == 80u && instance == 0u && api == 0x08u && error == CAN_E_DATALOST);
     ++lost;
     return E_OK;
 }
 static const Can_ConfigType can = {.sink = sink};
-static Can_ControllerStateType mode_of(void)
+static Can_ControllerStateType
+mode_of(void)
 {
     Can_ControllerStateType state = CAN_CS_UNINIT;
     assert(Can_GetControllerMode(3u, &state) == E_OK);
     return state;
 }
-static void polled_mode(Can_ControllerStateType expected)
+static void
+polled_mode(Can_ControllerStateType expected)
 {
     const unsigned before = modes;
     Can_MainFunction_Mode();
     assert(modes == before + 1u && mode_controller == 5u && last_mode == expected);
 }
-static void verify_fd_wire_length(void)
+static void
+verify_fd_wire_length(void)
 {
     static const Can_ConfigType fd = {
-        .sink = sink,
+        .sink            = sink,
         .nominal_bitrate = 500000u,
-        .data_bitrate = 2000000u,
-        .brs = TRUE,
-        .fd_padding = 0xa5u,
+        .data_bitrate    = 2000000u,
+        .brs             = TRUE,
+        .fd_padding      = 0xa5u,
     };
     static const uint8 logical[] = {8u, 9u, 12u, 13u, 32u, 33u, 48u, 49u, 64u};
-    static const uint8 wire[] = {8u, 12u, 12u, 16u, 32u, 48u, 48u, 64u, 64u};
-    static const uint8 dlcs[] = {8u, 9u, 10u, 15u};
+    static const uint8 wire[]    = {8u, 12u, 12u, 16u, 32u, 48u, 48u, 64u, 64u};
+    static const uint8 dlcs[]    = {8u, 9u, 10u, 15u};
     static const uint8 decoded[] = {8u, 12u, 16u, 64u};
-    uint8 data[65];
-    Can_PduType pdu = {25u, 9u, 0x40000123u, data};
-    unsigned before_frames = frames;
-    unsigned before_confirmations = confirmations;
-    for (uint8 i = 0u; i < sizeof(data); ++i) {
+    uint8              data[65];
+    Can_PduType        pdu                  = {25u, 9u, 0x40000123u, data};
+    unsigned           before_frames        = frames;
+    unsigned           before_confirmations = confirmations;
+    for (uint8 i = 0u; i < sizeof(data); ++i)
+    {
         data[i] = i + 1u;
     }
     assert(Can_SetControllerMode(3u, CAN_CS_STARTED) == E_OK);
@@ -135,12 +142,14 @@ static void verify_fd_wire_length(void)
     assert(Can_SetControllerMode(3u, CAN_CS_STARTED) == E_OK);
     Can_MainFunction_Mode();
     /* Verifies: SWS_Can_00502, ECUC_Can_00485 */
-    for (unsigned i = 0u; i < sizeof(logical); ++i) {
+    for (unsigned i = 0u; i < sizeof(logical); ++i)
+    {
         pdu.length = logical[i];
         assert(Can_Write(1u, &pdu) == E_OK);
         assert(Can_HostFlush() == ECU_OK);
         assert(frame_id == 0x40000123u && frame_length == wire[i]);
-        for (uint8 j = 0u; j < frame_length; ++j) {
+        for (uint8 j = 0u; j < frame_length; ++j)
+        {
             assert(frame_data[j] == ((j < logical[i]) ? data[j] : 0xa5u));
         }
         Can_MainFunction_Write();
@@ -150,7 +159,7 @@ static void verify_fd_wire_length(void)
     before_confirmations += sizeof(logical);
     pdu.length = 65u;
     assert(Can_Write(1u, &pdu) == E_NOT_OK);
-    pdu.id = 0x123u;
+    pdu.id     = 0x123u;
     pdu.length = 9u;
     assert(Can_Write(1u, &pdu) == E_NOT_OK);
     assert(Can_HostFlush() == ECU_OK);
@@ -161,13 +170,15 @@ static void verify_fd_wire_length(void)
     Can_MainFunction_Read();
     assert(mailbox.CanId == 0x40000321u && received_length == 1u && received[0] == short_frame[0]);
     assert(Can_Inject(0x40000321u, 1u, NULL_PTR, 0u) == ECU_ERR_CONFIG);
-    for (unsigned i = 0u; i < sizeof(dlcs); ++i) {
-        assert(Can_FdDlcToLength(dlcs[i]) == decoded[i]);
-        assert(Can_FdLengthToDlc(decoded[i]) == dlcs[i]);
+    for (unsigned i = 0u; i < sizeof(dlcs); ++i)
+    {
+        assert(Autra_CanFdDlcToLength(dlcs[i]) == decoded[i]);
+        assert(Autra_CanFdLengthToDlc(decoded[i]) == dlcs[i]);
         assert(Can_Inject(0x40000321u, decoded[i], data, 0u) == ECU_OK);
         Can_MainFunction_Read();
         assert(mailbox.CanId == 0x40000321u && received_length == decoded[i]);
-        for (uint8 j = 0u; j < received_length; ++j) {
+        for (uint8 j = 0u; j < received_length; ++j)
+        {
             assert(received[j] == data[j]);
         }
     }
@@ -177,24 +188,25 @@ static void verify_fd_wire_length(void)
     Can_DeInit();
 }
 
-int main(void)
+int
+main(void)
 {
     /* R24-11 BSWGeneral Appendix A.2 and the module API tables, independent of runtime. */
     assert(CAN_MODULE_ID == 80u && CAN_SID_MAIN_FUNCTION_READ == 0x08u);
     /* Standard signatures (Verifies: SWS_Can_00223, SWS_Can_91002, SWS_Can_00230); input
      * pointers are const (Verifies[Can]: SWS_BSW_00186). */
-    void (*init)(const Can_ConfigType *) = Can_Init;
-    void (*deinit)(void) = Can_DeInit;
+    void (*init)(const Can_ConfigType *)                       = Can_Init;
+    void (*deinit)(void)                                       = Can_DeInit;
     Std_ReturnType (*set_mode)(uint8, Can_ControllerStateType) = Can_SetControllerMode;
     /* Verifies: SWS_Can_91014, SWS_Can_91004, SWS_Can_00511, SWS_Can_00516 */
     Std_ReturnType (*get_mode)(uint8, Can_ControllerStateType *) = Can_GetControllerMode;
-    Std_ReturnType (*error_state)(uint8, Can_ErrorStateType *) = Can_GetControllerErrorState;
-    Std_ReturnType (*rx_counter)(uint8, uint8 *) = Can_GetControllerRxErrorCounter;
-    Std_ReturnType (*tx_counter)(uint8, uint8 *) = Can_GetControllerTxErrorCounter;
+    Std_ReturnType (*error_state)(uint8, Can_ErrorStateType *)   = Can_GetControllerErrorState;
+    Std_ReturnType (*rx_counter)(uint8, uint8 *)                 = Can_GetControllerRxErrorCounter;
+    Std_ReturnType (*tx_counter)(uint8, uint8 *)                 = Can_GetControllerTxErrorCounter;
     /* Verifies: SWS_Can_00231, SWS_Can_00232, SWS_Can_00360, SWS_Can_00233 */
-    void (*disable)(uint8) = Can_DisableControllerInterrupts;
-    void (*enable)(uint8) = Can_EnableControllerInterrupts;
-    Std_ReturnType (*check_wakeup)(uint8) = Can_CheckWakeup;
+    void (*disable)(uint8)                                         = Can_DisableControllerInterrupts;
+    void (*enable)(uint8)                                          = Can_EnableControllerInterrupts;
+    Std_ReturnType (*check_wakeup)(uint8)                          = Can_CheckWakeup;
     Std_ReturnType (*write)(Can_HwHandleType, const Can_PduType *) = Can_Write;
     /* Verifies: SWS_Can_00225, SWS_Can_00226, SWS_Can_00227, SWS_Can_00228 */
     /* Verifies: SWS_Can_00368 */
@@ -204,16 +216,16 @@ int main(void)
         Can_MainFunction_BusOff,
         Can_MainFunction_Wakeup,
         Can_MainFunction_Mode};
-    static const Det_ErrorHookType callouts[] = {report_runtime};
-    static const Det_ConfigType det = {NULL_PTR, 0u, callouts, 1u};
-    static const Can_ConfigType no_sink = {0};
-    uint8 bytes[8] = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
-    const uint8 incoming[8] = {9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u};
-    Can_PduType pdu = {18u, 8u, 0x123u, bytes};
-    Can_ControllerStateType state = CAN_CS_SLEEP;
-    Can_ErrorStateType error = CAN_ERRORSTATE_PASSIVE;
-    uint8 counter = 0xa5u;
-    uint8 i;
+    static const Det_ErrorHookType callouts[]  = {report_runtime};
+    static const Det_ConfigType    det         = {NULL_PTR, 0u, callouts, 1u};
+    static const Can_ConfigType    no_sink     = {0};
+    uint8                          bytes[8]    = {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u};
+    const uint8                    incoming[8] = {9u, 10u, 11u, 12u, 13u, 14u, 15u, 16u};
+    Can_PduType                    pdu         = {18u, 8u, 0x123u, bytes};
+    Can_ControllerStateType        state       = CAN_CS_SLEEP;
+    Can_ErrorStateType             error       = CAN_ERRORSTATE_PASSIVE;
+    uint8                          counter     = 0xa5u;
+    uint8                          i;
     Det_Init(&det);
 
     /* Verifies: SWS_Can_00103 */
@@ -221,7 +233,8 @@ int main(void)
     /* Scheduled functions of the uninitialized driver return without action
      * (Verifies[Can]: SWS_BSW_00037). */
     assert(Can_Inject(0x321u, 1u, incoming, 0u) == ECU_ERR_CONTROLLER);
-    for (i = 0u; i < 5u; ++i) {
+    for (i = 0u; i < 5u; ++i)
+    {
         main_functions[i]();
     }
     assert(modes == 0u && busoffs == 0u && confirmations == 0u && receptions == 0u && lost == 0u);
@@ -269,11 +282,11 @@ int main(void)
     assert(write(0u, &pdu) == E_NOT_OK && write(1u, NULL_PTR) == E_NOT_OK);
     pdu.sdu = NULL_PTR;
     assert(write(1u, &pdu) == E_NOT_OK);
-    pdu.sdu = bytes;
+    pdu.sdu    = bytes;
     pdu.length = 9u;
     assert(write(1u, &pdu) == E_NOT_OK);
     pdu.length = 8u;
-    pdu.id = 0x800u;
+    pdu.id     = 0x800u;
     assert(write(1u, &pdu) == E_NOT_OK);
     pdu.id = 0x80000123u;
     assert(write(1u, &pdu) == E_NOT_OK && frames == 0u);
@@ -282,11 +295,12 @@ int main(void)
     pdu.id = 0x40000123u;
     /* Verifies: SWS_Can_00275, SWS_Can_00213 */
     assert(write(1u, &pdu) == E_OK);
-    bytes[0] = 99u;
+    bytes[0]        = 99u;
     pdu.swPduHandle = 19u;
     assert(write(1u, &pdu) == CAN_BUSY);
     assert(Can_HostFlush() == ECU_OK && frames == 1u && frame_id == 0x123u && frame_length == 8u);
-    for (i = 0u; i < 8u; ++i) {
+    for (i = 0u; i < 8u; ++i)
+    {
         assert(frame_data[i] == (uint8)(i + 1u));
     }
     /* Verifies: SWS_Can_00276, SWS_Can_00016, SWS_Can_00031 */
@@ -308,7 +322,8 @@ int main(void)
     Can_MainFunction_Read();
     assert(receptions == 1u && mailbox.CanId == 0x321u && mailbox.Hoh == 0u);
     assert(mailbox.ControllerId == 5u && received_length == 8u);
-    for (i = 0u; i < 8u; ++i) {
+    for (i = 0u; i < 8u; ++i)
+    {
         assert(received[i] == incoming[i]);
     }
     Can_MainFunction_Read();

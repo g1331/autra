@@ -20,6 +20,7 @@
  * ============================================================================ */
 
 #include "Can_Internal.h"
+#include "Autra_CanHelpers.h"
 
 /* ============================================================================
  *  [02] PUBLIC API
@@ -48,10 +49,10 @@ Can_HostCompleteTransmit(PduIdType handle, uint64_t token)
 CAN_CODE Ecu_StatusType
 Can_Inject(uint32_t id, uint8_t dlc, const uint8_t *data, uint64_t now_ms)
 {
-    uint8        short_frame[CAN_CLASSICAL_MAX_LENGTH] = {0};
-    const uint8 *driver_data                           = data;
+    uint8        short_frame[AUTRA_CAN_CLASSICAL_MAX_LENGTH] = {0};
+    const uint8 *driver_data                                 = data;
     /* The host caller supplies only the stated bytes. The driver takes at least eight. */
-    if ((data != NULL_PTR) && (dlc < CAN_CLASSICAL_MAX_LENGTH))
+    if ((data != NULL_PTR) && (dlc < AUTRA_CAN_CLASSICAL_MAX_LENGTH))
     {
         for (uint8 i = 0u; i < dlc; ++i)
         {

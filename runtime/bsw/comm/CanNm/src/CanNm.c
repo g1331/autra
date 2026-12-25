@@ -22,7 +22,7 @@
  * ============================================================================ */
 
 #include "CanNm.h"
-#include "Ecu_ProfileConfig.h"
+#include "Bsw_ProfileConfig.h"
 #include "CanNm_Cfg.h"
 #include "LSduR_CanNm.h"
 #include "CanSM_CanIf.h"

@@ -79,7 +79,7 @@ pub(in crate::integration) fn rte_sections_for_mode(
         sections.push(("CanSM".into(), "CALLOUT_CODE"));
     }
     if delivery_mode.is_config_only() {
-        for scope in ["CanIf", "PduR", "LSduR"] {
+        for scope in ["CanIf", "Com", "PduR", "LSduR"] {
             sections.push((scope.into(), "CONFIG_DATA_PREBUILD_UNSPECIFIED"));
         }
         for scope in ["Com", "ComM"] {

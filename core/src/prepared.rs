@@ -679,11 +679,24 @@ set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS "${{AUTRA_EXTERNAL_SDK_INCLUDE_DIRS}}" CACHE
 set(AUTRA_BSW_INCLUDE_DIRS "${{AUTRA_BSW_INCLUDE_DIRS}}" CACHE STRING "Semicolon-separated external AUTOSAR BSW/MCAL/OS/common include directories")
 
 option(AUTRA_GENDATA_WERROR "Treat GenData warnings as errors on GCC and Clang" ON)
+option(AUTRA_EXTERNAL_CAN_MCAL "Use external vendor Can MCAL headers instead of Autra generated CAN MCAL fallback headers" OFF)
+set(AUTRA_EXTERNAL_MCAL_AR_MINOR "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" CACHE STRING "Optional exact external MCAL AUTOSAR minor release (empty for strict default 4.10; set to 4 for AUTOSAR R4.4 external MCAL)")
 
 set(AUTRA_GENDATA_ROOT "${{CMAKE_CURRENT_LIST_DIR}}")
 set(AUTRA_GENDATA_INCLUDE_DIRS
   "${{AUTRA_GENDATA_ROOT}}/generated/include"
 )
+set(AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS "")
+if(NOT AUTRA_EXTERNAL_CAN_MCAL AND IS_DIRECTORY "${{AUTRA_GENDATA_ROOT}}/generated/mcal/include")
+  list(APPEND AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS "${{AUTRA_GENDATA_ROOT}}/generated/mcal/include")
+endif()
+set(_autra_external_mcal_defs "")
+if(NOT "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" STREQUAL "")
+  if(NOT "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" STREQUAL "4")
+    message(FATAL_ERROR "AUTRA_EXTERNAL_MCAL_AR_MINOR must be empty (strict R24-11 4.10) or exact 4 (AUTOSAR R4.4); got '${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}'")
+  endif()
+  list(APPEND _autra_external_mcal_defs "AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=4U")
+endif()
 set(AUTRA_GENDATA_SOURCES{units}
 )
 
@@ -717,20 +730,32 @@ endif()
 
 if(NOT TARGET autra_gendata_headers)
   add_library(autra_gendata_headers INTERFACE)
-  target_include_directories(autra_gendata_headers INTERFACE ${{AUTRA_GENDATA_INCLUDE_DIRS}})
+  target_include_directories(autra_gendata_headers INTERFACE
+    ${{AUTRA_GENDATA_INCLUDE_DIRS}}
+    ${{AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS}}
+  )
   target_include_directories(autra_gendata_headers ${{_autra_external_system}} INTERFACE
     ${{_autra_resolved_sdk_includes}}
     ${{AUTRA_BSW_INCLUDE_DIRS}}
   )
+  if(_autra_external_mcal_defs)
+    target_compile_definitions(autra_gendata_headers INTERFACE ${{_autra_external_mcal_defs}})
+  endif()
 endif()
 
 if(NOT TARGET autra_gendata)
   add_library(autra_gendata OBJECT ${{AUTRA_GENDATA_SOURCES}})
-  target_include_directories(autra_gendata PUBLIC ${{AUTRA_GENDATA_INCLUDE_DIRS}})
+  target_include_directories(autra_gendata PUBLIC
+    ${{AUTRA_GENDATA_INCLUDE_DIRS}}
+    ${{AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS}}
+  )
   target_include_directories(autra_gendata ${{_autra_external_system}} PUBLIC
     ${{_autra_resolved_sdk_includes}}
     ${{AUTRA_BSW_INCLUDE_DIRS}}
   )
+  if(_autra_external_mcal_defs)
+    target_compile_definitions(autra_gendata PUBLIC ${{_autra_external_mcal_defs}})
+  endif()
   if(MSVC)
     set_target_properties(autra_gendata PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
     target_compile_definitions(autra_gendata PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -795,7 +820,8 @@ fn finish_config_only<'a>(
     native: NativePreparation,
 ) -> Result<PreparedProject<'a>, crate::LocalizedText> {
     let include_paths = ["generated/include"];
-    unique_include_names(files.keys(), &include_paths)?;
+    let all_include_paths = ["generated/include", "generated/mcal/include"];
+    unique_include_names(files.keys(), &all_include_paths)?;
     let sources: Vec<_> = files
         .keys()
         .filter(|name| name.starts_with("generated/src/") && name.ends_with(".c"))
@@ -814,6 +840,16 @@ fn finish_config_only<'a>(
         .filter(|name| name.starts_with("generated/include/") && name.ends_with("_MemMap.h"))
         .cloned()
         .collect();
+    let mcal_fallback_headers: Vec<_> = files
+        .keys()
+        .filter(|name| name.starts_with("generated/mcal/include/") && name.ends_with(".h"))
+        .cloned()
+        .collect();
+    let mcal_fallback_include_dirs: Vec<&str> = if mcal_fallback_headers.is_empty() {
+        Vec::new()
+    } else {
+        vec!["generated/mcal/include"]
+    };
     let descriptions: Vec<_> = files
         .keys()
         .filter(|name| {
@@ -833,9 +869,11 @@ fn finish_config_only<'a>(
         "profile": "ecu",
         "handoff": handoff,
         "includeDirs": include_paths,
+        "mcalFallbackIncludeDirs": mcal_fallback_include_dirs,
         "sources": sources,
         "headers": headers,
         "memmapHeaders": memmap_headers,
+        "mcalFallbackHeaders": mcal_fallback_headers,
         "descriptions": descriptions,
         "templates": templates,
         "inputSha256": native.preparation_identity,
