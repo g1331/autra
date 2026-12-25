@@ -22,9 +22,13 @@
  * ============================================================================ */
 
 #include "LSduR.h"
+#include "Bsw_ProfileConfig.h"
 #include "LSduR_PduR.h"
 #include "LSduR_CanTp.h"
 #include "LSduR_CanNm.h"
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#include "LSduR_OsekNm.h"
+#endif
 #include "LSduR_CanIf.h"
 #include "CanIf.h"
 #include "SchM_LSduR.h"
@@ -46,6 +50,29 @@ static const LSduR_PBConfigType *lsdur_configuration
 /* ============================================================================
  *  [03] PRIVATE FUNCTIONS
  * ============================================================================ */
+
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#define LSDUR_START_SEC_CODE
+#include "LSduR_MemMap.h"
+static LSDUR_CODE boolean
+LSduR_IsOsekNmUpper(LSduR_UpperType module)
+{
+    return module == LSDUR_UP_OSEKNM;
+}
+#define LSDUR_STOP_SEC_CODE
+#include "LSduR_MemMap.h"
+#else
+#define LSDUR_START_SEC_CODE
+#include "LSduR_MemMap.h"
+static LSDUR_CODE boolean
+LSduR_IsOsekNmUpper(LSduR_UpperType module)
+{
+    (void)module;
+    return FALSE;
+}
+#define LSDUR_STOP_SEC_CODE
+#include "LSduR_MemMap.h"
+#endif
 
 #define LSDUR_START_SEC_CODE
 #include "LSduR_MemMap.h"
@@ -76,10 +103,12 @@ LSduR_Valid(const LSduR_PBConfigType *config)
         for (i = 0u; i < config->transmit_count; ++i)
         {
             uint16                   j;
-            const LSduR_TxRouteType *route = &config->transmit[i];
-            if (((route->module != LSDUR_UP_PDUR) && (route->module != LSDUR_UP_CANTP) &&
-                 (route->module != LSDUR_UP_CANNM)) ||
-                ((route->confirmation == NULL_PTR) && (route->module != LSDUR_UP_CANNM)))
+            const LSduR_TxRouteType *route     = &config->transmit[i];
+            const boolean            is_oseknm = LSduR_IsOsekNmUpper(route->module);
+            const boolean known_module = (route->module == LSDUR_UP_PDUR) || (route->module == LSDUR_UP_CANTP) ||
+                (route->module == LSDUR_UP_CANNM) || is_oseknm;
+            const boolean confirmation_optional = (route->module == LSDUR_UP_CANNM) || is_oseknm;
+            if ((!known_module) || ((route->confirmation == NULL_PTR) && (!confirmation_optional)))
             {
                 valid = FALSE;
             }
@@ -179,6 +208,23 @@ LSduR_CanNmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return LSduR_Transmit(LSDUR_UP_CANNM, TxPduId, PduInfoPtr);
 }
+#define LSDUR_STOP_SEC_CODE
+#include "LSduR_MemMap.h"
+
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#define LSDUR_START_SEC_CODE
+#include "LSduR_MemMap.h"
+LSDUR_CODE Std_ReturnType
+LSduR_OsekNmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
+{
+    return LSduR_Transmit(LSDUR_UP_OSEKNM, TxPduId, PduInfoPtr);
+}
+#define LSDUR_STOP_SEC_CODE
+#include "LSduR_MemMap.h"
+#endif
+
+#define LSDUR_START_SEC_CODE
+#include "LSduR_MemMap.h"
 
 LSDUR_CODE void
 LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)

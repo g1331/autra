@@ -8,6 +8,7 @@
 
 #define ECU_CANSM_ENABLED         STD_ON
 #define ECU_CANNM_ENABLED         STD_ON
+#define ECU_OSEKNM_ENABLED        STD_ON
 #define ECU_LINIF_ENABLED         STD_ON
 #define ECU_LINSM_ENABLED         STD_ON
 #define CANIF_CONTROLLER_CAPACITY 1u

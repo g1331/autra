@@ -4,6 +4,7 @@
 #define CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_OFF
 #define ECU_CANSM_ENABLED               STD_OFF
 #define ECU_CANNM_ENABLED               STD_OFF
+#define ECU_OSEKNM_ENABLED              STD_OFF
 #define COMM_USER_CAPACITY              6u
 #define COMM_CHANNEL_CAPACITY           6u
 #ifndef CANIF_CONTROLLER_CAPACITY

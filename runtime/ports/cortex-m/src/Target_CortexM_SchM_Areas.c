@@ -8,7 +8,7 @@
  * ----------------------------------------------------------------------------
  *  @file      Target_CortexM_SchM_Areas.c
  *  @module    Target_CortexM  (Ports / Cortex-M)
- *  @brief     Complete 33/33 BSW and MCAL SchM exclusive-area entry/exit
+ *  @brief     Complete 34/34 BSW and MCAL SchM exclusive-area entry/exit
  *             bindings backed by the unified Cortex-M PRIMASK critical section.
  *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
  *  @license   SPDX-License-Identifier: Apache-2.0
@@ -363,6 +363,18 @@ RTE_Rte_CODE void
 SchM_Exit_NvM_NVM_STATE(void)
 {
     TargetCortexM_SchMExitArea((uint8)TARGET_CORTEXM_AREA_NVM_STATE);
+}
+
+RTE_Rte_CODE void
+SchM_Enter_OsekNm_OSEKNM_STATE(void)
+{
+    TargetCortexM_SchMEnterArea((uint8)TARGET_CORTEXM_AREA_OSEKNM_STATE);
+}
+
+RTE_Rte_CODE void
+SchM_Exit_OsekNm_OSEKNM_STATE(void)
+{
+    TargetCortexM_SchMExitArea((uint8)TARGET_CORTEXM_AREA_OSEKNM_STATE);
 }
 
 RTE_Rte_CODE void

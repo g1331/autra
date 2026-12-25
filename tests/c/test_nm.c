@@ -3,6 +3,7 @@
 #include "Nm_Cfg.h"
 #include "Com.h"
 #include "CanNm.h"
+#include "OsekNm.h"
 #include "ComM_Nm.h"
 #include "Det.h"
 #include "unity.h"
@@ -42,7 +43,8 @@ enum
     NETWORK         = 6u,
     OTHER_NETWORK   = 9u,
     UNKNOWN_NETWORK = 7u,
-    PASSIVE         = 8u
+    PASSIVE         = 8u,
+    OSEK_NETWORK    = 10u
 };
 typedef enum
 {
@@ -57,6 +59,15 @@ typedef enum
     NODE,
     LOCAL_NODE,
     GET_STATE,
+    OSEK_PASSIVE_START,
+    OSEK_REQUEST,
+    OSEK_RELEASE,
+    OSEK_DISABLE_COMMUNICATION,
+    OSEK_ENABLE_COMMUNICATION,
+    OSEK_PDU,
+    OSEK_NODE,
+    OSEK_LOCAL_NODE,
+    OSEK_GET_STATE,
     NETWORK_START,
     NETWORK_MODE,
     PREPARE_SLEEP,
@@ -76,8 +87,9 @@ static struct
 static const Nm_ChannelConfigType channels[] = {
     {NETWORK, NM_BUSNM_CANNM, 3u, FALSE, 3u, 3u},
     {OTHER_NETWORK, NM_BUSNM_CANNM, 3u, FALSE, 3u, 3u},
-    {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE, 0u, 0u}};
-const Nm_ConfigType Nm_Config = {channels, 3u, 3u, NULL_PTR};
+    {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE, 0u, 0u},
+    {OSEK_NETWORK, NM_BUSNM_GENERICNM, 3u, FALSE, 0u, 0u}};
+const Nm_ConfigType Nm_Config = {channels, 4u, 3u, NULL_PTR};
 
 static void
 record(CallType call, NetworkHandleType channel)
@@ -163,6 +175,71 @@ CanNm_GetState(NetworkHandleType channel, Nm_StateType *state, Nm_ModeType *mode
     if (observed.result == E_OK)
     {
         *state = NM_STATE_READY_SLEEP;
+        *mode  = NM_MODE_NETWORK;
+    }
+    return observed.result;
+}
+
+Std_ReturnType
+OsekNm_PassiveStartUp(NetworkHandleType channel)
+{
+    record(OSEK_PASSIVE_START, channel);
+    return observed.result;
+}
+
+Std_ReturnType
+OsekNm_NetworkRequest(NetworkHandleType channel)
+{
+    record(OSEK_REQUEST, channel);
+    return observed.result;
+}
+
+Std_ReturnType
+OsekNm_NetworkRelease(NetworkHandleType channel)
+{
+    record(OSEK_RELEASE, channel);
+    return observed.result;
+}
+
+Std_ReturnType
+OsekNm_DisableCommunication(NetworkHandleType channel)
+{
+    record(OSEK_DISABLE_COMMUNICATION, channel);
+    return observed.result;
+}
+
+Std_ReturnType
+OsekNm_EnableCommunication(NetworkHandleType channel)
+{
+    record(OSEK_ENABLE_COMMUNICATION, channel);
+    return observed.result;
+}
+
+Std_ReturnType
+OsekNm_GetPduData(NetworkHandleType channel, uint8 *data)
+{
+    return read_data(OSEK_PDU, channel, data);
+}
+
+Std_ReturnType
+OsekNm_GetNodeIdentifier(NetworkHandleType channel, uint8 *data)
+{
+    return read_data(OSEK_NODE, channel, data);
+}
+
+Std_ReturnType
+OsekNm_GetLocalNodeIdentifier(NetworkHandleType channel, uint8 *data)
+{
+    return read_data(OSEK_LOCAL_NODE, channel, data);
+}
+
+Std_ReturnType
+OsekNm_GetState(NetworkHandleType channel, Nm_StateType *state, Nm_ModeType *mode)
+{
+    record(OSEK_GET_STATE, channel);
+    if (observed.result == E_OK)
+    {
+        *state = NM_STATE_NORMAL_OPERATION;
         *mode  = NM_MODE_NETWORK;
     }
     return observed.result;
@@ -506,6 +583,69 @@ test_pnc_per_bit_and_per_channel_expiry(void)
     TEST_ASSERT_EQUAL_UINT(0u, last_eira);
 }
 
+static void
+test_dual_provider_dispatch_routes_generic_nm_to_oseknm(void)
+{
+    uint8        data  = 0u;
+    Nm_StateType state = NM_STATE_UNINIT;
+    Nm_ModeType  mode  = NM_MODE_BUS_SLEEP;
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_PassiveStartUp(OSEK_NETWORK));
+    TEST_ASSERT_EQUAL_UINT(OSEK_PASSIVE_START, observed.call);
+    TEST_ASSERT_EQUAL_UINT(OSEK_NETWORK, observed.channel);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_NetworkRequest(OSEK_NETWORK));
+    TEST_ASSERT_EQUAL_UINT(OSEK_REQUEST, observed.call);
+    TEST_ASSERT_EQUAL_UINT(OSEK_NETWORK, observed.channel);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_NetworkRelease(OSEK_NETWORK));
+    TEST_ASSERT_EQUAL_UINT(OSEK_RELEASE, observed.call);
+    TEST_ASSERT_EQUAL_UINT(OSEK_NETWORK, observed.channel);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_DisableCommunication(OSEK_NETWORK));
+    TEST_ASSERT_EQUAL_UINT(OSEK_DISABLE_COMMUNICATION, observed.call);
+    TEST_ASSERT_EQUAL_UINT(OSEK_NETWORK, observed.channel);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_EnableCommunication(OSEK_NETWORK));
+    TEST_ASSERT_EQUAL_UINT(OSEK_ENABLE_COMMUNICATION, observed.call);
+    TEST_ASSERT_EQUAL_UINT(OSEK_NETWORK, observed.channel);
+
+    /* RepeatMessageRequest is unsupported for OsekNm and returns E_NOT_OK without calling CanNm. */
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_RepeatMessageRequest(OSEK_NETWORK));
+    TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_GetPduData(OSEK_NETWORK, &data));
+    TEST_ASSERT_EQUAL_UINT(OSEK_PDU, observed.call);
+    TEST_ASSERT_EQUAL_HEX8(0xABu, data);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_GetNodeIdentifier(OSEK_NETWORK, &data));
+    TEST_ASSERT_EQUAL_UINT(OSEK_NODE, observed.call);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_GetLocalNodeIdentifier(OSEK_NETWORK, &data));
+    TEST_ASSERT_EQUAL_UINT(OSEK_LOCAL_NODE, observed.call);
+
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_GetState(OSEK_NETWORK, &state, &mode));
+    TEST_ASSERT_EQUAL_UINT(OSEK_GET_STATE, observed.call);
+    TEST_ASSERT_EQUAL_UINT(NM_STATE_NORMAL_OPERATION, state);
+    TEST_ASSERT_EQUAL_UINT(NM_MODE_NETWORK, mode);
+
+    /* CanNm channel still dispatches to CanNm alongside OsekNm. */
+    observed.call = NO_CALL;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_DisableCommunication(NETWORK));
+    TEST_ASSERT_EQUAL_UINT(DISABLE_COMMUNICATION, observed.call);
+    TEST_ASSERT_EQUAL_UINT(NETWORK, observed.channel);
+}
+
 int
 main(void)
 {
@@ -521,5 +661,6 @@ main(void)
     RUN_TEST(test_SWS_Nm_00012_forwards_bus_callbacks_to_comm);
     RUN_TEST(test_SWS_Nm_00234_reports_transmit_timeout);
     RUN_TEST(test_pnc_per_bit_and_per_channel_expiry);
+    RUN_TEST(test_dual_provider_dispatch_routes_generic_nm_to_oseknm);
     return UNITY_END();
 }

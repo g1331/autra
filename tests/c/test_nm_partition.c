@@ -154,6 +154,21 @@ SchM_Exit_CanNm_CANNM_STATE(void)
 {
 }
 void
+SchM_Enter_OsekNm_OSEKNM_STATE(void)
+{
+}
+void
+SchM_Exit_OsekNm_OSEKNM_STATE(void)
+{
+}
+Std_ReturnType
+LSduR_OsekNmTransmit(PduIdType id, const PduInfoType *pdu)
+{
+    (void)id;
+    (void)pdu;
+    return E_NOT_OK;
+}
+void
 ComM_Nm_NetworkMode(NetworkHandleType network)
 {
     if (network == NETWORK)
