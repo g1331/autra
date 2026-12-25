@@ -214,6 +214,8 @@ MCAL = [
 ]
 # The project code that stands in for a standard module on the host targets.
 SUBSTITUTES: dict[str, str] = {}
+# Companion protocol modules delivered outside the R24-11 123-SWS inventory.
+COMPANION_MODULES: frozenset[str] = frozenset({"OsekNm"})
 # Specifications that are not BSW modules; BSWGeneral is accounted per module elsewhere.
 RTE = d("RTE", "RTE")
 CROSS = [

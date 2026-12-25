@@ -175,6 +175,10 @@ add_executable(test_cannm test_cannm.c)
 target_link_libraries(test_cannm PRIVATE bsw_reference unity)
 add_test(NAME cannm COMMAND test_cannm)
 
+add_executable(test_oseknm test_oseknm.c)
+target_link_libraries(test_oseknm PRIVATE bsw_reference unity)
+add_test(NAME oseknm COMMAND test_oseknm)
+
 add_executable(test_cantp test_cantp.c)
 target_link_libraries(test_cantp PRIVATE bsw_reference unity)
 add_test(NAME cantp COMMAND test_cantp)

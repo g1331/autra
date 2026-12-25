@@ -288,14 +288,14 @@ test_disable_all_non_nesting_and_suspend_os_preserves_stricter_basepri(void)
 }
 
 static void
-test_all_33_schm_exclusive_area_pairs_link_and_balance(void)
+test_all_34_schm_exclusive_area_pairs_link_and_balance(void)
 {
     typedef void (*SchM_FnType)(void);
     static const struct
     {
         SchM_FnType enter;
         SchM_FnType exit;
-    } areas[33] = {
+    } areas[TARGET_CORTEXM_AREA_COUNT] = {
         {SchM_Enter_Adc_ADC_STATE, SchM_Exit_Adc_ADC_STATE},
         {SchM_Enter_BswM_BSWM_STATE, SchM_Exit_BswM_BSWM_STATE},
         {SchM_Enter_Can_CAN_STATE, SchM_Exit_Can_CAN_STATE},
@@ -324,6 +324,7 @@ test_all_33_schm_exclusive_area_pairs_link_and_balance(void)
         {SchM_Enter_MemAcc_MEMACC_STATE, SchM_Exit_MemAcc_MEMACC_STATE},
         {SchM_Enter_Nm_NM_STATE, SchM_Exit_Nm_NM_STATE},
         {SchM_Enter_NvM_NVM_STATE, SchM_Exit_NvM_NVM_STATE},
+        {SchM_Enter_OsekNm_OSEKNM_STATE, SchM_Exit_OsekNm_OSEKNM_STATE},
         {SchM_Enter_PduR_PDUR_STATE, SchM_Exit_PduR_PDUR_STATE},
         {SchM_Enter_Pwm_PWM_STATE, SchM_Exit_Pwm_PWM_STATE},
         {SchM_Enter_Wdg_WDG_STATE, SchM_Exit_Wdg_WDG_STATE},
@@ -331,7 +332,7 @@ test_all_33_schm_exclusive_area_pairs_link_and_balance(void)
         {SchM_Enter_Xcp_XCP_STATE, SchM_Exit_Xcp_XCP_STATE},
     };
 
-    for (uint32 idx = 0u; idx < 33u; ++idx)
+    for (uint32 idx = 0u; idx < TARGET_CORTEXM_AREA_COUNT; ++idx)
     {
         areas[idx].enter();
         TEST_ASSERT_EQUAL_UINT32(1u, TargetCortexM_SchMGetDepth());
@@ -392,7 +393,7 @@ main(void)
     RUN_TEST(test_reverse_and_out_of_order_and_interleaved_nesting);
     RUN_TEST(test_underflow_spurious_exit_and_overflow_failsafe);
     RUN_TEST(test_disable_all_non_nesting_and_suspend_os_preserves_stricter_basepri);
-    RUN_TEST(test_all_33_schm_exclusive_area_pairs_link_and_balance);
+    RUN_TEST(test_all_34_schm_exclusive_area_pairs_link_and_balance);
     RUN_TEST(test_shutdown_os_remasks_after_hook_and_enters_endless_halt_loop);
     RUN_TEST(test_shutdown_os_guards_against_recursive_hook_call);
     return UNITY_END();

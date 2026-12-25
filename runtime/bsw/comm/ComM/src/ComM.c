@@ -28,7 +28,7 @@
 #include "ComM_Internal.h"
 #include "BswM_ComM.h"
 #include "Bsw_ProfileConfig.h"
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #include "ComM_Nm.h"
 #endif
 #include "SchM_ComM.h"
@@ -538,7 +538,7 @@ ComM_AllBusesNoCom(const ComM_ConfigType *config)
 }
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 static COMM_CODE void
@@ -933,7 +933,7 @@ ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"
 #endif
-#if (ECU_CANNM_ENABLED == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 COMM_CODE void

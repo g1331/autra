@@ -22,7 +22,12 @@
 
 #include "Nm.h"
 #include "Bsw_ProfileConfig.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
 #include "CanNm.h"
+#endif
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#include "OsekNm.h"
+#endif
 #include "ComM_Nm.h"
 #include "Nm_Cfg.h"
 #include "SchM_Nm.h"
@@ -46,11 +51,21 @@
 #elif (NM_AR_RELEASE_MAJOR_VERSION != 4U) || (NM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Nm.c -> Nm_Cfg.h: incompatible AUTOSAR release"
 #endif
+#if (ECU_CANNM_ENABLED == STD_ON)
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> CanNm.h: missing AUTOSAR release"
 #elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Nm.c -> CanNm.h: incompatible AUTOSAR release"
+#endif
+#endif
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(OSEKNM_AR_RELEASE_MAJOR_VERSION) || !defined(OSEKNM_AR_RELEASE_MINOR_VERSION)
+#error "Nm.c -> OsekNm.h: missing AUTOSAR release"
+#elif (OSEKNM_AR_RELEASE_MAJOR_VERSION != 4U) || (OSEKNM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Nm.c -> OsekNm.h: incompatible AUTOSAR release"
+#endif
 #endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(COMM_AR_RELEASE_MAJOR_VERSION) || !defined(COMM_AR_RELEASE_MINOR_VERSION)
@@ -229,11 +244,12 @@ Nm_Timeout(void)
 #include "Nm_MemMap.h"
 #endif
 
+#if (ECU_CANNM_ENABLED == STD_ON)
 #if (CANNM_PASSIVE_MODE_ENABLED == STD_ON)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE Std_ReturnType
-Nm_ActiveCall(NetworkHandleType network, uint8 service)
+Nm_CanNmActiveCall(NetworkHandleType network, uint8 service)
 {
     (void)network;
     (void)service;
@@ -245,7 +261,7 @@ Nm_ActiveCall(NetworkHandleType network, uint8 service)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE Std_ReturnType
-Nm_ActiveCall(NetworkHandleType network, uint8 service)
+Nm_CanNmActiveCall(NetworkHandleType network, uint8 service)
 {
     Std_ReturnType status = E_NOT_OK;
     switch (service)
@@ -271,7 +287,7 @@ Nm_ActiveCall(NetworkHandleType network, uint8 service)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE Std_ReturnType
-Nm_BusCall(const Nm_CallType *invocation)
+Nm_CanNmBusCall(const Nm_CallType *invocation)
 {
     const NetworkHandleType network = invocation->network;
     Std_ReturnType          status  = E_NOT_OK;
@@ -283,7 +299,7 @@ Nm_BusCall(const Nm_CallType *invocation)
         case NM_SID_REQUEST:
         case NM_SID_RELEASE:
         case NM_SID_REPEAT:
-            status = Nm_ActiveCall(network, invocation->service);
+            status = Nm_CanNmActiveCall(network, invocation->service);
             break;
         case NM_SID_PDU:
             status = CanNm_GetPduData(network, invocation->data);
@@ -309,7 +325,7 @@ Nm_BusCall(const Nm_CallType *invocation)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE Std_ReturnType
-Nm_Provider(const Nm_CallType *invocation)
+Nm_CanNmProvider(const Nm_CallType *invocation)
 {
     Std_ReturnType status;
     if (invocation->service == NM_SID_DISABLE)
@@ -322,7 +338,7 @@ Nm_Provider(const Nm_CallType *invocation)
     }
     else
     {
-        status = Nm_BusCall(invocation);
+        status = Nm_CanNmBusCall(invocation);
     }
     return status;
 }
@@ -332,9 +348,143 @@ Nm_Provider(const Nm_CallType *invocation)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_CODE Std_ReturnType
-Nm_Provider(const Nm_CallType *invocation)
+Nm_CanNmProvider(const Nm_CallType *invocation)
 {
-    return Nm_BusCall(invocation);
+    return Nm_CanNmBusCall(invocation);
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#else
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_CanNmProvider(const Nm_CallType *invocation)
+{
+    (void)invocation;
+    return E_NOT_OK;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#if (OSEKNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_OsekNmActiveCall(NetworkHandleType network, uint8 service)
+{
+    (void)network;
+    (void)service;
+    return E_NOT_OK;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#else
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_OsekNmActiveCall(NetworkHandleType network, uint8 service)
+{
+    Std_ReturnType status = E_NOT_OK;
+    switch (service)
+    {
+        case NM_SID_REQUEST:
+            status = OsekNm_NetworkRequest(network);
+            break;
+        case NM_SID_RELEASE:
+            status = OsekNm_NetworkRelease(network);
+            break;
+        case NM_SID_REPEAT:
+        default:
+            break;
+    }
+    return status;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_OsekNmBusCall(const Nm_CallType *invocation)
+{
+    const NetworkHandleType network = invocation->network;
+    Std_ReturnType          status  = E_NOT_OK;
+    switch (invocation->service)
+    {
+        case NM_SID_PASSIVE_START:
+            status = OsekNm_PassiveStartUp(network);
+            break;
+        case NM_SID_REQUEST:
+        case NM_SID_RELEASE:
+        case NM_SID_REPEAT:
+            status = Nm_OsekNmActiveCall(network, invocation->service);
+            break;
+        case NM_SID_PDU:
+            status = OsekNm_GetPduData(network, invocation->data);
+            break;
+        case NM_SID_NODE:
+            status = OsekNm_GetNodeIdentifier(network, invocation->data);
+            break;
+        case NM_SID_LOCAL_NODE:
+            status = OsekNm_GetLocalNodeIdentifier(network, invocation->data);
+            break;
+        case NM_SID_GET_STATE:
+            status = OsekNm_GetState(network, invocation->state, invocation->mode);
+            break;
+        default:
+            break;
+    }
+    return status;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_OsekNmProvider(const Nm_CallType *invocation)
+{
+    Std_ReturnType status;
+    if (invocation->service == NM_SID_DISABLE)
+    {
+        status = OsekNm_DisableCommunication(invocation->network);
+    }
+    else if (invocation->service == NM_SID_ENABLE)
+    {
+        status = OsekNm_EnableCommunication(invocation->network);
+    }
+    else
+    {
+        status = Nm_OsekNmBusCall(invocation);
+    }
+    return status;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#else
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_OsekNmProvider(const Nm_CallType *invocation)
+{
+    return Nm_OsekNmBusCall(invocation);
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#else
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_CODE Std_ReturnType
+Nm_OsekNmProvider(const Nm_CallType *invocation)
+{
+    (void)invocation;
+    return E_NOT_OK;
 }
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
@@ -393,7 +543,11 @@ Nm_Local(const Nm_CallType *invocation, const Nm_ChannelConfigType *channel)
     }
     else if (channel->bus == NM_BUSNM_CANNM)
     {
-        status = Nm_Provider(invocation);
+        status = Nm_CanNmProvider(invocation);
+    }
+    else if (channel->bus == NM_BUSNM_GENERICNM)
+    {
+        status = Nm_OsekNmProvider(invocation);
     }
     else
     {

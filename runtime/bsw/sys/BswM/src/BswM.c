@@ -33,8 +33,15 @@
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #include "BswM_Dcm.h"
 #include "Com.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
 #include "CanNm.h"
+#endif
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#include "OsekNm.h"
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #include "Nm.h"
+#endif
 #endif
 
 /* ============================================================================
@@ -48,15 +55,26 @@
 #elif (COM_AR_RELEASE_MAJOR_VERSION != 4U) || (COM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "BswM.c -> Com.h: incompatible AUTOSAR release"
 #endif
+#if (ECU_CANNM_ENABLED == STD_ON)
 #if !defined(CANNM_AR_RELEASE_MAJOR_VERSION) || !defined(CANNM_AR_RELEASE_MINOR_VERSION)
 #error "BswM.c -> CanNm.h: missing AUTOSAR release"
 #elif (CANNM_AR_RELEASE_MAJOR_VERSION != 4U) || (CANNM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "BswM.c -> CanNm.h: incompatible AUTOSAR release"
 #endif
+#endif
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#if !defined(OSEKNM_AR_RELEASE_MAJOR_VERSION) || !defined(OSEKNM_AR_RELEASE_MINOR_VERSION)
+#error "BswM.c -> OsekNm.h: missing AUTOSAR release"
+#elif (OSEKNM_AR_RELEASE_MAJOR_VERSION != 4U) || (OSEKNM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "BswM.c -> OsekNm.h: incompatible AUTOSAR release"
+#endif
+#endif
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #if !defined(NM_AR_RELEASE_MAJOR_VERSION) || !defined(NM_AR_RELEASE_MINOR_VERSION)
 #error "BswM.c -> Nm.h: missing AUTOSAR release"
 #elif (NM_AR_RELEASE_MAJOR_VERSION != 4U) || (NM_AR_RELEASE_MINOR_VERSION != 10U)
 #error "BswM.c -> Nm.h: incompatible AUTOSAR release"
+#endif
 #endif
 #endif
 #if !defined(RTE_AR_RELEASE_MAJOR_VERSION) || !defined(RTE_AR_RELEASE_MINOR_VERSION)
@@ -390,6 +408,105 @@ BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule)
 #endif
 
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_SetCanNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    CanNm_SetRxDisabled(Network, stop_rx);
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#else
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_SetCanNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    (void)Network;
+    (void)stop_rx;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#if (ECU_OSEKNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_SetOsekNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    OsekNm_SetRxDisabled(Network, stop_rx);
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#else
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_SetOsekNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    (void)Network;
+    (void)stop_rx;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_ApplyNmTxControl(
+    uint16            slot,
+    NetworkHandleType Network,
+    boolean           stop_tx,
+    boolean           change,
+    void (*failed)(NetworkHandleType Network))
+{
+    if (change)
+    {
+        const Std_ReturnType status = stop_tx ? Nm_DisableCommunication(Network) : Nm_EnableCommunication(Network);
+        if (status == E_OK)
+        {
+            SchM_Enter_BswM_BSWM_STATE();
+            bswm_ports[slot].nm_disabled = stop_tx;
+            SchM_Exit_BswM_BSWM_STATE();
+        }
+        else if (failed != NULL_PTR)
+        {
+            failed(Network);
+        }
+        else
+        {
+            /* No optional error observer. */
+        }
+    }
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#else
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_CODE void
+BswM_ApplyNmTxControl(
+    uint16            slot,
+    NetworkHandleType Network,
+    boolean           stop_tx,
+    boolean           change,
+    void (*failed)(NetworkHandleType Network))
+{
+    (void)slot;
+    (void)Network;
+    (void)stop_tx;
+    (void)change;
+    (void)failed;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 BSWM_CODE void
@@ -432,26 +549,9 @@ BswM_Dcm_CommunicationMode_CurrentState(NetworkHandleType Network, Dcm_Communica
         }
         if (RequestedMode >= 4u)
         {
-            CanNm_SetRxDisabled(Network, stop_rx);
-            if (change)
-            {
-                const Std_ReturnType status =
-                    stop_tx ? Nm_DisableCommunication(Network) : Nm_EnableCommunication(Network);
-                if (status == E_OK)
-                {
-                    SchM_Enter_BswM_BSWM_STATE();
-                    bswm_ports[slot].nm_disabled = stop_tx;
-                    SchM_Exit_BswM_BSWM_STATE();
-                }
-                else if (failed != NULL_PTR)
-                {
-                    failed(Network);
-                }
-                else
-                {
-                    /* No optional error observer. */
-                }
-            }
+            BswM_SetCanNmRxDisabled(Network, stop_rx);
+            BswM_SetOsekNmRxDisabled(Network, stop_rx);
+            BswM_ApplyNmTxControl(slot, Network, stop_tx, change, failed);
         }
     }
 }

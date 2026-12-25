@@ -242,6 +242,51 @@ class BswSourceContracts(unittest.TestCase):
         source = (self.bsw / "comm/CanNm/src/CanNm.c").read_text(encoding="utf-8")
         self.assertRegex(source, r'(?m)^#include "Det\.h"$')
 
+    def test_oseknm_source_contracts(self):
+        root = self.bsw / "comm/OsekNm"
+        source = (root / "src/OsekNm.c").read_text(encoding="utf-8")
+        header = (root / "include/OsekNm.h").read_text(encoding="utf-8")
+        version = (root / "include/OsekNm_Version.h").read_text(encoding="utf-8")
+        names = [path.name for path in root.rglob("*") if path.is_file()]
+        self.assertEqual(len(names), len({name.casefold() for name in names}))
+        for path in (root / "include").glob("*.h"):
+            self.assertTrue(path.name.startswith("OsekNm"))
+            if path.name != "OsekNm_MemMap.h":
+                guard = path.name.upper().replace(".", "_")
+                self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
+        for part in ("MAJOR", "MINOR", "PATCH"):
+            self.assertIn(f"OSEKNM_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
+        self.assertIn("#define OSEKNM_MODULE_ID 2048U", version)
+        self.assertNotIn("OSEKNM_VENDOR_ID", version)
+        for text, imports in [
+            (source, ["SchM_OsekNm", "Det", "OsekNm", "OsekNm_Cfg", "LSduR_OsekNm", "Can_GeneralTypes"]),
+            (header, ["Nm"]),
+        ]:
+            for dependency in imports:
+                self.assertIn(f'#include "{dependency}.h"', text)
+                for problem in ("missing", "incompatible"):
+                    self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
+            self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
+            code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+            self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
+            for name in re.findall(r"}\s*(\w+Type);", code):
+                self.assertRegex(name, r"^OsekNm_[A-Z]\w+Type$")
+        self.assertNotIn("OsekNm_MainFunction", header)
+        self.assertRegex(source, r"(?m)^OSEKNM_CODE void\s+OsekNm_MainFunction\(void\)")
+        public = set(re.findall(r"(?m)^OSEKNM_CODE\s+\w+\s+(OsekNm_\w+)\(", source))
+        self.assertEqual(public - {"OsekNm_MainFunction"}, set(re.findall(r"\b(OsekNm_\w+)\(", header)))
+        for private in ("OsekNm_ChannelStateType", "OsekNm_InternalStateType", "OsekNm_TxKindType"):
+            self.assertIn(private, source)
+            self.assertNotIn(private, header)
+        for symbol in ("oseknm_state", "oseknm_config"):
+            self.assertRegex(source, rf"(?m)^static OSEKNM_VAR_CLEARED [^;]*\b{symbol}\b")
+        self.assertIn("#if (OSEKNM_DEV_ERROR_DETECT == STD_ON)", source)
+        self.assertIn("#if !(OSEKNM_PASSIVE_MODE_ENABLED == STD_ON)", source)
+        self.assertNotIn("CanIf_Transmit(", source)
+        self.assertIn("LSduR_OsekNmTransmit(", source)
+        self.assertNotIn("Nm_StateChangeNotification", source)
+        self.assertNotIn("Nm_PduRxIndication", source)
+
     def test_dem_source_imports_its_public_memory_mapping_and_scheduler_headers(self):
         # Verifies[Dem]: SWS_BSW_00005–00007
         source = (self.bsw / "diag/Dem/src/Dem.c").read_text(encoding="utf-8")

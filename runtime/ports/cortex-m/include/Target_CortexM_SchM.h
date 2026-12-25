@@ -64,13 +64,14 @@
  * ============================================================================ */
 
 #define TARGET_CORTEXM_SCHM_MAX_DEPTH      32u   /**< Maximum tracked nesting depth across SchM and SuspendAll. */
+#define TARGET_CORTEXM_AREA_COUNT          34u   /**< Total number of BSW/MCAL exclusive areas provided by this port. */
 #define TARGET_CORTEXM_AREA_OS_SUSPEND_ALL 0xFEu /**< Sentinel area token representing OS SuspendAllInterrupts. */
 
 /* ============================================================================
  *  [04] PUBLIC TYPES
  * ============================================================================ */
 
-/** Distinct exclusive-area identifiers covering all 33 BSW/MCAL areas plus OS SuspendAll. */
+/** Distinct exclusive-area identifiers covering all 34 BSW/MCAL areas plus OS SuspendAll. */
 typedef enum
 {
     TARGET_CORTEXM_AREA_NONE          = 0u,  /**< Unused / invalid area token. */
@@ -106,7 +107,8 @@ typedef enum
     TARGET_CORTEXM_AREA_PWM_STATE     = 30u, /**< Pwm_PWM_STATE exclusive area. */
     TARGET_CORTEXM_AREA_WDG_STATE     = 31u, /**< Wdg_WDG_STATE exclusive area. */
     TARGET_CORTEXM_AREA_WDGM_STATE    = 32u, /**< WdgM_WDGM_STATE exclusive area. */
-    TARGET_CORTEXM_AREA_XCP_STATE     = 33u  /**< Xcp_XCP_STATE exclusive area. */
+    TARGET_CORTEXM_AREA_XCP_STATE     = 33u, /**< Xcp_XCP_STATE exclusive area. */
+    TARGET_CORTEXM_AREA_OSEKNM_STATE  = 34u  /**< OsekNm_OSEKNM_STATE exclusive area. */
 } TargetCortexM_SchMAreaIdType;
 
 /* ============================================================================

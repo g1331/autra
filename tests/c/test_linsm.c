@@ -95,6 +95,12 @@ CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
     (void)network;
     (void)disabled;
 }
+void
+OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
+{
+    (void)network;
+    (void)disabled;
+}
 Std_ReturnType
 Nm_DisableCommunication(NetworkHandleType network)
 {

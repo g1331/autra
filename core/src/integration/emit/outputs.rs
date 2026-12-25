@@ -198,6 +198,7 @@ pub(in crate::integration) struct OptionalModules {
     pub lin_sm: bool,
     pub can_sm: bool,
     pub can_nm: bool,
+    pub osek_nm: bool,
 }
 
 impl EcuOutputs {
@@ -281,10 +282,10 @@ impl EcuOutputs {
             (modules.xcp || !(name.starts_with("Xcp") || name == "SchM_Xcp_Host.c"))
                 && (modules.fim || !(name.starts_with("FiM") || name == "SchM_FiM_Host.c"))
                 && (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
-                && (modules.can_nm
-                    || !(name.starts_with("CanNm")
-                        || name.starts_with("Nm")
-                        || name == "ComM_Nm.h"))
+                && (modules.can_nm || !name.starts_with("CanNm"))
+                && (modules.osek_nm || !(name.starts_with("OsekNm") || name == "LSduR_OsekNm.h"))
+                && ((modules.can_nm || modules.osek_nm)
+                    || !(name.starts_with("Nm") || name == "ComM_Nm.h"))
                 && (modules.gpt || !(name.starts_with("Gpt") || name == "SchM_Gpt_Host.c"))
                 && ((modules.ecum || modules.persistence) || !is_ecum_hdr)
                 && (modules.ecum || !is_ecum_src)

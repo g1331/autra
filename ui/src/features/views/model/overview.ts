@@ -519,6 +519,7 @@ function computeArchitectureModel(
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
   const canSmPresent = Boolean(canSmFull || (canPresent && plan?.modeRuntime));
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
+  const osekNmPresent = Boolean(info('OsekNm'));
   const canTrcvPresent = Boolean(info('CanTrcv'));
   const xcpPresent = Boolean(info('Xcp'));
   const crcPresent = Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length);
@@ -916,6 +917,17 @@ function computeArchitectureModel(
       {
         planned: false,
         presentOverride: canNmPresent,
+        targetCommSubTab: 'nm',
+      },
+    ),
+    OsekNm: makeModule(
+      'OsekNm',
+      osekNmPresent ? 'blue' : 'neutral',
+      osekNmPresent ? 'OSEK 2.5.3' : '',
+      'communication',
+      {
+        planned: false,
+        presentOverride: osekNmPresent,
         targetCommSubTab: 'nm',
       },
     ),

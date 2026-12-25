@@ -450,6 +450,7 @@ def module_capability_errors(
     *,
     bsw_modules: list | None = None,
     substitutes: dict[str, str] | None = None,
+    companion_modules: frozenset[str] | None = None,
 ) -> list[str]:
     """Verify runtime C modules, coverage.py inventory, and UI ArchitectureCanvas stay in sync."""
     from autosar_tooling import coverage
@@ -469,17 +470,23 @@ def module_capability_errors(
 
     modules_table = coverage.BSW if bsw_modules is None else bsw_modules
     sub_map = coverage.SUBSTITUTES if substitutes is None else substitutes
+    companions = (
+        (coverage.COMPANION_MODULES if bsw_modules is None else frozenset())
+        if companion_modules is None
+        else companion_modules
+    )
     coverage_delivered = {item.label for item in modules_table if item.status == coverage.DELIVERED}
-    missing_in_coverage = sorted(delivered_runtime - coverage_delivered)
+    expected_delivered = coverage_delivered | companions
+    missing_in_coverage = sorted(delivered_runtime - expected_delivered)
     if missing_in_coverage:
         errors.append(
             "tools/python/src/autosar_tooling/coverage.py: delivered runtime modules missing "
-            f"from coverage.BSW DELIVERED set: {', '.join(missing_in_coverage)}"
+            f"from coverage.BSW DELIVERED or COMPANION_MODULES set: {', '.join(missing_in_coverage)}"
         )
-    missing_in_runtime = sorted(coverage_delivered - delivered_runtime)
+    missing_in_runtime = sorted(expected_delivered - delivered_runtime)
     if missing_in_runtime:
         errors.append(
-            "tools/python/src/autosar_tooling/coverage.py: modules marked DELIVERED have no "
+            "tools/python/src/autosar_tooling/coverage.py: modules marked DELIVERED or COMPANION have no "
             f"runtime C source under runtime/bsw, runtime/mcal or runtime/os: {', '.join(missing_in_runtime)}"
         )
     for item in modules_table:

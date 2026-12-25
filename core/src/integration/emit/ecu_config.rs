@@ -69,6 +69,7 @@ pub(in crate::integration) fn files(
             lin_sm: description.lin.lin_sm.is_some(),
             can_sm: !mode.network.can_sm.is_empty(),
             can_nm: !mode.network.can_nm.is_empty(),
+            osek_nm: false,
         },
     )?;
     outputs.set_project(super::short_name(&composition.composition));

@@ -8,7 +8,7 @@
  * ----------------------------------------------------------------------------
  *  @file      Target_CortexM_SchM_Areas.h
  *  @module    Target_CortexM  (Ports / Cortex-M)
- *  @brief     Prior prototypes for all 33 BSW/MCAL SchM exclusive-area pairs
+ *  @brief     Prior prototypes for all 34 BSW/MCAL SchM exclusive-area pairs
  *             provided by the generic Cortex-M target port.
  *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
  *  @license   SPDX-License-Identifier: Apache-2.0
@@ -97,6 +97,8 @@ RTE_Rte_CODE void SchM_Enter_Nm_NM_STATE(void);
 RTE_Rte_CODE void SchM_Exit_Nm_NM_STATE(void);
 RTE_Rte_CODE void SchM_Enter_NvM_NVM_STATE(void);
 RTE_Rte_CODE void SchM_Exit_NvM_NVM_STATE(void);
+RTE_Rte_CODE void SchM_Enter_OsekNm_OSEKNM_STATE(void);
+RTE_Rte_CODE void SchM_Exit_OsekNm_OSEKNM_STATE(void);
 RTE_Rte_CODE void SchM_Enter_PduR_PDUR_STATE(void);
 RTE_Rte_CODE void SchM_Exit_PduR_PDUR_STATE(void);
 RTE_Rte_CODE void SchM_Enter_Pwm_PWM_STATE(void);
