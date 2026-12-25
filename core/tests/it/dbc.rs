@@ -1,11 +1,12 @@
 use super::{Scratch, tooling};
-use autosar_config_core::Workspace;
 use autosar_config_core::dbc::{
-    DbcChannelInput, DbcDeltaChangeKind, DbcDeltaRequest, DbcDirection, DbcFindingCode,
-    DbcNoticeSeverity, DbcProjectCreationRequest, DbcReferenceCategory, DbcTextInput,
-    inspect_dbc_files, inspect_dbc_texts,
+    DbcChannelAdditionRequest, DbcChannelInput, DbcDeltaChangeKind, DbcDeltaRequest, DbcDirection,
+    DbcFindingCode, DbcNoticeSeverity, DbcProjectCreationRequest, DbcReferenceCategory,
+    DbcTextInput, DbcValueDescription, inspect_dbc_files, inspect_dbc_files_with_encoding,
+    inspect_dbc_texts, inspect_dbc_texts_with_encoding,
 };
 use autosar_config_core::prepared::prepare_ecu_project_for_workspace;
+use autosar_config_core::{NetworkTextEncoding, Workspace};
 use std::fs;
 
 const CHASSIS_DBC: &str = r#"VERSION ""
@@ -143,6 +144,7 @@ fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_re
         name: "BodyEcuApp".into(),
         ecu_node: "BodyEcu".into(),
         channels: channel_inputs,
+        encoding: None,
     };
     let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
     assert_eq!(preview.project.files.len(), 9);
@@ -598,6 +600,7 @@ BO_ 1800 AppFrame708: 8 Ecu
             channel_name: "MainBus".into(),
             path: dbc_path.to_string_lossy().into_owned(),
         }],
+        encoding: None,
     };
     let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
     assert_eq!(
@@ -664,6 +667,7 @@ fn export_uses_live_autosar_model_as_single_source_of_truth() {
             channel_name: "ChassisCan".into(),
             path: dbc_path.to_string_lossy().into_owned(),
         }],
+        encoding: None,
     };
     let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
     let _initial = Workspace::create_dbc_project_previewed(&preview).unwrap();
@@ -723,6 +727,7 @@ fn dbc_delta_merge_adds_modifies_deletes_preserves_non_dbc_and_supports_atomic_u
                 path: fd_path.to_string_lossy().into_owned(),
             },
         ],
+        encoding: None,
     };
     let create_preview = Workspace::preview_dbc_project_creation(&create_req).unwrap();
     let mut workspace = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
@@ -799,6 +804,7 @@ BA_ "GenSigTimeoutTime" SG_ 288 AbsActive 100;
         target_channel: "ChassisCan".into(),
         dbc_path: chassis_v2_path.to_string_lossy().into_owned(),
         ecu_node: Some("BodyEcu".into()),
+        encoding: None,
     };
 
     // 1. Preview delta update
@@ -1025,6 +1031,7 @@ fn dbc_delta_merge_filters_equivalent_numbers_and_ordering_noise_zero_false_dirt
             channel_name: "ChassisCan".into(),
             path: chassis_path.to_string_lossy().into_owned(),
         }],
+        encoding: None,
     };
     let create_preview = Workspace::preview_dbc_project_creation(&create_req).unwrap();
     let mut workspace = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
@@ -1127,6 +1134,7 @@ fn dbc_delta_merge_blocks_dangling_references_across_diagnostics_gateway_and_swc
                 path: fd_path.to_string_lossy().into_owned(),
             },
         ],
+        encoding: None,
     };
     let create_preview = Workspace::preview_dbc_project_creation(&create_req).unwrap();
     let _initial = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
@@ -1425,6 +1433,7 @@ fn create_two_channel_dbc_workspace(scratch: &Scratch, name: &str) -> Workspace 
                 path: ch1_path.to_string_lossy().into_owned(),
             },
         ],
+        encoding: None,
     })
     .unwrap();
     Workspace::create_dbc_project_previewed(&preview).unwrap()
@@ -1796,6 +1805,7 @@ BA_ "GenMsgCycleTime" BO_ 256 20;
                 path: pt_path.to_string_lossy().into_owned(),
             },
         ],
+        encoding: None,
     })
     .unwrap();
     let mut workspace = Workspace::create_dbc_project_previewed(&preview_create).unwrap();
@@ -2236,6 +2246,7 @@ SIG_VALTYPE_ 512 TargetTemp : 1;
             channel_name: "SensorCan".into(),
             path: dbc_path.to_string_lossy().into_owned(),
         }],
+        encoding: None,
     };
     let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
     assert!(preview.inspection.can_import);
@@ -2430,6 +2441,7 @@ SIG_VALTYPE_ 321 CmdAngle : 1;
             channel_name: "ChassisCan".into(),
             path: dbc_path.to_string_lossy().into_owned(),
         }],
+        encoding: None,
     };
     let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
     assert!(preview.inspection.can_import);
@@ -2689,4 +2701,306 @@ fn exports_pr921_com_signal_group_with_float32_uint8n_and_rejects_over_64bit_uin
         err_text.contains("SignalBytes") && err_text.contains("72") && err_text.contains("64"),
         "expected explicit >64-bit diagnostic, got: {err_text}"
     );
+}
+
+#[test]
+fn mixed_gbk_dbc_with_latin1_units_and_val_table_roundtrips_through_arxml_and_export() {
+    let scratch = Scratch::new();
+
+    // Build a real mixed-encoding GBK DBC:
+    // - Latin-1 °C (0xB0 'C') and µs (0xB5 's') unit strings
+    // - GBK Chinese CM_ BO_, CM_ SG_, and VAL_ enum descriptions
+    // - Stray 0xB0 degree symbol in a Chinese comment (breaks strict GB18030!)
+    let mut mixed_bytes = Vec::new();
+    mixed_bytes.extend_from_slice(
+        b"VERSION \"\"\nNS_ :\nBS_:\nBU_: BodyEcu Inverter\n\n\
+BO_ 256 MotorStatus: 8 Inverter\n\
+ SG_ StatorTemp : 0|8@1+ (1,-40) [-40|215] \"\xb0C\" BodyEcu\n\
+ SG_ DelayUs : 8|8@1+ (1,0) [0|255] \"\xb5s\" BodyEcu\n\
+ SG_ WorkMode : 16|4@1+ (1,0) [0|15] \"\" BodyEcu\n\n\
+BO_ 257 MotorCmd: 8 BodyEcu\n\
+ SG_ TargetTorque : 0|16@1- (0.5,-500) [-500|500] \"Nm\" Inverter\n\n",
+    );
+    let (gbk_cm_val, _, _) = encoding_rs::GB18030.encode(
+        "CM_ BO_ 256 \"电机实时状态，最高 120\";\n\
+CM_ SG_ 256 StatorTemp \"定子绕组温度\";\n\
+CM_ SG_ 256 WorkMode \"工作模式状态字\";\n\
+VAL_ 256 WorkMode 0 \"关闭\" 1 \"开启\" 2 \"故障\" ;\n",
+    );
+    // Inject stray Latin-1 0xB0 after 120 inside CM_ BO_ 256 to exercise mixed GBK recovery
+    let marker = b"120";
+    let pos = gbk_cm_val
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .unwrap()
+        + marker.len();
+    mixed_bytes.extend_from_slice(&gbk_cm_val[..pos]);
+    mixed_bytes.push(0xB0);
+    mixed_bytes.extend_from_slice(&gbk_cm_val[pos..]);
+
+    let dbc_path = scratch.0.join("motor_mixed_gbk.dbc");
+    fs::write(&dbc_path, &mixed_bytes).unwrap();
+
+    // 1. Inspect with Auto encoding: must detect GB18030 and decode Chinese + °C + µs cleanly.
+    let report = inspect_dbc_files(
+        &[DbcChannelInput {
+            channel_name: "MainCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+        Some("BodyEcu"),
+    )
+    .unwrap();
+    assert!(report.can_import);
+    let ch = &report.channels[0];
+    assert_eq!(ch.detected_encoding, NetworkTextEncoding::Gb18030);
+    let status_msg = ch
+        .messages
+        .iter()
+        .find(|m| m.name == "MotorStatus")
+        .unwrap();
+    assert_eq!(
+        status_msg.comment.as_deref(),
+        Some("电机实时状态，最高 120°")
+    );
+    let temp_sig = status_msg
+        .signals
+        .iter()
+        .find(|s| s.name == "StatorTemp")
+        .unwrap();
+    assert_eq!(temp_sig.unit, "°C");
+    assert_eq!(temp_sig.comment.as_deref(), Some("定子绕组温度"));
+    let delay_sig = status_msg
+        .signals
+        .iter()
+        .find(|s| s.name == "DelayUs")
+        .unwrap();
+    assert_eq!(delay_sig.unit, "µs");
+    let mode_sig = status_msg
+        .signals
+        .iter()
+        .find(|s| s.name == "WorkMode")
+        .unwrap();
+    assert_eq!(mode_sig.comment.as_deref(), Some("工作模式状态字"));
+    assert_eq!(
+        mode_sig.value_descriptions,
+        vec![
+            DbcValueDescription {
+                value: 0,
+                description: "关闭".into(),
+            },
+            DbcValueDescription {
+                value: 1,
+                description: "开启".into(),
+            },
+            DbcValueDescription {
+                value: 2,
+                description: "故障".into(),
+            },
+        ]
+    );
+
+    // 2. Create project -> ARXML persists CM_ BO_, CM_ SG_, and VAL_ inside DbcSource ADMIN-DATA.
+    let proj_dir = scratch.0.join("MotorMixedProj");
+    let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: proj_dir.to_string_lossy().into_owned(),
+        name: "MotorMixedEcu".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "MainCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+        encoding: None,
+    })
+    .unwrap();
+    let mut workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+
+    let extract_xml = fs::read_to_string(proj_dir.join("extract.arxml")).unwrap();
+    assert!(extract_xml.contains("<SD GID=\"comment\">电机实时状态，最高 120°</SD>"));
+    assert!(extract_xml.contains("<SD GID=\"comment\">定子绕组温度</SD>"));
+    assert!(extract_xml.contains("<SD GID=\"unit\">°C</SD>"));
+    assert!(extract_xml.contains("<SD GID=\"unit\">µs</SD>"));
+    assert!(extract_xml.contains("<SD GID=\"valueTable\">"));
+    assert!(extract_xml.contains("关闭") && extract_xml.contains("故障"));
+
+    // 3. Export DBC -> round-trips CM_ BO_, CM_ SG_, and VAL_ cleanly.
+    let exported = workspace.export_dbc().unwrap();
+    let exported_dbc = &exported.channels[0].contents;
+    assert!(exported_dbc.contains("CM_ BO_ 256 \"电机实时状态，最高 120°\";"));
+    assert!(exported_dbc.contains("CM_ SG_ 256 StatorTemp \"定子绕组温度\";"));
+    assert!(exported_dbc.contains("VAL_ 256 WorkMode 0 \"关闭\" 1 \"开启\" 2 \"故障\" ;"));
+
+    // 4. Delta update with modified Chinese comment & VAL_ table (UTF-16LE without BOM!).
+    let v2_text = "VERSION \"\"\nNS_ :\nBS_:\nBU_: BodyEcu Inverter\n\n\
+BO_ 256 MotorStatus: 8 Inverter\n\
+ SG_ StatorTemp : 0|8@1+ (1,-40) [-40|215] \"°C\" BodyEcu\n\
+ SG_ DelayUs : 8|8@1+ (1,0) [0|255] \"µs\" BodyEcu\n\
+ SG_ WorkMode : 16|4@1+ (1,0) [0|15] \"\" BodyEcu\n\n\
+BO_ 257 MotorCmd: 8 BodyEcu\n\
+ SG_ TargetTorque : 0|16@1- (0.5,-500) [-500|500] \"Nm\" Inverter\n\n\
+CM_ BO_ 256 \"电机实时状态（新版）\";\n\
+CM_ SG_ 256 StatorTemp \"定子绕组温度\";\n\
+CM_ SG_ 256 WorkMode \"工作模式状态字\";\n\
+VAL_ 256 WorkMode 0 \"关闭\" 1 \"待机\" 2 \"驱动\" 3 \"故障\" ;\n";
+    let mut utf16le_bytes = Vec::new();
+    for unit in v2_text.encode_utf16() {
+        utf16le_bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    let v2_path = scratch.0.join("motor_v2_utf16le.dbc");
+    fs::write(&v2_path, &utf16le_bytes).unwrap();
+
+    let delta_req = DbcDeltaRequest {
+        target_channel: "MainCan".into(),
+        dbc_path: v2_path.to_string_lossy().into_owned(),
+        ecu_node: Some("BodyEcu".into()),
+        encoding: None,
+    };
+    let delta_preview = workspace.preview_dbc_delta_update(&delta_req).unwrap();
+    assert_eq!(
+        delta_preview.detected_encoding,
+        NetworkTextEncoding::Utf16Le
+    );
+    assert!(delta_preview.has_changes);
+    assert!(delta_preview.can_apply);
+    let msg_delta = delta_preview
+        .messages
+        .iter()
+        .find(|m| m.name == "MotorStatus")
+        .unwrap();
+    assert!(
+        msg_delta
+            .fields
+            .iter()
+            .any(|f| f.field == "comment" && f.after == "电机实时状态（新版）")
+    );
+    let sig_delta = msg_delta
+        .signals
+        .iter()
+        .find(|s| s.name == "WorkMode")
+        .unwrap();
+    assert!(
+        sig_delta
+            .fields
+            .iter()
+            .any(|f| f.field == "valueTable" && f.after.contains("3=故障"))
+    );
+
+    workspace
+        .apply_dbc_delta_update(&delta_req, &delta_preview.revision)
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    let exported_v2 = workspace.export_dbc().unwrap();
+    assert!(
+        exported_v2.channels[0]
+            .contents
+            .contains("CM_ BO_ 256 \"电机实时状态（新版）\";")
+    );
+    assert!(
+        exported_v2.channels[0]
+            .contents
+            .contains("VAL_ 256 WorkMode 0 \"关闭\" 1 \"待机\" 2 \"驱动\" 3 \"故障\" ;")
+    );
+}
+
+#[test]
+fn explicit_encoding_override_works_for_shift_jis_big5_and_channel_add() {
+    let scratch = Scratch::new();
+
+    let sjis_src = "VERSION \"\"\nNS_ :\nBS_:\nBU_: BodyEcu Sensor\n\n\
+BO_ 256 MotorJP: 8 Sensor\n\
+ SG_ Speed : 0|16@1+ (1,0) [0|65535] \"rpm\" BodyEcu\n\n\
+CM_ BO_ 256 \"モータ状態監視\";\n\
+VAL_ 256 Speed 0 \"停止\" 1 \"運転\" ;\n";
+    let (sjis_bytes, _, _) = encoding_rs::SHIFT_JIS.encode(sjis_src);
+    let sjis_path = scratch.0.join("motor_sjis.dbc");
+    fs::write(&sjis_path, &sjis_bytes).unwrap();
+
+    let sjis_report = inspect_dbc_files_with_encoding(
+        &[DbcChannelInput {
+            channel_name: "JpCan".into(),
+            path: sjis_path.to_string_lossy().into_owned(),
+        }],
+        Some("BodyEcu"),
+        NetworkTextEncoding::ShiftJis,
+    )
+    .unwrap();
+    assert_eq!(
+        sjis_report.channels[0].detected_encoding,
+        NetworkTextEncoding::ShiftJis
+    );
+    assert_eq!(
+        sjis_report.channels[0].messages[0].comment.as_deref(),
+        Some("モータ状態監視")
+    );
+
+    let big5_src = "VERSION \"\"\nNS_ :\nBS_:\nBU_: BodyEcu Sensor\n\n\
+BO_ 288 MotorTW: 8 Sensor\n\
+ SG_ ModeTw : 0|8@1+ (1,0) [0|255] \"\" BodyEcu\n\n\
+CM_ BO_ 288 \"馬達轉速監控\";\n\
+VAL_ 288 ModeTw 0 \"關閉\" 1 \"運轉\" ;\n";
+    let (big5_bytes, _, _) = encoding_rs::BIG5.encode(big5_src);
+    let big5_report = inspect_dbc_texts_with_encoding(
+        &[DbcTextInput {
+            channel_name: "TwCan".into(),
+            file_name: "tw.dbc".into(),
+            bytes: big5_bytes.to_vec(),
+        }],
+        Some("BodyEcu"),
+        NetworkTextEncoding::Big5,
+    )
+    .unwrap();
+    assert_eq!(
+        big5_report.channels[0].detected_encoding,
+        NetworkTextEncoding::Big5
+    );
+    assert_eq!(
+        big5_report.channels[0].messages[0].comment.as_deref(),
+        Some("馬達轉速監控")
+    );
+    assert_eq!(
+        big5_report.channels[0].messages[0].signals[0].value_descriptions[1].description,
+        "運轉"
+    );
+
+    // Channel addition with explicit Big5 override binds encoding into revision and ARXML.
+    let base_proj = scratch.0.join("BaseProj");
+    let base_preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: base_proj.to_string_lossy().into_owned(),
+        name: "BaseEcu".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "MainCan".into(),
+            path: sjis_path.to_string_lossy().into_owned(),
+        }],
+        encoding: Some(NetworkTextEncoding::ShiftJis),
+    })
+    .unwrap();
+    let mut ws = Workspace::create_dbc_project_previewed(&base_preview).unwrap();
+
+    let big5_path = scratch.0.join("motor_big5.dbc");
+    fs::write(&big5_path, &big5_bytes).unwrap();
+    let add_req_auto = DbcChannelAdditionRequest {
+        dbc_path: big5_path.to_string_lossy().into_owned(),
+        channel_name: "AuxCan".into(),
+        ecu_node: Some("BodyEcu".into()),
+        fd_enabled: None,
+        nominal_bitrate: None,
+        data_bitrate: None,
+        encoding: None,
+    };
+    let add_req_big5 = DbcChannelAdditionRequest {
+        encoding: Some(NetworkTextEncoding::Big5),
+        ..add_req_auto.clone()
+    };
+    let prev_auto = ws.preview_dbc_channel_addition(&add_req_auto).unwrap();
+    let prev_big5 = ws.preview_dbc_channel_addition(&add_req_big5).unwrap();
+    assert_ne!(prev_auto.revision, prev_big5.revision);
+    assert_eq!(prev_big5.detected_encoding, NetworkTextEncoding::Big5);
+    assert_eq!(
+        prev_big5.messages[0].comment.as_deref(),
+        Some("馬達轉速監控")
+    );
+    ws.apply_dbc_channel_addition(&add_req_big5, &prev_big5.revision)
+        .unwrap();
+    assert!(ws.validate().unwrap().issues.is_empty());
 }

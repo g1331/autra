@@ -14,6 +14,7 @@ mod import;
 pub(crate) use import::xml_escape;
 mod parse;
 
+use crate::NetworkTextEncoding;
 use crate::Workspace;
 use crate::arxml::ProjectCreationPreview;
 use crate::message::LocalizedText;
@@ -39,7 +40,10 @@ pub use export::{export_workspace_dbc, export_workspace_dbc_to_directory};
 pub use import::{
     create_dbc_project_previewed, generate_dbc_project_files, preview_dbc_project_creation,
 };
-pub use parse::{inspect_dbc_files, inspect_dbc_texts};
+pub use parse::{
+    inspect_dbc_files, inspect_dbc_files_with_encoding, inspect_dbc_texts,
+    inspect_dbc_texts_with_encoding,
+};
 
 /// One CAN channel input backed by a `.dbc` file on disk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +71,8 @@ pub struct DbcProjectCreationRequest {
     pub name: String,
     pub ecu_node: String,
     pub channels: Vec<DbcChannelInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<NetworkTextEncoding>,
 }
 
 /// Signal direction relative to the selected ECU node.
@@ -134,6 +140,15 @@ pub struct DbcFinding {
     pub message: LocalizedText,
 }
 
+/// One `VAL_` value-to-description entry on a DBC signal.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct DbcValueDescription {
+    pub value: i64,
+    pub description: String,
+}
+
 /// Preview summary for one parsed signal.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -152,6 +167,10 @@ pub struct DbcSignalSummary {
     pub unit: String,
     pub timeout_ms: Option<u32>,
     pub supported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub value_descriptions: Vec<DbcValueDescription>,
 }
 
 /// Preview summary for one parsed CAN frame.
@@ -170,6 +189,8 @@ pub struct DbcMessageSummary {
     pub cycle_time_ms: Option<u32>,
     pub mapped_signal_count: u32,
     pub total_signal_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     pub signals: Vec<DbcSignalSummary>,
 }
 
@@ -181,6 +202,7 @@ pub struct DbcChannelSummary {
     pub channel_name: String,
     pub source_id: String,
     pub file_name: String,
+    pub detected_encoding: NetworkTextEncoding,
     pub nominal_bitrate: u32,
     pub fd_enabled: bool,
     pub data_bitrate: Option<u32>,
@@ -289,6 +311,8 @@ pub struct DbcDeltaRequest {
     pub target_channel: String,
     pub dbc_path: String,
     pub ecu_node: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<NetworkTextEncoding>,
 }
 
 /// Classification of one frame or signal delta entry.
@@ -406,6 +430,7 @@ pub struct DbcDeltaPreview {
     pub ecu_node: String,
     pub available_ecu_nodes: Vec<String>,
     pub dbc_file_name: String,
+    pub detected_encoding: NetworkTextEncoding,
     pub stats: DbcDeltaStats,
     pub has_changes: bool,
     pub can_apply: bool,

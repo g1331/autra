@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { CircleCheck, GitFork, Info, Layers } from 'lucide-react';
+import { CircleCheck, GitFork, Info, Layers, MessageSquareText } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -320,6 +320,18 @@ export function CommFrameDetailPane({
         </div>
       </div>
 
+      {frame.comment ? (
+        <div className="comm-frame-comment" data-testid="comm-frame-comment" title={frame.comment}>
+          <MessageSquareText
+            size={iconSize.inline - 1}
+            className="comm-frame-comment-icon"
+            aria-hidden="true"
+          />
+          <span className="comm-frame-comment-label">{t('editor.comm.frameCommentLabel')}</span>
+          <span className="comm-frame-comment-text">{frame.comment}</span>
+        </div>
+      ) : null}
+
       {hasScalingMeta ? (
         <div className="comm-scale-note" data-testid="comm-scale-readonly-note">
           <Info size={iconSize.inline - 1} aria-hidden="true" />
@@ -472,11 +484,22 @@ export function CommFrameDetailPane({
                         onClick={() => onSelectSignal(sig.id)}
                       >
                         <td
-                          title={
+                          title={[
+                            sig.comSignalPath ?? sig.name,
                             sig.signalGroupName
-                              ? `${sig.comSignalPath ?? sig.name} · ${t('editor.comm.signalGroupMemberHint', { group: sig.signalGroupName })}`
-                              : (sig.comSignalPath ?? sig.name)
-                          }
+                              ? t('editor.comm.signalGroupMemberHint', {
+                                  group: sig.signalGroupName,
+                                })
+                              : null,
+                            sig.comment,
+                            sig.valueDescriptions.length > 0
+                              ? sig.valueDescriptions
+                                  .map((vd) => `${vd.value}=${vd.description}`)
+                                  .join(' · ')
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' — ')}
                         >
                           <div className="sig-name-cell">
                             <span
@@ -484,7 +507,31 @@ export function CommFrameDetailPane({
                               aria-hidden="true"
                             />
                             <div className="sig-name-stack">
-                              <span className="mono cell-ellipsis">{sig.name}</span>
+                              <div className="sig-name-primary-row">
+                                <span className="mono cell-ellipsis">{sig.name}</span>
+                                {sig.valueDescriptions.length > 0 ? (
+                                  <span
+                                    className="comm-sig-val-tag mono"
+                                    data-testid={`comm-signal-val-badge-${sig.name}`}
+                                    title={sig.valueDescriptions
+                                      .map((vd) => `${vd.value}: ${vd.description}`)
+                                      .join('\n')}
+                                  >
+                                    {t('editor.comm.valueTableCount', {
+                                      count: sig.valueDescriptions.length,
+                                    })}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {sig.comment ? (
+                                <span
+                                  className="comm-sig-comment"
+                                  data-testid={`comm-signal-comment-${sig.name}`}
+                                  title={sig.comment}
+                                >
+                                  {sig.comment}
+                                </span>
+                              ) : null}
                               {sig.signalGroupName ? (
                                 <span
                                   className="comm-sig-group-tag mono"
@@ -813,6 +860,37 @@ export function CommFrameDetailPane({
               </tbody>
             </table>
           </div>
+          {selectedSignal &&
+          (selectedSignal.comment || selectedSignal.valueDescriptions.length > 0) ? (
+            <div className="comm-selected-signal-meta" data-testid="comm-selected-signal-meta">
+              <span className="mono cell-strong comm-selected-signal-name">
+                {selectedSignal.name}
+              </span>
+              {selectedSignal.comment ? (
+                <span className="comm-selected-signal-comment">{selectedSignal.comment}</span>
+              ) : null}
+              {selectedSignal.valueDescriptions.length > 0 ? (
+                <div
+                  className="comm-val-chip-list"
+                  data-testid="comm-signal-val-list"
+                  aria-label={t('editor.comm.valueTableLabel')}
+                >
+                  <span className="comm-val-list-label">{t('editor.comm.valueTableLabel')}</span>
+                  {selectedSignal.valueDescriptions.map((vd) => (
+                    <span
+                      key={`${vd.value}:${vd.description}`}
+                      className="comm-val-chip"
+                      title={`${vd.value} = ${vd.description}`}
+                    >
+                      <span className="mono comm-val-chip-key">{vd.value}</span>
+                      <span className="comm-val-chip-sep">=</span>
+                      <span className="comm-val-chip-desc">{vd.description}</span>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {/* Draggable Horizontal Splitter (Desktop >= 1200px) */}

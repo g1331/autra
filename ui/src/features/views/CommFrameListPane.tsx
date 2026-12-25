@@ -234,7 +234,10 @@ export function CommFrameListPane({
                   >
                     <td className="comm-master-cell">
                       <div className="comm-master-row-top">
-                        <span className="mono cell-strong cell-ellipsis" title={frame.name}>
+                        <span
+                          className="mono cell-strong cell-ellipsis"
+                          title={frame.comment ? `${frame.name} — ${frame.comment}` : frame.name}
+                        >
                           {frame.name}
                         </span>
                         <div

@@ -217,6 +217,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function inspectDbcImport(
     overrideChannels?: DbcChannelInput[],
     overrideEcuNode?: string | null,
+    overrideEncoding?: import('../../ipc/types').NetworkTextEncoding,
   ) {
     const current = stateRef.current;
     const channels = overrideChannels ?? current.dbcChannels;
@@ -226,9 +227,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
     const requestedEcu =
       overrideEcuNode !== undefined ? overrideEcuNode : current.dbcEcuNode.trim() || null;
+    const effectiveEncoding = overrideEncoding ?? current.dbcEncoding;
+    const encodingParam = effectiveEncoding === 'auto' ? null : effectiveEncoding;
     await run(
       { kind: 'action', label: message('activity.inspectDbc') },
-      () => call('inspect_dbc_import', { channels, ecuNode: requestedEcu }),
+      () =>
+        call('inspect_dbc_import', {
+          channels,
+          ecuNode: requestedEcu,
+          encoding: encodingParam,
+        }),
       (report) => {
         const nextEcu =
           report.selectedEcuNode ??
@@ -246,7 +254,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           report.nodes.length === 1 &&
           report.nodes[0]
         ) {
-          void inspectDbcImport(channels, report.nodes[0]);
+          void inspectDbcImport(channels, report.nodes[0], effectiveEncoding);
         }
       },
     );
@@ -321,6 +329,17 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
   }
 
+  async function selectDbcEncoding(encoding: import('../../ipc/types').NetworkTextEncoding) {
+    patchState({ dbcEncoding: encoding });
+    if (stateRef.current.dbcChannels.length) {
+      await inspectDbcImport(
+        stateRef.current.dbcChannels,
+        stateRef.current.dbcEcuNode.trim() || null,
+        encoding,
+      );
+    }
+  }
+
   function previewDbcProject() {
     void replaceProject(message('activity.importDbc'), async () => {
       const current = stateRef.current;
@@ -343,6 +362,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
               name: current.projectName.trim(),
               ecuNode,
               channels: current.dbcChannels,
+              encoding: current.dbcEncoding === 'auto' ? null : current.dbcEncoding,
             },
           }),
         (dbcPreview) =>
@@ -533,6 +553,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             dbcDeltaTargetChannel: selected?.clusterPath ?? '',
             dbcDeltaPath: '',
             dbcDeltaEcuNode: selected?.defaultEcuNode ?? '',
+            dbcDeltaEncoding: 'auto',
             dbcDeltaPreview: null,
             dbcDeltaPreviewInputs: null,
             dbcDeltaDiffPath: '',
@@ -542,6 +563,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             dbcAddFdMode: 'auto',
             dbcAddNominalBitrate: '',
             dbcAddDataBitrate: '',
+            dbcAddEncoding: 'auto',
             dbcAddPreview: null,
             dbcAddPreviewInputs: null,
             dbcAddPreviewRequest: null,
@@ -570,18 +592,21 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     targetChannel?: string;
     dbcPath?: string;
     ecuNode?: string;
+    encoding?: import('../../ipc/types').NetworkTextEncoding;
   }) {
     const current = stateRef.current;
     if (!current.workspace) return;
     const targetChannel = (overrides?.targetChannel ?? current.dbcDeltaTargetChannel).trim();
     const dbcPath = (overrides?.dbcPath ?? current.dbcDeltaPath).trim();
     const ecuNode = (overrides?.ecuNode ?? current.dbcDeltaEcuNode).trim();
+    const encoding = overrides?.encoding ?? current.dbcDeltaEncoding;
     // Always clear any prior preview before starting a new comparison so cancellation or
     // failure can never leave an older channel/file/ECU preview armed for Confirm.
     patchState({
       ...(overrides?.targetChannel !== undefined ? { dbcDeltaTargetChannel: targetChannel } : {}),
       ...(overrides?.dbcPath !== undefined ? { dbcDeltaPath: dbcPath } : {}),
       ...(overrides?.ecuNode !== undefined ? { dbcDeltaEcuNode: ecuNode } : {}),
+      ...(overrides?.encoding !== undefined ? { dbcDeltaEncoding: encoding } : {}),
       dbcDeltaPreview: null,
       dbcDeltaPreviewInputs: null,
       dbcDeltaDiffPath: '',
@@ -598,6 +623,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             targetChannel,
             dbcPath,
             ecuNode: ecuNode || null,
+            encoding: encoding === 'auto' ? null : encoding,
           },
         }),
       (preview) => {
@@ -608,11 +634,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           dbcDeltaTargetChannel: boundChannel,
           dbcDeltaPath: dbcPath,
           dbcDeltaEcuNode: preview.ecuNode,
+          dbcDeltaEncoding: encoding,
           dbcDeltaPreview: preview,
           dbcDeltaPreviewInputs: {
             targetChannel: boundChannel,
             dbcPath,
             ecuNode: preview.ecuNode,
+            encoding,
           },
           dbcDeltaDiffPath: firstChanged,
           notice: null,
@@ -661,15 +689,18 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const currentChannel = current.dbcDeltaTargetChannel.trim();
     const currentPath = current.dbcDeltaPath.trim();
     const currentEcu = current.dbcDeltaEcuNode.trim();
+    const currentEncoding = current.dbcDeltaEncoding;
     const bound = current.dbcDeltaPreviewInputs;
     const expectedChannel = (bound?.targetChannel ?? preview.clusterPath).trim();
     const expectedPath = (bound?.dbcPath ?? preview.dbcPath).trim();
     const expectedEcu = (bound?.ecuNode ?? preview.ecuNode).trim();
+    const expectedEncoding = bound?.encoding ?? 'auto';
     if (
       !currentPath ||
       currentChannel !== expectedChannel ||
       currentPath !== expectedPath ||
-      currentEcu !== expectedEcu
+      currentEcu !== expectedEcu ||
+      currentEncoding !== expectedEncoding
     ) {
       return;
     }
@@ -677,6 +708,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       targetChannel: preview.clusterPath,
       dbcPath: currentPath,
       ecuNode: preview.ecuNode.trim() || null,
+      encoding: currentEncoding === 'auto' ? null : currentEncoding,
     };
     const generation = epoch.current;
     let appliedWorkspace: WorkspaceView | null = null;
@@ -766,6 +798,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       fdMode: overrides?.fdMode ?? current.dbcAddFdMode,
       nominalBitrate: (overrides?.nominalBitrate ?? current.dbcAddNominalBitrate).trim(),
       dataBitrate: (overrides?.dataBitrate ?? current.dbcAddDataBitrate).trim(),
+      encoding: overrides?.encoding ?? current.dbcAddEncoding,
     };
     patchState({
       ...(overrides?.dbcPath !== undefined ? { dbcAddPath: nextInputs.dbcPath } : {}),
@@ -780,6 +813,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       ...(overrides?.dataBitrate !== undefined
         ? { dbcAddDataBitrate: nextInputs.dataBitrate }
         : {}),
+      ...(overrides?.encoding !== undefined ? { dbcAddEncoding: nextInputs.encoding } : {}),
       dbcAddPreview: null,
       dbcAddPreviewInputs: null,
       dbcAddPreviewRequest: null,
@@ -810,6 +844,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           fdMode: resolvedFdMode,
           nominalBitrate: resolvedNominal,
           dataBitrate: resolvedData,
+          encoding: nextInputs.encoding,
         };
         patchState({
           dbcAddPath: boundInputs.dbcPath,
@@ -818,6 +853,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           dbcAddFdMode: boundInputs.fdMode,
           dbcAddNominalBitrate: boundInputs.nominalBitrate,
           dbcAddDataBitrate: boundInputs.dataBitrate,
+          dbcAddEncoding: boundInputs.encoding,
           dbcAddPreview: preview,
           dbcAddPreviewInputs: boundInputs,
           dbcAddPreviewRequest: request,
@@ -883,7 +919,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       current.dbcAddEcuNode.trim() !== bound.ecuNode.trim() ||
       current.dbcAddFdMode !== bound.fdMode ||
       current.dbcAddNominalBitrate.trim() !== bound.nominalBitrate.trim() ||
-      current.dbcAddDataBitrate.trim() !== bound.dataBitrate.trim()
+      current.dbcAddDataBitrate.trim() !== bound.dataBitrate.trim() ||
+      current.dbcAddEncoding !== bound.encoding
     ) {
       return;
     }
@@ -2525,6 +2562,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     removeDbcChannel,
     setDbcChannelsFromText,
     selectDbcEcuNode,
+    selectDbcEncoding,
     previewDbcProject,
     previewExportDbc,
     confirmExportDbc,

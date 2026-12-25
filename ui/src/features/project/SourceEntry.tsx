@@ -27,6 +27,8 @@ import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandAct
 import { commandById } from '../../app/commands';
 import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 import { buildProjectDirectoryFromParent, DEFAULT_NEW_PROJECT_NAME } from './projectActions';
+import { buildDbcEncodingSelectOptions, formatDbcEncodingName } from './dbcDialogHelpers';
+import type { NetworkTextEncoding } from '../../ipc/types';
 
 type SourceEntryView = Workbench;
 
@@ -201,7 +203,18 @@ export function SourceEntry({
               />
             </label>
           </Disclosure>
-          <div className="start-form-submit">
+          <div className="dbc-import-toolbar">
+            <label className="dbc-encoding-field">
+              {t('editor.dbc.encoding')}
+              <SelectField
+                name="dbcImportEncoding"
+                ariaLabel={t('editor.dbc.encoding')}
+                value={c.dbcEncoding ?? 'auto'}
+                disabled={Boolean(createReason) || Boolean(c.busy)}
+                onValueChange={(next) => void c.selectDbcEncoding?.(next as NetworkTextEncoding)}
+                options={buildDbcEncodingSelectOptions(t('workflow.dbc.encodingAuto'))}
+              />
+            </label>
             <button
               type="button"
               disabled={Boolean(createReason) || !c.dbcChannels.length}
@@ -240,6 +253,11 @@ export function SourceEntry({
                   <span key={ch.sourceId} className="dbc-channel-badge" title={ch.channelName}>
                     <strong className="dbc-channel-badge-name">{ch.channelName}</strong>
                     {ch.fdEnabled ? <span className="dbc-fd-tag">CAN FD</span> : null}
+                    {ch.detectedEncoding ? (
+                      <span className="role-tag mono" data-testid="dbc-detected-encoding">
+                        {formatDbcEncodingName(ch.detectedEncoding)}
+                      </span>
+                    ) : null}
                     <span className="dbc-channel-badge-meta">
                       {t('editor.dbc.channelMeta', {
                         bitrate: ch.nominalBitrate,
@@ -250,6 +268,32 @@ export function SourceEntry({
                   </span>
                 ))}
               </div>
+              {(() => {
+                const commentSamples = (dbcInspection.channels ?? []).flatMap((ch) =>
+                  (ch.messages ?? []).flatMap((msg) => [
+                    ...(msg.comment ? [{ label: msg.name, text: msg.comment }] : []),
+                    ...(msg.signals ?? [])
+                      .filter((sig) => Boolean(sig.comment))
+                      .map((sig) => ({ label: `${msg.name}.${sig.name}`, text: sig.comment! })),
+                  ]),
+                );
+                if (!commentSamples.length) return null;
+                return (
+                  <div className="dbc-comments-preview" data-testid="dbc-import-comments-preview">
+                    <span className="dbc-comments-preview-title">
+                      {t('editor.dbc.commentsPreviewHeading')}
+                    </span>
+                    <ul className="dbc-comments-preview-list">
+                      {commentSamples.slice(0, 6).map((item, idx) => (
+                        <li key={`${item.label}:${idx}`}>
+                          <span className="mono cell-strong">{item.label}</span>
+                          <span>{item.text}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
               {dbcInspection.conflicts.length ? (
                 <div className="dbc-findings dbc-findings-error" role="alert">
                   <h3>

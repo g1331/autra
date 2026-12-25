@@ -141,6 +141,7 @@ struct ExportSignal {
     initial_value: Option<String>,
     timeout_ms: Option<u32>,
     comment: Option<String>,
+    value_descriptions: Vec<crate::dbc::DbcValueDescription>,
 }
 
 struct ExportSignalGroup {
@@ -499,6 +500,13 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
                     .unwrap_or_else(|| "0".to_owned());
                 let unit = sig.meta.get("unit").cloned().unwrap_or_default();
                 let comment = sig.meta.get("comment").cloned().filter(|c| !c.is_empty());
+                let value_descriptions = sig
+                    .meta
+                    .get("valueTable")
+                    .and_then(|raw| {
+                        serde_json::from_str::<Vec<crate::dbc::DbcValueDescription>>(raw).ok()
+                    })
+                    .unwrap_or_default();
 
                 total_signals += 1;
                 export_signals.push(ExportSignal {
@@ -517,6 +525,7 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
                     initial_value,
                     timeout_ms,
                     comment,
+                    value_descriptions,
                 });
             }
 
@@ -1583,6 +1592,28 @@ fn render_dbc_text(
                 group.repetitions,
                 group.signal_names.join(" ")
             ));
+        }
+    }
+
+    // Signal value descriptions (VAL_)
+    for frame in frames {
+        let raw_id = if frame.extended {
+            frame.can_id | EXTENDED_ID_FLAG
+        } else {
+            frame.can_id
+        };
+        for sig in &frame.signals {
+            if !sig.value_descriptions.is_empty() {
+                out.push_str(&format!("VAL_ {raw_id} {}", sig.name));
+                for entry in &sig.value_descriptions {
+                    out.push_str(&format!(
+                        " {} \"{}\"",
+                        entry.value,
+                        escape_dbc_string(&entry.description)
+                    ));
+                }
+                out.push_str(" ;\n");
+            }
         }
     }
 

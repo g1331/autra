@@ -14,6 +14,7 @@ import type {
   LdfWorkspaceImportPreview,
   LdfWorkspaceImportRequest,
   LinCommunicationProjection,
+  NetworkTextEncoding,
   ProjectCreationPreview,
   ProjectProjection,
   WorkspaceDbcChannelInfo,
@@ -55,6 +56,7 @@ export type ProjectState = {
   dbcChannels: DbcChannelInput[];
   dbcPathText: string;
   dbcEcuNode: string;
+  dbcEncoding: NetworkTextEncoding;
   dbcInspection: DbcInspectionReport | null;
   dbcProjectPreview: DbcProjectCreationPreview | null;
   dbcExportPreview: DbcExportBundle | null;
@@ -65,8 +67,14 @@ export type ProjectState = {
   dbcDeltaTargetChannel: string;
   dbcDeltaPath: string;
   dbcDeltaEcuNode: string;
+  dbcDeltaEncoding: NetworkTextEncoding;
   dbcDeltaPreview: DbcDeltaPreview | null;
-  dbcDeltaPreviewInputs: { targetChannel: string; dbcPath: string; ecuNode: string } | null;
+  dbcDeltaPreviewInputs: {
+    targetChannel: string;
+    dbcPath: string;
+    ecuNode: string;
+    encoding: NetworkTextEncoding;
+  } | null;
   dbcDeltaDiffPath: string;
   dbcAddPath: string;
   dbcAddChannelName: string;
@@ -74,6 +82,7 @@ export type ProjectState = {
   dbcAddFdMode: DbcAddFdMode;
   dbcAddNominalBitrate: string;
   dbcAddDataBitrate: string;
+  dbcAddEncoding: NetworkTextEncoding;
   dbcAddPreview: DbcChannelAdditionPreview | null;
   dbcAddPreviewInputs: DbcAddPreviewInputs | null;
   dbcAddPreviewRequest: DbcChannelAdditionRequest | null;
@@ -136,6 +145,7 @@ export function initialProjectState(): ProjectState {
     dbcChannels: [],
     dbcPathText: '',
     dbcEcuNode: '',
+    dbcEncoding: 'auto',
     dbcInspection: null,
     dbcProjectPreview: null,
     dbcExportPreview: null,
@@ -146,6 +156,7 @@ export function initialProjectState(): ProjectState {
     dbcDeltaTargetChannel: '',
     dbcDeltaPath: '',
     dbcDeltaEcuNode: '',
+    dbcDeltaEncoding: 'auto',
     dbcDeltaPreview: null,
     dbcDeltaPreviewInputs: null,
     dbcDeltaDiffPath: '',
@@ -155,6 +166,7 @@ export function initialProjectState(): ProjectState {
     dbcAddFdMode: 'auto',
     dbcAddNominalBitrate: '',
     dbcAddDataBitrate: '',
+    dbcAddEncoding: 'auto',
     dbcAddPreview: null,
     dbcAddPreviewInputs: null,
     dbcAddPreviewRequest: null,

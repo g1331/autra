@@ -53,11 +53,20 @@
 }
 .dbc-delta-controls {
   display: grid;
-  grid-template-columns: minmax(190px, 240px) minmax(240px, 1fr) minmax(210px, 280px);
+  grid-template-columns: minmax(150px, 195px) minmax(195px, 1fr) minmax(136px, 158px) minmax(
+      200px,
+      260px
+    );
   gap: 10px 12px;
   align-items: start;
   flex: none;
   min-width: 0;
+}
+.dbc-encoding-detected {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .dbc-delta-field {
   display: flex;
@@ -278,7 +287,6 @@
 }
 .dbc-delta-msg-row {
   border: 1px solid var(--line);
-  border-left-width: 3px;
   border-radius: 6px;
   background: var(--canvas);
   padding: 8px 10px;
@@ -288,13 +296,28 @@
   min-width: 0;
 }
 .dbc-delta-msg-row.is-added {
-  border-left-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 38%, var(--line));
 }
 .dbc-delta-msg-row.is-modified {
-  border-left-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 42%, var(--line));
 }
 .dbc-delta-msg-row.is-removed {
-  border-left-color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 42%, var(--line));
+}
+.dbc-delta-msg-comment {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.dbc-delta-sig-comment {
+  padding-left: 20px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .dbc-delta-msg-head {
   display: flex;
@@ -419,7 +442,7 @@
   border-radius: 3px;
   background: var(--error-bg);
   color: var(--error);
-  max-width: 160px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -430,7 +453,7 @@
   background: var(--success-bg);
   color: var(--success);
   font-weight: 600;
-  max-width: 160px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -487,8 +510,8 @@
 }
 .dbc-add-core-row {
   display: grid;
-  grid-template-columns: minmax(260px, 1.35fr) minmax(280px, 1.15fr);
-  gap: 12px 16px;
+  grid-template-columns: minmax(210px, 1.15fr) minmax(138px, 162px) minmax(220px, 1fr);
+  gap: 10px 12px;
   align-items: start;
   min-width: 0;
 }
@@ -663,7 +686,6 @@
   font-weight: 600;
 }
 .dbc-delta-msg-row.is-muted {
-  border-left-color: var(--muted);
   opacity: 0.78;
 }
 .dbc-delta-sig-row.is-unsupported {
@@ -683,7 +705,7 @@
 }
 @media (max-width: 960px) {
   .dbc-delta-controls {
-    grid-template-columns: minmax(170px, 210px) minmax(200px, 1fr) minmax(190px, 240px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .dbc-add-core-row {
     grid-template-columns: 1fr;

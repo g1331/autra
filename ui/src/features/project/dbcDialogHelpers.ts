@@ -2,6 +2,7 @@ import type {
   DbcChannelAdditionRequest,
   DbcDeltaChangeKind,
   DbcReferenceCategory,
+  NetworkTextEncoding,
   WorkspaceDbcChannelInfo,
 } from '../../ipc/types';
 
@@ -15,7 +16,48 @@ export type DbcAddPreviewInputs = {
   fdMode: DbcAddFdMode;
   nominalBitrate: string;
   dataBitrate: string;
+  encoding: NetworkTextEncoding;
 };
+
+export const DBC_EXPLICIT_ENCODING_OPTIONS: readonly {
+  value: Exclude<NetworkTextEncoding, 'auto'>;
+  label: string;
+}[] = [
+  { value: 'utf-8', label: 'UTF-8' },
+  { value: 'gb18030', label: 'GB18030 (GBK)' },
+  { value: 'utf-16le', label: 'UTF-16 LE' },
+  { value: 'utf-16be', label: 'UTF-16 BE' },
+  { value: 'windows-1252', label: 'Windows-1252' },
+  { value: 'shift_jis', label: 'Shift_JIS' },
+  { value: 'big5', label: 'Big5' },
+];
+
+export function formatDbcEncodingName(encoding: NetworkTextEncoding | null | undefined): string {
+  switch (encoding) {
+    case 'utf-8':
+      return 'UTF-8';
+    case 'gb18030':
+      return 'GB18030 (GBK)';
+    case 'utf-16le':
+      return 'UTF-16 LE';
+    case 'utf-16be':
+      return 'UTF-16 BE';
+    case 'windows-1252':
+      return 'Windows-1252';
+    case 'shift_jis':
+      return 'Shift_JIS';
+    case 'big5':
+      return 'Big5';
+    default:
+      return 'Auto';
+  }
+}
+
+export function buildDbcEncodingSelectOptions(
+  autoLabel: string,
+): { value: NetworkTextEncoding; label: string }[] {
+  return [{ value: 'auto', label: autoLabel }, ...DBC_EXPLICIT_ENCODING_OPTIONS];
+}
 
 export const NOMINAL_BITRATE_KBPS_PRESETS = [125, 250, 500, 1000] as const;
 export const DATA_BITRATE_KBPS_PRESETS = [500, 1000, 2000, 4000, 5000, 8000] as const;
@@ -91,6 +133,7 @@ export function buildDbcChannelAdditionRequest(
     fdEnabled,
     nominalBitrate,
     dataBitrate,
+    encoding: inputs.encoding === 'auto' ? null : inputs.encoding,
   };
 }
 

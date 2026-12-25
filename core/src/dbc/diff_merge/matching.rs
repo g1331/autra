@@ -374,6 +374,19 @@ fn diff_frame_fields(existing: &ExistingFrame, incoming: &ParsedMessage) -> Vec<
             },
         });
     }
+    let ex_comment = existing.comment.as_deref().unwrap_or("").trim();
+    let inc_comment = incoming.comment.as_deref().unwrap_or("").trim();
+    if !inc_comment.is_empty() && ex_comment != inc_comment {
+        diffs.push(DbcFieldDiff {
+            field: "comment".into(),
+            before: if ex_comment.is_empty() {
+                "—".into()
+            } else {
+                ex_comment.to_owned()
+            },
+            after: inc_comment.to_owned(),
+        });
+    }
     diffs
 }
 
@@ -537,6 +550,39 @@ fn diff_signal_fields(
             field: "timeoutMs".into(),
             before: format!("{} ms", existing.timeout_ms),
             after: format!("{} ms", incoming.timeout_ms),
+        });
+    }
+    let ex_comment = existing.comment.as_deref().unwrap_or("").trim();
+    let inc_comment = incoming.comment.as_deref().unwrap_or("").trim();
+    if !inc_comment.is_empty() && ex_comment != inc_comment {
+        diffs.push(DbcFieldDiff {
+            field: "comment".into(),
+            before: if ex_comment.is_empty() {
+                "—".into()
+            } else {
+                ex_comment.to_owned()
+            },
+            after: inc_comment.to_owned(),
+        });
+    }
+    if !incoming.value_descriptions.is_empty()
+        && existing.value_descriptions != incoming.value_descriptions
+    {
+        let fmt_vals = |entries: &[crate::dbc::DbcValueDescription]| {
+            if entries.is_empty() {
+                "—".to_owned()
+            } else {
+                entries
+                    .iter()
+                    .map(|e| format!("{}={}", e.value, e.description))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        };
+        diffs.push(DbcFieldDiff {
+            field: "valueTable".into(),
+            before: fmt_vals(&existing.value_descriptions),
+            after: fmt_vals(&incoming.value_descriptions),
         });
     }
     diffs

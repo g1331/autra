@@ -239,6 +239,7 @@ BO_ 256 SpeedMsg: 8 Sensor
                 channel_name: "MainCan".into(),
                 path: dbc_path.to_string_lossy().into_owned(),
             }],
+            encoding: None,
         })
         .unwrap();
         let workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
