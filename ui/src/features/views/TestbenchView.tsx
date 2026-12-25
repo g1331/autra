@@ -36,6 +36,7 @@ import { targetLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Dialog, OwnedLog } from '../../shared/ui/Dialog';
 import { CollapsiblePanel, EmptyState } from '../../shared/ui/Primitives';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -590,6 +591,32 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     configErrorCount === 0 &&
     Boolean(c.workspace?.integrationCandidate);
   const canStart = !c.busy && isFresh && !isRunning && !nativeBlocked;
+  const buildDisabledReason = canBuild
+    ? undefined
+    : c.busy
+      ? t('shell.busy', { operation: text(c.busy) })
+      : nativeBlocked
+        ? t('editor.testbench.envUnavailable', {
+            reason: c.executionReason ? text(c.executionReason) : t('shell.app.noNativeExecution'),
+          })
+        : appNotInitialized
+          ? t('editor.testbench.appInitRequired')
+          : effectiveUnsaved
+            ? t('editor.testbench.bannerUnsaved')
+            : configErrorCount > 0
+              ? t('editor.testbench.blockingErrors', { count: configErrorCount })
+              : t('shell.reason.noSlots');
+  const startDisabledReason = canStart
+    ? undefined
+    : c.busy
+      ? t('shell.busy', { operation: text(c.busy) })
+      : nativeBlocked
+        ? t('editor.testbench.envUnavailable', {
+            reason: c.executionReason ? text(c.executionReason) : t('shell.app.noNativeExecution'),
+          })
+        : !isFresh
+          ? t('editor.testbench.bannerNotBuilt')
+          : t('editor.testbench.bannerRunning');
   const runtimeErrorActive = isRuntimeTestbenchError(c.testbenchError, isRunning);
 
   const unfilteredTraces = useMemo(
@@ -967,17 +994,20 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               {t('action.cancelOperation')}
             </button>
           ) : null}
-          <button
-            type="button"
-            disabled={!canBuild}
-            onClick={() => c.buildTestbenchEcu()}
-            data-testid="tb-rebuild-btn"
-          >
-            <RefreshCw size={iconSize.inline} aria-hidden="true" />
-            {isRunning && isStale
-              ? t('editor.testbench.stopAndRebuild')
-              : t('action.rebuildTestbench')}
-          </button>
+          <DisabledTooltip disabled={!canBuild} reason={buildDisabledReason}>
+            <button
+              type="button"
+              disabled={!canBuild}
+              title={buildDisabledReason}
+              onClick={() => c.buildTestbenchEcu()}
+              data-testid="tb-rebuild-btn"
+            >
+              <RefreshCw size={iconSize.inline} aria-hidden="true" />
+              {isRunning && isStale
+                ? t('editor.testbench.stopAndRebuild')
+                : t('action.rebuildTestbench')}
+            </button>
+          </DisabledTooltip>
           {isRunning && isFresh ? (
             <button
               type="button"
@@ -1014,16 +1044,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               {t('action.stopVirtualEcu')}
             </button>
           ) : (
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!canStart}
-              onClick={() => c.startVirtualEcu()}
-              data-testid="tb-start-btn"
-            >
-              <Play size={iconSize.inline} aria-hidden="true" />
-              {t('action.startVirtualEcu')}
-            </button>
+            <DisabledTooltip disabled={!canStart} reason={startDisabledReason}>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={!canStart}
+                title={startDisabledReason}
+                onClick={() => c.startVirtualEcu()}
+                data-testid="tb-start-btn"
+              >
+                <Play size={iconSize.inline} aria-hidden="true" />
+                {t('action.startVirtualEcu')}
+              </button>
+            </DisabledTooltip>
           )}
         </div>
       </header>
@@ -1992,28 +2025,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           />
         </div>
 
-        {/* RIGHT: Fault Injection, Replay/Bridge & Live Bus Monitor */}
-        <div className="tb-col">
-          <TestbenchFaultPanel
-            channels={channels}
-            channelModes={snapshot?.channelModes ?? {}}
-            rxFrames={rxFrames}
-            mutedRxFrames={snapshot?.runtimeObservation?.mutedRxFrames ?? []}
-            canInteract={canInteract}
-            onSetRxMute={(req) => c.setVirtualEcuRxMute(req)}
-            onSetChannelMode={(chId, mode) => c.setVirtualEcuChannelMode(chId, mode)}
-          />
-
-          <TestbenchBridgeReplayPanel
-            channels={channels}
-            bridgeStatus={snapshot?.bridgeStatus ?? null}
-            lastReplaySummary={snapshot?.lastReplaySummary ?? null}
-            canInteract={canInteract}
-            onReplayTrace={(req) => c.replayVirtualEcuTrace(req)}
-            onStartBridge={(req) => c.startVirtualEcuBridge(req)}
-            onStopBridge={() => c.stopVirtualEcuBridge()}
-          />
-
+        {/* RIGHT: Live Bus Monitor (above fold) + Collapsed Fault Injection & Replay/Bridge */}
+        <div className="tb-col tb-col-monitor">
           <section className="tb-pane" aria-label={t('editor.testbench.monitorTitle')}>
             <div className="tb-pane-head tb-monitor-head">
               <span className="tb-pane-title">{t('editor.testbench.monitorTitle')}</span>
@@ -2074,7 +2087,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </button>
                     </div>
                   </div>
-                  <div className="tb-table-wrap" data-testid="tb-trace-list">
+                  <div
+                    className="tb-table-wrap"
+                    data-testid="tb-trace-list"
+                    data-allow-hscroll="true"
+                  >
                     {visibleTraces.length > 0 ? (
                       <table className="tb-trace-table">
                         <thead>
@@ -2508,6 +2525,26 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               ) : null}
             </div>
           </section>
+
+          <TestbenchFaultPanel
+            channels={channels}
+            channelModes={snapshot?.channelModes ?? {}}
+            rxFrames={rxFrames}
+            mutedRxFrames={snapshot?.runtimeObservation?.mutedRxFrames ?? []}
+            canInteract={canInteract}
+            onSetRxMute={(req) => c.setVirtualEcuRxMute(req)}
+            onSetChannelMode={(chId, mode) => c.setVirtualEcuChannelMode(chId, mode)}
+          />
+
+          <TestbenchBridgeReplayPanel
+            channels={channels}
+            bridgeStatus={snapshot?.bridgeStatus ?? null}
+            lastReplaySummary={snapshot?.lastReplaySummary ?? null}
+            canInteract={canInteract}
+            onReplayTrace={(req) => c.replayVirtualEcuTrace(req)}
+            onStartBridge={(req) => c.startVirtualEcuBridge(req)}
+            onStopBridge={() => c.stopVirtualEcuBridge()}
+          />
         </div>
       </div>
 

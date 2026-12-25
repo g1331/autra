@@ -9,12 +9,12 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 10px;
+  padding: 7px 12px;
   border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--surface);
-  margin-bottom: 12px;
+  margin-bottom: 8px;
   min-width: 0;
 }
 .tb-status-banner.is-running {
@@ -136,14 +136,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  padding: 7px 12px;
+  gap: 4px 12px;
+  padding: 5px 10px;
   border-radius: 5px;
   border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--line));
   background: var(--warning-bg);
   color: var(--text);
   font-size: 12px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   min-width: 0;
 }
 .tb-prereq-strip.is-error {
@@ -1826,15 +1826,15 @@
 }
 .tb-rt-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 8px;
   min-width: 0;
 }
 .tb-rt-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 6px 8px;
   border-radius: 5px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -2132,10 +2132,16 @@
   .tb-split {
     grid-template-columns: 1fr;
   }
+  .tb-col-monitor {
+    order: -1;
+  }
 }
 
 @media (max-width: 1024px) {
   .tb-split {
     grid-template-columns: 1fr;
+  }
+  .tb-col-monitor {
+    order: -1;
   }
 }

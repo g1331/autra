@@ -1175,6 +1175,11 @@ export function TestbenchUdsConsole({
                                 type="button"
                                 className="primary-button"
                                 disabled={!canSendKey}
+                                title={
+                                  !canSendKey
+                                    ? t('editor.testbench.secNoFakeKeygenHint')
+                                    : undefined
+                                }
                                 onClick={() => {
                                   if (!parsedKey.ok) return;
                                   setLastSentKeyHex(parsedKey.hex);
