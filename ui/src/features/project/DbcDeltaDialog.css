@@ -208,8 +208,9 @@
   color: var(--error);
 }
 .dbc-delta-ref-table {
+  table-layout: fixed;
   width: 100%;
-  min-width: 620px;
+  min-width: 0;
   border-collapse: collapse;
   font-size: 12px;
   border: 1px solid var(--line);
@@ -226,6 +227,13 @@
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
+.dbc-delta-ref-table th:nth-child(1) {
+  width: 100px;
+}
+.dbc-delta-ref-table th:nth-child(2),
+.dbc-delta-ref-table th:nth-child(3) {
+  width: 28%;
+}
 .dbc-delta-ref-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--line);
@@ -239,18 +247,21 @@
   white-space: nowrap;
 }
 .dbc-delta-ref-cell {
-  max-width: 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .dbc-delta-ref-cell > strong,
 .dbc-delta-ref-cell > span {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dbc-delta-ref-reason {
   color: var(--text);
   line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dbc-delta-finding-list {
   margin: 0;
@@ -278,7 +289,6 @@
 }
 .dbc-delta-msg-row {
   border: 1px solid var(--line);
-  border-left-width: 3px;
   border-radius: 6px;
   background: var(--canvas);
   padding: 8px 10px;
@@ -288,13 +298,16 @@
   min-width: 0;
 }
 .dbc-delta-msg-row.is-added {
-  border-left-color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 34%, var(--line));
+  background: color-mix(in srgb, var(--success-bg) 55%, var(--canvas));
 }
 .dbc-delta-msg-row.is-modified {
-  border-left-color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--line));
+  background: color-mix(in srgb, var(--warning-bg) 55%, var(--canvas));
 }
 .dbc-delta-msg-row.is-removed {
-  border-left-color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 36%, var(--line));
+  background: color-mix(in srgb, var(--error-bg) 55%, var(--canvas));
 }
 .dbc-delta-msg-head {
   display: flex;
@@ -645,26 +658,35 @@
   padding: 2px 0 10px;
 }
 .dbc-add-remap-table {
-  min-width: 560px;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+}
+.dbc-add-remap-table th:nth-child(1) {
+  width: 78px;
+}
+.dbc-add-remap-table th:nth-child(2),
+.dbc-add-remap-table th:nth-child(3) {
+  width: 28%;
 }
 .dbc-add-remap-kind {
-  width: 74px;
+  width: 78px;
   white-space: nowrap;
 }
 .dbc-add-remap-name,
 .dbc-add-remap-gen {
-  max-width: 210px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .dbc-add-remap-gen {
   color: var(--primary);
   font-weight: 600;
 }
 .dbc-delta-msg-row.is-muted {
-  border-left-color: var(--muted);
-  opacity: 0.78;
+  border-color: var(--line);
+  background: var(--surface);
+  opacity: 0.82;
 }
 .dbc-delta-sig-row.is-unsupported {
   opacity: 0.7;

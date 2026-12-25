@@ -21,6 +21,7 @@ import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
   DATA_BITRATE_KBPS_PRESETS,
   NOMINAL_BITRATE_KBPS_PRESETS,
+  classifyDbcAddBlockers,
   formatBitrateKbpsLabel,
   formatCanIdHex,
   isChannelNameTaken,
@@ -213,6 +214,18 @@ export function DbcChannelAddPane({
   const nonErrorFindings = preview?.findings.filter((item) => item.severity !== 'error') ?? [];
   const blockingCount =
     errorFindings.length + (preview && !preview.canApply && errorFindings.length === 0 ? 1 : 0);
+  const blockerClassification = classifyDbcAddBlockers(errorFindings);
+  const blockingBannerText =
+    blockerClassification.kind === 'workspace'
+      ? t('workflow.dbc.addBlockingBannerWorkspace', {
+          count: blockerClassification.workspaceCount,
+        })
+      : blockerClassification.kind === 'mixed'
+        ? t('workflow.dbc.addBlockingBannerMixed', {
+            dbcCount: blockerClassification.dbcCount,
+            workspaceCount: blockerClassification.workspaceCount,
+          })
+        : t('workflow.dbc.addBlockingBanner', { count: blockingCount });
   const changedFileCount = preview?.files.filter((file) => file.changed).length ?? 0;
 
   const selectedDiffPath =
@@ -511,9 +524,10 @@ export function DbcChannelAddPane({
               className="dbc-delta-blocking-banner"
               role="alert"
               data-testid="dbc-add-blocking-banner"
+              data-blocker-kind={blockerClassification.kind}
             >
               <AlertTriangle size={iconSize.control} aria-hidden="true" />
-              <span>{t('workflow.dbc.addBlockingBanner', { count: blockingCount })}</span>
+              <span>{blockingBannerText}</span>
             </div>
           ) : null}
 

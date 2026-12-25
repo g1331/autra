@@ -1,4 +1,4 @@
-import { message, useLocale } from '../i18n';
+import { message, useLocale, type Text } from '../i18n';
 import { displayPath } from '../pathDisplay';
 import {
   Suspense,
@@ -14,6 +14,7 @@ import {
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../ipc';
+import type { ExecutionToolKind, ToolchainDoctorReport } from '../ipc/types';
 import { classifyDroppedPaths, isExternalOpenRequest } from '../features/project/externalOpen';
 import {
   Activity,
@@ -85,6 +86,88 @@ import {
   resolveModuleNavigation,
   type LinChannelChoice,
 } from '../features/views/model';
+
+type NativeStatusState = 'unsupported' | 'compiler-missing' | 'environment-blocked' | 'ready';
+
+const DOCTOR_TOOL_LABEL_KEY: Record<ExecutionToolKind, string> = {
+  compiler: 'shell.settings.compiler',
+  cmake: 'shell.settings.cmake',
+  ninja: 'shell.settings.ninja',
+  objdump: 'shell.settings.objdump',
+  git: 'shell.settings.git',
+  python: 'shell.settings.python',
+};
+
+function isCompilerMissingText(value: Text | null | undefined): boolean {
+  if (value == null) return false;
+  if (typeof value === 'string') {
+    return /\b(compiler_required|smoke_compiler_unavailable)\b/i.test(value);
+  }
+  if (Array.isArray(value)) {
+    return value.some(isCompilerMissingText);
+  }
+  if (typeof value === 'object' && 'key' in value && typeof value.key === 'string') {
+    if (
+      value.key === 'backend.workbench.compiler_required' ||
+      value.key === 'backend.doctor.smoke_compiler_unavailable'
+    ) {
+      return true;
+    }
+    if (
+      (value.key === 'backend.workbench.tool_path_invalid' ||
+        value.key === 'backend.target.normalized_path') &&
+      value.params?.name === 'compiler'
+    ) {
+      return true;
+    }
+    if (
+      value.key === 'backend.target.executable_environment' &&
+      (value.params?.name === 'AUTOSAR_CC' || value.params?.name === 'CC')
+    ) {
+      return true;
+    }
+    if (
+      value.key.startsWith('backend.doctor.remedy_') &&
+      typeof value.params?.tool === 'string' &&
+      /compiler/i.test(value.params.tool)
+    ) {
+      return true;
+    }
+    if ('values' in value && value.values && typeof value.values === 'object') {
+      return Object.values(value.values).some(isCompilerMissingText);
+    }
+  }
+  return false;
+}
+
+function summarizeBlockedDoctorReport(
+  report: ToolchainDoctorReport | null | undefined,
+  t: (key: string, params?: Record<string, string | number | boolean | null>) => string,
+  text: (value: Text | null | undefined) => string,
+): string | undefined {
+  if (!report || report.overallStatus !== 'blocked') return undefined;
+  const failingTools = report.tools.filter((tool) => tool.status === 'missing');
+  const summaries: string[] = [];
+  for (const tool of failingTools) {
+    const remedy = text(tool.remedy).trim();
+    if (remedy) {
+      summaries.push(remedy);
+      continue;
+    }
+    const detail = tool.detail?.trim();
+    if (detail) {
+      summaries.push(detail);
+      continue;
+    }
+    const toolLabel = DOCTOR_TOOL_LABEL_KEY[tool.id] ? t(DOCTOR_TOOL_LABEL_KEY[tool.id]) : tool.id;
+    summaries.push(`${toolLabel}: ${t(`shell.doctor.status.${tool.status}`)}`);
+  }
+  const uniqueSummaries = Array.from(new Set(summaries));
+  if (uniqueSummaries.length > 0) {
+    return uniqueSummaries.join('\n');
+  }
+  return t('shell.doctor.overallBlocked');
+}
 
 const ArchitectureCanvas = lazy(() =>
   import('../features/views/ArchitectureCanvas').then((m) => ({
@@ -1864,12 +1947,64 @@ export default function App() {
                 </button>
               </Tooltip>
             ) : null}
-            <span>
-              {targetLabel(c.buildTarget)} ·{' '}
-              {c.capabilities?.nativeExecution
-                ? t('shell.app.nativeExecution')
-                : t('shell.app.noNativeExecution')}
-            </span>
+            {(() => {
+              const savedDoctorReport = c.doctorReport?.usingDraftOverrides ? null : c.doctorReport;
+              const nativeSupported = Boolean(c.capabilities?.nativeExecution);
+              const toolErrorText = text(c.capabilities?.toolError).trim();
+              const executionReasonText = text(c.executionReason).trim();
+              const doctorBlocked = savedDoctorReport?.overallStatus === 'blocked';
+              const isBlocked =
+                nativeSupported &&
+                (Boolean(toolErrorText) || Boolean(executionReasonText) || doctorBlocked);
+              const compilerMissing =
+                isBlocked &&
+                (isCompilerMissingText(c.capabilities?.toolError) ||
+                  isCompilerMissingText(c.executionReason) ||
+                  Boolean(
+                    savedDoctorReport?.tools.some(
+                      (tool) => tool.id === 'compiler' && tool.status === 'missing',
+                    ),
+                  ));
+              const nativeState: NativeStatusState = !nativeSupported
+                ? 'unsupported'
+                : compilerMissing
+                  ? 'compiler-missing'
+                  : isBlocked
+                    ? 'environment-blocked'
+                    : 'ready';
+              const nativeStatusLabel =
+                nativeState === 'unsupported'
+                  ? t('shell.app.noNativeExecution')
+                  : nativeState === 'compiler-missing'
+                    ? t('shell.app.compilerMissing')
+                    : nativeState === 'environment-blocked'
+                      ? t('shell.app.environmentBlocked')
+                      : t('shell.app.nativeExecution');
+              const nativeStatusTooltip = isBlocked
+                ? toolErrorText ||
+                  executionReasonText ||
+                  summarizeBlockedDoctorReport(savedDoctorReport, t, text)
+                : undefined;
+              return (
+                <span
+                  className="statusbar-item"
+                  data-testid="statusbar-native-status"
+                  data-native-state={nativeState}
+                  title={nativeStatusTooltip}
+                >
+                  {isBlocked ? (
+                    <TriangleAlert
+                      size={12}
+                      className="statusbar-icon is-warning"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span>
+                    {targetLabel(c.buildTarget)} · {nativeStatusLabel}
+                  </span>
+                </span>
+              );
+            })()}
             <NotificationCenter
               items={notifications}
               open={notificationCenterOpen}

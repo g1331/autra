@@ -560,14 +560,14 @@
 }
 .gw-candidate-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
 }
 .gw-candidate-check {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
   min-width: 0;
   flex: 1;
@@ -577,24 +577,42 @@
   width: 14px;
   height: 14px;
   padding: 0;
-  margin: 0;
+  margin: 2px 0 0;
   flex-shrink: 0;
   accent-color: var(--primary);
 }
 .gw-candidate-name {
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gw-candidate-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding-left: 21px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.gw-candidate-channel-pill {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 1;
 }
 .gw-candidate-meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
+  padding-left: 21px;
   font-size: 11px;
   color: var(--secondary);
 }

@@ -811,12 +811,17 @@ export function GatewayCreateDialog({
                               {ep.canIfPduName}
                             </span>
                           </label>
-                          <div className="gw-item-badges">
-                            <span className="gw-pill teal">{ep.channelName ?? ep.channelId}</span>
-                            <span className={statusPillClass(evalResult.status)}>
-                              {t(statusLabelKey(evalResult.status))}
-                            </span>
-                          </div>
+                        </div>
+                        <div className="gw-item-badges gw-candidate-badges">
+                          <span
+                            className="gw-pill teal gw-candidate-channel-pill"
+                            title={ep.channelName ?? ep.channelId ?? undefined}
+                          >
+                            {ep.channelName ?? ep.channelId}
+                          </span>
+                          <span className={statusPillClass(evalResult.status)}>
+                            {t(statusLabelKey(evalResult.status))}
+                          </span>
                         </div>
                         <div className="gw-candidate-meta mono">
                           <span>
@@ -898,12 +903,17 @@ export function GatewayCreateDialog({
                             {sig.signalName}
                           </span>
                         </label>
-                        <div className="gw-item-badges">
-                          <span className="gw-pill teal">{sig.channelName ?? sig.channelId}</span>
-                          <span className={statusPillClass(evalResult.status)}>
-                            {t(statusLabelKey(evalResult.status))}
-                          </span>
-                        </div>
+                      </div>
+                      <div className="gw-item-badges gw-candidate-badges">
+                        <span
+                          className="gw-pill teal gw-candidate-channel-pill"
+                          title={sig.channelName ?? sig.channelId ?? undefined}
+                        >
+                          {sig.channelName ?? sig.channelId}
+                        </span>
+                        <span className={statusPillClass(evalResult.status)}>
+                          {t(statusLabelKey(evalResult.status))}
+                        </span>
                       </div>
                       <div className="gw-candidate-meta mono">
                         <span>
