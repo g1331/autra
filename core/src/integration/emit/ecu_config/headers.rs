@@ -370,7 +370,7 @@ pub(super) fn emit_os_and_cfg_headers(
     delivery_mode: crate::arxml::DeliveryMode,
     outputs: &mut outputs::EcuOutputs,
 ) -> Result<ecu::OsGeneration, Vec<PlanDiagnostic>> {
-    let os = ecu::configure_os(description, outputs)?;
+    let os = ecu::configure_os(description, delivery_mode, outputs)?;
     if delivery_mode.is_config_only() {
         let (arti_description, _) = super::super::arti::files(
             description,
@@ -386,7 +386,17 @@ pub(super) fn emit_os_and_cfg_headers(
             ecu::os_configuration(description, outputs, &os.counter_symbol, &os.task_symbol)?;
         outputs.emit_rendered(outputs::OS, ecu::ECU_CONFIG, os_config)?;
     }
-    outputs.emit_all(ECU, can_runtime::type_headers(communication))?;
+    let type_headers = can_runtime::type_headers(communication)
+        .into_iter()
+        .map(|(path, bytes)| {
+            let path = if delivery_mode.is_config_only() && path == "include/ComStack_Cfg.h" {
+                "generated/platform/include/ComStack_Cfg.h".to_owned()
+            } else {
+                path
+            };
+            (path, bytes)
+        });
+    outputs.emit_all(ECU, type_headers)?;
     let configured_count = |kind| {
         description
             .configuration

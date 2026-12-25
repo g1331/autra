@@ -30,19 +30,25 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) &&                  \
-    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && \
+#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                                        \
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) ||                                        \
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) &&                                       \
       defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION))
 #error "Rte_ComM_Type.h -> Std_Types.h: missing AUTOSAR release"
 #elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \
     ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) ||                                                  \
      ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) &&                                                \
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                                    \
-        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) ||                                    \
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) &&                                   \
+        (STD_TYPES_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))
 #error "Rte_ComM_Type.h -> Std_Types.h: incompatible AUTOSAR release"
 #elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \
-    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) &&                   \
-    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) &&   \
+    defined(STD_AR_RELEASE_MINOR_VERSION) &&                                                            \
+    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) ||                                                            \
+     (STD_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))
 #error "Rte_ComM_Type.h -> Std_Types.h: incompatible AUTOSAR release"
 #endif
 

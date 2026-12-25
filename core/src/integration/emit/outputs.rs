@@ -333,6 +333,10 @@ impl EcuOutputs {
                         "generated/mcal/include/{}",
                         path.rsplit('/').next().unwrap_or(&path)
                     )
+                } else if delivery_mode.is_config_only()
+                    && asset.relative_path == "runtime/os/include/Os_Cfg.h"
+                {
+                    "generated/os/include/Os_Cfg.h".to_owned()
                 } else {
                     delivered(path)
                 };

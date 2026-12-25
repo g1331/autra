@@ -34,4 +34,18 @@
 #error "CanIf_Can.h -> CanIf.h: incompatible AUTOSAR release"
 #endif
 
+/* ============================================================================
+ *  [03] PUBLIC MACROS & CONSTANTS
+ * ============================================================================ */
+
+/** Published boundary interface release for external Can MCAL version checks (SWS_BSW_00059). */
+#define CANIF_CAN_AR_RELEASE_MAJOR_VERSION 4U
+#if defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \
+    ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U))
+#define CANIF_CAN_AR_RELEASE_MINOR_VERSION AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION
+#else
+#define CANIF_CAN_AR_RELEASE_MINOR_VERSION 10U
+#endif
+#define CANIF_CAN_AR_RELEASE_REVISION_VERSION 0U
+
 #endif

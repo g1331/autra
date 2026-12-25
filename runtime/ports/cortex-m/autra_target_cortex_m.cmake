@@ -5,10 +5,11 @@
 #
 # Optional caller-supplied CMake variables (set before including/adding):
 #   AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS  Include directories providing Platform_Types.h,
-#                                        Std_Types.h, Os_Types.h, Os_MemMap.h, Rte_MemMap.h
+#                                        Std_Types.h, Os_MemMap.h, Rte_MemMap.h
 #   AUTRA_CORTEXM_ENABLE_SHUTDOWN_LOOP_HOOK  ON only for test/probe ELFs inspecting ShutdownOS
 #   AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS    ON (default) to emit direct OS wrappers alongside Os_Implementation_*
 #   AUTRA_CORTEXM_CAT2_BASEPRI           Override SuspendOSInterrupts BASEPRI threshold (default 0x40u)
+#   AUTRA_EXTERNAL_MCAL_AR_MINOR         Optional exact external MCAL AUTOSAR minor release (empty, 4, or 7)
 
 if(TARGET autra_target_cortex_m)
     return()
@@ -62,6 +63,15 @@ endif()
 if(AUTRA_CORTEXM_CAT2_BASEPRI)
     target_compile_definitions(autra_target_cortex_m PUBLIC
         "TARGET_CORTEXM_OS_CAT2_BASEPRI=${AUTRA_CORTEXM_CAT2_BASEPRI}"
+    )
+endif()
+
+if(DEFINED AUTRA_EXTERNAL_MCAL_AR_MINOR AND NOT "${AUTRA_EXTERNAL_MCAL_AR_MINOR}" STREQUAL "")
+    if(NOT ("${AUTRA_EXTERNAL_MCAL_AR_MINOR}" STREQUAL "4" OR "${AUTRA_EXTERNAL_MCAL_AR_MINOR}" STREQUAL "7"))
+        message(FATAL_ERROR "AUTRA_EXTERNAL_MCAL_AR_MINOR must be empty (strict R24-11 4.10), exact 4 (AUTOSAR R4.4), or exact 7 (AUTOSAR R21-11 4.7); got '${AUTRA_EXTERNAL_MCAL_AR_MINOR}'")
+    endif()
+    target_compile_definitions(autra_target_cortex_m PUBLIC
+        "AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=${AUTRA_EXTERNAL_MCAL_AR_MINOR}U"
     )
 endif()
 

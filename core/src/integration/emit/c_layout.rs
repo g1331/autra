@@ -781,25 +781,31 @@ pub(crate) fn release_check(consumer: &str, header: &str, prefix: &str) -> Strin
 }
 
 /// SWS_BSW_00036 check for external MCAL/platform header boundaries: strict 4.10 by default,
-/// with explicit opt-in to exact 4.4 when `AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U`.
+/// with explicit opt-in to exact 4.4 or 4.7 when `AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION`
+/// is defined as `4U` or `7U`.
 pub(crate) fn external_mcal_release_check(consumer: &str, header: &str, prefix: &str) -> String {
     if prefix == "STD_TYPES" {
         return format!(
             "/* SWS_BSW_00036: imported AUTOSAR major/minor release. */\n\
 #if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-      (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
-      defined(STD_AR_RELEASE_MINOR_VERSION))\n\
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+      defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION))\n\
 #error \"{consumer} -> {header}: missing AUTOSAR release\"\n\
 #elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \\\n\
     ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
      ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (STD_TYPES_AR_RELEASE_MINOR_VERSION == 4U))))\n\
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+        (STD_TYPES_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
 #elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || (STD_AR_RELEASE_MINOR_VERSION != 4U))\n\
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
+    defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
+    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+     (STD_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
 #endif\n"
         );
@@ -811,7 +817,9 @@ pub(crate) fn external_mcal_release_check(consumer: &str, header: &str, prefix: 
 #elif ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
     (({prefix}_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && ({prefix}_AR_RELEASE_MINOR_VERSION == 4U)))\n\
+       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+       ({prefix}_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION)))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
 #endif\n"
     )

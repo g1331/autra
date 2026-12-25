@@ -36,10 +36,12 @@
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)
 #error "CanIf.c -> Can.h: missing AUTOSAR release"
-#elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) ||                   \
-    ((CAN_AR_RELEASE_MINOR_VERSION != 10U) &&                   \
-     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \
-       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (CAN_AR_RELEASE_MINOR_VERSION == 4U)))
+#elif (CAN_AR_RELEASE_MAJOR_VERSION != 4U) ||                    \
+    ((CAN_AR_RELEASE_MINOR_VERSION != 10U) &&                    \
+     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&  \
+       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) ||  \
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \
+       (CAN_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION)))
 #error "CanIf.c -> Can.h: incompatible AUTOSAR release"
 #endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */

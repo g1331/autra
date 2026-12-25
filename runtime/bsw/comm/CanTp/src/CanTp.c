@@ -62,25 +62,36 @@
 #error "CanTp.c -> Det.h: incompatible AUTOSAR release"
 #endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
-#if (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) &&                              \
-    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && \
+#if (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) && \
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                            \
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) ||                            \
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) &&                           \
       defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION))
 #error "CanTp.c -> Can_GeneralTypes.h: missing AUTOSAR release"
 #elif defined(CAN_AR_RELEASE_MAJOR_VERSION) && defined(CAN_AR_RELEASE_MINOR_VERSION) && \
     ((CAN_AR_RELEASE_MAJOR_VERSION != 4U) ||                                            \
      ((CAN_AR_RELEASE_MINOR_VERSION != 10U) &&                                          \
       !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) &&                        \
-        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) && (CAN_AR_RELEASE_MINOR_VERSION == 4U))))
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) ||                        \
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) &&                       \
+        (CAN_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))
 #error "CanTp.c -> Can_GeneralTypes.h: incompatible AUTOSAR release"
-#elif (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) &&                     \
-    defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION) && \
-    ((CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION != 4U) || (CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION != 4U))
+#elif (!defined(CAN_AR_RELEASE_MAJOR_VERSION) || !defined(CAN_AR_RELEASE_MINOR_VERSION)) &&                        \
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION) && \
+    defined(CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION) &&                                                          \
+    ((CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION != 4U) ||                                                          \
+     (CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))
 #error "CanTp.c -> Can_GeneralTypes.h: incompatible AUTOSAR release"
 #endif
 
 /* ============================================================================
  *  [03] PRIVATE MACROS
  * ============================================================================ */
+
+#ifndef COMSTACK_PDU_LENGTH_MAX
+/* Standard external ComStack_Cfg.h headers may omit Autra's optional limit macro. */
+#define COMSTACK_PDU_LENGTH_MAX ((PduLengthType)(~(uint32)0u))
+#endif
 
 /* Runtime error values (SWS_CanTp_00352); zero means none. */
 #define CANTP_E_PADDING        0x70u

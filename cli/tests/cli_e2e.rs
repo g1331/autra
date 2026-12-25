@@ -272,7 +272,22 @@ fn cli_generate_supports_standalone_and_config_only_modes() {
             .is_file()
     );
     assert!(config_only_dir.join("meta/contract.json").is_file());
-    assert!(config_only_dir.join("generated/include/Os_Cfg.h").is_file());
+    assert!(
+        config_only_dir
+            .join("generated/os/include/Os_Cfg.h")
+            .is_file()
+    );
+    assert!(
+        config_only_dir
+            .join("generated/platform/include/ComStack_Cfg.h")
+            .is_file()
+    );
+    assert!(!config_only_dir.join("generated/include/Os_Cfg.h").exists());
+    assert!(
+        !config_only_dir
+            .join("generated/include/ComStack_Cfg.h")
+            .exists()
+    );
     assert!(
         config_only_dir
             .join("generated/include/CanIf_Cfg.h")
