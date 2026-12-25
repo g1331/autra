@@ -121,14 +121,12 @@ target_compile_options(autra_baremetal_probe.elf PRIVATE
 set_source_files_properties(src/baremetal_stubs.c PROPERTIES
     COMPILE_OPTIONS "-fno-builtin"
 )
-target_link_libraries(autra_baremetal_probe.elf PRIVATE
-    autra_target_cortex_m
-    autra_bsw_mcal_stack
-    gcc
-)
+set(probe_link_libs autra_bsw_mcal_stack)
 if(TARGET autra_gendata_archive)
-    target_link_libraries(autra_baremetal_probe.elf PRIVATE autra_gendata_archive)
+    list(APPEND probe_link_libs autra_gendata_archive)
 endif()
+list(APPEND probe_link_libs autra_target_cortex_m gcc)
+target_link_libraries(autra_baremetal_probe.elf PRIVATE ${probe_link_libs})
 
 set(AUTRA_LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/mps2_an386.ld"
     CACHE FILEPATH "Linker script for bare-metal probe image"

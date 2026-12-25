@@ -9,6 +9,7 @@
 #include "Os.h"
 
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 /* Freestanding memory primitives keep the bare-metal ELF free of libc/newlib heap & stdio bloat. */
@@ -20,6 +21,35 @@ memcpy(void *dst, const void *src, size_t n)
     for (size_t idx = 0U; idx < n; ++idx)
     {
         d[idx] = s[idx];
+    }
+    return dst;
+}
+
+void *
+memmove(void *dst, const void *src, size_t n)
+{
+    uint8          *d        = (uint8 *)dst;
+    const uint8    *s        = (const uint8 *)src;
+    const uintptr_t dst_addr = (uintptr_t)d;
+    const uintptr_t src_addr = (uintptr_t)s;
+
+    if ((dst_addr < src_addr) || (dst_addr >= (src_addr + (uintptr_t)n)))
+    {
+        for (size_t idx = 0U; idx < n; ++idx)
+        {
+            d[idx] = s[idx];
+        }
+    }
+    else if (dst_addr > src_addr)
+    {
+        for (size_t rem = n; rem > 0U; --rem)
+        {
+            d[rem - 1U] = s[rem - 1U];
+        }
+    }
+    else
+    {
+        /* Identity copy (dst == src): no byte movement required. */
     }
     return dst;
 }

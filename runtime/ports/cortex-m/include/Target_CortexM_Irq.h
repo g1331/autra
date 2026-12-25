@@ -30,6 +30,7 @@
  * ============================================================================ */
 
 #define TARGET_CORTEXM_SCB_ICSR_ADDR      0xE000ED04UL /**< Architectural ARMv7-M SCB ICSR address (B3.2.4). */
+#define TARGET_CORTEXM_SCB_ICSR_PENDSTCLR (1UL << 25U) /**< SCB ICSR PENDSTCLR bit clearing pending SysTick. */
 #define TARGET_CORTEXM_SCB_ICSR_PENDSVCLR (1UL << 27U) /**< SCB ICSR PENDSVCLR bit clearing pending PendSV. */
 #define TARGET_CORTEXM_SYST_CSR_ADDR      0xE000E010UL /**< Architectural ARMv7-M SysTick CSR address (B3.3.3). */
 
@@ -135,7 +136,7 @@ TargetCortexM_WriteBasepri(uint32 basepri)
                      : "memory");
 }
 
-/** Stop the ARMv7-M SysTick timer and clear any pending PendSV exception.
+/** Stop the ARMv7-M SysTick timer and clear any pending SysTick or PendSV exception.
  * @par Return
  * None.
  * Preconditions: ARMv7-M privileged execution state with interrupts masked via PRIMASK.
@@ -150,7 +151,7 @@ TargetCortexM_QuiesceSysTickAndPendSv(void)
     volatile uint32 *const scb_icsr = (volatile uint32 *)(uintptr_t)TARGET_CORTEXM_SCB_ICSR_ADDR;
 
     *syst_csr = 0u;
-    *scb_icsr = TARGET_CORTEXM_SCB_ICSR_PENDSVCLR;
+    *scb_icsr = (uint32)(TARGET_CORTEXM_SCB_ICSR_PENDSVCLR | TARGET_CORTEXM_SCB_ICSR_PENDSTCLR);
     __asm__ volatile("dsb\n"
                      "isb\n"
                      :

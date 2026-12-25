@@ -73,3 +73,9 @@ if(NOT MSVC)
         -Werror
     )
 endif()
+
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(autra_target_cortex_m PRIVATE
+        -fno-tree-loop-distribute-patterns
+    )
+endif()

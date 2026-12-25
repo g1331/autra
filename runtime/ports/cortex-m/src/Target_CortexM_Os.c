@@ -147,11 +147,13 @@ Os_Implementation_EnableAllInterrupts(void)
 {
     const uint32 prior_primask = TargetCortexM_ReadPrimask();
     TargetCortexM_DisableIrq();
+    const uint32  schm_depth    = TargetCortexM_SchMGetDepth();
+    const boolean schm_overflow = TargetCortexM_SchMIsOverflowLatched();
 
     if (os_disable_all_active == FALSE)
     {
         /* Unmatched EnableAllInterrupts is a safe no-op; preserve caller's exact PRIMASK. */
-        if ((TargetCortexM_SchMGetDepth() == 0u) && (TargetCortexM_SchMIsOverflowLatched() == FALSE))
+        if ((schm_depth == 0u) && (schm_overflow == FALSE))
         {
             TargetCortexM_WritePrimask(prior_primask);
         }
@@ -167,7 +169,7 @@ Os_Implementation_EnableAllInterrupts(void)
         os_disable_all_saved_primask = 0u;
 
         /* Preserve active SchM/SuspendAll critical sections and overflow fail-safe state. */
-        if ((TargetCortexM_SchMGetDepth() == 0u) && (TargetCortexM_SchMIsOverflowLatched() == FALSE))
+        if ((schm_depth == 0u) && (schm_overflow == FALSE))
         {
             TargetCortexM_WritePrimask(restore_primask);
         }
