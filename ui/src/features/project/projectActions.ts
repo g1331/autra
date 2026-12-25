@@ -2265,8 +2265,22 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     openDocument({ kind: 'configuration' });
   }
 
-  async function readSource(sourceId: string, options?: { recordHistory?: boolean }) {
-    if (!native || running.current) return;
+  async function readSource(
+    sourceId: string,
+    options?: { recordHistory?: boolean },
+  ): Promise<boolean> {
+    if (!native) {
+      if (options?.recordHistory !== false) {
+        setNotice({
+          tone: 'error',
+          text: composedMessage('workflow.error.readSource', {
+            error: message('editor.diag.nativeFileAccessUnavailable'),
+          }),
+        });
+      }
+      return false;
+    }
+    if (running.current) return false;
     const generation = epoch.current;
     running.current = true;
     setBusy(message('activity.readSource'));
@@ -2281,14 +2295,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         current.activeDocument.sourceId !== sourceId ||
         current.activeSourceId !== sourceId
       )
-        return;
+        return false;
       patchState({ sourceText: contents });
+      return true;
     } catch (error) {
       if (generation === epoch.current)
         setNotice({
           tone: 'error',
           text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
         });
+      return false;
     } finally {
       if (generation === epoch.current) {
         running.current = false;
@@ -2347,10 +2363,21 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
-  async function openInFileManager(path: string) {
-    if (!native || !path.trim()) return;
+  async function openInFileManager(path: string): Promise<boolean> {
+    if (!native) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', {
+          label: message('activity.openInFileManager'),
+          error: message('editor.diag.nativeFileAccessUnavailable'),
+        }),
+      });
+      return false;
+    }
+    if (!path.trim()) return false;
     try {
       await invoke('open_in_file_manager', { path });
+      return true;
     } catch (error) {
       setNotice({
         tone: 'error',
@@ -2360,6 +2387,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         }),
         detail: errorText(error),
       });
+      return false;
     }
   }
 

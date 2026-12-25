@@ -30,6 +30,8 @@ export type DiagnosticDidSignalBinding = {
   byteLength: number | null;
 };
 
+export type DiagnosticDidCallbackStatus = 'resolved' | 'ambiguous' | 'unresolved';
+
 export type DiagnosticDidView = {
   id: string;
   objectId: string | null;
@@ -54,9 +56,17 @@ export type DiagnosticDidView = {
   readCallbackSymbol: string | null;
   writeCallbackSymbol: string | null;
   callbackSourcePath: string | null;
+  callbackResolutionStatus: DiagnosticDidCallbackStatus;
 };
 
 type PlanSymbol = PlanDescription['symbols'][number];
+
+function consumerMatchesExactServiceSegment(consumer: string, serviceSegment: string): boolean {
+  const trimmed = consumer.trim();
+  if (!trimmed) return false;
+  const segments = trimmed.split(/[\\/:]+/).filter(Boolean);
+  return segments.includes(serviceSegment);
+}
 
 function resolveDidCallbacks(
   dataNames: readonly string[],
@@ -67,22 +77,59 @@ function resolveDidCallbacks(
   readCallbackSymbol: string | null;
   writeCallbackSymbol: string | null;
   callbackSourcePath: string | null;
+  callbackResolutionStatus: DiagnosticDidCallbackStatus;
 } {
   const appSymbols = symbols.filter((sym) => sym.definitionOwner.startsWith('application/'));
-  let readCallbackSymbol: string | null = ecucReadFnc || null;
-  let writeCallbackSymbol: string | null = ecucWriteFnc || null;
-  let callbackSourcePath: string | null = null;
+  const explicitRead = ecucReadFnc?.trim() || null;
+  const explicitWrite = ecucWriteFnc?.trim() || null;
+
+  // Priority 1: Exact match on explicit ECUC callback symbol names (readCallback / writeCallback).
+  if (explicitRead || explicitWrite) {
+    const explicitMatches = appSymbols.filter(
+      (sym) => sym.symbol === explicitRead || sym.symbol === explicitWrite,
+    );
+    const explicitOwners = Array.from(new Set(explicitMatches.map((sym) => sym.definitionOwner)));
+    if (explicitOwners.length === 1) {
+      return {
+        readCallbackSymbol: explicitRead,
+        writeCallbackSymbol: explicitWrite,
+        callbackSourcePath: explicitOwners[0]!,
+        callbackResolutionStatus: 'resolved',
+      };
+    }
+    if (explicitOwners.length > 1) {
+      return {
+        readCallbackSymbol: explicitRead,
+        writeCallbackSymbol: explicitWrite,
+        callbackSourcePath: null,
+        callbackResolutionStatus: 'ambiguous',
+      };
+    }
+    return {
+      readCallbackSymbol: explicitRead,
+      writeCallbackSymbol: explicitWrite,
+      callbackSourcePath: null,
+      callbackResolutionStatus: 'unresolved',
+    };
+  }
+
+  // Priority 2: Exact delimiter-bounded full service/port path segment or exact argument type match.
+  let readCallbackSymbol: string | null = null;
+  let writeCallbackSymbol: string | null = null;
+  const matchedOwners = new Set<string>();
 
   for (const dataName of dataNames) {
     if (!dataName || dataName === '—') continue;
-    const serviceSuffix = `DataServices_${dataName}`;
+    const serviceSegment = `DataServices_${dataName}`;
     const typeCandidates = new Set([
       `Dcm_DataElement_${dataName}Type`,
       `Dcm_DataElement_${dataName}_ArrayType`,
       `Dcm_DataArrayTypeUint8_${dataName}Type`,
     ]);
     for (const sym of appSymbols) {
-      const matchesConsumer = sym.consumers.some((consumer) => consumer.includes(serviceSuffix));
+      const matchesConsumer = sym.consumers.some((consumer) =>
+        consumerMatchesExactServiceSegment(consumer, serviceSegment),
+      );
       const matchedArg = sym.arguments.find((arg) =>
         typeCandidates.has(arg.nativeType.replace(/^const\s+/, '').trim()),
       );
@@ -95,25 +142,33 @@ function resolveDidCallbacks(
       } else {
         readCallbackSymbol ??= sym.symbol;
       }
-      callbackSourcePath ??= sym.definitionOwner;
+      matchedOwners.add(sym.definitionOwner);
     }
   }
 
-  if (!callbackSourcePath && (readCallbackSymbol || writeCallbackSymbol)) {
-    const byName = appSymbols.find(
-      (sym) => sym.symbol === readCallbackSymbol || sym.symbol === writeCallbackSymbol,
-    );
-    if (byName) callbackSourcePath = byName.definitionOwner;
+  if (matchedOwners.size === 1) {
+    return {
+      readCallbackSymbol,
+      writeCallbackSymbol,
+      callbackSourcePath: Array.from(matchedOwners)[0]!,
+      callbackResolutionStatus: 'resolved',
+    };
+  }
+  if (matchedOwners.size > 1) {
+    return {
+      readCallbackSymbol,
+      writeCallbackSymbol,
+      callbackSourcePath: null,
+      callbackResolutionStatus: 'ambiguous',
+    };
   }
 
-  if (!callbackSourcePath) {
-    const uniqueOwners = Array.from(new Set(appSymbols.map((sym) => sym.definitionOwner)));
-    if (uniqueOwners.length === 1) {
-      callbackSourcePath = uniqueOwners[0]!;
-    }
-  }
-
-  return { readCallbackSymbol, writeCallbackSymbol, callbackSourcePath };
+  return {
+    readCallbackSymbol,
+    writeCallbackSymbol,
+    callbackSourcePath: null,
+    callbackResolutionStatus: 'unresolved',
+  };
 }
 
 export function buildDiagnosticDids(
@@ -335,6 +390,7 @@ export function buildDiagnosticDids(
       readCallbackSymbol: resolvedCallbacks.readCallbackSymbol,
       writeCallbackSymbol: resolvedCallbacks.writeCallbackSymbol,
       callbackSourcePath: resolvedCallbacks.callbackSourcePath,
+      callbackResolutionStatus: resolvedCallbacks.callbackResolutionStatus,
     });
   }
 
@@ -386,6 +442,7 @@ export function buildDiagnosticDids(
       readCallbackSymbol: fallbackCallbacks.readCallbackSymbol,
       writeCallbackSymbol: fallbackCallbacks.writeCallbackSymbol,
       callbackSourcePath: fallbackCallbacks.callbackSourcePath,
+      callbackResolutionStatus: fallbackCallbacks.callbackResolutionStatus,
     });
   }
 

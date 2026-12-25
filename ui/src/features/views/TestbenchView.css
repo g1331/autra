@@ -1685,6 +1685,43 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+.tb-uds-historical-badge-inline {
+  height: 18px;
+  padding: 0 5px;
+  font-size: 10px;
+}
+.tb-uds-nrc-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--error) 45%, transparent);
+  background: var(--error-bg);
+  color: var(--error);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-uds-monitor-target-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-subtle, var(--surface));
+  font-size: 12px;
+  min-width: 0;
+}
+.tb-did-target-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+}
 .tb-did-readout-box {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1696,8 +1733,28 @@
   min-width: 0;
 }
 .tb-did-readout-box.is-historical {
-  border-style: dashed;
   border-color: var(--border-control);
+}
+.tb-did-readout-box.is-negative {
+  border-color: color-mix(in srgb, var(--error) 55%, var(--line));
+}
+.tb-did-readback-panel {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-subtle, var(--surface));
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tb-did-readback-panel.is-historical {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border-control));
+}
+.tb-did-readback-panel.is-negative {
+  border-color: color-mix(in srgb, var(--error) 45%, var(--line));
+  background: var(--error-bg);
 }
 .tb-did-readout-head {
   display: flex;
@@ -1722,6 +1779,20 @@
   grid-template-columns: 74px minmax(0, 1fr);
   gap: 4px 8px;
   font-size: 12px;
+}
+.tb-did-response-line,
+.tb-did-payload-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tb-did-nrc-desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--error);
+  line-height: 1.4;
 }
 .tb-did-length-inline {
   white-space: nowrap;

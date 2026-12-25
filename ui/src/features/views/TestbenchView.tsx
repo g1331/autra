@@ -2921,6 +2921,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   diag={diag}
                   udsHistory={udsHistory}
                   historicalUdsHistory={historicalUdsHistory}
+                  buildGeneration={c.testbenchBuildGeneration ?? 0}
+                  selectedDidTarget={effectiveDidTarget}
                   bufferBytes={diag?.bufferBytes ?? 64}
                   canInteract={canInteract}
                   onSendUds={handleSendUds}

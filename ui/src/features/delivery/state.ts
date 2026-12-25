@@ -22,9 +22,30 @@ import { stageDefaults } from './stages';
 
 export type TestbenchHistoricalUdsEntry = {
   response: UdsResponseView;
+  expectedBytes?: number | null;
   buildGeneration: number;
   buildFingerprint: string | null;
 };
+
+export function parseSingleDidReadRequest(requestHex: string | null | undefined): number | null {
+  if (typeof requestHex !== 'string') return null;
+  const trimmed = requestHex.trim();
+  if (!trimmed || trimmed === '-') return null;
+  const bytes: number[] = [];
+  for (const token of trimmed.split(/[\s,\-:;]+/)) {
+    if (!token) continue;
+    const hexPart = token.startsWith('0x') || token.startsWith('0X') ? token.slice(2) : token;
+    if (!hexPart || !/^[0-9a-fA-F]+$/.test(hexPart) || hexPart.length % 2 !== 0) {
+      return null;
+    }
+    for (let i = 0; i < hexPart.length; i += 2) {
+      bytes.push(Number.parseInt(hexPart.slice(i, i + 2), 16));
+      if (bytes.length > 3) return null;
+    }
+  }
+  if (bytes.length !== 3 || bytes[0] !== 0x22) return null;
+  return ((bytes[1]! << 8) | bytes[2]!) & 0xffff;
+}
 
 export type TestbenchDidTargetContext = {
   didHex: string;

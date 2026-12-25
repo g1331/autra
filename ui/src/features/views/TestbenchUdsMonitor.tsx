@@ -2,7 +2,11 @@ import { useId, useMemo, useState } from 'react';
 import { ChevronDown, Copy, RefreshCw, RotateCcw } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { TestbenchDiagnosticInfo, UdsResponseView } from '../../ipc/types';
-import type { TestbenchHistoricalUdsEntry } from '../delivery/state';
+import {
+  parseSingleDidReadRequest,
+  type TestbenchDidTargetContext,
+  type TestbenchHistoricalUdsEntry,
+} from '../delivery/state';
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { parseHexPayload } from './TestbenchView';
@@ -40,6 +44,8 @@ export function TestbenchUdsMonitor({
   diag,
   udsHistory,
   historicalUdsHistory = [],
+  buildGeneration = 0,
+  selectedDidTarget = null,
   bufferBytes,
   canInteract,
   onSendUds,
@@ -49,6 +55,8 @@ export function TestbenchUdsMonitor({
   diag?: TestbenchDiagnosticInfo | null;
   udsHistory: UdsResponseView[];
   historicalUdsHistory?: TestbenchHistoricalUdsEntry[];
+  buildGeneration?: number;
+  selectedDidTarget?: TestbenchDidTargetContext | null;
   bufferBytes: number;
   canInteract: boolean;
   onSendUds: (hex: string, label?: string) => void;
@@ -96,15 +104,60 @@ export function TestbenchUdsMonitor({
     return { item, decoded, clearedAfterRead };
   }, [udsHistory, diag]);
 
+  const monitorTargetDid = useMemo(() => {
+    if (selectedDidTarget?.didHex) {
+      const targetNum = selectedDidTarget.didNumeric;
+      const inCatalog =
+        targetNum != null
+          ? diag?.dids.find((d) => d.did === targetNum)
+          : diag?.dids.find(
+              (d) => d.hex.toUpperCase() === selectedDidTarget.didHex.trim().toUpperCase(),
+            );
+      if (inCatalog) {
+        return {
+          hex: inCatalog.hex,
+          name: inCatalog.name,
+          expectedBytes: inCatalog.byteLength,
+        };
+      }
+      return {
+        hex: selectedDidTarget.didHex,
+        name: selectedDidTarget.didName,
+        expectedBytes: selectedDidTarget.expectedByteLength,
+      };
+    }
+    const firstHistDid = historicalUdsHistory
+      .map((entry) => parseSingleDidReadRequest(entry.response.requestHex))
+      .find((did): did is number => did !== null);
+    if (firstHistDid != null) {
+      const inCatalog = diag?.dids.find((d) => d.did === firstHistDid);
+      if (inCatalog) {
+        return {
+          hex: inCatalog.hex,
+          name: inCatalog.name,
+          expectedBytes: inCatalog.byteLength,
+        };
+      }
+    }
+    return null;
+  }, [selectedDidTarget, diag, historicalUdsHistory]);
+
   const displayHistory = useMemo(
     () => [
-      ...udsHistory.map((item) => ({ item, historical: false as const })),
+      ...udsHistory.map((item) => ({
+        item,
+        historical: false as const,
+        entryBuildGeneration: buildGeneration > 0 ? buildGeneration : null,
+        archivedExpectedBytes: undefined as number | null | undefined,
+      })),
       ...historicalUdsHistory.map((entry) => ({
         item: entry.response,
         historical: true as const,
+        entryBuildGeneration: entry.buildGeneration > 0 ? entry.buildGeneration : null,
+        archivedExpectedBytes: entry.expectedBytes ?? null,
       })),
     ],
-    [udsHistory, historicalUdsHistory],
+    [udsHistory, historicalUdsHistory, buildGeneration],
   );
 
   return (
@@ -486,349 +539,438 @@ export function TestbenchUdsMonitor({
 
       {/* UDS Exchange History Feed */}
       <div className="tb-uds-detail">
+        {buildGeneration > 0 && (selectedDidTarget != null || historicalUdsHistory.length > 0) ? (
+          <div
+            className="tb-uds-monitor-target-bar mono"
+            data-testid="tb-uds-monitor-current-target"
+          >
+            <span className="tb-did-target-label">
+              {t('editor.testbench.didCurrentTargetLabel')}
+            </span>
+            <span className="role-tag mono" data-testid="tb-uds-monitor-current-build">
+              {t('editor.testbench.didBuildContext', { gen: buildGeneration })}
+            </span>
+            {monitorTargetDid ? (
+              <>
+                <span className="cell-strong">{monitorTargetDid.hex}</span>
+                <span className="tb-byte-badge" data-testid="tb-uds-monitor-expected-len">
+                  {monitorTargetDid.expectedBytes != null
+                    ? t('editor.testbench.didExpectedLength', {
+                        bytes: monitorTargetDid.expectedBytes,
+                      })
+                    : t('editor.testbench.didExpectedLengthUnknown')}
+                </span>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
         {displayHistory.length > 0 ? (
-          displayHistory.map(({ item, historical }, idx) => {
-            const asciiDid = decodePrintableAsciiFromHex(item.didDataHex);
-            const nrc = item.nrcCode;
-            const decodedSnapshot = resolveUdsSnapshotView(item, diag);
-            const expectedDidBytes =
-              item.did != null
-                ? (diag?.dids.find((d) => d.did === item.did)?.byteLength ?? null)
-                : null;
-            const parsedDidData = item.didDataHex != null ? parseHexPayload(item.didDataHex) : null;
-            const actualDidBytes = parsedDidData?.ok ? parsedDidData.bytes.length : null;
-            const didLengthText =
-              actualDidBytes != null && expectedDidBytes != null
-                ? t('editor.testbench.didActualExpectedLength', {
-                    actual: actualDidBytes,
-                    expected: expectedDidBytes,
-                  })
-                : expectedDidBytes != null
-                  ? t('editor.testbench.didExpectedLength', { bytes: expectedDidBytes })
-                  : actualDidBytes != null
-                    ? t('editor.testbench.didActualLengthOnly', { actual: actualDidBytes })
-                    : null;
-            return (
-              <div
-                key={`${historical ? 'hist' : 'live'}-${item.epochMs}-${item.requestHex}-${idx}`}
-                className={`tb-uds-card${
-                  historical
-                    ? ' is-historical'
-                    : item.status === 'positive'
-                      ? ' is-positive'
-                      : item.status === 'negative'
-                        ? ' is-negative'
-                        : ''
-                }`}
-                data-testid={`tb-uds-card-${idx}`}
-                data-historical={historical ? 'true' : undefined}
-              >
-                <div className="tb-alert-head">
-                  <div className="tb-uds-card-title-group">
-                    <strong className="mono">{udsStatusLabel(item.status, t)}</strong>
-                    {historical ? (
-                      <span
-                        className="tb-uds-historical-badge"
-                        data-testid={`tb-uds-historical-badge-${idx}`}
-                      >
-                        {t('editor.testbench.udsHistoricalBuildBadge')}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="tb-uds-card-actions">
-                    <span className="role-tag mono">
-                      SID 0x{item.serviceId.toString(16).toUpperCase().padStart(2, '0')}
-                      {nrc != null
-                        ? ` · NRC 0x${nrc.toString(16).toUpperCase().padStart(2, '0')}`
-                        : ''}
-                    </span>
-                    <span className="mono secondary">{item.epochMs} ms</span>
-                    {item.frameCount > 1 ? (
-                      <span className="role-tag mono">
-                        {t('editor.testbench.udsFramesBadge', { count: item.frameCount })}
-                      </span>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="ghost-button tb-jump-btn"
-                      disabled={!canInteract}
-                      title={
-                        !canInteract ? t('editor.testbench.didReadDisabledNotRunning') : undefined
-                      }
-                      onClick={() => onSendUds(item.requestHex, 'Resend UDS')}
-                    >
-                      <RotateCcw size={12} aria-hidden="true" />
-                      {t('editor.testbench.udsResend')}
-                    </button>
-                  </div>
-                </div>
-
-                {item.rcrrpCount > 0 ? (
-                  <div className="tb-uds-rcrrp-note mono" data-testid="tb-uds-rcrrp-note">
-                    {t('editor.testbench.udsRcrrpNote', { count: item.rcrrpCount })}
-                  </div>
-                ) : null}
-
-                <div className="tb-uds-kv">
-                  <span className="tb-uds-k">{t('editor.testbench.udsRequestBytes')}</span>
-                  <span className="tb-uds-v mono">
-                    {item.requestHex}{' '}
-                    <button
-                      type="button"
-                      className="ghost-button tb-jump-btn"
-                      aria-label={t('editor.testbench.copyHex')}
-                      onClick={() => copyText(item.requestHex)}
-                    >
-                      <Copy size={11} aria-hidden="true" />
-                    </button>
-                  </span>
-                  <span className="tb-uds-k">{t('editor.testbench.udsResponseBytes')}</span>
-                  <span className="tb-uds-v mono">
-                    {item.responseHex ?? '—'}
-                    {item.responseHex ? (
-                      <>
-                        {' '}
-                        <button
-                          type="button"
-                          className="ghost-button tb-jump-btn"
-                          aria-label={t('editor.testbench.copyHex')}
-                          onClick={() => copyText(item.responseHex!)}
+          displayHistory.map(
+            ({ item, historical, entryBuildGeneration, archivedExpectedBytes }, idx) => {
+              const asciiDid = decodePrintableAsciiFromHex(item.didDataHex);
+              const nrc = item.nrcCode;
+              const decodedSnapshot = resolveUdsSnapshotView(item, diag);
+              // Restrict single-DID expected-vs-actual length comparison strictly to verified
+              // 3-byte single-DID 0x22 reads (`22 XX YY`), never multi-DID raw requests.
+              const singleDidRequestId = parseSingleDidReadRequest(item.requestHex);
+              const isVerifiedSingleDidRead =
+                singleDidRequestId !== null &&
+                item.status === 'positive' &&
+                item.responseSid === 0x62 &&
+                item.did === singleDidRequestId &&
+                item.didDataHex != null;
+              const expectedDidBytes = !isVerifiedSingleDidRead
+                ? null
+                : historical
+                  ? (archivedExpectedBytes ?? null)
+                  : (diag?.dids.find((d) => d.did === singleDidRequestId)?.byteLength ?? null);
+              const parsedDidData =
+                isVerifiedSingleDidRead && item.didDataHex != null
+                  ? parseHexPayload(item.didDataHex)
+                  : null;
+              const actualDidBytes = parsedDidData?.ok ? parsedDidData.bytes.length : null;
+              const didLengthText = !isVerifiedSingleDidRead
+                ? null
+                : historical
+                  ? actualDidBytes != null && expectedDidBytes != null
+                    ? t('editor.testbench.didActualExpectedAtReadLength', {
+                        actual: actualDidBytes,
+                        expected: expectedDidBytes,
+                      })
+                    : actualDidBytes != null
+                      ? t('editor.testbench.didActualLengthOnly', { actual: actualDidBytes })
+                      : null
+                  : actualDidBytes != null && expectedDidBytes != null
+                    ? t('editor.testbench.didActualExpectedLength', {
+                        actual: actualDidBytes,
+                        expected: expectedDidBytes,
+                      })
+                    : actualDidBytes != null
+                      ? t('editor.testbench.didActualLengthOnly', { actual: actualDidBytes })
+                      : null;
+              const historicalBadgeText =
+                entryBuildGeneration != null
+                  ? t('editor.testbench.udsHistoricalBuildGenBadge', { gen: entryBuildGeneration })
+                  : t('editor.testbench.udsHistoricalBuildBadge');
+              const historicalInlineText =
+                entryBuildGeneration != null
+                  ? t('editor.testbench.udsHistoricalSourceInline', { gen: entryBuildGeneration })
+                  : t('editor.testbench.udsHistoricalSourceInlineGeneric');
+              return (
+                <div
+                  key={`${historical ? 'hist' : 'live'}-${item.epochMs}-${item.requestHex}-${idx}`}
+                  className={`tb-uds-card${
+                    historical
+                      ? ' is-historical'
+                      : item.status === 'positive'
+                        ? ' is-positive'
+                        : item.status === 'negative'
+                          ? ' is-negative'
+                          : ''
+                  }`}
+                  data-testid={`tb-uds-card-${idx}`}
+                  data-historical={historical ? 'true' : undefined}
+                >
+                  <div className="tb-alert-head">
+                    <div className="tb-uds-card-title-group">
+                      <strong className="mono">{udsStatusLabel(item.status, t)}</strong>
+                      {historical ? (
+                        <span
+                          className="tb-uds-historical-badge"
+                          data-testid={`tb-uds-historical-badge-${idx}`}
                         >
-                          <Copy size={11} aria-hidden="true" />
-                        </button>
-                      </>
-                    ) : null}
-                  </span>
-
-                  {item.didHex ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedDid')}</span>
-                      <span className="tb-uds-v mono">
-                        {item.didHex}
-                        {item.didDataHex != null ? `: ${item.didDataHex}` : ' (OK)'}
-                        {item.didDecodedU32 != null
-                          ? ` (uint32 = ${item.didDecodedU32} / 0x${item.didDecodedU32.toString(16).toUpperCase().padStart(8, '0')})`
-                          : ''}
-                        {asciiDid ? ` · "${asciiDid}"` : ''}
-                      </span>
-                      {didLengthText ? (
-                        <>
-                          <span className="tb-uds-k">
-                            {t('editor.testbench.udsExpectedLength')}
-                          </span>
-                          <span className="tb-uds-v mono" data-testid={`tb-uds-card-length-${idx}`}>
-                            {didLengthText}
-                          </span>
-                        </>
-                      ) : null}
-                    </>
-                  ) : null}
-
-                  {item.sessionId != null && item.serviceId === 0x10 ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedSession')}</span>
-                      <span className="tb-uds-v mono">
-                        {item.sessionId === 0x01
-                          ? t('editor.testbench.sessionDefault')
-                          : item.sessionId === 0x02
-                            ? t('editor.testbench.sessionProgramming')
-                            : item.sessionId === 0x03
-                              ? t('editor.testbench.sessionExtended')
-                              : t('editor.testbench.sessionOther', {
-                                  code: `0x${item.sessionId.toString(16).toUpperCase().padStart(2, '0')}`,
-                                })}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.p2Ms != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsTiming')}</span>
-                      <span className="tb-uds-v mono">
-                        P2 = {item.p2Ms} ms · P2* = {item.p2StarMs ?? 0} ms
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.bootloaderHandoffReady ? (
-                    <>
-                      <span className="tb-uds-k">
-                        {t('editor.testbench.udsDecodedBootHandoff')}
-                      </span>
-                      <span className="tb-uds-v tb-meta-ok" data-testid="tb-uds-decoded-boot-ready">
-                        {t('editor.testbench.udsDecodedBootHandoffReady')}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.commControlType != null ? (
-                    <>
-                      <span className="tb-uds-k">
-                        {t('editor.testbench.udsDecodedCommControl')}
-                      </span>
-                      <span className="tb-uds-v mono" data-testid="tb-uds-decoded-comm-control">
-                        {formatCommControlModeShort(item.commControlType)}
-                        {item.commControlCommType != null
-                          ? ` · ${formatCommControlTypeShort(item.commControlCommType)}`
-                          : ''}
-                        {item.commControlSubnet != null
-                          ? ` · ${formatCommControlSubnetShort(item.commControlSubnet)}`
-                          : ''}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.ecuResetType != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedEcuReset')}</span>
-                      <span className="tb-uds-v mono" data-testid="tb-uds-decoded-ecu-reset">
-                        0x{item.ecuResetType.toString(16).toUpperCase().padStart(2, '0')}{' '}
-                        {formatEcuResetName(item.ecuResetType)}
-                        {item.powerDownTime != null
-                          ? ` · ${formatPowerDownTimeLabel(item.powerDownTime, t)}`
-                          : ''}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.securitySeedHex != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedSeed')}</span>
-                      <span className="tb-uds-v mono">{item.securitySeedHex}</span>
-                    </>
-                  ) : null}
-
-                  {item.securityUnlockedLevel != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedUnlocked')}</span>
-                      <span className="tb-uds-v mono tb-meta-ok">
-                        Level {item.securityUnlockedLevel}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.routineIdHex ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedRoutine')}</span>
-                      <span className="tb-uds-v mono">
-                        {item.routineIdHex} (sub 0x
-                        {(item.routineSubfunction ?? 0).toString(16).toUpperCase().padStart(2, '0')}
-                        ){item.routineStatusHex ? ` → ${item.routineStatusHex}` : ''}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.dtcCount != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedDtcCount')}</span>
-                      <span className="tb-uds-v mono">
-                        {item.dtcCount}
-                        {item.dtcStatusAvailabilityMask != null
-                          ? ` (mask 0x${item.dtcStatusAvailabilityMask.toString(16).toUpperCase().padStart(2, '0')})`
-                          : ''}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {decodedSnapshot ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedSnapshot')}</span>
-                      <span className="tb-uds-v mono">
-                        {decodedSnapshot.records.length > 0
-                          ? t('editor.testbench.udsDecodedSnapshotCount', {
-                              dtc: decodedSnapshot.dtcHex,
-                              status: `0x${decodedSnapshot.statusByte.toString(16).toUpperCase().padStart(2, '0')}`,
-                              count: decodedSnapshot.records.length,
-                            })
-                          : t('editor.testbench.udsDecodedSnapshotEmpty', {
-                              dtc: decodedSnapshot.dtcHex,
-                              status: `0x${decodedSnapshot.statusByte.toString(16).toUpperCase().padStart(2, '0')}`,
-                            })}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {item.responseSid === 0x54 ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedDtcClear')}</span>
-                      <span className="tb-uds-v">{t('editor.testbench.udsDecodedDtcClearOk')}</span>
-                    </>
-                  ) : null}
-
-                  {item.dtcSettingOn != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsDecodedDtcSetting')}</span>
-                      <span className="tb-uds-v mono">
-                        {item.dtcSettingOn ? 'ON (0x01)' : 'OFF (0x02)'}
-                      </span>
-                    </>
-                  ) : null}
-
-                  {nrc != null ? (
-                    <>
-                      <span className="tb-uds-k">{t('editor.testbench.udsNrcExplain')}</span>
-                      <span className="tb-uds-v">
-                        <span className="mono">{item.nrcName}</span> —{' '}
-                        {language === 'en' ? item.nrcDescriptionEn : item.nrcDescriptionZh}
-                      </span>
-                    </>
-                  ) : null}
-                </div>
-
-                {/* 1-Click NRC Remediation Actions */}
-                {nrc === 0x7e ||
-                nrc === 0x7f ||
-                nrc === 0x33 ||
-                nrc === 0x36 ||
-                nrc === 0x37 ||
-                nrc === 0x14 ? (
-                  <div
-                    className="tb-nrc-guide-bar"
-                    data-testid={`tb-nrc-helper-${nrc.toString(16)}`}
-                  >
-                    {nrc === 0x14 ? (
-                      <span className="secondary">
-                        {t('editor.testbench.udsNrc14Hint', { max: bufferBytes })}
-                      </span>
-                    ) : (
-                      <span className="secondary" />
-                    )}
-                    <div className="tb-uds-inline">
-                      {nrc === 0x7e || nrc === 0x7f ? (
-                        <button
-                          type="button"
-                          disabled={!canInteract}
-                          onClick={() => onSendUds('10 03', 'Extended Session')}
-                          data-testid="tb-nrc-action-ext-session"
+                          {historicalBadgeText}
+                        </span>
+                      ) : entryBuildGeneration != null ? (
+                        <span
+                          className="role-tag mono"
+                          data-testid={`tb-uds-live-build-badge-${idx}`}
                         >
-                          {t('editor.testbench.udsActionSwitchExt')}
-                        </button>
-                      ) : null}
-                      {nrc === 0x33 ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectUdsTab('session')}
-                          data-testid="tb-nrc-action-go-unlock"
-                        >
-                          {t('editor.testbench.udsActionGoUnlock')}
-                        </button>
-                      ) : null}
-                      {nrc === 0x36 || nrc === 0x37 ? (
-                        <button
-                          type="button"
-                          disabled={!canInteract}
-                          onClick={() => onStepMs(5000)}
-                          data-testid="tb-nrc-action-step-5000"
-                        >
-                          {t('editor.testbench.udsActionStep5s')}
-                        </button>
+                          {t('editor.testbench.didBuildContext', { gen: entryBuildGeneration })}
+                        </span>
                       ) : null}
                     </div>
+                    <div className="tb-uds-card-actions">
+                      <span className="role-tag mono">
+                        SID 0x{item.serviceId.toString(16).toUpperCase().padStart(2, '0')}
+                        {nrc != null
+                          ? ` · NRC 0x${nrc.toString(16).toUpperCase().padStart(2, '0')}`
+                          : ''}
+                      </span>
+                      <span className="mono secondary">{item.epochMs} ms</span>
+                      {item.frameCount > 1 ? (
+                        <span className="role-tag mono">
+                          {t('editor.testbench.udsFramesBadge', { count: item.frameCount })}
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="ghost-button tb-jump-btn"
+                        disabled={!canInteract}
+                        title={
+                          !canInteract ? t('editor.testbench.didReadDisabledNotRunning') : undefined
+                        }
+                        onClick={() => onSendUds(item.requestHex, 'Resend UDS')}
+                      >
+                        <RotateCcw size={12} aria-hidden="true" />
+                        {t('editor.testbench.udsResend')}
+                      </button>
+                    </div>
                   </div>
-                ) : null}
-              </div>
-            );
-          })
+
+                  {item.rcrrpCount > 0 ? (
+                    <div className="tb-uds-rcrrp-note mono" data-testid="tb-uds-rcrrp-note">
+                      {t('editor.testbench.udsRcrrpNote', { count: item.rcrrpCount })}
+                    </div>
+                  ) : null}
+
+                  <div className="tb-uds-kv">
+                    <span className="tb-uds-k">{t('editor.testbench.udsRequestBytes')}</span>
+                    <span className="tb-uds-v mono">
+                      {item.requestHex}{' '}
+                      <button
+                        type="button"
+                        className="ghost-button tb-jump-btn"
+                        aria-label={t('editor.testbench.copyHex')}
+                        onClick={() => copyText(item.requestHex)}
+                      >
+                        <Copy size={11} aria-hidden="true" />
+                      </button>
+                    </span>
+                    <span className="tb-uds-k">{t('editor.testbench.udsResponseBytes')}</span>
+                    <span className="tb-uds-v mono">
+                      {item.responseHex ?? '—'}
+                      {item.responseHex ? (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            className="ghost-button tb-jump-btn"
+                            aria-label={t('editor.testbench.copyHex')}
+                            onClick={() => copyText(item.responseHex!)}
+                          >
+                            <Copy size={11} aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : null}
+                    </span>
+
+                    {item.didHex ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedDid')}</span>
+                        <span className="tb-uds-v tb-did-payload-line mono">
+                          {historical ? (
+                            <span
+                              className="tb-uds-historical-badge tb-uds-historical-badge-inline"
+                              data-testid={`tb-uds-card-payload-historical-${idx}`}
+                            >
+                              {historicalInlineText}
+                            </span>
+                          ) : null}
+                          <span>
+                            {item.didHex}
+                            {item.didDataHex != null ? `: ${item.didDataHex}` : ' (OK)'}
+                            {item.didDecodedU32 != null
+                              ? ` (uint32 = ${item.didDecodedU32} / 0x${item.didDecodedU32.toString(16).toUpperCase().padStart(8, '0')})`
+                              : ''}
+                            {asciiDid ? ` · "${asciiDid}"` : ''}
+                          </span>
+                        </span>
+                        {didLengthText ? (
+                          <>
+                            <span className="tb-uds-k">
+                              {historical
+                                ? t('editor.testbench.udsHistoricalLengthLabel')
+                                : t('editor.testbench.udsExpectedLength')}
+                            </span>
+                            <span
+                              className="tb-uds-v mono"
+                              data-testid={`tb-uds-card-length-${idx}`}
+                            >
+                              {didLengthText}
+                            </span>
+                          </>
+                        ) : null}
+                      </>
+                    ) : null}
+
+                    {item.sessionId != null && item.serviceId === 0x10 ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedSession')}</span>
+                        <span className="tb-uds-v mono">
+                          {item.sessionId === 0x01
+                            ? t('editor.testbench.sessionDefault')
+                            : item.sessionId === 0x02
+                              ? t('editor.testbench.sessionProgramming')
+                              : item.sessionId === 0x03
+                                ? t('editor.testbench.sessionExtended')
+                                : t('editor.testbench.sessionOther', {
+                                    code: `0x${item.sessionId.toString(16).toUpperCase().padStart(2, '0')}`,
+                                  })}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.p2Ms != null ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsTiming')}</span>
+                        <span className="tb-uds-v mono">
+                          P2 = {item.p2Ms} ms · P2* = {item.p2StarMs ?? 0} ms
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.bootloaderHandoffReady ? (
+                      <>
+                        <span className="tb-uds-k">
+                          {t('editor.testbench.udsDecodedBootHandoff')}
+                        </span>
+                        <span
+                          className="tb-uds-v tb-meta-ok"
+                          data-testid="tb-uds-decoded-boot-ready"
+                        >
+                          {t('editor.testbench.udsDecodedBootHandoffReady')}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.commControlType != null ? (
+                      <>
+                        <span className="tb-uds-k">
+                          {t('editor.testbench.udsDecodedCommControl')}
+                        </span>
+                        <span className="tb-uds-v mono" data-testid="tb-uds-decoded-comm-control">
+                          {formatCommControlModeShort(item.commControlType)}
+                          {item.commControlCommType != null
+                            ? ` · ${formatCommControlTypeShort(item.commControlCommType)}`
+                            : ''}
+                          {item.commControlSubnet != null
+                            ? ` · ${formatCommControlSubnetShort(item.commControlSubnet)}`
+                            : ''}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.ecuResetType != null ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedEcuReset')}</span>
+                        <span className="tb-uds-v mono" data-testid="tb-uds-decoded-ecu-reset">
+                          0x{item.ecuResetType.toString(16).toUpperCase().padStart(2, '0')}{' '}
+                          {formatEcuResetName(item.ecuResetType)}
+                          {item.powerDownTime != null
+                            ? ` · ${formatPowerDownTimeLabel(item.powerDownTime, t)}`
+                            : ''}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.securitySeedHex != null ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedSeed')}</span>
+                        <span className="tb-uds-v mono">{item.securitySeedHex}</span>
+                      </>
+                    ) : null}
+
+                    {item.securityUnlockedLevel != null ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedUnlocked')}</span>
+                        <span className="tb-uds-v mono tb-meta-ok">
+                          Level {item.securityUnlockedLevel}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.routineIdHex ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedRoutine')}</span>
+                        <span className="tb-uds-v mono">
+                          {item.routineIdHex} (sub 0x
+                          {(item.routineSubfunction ?? 0)
+                            .toString(16)
+                            .toUpperCase()
+                            .padStart(2, '0')}
+                          ){item.routineStatusHex ? ` → ${item.routineStatusHex}` : ''}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.dtcCount != null ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedDtcCount')}</span>
+                        <span className="tb-uds-v mono">
+                          {item.dtcCount}
+                          {item.dtcStatusAvailabilityMask != null
+                            ? ` (mask 0x${item.dtcStatusAvailabilityMask.toString(16).toUpperCase().padStart(2, '0')})`
+                            : ''}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {decodedSnapshot ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedSnapshot')}</span>
+                        <span className="tb-uds-v mono">
+                          {decodedSnapshot.records.length > 0
+                            ? t('editor.testbench.udsDecodedSnapshotCount', {
+                                dtc: decodedSnapshot.dtcHex,
+                                status: `0x${decodedSnapshot.statusByte.toString(16).toUpperCase().padStart(2, '0')}`,
+                                count: decodedSnapshot.records.length,
+                              })
+                            : t('editor.testbench.udsDecodedSnapshotEmpty', {
+                                dtc: decodedSnapshot.dtcHex,
+                                status: `0x${decodedSnapshot.statusByte.toString(16).toUpperCase().padStart(2, '0')}`,
+                              })}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.responseSid === 0x54 ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsDecodedDtcClear')}</span>
+                        <span className="tb-uds-v">
+                          {t('editor.testbench.udsDecodedDtcClearOk')}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {item.dtcSettingOn != null ? (
+                      <>
+                        <span className="tb-uds-k">
+                          {t('editor.testbench.udsDecodedDtcSetting')}
+                        </span>
+                        <span className="tb-uds-v mono">
+                          {item.dtcSettingOn ? 'ON (0x01)' : 'OFF (0x02)'}
+                        </span>
+                      </>
+                    ) : null}
+
+                    {nrc != null ? (
+                      <>
+                        <span className="tb-uds-k">{t('editor.testbench.udsNrcExplain')}</span>
+                        <span className="tb-uds-v">
+                          <span className="mono">{item.nrcName}</span> —{' '}
+                          {language === 'en' ? item.nrcDescriptionEn : item.nrcDescriptionZh}
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+
+                  {/* 1-Click NRC Remediation Actions */}
+                  {nrc === 0x7e ||
+                  nrc === 0x7f ||
+                  nrc === 0x33 ||
+                  nrc === 0x36 ||
+                  nrc === 0x37 ||
+                  nrc === 0x14 ? (
+                    <div
+                      className="tb-nrc-guide-bar"
+                      data-testid={`tb-nrc-helper-${nrc.toString(16)}`}
+                    >
+                      {nrc === 0x14 ? (
+                        <span className="secondary">
+                          {t('editor.testbench.udsNrc14Hint', { max: bufferBytes })}
+                        </span>
+                      ) : (
+                        <span className="secondary" />
+                      )}
+                      <div className="tb-uds-inline">
+                        {nrc === 0x7e || nrc === 0x7f ? (
+                          <button
+                            type="button"
+                            disabled={!canInteract}
+                            onClick={() => onSendUds('10 03', 'Extended Session')}
+                            data-testid="tb-nrc-action-ext-session"
+                          >
+                            {t('editor.testbench.udsActionSwitchExt')}
+                          </button>
+                        ) : null}
+                        {nrc === 0x33 ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectUdsTab('session')}
+                            data-testid="tb-nrc-action-go-unlock"
+                          >
+                            {t('editor.testbench.udsActionGoUnlock')}
+                          </button>
+                        ) : null}
+                        {nrc === 0x36 || nrc === 0x37 ? (
+                          <button
+                            type="button"
+                            disabled={!canInteract}
+                            onClick={() => onStepMs(5000)}
+                            data-testid="tb-nrc-action-step-5000"
+                          >
+                            {t('editor.testbench.udsActionStep5s')}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            },
+          )
         ) : (
           <p className="tb-empty">{t('editor.testbench.emptyUds')}</p>
         )}

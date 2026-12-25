@@ -3,6 +3,8 @@ import { message } from '../../i18n';
 import type {
   ExternalReloadMode,
   TestbenchChannelMode,
+  TestbenchSessionSnapshot,
+  UdsResponseView,
   VirtualEcuBridgeStartRequest,
   VirtualEcuBusOffRequest,
   VirtualEcuCanRequest,
@@ -21,14 +23,32 @@ import type { WorkbenchSession } from '../../app/session';
 import { projectNeedsSave } from '../project/state';
 import { errorText } from '../../shared/ui/forms';
 import { native } from '../../ipc/native';
+import { parseSingleDidReadRequest } from './state';
 
 interface Dependencies {
   run: RunOperation;
 }
 
+type CapturedUdsEntryMeta = {
+  expectedBytes: number | null;
+  buildGeneration: number;
+  buildFingerprint: string | null;
+};
+
+function resolveCatalogExpectedBytes(
+  response: UdsResponseView,
+  snapshot: TestbenchSessionSnapshot | null,
+): number | null {
+  const singleDid = parseSingleDidReadRequest(response.requestHex);
+  if (singleDid === null) return null;
+  const dids = snapshot?.catalog?.diagnostic?.dids ?? [];
+  return dids.find((item) => item.did === singleDid)?.byteLength ?? null;
+}
+
 export function createTestbenchActions(session: WorkbenchSession, dependencies: Dependencies) {
   const { run } = dependencies;
   const { call, stateRef, patchState } = session;
+  const liveUdsMeta = new WeakMap<UdsResponseView, CapturedUdsEntryMeta>();
 
   async function refreshTestbenchStatus() {
     if (!native || !stateRef.current.workspace || !session.capabilitiesRef.current?.hasWorkspace)
@@ -98,11 +118,18 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         const prevGeneration = current.testbenchBuildGeneration ?? 0;
         const prevFingerprint =
           current.testbenchBuildFingerprint ?? current.testbenchSnapshot?.sessionId ?? null;
-        const archivedFromPrev = prevLiveHistory.map((response) => ({
-          response,
-          buildGeneration: prevGeneration,
-          buildFingerprint: prevFingerprint,
-        }));
+        const archivedFromPrev = prevLiveHistory.map((response) => {
+          const captured = liveUdsMeta.get(response);
+          return {
+            response,
+            expectedBytes:
+              captured !== undefined
+                ? captured.expectedBytes
+                : resolveCatalogExpectedBytes(response, current.testbenchSnapshot),
+            buildGeneration: captured?.buildGeneration ?? prevGeneration,
+            buildFingerprint: captured?.buildFingerprint ?? prevFingerprint,
+          };
+        });
         const nextHistorical = [
           ...archivedFromPrev,
           ...(current.testbenchHistoricalUdsHistory ?? []),
@@ -347,7 +374,22 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         }
       },
       (result) => {
-        const prev = stateRef.current.testbenchUdsHistory;
+        const current = stateRef.current;
+        if (result.udsResponse) {
+          liveUdsMeta.set(result.udsResponse, {
+            expectedBytes: resolveCatalogExpectedBytes(
+              result.udsResponse,
+              result.snapshot ?? current.testbenchSnapshot,
+            ),
+            buildGeneration: current.testbenchBuildGeneration ?? 0,
+            buildFingerprint:
+              current.testbenchBuildFingerprint ??
+              result.snapshot?.sessionId ??
+              current.testbenchSnapshot?.sessionId ??
+              null,
+          });
+        }
+        const prev = current.testbenchUdsHistory;
         const nextHistory = result.udsResponse ? [result.udsResponse, ...prev].slice(0, 30) : prev;
         patchState({
           testbenchSnapshot: result.snapshot,
@@ -504,7 +546,22 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         }
       },
       (result) => {
-        const prev = stateRef.current.testbenchUdsHistory;
+        const current = stateRef.current;
+        if (result.udsResponse) {
+          liveUdsMeta.set(result.udsResponse, {
+            expectedBytes: resolveCatalogExpectedBytes(
+              result.udsResponse,
+              result.snapshot ?? current.testbenchSnapshot,
+            ),
+            buildGeneration: current.testbenchBuildGeneration ?? 0,
+            buildFingerprint:
+              current.testbenchBuildFingerprint ??
+              result.snapshot?.sessionId ??
+              current.testbenchSnapshot?.sessionId ??
+              null,
+          });
+        }
+        const prev = current.testbenchUdsHistory;
         const nextHistory = result.udsResponse ? [result.udsResponse, ...prev].slice(0, 30) : prev;
         patchState({
           testbenchSnapshot: result.snapshot,

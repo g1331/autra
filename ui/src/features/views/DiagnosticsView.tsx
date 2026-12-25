@@ -218,28 +218,36 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   }, [diag.dids, selectedDidId]);
 
   const appNotInitialized = Boolean(c.workspace && c.workspace.applicationInitialized === false);
+  const hasNativeAccess = Boolean(c.native);
   const projectRoot = c.capabilities?.projectPaths?.projectRoot ?? null;
   const resolveCallbackSourceId = (did: DiagnosticDidView): string | null => {
-    const rel = did.callbackSourcePath;
-    if (!rel || !c.projection?.sources?.length) return null;
-    const normalized = rel.replace(/\\/g, '/').toLowerCase();
+    if (did.callbackResolutionStatus !== 'resolved' || !did.callbackSourcePath) return null;
+    if (!c.projection?.sources?.length) return null;
+    const normalized = did.callbackSourcePath.replace(/\\/g, '/').toLowerCase();
     const matched = c.projection.sources.find((src) => {
       const candidate = src.path.replace(/\\/g, '/').toLowerCase();
       return candidate === normalized || candidate.endsWith(`/${normalized}`);
     });
     return matched?.sourceId ?? null;
   };
+  const selectedDidCallbackResolved = Boolean(
+    selectedDid &&
+    selectedDid.callbackResolutionStatus === 'resolved' &&
+    selectedDid.callbackSourcePath,
+  );
   const selectedDidCallbackSourceId = selectedDid ? resolveCallbackSourceId(selectedDid) : null;
   const selectedDidCallbackAbsPath =
-    selectedDid && projectRoot
-      ? joinProjectPath(projectRoot, selectedDid.callbackSourcePath ?? 'application')
+    selectedDid && selectedDidCallbackResolved && projectRoot && selectedDid.callbackSourcePath
+      ? joinProjectPath(projectRoot, selectedDid.callbackSourcePath)
       : null;
   const canImplementCallback = Boolean(
     selectedDid &&
     !c.busy &&
+    hasNativeAccess &&
     (appNotInitialized
       ? typeof c.previewApplicationInitialization === 'function'
-      : Boolean(
+      : selectedDidCallbackResolved &&
+        Boolean(
           (selectedDidCallbackSourceId && typeof c.readSource === 'function') ||
           (selectedDidCallbackAbsPath && typeof c.openInFileManager === 'function'),
         )),
@@ -247,25 +255,33 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const implementCallbackTitle = !selectedDid
     ? undefined
     : appNotInitialized
-      ? t('editor.diag.implementCallbackInitTitle')
-      : !canImplementCallback
+      ? !hasNativeAccess || typeof c.previewApplicationInitialization !== 'function'
         ? t('editor.diag.implementCallbackUnavailable')
-        : t('editor.diag.implementCallbackOpenTitle', {
-            path: selectedDid.callbackSourcePath ?? 'application/',
-          });
+        : t('editor.diag.implementCallbackInitTitle')
+      : selectedDid.callbackResolutionStatus === 'ambiguous'
+        ? t('editor.diag.implementCallbackAmbiguousTitle')
+        : !selectedDidCallbackResolved
+          ? t('editor.diag.implementCallbackUnresolvedTitle')
+          : !canImplementCallback
+            ? t('editor.diag.implementCallbackUnavailable')
+            : t('editor.diag.implementCallbackOpenTitle', {
+                path: selectedDid.callbackSourcePath!,
+              });
 
   const handleImplementCallback = (did: DiagnosticDidView) => {
+    if (!hasNativeAccess || c.busy) return;
     if (appNotInitialized) {
       void c.previewApplicationInitialization?.();
       return;
     }
+    if (did.callbackResolutionStatus !== 'resolved' || !did.callbackSourcePath) return;
     const sourceId = resolveCallbackSourceId(did);
     if (sourceId && typeof c.readSource === 'function') {
       void c.readSource(sourceId);
       return;
     }
     if (projectRoot && typeof c.openInFileManager === 'function') {
-      const targetPath = joinProjectPath(projectRoot, did.callbackSourcePath ?? 'application');
+      const targetPath = joinProjectPath(projectRoot, did.callbackSourcePath);
       void c.openInFileManager(targetPath);
     }
   };
@@ -914,6 +930,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                       <span
                         className="mono diag-did-detail-callback"
                         data-testid="diag-did-detail-callback"
+                        data-resolution={selectedDid.callbackResolutionStatus}
                         title={
                           [
                             selectedDid.readCallbackSymbol,
@@ -926,13 +943,29 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                       >
                         {appNotInitialized
                           ? t('editor.diag.didCallbackUnassigned')
-                          : [
-                              selectedDid.readCallbackSymbol,
-                              selectedDid.writeCallbackSymbol,
-                              selectedDid.callbackSourcePath,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') || t('editor.diag.didCallbackNoSymbol')}
+                          : selectedDid.callbackResolutionStatus === 'ambiguous'
+                            ? [
+                                selectedDid.readCallbackSymbol,
+                                selectedDid.writeCallbackSymbol,
+                                t('editor.diag.didCallbackAmbiguous'),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : selectedDid.callbackResolutionStatus === 'unresolved'
+                              ? [
+                                  selectedDid.readCallbackSymbol,
+                                  selectedDid.writeCallbackSymbol,
+                                  t('editor.diag.didCallbackNoSymbol'),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : [
+                                  selectedDid.readCallbackSymbol,
+                                  selectedDid.writeCallbackSymbol,
+                                  selectedDid.callbackSourcePath,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || t('editor.diag.didCallbackNoSymbol')}
                       </span>
                     </div>
                   </div>
