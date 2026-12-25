@@ -1,0 +1,96 @@
+/**
+ * Central Registry for Autra's Lightweight UI State Fixture Gallery (#1128).
+ *
+ * - 8 Core Views × 24 View States + 3 Heavy Modal Sub-States = 27 Deterministic States
+ * - Orthogonal Sampling:
+ *     1. dark-zh-1080  (1080×720, Dark, zh-CN) — all 27 states
+ *     2. light-en-1440 (1440×900, Light, en)   — all 27 states
+ *     3. dark-zh-1440  (1440×900, Dark, zh-CN) — 5 flagship views
+ *   Total full matrix = 27 × 2 + 5 = 59 real Chromium captures.
+ */
+import { buildBasicViewFixtures } from './views-basic.mjs';
+import { buildAdvancedViewAndModalFixtures } from './views-advanced.mjs';
+
+export const CORE_VIEWS = [
+  'source-entry',
+  'architecture',
+  'communication',
+  'scheduling',
+  'diagnostics',
+  'system-io',
+  'delivery',
+  'testbench',
+];
+
+export const ORTHOGONAL_BASELINES = [
+  {
+    id: 'dark-zh-1080',
+    label: '1080×720 · Dark · zh-CN',
+    viewport: { width: 1080, height: 720 },
+    theme: 'dark',
+    language: 'zh-CN',
+  },
+  {
+    id: 'light-en-1440',
+    label: '1440×900 · Light · en',
+    viewport: { width: 1440, height: 900 },
+    theme: 'light',
+    language: 'en',
+  },
+];
+
+export const FLAGSHIP_EXTRA_BASELINE = {
+  id: 'dark-zh-1440',
+  label: '1440×900 · Dark · zh-CN (Flagship)',
+  viewport: { width: 1440, height: 900 },
+  theme: 'dark',
+  language: 'zh-CN',
+};
+
+export const UI_STATE_FIXTURES = [
+  ...buildBasicViewFixtures(),
+  ...buildAdvancedViewAndModalFixtures(),
+];
+
+export function sanitizeScenarioSlug(fixtureId, baselineId) {
+  return `${fixtureId}__${baselineId}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
+}
+
+/**
+ * Expands the fixture catalog into the orthogonal capture matrix.
+ * Supports `--filter <expr>` matching view name, state id, or comma-separated tokens.
+ */
+export function expandFixtureMatrix({ filter = '' } = {}) {
+  const tokens = String(filter || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+  const selectedFixtures =
+    tokens.length === 0
+      ? UI_STATE_FIXTURES
+      : UI_STATE_FIXTURES.filter((fixture) =>
+          tokens.some(
+            (token) =>
+              fixture.view.toLowerCase() === token ||
+              fixture.id.toLowerCase().includes(token) ||
+              fixture.state.toLowerCase() === token,
+          ),
+        );
+
+  const scenarios = [];
+  for (const fixture of selectedFixtures) {
+    const baselines = fixture.flagship
+      ? [...ORTHOGONAL_BASELINES, FLAGSHIP_EXTRA_BASELINE]
+      : ORTHOGONAL_BASELINES;
+
+    for (const baseline of baselines) {
+      scenarios.push({
+        scenarioId: sanitizeScenarioSlug(fixture.id, baseline.id),
+        fixture,
+        baseline,
+      });
+    }
+  }
+  return scenarios;
+}

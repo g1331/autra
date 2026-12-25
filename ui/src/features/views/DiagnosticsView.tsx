@@ -465,7 +465,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   ) : null}
                 </div>
               </div>
-              <div className="eng-table-wrap">
+              <div className="eng-table-wrap" data-allow-hscroll="true">
                 <table className="eng-table diag-did-table">
                   <thead>
                     <tr>
@@ -808,7 +808,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   ) : null}
                 </div>
               </div>
-              <div className="eng-table-wrap">
+              <div className="eng-table-wrap" data-allow-hscroll="true">
                 <table className="eng-table diag-sec-table">
                   <thead>
                     <tr>
@@ -1006,7 +1006,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   ) : null}
                 </div>
               </div>
-              <div className="eng-table-wrap">
+              <div className="eng-table-wrap" data-allow-hscroll="true">
                 <table className="eng-table diag-sec-table">
                   <thead>
                     <tr>

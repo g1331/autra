@@ -266,7 +266,7 @@ export function CommSignalBitGrid({
       ) : null}
 
       {frame.signals.length > 0 ? (
-        <div className="bitgrid-legend">
+        <div className="bitgrid-legend" data-allow-hscroll="true">
           {frame.signals.map((sig, idx) => {
             const paletteIdx = idx % 8;
             const isSel = selectedSignal?.id === sig.id;

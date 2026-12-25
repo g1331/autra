@@ -356,7 +356,7 @@ export function CommFrameDetailPane({
               <span className="comm-subhead-hint">{t('editor.comm.placeBitHint')}</span>
             ) : null}
           </div>
-          <div className="eng-table-wrap comm-signals-table-wrap">
+          <div className="eng-table-wrap comm-signals-table-wrap" data-allow-hscroll="true">
             <table className="eng-table comm-signals-table">
               <thead>
                 <tr>

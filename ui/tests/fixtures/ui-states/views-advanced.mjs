@@ -1,0 +1,2389 @@
+/**
+ * UI State Fixtures for Views 5-8 + 3 Heavy Modal Sub-States:
+ *   5. diagnostics (empty, stress-full, stress-dem, stress-nvm)
+ *   6. system-io (normal, stress-tree)
+ *   7. delivery (standalone, config-only-sdk)
+ *   8. testbench (blocked, running-stress)
+ *   9. modal (dbc-delta, export-handoff, event-binding)
+ */
+import {
+  FROZEN_TIMESTAMP_MS,
+  makeCapabilities,
+  makeField,
+  makeGenerationPreview,
+  makeIntegrationInspection,
+  makeModuleObject,
+  makeObject,
+  makeProjection,
+  makeRefField,
+  makeSavePreview,
+  makeToolchainDoctorReport,
+  makeWorkspace,
+} from './helpers.mjs';
+import {
+  buildAssemblyHandlers,
+  buildCanFdStressScenario,
+  buildMultiSwcAssemblyProjection,
+  SCHED_MULTI_SWC_CONSTANTS,
+} from './views-basic.mjs';
+
+/**
+ * Builds a comprehensive Diagnostics projection (Dcm DIDs + Security + Dem FreezeFrame Aging + NvM Long Names + ODX-D).
+ */
+export function buildDiagnosticsStressProjection() {
+  const objects = [
+    makeModuleObject('Os'),
+    makeModuleObject('Dcm'),
+    makeModuleObject('CanTp'),
+    makeModuleObject('Dem'),
+    makeModuleObject('NvM'),
+    makeModuleObject('Fee'),
+    // Dcm buffer & sessions
+    makeObject(
+      'dcm-dsl-buf',
+      'mod-dcm',
+      '/Configuration/Dcm/DcmConfigSet/DcmDsl/DcmDslBuffer_Main',
+      'DcmDslBuffer_Main',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsl/DcmDslBuffer',
+    ),
+    makeObject(
+      'dcm-sess-def',
+      'mod-dcm',
+      '/Configuration/Dcm/DcmConfigSet/DcmDsp/DcmDspSession/DefaultSession',
+      'DefaultSession',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSession/DcmDspSessionRow',
+    ),
+    makeObject(
+      'dcm-sess-ext',
+      'mod-dcm',
+      '/Configuration/Dcm/DcmConfigSet/DcmDsp/DcmDspSession/ExtendedSession',
+      'ExtendedSession',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSession/DcmDspSessionRow',
+    ),
+    // Dcm Services (0x10, 0x22, 0x2E, 0x27, 0x31, 0x19, 0x14, 0x3E)
+    makeObject(
+      'dcm-svc-10',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_10',
+      'Svc_10',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    makeObject(
+      'dcm-svc-22',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_22',
+      'Svc_22',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    makeObject(
+      'dcm-svc-2e',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_2E',
+      'Svc_2E',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    makeObject(
+      'dcm-svc-27',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_27',
+      'Svc_27',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    makeObject(
+      'dcm-svc-19',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_19',
+      'Svc_19',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    makeObject(
+      'dcm-svc-14',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_14',
+      'Svc_14',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    makeObject(
+      'dcm-svc-3e',
+      'mod-dcm',
+      '/Configuration/Dcm/Svc_3E',
+      'Svc_3E',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsd/DcmDsdServiceTable/DcmDsdService',
+    ),
+    // Security row
+    makeObject(
+      'dcm-sec-1',
+      'mod-dcm',
+      '/Configuration/Dcm/Security/Level1_DiagnosticCalibrationUnlock',
+      'Level1_DiagnosticCalibrationUnlock',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSecurity/DcmDspSecurityRow',
+    ),
+    // DcmDspData & DIDs
+    makeObject(
+      'dcm-data-vin',
+      'mod-dcm',
+      '/Configuration/Dcm/DspData/Data_VehicleIdentificationNumber_17B',
+      'Data_VehicleIdentificationNumber_17B',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspData',
+    ),
+    makeObject(
+      'dcm-data-spd',
+      'mod-dcm',
+      '/Configuration/Dcm/DspData/Data_BatteryPackStateOfChargePct',
+      'Data_BatteryPackStateOfChargePct',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspData',
+    ),
+    makeObject(
+      'dcm-didinfo-1',
+      'mod-dcm',
+      '/Configuration/Dcm/DidInfo/DidInfo_VIN',
+      'DidInfo_VIN',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDidInfo',
+    ),
+    makeObject(
+      'dcm-didinfo-1-r',
+      'dcm-didinfo-1',
+      '/Configuration/Dcm/DidInfo/DidInfo_VIN/Read',
+      'Read',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDidInfo/DcmDspDidAccess/DcmDspDidRead',
+    ),
+    makeObject(
+      'dcm-didinfo-1-w',
+      'dcm-didinfo-1',
+      '/Configuration/Dcm/DidInfo/DidInfo_VIN/Write',
+      'Write',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDidInfo/DcmDspDidAccess/DcmDspDidWrite',
+    ),
+    makeObject(
+      'dcm-did-vin',
+      'mod-dcm',
+      '/Configuration/Dcm/Dids/DID_F190_VehicleIdentificationNumber',
+      'DID_F190_VehicleIdentificationNumber',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid',
+    ),
+    makeObject(
+      'dcm-did-vin-sig',
+      'dcm-did-vin',
+      '/Configuration/Dcm/Dids/DID_F190_VehicleIdentificationNumber/Sig_VIN',
+      'Sig_VIN',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid/DcmDspDidSignal',
+    ),
+    makeObject(
+      'dcm-did-soc',
+      'mod-dcm',
+      '/Configuration/Dcm/Dids/DID_2201_BatteryPackStateOfCharge',
+      'DID_2201_BatteryPackStateOfCharge',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid',
+    ),
+    makeObject(
+      'dcm-did-soc-sig',
+      'dcm-did-soc',
+      '/Configuration/Dcm/Dids/DID_2201_BatteryPackStateOfCharge/Sig_SOC',
+      'Sig_SOC',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid/DcmDspDidSignal',
+    ),
+    // Dem ConfigSet, Cycle, DTC, FreezeFrame & Aging
+    makeObject(
+      'dem-cfg',
+      'mod-dem',
+      '/Configuration/Dem/DemConfigSet',
+      'DemConfigSet',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet',
+    ),
+    makeObject(
+      'dem-cyc-ign',
+      'mod-dem',
+      '/Configuration/Dem/DemGeneral/DemOpCycle_IgnitionCycle',
+      'DemOpCycle_IgnitionCycle',
+      '/AUTOSAR/EcucDefs/Dem/DemGeneral/DemOperationCycle',
+    ),
+    makeObject(
+      'dem-ff-did',
+      'mod-dem',
+      '/Configuration/Dem/DemGeneral/DemDidClass_SnapshotSpeedTemp',
+      'DemDidClass_SnapshotSpeedTemp',
+      '/AUTOSAR/EcucDefs/Dem/DemGeneral/DemDidClass',
+    ),
+    makeObject(
+      'dem-ff-cls',
+      'mod-dem',
+      '/Configuration/Dem/DemGeneral/DemFreezeFrameClass_Powertrain',
+      'DemFreezeFrameClass_Powertrain',
+      '/AUTOSAR/EcucDefs/Dem/DemGeneral/DemFreezeFrameClass',
+    ),
+    makeObject(
+      'dem-ff-rec',
+      'mod-dem',
+      '/Configuration/Dem/DemGeneral/DemFFRecNum_01',
+      'DemFFRecNum_01',
+      '/AUTOSAR/EcucDefs/Dem/DemGeneral/DemFreezeFrameRecNumClass',
+    ),
+    makeObject(
+      'dem-dtc-1',
+      'dem-cfg',
+      '/Configuration/Dem/DemConfigSet/DTC_PowertrainInverterOverTemp',
+      'DTC_PowertrainInverterOverTemp',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDTC',
+    ),
+    makeObject(
+      'dem-dtc-attr-1',
+      'dem-cfg',
+      '/Configuration/Dem/DemConfigSet/DTCAttr_PowertrainInverterOverTemp',
+      'DTCAttr_PowertrainInverterOverTemp',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDTCAttributes',
+    ),
+    makeObject(
+      'dem-ev-1',
+      'dem-cfg',
+      '/Configuration/Dem/DemConfigSet/Event_PowertrainInverterOverTemperatureFault',
+      'Event_PowertrainInverterOverTemperatureFault',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter',
+    ),
+    makeObject(
+      'dem-dtc-2',
+      'dem-cfg',
+      '/Configuration/Dem/DemConfigSet/DTC_CanBusOffChassisChannel',
+      'DTC_CanBusOffChassisChannel',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDTC',
+    ),
+    makeObject(
+      'dem-ev-2',
+      'dem-cfg',
+      '/Configuration/Dem/DemConfigSet/Event_CanControllerBusOffRecoveryTimeout',
+      'Event_CanControllerBusOffRecoveryTimeout',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter',
+    ),
+    // NvM Common + Multi-Long-Name Blocks
+    makeObject(
+      'nvm-common',
+      'mod-nvm',
+      '/Configuration/NvM/NvMCommon',
+      'NvMCommon',
+      '/AUTOSAR/EcucDefs/NvM/NvMCommon',
+    ),
+    makeObject(
+      'nvm-blk-1',
+      'mod-nvm',
+      '/Configuration/NvM/NvMBlock_DemPrimaryFaultEventMemoryRecordStorage',
+      'NvMBlock_DemPrimaryFaultEventMemoryRecordStorage',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor',
+    ),
+    makeObject(
+      'nvm-blk-2',
+      'mod-nvm',
+      '/Configuration/NvM/NvMBlock_VehicleIdentificationAndFactoryCalibrationData',
+      'NvMBlock_VehicleIdentificationAndFactoryCalibrationData',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor',
+    ),
+    makeObject(
+      'nvm-blk-3',
+      'mod-nvm',
+      '/Configuration/NvM/NvMBlock_PowertrainTorqueAdaptationRedundantBackup',
+      'NvMBlock_PowertrainTorqueAdaptationRedundantBackup',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor',
+    ),
+  ];
+
+  const fields = [
+    makeField(
+      'f-dcm-buf',
+      'dcm-dsl-buf',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsl/DcmDslBuffer/DcmDslBufferSize',
+      'integer',
+      '256',
+    ),
+    makeField(
+      'f-sess-def-lvl',
+      'dcm-sess-def',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSession/DcmDspSessionRow/DcmDspSessionLevel',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-sess-ext-lvl',
+      'dcm-sess-ext',
+      '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspSession/DcmDspSessionRow/DcmDspSessionLevel',
+      'integer',
+      '3',
+    ),
+    makeField(
+      'f-svc-10',
+      'dcm-svc-10',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '16',
+    ),
+    makeField(
+      'f-svc-22',
+      'dcm-svc-22',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '34',
+    ),
+    makeField(
+      'f-svc-2e',
+      'dcm-svc-2e',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '46',
+    ),
+    makeField(
+      'f-svc-27',
+      'dcm-svc-27',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '39',
+    ),
+    makeField(
+      'f-svc-19',
+      'dcm-svc-19',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '25',
+    ),
+    makeField(
+      'f-svc-14',
+      'dcm-svc-14',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '20',
+    ),
+    makeField(
+      'f-svc-3e',
+      'dcm-svc-3e',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDsdService/DcmDsdSidTabServiceId',
+      'integer',
+      '62',
+    ),
+    // Security row fields
+    makeField(
+      'f-sec-lvl',
+      'dcm-sec-1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspSecurityRow/DcmDspSecurityLevel',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-sec-seed',
+      'dcm-sec-1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspSecurityRow/DcmDspSecuritySeedSize',
+      'integer',
+      '4',
+    ),
+    makeField(
+      'f-sec-key',
+      'dcm-sec-1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspSecurityRow/DcmDspSecurityKeySize',
+      'integer',
+      '4',
+    ),
+    makeField(
+      'f-sec-att',
+      'dcm-sec-1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspSecurityRow/DcmDspSecurityNumAttDelay',
+      'integer',
+      '3',
+    ),
+    makeField(
+      'f-sec-dly',
+      'dcm-sec-1',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspSecurityRow/DcmDspSecurityDelayTime',
+      'float',
+      '10.0',
+    ),
+    // Data sizes
+    makeField(
+      'f-data-vin-sz',
+      'dcm-data-vin',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspData/DcmDspDataByteSize',
+      'integer',
+      '17',
+    ),
+    makeField(
+      'f-data-soc-sz',
+      'dcm-data-soc',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspData/DcmDspDataByteSize',
+      'integer',
+      '2',
+    ),
+    // DIDs
+    makeField(
+      'f-did-vin-id',
+      'dcm-did-vin',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspDid/DcmDspDidIdentifier',
+      'integer',
+      '61840',
+    ), // 0xF190
+    makeField(
+      'f-did-vin-used',
+      'dcm-did-vin',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspDid/DcmDspDidUsed',
+      'boolean',
+      'true',
+    ),
+    makeField(
+      'f-did-vin-off',
+      'dcm-did-vin-sig',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspDidSignal/DcmDspDidDataPos',
+      'integer',
+      '0',
+    ),
+    makeField(
+      'f-did-soc-id',
+      'dcm-did-soc',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspDid/DcmDspDidIdentifier',
+      'integer',
+      '8705',
+    ), // 0x2201
+    makeField(
+      'f-did-soc-used',
+      'dcm-did-soc',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspDid/DcmDspDidUsed',
+      'boolean',
+      'true',
+    ),
+    makeField(
+      'f-did-soc-off',
+      'dcm-did-soc-sig',
+      '/AUTOSAR/EcucDefs/Dcm/DcmDspDidSignal/DcmDspDidDataPos',
+      'integer',
+      '0',
+    ),
+    // Dem fields
+    makeField(
+      'f-dem-cyc-id',
+      'dem-cyc-ign',
+      '/AUTOSAR/EcucDefs/Dem/DemOperationCycle/DemOperationCycleId',
+      'integer',
+      '0',
+    ),
+    makeField(
+      'f-dem-ff-did-id',
+      'dem-ff-did',
+      '/AUTOSAR/EcucDefs/Dem/DemDidClass/DemDidIdentifier',
+      'integer',
+      '8705',
+    ),
+    makeField(
+      'f-dem-dtc1-val',
+      'dem-dtc-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDTC/DemDtcValue',
+      'integer',
+      '1179649',
+    ), // 0x120001
+    makeField(
+      'f-dem-attr1-age',
+      'dem-dtc-attr-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDTCAttributes/DemAgingCycleCounterThreshold',
+      'integer',
+      '40',
+    ),
+    makeField(
+      'f-dem-ev1-id',
+      'dem-ev-1',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventId',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-dem-ev1-th',
+      'dem-ev-1',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventFailureCycleCounterThreshold',
+      'integer',
+      '3',
+    ),
+    makeField(
+      'f-dem-dtc2-val',
+      'dem-dtc-2',
+      '/AUTOSAR/EcucDefs/Dem/DemDTC/DemDtcValue',
+      'integer',
+      '12582913',
+    ), // 0xC00001
+    makeField(
+      'f-dem-ev2-id',
+      'dem-ev-2',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventId',
+      'integer',
+      '2',
+    ),
+    makeField(
+      'f-dem-ev2-th',
+      'dem-ev-2',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventFailureCycleCounterThreshold',
+      'integer',
+      '1',
+    ),
+    // NvM fields
+    makeField(
+      'f-nvm-cfgid',
+      'nvm-common',
+      '/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMCompiledConfigId',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-nvm-dsbits',
+      'nvm-common',
+      '/AUTOSAR/EcucDefs/NvM/NvMCommon/NvMDatasetSelectionBits',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-nvm-b1-id',
+      'nvm-blk-1',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvramBlockIdentifier',
+      'integer',
+      '2',
+    ),
+    makeField(
+      'f-nvm-b1-base',
+      'nvm-blk-1',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockBaseNumber',
+      'integer',
+      '2',
+    ),
+    makeField(
+      'f-nvm-b1-len',
+      'nvm-blk-1',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockLength',
+      'integer',
+      '64',
+    ),
+    makeField(
+      'f-nvm-b1-mgmt',
+      'nvm-blk-1',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockManagementType',
+      'enumeration',
+      'NVM_BLOCK_NATIVE',
+    ),
+    makeField(
+      'f-nvm-b1-crc',
+      'nvm-blk-1',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockCrcType',
+      'enumeration',
+      'NVM_CRC16',
+    ),
+    makeField(
+      'f-nvm-b2-id',
+      'nvm-blk-2',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvramBlockIdentifier',
+      'integer',
+      '3',
+    ),
+    makeField(
+      'f-nvm-b2-base',
+      'nvm-blk-2',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockBaseNumber',
+      'integer',
+      '4',
+    ),
+    makeField(
+      'f-nvm-b2-len',
+      'nvm-blk-2',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockLength',
+      'integer',
+      '32',
+    ),
+    makeField(
+      'f-nvm-b2-mgmt',
+      'nvm-blk-2',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockManagementType',
+      'enumeration',
+      'NVM_BLOCK_NATIVE',
+    ),
+    makeField(
+      'f-nvm-b2-crc',
+      'nvm-blk-2',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockCrcType',
+      'enumeration',
+      'NVM_CRC32',
+    ),
+    makeField(
+      'f-nvm-b3-id',
+      'nvm-blk-3',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvramBlockIdentifier',
+      'integer',
+      '4',
+    ),
+    makeField(
+      'f-nvm-b3-base',
+      'nvm-blk-3',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockBaseNumber',
+      'integer',
+      '6',
+    ),
+    makeField(
+      'f-nvm-b3-len',
+      'nvm-blk-3',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMNvBlockLength',
+      'integer',
+      '48',
+    ),
+    makeField(
+      'f-nvm-b3-mgmt',
+      'nvm-blk-3',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockManagementType',
+      'enumeration',
+      'NVM_BLOCK_REDUNDANT',
+    ),
+    makeField(
+      'f-nvm-b3-crc',
+      'nvm-blk-3',
+      '/AUTOSAR/EcucDefs/NvM/NvMBlockDescriptor/NvMBlockCrcType',
+      'enumeration',
+      'NVM_CRC16',
+    ),
+  ];
+
+  const references = [
+    { fromObjectId: 'dcm-did-vin', toObjectId: 'dcm-didinfo-1', definitionId: 'DcmDspDidInfoRef' },
+    { fromObjectId: 'dcm-did-soc', toObjectId: 'dcm-didinfo-1', definitionId: 'DcmDspDidInfoRef' },
+    {
+      fromObjectId: 'dcm-didinfo-1-r',
+      toObjectId: 'dcm-sess-def',
+      definitionId: 'DcmDspDidReadSessionRef',
+    },
+    {
+      fromObjectId: 'dcm-didinfo-1-r',
+      toObjectId: 'dcm-sess-ext',
+      definitionId: 'DcmDspDidReadSessionRef',
+    },
+    {
+      fromObjectId: 'dcm-didinfo-1-w',
+      toObjectId: 'dcm-sess-ext',
+      definitionId: 'DcmDspDidWriteSessionRef',
+    },
+    {
+      fromObjectId: 'dcm-didinfo-1-w',
+      toObjectId: 'dcm-sec-1',
+      definitionId: 'DcmDspDidWriteSecurityLevelRef',
+    },
+    {
+      fromObjectId: 'dcm-did-vin-sig',
+      toObjectId: 'dcm-data-vin',
+      definitionId: 'DcmDspDidDataRef',
+    },
+    {
+      fromObjectId: 'dcm-did-soc-sig',
+      toObjectId: 'dcm-data-soc',
+      definitionId: 'DcmDspDidDataRef',
+    },
+    { fromObjectId: 'dem-ev-1', toObjectId: 'dem-dtc-1', definitionId: 'DemDTCRef' },
+    { fromObjectId: 'dem-ev-1', toObjectId: 'dem-cyc-ign', definitionId: 'DemOperationCycleRef' },
+    {
+      fromObjectId: 'dem-dtc-1',
+      toObjectId: 'dem-dtc-attr-1',
+      definitionId: 'DemDTCAttributesRef',
+    },
+    {
+      fromObjectId: 'dem-dtc-attr-1',
+      toObjectId: 'dem-ff-cls',
+      definitionId: 'DemFreezeFrameClassRef',
+    },
+    {
+      fromObjectId: 'dem-dtc-attr-1',
+      toObjectId: 'dem-ff-rec',
+      definitionId: 'DemFreezeFrameRecNumClassRef',
+    },
+    { fromObjectId: 'dem-dtc-attr-1', toObjectId: 'dem-cyc-ign', definitionId: 'DemAgingCycleRef' },
+    { fromObjectId: 'dem-ff-cls', toObjectId: 'dem-ff-did', definitionId: 'DemDidClassRef' },
+    { fromObjectId: 'dem-ev-2', toObjectId: 'dem-dtc-2', definitionId: 'DemDTCRef' },
+    { fromObjectId: 'dem-ev-2', toObjectId: 'dem-cyc-ign', definitionId: 'DemOperationCycleRef' },
+  ];
+
+  return makeProjection({ objects, fields, references });
+}
+
+/**
+ * Stateful diagnostics IPC handlers so Script C can create a new DID in real Chromium.
+ */
+export function buildDiagnosticsHandlers() {
+  return {
+    diagnostic_defaults: ({ inputFp, reply }) =>
+      reply(inputFp, {
+        did: 0xf195,
+        routine: 0x0201,
+        securityLevel: 2,
+        demEventId: 3,
+        dtcValue: 0x120003,
+        nvmBlockId: 5,
+        nvmBaseNumber: 8,
+      }),
+    preview_diagnostic_change: ({ args, inputFp, reply }) => {
+      const req = args.request || {};
+      const name = req.did?.name || req.createDid?.name || 'DID_F195_SwVersion';
+      return reply(inputFp, {
+        revision: 'diag-preview-1',
+        canApply: true,
+        summary: `Create ${name}`,
+        issues: [],
+        files: [
+          {
+            path: 'ecuc_dcm.arxml',
+            changed: true,
+            before: '<DCM-DIDS/>\n',
+            after: `<DCM-DIDS><DID>${name}</DID></DCM-DIDS>\n`,
+          },
+        ],
+      });
+    },
+    apply_diagnostic_change: ({ args, state, inputFp, bumpRev, snapshotForUndo, reply }) => {
+      snapshotForUndo('Create diagnostic DID');
+      const req = args.request || {};
+      const createDid = req.did || req.createDid;
+      const didName = createDid?.name || 'DID_F195_SwVersion';
+      const didIdNum = createDid?.id ?? createDid?.identifier ?? 0xf195;
+      const objId = `dcm-did-created-${didIdNum}`;
+      const sigObjId = `${objId}-sig`;
+      const path = `/Configuration/Dcm/Dids/${didName}`;
+      if (state.projection) {
+        state.projection.objects.push(
+          makeObject(
+            objId,
+            'mod-dcm',
+            path,
+            didName,
+            '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid',
+          ),
+          makeObject(
+            sigObjId,
+            objId,
+            `${path}/Sig_0`,
+            'Sig_0',
+            '/AUTOSAR/EcucDefs/Dcm/DcmConfigSet/DcmDsp/DcmDspDid/DcmDspDidSignal',
+          ),
+        );
+        state.projection.fields.push(
+          makeField(
+            `f-${objId}-id`,
+            objId,
+            '/AUTOSAR/EcucDefs/Dcm/DcmDspDid/DcmDspDidIdentifier',
+            'integer',
+            String(didIdNum),
+          ),
+          makeField(
+            `f-${objId}-used`,
+            objId,
+            '/AUTOSAR/EcucDefs/Dcm/DcmDspDid/DcmDspDidUsed',
+            'boolean',
+            'true',
+          ),
+          makeField(
+            `f-${objId}-off`,
+            sigObjId,
+            '/AUTOSAR/EcucDefs/Dcm/DcmDspDidSignal/DcmDspDidDataPos',
+            'integer',
+            '0',
+          ),
+        );
+        state.projection.references.push(
+          { fromObjectId: objId, toObjectId: 'dcm-didinfo-1', definitionId: 'DcmDspDidInfoRef' },
+          { fromObjectId: sigObjId, toObjectId: 'dcm-data-soc', definitionId: 'DcmDspDidDataRef' },
+        );
+      }
+      if (state.workspace) state.workspace.dirty = true;
+      bumpRev();
+      return reply(inputFp, {
+        workspace: state.workspace,
+        path,
+        historyDepth: state.historyStack.length,
+      });
+    },
+  };
+}
+
+/**
+ * Builds System & I/O Overview projection (EcuM/WdgM/WdgIf/Wdg/Gpt/IoHwAb/Dio/Adc/Pwm).
+ */
+export function buildSystemIoProjection({ stressTreeCount = 0 } = {}) {
+  const objects = [
+    makeModuleObject('EcuM'),
+    makeObject(
+      'ecum-gen',
+      'mod-ecum',
+      '/Configuration/EcuM/EcuMGeneral',
+      'EcuMGeneral',
+      '/AUTOSAR/EcucDefs/EcuM/EcuMGeneral',
+    ),
+    makeObject(
+      'ecum-wk',
+      'mod-ecum',
+      '/Configuration/EcuM/CanWakeup',
+      'CanWakeup',
+      '/AUTOSAR/EcucDefs/EcuM/EcuMConfiguration/EcuMCommonConfiguration/EcuMWakeupSource',
+    ),
+    makeObject(
+      'ecum-slp',
+      'mod-ecum',
+      '/Configuration/EcuM/DeepSleep',
+      'DeepSleep',
+      '/AUTOSAR/EcucDefs/EcuM/EcuMConfiguration/EcuMCommonConfiguration/EcuMSleepMode',
+    ),
+    makeModuleObject('WdgM'),
+    makeObject(
+      'wdgm-se1',
+      'mod-wdgm',
+      '/Configuration/WdgM/SE_ChassisCtrl',
+      'SE_ChassisCtrl',
+      '/AUTOSAR/EcucDefs/WdgM/WdgMGeneral/WdgMSupervisedEntity',
+    ),
+    makeObject(
+      'wdgm-cp1',
+      'wdgm-se1',
+      '/Configuration/WdgM/SE_ChassisCtrl/CP_Start',
+      'CP_Start',
+      '/AUTOSAR/EcucDefs/WdgM/WdgMGeneral/WdgMSupervisedEntity/WdgMCheckpoint',
+    ),
+    makeObject(
+      'wdgm-w0',
+      'mod-wdgm',
+      '/Configuration/WdgM/WdgDevice_0',
+      'WdgDevice_0',
+      '/AUTOSAR/EcucDefs/WdgM/WdgMGeneral/WdgMWatchdog',
+    ),
+    makeModuleObject('WdgIf'),
+    makeObject(
+      'wdgif-dev0',
+      'mod-wdgif',
+      '/Configuration/WdgIf/WdgIfDevice_0',
+      'WdgIfDevice_0',
+      '/AUTOSAR/EcucDefs/WdgIf/WdgIfDevice',
+    ),
+    makeModuleObject('Wdg'),
+    makeObject(
+      'wdg-gen',
+      'mod-wdg',
+      '/Configuration/Wdg/WdgGeneral',
+      'WdgGeneral',
+      '/AUTOSAR/EcucDefs/Wdg/WdgGeneral',
+    ),
+    makeObject(
+      'wdg-pub',
+      'mod-wdg',
+      '/Configuration/Wdg/WdgPublishedInformation',
+      'WdgPublishedInformation',
+      '/AUTOSAR/EcucDefs/Wdg/WdgPublishedInformation',
+    ),
+    makeModuleObject('Gpt'),
+    makeObject(
+      'gpt-ch0',
+      'mod-gpt',
+      '/Configuration/Gpt/GptChannel_1msTick',
+      'GptChannel_1msTick',
+      '/AUTOSAR/EcucDefs/Gpt/GptChannelConfigSet/GptChannelConfiguration',
+    ),
+    makeModuleObject('IoHwAb'),
+    makeObject(
+      'io-dig0',
+      'mod-iohwab',
+      '/Configuration/IoHwAb/BrakePedalSwitch',
+      'BrakePedalSwitch',
+      '/AUTOSAR/EcucDefs/IoHwAb/IoHwAbConfigSet/IoHwAbDigitalSignal',
+    ),
+    makeModuleObject('Dio'),
+    makeObject(
+      'dio-p0',
+      'mod-dio',
+      '/Configuration/Dio/PortA',
+      'PortA',
+      '/AUTOSAR/EcucDefs/Dio/DioConfig/DioPort',
+    ),
+    makeObject(
+      'dio-c0',
+      'dio-p0',
+      '/Configuration/Dio/PortA/Pin0_BrakeSw',
+      'Pin0_BrakeSw',
+      '/AUTOSAR/EcucDefs/Dio/DioConfig/DioPort/DioChannel',
+    ),
+    makeModuleObject('Adc'),
+    makeObject(
+      'adc-u0',
+      'mod-adc',
+      '/Configuration/Adc/AdcHwUnit_0',
+      'AdcHwUnit_0',
+      '/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit',
+    ),
+    makeObject(
+      'adc-g0',
+      'adc-u0',
+      '/Configuration/Adc/AdcHwUnit_0/AdcGroup_BatteryVoltage',
+      'AdcGroup_BatteryVoltage',
+      '/AUTOSAR/EcucDefs/Adc/AdcConfigSet/AdcHwUnit/AdcGroup',
+    ),
+    makeModuleObject('Pwm'),
+    makeObject(
+      'pwm-c0',
+      'mod-pwm',
+      '/Configuration/Pwm/PwmChannel_CoolingFan',
+      'PwmChannel_CoolingFan',
+      '/AUTOSAR/EcucDefs/Pwm/PwmChannelConfigSet/PwmChannel',
+    ),
+  ];
+
+  const fields = [
+    makeField(
+      'sio-1',
+      'ecum-gen',
+      '/AUTOSAR/EcucDefs/EcuM/EcuMGeneral/EcuMMainFunctionPeriod',
+      'float',
+      '0.01',
+    ),
+    makeField(
+      'sio-2',
+      'ecum-wk',
+      '/AUTOSAR/EcucDefs/EcuM/EcuMWakeupSource/EcuMWakeupSourceId',
+      'integer',
+      '5',
+    ),
+    makeField(
+      'sio-3',
+      'ecum-slp',
+      '/AUTOSAR/EcucDefs/EcuM/EcuMSleepMode/EcuMSleepModeId',
+      'integer',
+      '0',
+    ),
+    makeField(
+      'sio-4',
+      'wdgm-se1',
+      '/AUTOSAR/EcucDefs/WdgM/WdgMSupervisedEntity/WdgMSupervisedEntityId',
+      'integer',
+      '0',
+    ),
+    makeRefField(
+      'sio-5',
+      'wdgm-w0',
+      '/AUTOSAR/EcucDefs/WdgM/WdgMWatchdog/WdgMWatchdogDeviceRef',
+      'wdgif-dev0',
+      '/Configuration/WdgIf/WdgIfDevice_0',
+    ),
+    makeField(
+      'sio-6',
+      'wdgif-dev0',
+      '/AUTOSAR/EcucDefs/WdgIf/WdgIfDevice/WdgIfDeviceIndex',
+      'integer',
+      '0',
+    ),
+    makeRefField(
+      'sio-7',
+      'wdgif-dev0',
+      '/AUTOSAR/EcucDefs/WdgIf/WdgIfDevice/WdgIfDriverRef',
+      'wdg-gen',
+      '/Configuration/Wdg/WdgGeneral',
+    ),
+    makeField(
+      'sio-8',
+      'wdg-gen',
+      '/AUTOSAR/EcucDefs/Wdg/WdgGeneral/WdgInitialTimeout',
+      'float',
+      '0.2',
+    ),
+    makeField('sio-9', 'wdg-gen', '/AUTOSAR/EcucDefs/Wdg/WdgGeneral/WdgMaxTimeout', 'float', '1.0'),
+    makeField(
+      'sio-10',
+      'wdg-pub',
+      '/AUTOSAR/EcucDefs/Wdg/WdgPublishedInformation/WdgTriggerMode',
+      'enumeration',
+      'WDG_WINDOW',
+    ),
+    makeField(
+      'sio-11',
+      'gpt-ch0',
+      '/AUTOSAR/EcucDefs/Gpt/GptChannelConfiguration/GptChannelId',
+      'integer',
+      '0',
+    ),
+    makeField(
+      'sio-12',
+      'gpt-ch0',
+      '/AUTOSAR/EcucDefs/Gpt/GptChannelConfiguration/GptChannelMode',
+      'enumeration',
+      'GPT_CH_MODE_CONTINUOUS',
+    ),
+    makeField(
+      'sio-13',
+      'gpt-ch0',
+      '/AUTOSAR/EcucDefs/Gpt/GptChannelConfiguration/GptChannelTickFrequency',
+      'float',
+      '1000000',
+    ),
+    makeField(
+      'sio-14',
+      'io-dig0',
+      '/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalSignal/IoHwAbSignalId',
+      'integer',
+      '0',
+    ),
+    makeField(
+      'sio-15',
+      'io-dig0',
+      '/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalSignal/IoHwAbDirection',
+      'enumeration',
+      'IOHWAB_INPUT',
+    ),
+    makeField(
+      'sio-16',
+      'io-dig0',
+      '/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalSignal/IoHwAbRtePortName',
+      'string',
+      'BrakeSwitchPort',
+    ),
+    makeRefField(
+      'sio-17',
+      'io-dig0',
+      '/AUTOSAR/EcucDefs/IoHwAb/IoHwAbDigitalSignal/IoHwAbDioChannelRef',
+      'dio-c0',
+      '/Configuration/Dio/PortA/Pin0_BrakeSw',
+    ),
+    makeField('sio-18', 'dio-c0', '/AUTOSAR/EcucDefs/Dio/DioChannel/DioChannelId', 'integer', '2'),
+    makeField('sio-19', 'adc-g0', '/AUTOSAR/EcucDefs/Adc/AdcGroup/AdcGroupId', 'integer', '0'),
+    makeField(
+      'sio-20',
+      'adc-g0',
+      '/AUTOSAR/EcucDefs/Adc/AdcGroup/AdcGroupConversionMode',
+      'enumeration',
+      'ADC_CONV_MODE_ONESHOT',
+    ),
+    makeField('sio-21', 'pwm-c0', '/AUTOSAR/EcucDefs/Pwm/PwmChannel/PwmChannelId', 'integer', '0'),
+    makeField(
+      'sio-22',
+      'pwm-c0',
+      '/AUTOSAR/EcucDefs/Pwm/PwmChannel/PwmPeriodDefault',
+      'float',
+      '0.001',
+    ),
+  ];
+
+  // Add 300+ nested ComSignal / DioChannel nodes when stressTreeCount > 0 so ProjectTree triggers Sticky Scroll
+  if (stressTreeCount > 0) {
+    objects.push(makeModuleObject('Com'));
+    const cfgId = 'com-stress-cfg';
+    objects.push(
+      makeObject(
+        cfgId,
+        'mod-com',
+        '/Configuration/Com/ComConfig',
+        'ComConfig',
+        '/AUTOSAR/EcucDefs/Com/ComConfig',
+      ),
+    );
+    for (let i = 0; i < stressTreeCount; i += 1) {
+      const idx = String(i + 1).padStart(3, '0');
+      objects.push(
+        makeObject(
+          `stress-sig-${idx}`,
+          cfgId,
+          `/Configuration/Com/ComConfig/ComSignal_ChassisNode_${idx}`,
+          `ComSignal_ChassisNode_${idx}`,
+          '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
+        ),
+      );
+    }
+  }
+
+  return makeProjection({ objects, fields });
+}
+
+/**
+ * Builds a rich running TestbenchSessionSnapshot (and stateful handlers for CAN/UDS send in Script C).
+ */
+export function buildTestbenchSnapshot({ running = true } = {}) {
+  const catalog = {
+    profile: 'singlecore-ecu-v1',
+    protocolVersion: 'v1.4',
+    defaultStepMs: 10,
+    persistenceEnabled: true,
+    channels: [
+      {
+        controllerId: 0,
+        name: 'PowertrainFdChannel',
+        physicalChannel: '/Extract/PowertrainFdChannel',
+        fdEnabled: true,
+        nominalBitrate: 500000,
+        dataBitrate: 2000000,
+        brs: true,
+      },
+      {
+        controllerId: 1,
+        name: 'BodyComfortChannel',
+        physicalChannel: '/Extract/BodyComfortChannel',
+        fdEnabled: false,
+        nominalBitrate: 500000,
+        dataBitrate: null,
+        brs: false,
+      },
+    ],
+    frames: [
+      {
+        id: 'rx-chassis-100',
+        name: 'ChassisTelemetryFdRx',
+        framePath: '/Configuration/Com/Config/ChassisTelemetryFdRx',
+        canIfPdu: '/Configuration/CanIf/Config/ChassisTelemetryFdRx',
+        channelId: 0,
+        channelName: 'PowertrainFdChannel',
+        canId: 0x100,
+        extended: false,
+        fd: true,
+        acceptsFd: true,
+        dlc: 8,
+        direction: 'rx',
+        timeoutMs: 150,
+        firstTimeoutMs: 300,
+        signals: [
+          {
+            id: 'sig-speed',
+            name: 'VehicleWheelSpeedFL',
+            comSignalPath: '/Configuration/Com/Config/VehicleWheelSpeedFL',
+            framePath: '/Configuration/Com/Config/ChassisTelemetryFdRx',
+            startBit: 0,
+            bitLength: 16,
+            bigEndian: false,
+            signed: false,
+            nativeType: 'uint16',
+            signalKind: 'integer',
+            signalGroup: null,
+            initialValue: 0,
+            minValue: 0,
+            maxValue: 65535,
+          },
+          {
+            id: 'sig-brake',
+            name: 'BrakeMasterPressureBar',
+            comSignalPath: '/Configuration/Com/Config/BrakeMasterPressureBar',
+            framePath: '/Configuration/Com/Config/ChassisTelemetryFdRx',
+            startBit: 16,
+            bitLength: 16,
+            bigEndian: false,
+            signed: false,
+            nativeType: 'uint16',
+            signalKind: 'integer',
+            signalGroup: null,
+            initialValue: 0,
+            minValue: 0,
+            maxValue: 2500,
+          },
+        ],
+      },
+      {
+        id: 'tx-torque-110',
+        name: 'PowertrainCommandFdTx',
+        framePath: '/Configuration/Com/Config/PowertrainCommandFdTx',
+        canIfPdu: '/Configuration/CanIf/Config/PowertrainCommandFdTx',
+        channelId: 0,
+        channelName: 'PowertrainFdChannel',
+        canId: 0x110,
+        extended: false,
+        fd: true,
+        acceptsFd: true,
+        dlc: 8,
+        direction: 'tx',
+        timeoutMs: null,
+        firstTimeoutMs: null,
+        signals: [
+          {
+            id: 'sig-torque',
+            name: 'MotorTorqueTargetNm',
+            comSignalPath: '/Configuration/Com/Config/MotorTorqueTargetNm',
+            framePath: '/Configuration/Com/Config/PowertrainCommandFdTx',
+            startBit: 0,
+            bitLength: 16,
+            bigEndian: false,
+            signed: true,
+            nativeType: 'sint16',
+            signalKind: 'integer',
+            signalGroup: null,
+            initialValue: 0,
+            minValue: -500,
+            maxValue: 500,
+          },
+        ],
+      },
+    ],
+    diagnostic: {
+      channelId: 0,
+      channelName: 'PowertrainFdChannel',
+      requestCanId: 0x7e0,
+      requestExtended: false,
+      requestFd: false,
+      responseCanId: 0x7e8,
+      responseExtended: false,
+      responseFd: false,
+      rxMaxDl: 8,
+      txDl: 8,
+      paddingByte: 0x55,
+      p2Ms: 50,
+      p2StarMs: 5000,
+      s3Ms: 5000,
+      nCrMs: 1000,
+      bufferBytes: 256,
+      dids: [
+        {
+          did: 0xf190,
+          hex: '0xF190',
+          name: 'DID_F190_VehicleIdentificationNumber',
+          builtIn: false,
+          readable: true,
+          writable: true,
+          byteLength: 17,
+          readSessions: [1, 3],
+          writeSessions: [3],
+          writeSecurityLevels: [1],
+        },
+        {
+          did: 0x2201,
+          hex: '0x2201',
+          name: 'DID_2201_BatteryPackStateOfCharge',
+          builtIn: false,
+          readable: true,
+          writable: false,
+          byteLength: 2,
+          readSessions: [1, 3],
+          writeSessions: [],
+          writeSecurityLevels: [],
+        },
+      ],
+      securityLevels: [
+        {
+          level: 1,
+          seedSubfunction: 1,
+          keySubfunction: 2,
+          name: 'Level1_Calibration',
+          seedSize: 4,
+          keySize: 4,
+          maxAttempts: 3,
+          delayMs: 10000,
+          bootDelayMs: 0,
+          sessions: [3],
+        },
+      ],
+      routines: [
+        {
+          routineId: 0x0201,
+          hex: '0x0201',
+          name: 'Routine_SelfTest',
+          supportsStart: true,
+          supportsStop: true,
+          supportsResults: true,
+          subfunctions: [
+            { subfunction: 1, name: 'start', sessions: [3], securityLevels: [1] },
+            { subfunction: 2, name: 'stop', sessions: [3], securityLevels: [1] },
+            { subfunction: 3, name: 'requestResults', sessions: [3], securityLevels: [1] },
+          ],
+        },
+      ],
+      dem: {
+        statusMask: 0x7f,
+        snapshotSupported: true,
+        events: [
+          {
+            eventId: 1,
+            name: 'Event_PowertrainInverterOverTemperatureFault',
+            dtc: 0x120001,
+            dtcHex: '0x120001',
+            immediate: false,
+            agingThreshold: 40,
+            freezeFrameRecords: [1],
+            freezeFrameDids: [
+              { did: 0x2201, hex: '0x2201', name: 'BatteryPackStateOfCharge', byteLength: 2 },
+            ],
+          },
+        ],
+      },
+      persistenceEnabled: true,
+      supportedServices: [0x10, 0x11, 0x14, 0x19, 0x22, 0x27, 0x28, 0x2e, 0x31, 0x3e, 0x85],
+      plannedServices: [],
+      communicationControl: {
+        enabled: true,
+        controlTypes: [0, 3],
+        communicationTypes: [1, 3],
+        subnets: [0],
+        sessions: [3],
+        securityLevels: [],
+        subfunctionAccess: [
+          { subfunction: 0, sessions: [3], securityLevels: [] },
+          { subfunction: 3, sessions: [3], securityLevels: [] },
+        ],
+      },
+      ecuReset: {
+        enabled: true,
+        resetTypes: [
+          {
+            resetType: 1,
+            name: 'hardReset',
+            responseTiming: 'before_reset',
+            sessions: [1, 3],
+            securityLevels: [],
+          },
+        ],
+        sessions: [1, 3],
+        securityLevels: [],
+      },
+      programmingSession: {
+        enabled: true,
+        bootType: 'simulated',
+        responseTiming: 'before_reset',
+        sessions: [3],
+        securityLevels: [1],
+      },
+    },
+    networkManagement: null,
+    osTasks: [
+      { name: 'Task_AppControl_10ms', priority: 10, periodMs: 10, alarmName: 'Alarm_10ms' },
+      { name: 'Task_ComStack_5ms', priority: 20, periodMs: 5, alarmName: 'Alarm_5ms' },
+    ],
+    counterTickMs: 1,
+    linChannels: [],
+  };
+
+  return {
+    state: running ? 'running' : 'stopped',
+    freshness: running ? 'fresh' : 'missing',
+    staleReason: null,
+    protocolVersion: 'v1.4',
+    binaryPath: running ? '/workspace/ecu-projects/demo-body-ecu/out/build/virtual_ecu' : null,
+    sourceDirectory: '/workspace/ecu-projects/demo-body-ecu/out/ecu',
+    buildDirectory: '/workspace/ecu-projects/demo-body-ecu/out/build',
+    epochMs: running ? 1240 : 0,
+    activeSession: 1,
+    s3RemainingMs: null,
+    activeSecurityLevel: 0,
+    securityAttemptCount: 0,
+    securityDelayRemainingMs: 0,
+    securityLevelStates: [
+      { level: 1, failedAttempts: 0, cooldownRemainingMs: 0, latestSeedHex: null },
+    ],
+    dtcSettingEnabled: true,
+    nvStoreActive: true,
+    nvStoreLabel: 'nv_store.bin (64B)',
+    allChannelsBusSleep: false,
+    nvShutdownCommitted: false,
+    catalog: running ? catalog : null,
+    channelModes: { 0: 'STARTED', 1: 'STARTED' },
+    nmChannels: [],
+    linChannels: [],
+    linDroppedEvents: 0,
+    sessionId: running ? 'sim-session-001' : null,
+    signals: running
+      ? [
+          {
+            signalId: 'sig-speed',
+            signalName: 'VehicleWheelSpeedFL',
+            frameId: 'rx-chassis-100',
+            frameName: 'ChassisTelemetryFdRx',
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'rx',
+            rawValue: 1280,
+            displayValue: '80.0 km/h',
+          },
+          {
+            signalId: 'sig-torque',
+            signalName: 'MotorTorqueTargetNm',
+            frameId: 'tx-torque-110',
+            frameName: 'PowertrainCommandFdTx',
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'tx',
+            rawValue: 145,
+            displayValue: '145 Nm',
+          },
+        ]
+      : [],
+    traces: running
+      ? [
+          {
+            id: 1,
+            epochMs: 1000,
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Rx',
+            canId: 0x100,
+            extended: false,
+            fd: true,
+            dlc: 8,
+            payloadHex: '00 05 64 00 00 00 00 00',
+            frameId: 'rx-chassis-100',
+            frameName: 'ChassisTelemetryFdRx',
+            kind: 'can',
+            isNm: false,
+            summary: 'ChassisTelemetryFdRx',
+            signals: [],
+          },
+          {
+            id: 2,
+            epochMs: 1010,
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Tx',
+            canId: 0x110,
+            extended: false,
+            fd: true,
+            dlc: 8,
+            payloadHex: '91 00 00 00 00 00 00 00',
+            frameId: 'tx-torque-110',
+            frameName: 'PowertrainCommandFdTx',
+            kind: 'can',
+            isNm: false,
+            summary: 'PowertrainCommandFdTx',
+            signals: [],
+          },
+          {
+            id: 3,
+            epochMs: 1100,
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Rx',
+            canId: 0x7e0,
+            extended: false,
+            fd: false,
+            dlc: 3,
+            payloadHex: '02 10 03',
+            frameId: null,
+            frameName: null,
+            kind: 'uds_request',
+            isNm: false,
+            summary: 'DiagnosticSessionControl (0x03)',
+            signals: [],
+          },
+          {
+            id: 4,
+            epochMs: 1110,
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Tx',
+            canId: 0x7e8,
+            extended: false,
+            fd: false,
+            dlc: 6,
+            payloadHex: '06 50 03 00 32 01 F4',
+            frameId: null,
+            frameName: null,
+            kind: 'uds_positive',
+            isNm: false,
+            summary: 'Positive Response 0x50 03',
+            signals: [],
+          },
+        ]
+      : [],
+    lastUds: running
+      ? {
+          epochMs: 1110,
+          requestHex: '10 03',
+          responseHex: '50 03 00 32 01 F4',
+          status: 'positive',
+          serviceId: 0x10,
+          responseSid: 0x50,
+          did: null,
+          didHex: null,
+          didDataHex: null,
+          didDecodedU32: null,
+          sessionId: 3,
+          p2Ms: 50,
+          p2StarMs: 5000,
+          routineIdHex: null,
+          routineSubfunction: null,
+          nrc: null,
+          summary: 'Extended Diagnostic Session active',
+        }
+      : null,
+    rawLogTail: running
+      ? ['[1000ms] Virtual ECU started (protocol v1.4)', '[1110ms] UDS 10 03 -> 50 03']
+      : [],
+    runtimeObservation: running
+      ? {
+          epochMs: 1240,
+          tickCount: 1240,
+          osTasks: [
+            {
+              name: 'Task_AppControl_10ms',
+              priority: 10,
+              kind: 'EXTENDED',
+              periodMs: 10,
+              entityCount: 2,
+              estimatedCycles: 124,
+              entities: ['FilterWheelSpeedRunnable', 'ComputeTorqueTargetRunnable'],
+            },
+            {
+              name: 'Task_ComStack_5ms',
+              priority: 20,
+              kind: 'BASIC',
+              periodMs: 5,
+              entityCount: 1,
+              estimatedCycles: 248,
+              entities: ['Com_MainFunctionRx'],
+            },
+          ],
+          rxTimeouts: [],
+          mutedRxFrames: [],
+          dtcSummary: {
+            available: true,
+            queriedEpochMs: 1200,
+            confirmedCount: 1,
+            pendingCount: 0,
+            totalConfigured: 1,
+            activeDtcs: [
+              {
+                dtcValue: 0x120001,
+                dtcHex: '0x120001',
+                eventId: 1,
+                eventName: 'Event_PowertrainInverterOverTemperatureFault',
+                statusMask: 0x09,
+                confirmed: true,
+                testFailed: true,
+                snapshots: [],
+              },
+            ],
+          },
+        }
+      : null,
+    bridgeStatus: null,
+    lastReplaySummary: null,
+  };
+}
+
+/**
+ * Stateful testbench CAN/UDS send handlers for E2E Script C.
+ */
+export function buildTestbenchHandlers() {
+  return {
+    virtual_ecu_send_can: ({ args, state, inputFp, reply }) => {
+      const snap = state.testbenchSnapshot;
+      if (snap) {
+        const req = args.request || {};
+        const nextId = (snap.traces.at(-1)?.id ?? 0) + 1;
+        snap.epochMs += 20;
+        snap.traces.push(
+          {
+            id: nextId,
+            epochMs: snap.epochMs,
+            channelId: req.channelId ?? 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Rx',
+            canId: req.canId ?? 0x100,
+            extended: Boolean(req.extended),
+            fd: Boolean(req.fd),
+            dlc: req.payload?.length ?? 8,
+            payloadHex: Array.isArray(req.payload)
+              ? req.payload.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')
+              : 'AA BB CC DD 00 00 00 00',
+            kind: 'can',
+            isNm: false,
+            frameId: 'rx-chassis-100',
+            frameName: 'ChassisTelemetryFdRx',
+            summary: 'Injected CAN Rx',
+            signals: [],
+          },
+          {
+            id: nextId + 1,
+            epochMs: snap.epochMs + 10,
+            channelId: req.channelId ?? 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Tx',
+            canId: 0x110,
+            extended: false,
+            fd: true,
+            dlc: 8,
+            payloadHex: 'C8 00 00 00 00 00 00 00',
+            kind: 'can',
+            isNm: false,
+            frameId: 'tx-torque-110',
+            frameName: 'PowertrainCommandFdTx',
+            summary: 'PowertrainCommandFdTx (ECU Reply)',
+            signals: [],
+          },
+        );
+      }
+      return reply(inputFp, {
+        snapshot: state.testbenchSnapshot,
+        rejectedReason: null,
+      });
+    },
+    virtual_ecu_send_uds: ({ args, state, inputFp, reply }) => {
+      const snap = state.testbenchSnapshot;
+      if (snap) {
+        const req = args.request || {};
+        const bytes = Array.isArray(req.payload) ? req.payload : [0x10, 0x03];
+        const reqHex = bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+        const sid = bytes[0] ?? 0x10;
+        const posSid = (sid + 0x40).toString(16).toUpperCase().padStart(2, '0');
+        const sub = (bytes[1] ?? 0x01).toString(16).toUpperCase().padStart(2, '0');
+        const respHex = `${posSid} ${sub} 00 32 01 F4`;
+        const nextId = (snap.traces.at(-1)?.id ?? 0) + 1;
+        snap.epochMs += 20;
+        if (sid === 0x10) snap.activeSession = bytes[1] ?? 3;
+        snap.traces.push(
+          {
+            id: nextId,
+            epochMs: snap.epochMs,
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Rx',
+            canId: 0x7e0,
+            extended: false,
+            fd: false,
+            dlc: bytes.length,
+            payloadHex: reqHex,
+            kind: 'uds_request',
+            isNm: false,
+            frameId: null,
+            frameName: null,
+            summary: `UDS Request ${reqHex}`,
+            signals: [],
+          },
+          {
+            id: nextId + 1,
+            epochMs: snap.epochMs + 5,
+            channelId: 0,
+            channelName: 'PowertrainFdChannel',
+            direction: 'Tx',
+            canId: 0x7e8,
+            extended: false,
+            fd: false,
+            dlc: 6,
+            payloadHex: respHex,
+            kind: 'uds_positive',
+            isNm: false,
+            frameId: null,
+            frameName: null,
+            summary: `Positive Response ${posSid}`,
+            signals: [],
+          },
+        );
+        snap.lastUds = {
+          requestHex: reqHex,
+          responseHex: respHex,
+          status: 'positive',
+          nrc: null,
+          summary: `Positive response (${respHex})`,
+          epochMs: snap.epochMs + 5,
+        };
+      }
+      return reply(inputFp, {
+        snapshot: state.testbenchSnapshot,
+        rejectedReason: null,
+      });
+    },
+  };
+}
+
+export function buildExternalSdkMissingHeadersProbe() {
+  return {
+    schema: 'autra-external-sdk-probe',
+    formatVersion: 1,
+    sdkRoot:
+      '/workspace/vendor-sdks/nxp-s32k144-autosar-r44-platform-sdk-v2.18.0-long-integration-path',
+    readyForConfigOnlyBuild: false,
+    scannedEntries: 1420,
+    skippedSymlinks: 0,
+    truncated: false,
+    enabledModules: ['Os', 'Com', 'CanIf', 'Can', 'PduR', 'Dcm'],
+    requiredHeaders: [
+      {
+        header: 'Std_Types.h',
+        module: 'Common',
+        found: true,
+        relativePaths: ['include/Std_Types.h'],
+      },
+      {
+        header: 'Platform_Types.h',
+        module: 'Common',
+        found: true,
+        relativePaths: ['include/Platform_Types.h'],
+      },
+      {
+        header: 'Compiler.h',
+        module: 'Common',
+        found: true,
+        relativePaths: ['include/Compiler.h'],
+      },
+      { header: 'Can_43_FLEXCAN.h', module: 'Can', found: false, relativePaths: [] },
+      { header: 'Mcu.h', module: 'Mcu', found: false, relativePaths: [] },
+    ],
+    optionalHeaders: [
+      { header: 'Det.h', module: 'Det', found: true, relativePaths: ['include/Det.h'] },
+    ],
+    missingRequiredHeaders: ['Can_43_FLEXCAN.h', 'Mcu.h'],
+    startupFiles: ['startup/startup_S32K144.S'],
+    linkerScripts: ['linker/S32K144_64_flash.ld'],
+    cmakeFiles: ['CMakeLists.txt'],
+    discoveredIncludeDirs: ['include', 'mcal/Can/include'],
+    toolchains: [
+      {
+        name: 'arm-none-eabi-gcc',
+        found: true,
+        path: '/opt/arm-gnu/bin/arm-none-eabi-gcc',
+        version: '13.3.1',
+      },
+    ],
+    cmakeIntegrationSnippet: 'target_include_directories(app PRIVATE ${AUTRA_GENDATA_DIR})',
+    boundaryNotice:
+      'Autra exports Config-Only GenData; vendor MCAL drivers remain owned by the external SDK.',
+  };
+}
+
+export function buildDbcDeltaModalData() {
+  const dbcChannels = [
+    {
+      channelName: 'PowertrainFdChannel',
+      clusterShortName: 'PowertrainFdChannel',
+      clusterPath: '/Extract/PowertrainFdChannel',
+      nominalBitrate: 500000,
+      fdEnabled: true,
+      frameCount: 14,
+      signalCount: 92,
+      defaultEcuNode: 'ChassisDomainEcu',
+    },
+    {
+      channelName: 'BodyComfortChannel',
+      clusterShortName: 'BodyComfortChannel',
+      clusterPath: '/Extract/BodyComfortChannel',
+      nominalBitrate: 500000,
+      fdEnabled: false,
+      frameCount: 8,
+      signalCount: 36,
+      defaultEcuNode: 'ChassisDomainEcu',
+    },
+  ];
+  const dbcDeltaPreview = {
+    revision: 'delta-rev-1',
+    targetChannel: 'PowertrainFdChannel',
+    clusterShortName: 'PowertrainFdChannel',
+    clusterPath: '/Extract/PowertrainFdChannel',
+    dbcPath: '/workspace/ecu-projects/dbc/powertrain_canfd_v2_4_release.dbc',
+    ecuNode: 'ChassisDomainEcu',
+    availableEcuNodes: ['ChassisDomainEcu', 'MotorInverterEcu', 'BatteryBmsEcu'],
+    dbcFileName: 'powertrain_canfd_v2_4_release.dbc',
+    stats: {
+      addedMessages: 2,
+      modifiedMessages: 3,
+      removedMessages: 1,
+      addedSignals: 7,
+      modifiedSignals: 4,
+      removedSignals: 2,
+      unchangedMessages: 9,
+      unchangedSignals: 79,
+    },
+    hasChanges: true,
+    canApply: true,
+    messages: [
+      {
+        kind: 'modified',
+        name: 'ChassisTelemetryFdRx',
+        previousName: null,
+        canId: 0x100,
+        extended: false,
+        fd: true,
+        dlc: 64,
+        direction: 'rx',
+        fields: [{ field: 'dlc', before: '16', after: '64' }],
+        signals: [
+          {
+            kind: 'modified',
+            name: 'VehicleWheelSpeedFL',
+            previousName: null,
+            direction: 'rx',
+            startBit: 0,
+            bitLength: 16,
+            fields: [{ field: 'factor', before: '0.1', after: '0.0625' }],
+          },
+          {
+            kind: 'added',
+            name: 'WheelSpeedQualityFlag',
+            previousName: null,
+            direction: 'rx',
+            startBit: 64,
+            bitLength: 2,
+            fields: [],
+          },
+        ],
+      },
+      {
+        kind: 'added',
+        name: 'ThermalValveControlFdTx',
+        previousName: null,
+        canId: 0x145,
+        extended: false,
+        fd: true,
+        dlc: 32,
+        direction: 'tx',
+        fields: [],
+        signals: [
+          {
+            kind: 'added',
+            name: 'ValveTargetOpeningPct',
+            previousName: null,
+            direction: 'tx',
+            startBit: 0,
+            bitLength: 8,
+            fields: [],
+          },
+        ],
+      },
+      {
+        kind: 'removed',
+        name: 'LegacyCalibrationFrame',
+        previousName: null,
+        canId: 0x510,
+        extended: false,
+        fd: false,
+        dlc: 8,
+        direction: 'rx',
+        fields: [],
+        signals: [],
+      },
+    ],
+    referenceImpacts: [
+      {
+        category: 'com-gateway',
+        severity: 'warning',
+        blocking: false,
+        objectPath: '/Configuration/Com/ComGwMappings/GwMap_WheelSpeedToTorque',
+        message: 'Signal factor updated from 0.1 to 0.0625; review scaling in gateway mapping.',
+      },
+    ],
+    conflicts: [],
+    preserved: {
+      diagnosticsPreserved: 12,
+      routingPreserved: 5,
+      swcMappingsPreserved: 18,
+    },
+    files: makeSavePreview().files,
+    findings: [],
+  };
+  return { dbcChannels, dbcDeltaPreview };
+}
+
+/**
+ * Exports fixture specs for Views 5-8 (10 core states) + 3 heavy modal sub-states.
+ */
+export function buildAdvancedViewAndModalFixtures() {
+  const makeAutoOpenSession = (overrides = {}) => ({
+    capabilities: makeCapabilities({
+      hasWorkspace: true,
+      ...(overrides.capabilities || {}),
+    }),
+    workspace: overrides.workspace || makeWorkspace(),
+    projection: overrides.projection || makeProjection(),
+    integrationInspection: overrides.integrationInspection || makeIntegrationInspection(),
+    assemblyProjection: overrides.assemblyProjection || null,
+    gatewayProjection: overrides.gatewayProjection || null,
+    linProjection: overrides.linProjection || null,
+    testbenchSnapshot: overrides.testbenchSnapshot || null,
+    toolchainDoctor: overrides.toolchainDoctor || makeToolchainDoctorReport(),
+    sourcesById: overrides.sourcesById || {},
+    dbcChannels: overrides.dbcChannels || [],
+    dbcDeltaPreview: overrides.dbcDeltaPreview || null,
+    generationPreview: overrides.generationPreview || makeGenerationPreview(),
+    savePreview: overrides.savePreview || makeSavePreview(),
+    externalSdkProbe: overrides.externalSdkProbe || null,
+    pendingExternalOpen: {
+      kind: 'project',
+      paths: ['/workspace/ecu-projects/demo-body-ecu/VehicleBodyEcu.autra'],
+    },
+    handlers: overrides.handlers || {},
+  });
+
+  const diagProjection = buildDiagnosticsStressProjection();
+  const sysIoNormalProjection = buildSystemIoProjection({ stressTreeCount: 0 });
+  const sysIoStressTreeProjection = buildSystemIoProjection({ stressTreeCount: 310 });
+  const runningTbSnapshot = buildTestbenchSnapshot({ running: true });
+  const blockedTbSnapshot = buildTestbenchSnapshot({ running: false });
+  const multiSwcAssembly = buildMultiSwcAssemblyProjection({ readOnly: false });
+  const { dbcChannels, dbcDeltaPreview } = buildDbcDeltaModalData();
+
+  return [
+    // ============================================================
+    // View 5: DiagnosticsView (诊断与 DID) — 4 states
+    // ============================================================
+    {
+      id: 'diagnostics/empty',
+      view: 'diagnostics',
+      state: 'empty',
+      kind: 'view',
+      title: 'Diagnostics · Empty State',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'EmptyDiagEcu' }),
+          projection: makeProjection({ objects: [makeModuleObject('Os')] }),
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(2).click();
+        await page.waitForSelector('[data-testid="diagnostics-view"]');
+      },
+    },
+    {
+      id: 'diagnostics/stress-full',
+      view: 'diagnostics',
+      state: 'stress-full',
+      kind: 'view',
+      title: 'Diagnostics · DID + Security + Dem + NvM + ODX-D Exportable',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DiagFullStackEcu' }),
+          projection: diagProjection,
+          handlers: buildDiagnosticsHandlers(),
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(2).click();
+        await page.waitForSelector('[data-testid="diag-panel-did"]');
+      },
+    },
+    {
+      id: 'diagnostics/stress-dem',
+      view: 'diagnostics',
+      state: 'stress-dem',
+      kind: 'view',
+      title: 'Diagnostics · Dem Freeze-Frame & Aging Tab',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DiagFullStackEcu' }),
+          projection: diagProjection,
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(2).click();
+        await page.waitForSelector('[data-testid="diag-tab-dem"]');
+        await page.locator('[data-testid="diag-tab-dem"]').click();
+        await page.waitForTimeout(60);
+      },
+    },
+    {
+      id: 'diagnostics/stress-nvm',
+      view: 'diagnostics',
+      state: 'stress-nvm',
+      kind: 'view',
+      title: 'Diagnostics · NvM Multi-Long-Name Blocks Tab',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DiagFullStackEcu' }),
+          projection: diagProjection,
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(2).click();
+        await page.waitForSelector('[data-testid="diag-tab-nvm"]');
+        await page.locator('[data-testid="diag-tab-nvm"]').click();
+        await page.waitForTimeout(60);
+      },
+    },
+
+    // ============================================================
+    // View 6: SystemIo / Tree (系统与 I/O) — 2 states
+    // ============================================================
+    {
+      id: 'system-io/normal',
+      view: 'system-io',
+      state: 'normal',
+      kind: 'view',
+      title: 'System & I/O · EcuM/WdgM/Gpt/IoHwAb/Dio/Adc/Pwm Overview',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'SystemIoMcalEcu' }),
+          projection: sysIoNormalProjection,
+        }),
+      navigate: async (page) => {
+        // Click EcuM card on ArchitectureCanvas to open SystemIoOverviewView naturally
+        const ecumCard = page.locator('.mod-card[data-mod="EcuM"]').first();
+        await ecumCard.waitFor({ state: 'visible', timeout: 8000 });
+        await ecumCard.click();
+        await page.waitForSelector('[data-testid="sysio-group-system-watchdog"]');
+      },
+    },
+    {
+      id: 'system-io/stress-tree',
+      view: 'system-io',
+      state: 'stress-tree',
+      kind: 'view',
+      title: 'System & I/O + Project Tree · 310+ Nodes Sticky Scroll & Filter',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'LargeTreeStickyEcu' }),
+          projection: sysIoStressTreeProjection,
+        }),
+      navigate: async (page) => {
+        // Open SystemIo view via EcuM card, then drive real ProjectTree filter + .tree-content scroll
+        const ecumCard = page.locator('.mod-card[data-mod="EcuM"]').first();
+        await ecumCard.waitFor({ state: 'visible', timeout: 8000 });
+        await ecumCard.click();
+        await page.waitForSelector('[data-testid="sysio-group-system-watchdog"]', {
+          timeout: 8000,
+        });
+
+        const projectTree = page.locator('.project-tree');
+        await projectTree.waitFor({ state: 'visible', timeout: 8000 });
+
+        // Filter 310+ ComSignal nodes so tree filtering and ancestor auto-expansion are genuinely active
+        const filterInput = projectTree.locator('.search-field input').first();
+        await filterInput.waitFor({ state: 'visible', timeout: 5000 });
+        await filterInput.fill('ComSignal_ChassisNode_');
+        await page.waitForSelector('.project-tree [data-tree-key="stress-sig-001"]', {
+          timeout: 5000,
+        });
+
+        // Scroll real .tree-content viewport so Sticky Scroll ancestor headers activate
+        const scroller = projectTree.locator('.tree-content').first();
+        await scroller.waitFor({ state: 'visible', timeout: 5000 });
+        const scrollInfo = await scroller.evaluate((el) => {
+          el.scrollTop = 900;
+          el.dispatchEvent(new Event('scroll'));
+          return {
+            scrollTop: el.scrollTop,
+            scrollHeight: el.scrollHeight,
+            clientHeight: el.clientHeight,
+          };
+        });
+        if (scrollInfo.scrollTop <= 0) {
+          throw new Error(
+            `Expected ProjectTree .tree-content to scroll past 0, got ${JSON.stringify(scrollInfo)}`,
+          );
+        }
+
+        const stickyHeaders = page.locator('[data-testid="tree-sticky-headers"]');
+        await stickyHeaders.waitFor({ state: 'visible', timeout: 5000 });
+        const stickyCount = await stickyHeaders
+          .locator('[data-testid^="tree-sticky-row-"]')
+          .count();
+        if (stickyCount < 1) {
+          throw new Error(`Expected >= 1 active ProjectTree sticky row, found ${stickyCount}`);
+        }
+      },
+    },
+
+    // ============================================================
+    // View 7: IntegrationDelivery (源码交付) — 2 states
+    // ============================================================
+    {
+      id: 'delivery/standalone',
+      view: 'delivery',
+      state: 'standalone',
+      kind: 'view',
+      title: 'Delivery · Standalone Virtual ECU Mode',
+      flagship: true,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'standalone-virtual-ecu',
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          generationPreview: makeGenerationPreview({ deliveryMode: 'standalone-virtual-ecu' }),
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+      },
+    },
+    {
+      id: 'delivery/config-only-sdk',
+      view: 'delivery',
+      state: 'config-only-sdk',
+      kind: 'view',
+      title: 'Delivery · Config-Only + External SDK Missing Headers Alarm + Long Path',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+            projectPaths: {
+              projectRoot:
+                '/workspace/汽车电子平台项目组/NXP_S32K144_CortexM4_外置SDK_ConfigOnly_长路径验证工程',
+              ecuOutputDirectory:
+                '/workspace/汽车电子平台项目组/NXP_S32K144_CortexM4_外置SDK_ConfigOnly_长路径验证工程/out/config-only-gendata',
+              buildDirectory:
+                '/workspace/汽车电子平台项目组/NXP_S32K144_CortexM4_外置SDK_ConfigOnly_长路径验证工程/out/build',
+              dbcExportDirectory:
+                '/workspace/汽车电子平台项目组/NXP_S32K144_CortexM4_外置SDK_ConfigOnly_长路径验证工程/out/dbc',
+              externalSdkDirectory:
+                '/workspace/vendor-sdks/nxp-s32k144-autosar-r44-platform-sdk-v2.18.0-long-integration-path',
+              ecuOutputIsDefault: false,
+              buildIsDefault: true,
+              dbcExportIsDefault: true,
+            },
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          externalSdkProbe: buildExternalSdkMissingHeadersProbe(),
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="external-sdk-probe-btn"]');
+        await page.locator('[data-testid="external-sdk-probe-btn"]').click();
+        await page.waitForSelector('[data-testid="external-sdk-missing-list"]');
+        await page.evaluate(() => {
+          const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
+          if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+      },
+    },
+
+    // ============================================================
+    // View 8: TestbenchView (虚拟 ECU 测试台) — 2 states
+    // ============================================================
+    {
+      id: 'testbench/blocked',
+      view: 'testbench',
+      state: 'blocked',
+      kind: 'view',
+      title: 'Testbench · Blocked Prereqs Banner (Missing Tools + Uninitialized App)',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            toolError: 'CMake / Ninja / C compiler required for Virtual ECU build',
+          },
+          workspace: makeWorkspace({
+            name: 'UninitBlockedEcu',
+            applicationInitialized: false,
+          }),
+          projection: buildCanFdStressScenario({ withOverlap: false }).projection,
+          testbenchSnapshot: blockedTbSnapshot,
+          toolchainDoctor: makeToolchainDoctorReport({
+            overall: 'missing',
+            tools: [
+              {
+                kind: 'cmake',
+                status: 'missing',
+                path: null,
+                version: null,
+                source: 'none',
+                detail: 'Not found in PATH',
+              },
+              {
+                kind: 'ninja',
+                status: 'missing',
+                path: null,
+                version: null,
+                source: 'none',
+                detail: 'Not found in PATH',
+              },
+              {
+                kind: 'compiler',
+                status: 'missing',
+                path: null,
+                version: null,
+                source: 'none',
+                detail: 'Not found in PATH',
+              },
+            ],
+          }),
+        }),
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-prereq-strip"]');
+      },
+    },
+    {
+      id: 'testbench/running-stress',
+      view: 'testbench',
+      state: 'running-stress',
+      kind: 'view',
+      title: 'Testbench · Running + Collapsed Advanced Panels + Live Traffic + Notification Center',
+      flagship: true,
+      localStorage: {
+        'autra.shell.notifications.v1': {
+          version: 1,
+          items: [
+            {
+              id: 'notif-1',
+              tone: 'success',
+              fallbackText: 'Virtual ECU compiled and started (v1.4) in 1.2s',
+              createdAt: FROZEN_TIMESTAMP_MS - 30000,
+              updatedAt: FROZEN_TIMESTAMP_MS - 30000,
+              read: false,
+              count: 1,
+            },
+            {
+              id: 'notif-2',
+              tone: 'warning',
+              fallbackText: 'DTC 0x120001 confirmed on PowertrainInverterOverTemperatureFault',
+              createdAt: FROZEN_TIMESTAMP_MS - 12000,
+              updatedAt: FROZEN_TIMESTAMP_MS - 12000,
+              read: false,
+              count: 2,
+            },
+            {
+              id: 'notif-3',
+              tone: 'info',
+              fallbackText: 'UDS 0x10 03 Extended Diagnostic Session activated (S3 = 5000ms)',
+              createdAt: FROZEN_TIMESTAMP_MS - 5000,
+              updatedAt: FROZEN_TIMESTAMP_MS - 5000,
+              read: true,
+              count: 1,
+            },
+          ],
+        },
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'RunningVirtualEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: runningTbSnapshot,
+          handlers: buildTestbenchHandlers(),
+        }),
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        // Open real Notification Center popover via statusbar trigger and assert popover renders items
+        const bellBtn = page.locator('[data-testid="statusbar-notifications-trigger"]');
+        await bellBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await bellBtn.click();
+        const popover = page.locator('[data-testid="notification-center-popover"]');
+        await popover.waitFor({ state: 'visible', timeout: 5000 });
+        const itemCount = await popover.locator('[data-testid="notification-item"]').count();
+        if (itemCount < 1) {
+          throw new Error(
+            `Expected >= 1 notification item inside notification-center-popover, found ${itemCount}`,
+          );
+        }
+      },
+    },
+
+    // ============================================================
+    // 3 Heavy Modal Sub-States (Real Chromium Layout & Font Wrapping)
+    // ============================================================
+    {
+      id: 'modal/dbc-delta',
+      view: 'modal',
+      state: 'dbc-delta',
+      kind: 'modal',
+      title: 'Modal · DBC Import & Delta Update Preview',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          dbcChannels,
+          dbcDeltaPreview,
+          handlers: {
+            'plugin:dialog|open': () => dbcDeltaPreview.dbcPath,
+          },
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(1).click();
+        await page.waitForSelector('[data-testid="comm-detail-pane"]');
+        const deltaBtn = page
+          .locator(
+            '[data-testid="comm-dbc-delta-btn"], button:has-text("更新 DBC"), button:has-text("Update DBC"), button:has-text("DBC")',
+          )
+          .first();
+        await deltaBtn.click();
+        await page.waitForSelector('[role="dialog"]');
+        const pathInput = page.locator('[role="dialog"] input').first();
+        if (await pathInput.isVisible().catch(() => false)) {
+          await pathInput.fill(dbcDeltaPreview.dbcPath);
+        }
+        const previewBtn = page
+          .locator(
+            '[data-testid="dbc-delta-preview-btn"], [role="dialog"] button:has-text("预览"), [role="dialog"] button:has-text("Preview")',
+          )
+          .first();
+        if (
+          (await previewBtn.isVisible().catch(() => false)) &&
+          (await previewBtn.isEnabled().catch(() => false))
+        ) {
+          await previewBtn.click();
+          await page
+            .waitForSelector('.dbc-delta-dialog.has-preview', { timeout: 5000 })
+            .catch(() => {});
+        }
+      },
+    },
+    {
+      id: 'modal/export-handoff',
+      view: 'modal',
+      state: 'export-handoff',
+      kind: 'modal',
+      title: 'Modal · Export ECU Handoff Package Tree + Diff Preview',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          generationPreview: makeGenerationPreview({ deliveryMode: 'config-only' }),
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+        const handoffCheckbox = page
+          .locator('[data-testid="ecu-delivery"] input[type="checkbox"]')
+          .first();
+        if (await handoffCheckbox.isVisible().catch(() => false)) {
+          await handoffCheckbox.check();
+        }
+        const previewBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /预览源码|Preview source/i })
+          .first();
+        await previewBtn.click();
+        await page.waitForSelector('[data-testid="generation-preview-viewer"]');
+      },
+    },
+    {
+      id: 'modal/event-binding',
+      view: 'modal',
+      state: 'event-binding',
+      kind: 'modal',
+      title:
+        'Modal · Bind RTE Event to Task (Disordered BSW Slots 1,9,10,11,12,2,3,7,8,0 -> 0-3, 7-12)',
+      flagship: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'MultiInstanceSwcEcu' }),
+          projection: makeProjection({
+            objects: [
+              makeModuleObject('Os'),
+              makeObject(
+                'obj-task-main',
+                'mod-os',
+                SCHED_MULTI_SWC_CONSTANTS.TASK_MAIN,
+                'Task_AppControl_10ms',
+                '/AUTOSAR/EcucDefs/Os/OsTask',
+              ),
+            ],
+          }),
+          assemblyProjection: multiSwcAssembly,
+          handlers: buildAssemblyHandlers(),
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(3).click();
+        await page.waitForSelector('[data-testid="sched-bind-event-btn"]');
+        await page.locator('[data-testid="sched-bind-event-btn"]').click();
+        await page.waitForSelector('[data-testid="event-bind-reserved-slots"]');
+      },
+    },
+  ];
+}

@@ -135,7 +135,7 @@ export function DemFaultPanel({
             </div>
           </div>
 
-          <div className="eng-table-wrap">
+          <div className="eng-table-wrap" data-allow-hscroll="true">
             <table className="eng-table diag-dem-table">
               <thead>
                 <tr>
@@ -530,7 +530,7 @@ export function NvmStoragePanel({
             </div>
           </div>
 
-          <div className="eng-table-wrap">
+          <div className="eng-table-wrap" data-allow-hscroll="true">
             <table className="eng-table">
               <thead>
                 <tr>

@@ -38,9 +38,12 @@ export function Tooltip({
   children: ReactElement;
 }) {
   const hasProvider = useContext(HasTooltipProviderContext);
+  const trimmedLabel = label.trim();
   const root = (
     <Primitive.Root>
-      <Primitive.Trigger asChild>{children}</Primitive.Trigger>
+      <Primitive.Trigger asChild data-tooltip-label={trimmedLabel || undefined}>
+        {children}
+      </Primitive.Trigger>
       <Primitive.Portal>
         <Primitive.Content className="tooltip" side={side} sideOffset={4} collisionPadding={6}>
           {label}
