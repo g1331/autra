@@ -8,6 +8,8 @@
 #                                        Std_Types.h, Os_MemMap.h, Rte_MemMap.h
 #   AUTRA_CORTEXM_ENABLE_SHUTDOWN_LOOP_HOOK  ON only for test/probe ELFs inspecting ShutdownOS
 #   AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS    ON (default) to emit direct OS wrappers alongside Os_Implementation_*
+#   AUTRA_CORTEXM_PROVIDE_OS_HEADER      OFF (default); ON to export isolated standard Os.h declaring the
+#                                        7 interrupt control and ShutdownOS wrappers
 #   AUTRA_CORTEXM_CAT2_BASEPRI           Override SuspendOSInterrupts BASEPRI threshold (default 0x40u)
 #   AUTRA_EXTERNAL_MCAL_AR_MINOR         Optional exact external MCAL AUTOSAR minor release (empty, 4, or 7)
 
@@ -23,12 +25,23 @@ option(AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS
     "Emit direct AUTOSAR OS wrapper symbols alongside Os_Implementation_* entry points"
     ON
 )
-set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS "" CACHE STRING
-    "Include directories supplying AUTOSAR Platform/Std/Os/Rte_MemMap headers"
+option(AUTRA_CORTEXM_PROVIDE_OS_HEADER
+    "Export standard Os.h declaring Cortex-M OS interrupt/ShutdownOS wrappers"
+    OFF
 )
-set(AUTRA_CORTEXM_CAT2_BASEPRI "" CACHE STRING
-    "Optional BASEPRI mask threshold override for SuspendOSInterrupts (e.g. 0x40u)"
-)
+if(AUTRA_CORTEXM_PROVIDE_OS_HEADER AND NOT AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS)
+    message(FATAL_ERROR "AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON requires AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON")
+endif()
+if(NOT DEFINED AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS)
+    set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS "" CACHE STRING
+        "Include directories supplying AUTOSAR Platform/Std/Os/Rte_MemMap headers"
+    )
+endif()
+if(NOT DEFINED AUTRA_CORTEXM_CAT2_BASEPRI)
+    set(AUTRA_CORTEXM_CAT2_BASEPRI "" CACHE STRING
+        "Optional BASEPRI mask threshold override for SuspendOSInterrupts (e.g. 0x40u)"
+    )
+endif()
 
 set(_autra_cortexm_root "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -73,6 +86,25 @@ if(DEFINED AUTRA_EXTERNAL_MCAL_AR_MINOR AND NOT "${AUTRA_EXTERNAL_MCAL_AR_MINOR}
     target_compile_definitions(autra_target_cortex_m PUBLIC
         "AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=${AUTRA_EXTERNAL_MCAL_AR_MINOR}U"
     )
+endif()
+
+if(AUTRA_CORTEXM_PROVIDE_OS_HEADER)
+    target_include_directories(autra_target_cortex_m
+        PUBLIC
+            "${_autra_cortexm_root}/include/os-wrappers"
+    )
+    add_library(autra_target_cortex_m_os_header INTERFACE)
+    target_include_directories(autra_target_cortex_m_os_header
+        INTERFACE
+            "${_autra_cortexm_root}/include/os-wrappers"
+            "${_autra_cortexm_root}/include"
+    )
+    if(DEFINED AUTRA_EXTERNAL_MCAL_AR_MINOR AND NOT "${AUTRA_EXTERNAL_MCAL_AR_MINOR}" STREQUAL "")
+        target_compile_definitions(autra_target_cortex_m_os_header
+            INTERFACE
+                "AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=${AUTRA_EXTERNAL_MCAL_AR_MINOR}U"
+        )
+    endif()
 endif()
 
 if(NOT MSVC)
