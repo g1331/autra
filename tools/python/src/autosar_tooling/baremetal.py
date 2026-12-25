@@ -57,9 +57,12 @@ TARGET_PROFILES: dict[str, TargetProfile] = {
 REQUIRED_PROBE_CHECKS: tuple[str, ...] = (
     "SYSTICK_PENDSV",
     "NVIC_BASEPRI_PREEMPT",
-    "SCHM_NESTING",
+    "SCHM_PRIMASK_PRESERVE",
+    "SCHM_REVERSE_NESTING",
+    "SCHM_CAT1_CAT2_ISR_MUTEX",
     "BSW_SMOKE",
     "STACK_BOUNDARY",
+    "OS_SHUTDOWN_HALT",
 )
 
 FORBIDDEN_HOST_BASENAMES: frozenset[str] = frozenset({
@@ -739,6 +742,28 @@ def parse_probe_output(
                     f"STACK_BOUNDARY out-of-bounds watermark for {prefix}: used={used}, total={total}"
                 )
 
+    shutdown_check = checks.get("OS_SHUTDOWN_HALT")
+    if shutdown_check is not None and shutdown_check.passed:
+        if shutdown_check.metrics.get("primask") != "1":
+            errors.append(
+                f"OS_SHUTDOWN_HALT expected primask=1, got {shutdown_check.metrics.get('primask')!r}"
+            )
+        if shutdown_check.metrics.get("irq0") != "0" or shutdown_check.metrics.get("irq1") != "0":
+            errors.append(
+                "OS_SHUTDOWN_HALT expected irq0=0 and irq1=0 after ShutdownHook return "
+                f"(got irq0={shutdown_check.metrics.get('irq0')!r}, "
+                f"irq1={shutdown_check.metrics.get('irq1')!r})"
+            )
+        halt_iters_raw = shutdown_check.metrics.get("halt_iters")
+        try:
+            halt_iters = int(halt_iters_raw) if halt_iters_raw is not None else 0
+        except ValueError:
+            halt_iters = 0
+        if halt_iters < 2:
+            errors.append(
+                f"OS_SHUTDOWN_HALT expected halt_iters>=2 proving endless WFI loop entry (got {halt_iters_raw!r})"
+            )
+
     if saw_summary:
         expected_passed = str(len(REQUIRED_PROBE_CHECKS))
         if summary_metrics.get("failed") != "0":
@@ -902,9 +927,9 @@ def render_summary_markdown(
         "",
         (
             "> **Scope boundary**: Validates ARMv7-M ABI, zero POSIX/Win32 header leakage, static Flash/RAM budgets, "
-            "NVIC/BASEPRI preemption, SchM nesting, and MSP/PSP stack boundaries under QEMU. Physical MCU boards, "
-            "hardware CAN error frames/Bus-Off, on-chip Data Flash RWW stalls, and transceiver sleep/wake current "
-            "remain deferred to M5 physical hardware validation."
+            "NVIC/BASEPRI preemption, unified PRIMASK nested SchM (Task/Cat1/Cat2), SWS_Os_00425 ShutdownOS halt, "
+            "and MSP/PSP stack boundaries under QEMU. Physical MCU boards, hardware CAN error frames/Bus-Off, on-chip "
+            "Data Flash RWW stalls, and transceiver sleep/wake current remain deferred to M5 physical hardware validation."
         ),
         "",
     ])
@@ -923,7 +948,12 @@ def _run_checked(command: list[str], *, cwd: Path | None = None) -> subprocess.C
 
 def collect_target_source_paths(gendata_dir: Path | None) -> list[Path]:
     paths: list[Path] = []
-    for base in (ROOT / "runtime" / "bsw", ROOT / "runtime" / "mcal", DEFAULT_BAREMETAL_DIR):
+    for base in (
+        ROOT / "runtime" / "bsw",
+        ROOT / "runtime" / "mcal",
+        ROOT / "runtime" / "ports",
+        DEFAULT_BAREMETAL_DIR,
+    ):
         if base.is_dir():
             paths.extend(p for p in base.rglob("*") if p.is_file() and p.suffix in {".c", ".h"})
     if gendata_dir is not None and (gendata_dir / "generated").is_dir():

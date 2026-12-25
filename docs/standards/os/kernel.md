@@ -86,7 +86,7 @@ R13.3（Advisory，主文页111／PDF119）处置到trace、线程表、mutex ma
 | --- | --- |
 | ShutdownHook 返回后关中断并进入死循环 | 差距 #200：SWS_Os_00425 |
 
-主机受控目标在 ShutdownHook 之前已关闭输入与 tick 中断，返回后结束进程而不是死循环，以便测试与工具观察停机结果；真实 MCU 的 OS 端口须提供该停机行为。
+主机受控目标在 ShutdownHook 之前已关闭输入与 tick 中断，返回后结束进程而不是死循环，以便测试与工具观察停机结果。通用 Cortex-M 目标端口（`runtime/ports/cortex-m/src/Target_CortexM_Os.c` 的 `Os_Implementation_ShutdownOS`／`ShutdownOS`）已实现调用 `ShutdownHook` 后强制关中断（`PRIMASK = 1`、停 SysTick、清 PendSV）并进入不返回 `wfi` 死循环，且已在 QEMU `mps2-an386`（`OS_SHUTDOWN_HALT`）与 `test_cortex_m_port` 中验证；真实物理 MCU 板级停机不复位取证留待 M5 闭合 #200。
 
 ## 依赖生成器所拒配置的条目
 

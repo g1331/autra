@@ -93,6 +93,8 @@ class CiSelectionTests(unittest.TestCase):
             "tests/baremetal/cortex-m/CMakeLists.txt",
             "tests/baremetal/cortex-m/budget.json",
             "tests/baremetal/cortex-m/src/probe_main.c",
+            "runtime/ports/cortex-m/src/Target_CortexM_SchM.c",
+            "runtime/ports/cortex-m/include/Target_CortexM_Os.h",
             "tools/python/src/autosar_tooling/baremetal.py",
             "runtime/bsw/comm/Com/src/Com.c",
             "core/src/prepared.rs",

@@ -37,6 +37,7 @@ BAREMETAL_PREFIXES = (
     "runtime/bsw/",
     "runtime/mcal/",
     "runtime/common/",
+    "runtime/ports/",
     "tests/baremetal/",
     "core/src/integration/",
     "core/src/generator/",

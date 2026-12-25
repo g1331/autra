@@ -299,6 +299,26 @@ add_executable(test_xcp_header test_xcp_header.c)
 target_link_libraries(test_xcp_header PRIVATE bsw_reference unity)
 add_test(NAME xcp_header COMMAND test_xcp_header)
 
+add_executable(test_cortex_m_port
+    test_cortex_m_port.c
+    "${repo}/runtime/ports/cortex-m/src/Target_CortexM_SchM.c"
+    "${repo}/runtime/ports/cortex-m/src/Target_CortexM_SchM_Areas.c"
+    "${repo}/runtime/ports/cortex-m/src/Target_CortexM_Os.c"
+)
+target_compile_definitions(test_cortex_m_port PRIVATE
+    TARGET_CORTEXM_HOST_MOCK=STD_ON
+    TARGET_CORTEXM_OS_SHUTDOWN_LOOP_HOOK=STD_ON
+)
+target_include_directories(test_cortex_m_port PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    "${common}"
+    "${os}/include"
+    "${repo}/runtime/ports/cortex-m/include"
+    "${repo}/runtime/ports/cortex-m/src"
+)
+target_link_libraries(test_cortex_m_port PRIVATE unity)
+add_test(NAME cortex_m_port COMMAND test_cortex_m_port)
+
 # CTest checks the original executable dependency even when the test
 # command is redirected to the instrumented binary (e.g. on a clean tree).
 if(TARGET coverage-prepare)

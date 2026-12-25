@@ -16,6 +16,7 @@ set(ecu_include "${AUTRA_REPO_ROOT}/runtime/ecu/include")
 set(ecu_src "${AUTRA_REPO_ROOT}/runtime/ecu/src")
 set(host_include "${AUTRA_REPO_ROOT}/runtime/host/include")
 set(os_include "${AUTRA_REPO_ROOT}/runtime/os/include")
+set(cortex_m_port_dir "${AUTRA_REPO_ROOT}/runtime/ports/cortex-m")
 set(c_fixtures "${AUTRA_REPO_ROOT}/tests/c/fixtures")
 set(cortex_m_include "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
@@ -80,7 +81,20 @@ if(AUTRA_GENDATA_DIR)
     add_library(autra_gendata_archive STATIC $<TARGET_OBJECTS:autra_gendata>)
 endif()
 
-# 3. Runnable bare-metal Cortex-M4/M7 QEMU preemption & stack-boundary probe ELF + map.
+# 3. Link Autra's generic Apache-2.0 Cortex-M target port (unified PRIMASK nested SchM
+#    covering all 33/33 BSW/MCAL exclusive areas + SWS_Os_00425 ShutdownOS halt).
+set(AUTRA_CORTEXM_EXTERNAL_INCLUDE_DIRS
+    "${cortex_m_include}"
+    "${c_fixtures}"
+    "${staged_common_include}"
+    "${os_include}"
+    CACHE STRING "" FORCE
+)
+set(AUTRA_CORTEXM_ENABLE_SHUTDOWN_LOOP_HOOK ON CACHE BOOL "" FORCE)
+include("${cortex_m_port_dir}/autra_target_cortex_m.cmake")
+target_compile_options(autra_target_cortex_m PRIVATE -Os)
+
+# 4. Runnable bare-metal Cortex-M4/M7 QEMU preemption, SchM & ShutdownOS halt probe ELF + map.
 add_executable(autra_baremetal_probe.elf
     src/startup.c
     src/cortex_m_port.c
@@ -107,13 +121,12 @@ target_compile_options(autra_baremetal_probe.elf PRIVATE
 set_source_files_properties(src/baremetal_stubs.c PROPERTIES
     COMPILE_OPTIONS "-fno-builtin"
 )
-target_link_libraries(autra_baremetal_probe.elf PRIVATE
-    autra_bsw_mcal_stack
-    gcc
-)
+set(probe_link_libs autra_bsw_mcal_stack)
 if(TARGET autra_gendata_archive)
-    target_link_libraries(autra_baremetal_probe.elf PRIVATE autra_gendata_archive)
+    list(APPEND probe_link_libs autra_gendata_archive)
 endif()
+list(APPEND probe_link_libs autra_target_cortex_m gcc)
+target_link_libraries(autra_baremetal_probe.elf PRIVATE ${probe_link_libs})
 
 set(AUTRA_LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/mps2_an386.ld"
     CACHE FILEPATH "Linker script for bare-metal probe image"

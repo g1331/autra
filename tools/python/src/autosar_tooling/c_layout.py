@@ -245,7 +245,7 @@ def interface_header(path: Path) -> bool:
 
 def runtime_errors(root: Path) -> list[str]:
     runtime = root / "runtime"
-    layers = {"common", "bsw", "mcal", "ecu", "host"}
+    layers = {"common", "bsw", "mcal", "ecu", "host", "ports"}
     errors: list[str] = []
     for path in sorted(runtime.rglob("*")):
         if not path.is_file() or path.suffix not in {".c", ".h"}:

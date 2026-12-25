@@ -9,8 +9,8 @@
 
 /* Top-3-bit NVIC priorities (bits [7:5]) work identically across 3-bit..8-bit NVIC targets
  * including QEMU mps2-an386 (Cortex-M4, 3 priority bits) and mps2-an500 (Cortex-M7). */
+#define CORTEX_M_PRIO_ISR1_CAT1     0x20U
 #define CORTEX_M_PRIO_ISR2_HIGH     0x40U
-#define CORTEX_M_PRIO_SCHM_MASK     0x40U
 #define CORTEX_M_PRIO_ISR2_DEFERRED 0x60U
 #define CORTEX_M_PRIO_SYSTICK       0xC0U
 #define CORTEX_M_PRIO_PENDSV        0xE0U
@@ -37,11 +37,6 @@ uint32 CortexM_ReadIpsr(void);
 uint32 CortexM_ReadControl(void);
 uint32 CortexM_ReadBasepri(void);
 void CortexM_WriteBasepri(uint32 priority_value);
-
-void CortexM_SchMEnter(void);
-void CortexM_SchMExit(void);
-uint32 CortexM_SchMGetDepth(void);
-uint32 CortexM_SchMGetPeakDepth(void);
 
 void CortexM_NvicConfigureIrq(uint32 irq_number, uint8 priority);
 void CortexM_NvicPendIrq(uint32 irq_number);
