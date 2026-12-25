@@ -95,7 +95,8 @@ async function runScriptA(browser, baseUrl) {
     demoIntegrationInspection: overlapScenario.integrationInspection,
     demoTestbenchSnapshot: buildTestbenchSnapshot({ running: false }),
     sourcesById: overlapScenario.sourcesById,
-    savePreview: makeSavePreview(),
+    savePreview: makeSavePreview({ bitPositionBefore: 8, bitPositionAfter: 8 }),
+    buildSavePreview: overlapScenario.buildSavePreview,
     onProjectionMutated: overlapScenario.onProjectionMutated,
   };
 
@@ -136,20 +137,24 @@ async function runScriptA(browser, baseUrl) {
         { timeout: 8000 },
       );
       const smartFixBtn = page.locator('[data-testid="problem-smart-fix-btn"]').first();
-      if (await smartFixBtn.isVisible().catch(() => false)) {
-        await smartFixBtn.click();
-      } else {
-        await page.locator('.problems-table tbody tr button').first().click();
-      }
+      await smartFixBtn.waitFor({ state: 'visible', timeout: 5000 });
+      await smartFixBtn.click();
       await page.waitForSelector('[data-testid="comm-signals-pane"]', { timeout: 8000 });
 
-      // 4. Inline-edit YawRateOverlapSensor start bit from 8 -> 24 and press Enter
+      // 4. Verify Problems click-to-fix focused YawRateOverlapSensor (initial start bit = 8),
+      //    then inline-edit start bit from 8 -> 24 and press Enter
       const overlapRow = page
         .locator('[data-testid="comm-signals-pane"] tbody tr')
         .filter({ hasText: 'YawRateOverlapSensor' })
         .first();
       await overlapRow.waitFor({ state: 'visible', timeout: 8000 });
-      const startBitInput = overlapRow.locator('input').first();
+      const startBitInput = overlapRow.locator('input[data-field-id="f-sig-overlap-pos"]').first();
+      await startBitInput.waitFor({ state: 'visible', timeout: 5000 });
+      const initialBitVal = await startBitInput.inputValue();
+      assert(
+        initialBitVal === '8',
+        `Expected initial YawRateOverlapSensor start bit to be "8", got "${initialBitVal}"`,
+      );
       await startBitInput.click();
       await startBitInput.fill('24');
       await startBitInput.press('Enter');
@@ -159,20 +164,58 @@ async function runScriptA(browser, baseUrl) {
       await page.waitForFunction(() => !document.querySelector('#operation-status'), {
         timeout: 5000,
       });
+      const editedBitVal = await startBitInput.inputValue();
+      assert(
+        editedBitVal === '24',
+        `Expected edited YawRateOverlapSensor start bit to persist as "24", got "${editedBitVal}"`,
+      );
+      // Verify the overlapping-bit problem was cleared by the edit
+      const remainingOverlapProblems = await page
+        .locator('.problems-table tbody tr')
+        .filter({ hasText: /YawRateOverlapSensor|overlap|重叠/i })
+        .count();
+      assert(
+        remainingOverlapProblems === 0,
+        `Expected overlap diagnostic to clear after moving start bit to 24, found ${remainingOverlapProblems} rows`,
+      );
 
       // 5. Press Ctrl+Shift+S to open Save Preview collapsed Diff modal
       await page.keyboard.press('Control+Shift+S');
       const dialog = page.locator('[role="dialog"]').first();
       await dialog.waitFor({ state: 'visible', timeout: 8000 });
 
+      // Verify real collapsed Git Diff hunks reflect the actual edited value 8 -> 24
+      const diffViewer = dialog.locator('[data-testid="git-diff-viewer"]');
+      await diffViewer.waitFor({ state: 'visible', timeout: 5000 });
+      const hunkCount = await diffViewer.locator('.diff-hunk').count();
+      const renderedDiffRows = await diffViewer.locator('table.git-diff-table tbody tr').count();
+      assert(
+        hunkCount >= 1 && renderedDiffRows < 40,
+        `Expected collapsed diff hunks (< 40 rendered rows out of 46 lines), got hunks=${hunkCount}, rows=${renderedDiffRows}`,
+      );
+      const delText = (await diffViewer.locator('tr.diff-del td.code').allTextContents()).join(
+        '\n',
+      );
+      const addText = (await diffViewer.locator('tr.diff-add td.code').allTextContents()).join(
+        '\n',
+      );
+      assert(
+        delText.includes('ComBitPosition') && delText.includes('<VALUE>8</VALUE>'),
+        `Expected deleted diff line for ComBitPosition=8, got: "${delText}"`,
+      );
+      assert(
+        addText.includes('ComBitPosition') && addText.includes('<VALUE>24</VALUE>'),
+        `Expected added diff line for ComBitPosition=24, got: "${addText}"`,
+      );
+
       // Check zero horizontal overflow on dialog & diff container
       const dialogOverflow = await page.evaluate(() => {
         const dlg = document.querySelector('[role="dialog"]');
         if (!dlg) return { ok: false, reason: 'No dialog found' };
-        const diffViewer = dlg.querySelector('.git-diff-viewer, .diff-viewer, .dialog-body');
+        const diffEl = dlg.querySelector('.git-diff-viewer, .diff-viewer, .dialog-body');
         const check = (el) => !el || el.scrollWidth <= el.clientWidth + 1;
         return {
-          ok: check(dlg) && check(diffViewer),
+          ok: check(dlg) && check(diffEl),
           dlgDelta: dlg.scrollWidth - dlg.clientWidth,
         };
       });
@@ -181,12 +224,16 @@ async function runScriptA(browser, baseUrl) {
         `Save Preview dialog horizontal overflow: ${JSON.stringify(dialogOverflow)}`,
       );
 
-      // Confirm save
+      // Confirm save and verify workspace transitions to saved/clean state
       const confirmSaveBtn = dialog.locator('button.primary-button').first();
       await confirmSaveBtn.click();
       await dialog.waitFor({ state: 'hidden', timeout: 8000 });
+      await page.waitForFunction(
+        () => !document.querySelector('[data-testid="statusbar-unsaved-btn"]'),
+        { timeout: 5000 },
+      );
 
-      return 'Demo ECU -> 4-step guide -> Problems locate -> inline startBit=24 Enter -> Ctrl+Shift+S Diff saved';
+      return 'Demo ECU -> 4-step guide -> Problems locate -> inline startBit 8->24 Enter -> Ctrl+Shift+S collapsed Diff (8->24) saved';
     },
   );
 }
@@ -302,23 +349,74 @@ async function runScriptB(browser, baseUrl) {
         `Event Binding modal horizontal overflow: ${JSON.stringify(modalHScroll)}`,
       );
 
-      // 5. Bind event, then press Ctrl+Z to undo and verify unbound bucket restores
-      await page.locator('[data-testid="event-bind-apply-btn"]').click();
-      await page.locator('[role="dialog"]').waitFor({ state: 'hidden', timeout: 8000 });
-      await page.waitForTimeout(80);
-      const unboundAfterBind = await page.locator('[data-testid="task-rail-unbound"]').count();
-
-      // Ensure focus is outside inputs and press Ctrl+Z
-      await page.locator('[data-testid="scheduling-view"]').click({ position: { x: 10, y: 10 } });
-      await page.keyboard.press('Control+z');
-      await page.waitForTimeout(150);
-      const unboundAfterUndo = await page.locator('[data-testid="task-rail-unbound"]').count();
-      assert(
-        unboundAfterUndo >= 1 && unboundAfterUndo >= unboundAfterBind,
-        `Expected Ctrl+Z undo to restore unbound event bucket (afterBind=${unboundAfterBind}, afterUndo=${unboundAfterUndo})`,
+      // 5. Verify target event starts in unbound bucket (not bound to Task_AppControl_10ms),
+      //    bind it via modal, verify it leaves unbound & enters Task_AppControl_10ms,
+      //    then press Ctrl+Z undo and verify it leaves Task_AppControl_10ms & returns to unbound.
+      const unboundBadge = page.locator('[data-testid="task-rail-unbound"] .sched-rail-badge');
+      const mainTaskBadge = page.locator(
+        '[data-testid="task-rail-Task_AppControl_10ms"] .sched-rail-badge',
+      );
+      const targetEventRow = page.locator(
+        '[data-testid="sched-seq-row-DiagnosticsHealthSupervisor_Instance_A-Ev_DiagHealthMonitor_20ms"]',
       );
 
-      return 'Instance B round-trip + 581->579->581px preserved + slots 0–3, 7–12 (0 hscroll) + bind & Ctrl+Z undo';
+      const initialUnboundCount = Number((await unboundBadge.textContent())?.trim() || '0');
+      const initialMainTaskCount = Number((await mainTaskBadge.textContent())?.trim() || '0');
+      assert(
+        initialUnboundCount === 1,
+        `Expected 1 unbound event before binding, got ${initialUnboundCount}`,
+      );
+
+      await page.locator('[data-testid="event-bind-apply-btn"]').click();
+      await page.locator('[role="dialog"]').waitFor({ state: 'hidden', timeout: 8000 });
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-testid="task-rail-unbound"] .sched-rail-badge')
+            ?.textContent?.trim() === '0',
+        { timeout: 5000 },
+      );
+
+      const mainTaskCountAfterBind = Number((await mainTaskBadge.textContent())?.trim() || '0');
+      assert(
+        mainTaskCountAfterBind === initialMainTaskCount + 1,
+        `Expected Task_AppControl_10ms bound count to increase from ${initialMainTaskCount} to ${initialMainTaskCount + 1}, got ${mainTaskCountAfterBind}`,
+      );
+      // Confirm specific event is present in Task_AppControl_10ms and absent from Unbound bucket
+      await page.locator('[data-testid="task-rail-Task_AppControl_10ms"]').click();
+      await targetEventRow.waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="task-rail-unbound"]').click();
+      assert(
+        (await targetEventRow.count()) === 0,
+        'Expected Ev_DiagHealthMonitor_20ms to leave unbound list after binding',
+      );
+
+      // Ensure focus is outside inputs and press Ctrl+Z to undo binding
+      await page.locator('[data-testid="scheduling-view"]').click({ position: { x: 10, y: 10 } });
+      await page.keyboard.press('Control+z');
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-testid="task-rail-unbound"] .sched-rail-badge')
+            ?.textContent?.trim() === '1',
+        { timeout: 5000 },
+      );
+
+      const mainTaskCountAfterUndo = Number((await mainTaskBadge.textContent())?.trim() || '0');
+      assert(
+        mainTaskCountAfterUndo === initialMainTaskCount,
+        `Expected Task_AppControl_10ms bound count to revert to ${initialMainTaskCount} after Ctrl+Z undo, got ${mainTaskCountAfterUndo}`,
+      );
+      // Confirm specific event returned to Unbound bucket and left Task_AppControl_10ms
+      await page.locator('[data-testid="task-rail-unbound"]').click();
+      await targetEventRow.waitFor({ state: 'visible', timeout: 5000 });
+      await page.locator('[data-testid="task-rail-Task_AppControl_10ms"]').click();
+      assert(
+        (await targetEventRow.count()) === 0,
+        'Expected Ev_DiagHealthMonitor_20ms to leave Task_AppControl_10ms bound list after Ctrl+Z undo',
+      );
+
+      return 'Instance B round-trip + 581->579->581px preserved + slots 0–3, 7–12 (0 hscroll) + bind & Ctrl+Z undo verified';
     },
   );
 }
@@ -448,9 +546,42 @@ async function runScriptC(browser, baseUrl) {
       await previewBtn.click();
       await page.waitForSelector('[data-testid="generation-preview-viewer"]', { timeout: 8000 });
 
-      // Tree <-> List toggle
+      // Tree <-> List toggle: assert actual rendered DOM transitions between tree folders and flat list rows
+      const viewer = page.locator('[data-testid="generation-preview-viewer"]');
+      const initialFolderCount = await viewer.locator('.gen-tree-folder').count();
+      const initialListCount = await viewer.locator('.gen-list-row').count();
+      assert(
+        initialFolderCount >= 1 && initialListCount === 0,
+        `Expected initial Tree mode (>=1 .gen-tree-folder, 0 .gen-list-row), got folders=${initialFolderCount}, listRows=${initialListCount}`,
+      );
+
       await page.locator('[data-testid="gen-view-list"]').click();
+      await page.waitForSelector('[data-testid="generation-preview-viewer"] .gen-list-row', {
+        timeout: 5000,
+      });
+      const listModeListCount = await viewer.locator('.gen-list-row').count();
+      const listModeFolderCount = await viewer.locator('.gen-tree-folder').count();
+      assert(
+        (await page.locator('[data-testid="gen-view-list"]').getAttribute('aria-pressed')) ===
+          'true' &&
+          listModeListCount >= 1 &&
+          listModeFolderCount === 0,
+        `Expected List mode transition (>=1 .gen-list-row, 0 .gen-tree-folder), got listRows=${listModeListCount}, folders=${listModeFolderCount}`,
+      );
+
       await page.locator('[data-testid="gen-view-tree"]').click();
+      await page.waitForSelector('[data-testid="generation-preview-viewer"] .gen-tree-folder', {
+        timeout: 5000,
+      });
+      const restoredFolderCount = await viewer.locator('.gen-tree-folder').count();
+      const restoredListCount = await viewer.locator('.gen-list-row').count();
+      assert(
+        (await page.locator('[data-testid="gen-view-tree"]').getAttribute('aria-pressed')) ===
+          'true' &&
+          restoredFolderCount >= 1 &&
+          restoredListCount === 0,
+        `Expected Tree mode restoration (>=1 .gen-tree-folder, 0 .gen-list-row), got folders=${restoredFolderCount}, listRows=${restoredListCount}`,
+      );
 
       // Collapsed Git Diff hunks visible
       await page.waitForSelector('[data-testid="gen-diff-view"]', { timeout: 5000 });
@@ -460,23 +591,36 @@ async function runScriptC(browser, baseUrl) {
         `Expected collapsed Git Diff gap button, found ${collapsedGapCount}`,
       );
 
-      // Switch to Source -> VirtualCodeViewer Ctrl+F search
+      // Switch to Source -> VirtualCodeViewer Ctrl+F search (strict keyboard shortcut assertion, no click fallback)
       await page.locator('[data-testid="gen-mode-source"]').click();
       await page.waitForSelector('[data-testid="virtual-code-viewer"]', { timeout: 5000 });
-      await page.locator('[data-testid="vcv-viewport"]').click();
+      const vcvViewport = page.locator('[data-testid="vcv-viewport"]');
+      await vcvViewport.waitFor({ state: 'visible', timeout: 5000 });
+      await vcvViewport.focus();
       await page.keyboard.press('Control+f');
+
       const searchInput = page.locator('[data-testid="vcv-search-input"]');
-      if (!(await searchInput.isVisible().catch(() => false))) {
-        await page.locator('[data-testid="vcv-search-toggle"]').click();
-      }
       await searchInput.waitFor({ state: 'visible', timeout: 5000 });
-      await searchInput.fill('AUTRA_MARKER');
-      await page.waitForTimeout(60);
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute('data-testid') === 'vcv-search-input',
+        { timeout: 3000 },
+      );
+      await page.keyboard.type('AUTRA_MARKER');
+      await page.waitForFunction(
+        () =>
+          /\d+\s*\/\s*\D*[1-9]\d*/.test(
+            document.querySelector('[data-testid="vcv-search-count"]')?.textContent || '',
+          ),
+        { timeout: 5000 },
+      );
       const countText =
         (await page.locator('[data-testid="vcv-search-count"]').textContent()) || '';
+      const highlightedMatches = await page
+        .locator('[data-testid="virtual-code-viewer"] mark.vcv-match')
+        .count();
       assert(
-        /\d+\s*\/\s*\D*[1-9]\d*/.test(countText),
-        `Expected VirtualCodeViewer Ctrl+F match count > 0, got "${countText}"`,
+        /\d+\s*\/\s*\D*[1-9]\d*/.test(countText) && highlightedMatches >= 1,
+        `Expected VirtualCodeViewer Ctrl+F real match count > 0 and highlighted <mark.vcv-match>, got count="${countText}", marks=${highlightedMatches}`,
       );
 
       return 'Added DID 0xF195 + Testbench above-fold CAN/UDS replies + Config-Only preview Tree/List/Diff/VCV Ctrl+F';

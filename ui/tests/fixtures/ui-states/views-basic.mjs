@@ -797,15 +797,7 @@ export function buildCanFdStressScenario({
 
   const workspace = makeWorkspace({
     name: 'PowertrainCanFdEcu',
-    issues: diagnostics.map((d) => ({
-      code: d.code,
-      severity: d.severity,
-      message: d.message,
-      file: 'ecuc.arxml',
-      line: d.line,
-      objectId: d.objectId,
-      fieldId: d.fieldId,
-    })),
+    issues: [],
   });
 
   return {
@@ -814,6 +806,14 @@ export function buildCanFdStressScenario({
     sourcesById: { 'src-extract': extractXml },
     savePreview: makeSavePreview(),
     integrationInspection: makeIntegrationInspection(),
+    buildSavePreview(state) {
+      const f = state.projection?.fields?.find((item) => item.fieldId === 'f-sig-overlap-pos');
+      const currentLexeme = String(f?.current?.value?.lexeme ?? 8);
+      return makeSavePreview({
+        bitPositionBefore: 8,
+        bitPositionAfter: currentLexeme,
+      });
+    },
     onProjectionMutated(state) {
       const f = state.projection?.fields?.find((item) => item.fieldId === 'f-sig-overlap-pos');
       const pos = Number(f?.current?.value?.lexeme ?? 8);
@@ -822,10 +822,14 @@ export function buildCanFdStressScenario({
         state.projection.validation = state.projection.validation.map((v) => ({
           ...v,
           status: 'passed',
-          issueCount: 0,
+          diagnostics: [],
         }));
         if (state.workspace) state.workspace.issues = [];
       }
+      state.savePreview = makeSavePreview({
+        bitPositionBefore: 8,
+        bitPositionAfter: String(f?.current?.value?.lexeme ?? 8),
+      });
     },
   };
 }

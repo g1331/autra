@@ -333,29 +333,101 @@ async function runPool(items, concurrency, workerFn) {
   return results;
 }
 
+function resolvePathThroughExistingAncestor(targetPath) {
+  const resolved = path.resolve(targetPath);
+  const suffix = [];
+  let current = resolved;
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    suffix.unshift(path.basename(current));
+    current = parent;
+  }
+  let realBase = current;
+  try {
+    realBase = fs.realpathSync(current);
+  } catch {
+    realBase = current;
+  }
+  return suffix.length > 0 ? path.join(realBase, ...suffix) : realBase;
+}
+
+function isSameOrInside(candidate, container) {
+  const rel = path.relative(container, candidate);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/**
+ * Validates `--out` and `--base` BEFORE creating any directories on disk:
+ *   1. Refuses `--out` inside the git working tree (`repoRoot`).
+ *   2. Requires `--out` strictly inside `os.tmpdir()` (`tmpRoot`).
+ *   3. Refuses `--base` and `--out` resolving to the same directory or nested inside each other.
+ */
+export function validateReviewDirectories({
+  outDir,
+  baseDir = null,
+  repoRoot = path.resolve(UI_ROOT, '..'),
+  tmpRoot = os.tmpdir(),
+}) {
+  if (!outDir || typeof outDir !== 'string') {
+    throw new Error('Review output directory (--out) must be a non-empty path');
+  }
+  const realRepo = resolvePathThroughExistingAncestor(repoRoot);
+  const realTmp = resolvePathThroughExistingAncestor(tmpRoot);
+  const realOut = resolvePathThroughExistingAncestor(outDir);
+
+  if (isSameOrInside(realOut, realRepo)) {
+    throw new Error(
+      `Refusing to write UI review artifacts inside git working tree: ${realOut} (repo: ${realRepo})`,
+    );
+  }
+  if (!isSameOrInside(realOut, realTmp) || realOut === realTmp) {
+    throw new Error(
+      `Refusing to write UI review artifacts outside OS temp dir (${realTmp}): ${realOut}`,
+    );
+  }
+
+  let realBase = null;
+  if (baseDir) {
+    realBase = resolvePathThroughExistingAncestor(baseDir);
+    if (isSameOrInside(realOut, realBase) || isSameOrInside(realBase, realOut)) {
+      throw new Error(
+        `Refusing to clobber baseline: --out (${realOut}) and --base (${realBase}) must not be equal or nested`,
+      );
+    }
+  }
+
+  return { outDir: realOut, baseDir: realBase };
+}
+
 async function main() {
   const startTotal = Date.now();
   const opts = parseArgs(process.argv.slice(2));
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outDir = opts.outDir || path.join(os.tmpdir(), `autra-ui-review-${stamp}`);
+  const rawOutDir = opts.outDir || path.join(os.tmpdir(), `autra-ui-review-${stamp}`);
+
+  // Validate --out and --base BEFORE creating any directory on disk
+  const repoRoot = path.resolve(UI_ROOT, '..');
+  const { outDir, baseDir } = validateReviewDirectories({
+    outDir: rawOutDir,
+    baseDir: opts.baseDir,
+    repoRoot,
+    tmpRoot: os.tmpdir(),
+  });
+
   const screenshotsDir = path.join(outDir, 'screenshots');
   const diffsDir = path.join(outDir, 'diffs');
   fs.mkdirSync(screenshotsDir, { recursive: true });
   fs.mkdirSync(diffsDir, { recursive: true });
 
-  // Safety guard: never allow writing generated review artifacts inside the repository working tree
-  const repoRoot = path.resolve(UI_ROOT, '..');
-  if (outDir.startsWith(repoRoot + path.sep) || outDir === repoRoot) {
-    throw new Error(`Refusing to write UI review artifacts inside git working tree: ${outDir}`);
-  }
-
   const scenarios = opts.onlyE2e ? [] : expandFixtureMatrix({ filter: opts.filter });
   const port = await getFreePort();
   const tmpBuildDir = path.join(os.tmpdir(), `autra-ui-review-dist-${process.pid}`);
-  const server = await buildAndServeUi(port, tmpBuildDir);
-  let browser;
+  let server = null;
+  let browser = null;
 
   try {
+    server = await buildAndServeUi(port, tmpBuildDir);
     const executablePath = findChromiumExecutable();
     browser = await chromium.launch({
       headless: true,
@@ -372,7 +444,7 @@ async function main() {
       runScenario(browser, server.url, sc, {
         screenshotsDir,
         diffsDir,
-        baseDir: opts.baseDir,
+        baseDir,
       }),
     );
 
@@ -380,7 +452,7 @@ async function main() {
 
     const collagePath = path.join(outDir, 'collage-changed.png');
     const collage = buildChangedCollagePng(scenarioResults, collagePath, {
-      fallbackToFlagships: !opts.baseDir,
+      fallbackToFlagships: !baseDir,
     });
 
     const totals = {
@@ -396,7 +468,7 @@ async function main() {
     const summary = {
       timestamp: new Date().toISOString(),
       outDir,
-      baseDir: opts.baseDir,
+      baseDir,
       filter: opts.filter || null,
       durationMs: Date.now() - startTotal,
       totals,
@@ -443,13 +515,35 @@ async function main() {
     const hardOk = totals.hardFailed === 0 && (!e2eResult || e2eResult.passed);
     process.exitCode = hardOk ? 0 : 1;
   } finally {
-    if (browser) await browser.close();
-    await server.close();
-    fs.rmSync(tmpBuildDir, { recursive: true, force: true });
+    const cleanupErrors = [];
+    try {
+      if (browser) await browser.close();
+    } catch (err) {
+      cleanupErrors.push(err);
+    } finally {
+      try {
+        if (server) await server.close();
+      } catch (err) {
+        cleanupErrors.push(err);
+      } finally {
+        try {
+          fs.rmSync(tmpBuildDir, { recursive: true, force: true });
+        } catch (err) {
+          cleanupErrors.push(err);
+        }
+      }
+    }
+    if (cleanupErrors.length > 0) {
+      console.error('Cleanup errors during UI review teardown:', cleanupErrors);
+    }
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isDirectRun =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

@@ -2013,31 +2013,51 @@ export function buildAdvancedViewAndModalFixtures() {
           projection: sysIoStressTreeProjection,
         }),
       navigate: async (page) => {
-        // Open SystemIo view first, then ensure Project Tree is expanded and scrolled to trigger Sticky Scroll
+        // Open SystemIo view via EcuM card, then drive real ProjectTree filter + .tree-content scroll
         const ecumCard = page.locator('.mod-card[data-mod="EcuM"]').first();
-        if (await ecumCard.isVisible().catch(() => false)) {
-          await ecumCard.click();
-          await page.waitForSelector('[data-testid="sysio-group-system-watchdog"]');
-        }
-        const treeVisible = await page
-          .locator('.project-tree')
-          .isVisible()
-          .catch(() => false);
-        if (!treeVisible) {
-          await page.keyboard.press('Control+b');
-          await page.waitForSelector('.project-tree');
-        }
-        // Expand Com -> ComConfig in tree and scroll down so sticky headers activate
-        const expandAll = page.locator('[data-testid="tree-expand-all"]');
-        if (await expandAll.isVisible().catch(() => false)) {
-          await expandAll.click();
-          await page.waitForTimeout(80);
-        }
-        await page.evaluate(() => {
-          const scroller = document.querySelector('.tree-scroll');
-          if (scroller) scroller.scrollTop = 900;
+        await ecumCard.waitFor({ state: 'visible', timeout: 8000 });
+        await ecumCard.click();
+        await page.waitForSelector('[data-testid="sysio-group-system-watchdog"]', {
+          timeout: 8000,
         });
-        await page.waitForTimeout(80);
+
+        const projectTree = page.locator('.project-tree');
+        await projectTree.waitFor({ state: 'visible', timeout: 8000 });
+
+        // Filter 310+ ComSignal nodes so tree filtering and ancestor auto-expansion are genuinely active
+        const filterInput = projectTree.locator('.search-field input').first();
+        await filterInput.waitFor({ state: 'visible', timeout: 5000 });
+        await filterInput.fill('ComSignal_ChassisNode_');
+        await page.waitForSelector('.project-tree [data-tree-key="stress-sig-001"]', {
+          timeout: 5000,
+        });
+
+        // Scroll real .tree-content viewport so Sticky Scroll ancestor headers activate
+        const scroller = projectTree.locator('.tree-content').first();
+        await scroller.waitFor({ state: 'visible', timeout: 5000 });
+        const scrollInfo = await scroller.evaluate((el) => {
+          el.scrollTop = 900;
+          el.dispatchEvent(new Event('scroll'));
+          return {
+            scrollTop: el.scrollTop,
+            scrollHeight: el.scrollHeight,
+            clientHeight: el.clientHeight,
+          };
+        });
+        if (scrollInfo.scrollTop <= 0) {
+          throw new Error(
+            `Expected ProjectTree .tree-content to scroll past 0, got ${JSON.stringify(scrollInfo)}`,
+          );
+        }
+
+        const stickyHeaders = page.locator('[data-testid="tree-sticky-headers"]');
+        await stickyHeaders.waitFor({ state: 'visible', timeout: 5000 });
+        const stickyCount = await stickyHeaders
+          .locator('[data-testid^="tree-sticky-row-"]')
+          .count();
+        if (stickyCount < 1) {
+          throw new Error(`Expected >= 1 active ProjectTree sticky row, found ${stickyCount}`);
+        }
       },
     },
 
@@ -2184,32 +2204,38 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Testbench · Running + Collapsed Advanced Panels + Live Traffic + Notification Center',
       flagship: true,
       localStorage: {
-        'autra.notifications.v1': [
-          {
-            id: 'notif-1',
-            tone: 'success',
-            text: 'Virtual ECU compiled and started (v1.4) in 1.2s',
-            createdAt: FROZEN_TIMESTAMP_MS - 30000,
-            read: false,
-            count: 1,
-          },
-          {
-            id: 'notif-2',
-            tone: 'warning',
-            text: 'DTC 0x120001 confirmed on PowertrainInverterOverTemperatureFault',
-            createdAt: FROZEN_TIMESTAMP_MS - 12000,
-            read: false,
-            count: 2,
-          },
-          {
-            id: 'notif-3',
-            tone: 'info',
-            text: 'UDS 0x10 03 Extended Diagnostic Session activated (S3 = 5000ms)',
-            createdAt: FROZEN_TIMESTAMP_MS - 5000,
-            read: true,
-            count: 1,
-          },
-        ],
+        'autra.shell.notifications.v1': {
+          version: 1,
+          items: [
+            {
+              id: 'notif-1',
+              tone: 'success',
+              fallbackText: 'Virtual ECU compiled and started (v1.4) in 1.2s',
+              createdAt: FROZEN_TIMESTAMP_MS - 30000,
+              updatedAt: FROZEN_TIMESTAMP_MS - 30000,
+              read: false,
+              count: 1,
+            },
+            {
+              id: 'notif-2',
+              tone: 'warning',
+              fallbackText: 'DTC 0x120001 confirmed on PowertrainInverterOverTemperatureFault',
+              createdAt: FROZEN_TIMESTAMP_MS - 12000,
+              updatedAt: FROZEN_TIMESTAMP_MS - 12000,
+              read: false,
+              count: 2,
+            },
+            {
+              id: 'notif-3',
+              tone: 'info',
+              fallbackText: 'UDS 0x10 03 Extended Diagnostic Session activated (S3 = 5000ms)',
+              createdAt: FROZEN_TIMESTAMP_MS - 5000,
+              updatedAt: FROZEN_TIMESTAMP_MS - 5000,
+              read: true,
+              count: 1,
+            },
+          ],
+        },
       },
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
@@ -2221,14 +2247,18 @@ export function buildAdvancedViewAndModalFixtures() {
         }),
       navigate: async (page) => {
         await page.locator('[data-testid="nav-rail-testbench"]').click();
-        await page.waitForSelector('[data-testid="tb-trace-list"]');
-        // Open Notification Center popover to validate its stress layout alongside active testbench
-        const bellBtn = page.locator('[data-testid="notification-center-trigger"]');
-        if (await bellBtn.isVisible().catch(() => false)) {
-          await bellBtn.click();
-          await page
-            .waitForSelector('.notif-popover, [role="dialog"]', { timeout: 3000 })
-            .catch(() => {});
+        await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        // Open real Notification Center popover via statusbar trigger and assert popover renders items
+        const bellBtn = page.locator('[data-testid="statusbar-notifications-trigger"]');
+        await bellBtn.waitFor({ state: 'visible', timeout: 5000 });
+        await bellBtn.click();
+        const popover = page.locator('[data-testid="notification-center-popover"]');
+        await popover.waitFor({ state: 'visible', timeout: 5000 });
+        const itemCount = await popover.locator('[data-testid="notification-item"]').count();
+        if (itemCount < 1) {
+          throw new Error(
+            `Expected >= 1 notification item inside notification-center-popover, found ${itemCount}`,
+          );
         }
       },
     },

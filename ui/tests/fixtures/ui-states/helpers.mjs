@@ -447,23 +447,25 @@ export function makeGenerationPreview(overrides = {}) {
 }
 
 export function makeSavePreview(overrides = {}) {
+  const { bitPositionBefore = 8, bitPositionAfter = 16, ...restOverrides } = overrides;
+  const bitChanged = String(bitPositionBefore) !== String(bitPositionAfter);
   const beforeLines = [];
   const afterLines = [];
   for (let i = 0; i < 42; i += 1) {
     const line = `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>Param_${String(i).padStart(2, '0')}</SHORT-NAME><VALUE>${i * 10}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`;
     beforeLines.push(line);
     if (i === 5) {
-      afterLines.push(
-        `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComBitPosition</SHORT-NAME><VALUE>16</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`,
-      );
       beforeLines[beforeLines.length - 1] =
-        `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComBitPosition</SHORT-NAME><VALUE>8</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`;
-    } else if (i === 34) {
+        `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComBitPosition</SHORT-NAME><VALUE>${bitPositionBefore}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`;
       afterLines.push(
-        `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComSignalInitValue</SHORT-NAME><VALUE>1</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`,
+        `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComBitPosition</SHORT-NAME><VALUE>${bitPositionAfter}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`,
       );
+    } else if (i === 34) {
       beforeLines[beforeLines.length - 1] =
         `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComSignalInitValue</SHORT-NAME><VALUE>0</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`;
+      afterLines.push(
+        `        <ECUC-NUMERICAL-PARAM-VALUE><SHORT-NAME>ComSignalInitValue</SHORT-NAME><VALUE>${bitChanged ? 1 : 0}</VALUE></ECUC-NUMERICAL-PARAM-VALUE>`,
+      );
     } else {
       afterLines.push(line);
     }
@@ -472,11 +474,11 @@ export function makeSavePreview(overrides = {}) {
   const after = `<AUTOSAR>\n  <AR-PACKAGES>\n${afterLines.join('\n')}\n  </AR-PACKAGES>\n</AUTOSAR>\n`;
 
   return {
-    revision: 'save-rev-1',
+    revision: `save-rev-${bitPositionAfter}`,
     files: [
       {
         path: 'ecuc.arxml',
-        changed: true,
+        changed: bitChanged,
         before,
         after,
       },
@@ -487,6 +489,6 @@ export function makeSavePreview(overrides = {}) {
         after: '<AUTOSAR><SHORT-NAME>Extract</SHORT-NAME></AUTOSAR>\n',
       },
     ],
-    ...overrides,
+    ...restOverrides,
   };
 }

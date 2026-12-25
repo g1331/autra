@@ -422,8 +422,13 @@ export function createMockIpcDispatcher(sessionConfig) {
         return reply(inputFp, state.generationPreview);
 
       case 'preview_save_project':
-      case 'preview_integration_save':
-        return reply(inputFp, state.savePreview);
+      case 'preview_integration_save': {
+        const preview =
+          typeof sessionConfig.buildSavePreview === 'function'
+            ? sessionConfig.buildSavePreview(state)
+            : state.savePreview;
+        return reply(inputFp, preview);
+      }
 
       case 'save_project':
       case 'save_integration': {
@@ -457,7 +462,10 @@ export function createMockIpcDispatcher(sessionConfig) {
             const fieldId = setVal.field?.fieldId || setVal.fieldId || ch.fieldId;
             const field = state.projection.fields.find((f) => f.fieldId === fieldId);
             if (field && setVal.value && typeof setVal.value === 'object') {
-              field.current = { state: 'explicit', value: structuredClone(setVal.value) };
+              field.current =
+                'state' in setVal.value
+                  ? structuredClone(setVal.value)
+                  : { state: 'explicit', value: structuredClone(setVal.value) };
             } else if (field && typeof setVal.lexeme === 'string') {
               field.current = {
                 state: 'explicit',
