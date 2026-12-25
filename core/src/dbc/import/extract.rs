@@ -128,6 +128,11 @@ pub(in crate::dbc) fn render_extract(
                 if let Some(comment) = &sig.source.comment {
                     sig_meta.push(("comment", comment.clone()));
                 }
+                if !sig.source.value_descriptions.is_empty()
+                    && let Ok(encoded) = serde_json::to_string(&sig.source.value_descriptions)
+                {
+                    sig_meta.push(("valueTable", encoded));
+                }
                 let sig_admin = admin_data_block("          ", &sig_meta);
                 frames_and_signals_xml.push_str(&format!(
                     r#"        <I-SIGNAL>

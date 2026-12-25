@@ -53,18 +53,39 @@ export const commands = {
       preview,
       initAppScaffold,
     }),
-  inspectDbcImport: (fingerprint: string, channels: DbcChannelInput[], ecuNode: string | null) =>
-    __TAURI_INVOKE<Reply<DbcInspectionReport>>('inspect_dbc_import', {
+  inspectDbcImport: (
+    fingerprint: string,
+    channels: DbcChannelInput[],
+    ecuNode: string | null,
+    encoding:
+      | 'auto'
+      | 'utf-8'
+      | 'gb18030'
+      | 'utf-16le'
+      | 'utf-16be'
+      | 'windows-1252'
+      | 'shift_jis'
+      | 'big5'
+      | null,
+  ) =>
+    __TAURI_INVOKE<Reply<DbcInspectionReport_Serialize>>('inspect_dbc_import', {
       fingerprint,
       channels,
       ecuNode,
+      encoding,
     }),
-  previewDbcProjectCreation: (fingerprint: string, request: DbcProjectCreationRequest) =>
-    __TAURI_INVOKE<Reply<DbcProjectCreationPreview>>('preview_dbc_project_creation', {
+  previewDbcProjectCreation: (
+    fingerprint: string,
+    request: DbcProjectCreationRequest_Deserialize,
+  ) =>
+    __TAURI_INVOKE<Reply<DbcProjectCreationPreview_Serialize>>('preview_dbc_project_creation', {
       fingerprint,
       request,
     }),
-  createDbcProjectPreviewed: (fingerprint: string, preview: DbcProjectCreationPreview) =>
+  createDbcProjectPreviewed: (
+    fingerprint: string,
+    preview: DbcProjectCreationPreview_Deserialize,
+  ) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('create_dbc_project_previewed', {
       fingerprint,
       preview,
@@ -75,22 +96,29 @@ export const commands = {
     __TAURI_INVOKE<Reply<DbcExportReport>>('export_dbc_to_directory', { fingerprint, directory }),
   listDbcChannels: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<WorkspaceDbcChannelInfo[]>>('list_dbc_channels', { fingerprint }),
-  previewDbcDeltaUpdate: (fingerprint: string, request: DbcDeltaRequest) =>
+  previewDbcDeltaUpdate: (fingerprint: string, request: DbcDeltaRequest_Deserialize) =>
     __TAURI_INVOKE<Reply<DbcDeltaPreview>>('preview_dbc_delta_update', { fingerprint, request }),
-  applyDbcDeltaUpdate: (fingerprint: string, request: DbcDeltaRequest, revision: string) =>
+  applyDbcDeltaUpdate: (
+    fingerprint: string,
+    request: DbcDeltaRequest_Deserialize,
+    revision: string,
+  ) =>
     __TAURI_INVOKE<Reply<DbcDeltaApplyOutcome_Serialize>>('apply_dbc_delta_update', {
       fingerprint,
       request,
       revision,
     }),
-  previewDbcChannelAddition: (fingerprint: string, request: DbcChannelAdditionRequest) =>
-    __TAURI_INVOKE<Reply<DbcChannelAdditionPreview>>('preview_dbc_channel_addition', {
+  previewDbcChannelAddition: (
+    fingerprint: string,
+    request: DbcChannelAdditionRequest_Deserialize,
+  ) =>
+    __TAURI_INVOKE<Reply<DbcChannelAdditionPreview_Serialize>>('preview_dbc_channel_addition', {
       fingerprint,
       request,
     }),
   applyDbcChannelAddition: (
     fingerprint: string,
-    request: DbcChannelAdditionRequest,
+    request: DbcChannelAdditionRequest_Deserialize,
     revision: string,
   ) =>
     __TAURI_INVOKE<Reply<DbcChannelAdditionApplyResult_Serialize>>('apply_dbc_channel_addition', {
@@ -1157,7 +1185,10 @@ export type DbcChannelAdditionApplyResult_Serialize = {
   historyDepth: number;
 };
 
-export type DbcChannelAdditionPreview = {
+export type DbcChannelAdditionPreview =
+  DbcChannelAdditionPreview_Serialize | DbcChannelAdditionPreview_Deserialize;
+
+export type DbcChannelAdditionPreview_Deserialize = {
   revision: string;
   canApply: boolean;
   channelName: string;
@@ -1167,6 +1198,7 @@ export type DbcChannelAdditionPreview = {
   availableNodes: string[];
   selectedEcuNode: string | null;
   matchedWorkspaceEcuNode: boolean;
+  detectedEncoding: NetworkTextEncoding;
   inferredFd: boolean;
   effectiveFdEnabled: boolean;
   effectiveNominalBitrate: number;
@@ -1174,20 +1206,59 @@ export type DbcChannelAdditionPreview = {
   rxFrameCount: number;
   txFrameCount: number;
   mappedSignalCount: number;
-  messages: DbcMessageSummary[];
+  messages: DbcMessageSummary_Deserialize[];
   remappedNames: DbcNameRemap[];
   findings: DbcFinding[];
   preserved: DbcPreservedSummary;
   files: SavePreviewFile[];
 };
 
-export type DbcChannelAdditionRequest = {
+export type DbcChannelAdditionPreview_Serialize = {
+  revision: string;
+  canApply: boolean;
+  channelName: string;
+  suggestedChannelName: string;
+  assignedControllerId: number;
+  assignedCanIfCtrlId: number;
+  availableNodes: string[];
+  selectedEcuNode: string | null;
+  matchedWorkspaceEcuNode: boolean;
+  detectedEncoding: NetworkTextEncoding;
+  inferredFd: boolean;
+  effectiveFdEnabled: boolean;
+  effectiveNominalBitrate: number;
+  effectiveDataBitrate: number | null;
+  rxFrameCount: number;
+  txFrameCount: number;
+  mappedSignalCount: number;
+  messages: DbcMessageSummary_Serialize[];
+  remappedNames: DbcNameRemap[];
+  findings: DbcFinding[];
+  preserved: DbcPreservedSummary;
+  files: SavePreviewFile[];
+};
+
+export type DbcChannelAdditionRequest =
+  DbcChannelAdditionRequest_Serialize | DbcChannelAdditionRequest_Deserialize;
+
+export type DbcChannelAdditionRequest_Deserialize = {
   dbcPath: string;
   channelName: string;
   ecuNode: string | null;
   fdEnabled: boolean | null;
   nominalBitrate: number | null;
   dataBitrate: number | null;
+  encoding?: NetworkTextEncoding | null;
+};
+
+export type DbcChannelAdditionRequest_Serialize = {
+  dbcPath: string;
+  channelName: string;
+  ecuNode: string | null;
+  fdEnabled: boolean | null;
+  nominalBitrate: number | null;
+  dataBitrate: number | null;
+  encoding?: NetworkTextEncoding | null;
 };
 
 export type DbcChannelAdditionStats = {
@@ -1205,10 +1276,14 @@ export type DbcChannelInput = {
 };
 
 /**  Preview summary for one CAN channel parsed from a `.dbc` file. */
-export type DbcChannelSummary = {
+export type DbcChannelSummary = DbcChannelSummary_Serialize | DbcChannelSummary_Deserialize;
+
+/**  Preview summary for one CAN channel parsed from a `.dbc` file. */
+export type DbcChannelSummary_Deserialize = {
   channelName: string;
   sourceId: string;
   fileName: string;
+  detectedEncoding: NetworkTextEncoding;
   nominalBitrate: number;
   fdEnabled: boolean;
   dataBitrate: number | null;
@@ -1218,7 +1293,25 @@ export type DbcChannelSummary = {
   txMessages: number;
   rxSignals: number;
   txSignals: number;
-  messages: DbcMessageSummary[];
+  messages: DbcMessageSummary_Deserialize[];
+};
+
+/**  Preview summary for one CAN channel parsed from a `.dbc` file. */
+export type DbcChannelSummary_Serialize = {
+  channelName: string;
+  sourceId: string;
+  fileName: string;
+  detectedEncoding: NetworkTextEncoding;
+  nominalBitrate: number;
+  fdEnabled: boolean;
+  dataBitrate: number | null;
+  nodes: string[];
+  totalMessages: number;
+  rxMessages: number;
+  txMessages: number;
+  rxSignals: number;
+  txSignals: number;
+  messages: DbcMessageSummary_Serialize[];
 };
 
 /**  Outcome returned after atomically applying a DBC delta merge to the open workspace. */
@@ -1254,6 +1347,7 @@ export type DbcDeltaPreview = {
   ecuNode: string;
   availableEcuNodes: string[];
   dbcFileName: string;
+  detectedEncoding: NetworkTextEncoding;
   stats: DbcDeltaStats;
   hasChanges: boolean;
   canApply: boolean;
@@ -1266,10 +1360,22 @@ export type DbcDeltaPreview = {
 };
 
 /**  Request to preview or apply a DBC delta update against one target CAN channel. */
-export type DbcDeltaRequest = {
+export type DbcDeltaRequest = DbcDeltaRequest_Serialize | DbcDeltaRequest_Deserialize;
+
+/**  Request to preview or apply a DBC delta update against one target CAN channel. */
+export type DbcDeltaRequest_Deserialize = {
   targetChannel: string;
   dbcPath: string;
   ecuNode: string | null;
+  encoding?: NetworkTextEncoding | null;
+};
+
+/**  Request to preview or apply a DBC delta update against one target CAN channel. */
+export type DbcDeltaRequest_Serialize = {
+  targetChannel: string;
+  dbcPath: string;
+  ecuNode: string | null;
+  encoding?: NetworkTextEncoding | null;
 };
 
 /**  Aggregate counters for a DBC delta preview or applied merge. */
@@ -1345,11 +1451,31 @@ export type DbcFindingCode =
   | 'canIfHandleRenumbered';
 
 /**  Complete pre-import inspection report returned to callers and UI before creating a project. */
-export type DbcInspectionReport = {
+export type DbcInspectionReport = DbcInspectionReport_Serialize | DbcInspectionReport_Deserialize;
+
+/**  Complete pre-import inspection report returned to callers and UI before creating a project. */
+export type DbcInspectionReport_Deserialize = {
   nodes: string[];
   selectedEcuNode: string | null;
   ecuTxPeriodMs: number;
-  channels: DbcChannelSummary[];
+  channels: DbcChannelSummary_Deserialize[];
+  totalMessages: number;
+  totalSignals: number;
+  rxMessages: number;
+  txMessages: number;
+  rxSignals: number;
+  txSignals: number;
+  unsupportedItems: DbcFinding[];
+  conflicts: DbcFinding[];
+  canImport: boolean;
+};
+
+/**  Complete pre-import inspection report returned to callers and UI before creating a project. */
+export type DbcInspectionReport_Serialize = {
+  nodes: string[];
+  selectedEcuNode: string | null;
+  ecuTxPeriodMs: number;
+  channels: DbcChannelSummary_Serialize[];
   totalMessages: number;
   totalSignals: number;
   rxMessages: number;
@@ -1376,7 +1502,10 @@ export type DbcMessageDelta = {
 };
 
 /**  Preview summary for one parsed CAN frame. */
-export type DbcMessageSummary = {
+export type DbcMessageSummary = DbcMessageSummary_Serialize | DbcMessageSummary_Deserialize;
+
+/**  Preview summary for one parsed CAN frame. */
+export type DbcMessageSummary_Deserialize = {
   name: string;
   sourceId: string;
   canId: number;
@@ -1388,7 +1517,25 @@ export type DbcMessageSummary = {
   cycleTimeMs: number | null;
   mappedSignalCount: number;
   totalSignalCount: number;
-  signals: DbcSignalSummary[];
+  comment?: string | null;
+  signals: DbcSignalSummary_Deserialize[];
+};
+
+/**  Preview summary for one parsed CAN frame. */
+export type DbcMessageSummary_Serialize = {
+  name: string;
+  sourceId: string;
+  canId: number;
+  extended: boolean;
+  fd: boolean;
+  dlc: number;
+  transmitter: string;
+  direction: DbcDirection;
+  cycleTimeMs: number | null;
+  mappedSignalCount: number;
+  totalSignalCount: number;
+  comment?: string | null;
+  signals: DbcSignalSummary_Serialize[];
 };
 
 export type DbcNameRemap = {
@@ -1411,18 +1558,43 @@ export type DbcPreservedSummary = {
 };
 
 /**  Combined preview returned before creating a project from DBC files. */
-export type DbcProjectCreationPreview = {
-  request: DbcProjectCreationRequest;
-  inspection: DbcInspectionReport;
+export type DbcProjectCreationPreview =
+  DbcProjectCreationPreview_Serialize | DbcProjectCreationPreview_Deserialize;
+
+/**  Combined preview returned before creating a project from DBC files. */
+export type DbcProjectCreationPreview_Deserialize = {
+  request: DbcProjectCreationRequest_Deserialize;
+  inspection: DbcInspectionReport_Deserialize;
+  project: ProjectCreationPreview;
+};
+
+/**  Combined preview returned before creating a project from DBC files. */
+export type DbcProjectCreationPreview_Serialize = {
+  request: DbcProjectCreationRequest_Serialize;
+  inspection: DbcInspectionReport_Serialize;
   project: ProjectCreationPreview;
 };
 
 /**  Request to preview or create an AUTOSAR R24-11 project from one or more DBC channels. */
-export type DbcProjectCreationRequest = {
+export type DbcProjectCreationRequest =
+  DbcProjectCreationRequest_Serialize | DbcProjectCreationRequest_Deserialize;
+
+/**  Request to preview or create an AUTOSAR R24-11 project from one or more DBC channels. */
+export type DbcProjectCreationRequest_Deserialize = {
   directory: string;
   name: string;
   ecuNode: string;
   channels: DbcChannelInput[];
+  encoding?: NetworkTextEncoding | null;
+};
+
+/**  Request to preview or create an AUTOSAR R24-11 project from one or more DBC channels. */
+export type DbcProjectCreationRequest_Serialize = {
+  directory: string;
+  name: string;
+  ecuNode: string;
+  channels: DbcChannelInput[];
+  encoding?: NetworkTextEncoding | null;
 };
 
 /**  Domain category of an external reference impacted by a frame or signal deletion/rename. */
@@ -1452,7 +1624,10 @@ export type DbcSignalDelta = {
 };
 
 /**  Preview summary for one parsed signal. */
-export type DbcSignalSummary = {
+export type DbcSignalSummary = DbcSignalSummary_Serialize | DbcSignalSummary_Deserialize;
+
+/**  Preview summary for one parsed signal. */
+export type DbcSignalSummary_Deserialize = {
   name: string;
   sourceId: string;
   direction: DbcDirection;
@@ -1466,6 +1641,33 @@ export type DbcSignalSummary = {
   unit: string;
   timeoutMs: number | null;
   supported: boolean;
+  comment?: string | null;
+  valueDescriptions?: DbcValueDescription[];
+};
+
+/**  Preview summary for one parsed signal. */
+export type DbcSignalSummary_Serialize = {
+  name: string;
+  sourceId: string;
+  direction: DbcDirection;
+  startBit: number;
+  bitLength: number;
+  bigEndian: boolean;
+  signed: boolean;
+  nativeType: string | null;
+  factor: number | null;
+  offset: number | null;
+  unit: string;
+  timeoutMs: number | null;
+  supported: boolean;
+  comment?: string | null;
+  valueDescriptions?: DbcValueDescription[];
+};
+
+/**  One `VAL_` value-to-description entry on a DBC signal. */
+export type DbcValueDescription = {
+  value: number;
+  description: string;
 };
 
 export type DcmModeDefinition = {
@@ -2661,6 +2863,10 @@ export type NetworkEndpoint_Serialize = {
   channel: string;
   transport: SignalChannel_Serialize;
 };
+
+/**  Supported text encodings for DBC and LDF network description files. */
+export type NetworkTextEncoding =
+  'auto' | 'utf-8' | 'gb18030' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'shift_jis' | 'big5';
 
 export type NvmBlockRequest = {
   name: string;
@@ -4561,6 +4767,7 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.inspectDbcImport>[0];
       channels: Parameters<typeof commands.inspectDbcImport>[1];
       ecuNode: Parameters<typeof commands.inspectDbcImport>[2];
+      encoding: Parameters<typeof commands.inspectDbcImport>[3];
     };
     result: Awaited<ReturnType<typeof commands.inspectDbcImport>>;
   };

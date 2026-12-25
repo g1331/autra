@@ -63,7 +63,17 @@ fn assert_config_only_tree_is_pure(dir: &Path) {
     assert!(dir.join(GENDATA_MANIFEST_PATH).is_file());
     assert!(dir.join(INTEGRATION_PATH).is_file());
     assert!(dir.join("meta/contract.json").is_file());
-    assert!(dir.join("generated/include/Os_Cfg.h").is_file());
+    assert!(dir.join("generated/os/include/Os_Cfg.h").is_file());
+    assert!(dir.join("generated/os/include/Os_Counter.h").is_file());
+    assert!(dir.join("generated/os/include/Rte_Os.h").is_file());
+    assert!(!dir.join("generated/include/Os_Cfg.h").exists());
+    assert!(!dir.join("generated/include/Os_Counter.h").exists());
+    assert!(!dir.join("generated/include/Rte_Os.h").exists());
+    assert!(
+        dir.join("generated/platform/include/ComStack_Cfg.h")
+            .is_file()
+    );
+    assert!(!dir.join("generated/include/ComStack_Cfg.h").exists());
     assert!(dir.join("generated/include/Bsw_ProfileConfig.h").is_file());
     assert!(dir.join("generated/include/Com_PBcfg.h").is_file());
     assert!(dir.join("generated/src/Com_PBcfg.c").is_file());
@@ -137,7 +147,53 @@ fn assert_config_only_tree_is_pure(dir: &Path) {
     assert!(!text.contains("@NOTIFICATIONS@"));
     assert!(!headers.is_empty());
     assert!(!sources.is_empty());
-    for rel in headers.iter().chain(sources.iter()) {
+    assert_eq!(
+        manifest["platformFallbackIncludeDirs"],
+        serde_json::json!(["generated/platform/include"])
+    );
+    assert_eq!(
+        manifest["platformFallbackHeaders"],
+        serde_json::json!(["generated/platform/include/ComStack_Cfg.h"])
+    );
+    assert_eq!(
+        manifest["osFallbackIncludeDirs"],
+        serde_json::json!(["generated/os/include"])
+    );
+    let os_fallback_headers: Vec<&str> = manifest["osFallbackHeaders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    for expected in [
+        "generated/os/include/Os_Cfg.h",
+        "generated/os/include/Os_Counter.h",
+        "generated/os/include/Rte_Os.h",
+    ] {
+        assert!(
+            os_fallback_headers.contains(&expected),
+            "manifest osFallbackHeaders missing {expected}: {os_fallback_headers:?}"
+        );
+    }
+    let seam_cmake = fs::read_to_string(dir.join("autra_gendata.cmake")).unwrap();
+    for expected_default in [
+        "option(AUTRA_EXTERNAL_CAN_MCAL ",
+        "option(AUTRA_EXTERNAL_COMSTACK_CFG ",
+        "option(AUTRA_EXTERNAL_OS ",
+        "AUTRA_EXTERNAL_MCAL_AR_MINOR",
+        "generated/platform/include",
+        "generated/os/include",
+    ] {
+        assert!(
+            seam_cmake.contains(expected_default),
+            "autra_gendata.cmake missing {expected_default}"
+        );
+    }
+    for rel in headers
+        .iter()
+        .chain(sources.iter())
+        .chain(os_fallback_headers.iter())
+    {
         assert!(dir.join(rel).is_file(), "manifest entry missing: {rel}");
     }
 

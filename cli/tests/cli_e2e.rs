@@ -52,6 +52,7 @@ BO_ 512 StatusMsg: 8 BodyEcu
             channel_name: "MainCan".to_owned(),
             path: dbc_path.to_string_lossy().into_owned(),
         }],
+        encoding: None,
     })
     .unwrap();
     let mut workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
@@ -272,7 +273,22 @@ fn cli_generate_supports_standalone_and_config_only_modes() {
             .is_file()
     );
     assert!(config_only_dir.join("meta/contract.json").is_file());
-    assert!(config_only_dir.join("generated/include/Os_Cfg.h").is_file());
+    assert!(
+        config_only_dir
+            .join("generated/os/include/Os_Cfg.h")
+            .is_file()
+    );
+    assert!(
+        config_only_dir
+            .join("generated/platform/include/ComStack_Cfg.h")
+            .is_file()
+    );
+    assert!(!config_only_dir.join("generated/include/Os_Cfg.h").exists());
+    assert!(
+        !config_only_dir
+            .join("generated/include/ComStack_Cfg.h")
+            .exists()
+    );
     assert!(
         config_only_dir
             .join("generated/include/CanIf_Cfg.h")

@@ -2,6 +2,7 @@
 
 #include "unity.h"
 
+#include "Os_Types.h"
 #include "Target_CortexM_Irq.h"
 #include "Target_CortexM_Os.h"
 #include "Target_CortexM_SchM.h"

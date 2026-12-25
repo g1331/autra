@@ -19,6 +19,7 @@ import {
   buildNetworkManagementModel,
   channelBitrateSummary,
   findStagedChange,
+  parseDbcFrameMetadataFromArxml,
   parseDbcSignalMetadataFromArxml,
 } from './model';
 import { CommunicationGatewayPanel, type GatewayLocateContext } from './CommunicationGatewayPanel';
@@ -31,11 +32,17 @@ import type {
   CommChannelInfo,
   CommFrameView,
   CommSignalView,
+  FrameDbcMeta,
   GatewaySubMode,
   SignalScalingMeta,
 } from './model';
 
-const dbcScalingCache = new Map<string, Map<string, SignalScalingMeta>>();
+type ParsedDbcExtractMeta = {
+  signals: Map<string, SignalScalingMeta>;
+  frames: Map<string, FrameDbcMeta>;
+};
+
+const dbcExtractMetaCache = new Map<string, ParsedDbcExtractMeta>();
 
 const DEFAULT_MASTER_WIDTH = 336;
 const MIN_MASTER_WIDTH = 260;
@@ -107,9 +114,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     targetLabel: string;
   } | null>(null);
   const equivDrafts = useEquivalentFieldDrafts();
-  const [loadedScaling, setLoadedScaling] = useState<
-    Record<string, ReadonlyMap<string, SignalScalingMeta>>
-  >({});
+  const [loadedExtractMeta, setLoadedExtractMeta] = useState<Record<string, ParsedDbcExtractMeta>>(
+    {},
+  );
 
   useEffect(() => {
     const syncViewport = () => {
@@ -132,13 +139,13 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     const projection = c.projection;
     if (!c.native || !projection || !extractSources.length) return;
     const uncached = extractSources.filter(
-      (src) => !dbcScalingCache.has(`${src.sourceId}:${src.sha256}`),
+      (src) => !dbcExtractMetaCache.has(`${src.sourceId}:${src.sha256}`),
     );
     if (!uncached.length) return;
 
     let cancelled = false;
     void (async () => {
-      const updates: Record<string, ReadonlyMap<string, SignalScalingMeta>> = {};
+      const updates: Record<string, ParsedDbcExtractMeta> = {};
       for (const src of uncached) {
         const cacheKey = `${src.sourceId}:${src.sha256}`;
         try {
@@ -147,15 +154,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             sourceId: src.sourceId,
           });
           if (cancelled) return;
-          const parsed = parseDbcSignalMetadataFromArxml(reply?.value ?? '');
-          dbcScalingCache.set(cacheKey, parsed);
+          const xml = reply?.value ?? '';
+          const parsed: ParsedDbcExtractMeta = {
+            signals: parseDbcSignalMetadataFromArxml(xml),
+            frames: parseDbcFrameMetadataFromArxml(xml),
+          };
+          dbcExtractMetaCache.set(cacheKey, parsed);
           updates[cacheKey] = parsed;
         } catch {
           // Silently skip unreadable sources; matrix stays fully functional with raw types.
         }
       }
       if (!cancelled && Object.keys(updates).length) {
-        setLoadedScaling((prev) => ({ ...prev, ...updates }));
+        setLoadedExtractMeta((prev) => ({ ...prev, ...updates }));
       }
     })();
 
@@ -164,16 +175,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     };
   }, [c.native, c.projection, extractSources]);
 
-  const scalingBySignal = useMemo(() => {
-    const merged = new Map<string, SignalScalingMeta>();
+  const { scalingBySignal, frameMetaByFrame } = useMemo(() => {
+    const mergedSignals = new Map<string, SignalScalingMeta>();
+    const mergedFrames = new Map<string, FrameDbcMeta>();
     for (const src of extractSources) {
       const cacheKey = `${src.sourceId}:${src.sha256}`;
-      const hit = loadedScaling[cacheKey] ?? dbcScalingCache.get(cacheKey);
+      const hit = loadedExtractMeta[cacheKey] ?? dbcExtractMetaCache.get(cacheKey);
       if (!hit) continue;
-      for (const [key, value] of hit.entries()) merged.set(key, value);
+      for (const [key, value] of hit.signals.entries()) mergedSignals.set(key, value);
+      for (const [key, value] of hit.frames.entries()) mergedFrames.set(key, value);
     }
-    return merged;
-  }, [extractSources, loadedScaling]);
+    return { scalingBySignal: mergedSignals, frameMetaByFrame: mergedFrames };
+  }, [extractSources, loadedExtractMeta]);
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
@@ -186,8 +199,17 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         marks,
         c.savedValues,
         scalingBySignal,
+        frameMetaByFrame,
       ),
-    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues, scalingBySignal],
+    [
+      c.projection,
+      c.integrationInspection,
+      c.changes,
+      marks,
+      c.savedValues,
+      scalingBySignal,
+      frameMetaByFrame,
+    ],
   );
   const diag = useMemo(
     () => buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes),
@@ -302,10 +324,16 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         frame,
         haystack: [
           frame.name,
+          frame.comment ?? '',
           frame.canIdDisplay,
           frame.canIdRaw,
           formatDecIdentifier(frame.canIdRaw),
-          ...frame.signals.flatMap((sig) => [sig.name, sig.signalGroupName ?? '']),
+          ...frame.signals.flatMap((sig) => [
+            sig.name,
+            sig.signalGroupName ?? '',
+            sig.comment ?? '',
+            ...sig.valueDescriptions.map((vd) => vd.description),
+          ]),
         ]
           .join(' ')
           .toLowerCase(),

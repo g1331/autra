@@ -322,7 +322,18 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             let manifest: serde_json::Value =
                 serde_json::from_slice(&fs::read(pkg.join(GENDATA_MANIFEST_PATH)).unwrap())
                     .unwrap();
-            for h in manifest["headers"].as_array().unwrap() {
+            let header_entries = manifest["headers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .chain(
+                    manifest["platformFallbackHeaders"]
+                        .as_array()
+                        .unwrap()
+                        .iter(),
+                )
+                .chain(manifest["osFallbackHeaders"].as_array().unwrap().iter());
+            for h in header_entries {
                 let rel = h.as_str().unwrap();
                 if rel.ends_with("_MemMap.h") {
                     continue;
@@ -345,7 +356,13 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                     .arg("-Wextra")
                     .arg("-Werror")
                     .arg("-I")
-                    .arg(pkg.join("generated/include"));
+                    .arg(pkg.join("generated/include"))
+                    .arg("-I")
+                    .arg(pkg.join("generated/mcal/include"))
+                    .arg("-I")
+                    .arg(pkg.join("generated/platform/include"))
+                    .arg("-I")
+                    .arg(pkg.join("generated/os/include"));
                 for inc in &bsw_includes {
                     syntax.arg("-I").arg(inc);
                 }
@@ -1372,6 +1389,10 @@ endif()
         cmd.arg("-I")
             .arg(gendata_dir.join("generated/include"))
             .arg("-I")
+            .arg(gendata_dir.join("generated/platform/include"))
+            .arg("-I")
+            .arg(gendata_dir.join("generated/os/include"))
+            .arg("-I")
             .arg(&neg_sdk)
             .arg("-I")
             .arg(&bsw_inc);
@@ -1863,21 +1884,1271 @@ endif()
     );
 
     // 5j. Invalid AUTRA_EXTERNAL_MCAL_AR_MINOR value in CMake MUST FAIL configure!
-    let bad_cmake = run_cmake(
-        &[
-            "-S",
-            &gendata_dir.display().to_string(),
-            "-B",
-            "build-bad-minor",
-            "-G",
-            "Ninja",
-            "-DAUTRA_EXTERNAL_MCAL_AR_MINOR=5",
-        ],
+    for invalid_minor in ["5", "6", "8"] {
+        let bad_cmake = run_cmake(
+            &[
+                "-S",
+                &gendata_dir.display().to_string(),
+                "-B",
+                &format!("build-bad-minor-{invalid_minor}"),
+                "-G",
+                "Ninja",
+                &format!("-DAUTRA_EXTERNAL_MCAL_AR_MINOR={invalid_minor}"),
+            ],
+            false,
+            &format!("r44-neg-cmake-minor-{invalid_minor}"),
+        );
+        assert!(
+            bad_cmake.contains("AUTRA_EXTERNAL_MCAL_AR_MINOR must be empty"),
+            "{bad_cmake}"
+        );
+    }
+}
+
+#[derive(Clone, Copy)]
+struct MockR47HeaderSpec {
+    platform_minor: u32,
+    std_major: u32,
+    std_minor: u32,
+    std_primary_major_only: bool,
+    comstack_major: u32,
+    comstack_minor: u32,
+    comstack_use_comtype_alias: bool,
+    comstack_primary_major_only: bool,
+    can_major: u32,
+    can_minor: Option<u32>,
+    can_use_generaltypes_alias: bool,
+    can_primary_major_only: bool,
+    os_minor: u32,
+}
+
+impl Default for MockR47HeaderSpec {
+    fn default() -> Self {
+        Self {
+            platform_minor: 7,
+            std_major: 4,
+            std_minor: 7,
+            std_primary_major_only: false,
+            comstack_major: 4,
+            comstack_minor: 7,
+            comstack_use_comtype_alias: true,
+            comstack_primary_major_only: false,
+            can_major: 4,
+            can_minor: Some(7),
+            can_use_generaltypes_alias: true,
+            can_primary_major_only: false,
+            os_minor: 7,
+        }
+    }
+}
+
+fn write_mock_r47_external_mcal_headers(sdk_inc: &Path, spec: MockR47HeaderSpec) {
+    fs::create_dir_all(sdk_inc).unwrap();
+
+    fs::write(
+        sdk_inc.join("Platform_Types.h"),
+        format!(
+            r#"#ifndef PLATFORM_TYPES_H
+#define PLATFORM_TYPES_H
+#define PLATFORM_AR_RELEASE_MAJOR_VERSION    4U
+#define PLATFORM_AR_RELEASE_MINOR_VERSION    {platform_minor}U
+#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
+
+#define CPU_TYPE_8      8U
+#define CPU_TYPE_16     16U
+#define CPU_TYPE_32     32U
+#define CPU_TYPE_64     64U
+#define CPU_TYPE        CPU_TYPE_32
+#define MSB_FIRST       0U
+#define LSB_FIRST       1U
+#define CPU_BIT_ORDER   LSB_FIRST
+#define HIGH_BYTE_FIRST 0U
+#define LOW_BYTE_FIRST  1U
+#define CPU_BYTE_ORDER  LOW_BYTE_FIRST
+
+#ifndef TRUE
+#define TRUE  ((boolean)1U)
+#endif
+#ifndef FALSE
+#define FALSE ((boolean)0U)
+#endif
+
+typedef unsigned char      boolean;
+typedef signed char        sint8;
+typedef unsigned char      uint8;
+typedef signed short       sint16;
+typedef unsigned short     uint16;
+typedef signed int         sint32;
+typedef unsigned int       uint32;
+typedef signed long long   sint64;
+typedef unsigned long long uint64;
+typedef signed int         sint8_least;
+typedef unsigned int       uint8_least;
+typedef signed int         sint16_least;
+typedef unsigned int       uint16_least;
+typedef signed int         sint32_least;
+typedef unsigned int       uint32_least;
+typedef float              float32;
+typedef double             float64;
+#endif
+"#,
+            platform_minor = spec.platform_minor,
+        ),
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_inc.join("Compiler.h"),
+        r#"#ifndef COMPILER_H
+#define COMPILER_H
+#define COMPILER_AR_RELEASE_MAJOR_VERSION    4U
+#define COMPILER_AR_RELEASE_MINOR_VERSION    7U
+#define COMPILER_AR_RELEASE_REVISION_VERSION 0U
+#define AUTOMATIC
+#define TYPEDEF
+#define STATIC static
+#define INLINE inline
+#define LOCAL_INLINE static inline
+#define FUNC(rettype, memclass) rettype
+#define P2VAR(ptrtype, memclass, ptrclass) ptrtype *
+#define P2CONST(ptrtype, memclass, ptrclass) const ptrtype *
+#define CONSTP2VAR(ptrtype, memclass, ptrclass) ptrtype * const
+#define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
+#define CONST(consttype, memclass) const consttype
+#define VAR(vartype, memclass) vartype
+#endif
+"#,
+    )
+    .unwrap();
+
+    let std_partial_primary = if spec.std_primary_major_only {
+        "#define STD_TYPES_AR_RELEASE_MAJOR_VERSION 4U\n"
+    } else {
+        ""
+    };
+    fs::write(
+        sdk_inc.join("Std_Types.h"),
+        format!(
+            r#"#ifndef STD_TYPES_H
+#define STD_TYPES_H
+#include "Platform_Types.h"
+#include "Compiler.h"
+
+{std_partial_primary}#define STD_AR_RELEASE_MAJOR_VERSION    {std_major}U
+#define STD_AR_RELEASE_MINOR_VERSION    {std_minor}U
+#define STD_AR_RELEASE_REVISION_VERSION 0U
+
+#define NULL_PTR   ((void *)0)
+#ifndef STATUSTYPEDEFINED
+#define STATUSTYPEDEFINED
+#define E_OK       0x00u
+typedef unsigned char StatusType;
+#endif
+#define E_NOT_OK   0x01u
+#define STD_HIGH   0x01U
+#define STD_LOW    0x00U
+#define STD_ACTIVE 0x01U
+#define STD_IDLE   0x00U
+#define STD_ON     0x01U
+#define STD_OFF    0x00U
+
+typedef uint8 Std_ReturnType;
+
+typedef struct
+{{
+    uint16 vendorID;
+    uint16 moduleID;
+    uint8  sw_major_version;
+    uint8  sw_minor_version;
+    uint8  sw_patch_version;
+}} Std_VersionInfoType;
+#endif
+"#,
+            std_major = spec.std_major,
+            std_minor = spec.std_minor,
+        ),
+    )
+    .unwrap();
+
+    // External SDK single-owner ComStack_Cfg.h with 32-bit PduLengthType and NO COMSTACK_PDU_LENGTH_MAX!
+    fs::write(
+        sdk_inc.join("ComStack_Cfg.h"),
+        r#"#ifndef COMSTACK_CFG_H
+#define COMSTACK_CFG_H
+#include "Platform_Types.h"
+
+#define MOCK_R47_COMSTACK_CFG_ACTIVE 1U
+
+typedef uint16 PduIdType;
+typedef uint32 PduLengthType;
+#endif
+"#,
+    )
+    .unwrap();
+
+    let comstack_version = if spec.comstack_use_comtype_alias {
+        let partial = if spec.comstack_primary_major_only {
+            "#define COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION 4U\n"
+        } else {
+            ""
+        };
+        format!(
+            "{partial}#define COMTYPE_AR_RELEASE_MAJOR_VERSION    {major}U\n#define COMTYPE_AR_RELEASE_MINOR_VERSION    {minor}U\n#define COMTYPE_AR_RELEASE_REVISION_VERSION 0U",
+            major = spec.comstack_major,
+            minor = spec.comstack_minor,
+        )
+    } else {
+        format!(
+            "#define COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION    {major}U\n#define COMSTACKTYPE_AR_RELEASE_MINOR_VERSION    {minor}U\n#define COMSTACKTYPE_AR_RELEASE_REVISION_VERSION 0U",
+            major = spec.comstack_major,
+            minor = spec.comstack_minor,
+        )
+    };
+    fs::write(
+        sdk_inc.join("ComStack_Types.h"),
+        format!(
+            r#"#ifndef COMSTACK_TYPES_H
+#define COMSTACK_TYPES_H
+#include "Std_Types.h"
+#include "ComStack_Cfg.h"
+
+{comstack_version}
+
+typedef struct
+{{
+    uint8        *SduDataPtr;
+    uint8        *MetaDataPtr;
+    PduLengthType SduLength;
+}} PduInfoType;
+
+typedef enum
+{{
+    BUFREQ_OK       = 0,
+    BUFREQ_E_NOT_OK = 1,
+    BUFREQ_E_BUSY   = 2,
+    BUFREQ_E_OVFL   = 3
+}} BufReq_ReturnType;
+
+typedef enum
+{{
+    TP_DATACONF    = 0,
+    TP_DATARETRY   = 1,
+    TP_CONFPENDING = 2
+}} TpDataStateType;
+
+typedef struct
+{{
+    TpDataStateType TpDataState;
+    PduLengthType   TxTpDataCnt;
+}} RetryInfoType;
+
+typedef uint16 PNCHandleType;
+typedef uint8  NetworkHandleType;
+typedef uint16 CbkHandleIdType;
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    let can_major = spec.can_major;
+    let can_minor_line = spec
+        .can_minor
+        .map(|minor| format!("#define CAN_AR_RELEASE_MINOR_VERSION    {minor}U\n"))
+        .unwrap_or_default();
+    let can_generaltypes_version = if spec.can_use_generaltypes_alias {
+        let partial = if spec.can_primary_major_only {
+            "#define CAN_AR_RELEASE_MAJOR_VERSION    4U\n"
+        } else {
+            ""
+        };
+        let alias_minor = spec
+            .can_minor
+            .map(|minor| format!("#define CAN_GENERALTYPES_AR_RELEASE_MINOR_VERSION    {minor}U\n"))
+            .unwrap_or_default();
+        format!(
+            "{partial}#define CAN_GENERALTYPES_AR_RELEASE_MAJOR_VERSION    {can_major}U\n{alias_minor}#define CAN_GENERALTYPES_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    } else {
+        format!(
+            "#define CAN_AR_RELEASE_MAJOR_VERSION    {can_major}U\n{can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U"
+        )
+    };
+
+    fs::write(
+        sdk_inc.join("Can_GeneralTypes.h"),
+        format!(
+            r#"#ifndef CAN_GENERALTYPES_H
+#define CAN_GENERALTYPES_H
+#include "ComStack_Types.h"
+
+{can_generaltypes_version}
+
+#define CAN_BUSY       0x02U
+#define CAN_E_DATALOST 0x01U
+
+typedef uint32 Can_IdType;
+typedef uint16 Can_HwHandleType;
+
+typedef struct
+{{
+    Can_IdType       CanId;
+    Can_HwHandleType Hoh;
+    uint8            ControllerId;
+}} Can_HwType;
+
+typedef struct
+{{
+    PduIdType  swPduHandle;
+    uint8      length;
+    Can_IdType id;
+    uint8     *sdu;
+}} Can_PduType;
+
+typedef enum
+{{
+    CAN_CS_UNINIT  = 0x00,
+    CAN_CS_STARTED = 0x01,
+    CAN_CS_STOPPED = 0x02,
+    CAN_CS_SLEEP   = 0x03
+}} Can_ControllerStateType;
+
+typedef enum
+{{
+    CAN_ERRORSTATE_ACTIVE  = 0,
+    CAN_ERRORSTATE_PASSIVE = 1,
+    CAN_ERRORSTATE_BUSOFF  = 2
+}} Can_ErrorStateType;
+
+typedef enum
+{{
+    CANTRCV_TRCVMODE_NORMAL  = 0x00,
+    CANTRCV_TRCVMODE_SLEEP   = 0x01,
+    CANTRCV_TRCVMODE_STANDBY = 0x02
+}} CanTrcv_TrcvModeType;
+
+typedef enum
+{{
+    CANTRCV_WUMODE_ENABLE  = 0x00,
+    CANTRCV_WUMODE_DISABLE = 0x01,
+    CANTRCV_WUMODE_CLEAR   = 0x02
+}} CanTrcv_TrcvWakeupModeType;
+
+typedef enum
+{{
+    CANTRCV_WU_ERROR         = 0x00,
+    CANTRCV_WU_NOT_SUPPORTED = 0x01,
+    CANTRCV_WU_BY_BUS        = 0x02,
+    CANTRCV_WU_INTERNALLY    = 0x03,
+    CANTRCV_WU_RESET         = 0x04,
+    CANTRCV_WU_POWER_ON      = 0x05,
+    CANTRCV_WU_BY_PIN        = 0x06,
+    CANTRCV_WU_BY_SYSERR     = 0x07
+}} CanTrcv_TrcvWakeupReasonType;
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_inc.join("Can_Cfg.h"),
+        format!(
+            r#"#ifndef CAN_CFG_H
+#define CAN_CFG_H
+#include "Std_Types.h"
+
+#define CAN_AR_RELEASE_MAJOR_VERSION    {can_major}U
+{can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U
+#define MOCK_R47_CAN_CFG_ACTIVE         1U
+
+#define CanConf_CanController_Controller    0U
+#define CanConf_CanHardwareObject_Transmit  0U
+#define CanConf_CanHardwareObject_Receive   1U
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_inc.join("Can.h"),
+        format!(
+            r#"#ifndef CAN_H
+#define CAN_H
+#include "Can_GeneralTypes.h"
+#include "Can_Cfg.h"
+
+#define CAN_AR_RELEASE_MAJOR_VERSION    {can_major}U
+{can_minor_line}#define CAN_AR_RELEASE_REVISION_VERSION 0U
+
+typedef struct
+{{
+    uint8 controller_count;
+}} Can_ConfigType;
+
+void Can_Init(const Can_ConfigType *Config);
+Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
+Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
+Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID);
+
+uint32 MockCan_TxCount(void);
+Can_HwHandleType MockCan_LastTxHth(void);
+Can_IdType MockCan_LastTxId(void);
+uint8 MockCan_LastTxLength(void);
+uint8 MockCan_LastTxByte(uint8 index);
+void MockCan_InjectRx(Can_HwHandleType hrh, Can_IdType can_id, const uint8 *data, uint8 length);
+#endif
+"#
+        ),
+    )
+    .unwrap();
+
+    // External target OS with lowercase Os_cfg.h sentinel and 16-bit TaskType / 32-bit TickType
+    // (intentionally incompatible with Autra's host 8-bit TaskType / 64-bit TickType).
+    fs::write(
+        sdk_inc.join("Os_cfg.h"),
+        r#"#ifndef EXTERNAL_R47_OS_CFG_H
+#define EXTERNAL_R47_OS_CFG_H
+#define MOCK_R47_EXTERNAL_OS_CFG_ACTIVE 1U
+#endif
+"#,
+    )
+    .unwrap();
+
+    fs::write(
+        sdk_inc.join("Os.h"),
+        format!(
+            r#"#ifndef EXTERNAL_R47_OS_H
+#define EXTERNAL_R47_OS_H
+#include "Std_Types.h"
+#include "Os_cfg.h"
+
+#define OS_AR_RELEASE_MAJOR_VERSION    4U
+#define OS_AR_RELEASE_MINOR_VERSION    {os_minor}U
+#define OS_AR_RELEASE_REVISION_VERSION 0U
+
+typedef uint16    TaskType;
+typedef uint32    EventMaskType;
+typedef uint32    CounterType;
+typedef uint32    TickType;
+typedef TickType *TickRefType;
+
+StatusType SetEvent(TaskType TaskID, EventMaskType Mask);
+void SuspendAllInterrupts(void);
+void ResumeAllInterrupts(void);
+StatusType GetCounterValue(CounterType CounterID, TickRefType Value);
+StatusType GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue);
+#endif
+"#,
+            os_minor = spec.os_minor,
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn config_only_external_r47_comstack_os_and_cortex_m_seam_compiles_links_runs_and_enforces_mutual_exclusion()
+ {
+    let root = repo_root();
+    let scratch = Scratch::new();
+    let work = &scratch.0;
+    let cmake = tooling::cmake_executable();
+
+    // 1. Export a minimal CAN Config-Only package.
+    let plan = super::mainline::build(&super::nm::sources(1, 0, false, false)).unwrap();
+    let gendata_dir = work.join("gendata");
+    prepare_ecu_project_for_mode(
+        &plan,
+        tooling::native_target(),
+        DeliveryMode::ConfigOnly,
         false,
-        "r44-neg-cmake-minor-5",
+    )
+    .unwrap()
+    .generate(&gendata_dir)
+    .unwrap();
+
+    assert!(
+        gendata_dir
+            .join("generated/platform/include/ComStack_Cfg.h")
+            .is_file()
     );
     assert!(
-        bad_cmake.contains("AUTRA_EXTERNAL_MCAL_AR_MINOR must be empty"),
-        "{bad_cmake}"
+        !gendata_dir
+            .join("generated/include/ComStack_Cfg.h")
+            .exists()
+    );
+    assert!(gendata_dir.join("generated/os/include/Os_Cfg.h").is_file());
+    assert!(
+        gendata_dir
+            .join("generated/os/include/Os_Counter.h")
+            .is_file()
+    );
+    assert!(gendata_dir.join("generated/os/include/Rte_Os.h").is_file());
+    assert!(!gendata_dir.join("generated/include/Os_Cfg.h").exists());
+    assert!(!gendata_dir.join("generated/include/Os_Counter.h").exists());
+    assert!(!gendata_dir.join("generated/include/Rte_Os.h").exists());
+
+    // Minimal CAN Config-Only project without OS-task RTE bodies must not emit stray Os.h in Rte.c.
+    let rte_c_text = fs::read_to_string(gendata_dir.join("generated/src/Rte.c")).unwrap();
+    assert!(
+        !rte_c_text.contains("#include \"Os.h\""),
+        "Config-Only Rte.c without OS calls should not include Os.h"
+    );
+
+    // 2. Stage Autra Apache-2.0 BSW headers ONLY — explicitly EXCLUDING Platform/Std_Types/Compiler,
+    //    ComStack_Types/ComStack_Version, Os_Types/Os_Version, and virtual Can headers!
+    let bsw_inc = work.join("autra-bsw-inc");
+    stage_autra_bsw_headers_without_mcal_or_platform(&root, &bsw_inc);
+    for removed in [
+        "ComStack_Types.h",
+        "ComStack_Version.h",
+        "Os_Types.h",
+        "Os_Version.h",
+    ] {
+        let p = bsw_inc.join(removed);
+        if p.exists() {
+            fs::remove_file(p).unwrap();
+        }
+    }
+    for excluded in [
+        "Platform_Types.h",
+        "Std_Types.h",
+        "Compiler.h",
+        "ComStack_Types.h",
+        "ComStack_Version.h",
+        "Os_Types.h",
+        "Os_Version.h",
+        "Can.h",
+        "Can_GeneralTypes.h",
+        "Can_CfgTypes.h",
+        "Can_Version.h",
+    ] {
+        assert!(
+            !bsw_inc.join(excluded).exists(),
+            "R21-11 BSW include staging must not provide {excluded}"
+        );
+    }
+
+    // 3. Supply mock R21-11 (4.7) external MCAL + 32-bit PduLengthType + external OS + Cortex-M seam check.
+    let sdk_dir = work.join("mock-r47-sdk");
+    let sdk_inc = sdk_dir.join("include");
+    write_mock_r47_external_mcal_headers(&sdk_inc, MockR47HeaderSpec::default());
+
+    let app_dir = work.join("app");
+    fs::create_dir_all(&app_dir).unwrap();
+    fs::write(
+        app_dir.join("mock_can.c"),
+        r#"#include "Can.h"
+#include "CanIf_Can.h"
+#include "CanIf_Cbk.h"
+
+#if !defined(MOCK_R47_CAN_CFG_ACTIVE) || (MOCK_R47_CAN_CFG_ACTIVE != 1U)
+#error "External R21-11 Can_Cfg.h was shadowed by Autra fallback headers"
+#endif
+#if !defined(MOCK_R47_COMSTACK_CFG_ACTIVE) || (MOCK_R47_COMSTACK_CFG_ACTIVE != 1U)
+#error "External R21-11 ComStack_Cfg.h was shadowed by Autra fallback headers"
+#endif
+#if !defined(CANIF_CAN_AR_RELEASE_MAJOR_VERSION) || (CANIF_CAN_AR_RELEASE_MAJOR_VERSION != 4U) || \
+    !defined(CANIF_CAN_AR_RELEASE_MINOR_VERSION) || (CANIF_CAN_AR_RELEASE_MINOR_VERSION != 7U) || \
+    !defined(CANIF_CAN_AR_RELEASE_REVISION_VERSION) || (CANIF_CAN_AR_RELEASE_REVISION_VERSION != 0U)
+#error "CanIf_Can.h failed to publish exact R21-11 4.7.0 boundary release macros"
+#endif
+#if !defined(CANIF_CBK_AR_RELEASE_MAJOR_VERSION) || (CANIF_CBK_AR_RELEASE_MAJOR_VERSION != 4U) || \
+    !defined(CANIF_CBK_AR_RELEASE_MINOR_VERSION) || (CANIF_CBK_AR_RELEASE_MINOR_VERSION != 7U) || \
+    !defined(CANIF_CBK_AR_RELEASE_REVISION_VERSION) || (CANIF_CBK_AR_RELEASE_REVISION_VERSION != 0U)
+#error "CanIf_Cbk.h failed to publish exact R21-11 4.7.0 boundary release macros"
+#endif
+#if !defined(CANIF_AR_RELEASE_MINOR_VERSION) || (CANIF_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Internal CanIf.h release minor must remain strictly 10U"
+#endif
+
+typedef char autra_assert_pdu_length_32[(sizeof(PduLengthType) == 4U) ? 1 : -1];
+
+static Can_ControllerStateType mock_mode = CAN_CS_UNINIT;
+static uint32 mock_tx_count = 0U;
+static Can_HwHandleType mock_last_hth = 0U;
+static Can_IdType mock_last_id = 0U;
+static uint8 mock_last_length = 0U;
+static uint8 mock_last_bytes[64];
+
+void Can_Init(const Can_ConfigType *Config)
+{
+    (void)Config;
+    mock_mode = CAN_CS_STOPPED;
+}
+
+Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition)
+{
+    if (Controller != CanConf_CanController_Controller)
+    {
+        return E_NOT_OK;
+    }
+    mock_mode = Transition;
+    CanIf_ControllerModeIndication(Controller, Transition);
+    return E_OK;
+}
+
+Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr)
+{
+    if ((Controller != CanConf_CanController_Controller) || (ControllerModePtr == NULL_PTR))
+    {
+        return E_NOT_OK;
+    }
+    *ControllerModePtr = mock_mode;
+    return E_OK;
+}
+
+Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr)
+{
+    if ((ControllerId != CanConf_CanController_Controller) || (ErrorStatePtr == NULL_PTR))
+    {
+        return E_NOT_OK;
+    }
+    *ErrorStatePtr = CAN_ERRORSTATE_ACTIVE;
+    return E_OK;
+}
+
+Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr)
+{
+    if ((ControllerId != CanConf_CanController_Controller) || (RxErrorCounterPtr == NULL_PTR))
+    {
+        return E_NOT_OK;
+    }
+    *RxErrorCounterPtr = 0U;
+    return E_OK;
+}
+
+Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr)
+{
+    if ((ControllerId != CanConf_CanController_Controller) || (TxErrorCounterPtr == NULL_PTR))
+    {
+        return E_NOT_OK;
+    }
+    *TxErrorCounterPtr = 0U;
+    return E_OK;
+}
+
+Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
+{
+    if ((PduInfo == NULL_PTR) || (PduInfo->sdu == NULL_PTR) || (PduInfo->length > 64U) || (mock_mode != CAN_CS_STARTED))
+    {
+        return E_NOT_OK;
+    }
+    mock_last_hth = Hth;
+    mock_last_id = PduInfo->id;
+    mock_last_length = PduInfo->length;
+    for (uint8 i = 0U; i < PduInfo->length; ++i)
+    {
+        mock_last_bytes[i] = PduInfo->sdu[i];
+    }
+    ++mock_tx_count;
+    CanIf_TxConfirmation(PduInfo->swPduHandle);
+    return E_OK;
+}
+
+Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
+{
+    (void)BaudRateConfigID;
+    return (Controller == CanConf_CanController_Controller) ? E_OK : E_NOT_OK;
+}
+
+uint32 MockCan_TxCount(void) { return mock_tx_count; }
+Can_HwHandleType MockCan_LastTxHth(void) { return mock_last_hth; }
+Can_IdType MockCan_LastTxId(void) { return mock_last_id; }
+uint8 MockCan_LastTxLength(void) { return mock_last_length; }
+uint8 MockCan_LastTxByte(uint8 index) { return mock_last_bytes[index]; }
+
+void MockCan_InjectRx(Can_HwHandleType hrh, Can_IdType can_id, const uint8 *data, uint8 length)
+{
+    uint8 buf[64];
+    for (uint8 i = 0U; i < length; ++i)
+    {
+        buf[i] = data[i];
+    }
+    Can_HwType mailbox = {can_id, hrh, CanConf_CanController_Controller};
+    PduInfoType pdu = {buf, NULL_PTR, (PduLengthType)length};
+    CanIf_RxIndication(&mailbox, &pdu);
+}
+"#,
+    )
+    .unwrap();
+
+    // Verify Target_CortexM_Os.h & Target_CortexM_SchM.h compile cleanly alongside external
+    // uint16 TaskType / uint32 TickType / lowercase Os_cfg.h with ZERO Os_Types.h or Os_Version.h!
+    fs::write(
+        app_dir.join("cortex_m_seam_check.c"),
+        r#"#include "Os.h"
+#include "ComStack_Types.h"
+#include "Target_CortexM_Os.h"
+#include "Target_CortexM_SchM.h"
+
+#if !defined(MOCK_R47_EXTERNAL_OS_CFG_ACTIVE) || (MOCK_R47_EXTERNAL_OS_CFG_ACTIVE != 1U)
+#error "External lowercase Os_cfg.h was not resolved cleanly"
+#endif
+#if !defined(MOCK_R47_COMSTACK_CFG_ACTIVE) || (MOCK_R47_COMSTACK_CFG_ACTIVE != 1U)
+#error "External ComStack_Cfg.h was not resolved cleanly"
+#endif
+
+typedef char autra_assert_ext_task_16[(sizeof(TaskType) == 2U) ? 1 : -1];
+typedef char autra_assert_ext_tick_32[(sizeof(TickType) == 4U) ? 1 : -1];
+typedef char autra_assert_ext_pdu_32[(sizeof(PduLengthType) == 4U) ? 1 : -1];
+typedef char autra_assert_status_8[(sizeof(StatusType) == 1U) ? 1 : -1];
+
+uint32 CortexMSeam_CheckWidths(void)
+{
+    return (uint32)sizeof(TaskType) + (uint32)sizeof(TickType) + (uint32)sizeof(PduLengthType);
+}
+"#,
+    )
+    .unwrap();
+
+    fs::write(
+        app_dir.join("main.c"),
+        r#"#include <stdio.h>
+#include <stdlib.h>
+
+#include "Can.h"
+#include "CanIf.h"
+#include "CanIf_Cfg.h"
+#include "CanSM.h"
+#include "CanSM_Cfg.h"
+#include "LSduR.h"
+#include "LSduR_Cfg.h"
+#include "PduR.h"
+#include "PduR_Cfg.h"
+#include "Com.h"
+#include "Com_PBcfg.h"
+#include "ComM.h"
+#include "BswM.h"
+#include "Det.h"
+#include "Det_Platform.h"
+#include "Os.h"
+#include "Rte.h"
+#include "Rte_Main.h"
+
+extern uint32 CortexMSeam_CheckWidths(void);
+
+void SchM_Enter_CanIf_CANIF_STATE(void) {}
+void SchM_Exit_CanIf_CANIF_STATE(void) {}
+void SchM_Enter_CanSM_CANSM_STATE(void) {}
+void SchM_Exit_CanSM_CANSM_STATE(void) {}
+void SchM_Enter_LSduR_LSDUR_STATE(void) {}
+void SchM_Exit_LSduR_LSDUR_STATE(void) {}
+void SchM_Enter_PduR_PDUR_STATE(void) {}
+void SchM_Exit_PduR_PDUR_STATE(void) {}
+void SchM_Enter_Com_COM_STATE(void) {}
+void SchM_Exit_Com_COM_STATE(void) {}
+void SchM_Enter_ComM_COMM_STATE(void) {}
+void SchM_Exit_ComM_COMM_STATE(void) {}
+void SchM_Enter_BswM_BSWM_STATE(void) {}
+void SchM_Exit_BswM_BSWM_STATE(void) {}
+void SchM_Enter_Det_DET_STATE(void) {}
+void SchM_Exit_Det_DET_STATE(void) {}
+void SchM_Enter_Dcm_DCM_STATE(void) {}
+void SchM_Exit_Dcm_DCM_STATE(void) {}
+void SchM_Enter_CanTp_CANTP_STATE(void) {}
+void SchM_Exit_CanTp_CANTP_STATE(void) {}
+
+void SuspendAllInterrupts(void) {}
+void ResumeAllInterrupts(void) {}
+
+boolean Det_PlatformEnterDevelopmentReport(void) { return TRUE; }
+void Det_PlatformHalt(void) { abort(); }
+
+void Ingress_Periodic(void) {}
+Std_ReturnType Ingress_ReadData(uint8 *data)
+{
+    (void)data;
+    return E_OK;
+}
+void Process_Periodic(void) {}
+void Process_Ping(uint32 input, uint32 *output)
+{
+    if (output != NULL_PTR)
+    {
+        *output = input;
+    }
+}
+void Dcm_Init(const void *cfg) { (void)cfg; }
+void CanTp_Init(const void *cfg) { (void)cfg; }
+void CanTp_RxIndication(PduIdType id, const PduInfoType *info) { (void)id; (void)info; }
+void CanTp_TxConfirmation(PduIdType id, Std_ReturnType result) { (void)id; (void)result; }
+Std_ReturnType CanTp_Transmit(PduIdType id, const PduInfoType *info) { (void)id; (void)info; return E_OK; }
+Std_ReturnType CanTp_CancelTransmit(PduIdType id) { (void)id; return E_OK; }
+Std_ReturnType CanTp_CancelReceive(PduIdType id) { (void)id; return E_OK; }
+BufReq_ReturnType Dcm_StartOfReception(PduIdType id, const PduInfoType *info, PduLengthType len, PduLengthType *buf)
+{
+    (void)id; (void)info; (void)len; (void)buf; return BUFREQ_E_NOT_OK;
+}
+BufReq_ReturnType Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *buf)
+{
+    (void)id; (void)info; (void)buf; return BUFREQ_E_NOT_OK;
+}
+void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result) { (void)id; (void)result; }
+BufReq_ReturnType Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *avail)
+{
+    (void)id; (void)info; (void)retry; (void)avail; return BUFREQ_E_NOT_OK;
+}
+void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result) { (void)id; (void)result; }
+
+int main(void)
+{
+    if (CortexMSeam_CheckWidths() != 10U)
+    {
+        fprintf(stderr, "Unexpected external OS/ComStack widths\n");
+        return 1;
+    }
+    const Can_ConfigType can_cfg = {1U};
+    Det_Init(NULL_PTR);
+    Det_Start();
+    Can_Init(&can_cfg);
+    CanIf_Init(&CanIf_Config);
+    CanSM_Init(&CanSM_Config);
+    LSduR_Init(&LSduR_Config);
+    PduR_Init(&PduR_Config);
+    Com_Init(&Com_Config);
+
+    if (CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_Controller, CAN_CS_STARTED) != E_OK)
+    {
+        fprintf(stderr, "CanIf_SetControllerMode failed\n");
+        return 2;
+    }
+    if (CanIf_SetPduMode(CanIfConf_CanIfCtrlCfg_Controller, CANIF_ONLINE) != E_OK)
+    {
+        fprintf(stderr, "CanIf_SetPduMode failed\n");
+        return 3;
+    }
+    Com_IpduGroupStart(ComConf_ComIPduGroup_RxGroup, TRUE);
+
+    const uint32 tx_val = 0xAABBCCDDu;
+    if (Com_SendSignal(ComConf_ComSignal_TxValue, &tx_val) != E_OK)
+    {
+        fprintf(stderr, "Com_SendSignal failed\n");
+        return 4;
+    }
+    if (Com_TriggerIPDUSend(PduRConf_PduRSrcPdu_TxValueSource) != E_OK)
+    {
+        fprintf(stderr, "Com_TriggerIPDUSend failed\n");
+        return 4;
+    }
+    if ((MockCan_TxCount() != 1U) ||
+        (MockCan_LastTxHth() != CanConf_CanHardwareObject_Transmit) ||
+        (MockCan_LastTxId() != 801U) ||
+        (MockCan_LastTxLength() != 4U) ||
+        (MockCan_LastTxByte(0U) != 0xDDU) ||
+        (MockCan_LastTxByte(1U) != 0xCCU) ||
+        (MockCan_LastTxByte(2U) != 0xBBU) ||
+        (MockCan_LastTxByte(3U) != 0xAAU))
+    {
+        fprintf(stderr, "Unexpected R21-11 CAN Tx frame\n");
+        return 5;
+    }
+
+    const uint8 rx_bytes[4] = {0x44U, 0x33U, 0x22U, 0x11U};
+    MockCan_InjectRx(CanConf_CanHardwareObject_Receive, 800U, rx_bytes, 4U);
+    uint32 rx_val = 0U;
+    if ((Com_ReceiveSignal(ComConf_ComSignal_RxValue, &rx_val) != E_OK) || (rx_val != 0x11223344U))
+    {
+        fprintf(stderr, "Unexpected R21-11 CAN Rx value: 0x%08X\n", (unsigned)rx_val);
+        return 6;
+    }
+
+    printf("MOCK_R47_CAN_E2E_PASS tx_id=%u rx_val=0x%08X pdu_len=%u\n",
+           (unsigned)MockCan_LastTxId(),
+           (unsigned)rx_val,
+           (unsigned)sizeof(PduLengthType));
+    return 0;
+}
+"#,
+    )
+    .unwrap();
+
+    // 4. Build, link, and run via autra_gendata.cmake with ALL 3 external isolation switches + minor 7 + -Wundef!
+    let cmake_escape = |p: &Path| p.display().to_string().replace('\\', "/");
+    let bsw_sources = [
+        "runtime/bsw/comm/CanIf/src/CanIf.c",
+        "runtime/bsw/comm/CanSM/src/CanSM.c",
+        "runtime/bsw/comm/LSduR/src/LSduR.c",
+        "runtime/bsw/comm/PduR/src/PduR.c",
+        "runtime/bsw/comm/Com/src/Com.c",
+        "runtime/bsw/comm/ComM/src/ComM.c",
+        "runtime/bsw/sys/BswM/src/BswM.c",
+        "runtime/bsw/diag/Det/src/Det.c",
+    ]
+    .iter()
+    .map(|rel| format!("  \"{}\"", cmake_escape(&root.join(rel))))
+    .collect::<Vec<_>>()
+    .join("\n");
+
+    let extra_can_compile_sources = ["runtime/bsw/comm/CanTp/src/CanTp.c"]
+        .iter()
+        .map(|rel| format!("  \"{}\"", cmake_escape(&root.join(rel))))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let cortex_m_inc = root.join("runtime/ports/cortex-m/include");
+    fs::write(
+        work.join("CMakeLists.txt"),
+        format!(
+            r#"cmake_minimum_required(VERSION 3.20)
+project(autra_r47_external_can_mcal_e2e LANGUAGES C)
+
+set(AUTRA_EXTERNAL_SDK_DIR "{sdk_dir}")
+set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS "{sdk_inc}")
+set(AUTRA_BSW_INCLUDE_DIRS "{bsw_inc}")
+set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)
+set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)
+set(AUTRA_GENDATA_WERROR ON CACHE BOOL "" FORCE)
+
+include("{gendata_cmake}")
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(autra_gendata PRIVATE -Wundef)
+endif()
+
+add_library(autra_can_bsw STATIC
+{bsw_sources}
+)
+target_link_libraries(autra_can_bsw PUBLIC autra_gendata_headers)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(autra_can_bsw PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
+endif()
+
+add_library(autra_can_extras OBJECT
+{extra_can_compile_sources}
+)
+target_link_libraries(autra_can_extras PRIVATE autra_gendata_headers)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(autra_can_extras PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
+endif()
+
+add_executable(r47_can_e2e
+  "{app_dir}/mock_can.c"
+  "{app_dir}/cortex_m_seam_check.c"
+  "{app_dir}/main.c"
+)
+target_include_directories(r47_can_e2e PRIVATE "{cortex_m_inc}")
+target_link_libraries(r47_can_e2e PRIVATE autra_gendata autra_can_bsw)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+  target_compile_options(r47_can_e2e PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
+endif()
+"#,
+            sdk_dir = cmake_escape(&sdk_dir),
+            sdk_inc = cmake_escape(&sdk_inc),
+            bsw_inc = cmake_escape(&bsw_inc),
+            gendata_cmake = cmake_escape(&gendata_dir.join("autra_gendata.cmake")),
+            app_dir = cmake_escape(&app_dir),
+            cortex_m_inc = cmake_escape(&cortex_m_inc),
+        ),
+    )
+    .unwrap();
+
+    let build_dir = work.join("build-r47");
+    let run_cmake = |args: &[&str], expect_ok: bool, label: &str| {
+        let out = tooling::run_public_command(
+            Command::new(&cmake).args(args).current_dir(work),
+            work,
+            label,
+            Duration::from_secs(60),
+        );
+        let log = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.success(), expect_ok, "{label}: {log}");
+        log
+    };
+
+    run_cmake(
+        &["-S", ".", "-B", "build-r47", "-G", "Ninja"],
+        true,
+        "r47-e2e-configure",
+    );
+    run_cmake(
+        &[
+            "--build",
+            "build-r47",
+            "--target",
+            "r47_can_e2e",
+            "autra_can_extras",
+        ],
+        true,
+        "r47-e2e-build",
+    );
+
+    let exe = build_dir.join(if cfg!(windows) {
+        "r47_can_e2e.exe"
+    } else {
+        "r47_can_e2e"
+    });
+    let ran = tooling::run_public_command(
+        &mut Command::new(&exe),
+        work,
+        "r47-e2e-run",
+        Duration::from_secs(30),
+    );
+    let stdout = String::from_utf8_lossy(&ran.stdout);
+    let stderr = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        ran.status.success(),
+        "r47_can_e2e failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(
+        stdout.contains("MOCK_R47_CAN_E2E_PASS tx_id=801 rx_val=0x11223344 pdu_len=4"),
+        "unexpected r47_can_e2e stdout: {stdout}"
+    );
+
+    // 5. Mutual exclusion & negative matrix for R21-11 (4.7) vs R4.4 (4.4) vs default (4.10)!
+    let check_r47 = |label: &str,
+                     spec: MockR47HeaderSpec,
+                     opt_in_minor: Option<&str>,
+                     unit: &Path,
+                     expect_ok: bool,
+                     expected_diag: &str| {
+        let neg_sdk = work.join(format!("neg-r47-{label}"));
+        write_mock_r47_external_mcal_headers(&neg_sdk, spec);
+        let mut cmd = tooling::c_compiler();
+        cmd.arg("-std=c99")
+            .arg("-fsyntax-only")
+            .arg("-Wall")
+            .arg("-Wextra")
+            .arg("-Werror")
+            .arg("-Wundef")
+            .arg("-I")
+            .arg(gendata_dir.join("generated/include"))
+            .arg("-I")
+            .arg(&neg_sdk)
+            .arg("-I")
+            .arg(&bsw_inc)
+            .arg("-I")
+            .arg(&cortex_m_inc);
+        if let Some(minor) = opt_in_minor {
+            cmd.arg(format!(
+                "-DAUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION={minor}"
+            ));
+        }
+        cmd.arg(unit);
+        let out = tooling::run_public_command(&mut cmd, work, label, Duration::from_secs(30));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.success(), expect_ok, "{label}: {stderr}");
+        if !expect_ok {
+            assert!(
+                stderr.contains(expected_diag),
+                "{label}: expected diagnostic '{expected_diag}', got:\n{stderr}"
+            );
+        }
+    };
+
+    let canif_c = root.join("runtime/bsw/comm/CanIf/src/CanIf.c");
+    let canif_pbcfg_c = gendata_dir.join("generated/src/CanIf_PBcfg.c");
+    let cantp_c = root.join("runtime/bsw/comm/CanTp/src/CanTp.c");
+    let cortex_m_check = app_dir.join("cortex_m_seam_check.c");
+
+    // 5a. Positive control under 7U + -Wundef.
+    check_r47(
+        "r47-pos-canif",
+        MockR47HeaderSpec::default(),
+        Some("7U"),
+        &canif_c,
+        true,
+        "",
+    );
+    check_r47(
+        "r47-pos-pbcfg",
+        MockR47HeaderSpec::default(),
+        Some("7U"),
+        &canif_pbcfg_c,
+        true,
+        "",
+    );
+    check_r47(
+        "r47-pos-cantp",
+        MockR47HeaderSpec::default(),
+        Some("7U"),
+        &cantp_c,
+        true,
+        "",
+    );
+    check_r47(
+        "r47-pos-cortexm",
+        MockR47HeaderSpec::default(),
+        Some("7U"),
+        &cortex_m_check,
+        true,
+        "",
+    );
+
+    // 5b. Default (no opt-in) MUST REJECT 4.7!
+    check_r47(
+        "default-rejects-4-7-canif",
+        MockR47HeaderSpec::default(),
+        None,
+        &canif_c,
+        false,
+        "AUTOSAR release",
+    );
+    check_r47(
+        "default-rejects-4-7-pbcfg",
+        MockR47HeaderSpec::default(),
+        None,
+        &canif_pbcfg_c,
+        false,
+        "AUTOSAR release",
+    );
+    check_r47(
+        "default-rejects-4-7-cortexm",
+        MockR47HeaderSpec::default(),
+        None,
+        &cortex_m_check,
+        false,
+        "AUTOSAR release",
+    );
+
+    // 5c. Strict mutual exclusion: opt-in 4U MUST REJECT 4.7!
+    check_r47(
+        "opt-in-4u-rejects-4-7-canif",
+        MockR47HeaderSpec::default(),
+        Some("4U"),
+        &canif_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_r47(
+        "opt-in-4u-rejects-4-7-pbcfg",
+        MockR47HeaderSpec::default(),
+        Some("4U"),
+        &canif_pbcfg_c,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_r47(
+        "opt-in-4u-rejects-4-7-cortexm",
+        MockR47HeaderSpec::default(),
+        Some("4U"),
+        &cortex_m_check,
+        false,
+        "incompatible AUTOSAR release",
+    );
+
+    // 5d. Strict mutual exclusion: opt-in 7U MUST REJECT 4.4, 4.6, 4.8, 5.7, and partial primary + 4.6 alias!
+    for (tag, bad_spec) in [
+        (
+            "4-4",
+            MockR47HeaderSpec {
+                platform_minor: 4,
+                std_minor: 4,
+                comstack_minor: 4,
+                can_minor: Some(4),
+                os_minor: 4,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "4-6",
+            MockR47HeaderSpec {
+                can_minor: Some(6),
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "4-8",
+            MockR47HeaderSpec {
+                std_minor: 8,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "5-7-std",
+            MockR47HeaderSpec {
+                std_major: 5,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "5-7-can",
+            MockR47HeaderSpec {
+                can_major: 5,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "partial-std-4-6",
+            MockR47HeaderSpec {
+                std_minor: 6,
+                std_primary_major_only: true,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "partial-can-4-6",
+            MockR47HeaderSpec {
+                can_minor: Some(6),
+                can_primary_major_only: true,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+        (
+            "partial-comstack-4-6",
+            MockR47HeaderSpec {
+                comstack_minor: 6,
+                comstack_primary_major_only: true,
+                ..MockR47HeaderSpec::default()
+            },
+        ),
+    ] {
+        check_r47(
+            &format!("opt-in-7u-rejects-{tag}-canif"),
+            bad_spec,
+            Some("7U"),
+            &canif_c,
+            false,
+            "incompatible AUTOSAR release",
+        );
+    }
+    check_r47(
+        "opt-in-7u-rejects-4-4-cortexm",
+        MockR47HeaderSpec {
+            std_minor: 4,
+            ..MockR47HeaderSpec::default()
+        },
+        Some("7U"),
+        &cortex_m_check,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_r47(
+        "opt-in-7u-rejects-partial-std-4-6-cortexm",
+        MockR47HeaderSpec {
+            std_minor: 6,
+            std_primary_major_only: true,
+            ..MockR47HeaderSpec::default()
+        },
+        Some("7U"),
+        &cortex_m_check,
+        false,
+        "incompatible AUTOSAR release",
+    );
+    check_r47(
+        "opt-in-6u-rejects-4-7-canif",
+        MockR47HeaderSpec::default(),
+        Some("6U"),
+        &canif_c,
+        false,
+        "AUTOSAR release",
+    );
+    check_r47(
+        "opt-in-8u-rejects-4-7-pbcfg",
+        MockR47HeaderSpec::default(),
+        Some("8U"),
+        &canif_pbcfg_c,
+        false,
+        "AUTOSAR release",
     );
 }

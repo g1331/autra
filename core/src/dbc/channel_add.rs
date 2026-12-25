@@ -8,6 +8,7 @@ use super::{
     DbcChannelInput, DbcFinding, DbcFindingCode, DbcMessageSummary, DbcNoticeSeverity,
     DbcPreservedSummary, DbcTextInput,
 };
+use crate::NetworkTextEncoding;
 use crate::Workspace;
 use crate::message::LocalizedText;
 use crate::model::SavePreviewFile;
@@ -25,6 +26,8 @@ pub struct DbcChannelAdditionRequest {
     pub fd_enabled: Option<bool>,
     pub nominal_bitrate: Option<u32>,
     pub data_bitrate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoding: Option<NetworkTextEncoding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -71,6 +74,7 @@ pub struct DbcChannelAdditionPreview {
     pub available_nodes: Vec<String>,
     pub selected_ecu_node: Option<String>,
     pub matched_workspace_ecu_node: bool,
+    pub detected_encoding: NetworkTextEncoding,
     pub inferred_fd: bool,
     pub effective_fd_enabled: bool,
     pub effective_nominal_bitrate: u32,
@@ -221,10 +225,12 @@ fn compute(
         file_name: input.file_name.clone(),
         bytes: input.bytes.clone(),
     };
+    let encoding = request.encoding.unwrap_or_default();
     let (mut bundle, matched_workspace_ecu_node) = super::parse::parse_dbc_for_channel_addition(
         &normalized,
         explicit_node,
         &model.default_ecu_node,
+        encoding,
     )?;
     let selected_ecu_node = bundle.report.selected_ecu_node.clone();
     if selected_ecu_node
@@ -406,6 +412,7 @@ fn compute(
             available_nodes: bundle.report.nodes,
             selected_ecu_node,
             matched_workspace_ecu_node,
+            detected_encoding: summary.detected_encoding,
             inferred_fd,
             effective_fd_enabled,
             effective_nominal_bitrate,

@@ -47,6 +47,7 @@ fn add_request(channel: &str) -> DbcChannelAdditionRequest {
         fd_enabled: None,
         nominal_bitrate: None,
         data_bitrate: None,
+        encoding: None,
     }
 }
 

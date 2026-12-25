@@ -8,10 +8,10 @@ use autosar_config_core::dbc::{
     DbcChannelAdditionPreview, DbcChannelAdditionRequest, DbcChannelAdditionStats, DbcChannelInput,
     DbcDeltaApplyOutcome, DbcDeltaPreview, DbcDeltaRequest, DbcExportBundle, DbcExportReport,
     DbcInspectionReport, DbcProjectCreationPreview, DbcProjectCreationRequest,
-    WorkspaceDbcChannelInfo, inspect_dbc_files,
+    WorkspaceDbcChannelInfo, inspect_dbc_files_with_encoding,
 };
 use autosar_config_core::project_model::ProjectProjection;
-use autosar_config_core::{Workspace, WorkspaceView};
+use autosar_config_core::{NetworkTextEncoding, Workspace, WorkspaceView};
 use std::path::Path;
 use std::sync::Arc;
 use tauri::State;
@@ -23,6 +23,7 @@ pub(crate) async fn inspect_dbc_import(
     fingerprint: String,
     channels: Vec<DbcChannelInput>,
     ecu_node: Option<String>,
+    encoding: Option<NetworkTextEncoding>,
 ) -> Result<Reply<DbcInspectionReport>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
@@ -30,7 +31,11 @@ pub(crate) async fn inspect_dbc_import(
             autosar_config_core::product_message!("backend.operation.inspect_dbc"),
             OperationKind::Open,
         )?;
-        let report = inspect_dbc_files(&channels, ecu_node.as_deref())?;
+        let report = inspect_dbc_files_with_encoding(
+            &channels,
+            ecu_node.as_deref(),
+            encoding.unwrap_or_default(),
+        )?;
         let first_dbc = channels.first().map(|channel| channel.path.clone());
         operation.commit(|session| {
             if let Some(dbc_path) = first_dbc.as_deref() {
@@ -482,6 +487,7 @@ BO_ 288 BrakeMsg: 8 Sensor
                 channel_name: "MainCan".into(),
                 path: v1_path.to_string_lossy().into_owned(),
             }],
+            encoding: None,
         })
         .unwrap();
         let workspace = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
@@ -507,6 +513,7 @@ BO_ 288 BrakeMsg: 8 Sensor
             target_channel: ch_reply.value[0].cluster_path.clone(),
             dbc_path: v2_path.to_string_lossy().into_owned(),
             ecu_node: Some("BodyEcu".into()),
+            encoding: None,
         };
         let preview_reply = run_preview_dbc_delta_update(&state, &fp1, &req).unwrap();
         assert_eq!(
@@ -584,6 +591,7 @@ BO_ 544 LampMsg: 8 BodyEcu
                 channel_name: "MainCan".into(),
                 path: a_path.to_string_lossy().into_owned(),
             }],
+            encoding: None,
         })
         .unwrap();
         let mut workspace = Workspace::create_dbc_project_previewed(&create_preview).unwrap();
@@ -594,6 +602,7 @@ BO_ 544 LampMsg: 8 BodyEcu
             fd_enabled: None,
             nominal_bitrate: None,
             data_bitrate: None,
+            encoding: None,
         };
         let add_preview = workspace.preview_dbc_channel_addition(&add_req).unwrap();
         assert!(add_preview.can_apply, "{:?}", add_preview.findings);

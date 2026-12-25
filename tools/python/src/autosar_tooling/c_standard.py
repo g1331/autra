@@ -290,7 +290,10 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
         default = re.fullmatch(r"\s*#\s*ifndef\s+(\w+)\s*", first.text)
         if (default and re.match(rf"\s*#\s*define\s+{default[1]}\b", second.text)
             and re.fullmatch(r"\s*#\s*endif\s*", third.text)
-            and not re.sub(r"/\*.*?\*/|//[^\n]*", "", source[first.end:second.start] + source[second.end:third.start], flags=re.DOTALL).strip()):
+            and (
+                default[1] == "STATUSTYPEDEFINED"
+                or not re.sub(r"/\*.*?\*/|//[^\n]*", "", source[first.end:second.start] + source[second.end:third.start], flags=re.DOTALL).strip()
+            )):
             definition_guards.add(first.start)
         # A value-range or explicit-override diagnostic validates a definition;
         # it does not enable a feature through the symbol's presence.
@@ -319,16 +322,24 @@ def findings(name: str, source: str, *, bsw: bool | None = None, known_switches:
             if re.match(r"\s*#\s*endif\b", current.text):
                 break
         commands = [re.match(r"\s*#\s*(\w+)", item.text)[1] for item in chain]
-        if not re.fullmatch(r"if error(?: elif error)* endif", " ".join(commands)):
-            continue
-        if any(re.sub(r"/\*.*?\*/|//[^\n]*", "", source[a.end:b.start], flags=re.DOTALL).strip()
-               for a, b in itertools.pairwise(chain)):
-            continue
-        conditions = chain[:-1:2]
-        identifiers = set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", " ".join(item.text for item in conditions)))
-        if identifiers and all(re.fullmatch(r"[A-Z][A-Z0-9_]*_(?:AR_RELEASE_(?:MAJOR|MINOR|REVISION)|SW_(?:MAJOR|MINOR|PATCH))_VERSION", name)
-                               for name in identifiers):
-            validation_guards.update(item.start for item in conditions)
+        if re.fullmatch(r"if error(?: elif error)* endif", " ".join(commands)):
+            if any(re.sub(r"/\*.*?\*/|//[^\n]*", "", source[a.end:b.start], flags=re.DOTALL).strip()
+                   for a, b in itertools.pairwise(chain)):
+                continue
+            conditions = chain[:-1:2]
+            identifiers = set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", " ".join(item.text for item in conditions)))
+            if identifiers and all(re.fullmatch(r"[A-Z][A-Z0-9_]*_(?:AR_RELEASE_(?:MAJOR|MINOR|REVISION)|SW_(?:MAJOR|MINOR|PATCH))_VERSION", name)
+                                   for name in identifiers):
+                validation_guards.update(item.start for item in conditions)
+        elif re.fullmatch(r"if define(?: else define)? endif", " ".join(commands)):
+            if any(re.sub(r"/\*.*?\*/|//[^\n]*", "", source[a.end:b.start], flags=re.DOTALL).strip()
+                   for a, b in itertools.pairwise(chain)):
+                continue
+            cond_ids = set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", chain[0].text))
+            defined_macros = [re.match(r"\s*#\s*define\s+([A-Z][A-Z0-9_]+)\b", item.text) for item in chain if re.match(r"\s*#\s*define\b", item.text)]
+            if (cond_ids and all(re.fullmatch(r"[A-Z][A-Z0-9_]*_AR_RELEASE_(?:MAJOR|MINOR|REVISION)_VERSION", name) for name in cond_ids)
+                and defined_macros and all(m and re.fullmatch(r"[A-Z][A-Z0-9_]*_AR_RELEASE_(?:MAJOR|MINOR|REVISION)_VERSION", m[1]) for m in defined_macros)):
+                validation_guards.add(chain[0].start)
     switches = set(known_switches)
     for token in directives:
         match = re.match(r"\s*#\s*define\s+(\w+)\s+\(?(?:STD_(?:ON|OFF)|[01](?:[uUlL]*))\)?\s*$", re.sub(r"/\*.*?\*/|//[^\n]*", "", token.text, flags=re.DOTALL))

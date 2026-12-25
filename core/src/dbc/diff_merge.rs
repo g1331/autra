@@ -8,11 +8,12 @@ use self::matching::{
     detect_tx_cycle_time_conflicts, match_frames,
 };
 use self::patch::build_surgical_replacements;
-use super::parse::{ParsedMessage, parse_dbc_bundle_for_delta, read_channel_inputs};
+use super::parse::{ParsedMessage, parse_dbc_bundle_for_delta_with_encoding, read_channel_inputs};
 use super::{
     DbcChannelInput, DbcDeltaPreview, DbcDeltaRequest, DbcDeltaStats, DbcDirection, DbcFinding,
     DbcFindingCode, DbcNoticeSeverity, DbcPreservedSummary, DbcTextInput, WorkspaceDbcChannelInfo,
 };
+use crate::NetworkTextEncoding;
 use crate::Workspace;
 use crate::message::LocalizedText;
 use crate::model::SavePreviewFile;
@@ -93,6 +94,7 @@ pub fn preview_dbc_delta_update(
         &input,
         request.dbc_path.trim(),
         request.ecu_node.as_deref(),
+        request.encoding.unwrap_or_default(),
     )?
     .preview)
 }
@@ -103,7 +105,15 @@ pub fn preview_dbc_delta_update_text(
     input: &DbcTextInput,
     ecu_node: Option<&str>,
 ) -> Result<DbcDeltaPreview, LocalizedText> {
-    Ok(compute_delta(workspace, target_channel, input, &input.file_name, ecu_node)?.preview)
+    Ok(compute_delta(
+        workspace,
+        target_channel,
+        input,
+        &input.file_name,
+        ecu_node,
+        NetworkTextEncoding::Auto,
+    )?
+    .preview)
 }
 
 pub fn apply_dbc_delta_update(
@@ -118,6 +128,7 @@ pub fn apply_dbc_delta_update(
         &input,
         request.dbc_path.trim(),
         request.ecu_node.as_deref(),
+        request.encoding.unwrap_or_default(),
         revision,
     )
 }
@@ -135,6 +146,7 @@ pub fn apply_dbc_delta_update_text(
         input,
         &input.file_name,
         ecu_node,
+        NetworkTextEncoding::Auto,
         revision,
     )
 }
@@ -145,6 +157,7 @@ fn apply_dbc_delta_update_with_path(
     input: &DbcTextInput,
     dbc_path: &str,
     ecu_node: Option<&str>,
+    encoding: NetworkTextEncoding,
     revision: &str,
 ) -> Result<(DbcDeltaStats, u32), LocalizedText> {
     workspace.ensure_current_for_edit()?;
@@ -153,7 +166,14 @@ fn apply_dbc_delta_update_with_path(
             "backend.dbc.delta.layered_project_unsupported"
         ));
     }
-    let computed = compute_delta(workspace, target_channel, input, dbc_path, ecu_node)?;
+    let computed = compute_delta(
+        workspace,
+        target_channel,
+        input,
+        dbc_path,
+        ecu_node,
+        encoding,
+    )?;
     if computed.preview.revision != revision {
         return Err(crate::product_message!("backend.dbc.delta.preview_stale"));
     }
@@ -254,6 +274,7 @@ fn compute_delta(
     input: &DbcTextInput,
     dbc_path: &str,
     ecu_node_override: Option<&str>,
+    encoding: NetworkTextEncoding,
 ) -> Result<ComputedDelta, LocalizedText> {
     workspace.ensure_current_for_edit()?;
     if workspace.is_layered_project() {
@@ -282,7 +303,11 @@ fn compute_delta(
         file_name: input.file_name.clone(),
         bytes: input.bytes.clone(),
     };
-    let bundle = parse_dbc_bundle_for_delta(&[normalized_input], Some(&effective_ecu))?;
+    let bundle = parse_dbc_bundle_for_delta_with_encoding(
+        &[normalized_input],
+        Some(&effective_ecu),
+        encoding,
+    )?;
     let incoming_channel = bundle
         .channels
         .first()
@@ -558,6 +583,7 @@ fn compute_delta(
         workspace,
         &target_cluster.path,
         &effective_ecu,
+        encoding,
         &input.bytes,
         &replacements,
     );
@@ -571,6 +597,7 @@ fn compute_delta(
         ecu_node: effective_ecu,
         available_ecu_nodes: bundle.report.nodes,
         dbc_file_name: input.file_name.clone(),
+        detected_encoding: incoming_channel.detected_encoding,
         stats,
         has_changes,
         can_apply,
@@ -592,6 +619,7 @@ fn compute_preview_revision(
     workspace: &Workspace,
     target_channel: &str,
     ecu_node: &str,
+    encoding: NetworkTextEncoding,
     dbc_bytes: &[u8],
     replacements: &BTreeMap<usize, String>,
 ) -> String {
@@ -604,6 +632,9 @@ fn compute_preview_revision(
     digest.update(target_channel.as_bytes());
     digest.update((ecu_node.len() as u64).to_le_bytes());
     digest.update(ecu_node.as_bytes());
+    let enc_str = encoding.as_str();
+    digest.update((enc_str.len() as u64).to_le_bytes());
+    digest.update(enc_str.as_bytes());
     digest.update((dbc_bytes.len() as u64).to_le_bytes());
     digest.update(dbc_bytes);
     for (idx, text) in replacements {

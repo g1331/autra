@@ -208,7 +208,7 @@
 .comm-master-detail.is-narrow {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 .comm-master-detail.is-resizing,
 .comm-detail-pane.is-resizing {
@@ -226,7 +226,21 @@
 }
 .comm-master-detail.is-narrow .comm-master-pane {
   flex: none;
-  max-height: 220px;
+  max-height: 118px;
+}
+.comm-master-detail.is-narrow .comm-master-toolbar {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+.comm-master-detail.is-narrow .comm-master-search-row {
+  flex: 1 1 180px;
+  min-width: 120px;
+}
+.comm-master-detail.is-narrow .comm-master-filter-row {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 .comm-master-detail.is-narrow .comm-frame-table-wrap {
   flex: 0 1 auto;
@@ -510,6 +524,178 @@
   font-size: 11.5px;
   white-space: nowrap;
 }
+.comm-frame-comment {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text);
+  flex: none;
+  min-width: 0;
+}
+.comm-frame-comment.is-expanded {
+  max-height: 76px;
+  overflow-y: auto;
+}
+.comm-frame-comment-icon {
+  color: var(--muted);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.comm-frame-comment-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-frame-comment-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.comm-frame-comment-text.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comm-meta-toggle-btn {
+  height: 19px;
+  min-height: 19px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  line-height: 17px;
+  color: var(--primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.sig-name-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.comm-sig-comment {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.3;
+  font-weight: 400;
+  color: var(--secondary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 100%;
+}
+.comm-sig-val-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-selected-signal-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font-size: 11.5px;
+  line-height: 1.35;
+  flex: none;
+  min-width: 0;
+}
+.comm-selected-signal-meta.is-expanded {
+  max-height: 92px;
+  overflow-y: auto;
+}
+.comm-selected-signal-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.comm-selected-signal-name {
+  font-size: 11.5px;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-selected-signal-comment {
+  color: var(--secondary);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.comm-selected-signal-comment.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.comm-val-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 5px;
+  min-width: 0;
+}
+.comm-val-list-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-val-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--canvas);
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text);
+  max-width: 220px;
+}
+.comm-val-chip-key {
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comm-val-chip-sep {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.comm-val-chip-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .comm-detail-split-body {
   flex: 1 1 0;
   min-height: 0;
@@ -518,8 +704,8 @@
   min-width: 0;
 }
 .comm-signals-pane {
-  flex: 0 0 var(--comm-signals-ratio, 37%);
-  min-height: 112px;
+  flex: 0 0 var(--comm-signals-ratio, 42%);
+  min-height: 136px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -528,6 +714,8 @@
 .comm-signals-table-wrap {
   flex: 1 1 0;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-gutter: stable;
 }
 .comm-bitgrid-pane {
@@ -623,29 +811,48 @@
   white-space: nowrap;
 }
 
-/* Column minimum widths protecting values & selects from truncation */
+/* Communication Matrix Signal Table — Zero-Overflow Fixed Layout at 1080×720+ */
+.comm-signals-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.comm-signals-table th {
+  padding: 5px 5px;
+  white-space: normal;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  vertical-align: bottom;
+}
+.comm-signals-table td {
+  padding: 4px 5px;
+  min-width: 0;
+}
 .col-sig-name {
-  min-width: 185px;
+  width: auto;
+  min-width: 0;
 }
 .col-sig-first-timeout {
-  min-width: 124px;
+  width: 78px;
 }
 .comm-first-timeout-cell {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
+  max-width: 100%;
 }
 .comm-first-timeout-input {
-  width: 58px;
+  width: 44px;
+  min-width: 0;
 }
 .comm-first-timeout-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 3px;
-  font-size: 10px;
-  line-height: 17px;
+  font-size: 9.5px;
+  line-height: 16px;
   white-space: nowrap;
   flex-shrink: 0;
   color: var(--blue);
@@ -653,34 +860,88 @@
   border: 1px dashed color-mix(in srgb, var(--blue) 45%, var(--line));
 }
 .col-sig-bit {
-  width: 84px;
+  width: 54px;
 }
 .col-sig-len {
-  width: 88px;
+  width: 58px;
 }
 .col-sig-endian {
-  width: 144px;
+  width: 98px;
 }
 .col-sig-type {
-  width: 120px;
-}
-.col-sig-init {
   width: 84px;
 }
+.col-sig-init {
+  width: 52px;
+}
 .col-sig-scale {
-  min-width: 158px;
+  width: 108px;
 }
 .col-sig-pos {
-  width: 106px;
+  width: 74px;
+}
+.comm-signals-table.has-first-timeout .col-sig-bit {
+  width: 48px;
+}
+.comm-signals-table.has-first-timeout .col-sig-len {
+  width: 52px;
+}
+.comm-signals-table.has-first-timeout .col-sig-endian {
+  width: 90px;
+}
+.comm-signals-table.has-first-timeout .col-sig-type {
+  width: 76px;
+}
+.comm-signals-table.has-first-timeout .col-sig-init {
+  width: 48px;
+}
+.comm-signals-table.has-first-timeout .col-sig-scale {
+  width: 92px;
+}
+.comm-signals-table.has-first-timeout .col-sig-pos {
+  width: 66px;
+}
+.comm-sig-scale-cell,
+.comm-sig-pos-cell {
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.comm-signals-table .cell-input {
+  min-width: 0;
+  width: 100%;
+  height: 22px;
+  padding: 0 4px;
+  font-size: 11.5px;
+}
+.comm-signals-table .cell-num {
+  width: 100%;
+  min-width: 0;
+  max-width: 52px;
+}
+.comm-signals-table .comm-byte-len-input {
+  width: 36px;
+  max-width: 36px;
 }
 .comm-select-dlc {
   min-width: 78px;
 }
 .comm-select-endian {
-  min-width: 132px;
+  min-width: 0;
+  width: 100%;
 }
 .comm-select-type {
-  min-width: 108px;
+  min-width: 0;
+  width: 100%;
+}
+.comm-signals-table .select-trigger {
+  min-width: 0;
+  width: 100%;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 5px;
+  font-size: 11px;
 }
 
 /* Inline Cell Inputs */
@@ -745,24 +1006,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: 8px;
+  margin-bottom: 3px;
+  font-size: 11px;
   flex-wrap: wrap;
 }
 .comm-subhead-hint {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 .comm-scale-note {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  margin-bottom: 8px;
+  padding: 3px 8px;
+  margin-bottom: 4px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 5px;
-  font-size: 11.5px;
+  font-size: 11px;
+  line-height: 1.3;
   color: var(--secondary);
 }
 .comm-scale-note > svg {

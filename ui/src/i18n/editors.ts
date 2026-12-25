@@ -606,6 +606,13 @@ export const editorResources: {
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint':
       '物理缩放系数、偏移与单位仅只读展示；工作台与交互测试台按原始整型值收发，导出 DBC 时完整保留换算元数据。',
+    'editor.comm.frameCommentLabel': '报文说明',
+    'editor.comm.signalCommentLabel': '信号说明',
+    'editor.comm.valueTableLabel': '枚举值',
+    'editor.comm.valueTableCount': '{{count}} 枚举值',
+    'editor.comm.commentExpand': '展开',
+    'editor.comm.commentCollapse': '收起',
+    'editor.comm.valueTableMore': '+{{count}} 项',
     'editor.comm.rxAcceptsFdHint':
       '帧线格式为 Classical CAN；当前 CanIf 接收配置兼容接收同 ID 的 CAN FD 帧。',
     'editor.comm.posStatus': '位置 / 状态',
@@ -1753,6 +1760,9 @@ export const editorResources: {
     'editor.dbc.pathLines': 'DBC 路径（每行一份）',
     'editor.dbc.ecuNode': '本 ECU 节点',
     'editor.dbc.selectEcuNode': '请选择本 ECU 节点',
+    'editor.dbc.encoding': '文件编码',
+    'editor.dbc.encodingDetected': '已识别：{{encoding}}',
+    'editor.dbc.commentsPreviewHeading': '报文与信号注释预览',
     'editor.dbc.summary':
       '{{channels}} 路通道 · {{rxMessages}} Rx / {{txMessages}} Tx 报文 · {{rxSignals}} Rx / {{txSignals}} Tx 信号 · 发送周期 {{periodMs}} ms',
     'editor.dbc.channelMeta': '{{bitrate}} bps · {{rx}} Rx / {{tx}} Tx 报文',
@@ -2561,6 +2571,13 @@ export const editorResources: {
     'editor.comm.scaleUnit': 'Scale / Unit (RO)',
     'editor.comm.scaleReadonlyHint':
       'Scale, offset, and unit are read-only metadata; workbench and testbench transmit raw integer values while DBC export preserves physical scaling.',
+    'editor.comm.frameCommentLabel': 'Frame comment',
+    'editor.comm.signalCommentLabel': 'Signal comment',
+    'editor.comm.valueTableLabel': 'Values',
+    'editor.comm.valueTableCount': '{{count}} values',
+    'editor.comm.commentExpand': 'Expand',
+    'editor.comm.commentCollapse': 'Collapse',
+    'editor.comm.valueTableMore': '+{{count}} more',
     'editor.comm.rxAcceptsFdHint':
       'Wire format is Classical CAN; this CanIf Rx handle also accepts CAN FD frames with the same ID.',
     'editor.comm.posStatus': 'Position / Status',
@@ -3774,6 +3791,9 @@ export const editorResources: {
     'editor.dbc.pathLines': 'DBC paths (one per line)',
     'editor.dbc.ecuNode': 'Local ECU node',
     'editor.dbc.selectEcuNode': 'Select local ECU node',
+    'editor.dbc.encoding': 'File encoding',
+    'editor.dbc.encodingDetected': 'Detected: {{encoding}}',
+    'editor.dbc.commentsPreviewHeading': 'Message & signal comment preview',
     'editor.dbc.summary':
       '{{channels}} channel(s) · {{rxMessages}} Rx / {{txMessages}} Tx messages · {{rxSignals}} Rx / {{txSignals}} Tx signals · Tx period {{periodMs}} ms',
     'editor.dbc.channelMeta': '{{bitrate}} bps · {{rx}} Rx / {{tx}} Tx messages',
