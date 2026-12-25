@@ -251,3 +251,109 @@ fn host_emulated_store_round_trips_and_recovers() {
     }
     assert_persistence_rejections(&project, &build_dir, &scratch.0);
 }
+
+#[test]
+fn arxml_configured_nvm_fee_memacc_fls_chain_round_trips_and_notifies() {
+    let scratch = Scratch::new();
+    let plan = build(&crate::support::persistence::full_storage_lower_sources()).unwrap();
+    let project = scratch.0.join("project");
+    let application = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/bsw-contracts/nvm_application.c");
+    autosar_config_core::prepare_ecu_project_with_applications(
+        &plan,
+        tooling::native_target(),
+        &[autosar_config_core::ApplicationSource {
+            component_instance: "/Application/Pipeline/IngressInstance".into(),
+            path: application,
+        }],
+    )
+    .unwrap()
+    .generate(&project)
+    .unwrap();
+
+    // Confirm real ARXML-derived MemAcc/Fee/NvM configuration artifacts are emitted
+    // (non-default area ID 7, notification-driven FeePollingMode = STD_OFF, MemAcc callback).
+    let fee_cfg = fs::read_to_string(project.join("generated/include/Fee_Cfg.h")).unwrap();
+    assert!(fee_cfg.contains("FEE_POLLING_MODE") && fee_cfg.contains("STD_OFF"));
+    assert!(fee_cfg.contains("FEE_ADDRESS_AREA_ID") && fee_cfg.contains("7u"));
+    let memacc_pbcfg = fs::read_to_string(project.join("generated/src/MemAcc_PBcfg.c")).unwrap();
+    assert!(memacc_pbcfg.contains("Fee_MemAccJobEndNotification"));
+    assert!(memacc_pbcfg.contains("7u,"));
+    let nvm_pbcfg = fs::read_to_string(project.join("generated/src/NvM_PBcfg.c")).unwrap();
+    assert!(nvm_pbcfg.contains("MemAcc_Init(&MemAcc_Config)"));
+
+    let build_dir = scratch.0.join("build");
+    let output = tooling::run_public_command(
+        tooling::ecu_behavior_build_command(&project, &build_dir, "host-batch", None)
+            .arg("-DFLS_HOST_STORE_TESTS=1"),
+        &scratch.0,
+        "full-storage-lower-build",
+        Duration::from_secs(120),
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let binary = tooling::native_binary(&build_dir, "ecu_host_batch");
+    let store = scratch.0.join("store");
+    fs::create_dir(&store).unwrap();
+    let image = store.join("host_fee_image.bin");
+
+    let run = |name: &str, env: &[(&str, &str)], expected: &str| {
+        let logs = scratch.0.join(name);
+        fs::create_dir(&logs).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&logs, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let mut spec = ProcessSpec::for_duration(
+            vec![
+                binary.as_os_str().to_owned(),
+                OsString::from("--nv-store"),
+                store.as_os_str().to_owned(),
+            ],
+            store.clone(),
+            env.iter()
+                .map(|(key, value)| ((*key).into(), (*value).into()))
+                .collect(),
+            Duration::from_secs(30),
+            logs,
+        )
+        .unwrap();
+        spec.stdin_stream = true;
+        let owner = ProcessOwner::new().unwrap();
+        let mut process = owner.spawn(spec, None).unwrap();
+        process
+            .write_stdin(b"PROTOCOL HostBatchV2\nBEGIN 50\nCOMMIT\n")
+            .unwrap();
+        process.close_stdin();
+        let result = process.wait().unwrap();
+        assert_eq!(result.status, ProcessStatus::Exited, "{result:?}");
+        assert_eq!(result.exit_code, Some(0), "{}", result.output_tail());
+        let errors = fs::read_to_string(result.stderr).unwrap();
+        let text = fs::read_to_string(result.stdout).unwrap();
+        assert!(
+            text.contains("PROTOCOL_OK HostBatchV2") && text.contains("COMMIT_OK"),
+            "{text}{errors}"
+        );
+        assert!(errors.contains(expected), "{text}{errors}");
+        errors
+    };
+
+    let save_err = run(
+        "arxml-save",
+        &[("AUTRA_TEST_NVM_VALUE", "XY")],
+        "startup=8 read=8 value=1122",
+    );
+    assert!(save_err.contains("nv-test final=0"), "{save_err}");
+    let saved = fs::read(&image).unwrap();
+    for block in [2, 3] {
+        let offset = fee_payload(&saved, block);
+        assert_eq!(&saved[offset..offset + 2], b"XY");
+    }
+
+    let restart_err = run("arxml-restart", &[], "startup=0 read=0 value=5859");
+    assert!(restart_err.contains("nv-test final=0"), "{restart_err}");
+}

@@ -115,7 +115,13 @@ if(TARGET autra_gendata_archive)
     target_link_libraries(autra_baremetal_probe.elf PRIVATE autra_gendata_archive)
 endif()
 
-set(linker_script "${CMAKE_CURRENT_SOURCE_DIR}/mps2_an386.ld")
+set(AUTRA_LINKER_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/mps2_an386.ld"
+    CACHE FILEPATH "Linker script for bare-metal probe image"
+)
+if(NOT EXISTS "${AUTRA_LINKER_SCRIPT}")
+    message(FATAL_ERROR "AUTRA_LINKER_SCRIPT does not exist: ${AUTRA_LINKER_SCRIPT}")
+endif()
+set(linker_script "${AUTRA_LINKER_SCRIPT}")
 set_target_properties(autra_baremetal_probe.elf PROPERTIES
     LINK_DEPENDS "${linker_script}"
 )

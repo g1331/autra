@@ -22,7 +22,37 @@ POLICY_SCHEMA = "autra-baremetal-budget-policy-v1"
 REPORT_SCHEMA = "autra-baremetal-budget-report-v1"
 DEFAULT_BAREMETAL_DIR = ROOT / "tests" / "baremetal" / "cortex-m"
 DEFAULT_BUDGET_POLICY = DEFAULT_BAREMETAL_DIR / "budget.json"
+DEFAULT_LINKER_SCRIPT = DEFAULT_BAREMETAL_DIR / "mps2_an386.ld"
+S32K144_BUDGET_POLICY = DEFAULT_BAREMETAL_DIR / "budget_s32k144.json"
+S32K144_LINKER_SCRIPT = DEFAULT_BAREMETAL_DIR / "s32k144.ld"
 DEFAULT_QEMU_TIMEOUT_SECONDS = 15.0
+ALLOWED_FLOAT_ABIS: tuple[str, ...] = ("soft", "softfp", "hard")
+
+
+@dataclass(frozen=True)
+class TargetProfile:
+    name: str
+    cpu: str
+    fpu: str | None
+    float_abi: str
+    machine: str
+    policy_path: Path
+    linker_script: Path
+    default_run_qemu: bool
+
+
+TARGET_PROFILES: dict[str, TargetProfile] = {
+    "s32k144": TargetProfile(
+        name="s32k144",
+        cpu="cortex-m4",
+        fpu="fpv4-sp-d16",
+        float_abi="hard",
+        machine="s32k144",
+        policy_path=S32K144_BUDGET_POLICY,
+        linker_script=S32K144_LINKER_SCRIPT,
+        default_run_qemu=False,
+    ),
+}
 
 REQUIRED_PROBE_CHECKS: tuple[str, ...] = (
     "SYSTICK_PENDSV",
@@ -538,9 +568,17 @@ def evaluate_budget(
         violations.append(
             f"total stack Flash {stack_total.flash_bytes} B exceeds budget {stack_flash_limit} B"
         )
+    if stack_total.flash_bytes > flash_capacity:
+        violations.append(
+            f"total stack Flash {stack_total.flash_bytes} B exceeds target capacity {flash_capacity} B"
+        )
     if stack_total.ram_bytes > stack_ram_limit:
         violations.append(
             f"total stack RAM {stack_total.ram_bytes} B exceeds budget {stack_ram_limit} B"
+        )
+    if stack_total.ram_bytes > ram_capacity:
+        violations.append(
+            f"total stack RAM {stack_total.ram_bytes} B exceeds target capacity {ram_capacity} B"
         )
     if firmware_footprint.flash_bytes > fw_flash_limit:
         violations.append(
@@ -777,10 +815,22 @@ def render_summary_markdown(
     *,
     cpu: str,
     machine: str,
+    fpu: str | None = None,
+    float_abi: str = "soft",
+    profile: str | None = None,
 ) -> str:
     """Render a concise GitHub Step Summary Markdown table for budget and QEMU results."""
+    target_parts = [cpu]
+    if fpu:
+        target_parts.append(fpu)
+    if float_abi != "soft":
+        target_parts.append(float_abi)
+    target_parts.append(machine)
+    target_label = " / ".join(target_parts)
+    if profile and profile != machine:
+        target_label = f"{profile}: {target_label}"
     lines = [
-        f"## Bare-Metal Cortex-M Probe & Static Memory Budget (`{cpu}` / `{machine}`)",
+        f"## Bare-Metal Cortex-M Probe & Static Memory Budget (`{target_label}`)",
         "",
         f"- **Host-header leak gate**: {'PASS (0 leaks)' if not leaks else f'FAIL ({len(leaks)} leaks)'}",
         f"- **Static Flash/RAM budget gate**: {'PASS' if budget.passed else 'FAIL'}",
@@ -885,19 +935,87 @@ def collect_target_source_paths(gendata_dir: Path | None) -> list[Path]:
     return sorted(set(paths))
 
 
+def resolve_run_config(
+    *,
+    profile: str | None = None,
+    cpu: str | None = None,
+    fpu: str | None = None,
+    float_abi: str | None = None,
+    machine: str | None = None,
+    policy_path: Path | None = None,
+    linker_script: Path | None = None,
+    no_qemu: bool = False,
+) -> tuple[str, str | None, str, str, Path, Path, bool]:
+    """Resolve effective target compilation, linker, policy, and QEMU settings."""
+    if profile is not None:
+        if profile not in TARGET_PROFILES:
+            raise ValueError(f"Unsupported baremetal profile: {profile!r}")
+        spec = TARGET_PROFILES[profile]
+        resolved_cpu = cpu or spec.cpu
+        resolved_fpu = fpu if fpu is not None else spec.fpu
+        resolved_float_abi = float_abi or spec.float_abi
+        resolved_machine = machine or spec.machine
+        resolved_policy = policy_path or spec.policy_path
+        resolved_linker = linker_script or spec.linker_script
+        resolved_run_qemu = (not no_qemu) and spec.default_run_qemu
+    else:
+        resolved_cpu = cpu or "cortex-m4"
+        resolved_fpu = fpu
+        resolved_float_abi = float_abi or "soft"
+        resolved_machine = machine or "mps2-an386"
+        resolved_policy = policy_path or DEFAULT_BUDGET_POLICY
+        resolved_linker = linker_script or DEFAULT_LINKER_SCRIPT
+        resolved_run_qemu = not no_qemu
+
+    if resolved_float_abi not in ALLOWED_FLOAT_ABIS:
+        raise ValueError(
+            f"Unsupported float ABI {resolved_float_abi!r}; expected one of {ALLOWED_FLOAT_ABIS}"
+        )
+    if resolved_float_abi != "soft" and not resolved_fpu:
+        raise ValueError(
+            f"--float-abi {resolved_float_abi} requires --fpu (for example --fpu fpv4-sp-d16)"
+        )
+    return (
+        resolved_cpu,
+        resolved_fpu,
+        resolved_float_abi,
+        resolved_machine,
+        resolved_policy,
+        resolved_linker,
+        resolved_run_qemu,
+    )
+
+
 def run_baremetal_gate(
     *,
     gendata_dir: Path,
     build_dir: Path,
     policy_path: Path = DEFAULT_BUDGET_POLICY,
     cpu: str = "cortex-m4",
+    fpu: str | None = None,
+    float_abi: str = "soft",
     machine: str = "mps2-an386",
+    linker_script: Path | None = None,
+    profile: str | None = None,
     run_qemu: bool = True,
     timeout_seconds: float = DEFAULT_QEMU_TIMEOUT_SECONDS,
     report_json: Path | None = None,
     summary_md: Path | None = None,
 ) -> int:
     """Configure, cross-compile, audit host headers, gate Flash/RAM budgets, and run QEMU."""
+    if float_abi not in ALLOWED_FLOAT_ABIS:
+        print(
+            f"baremetal: unsupported float ABI {float_abi!r}; expected one of {ALLOWED_FLOAT_ABIS}",
+            file=sys.stderr,
+        )
+        return 2
+    if float_abi != "soft" and not fpu:
+        print(
+            f"baremetal: --float-abi {float_abi} requires --fpu (e.g. fpv4-sp-d16)",
+            file=sys.stderr,
+        )
+        return 2
+
     cmake = shutil.which("cmake")
     ninja = shutil.which("ninja")
     arm_size = shutil.which("arm-none-eabi-size")
@@ -913,7 +1031,7 @@ def run_baremetal_gate(
         shutil.rmtree(build_dir)
     build_dir.mkdir(parents=True, exist_ok=True)
 
-    _run_checked([
+    cmake_args = [
         cmake,
         "-S",
         str(DEFAULT_BAREMETAL_DIR),
@@ -923,8 +1041,15 @@ def run_baremetal_gate(
         "Ninja",
         f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
         f"-DAUTRA_ARM_CPU={cpu}",
+        f"-DAUTRA_ARM_FLOAT_ABI={float_abi}",
         f"-DAUTRA_GENDATA_DIR={gendata_dir.resolve()}",
-    ])
+    ]
+    if fpu:
+        cmake_args.append(f"-DAUTRA_ARM_FPU={fpu}")
+    if linker_script is not None:
+        cmake_args.append(f"-DAUTRA_LINKER_SCRIPT={linker_script.resolve()}")
+
+    _run_checked(cmake_args)
     _run_checked([cmake, "--build", str(build_dir)])
 
     ninja_deps = _run_checked([ninja, "-C", str(build_dir), "-t", "deps"]).stdout
@@ -963,20 +1088,33 @@ def run_baremetal_gate(
         )
 
     passed = (not all_leaks) and budget.passed and (probe is None or probe.passed)
-    report = {
+    report: dict[str, object] = {
         "schema": REPORT_SCHEMA,
         "cpu": cpu,
+        "fpu": fpu,
+        "floatAbi": float_abi,
         "machine": machine,
         "passed": passed,
         "headerLeaks": [leak.to_dict() for leak in all_leaks],
         "budget": budget.to_dict(),
         "probe": probe.to_dict() if probe is not None else None,
     }
+    if profile is not None:
+        report["profile"] = profile
     if report_json is not None:
         report_json.parent.mkdir(parents=True, exist_ok=True)
         report_json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
-    summary = render_summary_markdown(budget, probe, all_leaks, cpu=cpu, machine=machine)
+    summary = render_summary_markdown(
+        budget,
+        probe,
+        all_leaks,
+        cpu=cpu,
+        machine=machine,
+        fpu=fpu,
+        float_abi=float_abi,
+        profile=profile,
+    )
     print(summary)
     if summary_md is not None:
         summary_md.parent.mkdir(parents=True, exist_ok=True)
@@ -1005,9 +1143,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     run_cmd.add_argument("--gendata-dir", type=Path, required=True)
     run_cmd.add_argument("--build-dir", type=Path, required=True)
-    run_cmd.add_argument("--policy", type=Path, default=DEFAULT_BUDGET_POLICY)
-    run_cmd.add_argument("--cpu", default="cortex-m4", choices=("cortex-m4", "cortex-m7"))
-    run_cmd.add_argument("--machine", default="mps2-an386")
+    run_cmd.add_argument(
+        "--profile",
+        choices=tuple(sorted(TARGET_PROFILES)),
+        default=None,
+        help="Optional target preset (e.g. 's32k144' for Cortex-M4F hard-float 512 KiB PFlash / 60 KiB SRAM)",
+    )
+    run_cmd.add_argument("--policy", type=Path, default=None)
+    run_cmd.add_argument("--cpu", default=None, choices=("cortex-m4", "cortex-m7"))
+    run_cmd.add_argument("--fpu", default=None, help="Optional ARM FPU option (e.g. fpv4-sp-d16)")
+    run_cmd.add_argument("--float-abi", default=None, choices=ALLOWED_FLOAT_ABIS)
+    run_cmd.add_argument("--machine", default=None)
+    run_cmd.add_argument("--linker-script", type=Path, default=None)
     run_cmd.add_argument("--no-qemu", action="store_true", help="Cross-compile and budget only")
     run_cmd.add_argument("--timeout", type=float, default=DEFAULT_QEMU_TIMEOUT_SECONDS)
     run_cmd.add_argument("--report-json", type=Path)
@@ -1031,16 +1178,35 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.subcommand == "run":
+        try:
+            cpu, fpu, float_abi, machine, policy_path, linker_script, run_qemu = resolve_run_config(
+                profile=args.profile,
+                cpu=args.cpu,
+                fpu=args.fpu,
+                float_abi=args.float_abi,
+                machine=args.machine,
+                policy_path=args.policy,
+                linker_script=args.linker_script,
+                no_qemu=args.no_qemu,
+            )
+        except ValueError as error:
+            print(f"baremetal: {error}", file=sys.stderr)
+            return 2
+
         summary_target = args.summary_md
         if summary_target is None and os.environ.get("GITHUB_STEP_SUMMARY"):
             summary_target = Path(os.environ["GITHUB_STEP_SUMMARY"])
         return run_baremetal_gate(
             gendata_dir=args.gendata_dir,
             build_dir=args.build_dir,
-            policy_path=args.policy,
-            cpu=args.cpu,
-            machine=args.machine,
-            run_qemu=not args.no_qemu,
+            policy_path=policy_path,
+            cpu=cpu,
+            fpu=fpu,
+            float_abi=float_abi,
+            machine=machine,
+            linker_script=linker_script,
+            profile=args.profile,
+            run_qemu=run_qemu,
             timeout_seconds=args.timeout,
             report_json=args.report_json,
             summary_md=summary_target,

@@ -798,7 +798,7 @@ pub(super) fn emit_schm_main_and_package_outputs(
 
 Delivery mode: `config-only` (`GenData`). This package contains only standard AUTOSAR Classic configuration headers (`*_Cfg.h`, `Os_Cfg.h`, `ComStack_Cfg.h`), post-build configuration sources (`*_PBcfg.c`), RTE/SchM interfaces and implementations (`Rte*`, `SchM_*`), Memory Mapping headers (`*_MemMap.h`), ARTI descriptions (`generated/descriptions/`), application entry-point skeletons (`generated/templates/`), and traceability metadata (`meta/`).
 
-It intentionally excludes host simulation glue (`integration/`), virtual ECU testbench executables (`ecu_host_batch`, `ecu_probe`), bundled BSW/MCAL/OS sources, and FreeRTOS (`kernel/`).
+It intentionally excludes host simulation glue, virtual ECU testbench executables, bundled BSW/MCAL/OS sources, and the host RTOS kernel.
 
 ## External SDK / Build System Integration
 
@@ -883,8 +883,6 @@ Target: `{}`. Caller application sources are sealed under `app/`; the source-der
 
 {}
 `CMakeLists.txt` is the single standard build and test entry point. It compiles `bsw/`, `mcal/`, `os/`, `kernel/`, `integration/`, `generated/`, and `app/` in parallel via an `OBJECT` library (`autra_ecu`), exports `compile_commands.json`, builds `ecu_host_batch` and `ecu_probe`, and registers `ecu_probe` under CTest (`ctest --test-dir <build> --output-on-failure`).
-
-COM lower refusals preserve Trigger returns, other PDUs and the next periodic execution without retries. Both native entries publish `COM_TX_REJECT pdu=<decimal> result=<decimal>` on stderr and terminate with `COM_TX_REJECT_END count=<delivered>`.
 
 ## Layout
 
