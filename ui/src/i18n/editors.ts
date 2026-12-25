@@ -236,6 +236,8 @@ export const editorResources: {
     'editor.arch.cansmMetricFull': '{{count}} 通道 · L1/L2 BOR',
     'editor.arch.commMetric': '{{count}} 通道 · {{bus}}',
     'editor.arch.cannmMetric': '{{count}} 通道 · {{variant}}',
+    'editor.arch.oseknmMetric': '{{count}} 通道 · {{variant}}',
+    'editor.arch.oseknmTag': 'OSEK 2.5.3',
     'editor.arch.nmMetric': '网络管理接口',
     'editor.arch.crcMetric': '持久化校验',
     'editor.arch.pdurMetric_one': '{{count}} 路由 · {{gateways}} 跨通道网关',
@@ -354,6 +356,8 @@ export const editorResources: {
     'editor.arch.flow.Nm': '网络管理接口：ComM ↔ Nm ↔ CanNm ↔ CanIf ↔ Can',
     'editor.arch.flow.CanNm':
       'CAN 网络管理直连：CanNm ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 CanNm ↔ Nm ↔ ComM',
+    'editor.arch.flow.OsekNm':
+      'OSEK Direct NM 2.5.3 伴随链路：OsekNm ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 OsekNm ↔ Nm ↔ ComM',
     'editor.arch.flow.CanIf':
       'CAN 接口抽象层：PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.CanTrcv': 'CAN 收发器抽象：CanIf ↔ CanTrcv ↔ Virtual Host 总线',
@@ -535,6 +539,43 @@ export const editorResources: {
     'editor.comm.nm.shutdownWithNv': '已接通 (Dem + NvM)',
     'editor.comm.nm.shutdownNoNv': '仅软件休眠（未配置 Dem / NvM 持久化）',
     'editor.comm.nm.canNmTitle': 'CanNm 节点、报文与休眠时序',
+    'editor.comm.nm.osekNmTitle': 'OsekNm 逻辑环寻址与休眠时序',
+    'editor.comm.nm.busNmSelectLabel': '通道网络管理协议',
+    'editor.comm.nm.busOptionCanNm': 'CanNm (R24-11)',
+    'editor.comm.nm.busOptionOsekNm': 'OsekNm (OSEK 2.5.3)',
+    'editor.comm.nm.osekBaseIdLabel': '基准 CAN ID (OsekNmBaseId)',
+    'editor.comm.nm.osekNodeIdLabel': '本机节点 ID (OsekNmNodeId)',
+    'editor.comm.nm.osekTxCanIdLabel': '计算发送 CAN ID (BaseId + NodeId)',
+    'editor.comm.nm.osekRxFilterLabel': '接收过滤与元数据 (CanIf)',
+    'editor.comm.nm.osekRxFilterRange': '范围过滤',
+    'editor.comm.nm.osekRxFilterMask': '掩码过滤',
+    'editor.comm.nm.osekGlobalOptionsLabel': '全局模式与用户数据 (OsekNmGlobalConfig)',
+    'editor.comm.nm.osekPassiveToggle': '被动监听 (Passive)',
+    'editor.comm.nm.osekUserDataToggle': '启用 6 字节用户数据',
+    'editor.comm.nm.osekTypTimeLabel': '令牌保持时间 T_Typ (OsekNmTypTime)',
+    'editor.comm.nm.osekMaxTimeLabel': '环看门狗 T_Max (OsekNmMaxTime)',
+    'editor.comm.nm.osekErrorTimeLabel': 'LimpHome 重试 T_Error (OsekNmErrorTime)',
+    'editor.comm.nm.osekWaitBusSleepLabel': '休眠静默 T_WaitBusSleep (OsekNmWaitBusSleepTime)',
+    'editor.comm.nm.osekLimitsLabel': 'LimpHome 阈值与用户数据初值',
+    'editor.comm.nm.osekRxLimitLabel': '接收错误阈值 (OsekNmRxLimit)',
+    'editor.comm.nm.osekTxLimitLabel': '发送错误阈值 (OsekNmTxLimit)',
+    'editor.comm.nm.osekUserDataInitLabel': '用户数据填充字节 (OsekNmUserDataInitValue)',
+    'editor.comm.nm.osekSummary':
+      '逻辑环时序：T_Typ {{tTypMs}} ms · T_Max {{tMaxMs}} ms · T_Error {{tErrorMs}} ms · T_WaitBusSleep {{tWaitMs}} ms · RX/TX 阈值 {{rxLimit}}/{{txLimit}}',
+    'editor.comm.nm.osekTimingWarning':
+      '时序校验失败：须满足 0 < T_Typ ({{tTypMs}} ms) < T_Max ({{tMaxMs}} ms)，且 T_Error 与 T_WaitBusSleep 均大于 0。',
+    'editor.comm.nm.osekNodeIdWarning':
+      '节点 ID 越界：OsekNmNodeId 须位于 0..255（0x00..0xFF）之间。',
+    'editor.comm.nm.osekShutdownMismatchWarning':
+      '休眠时长未同步：NmGenericBusNmShutdownTime ({{shutdownMs}} ms) 与 OsekNmWaitBusSleepTime ({{waitMs}} ms) 不一致。',
+    'editor.comm.nm.osekSyncShutdownBtn': '同步 ShutdownTime',
+    'editor.comm.nm.osekTxIdMismatchWarning':
+      '发送 CAN ID 不一致：CanIfTxPduCanId ({{actual}}) 与 BaseId + NodeId ({{expected}}) 不匹配。',
+    'editor.comm.nm.osekSyncTxIdBtn': '同步 Tx CAN ID',
+    'editor.comm.nm.osekComControlWarning':
+      'OsekNmComControlEnabled 当前为启用状态；UDS 0x28 暂不支持 OsekNm 通道，检验阶段将拒绝此配置。',
+    'editor.comm.nm.osekNmUnconfigured':
+      '当前通道未配置 OsekNm 伴随网络管理；可在标准模块树通过 NmGenericBusNmConfig（Prefix = "OsekNm"）与 OsekNm 模块接入 Classical CAN 逻辑环。',
     'editor.comm.nm.nodeIdLabel': '节点 ID (CanNmNodeId)',
     'editor.comm.nm.txCanIdLabel': 'NM 发送 CAN ID',
     'editor.comm.nm.rxCanIdLabel': 'NM 接收 CAN ID',
@@ -2187,6 +2228,8 @@ export const editorResources: {
     'editor.arch.cansmMetricFull': '{{count}} ch · L1/L2 BOR',
     'editor.arch.commMetric': '{{count}} ch · {{bus}}',
     'editor.arch.cannmMetric': '{{count}} ch · {{variant}}',
+    'editor.arch.oseknmMetric': '{{count}} ch · {{variant}}',
+    'editor.arch.oseknmTag': 'OSEK 2.5.3',
     'editor.arch.nmMetric': 'NM interface',
     'editor.arch.crcMetric': 'Persistence checksum',
     'editor.arch.pdurMetric_one': '{{count}} route · {{gateways}} GW',
@@ -2319,6 +2362,8 @@ export const editorResources: {
     'editor.arch.flow.Nm': 'Network management interface: ComM ↔ Nm ↔ CanNm ↔ CanIf ↔ Can',
     'editor.arch.flow.CanNm':
       'CAN NM direct path: CanNm ↔ CanIf ↔ Can ↔ Virtual Host · control CanNm ↔ Nm ↔ ComM',
+    'editor.arch.flow.OsekNm':
+      'OSEK Direct NM 2.5.3 companion path: OsekNm ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host · control OsekNm ↔ Nm ↔ ComM',
     'editor.arch.flow.CanIf':
       'CAN interface: PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.CanTrcv': 'CAN transceiver abstraction: CanIf ↔ CanTrcv ↔ Virtual Host bus',
@@ -2508,6 +2553,43 @@ export const editorResources: {
     'editor.comm.nm.shutdownWithNv': 'Connected (Dem + NvM)',
     'editor.comm.nm.shutdownNoNv': 'Software sleep only (no Dem / NvM persistence)',
     'editor.comm.nm.canNmTitle': 'CanNm Node, Frame & Sleep Timing',
+    'editor.comm.nm.osekNmTitle': 'OsekNm Logical-Ring Addressing & Timing',
+    'editor.comm.nm.busNmSelectLabel': 'Channel BusNm Protocol',
+    'editor.comm.nm.busOptionCanNm': 'CanNm (R24-11)',
+    'editor.comm.nm.busOptionOsekNm': 'OsekNm (OSEK 2.5.3)',
+    'editor.comm.nm.osekBaseIdLabel': 'Base CAN ID (OsekNmBaseId)',
+    'editor.comm.nm.osekNodeIdLabel': 'Local Node ID (OsekNmNodeId)',
+    'editor.comm.nm.osekTxCanIdLabel': 'Computed Tx CAN ID (BaseId + NodeId)',
+    'editor.comm.nm.osekRxFilterLabel': 'Rx Filter & Metadata (CanIf)',
+    'editor.comm.nm.osekRxFilterRange': 'Range filter',
+    'editor.comm.nm.osekRxFilterMask': 'Mask filter',
+    'editor.comm.nm.osekGlobalOptionsLabel': 'Global Mode & User Data (OsekNmGlobalConfig)',
+    'editor.comm.nm.osekPassiveToggle': 'Passive mode',
+    'editor.comm.nm.osekUserDataToggle': '6-byte user data',
+    'editor.comm.nm.osekTypTimeLabel': 'Token Hold T_Typ (OsekNmTypTime)',
+    'editor.comm.nm.osekMaxTimeLabel': 'Ring Watchdog T_Max (OsekNmMaxTime)',
+    'editor.comm.nm.osekErrorTimeLabel': 'LimpHome Retry T_Error (OsekNmErrorTime)',
+    'editor.comm.nm.osekWaitBusSleepLabel': 'Wait Bus-Sleep T_WaitBusSleep',
+    'editor.comm.nm.osekLimitsLabel': 'LimpHome Limits & User Data Fill',
+    'editor.comm.nm.osekRxLimitLabel': 'Rx Error Limit (OsekNmRxLimit)',
+    'editor.comm.nm.osekTxLimitLabel': 'Tx Error Limit (OsekNmTxLimit)',
+    'editor.comm.nm.osekUserDataInitLabel': 'User Data Fill Byte (OsekNmUserDataInitValue)',
+    'editor.comm.nm.osekSummary':
+      'Ring timing: T_Typ {{tTypMs}} ms · T_Max {{tMaxMs}} ms · T_Error {{tErrorMs}} ms · T_WaitBusSleep {{tWaitMs}} ms · RX/TX limits {{rxLimit}}/{{txLimit}}',
+    'editor.comm.nm.osekTimingWarning':
+      'Invalid timing: require 0 < T_Typ ({{tTypMs}} ms) < T_Max ({{tMaxMs}} ms), with T_Error and T_WaitBusSleep > 0.',
+    'editor.comm.nm.osekNodeIdWarning':
+      'Node ID out of range: OsekNmNodeId must be between 0 and 255 (0x00..0xFF).',
+    'editor.comm.nm.osekShutdownMismatchWarning':
+      'Shutdown time mismatch: NmGenericBusNmShutdownTime ({{shutdownMs}} ms) differs from OsekNmWaitBusSleepTime ({{waitMs}} ms).',
+    'editor.comm.nm.osekSyncShutdownBtn': 'Sync ShutdownTime',
+    'editor.comm.nm.osekTxIdMismatchWarning':
+      'Tx CAN ID mismatch: CanIfTxPduCanId ({{actual}}) does not match BaseId + NodeId ({{expected}}).',
+    'editor.comm.nm.osekSyncTxIdBtn': 'Sync Tx CAN ID',
+    'editor.comm.nm.osekComControlWarning':
+      'OsekNmComControlEnabled is enabled; UDS 0x28 is not supported on OsekNm channels and validation will reject this setting.',
+    'editor.comm.nm.osekNmUnconfigured':
+      'OsekNm is not configured on this channel. Bind NmGenericBusNmConfig (Prefix = "OsekNm") and the OsekNm module in the ECUC tree to enable Classical CAN logical-ring NM.',
     'editor.comm.nm.nodeIdLabel': 'Node ID (CanNmNodeId)',
     'editor.comm.nm.txCanIdLabel': 'NM Tx CAN ID',
     'editor.comm.nm.rxCanIdLabel': 'NM Rx CAN ID',

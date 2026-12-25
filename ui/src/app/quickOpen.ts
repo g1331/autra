@@ -13,6 +13,8 @@ import type { ObjectMarks } from '../features/project/projectGroups';
 import { formatDecIdentifier } from '../features/views/bitLayout';
 import {
   ARCH_MODULE_META,
+  COMPANION_ARCH_MODULES,
+  COMPANION_ARCH_MODULE_META,
   DELIVERED_ARCH_MODULES,
   buildCommunicationModel,
   buildDiagnosticsModel,
@@ -279,7 +281,7 @@ export function buildQuickOpenItems(
     items.push(item);
   };
 
-  // 0. Delivered architecture modules (deduplicated by moduleId).
+  // 0. Delivered architecture modules + companion modules (deduplicated by moduleId).
   for (const moduleId of DELIVERED_ARCH_MODULES) {
     const meta = ARCH_MODULE_META[moduleId];
     const configState = moduleConfigurationState(
@@ -298,6 +300,26 @@ export function buildQuickOpenItems(
       badge: moduleId,
       roleClass: meta?.roleClass ?? '',
       searchText: [moduleId, ...(meta?.aliases ?? [])].filter(Boolean).join(' '),
+    });
+  }
+  for (const moduleId of COMPANION_ARCH_MODULES) {
+    const meta = COMPANION_ARCH_MODULE_META[moduleId];
+    const configState = moduleConfigurationState(
+      moduleId,
+      projection,
+      linProjection,
+      linProjectionStatus,
+    );
+    pushUnique({
+      kind: 'module',
+      id: `module:${moduleId}`,
+      moduleId,
+      title: moduleId,
+      subtitleKey: meta.layerKey,
+      configState,
+      badge: moduleId,
+      roleClass: meta.roleClass,
+      searchText: [moduleId, ...meta.aliases].filter(Boolean).join(' '),
     });
   }
 

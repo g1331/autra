@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
-import type { CommNmChannelView, NetworkManagementModel } from './model';
+import { stageFieldLexeme, type CommNmChannelView, type NetworkManagementModel } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 
 function formatPositionShort(pos: string): string {
@@ -29,16 +31,26 @@ export function CommunicationNmPanel({
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
 }) {
   const { t } = useLocale();
+  const [busSelectionByChannel, setBusSelectionByChannel] = useState<
+    Record<string, 'CanNm' | 'OsekNm'>
+  >({});
+
+  const channelKey = channel?.channelId ?? '__default__';
+  const defaultBusNm: 'CanNm' | 'OsekNm' = channel?.busNmType === 'OsekNm' ? 'OsekNm' : 'CanNm';
+  const selectedBusNm: 'CanNm' | 'OsekNm' = busSelectionByChannel[channelKey] ?? defaultBusNm;
 
   const canNm = channel?.canNm ?? null;
+  const osekNm = channel?.osekNm ?? null;
   const canSm = channel?.canSm ?? null;
   const passiveMode = nm.globalPassiveMode;
 
   const busTypeText =
     channel?.busType === 'COMM_BUS_TYPE_CAN'
-      ? canNm
-        ? 'CAN (CanSM + CanNm)'
-        : 'CAN (CanSM)'
+      ? osekNm || channel?.busNmType === 'OsekNm'
+        ? 'CAN (CanSM + OsekNm)'
+        : canNm
+          ? 'CAN (CanSM + CanNm)'
+          : 'CAN (CanSM)'
       : channel?.busType === 'COMM_BUS_TYPE_CDD'
         ? 'CDD (Ecu_HostBusSM)'
         : t('editor.comm.nm.busTypeUnknown');
@@ -61,6 +73,7 @@ export function CommunicationNmPanel({
     raw: string,
     ms: number | null,
     readOnly = false,
+    onStageExtra?: (nextLexeme: string) => void,
   ) => {
     const canEdit = Boolean(field?.writable && !editBlocked && !readOnly);
     return (
@@ -76,7 +89,11 @@ export function CommunicationNmPanel({
             onFocus={() => c.setActiveFieldId(field.fieldId)}
             onBlur={() => equivDrafts.clear(field.fieldId)}
             onKeyDown={handleFieldKeyDown(field.fieldId)}
-            onChange={(event) => equivDrafts.stage(c, field, event.target.value)}
+            onChange={(event) => {
+              const nextValue = event.target.value;
+              equivDrafts.stage(c, field, nextValue);
+              onStageExtra?.(nextValue);
+            }}
           />
         ) : (
           <span className={readOnly ? 'muted' : undefined}>{raw || '—'}</span>
@@ -86,6 +103,11 @@ export function CommunicationNmPanel({
       </div>
     );
   };
+
+  const busNmOptions = [
+    { value: 'CanNm', label: t('editor.comm.nm.busOptionCanNm') },
+    { value: 'OsekNm', label: t('editor.comm.nm.busOptionOsekNm') },
+  ] as const;
 
   const sleepTimeoutMs = canNm?.timeoutMs ?? 0;
   const sleepWaitMs = canNm?.waitBusSleepMs ?? 0;
@@ -152,13 +174,499 @@ export function CommunicationNmPanel({
 
       {/* 2-Column Flat Engineering Configuration Grid */}
       <div className="comm-nm-grid">
-        {/* Block 1: CanNm Channel Configuration */}
-        <section className="comm-nm-section" aria-label={t('editor.comm.nm.canNmTitle')}>
+        {/* Block 1: Per-Channel BusNm Configuration (CanNm / OsekNm) */}
+        <section
+          className="comm-nm-section"
+          aria-label={
+            selectedBusNm === 'OsekNm'
+              ? t('editor.comm.nm.osekNmTitle')
+              : t('editor.comm.nm.canNmTitle')
+          }
+        >
           <div className="comm-nm-section-head">
-            <h2 className="comm-nm-section-title">{t('editor.comm.nm.canNmTitle')}</h2>
-            <span className="role-tag mono">CanNmChannelConfig</span>
+            <h2 className="comm-nm-section-title">
+              {selectedBusNm === 'OsekNm'
+                ? t('editor.comm.nm.osekNmTitle')
+                : t('editor.comm.nm.canNmTitle')}
+            </h2>
+            <div className="comm-nm-section-head-actions">
+              <SelectField
+                value={selectedBusNm}
+                options={busNmOptions}
+                onValueChange={(next) => {
+                  const chosen = next === 'OsekNm' ? 'OsekNm' : 'CanNm';
+                  setBusSelectionByChannel((prev) => ({ ...prev, [channelKey]: chosen }));
+                }}
+                variant="compact"
+                name="comm-nm-bus-select"
+                className="comm-nm-bus-select"
+                ariaLabel={t('editor.comm.nm.busNmSelectLabel')}
+              />
+              <span className="role-tag mono">
+                {selectedBusNm === 'OsekNm' ? 'OsekNmChannelConfig' : 'CanNmChannelConfig'}
+              </span>
+            </div>
           </div>
-          {canNm ? (
+
+          {selectedBusNm === 'OsekNm' ? (
+            osekNm ? (
+              <div className="comm-nm-section-body" data-testid="comm-oseknm-editor">
+                <div className="eng-table-wrap">
+                  <table className="eng-table comm-nm-table">
+                    <tbody>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekBaseIdLabel')}</th>
+                        <td>
+                          {osekNm.baseIdField?.writable && !editBlocked ? (
+                            <input
+                              type="text"
+                              className="cell-input cell-hex"
+                              aria-label={t('editor.comm.nm.osekBaseIdLabel')}
+                              data-field-id={osekNm.baseIdField.fieldId}
+                              value={equivDrafts.displayIdentifierValue(
+                                osekNm.baseIdField,
+                                c.changes,
+                                'hex',
+                                osekNm.txExtended ? 8 : 3,
+                              )}
+                              readOnly={Boolean(c.busy)}
+                              onFocus={() => c.setActiveFieldId(osekNm.baseIdField!.fieldId)}
+                              onBlur={() => equivDrafts.clear(osekNm.baseIdField!.fieldId)}
+                              onKeyDown={handleFieldKeyDown(osekNm.baseIdField.fieldId)}
+                              onChange={(event) =>
+                                equivDrafts.stageIdentifier(
+                                  c,
+                                  osekNm.baseIdField!,
+                                  event.target.value,
+                                  osekNm.txExtended ? 8 : 3,
+                                  'dec',
+                                )
+                              }
+                            />
+                          ) : (
+                            <span className="mono">{osekNm.baseIdDisplay}</span>
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekNodeIdLabel')}</th>
+                        <td>
+                          <div className="cell-inline-pair mono">
+                            {osekNm.nodeIdField?.writable && !editBlocked ? (
+                              <input
+                                type="text"
+                                className="cell-input cell-hex"
+                                aria-label={t('editor.comm.nm.osekNodeIdLabel')}
+                                aria-invalid={osekNm.nodeIdOutOfRange || undefined}
+                                data-field-id={osekNm.nodeIdField.fieldId}
+                                value={equivDrafts.displayIdentifierValue(
+                                  osekNm.nodeIdField,
+                                  c.changes,
+                                  'hex',
+                                  2,
+                                )}
+                                readOnly={Boolean(c.busy)}
+                                onFocus={() => c.setActiveFieldId(osekNm.nodeIdField!.fieldId)}
+                                onBlur={() => equivDrafts.clear(osekNm.nodeIdField!.fieldId)}
+                                onKeyDown={handleFieldKeyDown(osekNm.nodeIdField.fieldId)}
+                                onChange={(event) =>
+                                  equivDrafts.stageIdentifier(
+                                    c,
+                                    osekNm.nodeIdField!,
+                                    event.target.value,
+                                    2,
+                                    'dec',
+                                  )
+                                }
+                              />
+                            ) : (
+                              <span>{osekNm.nodeIdDisplay}</span>
+                            )}
+                            <span className="muted">0..255</span>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekTxCanIdLabel')}</th>
+                        <td>
+                          {osekNm.passiveMode ? (
+                            <span className="mono muted" data-testid="comm-oseknm-tx-passive-hint">
+                              {t('editor.comm.nm.txPassiveReadonly')}
+                            </span>
+                          ) : (
+                            <div
+                              className="comm-nm-computed-id mono"
+                              data-testid="comm-oseknm-computed-txid"
+                            >
+                              <span>{osekNm.computedTxCanIdDisplay}</span>
+                              {osekNm.baseIdDisplay !== '—' && osekNm.nodeIdDisplay !== '—' ? (
+                                <span className="muted">
+                                  ({osekNm.baseIdDisplay} + {osekNm.nodeIdDisplay})
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekRxFilterLabel')}</th>
+                        <td className="mono secondary">
+                          <span>{osekNm.rxFilterDisplay}</span>
+                          {osekNm.rxFilterKind !== 'none' ? (
+                            <span className="muted">
+                              {' '}
+                              ·{' '}
+                              {osekNm.rxFilterKind === 'range'
+                                ? t('editor.comm.nm.osekRxFilterRange')
+                                : t('editor.comm.nm.osekRxFilterMask')}{' '}
+                              · CAN_ID_32
+                            </span>
+                          ) : null}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekGlobalOptionsLabel')}</th>
+                        <td>
+                          <div className="comm-nm-toggle-row">
+                            <label
+                              className={`comm-nm-toggle${!osekNm.passiveField?.writable || editBlocked ? ' is-disabled' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                data-testid="comm-oseknm-passive-toggle"
+                                checked={osekNm.passiveMode}
+                                disabled={
+                                  !osekNm.passiveField?.writable || editBlocked || Boolean(c.busy)
+                                }
+                                onChange={(event) => {
+                                  if (osekNm.passiveField) {
+                                    stageFieldLexeme(
+                                      c,
+                                      osekNm.passiveField,
+                                      event.target.checked ? 'true' : 'false',
+                                    );
+                                  }
+                                }}
+                              />
+                              <span>{t('editor.comm.nm.osekPassiveToggle')}</span>
+                            </label>
+                            <label
+                              className={`comm-nm-toggle${!osekNm.userDataField?.writable || editBlocked ? ' is-disabled' : ''}`}
+                            >
+                              <input
+                                type="checkbox"
+                                data-testid="comm-oseknm-userdata-toggle"
+                                checked={osekNm.userDataEnabled}
+                                disabled={
+                                  !osekNm.userDataField?.writable || editBlocked || Boolean(c.busy)
+                                }
+                                onChange={(event) => {
+                                  if (osekNm.userDataField) {
+                                    stageFieldLexeme(
+                                      c,
+                                      osekNm.userDataField,
+                                      event.target.checked ? 'true' : 'false',
+                                    );
+                                  }
+                                }}
+                              />
+                              <span>{t('editor.comm.nm.osekUserDataToggle')}</span>
+                            </label>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekTypTimeLabel')}</th>
+                        <td>
+                          {renderSecondsField(
+                            t('editor.comm.nm.osekTypTimeLabel'),
+                            osekNm.tTypField,
+                            osekNm.tTypRaw,
+                            osekNm.tTypMs,
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekMaxTimeLabel')}</th>
+                        <td>
+                          {renderSecondsField(
+                            t('editor.comm.nm.osekMaxTimeLabel'),
+                            osekNm.tMaxField,
+                            osekNm.tMaxRaw,
+                            osekNm.tMaxMs,
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekErrorTimeLabel')}</th>
+                        <td>
+                          {renderSecondsField(
+                            t('editor.comm.nm.osekErrorTimeLabel'),
+                            osekNm.tErrorField,
+                            osekNm.tErrorRaw,
+                            osekNm.tErrorMs,
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekWaitBusSleepLabel')}</th>
+                        <td>
+                          {renderSecondsField(
+                            t('editor.comm.nm.osekWaitBusSleepLabel'),
+                            osekNm.tWaitBusSleepField,
+                            osekNm.tWaitBusSleepRaw,
+                            osekNm.tWaitBusSleepMs,
+                            false,
+                            (nextLexeme) => {
+                              if (osekNm.genericShutdownField?.writable && !editBlocked) {
+                                equivDrafts.stage(c, osekNm.genericShutdownField, nextLexeme);
+                              }
+                            },
+                          )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekLimitsLabel')}</th>
+                        <td>
+                          <div className="comm-nm-limit-pair mono">
+                            <span className="comm-nm-limit-item">
+                              <span className="secondary">RX</span>
+                              {osekNm.rxLimitField?.writable && !editBlocked ? (
+                                <input
+                                  type="text"
+                                  className="cell-input cell-num comm-nm-limit-input"
+                                  aria-label={t('editor.comm.nm.osekRxLimitLabel')}
+                                  data-field-id={osekNm.rxLimitField.fieldId}
+                                  value={equivDrafts.displayValue(osekNm.rxLimitField, c.changes)}
+                                  readOnly={Boolean(c.busy)}
+                                  onFocus={() => c.setActiveFieldId(osekNm.rxLimitField!.fieldId)}
+                                  onBlur={() => equivDrafts.clear(osekNm.rxLimitField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(osekNm.rxLimitField.fieldId)}
+                                  onChange={(event) =>
+                                    equivDrafts.stage(c, osekNm.rxLimitField!, event.target.value)
+                                  }
+                                />
+                              ) : (
+                                <span>{osekNm.rxLimitRaw}</span>
+                              )}
+                            </span>
+                            <span className="comm-nm-limit-item">
+                              <span className="secondary">TX</span>
+                              {osekNm.txLimitField?.writable && !editBlocked ? (
+                                <input
+                                  type="text"
+                                  className="cell-input cell-num comm-nm-limit-input"
+                                  aria-label={t('editor.comm.nm.osekTxLimitLabel')}
+                                  data-field-id={osekNm.txLimitField.fieldId}
+                                  value={equivDrafts.displayValue(osekNm.txLimitField, c.changes)}
+                                  readOnly={Boolean(c.busy)}
+                                  onFocus={() => c.setActiveFieldId(osekNm.txLimitField!.fieldId)}
+                                  onBlur={() => equivDrafts.clear(osekNm.txLimitField!.fieldId)}
+                                  onKeyDown={handleFieldKeyDown(osekNm.txLimitField.fieldId)}
+                                  onChange={(event) =>
+                                    equivDrafts.stage(c, osekNm.txLimitField!, event.target.value)
+                                  }
+                                />
+                              ) : (
+                                <span>{osekNm.txLimitRaw}</span>
+                              )}
+                            </span>
+                            {osekNm.userDataEnabled ? (
+                              <span className="comm-nm-limit-item">
+                                <span className="secondary">Init</span>
+                                {osekNm.userDataInitField?.writable && !editBlocked ? (
+                                  <input
+                                    type="text"
+                                    className="cell-input cell-hex comm-nm-limit-input"
+                                    aria-label={t('editor.comm.nm.osekUserDataInitLabel')}
+                                    data-field-id={osekNm.userDataInitField.fieldId}
+                                    value={equivDrafts.displayIdentifierValue(
+                                      osekNm.userDataInitField,
+                                      c.changes,
+                                      'hex',
+                                      2,
+                                    )}
+                                    readOnly={Boolean(c.busy)}
+                                    onFocus={() =>
+                                      c.setActiveFieldId(osekNm.userDataInitField!.fieldId)
+                                    }
+                                    onBlur={() =>
+                                      equivDrafts.clear(osekNm.userDataInitField!.fieldId)
+                                    }
+                                    onKeyDown={handleFieldKeyDown(osekNm.userDataInitField.fieldId)}
+                                    onChange={(event) =>
+                                      equivDrafts.stageIdentifier(
+                                        c,
+                                        osekNm.userDataInitField!,
+                                        event.target.value,
+                                        2,
+                                        'dec',
+                                      )
+                                    }
+                                  />
+                                ) : (
+                                  <span>{osekNm.userDataInitDisplay}</span>
+                                )}
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="comm-nm-summary mono" data-testid="comm-oseknm-summary">
+                  {t('editor.comm.nm.osekSummary', {
+                    tTypMs: osekNm.tTypMs ?? 0,
+                    tMaxMs: osekNm.tMaxMs ?? 0,
+                    tErrorMs: osekNm.tErrorMs ?? 0,
+                    tWaitMs: osekNm.tWaitBusSleepMs ?? 0,
+                    rxLimit: osekNm.rxLimitValue ?? 4,
+                    txLimit: osekNm.txLimitValue ?? 8,
+                  })}
+                </div>
+
+                {osekNm.timingInvalid ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-timing-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>
+                        {t('editor.comm.nm.osekTimingWarning', {
+                          tTypMs: osekNm.tTypMs ?? 0,
+                          tMaxMs: osekNm.tMaxMs ?? 0,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {osekNm.nodeIdOutOfRange ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-nodeid-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>{t('editor.comm.nm.osekNodeIdWarning')}</span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {osekNm.shutdownMismatch ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-shutdown-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>
+                        {t('editor.comm.nm.osekShutdownMismatchWarning', {
+                          shutdownMs: osekNm.genericShutdownMs ?? 0,
+                          waitMs: osekNm.tWaitBusSleepMs ?? 0,
+                        })}
+                      </span>
+                    </div>
+                    {osekNm.genericShutdownField?.writable && !editBlocked ? (
+                      <button
+                        type="button"
+                        className="ghost-button comm-nm-sync-btn"
+                        data-testid="comm-oseknm-sync-shutdown-btn"
+                        onClick={() => {
+                          if (osekNm.genericShutdownField && osekNm.tWaitBusSleepRaw) {
+                            equivDrafts.stage(
+                              c,
+                              osekNm.genericShutdownField,
+                              osekNm.tWaitBusSleepRaw,
+                            );
+                          }
+                        }}
+                      >
+                        {t('editor.comm.nm.osekSyncShutdownBtn')}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {osekNm.txCanIdMismatch ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-txid-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>
+                        {t('editor.comm.nm.osekTxIdMismatchWarning', {
+                          actual: osekNm.txCanIdDisplay,
+                          expected: osekNm.computedTxCanIdDisplay,
+                        })}
+                      </span>
+                    </div>
+                    {osekNm.txCanIdField?.writable &&
+                    !editBlocked &&
+                    osekNm.computedTxCanId !== null ? (
+                      <button
+                        type="button"
+                        className="ghost-button comm-nm-sync-btn"
+                        data-testid="comm-oseknm-sync-txid-btn"
+                        onClick={() => {
+                          if (osekNm.txCanIdField && osekNm.computedTxCanId !== null) {
+                            equivDrafts.stageIdentifier(
+                              c,
+                              osekNm.txCanIdField,
+                              String(osekNm.computedTxCanId),
+                              osekNm.txExtended ? 8 : 3,
+                              'dec',
+                            );
+                          }
+                        }}
+                      >
+                        {t('editor.comm.nm.osekSyncTxIdBtn')}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {osekNm.comControlEnabled ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-comcontrol-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>{t('editor.comm.nm.osekComControlWarning')}</span>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <div
+                className="scope-notice comm-nm-notice"
+                data-testid="comm-oseknm-unconfigured-notice"
+              >
+                <span>{t('editor.comm.nm.osekNmUnconfigured')}</span>
+                <button
+                  type="button"
+                  className="ghost-button comm-locate-btn"
+                  onClick={() =>
+                    jumpToEcucObject(
+                      channel?.nmChannelObjectId ?? nm.osekNmObjectId ?? nm.comMObjectId,
+                    )
+                  }
+                >
+                  {t('editor.comm.nm.viewInEcucTree')}
+                </button>
+              </div>
+            )
+          ) : canNm ? (
             <div className="comm-nm-section-body">
               <div className="eng-table-wrap">
                 <table className="eng-table comm-nm-table">
@@ -372,14 +880,16 @@ export function CommunicationNmPanel({
 
               {canNm.timingWarning ? (
                 <div className="comm-nm-warning" role="status" data-testid="comm-nm-timing-warning">
-                  <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-                  <span>
-                    {t('editor.comm.nm.timingWarning', {
-                      timeoutMs: canNm.timeoutMs ?? 0,
-                      repeatMs: canNm.repeatMsgMs ?? 0,
-                      cycleMs: canNm.msgCycleMs ?? 0,
-                    })}
-                  </span>
+                  <div className="comm-nm-warning-body">
+                    <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                    <span>
+                      {t('editor.comm.nm.timingWarning', {
+                        timeoutMs: canNm.timeoutMs ?? 0,
+                        repeatMs: canNm.repeatMsgMs ?? 0,
+                        cycleMs: canNm.msgCycleMs ?? 0,
+                      })}
+                    </span>
+                  </div>
                 </div>
               ) : null}
             </div>

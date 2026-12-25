@@ -107,6 +107,30 @@ export const DELIVERED_ARCH_MODULES: readonly DeliveredArchModuleId[] = [
   'Pwm',
 ] as const;
 
+export type CompanionArchModuleId = 'OsekNm';
+
+export const COMPANION_ARCH_MODULES: readonly CompanionArchModuleId[] = ['OsekNm'] as const;
+
+export const COMPANION_ARCH_MODULE_META: Readonly<
+  Record<CompanionArchModuleId, ModuleCatalogMeta>
+> = {
+  OsekNm: {
+    id: 'OsekNm',
+    layerKey: 'editor.arch.sub.can',
+    aliases: [
+      'oseknm',
+      'osek nm',
+      'osek 2.5.3',
+      'direct nm',
+      'iso 17356-5',
+      'logical ring',
+      '逻辑环',
+      'osek网络管理',
+    ],
+    roleClass: 'role-blue',
+  },
+};
+
 export const M4_ARCH_MODULES = new Set<string>([
   'EcuM',
   'WdgM',
@@ -698,7 +722,11 @@ export function resolveModuleNavigation(
       (moduleId === 'PduR' ? 'GW' : moduleId === 'Can' ? context.firstCanChannelId : undefined);
     const subTab =
       request.targetCommSubTab ??
-      (moduleId === 'CanSM' || moduleId === 'ComM' || moduleId === 'CanNm' || moduleId === 'Nm'
+      (moduleId === 'CanSM' ||
+      moduleId === 'ComM' ||
+      moduleId === 'CanNm' ||
+      moduleId === 'OsekNm' ||
+      moduleId === 'Nm'
         ? 'nm'
         : undefined);
     if (channel || subTab) {
@@ -773,6 +801,7 @@ function defaultViewForModule(
     moduleId === 'CanSM' ||
     moduleId === 'ComM' ||
     moduleId === 'CanNm' ||
+    moduleId === 'OsekNm' ||
     moduleId === 'Nm' ||
     moduleId === 'CanIf' ||
     moduleId === 'Can'

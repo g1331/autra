@@ -696,6 +696,23 @@
   gap: 6px;
   min-width: 0;
 }
+.mod-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.companion-tag {
+  font-size: 9.5px;
+  line-height: 15px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .mod-name {
   font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
   font-size: 12px;

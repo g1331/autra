@@ -13,6 +13,7 @@ import { ConfigurationDocument } from '../src/features/editing/ContainerView';
 import { buildQuickOpenItems, filterQuickOpenItems } from '../src/app/quickOpen';
 import {
   ARCH_MODULE_META,
+  COMPANION_ARCH_MODULES,
   DELIVERED_ARCH_MODULES,
   ECUC_ROOT_M4_MODULES,
   M4_ARCH_MODULES,
@@ -1622,6 +1623,105 @@ describe('#1112: Xcp ArchitectureCanvas all-modules parity, truthful localized m
           `${lang} metric for ${id}`,
         ).not.toBe('');
       }
+      cleanup();
+    }
+  });
+});
+
+describe('#1077: OsekNm companion card (38/123 R24-11 invariance, scope visibility, OSEK 2.5.3 tag, and navigation)', () => {
+  test('keeps DELIVERED_ARCH_MODULES strictly at 38 R24-11 modules while exposing OsekNm via COMPANION_ARCH_MODULES', () => {
+    const coverageDelivered = parseCoverageDeliveredBswModules();
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(38);
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(coverageDelivered.length);
+    expect(DELIVERED_ARCH_MODULES).not.toContain('OsekNm');
+    expect(COMPANION_ARCH_MODULES).toEqual(['OsekNm']);
+  });
+
+  test('renders OsekNm companion card with OSEK 2.5.3 tag & truthful unconfigured/configured subtitle, hides unconfigured in configured scope, and navigates cleanly', () => {
+    const baseProjection = mockProjection({
+      objects: [makeModuleObject('Os'), makeModuleObject('Can'), makeModuleObject('CanIf')],
+    });
+
+    for (const lang of ['zh-CN', 'en']) {
+      localStorage.clear();
+      previewLanguage(lang);
+      const controller = mockController({ workspace: mockWorkspace(), projection: baseProjection });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+
+      // Scope toggle counter stays strictly at 38 R24-11 modules
+      expect(view.getByTestId('arch-scope-all').textContent).toContain('38');
+
+      // In arch-scope-all, unconfigured OsekNm renders with OSEK 2.5.3 companion tag and localized notConfigured subtitle
+      fireEvent.click(view.getByTestId('arch-scope-all'));
+      const cardAll = view.container.querySelector('.mod-card[data-mod="OsekNm"]');
+      expect(cardAll, `${lang} OsekNm in all scope`).not.toBeNull();
+      expect(cardAll?.getAttribute('data-present')).toBe('false');
+      expect(cardAll?.getAttribute('data-companion')).toBe('true');
+      expect(cardAll?.querySelector('.companion-tag')?.textContent?.trim()).toBe('OSEK 2.5.3');
+      expect(cardAll?.querySelector('.mod-metric')?.textContent?.trim()).toBe(
+        translate('editor.arch.notConfigured'),
+      );
+
+      // In arch-scope-configured, unconfigured OsekNm is hidden
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      expect(view.container.querySelector('.mod-card[data-mod="OsekNm"]')).toBeNull();
+      cleanup();
+    }
+
+    // Configured OsekNm under /AUTOSAR_Autra/EcucDefs/OsekNm stays visible in configured scope and navigates to NM view
+    const osekRoot = makeModuleObject('OsekNm', {
+      definitionId: '/AUTOSAR_Autra/EcucDefs/OsekNm',
+    });
+    const osekGlobal = makeContainer(
+      'osek-global',
+      osekRoot.objectId,
+      '/Config/OsekNm/OsekNmGlobalConfig',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig',
+    );
+    const osekCh = makeContainer(
+      'osek-ch0',
+      osekGlobal.objectId,
+      '/Config/OsekNm/OsekNmGlobalConfig/OsekNmCh0',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig',
+    );
+    const configuredProjection = mockProjection({
+      objects: [
+        makeModuleObject('Os'),
+        makeModuleObject('Can'),
+        makeModuleObject('CanIf'),
+        makeModuleObject('Nm'),
+        makeModuleObject('ComM'),
+        osekRoot,
+        osekGlobal,
+        osekCh,
+      ],
+    });
+
+    for (const [lang, expectedMetric] of [
+      ['zh-CN', '1 通道 · FULL'],
+      ['en', '1 ch · FULL'],
+    ]) {
+      localStorage.clear();
+      previewLanguage(lang);
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection: configuredProjection,
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      const cardCfg = view.container.querySelector('.mod-card[data-mod="OsekNm"]');
+      expect(cardCfg, `${lang} configured OsekNm`).not.toBeNull();
+      expect(cardCfg?.getAttribute('data-present')).toBe('true');
+      expect(cardCfg?.getAttribute('data-role')).toBe('blue');
+      expect(cardCfg?.querySelector('.companion-tag')?.textContent?.trim()).toBe('OSEK 2.5.3');
+      expect(cardCfg?.querySelector('.mod-metric')?.textContent?.trim()).toBe(expectedMetric);
+
+      fireEvent.click(cardCfg);
+      expect(controller.setCommFocus).toHaveBeenCalledWith(
+        expect.objectContaining({ subTab: 'nm' }),
+      );
+      expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
       cleanup();
     }
   });

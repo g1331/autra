@@ -20,6 +20,8 @@ import {
   shortDefName,
 } from './shared';
 
+export type CommBusNmKind = 'CanNm' | 'OsekNm' | 'None';
+
 export type CommCanNmRxEndpoint = {
   id: string;
   raw: string;
@@ -60,6 +62,65 @@ export type CommCanNmChannelView = {
   staged: boolean;
 };
 
+export type CommOsekNmChannelView = {
+  objectId: string;
+  name: string;
+  baseIdRaw: string;
+  baseIdValue: number | null;
+  baseIdDisplay: string;
+  baseIdField: FieldDescriptor | null;
+  nodeIdRaw: string;
+  nodeIdValue: number | null;
+  nodeIdDisplay: string;
+  nodeIdField: FieldDescriptor | null;
+  nodeIdOutOfRange: boolean;
+  computedTxCanId: number | null;
+  computedTxCanIdDisplay: string;
+  txCanIdRaw: string;
+  txCanIdValue: number | null;
+  txCanIdDisplay: string;
+  txCanIdField: FieldDescriptor | null;
+  txExtended: boolean;
+  txCanIdMismatch: boolean;
+  txPduIdRaw: string;
+  rxPduIdRaw: string;
+  rxFilterKind: 'range' | 'mask' | 'none';
+  rxFilterDisplay: string;
+  rxExtended: boolean;
+  tTypRaw: string;
+  tTypMs: number | null;
+  tTypField: FieldDescriptor | null;
+  tMaxRaw: string;
+  tMaxMs: number | null;
+  tMaxField: FieldDescriptor | null;
+  tErrorRaw: string;
+  tErrorMs: number | null;
+  tErrorField: FieldDescriptor | null;
+  tWaitBusSleepRaw: string;
+  tWaitBusSleepMs: number | null;
+  tWaitBusSleepField: FieldDescriptor | null;
+  genericShutdownRaw: string;
+  genericShutdownMs: number | null;
+  genericShutdownField: FieldDescriptor | null;
+  shutdownMismatch: boolean;
+  rxLimitRaw: string;
+  rxLimitValue: number | null;
+  rxLimitField: FieldDescriptor | null;
+  txLimitRaw: string;
+  txLimitValue: number | null;
+  txLimitField: FieldDescriptor | null;
+  userDataInitRaw: string;
+  userDataInitDisplay: string;
+  userDataInitField: FieldDescriptor | null;
+  passiveMode: boolean;
+  passiveField: FieldDescriptor | null;
+  userDataEnabled: boolean;
+  userDataField: FieldDescriptor | null;
+  comControlEnabled: boolean;
+  timingInvalid: boolean;
+  staged: boolean;
+};
+
 export type CommCanSmChannelView = {
   objectId: string;
   name: string;
@@ -85,28 +146,43 @@ export type CommNmChannelView = {
   channelId: string;
   channelName: string;
   busType: 'COMM_BUS_TYPE_CAN' | 'COMM_BUS_TYPE_CDD' | 'UNKNOWN';
+  busNmType: CommBusNmKind;
   nmVariant: 'FULL' | 'PASSIVE' | 'NONE';
+  nmChannelObjectId: string | null;
+  nmGenericPrefixRaw: string | null;
+  nmGenericShutdownRaw: string | null;
+  nmGenericShutdownMs: number | null;
+  nmGenericShutdownField: FieldDescriptor | null;
   comMChannelId: number | null;
   comMChannelName: string | null;
   comMChannelObjectId: string | null;
   canNm: CommCanNmChannelView | null;
+  osekNm: CommOsekNmChannelView | null;
   canSm: CommCanSmChannelView | null;
 };
 
 export type NetworkManagementModel = {
   hasCanNm: boolean;
+  hasOsekNm: boolean;
   hasCanSm: boolean;
   hasComM: boolean;
   hasPersistence: boolean;
   canNmCount: number;
+  osekNmCount: number;
   canSmCount: number;
   comMCount: number;
   canNmObjectId: string | null;
+  osekNmObjectId: string | null;
   globalConfigObjectId: string | null;
+  osekGlobalConfigObjectId: string | null;
   canSmObjectId: string | null;
   comMObjectId: string | null;
   globalPassiveMode: boolean;
   globalPassiveField: FieldDescriptor | null;
+  osekGlobalPassiveMode: boolean;
+  osekGlobalPassiveField: FieldDescriptor | null;
+  osekGlobalUserDataEnabled: boolean;
+  osekGlobalUserDataField: FieldDescriptor | null;
   channels: CommNmChannelView[];
   byChannelId: Record<string, CommNmChannelView>;
 };
@@ -121,6 +197,40 @@ export function parseSecondsToMs(raw: string | null | undefined): number | null 
 function parseBoolLexeme(raw: string): boolean {
   const lower = raw.trim().toLowerCase();
   return lower === 'true' || lower === '1';
+}
+
+function parseSignedIntLexeme(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^-?0x[0-9a-f]+$/i.test(trimmed)) {
+    const neg = trimmed.startsWith('-');
+    const parsed = Number.parseInt(neg ? trimmed.slice(3) : trimmed.slice(2), 16);
+    if (!Number.isSafeInteger(parsed)) return null;
+    return neg ? -parsed : parsed;
+  }
+  if (/^-?\d+$/.test(trimmed)) {
+    const parsed = Number.parseInt(trimmed, 10);
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function findDescendantByDef(
+  childrenByParent: ReadonlyMap<string, ObjectProjection[]>,
+  rootId: string,
+  defName: string,
+): ObjectProjection | null {
+  const queue = [...(childrenByParent.get(rootId) ?? [])];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (shortDefName(current.definitionId) === defName) {
+      return current;
+    }
+    const kids = childrenByParent.get(current.objectId);
+    if (kids?.length) queue.push(...kids);
+  }
+  return null;
 }
 
 type NmCacheEntry = {
@@ -145,18 +255,26 @@ export function buildNetworkManagementModel(
   if (!projection) {
     return {
       hasCanNm: false,
+      hasOsekNm: false,
       hasCanSm: false,
       hasComM: Boolean(plan?.modeRuntime?.channels?.length),
       hasPersistence,
       canNmCount: 0,
+      osekNmCount: 0,
       canSmCount: 0,
       comMCount: plan?.modeRuntime?.channels?.length ?? 0,
       canNmObjectId: null,
+      osekNmObjectId: null,
       globalConfigObjectId: null,
+      osekGlobalConfigObjectId: null,
       canSmObjectId: null,
       comMObjectId: null,
       globalPassiveMode: false,
       globalPassiveField: null,
+      osekGlobalPassiveMode: false,
+      osekGlobalPassiveField: null,
+      osekGlobalUserDataEnabled: false,
+      osekGlobalUserDataField: null,
       channels: [],
       byChannelId: {},
     };
@@ -200,6 +318,7 @@ function computeNetworkManagementModel(
         (moduleName(obj) === name || obj.shortName === name),
     );
   const canNmModule = findModule('CanNm');
+  const osekNmModule = findModule('OsekNm');
   const canSmModule = findModule('CanSM');
   const comMModule = findModule('ComM');
 
@@ -226,6 +345,79 @@ function computeNetworkManagementModel(
   const globalPassiveMode = globalPassiveField
     ? parseBoolLexeme(effectiveFieldLexeme(globalPassiveField, changes))
     : false;
+
+  const osekGlobalConfigs = projection.objects.filter(
+    (obj) => shortDefName(obj.definitionId) === 'OsekNmGlobalConfig',
+  );
+  const osekGlobalObjId = osekGlobalConfigs[0]?.objectId ?? null;
+  const osekGlobalPassiveField = osekGlobalObjId
+    ? getField(lookup, osekGlobalObjId, 'OsekNmPassiveModeEnabled')
+    : null;
+  const osekGlobalPassiveMode = osekGlobalPassiveField
+    ? parseBoolLexeme(effectiveFieldLexeme(osekGlobalPassiveField, changes))
+    : false;
+  const osekGlobalUserDataField = osekGlobalObjId
+    ? getField(lookup, osekGlobalObjId, 'OsekNmUserDataEnabled')
+    : null;
+  const osekGlobalUserDataEnabled = osekGlobalUserDataField
+    ? parseBoolLexeme(effectiveFieldLexeme(osekGlobalUserDataField, changes))
+    : false;
+  const osekGlobalComControlField = osekGlobalObjId
+    ? getField(lookup, osekGlobalObjId, 'OsekNmComControlEnabled')
+    : null;
+  const osekGlobalComControlEnabled = osekGlobalComControlField
+    ? parseBoolLexeme(effectiveFieldLexeme(osekGlobalComControlField, changes))
+    : false;
+
+  // Inspect R24-11 NmChannelConfig -> NmStandardBusNmConfig / NmGenericBusNmConfig
+  const nmBindingByComMId = new Map<
+    string,
+    {
+      nmChannelObjectId: string;
+      standardBusType: string | null;
+      genericPrefix: string | null;
+      genericShutdownRaw: string | null;
+      genericShutdownMs: number | null;
+      genericShutdownField: FieldDescriptor | null;
+    }
+  >();
+  for (const nmCh of projection.objects) {
+    if (shortDefName(nmCh.definitionId) !== 'NmChannelConfig') continue;
+    const comMTargetId = lookup.referencesByObject.get(nmCh.objectId)?.get('NmComMChannelRef')?.[0];
+    if (!comMTargetId) continue;
+    const stdCfg = findDescendantByDef(
+      lookup.childrenByParent,
+      nmCh.objectId,
+      'NmStandardBusNmConfig',
+    );
+    const genCfg = findDescendantByDef(
+      lookup.childrenByParent,
+      nmCh.objectId,
+      'NmGenericBusNmConfig',
+    );
+    const standardBusType = stdCfg
+      ? effectiveFieldLexeme(getField(lookup, stdCfg.objectId, 'NmStandardBusType'), changes) ||
+        null
+      : null;
+    const genericPrefix = genCfg
+      ? effectiveFieldLexeme(getField(lookup, genCfg.objectId, 'NmGenericBusNmPrefix'), changes) ||
+        null
+      : null;
+    const genericShutdownField = genCfg
+      ? getField(lookup, genCfg.objectId, 'NmGenericBusNmShutdownTime')
+      : null;
+    const genericShutdownRaw = genericShutdownField
+      ? effectiveFieldLexeme(genericShutdownField, changes)
+      : null;
+    nmBindingByComMId.set(comMTargetId, {
+      nmChannelObjectId: nmCh.objectId,
+      standardBusType,
+      genericPrefix,
+      genericShutdownRaw,
+      genericShutdownMs: parseSecondsToMs(genericShutdownRaw),
+      genericShutdownField,
+    });
+  }
 
   const comMChannels = projection.objects.filter(
     (obj) => shortDefName(obj.definitionId) === 'ComMChannel',
@@ -491,9 +683,232 @@ function computeNetworkManagementModel(
     if (comMTargetId) canNmByComMId.set(comMTargetId, view);
   }
 
-  // Pair each CAN channel in `comm.channels` with its ComMChannel + CanNm + CanSM views.
-  // Collect explicit CanSMManagerNetwork / modeRuntime bindings first so an unbound earlier
-  // channel never steals an explicitly bound ComMChannel via positional index fallback.
+  // Inspect OsekNm channels (/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig)
+  const osekNmByComMId = new Map<string, CommOsekNmChannelView>();
+  const osekNmChannels = projection.objects.filter(
+    (obj) => shortDefName(obj.definitionId) === 'OsekNmChannelConfig',
+  );
+  for (const osekObj of osekNmChannels) {
+    const comMTargetId = lookup.referencesByObject
+      .get(osekObj.objectId)
+      ?.get('OsekNmComMNetworkHandleRef')?.[0];
+    const baseIdField = getField(lookup, osekObj.objectId, 'OsekNmBaseId');
+    const nodeIdField = getField(lookup, osekObj.objectId, 'OsekNmNodeId');
+    const tTypField = getField(lookup, osekObj.objectId, 'OsekNmTypTime');
+    const tMaxField = getField(lookup, osekObj.objectId, 'OsekNmMaxTime');
+    const tErrorField = getField(lookup, osekObj.objectId, 'OsekNmErrorTime');
+    const tWaitBusSleepField = getField(lookup, osekObj.objectId, 'OsekNmWaitBusSleepTime');
+    const rxLimitField = getField(lookup, osekObj.objectId, 'OsekNmRxLimit');
+    const txLimitField = getField(lookup, osekObj.objectId, 'OsekNmTxLimit');
+    const userDataInitField = getField(lookup, osekObj.objectId, 'OsekNmUserDataInitValue');
+
+    const baseIdRaw = effectiveFieldLexeme(baseIdField, changes);
+    const nodeIdRaw = effectiveFieldLexeme(nodeIdField, changes);
+    const tTypRaw = effectiveFieldLexeme(tTypField, changes);
+    const tMaxRaw = effectiveFieldLexeme(tMaxField, changes);
+    const tErrorRaw = effectiveFieldLexeme(tErrorField, changes);
+    const tWaitBusSleepRaw = effectiveFieldLexeme(tWaitBusSleepField, changes);
+    const rxLimitRaw = effectiveFieldLexeme(rxLimitField, changes) || '4';
+    const txLimitRaw = effectiveFieldLexeme(txLimitField, changes) || '8';
+    const userDataInitRaw = effectiveFieldLexeme(userDataInitField, changes) || '255';
+
+    const kids = lookup.childrenByParent.get(osekObj.objectId) ?? [];
+    let txCanIdRaw = '';
+    let txCanIdField: FieldDescriptor | null = null;
+    let txExtended = false;
+    let txPduIdRaw = '';
+    let rxPduIdRaw = '';
+    let rxFilterKind: 'range' | 'mask' | 'none' = 'none';
+    let rxFilterDisplay = '—';
+    let rxExtended = false;
+
+    for (const kid of kids) {
+      const kidDef = shortDefName(kid.definitionId);
+      if (kidDef === 'OsekNmTxPdu') {
+        txPduIdRaw = effectiveFieldLexeme(
+          getField(lookup, kid.objectId, 'OsekNmTxConfirmationPduId'),
+          changes,
+        );
+        const globalPduId = lookup.referencesByObject.get(kid.objectId)?.get('OsekNmTxPduRef')?.[0];
+        const canIfTx = globalPduId ? canIfTxByGlobalPdu.get(globalPduId) : undefined;
+        if (canIfTx) {
+          txCanIdField = getField(lookup, canIfTx.objectId, 'CanIfTxPduCanId');
+          txCanIdRaw = effectiveFieldLexeme(txCanIdField, changes);
+          const idTypeLex = effectiveFieldLexeme(
+            getField(lookup, canIfTx.objectId, 'CanIfTxPduCanIdType'),
+            changes,
+          );
+          txExtended = parseCanIfIdType(idTypeLex, false).isExtended;
+        }
+      } else if (kidDef === 'OsekNmRxPdu') {
+        rxPduIdRaw = effectiveFieldLexeme(getField(lookup, kid.objectId, 'OsekNmRxPduId'), changes);
+        const globalPduId = lookup.referencesByObject.get(kid.objectId)?.get('OsekNmRxPduRef')?.[0];
+        const canIfRx = globalPduId ? canIfRxByGlobalPdu.get(globalPduId) : undefined;
+        if (canIfRx) {
+          const idTypeLex = effectiveFieldLexeme(
+            getField(lookup, canIfRx.objectId, 'CanIfRxPduCanIdType'),
+            changes,
+          );
+          rxExtended = parseCanIfIdType(idTypeLex, true).isExtended;
+          const hexWidth = rxExtended ? 8 : 3;
+          const rangeObj = findDescendantByDef(
+            lookup.childrenByParent,
+            canIfRx.objectId,
+            'CanIfRxPduCanIdRange',
+          );
+          if (rangeObj) {
+            const lowerRaw = effectiveFieldLexeme(
+              getField(lookup, rangeObj.objectId, 'CanIfRxPduCanIdRangeLowerCanId'),
+              changes,
+            );
+            const upperRaw = effectiveFieldLexeme(
+              getField(lookup, rangeObj.objectId, 'CanIfRxPduCanIdRangeUpperCanId'),
+              changes,
+            );
+            if (lowerRaw && upperRaw) {
+              rxFilterKind = 'range';
+              rxFilterDisplay = `${formatHexIdentifier(lowerRaw, hexWidth)}..${formatHexIdentifier(upperRaw, hexWidth)}`;
+            }
+          } else {
+            const maskRaw = effectiveFieldLexeme(
+              getField(lookup, canIfRx.objectId, 'CanIfRxPduCanIdMask'),
+              changes,
+            );
+            const rxIdRaw = effectiveFieldLexeme(
+              getField(lookup, canIfRx.objectId, 'CanIfRxPduCanId'),
+              changes,
+            );
+            if (maskRaw) {
+              rxFilterKind = 'mask';
+              rxFilterDisplay = `${rxIdRaw ? formatHexIdentifier(rxIdRaw, hexWidth) : '—'} / ${formatHexIdentifier(maskRaw, hexWidth)}`;
+            }
+          }
+        }
+      }
+    }
+
+    const isExtended = txExtended || rxExtended;
+    const hexWidth = isExtended ? 8 : 3;
+    const baseIdValue = parseSignedIntLexeme(baseIdRaw);
+    const nodeIdValue = parseSignedIntLexeme(nodeIdRaw);
+    const nodeIdOutOfRange =
+      nodeIdRaw.trim().length > 0 && (nodeIdValue === null || nodeIdValue < 0 || nodeIdValue > 255);
+    const computedTxCanId =
+      baseIdValue !== null && baseIdValue >= 0 && nodeIdValue !== null && !nodeIdOutOfRange
+        ? baseIdValue + nodeIdValue
+        : null;
+    const txCanIdValue = parseSignedIntLexeme(txCanIdRaw);
+    const txCanIdMismatch =
+      !osekGlobalPassiveMode &&
+      computedTxCanId !== null &&
+      txCanIdValue !== null &&
+      computedTxCanId !== txCanIdValue;
+
+    const tTypMs = parseSecondsToMs(tTypRaw);
+    const tMaxMs = parseSecondsToMs(tMaxRaw);
+    const tErrorMs = parseSecondsToMs(tErrorRaw);
+    const tWaitBusSleepMs = parseSecondsToMs(tWaitBusSleepRaw);
+    const nmBinding = comMTargetId ? nmBindingByComMId.get(comMTargetId) : undefined;
+    const genericShutdownRaw = nmBinding?.genericShutdownRaw ?? '';
+    const genericShutdownMs = nmBinding?.genericShutdownMs ?? null;
+    const genericShutdownField = nmBinding?.genericShutdownField ?? null;
+    const shutdownMismatch =
+      tWaitBusSleepMs !== null &&
+      genericShutdownMs !== null &&
+      tWaitBusSleepMs !== genericShutdownMs;
+
+    const timingInvalid =
+      (tTypMs !== null && tTypMs <= 0) ||
+      (tMaxMs !== null && tMaxMs <= 0) ||
+      (tTypMs !== null && tMaxMs !== null && tTypMs >= tMaxMs) ||
+      (tErrorMs !== null && tErrorMs <= 0) ||
+      (tWaitBusSleepMs !== null && tWaitBusSleepMs <= 0);
+
+    const fields = [
+      baseIdField,
+      nodeIdField,
+      txCanIdField,
+      tTypField,
+      tMaxField,
+      tErrorField,
+      tWaitBusSleepField,
+      genericShutdownField,
+      rxLimitField,
+      txLimitField,
+      userDataInitField,
+      osekGlobalPassiveField,
+      osekGlobalUserDataField,
+    ].filter((f): f is FieldDescriptor => f !== null);
+
+    const view: CommOsekNmChannelView = {
+      objectId: osekObj.objectId,
+      name: osekObj.shortName,
+      baseIdRaw,
+      baseIdValue,
+      baseIdDisplay:
+        baseIdValue !== null && baseIdValue >= 0
+          ? formatHexIdentifier(String(baseIdValue), hexWidth)
+          : baseIdRaw || '—',
+      baseIdField,
+      nodeIdRaw,
+      nodeIdValue,
+      nodeIdDisplay:
+        nodeIdValue !== null && nodeIdValue >= 0
+          ? formatHexIdentifier(String(nodeIdValue), 2)
+          : nodeIdRaw || '—',
+      nodeIdField,
+      nodeIdOutOfRange,
+      computedTxCanId,
+      computedTxCanIdDisplay:
+        computedTxCanId !== null ? formatHexIdentifier(String(computedTxCanId), hexWidth) : '—',
+      txCanIdRaw,
+      txCanIdValue,
+      txCanIdDisplay: txCanIdRaw ? formatHexIdentifier(txCanIdRaw, hexWidth) : '—',
+      txCanIdField,
+      txExtended: isExtended,
+      txCanIdMismatch,
+      txPduIdRaw,
+      rxPduIdRaw,
+      rxFilterKind,
+      rxFilterDisplay,
+      rxExtended,
+      tTypRaw,
+      tTypMs,
+      tTypField,
+      tMaxRaw,
+      tMaxMs,
+      tMaxField,
+      tErrorRaw,
+      tErrorMs,
+      tErrorField,
+      tWaitBusSleepRaw,
+      tWaitBusSleepMs,
+      tWaitBusSleepField,
+      genericShutdownRaw,
+      genericShutdownMs,
+      genericShutdownField,
+      shutdownMismatch,
+      rxLimitRaw,
+      rxLimitValue: parseNonNegativeInt(rxLimitRaw),
+      rxLimitField,
+      txLimitRaw,
+      txLimitValue: parseNonNegativeInt(txLimitRaw),
+      txLimitField,
+      userDataInitRaw,
+      userDataInitDisplay: userDataInitRaw ? formatHexIdentifier(userDataInitRaw, 2) : '0xFF',
+      userDataInitField,
+      passiveMode: osekGlobalPassiveMode,
+      passiveField: osekGlobalPassiveField,
+      userDataEnabled: osekGlobalUserDataEnabled,
+      userDataField: osekGlobalUserDataField,
+      comControlEnabled: osekGlobalComControlEnabled,
+      timingInvalid,
+      staged: fields.some((f) => Boolean(findStagedChange(changes, f.fieldId))),
+    };
+    if (comMTargetId) osekNmByComMId.set(comMTargetId, view);
+  }
+
+  // Pair each CAN channel in `comm.channels` with its ComMChannel + CanNm/OsekNm + CanSM views.
   const explicitMatchByChannelId = new Map<string, string>();
   const reservedComMIds = new Set<string>(canControllerNameByComMId.keys());
   for (const commCh of comm.channels) {
@@ -517,17 +932,42 @@ function computeNetworkManagementModel(
     }
     if (matchedComMId) matchedComMIds.add(matchedComMId);
     const comMInfo = matchedComMId ? comMInfoByObjId.get(matchedComMId) : undefined;
+    const nmBinding = matchedComMId ? nmBindingByComMId.get(matchedComMId) : undefined;
     const canSm = matchedComMId ? (canSmByComMId.get(matchedComMId) ?? null) : null;
     const canNm = matchedComMId ? (canNmByComMId.get(matchedComMId) ?? null) : null;
+    const osekNm = matchedComMId ? (osekNmByComMId.get(matchedComMId) ?? null) : null;
+    const busNmType: CommBusNmKind =
+      osekNm || nmBinding?.genericPrefix === 'OsekNm'
+        ? 'OsekNm'
+        : canNm || nmBinding?.standardBusType === 'NM_BUSNM_CANNM'
+          ? 'CanNm'
+          : 'None';
     const entry: CommNmChannelView = {
       channelId: commCh.id,
       channelName: commCh.name,
       busType: comMInfo?.busType ?? (canSm ? 'COMM_BUS_TYPE_CAN' : 'UNKNOWN'),
-      nmVariant: comMInfo?.nmVariant ?? (canNm ? (globalPassiveMode ? 'PASSIVE' : 'FULL') : 'NONE'),
+      busNmType,
+      nmVariant:
+        comMInfo?.nmVariant ??
+        (osekNm
+          ? osekGlobalPassiveMode
+            ? 'PASSIVE'
+            : 'FULL'
+          : canNm
+            ? globalPassiveMode
+              ? 'PASSIVE'
+              : 'FULL'
+            : 'NONE'),
+      nmChannelObjectId: nmBinding?.nmChannelObjectId ?? null,
+      nmGenericPrefixRaw: nmBinding?.genericPrefix ?? null,
+      nmGenericShutdownRaw: nmBinding?.genericShutdownRaw ?? null,
+      nmGenericShutdownMs: nmBinding?.genericShutdownMs ?? null,
+      nmGenericShutdownField: nmBinding?.genericShutdownField ?? null,
       comMChannelId: comMInfo?.channelId ?? null,
       comMChannelName: comMInfo?.obj.shortName ?? null,
       comMChannelObjectId: matchedComMId,
       canNm,
+      osekNm,
       canSm,
     };
     channels.push(entry);
@@ -535,24 +975,34 @@ function computeNetworkManagementModel(
   });
 
   const canNmCount = canNmChannels.length;
+  const osekNmCount = osekNmChannels.length;
   const canSmCount = canSmNetworks.length;
   const comMCount = comMChannels.length || (plan?.modeRuntime?.channels?.length ?? 0);
 
   return {
     hasCanNm: Boolean(canNmModule || canNmCount > 0),
+    hasOsekNm: Boolean(osekNmModule || osekNmCount > 0),
     hasCanSm: Boolean(canSmModule || canSmCount > 0),
     hasComM: Boolean(comMModule || comMCount > 0),
     hasPersistence,
     canNmCount,
+    osekNmCount,
     canSmCount,
     comMCount,
     canNmObjectId: canNmModule?.objectId ?? canNmChannels[0]?.objectId ?? null,
+    osekNmObjectId: osekNmModule?.objectId ?? osekNmChannels[0]?.objectId ?? null,
     globalConfigObjectId:
       globalConfigs[0]?.objectId ?? canNmModule?.objectId ?? canNmChannels[0]?.objectId ?? null,
+    osekGlobalConfigObjectId:
+      osekGlobalObjId ?? osekNmModule?.objectId ?? osekNmChannels[0]?.objectId ?? null,
     canSmObjectId: canSmModule?.objectId ?? canSmNetworks[0]?.objectId ?? null,
     comMObjectId: comMModule?.objectId ?? comMChannels[0]?.objectId ?? null,
     globalPassiveMode,
     globalPassiveField,
+    osekGlobalPassiveMode,
+    osekGlobalPassiveField,
+    osekGlobalUserDataEnabled,
+    osekGlobalUserDataField,
     channels,
     byChannelId,
   };

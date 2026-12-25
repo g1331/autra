@@ -16,6 +16,7 @@ export type ArchPathInput = {
   commPresent: boolean;
   canSmPresent?: boolean;
   canNmPresent: boolean;
+  osekNmPresent?: boolean;
   nmPresent: boolean;
   canTrcvPresent: boolean;
   canPresent?: boolean;
@@ -90,6 +91,7 @@ export function buildArchitecturePaths(
   } = input;
   const memIfPresent = Boolean(input.memIfPresent);
   const memAccPresent = Boolean(input.memAccPresent);
+  const osekNmPresent = Boolean(input.osekNmPresent);
 
   const hasLin = Boolean(
     input.linPresent || input.linIfPresent || input.linTrcvPresent || input.linSmPresent,
@@ -205,9 +207,27 @@ export function buildArchitecturePaths(
           ['Can', 'VHOST'],
         ]
       : [];
+  const osekNmBusNodes =
+    osekNmPresent && canPresent
+      ? ['OsekNm', ...(lsdurPresent ? ['LSduR'] : []), 'CanIf', 'Can', 'VHOST']
+      : [];
+  const osekNmBusEdges: ArchPathSpec['edges'] =
+    osekNmPresent && canPresent
+      ? [
+          ...(lsdurPresent
+            ? [['OsekNm', 'LSduR'] as [string, string], ['LSduR', 'CanIf'] as [string, string]]
+            : [['OsekNm', 'CanIf'] as [string, string]]),
+          ['CanIf', 'Can'],
+          ['Can', 'VHOST'],
+        ]
+      : [];
   const nmEdges: ArchPathSpec['edges'] = [
     ...(nmPresent && commPresent ? [['ComM', 'Nm'] as [string, string]] : []),
     ...(nmPresent && canNmPresent ? [['Nm', 'CanNm'] as [string, string]] : []),
+  ];
+  const osekNmEdges: ArchPathSpec['edges'] = [
+    ...(nmPresent && commPresent ? [['ComM', 'Nm'] as [string, string]] : []),
+    ...(nmPresent && osekNmPresent ? [['Nm', 'OsekNm'] as [string, string]] : []),
   ];
 
   // LIN downstream data segments (never chains LinTrcv after Lin)
@@ -572,13 +592,21 @@ export function buildArchitecturePaths(
       ? {
           LSduR: {
             labelKey: 'editor.arch.flow.LSduR',
-            nodes: ['PduR', 'CanTp', 'LSduR', 'CanIf', 'Can'],
-            edges: [
+            nodes: uniq([
+              'PduR',
+              'CanTp',
+              ...(osekNmPresent ? ['OsekNm'] : []),
+              'LSduR',
+              'CanIf',
+              'Can',
+            ]),
+            edges: uniqEdges([
               ['PduR', 'LSduR'],
               ['CanTp', 'LSduR'],
+              ...(osekNmPresent ? [['OsekNm', 'LSduR'] as [string, string]] : []),
               ['LSduR', 'CanIf'],
               ['CanIf', 'Can'],
-            ],
+            ]),
           },
         }
       : {}),
@@ -621,7 +649,7 @@ export function buildArchitecturePaths(
               'RTE',
               'ComM',
               ...(canSmPresent ? ['CanSM'] : []),
-              ...(nmPresent && canPresent ? ['Nm', ...nmBusNodes] : []),
+              ...(nmPresent && canPresent ? ['Nm', ...nmBusNodes, ...osekNmBusNodes] : []),
               ...(commToLinSm ? ['LinSM', ...(linSmToLinIf ? ['LinIf'] : [])] : []),
               'BswM',
               'EcuM',
@@ -629,7 +657,13 @@ export function buildArchitecturePaths(
             edges: uniqEdges([
               ['RTE', 'ComM'],
               ...(canSmPresent ? [['ComM', 'CanSM'] as [string, string]] : []),
-              ...(canPresent ? [...nmEdges, ...(nmPresent ? nmBusEdges : [])] : []),
+              ...(canPresent
+                ? [
+                    ...nmEdges,
+                    ...osekNmEdges,
+                    ...(nmPresent ? [...nmBusEdges, ...osekNmBusEdges] : []),
+                  ]
+                : []),
               ...(commToLinSm
                 ? [
                     ['ComM', 'LinSM'] as [string, string],
@@ -661,6 +695,25 @@ export function buildArchitecturePaths(
           },
         }
       : {}),
+    ...(osekNmPresent && canPresent
+      ? {
+          OsekNm: {
+            labelKey: 'editor.arch.flow.OsekNm',
+            nodes: uniq([
+              ...osekNmBusNodes,
+              ...(nmPresent ? ['Nm'] : []),
+              ...(commPresent ? ['ComM', 'BswM', 'EcuM'] : []),
+            ]),
+            edges: uniqEdges([
+              ...osekNmBusEdges,
+              ...osekNmEdges,
+              ...(commPresent
+                ? [['ComM', 'BswM'] as [string, string], ['BswM', 'EcuM'] as [string, string]]
+                : []),
+            ]),
+          },
+        }
+      : {}),
     ...(canPresent
       ? {
           CanIf: {
@@ -671,6 +724,7 @@ export function buildArchitecturePaths(
               ...(lsdurPresent ? ['LSduR'] : []),
               ...(canSmPresent ? ['CanSM'] : []),
               ...(canNmPresent ? ['CanNm'] : []),
+              ...(osekNmPresent ? ['OsekNm'] : []),
               'CanIf',
               ...(canTrcvPresent ? ['CanTrcv'] : []),
               'Can',
@@ -685,6 +739,7 @@ export function buildArchitecturePaths(
                   ]
                 : [['PduR', 'CanIf'] as [string, string], ['CanTp', 'CanIf'] as [string, string]]),
               ...(canNmPresent ? [['CanNm', 'CanIf'] as [string, string]] : []),
+              ...(osekNmPresent && !lsdurPresent ? [['OsekNm', 'CanIf'] as [string, string]] : []),
               ...(canTrcvPresent ? [['CanIf', 'CanTrcv'] as [string, string]] : []),
               ['CanIf', 'Can'],
               ['Can', 'VHOST'],
@@ -942,8 +997,8 @@ export function buildArchitecturePaths(
   }
   if (nmPresent && canPresent) {
     paths.Nm = {
-      nodes: uniq([...(commPresent ? ['ComM'] : []), 'Nm', ...nmBusNodes]),
-      edges: uniqEdges([...nmEdges, ...nmBusEdges]),
+      nodes: uniq([...(commPresent ? ['ComM'] : []), 'Nm', ...nmBusNodes, ...osekNmBusNodes]),
+      edges: uniqEdges([...nmEdges, ...osekNmEdges, ...nmBusEdges, ...osekNmBusEdges]),
       labelKey: 'editor.arch.flow.Nm',
     };
   }

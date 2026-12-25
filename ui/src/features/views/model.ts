@@ -5,6 +5,8 @@ export {
 } from './model/architecturePaths';
 export {
   ARCH_MODULE_META,
+  COMPANION_ARCH_MODULES,
+  COMPANION_ARCH_MODULE_META,
   DELIVERED_ARCH_MODULES,
   ECUC_ROOT_M4_MODULES,
   LIN_ARCH_MODULES,
@@ -16,6 +18,7 @@ export {
   moduleConfigurationState,
   resolveLinChannelTarget,
   resolveModuleNavigation,
+  type CompanionArchModuleId,
   type DeliveredArchModuleId,
   type LinChannelChoice,
   type LinProjectionStatus,
@@ -76,8 +79,10 @@ export {
 export {
   parseSecondsToMs,
   buildNetworkManagementModel,
+  type CommBusNmKind,
   type CommCanNmRxEndpoint,
   type CommCanNmChannelView,
+  type CommOsekNmChannelView,
   type CommCanSmChannelView,
   type CommNmChannelView,
   type NetworkManagementModel,

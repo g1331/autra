@@ -1395,9 +1395,11 @@ fn oseknm_rejects_invalid_configurations_and_validation_escapes() {
             )
         },
     );
-    assert!(
-        build(&lookalike).is_err(),
-        "lookalike vendor OsekNm module path must be rejected"
+    rejected_at(
+        &lookalike,
+        "MODULE_UNSUPPORTED",
+        "ecuc.arxml",
+        "/Configuration/OsekNm",
     );
 
     // Also test a stray lookalike vendor OsekNm module added to a CanNm-only ECU.
@@ -1457,7 +1459,7 @@ fn oseknm_rejects_invalid_configurations_and_validation_escapes() {
         "/Configuration/OsekNm/Global/OsekChannel0",
     );
 
-    let mut bad_shutdown = base;
+    let mut bad_shutdown = base.clone();
     parameter(
         &mut bad_shutdown,
         "Osek",
@@ -1469,5 +1471,20 @@ fn oseknm_rejects_invalid_configurations_and_validation_escapes() {
         "NM_TIMEBASE",
         "ecuc.arxml",
         "/Configuration/OsekNm/Global/OsekChannel0",
+    );
+
+    // 9. OsekNmComControlEnabled = true is rejected explicitly (UDS 0x28 is unsupported on OsekNm).
+    let mut com_control_enabled = base;
+    parameter(
+        &mut com_control_enabled,
+        "Global",
+        "OsekNmComControlEnabled",
+        "true",
+    );
+    rejected_at(
+        &com_control_enabled,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/OsekNm/Global",
     );
 }
