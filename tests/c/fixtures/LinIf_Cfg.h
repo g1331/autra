@@ -4,6 +4,10 @@
 
 #include "LinIf.h"
 
+#ifndef LINIF_DEV_ERROR_DETECT
+#define LINIF_DEV_ERROR_DETECT STD_ON
+#endif
+
 extern const LinIf_ConfigType LinIf_Config;
 
 #endif

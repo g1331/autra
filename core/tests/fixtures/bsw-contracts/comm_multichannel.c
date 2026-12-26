@@ -2,6 +2,7 @@
  * Verifies[ComM]: SWS_ComM_00176, SWS_ComM_00663, SWS_ComM_00798
  */
 #include "ComM.h"
+#include "ComM_Nm.h"
 #include "ComM_BswM.h"
 #include "ComM_Dcm.h"
 #include "ComM_Internal.h"
@@ -132,5 +133,18 @@ int main(void)
     assert(calls[4u] == 2u && calls[7u] == 1u && calls[41u] == 1u && calls[128u] == 1u);
     assert(ComM_RunChannel(128u) == COMM_NO_COM_NO_PENDING_REQUEST);
     assert(ComM_RunChannel(4u) == COMM_FULL_COM_NETWORK_REQUESTED);
+    /* SWS_ComM_00146, 00898. Neither PNC vector survives initialization. */
+    const uint8 vector = 1u;
+    ComM_Nm_UpdateERA(252u, &vector);
+    ComM_Nm_UpdateEIRA(&vector);
+    assert(ComM_RunChannel(252u) == COMM_FULL_COM_NETWORK_REQUESTED);
+    ComM_Init(&config);
+    ComM_CommunicationAllowed(252u, TRUE);
+    ComM_Nm_UpdateERA(252u, &vector);
+    assert(ComM_RunChannel(252u) == COMM_NO_COM_NO_PENDING_REQUEST);
+    ComM_Init(&config);
+    ComM_CommunicationAllowed(252u, TRUE);
+    ComM_Nm_UpdateEIRA(&vector);
+    assert(ComM_RunChannel(252u) == COMM_NO_COM_NO_PENDING_REQUEST);
     return 0;
 }

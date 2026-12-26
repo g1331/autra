@@ -683,15 +683,17 @@ EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources)
                     }
                     else
                     {
+                        instant_bits &= ~src->mask;
                         pending_bits |= src->mask;
                         ecum_state.validation_timers[i] = src->validation_timeout_cycles;
                     }
                 }
             }
             ecum_state.expired_wakeups &= ~sources;
+            ecum_state.validated_wakeups &= ~pending_bits;
             ecum_state.pending_wakeups |= pending_bits;
             ecum_state.validated_wakeups |= instant_bits;
-            if (ecum_state.state == ECUM_STATE_SLEEP)
+            if ((ecum_state.state == ECUM_STATE_SLEEP) || (ecum_state.state == ECUM_STATE_WAKEUP))
             {
                 ecum_state.state = (instant_bits != 0u) ? ECUM_STATE_RUN : ECUM_STATE_WAKEUP;
             }

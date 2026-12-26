@@ -23,6 +23,7 @@
  * ============================================================================ */
 
 #include "Lin_Cbk.h"
+#include "Lin_Cfg.h"
 #include "Det.h"
 #include "SchM_Lin.h"
 
@@ -242,7 +243,7 @@ static LIN_CODE Std_ReturnType
 lin_enter_sleep(uint8 channel, boolean send_frame, uint8 api_id)
 {
     Std_ReturnType           status         = E_NOT_OK;
-    boolean                  det_enabled    = TRUE;
+    boolean                  det_enabled    = (LIN_DEV_ERROR_DETECT == STD_ON);
     uint8                    det_error      = LIN_ERROR_NONE;
     Lin_BusTxObserverType    observer       = NULL_PTR;
     Lin_BusEventObserverType event_observer = NULL_PTR;
@@ -286,7 +287,7 @@ static LIN_CODE Std_ReturnType
 lin_leave_sleep(uint8 channel, uint8 api_id)
 {
     Std_ReturnType status      = E_NOT_OK;
-    boolean        det_enabled = TRUE;
+    boolean        det_enabled = (LIN_DEV_ERROR_DETECT == STD_ON);
     uint8          det_error   = LIN_ERROR_NONE;
 
     SchM_Enter_Lin_LIN_STATE();
@@ -511,7 +512,7 @@ LIN_CODE Std_ReturnType
 Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoPtr)
 {
     Std_ReturnType           status         = E_NOT_OK;
-    boolean                  det_enabled    = TRUE;
+    boolean                  det_enabled    = (LIN_DEV_ERROR_DETECT == STD_ON);
     uint8                    det_error      = LIN_ERROR_NONE;
     Lin_BusTxObserverType    observer       = NULL_PTR;
     Lin_BusEventObserverType event_observer = NULL_PTR;
@@ -593,7 +594,7 @@ LIN_CODE Lin_StatusType
 Lin_GetStatus(uint8 Channel, uint8 **Lin_SduPtr)
 {
     Lin_StatusType result      = LIN_NOT_OK;
-    boolean        det_enabled = TRUE;
+    boolean        det_enabled = (LIN_DEV_ERROR_DETECT == STD_ON);
     uint8          det_error   = LIN_ERROR_NONE;
 
     SchM_Enter_Lin_LIN_STATE();
@@ -632,7 +633,7 @@ LIN_CODE Std_ReturnType
 Lin_CheckWakeup(uint8 Channel)
 {
     Std_ReturnType             status      = E_NOT_OK;
-    boolean                    det_enabled = TRUE;
+    boolean                    det_enabled = (LIN_DEV_ERROR_DETECT == STD_ON);
     uint8                      det_error   = LIN_ERROR_NONE;
     Lin_WakeupNotificationType notify      = NULL_PTR;
     uint32                     source_mask = 0u;

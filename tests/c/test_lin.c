@@ -1,5 +1,6 @@
 #include "Det.h"
 #include "Lin.h"
+#include "Lin_Cfg.h"
 #include "Lin_Host.h"
 #include "SchM_Lin.h"
 #include "unity.h"
@@ -323,11 +324,17 @@ test_channel_and_pointer_errors(void)
 static void
 expect_det(uint32 count, uint8 api, uint8 error)
 {
+    if ((LIN_DEV_ERROR_DETECT == STD_OFF) && (error == LIN_E_UNINIT))
+    {
+        TEST_ASSERT_EQUAL_UINT32(0u, det_count);
+        return;
+    }
     TEST_ASSERT_EQUAL_UINT32(count, det_count);
     TEST_ASSERT_EQUAL_UINT8(api, last_det_api);
     TEST_ASSERT_EQUAL_UINT8(error, last_det_error);
 }
 
+/* Verifies: SWS_Lin_00107, 00129, 00133, 00137, 00141, 00195, 00258 */
 static void
 test_preinit_det(void)
 {
@@ -339,10 +346,19 @@ test_preinit_det(void)
     expect_det(2u, 0x06u, LIN_E_UNINIT);
     TEST_ASSERT_EQUAL_INT(LIN_NOT_OK, Lin_GetStatus(0u, &data));
     expect_det(3u, 0x08u, LIN_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_GoToSleepInternal(0u));
+    expect_det(4u, 0x09u, LIN_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_Wakeup(0u));
+    expect_det(5u, 0x07u, LIN_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_WakeupInternal(0u));
+    expect_det(6u, 0x0Bu, LIN_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_CheckWakeup(0u));
+    expect_det(7u, 0x0Au, LIN_E_UNINIT);
+    const uint32 before_init = det_count;
     Lin_Init(NULL_PTR);
-    expect_det(4u, 0x00u, LIN_E_INVALID_POINTER);
+    expect_det(before_init + 1u, 0x00u, LIN_E_INVALID_POINTER);
     Lin_GetVersionInfo(NULL_PTR);
-    expect_det(5u, 0x01u, LIN_E_PARAM_POINTER);
+    expect_det(before_init + 2u, 0x01u, LIN_E_PARAM_POINTER);
 }
 
 int

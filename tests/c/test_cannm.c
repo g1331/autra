@@ -265,10 +265,11 @@ setUp(void)
     static const PduR_PBConfigType upper = {.transmit = &upper_tx, .transmit_count = 1u};
     LSduR_Init(&lower);
     PduR_Init(&upper);
-    notice    = NONE;
-    sent      = 0u;
-    dev_error = 0u;
-    admission = E_OK;
+    notice     = NONE;
+    sent       = 0u;
+    sm_timeout = 0u;
+    dev_error  = 0u;
+    admission  = E_OK;
     remote = cancelled = ready = withdrawn = wakes = 0u;
     runtime_errors                                 = 0u;
     CanNm_Init(&active);
@@ -842,6 +843,27 @@ test_pni_clear_before_and_after_confirmation(void)
     expect_notice(NONE);
 }
 
+/* SWS_CanNm_00064, SWS_CanNm_00065: fast burst overlaps within the normal cycle. */
+static void
+test_confirmation_stops_shared_timer(void)
+{
+    CanNm_ChannelConfigType selected = channel;
+    selected.pn_length               = 1u;
+    selected.immediate               = 2u;
+    selected.fast_cycle              = 1u;
+    selected.message_timeout         = 2u;
+    const CanNm_ConfigType config    = {&selected, 1u, &rx, 1u, FALSE};
+    CanNm_Init(&config);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanNm_NetworkRequest(NETWORK));
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+    LSduR_CanIfTxConfirmation(TX, E_OK);
+    tick(2u);
+    TEST_ASSERT_EQUAL_UINT(2u, sent);
+    TEST_ASSERT_EQUAL_UINT(0u, sm_timeout);
+    LSduR_CanIfTxConfirmation(TX, E_OK);
+}
+
 int
 main(void)
 {
@@ -860,5 +882,6 @@ main(void)
     RUN_TEST(test_SWS_CanNm_00005_repeat_message_uses_offset_and_cycle);
     RUN_TEST(test_SWS_CanNm_00124_only_prepare_sleep_restarts_on_rx);
     RUN_TEST(test_SWS_CanNm_00109_sleep_deadline_restarts_on_rx_and_successful_tx);
+    RUN_TEST(test_confirmation_stops_shared_timer);
     return UNITY_END();
 }

@@ -169,7 +169,7 @@ LINSM_CODE Std_ReturnType LinSM_RequestComMode(NetworkHandleType network, ComM_M
 
 /** Query the current ComM communication mode of a LIN network (SWS_LinSM_00122).
  * @param[in] network Configured LIN network handle.
- * @param[out] mode Caller-owned destination written on E_OK.
+ * @param[out] mode Receives the mode on E_OK or COMM_NO_COMMUNICATION before initialization if non-NULL.
  * @return E_OK on success, or E_NOT_OK on uninit, unknown network, or NULL pointer.
  * Preconditions: Module initialized.
  * Context: ComM or upper layer, outside LinSM exclusive areas.
@@ -181,7 +181,7 @@ LINSM_CODE Std_ReturnType LinSM_GetCurrentComMode(NetworkHandleType network, Com
 /** Request a master schedule table change on a LIN network in FULL_COM (SWS_LinSM_00113).
  * @param[in] network Configured LIN network handle.
  * @param[in] schedule Target schedule table handle (0 for NULL_SCHEDULE or configured table).
- * @return E_OK when accepted, or E_NOT_OK on uninit, unknown network, NO_COM, or invalid index.
+ * @return E_OK when accepted, or E_NOT_OK for invalid input, unavailable mode or conflicting transition.
  * Preconditions: Module initialized and channel is in LINSM_FULL_COM.
  * Context: BswM or application mode requester, outside LinSM exclusive areas.
  * Reentrancy: Reentrant for different networks.
@@ -191,7 +191,7 @@ LINSM_CODE Std_ReturnType LinSM_ScheduleRequest(NetworkHandleType network, LinIf
 
 /** Read a snapshot of a configured LIN network's LinSM state.
  * @param[in] network Configured LIN network handle.
- * @param[out] state Caller-owned destination written on E_OK.
+ * @param[out] state Receives the mode on E_OK or COMM_NO_COMMUNICATION before initialization if non-NULL.
  * @return E_OK on success, or E_NOT_OK on uninit, unknown network, or NULL pointer.
  * Preconditions: Module initialized and state is non-NULL.
  * Context: Diagnostic or observer outside LinSM exclusive areas.

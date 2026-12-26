@@ -117,14 +117,14 @@ typedef enum
     LINIF_PDU_INTERNAL = 2u  /**< Internal or slave-to-slave header only. */
 } LinIf_PduDirectionType;
 
-/** Schedule table run mode (ECUC_LinIf_00643). */
+/** Schedule table run mode (ECUC_LinIf_00034). */
 typedef enum
 {
     LINIF_RUN_CONTINUOUS = 0u, /**< Loops continuously from entry 0 after the final entry. */
-    LINIF_RUN_ONCE       = 1u  /**< Executes once and then returns to NULL_SCHEDULE. */
+    LINIF_RUN_ONCE       = 1u  /**< Runs to completion, then resumes the last continuous table if any. */
 } LinIf_RunModeType;
 
-/** Schedule table resume position (ECUC_LinIf_00642). */
+/** Schedule table resume position (ECUC_LinIf_00033). */
 typedef enum
 {
     LINIF_START_FROM_BEGINNING = 0u, /**< Restart at entry 0 whenever selected. */

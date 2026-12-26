@@ -98,6 +98,7 @@ typedef struct
 typedef struct
 {
     uint8              slot;       /**< Deadline rule slot in active mode. */
+    boolean            was_active; /**< Active flag captured together with start_tick. */
     boolean            is_start;   /**< TRUE if checkpoint starts this deadline rule. */
     boolean            is_stop;    /**< TRUE if checkpoint stops this deadline rule. */
     WdgM_CounterIdType counter;    /**< OS counter ID for tick query. */
@@ -121,6 +122,8 @@ typedef struct
 static const WdgM_ConfigType *wdgm_config WDGM_VAR_CLEARED;
 /** Active mode descriptor; protected by WDGM_STATE, set by Init/SetMode, cleared by DeInit. */
 static const WdgM_ModeConfigType *wdgm_active_mode WDGM_VAR_CLEARED;
+/** Invalidates pending counter reads on every mode reset, including switches back to the same mode. */
+static uint32 wdgm_mode_epoch WDGM_VAR_CLEARED;
 /** Current global supervision status; protected by WDGM_STATE, reset by Init/DeInit. */
 static WdgM_GlobalStatusType wdgm_global_status WDGM_VAR_CLEARED;
 /** Count of MainFunction cycles spent in EXPIRED; protected by WDGM_STATE, reset by Init. */
@@ -291,6 +294,7 @@ wdgm_mark_se_expired(uint8 se_slot, WdgM_SupervisedEntityIdType se_id)
 static WDGM_CODE void
 wdgm_reset_mode_trackers(void)
 {
+    ++wdgm_mode_epoch;
     for (uint8 i = 0u; i < WDGM_MAX_ALIVE_SUPERVISIONS; ++i)
     {
         wdgm_alive_states[i].indications = 0u;
@@ -471,13 +475,13 @@ wdgm_eval_alive_rules(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType *mod
                     wdgm_se_states[slot].local_status        = WDGM_LOCAL_STATUS_FAILED;
                 }
             }
+            else if (wdgm_se_states[slot].failed_alive_cycles >= wdgm_se_states[slot].failed_alive_tol)
+            {
+                wdgm_mark_se_expired(slot, rule->se_id);
+            }
             else
             {
                 ++wdgm_se_states[slot].failed_alive_cycles;
-                if (wdgm_se_states[slot].failed_alive_cycles > wdgm_se_states[slot].failed_alive_tol)
-                {
-                    wdgm_mark_se_expired(slot, rule->se_id);
-                }
             }
         }
         else if (wdgm_se_states[slot].local_status == WDGM_LOCAL_STATUS_FAILED)
@@ -585,6 +589,16 @@ wdgm_trigger_watchdogs(const WdgM_TriggerWorkType *work, uint8 count, boolean st
     }
 }
 
+/* WDGM_STATE is held. An OS query may have overlapped a mode change or a new start. */
+static WDGM_CODE boolean
+wdgm_deadline_current(const WdgM_DeadlineWorkType *work, uint32 epoch)
+{
+    return (epoch == wdgm_mode_epoch) && (wdgm_active_mode != NULL_PTR) &&
+        (work->slot < wdgm_active_mode->deadline_count) &&
+        (wdgm_deadline_states[work->slot].active == work->was_active) &&
+        (wdgm_deadline_states[work->slot].start_tick == work->start_tick);
+}
+
 static WDGM_CODE void
 wdgm_check_deadline_timeouts(void)
 {
@@ -592,6 +606,7 @@ wdgm_check_deadline_timeouts(void)
     uint8                      check_count = 0u;
     WdgM_GetElapsedValueFnType get_elapsed = NULL_PTR;
     SchM_Enter_WdgM_WDGM_STATE();
+    const uint32 epoch = wdgm_mode_epoch;
     if ((wdgm_config != NULL_PTR) && (wdgm_active_mode != NULL_PTR) && (wdgm_config->enable_timeout_detection == TRUE))
     {
         get_elapsed = wdgm_config->get_elapsed_value;
@@ -599,6 +614,7 @@ wdgm_check_deadline_timeouts(void)
         {
             if (wdgm_deadline_states[i].active == TRUE)
             {
+                checks[check_count].was_active = TRUE;
                 checks[check_count].slot       = i;
                 checks[check_count].counter    = wdgm_active_mode->deadlines[i].os_counter_id;
                 checks[check_count].start_tick = wdgm_deadline_states[i].start_tick;
@@ -616,9 +632,7 @@ wdgm_check_deadline_timeouts(void)
             if (get_elapsed(checks[i].counter, &base, &elapsed) == E_OK)
             {
                 SchM_Enter_WdgM_WDGM_STATE();
-                if ((wdgm_config != NULL_PTR) && (wdgm_active_mode != NULL_PTR) &&
-                    (checks[i].slot < wdgm_active_mode->deadline_count) &&
-                    (wdgm_deadline_states[checks[i].slot].active == TRUE) &&
+                if (wdgm_deadline_current(&checks[i], epoch) &&
                     (elapsed > wdgm_active_mode->deadlines[checks[i].slot].max_ticks))
                 {
                     const WdgM_SupervisedEntityIdType se_id   = wdgm_active_mode->deadlines[checks[i].slot].se_id;
@@ -638,13 +652,14 @@ static WDGM_CODE void
 wdgm_process_deadlines(
     const WdgM_DeadlineWorkType *dl_work,
     uint8                        dl_count,
+    uint32                       epoch,
     uint8                        se_slot,
     WdgM_SupervisedEntityIdType  se_id)
 {
     WdgM_GetCounterValueFnType get_counter = NULL_PTR;
     WdgM_GetElapsedValueFnType get_elapsed = NULL_PTR;
     SchM_Enter_WdgM_WDGM_STATE();
-    if (wdgm_config != NULL_PTR)
+    if ((wdgm_config != NULL_PTR) && (epoch == wdgm_mode_epoch))
     {
         get_counter = wdgm_config->get_counter_value;
         get_elapsed = wdgm_config->get_elapsed_value;
@@ -662,7 +677,7 @@ wdgm_process_deadlines(
             ? (get_counter(dl_work[i].counter, &now) == E_OK)
             : FALSE;
         SchM_Enter_WdgM_WDGM_STATE();
-        if ((wdgm_active_mode != NULL_PTR) && (dl_work[i].slot < wdgm_active_mode->deadline_count))
+        if (wdgm_deadline_current(&dl_work[i], epoch))
         {
             const WdgM_DeadlineSupervisionConfigType *rule = &wdgm_active_mode->deadlines[dl_work[i].slot];
             if ((dl_work[i].is_stop == TRUE) && (wdgm_deadline_states[dl_work[i].slot].active))
@@ -925,6 +940,7 @@ WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType C
     uint8                 dl_count = 0u;
     uint8                 se_slot  = WDGM_MAX_SUPERVISED_ENTITIES;
     SchM_Enter_WdgM_WDGM_STATE();
+    const uint32 epoch = wdgm_mode_epoch;
     if ((wdgm_config == NULL_PTR) || (wdgm_active_mode == NULL_PTR))
     {
         det_error = WDGM_E_UNINIT;
@@ -962,6 +978,7 @@ WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType C
                 if ((rule->se_id == SEID) &&
                     ((rule->start_cp_id == CheckpointID) || (rule->stop_cp_id == CheckpointID)))
                 {
+                    dl_work[dl_count].was_active = wdgm_deadline_states[i].active;
                     dl_work[dl_count].slot       = i;
                     dl_work[dl_count].is_start   = (rule->start_cp_id == CheckpointID);
                     dl_work[dl_count].is_stop    = (rule->stop_cp_id == CheckpointID);
@@ -977,7 +994,7 @@ WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType C
     SchM_Exit_WdgM_WDGM_STATE();
     if (status == E_OK)
     {
-        wdgm_process_deadlines(dl_work, dl_count, se_slot, SEID);
+        wdgm_process_deadlines(dl_work, dl_count, epoch, se_slot, SEID);
     }
     wdgm_report_det(det_enabled, WDGM_CHECKPOINT_ID, det_error);
     wdgm_report_runtime(WDGM_CHECKPOINT_ID, rt_error);

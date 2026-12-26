@@ -4,6 +4,7 @@
 #include "Lin.h"
 #include "LinIf.h"
 #include "LinSM.h"
+#include "LinSM_Cfg.h"
 #include "LinSM_Cbk.h"
 #include "SchM_BswM.h"
 #include "SchM_Lin.h"
@@ -120,11 +121,13 @@ Nm_EnableCommunication(NetworkHandleType network)
     return E_OK;
 }
 
+static uint8 last_det_api;
+
 Std_ReturnType
 Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
-    (void)ApiId;
+    last_det_api = ApiId;
     TEST_ASSERT_EQUAL_UINT16(LINSM_MODULE_ID, ModuleId);
     last_det_error = ErrorId;
     ++det_count;
@@ -231,6 +234,7 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
 
     /* Schedule request confirmed to BswM. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_ScheduleRequest(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_ScheduleRequest(0u, 1u)); /* Overwrite enabled. */
     LinSM_ChannelDiagStateType diag_st;
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &diag_st));
     TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, diag_st.mode);
@@ -251,6 +255,7 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
 
     /* Timeout test: request NO_COM without ticking LinIf -> retry then timeout -> NO_COM. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, COMM_NO_COMMUNICATION));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, 1u));
     LinSM_MainFunction();
     LinSM_MainFunction(); /* Retry 1 */
     TEST_ASSERT_EQUAL_UINT32(0u, runtime_errors);
@@ -417,10 +422,44 @@ test_reverse_pending_sleep(void)
     check_reversal(COMM_FULL_COMMUNICATION);
 }
 
+static void
+expect_uninit(uint32 count, uint8 api)
+{
+    if (LINSM_DEV_ERROR_DETECT == STD_OFF)
+    {
+        TEST_ASSERT_EQUAL_UINT32(0u, det_count);
+        return;
+    }
+    TEST_ASSERT_EQUAL_UINT32(count, det_count);
+    TEST_ASSERT_EQUAL_UINT8(api, last_det_api);
+    TEST_ASSERT_EQUAL_UINT8(LINSM_E_UNINIT, last_det_error);
+}
+
+/* Verifies: SWS_LinSM_00116, 00125, 00128, 00131, 00134, 00137, 00182 */
+static void
+test_preinit_det(void)
+{
+    ComM_ModeType mode = COMM_FULL_COMMUNICATION;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, 1u));
+    expect_uninit(1u, 0x10u);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_GetCurrentComMode(0u, &mode));
+    expect_uninit(2u, 0x11u);
+    TEST_ASSERT_EQUAL_UINT8(COMM_NO_COMMUNICATION, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_RequestComMode(0u, COMM_FULL_COMMUNICATION));
+    expect_uninit(3u, 0x12u);
+    LinSM_ScheduleRequestConfirmation(0u, 1u);
+    expect_uninit(4u, 0x20u);
+    LinSM_WakeupConfirmation(0u, TRUE);
+    expect_uninit(5u, 0x21u);
+    LinSM_GotoSleepConfirmation(0u, TRUE);
+    expect_uninit(6u, 0x22u);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_preinit_det);
     RUN_TEST(test_reverse_pending_wakeup);
     RUN_TEST(test_reverse_pending_sleep);
     RUN_TEST(test_linsm_full_com_schedule_sleep_and_timeout);
