@@ -192,7 +192,7 @@ OS_MEMMAP uint32 TargetCortexM_OsGetCat2SuspendDepth(void);
  * Reentrancy: non-reentrant; invoked at most once per shutdown sequence.
  * Ownership: scalar argument only.
  */
-OS_CODE void ShutdownHook(StatusType Error);
+OS_SEC_CODE void ShutdownHook(StatusType Error);
 
 /** Optional halt-loop observer invoked inside ShutdownOS when compiled with the loop hook enabled.
  * @param[in] iteration One-based iteration count of the post-hook endless halt loop.

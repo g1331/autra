@@ -26,7 +26,7 @@
 #error "Nested MemAcc memory section"
 #endif
 #define MEMACC_MEMMAP_VAR_ACTIVE
-#define MEMACC_VAR_CLEARED MEMMAP_DATA(".bss")
+#define MEMACC_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(MEMACC_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched MemAcc cleared-variable section"
 #endif
 #undef MEMACC_MEMMAP_VAR_ACTIVE
-#undef MEMACC_VAR_CLEARED
+#undef MEMACC_SEC_VAR_CLEARED
 #elif defined(MEMACC_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_START_SEC_CODE
@@ -42,7 +42,7 @@
 #error "Nested MemAcc memory section"
 #endif
 #define MEMACC_MEMMAP_CODE_ACTIVE
-#define MEMACC_CODE MEMMAP_CODE(".text")
+#define MEMACC_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(MEMACC_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_STOP_SEC_CODE
@@ -50,7 +50,7 @@
 #error "Unmatched MemAcc code section"
 #endif
 #undef MEMACC_MEMMAP_CODE_ACTIVE
-#undef MEMACC_CODE
+#undef MEMACC_SEC_CODE
 #elif defined(MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -58,7 +58,7 @@
 #error "Nested MemAcc memory section"
 #endif
 #define MEMACC_MEMMAP_CONFIG_ACTIVE
-#define MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define MEMACC_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(MEMACC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMACC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -66,7 +66,7 @@
 #error "Unmatched MemAcc config section"
 #endif
 #undef MEMACC_MEMMAP_CONFIG_ACTIVE
-#undef MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef MEMACC_SEC_CONFIG_DATA
 #else
 #error "MemAcc_MemMap requires exactly one supported marker"
 #endif

@@ -30,10 +30,10 @@ typedef struct
 
 #define FIM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const boolean            FiM_Triggered;
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventIdType    FiM_Events[FIM_EVENT_COUNT];
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT];
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType       FiM_Links[FIM_LINK_COUNT];
+extern FIM_SEC_CONFIG_DATA const boolean            FiM_Triggered;
+extern FIM_SEC_CONFIG_DATA const Dem_EventIdType    FiM_Events[FIM_EVENT_COUNT];
+extern FIM_SEC_CONFIG_DATA const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT];
+extern FIM_SEC_CONFIG_DATA const FiM_LinkType       FiM_Links[FIM_LINK_COUNT];
 #define FIM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
 #endif

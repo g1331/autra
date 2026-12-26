@@ -234,54 +234,54 @@ typedef struct
 /* All fields below are protected by DCM_STATE. Init resets the connection, but
  * preserves in-flight executors and publishers: reentrant callbacks must not start
  * a second non-reentrant ReadData or publish an older mode after a newer one. */
-static Dcm_WorkType dcm_work         DCM_VAR_CLEARED; /**< Only the MainFunction executor accesses it. */
-static Dcm_SecLevelType dcm_security DCM_VAR_CLEARED; /**< Active level of the connection owner. */
-static uint8 dcm_seed_row            DCM_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
+static Dcm_WorkType dcm_work         DCM_SEC_VAR_CLEARED; /**< Only the MainFunction executor accesses it. */
+static Dcm_SecLevelType dcm_security DCM_SEC_VAR_CLEARED; /**< Active level of the connection owner. */
+static uint8 dcm_seed_row            DCM_SEC_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
 /** Per-level invalid keys and delay, retained across sessions. */
-static Dcm_AttemptType dcm_attempts[DCM_SECURITY_CAPACITY] DCM_VAR_CLEARED;
+static Dcm_AttemptType dcm_attempts[DCM_SECURITY_CAPACITY] DCM_SEC_VAR_CLEARED;
 /** Per-routine sequence state, reset with its session. */
-static Dcm_RoutineStateType dcm_routines[DCM_ROUTINE_CAPACITY] DCM_VAR_CLEARED;
+static Dcm_RoutineStateType dcm_routines[DCM_ROUTINE_CAPACITY] DCM_SEC_VAR_CLEARED;
 static const Dcm_ControlConfigType *control_binding
-    DCM_VAR_CLEARED; /**< Owner of the pending or restricted network, retained for Init restoration.
-                      */
-static uint8 pending_control           DCM_VAR_CLEARED; /**< Pending DSD confirmation. */
-static uint8 publish_control           DCM_VAR_CLEARED; /**< Confirmed action awaiting publication. */
-static Dcm_ProgConditionsType retained DCM_VAR_CLEARED; /**< Copied for the serialized publisher. */
-static uint8 disabled_groups           DCM_VAR_CLEARED; /**< Normal and NM groups needing restoration. */
-static boolean dcm_dtc_off             DCM_VAR_CLEARED; /**< Default session publication restores Dem reporting. */
-static boolean dcm_clear_pending       DCM_VAR_CLEARED; /**< Drain Dem's completion even after TP failure. */
-static boolean dcm_clear_silent        DCM_VAR_CLEARED; /**< TP failure prevents further responses. */
-static uint32 dcm_clear_wait           DCM_VAR_CLEARED; /**< Ticks until the next NRC 0x78 is due. */
-static const Dcm_ConfigType *dcm_configuration DCM_VAR_CLEARED; /**< Selected immutable configuration. */
-static Dcm_StateType dcm_s                     DCM_VAR_CLEARED; /**< Current request phase; Init resets. */
-static uint8 dcm_request[DCM_BUFFER_CAPACITY] DCM_VAR_CLEARED;  /**< Rx bytes; Init retires their length. */
-static uint8 dcm_response[DCM_BUFFER_CAPACITY] DCM_VAR_CLEARED; /**< Tx bytes; owned until confirmation. */
-static PduLengthType request_length  DCM_VAR_CLEARED;           /**< Reserved Rx size; Init resets. */
-static PduLengthType dcm_received    DCM_VAR_CLEARED;           /**< Copied Rx bytes; Init resets. */
-static PduLengthType response_length DCM_VAR_CLEARED;           /**< Completed Tx size; Init resets. */
-static PduLengthType dcm_copied      DCM_VAR_CLEARED;           /**< Tx copy cursor; Init resets. */
-static PduLengthType confirmed       DCM_VAR_CLEARED;           /**< Tx retry boundary; Init resets. */
-static boolean active_enabled        DCM_VAR_CLEARED;           /**< ActiveDiagnostic switch; Init enables. */
-static boolean dcm_diagnostic        DCM_VAR_CLEARED;           /**< Diagnostic demand; Init clears. */
-static uint8                         communication[CANTP_CONNECTION_CAPACITY] DCM_VAR_CLEARED; /**< Connection mode. */
-static uint32 active_connection      DCM_VAR_CLEARED;       /**< Admitted request and session owner. */
-static PduIdType active_receive      DCM_VAR_CLEARED;       /**< Actual PDU ID of the reserved request. */
-static Dcm_SesCtrlType dcm_ses       DCM_VAR_CLEARED;       /**< Active session; Init selects default. */
-static Dcm_SesCtrlType dcm_pending_session DCM_VAR_CLEARED; /**< Session awaiting successful completion. */
-static boolean session_change_cancelled    DCM_VAR_CLEARED; /**< Reset veto for this request; Init clears. */
-static uint32 s3_remaining                 DCM_VAR_CLEARED; /**< Idle session ticks; Init resets. */
-static uint16 p2_remaining                 DCM_VAR_CLEARED; /**< FullCom wait ticks; Init resets. */
-static uint32 dcm_generation               DCM_VAR_CLEARED; /**< Request identity; Init and Rx advance. */
-static Dcm_LowerType dcm_lower             DCM_VAR_CLEARED; /**< Reserved TP lifetime; see above. */
-static PduIdType dcm_lower_transmit        DCM_VAR_CLEARED; /**< Reserved confirmation ID; Init preserves. */
+    DCM_SEC_VAR_CLEARED; /**< Owner of the pending or restricted network, retained for Init restoration.
+                          */
+static uint8 pending_control           DCM_SEC_VAR_CLEARED; /**< Pending DSD confirmation. */
+static uint8 publish_control           DCM_SEC_VAR_CLEARED; /**< Confirmed action awaiting publication. */
+static Dcm_ProgConditionsType retained DCM_SEC_VAR_CLEARED; /**< Copied for the serialized publisher. */
+static uint8 disabled_groups           DCM_SEC_VAR_CLEARED; /**< Normal and NM groups needing restoration. */
+static boolean dcm_dtc_off             DCM_SEC_VAR_CLEARED; /**< Default session publication restores Dem reporting. */
+static boolean dcm_clear_pending       DCM_SEC_VAR_CLEARED; /**< Drain Dem's completion even after TP failure. */
+static boolean dcm_clear_silent        DCM_SEC_VAR_CLEARED; /**< TP failure prevents further responses. */
+static uint32 dcm_clear_wait           DCM_SEC_VAR_CLEARED; /**< Ticks until the next NRC 0x78 is due. */
+static const Dcm_ConfigType *dcm_configuration DCM_SEC_VAR_CLEARED; /**< Selected immutable configuration. */
+static Dcm_StateType dcm_s                     DCM_SEC_VAR_CLEARED; /**< Current request phase; Init resets. */
+static uint8 dcm_request[DCM_BUFFER_CAPACITY] DCM_SEC_VAR_CLEARED;  /**< Rx bytes; Init retires their length. */
+static uint8 dcm_response[DCM_BUFFER_CAPACITY] DCM_SEC_VAR_CLEARED; /**< Tx bytes; owned until confirmation. */
+static PduLengthType request_length  DCM_SEC_VAR_CLEARED;           /**< Reserved Rx size; Init resets. */
+static PduLengthType dcm_received    DCM_SEC_VAR_CLEARED;           /**< Copied Rx bytes; Init resets. */
+static PduLengthType response_length DCM_SEC_VAR_CLEARED;           /**< Completed Tx size; Init resets. */
+static PduLengthType dcm_copied      DCM_SEC_VAR_CLEARED;           /**< Tx copy cursor; Init resets. */
+static PduLengthType confirmed       DCM_SEC_VAR_CLEARED;           /**< Tx retry boundary; Init resets. */
+static boolean active_enabled        DCM_SEC_VAR_CLEARED;           /**< ActiveDiagnostic switch; Init enables. */
+static boolean dcm_diagnostic        DCM_SEC_VAR_CLEARED;           /**< Diagnostic demand; Init clears. */
+static uint8                    communication[CANTP_CONNECTION_CAPACITY] DCM_SEC_VAR_CLEARED; /**< Connection mode. */
+static uint32 active_connection DCM_SEC_VAR_CLEARED;            /**< Admitted request and session owner. */
+static PduIdType active_receive DCM_SEC_VAR_CLEARED;            /**< Actual PDU ID of the reserved request. */
+static Dcm_SesCtrlType dcm_ses  DCM_SEC_VAR_CLEARED;            /**< Active session; Init selects default. */
+static Dcm_SesCtrlType dcm_pending_session DCM_SEC_VAR_CLEARED; /**< Session awaiting successful completion. */
+static boolean session_change_cancelled    DCM_SEC_VAR_CLEARED; /**< Reset veto for this request; Init clears. */
+static uint32 s3_remaining                 DCM_SEC_VAR_CLEARED; /**< Idle session ticks; Init resets. */
+static uint16 p2_remaining                 DCM_SEC_VAR_CLEARED; /**< FullCom wait ticks; Init resets. */
+static uint32 dcm_generation               DCM_SEC_VAR_CLEARED; /**< Request identity; Init and Rx advance. */
+static Dcm_LowerType dcm_lower             DCM_SEC_VAR_CLEARED; /**< Reserved TP lifetime; see above. */
+static PduIdType dcm_lower_transmit        DCM_SEC_VAR_CLEARED; /**< Reserved confirmation ID; Init preserves. */
 /* Publication revisions are monotonic. One publisher drains the latest state;
  * a callback may change it, but may not recursively flush it out of order. */
-static boolean dcm_publishing     DCM_VAR_CLEARED; /**< Publication owner; Init preserves. */
-static uint32 initialization      DCM_VAR_CLEARED; /**< Authentication revision; Init advances. */
-static uint32 session_revision    DCM_VAR_CLEARED; /**< Session publication; Init advances. */
-static uint32 pending_active      DCM_VAR_CLEARED; /**< Per-request effects; publisher drains each. */
-static uint32 diagnostic_revision DCM_VAR_CLEARED; /**< Every request/transition; Init advances. */
-static Dcm_ActorsType dcm_actors  DCM_VAR_CLEARED; /**< DCM_STATE; preserved by Init. */
+static boolean dcm_publishing     DCM_SEC_VAR_CLEARED; /**< Publication owner; Init preserves. */
+static uint32 initialization      DCM_SEC_VAR_CLEARED; /**< Authentication revision; Init advances. */
+static uint32 session_revision    DCM_SEC_VAR_CLEARED; /**< Session publication; Init advances. */
+static uint32 pending_active      DCM_SEC_VAR_CLEARED; /**< Per-request effects; publisher drains each. */
+static uint32 diagnostic_revision DCM_SEC_VAR_CLEARED; /**< Every request/transition; Init advances. */
+static Dcm_ActorsType dcm_actors  DCM_SEC_VAR_CLEARED; /**< DCM_STATE; preserved by Init. */
 #define DCM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dcm_MemMap.h"
 
@@ -299,12 +299,12 @@ static Dcm_ActorsType dcm_actors  DCM_VAR_CLEARED; /**< DCM_STATE; preserved by 
 #if (DCM_DEV_ERROR_DETECT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReportStoreError(void)
 {
     (void)Det_ReportError(DCM_MODULE_ID, 0u, DCM_API_STORE, DCM_E_SET_PROG_CONDITIONS_FAIL);
 }
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReportInitError(void)
 {
     (void)Det_ReportError(DCM_MODULE_ID, 0u, DCM_API_INIT, DCM_E_INIT_FAILED);
@@ -314,11 +314,11 @@ Dcm_ReportInitError(void)
 #else
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReportStoreError(void)
 {
 }
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReportInitError(void)
 {
 }
@@ -328,7 +328,7 @@ Dcm_ReportInitError(void)
 #if (DCM_DEM_SUPPORT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_RestoreDtcSetting(uint8 client)
 {
     (void)Dem_EnableDTCSetting(client);
@@ -338,7 +338,7 @@ Dcm_RestoreDtcSetting(uint8 client)
 #else
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_RestoreDtcSetting(uint8 client)
 {
     (void)client;
@@ -348,7 +348,7 @@ Dcm_RestoreDtcSetting(uint8 client)
 #endif
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Lock(void)
 {
     dcm_security = DCM_SEC_LEV_LOCKED;
@@ -359,7 +359,7 @@ Dcm_Lock(void)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_SetSession(Dcm_SesCtrlType next)
 {
     Dcm_Lock();
@@ -389,7 +389,7 @@ Dcm_SetSession(Dcm_SesCtrlType next)
     ++session_revision;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Release(void)
 {
     pending_control = 0u;
@@ -408,14 +408,14 @@ Dcm_Release(void)
     }
 }
 
-static DCM_CODE const Dcm_ConnectionConfigType *
+static DCM_SEC_CODE const Dcm_ConnectionConfigType *
 Dcm_ActiveConnection(void)
 {
     return &dcm_configuration->connections[active_connection];
 }
 
 /* Called only while holding DCM_STATE; claims each effect before its external call. */
-static DCM_CODE Dcm_PublicationType
+static DCM_SEC_CODE Dcm_PublicationType
 Dcm_NextPublication(void)
 {
     Dcm_PublicationType effect = {.kind = DCM_PUBLISH_NONE};
@@ -483,7 +483,7 @@ Dcm_NextPublication(void)
     return effect;
 }
 
-static DCM_CODE Std_ReturnType
+static DCM_SEC_CODE Std_ReturnType
 Dcm_Store(const Dcm_ControlConfigType *binding, const Dcm_ProgConditionsType *conditions)
 {
     const Std_ReturnType status = binding->store(DCM_INITIAL, conditions);
@@ -494,7 +494,7 @@ Dcm_Store(const Dcm_ControlConfigType *binding, const Dcm_ProgConditionsType *co
     return status;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ConfirmControl(void)
 {
     publish_control = pending_control;
@@ -514,7 +514,7 @@ Dcm_ConfirmControl(void)
     pending_control = 0u;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_PublishControl(const Dcm_PublicationType *effect)
 {
     if (effect->control <= 12u)
@@ -565,7 +565,7 @@ Dcm_PublishControl(const Dcm_PublicationType *effect)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Publish(void)
 {
     boolean owner = FALSE;
@@ -624,14 +624,14 @@ Dcm_Publish(void)
 }
 
 /* ISO availability identifiers occupy every 0x20th position in these OBD DID families. */
-static DCM_CODE boolean
+static DCM_SEC_CODE boolean
 Dcm_IsAvailability(uint16 did)
 {
     return (((did & DCM_DID_FAMILY) == DCM_OBD_DATA) || ((did & DCM_DID_FAMILY) == DCM_OBD_INFO)) &&
         ((did % DCM_OBD_BLOCK) == 0u);
 }
 
-static DCM_CODE boolean
+static DCM_SEC_CODE boolean
 Dcm_ValidServiceTables(const Dcm_UdsConfigType *uds)
 {
     return (uds == NULL_PTR) ||
@@ -644,7 +644,7 @@ Dcm_ValidServiceTables(const Dcm_UdsConfigType *uds)
          (uds->p2_star_ticks > 0u));
 }
 
-static DCM_CODE boolean
+static DCM_SEC_CODE boolean
 Dcm_MatchesReception(const Dcm_ConnectionConfigType *connection, PduIdType id)
 {
     boolean matches = (connection->receive == id);
@@ -660,7 +660,7 @@ Dcm_MatchesReception(const Dcm_ConnectionConfigType *connection, PduIdType id)
 
 /* Called inside DCM_STATE. A protocol can admit one request at a time.
  * An extended session and its ComM demand stay with the connection that opened it. */
-static DCM_CODE uint32
+static DCM_SEC_CODE uint32
 Dcm_ReceptionConnection(PduIdType id)
 {
     uint32 selected = CANTP_CONNECTION_CAPACITY;
@@ -683,7 +683,7 @@ Dcm_ReceptionConnection(PduIdType id)
     return selected;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Negative(Dcm_WorkType *work, Dcm_NegativeResponseCodeType code)
 {
     work->response[0]        = DCM_NEGATIVE;
@@ -692,7 +692,7 @@ Dcm_Negative(Dcm_WorkType *work, Dcm_NegativeResponseCodeType code)
     work->message.resDataLen = 2u;
 }
 
-static DCM_CODE boolean
+static DCM_SEC_CODE boolean
 Dcm_Current(uint32 expected)
 {
     boolean current;
@@ -702,7 +702,7 @@ Dcm_Current(uint32 expected)
     return current;
 }
 
-static DCM_CODE Dcm_ReadDidConfigType
+static DCM_SEC_CODE Dcm_ReadDidConfigType
 Dcm_ReadEntry(const Dcm_WorkType *work, uint16 did)
 {
     const Dcm_UdsConfigType *uds   = work->configuration->uds;
@@ -731,7 +731,7 @@ Dcm_ReadEntry(const Dcm_WorkType *work, uint16 did)
 
 /* Availability DIDs advertise the identifiers in their block. The last bit
  * also advertises the next block when a later DID in the family exists. */
-static DCM_CODE uint32
+static DCM_SEC_CODE uint32
 Dcm_AvailabilityBit(uint16 block, uint16 did)
 {
     uint32 result = 0u;
@@ -744,7 +744,7 @@ Dcm_AvailabilityBit(uint16 block, uint16 did)
     return result;
 }
 
-static DCM_CODE uint32
+static DCM_SEC_CODE uint32
 Dcm_Availability(const Dcm_WorkType *work, uint16 did)
 {
     uint32 mask = 0u;
@@ -770,7 +770,7 @@ Dcm_Availability(const Dcm_WorkType *work, uint16 did)
     return mask;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReadValue(Dcm_WorkType *work, uint16 did)
 {
     const Dcm_MsgLenType offset = work->message.resDataLen;
@@ -813,7 +813,7 @@ Dcm_ReadValue(Dcm_WorkType *work, uint16 did)
     }
 }
 
-static DCM_CODE Dcm_MsgLenType
+static DCM_SEC_CODE Dcm_MsgLenType
 Dcm_ReadSize(const Dcm_WorkType *work, uint16 did)
 {
     Dcm_MsgLenType size = 0u;
@@ -836,7 +836,7 @@ Dcm_ReadSize(const Dcm_WorkType *work, uint16 did)
     return size;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReadData(Dcm_WorkType *work)
 {
     if ((work->message.reqDataLen < 2u) || ((work->message.reqDataLen % 2u) != 0u) ||
@@ -882,7 +882,7 @@ Dcm_ReadData(Dcm_WorkType *work)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_SessionRequest(Dcm_WorkType *work)
 {
     if (work->message.reqDataLen == 0u)
@@ -912,20 +912,20 @@ Dcm_SessionRequest(Dcm_WorkType *work)
     }
 }
 
-static DCM_CODE uint16
+static DCM_SEC_CODE uint16
 Dcm_U16(const uint8 *bytes)
 {
     return ((uint16)bytes[0] * 256u) + bytes[1];
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Positive(Dcm_WorkType *work, Dcm_MsgLenType length)
 {
     work->response[0]        = work->request[0] + 0x40u;
     work->message.resDataLen = length;
 }
 
-static DCM_CODE Dcm_NegativeResponseCodeType
+static DCM_SEC_CODE Dcm_NegativeResponseCodeType
 Dcm_Access(const Dcm_WorkType *work, const Dcm_AccessType *access, Dcm_NegativeResponseCodeType session_error)
 {
     Dcm_NegativeResponseCodeType result = 0u;
@@ -944,7 +944,7 @@ Dcm_Access(const Dcm_WorkType *work, const Dcm_AccessType *access, Dcm_NegativeR
     return result;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_WriteData(Dcm_WorkType *work)
 {
     const Dcm_UdsConfigType     *uds   = work->configuration->uds;
@@ -991,7 +991,7 @@ Dcm_WriteData(Dcm_WorkType *work)
 
 /* Only DCM_STATE protects the attempts and seed sequence. Callback results from
  * the same request may update attempts, but a session reset vetoes unlocking. */
-static DCM_CODE Dcm_NegativeResponseCodeType
+static DCM_SEC_CODE Dcm_NegativeResponseCodeType
 Dcm_KeyResult(const Dcm_WorkType *work, uint8 row, Std_ReturnType status, Dcm_NegativeResponseCodeType error)
 {
     const Dcm_SecurityConfigType *entry = &work->configuration->uds->security[row];
@@ -1035,7 +1035,7 @@ Dcm_KeyResult(const Dcm_WorkType *work, uint8 row, Std_ReturnType status, Dcm_Ne
     return result;
 }
 
-static DCM_CODE Dcm_NegativeResponseCodeType
+static DCM_SEC_CODE Dcm_NegativeResponseCodeType
 Dcm_SeedOrKey(Dcm_WorkType *work, uint8 row, boolean seed)
 {
     const Dcm_SecurityConfigType *entry   = &work->configuration->uds->security[row];
@@ -1100,7 +1100,7 @@ Dcm_SeedOrKey(Dcm_WorkType *work, uint8 row, boolean seed)
     return error;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_SecurityAccess(Dcm_WorkType *work)
 {
     const Dcm_UdsConfigType *uds         = work->configuration->uds;
@@ -1148,7 +1148,7 @@ Dcm_SecurityAccess(Dcm_WorkType *work)
     }
 }
 
-static DCM_CODE Dcm_NegativeResponseCodeType
+static DCM_SEC_CODE Dcm_NegativeResponseCodeType
 Dcm_InvokeRoutine(Dcm_WorkType *work, uint16 row, uint8 subfunction)
 {
     const Dcm_RoutineConfigType *routine = &work->configuration->uds->routines[row];
@@ -1217,7 +1217,7 @@ Dcm_InvokeRoutine(Dcm_WorkType *work, uint16 row, uint8 subfunction)
     return error;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_RoutineControl(Dcm_WorkType *work)
 {
     const Dcm_UdsConfigType     *uds = work->configuration->uds;
@@ -1262,7 +1262,7 @@ Dcm_RoutineControl(Dcm_WorkType *work)
 #if (DCM_DEM_SUPPORT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReadDtcRecords(Dcm_WorkType *work, uint8 client, uint16 count)
 {
     Dcm_MsgContextType  *msg    = &work->message;
@@ -1303,7 +1303,7 @@ Dcm_ReadDtcRecords(Dcm_WorkType *work, uint8 client, uint16 count)
 #if (DCM_SNAPSHOT_SUPPORT == STD_ON)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE Std_ReturnType
+static DCM_SEC_CODE Std_ReturnType
 Dcm_CopyFrames(Dcm_MsgContextType *msg, uint8 client, uint32 *length)
 {
     uint32         size   = 0u;
@@ -1337,7 +1337,7 @@ Dcm_CopyFrames(Dcm_MsgContextType *msg, uint8 client, uint32 *length)
     return result;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
 {
     Dcm_MsgContextType *const msg = &work->message;
@@ -1394,7 +1394,7 @@ Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
 #else
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
 {
     (void)client;
@@ -1405,7 +1405,7 @@ Dcm_ReadSnapshot(Dcm_WorkType *work, uint8 client)
 #endif
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ReadDtcInformation(Dcm_WorkType *work, uint8 client)
 {
     Dcm_MsgContextType   *msg   = &work->message;
@@ -1452,7 +1452,7 @@ Dcm_ReadDtcInformation(Dcm_WorkType *work, uint8 client)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ClearDtc(Dcm_WorkType *work, uint8 client)
 {
     const Dcm_MsgContextType    *msg   = &work->message;
@@ -1500,7 +1500,7 @@ Dcm_ClearDtc(Dcm_WorkType *work, uint8 client)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_DtcSetting(Dcm_WorkType *work, uint8 client)
 {
     Dcm_MsgContextType *msg = &work->message;
@@ -1526,7 +1526,7 @@ Dcm_DtcSetting(Dcm_WorkType *work, uint8 client)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_DispatchDem(Dcm_WorkType *work)
 {
     const uint8 client = work->configuration->uds->dem_client;
@@ -1551,7 +1551,7 @@ Dcm_DispatchDem(Dcm_WorkType *work)
 #else
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_DispatchDem(Dcm_WorkType *work)
 {
     Dcm_Negative(work, DCM_E_SERVICENOTSUPPORTED);
@@ -1561,7 +1561,7 @@ Dcm_DispatchDem(Dcm_WorkType *work)
 #endif
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
-static DCM_CODE const Dcm_ServiceConfigType *
+static DCM_SEC_CODE const Dcm_ServiceConfigType *
 Dcm_ExtendedService(const Dcm_WorkType *work)
 {
     const Dcm_UdsConfigType     *uds     = work->configuration->uds;
@@ -1579,7 +1579,7 @@ Dcm_ExtendedService(const Dcm_WorkType *work)
     return service;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_RestartRequest(Dcm_WorkType *work, const Dcm_ControlConfigType *binding, uint8 sid, uint8 sub)
 {
     const boolean programming = sid == DCM_SID_SESSION;
@@ -1622,7 +1622,7 @@ Dcm_RestartRequest(Dcm_WorkType *work, const Dcm_ControlConfigType *binding, uin
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ControlRequest(Dcm_WorkType *work)
 {
     const Dcm_ControlConfigType *binding = work->configuration->uds->control;
@@ -1670,7 +1670,7 @@ Dcm_ControlRequest(Dcm_WorkType *work)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_DispatchExtended(Dcm_WorkType *work, const Dcm_ServiceConfigType *service)
 {
     const uint8                  sid             = service->sid;
@@ -1730,7 +1730,7 @@ Dcm_DispatchExtended(Dcm_WorkType *work, const Dcm_ServiceConfigType *service)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ProcessBase(Dcm_WorkType *work)
 {
     if (((work->request[0] == DCM_SID_SESSION) || (work->request[0] == DCM_SID_TESTER)) &&
@@ -1779,7 +1779,7 @@ Dcm_ProcessBase(Dcm_WorkType *work)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Process(Dcm_WorkType *work)
 {
     const Dcm_ServiceConfigType *service = Dcm_ExtendedService(work);
@@ -1799,7 +1799,7 @@ Dcm_Process(Dcm_WorkType *work)
 
 /* Called inside DCM_STATE; the resulting payloads belong only to
  * this executor. */
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_PrepareWork(void)
 {
     Dcm_WorkType *const work = &dcm_work;
@@ -1841,7 +1841,7 @@ Dcm_PrepareWork(void)
 }
 
 /* Called inside DCM_STATE. A pending confirmation keeps the Rx request reserved. */
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_SettleClear(void)
 {
     const Dcm_WorkType *const work = &dcm_work;
@@ -1876,7 +1876,7 @@ Dcm_SettleClear(void)
 }
 
 /* SWS_Dcm_00001: silence these negative results for functional requests. */
-static DCM_CODE boolean
+static DCM_SEC_CODE boolean
 Dcm_Suppressed(const Dcm_WorkType *work)
 {
     boolean suppressed = (work->message.msgAddInfo.suppressPosResponse == 1u);
@@ -1891,7 +1891,7 @@ Dcm_Suppressed(const Dcm_WorkType *work)
     return suppressed;
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_CompleteWork(void)
 {
     const Dcm_WorkType *const work = &dcm_work;
@@ -1946,7 +1946,7 @@ Dcm_CompleteWork(void)
     SchM_Exit_Dcm_DCM_STATE();
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_ProcessRequest(void)
 {
     boolean process = FALSE;
@@ -1966,7 +1966,7 @@ Dcm_ProcessRequest(void)
 
 /* An admitted Dem clear survives a failed transport response. Poll
  * it to completion so the Dem client can serve the next request. */
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_FinishResponse(boolean success)
 {
     if ((pending_control != 0u) && success)
@@ -1992,7 +1992,7 @@ Dcm_FinishResponse(boolean success)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_TransmitResponse(void)
 {
     boolean     send = FALSE;
@@ -2038,7 +2038,7 @@ Dcm_TransmitResponse(void)
     }
 }
 
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_Mode(uint8 NetworkId, uint8 mode)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2061,7 +2061,7 @@ Dcm_Mode(uint8 NetworkId, uint8 mode)
 #include "Dcm_MemMap.h"
 /* Dcm_Init has established the selected connection. Keep the response reserved
  * until ComM grants FullCom. Only a successful confirmation consumes the record. */
-static DCM_CODE void
+static DCM_SEC_CODE void
 Dcm_WarmStart(const Dcm_ProgConditionsType *prog)
 {
     const Dcm_ControlConfigType *binding = dcm_configuration->uds->control;
@@ -2115,7 +2115,7 @@ Dcm_WarmStart(const Dcm_ProgConditionsType *prog)
 #define DCM_START_SEC_CODE
 #include "Dcm_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_Init(const Dcm_ConfigType *ConfigPtr)
 {
     Dcm_ProgConditionsType prog  = {0};
@@ -2186,7 +2186,7 @@ Dcm_Init(const Dcm_ConfigType *ConfigPtr)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
  * error controls. */
-DCM_CODE Std_ReturnType
+DCM_SEC_CODE Std_ReturnType
 Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2200,7 +2200,7 @@ Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
  * error controls. */
-DCM_CODE Std_ReturnType
+DCM_SEC_CODE Std_ReturnType
 Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2214,7 +2214,7 @@ Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
  * error controls. */
-DCM_CODE Std_ReturnType
+DCM_SEC_CODE Std_ReturnType
 Dcm_ResetToDefaultSession(void)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2237,7 +2237,7 @@ Dcm_ResetToDefaultSession(void)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and
  * error controls. */
-DCM_CODE Std_ReturnType
+DCM_SEC_CODE Std_ReturnType
 Dcm_SetActiveDiagnostic(boolean active)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2250,7 +2250,7 @@ Dcm_SetActiveDiagnostic(boolean active)
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE BufReq_ReturnType
+DCM_SEC_CODE BufReq_ReturnType
 Dcm_StartOfReception(PduIdType id, const PduInfoType *info, PduLengthType TpSduLength, PduLengthType *bufferSizePtr)
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
@@ -2286,7 +2286,7 @@ Dcm_StartOfReception(PduIdType id, const PduInfoType *info, PduLengthType TpSduL
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE BufReq_ReturnType
+DCM_SEC_CODE BufReq_ReturnType
 Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr)
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
@@ -2316,7 +2316,7 @@ Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizeP
 }
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_TpRxIndication(PduIdType id, Std_ReturnType result)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2355,7 +2355,7 @@ Dcm_TpRxIndication(PduIdType id, Std_ReturnType result)
 #include "Dcm_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
  * supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_MainFunction(void)
 {
     boolean owner = FALSE;
@@ -2411,7 +2411,7 @@ Dcm_MainFunction(void)
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
  * supported library service. */
-DCM_CODE BufReq_ReturnType
+DCM_SEC_CODE BufReq_ReturnType
 Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *availableDataPtr)
 {
     BufReq_ReturnType result = BUFREQ_E_NOT_OK;
@@ -2480,7 +2480,7 @@ Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
  * supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     SchM_Enter_Dcm_DCM_STATE();
@@ -2502,7 +2502,7 @@ Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result)
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
  * supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_ComM_NoComModeEntered(uint8 NetworkId)
 {
     Dcm_Mode(NetworkId, DCM_NO_COM);
@@ -2510,7 +2510,7 @@ Dcm_ComM_NoComModeEntered(uint8 NetworkId)
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
  * supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_ComM_SilentComModeEntered(uint8 NetworkId)
 {
     Dcm_Mode(NetworkId, DCM_SILENT_COM);
@@ -2518,7 +2518,7 @@ Dcm_ComM_SilentComModeEntered(uint8 NetworkId)
 
 /* MR12 RULE 8.7 VIOLATION: the no-diagnostic package retains this
  * supported library service. */
-DCM_CODE void
+DCM_SEC_CODE void
 Dcm_ComM_FullComModeEntered(uint8 NetworkId)
 {
     Dcm_Mode(NetworkId, DCM_FULL_COM);

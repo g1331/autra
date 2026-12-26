@@ -25,7 +25,7 @@
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_VAR_ACTIVE
-#define DEM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define DEM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -33,7 +33,7 @@
 #error "Unmatched Dem cleared-variable section"
 #endif
 #undef DEM_MEMMAP_VAR_ACTIVE
-#undef DEM_VAR_CLEARED
+#undef DEM_SEC_VAR_CLEARED
 #elif defined(DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -42,7 +42,7 @@
 #endif
 #define DEM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define DEM_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -51,7 +51,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef DEM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef DEM_SEC_CONFIG_DATA
 #elif defined(DEM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_START_SEC_CODE
@@ -59,7 +59,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested Dem memory section"
 #endif
 #define DEM_MEMMAP_CODE_ACTIVE
-#define DEM_CODE MEMMAP_CODE(".text")
+#define DEM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(DEM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DEM_STOP_SEC_CODE
@@ -67,7 +67,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched Dem code section"
 #endif
 #undef DEM_MEMMAP_CODE_ACTIVE
-#undef DEM_CODE
+#undef DEM_SEC_CODE
 #else
 #error "Dem_MemMap requires exactly one supported marker"
 #endif

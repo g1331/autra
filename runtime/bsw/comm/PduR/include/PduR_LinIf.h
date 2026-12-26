@@ -52,7 +52,7 @@
  * Reentrancy: Reentrant for different PDU IDs; non-reentrant for the same PDU ID.
  * Ownership: The descriptor and payload are forwarded before return; PduR retains neither.
  */
-PDUR_CODE void PduR_LinIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE void PduR_LinIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Forward a LinIf transmit completion using the configured upper handle (SWS_PduR_00365).
  * @param[in] TxPduId A configured lower Tx handle.
@@ -64,7 +64,7 @@ PDUR_CODE void PduR_LinIfRxIndication(PduIdType RxPduId, const PduInfoType *PduI
  * Reentrancy: Reentrant for different PDU IDs; non-reentrant for the same PDU ID.
  * Ownership: None.
  */
-PDUR_CODE void PduR_LinIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+PDUR_SEC_CODE void PduR_LinIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 /** Ask the upper callback to fill a LinIf transmit buffer (SWS_PduR_00369).
  * @param[in] TxPduId A configured lower Tx handle.
@@ -75,7 +75,7 @@ PDUR_CODE void PduR_LinIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result
  * Reentrancy: Reentrant for different PDU IDs; non-reentrant for the same PDU ID.
  * Ownership: No pointer is retained.
  */
-PDUR_CODE Std_ReturnType PduR_LinIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE Std_ReturnType PduR_LinIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

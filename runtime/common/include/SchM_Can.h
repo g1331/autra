@@ -61,7 +61,7 @@
  * Reentrancy: not reentrant.
  * Ownership: Callbacks run outside CAN_STATE; no pointer is retained.
  */
-SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Read(void);
+SCHM_CAN_LINKAGE CAN_SEC_CODE void Can_MainFunction_Read(void);
 
 /** Publish a pending transmit confirmation to CanIf.
  * @par Return
@@ -71,7 +71,7 @@ SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Read(void);
  * Reentrancy: not reentrant.
  * Ownership: Callbacks run outside CAN_STATE; no pointer is retained.
  */
-SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Write(void);
+SCHM_CAN_LINKAGE CAN_SEC_CODE void Can_MainFunction_Write(void);
 
 /** Publish a pending controller mode transition to CanIf.
  * @par Return
@@ -81,7 +81,7 @@ SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Write(void);
  * Reentrancy: not reentrant.
  * Ownership: Callbacks run outside CAN_STATE; no pointer is retained.
  */
-SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Wakeup(void);
+SCHM_CAN_LINKAGE CAN_SEC_CODE void Can_MainFunction_Wakeup(void);
 
 /** Publish a pending bus-off event once to CanIf.
  * @par Return
@@ -91,7 +91,7 @@ SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Wakeup(void);
  * Reentrancy: not reentrant.
  * Ownership: Callbacks run outside CAN_STATE; no pointer is retained.
  */
-SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_BusOff(void);
+SCHM_CAN_LINKAGE CAN_SEC_CODE void Can_MainFunction_BusOff(void);
 
 /** Publish a pending controller mode transition to CanIf.
  * @par Return
@@ -101,7 +101,7 @@ SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_BusOff(void);
  * Reentrancy: not reentrant.
  * Ownership: Callbacks run outside CAN_STATE; no pointer is retained.
  */
-SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Mode(void);
+SCHM_CAN_LINKAGE CAN_SEC_CODE void Can_MainFunction_Mode(void);
 
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
@@ -117,7 +117,7 @@ SCHM_CAN_LINKAGE CAN_CODE void Can_MainFunction_Mode(void);
  * Reentrancy: not reentrant within one context; concurrent contexts serialize.
  * Ownership: Held by this context until its matching Exit.
  */
-SCHM_CAN_LINKAGE RTE_Rte_CODE void SchM_Enter_Can_CAN_STATE(void);
+SCHM_CAN_LINKAGE RTE_Rte_SEC_CODE void SchM_Enter_Can_CAN_STATE(void);
 
 /** Exit the driver state area (SWS_Rte_07253).
  * @par Return
@@ -127,7 +127,7 @@ SCHM_CAN_LINKAGE RTE_Rte_CODE void SchM_Enter_Can_CAN_STATE(void);
  * Reentrancy: not reentrant within one context; concurrent contexts serialize.
  * Ownership: Releases this context's area.
  */
-SCHM_CAN_LINKAGE RTE_Rte_CODE void SchM_Exit_Can_CAN_STATE(void);
+SCHM_CAN_LINKAGE RTE_Rte_SEC_CODE void SchM_Exit_Can_CAN_STATE(void);
 
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"

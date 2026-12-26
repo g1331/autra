@@ -402,11 +402,11 @@ fn standalone_contract_memmap_consumes_requests_and_reenters() {
         let source = format!(
             "#include \"Rte_{scope}.h\"\n\
              #define RTE_{scope}_START_SEC_CODE\n#include \"Rte_MemMap.h\"\n\
-             RTE_{scope}_CODE void contract_code(void);\n\
-             RTE_{scope}_CODE void contract_code(void) {{}}\n\
+             RTE_{scope}_SEC_CODE void contract_code(void);\n\
+             RTE_{scope}_SEC_CODE void contract_code(void) {{}}\n\
              #if defined(RTE_{scope}_START_SEC_CODE)\n#error START not consumed\n#endif\n\
              #define RTE_{scope}_STOP_SEC_CODE\n#include \"Rte_MemMap.h\"\n\
-             #if defined(RTE_{scope}_STOP_SEC_CODE) || defined(RTE_{scope}_CODE)\n\
+             #if defined(RTE_{scope}_STOP_SEC_CODE) || defined(RTE_{scope}_SEC_CODE)\n\
              #error STOP not consumed\n#endif\n\
              #if defined(RTE_MEMMAP_ACTIVE) || defined(RTE_{scope}_CODE_ACTIVE)\n\
              #error STOP not consumed\n#endif\n"
@@ -1316,34 +1316,64 @@ fn application_headers_enforce_runnable_visibility_memmap_and_imported_releases(
     };
     // Verifies: SWS_MemMap_00003, SWS_MemMap_00007, SWS_MemMap_00011
     for (header, prefix, code_keyword, variable_keyword) in [
-        ("Can_MemMap.h", "CAN", "CAN_CODE", "CAN_VAR_CLEARED"),
-        ("BswM_MemMap.h", "BSWM", "BSWM_CODE", "BSWM_VAR_CLEARED"),
-        ("CanIf_MemMap.h", "CANIF", "CANIF_CODE", "CANIF_VAR_CLEARED"),
-        ("CanTp_MemMap.h", "CANTP", "CANTP_CODE", "CANTP_VAR_CLEARED"),
-        ("Com_MemMap.h", "COM", "COM_CODE", "COM_VAR_CLEARED"),
-        ("ComM_MemMap.h", "COMM", "COMM_CODE", "COMM_VAR_CLEARED"),
-        ("Dcm_MemMap.h", "DCM", "DCM_CODE", "DCM_VAR_CLEARED"),
-        ("Det_MemMap.h", "DET", "DET_CODE", "DET_VAR_CLEARED"),
-        ("LSduR_MemMap.h", "LSDUR", "LSDUR_CODE", "LSDUR_VAR_CLEARED"),
-        ("PduR_MemMap.h", "PDUR", "PDUR_CODE", "PDUR_VAR_CLEARED"),
+        ("Can_MemMap.h", "CAN", "CAN_SEC_CODE", "CAN_SEC_VAR_CLEARED"),
+        (
+            "BswM_MemMap.h",
+            "BSWM",
+            "BSWM_SEC_CODE",
+            "BSWM_SEC_VAR_CLEARED",
+        ),
+        (
+            "CanIf_MemMap.h",
+            "CANIF",
+            "CANIF_SEC_CODE",
+            "CANIF_SEC_VAR_CLEARED",
+        ),
+        (
+            "CanTp_MemMap.h",
+            "CANTP",
+            "CANTP_SEC_CODE",
+            "CANTP_SEC_VAR_CLEARED",
+        ),
+        ("Com_MemMap.h", "COM", "COM_SEC_CODE", "COM_SEC_VAR_CLEARED"),
+        (
+            "ComM_MemMap.h",
+            "COMM",
+            "COMM_SEC_CODE",
+            "COMM_SEC_VAR_CLEARED",
+        ),
+        ("Dcm_MemMap.h", "DCM", "DCM_SEC_CODE", "DCM_SEC_VAR_CLEARED"),
+        ("Det_MemMap.h", "DET", "DET_SEC_CODE", "DET_SEC_VAR_CLEARED"),
+        (
+            "LSduR_MemMap.h",
+            "LSDUR",
+            "LSDUR_SEC_CODE",
+            "LSDUR_SEC_VAR_CLEARED",
+        ),
+        (
+            "PduR_MemMap.h",
+            "PDUR",
+            "PDUR_SEC_CODE",
+            "PDUR_SEC_VAR_CLEARED",
+        ),
         (
             "Ecu_HostBusSM_MemMap.h",
             "ECU_HOSTBUSSM",
-            "ECU_HOSTBUSSM_CODE",
-            "ECU_HOSTBUSSM_VAR_CLEARED",
+            "ECU_HOSTBUSSM_SEC_CODE",
+            "ECU_HOSTBUSSM_SEC_VAR_CLEARED",
         ),
         ("Os_MemMap.h", "OS", "OS_MEMMAP", "OS_MEMMAP"),
         (
             "Rte_MemMap.h",
             "RTE_Rte",
-            "RTE_Rte_CODE",
-            "RTE_Rte_VAR_CLEARED_UNSPECIFIED",
+            "RTE_Rte_SEC_CODE",
+            "RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED",
         ),
         (
             "Ingress_MemMap.h",
             "Ingress",
-            "Ingress_CODE",
-            "Ingress_VAR_CLEARED_UNSPECIFIED",
+            "Ingress_SEC_CODE",
+            "Ingress_SEC_VAR_CLEARED_UNSPECIFIED",
         ),
     ] {
         for cpp in [false, true] {
@@ -1398,9 +1428,9 @@ fn application_headers_enforce_runnable_visibility_memmap_and_imported_releases(
                 check(
                     &format!("memmap-DET-thread-paired-{cpp}"),
                     "#define DET_START_SEC_VAR_CLEARED_8\n#include \"Det_MemMap.h\"\n\
-                     __thread unsigned char mapping_thread_state DET_VAR_CLEARED_8;\n\
+                     __thread unsigned char mapping_thread_state DET_SEC_VAR_CLEARED_8;\n\
                      #define DET_STOP_SEC_VAR_CLEARED_8\n#include \"Det_MemMap.h\"\n\
-                     #if defined(DET_START_SEC_VAR_CLEARED_8) || defined(DET_STOP_SEC_VAR_CLEARED_8) || defined(DET_VAR_CLEARED_8) || defined(DET_MEMMAP_TLS_ACTIVE)\n\
+                     #if defined(DET_START_SEC_VAR_CLEARED_8) || defined(DET_STOP_SEC_VAR_CLEARED_8) || defined(DET_SEC_VAR_CLEARED_8) || defined(DET_MEMMAP_TLS_ACTIVE)\n\
                      #error Thread section was not consumed\n#endif\n",
                     cpp,
                     true,
@@ -1749,9 +1779,9 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
             )
             .unwrap();
         }
-        let prefix = format!("{}_CODE ", module.to_uppercase());
+        let prefix = format!("{}_SEC_CODE ", module.to_uppercase());
         let mut source = format!(
-            "#include \"{header}\"\n#include \"{header}\"\n#if defined({}_CODE)\n#error Header code section was not consumed\n#endif\n",
+            "#include \"{header}\"\n#include \"{header}\"\n#if defined({}_SEC_CODE)\n#error Header code section was not consumed\n#endif\n",
             module.to_uppercase()
         );
         let mut symbols = Vec::new();
@@ -1770,9 +1800,9 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
                 || line.starts_with("SCHM_DCM_LINKAGE ")
                 || line.starts_with("SCHM_BSWM_LINKAGE ")
                 || line.starts_with(&prefix)
-                || line.starts_with(&format!("RTE_{module}_CODE "))
-                || line.starts_with("RTE_Rte_CODE ")
-                || line.starts_with("RTE_CODE ")
+                || line.starts_with(&format!("RTE_{module}_SEC_CODE "))
+                || line.starts_with("RTE_Rte_SEC_CODE ")
+                || line.starts_with("RTE_SEC_CODE ")
                 || !declaration.is_empty()
             {
                 declaration.push_str(line.trim());
@@ -1786,9 +1816,9 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
                     let prototype = prototype
                         .strip_prefix(&prefix)
                         .unwrap_or(prototype)
-                        .trim_start_matches(&format!("RTE_{module}_CODE "))
-                        .trim_start_matches("RTE_Rte_CODE ")
-                        .trim_start_matches("RTE_CODE ")
+                        .trim_start_matches(&format!("RTE_{module}_SEC_CODE "))
+                        .trim_start_matches("RTE_Rte_SEC_CODE ")
+                        .trim_start_matches("RTE_SEC_CODE ")
                         .trim_end_matches(';');
                     let (head, arguments) = prototype.split_once('(').unwrap();
                     let symbol = head.split_whitespace().last().unwrap();
@@ -1883,7 +1913,7 @@ fn bsw_function_declarations_preserve_configured_code_placement() {
         directory.join("consumer.c"),
         r#"#include "Rte_Os.h"
 #include "Rte_Os.h"
-#ifdef RTE_Rte_CODE
+#ifdef RTE_Rte_SEC_CODE
 #error Header code section was not consumed
 #endif
 StatusType OsService_SystemCounter_GetCounterValue(CounterType CounterID,

@@ -54,7 +54,7 @@
  * Reentrancy: reentrant; a bus request it causes is issued by one caller at a time.
  * Ownership: None.
  */
-COMM_CODE void ComM_CommunicationAllowed(NetworkHandleType Channel, boolean Allowed);
+COMM_SEC_CODE void ComM_CommunicationAllowed(NetworkHandleType Channel, boolean Allowed);
 
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"

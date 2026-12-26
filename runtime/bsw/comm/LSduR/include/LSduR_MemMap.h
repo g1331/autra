@@ -27,7 +27,7 @@
 #error "Nested LSduR memory section"
 #endif
 #define LSDUR_MEMMAP_VAR_ACTIVE
-#define LSDUR_VAR_CLEARED MEMMAP_DATA(".bss")
+#define LSDUR_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(LSDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LSDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched LSduR cleared-variable section"
 #endif
 #undef LSDUR_MEMMAP_VAR_ACTIVE
-#undef LSDUR_VAR_CLEARED
+#undef LSDUR_SEC_VAR_CLEARED
 #elif defined(LSDUR_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LSDUR_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested LSduR memory section"
 #endif
 #define LSDUR_MEMMAP_CODE_ACTIVE
-#define LSDUR_CODE MEMMAP_CODE(".text")
+#define LSDUR_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(LSDUR_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LSDUR_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched LSduR code section"
 #endif
 #undef LSDUR_MEMMAP_CODE_ACTIVE
-#undef LSDUR_CODE
+#undef LSDUR_SEC_CODE
 #else
 #error "LSduR_MemMap requires exactly one supported marker"
 #endif

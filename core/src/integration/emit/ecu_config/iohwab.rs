@@ -73,7 +73,7 @@ pub(super) fn emit(
         r#"{includes}#include "IoHwAb.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable IoHwAb configuration set. */
-extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Config;
+extern const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -152,7 +152,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             })
             .collect();
         private_arrays.push_str(&c_layout::initializer(
-            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_DigitalSignalConfigType iohwab_digital_signals[IOHWAB_DIGITAL_SIGNAL_COUNT]",
+            "static const IOHWAB_SEC_CONFIG_DATA IoHwAb_DigitalSignalConfigType iohwab_digital_signals[IOHWAB_DIGITAL_SIGNAL_COUNT]",
             "",
             &rows,
         ));
@@ -176,7 +176,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             })
             .collect();
         private_arrays.push_str(&c_layout::initializer(
-            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_AnalogSignalConfigType iohwab_analog_signals[IOHWAB_ANALOG_SIGNAL_COUNT]",
+            "static const IOHWAB_SEC_CONFIG_DATA IoHwAb_AnalogSignalConfigType iohwab_analog_signals[IOHWAB_ANALOG_SIGNAL_COUNT]",
             "",
             &rows,
         ));
@@ -198,7 +198,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             })
             .collect();
         private_arrays.push_str(&c_layout::initializer(
-            "static const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_PwmSignalConfigType iohwab_pwm_signals[IOHWAB_PWM_SIGNAL_COUNT]",
+            "static const IOHWAB_SEC_CONFIG_DATA IoHwAb_PwmSignalConfigType iohwab_pwm_signals[IOHWAB_PWM_SIGNAL_COUNT]",
             "",
             &rows,
         ));
@@ -246,7 +246,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
             ));
         }
         main_fn_section = format!(
-            "{pub_fn}{code_start}IOHWAB_CODE void IoHwAb_MainFunction(void)\n{{\n{body}}}\n{code_stop}",
+            "{pub_fn}{code_start}IOHWAB_SEC_CODE void IoHwAb_MainFunction(void)\n{{\n{body}}}\n{code_stop}",
             pub_fn = c_layout::banner("Public Functions & Callbacks"),
             code_start = c_layout::section("IOHWAB", "IoHwAb", "CODE", true),
             code_stop = c_layout::section("IOHWAB", "IoHwAb", "CODE", false),
@@ -273,7 +273,7 @@ extern const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Co
     let source = format!(
         r#"/** @file Selected IoHwAb logical-to-MCAL signal mapping table and S/R bridge. */
 {rte_core_define}{includes}#include "IoHwAb_Cfg.h"
-{extra_includes}{versions}{checks}{private_section}{public_data}{config_start}const IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED IoHwAb_ConfigType IoHwAb_Config = {{
+{extra_includes}{versions}{checks}{private_section}{public_data}{config_start}const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config = {{
     {dig_ptr},
     IOHWAB_DIGITAL_SIGNAL_COUNT,
     {ana_ptr},

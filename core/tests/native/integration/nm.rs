@@ -32,7 +32,7 @@ fn generate_from(
 
 #define Ingress_START_SEC_CODE
 #include "Ingress_MemMap.h"
-Ingress_CODE void Ingress_Periodic(void)
+Ingress_SEC_CODE void Ingress_Periodic(void)
 {
     uint8 status;
     if (Dem_GetEventUdsStatus(1u, &status) != E_OK) {
@@ -41,7 +41,7 @@ Ingress_CODE void Ingress_Periodic(void)
     (void)fprintf(stderr, "nm-dtc=%02x\n", (unsigned)status);
 }
 
-Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
+Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
 {
     for (unsigned i = 0u; i < 4u; ++i) {
         Data[i] = 0u;
@@ -214,7 +214,7 @@ fn reference_handoff_negotiates_v2_after_the_v3_banner() {
         .unwrap();
     let mut source = String::from_utf8(std::mem::take(runtime)).unwrap();
     let startup = source
-        .find("static RTE_Ecu_CODE Std_ReturnType\nEcu_StartCommunication(void)")
+        .find("static RTE_Ecu_SEC_CODE Std_ReturnType\nEcu_StartCommunication(void)")
         .unwrap();
     let ready = startup + source[startup..].find("    return E_OK;\n}").unwrap();
     source.insert_str(

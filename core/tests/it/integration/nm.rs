@@ -228,7 +228,7 @@ fn cansm_options_drive_generated_switches_and_timing() {
     };
     let external = file("CanSM_Externals.h");
     assert!(external.contains(
-        "RTE_CanSM_CALLOUT_CODE void ExtraDelay(NetworkHandleType network, uint8 *delayCyclesPtr)"
+        "RTE_CanSM_SEC_CALLOUT_CODE void ExtraDelay(NetworkHandleType network, uint8 *delayCyclesPtr)"
     ));
     let header = file("CanSM_Cfg.h");
     assert!(

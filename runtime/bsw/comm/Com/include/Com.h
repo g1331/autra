@@ -281,7 +281,7 @@ typedef struct
  * The configuration and its tables remain valid until DeInit or the next Init; callback code
  * remains valid for the process lifetime; signal data is copied into COM storage.
  */
-COM_CODE void Com_Init(const Com_ConfigType *config);
+COM_SEC_CODE void Com_Init(const Com_ConfigType *config);
 
 /** Reset signal and monitoring state and release the configuration (SWS_Com_00130).
  * @par Return
@@ -292,7 +292,7 @@ COM_CODE void Com_Init(const Com_ConfigType *config);
  * Ownership: The configuration pointer is released; a notification already in flight completes
  * outside COM_STATE.
  */
-COM_CODE void Com_DeInit(void);
+COM_SEC_CODE void Com_DeInit(void);
 
 /** Read whether COM has a valid configuration (SWS_Com_00194).
  * @return COM_INIT when configured, COM_UNINIT otherwise.
@@ -301,7 +301,7 @@ COM_CODE void Com_DeInit(void);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-COM_CODE Com_StatusType Com_GetStatus(void);
+COM_SEC_CODE Com_StatusType Com_GetStatus(void);
 
 /** Copy one integer Tx signal into COM storage (SWS_Com_00197).
  * @param[in] SignalId A configured Tx signal handle.
@@ -313,7 +313,7 @@ COM_CODE Com_StatusType Com_GetStatus(void);
  * not inside an exclusive area. Reentrancy: reentrant. Ownership: Signal data is copied before
  * return; the pointer is never retained.
  */
-COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
+COM_SEC_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataPtr);
 
 /** Copy the current integer Rx signal to the caller (SWS_Com_00198).
  * @param[in] SignalId A configured Rx signal handle.
@@ -325,7 +325,7 @@ COM_CODE uint8 Com_SendSignal(Com_SignalIdType SignalId, const void *SignalDataP
  * area. Reentrancy: reentrant. Ownership: The output is written before return when the configured
  * Rx signal exists, including stopped-group status; it is not retained.
  */
-COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
+COM_SEC_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr);
 
 /** Commit a Tx group's shadow values to its I-PDU (SWS_Com_00200).
  * @param[in] SignalGroupId Configured Tx signal group handle.
@@ -335,7 +335,7 @@ COM_CODE uint8 Com_ReceiveSignal(Com_SignalIdType SignalId, void *SignalDataPtr)
  * Context: Task or upper-layer callback outside exclusive areas.
  * Reentrancy: For different groups. Ownership: COM owns the shadow and I-PDU.
  */
-COM_CODE uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
+COM_SEC_CODE uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /** Refresh an Rx group's shadow values from its I-PDU (SWS_Com_00201).
  * @param[in] SignalGroupId Configured Rx signal group handle.
@@ -344,7 +344,7 @@ COM_CODE uint8 Com_SendSignalGroup(Com_SignalGroupIdType SignalGroupId);
  * Preconditions: None. Context: Task or upper-layer callback outside exclusive areas.
  * Reentrancy: For different groups. Ownership: COM owns the shadow and I-PDU.
  */
-COM_CODE uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
+COM_SEC_CODE uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
 
 /** No invalid values are configured, so no signal can be invalidated (SWS_Com_00203/00643).
  * @param[in] SignalId Any signal handle; none has a configured invalid value.
@@ -354,7 +354,7 @@ COM_CODE uint8 Com_ReceiveSignalGroup(Com_SignalGroupIdType SignalGroupId);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-COM_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
+COM_SEC_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
 
 /** Start the single Rx I-PDU group (SWS_Com_91001). Starting an already started group has no
  * effect; first timeout is zero.
@@ -368,7 +368,7 @@ COM_CODE uint8 Com_InvalidateSignal(Com_SignalIdType SignalId);
  * Reentrancy: reentrant for different I-PDU groups; not for the same group.
  * Ownership: None.
  */
-COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initialize);
+COM_SEC_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initialize);
 
 /** Stop the single Rx I-PDU group (SWS_Com_91002). Retain the current signal values and reset
  * receive deadlines.
@@ -380,7 +380,7 @@ COM_CODE void Com_IpduGroupStart(Com_IpduGroupIdType IpduGroupId, boolean Initia
  * Reentrancy: reentrant for different I-PDU groups; not for the same group.
  * Ownership: None.
  */
-COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
+COM_SEC_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
 
 /** Enable reception deadline monitoring (SWS_Com_91004). No first timeout runs until a reception;
  * enabling an enabled monitor has no effect.
@@ -392,7 +392,7 @@ COM_CODE void Com_IpduGroupStop(Com_IpduGroupIdType IpduGroupId);
  * Reentrancy: reentrant for different I-PDU groups; not for the same group.
  * Ownership: None.
  */
-COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
+COM_SEC_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
 
 /** Disable reception deadline monitoring (SWS_Com_91003). The group start/stop state and current
  * signal values are unchanged.
@@ -404,7 +404,7 @@ COM_CODE void Com_EnableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * Reentrancy: reentrant for different I-PDU groups; not for the same group.
  * Ownership: None.
  */
-COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
+COM_SEC_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
 
 /** Update reception timing and unpack a complete configured-length signal (SWS_Com_00123).
  * @param[in] RxPduId A configured Rx I-PDU handle.
@@ -418,7 +418,7 @@ COM_CODE void Com_DisableReceptionDM(Com_IpduGroupIdType IpduGroupId);
  * Ownership: Data is copied before return and not retained; reception notifications run outside
  * COM_STATE in recorded order.
  */
-COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+COM_SEC_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Send current data, postponing when the minimum delay is running (SWS_Com_00348/00840).
  * @param[in] PduId A configured Tx I-PDU handle; selected Tx PDUs have no group and are started by
@@ -430,7 +430,7 @@ COM_CODE void Com_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
  * it returns, outside COM_STATE. Each non-E_OK lower result is synchronously observed after lower
  * return.
  */
-COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
+COM_SEC_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
 
 /** Select the configured mode for TRUE or the absent FALSE mode NONE (SWS_Com_00784).
  * @param[in] PduId A configured Tx I-PDU handle.
@@ -443,7 +443,7 @@ COM_CODE Std_ReturnType Com_TriggerIPDUSend(PduIdType PduId);
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: None.
  */
-COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
+COM_SEC_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
 
 /** Copy the current configured-length Tx PDU into a lower buffer (SWS_Com_00001).
  * @param[in] TxPduId A configured Tx I-PDU handle.
@@ -456,7 +456,7 @@ COM_CODE void Com_SwitchIpduTxMode(PduIdType PduId, boolean Mode);
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: No pointer is retained; all successful output writes occur before return.
  */
-COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+COM_SEC_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 /** Process confirmations and publish configured Tx acknowledgements (SWS_Com_00124).
  * @param[in] TxPduId Configured Tx I-PDU handle.
@@ -468,7 +468,7 @@ COM_CODE Std_ReturnType Com_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduI
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: None.
  */
-COM_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+COM_SEC_CODE void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #define COM_STOP_SEC_CODE
 #include "Com_MemMap.h"

@@ -289,7 +289,7 @@ fn counter_package(
             .map(|argument| argument.name.clone())
             .collect();
         let declaration =
-            c_layout::signature("RTE_Rte_CODE StatusType", symbol, &served, ";", false);
+            c_layout::signature("RTE_Rte_SEC_CODE StatusType", symbol, &served, ";", false);
         let direction = if operation == "GetElapsedValue" {
             "in,out"
         } else {
@@ -310,7 +310,7 @@ fn counter_package(
 
 "#));
         let head = c_layout::signature(
-            "static inline RTE_Rte_CODE StatusType",
+            "static inline RTE_Rte_SEC_CODE StatusType",
             port,
             &parameters,
             "",
@@ -332,7 +332,7 @@ fn counter_package(
 
 "#
         ));
-        let head = c_layout::signature("RTE_Rte_CODE StatusType", symbol, &served, "", true);
+        let head = c_layout::signature("RTE_Rte_SEC_CODE StatusType", symbol, &served, "", true);
         let arguments: Vec<String> = std::iter::once(implicit.name.clone())
             .chain(forwarded.iter().cloned())
             .collect();

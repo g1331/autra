@@ -157,7 +157,7 @@ typedef struct
  * Reentrancy: not reentrant.
  * Ownership: the connection table is kept until CanTp_Shutdown or the next CanTp_Init.
  */
-CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr);
+CANTP_SEC_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr);
 
 /** Stop the module and drop all connections without notification (SWS_CanTp_00200).
  * @par Return
@@ -167,7 +167,7 @@ CANTP_CODE void CanTp_Init(const CanTp_ConfigType *CfgPtr);
  * Reentrancy: not reentrant.
  * Ownership: the configuration is released.
  */
-CANTP_CODE void CanTp_Shutdown(void);
+CANTP_SEC_CODE void CanTp_Shutdown(void);
 
 /** Request transmission of an N-SDU whose data is copied later via PduR (SWS_CanTp_00212).
  * @param[in] TxPduId The configured Tx N-SDU.
@@ -181,7 +181,7 @@ CANTP_CODE void CanTp_Shutdown(void);
  * Reentrancy: reentrant; of concurrent requests for the N-SDU at most one is accepted.
  * Ownership: PduInfoPtr is not kept; the first frame may be sent before return.
  */
-CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+CANTP_SEC_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
 /** Abort an active transmission and notify PduR with E_NOT_OK (SWS_CanTp_00255).
  * @param[in] TxPduId Configured Tx N-SDU.
@@ -191,7 +191,7 @@ CANTP_CODE Std_ReturnType CanTp_Transmit(PduIdType TxPduId, const PduInfoType *P
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
+CANTP_SEC_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
 
 /** Abort the reception of an N-SDU and notify PduR with E_NOT_OK (SWS_CanTp_00257, 00263).
  * @param[in] RxPduId The configured Rx N-SDU.
@@ -204,7 +204,7 @@ CANTP_CODE Std_ReturnType CanTp_CancelTransmit(PduIdType TxPduId);
  * Reentrancy: reentrant; at most one concurrent call aborts a given reception.
  * Ownership: None; an FC still in flight keeps the Tx N-PDU until its confirmation.
  */
-CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
+CANTP_SEC_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
 
 /** Indicate reception of an N-PDU (SWS_CanTp_00214).
  * @param[in] RxPduId The configured Rx N-PDU; other IDs are ignored.
@@ -219,7 +219,7 @@ CANTP_CODE Std_ReturnType CanTp_CancelReceive(PduIdType RxPduId);
  * still unprocessed is dropped with CANTP_E_COM.
  * Ownership: the frame is copied before return and not kept.
  */
-CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+CANTP_SEC_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Confirm transmission of the N-PDU last passed to LSduR_CanTpTransmit (SWS_CanTp_00215).
  * @param[in] TxPduId The configured Tx N-PDU; other IDs are ignored.
@@ -232,7 +232,7 @@ CANTP_CODE void CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-CANTP_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+CANTP_SEC_CODE void CanTp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #define CANTP_STOP_SEC_CODE
 #include "CanTp_MemMap.h"

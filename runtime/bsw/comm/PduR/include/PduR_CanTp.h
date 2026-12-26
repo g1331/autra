@@ -78,7 +78,7 @@
  * Ownership: No pointer is retained. Submit the initial bytes through CopyRxData after admission
  * (SWS_Dcm_00556); StartOfReception only reserves the reception state.
  */
-PDUR_CODE BufReq_ReturnType
+PDUR_SEC_CODE BufReq_ReturnType
 PduR_CanTpStartOfReception(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available);
 
 /** Route the next receive segment to Dcm (SWS_PduR_00512).
@@ -92,7 +92,7 @@ PduR_CanTpStartOfReception(PduIdType id, const PduInfoType *info, PduLengthType 
  * Reentrancy: reentrant.
  * Ownership: PduR retains no pointer; segment data is consumed synchronously.
  */
-PDUR_CODE BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available);
+PDUR_SEC_CODE BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available);
 
 /** Forward the terminal Rx result to Dcm (SWS_PduR_00375).
  * @param[in] id A configured CanTp Rx N-SDU handle.
@@ -104,7 +104,7 @@ PDUR_CODE BufReq_ReturnType PduR_CanTpCopyRxData(PduIdType id, const PduInfoType
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result);
+PDUR_SEC_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result);
 
 /** Route a transmit-buffer request to Dcm (SWS_PduR_00518).
  * @param[in] id A configured CanTp Tx N-SDU handle.
@@ -120,7 +120,7 @@ PDUR_CODE void PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result);
  * Ownership: PduR retains no pointer. Per SWS the descriptor is an input even though its referenced
  * payload is filled on success.
  */
-PDUR_CODE BufReq_ReturnType
+PDUR_SEC_CODE BufReq_ReturnType
 PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available);
 
 /** Forward the terminal Tx result to Dcm (SWS_PduR_00381).
@@ -133,7 +133,7 @@ PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType 
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-PDUR_CODE void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result);
+PDUR_SEC_CODE void PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result);
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

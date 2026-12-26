@@ -49,7 +49,7 @@ static Ecu_HostLinSinkType host_lin_sink; /**< Optional sole-producer sink for L
 
 #define ECU_HOSTBRIDGE_START_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"
-static ECU_HOSTBRIDGE_CODE Os_HostThreadResultType
+static ECU_HOSTBRIDGE_SEC_CODE Os_HostThreadResultType
 watch(void *argument)
 {
     uint64_t elapsed = Os_HostMonotonicMs() - host_watch.started;
@@ -65,7 +65,7 @@ watch(void *argument)
     return 0u;
 }
 
-static ECU_HOSTBRIDGE_CODE void
+static ECU_HOSTBRIDGE_SEC_CODE void
 bridge_require(boolean accepted)
 {
     if (accepted == FALSE)
@@ -74,14 +74,14 @@ bridge_require(boolean accepted)
     }
 }
 
-static ECU_HOSTBRIDGE_CODE void
+static ECU_HOSTBRIDGE_SEC_CODE void
 sequence(Ecu_HostBatchType *batch)
 {
     bridge_require(batch->sequence != UINT64_MAX);
     ++batch->sequence;
 }
 
-static ECU_HOSTBRIDGE_CODE void
+static ECU_HOSTBRIDGE_SEC_CODE void
 pump(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context, const Ecu_HostWatchType *control)
 {
     bridge_require(Ecu_ComDrainRejections(FALSE) != 0);
@@ -129,7 +129,7 @@ pump(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context, const Ecu_H
     }
 }
 
-static ECU_HOSTBRIDGE_CODE void
+static ECU_HOSTBRIDGE_SEC_CODE void
 tick(Ecu_HostBatchType *batch, uint64_t at, Ecu_HostSinkType sink, void *context, const Ecu_HostWatchType *control)
 {
     uint64_t              ticket;
@@ -152,7 +152,7 @@ tick(Ecu_HostBatchType *batch, uint64_t at, Ecu_HostSinkType sink, void *context
 }
 
 /* Every check that must pass before any automotive state changes. */
-static ECU_HOSTBRIDGE_CODE StatusType
+static ECU_HOSTBRIDGE_SEC_CODE StatusType
 admit_batch(const Ecu_HostBatchType *batch)
 {
     StatusType status;
@@ -200,7 +200,7 @@ admit_batch(const Ecu_HostBatchType *batch)
     return status;
 }
 
-static ECU_HOSTBRIDGE_CODE Os_HostHandleType
+static ECU_HOSTBRIDGE_SEC_CODE Os_HostHandleType
 start_watchdog(void)
 {
     Os_HostHandleType monitor;
@@ -218,7 +218,7 @@ start_watchdog(void)
     return monitor;
 }
 
-static ECU_HOSTBRIDGE_CODE void
+static ECU_HOSTBRIDGE_SEC_CODE void
 stop_watchdog(Os_HostHandleType monitor)
 {
     bridge_require(Os_HostSetEvent(host_watch.cancel) != 0);
@@ -227,7 +227,7 @@ stop_watchdog(Os_HostHandleType monitor)
     bridge_require(Os_HostClose(host_watch.cancel) != 0);
 }
 
-static ECU_HOSTBRIDGE_CODE void
+static ECU_HOSTBRIDGE_SEC_CODE void
 run_admitted_batch(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context)
 {
     Ecu_BatchCompletionType completed;
@@ -277,7 +277,7 @@ run_admitted_batch(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *contex
 #define ECU_HOSTBRIDGE_START_SEC_CODE
 #include "Ecu_HostBridge_MemMap.h"
 /* MR12 RULE 8.7 VIOLATION: the probe delivery retains the host-batch library export. */
-ECU_HOSTBRIDGE_CODE StatusType
+ECU_HOSTBRIDGE_SEC_CODE StatusType
 Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *context)
 {
     Os_HostHandleType     monitor;
@@ -312,7 +312,7 @@ Ecu_HostBatchExecute(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *cont
     return E_OK;
 }
 
-ECU_HOSTBRIDGE_CODE void
+ECU_HOSTBRIDGE_SEC_CODE void
 Ecu_HostBridgeSetLinSink(Ecu_HostLinSinkType sink)
 {
     host_lin_sink = sink;

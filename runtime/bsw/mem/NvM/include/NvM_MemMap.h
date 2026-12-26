@@ -25,7 +25,7 @@
 #error "Nested NvM memory section"
 #endif
 #define NVM_MEMMAP_VAR_ACTIVE
-#define NVM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define NVM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -33,7 +33,7 @@
 #error "Unmatched NvM cleared-variable section"
 #endif
 #undef NVM_MEMMAP_VAR_ACTIVE
-#undef NVM_VAR_CLEARED
+#undef NVM_SEC_VAR_CLEARED
 #elif defined(NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -42,7 +42,7 @@
 #endif
 #define NVM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define NVM_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -51,7 +51,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef NVM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef NVM_SEC_CONFIG_DATA
 #elif defined(NVM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_START_SEC_CODE
@@ -59,7 +59,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested NvM memory section"
 #endif
 #define NVM_MEMMAP_CODE_ACTIVE
-#define NVM_CODE MEMMAP_CODE(".text")
+#define NVM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(NVM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NVM_STOP_SEC_CODE
@@ -67,7 +67,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched NvM code section"
 #endif
 #undef NVM_MEMMAP_CODE_ACTIVE
-#undef NVM_CODE
+#undef NVM_SEC_CODE
 #else
 #error "NvM_MemMap requires exactly one supported marker"
 #endif

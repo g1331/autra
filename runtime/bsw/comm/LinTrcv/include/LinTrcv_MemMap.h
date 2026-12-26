@@ -26,7 +26,7 @@
 #error "Nested LinTrcv memory section"
 #endif
 #define LINTRCV_MEMMAP_VAR_ACTIVE
-#define LINTRCV_VAR_CLEARED MEMMAP_DATA(".bss")
+#define LINTRCV_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(LINTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched LinTrcv cleared-variable section"
 #endif
 #undef LINTRCV_MEMMAP_VAR_ACTIVE
-#undef LINTRCV_VAR_CLEARED
+#undef LINTRCV_SEC_VAR_CLEARED
 #elif defined(LINTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define LINTRCV_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define LINTRCV_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(LINTRCV_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINTRCV_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef LINTRCV_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef LINTRCV_SEC_CONFIG_DATA
 #elif defined(LINTRCV_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINTRCV_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested LinTrcv memory section"
 #endif
 #define LINTRCV_MEMMAP_CODE_ACTIVE
-#define LINTRCV_CODE MEMMAP_CODE(".text")
+#define LINTRCV_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(LINTRCV_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINTRCV_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched LinTrcv code section"
 #endif
 #undef LINTRCV_MEMMAP_CODE_ACTIVE
-#undef LINTRCV_CODE
+#undef LINTRCV_SEC_CODE
 #else
 #error "LinTrcv_MemMap requires exactly one supported marker"
 #endif

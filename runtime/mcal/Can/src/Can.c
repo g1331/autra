@@ -144,14 +144,14 @@ typedef struct
 #define CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Can_MemMap.h"
 /* Storage belongs to CAN_STATE, including configuration and every controller slot. */
-static uint8 can_initialized                   CAN_VAR_CLEARED; /**< Init installs; DeInit clears. */
-static uint64 driver_lifetime                  CAN_VAR_CLEARED; /**< Successful Init count. */
-static const Can_ConfigType *can_configuration CAN_VAR_CLEARED; /**< Borrowed immutable setup. */
+static uint8 can_initialized                   CAN_SEC_VAR_CLEARED; /**< Init installs; DeInit clears. */
+static uint64 driver_lifetime                  CAN_SEC_VAR_CLEARED; /**< Successful Init count. */
+static const Can_ConfigType *can_configuration CAN_SEC_VAR_CLEARED; /**< Borrowed immutable setup. */
 /* In-flight flags are cleared only by the context that set them. Callback return
  * checks the captured lifetime before it changes any newly initialized state.
  * Queued sequence numbers survive initialization and are compared per controller. */
 /** One reception buffer, transmit slot and mode machine per controller. */
-static Can_ControllerRuntimeType controllers[CAN_CONTROLLER_CAPACITY] CAN_VAR_CLEARED;
+static Can_ControllerRuntimeType controllers[CAN_CONTROLLER_CAPACITY] CAN_SEC_VAR_CLEARED;
 #define CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Can_MemMap.h"
 
@@ -168,41 +168,41 @@ static Can_ControllerRuntimeType controllers[CAN_CONTROLLER_CAPACITY] CAN_VAR_CL
 
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_CancelHostTransmit(Can_ControllerRuntimeType *state);
 
-static CAN_CODE Ecu_StatusType Can_AdmitTransmit(
+static CAN_SEC_CODE Ecu_StatusType Can_AdmitTransmit(
     Can_ControllerRuntimeType *state,
     const Can_HohConfigType   *hoh,
     const Can_PduType         *pdu,
     const uint8               *data);
 
-static CAN_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_ClearPolledRx(Can_ControllerRuntimeType *state);
 
-static CAN_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE Ecu_StatusType Can_DeliverImmediateRx(Can_ControllerRuntimeType *state);
 
-static CAN_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_ReadImmediateRx(Can_ControllerRuntimeType *state);
 
-static CAN_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state);
 
-static CAN_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_RecordBusOff(Can_ControllerRuntimeType *state);
 
-static CAN_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state);
 
-static CAN_CODE Ecu_StatusType Can_DeliverRx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE Ecu_StatusType Can_DeliverRx(Can_ControllerRuntimeType *state);
 
 /* Scheduled-function bodies, also run on direct (non-polled) events (SWS_BSW_00133). */
-static CAN_CODE void Can_ConfirmTx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_ConfirmTx(Can_ControllerRuntimeType *state);
 
-static CAN_CODE void Can_ReadRx(Can_ControllerRuntimeType *state);
+static CAN_SEC_CODE void Can_ReadRx(Can_ControllerRuntimeType *state);
 
-static CAN_CODE uint16
+static CAN_SEC_CODE uint16
 Can_ControllerCount(const Can_ConfigType *config)
 {
     return (config->controller_count == 0u) ? 1u : config->controller_count;
 }
 
 /* Called under CAN_STATE. Controller identifiers come from the generated table. */
-static CAN_CODE Can_ControllerRuntimeType *
+static CAN_SEC_CODE Can_ControllerRuntimeType *
 Can_Controller(uint8 controller)
 {
     Can_ControllerRuntimeType *state = NULL_PTR;
@@ -220,7 +220,7 @@ Can_Controller(uint8 controller)
     return state;
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ResetController(Can_ControllerRuntimeType *state)
 {
     Can_CancelHostTransmit(state);
@@ -236,7 +236,7 @@ Can_ResetController(Can_ControllerRuntimeType *state)
     state->mode_notification_pending   = 0u;
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_InstallController(Can_ControllerRuntimeType *state, const Can_ControllerConfigType *config)
 {
     Can_ResetController(state);
@@ -248,7 +248,7 @@ Can_InstallController(Can_ControllerRuntimeType *state, const Can_ControllerConf
         ((config->data_bitrate != 0u) && (!state->fd_tx_brs)) ? config->nominal_bitrate : config->data_bitrate;
 }
 
-static CAN_CODE boolean
+static CAN_SEC_CODE boolean
 Can_ValidConfiguration(const Can_ConfigType *config)
 {
     boolean valid =
@@ -268,7 +268,7 @@ Can_ValidConfiguration(const Can_ConfigType *config)
     return valid;
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_StoreTransmit(
     Can_ControllerRuntimeType *state,
     const Can_HohConfigType   *hoh,
@@ -297,7 +297,7 @@ Can_StoreTransmit(
     return ECU_OK;
 }
 
-static CAN_CODE boolean
+static CAN_SEC_CODE boolean
 Can_HohMatchesId(uint8 format, Can_IdType id)
 {
     return (format == CAN_HOH_ID_MIXED) ||
@@ -305,7 +305,7 @@ Can_HohMatchesId(uint8 format, Can_IdType id)
 }
 
 /* Array positions are independent of the configured identifiers. */
-static CAN_CODE boolean
+static CAN_SEC_CODE boolean
 Can_TransmitHoh(Can_HwHandleType handle, Can_HohConfigType *hoh)
 {
     const Can_HohConfigType *selected = NULL_PTR;
@@ -345,7 +345,7 @@ Can_TransmitHoh(Can_HwHandleType handle, Can_HohConfigType *hoh)
     return selected != NULL_PTR;
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
 {
     Ecu_StatusType result = ECU_ERR_CONFIG;
@@ -387,7 +387,7 @@ Can_WriteHost(Can_HwHandleType hth, const Can_PduType *pdu, const uint8 *data)
     return result;
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_Flush(Can_ControllerRuntimeType *state)
 {
     Ecu_StatusType result = ECU_OK;
@@ -440,7 +440,7 @@ Can_Flush(Can_ControllerRuntimeType *state)
  * they were recorded: a context that finds one in delivery only records,
  * and the delivering context (or the next main function) publishes it. `drain` keeps
  * delivering what is recorded during a callback; polled publication stops after one. */
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_PublishMode(Can_ControllerRuntimeType *state, uint8 drain)
 {
     uint8 more = 1u;
@@ -471,7 +471,7 @@ Can_PublishMode(Can_ControllerRuntimeType *state, uint8 drain)
     }
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_PublishBusOff(Can_ControllerRuntimeType *state, uint8 drain)
 {
     uint8 more = 1u;
@@ -500,7 +500,7 @@ Can_PublishBusOff(Can_ControllerRuntimeType *state, uint8 drain)
     }
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ConfirmTx(Can_ControllerRuntimeType *state)
 {
     SchM_Enter_Can_CAN_STATE();
@@ -519,7 +519,7 @@ Can_ConfirmTx(Can_ControllerRuntimeType *state)
     SchM_Exit_Can_CAN_STATE();
 }
 
-static CAN_CODE boolean
+static CAN_SEC_CODE boolean
 Can_HasReceiveHoh(uint8 controller, uint32 id)
 {
     const Can_ConfigType *config     = can_configuration;
@@ -536,7 +536,7 @@ Can_HasReceiveHoh(uint8 controller, uint32 id)
     return result;
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_ReceiveHost(uint8 controller, uint32 id, uint8 dlc, const uint8 *data, uint8 accepted)
 {
     Ecu_StatusType result = ECU_OK;
@@ -598,7 +598,7 @@ Can_ReceiveHost(uint8 controller, uint32 id, uint8 dlc, const uint8 *data, uint8
 
 /* Called with the driver lock held; returns with it held. The result belongs
  * to this snapshot, including when the callback cancels/reinitializes the driver. */
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_DeliverRx(Can_ControllerRuntimeType *state)
 {
     Ecu_StatusType result = ECU_OK;
@@ -654,7 +654,7 @@ Can_DeliverRx(Can_ControllerRuntimeType *state)
     return result;
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ReadRx(Can_ControllerRuntimeType *state)
 {
     uint8 lost;
@@ -678,13 +678,13 @@ Can_ReadRx(Can_ControllerRuntimeType *state)
 #if (CAN_HOST_QUEUED_COMPLETION == STD_ON)
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_CancelHostTransmit(Can_ControllerRuntimeType *state)
 {
     state->host_tx_cancelled_through = state->host_tx_sequence;
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_AdmitTransmit(
     Can_ControllerRuntimeType *state,
     const Can_HohConfigType   *hoh,
@@ -704,13 +704,13 @@ Can_AdmitTransmit(
 #else
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_CancelHostTransmit(Can_ControllerRuntimeType *state)
 {
     (void)state; /* This configuration has no queued host token to cancel. */
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_AdmitTransmit(
     Can_ControllerRuntimeType *state,
     const Can_HohConfigType   *hoh,
@@ -725,20 +725,20 @@ Can_AdmitTransmit(
 #if (CAN_RX_POLLING == STD_ON)
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ClearPolledRx(Can_ControllerRuntimeType *state)
 {
     state->rx_pending = 0u;
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_DeliverImmediateRx(Can_ControllerRuntimeType *state)
 {
     (void)state;
     return ECU_OK;
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ReadImmediateRx(Can_ControllerRuntimeType *state)
 {
     (void)state;
@@ -749,19 +749,19 @@ Can_ReadImmediateRx(Can_ControllerRuntimeType *state)
 #else
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ClearPolledRx(Can_ControllerRuntimeType *state)
 {
     (void)state; /* Immediate receive has no polling buffer to retire. */
 }
 
-static CAN_CODE Ecu_StatusType
+static CAN_SEC_CODE Ecu_StatusType
 Can_DeliverImmediateRx(Can_ControllerRuntimeType *state)
 {
     return Can_DeliverRx(state);
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ReadImmediateRx(Can_ControllerRuntimeType *state)
 {
     Can_ReadRx(state);
@@ -772,7 +772,7 @@ Can_ReadImmediateRx(Can_ControllerRuntimeType *state)
 #if (CAN_TX_POLLING == STD_ON)
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
 {
     (void)state;
@@ -783,7 +783,7 @@ Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
 #else
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
 {
     Can_ConfirmTx(state);
@@ -794,7 +794,7 @@ Can_ConfirmImmediateTx(Can_ControllerRuntimeType *state)
 #if (CAN_BUSOFF_POLLING == STD_ON)
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_RecordBusOff(Can_ControllerRuntimeType *state)
 {
     if (state->can_bus_off == 0u)
@@ -803,7 +803,7 @@ Can_RecordBusOff(Can_ControllerRuntimeType *state)
     }
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
 {
     (void)state;
@@ -814,13 +814,13 @@ Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
 #else
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_RecordBusOff(Can_ControllerRuntimeType *state)
 {
     state->busoff_notification_pending = 1u;
 }
 
-static CAN_CODE void
+static CAN_SEC_CODE void
 Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
 {
     Can_PublishBusOff(state, 1u);
@@ -835,7 +835,7 @@ Can_PublishImmediateBusOff(Can_ControllerRuntimeType *state)
 
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-CAN_CODE void
+CAN_SEC_CODE void
 Can_Init(const Can_ConfigType *Config)
 {
     SchM_Enter_Can_CAN_STATE();
@@ -867,7 +867,7 @@ Can_Init(const Can_ConfigType *Config)
     SchM_Exit_Can_CAN_STATE();
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_DeInit(void)
 {
     SchM_Enter_Can_CAN_STATE();
@@ -892,7 +892,7 @@ Can_DeInit(void)
     SchM_Exit_Can_CAN_STATE();
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -925,7 +925,7 @@ Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID)
     return result;
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -974,7 +974,7 @@ Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition)
     return result;
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -1000,7 +1000,7 @@ Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModeP
     return result;
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -1015,7 +1015,7 @@ Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePt
     return result;
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr)
 {
     (void)ControllerId;
@@ -1023,7 +1023,7 @@ Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr)
     return E_NOT_OK;
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr)
 {
     (void)ControllerId;
@@ -1033,7 +1033,7 @@ Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-CAN_CODE void
+CAN_SEC_CODE void
 Can_DisableControllerInterrupts(uint8 Controller)
 {
     SchM_Enter_Can_CAN_STATE();
@@ -1047,7 +1047,7 @@ Can_DisableControllerInterrupts(uint8 Controller)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-CAN_CODE void
+CAN_SEC_CODE void
 Can_EnableControllerInterrupts(uint8 Controller)
 {
     SchM_Enter_Can_CAN_STATE();
@@ -1059,7 +1059,7 @@ Can_EnableControllerInterrupts(uint8 Controller)
     SchM_Exit_Can_CAN_STATE();
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
 {
     Std_ReturnType result      = E_NOT_OK;
@@ -1079,7 +1079,7 @@ Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo)
     return result;
 }
 
-CAN_CODE Ecu_StatusType
+CAN_SEC_CODE Ecu_StatusType
 Can_InternalHostFlush(void)
 {
     Ecu_StatusType result = ECU_OK;
@@ -1090,7 +1090,7 @@ Can_InternalHostFlush(void)
     return result;
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_HostSetControllerMode(uint8 controller, Can_HostModeType mode)
 {
     uint8 notify_mode   = 0u;
@@ -1173,13 +1173,13 @@ Can_HostSetControllerMode(uint8 controller, Can_HostModeType mode)
     }
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_InternalSetMode(Can_HostModeType mode)
 {
     Can_HostSetControllerMode(CAN_CONTROLLER_ID, mode);
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_MainFunction_BusOff(void)
 {
     for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i)
@@ -1188,7 +1188,7 @@ Can_MainFunction_BusOff(void)
     }
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_MainFunction_Mode(void)
 {
     for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i)
@@ -1197,13 +1197,13 @@ Can_MainFunction_Mode(void)
     }
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_MainFunction_Wakeup(void)
 {
     Can_MainFunction_Mode();
 }
 
-CAN_CODE Can_HostModeType
+CAN_SEC_CODE Can_HostModeType
 Can_InternalGetMode(void)
 {
     Can_HostModeType mode = CAN_STOPPED;
@@ -1217,7 +1217,7 @@ Can_InternalGetMode(void)
     return mode;
 }
 
-CAN_CODE Ecu_StatusType
+CAN_SEC_CODE Ecu_StatusType
 Can_InternalTransmitPdu(PduIdType pdu_id, uint32 id, uint8 dlc, const uint8 *data)
 {
     const Can_PduType pdu    = {pdu_id, dlc, id, NULL_PTR};
@@ -1229,14 +1229,14 @@ Can_InternalTransmitPdu(PduIdType pdu_id, uint32 id, uint8 dlc, const uint8 *dat
     return result;
 }
 
-CAN_CODE Ecu_StatusType
+CAN_SEC_CODE Ecu_StatusType
 Can_InternalInject(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms)
 {
     (void)now_ms; /* CanIf_RxIndication carries no reception time. */
     return Can_ReceiveHost(CAN_CONTROLLER_ID, id, dlc, data, 0u);
 }
 
-CAN_CODE Ecu_StatusType
+CAN_SEC_CODE Ecu_StatusType
 Can_HostInjectChannel(uint8 controller, uint32 id, uint8 dlc, const uint8 *data)
 {
     return Can_ReceiveHost(controller, id, dlc, data, 0u);
@@ -1244,7 +1244,7 @@ Can_HostInjectChannel(uint8 controller, uint32 id, uint8 dlc, const uint8 *data)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-CAN_CODE Ecu_StatusType
+CAN_SEC_CODE Ecu_StatusType
 Can_InternalRxIndication(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_ms)
 {
     /* Already received by a platform adapter: occupied shadow storage is a real overrun.
@@ -1253,7 +1253,7 @@ Can_InternalRxIndication(uint32 id, uint8 dlc, const uint8 data[8], uint64 now_m
     return Can_ReceiveHost(CAN_CONTROLLER_ID, id, dlc, data, 1u);
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_MainFunction_Write(void)
 {
     for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i)
@@ -1262,7 +1262,7 @@ Can_MainFunction_Write(void)
     }
 }
 
-CAN_CODE void
+CAN_SEC_CODE void
 Can_MainFunction_Read(void)
 {
     for (uint16 i = 0u; i < CAN_CONTROLLER_CAPACITY; ++i)
@@ -1277,7 +1277,7 @@ Can_MainFunction_Read(void)
 #if (CAN_HOST_QUEUED_COMPLETION == STD_ON)
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-CAN_CODE uint64
+CAN_SEC_CODE uint64
 Can_HostTransmitTokenFor(uint8 controller)
 {
     uint64 token = UINT64_C(0);
@@ -1291,7 +1291,7 @@ Can_HostTransmitTokenFor(uint8 controller)
     return token;
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -1321,14 +1321,14 @@ Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 #else
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-CAN_CODE uint64
+CAN_SEC_CODE uint64
 Can_HostTransmitTokenFor(uint8 controller)
 {
     (void)controller;
     return UINT64_C(0);
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -1342,13 +1342,13 @@ Can_HostCompleteTransmitFor(uint8 controller, PduIdType handle, uint64 token)
 #endif
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-CAN_CODE uint64
+CAN_SEC_CODE uint64
 Can_InternalHostTransmitToken(void)
 {
     return Can_HostTransmitTokenFor(CAN_CONTROLLER_ID);
 }
 
-CAN_CODE Std_ReturnType
+CAN_SEC_CODE Std_ReturnType
 Can_InternalHostCompleteTransmit(PduIdType handle, uint64 token)
 {
     return Can_HostCompleteTransmitFor(CAN_CONTROLLER_ID, handle, token);

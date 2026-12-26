@@ -123,17 +123,17 @@ typedef struct
 
 #define COMM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "ComM_MemMap.h"
-static const ComM_ConfigType *comm_configuration COMM_VAR_CLEARED; /**< NULL when uninitialized. */
+static const ComM_ConfigType *comm_configuration COMM_SEC_VAR_CLEARED; /**< NULL when uninitialized. */
 /** Per-channel state under COMM_STATE; initialized by ComM_Init. */
-static ComM_ChannelStateType comm_channels[COMM_CHANNEL_CAPACITY] COMM_VAR_CLEARED;
+static ComM_ChannelStateType comm_channels[COMM_CHANNEL_CAPACITY] COMM_SEC_VAR_CLEARED;
 /** Latest request per user; ComM_Init sets NO. */
-static ComM_ModeType comm_requests[COMM_USER_CAPACITY] COMM_VAR_CLEARED;
+static ComM_ModeType comm_requests[COMM_USER_CAPACITY] COMM_SEC_VAR_CLEARED;
 static struct
 {
     ComM_ModeType            previous[COMM_USER_CAPACITY]; /**< Last indicated mode, initialized to NO. */
     ComM_UserPublicationType claims[COMM_USER_CAPACITY];   /**< Snapshot claimed under COMM_STATE. */
     boolean                  publishing; /**< Exclusive publisher owns the snapshot; Init preserves it. */
-} comm_publication COMM_VAR_CLEARED;     /**< Shared user publication state under COMM_STATE. */
+} comm_publication COMM_SEC_VAR_CLEARED; /**< Shared user publication state under COMM_STATE. */
 #define COMM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "ComM_MemMap.h"
 
@@ -151,7 +151,7 @@ static struct
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
 /* Configuration positions index the generated state table; public handles may be sparse. */
-static COMM_CODE uint16
+static COMM_SEC_CODE uint16
 ComM_Channel(const ComM_ConfigType *config, NetworkHandleType channel)
 {
     uint16 result = COMM_CHANNEL_CAPACITY;
@@ -169,7 +169,7 @@ ComM_Channel(const ComM_ConfigType *config, NetworkHandleType channel)
     return result;
 }
 
-static COMM_CODE uint16
+static COMM_SEC_CODE uint16
 ComM_User(const ComM_ConfigType *config, ComM_UserHandleType user)
 {
     uint16 index = COMM_USER_CAPACITY;
@@ -187,7 +187,7 @@ ComM_User(const ComM_ConfigType *config, ComM_UserHandleType user)
     return index;
 }
 
-static COMM_CODE boolean
+static COMM_SEC_CODE boolean
 ComM_ValidUsers(const ComM_ConfigType *config)
 {
     boolean valid = TRUE;
@@ -208,7 +208,7 @@ ComM_ValidUsers(const ComM_ConfigType *config)
     return valid;
 }
 
-static COMM_CODE boolean
+static COMM_SEC_CODE boolean
 ComM_Valid(const ComM_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
@@ -229,7 +229,7 @@ ComM_Valid(const ComM_ConfigType *config)
     return valid;
 }
 
-static COMM_CODE boolean
+static COMM_SEC_CODE boolean
 ComM_LocalDemand(const ComM_ChannelStateType *state, NetworkHandleType channel)
 {
     boolean demand = state->diagnostic || ((state->era & state->eira) != 0u);
@@ -249,7 +249,7 @@ ComM_LocalDemand(const ComM_ChannelStateType *state, NetworkHandleType channel)
 
 /* Entering a main state requests its mode from the bus state manager
  * (SWS_ComM_00073, SWS_ComM_00069). */
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_ClaimBus(ComM_ChannelStateType *state, ComM_ModeType target)
 {
     state->target = target;
@@ -257,7 +257,7 @@ ComM_ClaimBus(ComM_ChannelStateType *state, ComM_ModeType target)
                                                                                                   : COMM_BUS_DUE;
 }
 
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_ReleaseNetwork(ComM_ChannelStateType *state)
 {
     if ((state->nm_action == COMM_NM_KEEP_AWAKE) && !state->nm_engaged)
@@ -273,7 +273,7 @@ ComM_ReleaseNetwork(ComM_ChannelStateType *state)
     }
 }
 
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_EvaluateDemand(ComM_ChannelStateType *state, const ComM_ChannelConfigType *config, boolean local)
 {
     const boolean demand = local || state->wakeup;
@@ -336,7 +336,7 @@ ComM_EvaluateDemand(ComM_ChannelStateType *state, const ComM_ChannelConfigType *
     }
 }
 
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_Evaluate(uint16 index)
 {
     ComM_ChannelStateType        *state  = &comm_channels[index];
@@ -359,7 +359,7 @@ ComM_Evaluate(uint16 index)
 }
 
 /* The claimant keeps its slot while the lower-layer call runs outside COMM_STATE. */
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_IssueBus(NetworkHandleType channel)
 {
     boolean owner = TRUE;
@@ -399,7 +399,7 @@ ComM_IssueBus(NetworkHandleType channel)
     }
 }
 
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_NotifyDcm(const ComM_ChannelConfigType *config, ComM_ModeType mode)
 {
     if (config->dcm_full != NULL_PTR)
@@ -420,7 +420,7 @@ ComM_NotifyDcm(const ComM_ChannelConfigType *config, ComM_ModeType mode)
 }
 
 /* Inside COMM_STATE; use the actual modes even if another bus publication is queued. */
-static COMM_CODE uint16
+static COMM_SEC_CODE uint16
 ComM_ClaimUsers(ComM_UserPublicationType *publications)
 {
     uint16 count = 0u;
@@ -451,7 +451,7 @@ ComM_ClaimUsers(ComM_UserPublicationType *publications)
 }
 
 /* The one publisher reconciles channel indications and dispatches outside COMM_STATE. */
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_Publish(void)
 {
     boolean owner = TRUE;
@@ -493,7 +493,7 @@ ComM_Publish(void)
     }
 }
 
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_ResetChannel(ComM_ChannelStateType *state)
 {
     state->state             = COMM_NO_COM_NO_PENDING_REQUEST;
@@ -513,7 +513,7 @@ ComM_ResetChannel(ComM_ChannelStateType *state)
     ComM_ClaimBus(state, COMM_NO_COMMUNICATION);
 }
 
-static COMM_CODE boolean
+static COMM_SEC_CODE boolean
 ComM_NoPendingRequest(const ComM_ConfigType *config)
 {
     boolean idle = config != NULL_PTR;
@@ -527,7 +527,7 @@ ComM_NoPendingRequest(const ComM_ConfigType *config)
     return idle;
 }
 
-static COMM_CODE boolean
+static COMM_SEC_CODE boolean
 ComM_AllBusesNoCom(const ComM_ConfigType *config)
 {
     boolean idle = (boolean)TRUE;
@@ -543,7 +543,7 @@ ComM_AllBusesNoCom(const ComM_ConfigType *config)
 #if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
-static COMM_CODE void
+static COMM_SEC_CODE void
 ComM_NmMode(NetworkHandleType channel, ComM_ModeType mode)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -585,7 +585,7 @@ ComM_NmMode(NetworkHandleType channel, ComM_ModeType mode)
 #endif
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
-static COMM_CODE ComM_NmRequestType
+static COMM_SEC_CODE ComM_NmRequestType
 ComM_NmOperation(const ComM_NmFunctionsType *nm, ComM_NmActionType action)
 {
     ComM_NmRequestType operation = NULL_PTR;
@@ -614,7 +614,7 @@ ComM_NmOperation(const ComM_NmFunctionsType *nm, ComM_NmActionType action)
 
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Init(const ComM_ConfigType *ConfigPtr)
 {
     if (ComM_Valid(ConfigPtr) == TRUE)
@@ -643,7 +643,7 @@ ComM_Init(const ComM_ConfigType *ConfigPtr)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00147) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_DeInit(void)
 {
     const ComM_ConfigType *config = NULL_PTR;
@@ -667,7 +667,7 @@ ComM_DeInit(void)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00242) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_GetStatus(ComM_InitStatusType *Status)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -683,7 +683,7 @@ ComM_GetStatus(ComM_InitStatusType *Status)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00619) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_GetInhibitionStatus(NetworkHandleType Channel, ComM_InhibitionStatusType *Status)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -700,7 +700,7 @@ ComM_GetInhibitionStatus(NetworkHandleType Channel, ComM_InhibitionStatusType *S
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00552) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_SetECUGroupClassification(ComM_InhibitionStatusType Status)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -715,7 +715,7 @@ ComM_SetECUGroupClassification(ComM_InhibitionStatusType Status)
     return result;
 }
 
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_RequestComMode(ComM_UserHandleType User, ComM_ModeType ComMode)
 {
     Std_ReturnType                 result = E_NOT_OK;
@@ -745,7 +745,7 @@ ComM_RequestComMode(ComM_UserHandleType User, ComM_ModeType ComMode)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00079) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_GetRequestedComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -763,7 +763,7 @@ ComM_GetRequestedComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00083) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_GetCurrentComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 {
     Std_ReturnType                 result  = E_NOT_OK;
@@ -800,7 +800,7 @@ ComM_GetCurrentComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_91002) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_GetCurrentPNCComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -818,7 +818,7 @@ ComM_GetCurrentPNCComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00085) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_GetMaxComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -833,7 +833,7 @@ ComM_GetMaxComMode(ComM_UserHandleType User, ComM_ModeType *ComMode)
     return result;
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_CommunicationAllowed(NetworkHandleType Channel, boolean Allowed)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -849,7 +849,7 @@ ComM_CommunicationAllowed(NetworkHandleType Channel, boolean Allowed)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_ComM_00275) that no
  * module of the selected program calls; see the ComM deviation record. */
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_EcuM_WakeUpIndication(NetworkHandleType Channel)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -864,7 +864,7 @@ ComM_EcuM_WakeUpIndication(NetworkHandleType Channel)
     ComM_IssueBus(Channel);
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_DCM_ActiveDiagnostic(NetworkHandleType Channel)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -878,7 +878,7 @@ ComM_DCM_ActiveDiagnostic(NetworkHandleType Channel)
     ComM_IssueBus(Channel);
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_DCM_InactiveDiagnostic(NetworkHandleType Channel)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -891,7 +891,7 @@ ComM_DCM_InactiveDiagnostic(NetworkHandleType Channel)
     SchM_Exit_ComM_COMM_STATE();
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_BusSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
     boolean owner = FALSE;
@@ -917,7 +917,7 @@ ComM_BusSM_ModeIndication(NetworkHandleType Channel, ComM_ModeType ComMode)
 #if (ECU_CANSM_ENABLED == STD_ON) || (ECU_LINIF_ENABLED == STD_ON)
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
-COMM_CODE Std_ReturnType
+COMM_SEC_CODE Std_ReturnType
 ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType *indicated)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -938,7 +938,7 @@ ComM_ReadNetwork(NetworkHandleType channel, ComM_StateType *state, ComM_ModeType
 #if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitVectorPtr)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -951,7 +951,7 @@ ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitVectorPtr)
     SchM_Exit_ComM_COMM_STATE();
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Nm_UpdateEIRA(const uint8 *PncBitVectorPtr)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -966,7 +966,7 @@ ComM_Nm_UpdateEIRA(const uint8 *PncBitVectorPtr)
     SchM_Exit_ComM_COMM_STATE();
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Nm_NetworkStartIndication(NetworkHandleType Channel)
 {
     SchM_Enter_ComM_COMM_STATE();
@@ -983,19 +983,19 @@ ComM_Nm_NetworkStartIndication(NetworkHandleType Channel)
     SchM_Exit_ComM_COMM_STATE();
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Nm_NetworkMode(NetworkHandleType Channel)
 {
     ComM_NmMode(Channel, COMM_FULL_COMMUNICATION);
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Nm_PrepareBusSleepMode(NetworkHandleType Channel)
 {
     ComM_NmMode(Channel, COMM_SILENT_COMMUNICATION);
 }
 
-COMM_CODE void
+COMM_SEC_CODE void
 ComM_Nm_BusSleepMode(NetworkHandleType Channel)
 {
     ComM_NmMode(Channel, COMM_NO_COMMUNICATION);
@@ -1005,7 +1005,7 @@ ComM_Nm_BusSleepMode(NetworkHandleType Channel)
 #endif
 #define COMM_START_SEC_CODE
 #include "ComM_MemMap.h"
-COMM_CODE ComM_StateType
+COMM_SEC_CODE ComM_StateType
 ComM_RunChannel(NetworkHandleType Channel)
 {
     ComM_StateType     result = COMM_NO_COM_NO_PENDING_REQUEST;

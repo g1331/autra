@@ -180,7 +180,7 @@ typedef struct
  * Ownership: ConfigPtr and its callbacks are retained; keep old configurations valid
  * until any calls already using them have returned.
  */
-DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
+DCM_SEC_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
 
 /** Read the active security level (SWS_Dcm_00338).
  * @param[out] SecLevel Receives the active level when initialized and non-NULL.
@@ -190,7 +190,7 @@ DCM_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
  * Reentrancy: reentrant.
  * Ownership: output is written before return; no pointer is retained.
  */
-DCM_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel);
+DCM_SEC_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel);
 
 /** Read the active diagnostic session (SWS_Dcm_00339).
  * @param[out] SesCtrlType Receives session 1 or 3 when initialized and non-NULL.
@@ -200,7 +200,7 @@ DCM_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel);
  * Reentrancy: reentrant.
  * Ownership: output is written before return; no pointer is retained.
  */
-DCM_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType);
+DCM_SEC_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType);
 
 /** Reset the session and veto an older request's queued session change (SWS_Dcm_00520).
  * @return E_OK.
@@ -209,7 +209,7 @@ DCM_CODE Std_ReturnType Dcm_GetSesCtrlType(Dcm_SesCtrlType *SesCtrlType);
  * Reentrancy: reentrant; a reentrant mode publication is drained by the active publisher.
  * Ownership: None.
  */
-DCM_CODE Std_ReturnType Dcm_ResetToDefaultSession(void);
+DCM_SEC_CODE Std_ReturnType Dcm_ResetToDefaultSession(void);
 
 /** Enable or disable future ComM active-diagnostic notifications (SWS_Dcm_01068).
  * @param[in] active FALSE disables ActiveDiagnostic, TRUE enables it; inactive
@@ -220,7 +220,7 @@ DCM_CODE Std_ReturnType Dcm_ResetToDefaultSession(void);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-DCM_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active);
+DCM_SEC_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active);
 
 /** Reserve the connection's receive buffer (SWS_Dcm_00094).
  * @param[in] id The configured Dcm Rx ID.
@@ -237,7 +237,7 @@ DCM_CODE Std_ReturnType Dcm_SetActiveDiagnostic(boolean active);
  * Reentrancy: reentrant; at most one reservation succeeds.
  * Ownership: info is not retained; output changes only on success.
  */
-DCM_CODE BufReq_ReturnType
+DCM_SEC_CODE BufReq_ReturnType
 Dcm_StartOfReception(PduIdType id, const PduInfoType *info, PduLengthType TpSduLength, PduLengthType *bufferSizePtr);
 
 /** Copy the next segment into the reserved Rx buffer (SWS_Dcm_00556).
@@ -252,7 +252,7 @@ Dcm_StartOfReception(PduIdType id, const PduInfoType *info, PduLengthType TpSduL
  * Reentrancy: reentrant; the TP orders segments belonging to the same reception.
  * Ownership: source bytes are copied before return; no pointer is retained.
  */
-DCM_CODE BufReq_ReturnType Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr);
+DCM_SEC_CODE BufReq_ReturnType Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizePtr);
 
 /** Complete the reserved Rx message (SWS_Dcm_00093).
  * @param[in] id The configured Dcm Rx ID; other IDs are ignored.
@@ -264,7 +264,7 @@ DCM_CODE BufReq_ReturnType Dcm_CopyRxData(PduIdType id, const PduInfoType *info,
  * Reentrancy: reentrant; application ReadData runs only from Dcm_MainFunction.
  * Ownership: the request stays Dcm-owned until completion; no pointer is retained.
  */
-DCM_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result);
+DCM_SEC_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result);
 
 /** Copy/retry the immutable response owned by an accepted TP transmission (SWS_Dcm_00092).
  * @param[in] id The configured Dcm confirmation ID.
@@ -279,7 +279,7 @@ DCM_CODE void Dcm_TpRxIndication(PduIdType id, Std_ReturnType result);
  * Reentrancy: reentrant; the TP orders copies for the same response.
  * Ownership: no pointer is retained; failed copies preserve data and size outputs.
  */
-DCM_CODE BufReq_ReturnType
+DCM_SEC_CODE BufReq_ReturnType
 Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *availableDataPtr);
 
 /** Complete the outstanding TP transmission exactly once (SWS_Dcm_00351).
@@ -292,7 +292,7 @@ Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry
  * Reentrancy: reentrant; stale admission results cannot change a successor request.
  * Ownership: releases the response buffer; no pointer is retained.
  */
-DCM_CODE void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result);
+DCM_SEC_CODE void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result);
 
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"

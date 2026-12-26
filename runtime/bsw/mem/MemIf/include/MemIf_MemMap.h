@@ -26,7 +26,7 @@
 #error "Nested MemIf memory section"
 #endif
 #define MEMIF_MEMMAP_CODE_ACTIVE
-#define MEMIF_CODE MEMMAP_CODE(".text")
+#define MEMIF_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(MEMIF_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMIF_STOP_SEC_CODE
@@ -34,7 +34,7 @@
 #error "Unmatched MemIf code section"
 #endif
 #undef MEMIF_MEMMAP_CODE_ACTIVE
-#undef MEMIF_CODE
+#undef MEMIF_SEC_CODE
 #elif defined(MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -42,7 +42,7 @@
 #error "Nested MemIf memory section"
 #endif
 #define MEMIF_MEMMAP_CONFIG_ACTIVE
-#define MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define MEMIF_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -50,7 +50,7 @@
 #error "Unmatched MemIf config section"
 #endif
 #undef MEMIF_MEMMAP_CONFIG_ACTIVE
-#undef MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef MEMIF_SEC_CONFIG_DATA
 #else
 #error "MemIf_MemMap requires exactly one supported marker"
 #endif

@@ -27,7 +27,7 @@
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 
-PWM_CODE Std_ReturnType
+PWM_SEC_CODE Std_ReturnType
 Pwm_HostGetChannelState(Pwm_ChannelType ChannelNumber, Pwm_HostChannelStateType *StatePtr)
 {
     return Pwm_GetVirtualChannelState(ChannelNumber, StatePtr);

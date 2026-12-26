@@ -53,7 +53,7 @@
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: The descriptor and payload are forwarded before return; this router retains neither.
  */
-LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+LSDUR_SEC_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Forward a lower result using the configured upper handle (CP_SWS_LSduR_91013).
  * @param[in] TxPduId A configured lower Tx handle.
@@ -65,7 +65,7 @@ LSDUR_CODE void LSduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *Pd
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: None.
  */
-LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+LSDUR_SEC_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 /** Ask the upper callback to fill the lower buffer (CP_SWS_LSduR_91014).
  * @param[in] TxPduId A configured lower Tx handle.
@@ -78,7 +78,7 @@ LSDUR_CODE void LSduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType resu
  * for the same PDU ID. Ownership: No pointer is retained; the destination callback defines writes
  * on success or refusal.
  */
-LSDUR_CODE Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+LSDUR_SEC_CODE Std_ReturnType LSduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 #define LSDUR_STOP_SEC_CODE
 #include "LSduR_MemMap.h"

@@ -94,16 +94,16 @@ typedef struct {
 
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-CAN_CODE void Can_Init(const Can_ConfigType *Config);
-CAN_CODE void Can_DeInit(void);
-CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
-CAN_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
-CAN_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
-CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
-CAN_CODE void Can_MainFunction_Write(void);
-CAN_CODE void Can_MainFunction_Read(void);
-CAN_CODE void Can_MainFunction_BusOff(void);
-CAN_CODE void Can_MainFunction_Mode(void);
+CAN_SEC_CODE void Can_Init(const Can_ConfigType *Config);
+CAN_SEC_CODE void Can_DeInit(void);
+CAN_SEC_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+CAN_SEC_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+CAN_SEC_CODE void Can_MainFunction_Write(void);
+CAN_SEC_CODE void Can_MainFunction_Read(void);
+CAN_SEC_CODE void Can_MainFunction_BusOff(void);
+CAN_SEC_CODE void Can_MainFunction_Mode(void);
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
 #endif
@@ -129,8 +129,8 @@ typedef struct {
 
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr);
-FLS_CODE void Fls_MainFunction(void);
+FLS_SEC_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr);
+FLS_SEC_CODE void Fls_MainFunction(void);
 #define FLS_STOP_SEC_CODE
 #include "Fls_MemMap.h"
 #endif
@@ -175,15 +175,15 @@ typedef struct {
 
 #define GPT_START_SEC_CODE
 #include "Gpt_MemMap.h"
-GPT_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr);
-GPT_CODE void Gpt_DeInit(void);
-GPT_CODE void Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value);
-GPT_CODE void Gpt_StopTimer(Gpt_ChannelType Channel);
-GPT_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel);
-GPT_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel);
-GPT_CODE void Gpt_EnableNotification(Gpt_ChannelType Channel);
-GPT_CODE void Gpt_DisableNotification(Gpt_ChannelType Channel);
-GPT_CODE void Gpt_SetMode(Gpt_ModeType Mode);
+GPT_SEC_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr);
+GPT_SEC_CODE void Gpt_DeInit(void);
+GPT_SEC_CODE void Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value);
+GPT_SEC_CODE void Gpt_StopTimer(Gpt_ChannelType Channel);
+GPT_SEC_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel);
+GPT_SEC_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel);
+GPT_SEC_CODE void Gpt_EnableNotification(Gpt_ChannelType Channel);
+GPT_SEC_CODE void Gpt_DisableNotification(Gpt_ChannelType Channel);
+GPT_SEC_CODE void Gpt_SetMode(Gpt_ModeType Mode);
 #define GPT_STOP_SEC_CODE
 #include "Gpt_MemMap.h"
 #endif
@@ -208,10 +208,10 @@ typedef struct {
 
 #define WDG_START_SEC_CODE
 #include "Wdg_MemMap.h"
-WDG_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr);
-WDG_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode);
-WDG_CODE void Wdg_SetTriggerCondition(uint16 timeout);
-WDG_CODE void Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo);
+WDG_SEC_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr);
+WDG_SEC_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode);
+WDG_SEC_CODE void Wdg_SetTriggerCondition(uint16 timeout);
+WDG_SEC_CODE void Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo);
 #define WDG_STOP_SEC_CODE
 #include "Wdg_MemMap.h"
 #endif
@@ -259,19 +259,19 @@ typedef struct {
 
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
-extern const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config;
+extern const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config;
 #define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 
 #define DIO_START_SEC_CODE
 #include "Dio_MemMap.h"
-DIO_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId);
-DIO_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level);
-DIO_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId);
-DIO_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId);
-DIO_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level);
-DIO_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr);
-DIO_CODE void Dio_WriteChannelGroup(
+DIO_SEC_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId);
+DIO_SEC_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level);
+DIO_SEC_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId);
+DIO_SEC_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId);
+DIO_SEC_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level);
+DIO_SEC_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr);
+DIO_SEC_CODE void Dio_WriteChannelGroup(
     const Dio_ChannelGroupType *ChannelGroupIdPtr,
     Dio_PortLevelType Level);
 #define DIO_STOP_SEC_CODE
@@ -346,15 +346,15 @@ typedef struct {
 
 #define ADC_START_SEC_CODE
 #include "Adc_MemMap.h"
-ADC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr);
-ADC_CODE void Adc_DeInit(void);
-ADC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
-ADC_CODE void Adc_StartGroupConversion(Adc_GroupType Group);
-ADC_CODE void Adc_StopGroupConversion(Adc_GroupType Group);
-ADC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
-ADC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group);
-ADC_CODE void Adc_EnableGroupNotification(Adc_GroupType Group);
-ADC_CODE void Adc_DisableGroupNotification(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr);
+ADC_SEC_CODE void Adc_DeInit(void);
+ADC_SEC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
+ADC_SEC_CODE void Adc_StartGroupConversion(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_StopGroupConversion(Adc_GroupType Group);
+ADC_SEC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
+ADC_SEC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_EnableGroupNotification(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_DisableGroupNotification(Adc_GroupType Group);
 #define ADC_STOP_SEC_CODE
 #include "Adc_MemMap.h"
 #endif
@@ -406,12 +406,12 @@ typedef struct {
 
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
-PWM_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr);
-PWM_CODE void Pwm_DeInit(void);
-PWM_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle);
-PWM_CODE void Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle);
-PWM_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber);
-PWM_CODE Pwm_OutputStateType Pwm_GetOutputState(Pwm_ChannelType ChannelNumber);
+PWM_SEC_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr);
+PWM_SEC_CODE void Pwm_DeInit(void);
+PWM_SEC_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle);
+PWM_SEC_CODE void Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle);
+PWM_SEC_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber);
+PWM_SEC_CODE Pwm_OutputStateType Pwm_GetOutputState(Pwm_ChannelType ChannelNumber);
 #define PWM_STOP_SEC_CODE
 #include "Pwm_MemMap.h"
 #endif
@@ -448,15 +448,15 @@ typedef struct {
 
 #define LIN_START_SEC_CODE
 #include "Lin_MemMap.h"
-LIN_CODE void Lin_Init(const Lin_ConfigType *Config);
-LIN_CODE void Lin_GetVersionInfo(Std_VersionInfoType *versioninfo);
-LIN_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoPtr);
-LIN_CODE Std_ReturnType Lin_GoToSleep(uint8 Channel);
-LIN_CODE Std_ReturnType Lin_GoToSleepInternal(uint8 Channel);
-LIN_CODE Std_ReturnType Lin_Wakeup(uint8 Channel);
-LIN_CODE Std_ReturnType Lin_WakeupInternal(uint8 Channel);
-LIN_CODE Lin_StatusType Lin_GetStatus(uint8 Channel, uint8 **Lin_SduPtr);
-LIN_CODE Std_ReturnType Lin_CheckWakeup(uint8 Channel);
+LIN_SEC_CODE void Lin_Init(const Lin_ConfigType *Config);
+LIN_SEC_CODE void Lin_GetVersionInfo(Std_VersionInfoType *versioninfo);
+LIN_SEC_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoPtr);
+LIN_SEC_CODE Std_ReturnType Lin_GoToSleep(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_GoToSleepInternal(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_Wakeup(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_WakeupInternal(uint8 Channel);
+LIN_SEC_CODE Lin_StatusType Lin_GetStatus(uint8 Channel, uint8 **Lin_SduPtr);
+LIN_SEC_CODE Std_ReturnType Lin_CheckWakeup(uint8 Channel);
 #define LIN_STOP_SEC_CODE
 #include "Lin_MemMap.h"
 #endif

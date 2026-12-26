@@ -27,7 +27,7 @@
 #error "Nested Nm memory section"
 #endif
 #define NM_MEMMAP_VAR_ACTIVE
-#define NM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define NM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(NM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched Nm cleared-variable section"
 #endif
 #undef NM_MEMMAP_VAR_ACTIVE
-#undef NM_VAR_CLEARED
+#undef NM_SEC_VAR_CLEARED
 #elif defined(NM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NM_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested Nm memory section"
 #endif
 #define NM_MEMMAP_CODE_ACTIVE
-#define NM_CODE MEMMAP_CODE(".text")
+#define NM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(NM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef NM_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched Nm code section"
 #endif
 #undef NM_MEMMAP_CODE_ACTIVE
-#undef NM_CODE
+#undef NM_SEC_CODE
 #else
 #error "Nm_MemMap requires exactly one supported marker"
 #endif

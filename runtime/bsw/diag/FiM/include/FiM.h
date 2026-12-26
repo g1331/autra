@@ -75,7 +75,7 @@
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FIM_CODE void FiM_Init(const FiM_ConfigType *FiMConfigPtr);
+FIM_SEC_CODE void FiM_Init(const FiM_ConfigType *FiMConfigPtr);
 
 /** Query the effective permission.
  * @param[in] FID Configured function identifier.
@@ -86,7 +86,7 @@ FIM_CODE void FiM_Init(const FiM_ConfigType *FiMConfigPtr);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-FIM_CODE Std_ReturnType FiM_GetFunctionPermission(FiM_FunctionIdType FID, boolean *Permission);
+FIM_SEC_CODE Std_ReturnType FiM_GetFunctionPermission(FiM_FunctionIdType FID, boolean *Permission);
 
 #define FIM_STOP_SEC_CODE
 #include "FiM_MemMap.h"
@@ -102,7 +102,7 @@ FIM_CODE Std_ReturnType FiM_GetFunctionPermission(FiM_FunctionIdType FID, boolea
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-FIM_CODE Std_ReturnType FiM_SetFunctionAvailable(FiM_FunctionIdType FID, boolean Availability);
+FIM_SEC_CODE Std_ReturnType FiM_SetFunctionAvailable(FiM_FunctionIdType FID, boolean Availability);
 
 #define FIM_STOP_SEC_CODE
 #include "FiM_MemMap.h"
@@ -119,7 +119,7 @@ FIM_CODE Std_ReturnType FiM_SetFunctionAvailable(FiM_FunctionIdType FID, boolean
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-FIM_CODE void FiM_GetVersionInfo(Std_VersionInfoType *versioninfo);
+FIM_SEC_CODE void FiM_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 #define FIM_STOP_SEC_CODE
 #include "FiM_MemMap.h"

@@ -59,7 +59,7 @@
  * Reentrancy: Non-reentrant for the same channel; callbacks run outside GPT_STATE.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks);
+GPT_SEC_CODE void Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks);
 
 /** Advance every running GPT channel by an exact nanosecond interval.
  * @param[in] ElapsedNs Elapsed physical time in nanoseconds.
@@ -70,7 +70,7 @@ GPT_CODE void Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks)
  * Reentrancy: Non-reentrant; callbacks run outside GPT_STATE.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_HostAdvanceNanoseconds(uint64 ElapsedNs);
+GPT_SEC_CODE void Gpt_HostAdvanceNanoseconds(uint64 ElapsedNs);
 
 #define GPT_STOP_SEC_CODE
 #include "Gpt_MemMap.h"

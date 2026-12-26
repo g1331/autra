@@ -13,7 +13,7 @@
  *  @details   SWS_MemMap_00003: a matching pair surrounds only
  *             declarations/definitions of its class. OS_MEMMAP applies the
  *             active section attribute; it is unavailable outside a pair.
- *             OS_CODE remains the published entry attribute used by the OSEK
+ *             OS_SEC_CODE remains the published entry attribute used by the OSEK
  *             body macros. CLEARED/INIT preserve C startup and actor TLS
  *             initialization, never an Init-time reset. The native vector
  *             refinement retains the existing writable, eight-byte-aligned
@@ -27,8 +27,8 @@
 #include "MemMap_Compiler.h"
 #include "MemMap_Version.h"
 #ifndef OS_MEMMAP_ATTRIBUTES_DEFINED
-#ifdef OS_CODE
-#error OS_CODE override is unsupported
+#ifdef OS_SEC_CODE
+#error OS_SEC_CODE override is unsupported
 #endif
 #ifdef OS_THREAD_LOCAL
 #error OS_THREAD_LOCAL override is unsupported
@@ -38,10 +38,10 @@
 #endif
 #define OS_MEMMAP_ATTRIBUTES_DEFINED
 #if defined(_MSC_VER)
-#define OS_CODE         MEMMAP_CODE(".os_code")
+#define OS_SEC_CODE     MEMMAP_CODE(".os_code")
 #define OS_THREAD_LOCAL __declspec(thread)
 #else
-#define OS_CODE         __attribute__((section(".os_code")))
+#define OS_SEC_CODE     __attribute__((section(".os_code")))
 #define OS_THREAD_LOCAL __thread
 #endif
 #ifdef _WIN32
@@ -79,7 +79,7 @@
 #error Nested OS code section
 #endif
 #define OS_MEMMAP_ACTIVE 1
-#define OS_MEMMAP        OS_CODE
+#define OS_MEMMAP        OS_SEC_CODE
 #define OS_MEMMAP_CODE_ACTIVE
 #elif defined(OS_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */

@@ -62,7 +62,7 @@
  * Reentrancy: reentrant; it has no effect.
  * Ownership: None.
  */
-SCHM_BSWM_LINKAGE BSWM_CODE void BswM_MainFunction(void);
+SCHM_BSWM_LINKAGE BSWM_SEC_CODE void BswM_MainFunction(void);
 
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
@@ -78,7 +78,7 @@ SCHM_BSWM_LINKAGE BSWM_CODE void BswM_MainFunction(void);
  * Reentrancy: not reentrant within one context; concurrent contexts serialize.
  * Ownership: this context holds the area until its matching Exit.
  */
-SCHM_BSWM_LINKAGE RTE_Rte_CODE void SchM_Enter_BswM_BSWM_STATE(void);
+SCHM_BSWM_LINKAGE RTE_Rte_SEC_CODE void SchM_Enter_BswM_BSWM_STATE(void);
 
 /** Leave the BswM state area (SWS_Rte_07253).
  * @par Return
@@ -88,7 +88,7 @@ SCHM_BSWM_LINKAGE RTE_Rte_CODE void SchM_Enter_BswM_BSWM_STATE(void);
  * Reentrancy: not reentrant within one context.
  * Ownership: releases this context's area.
  */
-SCHM_BSWM_LINKAGE RTE_Rte_CODE void SchM_Exit_BswM_BSWM_STATE(void);
+SCHM_BSWM_LINKAGE RTE_Rte_SEC_CODE void SchM_Exit_BswM_BSWM_STATE(void);
 
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"

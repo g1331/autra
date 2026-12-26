@@ -46,7 +46,7 @@ static const WdgIf_DeviceType wdgif_devices[] = {
 
 #define WDGIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "WdgIf_MemMap.h"
-const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Config = {
+const WDGIF_SEC_CONFIG_DATA WdgIf_ConfigType WdgIf_Config = {
     wdgif_devices,
     2u,
     TRUE,

@@ -130,7 +130,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows ConfigPtr and its channel array.
  */
-CANTRCV_CODE void CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr);
+CANTRCV_SEC_CODE void CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr);
 
 /** Return the version information of the CanTrcv module (SWS_CanTrcv_00008).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -141,7 +141,7 @@ CANTRCV_CODE void CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-CANTRCV_CODE void CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo);
+CANTRCV_SEC_CODE void CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Transition the addressed CAN transceiver channel to a new operating mode (SWS_CanTrcv_00002).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.
@@ -152,7 +152,7 @@ CANTRCV_CODE void CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No caller storage is retained.
  */
-CANTRCV_CODE Std_ReturnType CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode);
+CANTRCV_SEC_CODE Std_ReturnType CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode);
 
 /** Read the current operating mode of the addressed CAN transceiver channel (SWS_CanTrcv_00005).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.
@@ -163,7 +163,7 @@ CANTRCV_CODE Std_ReturnType CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvMod
  * Reentrancy: Reentrant.
  * Ownership: Caller owns OpMode; no pointer is retained.
  */
-CANTRCV_CODE Std_ReturnType CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType *OpMode);
+CANTRCV_SEC_CODE Std_ReturnType CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType *OpMode);
 
 /** Read the most recently detected wakeup reason of the addressed channel (SWS_CanTrcv_00007).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.
@@ -174,7 +174,7 @@ CANTRCV_CODE Std_ReturnType CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvMod
  * Reentrancy: Reentrant.
  * Ownership: Caller owns reason; no pointer is retained.
  */
-CANTRCV_CODE Std_ReturnType CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason);
+CANTRCV_SEC_CODE Std_ReturnType CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason);
 
 /** Enable, disable, or clear wakeup notification handling on a channel (SWS_CanTrcv_00009).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.
@@ -185,7 +185,7 @@ CANTRCV_CODE Std_ReturnType CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_Tr
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No caller storage is retained.
  */
-CANTRCV_CODE Std_ReturnType CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMode);
+CANTRCV_SEC_CODE Std_ReturnType CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMode);
 
 /** Check whether a bus wakeup event is pending on the addressed channel (SWS_CanTrcv_00143).
  * @param[in] Transceiver Configured numeric CAN transceiver channel identifier.
@@ -195,7 +195,7 @@ CANTRCV_CODE Std_ReturnType CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_Trc
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No caller storage is retained.
  */
-CANTRCV_CODE Std_ReturnType CanTrcv_CheckWakeup(uint8 Transceiver);
+CANTRCV_SEC_CODE Std_ReturnType CanTrcv_CheckWakeup(uint8 Transceiver);
 
 /** Poll all configured channels for pending bus wakeup events (SWS_CanTrcv_00013).
  * @par Return
@@ -205,7 +205,7 @@ CANTRCV_CODE Std_ReturnType CanTrcv_CheckWakeup(uint8 Transceiver);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-CANTRCV_CODE void CanTrcv_MainFunction(void);
+CANTRCV_SEC_CODE void CanTrcv_MainFunction(void);
 
 #define CANTRCV_STOP_SEC_CODE
 #include "CanTrcv_MemMap.h"

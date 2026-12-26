@@ -74,7 +74,7 @@ pub(super) fn emit(
         r#"{includes}#include "Pwm.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable Pwm driver configuration. */
-extern const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config;
+extern const PWM_SEC_CONFIG_DATA Pwm_ConfigType Pwm_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -113,7 +113,7 @@ extern const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config;
         ]));
     }
     let channels_table = c_layout::initializer(
-        "static const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ChannelConfigType pwm_cfg_channels[PWM_CHANNEL_COUNT]",
+        "static const PWM_SEC_CONFIG_DATA Pwm_ChannelConfigType pwm_cfg_channels[PWM_CHANNEL_COUNT]",
         "",
         &rows,
     );
@@ -122,7 +122,7 @@ extern const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config;
         r#"/** @file Selected Pwm channel configuration table. */
 {includes}#include "Pwm_Cfg.h"
 {versions}{checks}{private_data}{config_start}{channels_table}
-{config_stop}{public_data}{config_start}const PWM_CONFIG_DATA_PREBUILD_UNSPECIFIED Pwm_ConfigType Pwm_Config = {{
+{config_stop}{public_data}{config_start}const PWM_SEC_CONFIG_DATA Pwm_ConfigType Pwm_Config = {{
     pwm_cfg_channels,
     PWM_CHANNEL_COUNT,
     {det},

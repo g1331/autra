@@ -221,9 +221,9 @@ typedef struct
 
 #define OSEKNM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "OsekNm_MemMap.h"
-static OSEKNM_VAR_CLEARED const OsekNm_ConfigType
+static OSEKNM_SEC_VAR_CLEARED const OsekNm_ConfigType
     *oseknm_config; /**< Protected by OSEKNM_STATE; set by Init, cleared by DeInit. */
-static OSEKNM_VAR_CLEARED OsekNm_ChannelStateType
+static OSEKNM_SEC_VAR_CLEARED OsekNm_ChannelStateType
     oseknm_state[OSEKNM_CHANNEL_CAPACITY]; /**< Protected by OSEKNM_STATE; Init resets all channels. */
 #define OSEKNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "OsekNm_MemMap.h"
@@ -242,7 +242,7 @@ static OSEKNM_VAR_CLEARED OsekNm_ChannelStateType
 #if (OSEKNM_DEV_ERROR_DETECT == STD_ON)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_Report(uint8 service, uint8 error)
 {
     if (error != 0u)
@@ -255,7 +255,7 @@ OsekNm_Report(uint8 service, uint8 error)
 #else
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_Report(uint8 service, uint8 error)
 {
     (void)service;
@@ -268,7 +268,7 @@ OsekNm_Report(uint8 service, uint8 error)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-static OSEKNM_CODE Nm_StateType
+static OSEKNM_SEC_CODE Nm_StateType
 OsekNm_MapState(OsekNm_InternalStateType internal)
 {
     Nm_StateType mapped = NM_STATE_UNINIT;
@@ -297,7 +297,7 @@ OsekNm_MapState(OsekNm_InternalStateType internal)
     return mapped;
 }
 
-static OSEKNM_CODE Nm_ModeType
+static OSEKNM_SEC_CODE Nm_ModeType
 OsekNm_MapMode(OsekNm_InternalStateType internal)
 {
     Nm_ModeType mode = NM_MODE_BUS_SLEEP;
@@ -322,13 +322,13 @@ OsekNm_MapMode(OsekNm_InternalStateType internal)
     return mode;
 }
 
-static OSEKNM_CODE uint8
+static OSEKNM_SEC_CODE uint8
 OsekNm_RingDist(uint8 from, uint8 to)
 {
     return (uint8)(((uint16)OSEKNM_RING_MODULUS + (uint16)to - (uint16)from) & (uint16)OSEKNM_RING_MASK);
 }
 
-static OSEKNM_CODE uint8
+static OSEKNM_SEC_CODE uint8
 OsekNm_DetermineLogicalSuccessor(uint8 local_id, uint8 current_succ, uint8 source_id)
 {
     uint8 next_succ = current_succ;
@@ -339,7 +339,7 @@ OsekNm_DetermineLogicalSuccessor(uint8 local_id, uint8 current_succ, uint8 sourc
     return next_succ;
 }
 
-static OSEKNM_CODE boolean
+static OSEKNM_SEC_CODE boolean
 OsekNm_IsNodeSkipped(uint8 local_id, uint8 source_id, uint8 dest_id)
 {
     boolean skipped = FALSE;
@@ -358,7 +358,7 @@ OsekNm_IsNodeSkipped(uint8 local_id, uint8 source_id, uint8 dest_id)
     return skipped;
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_IncCounter(uint16 *counter)
 {
     if (*counter < OSEKNM_COUNTER_MAX)
@@ -367,7 +367,7 @@ OsekNm_IncCounter(uint16 *counter)
     }
 }
 
-static OSEKNM_CODE boolean
+static OSEKNM_SEC_CODE boolean
 OsekNm_TickTimer(uint32 *remaining)
 {
     boolean expired = FALSE;
@@ -379,7 +379,7 @@ OsekNm_TickTimer(uint32 *remaining)
     return expired;
 }
 
-static OSEKNM_CODE boolean
+static OSEKNM_SEC_CODE boolean
 OsekNm_ValidChannel(const OsekNm_ChannelConfigType *channel)
 {
     const uint32 max_can_id = channel->extended ? AUTRA_CAN_ID_EXTENDED_MAX : AUTRA_CAN_ID_STANDARD_MAX;
@@ -397,7 +397,7 @@ OsekNm_ValidChannel(const OsekNm_ChannelConfigType *channel)
     return valid;
 }
 
-static OSEKNM_CODE boolean
+static OSEKNM_SEC_CODE boolean
 OsekNm_ValidConfig(const OsekNm_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count > 0u) &&
@@ -417,7 +417,7 @@ OsekNm_ValidConfig(const OsekNm_ConfigType *config)
     return valid;
 }
 
-static OSEKNM_CODE uint16
+static OSEKNM_SEC_CODE uint16
 OsekNm_FindChannel(NetworkHandleType channel, uint8 *error)
 {
     uint16 slot = OSEKNM_CHANNEL_CAPACITY;
@@ -443,7 +443,7 @@ OsekNm_FindChannel(NetworkHandleType channel, uint8 *error)
     return slot;
 }
 
-static OSEKNM_CODE uint16
+static OSEKNM_SEC_CODE uint16
 OsekNm_FindRxChannel(PduIdType pdu, uint8 *error)
 {
     uint16 slot = OSEKNM_CHANNEL_CAPACITY;
@@ -467,7 +467,7 @@ OsekNm_FindRxChannel(PduIdType pdu, uint8 *error)
     return slot;
 }
 
-static OSEKNM_CODE boolean
+static OSEKNM_SEC_CODE boolean
 OsekNm_DecodeSourceId(const OsekNm_ChannelConfigType *config, const uint8 *meta, uint8 *source_id)
 {
     Can_IdType can_id = 0u;
@@ -493,7 +493,7 @@ OsekNm_DecodeSourceId(const OsekNm_ChannelConfigType *config, const uint8 *meta,
     return valid;
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_Notify(NetworkHandleType network, OsekNm_NoticeType notice)
 {
     switch (notice)
@@ -516,7 +516,7 @@ OsekNm_Notify(NetworkHandleType network, OsekNm_NoticeType notice)
     }
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_PrepareTx(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -541,7 +541,7 @@ OsekNm_PrepareTx(
     }
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_ExecuteTx(uint16 slot, OsekNm_TxPlanType *plan)
 {
     if (plan->send)
@@ -562,7 +562,7 @@ OsekNm_ExecuteTx(uint16 slot, OsekNm_TxPlanType *plan)
     }
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_EnterLimpHome(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateType *state)
 {
     state->state              = state->bus_sleep_req ? OSEKNM_STATE_LIMPHOME_PREP_SLEEP : OSEKNM_STATE_LIMPHOME;
@@ -580,7 +580,7 @@ OsekNm_EnterLimpHome(const OsekNm_ChannelConfigType *config, OsekNm_ChannelState
     ++state->tx_epoch;
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_EnterReset(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateType *state, OsekNm_TxPlanType *plan)
 {
     state->logical_successor = config->node_id;
@@ -607,7 +607,7 @@ OsekNm_EnterReset(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateTyp
     }
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_RecordPeerFrame(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -627,7 +627,7 @@ OsekNm_RecordPeerFrame(
     state->received       = TRUE;
 }
 
-static OSEKNM_CODE OsekNm_NoticeType
+static OSEKNM_SEC_CODE OsekNm_NoticeType
 OsekNm_HandleRxRingNormal(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -700,7 +700,7 @@ OsekNm_HandleRxRingNormal(
     return notice;
 }
 
-static OSEKNM_CODE OsekNm_NoticeType
+static OSEKNM_SEC_CODE OsekNm_NoticeType
 OsekNm_HandleRxLimpHome(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -742,7 +742,7 @@ OsekNm_HandleRxLimpHome(
     return notice;
 }
 
-static OSEKNM_CODE OsekNm_NoticeType
+static OSEKNM_SEC_CODE OsekNm_NoticeType
 OsekNm_HandleRxActive(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -787,7 +787,7 @@ OsekNm_HandleRxActive(
     return notice;
 }
 
-static OSEKNM_CODE OsekNm_NoticeType
+static OSEKNM_SEC_CODE OsekNm_NoticeType
 OsekNm_ProcessRx(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -840,7 +840,7 @@ OsekNm_ProcessRx(
     return notice;
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_StepNormal(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateType *state, OsekNm_TxPlanType *plan)
 {
     if (OsekNm_TickTimer(&state->t_typ))
@@ -880,7 +880,7 @@ OsekNm_StepNormal(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateTyp
     }
 }
 
-static OSEKNM_CODE void
+static OSEKNM_SEC_CODE void
 OsekNm_StepPrepSleep(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateType *state, OsekNm_TxPlanType *plan)
 {
     const boolean typ_expired = OsekNm_TickTimer(&state->t_typ);
@@ -922,7 +922,7 @@ OsekNm_StepPrepSleep(const OsekNm_ChannelConfigType *config, OsekNm_ChannelState
     }
 }
 
-static OSEKNM_CODE OsekNm_NoticeType
+static OSEKNM_SEC_CODE OsekNm_NoticeType
 OsekNm_StepLimpHome(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateType *state, OsekNm_TxPlanType *plan)
 {
     OsekNm_NoticeType notice = OSEKNM_NOTICE_NONE;
@@ -956,7 +956,7 @@ OsekNm_StepLimpHome(const OsekNm_ChannelConfigType *config, OsekNm_ChannelStateT
     return notice;
 }
 
-static OSEKNM_CODE Std_ReturnType
+static OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_ReadData(NetworkHandleType network, uint8 service, uint8 *data)
 {
     uint8          error  = 0u;
@@ -1008,7 +1008,7 @@ OsekNm_ReadData(NetworkHandleType network, uint8 service, uint8 *data)
     return status;
 }
 
-static OSEKNM_CODE Std_ReturnType
+static OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_SetComControl(NetworkHandleType channel, uint8 service, boolean disable_tx)
 {
     uint8          error  = 0u;
@@ -1039,7 +1039,7 @@ OsekNm_SetComControl(NetworkHandleType channel, uint8 service, boolean disable_t
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_Init(const OsekNm_ConfigType *oseknmConfigPtr)
 {
     uint8 error = 0u;
@@ -1071,7 +1071,7 @@ OsekNm_Init(const OsekNm_ConfigType *oseknmConfigPtr)
     OsekNm_Report(OSEKNM_SID_INIT, error);
 }
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_DeInit(void)
 {
     uint8 error = 0u;
@@ -1108,7 +1108,7 @@ OsekNm_DeInit(void)
     OsekNm_Report(OSEKNM_SID_DEINIT, error);
 }
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
 {
     uint8             error  = 0u;
@@ -1156,7 +1156,7 @@ OsekNm_PassiveStartUp(NetworkHandleType nmChannelHandle)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_NetworkRequest(NetworkHandleType nmChannelHandle)
 {
     uint8             error  = 0u;
@@ -1212,7 +1212,7 @@ OsekNm_NetworkRequest(NetworkHandleType nmChannelHandle)
     return status;
 }
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_NetworkRelease(NetworkHandleType nmChannelHandle)
 {
     uint8          error  = 0u;
@@ -1248,19 +1248,19 @@ OsekNm_NetworkRelease(NetworkHandleType nmChannelHandle)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_DisableCommunication(NetworkHandleType nmChannelHandle)
 {
     return OsekNm_SetComControl(nmChannelHandle, OSEKNM_SID_DISABLE_COM, TRUE);
 }
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_EnableCommunication(NetworkHandleType nmChannelHandle)
 {
     return OsekNm_SetComControl(nmChannelHandle, OSEKNM_SID_ENABLE_COM, FALSE);
 }
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
 {
     uint8 error = 0u;
@@ -1274,7 +1274,7 @@ OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
     (void)error;
 }
 
-OSEKNM_CODE boolean
+OSEKNM_SEC_CODE boolean
 OsekNm_HasChannel(NetworkHandleType nmChannelHandle)
 {
     uint8 error = 0u;
@@ -1293,7 +1293,7 @@ OsekNm_HasChannel(NetworkHandleType nmChannelHandle)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr)
 {
     uint8          error  = 0u;
@@ -1333,7 +1333,7 @@ OsekNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr)
 {
     return OsekNm_ReadData(nmChannelHandle, OSEKNM_SID_GET_USER, nmUserDataPtr);
@@ -1346,25 +1346,25 @@ OsekNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr)
 {
     return OsekNm_ReadData(nmChannelHandle, OSEKNM_SID_PDU, nmPduDataPtr);
 }
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr)
 {
     return OsekNm_ReadData(nmChannelHandle, OSEKNM_SID_NODE, nmNodeIdPtr);
 }
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr)
 {
     return OsekNm_ReadData(nmChannelHandle, OSEKNM_SID_LOCAL_NODE, nmNodeIdPtr);
 }
 
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
 {
     uint8 error = 0u;
@@ -1395,7 +1395,7 @@ OsekNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     uint8 error = 0u;
@@ -1421,7 +1421,7 @@ OsekNm_GetVersionInfo(Std_VersionInfoType *versioninfo)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     uint8             error   = 0u;
@@ -1478,7 +1478,7 @@ OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-static OSEKNM_CODE OsekNm_NoticeType
+static OSEKNM_SEC_CODE OsekNm_NoticeType
 OsekNm_HandleTxSuccess(
     const OsekNm_ChannelConfigType *config,
     OsekNm_ChannelStateType        *state,
@@ -1520,7 +1520,7 @@ OsekNm_HandleTxSuccess(
     return notice;
 }
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     uint8             error   = 0u;
@@ -1585,7 +1585,7 @@ OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 #define OSEKNM_START_SEC_CODE
 #include "OsekNm_MemMap.h"
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_BusOff(NetworkHandleType nmChannelHandle)
 {
     uint8             error  = 0u;
@@ -1611,7 +1611,7 @@ OsekNm_BusOff(NetworkHandleType nmChannelHandle)
     OsekNm_Notify(nmChannelHandle, notice);
 }
 
-OSEKNM_CODE void
+OSEKNM_SEC_CODE void
 OsekNm_MainFunction(void)
 {
     uint16 count = 0u;

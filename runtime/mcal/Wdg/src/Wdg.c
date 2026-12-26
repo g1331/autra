@@ -73,9 +73,9 @@ typedef struct
 #define WDG_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Wdg_MemMap.h"
 /** Active driver configuration pointer; protected by WDG_STATE, set by Wdg_Init. */
-static const Wdg_ConfigType *wdg_configuration WDG_VAR_CLEARED;
+static const Wdg_ConfigType *wdg_configuration WDG_SEC_VAR_CLEARED;
 /** Mutable virtual watchdog state; protected by WDG_STATE, reset by Wdg_Init. */
-static Wdg_RuntimeStateType wdg_state WDG_VAR_CLEARED;
+static Wdg_RuntimeStateType wdg_state WDG_SEC_VAR_CLEARED;
 #define WDG_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Wdg_MemMap.h"
 
@@ -93,13 +93,13 @@ static Wdg_RuntimeStateType wdg_state WDG_VAR_CLEARED;
 #define WDG_START_SEC_CODE
 #include "Wdg_MemMap.h"
 
-static WDG_CODE boolean
+static WDG_SEC_CODE boolean
 wdg_valid_mode(WdgIf_ModeType mode)
 {
     return (mode == WDGIF_OFF_MODE) || (mode == WDGIF_SLOW_MODE) || (mode == WDGIF_FAST_MODE);
 }
 
-static WDG_CODE void
+static WDG_SEC_CODE void
 wdg_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != WDG_ERROR_NONE))
@@ -112,7 +112,7 @@ wdg_report_det(boolean enabled, uint8 api_id, uint8 error_id)
  *  [07] PUBLIC API
  * ============================================================================ */
 
-WDG_CODE void
+WDG_SEC_CODE void
 Wdg_Init(const Wdg_ConfigType *ConfigPtr)
 {
     uint8   det_error   = WDG_ERROR_NONE;
@@ -149,7 +149,7 @@ Wdg_Init(const Wdg_ConfigType *ConfigPtr)
     }
 }
 
-WDG_CODE Std_ReturnType
+WDG_SEC_CODE Std_ReturnType
 Wdg_SetMode(WdgIf_ModeType Mode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -191,7 +191,7 @@ Wdg_SetMode(WdgIf_ModeType Mode)
     return status;
 }
 
-WDG_CODE void
+WDG_SEC_CODE void
 Wdg_SetTriggerCondition(uint16 timeout)
 {
     uint8   det_error   = WDG_ERROR_NONE;
@@ -234,7 +234,7 @@ Wdg_SetTriggerCondition(uint16 timeout)
     wdg_report_det(det_enabled, WDG_SET_TRIGGER_ID, det_error);
 }
 
-WDG_CODE void
+WDG_SEC_CODE void
 Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
@@ -258,7 +258,7 @@ Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-WDG_CODE void
+WDG_SEC_CODE void
 Wdg_HostAdvanceMs(uint32 ElapsedMs)
 {
     SchM_Enter_Wdg_WDG_STATE();
@@ -278,7 +278,7 @@ Wdg_HostAdvanceMs(uint32 ElapsedMs)
     SchM_Exit_Wdg_WDG_STATE();
 }
 
-WDG_CODE Std_ReturnType
+WDG_SEC_CODE Std_ReturnType
 Wdg_HostGetState(Wdg_HostStateType *StatePtr)
 {
     Std_ReturnType status = E_NOT_OK;

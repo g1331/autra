@@ -26,7 +26,7 @@
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_VAR_ACTIVE
-#define FEE_VAR_CLEARED MEMMAP_DATA(".bss")
+#define FEE_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched Fee cleared-variable section"
 #endif
 #undef FEE_MEMMAP_VAR_ACTIVE
-#undef FEE_VAR_CLEARED
+#undef FEE_SEC_VAR_CLEARED
 #elif defined(FEE_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_CODE
@@ -42,7 +42,7 @@
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_CODE_ACTIVE
-#define FEE_CODE MEMMAP_CODE(".text")
+#define FEE_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(FEE_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_STOP_SEC_CODE
@@ -50,7 +50,7 @@
 #error "Unmatched Fee code section"
 #endif
 #undef FEE_MEMMAP_CODE_ACTIVE
-#undef FEE_CODE
+#undef FEE_SEC_CODE
 #elif defined(FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -58,7 +58,7 @@
 #error "Nested Fee memory section"
 #endif
 #define FEE_MEMMAP_CONFIG_ACTIVE
-#define FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define FEE_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -66,7 +66,7 @@
 #error "Unmatched Fee config section"
 #endif
 #undef FEE_MEMMAP_CONFIG_ACTIVE
-#undef FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef FEE_SEC_CONFIG_DATA
 #else
 #error "Fee_MemMap requires exactly one supported marker"
 #endif

@@ -122,7 +122,7 @@ typedef struct
  * Ownership: The accepted configuration and all referenced tables/callbacks remain valid for the
  * ECU lifetime.
  */
-LSDUR_CODE void LSduR_Init(const LSduR_PBConfigType *ConfigPtr);
+LSDUR_SEC_CODE void LSduR_Init(const LSduR_PBConfigType *ConfigPtr);
 
 /** Read the published configuration identity (CP_SWS_LSduR_91008).
  * @return The configured ID, or zero before initialization. Zero may also be a valid configured ID.
@@ -131,7 +131,7 @@ LSDUR_CODE void LSduR_Init(const LSduR_PBConfigType *ConfigPtr);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-LSDUR_CODE LSduR_PBConfigIdType LSduR_GetConfigurationId(void);
+LSDUR_SEC_CODE LSduR_PBConfigIdType LSduR_GetConfigurationId(void);
 
 #define LSDUR_STOP_SEC_CODE
 #include "LSduR_MemMap.h"

@@ -88,7 +88,7 @@ typedef struct
  * Reentrancy: not reentrant. A restart keeps a publication in flight.
  * Ownership: ConfigPtr is retained until the next Init or DeInit.
  */
-ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_Init(const Ecu_HostBusSM_ConfigType *ConfigPtr);
+ECU_HOSTBUSSM_SEC_CODE void Ecu_HostBusSM_Init(const Ecu_HostBusSM_ConfigType *ConfigPtr);
 
 /** Stop the provider; later requests and events have no effect.
  * @par Return
@@ -98,7 +98,7 @@ ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_Init(const Ecu_HostBusSM_ConfigType *Confi
  * Reentrancy: not reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_DeInit(void);
+ECU_HOSTBUSSM_SEC_CODE void Ecu_HostBusSM_DeInit(void);
 
 /** <Bus>SM_RequestComMode for ComM (SWS_ComM_00828). NO stops the controller, SILENT and
  * FULL start it; the mode is indicated to ComM when the controller completes.
@@ -111,7 +111,7 @@ ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_DeInit(void);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_RequestComMode(NetworkHandleType Channel, ComM_ModeType ComMode);
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType Ecu_HostBusSM_RequestComMode(NetworkHandleType Channel, ComM_ModeType ComMode);
 
 /** <Bus>SM_GetCurrentComMode for ComM (SWS_ComM_00828): NO unless STARTED, settled and
  * not OFFLINE; SILENT for TX_OFFLINE; otherwise FULL.
@@ -124,7 +124,8 @@ ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_RequestComMode(NetworkHandleType
  * Reentrancy: reentrant.
  * Ownership: no pointer is retained.
  */
-ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_GetCurrentComMode(NetworkHandleType Channel, ComM_ModeType *ComMode);
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
+Ecu_HostBusSM_GetCurrentComMode(NetworkHandleType Channel, ComM_ModeType *ComMode);
 
 /** Apply the requested CAN directions for a BusSM operation.
  * @param[in] Channel Configured channel.
@@ -136,7 +137,7 @@ ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_GetCurrentComMode(NetworkHandleT
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_ApplyMode(NetworkHandleType Channel, ComM_ModeType ComMode);
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType Ecu_HostBusSM_ApplyMode(NetworkHandleType Channel, ComM_ModeType ComMode);
 
 /** Confirm the actual mode of a ComM indication without changing CAN directions.
  * @param[in] Channel Indicated channel.
@@ -147,7 +148,7 @@ ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_ApplyMode(NetworkHandleType Chan
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_ConfirmMode(NetworkHandleType Channel, ComM_ModeType ComMode);
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType Ecu_HostBusSM_ConfirmMode(NetworkHandleType Channel, ComM_ModeType ComMode);
 
 /** Schedule a fresh observation after a BswM action fails.
  * @param[in] Channel Channel to observe again.
@@ -158,7 +159,7 @@ ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_ConfirmMode(NetworkHandleType Ch
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_QueueModePublication(NetworkHandleType Channel);
+ECU_HOSTBUSSM_SEC_CODE void Ecu_HostBusSM_QueueModePublication(NetworkHandleType Channel);
 
 /** Publish a queued actual mode to ComM, once per observation if readable.
  * @par Return
@@ -168,7 +169,7 @@ ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_QueueModePublication(NetworkHandleType Cha
  * Reentrancy: reentrant; the active publisher handles new observations.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_PublishPendingMode(void);
+ECU_HOSTBUSSM_SEC_CODE void Ecu_HostBusSM_PublishPendingMode(void);
 
 /** Confirm the actual mode for an explicitly bound channel and CanIf controller.
  * @param[in] Channel Indicated channel.
@@ -180,7 +181,7 @@ ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_PublishPendingMode(void);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_ConfirmControllerMode(NetworkHandleType Channel, uint8 ControllerId, ComM_ModeType ComMode);
 
 /** Put the selected CanIf PDU channel offline and publish its resulting mode.
@@ -191,7 +192,7 @@ Ecu_HostBusSM_ConfirmControllerMode(NetworkHandleType Channel, uint8 ControllerI
  * Reentrancy: Reentrant for different channels.
  * Ownership: No pointer retained.
  */
-ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_HostOffline(uint8 ControllerId);
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType Ecu_HostBusSM_HostOffline(uint8 ControllerId);
 
 /** CanIf controller mode indication (CanIfDispatchUserCtrlModeIndicationName): applies
  * the requested directions on STARTED and indicates the completed mode to ComM.
@@ -204,7 +205,7 @@ ECU_HOSTBUSSM_CODE Std_ReturnType Ecu_HostBusSM_HostOffline(uint8 ControllerId);
  * Reentrancy: reentrant; completed modes reach ComM in order, the latest of several.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** CanIf bus-off indication (CanIfDispatchUserCtrlBusOffName): indicates NO for a stopped
@@ -217,7 +218,7 @@ Ecu_HostBusSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateTy
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-ECU_HOSTBUSSM_CODE void Ecu_HostBusSM_ControllerBusOff(uint8 ControllerId);
+ECU_HOSTBUSSM_SEC_CODE void Ecu_HostBusSM_ControllerBusOff(uint8 ControllerId);
 
 #define ECU_HOSTBUSSM_STOP_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"

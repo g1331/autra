@@ -65,7 +65,7 @@
 #define IOHWAB_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "IoHwAb_MemMap.h"
 /** Active immutable configuration pointer; protected by IOHWAB_STATE, reset by DeInit. */
-static const IoHwAb_ConfigType *iohwab_config IOHWAB_VAR_CLEARED;
+static const IoHwAb_ConfigType *iohwab_config IOHWAB_SEC_VAR_CLEARED;
 #define IOHWAB_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "IoHwAb_MemMap.h"
 
@@ -83,7 +83,7 @@ static const IoHwAb_ConfigType *iohwab_config IOHWAB_VAR_CLEARED;
 #define IOHWAB_START_SEC_CODE
 #include "IoHwAb_MemMap.h"
 
-static IOHWAB_CODE boolean
+static IOHWAB_SEC_CODE boolean
 iohwab_valid_config(const IoHwAb_ConfigType *config)
 {
     boolean ok = (config != NULL_PTR) && (config->digital_count <= IOHWAB_MAX_SIGNALS) &&
@@ -112,7 +112,7 @@ iohwab_valid_config(const IoHwAb_ConfigType *config)
     return ok;
 }
 
-static IOHWAB_CODE const IoHwAb_ConfigType *
+static IOHWAB_SEC_CODE const IoHwAb_ConfigType *
 iohwab_snapshot_config(void)
 {
     SchM_Enter_IoHwAb_IOHWAB_STATE();
@@ -121,7 +121,7 @@ iohwab_snapshot_config(void)
     return cfg;
 }
 
-static IOHWAB_CODE void
+static IOHWAB_SEC_CODE void
 iohwab_report_det(const IoHwAb_ConfigType *cfg, uint8 api_id, uint8 err)
 {
     const boolean enabled = (cfg == NULL_PTR) ? TRUE : cfg->dev_error_detect;
@@ -131,7 +131,7 @@ iohwab_report_det(const IoHwAb_ConfigType *cfg, uint8 api_id, uint8 err)
     }
 }
 
-static IOHWAB_CODE const IoHwAb_DigitalSignalConfigType *
+static IOHWAB_SEC_CODE const IoHwAb_DigitalSignalConfigType *
 iohwab_find_digital(const IoHwAb_ConfigType *cfg, IoHwAb_SignalIdType signal_id)
 {
     const IoHwAb_DigitalSignalConfigType *found = NULL_PTR;
@@ -146,7 +146,7 @@ iohwab_find_digital(const IoHwAb_ConfigType *cfg, IoHwAb_SignalIdType signal_id)
     return found;
 }
 
-static IOHWAB_CODE const IoHwAb_AnalogSignalConfigType *
+static IOHWAB_SEC_CODE const IoHwAb_AnalogSignalConfigType *
 iohwab_find_analog(const IoHwAb_ConfigType *cfg, IoHwAb_SignalIdType signal_id)
 {
     const IoHwAb_AnalogSignalConfigType *found = NULL_PTR;
@@ -161,7 +161,7 @@ iohwab_find_analog(const IoHwAb_ConfigType *cfg, IoHwAb_SignalIdType signal_id)
     return found;
 }
 
-static IOHWAB_CODE const IoHwAb_PwmSignalConfigType *
+static IOHWAB_SEC_CODE const IoHwAb_PwmSignalConfigType *
 iohwab_find_pwm(const IoHwAb_ConfigType *cfg, IoHwAb_SignalIdType signal_id)
 {
     const IoHwAb_PwmSignalConfigType *found = NULL_PTR;
@@ -176,7 +176,7 @@ iohwab_find_pwm(const IoHwAb_ConfigType *cfg, IoHwAb_SignalIdType signal_id)
     return found;
 }
 
-static IOHWAB_CODE IoHwAb_LevelType
+static IOHWAB_SEC_CODE IoHwAb_LevelType
 iohwab_apply_polarity(IoHwAb_LevelType raw, boolean active_low)
 {
     const IoHwAb_LevelType normalized = (raw == STD_LOW) ? STD_LOW : STD_HIGH;
@@ -192,7 +192,7 @@ iohwab_apply_polarity(IoHwAb_LevelType raw, boolean active_low)
  *  [06] PUBLIC API
  * ============================================================================ */
 
-IOHWAB_CODE void
+IOHWAB_SEC_CODE void
 IoHwAb_Init(const IoHwAb_ConfigType *ConfigPtr)
 {
     const boolean config_ok = iohwab_valid_config(ConfigPtr);
@@ -210,7 +210,7 @@ IoHwAb_Init(const IoHwAb_ConfigType *ConfigPtr)
     iohwab_report_det(ConfigPtr, IOHWAB_SID_INIT, det_error);
 }
 
-IOHWAB_CODE void
+IOHWAB_SEC_CODE void
 IoHwAb_DeInit(void)
 {
     const IoHwAb_ConfigType *cfg       = NULL_PTR;
@@ -229,7 +229,7 @@ IoHwAb_DeInit(void)
     iohwab_report_det(cfg, IOHWAB_SID_DEINIT, det_error);
 }
 
-IOHWAB_CODE void
+IOHWAB_SEC_CODE void
 IoHwAb_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 {
     const IoHwAb_ConfigType *cfg = iohwab_snapshot_config();
@@ -247,7 +247,7 @@ IoHwAb_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
     }
 }
 
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_ReadDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType *Level)
 {
     Std_ReturnType           status    = E_NOT_OK;
@@ -283,7 +283,7 @@ IoHwAb_ReadDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType *Level)
     return status;
 }
 
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_WriteDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType Level)
 {
     Std_ReturnType           status    = E_NOT_OK;
@@ -319,7 +319,7 @@ IoHwAb_WriteDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType Level)
     return status;
 }
 
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_ReadAnalog(IoHwAb_SignalIdType SignalId, IoHwAb_AnalogValueType *Value)
 {
     Std_ReturnType           status    = E_NOT_OK;
@@ -363,7 +363,7 @@ IoHwAb_ReadAnalog(IoHwAb_SignalIdType SignalId, IoHwAb_AnalogValueType *Value)
     return status;
 }
 
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_SetPwmDuty(IoHwAb_SignalIdType SignalId, IoHwAb_DutyCycleType DutyCycle)
 {
     Std_ReturnType           status    = E_NOT_OK;
@@ -394,7 +394,7 @@ IoHwAb_SetPwmDuty(IoHwAb_SignalIdType SignalId, IoHwAb_DutyCycleType DutyCycle)
     return status;
 }
 
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_SetPwmPeriodAndDuty(IoHwAb_SignalIdType SignalId, IoHwAb_PeriodType Period, IoHwAb_DutyCycleType DutyCycle)
 {
     Std_ReturnType           status    = E_NOT_OK;
@@ -425,7 +425,7 @@ IoHwAb_SetPwmPeriodAndDuty(IoHwAb_SignalIdType SignalId, IoHwAb_PeriodType Perio
     return status;
 }
 
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_SetPwmOutputToIdle(IoHwAb_SignalIdType SignalId)
 {
     Std_ReturnType           status    = E_NOT_OK;

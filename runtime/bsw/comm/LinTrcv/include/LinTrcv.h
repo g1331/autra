@@ -98,7 +98,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows ConfigPtr and its channel array.
  */
-LINTRCV_CODE void LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr);
+LINTRCV_SEC_CODE void LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr);
 
 /** Return the version information of the LinTrcv module (SWS_LinTrcv_00008).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -109,7 +109,7 @@ LINTRCV_CODE void LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-LINTRCV_CODE void LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo);
+LINTRCV_SEC_CODE void LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Transition the addressed LIN transceiver channel to a new operating mode (SWS_LinTrcv_00002).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.
@@ -120,7 +120,7 @@ LINTRCV_CODE void LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different networks.
  * Ownership: No caller storage is retained.
  */
-LINTRCV_CODE Std_ReturnType LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType OpMode);
+LINTRCV_SEC_CODE Std_ReturnType LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType OpMode);
 
 /** Read the current operating mode of the addressed LIN transceiver channel (SWS_LinTrcv_00005).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.
@@ -131,7 +131,7 @@ LINTRCV_CODE Std_ReturnType LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvMode
  * Reentrancy: Reentrant.
  * Ownership: Caller owns OpMode; no pointer is retained.
  */
-LINTRCV_CODE Std_ReturnType LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType *OpMode);
+LINTRCV_SEC_CODE Std_ReturnType LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType *OpMode);
 
 /** Read the most recently detected wakeup reason of the addressed channel (SWS_LinTrcv_00007).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.
@@ -142,7 +142,7 @@ LINTRCV_CODE Std_ReturnType LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvMode
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Reason; no pointer is retained.
  */
-LINTRCV_CODE Std_ReturnType LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason);
+LINTRCV_SEC_CODE Std_ReturnType LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason);
 
 /** Enable, disable, or clear wakeup notification handling on a channel (SWS_LinTrcv_00009).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.
@@ -153,7 +153,7 @@ LINTRCV_CODE Std_ReturnType LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_Trc
  * Reentrancy: Reentrant for different networks.
  * Ownership: No caller storage is retained.
  */
-LINTRCV_CODE Std_ReturnType LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMode);
+LINTRCV_SEC_CODE Std_ReturnType LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMode);
 
 /** Check whether a bus wakeup event is pending on a sleeping LIN channel (SWS_LinTrcv_00012).
  * @param[in] LinNetwork Configured numeric LIN transceiver channel identifier.
@@ -163,7 +163,7 @@ LINTRCV_CODE Std_ReturnType LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_Trcv
  * Reentrancy: Reentrant for different networks.
  * Ownership: No caller storage is retained.
  */
-LINTRCV_CODE Std_ReturnType LinTrcv_CheckWakeup(uint8 LinNetwork);
+LINTRCV_SEC_CODE Std_ReturnType LinTrcv_CheckWakeup(uint8 LinNetwork);
 
 #define LINTRCV_STOP_SEC_CODE
 #include "LinTrcv_MemMap.h"

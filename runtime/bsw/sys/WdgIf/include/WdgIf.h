@@ -76,7 +76,7 @@ typedef struct
 #define WDGIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "WdgIf_MemMap.h"
 /** Active pre-compile routing table provided by WdgIf_PBcfg.c or test fixture. */
-extern const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Config;
+extern const WDGIF_SEC_CONFIG_DATA WdgIf_ConfigType WdgIf_Config;
 #define WDGIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "WdgIf_MemMap.h"
 
@@ -96,7 +96,7 @@ extern const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Confi
  * Reentrancy: Reentrant.
  * Ownership: Caller owns VersionInfoPtr; no pointer is retained.
  */
-WDGIF_CODE void WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
+WDGIF_SEC_CODE void WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
 
 /** Forward a watchdog mode switch to the configured watchdog driver (SWS_WdgIf_00042).
  * @param[in] DeviceIndex Configured numeric WdgIf device identifier.
@@ -107,7 +107,7 @@ WDGIF_CODE void WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
  * Reentrancy: Reentrant for different devices.
  * Ownership: No caller storage is retained.
  */
-WDGIF_CODE Std_ReturnType WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMode);
+WDGIF_SEC_CODE Std_ReturnType WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMode);
 
 /** Forward a watchdog trigger timeout window to the configured driver (SWS_WdgIf_00044).
  * @param[in] DeviceIndex Configured numeric WdgIf device identifier.
@@ -119,7 +119,7 @@ WDGIF_CODE Std_ReturnType WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMod
  * Reentrancy: Reentrant for different devices.
  * Ownership: No caller storage is retained.
  */
-WDGIF_CODE void WdgIf_SetTriggerCondition(uint8 DeviceIndex, uint16 Timeout);
+WDGIF_SEC_CODE void WdgIf_SetTriggerCondition(uint8 DeviceIndex, uint16 Timeout);
 
 #define WDGIF_STOP_SEC_CODE
 #include "WdgIf_MemMap.h"

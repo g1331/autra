@@ -29,7 +29,7 @@
 #endif
 #define CAN_MEMMAP_OPEN
 #define CAN_MEMMAP_CODE_OPEN
-#define CAN_CODE MEMMAP_CODE(".text")
+#define CAN_SEC_CODE MEMMAP_CODE(".text")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CAN_START_SEC_CODE
 #elif defined(CAN_STOP_SEC_CODE)
@@ -38,7 +38,7 @@
 #endif
 #undef CAN_MEMMAP_CODE_OPEN
 #undef CAN_MEMMAP_OPEN
-#undef CAN_CODE
+#undef CAN_SEC_CODE
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CAN_STOP_SEC_CODE
 #elif defined(CAN_START_SEC_VAR_CLEARED_UNSPECIFIED)
@@ -47,7 +47,7 @@
 #endif
 #define CAN_MEMMAP_OPEN
 #define CAN_MEMMAP_VAR_OPEN
-#define CAN_VAR_CLEARED MEMMAP_DATA(".bss")
+#define CAN_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
 #elif defined(CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
@@ -56,7 +56,7 @@
 #endif
 #undef CAN_MEMMAP_VAR_OPEN
 #undef CAN_MEMMAP_OPEN
-#undef CAN_VAR_CLEARED
+#undef CAN_SEC_VAR_CLEARED
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CAN_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #endif

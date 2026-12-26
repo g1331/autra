@@ -9,6 +9,17 @@ from autosar_tooling import ROOT
 class BswSourceContracts(unittest.TestCase):
     bsw = ROOT / "runtime" / "bsw"
 
+    def test_memmap_only_mutates_selectors_and_private_macros(self):
+        directive = re.compile(r"(?m)^\s*#\s*(?:define|undef)\s+(\w+)")
+        for root in (ROOT / "runtime", ROOT / "core/tests/fixtures", ROOT / "tests/c/fixtures"):
+            for header in root.rglob("*_MemMap.h*"):
+                with self.subTest(header=header):
+                    for name in directive.findall(header.read_text(encoding="ascii")):
+                        self.assertTrue(
+                            "_SEC_" in name or "_MEMMAP" in name or name == "OS_THREAD_LOCAL",
+                            f"{header.name} must leave Compiler_Cfg.h macro {name} untouched",
+                        )
+
     def test_module_implementation_headers_and_sections(self):
         # Verifies[Adc]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
         # Verifies[CanTrcv]: SWS_BSW_00004–00006, 00020, 00170, 00171, 00249
@@ -126,7 +137,7 @@ class BswSourceContracts(unittest.TestCase):
                         )
                 scheduler = (ROOT / f"tests/c/fixtures/SchM_{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"void {module}_MainFunction(void);", scheduler)
-                self.assertRegex(source, rf"(?m)^{module.upper()}_CODE void\s+{module}_MainFunction\(void\)")
+                self.assertRegex(source, rf"(?m)^{module.upper()}_SEC_CODE void\s+{module}_MainFunction\(void\)")
                 header = (self.bsw / f"comm/{module}/include/{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"#ifndef {module.upper()}_H\n#define {module.upper()}_H", header)
 
@@ -166,16 +177,16 @@ class BswSourceContracts(unittest.TestCase):
         self.assertIn("CanSM_BswMCurrentStateType", header)
         self.assertNotIn("CanSM_MainFunction", header)
         self.assertEqual(source.count("CanSM_MainFunction("), 1)
-        self.assertRegex(source, r"(?m)^CANSM_CODE void\s+CanSM_MainFunction\(void\)")
-        public = set(re.findall(r"(?m)^CANSM_CODE\s+\w+\s+(CanSM_\w+)\(", source))
+        self.assertRegex(source, r"(?m)^CANSM_SEC_CODE void\s+CanSM_MainFunction\(void\)")
+        public = set(re.findall(r"(?m)^CANSM_SEC_CODE\s+\w+\s+(CanSM_\w+)\(", source))
         self.assertEqual(public - {"CanSM_MainFunction"}, set(re.findall(r"\b(CanSM_\w+)\(", header)))
         for callback in ("ControllerBusOff", "ControllerModeIndication", "TxTimeoutException"):
-            self.assertIn(f"CANSM_CODE void CanSM_{callback}(", header)
+            self.assertIn(f"CANSM_SEC_CODE void CanSM_{callback}(", header)
         for private in ("CanSM_StateType", "CanSM_ControllerType", "CanSM_PhaseType"):
             self.assertIn(private, source)
             self.assertNotIn(private, header)
         for symbol in ("sm_states", "sm_controllers", "sm_config", "sm_passive"):
-            self.assertRegex(source, rf"(?m)^static CANSM_VAR_CLEARED [^;]*\b{symbol}\b")
+            self.assertRegex(source, rf"(?m)^static CANSM_SEC_VAR_CLEARED [^;]*\b{symbol}\b")
         for switch in ("SET_BAUDRATE_API", "TX_OFFLINE_ACTIVE_SUPPORT", "PNC_SUPPORT"):
             self.assertIn(f"#if (CANSM_{switch} == STD_ON)", source)
         for name in re.findall(r"(?m)^#define (CANSM_E_\w+)", source):
@@ -222,14 +233,14 @@ class BswSourceContracts(unittest.TestCase):
         for kind in ("NetworkHandleType", "PduIdType", "PduInfoType", "Nm_ModeType", "Nm_StateType", "Std_ReturnType"):
             self.assertIn(kind, header)
         self.assertNotIn("CanNm_MainFunction", header)
-        self.assertRegex(source, r"(?m)^CANNM_CODE void\s+CanNm_MainFunction\(void\)")
-        public = set(re.findall(r"(?m)^CANNM_CODE\s+\w+\s+(CanNm_\w+)\(", source))
+        self.assertRegex(source, r"(?m)^CANNM_SEC_CODE void\s+CanNm_MainFunction\(void\)")
+        public = set(re.findall(r"(?m)^CANNM_SEC_CODE\s+\w+\s+(CanNm_\w+)\(", source))
         self.assertEqual(public - {"CanNm_MainFunction"}, set(re.findall(r"\b(CanNm_\w+)\(", header)))
         for private in ("CanNm_ChannelStateType", "CanNm_NoticeType"):
             self.assertIn(private, source)
             self.assertNotIn(private, header)
         for symbol in ("cannm_state", "cannm_config"):
-            self.assertRegex(source, rf"(?m)^static CANNM_VAR_CLEARED [^;]*\b{symbol}\b")
+            self.assertRegex(source, rf"(?m)^static CANNM_SEC_VAR_CLEARED [^;]*\b{symbol}\b")
         self.assertIn("#if (CANNM_DEV_ERROR_DETECT == STD_ON)", source)
         self.assertIn("#if !(CANNM_PASSIVE_MODE_ENABLED == STD_ON)", source)
         for name in re.findall(r"(?m)^#define (CANNM_E_\w+)", source):
@@ -272,14 +283,14 @@ class BswSourceContracts(unittest.TestCase):
             for name in re.findall(r"}\s*(\w+Type);", code):
                 self.assertRegex(name, r"^OsekNm_[A-Z]\w+Type$")
         self.assertNotIn("OsekNm_MainFunction", header)
-        self.assertRegex(source, r"(?m)^OSEKNM_CODE void\s+OsekNm_MainFunction\(void\)")
-        public = set(re.findall(r"(?m)^OSEKNM_CODE\s+\w+\s+(OsekNm_\w+)\(", source))
+        self.assertRegex(source, r"(?m)^OSEKNM_SEC_CODE void\s+OsekNm_MainFunction\(void\)")
+        public = set(re.findall(r"(?m)^OSEKNM_SEC_CODE\s+\w+\s+(OsekNm_\w+)\(", source))
         self.assertEqual(public - {"OsekNm_MainFunction"}, set(re.findall(r"\b(OsekNm_\w+)\(", header)))
         for private in ("OsekNm_ChannelStateType", "OsekNm_InternalStateType", "OsekNm_TxKindType"):
             self.assertIn(private, source)
             self.assertNotIn(private, header)
         for symbol in ("oseknm_state", "oseknm_config"):
-            self.assertRegex(source, rf"(?m)^static OSEKNM_VAR_CLEARED [^;]*\b{symbol}\b")
+            self.assertRegex(source, rf"(?m)^static OSEKNM_SEC_VAR_CLEARED [^;]*\b{symbol}\b")
         self.assertIn("#if (OSEKNM_DEV_ERROR_DETECT == STD_ON)", source)
         self.assertIn("#if !(OSEKNM_PASSIVE_MODE_ENABLED == STD_ON)", source)
         self.assertNotIn("CanIf_Transmit(", source)

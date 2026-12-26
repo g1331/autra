@@ -27,7 +27,7 @@
 #error "Nested CanTp memory section"
 #endif
 #define CANTP_MEMMAP_VAR_ACTIVE
-#define CANTP_VAR_CLEARED MEMMAP_DATA(".bss")
+#define CANTP_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched CanTp cleared-variable section"
 #endif
 #undef CANTP_MEMMAP_VAR_ACTIVE
-#undef CANTP_VAR_CLEARED
+#undef CANTP_SEC_VAR_CLEARED
 #elif defined(CANTP_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTP_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested CanTp memory section"
 #endif
 #define CANTP_MEMMAP_CODE_ACTIVE
-#define CANTP_CODE MEMMAP_CODE(".text")
+#define CANTP_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(CANTP_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTP_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched CanTp code section"
 #endif
 #undef CANTP_MEMMAP_CODE_ACTIVE
-#undef CANTP_CODE
+#undef CANTP_SEC_CODE
 #else
 #error "CanTp_MemMap requires exactly one supported marker"
 #endif

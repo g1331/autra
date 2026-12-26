@@ -177,7 +177,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Returned pointer remains valid for the ECU lifetime.
  */
-ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void);
+ECUM_SEC_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void);
 
 /** Return the version information of the EcuM module (SWS_EcuM_02813).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -188,7 +188,7 @@ ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-ECUM_CODE void EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo);
+ECUM_SEC_CODE void EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Initialize the ECU State Manager and enter STARTUP_ONE (SWS_EcuM_02811).
  * @par Return
@@ -198,7 +198,7 @@ ECUM_CODE void EcuM_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Non-reentrant.
  * Ownership: Borrows the configuration returned by EcuM_DeterminePbConfiguration.
  */
-ECUM_CODE void EcuM_Init(void);
+ECUM_SEC_CODE void EcuM_Init(void);
 
 /** Complete post-OS BSW initialization and enter RUN (SWS_EcuM_02838).
  * @par Return
@@ -208,7 +208,7 @@ ECUM_CODE void EcuM_Init(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void EcuM_StartupTwo(void);
+ECUM_SEC_CODE void EcuM_StartupTwo(void);
 
 /** Request that the ECU remain in RUN state for the given user (SWS_EcuM_02816).
  * @param[in] user Configured EcuM user identifier.
@@ -218,7 +218,7 @@ ECUM_CODE void EcuM_StartupTwo(void);
  * Reentrancy: Reentrant for different users.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType EcuM_RequestRUN(EcuM_UserType user);
+ECUM_SEC_CODE Std_ReturnType EcuM_RequestRUN(EcuM_UserType user);
 
 /** Release an active RUN request held by the given user (SWS_EcuM_02817).
  * @param[in] user Configured EcuM user identifier.
@@ -228,7 +228,7 @@ ECUM_CODE Std_ReturnType EcuM_RequestRUN(EcuM_UserType user);
  * Reentrancy: Reentrant for different users.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType EcuM_ReleaseRUN(EcuM_UserType user);
+ECUM_SEC_CODE Std_ReturnType EcuM_ReleaseRUN(EcuM_UserType user);
 
 /** Request that the ECU remain in POST_RUN state for the given user (SWS_EcuM_02819).
  * @param[in] user Configured EcuM user identifier.
@@ -238,7 +238,7 @@ ECUM_CODE Std_ReturnType EcuM_ReleaseRUN(EcuM_UserType user);
  * Reentrancy: Reentrant for different users.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType EcuM_RequestPOST_RUN(EcuM_UserType user);
+ECUM_SEC_CODE Std_ReturnType EcuM_RequestPOST_RUN(EcuM_UserType user);
 
 /** Release an active POST_RUN request held by the given user (SWS_EcuM_02820).
  * @param[in] user Configured EcuM user identifier.
@@ -248,7 +248,7 @@ ECUM_CODE Std_ReturnType EcuM_RequestPOST_RUN(EcuM_UserType user);
  * Reentrancy: Reentrant for different users.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user);
+ECUM_SEC_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user);
 
 /** Select the shutdown target and sleep/reset mode for the next shutdown (SWS_EcuM_02822).
  * @param[in] shutdownTarget Target state (SLEEP, RESET, or OFF).
@@ -259,7 +259,7 @@ ECUM_CODE Std_ReturnType EcuM_ReleasePOST_RUN(EcuM_UserType user);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType
+ECUM_SEC_CODE Std_ReturnType
 EcuM_SelectShutdownTarget(EcuM_ShutdownTargetType shutdownTarget, EcuM_ShutdownModeType shutdownMode);
 
 /** Read the currently selected shutdown target and mode (SWS_EcuM_02824).
@@ -271,7 +271,7 @@ EcuM_SelectShutdownTarget(EcuM_ShutdownTargetType shutdownTarget, EcuM_ShutdownM
  * Reentrancy: Reentrant.
  * Ownership: Copies target and mode into caller storage; no pointer retained.
  */
-ECUM_CODE Std_ReturnType
+ECUM_SEC_CODE Std_ReturnType
 EcuM_GetShutdownTarget(EcuM_ShutdownTargetType *shutdownTarget, EcuM_ShutdownModeType *shutdownMode);
 
 /** Transition the ECU toward the selected SLEEP or SHUTDOWN target (SWS_EcuM_04046).
@@ -282,7 +282,7 @@ EcuM_GetShutdownTarget(EcuM_ShutdownTargetType *shutdownTarget, EcuM_ShutdownMod
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE Std_ReturnType EcuM_GoDownHaltPoll(EcuM_UserType UserID);
+ECUM_SEC_CODE Std_ReturnType EcuM_GoDownHaltPoll(EcuM_UserType UserID);
 
 /** Execute final OFF or RESET shutdown transition (SWS_EcuM_02812).
  * @par Return
@@ -292,7 +292,7 @@ ECUM_CODE Std_ReturnType EcuM_GoDownHaltPoll(EcuM_UserType UserID);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void EcuM_Shutdown(void);
+ECUM_SEC_CODE void EcuM_Shutdown(void);
 
 /** Record one or more detected wakeup events for validation (SWS_EcuM_02826).
  * @param[in] sources Bitmask of configured or standard wakeup sources.
@@ -303,7 +303,7 @@ ECUM_CODE void EcuM_Shutdown(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources);
+ECUM_SEC_CODE void EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources);
 
 /** Mark pending wakeup events as validated and notify mapped ComM channels (SWS_EcuM_02829).
  * @param[in] sources Bitmask of wakeup sources to validate.
@@ -314,7 +314,7 @@ ECUM_CODE void EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources);
+ECUM_SEC_CODE void EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources);
 
 /** Return the bitmask of wakeup events currently awaiting validation (SWS_EcuM_02827).
  * @return Pending wakeup source bitmask, or 0u when uninitialized.
@@ -323,7 +323,7 @@ ECUM_CODE void EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE EcuM_WakeupSourceType EcuM_GetPendingWakeupEvents(void);
+ECUM_SEC_CODE EcuM_WakeupSourceType EcuM_GetPendingWakeupEvents(void);
 
 /** Return the bitmask of wakeup events that have been validated (SWS_EcuM_02830).
  * @return Validated wakeup source bitmask, or 0u when uninitialized.
@@ -332,7 +332,7 @@ ECUM_CODE EcuM_WakeupSourceType EcuM_GetPendingWakeupEvents(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE EcuM_WakeupSourceType EcuM_GetValidatedWakeupEvents(void);
+ECUM_SEC_CODE EcuM_WakeupSourceType EcuM_GetValidatedWakeupEvents(void);
 
 /** Return the bitmask of wakeup events whose validation timeout expired (SWS_EcuM_02831).
  * @return Expired wakeup source bitmask, or 0u when uninitialized.
@@ -341,7 +341,7 @@ ECUM_CODE EcuM_WakeupSourceType EcuM_GetValidatedWakeupEvents(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE EcuM_WakeupSourceType EcuM_GetExpiredWakeupEvents(void);
+ECUM_SEC_CODE EcuM_WakeupSourceType EcuM_GetExpiredWakeupEvents(void);
 
 /** Clear pending, validated, and expired status for the given wakeup sources (SWS_EcuM_02828).
  * @param[in] sources Bitmask of wakeup sources to clear.
@@ -352,7 +352,7 @@ ECUM_CODE EcuM_WakeupSourceType EcuM_GetExpiredWakeupEvents(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources);
+ECUM_SEC_CODE void EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources);
 
 /** Read the current EcuM lifecycle state.
  * @param[out] state Caller storage populated with the active EcuM_StateType.
@@ -362,7 +362,7 @@ ECUM_CODE void EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources);
  * Reentrancy: Reentrant.
  * Ownership: Copies current state into caller storage; no pointer retained.
  */
-ECUM_CODE Std_ReturnType EcuM_GetState(EcuM_StateType *state);
+ECUM_SEC_CODE Std_ReturnType EcuM_GetState(EcuM_StateType *state);
 
 /** Run one cyclic EcuM wakeup validation and lifecycle housekeeping step (SWS_EcuM_02837).
  * @par Return
@@ -372,7 +372,7 @@ ECUM_CODE Std_ReturnType EcuM_GetState(EcuM_StateType *state);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void EcuM_MainFunction(void);
+ECUM_SEC_CODE void EcuM_MainFunction(void);
 
 #define ECUM_STOP_SEC_CODE
 #include "EcuM_MemMap.h"

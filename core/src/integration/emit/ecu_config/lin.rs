@@ -80,7 +80,7 @@ fn emit_lin(
         r#"{includes}#include "Lin.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable Lin driver configuration. */
-extern const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config;
+extern const LIN_SEC_CONFIG_DATA Lin_ConfigType Lin_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -128,7 +128,7 @@ extern const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config;
         ]));
     }
     let channels_table = c_layout::initializer(
-        "static const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ChannelConfigType lin_pbcfg_channels[LIN_CHANNEL_COUNT]",
+        "static const LIN_SEC_CONFIG_DATA Lin_ChannelConfigType lin_pbcfg_channels[LIN_CHANNEL_COUNT]",
         "",
         &rows,
     );
@@ -137,7 +137,7 @@ extern const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config;
         r#"/** @file Selected Lin channel configuration table. */
 {includes}#include "Lin_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
-{config_stop}{public_data}{config_start}const LIN_CONFIG_DATA_PREBUILD_UNSPECIFIED Lin_ConfigType Lin_Config = {{
+{config_stop}{public_data}{config_start}const LIN_SEC_CONFIG_DATA Lin_ConfigType Lin_Config = {{
     lin_pbcfg_channels,
     LIN_CHANNEL_COUNT,
     {det},
@@ -202,7 +202,7 @@ fn emit_lin_trcv(
         r#"{includes}#include "LinTrcv.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable LinTrcv driver configuration. */
-extern const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv_Config;
+extern const LINTRCV_SEC_CONFIG_DATA LinTrcv_ConfigType LinTrcv_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -264,7 +264,7 @@ extern const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv
         ]));
     }
     let channels_table = c_layout::initializer(
-        "static const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ChannelConfigType lintrcv_pbcfg_channels[LINTRCV_CHANNEL_COUNT]",
+        "static const LINTRCV_SEC_CONFIG_DATA LinTrcv_ChannelConfigType lintrcv_pbcfg_channels[LINTRCV_CHANNEL_COUNT]",
         "",
         &rows,
     );
@@ -273,7 +273,7 @@ extern const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv
         r#"/** @file Selected LinTrcv channel configuration table. */
 {includes}#include "LinTrcv_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
-{config_stop}{public_data}{config_start}const LINTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED LinTrcv_ConfigType LinTrcv_Config = {{
+{config_stop}{public_data}{config_start}const LINTRCV_SEC_CONFIG_DATA LinTrcv_ConfigType LinTrcv_Config = {{
     lintrcv_pbcfg_channels,
     LINTRCV_CHANNEL_COUNT,
     {det},
@@ -365,7 +365,7 @@ fn emit_lin_if(
         r#"{includes}#include "LinIf.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable LinIf configuration. */
-extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Config;
+extern const LINIF_SEC_CONFIG_DATA LinIf_ConfigType LinIf_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -483,7 +483,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
 
     let mut tables = String::new();
     tables.push_str(&c_layout::initializer(
-        "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ChannelConfigType linif_pbcfg_channels[LINIF_CHANNEL_COUNT]",
+        "static const LINIF_SEC_CONFIG_DATA LinIf_ChannelConfigType linif_pbcfg_channels[LINIF_CHANNEL_COUNT]",
         "",
         &ch_rows,
     ));
@@ -491,7 +491,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
     let frames_ptr = if frame_offset > 0 {
         tables.push_str(&c_layout::initializer(
             &format!(
-                "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_FrameConfigType linif_pbcfg_frames[{frame_offset}u]"
+                "static const LINIF_SEC_CONFIG_DATA LinIf_FrameConfigType linif_pbcfg_frames[{frame_offset}u]"
             ),
             "",
             &frame_rows,
@@ -504,7 +504,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
     let scheds_ptr = if sched_offset > 0 {
         tables.push_str(&c_layout::initializer(
             &format!(
-                "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ScheduleTableType linif_pbcfg_schedules[{sched_offset}u]"
+                "static const LINIF_SEC_CONFIG_DATA LinIf_ScheduleTableType linif_pbcfg_schedules[{sched_offset}u]"
             ),
             "",
             &sched_rows,
@@ -517,7 +517,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
     let entries_ptr = if entry_offset > 0 {
         tables.push_str(&c_layout::initializer(
             &format!(
-                "static const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ScheduleEntryType linif_pbcfg_entries[{entry_offset}u]"
+                "static const LINIF_SEC_CONFIG_DATA LinIf_ScheduleEntryType linif_pbcfg_entries[{entry_offset}u]"
             ),
             "",
             &entry_rows,
@@ -540,7 +540,7 @@ extern const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Confi
     let source = format!(
         r#"/** @file Selected LinIf master schedule table and frame configuration. */
 {includes}#include "LinIf_Cfg.h"
-{extra_includes}{versions}{checks}{private_data}{config_start}{tables}{config_stop}{public_data}{config_start}const LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED LinIf_ConfigType LinIf_Config = {{
+{extra_includes}{versions}{checks}{private_data}{config_start}{tables}{config_stop}{public_data}{config_start}const LINIF_SEC_CONFIG_DATA LinIf_ConfigType LinIf_Config = {{
     linif_pbcfg_channels,
     LINIF_CHANNEL_COUNT,
     {frames_ptr},
@@ -622,7 +622,7 @@ fn emit_lin_sm(
         r#"{includes}#include "LinSM.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable LinSM configuration. */
-extern const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Config;
+extern const LINSM_SEC_CONFIG_DATA LinSM_ConfigType LinSM_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -656,7 +656,7 @@ extern const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Confi
         })
         .collect();
     let channels_table = c_layout::initializer(
-        "static const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ChannelConfigType linsm_pbcfg_channels[LINSM_CHANNEL_COUNT]",
+        "static const LINSM_SEC_CONFIG_DATA LinSM_ChannelConfigType linsm_pbcfg_channels[LINSM_CHANNEL_COUNT]",
         "",
         &rows,
     );
@@ -667,7 +667,7 @@ extern const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Confi
 #include "BswM_LinSM.h"
 #include "ComM.h"
 {versions}{checks}{private_data}{config_start}{channels_table}
-{config_stop}{public_data}{config_start}const LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED LinSM_ConfigType LinSM_Config = {{
+{config_stop}{public_data}{config_start}const LINSM_SEC_CONFIG_DATA LinSM_ConfigType LinSM_Config = {{
     linsm_pbcfg_channels,
     LINSM_CHANNEL_COUNT,
     {rep}u,

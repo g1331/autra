@@ -76,9 +76,9 @@ typedef struct
 #define LINTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinTrcv_MemMap.h"
 /** Active driver configuration pointer; protected by LINTRCV_STATE, set by LinTrcv_Init. */
-static const LinTrcv_ConfigType *lintrcv_config LINTRCV_VAR_CLEARED;
+static const LinTrcv_ConfigType *lintrcv_config LINTRCV_SEC_VAR_CLEARED;
 /** Per-slot transceiver runtime state; protected by LINTRCV_STATE, reset by LinTrcv_Init. */
-static LinTrcv_ChannelStateType lintrcv_states[LINTRCV_MAX_CHANNELS] LINTRCV_VAR_CLEARED;
+static LinTrcv_ChannelStateType lintrcv_states[LINTRCV_MAX_CHANNELS] LINTRCV_SEC_VAR_CLEARED;
 #define LINTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinTrcv_MemMap.h"
 
@@ -96,20 +96,20 @@ static LinTrcv_ChannelStateType lintrcv_states[LINTRCV_MAX_CHANNELS] LINTRCV_VAR
 #define LINTRCV_START_SEC_CODE
 #include "LinTrcv_MemMap.h"
 
-static LINTRCV_CODE boolean
+static LINTRCV_SEC_CODE boolean
 lintrcv_valid_op_mode(LinTrcv_TrcvModeType mode)
 {
     return (mode == LINTRCV_TRCV_MODE_NORMAL) || (mode == LINTRCV_TRCV_MODE_STANDBY) ||
         (mode == LINTRCV_TRCV_MODE_SLEEP);
 }
 
-static LINTRCV_CODE boolean
+static LINTRCV_SEC_CODE boolean
 lintrcv_valid_wu_mode(LinTrcv_TrcvWakeupModeType mode)
 {
     return (mode == LINTRCV_WUMODE_ENABLE) || (mode == LINTRCV_WUMODE_DISABLE) || (mode == LINTRCV_WUMODE_CLEAR);
 }
 
-static LINTRCV_CODE boolean
+static LINTRCV_SEC_CODE boolean
 lintrcv_valid_config(const LinTrcv_ConfigType *config)
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
@@ -128,7 +128,7 @@ lintrcv_valid_config(const LinTrcv_ConfigType *config)
     return ok;
 }
 
-static LINTRCV_CODE uint8
+static LINTRCV_SEC_CODE uint8
 lintrcv_find_slot(uint8 network)
 {
     uint8 slot = LINTRCV_MAX_CHANNELS;
@@ -147,7 +147,7 @@ lintrcv_find_slot(uint8 network)
     return slot;
 }
 
-static LINTRCV_CODE void
+static LINTRCV_SEC_CODE void
 lintrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != LINTRCV_ERROR_NONE))
@@ -166,7 +166,7 @@ lintrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 #define LINTRCV_START_SEC_CODE
 #include "LinTrcv_MemMap.h"
 
-LINTRCV_CODE void
+LINTRCV_SEC_CODE void
 LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr)
 {
     boolean det_enabled = FALSE;
@@ -196,7 +196,7 @@ LinTrcv_Init(const LinTrcv_ConfigType *ConfigPtr)
     lintrcv_report_det(det_enabled, LINTRCV_INIT_ID, det_error);
 }
 
-LINTRCV_CODE void
+LINTRCV_SEC_CODE void
 LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
@@ -220,7 +220,7 @@ LinTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType OpMode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -265,7 +265,7 @@ LinTrcv_SetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType OpMode)
     return status;
 }
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType *OpMode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -301,7 +301,7 @@ LinTrcv_GetOpMode(uint8 LinNetwork, LinTrcv_TrcvModeType *OpMode)
     return status;
 }
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -337,7 +337,7 @@ LinTrcv_GetBusWuReason(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType *Reason)
     return status;
 }
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -382,7 +382,7 @@ LinTrcv_SetWakeupMode(uint8 LinNetwork, LinTrcv_TrcvWakeupModeType TrcvWakeupMod
     return status;
 }
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_CheckWakeup(uint8 LinNetwork)
 {
     Std_ReturnType                 status      = E_NOT_OK;
@@ -432,7 +432,7 @@ LinTrcv_CheckWakeup(uint8 LinNetwork)
     return status;
 }
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_IndicateWakeup(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType Reason)
 {
     Std_ReturnType status = E_NOT_OK;

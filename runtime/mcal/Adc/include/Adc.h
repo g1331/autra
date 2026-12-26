@@ -170,7 +170,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Driver borrows ConfigPtr until Adc_DeInit.
  */
-ADC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr);
+ADC_SEC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr);
 
 /** De-initialize the ADC driver when no group conversion is busy (SWS_Adc_00366).
  * @par Return
@@ -180,7 +180,7 @@ ADC_CODE void Adc_Init(const Adc_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: Releases borrowed configuration and result buffer pointers.
  */
-ADC_CODE void Adc_DeInit(void);
+ADC_SEC_CODE void Adc_DeInit(void);
 
 /** Return the version information of the Adc module (SWS_Adc_00376).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -191,7 +191,7 @@ ADC_CODE void Adc_DeInit(void);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-ADC_CODE void Adc_GetVersionInfo(Std_VersionInfoType *versioninfo);
+ADC_SEC_CODE void Adc_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Bind a caller-owned result buffer to an idle ADC channel group (SWS_Adc_91000).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -202,7 +202,7 @@ ADC_CODE void Adc_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different groups.
  * Ownership: Driver borrows DataBufferPtr until rebound or Adc_DeInit.
  */
-ADC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
+ADC_SEC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
 
 /** Start a software-triggered conversion on an ADC channel group (SWS_Adc_00367).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -213,7 +213,7 @@ ADC_CODE Std_ReturnType Adc_SetupResultBuffer(Adc_GroupType Group, Adc_ValueGrou
  * Reentrancy: Reentrant for different groups.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE void Adc_StartGroupConversion(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_StartGroupConversion(Adc_GroupType Group);
 
 /** Stop an active software-triggered ADC group conversion (SWS_Adc_00368).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -224,7 +224,7 @@ ADC_CODE void Adc_StartGroupConversion(Adc_GroupType Group);
  * Reentrancy: Reentrant for different groups.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE void Adc_StopGroupConversion(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_StopGroupConversion(Adc_GroupType Group);
 
 /** Read the latest conversion results for all channels of a completed ADC group (SWS_Adc_00369).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -235,7 +235,7 @@ ADC_CODE void Adc_StopGroupConversion(Adc_GroupType Group);
  * Reentrancy: Reentrant for different groups.
  * Ownership: Caller owns DataBufferPtr; no pointer is retained.
  */
-ADC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
+ADC_SEC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *DataBufferPtr);
 
 /** Query the current conversion state of an ADC channel group (SWS_Adc_00374).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -245,7 +245,7 @@ ADC_CODE Std_ReturnType Adc_ReadGroup(Adc_GroupType Group, Adc_ValueGroupType *D
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group);
+ADC_SEC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group);
 
 /** Enable completion notification callbacks for an ADC channel group (SWS_Adc_00372).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -256,7 +256,7 @@ ADC_CODE Adc_StatusType Adc_GetGroupStatus(Adc_GroupType Group);
  * Reentrancy: Reentrant for different groups.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE void Adc_EnableGroupNotification(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_EnableGroupNotification(Adc_GroupType Group);
 
 /** Disable completion notification callbacks for an ADC channel group (SWS_Adc_00373).
  * @param[in] Group Configured numeric ADC group identifier.
@@ -267,7 +267,7 @@ ADC_CODE void Adc_EnableGroupNotification(Adc_GroupType Group);
  * Reentrancy: Reentrant for different groups.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE void Adc_DisableGroupNotification(Adc_GroupType Group);
+ADC_SEC_CODE void Adc_DisableGroupNotification(Adc_GroupType Group);
 
 #define ADC_STOP_SEC_CODE
 #include "Adc_MemMap.h"

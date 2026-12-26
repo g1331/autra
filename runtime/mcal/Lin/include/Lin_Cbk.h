@@ -100,7 +100,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Observer function pointer is retained until cleared or overwritten.
  */
-LIN_CODE void Lin_RegisterBusObserver(Lin_BusTxObserverType Observer);
+LIN_SEC_CODE void Lin_RegisterBusObserver(Lin_BusTxObserverType Observer);
 
 /** Register or clear a structured same-slot observer for frames on the virtual LIN bus.
  * @param[in] Observer Callback invoked outside LIN_STATE, or NULL_PTR to unregister.
@@ -111,7 +111,7 @@ LIN_CODE void Lin_RegisterBusObserver(Lin_BusTxObserverType Observer);
  * Reentrancy: Non-reentrant.
  * Ownership: Observer function pointer is retained until cleared or overwritten.
  */
-LIN_CODE void Lin_RegisterBusEventObserver(Lin_BusEventObserverType Observer);
+LIN_SEC_CODE void Lin_RegisterBusEventObserver(Lin_BusEventObserverType Observer);
 
 /** Read a snapshot of a configured virtual LIN channel's driver state.
  * @param[in] Channel Configured numeric LIN channel identifier.
@@ -122,7 +122,7 @@ LIN_CODE void Lin_RegisterBusEventObserver(Lin_BusEventObserverType Observer);
  * Reentrancy: Reentrant.
  * Ownership: Copies state into StatePtr; no caller pointer is retained.
  */
-LIN_CODE Std_ReturnType Lin_GetChannelDiagState(uint8 Channel, Lin_ChannelDiagStateType *StatePtr);
+LIN_SEC_CODE Std_ReturnType Lin_GetChannelDiagState(uint8 Channel, Lin_ChannelDiagStateType *StatePtr);
 
 /** Stage a simulated slave response for subsequent master RX headers on a virtual LIN channel.
  * @param[in] Channel Configured numeric LIN channel identifier.
@@ -136,7 +136,7 @@ LIN_CODE Std_ReturnType Lin_GetChannelDiagState(uint8 Channel, Lin_ChannelDiagSt
  * Reentrancy: Reentrant for different channels.
  * Ownership: Payload bytes are copied into driver storage; no caller pointer is retained.
  */
-LIN_CODE Std_ReturnType Lin_ProvideSlaveResponse(
+LIN_SEC_CODE Std_ReturnType Lin_ProvideSlaveResponse(
     uint8           Channel,
     uint8           FrameId,
     const uint8    *Data,
@@ -152,7 +152,7 @@ LIN_CODE Std_ReturnType Lin_ProvideSlaveResponse(
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LIN_CODE Std_ReturnType Lin_ClearSlaveResponse(uint8 Channel, uint8 FrameId);
+LIN_SEC_CODE Std_ReturnType Lin_ClearSlaveResponse(uint8 Channel, uint8 FrameId);
 
 /** Latch a simulated slave bus wakeup pulse on a sleeping virtual LIN channel.
  * @param[in] Channel Configured numeric LIN channel identifier.
@@ -162,7 +162,7 @@ LIN_CODE Std_ReturnType Lin_ClearSlaveResponse(uint8 Channel, uint8 FrameId);
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LIN_CODE Std_ReturnType Lin_IndicateBusWakeup(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_IndicateBusWakeup(uint8 Channel);
 
 #define LIN_STOP_SEC_CODE
 #include "Lin_MemMap.h"

@@ -246,7 +246,7 @@ typedef struct
  * Reentrancy: not reentrant.
  * Ownership: Configuration, route tables and callbacks remain valid until DeInit or the next Init.
  */
-CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
+CANIF_SEC_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
 
 /** Release configuration and silently end pending requests (SWS_CANIF_91002).
  * @par Return
@@ -257,7 +257,7 @@ CANIF_CODE void CanIf_Init(const CanIf_ConfigType *ConfigPtr);
  * Ownership: The configuration pointer is released; no completion is published for discarded
  * requests.
  */
-CANIF_CODE void CanIf_DeInit(void);
+CANIF_SEC_CODE void CanIf_DeInit(void);
 
 /** Request one CAN frame without CanIf buffering (SWS_CANIF_00005).
  * @param[in] TxPduId A configured Tx L-PDU handle.
@@ -270,7 +270,7 @@ CANIF_CODE void CanIf_DeInit(void);
  * Ownership: Neither descriptor nor payload is retained; the driver copies accepted data before
  * return. Completion may precede return.
  */
-CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
 /** Fetch a configured transmit payload through LSduR.
  * @param[in] TxPduId Lower transmit handle.
@@ -281,7 +281,7 @@ CANIF_CODE Std_ReturnType CanIf_Transmit(PduIdType TxPduId, const PduInfoType *P
  * Reentrancy: Reentrant for distinct handles.
  * Ownership: Caller retains storage.
  */
-CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 /** Request the mapped driver mode transition (SWS_CANIF_00003).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -292,7 +292,7 @@ CANIF_CODE Std_ReturnType CanIf_TriggerTransmit(PduIdType TxPduId, PduInfoType *
  * upper-layer callback; not inside an exclusive area. Reentrancy: reentrant for different
  * controllers; not for the same controller. Ownership: None.
  */
-CANIF_CODE Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode);
+CANIF_SEC_CODE Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Read the mapped driver mode (SWS_CANIF_00229).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -303,7 +303,7 @@ CANIF_CODE Std_ReturnType CanIf_SetControllerMode(uint8 ControllerId, Can_Contro
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_GetControllerMode(uint8 ControllerId, Can_ControllerStateType *ControllerModePtr);
 
 /** Read the mapped driver error state (SWS_CANIF_91001).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -314,7 +314,7 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerMode(uint8 ControllerId, Can_Contro
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
 
 /** Read the mapped driver receive error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -325,7 +325,7 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerErrorState(uint8 ControllerId, Can_
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
 
 /** Read the mapped driver transmit error count.
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -336,7 +336,7 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerRxErrorCounter(uint8 ControllerId, 
  * reentrant for the same controller. Ownership: Output storage
  * is borrowed for this call and never retained; refusal preserves it.
  */
-CANIF_CODE Std_ReturnType CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
 
 /** Change PDU gating on the started controller (SWS_CANIF_00008).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -348,7 +348,7 @@ CANIF_CODE Std_ReturnType CanIf_GetControllerTxErrorCounter(uint8 ControllerId, 
  * Reentrancy: not reentrant.
  * Ownership: None.
  */
-CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest);
+CANIF_SEC_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType PduModeRequest);
 
 /** Read this controller's current PDU gating mode (SWS_CANIF_00009).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -359,7 +359,7 @@ CANIF_CODE Std_ReturnType CanIf_SetPduMode(uint8 ControllerId, CanIf_PduModeType
  * Reentrancy: reentrant for different channels; not for the same channel.
  * Ownership: The output pointer is borrowed only for this call.
  */
-CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr);
+CANIF_SEC_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType *PduModePtr);
 
 /** Filter a received frame and synchronously route accepted data (SWS_CANIF_00006).
  * @param[in] Mailbox Non-NULL descriptor of the configured CanIf controller/HRH and encoded CAN ID.
@@ -372,7 +372,7 @@ CANIF_CODE Std_ReturnType CanIf_GetPduMode(uint8 ControllerId, CanIf_PduModeType
  * area. Reentrancy: reentrant. Ownership: The descriptors and frame are borrowed until return;
  * accepted data is forwarded outside CANIF_STATE, never retained.
  */
-CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr);
+CANIF_SEC_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr);
 
 /** Settle at most one accepted transmission (SWS_CANIF_00007).
  * @param[in] CanTxPduId Configured Tx L-PDU; unknown, duplicate or already-cancelled completions
@@ -384,7 +384,7 @@ CANIF_CODE void CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType 
  * area. Reentrancy: reentrant. Ownership: No storage is retained; any upper confirmation runs
  * outside CANIF_STATE.
  */
-CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
+CANIF_SEC_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
 
 /** Publish a driver state transition and cancel stopped requests (SWS_CANIF_00699).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -397,7 +397,7 @@ CANIF_CODE void CanIf_TxConfirmation(PduIdType CanTxPduId);
  * Reentrancy: reentrant.
  * Ownership: No storage is retained; mode and cancelled-request callbacks run outside CANIF_STATE.
  */
-CANIF_CODE void CanIf_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
+CANIF_SEC_CODE void CanIf_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Apply bus-off gating and publish the driver event (SWS_CANIF_00218).
  * @param[in] ControllerId A configured abstract CanIf controller.
@@ -408,7 +408,7 @@ CANIF_CODE void CanIf_ControllerModeIndication(uint8 ControllerId, Can_Controlle
  * Reentrancy: reentrant.
  * Ownership: No storage is retained; upper callbacks run outside CANIF_STATE.
  */
-CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId);
+CANIF_SEC_CODE void CanIf_ControllerBusOff(uint8 ControllerId);
 
 /** Read latched transmit confirmation for a controller.
  * @param[in] ControllerId Abstract CanIf controller.
@@ -418,7 +418,7 @@ CANIF_CODE void CanIf_ControllerBusOff(uint8 ControllerId);
  * Reentrancy: Reentrant for distinct instances.
  * Ownership: No pointer retained.
  */
-CANIF_CODE CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
+CANIF_SEC_CODE CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId);
 
 /** Select a configured controller baud rate.
  * @param[in] ControllerId Abstract CanIf controller.
@@ -429,7 +429,7 @@ CANIF_CODE CanIf_NotifStatusType CanIf_GetTxConfirmationState(uint8 ControllerId
  * Reentrancy: Reentrant for distinct instances.
  * Ownership: No pointer retained.
  */
-CANIF_CODE Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID);
+CANIF_SEC_CODE Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudRateConfigID);
 
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"

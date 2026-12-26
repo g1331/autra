@@ -135,7 +135,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Driver borrows ConfigPtr until Pwm_DeInit.
  */
-PWM_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr);
+PWM_SEC_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr);
 
 /** De-initialize the PWM driver and place all channels into idle state (SWS_Pwm_00096).
  * @par Return
@@ -145,7 +145,7 @@ PWM_CODE void Pwm_Init(const Pwm_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: Releases borrowed configuration pointer.
  */
-PWM_CODE void Pwm_DeInit(void);
+PWM_SEC_CODE void Pwm_DeInit(void);
 
 /** Return the version information of the Pwm module (SWS_Pwm_00103).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -156,7 +156,7 @@ PWM_CODE void Pwm_DeInit(void);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-PWM_CODE void Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo);
+PWM_SEC_CODE void Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Update the duty cycle of a PWM channel (SWS_Pwm_00097).
  * @param[in] ChannelNumber Configured numeric PWM channel identifier.
@@ -168,7 +168,7 @@ PWM_CODE void Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-PWM_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle);
+PWM_SEC_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle);
 
 /** Update both the period and duty cycle of a variable-period PWM channel (SWS_Pwm_00098).
  * @param[in] ChannelNumber Configured numeric PWM channel identifier.
@@ -181,7 +181,7 @@ PWM_CODE void Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-PWM_CODE void Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle);
+PWM_SEC_CODE void Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle);
 
 /** Immediately force a PWM channel output to its configured idle state (SWS_Pwm_00099).
  * @param[in] ChannelNumber Configured numeric PWM channel identifier.
@@ -192,7 +192,7 @@ PWM_CODE void Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-PWM_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber);
+PWM_SEC_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber);
 
 /** Read the current effective output state of a PWM channel (SWS_Pwm_00100).
  * @param[in] ChannelNumber Configured numeric PWM channel identifier.
@@ -202,7 +202,7 @@ PWM_CODE void Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-PWM_CODE Pwm_OutputStateType Pwm_GetOutputState(Pwm_ChannelType ChannelNumber);
+PWM_SEC_CODE Pwm_OutputStateType Pwm_GetOutputState(Pwm_ChannelType ChannelNumber);
 
 #define PWM_STOP_SEC_CODE
 #include "Pwm_MemMap.h"

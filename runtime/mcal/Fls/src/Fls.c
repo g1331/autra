@@ -94,15 +94,15 @@ typedef struct
 
 #define FLS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
-static const Fls_ConfigType *configuration FLS_VAR_CLEARED; /**< NULL_PTR when uninitialized. */
-static Fls_JobType job                     FLS_VAR_CLEARED; /**< Valid only while result is MEMIF_JOB_PENDING. */
-static Fls_LengthType processed            FLS_VAR_CLEARED; /**< Completed bytes of the active job. */
-static MemIf_ModeType mode                 FLS_VAR_CLEARED; /**< Valid while configuration is installed. */
-static MemIf_JobResultType result          FLS_VAR_CLEARED; /**< Last accepted job or Init result. */
-static boolean media_fault                 FLS_VAR_CLEARED; /**< File state is uncertain until a successful Init. */
-static boolean init_in_flight              FLS_VAR_CLEARED; /**< One Init owns the backend until it returns. */
-static boolean step_in_flight              FLS_VAR_CLEARED; /**< One MainFunction owns the job and backend. */
-static boolean cancel_pending              FLS_VAR_CLEARED; /**< Cancel requested while a step owns the job. */
+static const Fls_ConfigType *configuration FLS_SEC_VAR_CLEARED; /**< NULL_PTR when uninitialized. */
+static Fls_JobType job                     FLS_SEC_VAR_CLEARED; /**< Valid only while result is MEMIF_JOB_PENDING. */
+static Fls_LengthType processed            FLS_SEC_VAR_CLEARED; /**< Completed bytes of the active job. */
+static MemIf_ModeType mode                 FLS_SEC_VAR_CLEARED; /**< Valid while configuration is installed. */
+static MemIf_JobResultType result          FLS_SEC_VAR_CLEARED; /**< Last accepted job or Init result. */
+static boolean media_fault                 FLS_SEC_VAR_CLEARED; /**< File state is uncertain until a successful Init. */
+static boolean init_in_flight              FLS_SEC_VAR_CLEARED; /**< One Init owns the backend until it returns. */
+static boolean step_in_flight              FLS_SEC_VAR_CLEARED; /**< One MainFunction owns the job and backend. */
+static boolean cancel_pending              FLS_SEC_VAR_CLEARED; /**< Cancel requested while a step owns the job. */
 #define FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 
@@ -120,7 +120,7 @@ static boolean cancel_pending              FLS_VAR_CLEARED; /**< Cancel requeste
 #if (FLS_DEV_ERROR_DETECT == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE void
+static FLS_SEC_CODE void
 report_dev_error(uint8 service, uint8 error)
 {
     (void)Det_ReportError(FLS_MODULE_ID, 0u, service, error);
@@ -130,7 +130,7 @@ report_dev_error(uint8 service, uint8 error)
 #else
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE void
+static FLS_SEC_CODE void
 report_dev_error(uint8 service, uint8 error)
 {
     (void)service;
@@ -143,19 +143,19 @@ report_dev_error(uint8 service, uint8 error)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
 
-static FLS_CODE boolean
+static FLS_SEC_CODE boolean
 valid_mode(MemIf_ModeType requested)
 {
     return (requested == MEMIF_MODE_SLOW) || (requested == MEMIF_MODE_FAST);
 }
 
-static FLS_CODE boolean
+static FLS_SEC_CODE boolean
 valid_budget(const Fls_BudgetType *budget)
 {
     return (budget->read != 0u) && (budget->write != 0u);
 }
 
-static FLS_CODE boolean
+static FLS_SEC_CODE boolean
 valid_config(const Fls_ConfigType *config)
 {
     return (config != NULL_PTR) && (config->storage != NULL_PTR) && (config->storage->image != NULL_PTR) &&
@@ -165,7 +165,7 @@ valid_config(const Fls_ConfigType *config)
 }
 
 /* Called under FLS_STATE with an installed configuration. */
-static FLS_CODE uint8
+static FLS_SEC_CODE uint8
 request_error(const Fls_JobType *request)
 {
     uint8          error     = 0u;
@@ -205,7 +205,7 @@ request_error(const Fls_JobType *request)
     return error;
 }
 
-static FLS_CODE Std_ReturnType
+static FLS_SEC_CODE Std_ReturnType
 enqueue(const Fls_JobType *request)
 {
     uint8          error         = 0u;
@@ -247,7 +247,7 @@ enqueue(const Fls_JobType *request)
     return accepted;
 }
 
-static FLS_CODE void
+static FLS_SEC_CODE void
 finish_job(MemIf_JobResultType outcome)
 {
     const Fls_JobType empty = {0u, 0u, NULL_PTR, NULL_PTR, 0u};
@@ -257,7 +257,7 @@ finish_job(MemIf_JobResultType outcome)
     cancel_pending          = FALSE;
 }
 
-static FLS_CODE Fls_LengthType
+static FLS_SEC_CODE Fls_LengthType
 step_length(void)
 {
     const Fls_BudgetType *budget = (mode == MEMIF_MODE_FAST) ? &configuration->fast : &configuration->slow;
@@ -280,7 +280,7 @@ step_length(void)
     return (limit < remaining) ? limit : remaining;
 }
 
-static FLS_CODE boolean
+static FLS_SEC_CODE boolean
 is_blank(const uint8 *data, Fls_LengthType length)
 {
     boolean blank = TRUE;
@@ -291,7 +291,7 @@ is_blank(const uint8 *data, Fls_LengthType length)
     return blank;
 }
 
-static FLS_CODE MemIf_JobResultType
+static FLS_SEC_CODE MemIf_JobResultType
 read_step(const Fls_StepType *step, Fls_AddressType address)
 {
     const uint8        *bytes   = &step->storage->image[address];
@@ -317,7 +317,7 @@ read_step(const Fls_StepType *step, Fls_AddressType address)
     return outcome;
 }
 
-static FLS_CODE boolean
+static FLS_SEC_CODE boolean
 begin_step(Fls_StepType *step)
 {
     SchM_Enter_Fls_FLS_STATE();
@@ -334,7 +334,7 @@ begin_step(Fls_StepType *step)
     return accepted;
 }
 
-static FLS_CODE void
+static FLS_SEC_CODE void
 settle_step(Fls_LengthType count, Fls_HostResultType mutation, MemIf_JobResultType step_outcome, uint8 verify_error)
 {
     Fls_NotificationType notify = NULL_PTR;
@@ -390,7 +390,7 @@ settle_step(Fls_LengthType count, Fls_HostResultType mutation, MemIf_JobResultTy
 #if (FLS_ERASE_VERIFICATION_ENABLED == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE uint8
+static FLS_SEC_CODE uint8
 fls_commit_with_erase_verify(
     const Fls_StepType *step,
     Fls_AddressType     address,
@@ -419,7 +419,7 @@ fls_commit_with_erase_verify(
 #else
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE uint8
+static FLS_SEC_CODE uint8
 fls_commit_with_erase_verify(
     const Fls_StepType *step,
     Fls_AddressType     address,
@@ -436,7 +436,7 @@ fls_commit_with_erase_verify(
 #if (FLS_WRITE_VERIFICATION_ENABLED == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE uint8
+static FLS_SEC_CODE uint8
 fls_check_write_verify(
     const Fls_StepType *step,
     Fls_AddressType     address,
@@ -457,7 +457,7 @@ fls_check_write_verify(
 #else
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE uint8
+static FLS_SEC_CODE uint8
 fls_check_write_verify(
     const Fls_StepType *step,
     Fls_AddressType     address,
@@ -477,7 +477,7 @@ fls_check_write_verify(
 
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-static FLS_CODE uint8
+static FLS_SEC_CODE uint8
 mutate_step(const Fls_StepType *step, Fls_AddressType address, Fls_HostResultType *out_mutation)
 {
     const uint8 *input        = (step->job.service == FLS_WRITE_ID) ? &step->job.input[step->processed] : NULL_PTR;
@@ -494,7 +494,7 @@ mutate_step(const Fls_StepType *step, Fls_AddressType address, Fls_HostResultTyp
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
 
-FLS_CODE void
+FLS_SEC_CODE void
 Fls_Init(const Fls_ConfigType *ConfigPtr)
 {
     uint8   error = 0u;
@@ -545,21 +545,21 @@ Fls_Init(const Fls_ConfigType *ConfigPtr)
     }
 }
 
-FLS_CODE Std_ReturnType
+FLS_SEC_CODE Std_ReturnType
 Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType Length)
 {
     const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_ERASE_ID};
     return enqueue(&request);
 }
 
-FLS_CODE Std_ReturnType
+FLS_SEC_CODE Std_ReturnType
 Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length)
 {
     const Fls_JobType request = {TargetAddress, Length, SourceAddressPtr, NULL_PTR, FLS_WRITE_ID};
     return enqueue(&request);
 }
 
-FLS_CODE Std_ReturnType
+FLS_SEC_CODE Std_ReturnType
 Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length)
 {
     const Fls_JobType request = {SourceAddress, Length, NULL_PTR, TargetAddressPtr, FLS_READ_ID};
@@ -572,7 +572,7 @@ Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType 
 #if (FLS_COMPARE_API == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE Std_ReturnType
+FLS_SEC_CODE Std_ReturnType
 Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_LengthType Length)
 {
     const Fls_JobType request = {SourceAddress, Length, TargetAddressPtr, NULL_PTR, FLS_COMPARE_ID};
@@ -585,7 +585,7 @@ Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_Le
 #if (FLS_BLANK_CHECK_API == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE Std_ReturnType
+FLS_SEC_CODE Std_ReturnType
 Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length)
 {
     const Fls_JobType request = {TargetAddress, Length, NULL_PTR, NULL_PTR, FLS_BLANK_CHECK_ID};
@@ -598,7 +598,7 @@ Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length)
 #if (FLS_CANCEL_API == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE void
+FLS_SEC_CODE void
 Fls_Cancel(void)
 {
     Fls_NotificationType notify = NULL_PTR;
@@ -633,7 +633,7 @@ Fls_Cancel(void)
 #if (FLS_GET_STATUS_API == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE MemIf_StatusType
+FLS_SEC_CODE MemIf_StatusType
 Fls_GetStatus(void)
 {
     MemIf_StatusType status = MEMIF_UNINIT;
@@ -652,7 +652,7 @@ Fls_GetStatus(void)
 #if (FLS_GET_JOB_RESULT_API == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE MemIf_JobResultType
+FLS_SEC_CODE MemIf_JobResultType
 Fls_GetJobResult(void)
 {
     SchM_Enter_Fls_FLS_STATE();
@@ -672,7 +672,7 @@ Fls_GetJobResult(void)
 #if (FLS_SET_MODE_API == STD_ON)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
-FLS_CODE void
+FLS_SEC_CODE void
 Fls_SetMode(MemIf_ModeType Mode)
 {
     uint8   error = 0u;
@@ -711,7 +711,7 @@ Fls_SetMode(MemIf_ModeType Mode)
 #define FLS_START_SEC_CODE
 #include "Fls_MemMap.h"
 
-FLS_CODE void
+FLS_SEC_CODE void
 Fls_MainFunction(void)
 {
     Fls_StepType step;

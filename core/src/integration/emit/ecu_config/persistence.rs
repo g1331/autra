@@ -110,7 +110,7 @@ fn emit_memif(
     let cfg_start = c_layout::section("MEMIF", "MemIf", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
     let cfg_stop = c_layout::section("MEMIF", "MemIf", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
     let devices_table = c_layout::initializer(
-        "static const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_DeviceConfigType memif_devices[MEMIF_NUMBER_OF_DEVICES]",
+        "static const MEMIF_SEC_CONFIG_DATA MemIf_DeviceConfigType memif_devices[MEMIF_NUMBER_OF_DEVICES]",
         "",
         &[c_layout::Item::Row(vec![
             "0u".into(),
@@ -129,7 +129,7 @@ fn emit_memif(
 #include "MemIf.h"
 #include "Fee.h"
 {versions}{checks}{private_data}{cfg_start}{devices_table}
-{cfg_stop}{public_data}{cfg_start}const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {{
+{cfg_stop}{public_data}{cfg_start}const MEMIF_SEC_CONFIG_DATA MemIf_ConfigType MemIf_Config = {{
     memif_devices,
     MEMIF_NUMBER_OF_DEVICES,
     {det_bool},
@@ -204,7 +204,7 @@ fn emit_memacc(
             .collect();
         sub_tables.push_str(&c_layout::initializer(
             &format!(
-                "static const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_SubAddressAreaConfigType memacc_cfg_sub_areas_{idx}[{}u]",
+                "static const MEMACC_SEC_CONFIG_DATA MemAcc_SubAddressAreaConfigType memacc_cfg_sub_areas_{idx}[{}u]",
                 area.sub_areas.len()
             ),
             "",
@@ -226,7 +226,7 @@ fn emit_memacc(
         ]));
     }
     let areas_table = c_layout::initializer(
-        "static const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_AddressAreaConfigType memacc_cfg_areas[MEMACC_AREA_COUNT]",
+        "static const MEMACC_SEC_CONFIG_DATA MemAcc_AddressAreaConfigType memacc_cfg_areas[MEMACC_AREA_COUNT]",
         "",
         &area_entries,
     );
@@ -252,7 +252,7 @@ fn emit_memacc(
 {includes}#include "MemAcc_Cfg.h"
 #include "MemAcc.h"
 {fee_include}{versions}{checks}{private_data}{cfg_start}{sub_tables}{areas_table}
-{cfg_stop}{public_data}{cfg_start}const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Config = {{
+{cfg_stop}{public_data}{cfg_start}const MEMACC_SEC_CONFIG_DATA MemAcc_ConfigType MemAcc_Config = {{
     memacc_cfg_areas,
     MEMACC_AREA_COUNT,
 }};
@@ -324,7 +324,7 @@ fn emit_fee(
         })
         .collect();
     let blocks_table = c_layout::initializer(
-        "static const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_BlockType fee_blocks[FEE_BLOCK_COUNT]",
+        "static const FEE_SEC_CONFIG_DATA Fee_BlockType fee_blocks[FEE_BLOCK_COUNT]",
         "",
         &block_rows,
     );
@@ -336,10 +336,10 @@ fn emit_fee(
         r#"/** @file Selected Fee block descriptors and pre-compile layout configuration. */
 {includes}#include "Fee_Cfg.h"
 #include "Fee.h"
-{versions}{checks}{private_data}{var_start}static FEE_VAR_CLEARED uint32 fee_index[FEE_BLOCK_COUNT];
-static FEE_VAR_CLEARED uint8 fee_buffer[FEE_WORKSPACE_SIZE];
+{versions}{checks}{private_data}{var_start}static FEE_SEC_VAR_CLEARED uint32 fee_index[FEE_BLOCK_COUNT];
+static FEE_SEC_VAR_CLEARED uint8 fee_buffer[FEE_WORKSPACE_SIZE];
 {var_stop}{cfg_start}{blocks_table}
-{cfg_stop}{public_data}{cfg_start}const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType Fee_Config = {{
+{cfg_stop}{public_data}{cfg_start}const FEE_SEC_CONFIG_DATA Fee_ConfigType Fee_Config = {{
     fee_blocks,
     FEE_BLOCK_COUNT,
     0u,
@@ -480,7 +480,7 @@ pub(super) fn emit(
                 .collect();
             rom_data.push_str(&c_layout::initializer(
                 &format!(
-                    "static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 rom_{index}[{}u]",
+                    "static const NVM_SEC_CONFIG_DATA uint8 rom_{index}[{}u]",
                     block.rom.len()
                 ),
                 "",
@@ -493,7 +493,7 @@ pub(super) fn emit(
             "Dem_NvRam".to_owned()
         } else {
             ram_data.push_str(&format!(
-                "static NVM_VAR_CLEARED uint8 ram_{index}[{length}u];\n"
+                "static NVM_SEC_VAR_CLEARED uint8 ram_{index}[{length}u];\n"
             ));
             format!("ram_{index}")
         };
@@ -576,10 +576,10 @@ pub(super) fn emit(
 #define NVM_DATASET_SELECTION_BITS {dataset_bits}u /**< ECUC_NvM_00494: NvMDatasetSelectionBits. */
 {data}#define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
-extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_ConfigType NvM_Config;
-extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
+extern NVM_SEC_CONFIG_DATA const NvM_ConfigType NvM_Config;
+extern NVM_SEC_CONFIG_DATA const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY];
 /** Selected transfer workspace, generated to fit the largest Fee slot. */
-extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer;
+extern NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer;
 #define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
 "#,
@@ -623,12 +623,12 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer;
         .map(|h| format!("#include \"{h}\"\n"))
         .collect();
     let nvm_config_def = format!(
-        "const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED NvM_ConfigType NvM_Config = {{\n    NvM_Blocks,\n    NVM_BLOCK_COUNT,\n    transfer_buffer,\n    NVM_DATASET_SELECTION_BITS,\n    {},\n    {},\n    {multi_cb},\n    {dem_report_init},\n}};\n",
+        "const NVM_SEC_CONFIG_DATA NvM_ConfigType NvM_Config = {{\n    NvM_Blocks,\n    NVM_BLOCK_COUNT,\n    transfer_buffer,\n    NVM_DATASET_SELECTION_BITS,\n    {},\n    {},\n    {multi_cb},\n    {dem_report_init},\n}};\n",
         c_bool(polling_mode),
         c_bool(job_prioritization),
     );
     let nvm_blocks_def = c_layout::initializer(
-        "NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY]",
+        "NVM_SEC_CONFIG_DATA const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY]",
         "",
         &descriptors,
     );
@@ -645,11 +645,11 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer;
             source.push_str(&format!(
                 r#"{dem_header}{private_data}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
-{ram_data}static NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
+{ram_data}static NVM_SEC_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
-{config_start}{rom_data}{config_stop}{public_data}{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer = transfer_buffer;
+{config_start}{rom_data}{config_stop}{public_data}{config_start}NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer = transfer_buffer;
 {nvm_blocks_def}
 {nvm_config_def}{config_stop}"#,
                 private_data = c_layout::banner("Private Data"),
@@ -664,7 +664,7 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer;
             .map(|byte| c_layout::Item::Value(format!("{byte}u")))
             .collect();
         let layout_fields_def = c_layout::initializer(
-            "static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 layout_fields[]",
+            "static const NVM_SEC_CONFIG_DATA uint8 layout_fields[]",
             "",
             &key_items,
         );
@@ -698,7 +698,7 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer;
         });
         let dem_drain = dem.map_or(String::new(), |_| {
             format!(
-                r#"static RTE_ECUM_CODE Std_ReturnType Ecu_DrainDemWrite(void)
+                r#"static RTE_ECUM_SEC_CODE Std_ReturnType Ecu_DrainDemWrite(void)
 {{
     Std_ReturnType status = E_NOT_OK;
     for (uint64 step = 0u; step < {budget}ull; ++step)
@@ -737,14 +737,14 @@ extern NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer;
 #include "SchM_MemAcc.h"
 {dem_header}{private_data}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
-{ram_data}static NVM_VAR_CLEARED uint8 image[{image_size}u];
-static NVM_VAR_CLEARED Fee_ConfigType fee;
-static NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
+{ram_data}static NVM_SEC_VAR_CLEARED uint8 image[{image_size}u];
+static NVM_SEC_VAR_CLEARED Fee_ConfigType fee;
+static NVM_SEC_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
-{config_start}{rom_data}static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_StorageType fls_storage = {{image, NULL_PTR}};
-static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_ConfigType fls_config = {{
+{config_start}{rom_data}static const NVM_SEC_CONFIG_DATA Fls_StorageType fls_storage = {{image, NULL_PTR}};
+static const NVM_SEC_CONFIG_DATA Fls_ConfigType fls_config = {{
     {image_size}u,
     {sector}u,
     {page}u,
@@ -756,11 +756,11 @@ static const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED Fls_ConfigType fls_config = {{
     &fls_storage,
 }};
 {layout_fields_def}
-{config_stop}{public_data}{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer = transfer_buffer;
+{config_stop}{public_data}{config_start}NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer = transfer_buffer;
 {nvm_blocks_def}
 {nvm_config_def}{config_stop}{private_functions}#define RTE_ECUM_START_SEC_CODE
 #include "Rte_MemMap.h"
-static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
+static RTE_ECUM_SEC_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 {{
     Std_ReturnType status = E_NOT_OK;
     for (uint64 step = 0u; step < {budget}ull; ++step)
@@ -801,7 +801,7 @@ static RTE_ECUM_CODE Std_ReturnType Ecu_PollPersistence(boolean reading)
 #include "Rte_MemMap.h"
 {public_functions}#define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
-ECUM_CODE void {startup_symbol}(void)
+ECUM_SEC_CODE void {startup_symbol}(void)
 {{
 {pre_init}    fee = Fee_Config;
     fee.layout_id = Crc_CalculateCRC32(layout_fields, {key_length}u, 0u, TRUE);
@@ -820,7 +820,7 @@ ECUM_CODE void {startup_symbol}(void)
 #include "EcuM_MemMap.h"
 #define RTE_ECUM_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
+RTE_ECUM_SEC_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
 {{
     Std_ReturnType status = E_OK;
     if (reason == E_OK)
@@ -849,7 +849,7 @@ RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
             public_functions = c_layout::banner("Public Functions & Callbacks"),
         ));
     } else {
-        source.push_str(&format!("{}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\nstatic NVM_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];\n#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\n{}{config_start}NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED uint8 *const NvM_TransferBuffer = transfer_buffer;\nNVM_CONFIG_DATA_PREBUILD_UNSPECIFIED const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{nvm_config_def}{config_stop}", c_layout::banner("Private Data"), c_layout::banner("Public Data")));
+        source.push_str(&format!("{}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\nstatic NVM_SEC_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];\n#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\n{}{config_start}NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer = transfer_buffer;\nNVM_SEC_CONFIG_DATA const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{nvm_config_def}{config_stop}", c_layout::banner("Private Data"), c_layout::banner("Public Data")));
     }
     outputs.emit(ECU, "src/NvM_PBcfg.c", source)
 }

@@ -76,9 +76,9 @@ typedef struct
 #define CANTRCV_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTrcv_MemMap.h"
 /** Active driver configuration pointer; protected by CANTRCV_STATE, set by CanTrcv_Init. */
-static const CanTrcv_ConfigType *cantrcv_config CANTRCV_VAR_CLEARED;
+static const CanTrcv_ConfigType *cantrcv_config CANTRCV_SEC_VAR_CLEARED;
 /** Per-slot transceiver runtime state; protected by CANTRCV_STATE, reset by CanTrcv_Init. */
-static CanTrcv_ChannelStateType cantrcv_states[CANTRCV_MAX_CHANNELS] CANTRCV_VAR_CLEARED;
+static CanTrcv_ChannelStateType cantrcv_states[CANTRCV_MAX_CHANNELS] CANTRCV_SEC_VAR_CLEARED;
 #define CANTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTrcv_MemMap.h"
 
@@ -96,25 +96,25 @@ static CanTrcv_ChannelStateType cantrcv_states[CANTRCV_MAX_CHANNELS] CANTRCV_VAR
 #define CANTRCV_START_SEC_CODE
 #include "CanTrcv_MemMap.h"
 
-static CANTRCV_CODE boolean
+static CANTRCV_SEC_CODE boolean
 cantrcv_valid_op_mode(CanTrcv_TrcvModeType mode)
 {
     return (mode == CANTRCV_TRCVMODE_NORMAL) || (mode == CANTRCV_TRCVMODE_STANDBY) || (mode == CANTRCV_TRCVMODE_SLEEP);
 }
 
-static CANTRCV_CODE boolean
+static CANTRCV_SEC_CODE boolean
 cantrcv_valid_init_state(CanTrcv_TrcvModeType mode)
 {
     return (mode == CANTRCV_TRCVMODE_STANDBY) || (mode == CANTRCV_TRCVMODE_SLEEP);
 }
 
-static CANTRCV_CODE boolean
+static CANTRCV_SEC_CODE boolean
 cantrcv_valid_wu_mode(CanTrcv_TrcvWakeupModeType mode)
 {
     return (mode == CANTRCV_WUMODE_ENABLE) || (mode == CANTRCV_WUMODE_DISABLE) || (mode == CANTRCV_WUMODE_CLEAR);
 }
 
-static CANTRCV_CODE boolean
+static CANTRCV_SEC_CODE boolean
 cantrcv_valid_config(const CanTrcv_ConfigType *config)
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
@@ -137,7 +137,7 @@ cantrcv_valid_config(const CanTrcv_ConfigType *config)
     return ok;
 }
 
-static CANTRCV_CODE uint8
+static CANTRCV_SEC_CODE uint8
 cantrcv_find_slot(uint8 transceiver)
 {
     uint8 slot = CANTRCV_MAX_CHANNELS;
@@ -156,7 +156,7 @@ cantrcv_find_slot(uint8 transceiver)
     return slot;
 }
 
-static CANTRCV_CODE void
+static CANTRCV_SEC_CODE void
 cantrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != CANTRCV_ERROR_NONE))
@@ -169,7 +169,7 @@ cantrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
  *  [07] PUBLIC API
  * ============================================================================ */
 
-CANTRCV_CODE void
+CANTRCV_SEC_CODE void
 CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr)
 {
     const boolean det_enabled = (ConfigPtr != NULL_PTR) ? ConfigPtr->dev_error_detect : TRUE;
@@ -193,7 +193,7 @@ CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr)
     }
 }
 
-CANTRCV_CODE void
+CANTRCV_SEC_CODE void
 CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
@@ -217,7 +217,7 @@ CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
 {
     CanTrcv_ModeIndicationType indicate    = NULL_PTR;
@@ -298,7 +298,7 @@ CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
     return status;
 }
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType *OpMode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -332,7 +332,7 @@ CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType *OpMode)
     return status;
 }
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -366,7 +366,7 @@ CanTrcv_GetBusWuReason(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType *reason)
     return status;
 }
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMode)
 {
     Std_ReturnType                 status      = E_NOT_OK;
@@ -420,7 +420,7 @@ CanTrcv_SetWakeupMode(uint8 Transceiver, CanTrcv_TrcvWakeupModeType TrcvWakeupMo
     return status;
 }
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_CheckWakeup(uint8 Transceiver)
 {
     Std_ReturnType                 status      = E_NOT_OK;
@@ -466,7 +466,7 @@ CanTrcv_CheckWakeup(uint8 Transceiver)
     return status;
 }
 
-CANTRCV_CODE void
+CANTRCV_SEC_CODE void
 CanTrcv_MainFunction(void)
 {
     uint8 channel_ids[CANTRCV_MAX_CHANNELS];
@@ -493,7 +493,7 @@ CanTrcv_MainFunction(void)
     }
 }
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_IndicateWakeup(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType Reason)
 {
     Std_ReturnType                 status      = E_NOT_OK;

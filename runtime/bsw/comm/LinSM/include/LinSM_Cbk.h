@@ -58,7 +58,7 @@
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE void LinSM_WakeupConfirmation(NetworkHandleType network, boolean success);
+LINSM_SEC_CODE void LinSM_WakeupConfirmation(NetworkHandleType network, boolean success);
 
 /** Confirm completion of a LinIf_GotoSleep request (SWS_LinSM_00135).
  * @param[in] network Configured LIN network handle.
@@ -70,7 +70,7 @@ LINSM_CODE void LinSM_WakeupConfirmation(NetworkHandleType network, boolean succ
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE void LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success);
+LINSM_SEC_CODE void LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success);
 
 /** Confirm activation of a requested schedule table in LinIf (SWS_LinSM_00129).
  * @param[in] network Configured LIN network handle.
@@ -82,7 +82,7 @@ LINSM_CODE void LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean s
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE void LinSM_ScheduleRequestConfirmation(NetworkHandleType network, LinIf_SchHandleType ScheduleTableIdx);
+LINSM_SEC_CODE void LinSM_ScheduleRequestConfirmation(NetworkHandleType network, LinIf_SchHandleType ScheduleTableIdx);
 
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"

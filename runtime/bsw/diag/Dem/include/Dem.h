@@ -65,7 +65,7 @@
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE void Dem_PreInit(void);
+DEM_SEC_CODE void Dem_PreInit(void);
 
 /** Restore monitor history from the permanent RAM image after NvM_ReadAll.
  * @param[in] ConfigPtr NULL_PTR selects the generated pre-compile configuration.
@@ -76,7 +76,7 @@ DEM_CODE void Dem_PreInit(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr);
+DEM_SEC_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr);
 
 /** Transfer diagnostic history to permanent RAM for the final NvM_WriteAll.
  * @par Return
@@ -86,7 +86,7 @@ DEM_CODE void Dem_Init(const Dem_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE void Dem_Shutdown(void);
+DEM_SEC_CODE void Dem_Shutdown(void);
 
 /** Report a qualified or provisional monitor result.
  * @param[in] EventId Configured monitor handle.
@@ -97,7 +97,7 @@ DEM_CODE void Dem_Shutdown(void);
  * Reentrancy: Reentrant. State changes serialize through DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
+DEM_SEC_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventStatusType EventStatus);
 
 /** Read the current diagnostic monitor status.
  * @param[in] EventId Configured monitor handle.
@@ -108,7 +108,7 @@ DEM_CODE Std_ReturnType Dem_SetEventStatus(Dem_EventIdType EventId, Dem_EventSta
  * Reentrancy: Reentrant. Status is read under DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId, Dem_UdsStatusByteType *UdsStatusByte);
+DEM_SEC_CODE Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId, Dem_UdsStatusByteType *UdsStatusByte);
 
 /** Start or end a configured operation cycle explicitly.
  * @param[in] OperationCycleId Configured cycle handle.
@@ -119,7 +119,7 @@ DEM_CODE Std_ReturnType Dem_GetEventUdsStatus(Dem_EventIdType EventId, Dem_UdsSt
  * Reentrancy: Reentrant. Cycle changes serialize through DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetOperationCycleState(uint8 OperationCycleId, Dem_OperationCycleStateType CycleState);
+DEM_SEC_CODE Std_ReturnType Dem_SetOperationCycleState(uint8 OperationCycleId, Dem_OperationCycleStateType CycleState);
 
 /** Complete the previous operation cycle and begin a new one.
  * @param[in] OperationCycleId Configured cycle handle.
@@ -129,7 +129,7 @@ DEM_CODE Std_ReturnType Dem_SetOperationCycleState(uint8 OperationCycleId, Dem_O
  * Reentrancy: Reentrant. Cycle changes serialize through DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
+DEM_SEC_CODE Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
 
 /** Set an application-owned reporting condition.
  * @param[in] EnableConditionId Configured condition handle.
@@ -140,7 +140,7 @@ DEM_CODE Std_ReturnType Dem_RestartOperationCycle(uint8 OperationCycleId);
  * Reentrancy: Reentrant. Condition changes serialize through DEM_STATE.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionId, boolean ConditionFulfilled);
+DEM_SEC_CODE Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionId, boolean ConditionFulfilled);
 
 /** Select a configured UDS DTC or the all-DTC group.
  * @param[in] ClientId Configured Dem client handle.
@@ -153,7 +153,7 @@ DEM_CODE Std_ReturnType Dem_SetEnableCondition(uint8 EnableConditionId, boolean 
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType
+DEM_SEC_CODE Std_ReturnType
 Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOriginType DTCOrigin);
 
 /** Clear the selected DTC or group and await nonvolatile completion.
@@ -164,7 +164,7 @@ Dem_SelectDTC(uint8 ClientId, uint32 DTC, Dem_DTCFormatType DTCFormat, Dem_DTCOr
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId);
 
 /** Check the last selection.
  * @param[in] ClientId Configured client handle.
@@ -174,7 +174,7 @@ DEM_CODE Std_ReturnType Dem_ClearDTC(uint8 ClientId);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId);
 
 /** Check whether the selection can be cleared.
  * @param[in] ClientId Configured client handle.
@@ -184,7 +184,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCSelectionResult(uint8 ClientId);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 ClientId);
 
 /** Read synchronous monitor bits.
  * @param[in] EventID Configured event handle.
@@ -195,7 +195,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCSelectionResultForClearDTC(uint8 ClientId);
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID, Dem_MonitorStatusType *MonitorStatus);
+DEM_SEC_CODE Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID, Dem_MonitorStatusType *MonitorStatus);
 
 /** Read qualification and debounce flags.
  * @param[in] EventId Configured event handle.
@@ -206,7 +206,7 @@ DEM_CODE Std_ReturnType Dem_GetMonitorStatus(Dem_EventIdType EventID, Dem_Monito
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId, Dem_DebouncingStateType *DebouncingState);
+DEM_SEC_CODE Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId, Dem_DebouncingStateType *DebouncingState);
 
 /** Read the scaled fault detection counter.
  * @param[in] EventId Configured event handle.
@@ -217,7 +217,7 @@ DEM_CODE Std_ReturnType Dem_GetDebouncingOfEvent(Dem_EventIdType EventId, Dem_De
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId, sint8 *FaultDetectionCounter);
+DEM_SEC_CODE Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId, sint8 *FaultDetectionCounter);
 
 /** Resolve the DTC assigned to an event.
  * @param[in] EventId Configured event handle.
@@ -229,7 +229,7 @@ DEM_CODE Std_ReturnType Dem_GetFaultDetectionCounter(Dem_EventIdType EventId, si
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetDTCOfEvent(Dem_EventIdType EventId, Dem_DTCFormatType DTCFormat, uint32 *DTCOfEvent);
+DEM_SEC_CODE Std_ReturnType Dem_GetDTCOfEvent(Dem_EventIdType EventId, Dem_DTCFormatType DTCFormat, uint32 *DTCOfEvent);
 
 /** Freeze or reset the debounce counter.
  * @param[in] EventId Configured event handle.
@@ -240,7 +240,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCOfEvent(Dem_EventIdType EventId, Dem_DTCFormat
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType
+DEM_SEC_CODE Std_ReturnType
 Dem_ResetEventDebounceStatus(Dem_EventIdType EventId, Dem_DebounceResetStatusType DebounceResetStatus);
 
 /** Queue a UDS failure reset before the first test of the cycle.
@@ -251,7 +251,7 @@ Dem_ResetEventDebounceStatus(Dem_EventIdType EventId, Dem_DebounceResetStatusTyp
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_ResetEventStatus(Dem_EventIdType EventId);
+DEM_SEC_CODE Std_ReturnType Dem_ResetEventStatus(Dem_EventIdType EventId);
 
 /** Reset monitor failure before the first test of the cycle (draft).
  * @param[in] EventId Configured event handle.
@@ -261,7 +261,7 @@ DEM_CODE Std_ReturnType Dem_ResetEventStatus(Dem_EventIdType EventId);
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId);
+DEM_SEC_CODE Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId);
 
 /** Take a status snapshot for a client to enumerate.
  * @param[in] ClientId Configured Dem client handle.
@@ -277,7 +277,7 @@ DEM_CODE Std_ReturnType Dem_ResetMonitorStatus(Dem_EventIdType EventId);
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetDTCFilter(
+DEM_SEC_CODE Std_ReturnType Dem_SetDTCFilter(
     uint8               ClientId,
     uint8               DTCStatusMask,
     Dem_DTCFormatType   DTCFormat,
@@ -295,7 +295,7 @@ DEM_CODE Std_ReturnType Dem_SetDTCFilter(
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId, uint16 *NumberOfFilteredDTC);
+DEM_SEC_CODE Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId, uint16 *NumberOfFilteredDTC);
 
 /** Advance enumeration of a filter snapshot.
  * @param[in] ClientId Configured Dem client handle.
@@ -307,7 +307,7 @@ DEM_CODE Std_ReturnType Dem_GetNumberOfFilteredDTC(uint8 ClientId, uint16 *Numbe
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus);
+DEM_SEC_CODE Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC, uint8 *DTCStatus);
 
 /** Advance enumeration of an FDC filter snapshot.
  * @param[in] ClientId Configured Dem client handle.
@@ -319,7 +319,7 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredDTC(uint8 ClientId, uint32 *DTC, uint
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC, sint8 *DTCFaultDetectionCounter);
+DEM_SEC_CODE Std_ReturnType Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC, sint8 *DTCFaultDetectionCounter);
 
 /** Read the supported UDS status bits for primary memory.
  * @param[in] ClientId Configured Dem client handle.
@@ -331,7 +331,7 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredDTCAndFDC(uint8 ClientId, uint32 *DTC
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType
+DEM_SEC_CODE Std_ReturnType
 Dem_GetDTCStatusAvailabilityMask(uint8 ClientId, Dem_UdsStatusByteType *DTCStatusMask, Dem_DTCOriginType DTCOrigin);
 
 /** Stop processing further diagnostic monitor reports.
@@ -342,7 +342,7 @@ Dem_GetDTCStatusAvailabilityMask(uint8 ClientId, Dem_UdsStatusByteType *DTCStatu
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId);
 
 /** Resume processing diagnostic monitor reports.
  * @param[in] ClientId Configured Dem client handle.
@@ -352,7 +352,7 @@ DEM_CODE Std_ReturnType Dem_DisableDTCSetting(uint8 ClientId);
  * Reentrancy: Non-reentrant for this client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId);
 
 /** Read the status of the selected individual DTC.
  * @param[in] ClientId Configured client handle.
@@ -363,7 +363,7 @@ DEM_CODE Std_ReturnType Dem_EnableDTCSetting(uint8 ClientId);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
+DEM_SEC_CODE Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
 
 /** Count stored primary memory entries.
  * @param[in] ClientId Configured Dem client handle.
@@ -375,7 +375,7 @@ DEM_CODE Std_ReturnType Dem_GetStatusOfDTC(uint8 ClientId, uint8 *DTCStatus);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: The caller retains the result buffer.
  */
-DEM_CODE Std_ReturnType
+DEM_SEC_CODE Std_ReturnType
 Dem_GetNumberOfEventMemoryEntries(uint8 ClientId, Dem_DTCOriginType DTCOrigin, uint8 *NumberOfEventMemoryEntries);
 
 /** Read the overflow indication for the primary memory.
@@ -388,7 +388,7 @@ Dem_GetNumberOfEventMemoryEntries(uint8 ClientId, Dem_DTCOriginType DTCOrigin, u
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: The caller retains the result buffer.
  */
-DEM_CODE Std_ReturnType
+DEM_SEC_CODE Std_ReturnType
 Dem_GetEventMemoryOverflow(uint8 ClientId, Dem_DTCOriginType DTCOrigin, boolean *OverflowIndication);
 
 /** Return the translation format of the configured UDS memory.
@@ -399,7 +399,7 @@ Dem_GetEventMemoryOverflow(uint8 ClientId, Dem_DTCOriginType DTCOrigin, boolean 
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId);
+DEM_SEC_CODE Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId);
 
 /** Query the available severity bits. No severity is configured for this memory.
  * @param[in] ClientId Configured Dem client handle.
@@ -410,7 +410,7 @@ DEM_CODE Dem_DTCTranslationFormatType Dem_GetTranslationType(uint8 ClientId);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: The caller owns the destination.
  */
-DEM_CODE Std_ReturnType Dem_GetDTCSeverityAvailabilityMask(uint8 ClientId, Dem_DTCSeverityType *DTCSeverityMask);
+DEM_SEC_CODE Std_ReturnType Dem_GetDTCSeverityAvailabilityMask(uint8 ClientId, Dem_DTCSeverityType *DTCSeverityMask);
 
 /** Snapshot the stored primary memory freeze frame numbers.
  * @param[in] ClientId Configured client handle.
@@ -421,7 +421,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCSeverityAvailabilityMask(uint8 ClientId, Dem_D
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SetFreezeFrameRecordFilter(uint8 ClientId, Dem_DTCFormatType DTCFormat);
+DEM_SEC_CODE Std_ReturnType Dem_SetFreezeFrameRecordFilter(uint8 ClientId, Dem_DTCFormatType DTCFormat);
 
 /** Count the records selected by the freeze frame filter.
  * @param[in] ClientId Configured client handle.
@@ -432,7 +432,7 @@ DEM_CODE Std_ReturnType Dem_SetFreezeFrameRecordFilter(uint8 ClientId, Dem_DTCFo
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetNumberOfFreezeFrameRecords(uint8 ClientId, uint16 *NumberOfFilteredRecords);
+DEM_SEC_CODE Std_ReturnType Dem_GetNumberOfFreezeFrameRecords(uint8 ClientId, uint16 *NumberOfFilteredRecords);
 
 /** Advance the freeze frame filter.
  * @param[in] ClientId Configured client handle.
@@ -444,7 +444,7 @@ DEM_CODE Std_ReturnType Dem_GetNumberOfFreezeFrameRecords(uint8 ClientId, uint16
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC, uint8 *RecordNumber);
+DEM_SEC_CODE Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC, uint8 *RecordNumber);
 
 /** Copy a raw DID payload from a configured freeze frame.
  * @param[in] EventId Configured event handle.
@@ -458,7 +458,7 @@ DEM_CODE Std_ReturnType Dem_GetNextFilteredRecord(uint8 ClientId, uint32 *DTC, u
  * Reentrancy: Reentrant for different events.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
+DEM_SEC_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
     Dem_EventIdType EventId,
     uint8           RecordNumber,
     uint16          DataId,
@@ -473,7 +473,7 @@ DEM_CODE Std_ReturnType Dem_GetEventFreezeFrameDataEx(
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId);
 
 /** Release the protected view.
  * @param[in] ClientId Configured client.
@@ -483,7 +483,7 @@ DEM_CODE Std_ReturnType Dem_DisableDTCRecordUpdate(uint8 ClientId);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
+DEM_SEC_CODE Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
 
 /** Restart record iteration for the selected DTC.
  * @param[in] ClientId Configured client.
@@ -494,7 +494,7 @@ DEM_CODE Std_ReturnType Dem_EnableDTCRecordUpdate(uint8 ClientId);
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber);
+DEM_SEC_CODE Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNumber);
 
 /** Measure selected records including their headers.
  * @param[in] ClientId Configured client.
@@ -505,7 +505,7 @@ DEM_CODE Std_ReturnType Dem_SelectFreezeFrameData(uint8 ClientId, uint8 RecordNu
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId, uint32 *SizeOfFreezeFrame);
+DEM_SEC_CODE Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId, uint32 *SizeOfFreezeFrame);
 
 /** Read one selected record without consuming a short-buffer attempt.
  * @param[in] ClientId Configured client.
@@ -517,7 +517,7 @@ DEM_CODE Std_ReturnType Dem_GetSizeOfFreezeFrameSelection(uint8 ClientId, uint32
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer, uint16 *BufSize);
+DEM_SEC_CODE Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBuffer, uint16 *BufSize);
 
 /** Query primary memory by failure or confirmation order.
  * @param[in] ClientId Configured client.
@@ -529,7 +529,7 @@ DEM_CODE Std_ReturnType Dem_GetNextFreezeFrameData(uint8 ClientId, uint8 *DestBu
  * Reentrancy: Non-reentrant for the same client.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId, Dem_DTCRequestType DTCRequest, uint32 *DTC);
+DEM_SEC_CODE Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId, Dem_DTCRequestType DTCRequest, uint32 *DTC);
 
 /** Read availability for a statically enabled event.
  * @param[in] EventId Configured event.
@@ -540,7 +540,7 @@ DEM_CODE Std_ReturnType Dem_GetDTCByOccurrenceTime(uint8 ClientId, Dem_DTCReques
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId, boolean *AvailableStatus);
+DEM_SEC_CODE Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId, boolean *AvailableStatus);
 
 /** Query an extended record in the snapshot-only configuration.
  * @param[in] EventId Configured event.
@@ -553,7 +553,7 @@ DEM_CODE Std_ReturnType Dem_GetEventAvailable(Dem_EventIdType EventId, boolean *
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType
+DEM_SEC_CODE Std_ReturnType
 Dem_GetEventExtendedDataRecordEx(Dem_EventIdType EventId, uint8 RecordNumber, uint8 *DestBuffer, uint16 *BufSize);
 
 #define DEM_STOP_SEC_CODE

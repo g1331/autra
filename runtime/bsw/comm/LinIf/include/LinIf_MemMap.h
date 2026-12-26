@@ -26,7 +26,7 @@
 #error "Nested LinIf memory section"
 #endif
 #define LINIF_MEMMAP_VAR_ACTIVE
-#define LINIF_VAR_CLEARED MEMMAP_DATA(".bss")
+#define LINIF_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(LINIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched LinIf cleared-variable section"
 #endif
 #undef LINIF_MEMMAP_VAR_ACTIVE
-#undef LINIF_VAR_CLEARED
+#undef LINIF_SEC_VAR_CLEARED
 #elif defined(LINIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define LINIF_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define LINIF_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(LINIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef LINIF_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef LINIF_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef LINIF_SEC_CONFIG_DATA
 #elif defined(LINIF_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINIF_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested LinIf memory section"
 #endif
 #define LINIF_MEMMAP_CODE_ACTIVE
-#define LINIF_CODE MEMMAP_CODE(".text")
+#define LINIF_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(LINIF_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINIF_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched LinIf code section"
 #endif
 #undef LINIF_MEMMAP_CODE_ACTIVE
-#undef LINIF_CODE
+#undef LINIF_SEC_CODE
 #else
 #error "LinIf_MemMap requires exactly one supported marker"
 #endif

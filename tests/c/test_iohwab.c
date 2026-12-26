@@ -23,7 +23,7 @@ static const Dio_ChannelConfigType test_dio_channels[] = {
 
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
-const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {
+const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config = {
     .ports            = test_dio_ports,
     .port_count       = 1u,
     .channels         = test_dio_channels,

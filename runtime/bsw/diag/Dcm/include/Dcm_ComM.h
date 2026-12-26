@@ -74,7 +74,7 @@
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-DCM_CODE void Dcm_ComM_NoComModeEntered(uint8 NetworkId);
+DCM_SEC_CODE void Dcm_ComM_NoComModeEntered(uint8 NetworkId);
 
 /** Allow reception and disable new response transmissions (SWS_Dcm_00358).
  * @param[in] NetworkId Configured ComM channel; other channels are ignored.
@@ -85,7 +85,7 @@ DCM_CODE void Dcm_ComM_NoComModeEntered(uint8 NetworkId);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-DCM_CODE void Dcm_ComM_SilentComModeEntered(uint8 NetworkId);
+DCM_SEC_CODE void Dcm_ComM_SilentComModeEntered(uint8 NetworkId);
 
 /** Allow reception and new response transmissions (SWS_Dcm_00360).
  * @param[in] NetworkId Configured ComM channel; other channels are ignored.
@@ -96,7 +96,7 @@ DCM_CODE void Dcm_ComM_SilentComModeEntered(uint8 NetworkId);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-DCM_CODE void Dcm_ComM_FullComModeEntered(uint8 NetworkId);
+DCM_SEC_CODE void Dcm_ComM_FullComModeEntered(uint8 NetworkId);
 
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"

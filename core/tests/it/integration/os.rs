@@ -302,7 +302,7 @@ fn counter_service_description() {
         assert_eq!(header.matches("#define RTE_Rte_STOP_SEC_CODE\n").count(), 1);
         let declarations = header[start..stop].split_whitespace().collect::<String>();
         for operation in ["GetCounterValue", "GetElapsedValue"] {
-            let declaration = format!("RTE_Rte_CODEStatusTypeOsService_{counter}_{operation}(");
+            let declaration = format!("RTE_Rte_SEC_CODEStatusTypeOsService_{counter}_{operation}(");
             assert!(
                 declarations.contains(&declaration),
                 "Rte_Os.h: unmapped provider declaration: {declaration}"

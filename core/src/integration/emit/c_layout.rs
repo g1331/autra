@@ -1635,7 +1635,7 @@ mod tests {
             "StatusType OsService_GetCounterValue(CounterType CounterID, TimeInMicrosecondsType *Value);"
         );
         let long = signature(
-            "RTE_CODE StatusType",
+            "RTE_SEC_CODE StatusType",
             "OsService_SystemCounter_GetExtendedCounterValue",
             &params,
             "",
@@ -1643,10 +1643,10 @@ mod tests {
         );
         assert_eq!(
             long,
-            "RTE_CODE StatusType\nOsService_SystemCounter_GetExtendedCounterValue(CounterType CounterID, TimeInMicrosecondsType *Value)"
+            "RTE_SEC_CODE StatusType\nOsService_SystemCounter_GetExtendedCounterValue(CounterType CounterID, TimeInMicrosecondsType *Value)"
         );
         let very_long = signature(
-            "RTE_Rte_CODE StatusType",
+            "RTE_Rte_SEC_CODE StatusType",
             "OsService_SystemCounter_GetElapsedValue",
             &strings(&[
                 "CounterType CounterID",
@@ -1658,7 +1658,7 @@ mod tests {
         );
         assert_eq!(
             very_long,
-            "RTE_Rte_CODE StatusType OsService_SystemCounter_GetElapsedValue(\n    CounterType             CounterID,\n    TimeInMicrosecondsType *Value,\n    TimeInMicrosecondsType *ElapsedValue);"
+            "RTE_Rte_SEC_CODE StatusType OsService_SystemCounter_GetElapsedValue(\n    CounterType             CounterID,\n    TimeInMicrosecondsType *Value,\n    TimeInMicrosecondsType *ElapsedValue);"
         );
         let cond = condition(
             "if",

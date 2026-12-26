@@ -52,21 +52,21 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-static E2E_CODE boolean
+static E2E_SEC_CODE boolean
 E2E_P02Valid(const E2E_P02ConfigType *config)
 {
     return (config->DataLength >= 16u) && ((config->DataLength % 8u) == 0u) && (config->Offset == 0u) &&
         (config->MaxDeltaCounterInit <= 15u);
 }
 
-static E2E_CODE uint8
+static E2E_SEC_CODE uint8
 E2E_P02Crc(const E2E_P02ConfigType *config, const uint8 *data, uint8 counter)
 {
     const uint8 value = Crc_CalculateCRC8H2F(&data[1], (config->DataLength / 8u) - 1u, 0u, TRUE);
     return Crc_CalculateCRC8H2F(&config->DataIDList[counter], 1u, value, FALSE);
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P02ProtectInit(E2E_P02ProtectStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -81,7 +81,7 @@ E2E_P02ProtectInit(E2E_P02ProtectStateType *state)
     return result;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P02Protect(const E2E_P02ConfigType *config, E2E_P02ProtectStateType *state, uint8 *data)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -102,7 +102,7 @@ E2E_P02Protect(const E2E_P02ConfigType *config, E2E_P02ProtectStateType *state, 
     return result;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P02CheckInit(E2E_P02CheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -120,7 +120,7 @@ E2E_P02CheckInit(E2E_P02CheckStateType *state)
     return result;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P02Check(const E2E_P02ConfigType *config, E2E_P02CheckStateType *state, const uint8 *data)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -153,7 +153,7 @@ E2E_P02Check(const E2E_P02ConfigType *config, E2E_P02CheckStateType *state, cons
     return result;
 }
 
-E2E_CODE E2E_PCheckStatusType
+E2E_SEC_CODE E2E_PCheckStatusType
 E2E_P02MapStatusToSM(Std_ReturnType result, E2E_P02CheckStatusType status, boolean profileBehavior)
 {
     E2E_PCheckStatusType mapped = E2E_P_ERROR;

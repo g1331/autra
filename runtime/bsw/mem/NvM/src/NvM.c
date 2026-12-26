@@ -228,31 +228,31 @@ typedef struct
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 /** Active pre-compile configuration; owned by NVM_STATE, set in NvM_Init. */
-static NVM_VAR_CLEARED const NvM_ConfigType *nvm_cfg;
+static NVM_SEC_VAR_CLEARED const NvM_ConfigType *nvm_cfg;
 /** Initialization state; owned by NVM_STATE, set in NvM_Init. */
-static NVM_VAR_CLEARED boolean nvm_initialized;
+static NVM_SEC_VAR_CLEARED boolean nvm_initialized;
 /** Active MainFunction step guard; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED boolean nvm_running;
+static NVM_SEC_VAR_CLEARED boolean nvm_running;
 /** Current active job; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED NvM_JobType nvm_job;
+static NVM_SEC_VAR_CLEARED NvM_JobType nvm_job;
 /** Preempted job awaiting immediate completion; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED NvM_JobType nvm_suspended;
+static NVM_SEC_VAR_CLEARED NvM_JobType nvm_suspended;
 /** TRUE when nvm_suspended holds a preempted job; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED boolean nvm_has_suspended;
+static NVM_SEC_VAR_CLEARED boolean nvm_has_suspended;
 /** Lower-layer notification latch; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED NvM_LowerEventType nvm_lower_event;
+static NVM_SEC_VAR_CLEARED NvM_LowerEventType nvm_lower_event;
 /** Queued multi-block request flag; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED boolean nvm_multi_queued;
+static NVM_SEC_VAR_CLEARED boolean nvm_multi_queued;
 /** Queued multi-block service kind; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED NvM_MultiBlockRequestType nvm_multi_req;
+static NVM_SEC_VAR_CLEARED NvM_MultiBlockRequestType nvm_multi_req;
 /** Block 0 result of the last or active multi-block service; owned by NVM_STATE. */
-static NVM_VAR_CLEARED NvM_RequestResultType nvm_multi_result;
+static NVM_SEC_VAR_CLEARED NvM_RequestResultType nvm_multi_result;
 /** Failure latch across blocks of active multi-block job; owned by NVM_STATE. */
-static NVM_VAR_CLEARED boolean nvm_multi_failed;
+static NVM_SEC_VAR_CLEARED boolean nvm_multi_failed;
 /** Cancellation latch for running NvM_WriteAll; owned by NVM_STATE. */
-static NVM_VAR_CLEARED boolean nvm_write_all_canceled;
+static NVM_SEC_VAR_CLEARED boolean nvm_write_all_canceled;
 /** Per-block administrative ledger; owned by NVM_STATE, reset in NvM_Init. */
-static NVM_VAR_CLEARED NvM_AdminType nvm_admin[NVM_RESULT_CAPACITY];
+static NVM_SEC_VAR_CLEARED NvM_AdminType nvm_admin[NVM_RESULT_CAPACITY];
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
@@ -260,9 +260,9 @@ static NVM_VAR_CLEARED NvM_AdminType nvm_admin[NVM_RESULT_CAPACITY];
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 /** Standard single-block request queue; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED NvM_QueueEntryType nvm_std_queue[NVM_SIZE_STANDARD_JOB_QUEUE];
+static NVM_SEC_VAR_CLEARED NvM_QueueEntryType nvm_std_queue[NVM_SIZE_STANDARD_JOB_QUEUE];
 /** Occupancy of nvm_std_queue; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED uint16 nvm_std_count;
+static NVM_SEC_VAR_CLEARED uint16 nvm_std_count;
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 #endif
@@ -271,9 +271,9 @@ static NVM_VAR_CLEARED uint16 nvm_std_count;
 #define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 /** Immediate-priority single-block queue; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED NvM_QueueEntryType nvm_imm_queue[NVM_SIZE_IMMEDIATE_JOB_QUEUE];
+static NVM_SEC_VAR_CLEARED NvM_QueueEntryType nvm_imm_queue[NVM_SIZE_IMMEDIATE_JOB_QUEUE];
 /** Occupancy of nvm_imm_queue; owned by NVM_STATE, cleared in NvM_Init. */
-static NVM_VAR_CLEARED uint16 nvm_imm_count;
+static NVM_SEC_VAR_CLEARED uint16 nvm_imm_count;
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 #endif
@@ -292,7 +292,7 @@ static NVM_VAR_CLEARED uint16 nvm_imm_count;
 #if (NVM_DEV_ERROR_DETECT == STD_ON)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_ReportDet(uint8 api, uint8 error)
 {
     if (error != 0u)
@@ -305,7 +305,7 @@ NvM_ReportDet(uint8 api, uint8 error)
 #else
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_ReportDet(uint8 api, uint8 error)
 {
     (void)api;
@@ -318,7 +318,7 @@ NvM_ReportDet(uint8 api, uint8 error)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_EmitOneDem(const NvM_DemEventsType *dem, uint16 event_id, uint8 status)
 {
     if ((event_id != 0u) && (dem->report != NULL_PTR))
@@ -327,7 +327,7 @@ NvM_EmitOneDem(const NvM_DemEventsType *dem, uint16 event_id, uint8 status)
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_EmitDemMask(const NvM_DemEventsType *dem, uint8 mask)
 {
     if ((mask & NVM_DEM_MASK_LOR_PASS) != 0u)
@@ -360,7 +360,7 @@ NvM_EmitDemMask(const NvM_DemEventsType *dem, uint8 mask)
     }
 }
 
-static NVM_CODE uint16
+static NVM_SEC_CODE uint16
 NvM_BlockCountLocked(void)
 {
     uint16 count = 0u;
@@ -371,7 +371,7 @@ NvM_BlockCountLocked(void)
     return count;
 }
 
-static NVM_CODE uint16
+static NVM_SEC_CODE uint16
 NvM_FindLocked(NvM_BlockIdType id)
 {
     const uint16 count = NvM_BlockCountLocked();
@@ -383,7 +383,7 @@ NvM_FindLocked(NvM_BlockIdType id)
     return (index < count) ? index : (uint16)NVM_RESULT_CAPACITY;
 }
 
-static NVM_CODE NvM_BlockRequestType
+static NVM_SEC_CODE NvM_BlockRequestType
 NvM_BlockReqOf(const NvM_JobType *job)
 {
     NvM_BlockRequestType req = NVM_READ_BLOCK;
@@ -415,20 +415,20 @@ NvM_BlockReqOf(const NvM_JobType *job)
     return req;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_HasInitSource(const NvM_BlockType *block)
 {
     /* The callback receives only the request kind and initializes permanent RAM. */
     return (block->init_callback != NULL_PTR) && (block->ram != NULL_PTR);
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_HasDefaults(const NvM_BlockType *block)
 {
     return ((block->rom != NULL_PTR) && (block->rom_block_num > 0u)) || NvM_HasInitSource(block);
 }
 
-static NVM_CODE uint16
+static NVM_SEC_CODE uint16
 NvM_ActiveSlot(const NvM_JobType *job, const NvM_BlockType *block)
 {
     uint16 slot = block->slot_a;
@@ -450,7 +450,7 @@ NvM_ActiveSlot(const NvM_JobType *job, const NvM_BlockType *block)
     return slot;
 }
 
-static NVM_CODE uint32
+static NVM_SEC_CODE uint32
 NvM_Crc(const uint8 *buffer, const NvM_BlockType *block)
 {
     uint32 checksum = 0u;
@@ -472,7 +472,7 @@ NvM_Crc(const uint8 *buffer, const NvM_BlockType *block)
     return checksum;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_ValidCrc(const uint8 *buffer, const NvM_BlockType *block)
 {
     boolean valid = TRUE;
@@ -488,7 +488,7 @@ NvM_ValidCrc(const uint8 *buffer, const NvM_BlockType *block)
     return valid;
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_CopyBytes(void *dst, const void *src, uint16 length)
 {
     if (length > 0u)
@@ -497,7 +497,7 @@ NvM_CopyBytes(void *dst, const void *src, uint16 length)
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StageWriteBuffer(uint8 *buffer, const NvM_BlockType *block, const void *source)
 {
     if ((const void *)buffer != source)
@@ -514,7 +514,7 @@ NvM_StageWriteBuffer(uint8 *buffer, const NvM_BlockType *block, const void *sour
     }
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_LoadDefaults(const NvM_BlockType *block, uint8 rom_index, void *destination, NvM_InitBlockRequestType init_req)
 {
     boolean ok = FALSE;
@@ -542,7 +542,7 @@ NvM_LoadDefaults(const NvM_BlockType *block, uint8 rom_index, void *destination,
     return ok;
 }
 
-static NVM_CODE MemIf_JobResultType
+static NVM_SEC_CODE MemIf_JobResultType
 NvM_PollLower(const NvM_ConfigType *cfg, uint8 device)
 {
     MemIf_JobResultType lower = MEMIF_JOB_PENDING;
@@ -580,7 +580,7 @@ NvM_PollLower(const NvM_ConfigType *cfg, uint8 device)
     return lower;
 }
 
-static NVM_CODE Std_ReturnType
+static NVM_SEC_CODE Std_ReturnType
 NvM_SubmitLower(const NvM_ConfigType *cfg, const NvM_JobType *job, const NvM_BlockType *block)
 {
     const uint16   slot   = NvM_ActiveSlot(job, block);
@@ -631,7 +631,7 @@ NvM_SubmitLower(const NvM_ConfigType *cfg, const NvM_JobType *job, const NvM_Blo
     return status;
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepReadFailure(NvM_JobType *job, const NvM_BlockType *block, MemIf_JobResultType lower, NvM_StepOutcomeType *out)
 {
     void *const                    dst      = (job->destination == NULL_PTR) ? (void *)block->ram : job->destination;
@@ -686,7 +686,7 @@ NvM_StepReadFailure(NvM_JobType *job, const NvM_BlockType *block, MemIf_JobResul
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepReadRepairResult(
     NvM_JobType         *job,
     const NvM_BlockType *block,
@@ -718,7 +718,7 @@ NvM_StepReadRepairResult(
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepReadWait(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockType *block, NvM_StepOutcomeType *out)
 {
     const MemIf_JobResultType lower = NvM_PollLower(cfg, block->device_index);
@@ -763,7 +763,7 @@ NvM_StepReadWait(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockTyp
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepRead(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockType *block, NvM_StepOutcomeType *out)
 {
     void *const dst = (job->destination == NULL_PTR) ? (void *)block->ram : job->destination;
@@ -801,7 +801,7 @@ NvM_StepRead(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockType *b
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepWriteDone(NvM_JobType *job, const NvM_BlockType *block, boolean copy_ok, NvM_StepOutcomeType *out)
 {
     if (block->management == NVM_BLOCK_REDUNDANT)
@@ -853,7 +853,7 @@ NvM_StepWriteDone(NvM_JobType *job, const NvM_BlockType *block, boolean copy_ok,
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepWrite(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockType *block, NvM_StepOutcomeType *out)
 {
     if (!job->waiting)
@@ -893,7 +893,7 @@ NvM_StepWrite(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockType *
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepEraseOrInvalidate(
     const NvM_ConfigType *cfg,
     NvM_JobType          *job,
@@ -936,7 +936,7 @@ NvM_StepEraseOrInvalidate(
     }
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StepFirstInit(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockType *block, NvM_StepOutcomeType *out)
 {
     if (!job->waiting)
@@ -1003,7 +1003,7 @@ NvM_StepFirstInit(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockTy
     }
 }
 
-static NVM_CODE NvM_StepOutcomeType
+static NVM_SEC_CODE NvM_StepOutcomeType
 NvM_Advance(const NvM_ConfigType *cfg, NvM_JobType *job)
 {
     const NvM_BlockType *const block = &cfg->blocks[job->index];
@@ -1047,7 +1047,7 @@ NvM_Advance(const NvM_ConfigType *cfg, NvM_JobType *job)
     return out;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_SelectWriteAllLocked(
     const NvM_BlockType *block,
     const NvM_AdminType *admin,
@@ -1076,7 +1076,7 @@ NvM_SelectWriteAllLocked(
     return selected;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_SelectMultiBlockLocked(NvM_MultiBlockRequestType req, uint16 idx, NvM_JobType *job, uint8 *write_once_det)
 {
     const NvM_BlockType *const block    = &nvm_cfg->blocks[idx];
@@ -1148,7 +1148,7 @@ NvM_SelectMultiBlockLocked(NvM_MultiBlockRequestType req, uint16 idx, NvM_JobTyp
     return selected;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_AdvanceMultiCursorLocked(NvM_MultiBlockRequestType req, uint16 start_idx, NvM_JobType *job, uint8 *write_once_det)
 {
     const uint16 count = NvM_BlockCountLocked();
@@ -1168,7 +1168,7 @@ NvM_AdvanceMultiCursorLocked(NvM_MultiBlockRequestType req, uint16 start_idx, Nv
     return found;
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_StartQueuedMultiLocked(NvM_ClaimType *claim)
 {
     const NvM_MultiBlockRequestType req   = nvm_multi_req;
@@ -1204,7 +1204,7 @@ NvM_StartQueuedMultiLocked(NvM_ClaimType *claim)
 #if (NVM_API_CONFIG_CLASS >= NVM_API_CONFIG_CLASS_2)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_JobFromQueue(const NvM_QueueEntryType *entry, boolean immediate, NvM_JobType *job)
 {
     const NvM_BlockType *const block = &nvm_cfg->blocks[entry->index];
@@ -1230,7 +1230,7 @@ NvM_JobFromQueue(const NvM_QueueEntryType *entry, boolean immediate, NvM_JobType
         FALSE};
 }
 
-static NVM_CODE NvM_QueueEntryType
+static NVM_SEC_CODE NvM_QueueEntryType
 NvM_PopQueueLocked(NvM_QueueEntryType *queue, uint16 *count)
 {
     const NvM_QueueEntryType front      = queue[0u];
@@ -1243,7 +1243,7 @@ NvM_PopQueueLocked(NvM_QueueEntryType *queue, uint16 *count)
     return front;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_RemoveFromQueueLocked(NvM_QueueEntryType *queue, uint16 *count, uint16 idx, NvM_OperationType *op_out)
 {
     boolean removed = FALSE;
@@ -1272,14 +1272,14 @@ NvM_RemoveFromQueueLocked(NvM_QueueEntryType *queue, uint16 *count, uint16 idx, 
 #if (NVM_API_CONFIG_CLASS >= NVM_API_CONFIG_CLASS_2) && (NVM_JOB_PRIORITIZATION == STD_ON)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_ResetQueuesLocked(void)
 {
     nvm_std_count = 0u;
     nvm_imm_count = 0u;
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_CheckPreemptLocked(NvM_ClaimType *claim)
 {
     if ((nvm_imm_count > 0u) && (nvm_job.operation != NVM_OP_NONE) && (!nvm_job.immediate) && (!nvm_has_suspended))
@@ -1294,7 +1294,7 @@ NvM_CheckPreemptLocked(NvM_ClaimType *claim)
     }
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_PopNextSingleLocked(void)
 {
     boolean popped = FALSE;
@@ -1323,7 +1323,7 @@ NvM_PopNextSingleLocked(void)
     return popped;
 }
 
-static NVM_CODE Std_ReturnType
+static NVM_SEC_CODE Std_ReturnType
 NvM_InsertStandardLocked(NvM_QueueEntryType entry)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -1346,7 +1346,7 @@ NvM_InsertStandardLocked(NvM_QueueEntryType entry)
     return status;
 }
 
-static NVM_CODE Std_ReturnType
+static NVM_SEC_CODE Std_ReturnType
 NvM_PushToQueueLocked(NvM_QueueEntryType entry)
 {
     Std_ReturnType status  = E_NOT_OK;
@@ -1369,7 +1369,7 @@ NvM_PushToQueueLocked(NvM_QueueEntryType entry)
     return status;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_CancelQueuedLocked(uint16 idx, NvM_OperationType *op_out)
 {
     boolean found = NvM_RemoveFromQueueLocked(nvm_std_queue, &nvm_std_count, idx, op_out);
@@ -1384,19 +1384,19 @@ NvM_CancelQueuedLocked(uint16 idx, NvM_OperationType *op_out)
 #elif (NVM_API_CONFIG_CLASS >= NVM_API_CONFIG_CLASS_2)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_ResetQueuesLocked(void)
 {
     nvm_std_count = 0u;
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_CheckPreemptLocked(NvM_ClaimType *claim)
 {
     (void)claim;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_PopNextSingleLocked(void)
 {
     boolean popped = FALSE;
@@ -1419,7 +1419,7 @@ NvM_PopNextSingleLocked(void)
     return popped;
 }
 
-static NVM_CODE Std_ReturnType
+static NVM_SEC_CODE Std_ReturnType
 NvM_PushToQueueLocked(NvM_QueueEntryType entry)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -1432,7 +1432,7 @@ NvM_PushToQueueLocked(NvM_QueueEntryType entry)
     return status;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_CancelQueuedLocked(uint16 idx, NvM_OperationType *op_out)
 {
     return NvM_RemoveFromQueueLocked(nvm_std_queue, &nvm_std_count, idx, op_out);
@@ -1442,18 +1442,18 @@ NvM_CancelQueuedLocked(uint16 idx, NvM_OperationType *op_out)
 #else
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_ResetQueuesLocked(void)
 {
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_CheckPreemptLocked(NvM_ClaimType *claim)
 {
     (void)claim;
 }
 
-static NVM_CODE boolean
+static NVM_SEC_CODE boolean
 NvM_PopNextSingleLocked(void)
 {
     return FALSE;
@@ -1465,7 +1465,7 @@ NvM_PopNextSingleLocked(void)
 #if (NVM_API_CONFIG_CLASS >= NVM_API_CONFIG_CLASS_2)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-static NVM_CODE uint8
+static NVM_SEC_CODE uint8
 NvM_ValidateSingleLocked(
     uint16            idx,
     NvM_OperationType op,
@@ -1519,7 +1519,7 @@ NvM_ValidateSingleLocked(
     return error;
 }
 
-static NVM_CODE Std_ReturnType
+static NVM_SEC_CODE Std_ReturnType
 NvM_PushSingleLocked(uint16 idx, NvM_QueueEntryType entry)
 {
     const Std_ReturnType status = NvM_PushToQueueLocked(entry);
@@ -1536,7 +1536,7 @@ NvM_PushSingleLocked(uint16 idx, NvM_QueueEntryType entry)
     return status;
 }
 
-static NVM_CODE Std_ReturnType
+static NVM_SEC_CODE Std_ReturnType
 NvM_EnqueueSingle(uint8 api, NvM_BlockIdType id, NvM_OperationType op, void *dst, const void *src, boolean pram_only)
 {
     Std_ReturnType    status         = E_NOT_OK;
@@ -1595,7 +1595,7 @@ NvM_EnqueueSingle(uint8 api, NvM_BlockIdType id, NvM_OperationType op, void *dst
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
 
-static NVM_CODE NvM_ClaimType
+static NVM_SEC_CODE NvM_ClaimType
 NvM_Claim(void)
 {
     NvM_ClaimType claim = {
@@ -1641,7 +1641,7 @@ NvM_Claim(void)
     return claim;
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_QueueMulti(uint8 api, NvM_MultiBlockRequestType req)
 {
     uint8 error = 0u;
@@ -1673,7 +1673,7 @@ NvM_QueueMulti(uint8 api, NvM_MultiBlockRequestType req)
     NvM_ReportDet(api, error);
 }
 
-static NVM_CODE void
+static NVM_SEC_CODE void
 NvM_ApplyAdminOutcomeLocked(uint16 idx, const NvM_StepOutcomeType *out)
 {
     NvM_AdminType *const admin = &nvm_admin[idx];
@@ -1701,7 +1701,7 @@ NvM_ApplyAdminOutcomeLocked(uint16 idx, const NvM_StepOutcomeType *out)
     }
 }
 
-static NVM_CODE NvM_CommitNotifyType
+static NVM_SEC_CODE NvM_CommitNotifyType
 NvM_CommitOutcome(NvM_JobType *job, const NvM_StepOutcomeType *out)
 {
     NvM_CommitNotifyType notify = {NULL_PTR, NVM_READ_BLOCK, NULL_PTR, NVM_READ_ALL, NVM_REQ_OK, 0u};
@@ -1757,7 +1757,7 @@ NvM_CommitOutcome(NvM_JobType *job, const NvM_StepOutcomeType *out)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_Init(const NvM_ConfigType *ConfigPtr)
 {
     const NvM_ConfigType *const selected = (ConfigPtr == NULL_PTR) ? &NvM_Config : ConfigPtr;
@@ -1793,7 +1793,7 @@ NvM_Init(const NvM_ConfigType *ConfigPtr)
     SchM_Exit_NvM_NVM_STATE();
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -1825,19 +1825,19 @@ NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResult
     return status;
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_ReadAll(void)
 {
     NvM_QueueMulti(NVM_API_READ_ALL, NVM_READ_ALL);
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_WriteAll(void)
 {
     NvM_QueueMulti(NVM_API_WRITE_ALL, NVM_WRITE_ALL);
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_CancelWriteAll(void)
 {
     uint8                      error = 0u;
@@ -1876,7 +1876,7 @@ NvM_CancelWriteAll(void)
     }
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_JobEndNotification(void)
 {
     SchM_Enter_NvM_NVM_STATE();
@@ -1887,7 +1887,7 @@ NvM_JobEndNotification(void)
     SchM_Exit_NvM_NVM_STATE();
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_JobErrorNotification(void)
 {
     SchM_Enter_NvM_NVM_STATE();
@@ -1898,7 +1898,7 @@ NvM_JobErrorNotification(void)
     SchM_Exit_NvM_NVM_STATE();
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_MainFunction(void)
 {
     NvM_ClaimType claim = NvM_Claim();
@@ -1950,7 +1950,7 @@ NvM_MainFunction(void)
 #if (NVM_SET_RAM_BLOCK_STATUS_API == STD_ON)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_SetRamBlockStatus(NvM_BlockIdType BlockId, boolean BlockChanged)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -1992,7 +1992,7 @@ NvM_SetRamBlockStatus(NvM_BlockIdType BlockId, boolean BlockChanged)
 #if (NVM_API_CONFIG_CLASS >= NVM_API_CONFIG_CLASS_2)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_SetDataIndex(NvM_BlockIdType BlockId, uint8 DataIndex)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -2036,7 +2036,7 @@ NvM_SetDataIndex(NvM_BlockIdType BlockId, uint8 DataIndex)
     return status;
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_GetDataIndex(NvM_BlockIdType BlockId, uint8 *DataIndexPtr)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -2072,43 +2072,43 @@ NvM_GetDataIndex(NvM_BlockIdType BlockId, uint8 *DataIndexPtr)
     return status;
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr)
 {
     return NvM_EnqueueSingle(NVM_API_READ_BLOCK, BlockId, NVM_OP_READ, DstPtr, NULL_PTR, FALSE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr)
 {
     return NvM_EnqueueSingle(NVM_API_WRITE_BLOCK, BlockId, NVM_OP_WRITE, NULL_PTR, SrcPtr, FALSE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_RestoreBlockDefaults(NvM_BlockIdType BlockId, void *DstPtr)
 {
     return NvM_EnqueueSingle(NVM_API_RESTORE_BLOCK_DEFAULTS, BlockId, NVM_OP_RESTORE, DstPtr, NULL_PTR, FALSE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_ReadPRAMBlock(NvM_BlockIdType BlockId)
 {
     return NvM_EnqueueSingle(NVM_API_READ_PRAM_BLOCK, BlockId, NVM_OP_READ, NULL_PTR, NULL_PTR, TRUE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_WritePRAMBlock(NvM_BlockIdType BlockId)
 {
     return NvM_EnqueueSingle(NVM_API_WRITE_PRAM_BLOCK, BlockId, NVM_OP_WRITE, NULL_PTR, NULL_PTR, TRUE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_RestorePRAMBlockDefaults(NvM_BlockIdType BlockId)
 {
     return NvM_EnqueueSingle(NVM_API_RESTORE_PRAM_BLOCK_DEFAULTS, BlockId, NVM_OP_RESTORE, NULL_PTR, NULL_PTR, TRUE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_CancelJobs(NvM_BlockIdType BlockId)
 {
     Std_ReturnType              status     = E_NOT_OK;
@@ -2166,7 +2166,7 @@ NvM_CancelJobs(NvM_BlockIdType BlockId)
     return status;
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_ValidateAll(void)
 {
     NvM_QueueMulti(NVM_API_VALIDATE_ALL, NVM_VALIDATE_ALL);
@@ -2178,7 +2178,7 @@ NvM_ValidateAll(void)
 #if (NVM_API_CONFIG_CLASS == NVM_API_CONFIG_CLASS_3)
 #define NVM_START_SEC_CODE
 #include "NvM_MemMap.h"
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_SetBlockProtection(NvM_BlockIdType BlockId, boolean ProtectionEnabled)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -2214,19 +2214,19 @@ NvM_SetBlockProtection(NvM_BlockIdType BlockId, boolean ProtectionEnabled)
     return status;
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_EraseNvBlock(NvM_BlockIdType BlockId)
 {
     return NvM_EnqueueSingle(NVM_API_ERASE_NV_BLOCK, BlockId, NVM_OP_ERASE, NULL_PTR, NULL_PTR, FALSE);
 }
 
-NVM_CODE Std_ReturnType
+NVM_SEC_CODE Std_ReturnType
 NvM_InvalidateNvBlock(NvM_BlockIdType BlockId)
 {
     return NvM_EnqueueSingle(NVM_API_INVALIDATE_NV_BLOCK, BlockId, NVM_OP_INVALIDATE, NULL_PTR, NULL_PTR, FALSE);
 }
 
-NVM_CODE void
+NVM_SEC_CODE void
 NvM_FirstInitAll(void)
 {
     NvM_QueueMulti(NVM_API_FIRST_INIT_ALL, NVM_FIRST_INIT_ALL);

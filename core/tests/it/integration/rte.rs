@@ -669,21 +669,21 @@ fn generated_callback_and_lifecycle_declarations_use_their_definition_sections()
             "generated/src/Ecu_RuntimeConfig.c",
             "RTE_Ecu",
             &[
-                "static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);",
+                "static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);",
             ][..],
         ),
         (
             "generated/src/Ecu_RuntimeConfig.c",
             "RTE_Dcm",
-            &["static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state);"][..],
+            &["static RTE_Dcm_SEC_CODE void Ecu_DcmAuthenticationMode(uint8 state);"][..],
         ),
         (
             "generated/include/Ecu_TargetConfig.h",
             "RTE_Ecu",
             &[
-                "RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);",
-                "RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);",
-                "RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);",
+                "RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);",
+                "RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);",
+                "RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);",
             ][..],
         ),
     ] {
@@ -982,8 +982,8 @@ fn private_rte_memory_sections_have_real_consumers_and_only_used_aliases() {
         assert!(!mapping.contains(&format!("#define {alias} ")), "{alias}");
         assert!(!mapping.contains(&format!("#undef {alias}\n")), "{alias}");
     }
-    assert_eq!(mapping.matches("#define RTE_CODE ").count(), 1);
-    assert_eq!(mapping.matches("#undef RTE_CODE\n").count(), 1);
+    assert_eq!(mapping.matches("#define RTE_SEC_CODE ").count(), 1);
+    assert_eq!(mapping.matches("#undef RTE_SEC_CODE\n").count(), 1);
     let modes = files
         .iter()
         .find(|(path, _)| path == "generated/src/SchM_Main.c")
@@ -991,7 +991,7 @@ fn private_rte_memory_sections_have_real_consumers_and_only_used_aliases() {
     assert!(
         std::str::from_utf8(&modes.1)
             .unwrap()
-            .contains("RTE_CODE Std_ReturnType")
+            .contains("RTE_SEC_CODE Std_ReturnType")
     );
     let mut used = std::collections::BTreeSet::new();
     for (path, bytes) in &files {

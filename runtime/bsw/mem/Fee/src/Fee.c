@@ -157,14 +157,14 @@ typedef struct
 
 #define FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
-static const Fee_ConfigType *fee_config FEE_VAR_CLEARED; /**< Borrowed until the next Init. */
-static Fee_JobType fee_job              FEE_VAR_CLEARED; /**< Admission and buffer ownership under FEE_STATE. */
-static MemIf_JobResultType fee_result   FEE_VAR_CLEARED; /**< Last upper job result, under FEE_STATE. */
-static boolean fee_starting             FEE_VAR_CLEARED; /**< Startup in progress, under FEE_STATE. */
-static boolean fee_notified             FEE_VAR_CLEARED; /**< Lower completion callback latched under FEE_STATE. */
+static const Fee_ConfigType *fee_config FEE_SEC_VAR_CLEARED; /**< Borrowed until the next Init. */
+static Fee_JobType fee_job              FEE_SEC_VAR_CLEARED; /**< Admission and buffer ownership under FEE_STATE. */
+static MemIf_JobResultType fee_result   FEE_SEC_VAR_CLEARED; /**< Last upper job result, under FEE_STATE. */
+static boolean fee_starting             FEE_SEC_VAR_CLEARED; /**< Startup in progress, under FEE_STATE. */
+static boolean fee_notified             FEE_SEC_VAR_CLEARED; /**< Lower completion callback latched under FEE_STATE. */
 static MemAcc_JobResultType fee_notified_result
-                                 FEE_VAR_CLEARED; /**< Latched MemAcc completion result under FEE_STATE. */
-static Fee_EngineType fee_engine FEE_VAR_CLEARED; /**< Engine state owned by MainFunction. */
+                                 FEE_SEC_VAR_CLEARED; /**< Latched MemAcc completion result under FEE_STATE. */
+static Fee_EngineType fee_engine FEE_SEC_VAR_CLEARED; /**< Engine state owned by MainFunction. */
 #define FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
 
@@ -182,7 +182,7 @@ static Fee_EngineType fee_engine FEE_VAR_CLEARED; /**< Engine state owned by Mai
 #if (FEE_DEV_ERROR_DETECT == STD_ON)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_ReportDevError(uint8 api, uint8 error)
 {
     (void)Det_ReportError(FEE_MODULE_ID, 0u, api, error);
@@ -192,7 +192,7 @@ Fee_ReportDevError(uint8 api, uint8 error)
 #else
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_ReportDevError(uint8 api, uint8 error)
 {
     (void)api;
@@ -205,20 +205,20 @@ Fee_ReportDevError(uint8 api, uint8 error)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_Align(uint32 bytes, uint32 page)
 {
     return ((bytes + page - 1u) / page) * page;
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_RecordSize(const Fee_ConfigType *config, uint32 length)
 {
     const uint32 page = config->page_size;
     return Fee_Align(FEE_META_BYTES, page) + Fee_Align(length, page) + page;
 }
 
-static FEE_CODE uint16
+static FEE_SEC_CODE uint16
 Fee_Find(const Fee_ConfigType *config, uint32 number)
 {
     uint16 index = 0u;
@@ -229,7 +229,7 @@ Fee_Find(const Fee_ConfigType *config, uint32 number)
     return index;
 }
 
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_BlocksValid(const Fee_ConfigType *config)
 {
     const uint32 header  = Fee_RecordSize(config, 0u);
@@ -259,7 +259,7 @@ Fee_BlocksValid(const Fee_ConfigType *config)
     return valid && (largest <= (config->bank_size - live));
 }
 
-static FEE_CODE uint8
+static FEE_SEC_CODE uint8
 Fee_CheckConfig(const Fee_ConfigType *config)
 {
     uint8 error = 0u;
@@ -283,7 +283,7 @@ Fee_CheckConfig(const Fee_ConfigType *config)
     return error;
 }
 
-static FEE_CODE uint8
+static FEE_SEC_CODE uint8
 Fee_CheckJob(const Fee_JobType *job, const Fee_BlockType *block)
 {
     uint8 error = 0u;
@@ -316,7 +316,7 @@ Fee_CheckJob(const Fee_JobType *job, const Fee_BlockType *block)
     return error;
 }
 
-static FEE_CODE Std_ReturnType
+static FEE_SEC_CODE Std_ReturnType
 Fee_Queue(uint8 api, uint16 number, Fee_JobType job)
 {
     Std_ReturnType accepted = E_NOT_OK;
@@ -358,7 +358,7 @@ Fee_Queue(uint8 api, uint16 number, Fee_JobType job)
     return accepted;
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Complete(MemIf_JobResultType result)
 {
     Fee_NotificationType notify = NULL_PTR;
@@ -381,7 +381,7 @@ Fee_Complete(MemIf_JobResultType result)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Fail(void)
 {
     /* The last mutation may have reached flash. Require a fresh scan before reuse. */
@@ -389,7 +389,7 @@ Fee_Fail(void)
     Fee_Complete(MEMIF_JOB_FAILED);
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Arm(Fee_PhaseType next)
 {
     /* MemAcc may complete before its submission call returns. */
@@ -400,7 +400,7 @@ Fee_Arm(Fee_PhaseType next)
     SchM_Exit_Fee_FEE_STATE();
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_CheckAdmission(Std_ReturnType accepted)
 {
     if (accepted != E_OK)
@@ -413,31 +413,31 @@ Fee_CheckAdmission(Std_ReturnType accepted)
     }
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_Bank(uint8 bank)
 {
     return fee_config->base + (fee_config->bank_size * (uint32)bank);
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_HeaderSpan(void)
 {
     return Fee_Align(FEE_META_BYTES, fee_config->page_size);
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_RecordsStart(uint8 bank)
 {
     return Fee_Bank(bank) + Fee_RecordSize(fee_config, 0u);
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_Trailer(void)
 {
     return fee_engine.cursor + Fee_HeaderSpan() + Fee_Align(fee_engine.length, fee_config->page_size);
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Fill(uint8 value, uint32 length)
 {
     for (uint32 i = 0u; i < length; ++i)
@@ -446,7 +446,7 @@ Fee_Fill(uint8 value, uint32 length)
     }
 }
 
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_IsFilled(const uint8 *bytes, uint32 length, uint8 value)
 {
     uint32 i = 0u;
@@ -457,7 +457,7 @@ Fee_IsFilled(const uint8 *bytes, uint32 length, uint8 value)
     return i == length;
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_StoreWord(uint8 *bytes, uint32 word)
 {
     for (uint32 i = 0u; i < 4u; ++i)
@@ -466,7 +466,7 @@ Fee_StoreWord(uint8 *bytes, uint32 word)
     }
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_LoadWord(const uint8 *bytes)
 {
     uint32 word = 0u;
@@ -477,7 +477,7 @@ Fee_LoadWord(const uint8 *bytes)
     return word;
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Encode(uint32 magic, uint32 key, uint32 value)
 {
     uint8 *bytes = fee_config->buffer;
@@ -489,14 +489,14 @@ Fee_Encode(uint32 magic, uint32 key, uint32 value)
     Fee_StoreWord(&bytes[16], ~value);
 }
 
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_Metadata(uint32 magic, uint32 key, uint32 value)
 {
     const uint8 *bytes = fee_config->buffer;
     return (Fee_LoadWord(bytes) == magic) && (Fee_LoadWord(&bytes[12]) == ~key) && (Fee_LoadWord(&bytes[16]) == ~value);
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_CheckStandby(void)
 {
     Fee_Arm(FEE_PREPARE_BANK);
@@ -504,7 +504,7 @@ Fee_CheckStandby(void)
         MemAcc_BlankCheck(fee_config->address_area_id, Fee_Bank(fee_engine.target), fee_config->bank_size));
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_SelectBank(void)
 {
     const uint8  *bytes    = fee_config->buffer;
@@ -542,7 +542,7 @@ Fee_SelectBank(void)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_PreparedBank(void)
 {
     if (fee_engine.scanning)
@@ -565,7 +565,7 @@ Fee_PreparedBank(void)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_EndScan(void)
 {
     fee_engine.phase = FEE_READY;
@@ -574,13 +574,13 @@ Fee_EndScan(void)
     SchM_Exit_Fee_FEE_STATE();
 }
 
-static FEE_CODE uint32
+static FEE_SEC_CODE uint32
 Fee_Remaining(uint8 bank)
 {
     return (Fee_Bank(bank) + fee_config->bank_size) - fee_engine.cursor;
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_ScanHeader(void)
 {
     if (Fee_Remaining(fee_engine.active) < Fee_RecordSize(fee_config, 0u))
@@ -595,14 +595,14 @@ Fee_ScanHeader(void)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_SealTail(void)
 {
     fee_engine.cursor = Fee_Bank(fee_engine.active) + fee_config->bank_size;
     Fee_EndScan();
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_ScanRecord(void)
 {
     const uint8 *bytes  = fee_config->buffer;
@@ -633,14 +633,14 @@ Fee_ScanRecord(void)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_IndexRecord(void)
 {
     fee_config->index[fee_engine.record] =
         (fee_engine.length == 0u) ? FEE_INDEX_INVALID : (fee_engine.cursor + Fee_HeaderSpan());
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_ScanCommit(void)
 {
     if (Fee_IsFilled(fee_config->buffer, fee_config->page_size, 0u))
@@ -651,7 +651,7 @@ Fee_ScanCommit(void)
     fee_engine.phase = FEE_SCAN_HEADER;
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Rotate(void)
 {
     fee_engine.target   = (fee_engine.active == 0u) ? 1u : 0u;
@@ -659,7 +659,7 @@ Fee_Rotate(void)
     fee_engine.phase    = FEE_CHECK_STANDBY;
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_WriteHeader(void)
 {
     Fee_Encode(FEE_RECORD_MAGIC, fee_config->blocks[fee_engine.record].number, fee_engine.length);
@@ -668,13 +668,13 @@ Fee_WriteHeader(void)
         MemAcc_Write(fee_config->address_area_id, fee_engine.cursor, fee_config->buffer, Fee_HeaderSpan()));
 }
 
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_HasPayload(uint32 entry)
 {
     return (entry != FEE_INDEX_MISSING) && (entry != FEE_INDEX_INVALID);
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_StartAppend(const Fee_JobType *job)
 {
     const uint32 length = (job->operation == FEE_INVALIDATE) ? 0u : fee_config->blocks[job->index].length;
@@ -705,7 +705,7 @@ Fee_StartAppend(const Fee_JobType *job)
 #if (MEMACC_COMPARE_API == STD_ON)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_BeginExistingWrite(const Fee_JobType *job)
 {
     /* A cancelled transfer can outlive the caller's buffer ownership. */
@@ -725,7 +725,7 @@ Fee_BeginExistingWrite(const Fee_JobType *job)
 #else
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_BeginExistingWrite(const Fee_JobType *job)
 {
     Fee_StartAppend(job);
@@ -737,7 +737,7 @@ Fee_BeginExistingWrite(const Fee_JobType *job)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_StartJob(const Fee_JobType *job)
 {
     if (job->operation == FEE_READ)
@@ -772,7 +772,7 @@ Fee_StartJob(const Fee_JobType *job)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_CheckEqual(const Fee_JobType *job, MemAcc_JobResultType result)
 {
     if (result == MEMACC_OK)
@@ -786,7 +786,7 @@ Fee_CheckEqual(const Fee_JobType *job, MemAcc_JobResultType result)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_CopyNext(const Fee_JobType *job)
 {
     if (fee_engine.active == FEE_NO_BANK)
@@ -824,7 +824,7 @@ Fee_CopyNext(const Fee_JobType *job)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_ProgramPayload(void)
 {
     Fee_Arm(FEE_WRITE_COMMIT);
@@ -835,7 +835,7 @@ Fee_ProgramPayload(void)
         Fee_Align(fee_engine.length, fee_config->page_size)));
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_WritePayload(const Fee_JobType *job)
 {
     if (fee_engine.length == 0u)
@@ -865,7 +865,7 @@ Fee_WritePayload(const Fee_JobType *job)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_WriteMarker(uint32 address, Fee_PhaseType next)
 {
     Fee_Fill(0u, fee_config->page_size);
@@ -873,7 +873,7 @@ Fee_WriteMarker(uint32 address, Fee_PhaseType next)
     Fee_CheckAdmission(MemAcc_Write(fee_config->address_area_id, address, fee_config->buffer, fee_config->page_size));
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_RecordDone(void)
 {
     Fee_IndexRecord();
@@ -893,7 +893,7 @@ Fee_RecordDone(void)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_BankPublished(void)
 {
     const uint8 old   = fee_engine.active;
@@ -913,7 +913,7 @@ Fee_BankPublished(void)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_AdvanceStartup(MemAcc_JobResultType result)
 {
     switch (fee_engine.phase)
@@ -972,7 +972,7 @@ Fee_AdvanceStartup(MemAcc_JobResultType result)
     }
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_AdvanceJob(const Fee_JobType *job, MemAcc_JobResultType result)
 {
     switch (fee_engine.phase)
@@ -1040,7 +1040,7 @@ Fee_AdvanceJob(const Fee_JobType *job, MemAcc_JobResultType result)
 #if (FEE_POLLING_MODE == STD_ON)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_PollMemAccFallback(boolean already_done, MemAcc_JobResultType *out_result)
 {
     boolean done = already_done;
@@ -1060,7 +1060,7 @@ Fee_PollMemAccFallback(boolean already_done, MemAcc_JobResultType *out_result)
 #else
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_PollMemAccFallback(boolean already_done, MemAcc_JobResultType *out_result)
 {
     (void)out_result;
@@ -1073,7 +1073,7 @@ Fee_PollMemAccFallback(boolean already_done, MemAcc_JobResultType *out_result)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 
-static FEE_CODE boolean
+static FEE_SEC_CODE boolean
 Fee_PollMemAcc(MemAcc_JobResultType *out_result)
 {
     boolean done = FALSE;
@@ -1088,7 +1088,7 @@ Fee_PollMemAcc(MemAcc_JobResultType *out_result)
     return Fee_PollMemAccFallback(done, out_result);
 }
 
-static FEE_CODE void
+static FEE_SEC_CODE void
 Fee_Tick(const Fee_JobType *job)
 {
     MemAcc_JobResultType result = MEMACC_OK;
@@ -1126,7 +1126,7 @@ Fee_Tick(const Fee_JobType *job)
 #define FEE_START_SEC_CODE
 #include "Fee_MemMap.h"
 
-FEE_CODE void
+FEE_SEC_CODE void
 Fee_Init(const Fee_ConfigType *ConfigPtr)
 {
     const uint8 error = Fee_CheckConfig(ConfigPtr);
@@ -1153,21 +1153,21 @@ Fee_Init(const Fee_ConfigType *ConfigPtr)
     }
 }
 
-FEE_CODE Std_ReturnType
+FEE_SEC_CODE Std_ReturnType
 Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length)
 {
     const Fee_JobType job = {0u, DataBufferPtr, NULL_PTR, BlockOffset, Length, FEE_READ};
     return Fee_Queue(FEE_API_READ, BlockNumber, job);
 }
 
-FEE_CODE Std_ReturnType
+FEE_SEC_CODE Std_ReturnType
 Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr)
 {
     const Fee_JobType job = {0u, NULL_PTR, DataBufferPtr, 0u, 0u, FEE_WRITE};
     return Fee_Queue(FEE_API_WRITE, BlockNumber, job);
 }
 
-FEE_CODE void
+FEE_SEC_CODE void
 Fee_Cancel(void)
 {
     uint8                    dev_error      = 0u;
@@ -1227,7 +1227,7 @@ Fee_Cancel(void)
     }
 }
 
-FEE_CODE MemIf_StatusType
+FEE_SEC_CODE MemIf_StatusType
 Fee_GetStatus(void)
 {
     MemIf_StatusType status = MEMIF_UNINIT;
@@ -1244,7 +1244,7 @@ Fee_GetStatus(void)
     return status;
 }
 
-FEE_CODE MemIf_JobResultType
+FEE_SEC_CODE MemIf_JobResultType
 Fee_GetJobResult(void)
 {
     SchM_Enter_Fee_FEE_STATE();
@@ -1258,21 +1258,21 @@ Fee_GetJobResult(void)
     return result;
 }
 
-FEE_CODE Std_ReturnType
+FEE_SEC_CODE Std_ReturnType
 Fee_InvalidateBlock(uint16 BlockNumber)
 {
     const Fee_JobType job = {0u, NULL_PTR, NULL_PTR, 0u, 0u, FEE_INVALIDATE};
     return Fee_Queue(FEE_API_INVALIDATE_BLOCK, BlockNumber, job);
 }
 
-FEE_CODE Std_ReturnType
+FEE_SEC_CODE Std_ReturnType
 Fee_EraseImmediateBlock(uint16 BlockNumber)
 {
     const Fee_JobType job = {0u, NULL_PTR, NULL_PTR, 0u, 0u, FEE_ERASE_IMMEDIATE};
     return Fee_Queue(FEE_API_ERASE_IMMEDIATE_BLOCK, BlockNumber, job);
 }
 
-FEE_CODE void
+FEE_SEC_CODE void
 Fee_JobEndNotification(void)
 {
     MemAcc_AddressAreaIdType area = 0u;
@@ -1293,7 +1293,7 @@ Fee_JobEndNotification(void)
     }
 }
 
-FEE_CODE void
+FEE_SEC_CODE void
 Fee_MemAccJobEndNotification(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobResultType JobResult)
 {
     SchM_Enter_Fee_FEE_STATE();
@@ -1305,7 +1305,7 @@ Fee_MemAccJobEndNotification(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobR
     SchM_Exit_Fee_FEE_STATE();
 }
 
-FEE_CODE void
+FEE_SEC_CODE void
 Fee_MainFunction(void)
 {
     Fee_JobType job     = {0u, NULL_PTR, NULL_PTR, 0u, 0u, FEE_IDLE};

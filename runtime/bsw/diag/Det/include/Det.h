@@ -73,7 +73,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Keeps ConfigPtr and its referenced arrays; no copies or allocation.
  */
-DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr);
+DET_SEC_CODE void Det_Init(const Det_ConfigType *ConfigPtr);
 
 /** Start reporting; no startup-dependent storage is selected (SWS_Det_00025).
  * @par Return
@@ -83,7 +83,7 @@ DET_CODE void Det_Init(const Det_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: No parameters or retained storage.
  */
-DET_CODE void Det_Start(void);
+DET_SEC_CODE void Det_Start(void);
 
 /** Notify every runtime callout in order (SWS_Det_01001/00503).
  * @param[in] ModuleId Calling module identifier, 0..65535.
@@ -96,7 +96,7 @@ DET_CODE void Det_Start(void);
  * Reentrancy: Concurrent and nested reports are supported; callouts run outside DET_STATE.
  * Ownership: No parameter is retained; the active configuration outlives the report.
  */
-DET_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
+DET_SEC_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
 
 /** Notify development hooks, then halt execution (SWS_Det_00009/00026/00208).
  * @param[in] ModuleId Calling module identifier, 0..65535.
@@ -110,7 +110,7 @@ DET_CODE Std_ReturnType Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId
  * without invoking the hooks again on that thread.
  * Ownership: No parameter is retained; hooks run outside DET_STATE before host halt.
  */
-DET_CODE Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
+DET_SEC_CODE Std_ReturnType Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId);
 
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"

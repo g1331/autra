@@ -29,7 +29,7 @@
 #define CANTRCV_START_SEC_CODE
 #include "CanTrcv_MemMap.h"
 
-CANTRCV_CODE Std_ReturnType
+CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_HostTriggerWakeup(uint8 Transceiver, CanTrcv_TrcvWakeupReasonType Reason)
 {
     return CanTrcv_IndicateWakeup(Transceiver, Reason);

@@ -29,7 +29,7 @@
 #define LINTRCV_START_SEC_CODE
 #include "LinTrcv_MemMap.h"
 
-LINTRCV_CODE Std_ReturnType
+LINTRCV_SEC_CODE Std_ReturnType
 LinTrcv_HostTriggerWakeup(uint8 LinNetwork, LinTrcv_TrcvWakeupReasonType Reason)
 {
     return LinTrcv_IndicateWakeup(LinNetwork, Reason);

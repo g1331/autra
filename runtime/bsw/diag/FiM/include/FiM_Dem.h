@@ -56,7 +56,7 @@
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FIM_CODE void FiM_DemInit(void);
+FIM_SEC_CODE void FiM_DemInit(void);
 
 /** Refresh the indicated monitor.
  * @param[in] EventId Dem event handle.
@@ -67,7 +67,7 @@ FIM_CODE void FiM_DemInit(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-FIM_CODE void FiM_DemTriggerOnMonitorStatus(Dem_EventIdType EventId);
+FIM_SEC_CODE void FiM_DemTriggerOnMonitorStatus(Dem_EventIdType EventId);
 
 #define FIM_STOP_SEC_CODE
 #include "FiM_MemMap.h"

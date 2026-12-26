@@ -784,7 +784,7 @@ pub(in crate::integration) fn declarations_for(plan: &CompositionContract, modul
             ]);
             text.push_str(&c_layout::contract_comment(brief, contract, true));
             text.push_str(&c_layout::signature(
-                &format!("RTE_Rte_CODE {returns}"),
+                &format!("RTE_Rte_SEC_CODE {returns}"),
                 symbol,
                 &parameters,
                 ";",
@@ -926,7 +926,7 @@ fn render_storage(
             } else {
                 " /**< SCHM_MODE; Init resets. */"
             };
-            let attribute = format!("{prefix}_VAR_CLEARED_UNSPECIFIED;{note}");
+            let attribute = format!("{prefix}_SEC_VAR_CLEARED_UNSPECIFIED;{note}");
             let wrapped = declaration.len() + 1 + attribute.len() > 120;
             if prev_wrapped.is_some_and(|prev| prev != wrapped) {
                 data.push('\n');
@@ -955,9 +955,9 @@ fn render_storage(
         functions.push_str(&storage_functions(
             machine,
             if diagnostic {
-                "RTE_CODE"
+                "RTE_SEC_CODE"
             } else {
-                "RTE_Rte_CODE"
+                "RTE_Rte_SEC_CODE"
             },
             diagnostic,
             delivery_mode,
@@ -1084,7 +1084,7 @@ pub(in crate::integration) fn rte_functions(plan: &CompositionContract) -> Strin
                 vec!["void".into()]
             };
             let signature = c_layout::signature(
-                &format!("RTE_{scope}_CODE {returns}"),
+                &format!("RTE_{scope}_SEC_CODE {returns}"),
                 &api.symbol,
                 &parameters,
                 "",

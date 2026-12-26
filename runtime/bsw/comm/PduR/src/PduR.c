@@ -73,7 +73,7 @@
 /* PDUR_STATE protects pointer publication and reads. The accepted objects are immutable. Init
  * publishes only while NULL and never resets the published pointer. */
 static const PduR_PBConfigType *pdur_configuration
-    PDUR_VAR_CLEARED; /**< First accepted route set; Init never replaces it. */
+    PDUR_SEC_VAR_CLEARED; /**< First accepted route set; Init never replaces it. */
 #define PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "PduR_MemMap.h"
 
@@ -90,7 +90,7 @@ static const PduR_PBConfigType *pdur_configuration
 
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-static PDUR_CODE boolean
+static PDUR_SEC_CODE boolean
 PduR_ValidTransport(const PduR_PBConfigType *config)
 {
     boolean valid = TRUE;
@@ -121,7 +121,7 @@ PduR_ValidTransport(const PduR_PBConfigType *config)
     return valid;
 }
 
-static PDUR_CODE boolean
+static PDUR_SEC_CODE boolean
 PduR_Valid(const PduR_PBConfigType *config)
 {
     boolean valid = FALSE;
@@ -185,7 +185,7 @@ PduR_Valid(const PduR_PBConfigType *config)
 
 /* The area guards only the published pointer. The configuration it points to is
  * immutable and stays published, so routing reads it and calls other modules outside. */
-static PDUR_CODE const PduR_PBConfigType *
+static PDUR_SEC_CODE const PduR_PBConfigType *
 PduR_Configuration(void)
 {
     const PduR_PBConfigType *config;
@@ -195,7 +195,7 @@ PduR_Configuration(void)
     return config;
 }
 
-static PDUR_CODE const PduR_TpRouteType *
+static PDUR_SEC_CODE const PduR_TpRouteType *
 PduR_Transport(PduIdType id, boolean receive)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -217,7 +217,7 @@ PduR_Transport(PduIdType id, boolean receive)
     return result;
 }
 
-static PDUR_CODE Std_ReturnType
+static PDUR_SEC_CODE Std_ReturnType
 PduR_Transmit(PduR_UpperType module, PduIdType id, const PduInfoType *info)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -238,7 +238,7 @@ PduR_Transmit(PduR_UpperType module, PduIdType id, const PduInfoType *info)
     return result;
 }
 
-static PDUR_CODE void
+static PDUR_SEC_CODE void
 PduR_Forward(const PduR_RxRouteType *route, const PduInfoType *info)
 {
     PduInfoType outgoing = *info;
@@ -257,7 +257,7 @@ PduR_Forward(const PduR_RxRouteType *route, const PduInfoType *info)
 #if (PDUR_CDD_CANCEL_RX_ENABLED == STD_ON) || (PDUR_CDD_CANCEL_TX_ENABLED == STD_ON)
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-static PDUR_CODE Std_ReturnType
+static PDUR_SEC_CODE Std_ReturnType
 PduR_Cancel(const PduR_CancelRouteType *routes, uint16 count, PduIdType id)
 {
     Std_ReturnType result = E_NOT_OK;
@@ -285,21 +285,21 @@ PduR_Cancel(const PduR_CancelRouteType *routes, uint16 count, PduIdType id)
 
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-PDUR_CODE BufReq_ReturnType
+PDUR_SEC_CODE BufReq_ReturnType
 PduR_CanTpStartOfReception(PduIdType id, const PduInfoType *info, PduLengthType length, PduLengthType *available)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
     return (route == NULL_PTR) ? BUFREQ_E_NOT_OK : route->start(route->upper_rx, info, length, available);
 }
 
-PDUR_CODE BufReq_ReturnType
+PDUR_SEC_CODE BufReq_ReturnType
 PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *available)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
     return (route == NULL_PTR) ? BUFREQ_E_NOT_OK : route->copy_rx(route->upper_rx, info, available);
 }
 
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, TRUE);
@@ -309,14 +309,14 @@ PduR_CanTpRxIndication(PduIdType id, Std_ReturnType result)
     }
 }
 
-PDUR_CODE BufReq_ReturnType
+PDUR_SEC_CODE BufReq_ReturnType
 PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType *retry, PduLengthType *available)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
     return (route == NULL_PTR) ? BUFREQ_E_NOT_OK : route->copy_tx(route->upper_tx, info, retry, available);
 }
 
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 {
     const PduR_TpRouteType *route = PduR_Transport(id, FALSE);
@@ -328,7 +328,7 @@ PduR_CanTpTxConfirmation(PduIdType id, Std_ReturnType result)
 
 /* Only PDUR_UNINIT accepts a configuration: there is no PDUR_ONLINE -> PDUR_ONLINE
  * transition (SWS_PduR_00100), so routes in flight never see another configuration. */
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_Init(const PduR_PBConfigType *ConfigPtr)
 {
     if (PduR_Valid(ConfigPtr) == TRUE)
@@ -344,7 +344,7 @@ PduR_Init(const PduR_PBConfigType *ConfigPtr)
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-PDUR_CODE PduR_PBConfigIdType
+PDUR_SEC_CODE PduR_PBConfigIdType
 PduR_GetConfigurationId(void)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -355,7 +355,7 @@ PduR_GetConfigurationId(void)
  * call returns with no action (SWS_PduR_00647). */
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_PduR_00615) that no
  * module of the selected program calls; see the PduR deviation record. */
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_EnableRouting(PduR_RoutingPathGroupIdType id)
 {
     (void)id;
@@ -363,26 +363,26 @@ PduR_EnableRouting(PduR_RoutingPathGroupIdType id)
 
 /* MR12 RULE 8.7 VIOLATION: standard API with external linkage (SWS_PduR_00617) that no
  * module of the selected program calls; see the PduR deviation record. */
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initialize)
 {
     (void)id;
     (void)initialize;
 }
 
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PduR_XcpTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return PduR_Transmit(PDUR_UP_XCP, TxPduId, PduInfoPtr);
 }
 
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PduR_ComTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return PduR_Transmit(PDUR_UP_COM, TxPduId, PduInfoPtr);
 }
 
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PduR_DcmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return PduR_Transmit(PDUR_UP_DCM, TxPduId, PduInfoPtr);
@@ -393,7 +393,7 @@ PduR_DcmTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 #if (ECU_CDD_TX_ENABLED == STD_ON)
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PDUR_CDD_TRANSMIT(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     return PduR_Transmit(PDUR_UP_CDD, TxPduId, PduInfoPtr);
@@ -404,7 +404,7 @@ PDUR_CDD_TRANSMIT(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 #if (PDUR_CDD_CANCEL_RX_ENABLED == STD_ON)
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PDUR_CDD_CANCEL_RECEIVE(PduIdType RxPduId)
 {
     return PduR_Cancel(PduR_CancelRxRoutes, PDUR_CDD_CHANNEL_COUNT, RxPduId);
@@ -416,7 +416,7 @@ PDUR_CDD_CANCEL_RECEIVE(PduIdType RxPduId)
 #if (PDUR_CDD_CANCEL_TX_ENABLED == STD_ON)
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PDUR_CDD_CANCEL_TRANSMIT(PduIdType TxPduId)
 {
     return PduR_Cancel(PduR_CancelTxRoutes, PDUR_CDD_CHANNEL_COUNT, TxPduId);
@@ -427,7 +427,7 @@ PDUR_CDD_CANCEL_TRANSMIT(PduIdType TxPduId)
 #endif
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -453,7 +453,7 @@ PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     }
 }
 
-static PDUR_CODE void
+static PDUR_SEC_CODE void
 PduR_Result(PduR_LowerType module, PduIdType TxPduId, Std_ReturnType result)
 {
     /* The direct gateway has no upper completion callback (SWS_PduR_00640). */
@@ -473,7 +473,7 @@ PduR_Result(PduR_LowerType module, PduIdType TxPduId, Std_ReturnType result)
     }
 }
 
-static PDUR_CODE Std_ReturnType
+static PDUR_SEC_CODE Std_ReturnType
 PduR_Fill(PduR_LowerType module, PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -494,25 +494,25 @@ PduR_Fill(PduR_LowerType module, PduIdType TxPduId, PduInfoType *PduInfoPtr)
     return result;
 }
 
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     PduR_Result(PDUR_LO_LSDUR, TxPduId, result);
 }
 
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     return PduR_Fill(PDUR_LO_LSDUR, TxPduId, PduInfoPtr);
 }
 
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_CanNmTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     PduR_Result(PDUR_LO_CANNM, TxPduId, result);
 }
 
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PduR_CanNmTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     return PduR_Fill(PDUR_LO_CANNM, TxPduId, PduInfoPtr);
@@ -523,13 +523,13 @@ PduR_CanNmTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 #if defined(ECU_LINIF_ENABLED) && (ECU_LINIF_ENABLED == STD_ON)
 #define PDUR_START_SEC_CODE
 #include "PduR_MemMap.h"
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_LinIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
 {
     PduR_CanIfRxIndication(RxPduId, PduInfoPtr);
 }
 
-PDUR_CODE void
+PDUR_SEC_CODE void
 PduR_LinIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     const PduR_PBConfigType *config = PduR_Configuration();
@@ -548,7 +548,7 @@ PduR_LinIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     }
 }
 
-PDUR_CODE Std_ReturnType
+PDUR_SEC_CODE Std_ReturnType
 PduR_LinIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
 {
     const PduR_PBConfigType *config = PduR_Configuration();

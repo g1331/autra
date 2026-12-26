@@ -45,7 +45,7 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-E2E_CODE void
+E2E_SEC_CODE void
 E2E_GetVersionInfo(Std_VersionInfoType *Versioninfo)
 {
     if (Versioninfo != NULL_PTR)
@@ -59,7 +59,7 @@ E2E_GetVersionInfo(Std_VersionInfoType *Versioninfo)
 }
 
 /* PRS 6.5 and 6.6 use identical transitions with different counter limits. */
-E2E_CODE void
+E2E_SEC_CODE void
 E2E_CheckSequence(
     E2E_P01CheckStateType *state,
     uint8                  counter,

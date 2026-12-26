@@ -23,7 +23,7 @@ fn mapping(
 #error "Nested Det memory section"
 #endif
 #define DET_MEMMAP_CALLOUT_ACTIVE {id}U
-#define DET_CALLOUT_CODE MEMMAP_CODE(".text.det.{name}")
+#define DET_SEC_CALLOUT_CODE MEMMAP_CODE(".text.det.{name}")
 #elif defined(DET_STOP_SEC_{section})
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DET_STOP_SEC_{section}
@@ -31,7 +31,7 @@ fn mapping(
 #error "Unmatched Det callout section"
 #endif
 #undef DET_MEMMAP_CALLOUT_ACTIVE
-#undef DET_CALLOUT_CODE
+#undef DET_SEC_CALLOUT_CODE
 "#
         ));
         pending.push_str(&c_layout::condition(
@@ -75,10 +75,20 @@ pub(super) fn emit(
             "uint8 ApiId".to_owned(),
             "uint8 ErrorId".to_owned(),
         ];
-        let prototype =
-            c_layout::signature("DET_CALLOUT_CODE Std_ReturnType", name, &params, ";", true);
-        let definition =
-            c_layout::signature("DET_CALLOUT_CODE Std_ReturnType", name, &params, "", true);
+        let prototype = c_layout::signature(
+            "DET_SEC_CALLOUT_CODE Std_ReturnType",
+            name,
+            &params,
+            ";",
+            true,
+        );
+        let definition = c_layout::signature(
+            "DET_SEC_CALLOUT_CODE Std_ReturnType",
+            name,
+            &params,
+            "",
+            true,
+        );
         declarations.push_str(&format!(
             r#"{start}
 /** Forward the selected CanTp timeout to the ECU receipt.

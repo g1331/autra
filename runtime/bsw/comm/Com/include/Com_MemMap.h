@@ -27,7 +27,7 @@
 #error "Nested Com memory section"
 #endif
 #define COM_MEMMAP_VAR_ACTIVE
-#define COM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define COM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched Com cleared-variable section"
 #endif
 #undef COM_MEMMAP_VAR_ACTIVE
-#undef COM_VAR_CLEARED
+#undef COM_SEC_VAR_CLEARED
 #elif defined(COM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef COM_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested Com memory section"
 #endif
 #define COM_MEMMAP_CODE_ACTIVE
-#define COM_CODE MEMMAP_CODE(".text")
+#define COM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(COM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef COM_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched Com code section"
 #endif
 #undef COM_MEMMAP_CODE_ACTIVE
-#undef COM_CODE
+#undef COM_SEC_CODE
 #else
 #error "Com_MemMap requires exactly one supported marker"
 #endif

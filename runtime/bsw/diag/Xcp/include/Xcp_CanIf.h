@@ -58,7 +58,7 @@
  * Reentrancy: Non-reentrant for the same channel.
  * Ownership: Borrowed data are consumed before return.
  */
-XCP_CODE void Xcp_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+XCP_SEC_CODE void Xcp_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Release the outstanding response.
  * @param[in] TxPduId Transmit handle.
@@ -70,7 +70,7 @@ XCP_CODE void Xcp_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInf
  * Reentrancy: Non-reentrant for the same channel.
  * Ownership: Borrowed data are consumed before return.
  */
-XCP_CODE void Xcp_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+XCP_SEC_CODE void Xcp_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #define XCP_STOP_SEC_CODE
 #include "Xcp_MemMap.h"

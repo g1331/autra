@@ -70,7 +70,7 @@ pub(super) fn emit(
         r#"{includes}#include "Adc.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable Adc driver configuration. */
-extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
+extern const ADC_SEC_CONFIG_DATA Adc_ConfigType Adc_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -99,7 +99,7 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
     if !notifications.is_empty() {
         notif_decls.push_str(&c_layout::section("ADC", "Adc", "CODE", true));
         for cb in notifications {
-            notif_decls.push_str(&format!("extern ADC_CODE void {cb}(void);\n"));
+            notif_decls.push_str(&format!("extern ADC_SEC_CODE void {cb}(void);\n"));
         }
         notif_decls.push_str(&c_layout::section("ADC", "Adc", "CODE", false));
     }
@@ -114,7 +114,7 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
             .collect();
         channel_arrays.push_str(&c_layout::initializer(
             &format!(
-                "static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ChannelType adc_group_{idx}_channels[{}u]",
+                "static const ADC_SEC_CONFIG_DATA Adc_ChannelType adc_group_{idx}_channels[{}u]",
                 grp.channel_ids.len()
             ),
             "",
@@ -155,7 +155,7 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
         ]));
     }
     let groups_table = c_layout::initializer(
-        "static const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT]",
+        "static const ADC_SEC_CONFIG_DATA Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT]",
         "",
         &group_rows,
     );
@@ -165,7 +165,7 @@ extern const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config;
         r#"/** @file Selected Adc channel-group configuration tables. */
 {includes}#include "Adc_Cfg.h"
 {versions}{checks}{private_data}{notif_decls}{config_start}{channel_arrays}{groups_table}
-{config_stop}{public_data}{config_start}const ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED Adc_ConfigType Adc_Config = {{
+{config_stop}{public_data}{config_start}const ADC_SEC_CONFIG_DATA Adc_ConfigType Adc_Config = {{
     adc_cfg_groups,
     ADC_GROUP_COUNT,
     {det},

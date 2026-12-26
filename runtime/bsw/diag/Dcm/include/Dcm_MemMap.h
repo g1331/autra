@@ -27,7 +27,7 @@
 #error "Nested Dcm memory section"
 #endif
 #define DCM_MEMMAP_VAR_ACTIVE
-#define DCM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define DCM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(DCM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DCM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched Dcm cleared-variable section"
 #endif
 #undef DCM_MEMMAP_VAR_ACTIVE
-#undef DCM_VAR_CLEARED
+#undef DCM_SEC_VAR_CLEARED
 #elif defined(DCM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DCM_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested Dcm memory section"
 #endif
 #define DCM_MEMMAP_CODE_ACTIVE
-#define DCM_CODE MEMMAP_CODE(".text")
+#define DCM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(DCM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DCM_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched Dcm code section"
 #endif
 #undef DCM_MEMMAP_CODE_ACTIVE
-#undef DCM_CODE
+#undef DCM_SEC_CODE
 #else
 #error "Dcm_MemMap requires exactly one supported marker"
 #endif

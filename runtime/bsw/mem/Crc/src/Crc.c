@@ -44,7 +44,7 @@
 
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE void
+CRC_SEC_CODE void
 Crc_GetVersionInfo(Std_VersionInfoType *Versioninfo)
 {
     if (Versioninfo != NULL_PTR)

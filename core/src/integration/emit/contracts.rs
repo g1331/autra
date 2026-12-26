@@ -468,7 +468,7 @@ typedef {} {}{suffix};
                         "extern const Rte_CDS_{scope} Rte_Instance_{}",
                         c.storage_scope()
                     );
-                    let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
+                    let attribute = format!("RTE_{scope}_SEC_CONST_UNSPECIFIED;");
                     if instance.len() + 1 + attribute.len() <= 120 {
                         data.push_str(&format!("{instance} {attribute}\n"));
                     } else {
@@ -485,7 +485,7 @@ typedef {} {}{suffix};
                 (types, data, macros)
             } else {
                 let instance = format!("extern const Rte_CDS_{scope} Rte_Instance_{scope}");
-                let attribute = format!("RTE_{scope}_CONST_UNSPECIFIED;");
+                let attribute = format!("RTE_{scope}_SEC_CONST_UNSPECIFIED;");
                 let instance = if instance.len() + 1 + attribute.len() <= 120 {
                     format!("{instance} {attribute}")
                 } else {
@@ -828,9 +828,9 @@ typedef struct Rte_CDS_{scope} Rte_CDS_{scope};
                 };
                 let memmap_prefix = if scope == "IoHwAb" { "IOHWAB" } else { scope };
                 let prefix = if runnable {
-                    format!("{memmap_prefix}_CODE {}", symbol.return_type)
+                    format!("{memmap_prefix}_SEC_CODE {}", symbol.return_type)
                 } else {
-                    format!("RTE_{scope}_CODE {}", symbol.return_type)
+                    format!("RTE_{scope}_SEC_CODE {}", symbol.return_type)
                 };
                 let signature = |params: &[String]| {
                     c_layout::signature(&prefix, &symbol.symbol, params, ";", true)

@@ -569,11 +569,11 @@ fn source_derived_composition_contract_is_deterministic_and_keeps_local_identity
     for (path, prototype) in [
         (
             "include/Rte_Process.h",
-            "Process_CODE void Process_Transform(uint32, uint32 *, uint32 *);",
+            "Process_SEC_CODE void Process_Transform(uint32, uint32 *, uint32 *);",
         ),
         (
             "include/Rte_Ingress.h",
-            "Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType);",
+            "Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType);",
         ),
     ] {
         let header = files.files().iter().find(|(name, _)| name == path).unwrap();
@@ -834,14 +834,14 @@ fn service_argument_names_cannot_shadow_selected_runtime_and_component_producers
         &bridge,
         "RTE_INGRESS_H",
         "NULL_PTR",
-        "RTE_Process_CODE",
-        "RTE_CODE",
+        "RTE_Process_SEC_CODE",
+        "RTE_SEC_CODE",
         "RTE_MEMMAP_ACTIVE",
         "RTE_Process_CODE_ACTIVE",
-        "Process_CODE",
+        "Process_SEC_CODE",
         "Process_MEMMAP_ACTIVE",
         "Process_START_SEC_CODE",
-        "RTE_Process_VAR_INIT_UNSPECIFIED",
+        "RTE_Process_SEC_VAR_INIT_UNSPECIFIED",
         "RTE_E_UNCONNECTED",
         "COM_H",
         "ECU_TARGET_H",
@@ -850,7 +850,7 @@ fn service_argument_names_cannot_shadow_selected_runtime_and_component_producers
         "STD_ON",
         "COMSTACK_TYPES_H",
         "ECU_TARGET_READY",
-        "RTE_Ingress_VAR_CLEARED_UNSPECIFIED",
+        "RTE_Ingress_SEC_VAR_CLEARED_UNSPECIFIED",
     ] {
         for reverse in [false, true] {
             let mut sources = inputs();

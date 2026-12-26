@@ -50,7 +50,7 @@ pub(super) fn emit(
         r#"{includes}#include "CanTrcv.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable CanTrcv driver configuration. */
-extern const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv_Config;
+extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -120,7 +120,7 @@ extern const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv
         ]));
     }
     let channels_table = c_layout::initializer(
-        "static const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ChannelConfigType cantrcv_channels[CANTRCV_CHANNEL_COUNT]",
+        "static const CANTRCV_SEC_CONFIG_DATA CanTrcv_ChannelConfigType cantrcv_channels[CANTRCV_CHANNEL_COUNT]",
         "",
         &rows,
     );
@@ -129,7 +129,7 @@ extern const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv
         r#"/** @file Selected CanTrcv channel configuration table. */
 {includes}#include "CanTrcv_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
-{config_stop}{public_data}{config_start}const CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED CanTrcv_ConfigType CanTrcv_Config = {{
+{config_stop}{public_data}{config_start}const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config = {{
     cantrcv_channels,
     CANTRCV_CHANNEL_COUNT,
     {det},

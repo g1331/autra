@@ -51,7 +51,7 @@
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-COMM_CODE void ComM_Nm_NetworkStartIndication(NetworkHandleType Channel);
+COMM_SEC_CODE void ComM_Nm_NetworkStartIndication(NetworkHandleType Channel);
 
 /** Restore Full Communication from Silent Communication.
  * @param[in] Channel Configured network handle.
@@ -62,7 +62,7 @@ COMM_CODE void ComM_Nm_NetworkStartIndication(NetworkHandleType Channel);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-COMM_CODE void ComM_Nm_NetworkMode(NetworkHandleType Channel);
+COMM_SEC_CODE void ComM_Nm_NetworkMode(NetworkHandleType Channel);
 
 /** Enter Silent Communication after network release.
  * @param[in] Channel Configured network handle.
@@ -73,7 +73,7 @@ COMM_CODE void ComM_Nm_NetworkMode(NetworkHandleType Channel);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-COMM_CODE void ComM_Nm_PrepareBusSleepMode(NetworkHandleType Channel);
+COMM_SEC_CODE void ComM_Nm_PrepareBusSleepMode(NetworkHandleType Channel);
 
 /** Request No Communication when the NM channel enters Bus-Sleep.
  * @param[in] Channel Configured network handle.
@@ -84,7 +84,7 @@ COMM_CODE void ComM_Nm_PrepareBusSleepMode(NetworkHandleType Channel);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-COMM_CODE void ComM_Nm_BusSleepMode(NetworkHandleType Channel);
+COMM_SEC_CODE void ComM_Nm_BusSleepMode(NetworkHandleType Channel);
 
 /** Apply the external requests for a single network.
  * @param[in] Channel Configured channel.
@@ -96,7 +96,7 @@ COMM_CODE void ComM_Nm_BusSleepMode(NetworkHandleType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: Input copied before return.
  */
-COMM_CODE void ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitVectorPtr);
+COMM_SEC_CODE void ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitVectorPtr);
 
 /** Apply the ECU-wide aggregate to the partial network state.
  * @param[in] PncBitVectorPtr One byte of aggregated requests.
@@ -107,7 +107,7 @@ COMM_CODE void ComM_Nm_UpdateERA(NetworkHandleType Channel, const uint8 *PncBitV
  * Reentrancy: Non-reentrant.
  * Ownership: Input copied before return.
  */
-COMM_CODE void ComM_Nm_UpdateEIRA(const uint8 *PncBitVectorPtr);
+COMM_SEC_CODE void ComM_Nm_UpdateEIRA(const uint8 *PncBitVectorPtr);
 
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"

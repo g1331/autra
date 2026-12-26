@@ -352,7 +352,7 @@ fn deadline_trace(first: &str, never: bool) -> Vec<String> {
     let mut code = fs::read_to_string(&app.path).unwrap();
     let start = code.find("    static uint32 reported;").unwrap();
     let end = code
-        .find("Ingress_CODE Std_ReturnType Ingress_ReadData")
+        .find("Ingress_SEC_CODE Std_ReturnType\nIngress_ReadData")
         .unwrap();
     code.replace_range(
         start..end,

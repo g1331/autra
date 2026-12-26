@@ -992,7 +992,7 @@ def header_unit(header: Path) -> tuple[str, list[str]]:
         prefix = header.name.removesuffix("_MemMap.h").upper()
         source = (
             f'#define {prefix}_START_SEC_CODE\n#include "{header.name}"\n'
-            f"{prefix}_CODE void quality_section(void) {{}}\n"
+            f"{prefix}_SEC_CODE void quality_section(void) {{}}\n"
             f'#define {prefix}_STOP_SEC_CODE\n#include "{header.name}"\n'
         )
         return source, []

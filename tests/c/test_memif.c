@@ -152,7 +152,7 @@ static const MemIf_DeviceConfigType memif_devices[2] = {
 
 #define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
-const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {memif_devices, 2u, TRUE};
+const MEMIF_SEC_CONFIG_DATA MemIf_ConfigType MemIf_Config = {memif_devices, 2u, TRUE};
 #define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 

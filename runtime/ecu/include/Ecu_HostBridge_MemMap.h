@@ -22,14 +22,14 @@
 #endif
 #if defined(ECU_HOSTBRIDGE_START_SEC_CODE)
 #undef ECU_HOSTBRIDGE_START_SEC_CODE
-#ifdef ECU_HOSTBRIDGE_CODE
+#ifdef ECU_HOSTBRIDGE_SEC_CODE
 #error "Nested Ecu_HostBridge code section"
 #endif
-#define ECU_HOSTBRIDGE_CODE MEMMAP_CODE(".text")
+#define ECU_HOSTBRIDGE_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(ECU_HOSTBRIDGE_STOP_SEC_CODE)
 #undef ECU_HOSTBRIDGE_STOP_SEC_CODE
-#ifndef ECU_HOSTBRIDGE_CODE
+#ifndef ECU_HOSTBRIDGE_SEC_CODE
 #error "Unmatched Ecu_HostBridge code section"
 #endif
-#undef ECU_HOSTBRIDGE_CODE
+#undef ECU_HOSTBRIDGE_SEC_CODE
 #endif

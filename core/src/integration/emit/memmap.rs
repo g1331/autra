@@ -269,14 +269,14 @@ pub(in crate::integration) fn rte(
             _ => "MEMMAP_DATA",
         };
         let mut entries = vec![(
-            format!("RTE_{scope}_{segment}"),
+            format!("RTE_{scope}_SEC_{segment}"),
             format!("{mapping_macro}(\"{placement}\")"),
         )];
         // Existing SchM mode functions consume this short placement keyword.
         // Other scopes and memory classes have no consumer for a generic alias.
         let mode_alias = scope == mode_scope && *segment == "CODE";
         if mode_alias {
-            entries.push(("RTE_CODE".into(), format!("RTE_{scope}_{segment}")));
+            entries.push(("RTE_SEC_CODE".into(), format!("RTE_{scope}_SEC_{segment}")));
         }
         let macros = c_layout::defines(&entries);
         mapping.push_str(&mapping_branch(
@@ -289,7 +289,7 @@ pub(in crate::integration) fn rte(
             "RTE",
         ));
         if mode_alias {
-            mapping.push_str("#undef RTE_CODE\n");
+            mapping.push_str("#undef RTE_SEC_CODE\n");
         }
     }
     mapping.push_str(
@@ -335,7 +335,7 @@ pub(in crate::integration) fn component(scope: &str) -> String {
     .enumerate()
     {
         let define = c_layout::defines(&[(
-            format!("{scope}_{segment}"),
+            format!("{scope}_SEC_{segment}"),
             format!("{mapping_macro}(\"{placement}\")"),
         )]);
         output.push_str(&mapping_branch(
@@ -411,7 +411,7 @@ fn mapping_branch(
 #endif
 {end}#undef {prefix}_{segment}_ACTIVE
 #undef {owner}_MEMMAP_ACTIVE
-#undef {prefix}_{segment}
+#undef {prefix}_SEC_{segment}
 "#
     )
 }
@@ -427,11 +427,11 @@ mod tests {
             Some(".rte_code"),
             "Modes",
         );
-        assert!(text.contains("#define RTE_CODE"));
+        assert!(text.contains("#define RTE_SEC_CODE"));
         assert!(text.contains(
-            "#undef RTE_Modes_CODE\n#undef RTE_CODE\n#elif defined(RTE_Other_START_SEC_CODE)"
+            "#undef RTE_Modes_SEC_CODE\n#undef RTE_SEC_CODE\n#elif defined(RTE_Other_START_SEC_CODE)"
         ));
-        assert_eq!(text.matches("#undef RTE_CODE\n").count(), 1);
-        assert!(!component("Modes").contains("RTE_CODE"));
+        assert_eq!(text.matches("#undef RTE_SEC_CODE\n").count(), 1);
+        assert!(!component("Modes").contains("RTE_SEC_CODE"));
     }
 }

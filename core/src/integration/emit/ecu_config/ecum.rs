@@ -74,7 +74,7 @@ pub(super) fn emit(
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-ECUM_CODE void Ecu_PersistenceStartupTwo(void);
+ECUM_SEC_CODE void Ecu_PersistenceStartupTwo(void);
 {code_stop}"#,
             banner = c_layout::banner("Public Functions & Callbacks"),
             code_start = c_layout::section("ECUM", "EcuM", "CODE", true),
@@ -86,7 +86,7 @@ ECUM_CODE void Ecu_PersistenceStartupTwo(void);
         r#"{includes}#include "EcuM.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable EcuM configuration. */
-extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
+extern const ECUM_SEC_CONFIG_DATA EcuM_ConfigType EcuM_Config;
 {config_stop}{header_funcs}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -136,7 +136,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
             .collect();
         private_data.push_str(&c_layout::initializer(
             &format!(
-                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_UserConfigType ecum_users[{}u]",
+                "static const ECUM_SEC_CONFIG_DATA EcuM_UserConfigType ecum_users[{}u]",
                 config.users.len()
             ),
             "",
@@ -155,7 +155,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
             .collect();
         private_data.push_str(&c_layout::initializer(
             &format!(
-                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ShutdownModeType ecum_sleep_modes[{}u]",
+                "static const ECUM_SEC_CONFIG_DATA EcuM_ShutdownModeType ecum_sleep_modes[{}u]",
                 config.sleep_modes.len()
             ),
             "",
@@ -174,7 +174,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
             .collect();
         private_data.push_str(&c_layout::initializer(
             &format!(
-                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ShutdownModeType ecum_reset_modes[{}u]",
+                "static const ECUM_SEC_CONFIG_DATA EcuM_ShutdownModeType ecum_reset_modes[{}u]",
                 config.reset_modes.len()
             ),
             "",
@@ -205,7 +205,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
             .collect();
         private_data.push_str(&c_layout::initializer(
             &format!(
-                "static const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_WakeupSourceConfigType ecum_wakeup_sources[{}u]",
+                "static const ECUM_SEC_CONFIG_DATA EcuM_WakeupSourceConfigType ecum_wakeup_sources[{}u]",
                 config.wakeup_sources.len()
             ),
             "",
@@ -238,7 +238,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
     let source = format!(
         r#"/** @file Selected EcuM post-build configuration and configuration provider. */
 {includes}#include "EcuM_Cfg.h"
-{extra_includes}{versions}{checks}{private_banner}{config_start}{private_data}{config_stop}{public_banner}{config_start}const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config = {{
+{extra_includes}{versions}{checks}{private_banner}{config_start}{private_data}{config_stop}{public_banner}{config_start}const ECUM_SEC_CONFIG_DATA EcuM_ConfigType EcuM_Config = {{
     {target_lit},
     {default_mode}u,
     {users_expr},
@@ -257,7 +257,7 @@ extern const ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED EcuM_ConfigType EcuM_Config;
     NULL_PTR,
     {comm_cb},
 }};
-{config_stop}{func_banner}{code_start}ECUM_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void)
+{config_stop}{func_banner}{code_start}ECUM_SEC_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void)
 {{
     return &EcuM_Config;
 }}

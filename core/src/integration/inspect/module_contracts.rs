@@ -186,51 +186,51 @@ pub(in crate::integration) fn declarations(
             .trim_start_matches("SCHM_BSWM_LINKAGE ")
             .trim_start_matches("SCHM_DCM_LINKAGE ")
             .trim_start_matches("OS_MEMMAP ")
-            .trim_start_matches("OS_CODE ")
-            .trim_start_matches("CAN_CODE ")
-            .trim_start_matches("BSWM_CODE ")
-            .trim_start_matches("CANIF_CODE ")
-            .trim_start_matches("CANSM_CODE ")
-            .trim_start_matches("CANNM_CODE ")
-            .trim_start_matches("OSEKNM_CODE ")
-            .trim_start_matches("NM_CODE ")
-            .trim_start_matches("CANTP_CODE ")
-            .trim_start_matches("COM_CODE ")
-            .trim_start_matches("COMM_CODE ")
-            .trim_start_matches("DCM_CODE ")
-            .trim_start_matches("DET_CODE ")
-            .trim_start_matches("CRC_CODE ")
-            .trim_start_matches("E2E_CODE ")
-            .trim_start_matches("FEE_CODE ")
-            .trim_start_matches("FLS_CODE ")
-            .trim_start_matches("MEMIF_CODE ")
-            .trim_start_matches("MEMACC_CODE ")
-            .trim_start_matches("GPT_CODE ")
-            .trim_start_matches("ECUM_CODE ")
-            .trim_start_matches("WDGM_CODE ")
-            .trim_start_matches("WDGIF_CODE ")
-            .trim_start_matches("WDG_CODE ")
-            .trim_start_matches("CANTRCV_CODE ")
-            .trim_start_matches("DIO_CODE ")
-            .trim_start_matches("ADC_CODE ")
-            .trim_start_matches("PWM_CODE ")
-            .trim_start_matches("IOHWAB_CODE ")
-            .trim_start_matches("LIN_CODE ")
-            .trim_start_matches("LINTRCV_CODE ")
-            .trim_start_matches("LINIF_CODE ")
-            .trim_start_matches("LINSM_CODE ")
-            .trim_start_matches("NVM_CODE ")
-            .trim_start_matches("DEM_CODE ")
-            .trim_start_matches("FIM_CODE ")
-            .trim_start_matches("XCP_CODE ")
-            .trim_start_matches("RTE_ECUM_CODE ")
-            .trim_start_matches("LSDUR_CODE ")
-            .trim_start_matches("PDUR_CODE ")
-            .trim_start_matches("ECU_HOSTBUSSM_CODE ")
-            .trim_start_matches("RTE_Rte_CODE ")
-            .trim_start_matches("RTE_CODE ")
-            .trim_start_matches("DET_CALLOUT_CODE ")
-            .trim_start_matches("RTE_CanSM_CALLOUT_CODE ")
+            .trim_start_matches("OS_SEC_CODE ")
+            .trim_start_matches("CAN_SEC_CODE ")
+            .trim_start_matches("BSWM_SEC_CODE ")
+            .trim_start_matches("CANIF_SEC_CODE ")
+            .trim_start_matches("CANSM_SEC_CODE ")
+            .trim_start_matches("CANNM_SEC_CODE ")
+            .trim_start_matches("OSEKNM_SEC_CODE ")
+            .trim_start_matches("NM_SEC_CODE ")
+            .trim_start_matches("CANTP_SEC_CODE ")
+            .trim_start_matches("COM_SEC_CODE ")
+            .trim_start_matches("COMM_SEC_CODE ")
+            .trim_start_matches("DCM_SEC_CODE ")
+            .trim_start_matches("DET_SEC_CODE ")
+            .trim_start_matches("CRC_SEC_CODE ")
+            .trim_start_matches("E2E_SEC_CODE ")
+            .trim_start_matches("FEE_SEC_CODE ")
+            .trim_start_matches("FLS_SEC_CODE ")
+            .trim_start_matches("MEMIF_SEC_CODE ")
+            .trim_start_matches("MEMACC_SEC_CODE ")
+            .trim_start_matches("GPT_SEC_CODE ")
+            .trim_start_matches("ECUM_SEC_CODE ")
+            .trim_start_matches("WDGM_SEC_CODE ")
+            .trim_start_matches("WDGIF_SEC_CODE ")
+            .trim_start_matches("WDG_SEC_CODE ")
+            .trim_start_matches("CANTRCV_SEC_CODE ")
+            .trim_start_matches("DIO_SEC_CODE ")
+            .trim_start_matches("ADC_SEC_CODE ")
+            .trim_start_matches("PWM_SEC_CODE ")
+            .trim_start_matches("IOHWAB_SEC_CODE ")
+            .trim_start_matches("LIN_SEC_CODE ")
+            .trim_start_matches("LINTRCV_SEC_CODE ")
+            .trim_start_matches("LINIF_SEC_CODE ")
+            .trim_start_matches("LINSM_SEC_CODE ")
+            .trim_start_matches("NVM_SEC_CODE ")
+            .trim_start_matches("DEM_SEC_CODE ")
+            .trim_start_matches("FIM_SEC_CODE ")
+            .trim_start_matches("XCP_SEC_CODE ")
+            .trim_start_matches("RTE_ECUM_SEC_CODE ")
+            .trim_start_matches("LSDUR_SEC_CODE ")
+            .trim_start_matches("PDUR_SEC_CODE ")
+            .trim_start_matches("ECU_HOSTBUSSM_SEC_CODE ")
+            .trim_start_matches("RTE_Rte_SEC_CODE ")
+            .trim_start_matches("RTE_SEC_CODE ")
+            .trim_start_matches("DET_SEC_CALLOUT_CODE ")
+            .trim_start_matches("RTE_CanSM_SEC_CALLOUT_CODE ")
             .trim_start_matches("static inline ")
             .trim()
             .to_owned();
@@ -295,7 +295,7 @@ extern "C" {
 /** Fetch a value.
  * @param[out] Value Borrowed output.
  */
-OS_CODE StatusType GetValue(uint8 Id,
+OS_SEC_CODE StatusType GetValue(uint8 Id,
                            uint32 *Value);
 typedef void (*Callback)(void);
 static inline void Local(void) { GetValue(0, 0); }
@@ -316,9 +316,9 @@ OS_MEMMAP void Stop(void);
         assert_eq!(entries[1].name, "Stop");
         assert_eq!(entries[1].result, "void");
         for (linkage, section) in [
-            ("SCHM_CAN_LINKAGE", "CAN_CODE"),
-            ("SCHM_DCM_LINKAGE", "RTE_Rte_CODE"),
-            ("SCHM_BSWM_LINKAGE", "BSWM_CODE"),
+            ("SCHM_CAN_LINKAGE", "CAN_SEC_CODE"),
+            ("SCHM_DCM_LINKAGE", "RTE_Rte_SEC_CODE"),
+            ("SCHM_BSWM_LINKAGE", "BSWM_SEC_CODE"),
         ] {
             let entries = declarations(&format!(
                 "/** Poll the module. */\n{linkage} {section} void Poll(void);"
@@ -347,7 +347,12 @@ OS_MEMMAP void Stop(void);
         assert_eq!(definition[0].result, "void");
         assert_eq!(definition[0].arguments[0].direction, "OUT");
         assert!(definition[0].inline_implementation);
-        for section in ["OS_MEMMAP", "CAN_CODE", "RTE_CODE", "DET_CALLOUT_CODE"] {
+        for section in [
+            "OS_MEMMAP",
+            "CAN_SEC_CODE",
+            "RTE_SEC_CODE",
+            "DET_SEC_CALLOUT_CODE",
+        ] {
             let definition = declarations(&format!(
                 "/** Check wakeup.\n * @param[in] Controller Controller identifier.\n */\n\
                  {section} static inline Std_ReturnType Check(uint8 Controller) {{ return 1u; }}"
@@ -364,8 +369,10 @@ OS_MEMMAP void Stop(void);
             "FLS", "GPT", "IOHWAB", "LIN", "LINIF", "LINSM", "LINTRCV", "LSDUR", "PDUR", "PWM",
             "WDG", "WDGIF", "WDGM",
         ] {
-            let entries =
-                declarations(&format!("{module}_CODE Std_ReturnType Entry(uint8 Value);")).unwrap();
+            let entries = declarations(&format!(
+                "{module}_SEC_CODE Std_ReturnType Entry(uint8 Value);"
+            ))
+            .unwrap();
             assert_eq!(entries[0].result, "Std_ReturnType");
             assert_eq!(entries[0].arguments[0].native_type, "uint8");
         }

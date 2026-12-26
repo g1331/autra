@@ -26,7 +26,7 @@
 #error "Nested IoHwAb memory section"
 #endif
 #define IOHWAB_MEMMAP_VAR_ACTIVE
-#define IOHWAB_VAR_CLEARED MEMMAP_DATA(".bss")
+#define IOHWAB_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(IOHWAB_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef IOHWAB_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched IoHwAb cleared-variable section"
 #endif
 #undef IOHWAB_MEMMAP_VAR_ACTIVE
-#undef IOHWAB_VAR_CLEARED
+#undef IOHWAB_SEC_VAR_CLEARED
 #elif defined(IOHWAB_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef IOHWAB_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define IOHWAB_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define IOHWAB_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(IOHWAB_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef IOHWAB_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef IOHWAB_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef IOHWAB_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef IOHWAB_SEC_CONFIG_DATA
 #elif defined(IOHWAB_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef IOHWAB_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested IoHwAb memory section"
 #endif
 #define IOHWAB_MEMMAP_CODE_ACTIVE
-#define IOHWAB_CODE MEMMAP_CODE(".text")
+#define IOHWAB_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(IOHWAB_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef IOHWAB_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched IoHwAb code section"
 #endif
 #undef IOHWAB_MEMMAP_CODE_ACTIVE
-#undef IOHWAB_CODE
+#undef IOHWAB_SEC_CODE
 #else
 #error "IoHwAb_MemMap requires exactly one supported marker"
 #endif

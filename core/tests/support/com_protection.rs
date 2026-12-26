@@ -121,19 +121,19 @@ pub(crate) fn generate(
 static struct {
     uint32 confirmations;
     uint32 previous;
-} ingress_history Ingress_VAR_CLEARED_UNSPECIFIED;
+} ingress_history Ingress_SEC_VAR_CLEARED_UNSPECIFIED;
 #define Ingress_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Ingress_MemMap.h"
 #define Ingress_START_SEC_CODE
 #include "Ingress_MemMap.h"
-Ingress_CODE void Ecu_ComTxAcknowledged(CbkHandleIdType handle)
+Ingress_SEC_CODE void Ecu_ComTxAcknowledged(CbkHandleIdType handle)
 {
     if (handle == RteConf_ComUserSignal_TxValue) {
         ++ingress_history.confirmations;
     }
 }
 @HOOKS@
-Ingress_CODE void Ingress_Periodic(void)
+Ingress_SEC_CODE void Ingress_Periodic(void)
 {
     uint32 value = 0u;
     if ((Rte_Read_RxValue_Value(&value) == E_OK) && (value != ingress_history.previous)) {
@@ -141,7 +141,7 @@ Ingress_CODE void Ingress_Periodic(void)
         (void)Rte_Write_TxValue_Value(value | (ingress_history.confirmations << 24u));
     }
 }
-Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
+Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
 {
     data[0] = 0u;
     data[1] = 0u;
@@ -153,11 +153,11 @@ Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueTyp
 #include "Ingress_MemMap.h"
 "#;
     let hooks = if profile.is_empty() {
-        r#"Ingress_CODE boolean FilterInput(PduIdType id, const PduInfoType *info)
+        r#"Ingress_SEC_CODE boolean FilterInput(PduIdType id, const PduInfoType *info)
 {
     return (id < 255u) && (info->SduLength == 8u) && (info->SduDataPtr[4] != 9u);
 }
-Ingress_CODE boolean FilterOutput(PduIdType id, PduInfoType *info)
+Ingress_SEC_CODE boolean FilterOutput(PduIdType id, PduInfoType *info)
 {
     info->SduDataPtr[0] = (uint8)id;
     return info->SduDataPtr[4] != 7u;

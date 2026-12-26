@@ -2,11 +2,13 @@
 
 ### 声明与定义使用同一类别
 
-`SWS_MemMap_00003`（固定原件页36）同时约束代码、变量和常量的声明与定义；定义已有属性、当前链接器恰好放入默认段，均不能替代声明侧的完整 START／include／声明／STOP／include。九个 BSW 模块的公共接口及回调专用头，连同 Can、CanTp、Com、ComM 的私有实现头和 Det_Host 的实现原型，使用各自模块的 CODE 对。类型定义及函数指针 typedef 自身不分配代码或对象，不附加段属性。已选CDD的Ecu_HostBusSM七个正常接口同样使用其实现的ECU_HOSTBUSSM_CODE；不因host目录给其他无BSW角色的helper套用这一义务。新增映射依赖的 AUTOSAR major/minor 检查置于完整映射对之后。
+外部 AUTOSAR SDK 的 `Compiler_Cfg.h` 保留内存类宏的所有权。源码仍以 `<MOD>_START_SEC_*` 和 `<MOD>_STOP_SEC_*` 选择映射段。段内的声明和定义使用私有属性（例如 `CANIF_SEC_CODE`、`CANIF_SEC_VAR_CLEARED`），STOP 只撤销当前映射的属性和状态。已有应用源码若直接使用旧属性名，应随生成头一起更新。OS 的 TASK 和 ISR 宏在映射段之外也需要固定入口属性，因此 `OS_SEC_CODE` 在整个翻译单元有效。
 
-生成组件头中，RTE 接口原型使用 `RTE_<component>_CODE`，SWC runnable 原型继续使用 `<component>_CODE`；共享 CDS 对象 `Rte_Instance_<component>` 的 extern 声明使用与 Rte.c 定义相同的 `RTE_<component>_CONST_UNSPECIFIED`。句柄 `Rte_Inst_<component>` 是映射对之外的 CDS 取址宏。Rte_Main 的生命周期接口和配置对象分别对应既有 RTE CODE 与配置类别，COM 回调声明则连接实际分区的 CALLOUT 类别。独立 contract 包交付这些声明需要的 Rte_MemMap.h，不借 ECU 工程外部头补齐。Ecu_TargetConfig的四个正常生命周期／帧形状声明对应RTE_Ecu_CODE，测试provider留在该对之外；RuntimeConfig的BswM动作和Dcm模式通知私有前置声明分别对应RTE_Ecu_CODE／RTE_Dcm_CODE，不以定义已映射代替声明侧协议。配置条件、API 可见性、C++ linkage 和版本检查均在完整映射对之外。
+`SWS_MemMap_00003`（固定原件页36）同时约束代码、变量和常量的声明与定义；定义已有属性、当前链接器恰好放入默认段，均不能替代声明侧的完整 START／include／声明／STOP／include。九个 BSW 模块的公共接口及回调专用头，连同 Can、CanTp、Com、ComM 的私有实现头和 Det_Host 的实现原型，使用各自模块的 CODE 对。类型定义及函数指针 typedef 自身不分配代码或对象，不附加段属性。已选CDD的Ecu_HostBusSM七个正常接口同样使用其实现的ECU_HOSTBUSSM_SEC_CODE；不因host目录给其他无BSW角色的helper套用这一义务。新增映射依赖的 AUTOSAR major/minor 检查置于完整映射对之后。
 
-CanIf／LSduR／PduR 配置头的 extern 对象与各自 PBcfg 定义共用 RTE 配置类别。SchM Enter／Exit 的声明和三个 SchM host 适配文件中的真实定义使用 `RTE_Rte_CODE`；配置生成的 Com／ComM 主函数包装器则使用与 Ecu_RuntimeConfig.c 定义一致的 `RTE_Com_CODE`／`RTE_ComM_CODE`，不能因公开名称或调用模块而误配到模块实现 CODE。Dcm 模式接口的作用域来自实际 diagnostic-session 组件，声明与定义使用同一选定模式类别。此归属不扩到共用锁 provider 的私有状态；RTE 实现描述同时收录真实 SchM 适配源。
+生成组件头中，RTE 接口原型使用 `RTE_<component>_SEC_CODE`，SWC runnable 原型继续使用 `<component>_SEC_CODE`；共享 CDS 对象 `Rte_Instance_<component>` 的 extern 声明使用与 Rte.c 定义相同的 `RTE_<component>_SEC_CONST_UNSPECIFIED`。句柄 `Rte_Inst_<component>` 是映射对之外的 CDS 取址宏。Rte_Main 的生命周期接口和配置对象分别对应既有 RTE CODE 与配置类别，COM 回调声明则连接实际分区的 CALLOUT 类别。独立 contract 包交付这些声明需要的 Rte_MemMap.h，不借 ECU 工程外部头补齐。Ecu_TargetConfig的四个正常生命周期／帧形状声明对应RTE_Ecu_SEC_CODE，测试provider留在该对之外；RuntimeConfig的BswM动作和Dcm模式通知私有前置声明分别对应RTE_Ecu_SEC_CODE／RTE_Dcm_SEC_CODE，不以定义已映射代替声明侧协议。配置条件、API 可见性、C++ linkage 和版本检查均在完整映射对之外。
+
+CanIf／LSduR／PduR 配置头的 extern 对象与各自 PBcfg 定义共用 RTE 配置类别。SchM Enter／Exit 的声明和三个 SchM host 适配文件中的真实定义使用 `RTE_Rte_SEC_CODE`；配置生成的 Com／ComM 主函数包装器则使用与 Ecu_RuntimeConfig.c 定义一致的 `RTE_Com_SEC_CODE`／`RTE_ComM_SEC_CODE`，不能因公开名称或调用模块而误配到模块实现 CODE。Dcm 模式接口的作用域来自实际 diagnostic-session 组件，声明与定义使用同一选定模式类别。此归属不扩到共用锁 provider 的私有状态；RTE 实现描述同时收录真实 SchM 适配源。
 
 00003不要求相邻、同类对象各自重新开闭。`config_data`只在输出恰好结束于相同scope的配置STOP时合并下一对象；不同scope或任何中间内容均建立新对，不跨条件或版本检查移动对象。CanIf的can_rx、can_tx及CanIf_Config等连续配置可因此减少多余include；对象顺序、初始化与属性保持。可合并的边界不作为必要冲突保留，逐处计数绑定合并后的交付源码。
 

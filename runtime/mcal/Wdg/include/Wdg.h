@@ -91,7 +91,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows ConfigPtr for its active lifetime.
  */
-WDG_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr);
+WDG_SEC_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr);
 
 /** Switch the Watchdog driver to OFF, SLOW, or FAST mode (SWS_Wdg_00107).
  * @param[in] Mode Target operating mode.
@@ -101,7 +101,7 @@ WDG_CODE void Wdg_Init(const Wdg_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-WDG_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode);
+WDG_SEC_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode);
 
 /** Set the watchdog countdown trigger window in milliseconds (SWS_Wdg_00155).
  * @param[in] timeout Timeout window in ms (0u forces immediate timeout/reset).
@@ -112,7 +112,7 @@ WDG_CODE Std_ReturnType Wdg_SetMode(WdgIf_ModeType Mode);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-WDG_CODE void Wdg_SetTriggerCondition(uint16 timeout);
+WDG_SEC_CODE void Wdg_SetTriggerCondition(uint16 timeout);
 
 /** Return the version information of the Wdg module (SWS_Wdg_00109).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -123,7 +123,7 @@ WDG_CODE void Wdg_SetTriggerCondition(uint16 timeout);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-WDG_CODE void Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo);
+WDG_SEC_CODE void Wdg_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 #define WDG_STOP_SEC_CODE
 #include "Wdg_MemMap.h"

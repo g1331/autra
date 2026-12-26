@@ -27,7 +27,7 @@
 #endif
 #define WDGIF_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define WDGIF_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(WDGIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -36,7 +36,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef WDGIF_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef WDGIF_SEC_CONFIG_DATA
 #elif defined(WDGIF_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGIF_START_SEC_CODE
@@ -44,7 +44,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested WdgIf memory section"
 #endif
 #define WDGIF_MEMMAP_CODE_ACTIVE
-#define WDGIF_CODE MEMMAP_CODE(".text")
+#define WDGIF_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(WDGIF_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGIF_STOP_SEC_CODE
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched WdgIf code section"
 #endif
 #undef WDGIF_MEMMAP_CODE_ACTIVE
-#undef WDGIF_CODE
+#undef WDGIF_SEC_CODE
 #else
 #error "WdgIf_MemMap requires exactly one supported marker"
 #endif

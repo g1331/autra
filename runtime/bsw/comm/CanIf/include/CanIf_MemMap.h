@@ -27,7 +27,7 @@
 #error "Nested CanIf memory section"
 #endif
 #define CANIF_MEMMAP_VAR_ACTIVE
-#define CANIF_VAR_CLEARED MEMMAP_DATA(".bss")
+#define CANIF_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched CanIf cleared-variable section"
 #endif
 #undef CANIF_MEMMAP_VAR_ACTIVE
-#undef CANIF_VAR_CLEARED
+#undef CANIF_SEC_VAR_CLEARED
 #elif defined(CANIF_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANIF_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested CanIf memory section"
 #endif
 #define CANIF_MEMMAP_CODE_ACTIVE
-#define CANIF_CODE MEMMAP_CODE(".text")
+#define CANIF_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(CANIF_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANIF_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched CanIf code section"
 #endif
 #undef CANIF_MEMMAP_CODE_ACTIVE
-#undef CANIF_CODE
+#undef CANIF_SEC_CODE
 #else
 #error "CanIf_MemMap requires exactly one supported marker"
 #endif

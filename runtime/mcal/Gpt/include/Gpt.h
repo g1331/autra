@@ -128,7 +128,7 @@ typedef struct
  * Reentrancy: Reentrant.
  * Ownership: Caller owns VersionInfoPtr; no pointer is retained.
  */
-GPT_CODE void Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
+GPT_SEC_CODE void Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
 
 /** Initialize the GPT driver and all configured timer channels (SWS_Gpt_00280).
  * @param[in] ConfigPtr Immutable configuration set borrowed until Gpt_DeInit.
@@ -139,7 +139,7 @@ GPT_CODE void Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows ConfigPtr and its channel array until Gpt_DeInit.
  */
-GPT_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr);
+GPT_SEC_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr);
 
 /** Deinitialize the GPT driver when no channel is running (SWS_Gpt_00281).
  * @par Return
@@ -149,7 +149,7 @@ GPT_CODE void Gpt_Init(const Gpt_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: Releases the borrowed configuration pointer on success.
  */
-GPT_CODE void Gpt_DeInit(void);
+GPT_SEC_CODE void Gpt_DeInit(void);
 
 /** Return the ticks elapsed since the last start or continuous reload (SWS_Gpt_00282).
  * @param[in] Channel Configured numeric GPT channel identifier.
@@ -159,7 +159,7 @@ GPT_CODE void Gpt_DeInit(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel);
+GPT_SEC_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel);
 
 /** Return the ticks remaining until the target time is reached (SWS_Gpt_00283).
  * @param[in] Channel Configured numeric GPT channel identifier.
@@ -169,7 +169,7 @@ GPT_CODE Gpt_ValueType Gpt_GetTimeElapsed(Gpt_ChannelType Channel);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel);
+GPT_SEC_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel);
 
 /** Start a configured timer channel with the requested target ticks (SWS_Gpt_00284).
  * @param[in] Channel Configured numeric GPT channel identifier.
@@ -181,7 +181,7 @@ GPT_CODE Gpt_ValueType Gpt_GetTimeRemaining(Gpt_ChannelType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value);
+GPT_SEC_CODE void Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value);
 
 /** Stop a running timer channel without clearing its elapsed snapshot (SWS_Gpt_00285).
  * @param[in] Channel Configured numeric GPT channel identifier.
@@ -192,7 +192,7 @@ GPT_CODE void Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_StopTimer(Gpt_ChannelType Channel);
+GPT_SEC_CODE void Gpt_StopTimer(Gpt_ChannelType Channel);
 
 /** Enable expiry notification callbacks for a timer channel (SWS_Gpt_00286).
  * @param[in] Channel Configured numeric GPT channel with a non-NULL notification.
@@ -203,7 +203,7 @@ GPT_CODE void Gpt_StopTimer(Gpt_ChannelType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_EnableNotification(Gpt_ChannelType Channel);
+GPT_SEC_CODE void Gpt_EnableNotification(Gpt_ChannelType Channel);
 
 /** Disable expiry notification callbacks for a timer channel (SWS_Gpt_00287).
  * @param[in] Channel Configured numeric GPT channel with a non-NULL notification.
@@ -214,7 +214,7 @@ GPT_CODE void Gpt_EnableNotification(Gpt_ChannelType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_DisableNotification(Gpt_ChannelType Channel);
+GPT_SEC_CODE void Gpt_DisableNotification(Gpt_ChannelType Channel);
 
 /** Select normal or sleep operating mode for the GPT driver (SWS_Gpt_00288).
  * @param[in] Mode GPT_MODE_NORMAL or GPT_MODE_SLEEP.
@@ -225,7 +225,7 @@ GPT_CODE void Gpt_DisableNotification(Gpt_ChannelType Channel);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void Gpt_SetMode(Gpt_ModeType Mode);
+GPT_SEC_CODE void Gpt_SetMode(Gpt_ModeType Mode);
 
 #define GPT_STOP_SEC_CODE
 #include "Gpt_MemMap.h"

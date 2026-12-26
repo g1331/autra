@@ -25,7 +25,7 @@
 #error "Nested Xcp memory section"
 #endif
 #define XCP_MEMMAP_VAR_ACTIVE
-#define XCP_VAR_CLEARED MEMMAP_DATA(".bss")
+#define XCP_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(XCP_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef XCP_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -33,7 +33,7 @@
 #error "Unmatched Xcp cleared-variable section"
 #endif
 #undef XCP_MEMMAP_VAR_ACTIVE
-#undef XCP_VAR_CLEARED
+#undef XCP_SEC_VAR_CLEARED
 #elif defined(XCP_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef XCP_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -42,7 +42,7 @@
 #endif
 #define XCP_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define XCP_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(XCP_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef XCP_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -51,7 +51,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef XCP_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef XCP_SEC_CONFIG_DATA
 #elif defined(XCP_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef XCP_START_SEC_CODE
@@ -59,7 +59,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested Xcp memory section"
 #endif
 #define XCP_MEMMAP_CODE_ACTIVE
-#define XCP_CODE MEMMAP_CODE(".text")
+#define XCP_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(XCP_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef XCP_STOP_SEC_CODE
@@ -67,7 +67,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched Xcp code section"
 #endif
 #undef XCP_MEMMAP_CODE_ACTIVE
-#undef XCP_CODE
+#undef XCP_SEC_CODE
 #else
 #error "Xcp_MemMap requires exactly one supported marker"
 #endif

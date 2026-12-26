@@ -75,7 +75,7 @@
  * Reentrancy: Non-reentrant for the same channel.
  * Ownership: Configuration and objects have static lifetime.
  */
-XCP_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr);
+XCP_SEC_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr);
 
 /** Accept one command.
  * @param[in] RxPduId Receive handle.
@@ -87,7 +87,7 @@ XCP_CODE void Xcp_Init(const Xcp_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant for the same channel.
  * Ownership: Borrowed data are consumed before return.
  */
-XCP_CODE void Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+XCP_SEC_CODE void Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Release the outstanding response.
  * @param[in] TxPduId Transmit handle.
@@ -99,7 +99,7 @@ XCP_CODE void Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
  * Reentrancy: Non-reentrant for the same channel.
  * Ownership: Borrowed data are consumed before return.
  */
-XCP_CODE void Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+XCP_SEC_CODE void Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #define XCP_STOP_SEC_CODE
 #include "Xcp_MemMap.h"

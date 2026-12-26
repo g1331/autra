@@ -74,7 +74,7 @@ fn void_prototype(placement: &str, symbol: &str, purpose: &str, conditions: [&st
 
 fn area_prototypes(module: &str, area: &str) -> String {
     let enter = void_prototype(
-        "RTE_Rte_CODE",
+        "RTE_Rte_SEC_CODE",
         &format!("SchM_Enter_{module}_{area}_STATE"),
         &format!("Enter {area}_STATE (SWS_Rte_07250); this module's area nests with none."),
         [
@@ -85,7 +85,7 @@ fn area_prototypes(module: &str, area: &str) -> String {
         ],
     );
     let exit = void_prototype(
-        "RTE_Rte_CODE",
+        "RTE_Rte_SEC_CODE",
         &format!("SchM_Exit_{module}_{area}_STATE"),
         &format!("Leave {area}_STATE (SWS_Rte_07253)."),
         [
@@ -186,7 +186,7 @@ pub(super) fn emit_rte_and_dcm_headers(
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: Handle passed by value.
  */
-RTE_{partition}_CALLOUT_CODE void {symbol}(CbkHandleIdType handle);
+RTE_{partition}_SEC_CALLOUT_CODE void {symbol}(CbkHandleIdType handle);
 "#
             ));
         }
@@ -214,7 +214,7 @@ RTE_{partition}_CALLOUT_CODE void {symbol}(CbkHandleIdType handle);
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: COM retains the buffer until return.
  */
-RTE_{partition}_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType *info);
+RTE_{partition}_SEC_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType *info);
 "#
             ));
         }
@@ -243,11 +243,11 @@ RTE_{partition}_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType
             ),
             outputs::Edit::Once(
                 "void Rte_COMCbk(",
-                &format!("RTE_{partition}_CALLOUT_CODE void Rte_COMCbk("),
+                &format!("RTE_{partition}_SEC_CALLOUT_CODE void Rte_COMCbk("),
             ),
             outputs::Edit::Once(
                 "void Rte_COMCbkRxTOut(",
-                &format!("RTE_{partition}_CALLOUT_CODE void Rte_COMCbkRxTOut("),
+                &format!("RTE_{partition}_SEC_CALLOUT_CODE void Rte_COMCbkRxTOut("),
             ),
             outputs::Edit::Once(
                 "#ifdef __cplusplus\n}\n",
@@ -311,14 +311,14 @@ RTE_{partition}_CALLOUT_CODE boolean {hook}(PduIdType id, {qualifier}PduInfoType
 {}
 "#,
             c_layout::signature(
-                "RTE_CODE Std_ReturnType",
+                "RTE_SEC_CODE Std_ReturnType",
                 &format!("SchM_Switch_Dcm_{authentication_group}"),
                 &[format!("Rte_ModeType_{authentication_group} mode")],
                 ";",
                 true,
             ),
             c_layout::signature(
-                &format!("RTE_CODE Rte_ModeType_{authentication_group}"),
+                &format!("RTE_SEC_CODE Rte_ModeType_{authentication_group}"),
                 &format!("SchM_Mode_Dcm_{authentication_group}"),
                 &["void".to_owned()],
                 ";",
@@ -603,7 +603,7 @@ pub(super) fn emit_schm_and_target_headers(
             "FiM" => code_prototypes(
                 module,
                 &main_prototype(
-                    "FIM_CODE",
+                    "FIM_SEC_CODE",
                     "FiM_MainFunction",
                     "Poll configured Dem monitors in cyclic mode.",
                 ),
@@ -611,7 +611,7 @@ pub(super) fn emit_schm_and_target_headers(
             "Dem" => code_prototypes(
                 module,
                 &main_prototype(
-                    "DEM_CODE",
+                    "DEM_SEC_CODE",
                     "Dem_MainFunction",
                     "Process queued UDS changes, monitor initialization and NvM writes.",
                 ),
@@ -619,7 +619,7 @@ pub(super) fn emit_schm_and_target_headers(
             "CanTp" => code_prototypes(
                 module,
                 &main_prototype(
-                    "CANTP_CODE",
+                    "CANTP_SEC_CODE",
                     "CanTp_MainFunction",
                     "Advance transport timers and pending segmented transfers.",
                 ),
@@ -631,7 +631,7 @@ pub(super) fn emit_schm_and_target_headers(
                     .iter()
                     .map(|channel| {
                         main_prototype(
-                            "RTE_ComM_CODE",
+                            "RTE_ComM_SEC_CODE",
                             &channel.main_symbol,
                             "Advance the channel hold timer and retry pending bus-mode requests.",
                         )
@@ -664,7 +664,7 @@ pub(super) fn emit_schm_and_target_headers(
                 area_prototypes("Com", "COM"),
                 code_prototypes(
                     "Com",
-                    &format!("{}{}", main_prototype("RTE_Com_CODE", &com.receive_main.symbol, "Advance Rx deadlines and publish pending reception/timeout notifications."), main_prototype("RTE_Com_CODE", &com.transmit_main.symbol, "Snapshot each enabled periodic Tx PDU and request its transmission once."))
+                    &format!("{}{}", main_prototype("RTE_Com_SEC_CODE", &com.receive_main.symbol, "Advance Rx deadlines and publish pending reception/timeout notifications."), main_prototype("RTE_Com_SEC_CODE", &com.transmit_main.symbol, "Snapshot each enabled periodic Tx PDU and request its transmission once."))
                 )
             ),
         ),

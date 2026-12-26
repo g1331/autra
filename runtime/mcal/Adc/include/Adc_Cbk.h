@@ -50,7 +50,7 @@
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE Std_ReturnType Adc_SetVirtualChannelValue(Adc_ChannelType ChannelId, Adc_ValueGroupType Value);
+ADC_SEC_CODE Std_ReturnType Adc_SetVirtualChannelValue(Adc_ChannelType ChannelId, Adc_ValueGroupType Value);
 
 /** Complete one deterministic virtual conversion round for an active ADC channel group.
  * @param[in] Group Configured numeric ADC group identifier.
@@ -60,7 +60,7 @@ ADC_CODE Std_ReturnType Adc_SetVirtualChannelValue(Adc_ChannelType ChannelId, Ad
  * Reentrancy: Reentrant for different groups.
  * Ownership: Writes into the caller-registered result buffer; invokes notification outside lock.
  */
-ADC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group);
+ADC_SEC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group);
 
 /** Clear all virtual ADC channel input samples back to zero.
  * @par Return
@@ -70,7 +70,7 @@ ADC_CODE Std_ReturnType Adc_CompleteVirtualGroupConversion(Adc_GroupType Group);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-ADC_CODE void Adc_ResetVirtualChannels(void);
+ADC_SEC_CODE void Adc_ResetVirtualChannels(void);
 
 #define ADC_STOP_SEC_CODE
 #include "Adc_MemMap.h"

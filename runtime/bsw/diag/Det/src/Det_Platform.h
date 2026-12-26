@@ -55,7 +55,7 @@
  * Reentrancy: Independent across threads; recursive entry returns FALSE.
  * Ownership: The thread-local marker lasts until the execution context stops.
  */
-DET_CODE boolean Det_PlatformEnterDevelopmentReport(void);
+DET_SEC_CODE boolean Det_PlatformEnterDevelopmentReport(void);
 
 /** Stop execution after development reporting.
  * @par Return
@@ -66,7 +66,7 @@ DET_CODE boolean Det_PlatformEnterDevelopmentReport(void);
  * Reentrancy: Concurrent calls stop the same ECU.
  * Ownership: No parameters or retained storage.
  */
-DET_CODE void Det_PlatformHalt(void);
+DET_SEC_CODE void Det_PlatformHalt(void);
 
 #define DET_STOP_SEC_CODE
 #include "Det_MemMap.h"

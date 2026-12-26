@@ -495,7 +495,7 @@ fn generate_with_app(
         .replace("        (void)Rte_Write_Value_Value(value);\n", "");
     let (application, callbacks) = if let Some(client) = client {
         (application.replace("        (void)Rte_Write_TxValue_Value(value);", "        Client_Command(value);")
-            .replace("Ingress_CODE void Ingress_Periodic(void)", "static void Client_Command(uint32 value);\nIngress_CODE void Ingress_Periodic(void)"), client)
+            .replace("Ingress_SEC_CODE void\nIngress_Periodic(void)", "static void Client_Command(uint32 value);\nIngress_SEC_CODE void\nIngress_Periodic(void)"), client)
     } else {
         (application, RAW_APP)
     };

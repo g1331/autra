@@ -103,9 +103,9 @@ typedef struct
 #define LINSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinSM_MemMap.h"
 /** Active LinSM configuration pointer; protected by LINSM_STATE, set by LinSM_Init. */
-static const LinSM_ConfigType *linsm_config LINSM_VAR_CLEARED;
+static const LinSM_ConfigType *linsm_config LINSM_SEC_VAR_CLEARED;
 /** Per-channel LinSM runtime state; protected by LINSM_STATE, reset by LinSM_Init. */
-static LinSM_ChannelStateType linsm_states[LINSM_MAX_CHANNELS] LINSM_VAR_CLEARED;
+static LinSM_ChannelStateType linsm_states[LINSM_MAX_CHANNELS] LINSM_SEC_VAR_CLEARED;
 #define LINSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinSM_MemMap.h"
 
@@ -123,7 +123,7 @@ static LinSM_ChannelStateType linsm_states[LINSM_MAX_CHANNELS] LINSM_VAR_CLEARED
 #define LINSM_START_SEC_CODE
 #include "LinSM_MemMap.h"
 
-static LINSM_CODE void
+static LINSM_SEC_CODE void
 linsm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != LINSM_ERROR_NONE))
@@ -132,7 +132,7 @@ linsm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
     }
 }
 
-static LINSM_CODE boolean
+static LINSM_SEC_CODE boolean
 linsm_valid_config(const LinSM_ConfigType *cfg)
 {
     boolean ok = (cfg != NULL_PTR) && (cfg->channels != NULL_PTR) && (cfg->channel_count != 0u) &&
@@ -151,7 +151,7 @@ linsm_valid_config(const LinSM_ConfigType *cfg)
     return ok;
 }
 
-static LINSM_CODE uint8
+static LINSM_SEC_CODE uint8
 linsm_find_slot(const LinSM_ConfigType *cfg, NetworkHandleType network)
 {
     uint8 slot = LINSM_MAX_CHANNELS;
@@ -169,7 +169,7 @@ linsm_find_slot(const LinSM_ConfigType *cfg, NetworkHandleType network)
     return slot;
 }
 
-static LINSM_CODE void
+static LINSM_SEC_CODE void
 linsm_notify_mode(
     LinSM_ComMModeIndicationType  comm_cb,
     LinSM_BswMStateIndicationType bswm_cb,
@@ -187,7 +187,7 @@ linsm_notify_mode(
     }
 }
 
-static LINSM_CODE void
+static LINSM_SEC_CODE void
 linsm_tick_channel_locked(uint8 slot, LinSM_TimeoutActionType *action)
 {
     const LinSM_ChannelConfigType *ch = &linsm_config->channels[slot];
@@ -234,7 +234,7 @@ linsm_tick_channel_locked(uint8 slot, LinSM_TimeoutActionType *action)
 #define LINSM_START_SEC_CODE
 #include "LinSM_MemMap.h"
 
-LINSM_CODE void
+LINSM_SEC_CODE void
 LinSM_Init(const LinSM_ConfigType *ConfigPtr)
 {
     boolean det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
@@ -266,7 +266,7 @@ LinSM_Init(const LinSM_ConfigType *ConfigPtr)
     linsm_report_det(det_enabled, LINSM_INIT_ID, det_error);
 }
 
-LINSM_CODE void
+LINSM_SEC_CODE void
 LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
@@ -290,7 +290,7 @@ LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-LINSM_CODE void
+LINSM_SEC_CODE void
 LinSM_MainFunction(void)
 {
     LinSM_TimeoutActionType          actions[LINSM_MAX_CHANNELS];
@@ -350,7 +350,7 @@ LinSM_MainFunction(void)
     }
 }
 
-LINSM_CODE Std_ReturnType
+LINSM_SEC_CODE Std_ReturnType
 LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode)
 {
     Std_ReturnType        status      = E_NOT_OK;
@@ -436,7 +436,7 @@ LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode)
     return status;
 }
 
-LINSM_CODE Std_ReturnType
+LINSM_SEC_CODE Std_ReturnType
 LinSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *mode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -476,7 +476,7 @@ LinSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *mode)
     return status;
 }
 
-LINSM_CODE Std_ReturnType
+LINSM_SEC_CODE Std_ReturnType
 LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -536,7 +536,7 @@ LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule)
     return status;
 }
 
-LINSM_CODE void
+LINSM_SEC_CODE void
 LinSM_WakeupConfirmation(NetworkHandleType network, boolean success)
 {
     boolean                       det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
@@ -584,7 +584,7 @@ LinSM_WakeupConfirmation(NetworkHandleType network, boolean success)
     linsm_report_det(det_enabled, LINSM_WAKEUP_CONFIRM_ID, det_error);
 }
 
-LINSM_CODE void
+LINSM_SEC_CODE void
 LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success)
 {
     boolean                          det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
@@ -637,7 +637,7 @@ LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success)
     linsm_report_det(det_enabled, LINSM_GOTO_SLEEP_CONFIRM_ID, det_error);
 }
 
-LINSM_CODE void
+LINSM_SEC_CODE void
 LinSM_ScheduleRequestConfirmation(NetworkHandleType network, LinIf_SchHandleType ScheduleTableIdx)
 {
     boolean                          det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
@@ -679,7 +679,7 @@ LinSM_ScheduleRequestConfirmation(NetworkHandleType network, LinIf_SchHandleType
     linsm_report_det(det_enabled, LINSM_SCHEDULE_CONFIRM_ID, det_error);
 }
 
-LINSM_CODE Std_ReturnType
+LINSM_SEC_CODE Std_ReturnType
 LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state)
 {
     Std_ReturnType status = E_NOT_OK;

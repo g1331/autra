@@ -329,16 +329,16 @@ pub(crate) fn receiver_application(group: bool) -> String {
     let code = r#"#include "Rte_Ingress.h"
 #define Ingress_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Ingress_MemMap.h"
-static boolean received_event Ingress_VAR_CLEARED_UNSPECIFIED;
+static boolean received_event Ingress_SEC_VAR_CLEARED_UNSPECIFIED;
 #define Ingress_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Ingress_MemMap.h"
 #define Ingress_START_SEC_CODE
 #include "Ingress_MemMap.h"
-Ingress_CODE void Ingress_OnReceive(void)
+Ingress_SEC_CODE void Ingress_OnReceive(void)
 {
     received_event = TRUE;
 }
-Ingress_CODE void Ingress_Periodic(void)
+Ingress_SEC_CODE void Ingress_Periodic(void)
 {
 @SAMPLE@
     value |= (uint32)status << 24u;
@@ -347,7 +347,7 @@ Ingress_CODE void Ingress_Periodic(void)
     }
     (void)Rte_Write_TxValue_Value(value);
 }
-Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
+Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
 {
     data[0] = 0u;
     data[1] = 0u;

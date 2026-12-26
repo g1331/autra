@@ -51,7 +51,7 @@
  * Reentrancy: reentrant; a bus request it causes is issued by one caller at a time.
  * Ownership: None.
  */
-COMM_CODE void ComM_DCM_ActiveDiagnostic(NetworkHandleType Channel);
+COMM_SEC_CODE void ComM_DCM_ActiveDiagnostic(NetworkHandleType Channel);
 
 /** Release the diagnostic demand (SWS_ComM_00874).
  * @param[in] Channel Configured channel; other channels are ignored.
@@ -62,7 +62,7 @@ COMM_CODE void ComM_DCM_ActiveDiagnostic(NetworkHandleType Channel);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-COMM_CODE void ComM_DCM_InactiveDiagnostic(NetworkHandleType Channel);
+COMM_SEC_CODE void ComM_DCM_InactiveDiagnostic(NetworkHandleType Channel);
 
 #define COMM_STOP_SEC_CODE
 #include "ComM_MemMap.h"

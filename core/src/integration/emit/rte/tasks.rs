@@ -33,8 +33,8 @@ pub(super) fn server(
     let mut declarations = format!(
         r#"/* Single client publishes before dispatch. The higher priority server
  * completes the response before the client resumes. Cleared on allocation. */
-static boolean {name}_pending RTE_Rte_VAR_CLEARED_UNSPECIFIED;
-static Std_ReturnType {name}_result RTE_Rte_VAR_CLEARED_UNSPECIFIED;
+static boolean {name}_pending RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;
+static Std_ReturnType {name}_result RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;
 "#
     );
     let mut request = String::new();
@@ -52,7 +52,7 @@ static Std_ReturnType {name}_result RTE_Rte_VAR_CLEARED_UNSPECIFIED;
         let array = composition.array_types.values().any(|t| t == ty);
         let pointer = arg.native_type.contains('*');
         declarations.push_str(&format!(
-            "static {ty} {slot} RTE_Rte_VAR_CLEARED_UNSPECIFIED;\n"
+            "static {ty} {slot} RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;\n"
         ));
         if pointer || array {
             checks.push_str(&format!(

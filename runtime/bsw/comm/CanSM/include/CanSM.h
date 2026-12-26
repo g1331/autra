@@ -150,7 +150,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Retained for the initialized lifetime.
  */
-CANSM_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
+CANSM_SEC_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
 
 /** Request a network mode for the next state machine step.
  * @param[in] network Configured ComM channel handle.
@@ -161,7 +161,7 @@ CANSM_CODE void CanSM_Init(const CanSM_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode);
+CANSM_SEC_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode);
 
 /** Read the current indicated communication mode.
  * @param[in] network Configured ComM channel handle.
@@ -172,7 +172,7 @@ CANSM_CODE Std_ReturnType CanSM_RequestComMode(NetworkHandleType network, ComM_M
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
+CANSM_SEC_CODE Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr);
 
 /** Notify a completed CanIf mode request (SWS_CanSM_00399).
  * @param[in] TransceiverId Abstract CanIf handle.
@@ -184,7 +184,7 @@ CANSM_CODE Std_ReturnType CanSM_GetCurrentComMode(NetworkHandleType network, Com
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode);
+CANSM_SEC_CODE void CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode);
 
 /** Validate a wake flag completion (SWS_CanSM_00416). Non-PN networks never wait for one.
  * @param[in] Transceiver Abstract CanIf handle.
@@ -195,7 +195,7 @@ CANSM_CODE void CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_Trc
  * Reentrancy: Reentrant for different transceivers.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver);
+CANSM_SEC_CODE void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver);
 
 /** Record bus-off after CanIf has blocked transmission.
  * @param[in] ControllerId Configured abstract CanIf controller.
@@ -206,7 +206,7 @@ CANSM_CODE void CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId);
+CANSM_SEC_CODE void CanSM_ControllerBusOff(uint8 ControllerId);
 
 /** Record the current controller mode after a transition.
  * @param[in] ControllerId Configured abstract CanIf controller.
@@ -218,7 +218,7 @@ CANSM_CODE void CanSM_ControllerBusOff(uint8 ControllerId);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
+CANSM_SEC_CODE void CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode);
 
 /** Read the count of consecutive bus-off incidents in the current recovery.
  * @param[in] network Configured ComM channel handle.
@@ -229,7 +229,7 @@ CANSM_CODE void CanSM_ControllerModeIndication(uint8 ControllerId, Can_Controlle
  * Reentrancy: reentrant.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType CanSM_GetBusOffCount(NetworkHandleType network, uint8 *count);
+CANSM_SEC_CODE Std_ReturnType CanSM_GetBusOffCount(NetworkHandleType network, uint8 *count);
 
 /** Release the configuration once all networks have completed shutdown.
  * @par Return
@@ -239,7 +239,7 @@ CANSM_CODE Std_ReturnType CanSM_GetBusOffCount(NetworkHandleType network, uint8 
  * Reentrancy: Non-reentrant.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_DeInit(void);
+CANSM_SEC_CODE void CanSM_DeInit(void);
 
 /** Request a baud rate change in full communication.
  * @param[in] Network Configured ComM network handle.
@@ -250,7 +250,7 @@ CANSM_CODE void CanSM_DeInit(void);
  * Reentrancy: Reentrant for distinct instances.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network, uint16 BaudRateConfigID);
+CANSM_SEC_CODE Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network, uint16 BaudRateConfigID);
 
 /** Change online PDU paths to passive operation or restore them.
  * @param[in] CanSM_Passive TRUE to suppress physical transmission.
@@ -260,7 +260,7 @@ CANSM_CODE Std_ReturnType CanSM_SetBaudrate(NetworkHandleType Network, uint16 Ba
  * Reentrancy: Non-reentrant.
  * Ownership: No pointer retained.
  */
-CANSM_CODE Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive);
+CANSM_SEC_CODE Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive);
 
 /** Schedule a controller restart for a transmit timeout.
  * @param[in] Channel ComM network with a transmit timeout.
@@ -271,7 +271,7 @@ CANSM_CODE Std_ReturnType CanSM_SetEcuPassive(boolean CanSM_Passive);
  * Reentrancy: Reentrant for distinct instances.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_TxTimeoutException(NetworkHandleType Channel);
+CANSM_SEC_CODE void CanSM_TxTimeoutException(NetworkHandleType Channel);
 
 /** Forward controller PN availability to CanNm when configured.
  * @param[in] ControllerId Abstract CanIf controller.
@@ -282,7 +282,7 @@ CANSM_CODE void CanSM_TxTimeoutException(NetworkHandleType Channel);
  * Reentrancy: Reentrant for distinct instances.
  * Ownership: No pointer retained.
  */
-CANSM_CODE void CanSM_ConfirmCtrlPnAvailability(uint8 ControllerId);
+CANSM_SEC_CODE void CanSM_ConfirmCtrlPnAvailability(uint8 ControllerId);
 
 #define CANSM_STOP_SEC_CODE
 #include "CanSM_MemMap.h"

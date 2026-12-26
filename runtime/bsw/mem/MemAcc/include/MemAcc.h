@@ -103,7 +103,7 @@ typedef struct
 #define MEMACC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 /** Active pre-compile configuration provided by MemAcc_PBcfg.c when generated. */
-extern const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Config;
+extern const MEMACC_SEC_CONFIG_DATA MemAcc_ConfigType MemAcc_Config;
 #define MEMACC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 
@@ -123,7 +123,7 @@ extern const MEMACC_CONFIG_DATA_PREBUILD_UNSPECIFIED MemAcc_ConfigType MemAcc_Co
  * Reentrancy: Non-reentrant.
  * Ownership: Borrows ConfigPtr and its sub-tables until MemAcc_DeInit.
  */
-MEMACC_CODE void MemAcc_Init(const MemAcc_ConfigType *ConfigPtr);
+MEMACC_SEC_CODE void MemAcc_Init(const MemAcc_ConfigType *ConfigPtr);
 
 /** De-initialize MemAcc and release address area bindings (SWS_MemAcc_10041).
  * @par Return
@@ -133,7 +133,7 @@ MEMACC_CODE void MemAcc_Init(const MemAcc_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: Releases borrowed configuration pointer.
  */
-MEMACC_CODE void MemAcc_DeInit(void);
+MEMACC_SEC_CODE void MemAcc_DeInit(void);
 
 /** Cancel an ongoing asynchronous job on the given address area (SWS_MemAcc_10018).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -144,7 +144,7 @@ MEMACC_CODE void MemAcc_DeInit(void);
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId);
+MEMACC_SEC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId);
 
 /** Return the consolidated result of the last job on an address area (SWS_MemAcc_10019).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -154,7 +154,7 @@ MEMACC_CODE void MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE MemAcc_JobResultType MemAcc_GetJobResult(MemAcc_AddressAreaIdType AddressAreaId);
+MEMACC_SEC_CODE MemAcc_JobResultType MemAcc_GetJobResult(MemAcc_AddressAreaIdType AddressAreaId);
 
 /** Return whether an address area currently has a pending job (SWS_MemAcc_10040).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -164,7 +164,7 @@ MEMACC_CODE MemAcc_JobResultType MemAcc_GetJobResult(MemAcc_AddressAreaIdType Ad
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE MemAcc_JobStatusType MemAcc_GetJobStatus(MemAcc_AddressAreaIdType AddressAreaId);
+MEMACC_SEC_CODE MemAcc_JobStatusType MemAcc_GetJobStatus(MemAcc_AddressAreaIdType AddressAreaId);
 
 /** Return the number of bytes processed in the current or last job (SWS_MemAcc_10021).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -174,7 +174,7 @@ MEMACC_CODE MemAcc_JobStatusType MemAcc_GetJobStatus(MemAcc_AddressAreaIdType Ad
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE MemAcc_LengthType MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType AddressAreaId);
+MEMACC_SEC_CODE MemAcc_LengthType MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType AddressAreaId);
 
 /** Query geometry and hardware binding of the sub-area containing Address (SWS_MemAcc_10020).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -186,7 +186,7 @@ MEMACC_CODE MemAcc_LengthType MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType
  * Reentrancy: Reentrant.
  * Ownership: Caller owns MemoryInfoPtr; no pointer is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_GetMemoryInfo(
+MEMACC_SEC_CODE Std_ReturnType MemAcc_GetMemoryInfo(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       Address,
     MemAcc_MemoryInfoType   *MemoryInfoPtr);
@@ -201,7 +201,7 @@ MEMACC_CODE Std_ReturnType MemAcc_GetMemoryInfo(
  * Reentrancy: Reentrant.
  * Ownership: Caller owns JobInfoPtr; no pointer is retained.
  */
-MEMACC_CODE void MemAcc_GetJobInfo(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobInfoType *JobInfoPtr);
+MEMACC_SEC_CODE void MemAcc_GetJobInfo(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobInfoType *JobInfoPtr);
 
 /** Trigger an asynchronous read from a logical address area (SWS_MemAcc_10023).
  * @param[in] AddressAreaId Configured address area identifier.
@@ -214,7 +214,7 @@ MEMACC_CODE void MemAcc_GetJobInfo(MemAcc_AddressAreaIdType AddressAreaId, MemAc
  * Reentrancy: Reentrant for different address areas.
  * Ownership: DestinationDataPtr must remain valid until job completion.
  */
-MEMACC_CODE Std_ReturnType MemAcc_Read(
+MEMACC_SEC_CODE Std_ReturnType MemAcc_Read(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       SourceAddress,
     MemAcc_DataType         *DestinationDataPtr,
@@ -231,7 +231,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Read(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: SourceDataPtr must remain stable until job completion.
  */
-MEMACC_CODE Std_ReturnType MemAcc_Write(
+MEMACC_SEC_CODE Std_ReturnType MemAcc_Write(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       TargetAddress,
     const MemAcc_DataType   *SourceDataPtr,
@@ -247,7 +247,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Write(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_Erase(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAddress, MemAcc_LengthType Length);
 
 /** Trigger an asynchronous comparison between memory and caller data (SWS_MemAcc_10026).
@@ -261,7 +261,7 @@ MemAcc_Erase(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAd
  * Reentrancy: Reentrant for different address areas.
  * Ownership: DataPtr must remain stable until job completion.
  */
-MEMACC_CODE Std_ReturnType MemAcc_Compare(
+MEMACC_SEC_CODE Std_ReturnType MemAcc_Compare(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       SourceAddress,
     const MemAcc_DataType   *DataPtr,
@@ -277,7 +277,7 @@ MEMACC_CODE Std_ReturnType MemAcc_Compare(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_BlankCheck(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAddress, MemAcc_LengthType Length);
 
 /** Trigger a hardware-specific service on the bound memory driver (SWS_MemAcc_10028).
@@ -292,7 +292,7 @@ MemAcc_BlankCheck(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Tar
  * Reentrancy: Reentrant for different address areas.
  * Ownership: Buffers remain valid until job completion.
  */
-MEMACC_CODE Std_ReturnType MemAcc_HwSpecificService(
+MEMACC_SEC_CODE Std_ReturnType MemAcc_HwSpecificService(
     MemAcc_AddressAreaIdType  AddressAreaId,
     MemAcc_HwIdType           HwId,
     MemAcc_MemHwServiceIdType HwServiceId,
@@ -310,7 +310,7 @@ MEMACC_CODE Std_ReturnType MemAcc_HwSpecificService(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_RequestLock(
+MEMACC_SEC_CODE Std_ReturnType MemAcc_RequestLock(
     MemAcc_AddressAreaIdType               AddressAreaId,
     MemAcc_AddressType                     Address,
     MemAcc_LengthType                      Length,
@@ -326,7 +326,7 @@ MEMACC_CODE Std_ReturnType MemAcc_RequestLock(
  * Reentrancy: Reentrant for different address areas.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_ReleaseLock(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Address, MemAcc_LengthType Length);
 
 /** Activate a configured hardware driver instance (SWS_MemAcc_10033).
@@ -338,7 +338,7 @@ MemAcc_ReleaseLock(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Ad
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
+MEMACC_SEC_CODE Std_ReturnType MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 
 /** Deactivate a configured hardware driver instance (SWS_MemAcc_10034).
  * @param[in] HeaderAddress Driver header address (0u for statically linked drivers).
@@ -349,7 +349,7 @@ MEMACC_CODE Std_ReturnType MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, 
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMACC_CODE Std_ReturnType MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
+MEMACC_SEC_CODE Std_ReturnType MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId);
 
 /** Advance active MemAcc address-area jobs and arbitration (SWS_MemAcc_10017).
  * @par Return
@@ -359,7 +359,7 @@ MEMACC_CODE Std_ReturnType MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress
  * Reentrancy: Non-reentrant.
  * Ownership: Retains active job buffers until lower driver operations complete.
  */
-MEMACC_CODE void MemAcc_MainFunction(void);
+MEMACC_SEC_CODE void MemAcc_MainFunction(void);
 
 #define MEMACC_STOP_SEC_CODE
 #include "MemAcc_MemMap.h"

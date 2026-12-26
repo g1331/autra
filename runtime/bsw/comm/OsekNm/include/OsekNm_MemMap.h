@@ -28,7 +28,7 @@
 #error "Nested OsekNm memory section"
 #endif
 #define OSEKNM_MEMMAP_VAR_ACTIVE
-#define OSEKNM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define OSEKNM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(OSEKNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OSEKNM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -36,7 +36,7 @@
 #error "Unmatched OsekNm cleared-variable section"
 #endif
 #undef OSEKNM_MEMMAP_VAR_ACTIVE
-#undef OSEKNM_VAR_CLEARED
+#undef OSEKNM_SEC_VAR_CLEARED
 #elif defined(OSEKNM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OSEKNM_START_SEC_CODE
@@ -44,7 +44,7 @@
 #error "Nested OsekNm memory section"
 #endif
 #define OSEKNM_MEMMAP_CODE_ACTIVE
-#define OSEKNM_CODE MEMMAP_CODE(".text")
+#define OSEKNM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(OSEKNM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef OSEKNM_STOP_SEC_CODE
@@ -52,7 +52,7 @@
 #error "Unmatched OsekNm code section"
 #endif
 #undef OSEKNM_MEMMAP_CODE_ACTIVE
-#undef OSEKNM_CODE
+#undef OSEKNM_SEC_CODE
 #else
 #error "OsekNm_MemMap requires exactly one supported marker"
 #endif

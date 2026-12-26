@@ -133,7 +133,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Retained for the initialized lifetime.
  */
-CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr);
+CANNM_SEC_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr);
 
 /** Start a sleeping channel without holding it awake.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -143,7 +143,7 @@ CANNM_CODE void CanNm_Init(const CanNm_ConfigType *cannmConfigPtr);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -158,7 +158,7 @@ CANNM_CODE Std_ReturnType CanNm_PassiveStartUp(NetworkHandleType nmChannelHandle
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle);
 
 /** Release the local communication request in an active configuration.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -168,7 +168,7 @@ CANNM_CODE Std_ReturnType CanNm_NetworkRequest(NetworkHandleType nmChannelHandle
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -184,7 +184,7 @@ CANNM_CODE Std_ReturnType CanNm_NetworkRelease(NetworkHandleType nmChannelHandle
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannelHandle);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -200,7 +200,7 @@ CANNM_CODE Std_ReturnType CanNm_RepeatMessageRequest(NetworkHandleType nmChannel
  * Reentrancy: Reentrant.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr);
 
 /** Read the sender of the last accepted NM PDU.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -211,7 +211,7 @@ CANNM_CODE Std_ReturnType CanNm_GetPduData(NetworkHandleType nmChannelHandle, ui
  * Reentrancy: Reentrant.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
 
 /** Read the configured local node identifier.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -222,7 +222,7 @@ CANNM_CODE Std_ReturnType CanNm_GetNodeIdentifier(NetworkHandleType nmChannelHan
  * Reentrancy: Reentrant.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
 
 /** Read the current network management state and mode.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -234,7 +234,7 @@ CANNM_CODE Std_ReturnType CanNm_GetLocalNodeIdentifier(NetworkHandleType nmChann
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE Std_ReturnType
+CANNM_SEC_CODE Std_ReturnType
 CanNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
 
 /** Accept a received network management PDU.
@@ -247,7 +247,7 @@ CanNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_M
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+CANNM_SEC_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -264,7 +264,7 @@ CANNM_CODE void CanNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfo
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+CANNM_SEC_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -279,7 +279,7 @@ CANNM_CODE void CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
  * Reentrancy: reentrant for different channels.
  * Ownership: None.
  */
-CANNM_CODE Std_ReturnType CanNm_DisableCommunication(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_DisableCommunication(NetworkHandleType nmChannelHandle);
 
 /** Enable NM transmission for CommunicationControl.
  * @param[in] nmChannelHandle Configured NM network.
@@ -289,7 +289,7 @@ CANNM_CODE Std_ReturnType CanNm_DisableCommunication(NetworkHandleType nmChannel
  * Reentrancy: reentrant for different channels.
  * Ownership: None.
  */
-CANNM_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelHandle);
 
 /** Apply the project-specific 0x28 NM receive policy.
  * @param[in] network Configured CAN network.
@@ -301,7 +301,7 @@ CANNM_CODE Std_ReturnType CanNm_EnableCommunication(NetworkHandleType nmChannelH
  * Reentrancy: reentrant for different channels.
  * Ownership: None.
  */
-CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
+CANNM_SEC_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
 
 /** Release the configuration when all networks sleep.
  * @par Return
@@ -311,7 +311,7 @@ CANNM_CODE void CanNm_SetRxDisabled(NetworkHandleType network, boolean disabled)
  * Reentrancy: Non-reentrant.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE void CanNm_DeInit(void);
+CANNM_SEC_CODE void CanNm_DeInit(void);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -328,7 +328,7 @@ CANNM_CODE void CanNm_DeInit(void);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -346,7 +346,7 @@ CANNM_CODE Std_ReturnType CanNm_SetUserData(NetworkHandleType nmChannelHandle, c
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -363,7 +363,7 @@ CANNM_CODE Std_ReturnType CanNm_GetUserData(NetworkHandleType nmChannelHandle, u
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -380,7 +380,7 @@ CANNM_CODE Std_ReturnType CanNm_TriggerTransmit(PduIdType TxPduId, PduInfoType *
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_RequestBusSynchronization(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE Std_ReturnType CanNm_RequestBusSynchronization(NetworkHandleType nmChannelHandle);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -399,7 +399,7 @@ CANNM_CODE Std_ReturnType CanNm_RequestBusSynchronization(NetworkHandleType nmCh
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType
+CANNM_SEC_CODE Std_ReturnType
 CanNm_CheckRemoteSleepIndication(NetworkHandleType nmChannelHandle, boolean *nmRemoteSleepIndPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
@@ -419,7 +419,7 @@ CanNm_CheckRemoteSleepIndication(NetworkHandleType nmChannelHandle, boolean *nmR
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_SetSleepReadyBit(NetworkHandleType nmChannelHandle, boolean nmSleepReadyBit);
+CANNM_SEC_CODE Std_ReturnType CanNm_SetSleepReadyBit(NetworkHandleType nmChannelHandle, boolean nmSleepReadyBit);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -437,7 +437,7 @@ CANNM_CODE Std_ReturnType CanNm_SetSleepReadyBit(NetworkHandleType nmChannelHand
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle);
+CANNM_SEC_CODE void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
@@ -455,7 +455,7 @@ CANNM_CODE void CanNm_ConfirmPnAvailability(NetworkHandleType nmChannelHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-CANNM_CODE Std_ReturnType CanNm_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+CANNM_SEC_CODE Std_ReturnType CanNm_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 #define CANNM_STOP_SEC_CODE
 #include "CanNm_MemMap.h"
 
