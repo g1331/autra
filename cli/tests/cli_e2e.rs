@@ -2046,3 +2046,51 @@ fn cli_import_ldf_rejects_unwritable_directory_as_io_error() {
     assert_eq!(result.status.code(), Some(3));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cli_validate_writes_relative_reports_only_under_safe_parents() {
+    let dir = temp_dir("relative-reports");
+    let (manifest, workspace) = create_dbc_project(&dir, "RelativeReports", false);
+    let cwd = dir.join("working");
+    fs::create_dir(&cwd).unwrap();
+    let validate = |report: &str| {
+        Command::new(autra_bin())
+            .current_dir(&cwd)
+            .arg("validate")
+            .arg(&manifest)
+            .args(["--report", report])
+            .output()
+            .unwrap()
+    };
+
+    let expected = workspace.validation_report().unwrap();
+    for report in ["out/sub/report.json", "out.sarif", "./report.json"] {
+        let result = validate(report);
+        assert_eq!(
+            result.status.code(),
+            Some(0),
+            "{report}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(String::from_utf8_lossy(&result.stdout).contains(&format!("wrote {report}")));
+        let bytes = fs::read(cwd.join(report)).unwrap();
+        if report.ends_with(".sarif") {
+            let sarif: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(sarif["version"], "2.1.0");
+        } else {
+            assert_eq!(
+                serde_json::from_slice::<ValidationReport>(&bytes).unwrap(),
+                expected
+            );
+        }
+    }
+    assert_eq!(validate("../escape/report.json").status.code(), Some(3));
+    assert!(!dir.join("escape").exists());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&dir, cwd.join("link")).unwrap();
+        assert_eq!(validate("link/new/report.json").status.code(), Some(3));
+        assert!(!dir.join("new").exists());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -773,26 +773,37 @@ pub fn export_validation_report_to_file(
             "backend.report.output_path_required"
         ));
     }
-    if output_path.exists() && output_path.is_dir() {
+    if output_path
+        .components()
+        .any(|part| matches!(part, std::path::Component::ParentDir))
+    {
+        return Err(crate::product_message!(
+            "backend.arxml.project.parent_traversal_forbidden"
+        ));
+    }
+    let resolved = if output_path.is_relative() {
+        std::env::current_dir()
+            .map_err(|error| error.to_string())?
+            .join(output_path)
+    } else {
+        output_path.to_owned()
+    };
+    if resolved.is_dir() {
         return Err(crate::product_message!(
             "backend.report.output_path_is_directory",
             "path" => output_path.display()
         ));
     }
-    // safe_path allows only a missing leaf. Skip missing normal components,
-    // stopping at any ".." or the first existing entry (including broken links).
-    for prefix in output_path.ancestors() {
-        if prefix.file_name().is_some()
-            && fs::symlink_metadata(prefix).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-        {
+    // safe_path permits only a missing leaf. Validate the nearest existing
+    // ancestor (including broken links) before creating any directories.
+    for prefix in resolved.ancestors() {
+        if fs::symlink_metadata(prefix).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
             continue;
         }
         safe_path(prefix, false)?;
         break;
     }
-    if let Some(parent) = output_path.parent()
-        && !parent.as_os_str().is_empty()
-    {
+    if let Some(parent) = resolved.parent() {
         fs::create_dir_all(parent).map_err(|err| {
             crate::product_message!(
                 "backend.report.write_failed",
@@ -801,12 +812,12 @@ pub fn export_validation_report_to_file(
             )
         })?;
     }
-    safe_path(output_path, true)?;
+    safe_path(&resolved, true)?;
 
     let report = build_validation_report(workspace)?;
     let rendered = report.render(format)?;
     let bytes = rendered.as_bytes();
-    fs::write(output_path, bytes).map_err(|err| {
+    fs::write(&resolved, bytes).map_err(|err| {
         crate::product_message!(
             "backend.report.write_failed",
             "path" => output_path.display(),
@@ -866,6 +877,22 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn report_path_preserves_the_callers_relative_spelling() {
+        let dir = temp_dir("relative");
+        let ws = create_sample_workspace(&dir, "Relative");
+        let relative = Path::new(".").join(dir.file_name().unwrap());
+        let path = relative.join("nested/report.json");
+        assert!(!relative.exists());
+        let outcome = ws
+            .export_validation_report(ReportFormat::Json, &path)
+            .unwrap();
+        assert_eq!(outcome.output_path, path.display().to_string());
+        assert_eq!(fs::metadata(&path).unwrap().len(), outcome.bytes_written);
+        fs::remove_dir_all(relative).unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

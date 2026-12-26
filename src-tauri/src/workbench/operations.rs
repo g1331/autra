@@ -68,22 +68,27 @@ impl Operation {
 
     pub fn commit_workspace_switch<T>(
         &self,
-        action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
+        prepare: impl FnOnce(&Workspace) -> Result<Workspace, autosar_config_core::LocalizedText>,
+        publish: impl FnOnce(&mut Session, Workspace) -> T,
     ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
         let _gate = self.state.operation.lock();
-        let reply = self.commit_locked(action)?;
-        // Retain the operation gate, but release the session before stopping
-        // the previous ECU and removing its managed directories.
+        let revision = {
+            let session = self.state.session.lock();
+            self.check_active(&session)?;
+            session.next_revision()?
+        };
+        let workspace = prepare(self.snapshot.workspace()?)?;
+        // Readers bypass the operation gate. Keep the old workspace visible
+        // until teardown finishes, without holding the session lock during stop.
         self.state.clear_testbench();
-        Ok(reply)
+        self.commit_locked(|session| {
+            session.revision = revision;
+            Ok(publish(session, workspace))
+        })
     }
 
-    fn commit_locked<T>(
-        &self,
-        action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
-    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
-        let mut session = self.state.session.lock();
-        self.state.check(&session, &self.snapshot.fingerprint)?;
+    fn check_active(&self, session: &Session) -> Result<(), autosar_config_core::LocalizedText> {
+        self.state.check(session, &self.snapshot.fingerprint)?;
         if !session
             .active
             .as_ref()
@@ -93,6 +98,15 @@ impl Operation {
                 "backend.workbench.operation_cancelled"
             ));
         }
+        Ok(())
+    }
+
+    fn commit_locked<T>(
+        &self,
+        action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
+        let mut session = self.state.session.lock();
+        self.check_active(&session)?;
         let value = action(&mut session)?;
         session.active = None;
         Ok(Reply {

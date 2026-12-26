@@ -308,40 +308,38 @@ pub(crate) fn run_save_as_project_previewed(
         autosar_config_core::product_message!("backend.operation.save_as_previewed_project"),
         OperationKind::Edit,
     )?;
-    operation.commit_workspace_switch(|session| {
-        let workspace = operation
-            .snapshot
-            .workspace()?
-            .save_as_project_previewed(&preview)?;
-        let view = workspace.view();
-        let manifest = workspace
-            .project_manifest_path()
-            .map(display_path_string)
-            .unwrap_or_else(|| {
-                display_path_string(&Path::new(&preview.directory).join(
-                    autosar_config_core::arxml::autra_manifest_file_name(&view.name),
-                ))
-            });
-        let project_dir = Path::new(&preview.directory);
-        session.invalidate()?;
-        state.restore_project_delivery_mode_locked(session, &workspace);
-        session.workspace = Some(Arc::new(workspace));
-        state.record_dialog_directory_locked(
-            session,
-            DialogDirectoryKind::Project,
-            project_dir.parent().unwrap_or(project_dir),
-        );
-        state.record_recent_locked(
-            session,
-            StoredRecentProject {
-                name: view.name.clone(),
-                path: manifest,
-                kind: RecentProjectKind::Manifest,
-                paths: Vec::new(),
-            },
-        );
-        Ok(view)
-    })
+    operation.commit_workspace_switch(
+        |workspace| workspace.save_as_project_previewed(&preview),
+        |session, workspace| {
+            let view = workspace.view();
+            let manifest = workspace
+                .project_manifest_path()
+                .map(display_path_string)
+                .unwrap_or_else(|| {
+                    display_path_string(&Path::new(&preview.directory).join(
+                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
+                    ))
+                });
+            let project_dir = Path::new(&preview.directory);
+            state.restore_project_delivery_mode_locked(session, &workspace);
+            session.workspace = Some(Arc::new(workspace));
+            state.record_dialog_directory_locked(
+                session,
+                DialogDirectoryKind::Project,
+                project_dir.parent().unwrap_or(project_dir),
+            );
+            state.record_recent_locked(
+                session,
+                StoredRecentProject {
+                    name: view.name.clone(),
+                    path: manifest,
+                    kind: RecentProjectKind::Manifest,
+                    paths: Vec::new(),
+                },
+            );
+            view
+        },
+    )
 }
 
 #[tauri::command]
@@ -440,8 +438,7 @@ pub(crate) async fn initialize_application_previewed(
 }
 
 #[cfg(all(test, unix))]
-#[test]
-fn save_as_clears_testbench_only_on_commit() {
+fn save_as_testbench() -> (std::path::PathBuf, Arc<AppState>, ProjectCreationPreview) {
     use crate::workbench::TestbenchArtifact;
     use autosar_config_core::integration::testbench::{
         TestbenchCatalog, TestbenchFreshness, TestbenchSessionState, VirtualEcuSession,
@@ -514,6 +511,20 @@ done
             managed_root: Some(build.clone()),
         });
     }
+    (root, state, preview)
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn save_as_clears_testbench_only_on_commit() {
+    use autosar_config_core::integration::testbench::{TestbenchFreshness, TestbenchSessionState};
+    use std::fs;
+
+    let (root, state, preview) = save_as_testbench();
+    let build = root.join("build");
+    let nv = root.join("nv");
+    let ecu = state.testbench_lock().session.clone().unwrap();
+    let caps = state.capabilities().unwrap();
     let mut stale = preview.clone();
     stale.name.push_str("Changed");
     assert!(run_save_as_project_previewed(&state, &caps.fingerprint, stale).is_err());
@@ -538,4 +549,49 @@ done
         TestbenchSessionState::Stopped
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn save_as_keeps_old_workspace_visible_until_testbench_teardown_finishes() {
+    use std::time::{Duration, Instant};
+
+    let (root, state, preview) = save_as_testbench();
+    let old = state.capabilities().unwrap().fingerprint;
+    let runtime = parking_lot::MutexGuard::mutex(&state.testbench_lock());
+    let ecu = runtime.lock().session.clone().unwrap();
+    let observed = std::thread::scope(|scope| {
+        // Hold the ECU lock so clear() stops inside stop_session with the
+        // runtime locked. No other thread accesses this isolated runtime.
+        let running = ecu.lock();
+        let switch = scope.spawn(|| run_save_as_project_previewed(&state, &old, preview));
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !runtime.is_locked() {
+            assert!(
+                !switch.is_finished() && Instant::now() < deadline,
+                "teardown never started"
+            );
+            std::thread::yield_now();
+        }
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = &state;
+        scope.spawn(move || {
+            let fingerprint = reader.capabilities().unwrap().fingerprint;
+            let read = reader
+                .read_workspace_with_target(&fingerprint, |ws, _| {
+                    Ok(ws.project_root().unwrap().to_owned())
+                })
+                .unwrap();
+            tx.send((fingerprint, read.value)).unwrap();
+        });
+        let read = rx.recv_timeout(Duration::from_secs(5));
+        drop(running);
+        switch.join().unwrap().unwrap();
+        read.unwrap()
+    });
+    assert_eq!(observed, (old.clone(), root.join("original")));
+    assert_ne!(state.capabilities().unwrap().fingerprint, old);
+    assert!(runtime.lock().session.is_none());
+    std::fs::remove_dir_all(root).unwrap();
 }
