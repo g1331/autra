@@ -250,8 +250,8 @@ impl Edit<'_> {
         let path = if let Some(n) = root {
             self.check(n, &v.name)?
         } else {
-            self.check(dsp, &v.name)?;
-            format!("{}/Security/{}", path_of(dsp), v.name)
+            let container = self.check(dsp, "Security")?;
+            self.check_path(&container, &v.name)?
         };
         let sec = format!("{DSP}/DcmDspSecurity");
         let d = format!("{sec}/DcmDspSecurityRow");

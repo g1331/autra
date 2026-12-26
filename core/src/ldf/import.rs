@@ -78,7 +78,7 @@ pub struct LdfImportPreview {
     pub ecuc_pdu_xml: String,
 }
 
-fn sanitize_short_name(raw: &str, fallback: &str) -> String {
+pub(super) fn sanitize_short_name(raw: &str, fallback: &str) -> String {
     let mut out = String::new();
     for ch in raw.chars() {
         if ch.is_ascii_alphanumeric() || ch == '_' {

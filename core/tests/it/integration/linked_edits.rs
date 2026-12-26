@@ -464,3 +464,48 @@ fn grid_fd_edits_preview_signal_and_diagnostic_trigger_writes() {
         .saved_integration_plan()
         .unwrap();
 }
+
+#[test]
+fn missing_diagnostic_length_blocks_linked_edit() {
+    let scratch = Scratch::new();
+    let mut sources = crate::support::multichannel::multichannel_diagnostic_sources();
+    xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| named(n, "ECUC-CONTAINER-VALUE", "DiagRequest"),
+        |xml| {
+            let start = xml.find("/CanIfRxPduDataLength</DEFINITION-REF>").unwrap();
+            let begin = xml[..start].rfind("<ECUC-NUMERICAL-PARAM-VALUE>").unwrap();
+            let end = "</ECUC-NUMERICAL-PARAM-VALUE>";
+            let mut result = xml.to_owned();
+            result.replace_range(
+                begin..start + xml[start..].find(end).unwrap() + end.len(),
+                "",
+            );
+            result
+        },
+    );
+    let workspace = live_pipeline_workspace(&scratch.0.join("minimum"), &sources);
+    let view = projection(&workspace);
+    let field = view
+        .fields
+        .iter()
+        .find(|f| {
+            f.definition
+                .definition_id
+                .ends_with("/CanIfRxPduDataLengthCheck")
+                && view
+                    .objects
+                    .iter()
+                    .any(|o| o.object_id == f.object_id && o.short_name == "DiagRequest")
+        })
+        .unwrap();
+    assert!(field.linked_edit.is_none());
+    assert!(workspace.inspect_integration().diagnostics.iter().any(|d| {
+        d.code == "MULTIPLICITY_LOWER"
+            && d.object.as_deref() == Some("/Configuration/CanIf/Config/DiagRequest")
+            && serde_json::to_string(&d.message)
+                .unwrap()
+                .contains("CanIfRxPduDataLength")
+    }));
+}

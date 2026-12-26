@@ -216,15 +216,8 @@ impl Workspace {
             }
         };
         if !x.removed.is_empty() {
-            if self
-                .snapshot
-                .opaque_values
-                .iter()
-                .any(|v| x.removed.iter().any(|path| v.contains(path)))
-            {
-                return Err(crate::product_message!(
-                    "backend.arxml.changes.opaque_extension_reference_impact_unknown"
-                ));
+            for path in &x.removed {
+                self.ensure_known_reference_impact(path)?;
             }
             if self
                 .snapshot

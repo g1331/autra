@@ -392,15 +392,8 @@ impl Workspace {
         let outcome = edit::plan_change(self, &docs, &projection, request)?;
 
         if !outcome.removed.is_empty() {
-            if self
-                .snapshot
-                .opaque_values
-                .iter()
-                .any(|value| outcome.removed.iter().any(|path| value.contains(path)))
-            {
-                return Err(crate::product_message!(
-                    "backend.arxml.changes.opaque_extension_reference_impact_unknown"
-                ));
+            for path in &outcome.removed {
+                self.ensure_known_reference_impact(path)?;
             }
             if self
                 .snapshot

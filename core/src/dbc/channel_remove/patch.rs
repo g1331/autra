@@ -164,7 +164,12 @@ pub(super) fn build_replacements(
             &mut patches_by_file,
         );
         if !remapped_rx_pdus.is_empty() {
-            sync_cannm_rx_pdu_ids(docs, removed_paths, &remapped_rx_pdus, &mut patches_by_file);
+            sync_cannm_rx_pdu_ids(
+                docs.iter(),
+                removed_paths,
+                &remapped_rx_pdus,
+                &mut patches_by_file,
+            );
         }
     }
 
@@ -290,13 +295,13 @@ fn compact_dense_driver_ids(
     remapped
 }
 
-fn sync_cannm_rx_pdu_ids(
-    docs: &[Document<'_>],
+pub(in crate::dbc) fn sync_cannm_rx_pdu_ids<'a, 'doc: 'a>(
+    docs: impl Iterator<Item = &'a Document<'doc>>,
     removed_paths: &BTreeSet<String>,
     remapped_rx_pdus: &BTreeMap<String, u32>,
     patches_by_file: &mut BTreeMap<usize, FilePatchSet>,
 ) {
-    for (file_idx, doc) in docs.iter().enumerate() {
+    for (file_idx, doc) in docs.enumerate() {
         for container in doc.descendants().filter(|n| {
             n.has_tag_name("ECUC-CONTAINER-VALUE") && definition_short(*n) == Some("CanNmRxPdu")
         }) {

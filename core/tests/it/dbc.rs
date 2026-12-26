@@ -2559,7 +2559,7 @@ SIG_VALTYPE_ 321 CmdAngle : 1;
         )
         .replace(
             "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleSpeed 40;",
-            "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleSpeed 80;",
+            "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleSpeed 0;",
         )
         .replace(
             "BA_ \"GenSigTimeoutTime\" SG_ 320 AxleTemp 40;",
@@ -2589,6 +2589,28 @@ SIG_VALTYPE_ 321 CmdAngle : 1;
         .unwrap();
     assert!(workspace.validate().unwrap().issues.is_empty());
     assert!(workspace.integration_plan().is_ok());
+
+    assert!(
+        workspace.export_dbc().unwrap().channels[0]
+            .contents
+            .contains("SG_ 320 AxleTemp 80;")
+    );
+
+    let saved = workspace.preview_save().unwrap();
+    let application = saved
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("application.arxml"))
+        .unwrap()
+        .after
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        application
+            .matches("<ALIVE-TIMEOUT>0.08</ALIVE-TIMEOUT>")
+            .count(),
+        2
+    );
 
     // Structural SIG_GROUP_ change via diff-merge: include StatusFlag into AxleGroup.
     let regrouped_dbc = in_place_dbc.replace(
@@ -3316,4 +3338,60 @@ BO_ 777 UnrelatedMsg: 8 SensorNode
             ws.integration_plan().unwrap();
         }
     }
+}
+
+#[test]
+fn controller_fallback_follows_canif_instead_of_document_order() {
+    let dir = Scratch::new();
+    let mut files = Vec::new();
+    for source in crate::support::os_variants::counter_variant(false, 1) {
+        let path = dir.0.join(source.logical_path());
+        let mut xml = std::str::from_utf8(source.bytes())
+            .unwrap()
+            .replace("<BAUDRATE>500000</BAUDRATE>", "");
+        if path.ends_with("ecuc.arxml") {
+            let doc = roxmltree::Document::parse(&xml).unwrap();
+            let controller = doc
+                .descendants()
+                .find(|n| {
+                    n.has_tag_name("DEFINITION-REF")
+                        && n.text().unwrap().ends_with("/CanConfigSet/CanController")
+                })
+                .unwrap()
+                .parent()
+                .unwrap();
+            let range = controller.range();
+            let name = controller
+                .children()
+                .find(|n| n.has_tag_name("SHORT-NAME"))
+                .unwrap()
+                .text()
+                .unwrap();
+            let other = xml[range.clone()].replacen(
+                &format!("<SHORT-NAME>{name}</SHORT-NAME>"),
+                "<SHORT-NAME>Unused</SHORT-NAME>",
+                1,
+            );
+            let actual = xml[range.clone()].replace("<VALUE>500</VALUE>", "<VALUE>250</VALUE>");
+            xml.replace_range(range, &format!("{other}{actual}"));
+            // This fixture normally has a single controller and omits the triggering link.
+            let start = xml.find("<SHORT-NAME>RxValuePdu</SHORT-NAME>").unwrap();
+            let end = start + xml[start..].find("</ECUC-CONTAINER-VALUE>").unwrap();
+            xml.insert_str(end, r#"<REFERENCE-VALUES><ECUC-REFERENCE-VALUE>
+              <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef</DEFINITION-REF>
+              <VALUE-REF DEST="CAN-FRAME-TRIGGERING">/Extract/ReferenceCan/Channel/RxValueTrigger</VALUE-REF>
+              </ECUC-REFERENCE-VALUE></REFERENCE-VALUES>"#);
+        }
+        fs::write(&path, xml).unwrap();
+        files.push(path);
+    }
+    assert_eq!(
+        Workspace::open(files)
+            .unwrap()
+            .export_dbc()
+            .unwrap()
+            .channels[0]
+            .nominal_bitrate,
+        250_000
+    );
 }

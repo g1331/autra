@@ -1,5 +1,6 @@
 mod ownership;
 mod patch;
+pub(super) use patch::sync_cannm_rx_pdu_ids;
 
 use super::diff_merge::DocLookup;
 use super::diff_merge::index::inspect_workspace_comm;

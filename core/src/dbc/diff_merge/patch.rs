@@ -288,7 +288,6 @@ pub(super) fn build_surgical_replacements(
 
     let mut needed_scalar_types: BTreeSet<&'static str> = BTreeSet::new();
     let mut removed_var_access_paths: BTreeSet<String> = BTreeSet::new();
-    let mut patched_group_timeouts: BTreeSet<String> = BTreeSet::new();
 
     let tx_period_s = format_seconds(model.tx_period_ms);
     let connector_path = target_cluster
@@ -565,6 +564,22 @@ pub(super) fn build_surgical_replacements(
                 let pdu_trig_sigs_anchor = find_subtag_insert(pdu_trig_loc, "I-SIGNAL-TRIGGERINGS");
                 let com_ipdu_refs_anchor = find_subtag_insert(com_ipdu_loc, "REFERENCE-VALUES");
 
+                // Include unchanged members. Zero disables only that member's deadline.
+                let mut group_timeouts = BTreeMap::new();
+                for sig in signals {
+                    if let SignalMatch::Matched {
+                        existing, incoming, ..
+                    } = sig
+                        && let Some(path) = &existing.com_signal_group_path
+                    {
+                        let timeout = group_timeouts.entry(path.clone()).or_insert(0);
+                        if *timeout == 0
+                            || (incoming.timeout_ms > 0 && incoming.timeout_ms < *timeout)
+                        {
+                            *timeout = incoming.timeout_ms;
+                        }
+                    }
+                }
                 for sig_match in signals {
                     match sig_match {
                         SignalMatch::Added(sig) => {
@@ -617,7 +632,7 @@ pub(super) fn build_surgical_replacements(
                             let mut ctx = SignalPatchContext {
                                 model,
                                 doc_lookups,
-                                patched_group_timeouts: &mut patched_group_timeouts,
+                                group_timeouts: &mut group_timeouts,
                                 patches: &mut patches_by_file,
                             };
                             patch_modified_signal(
@@ -1192,7 +1207,7 @@ fn patch_modified_frame(
 struct SignalPatchContext<'a, 'doc> {
     model: &'a WorkspaceCommModel,
     doc_lookups: &'a [DocLookup<'doc>],
-    patched_group_timeouts: &'a mut BTreeSet<String>,
+    group_timeouts: &'a mut BTreeMap<String, u32>,
     patches: &'a mut BTreeMap<usize, FilePatchSet>,
 }
 
@@ -1206,7 +1221,7 @@ fn patch_modified_signal(
 ) {
     let model = ctx.model;
     let doc_lookups = ctx.doc_lookups;
-    let patched_group_timeouts = &mut *ctx.patched_group_timeouts;
+
     let patches = &mut *ctx.patches;
     let has_field = |name: &str| fields.iter().any(|f| f.field == name);
     let old_meta = scalar_meta(&existing.native_type);
@@ -1301,12 +1316,11 @@ fn patch_modified_signal(
         replace_direct_child_text(node, "TIMEOUT", &timeout_s, loc.file_idx, patches);
     }
 
-    let should_patch_group_timeout = existing.receive
-        && has_field("timeoutMs")
-        && existing
-            .com_signal_group_path
-            .as_deref()
-            .is_some_and(|gp| patched_group_timeouts.insert(gp.to_owned()));
+    let group_timeout = existing
+        .com_signal_group_path
+        .as_ref()
+        .filter(|_| existing.receive && has_field("timeoutMs"))
+        .and_then(|path| ctx.group_timeouts.remove(path));
 
     // 4. ComSignal: ComBitPosition, ComBitSize, ComSignalType, ComSignalEndianness, ComSignalInitValue, ComTimeout.
     if let Some(p) = existing.com_signal_path.as_deref()
@@ -1365,14 +1379,14 @@ fn patch_modified_signal(
         if existing.receive && has_field("timeoutMs") {
             let timeout_s = format_seconds(incoming.timeout_ms);
             if let Some(group_path) = existing.com_signal_group_path.as_deref() {
-                if should_patch_group_timeout
+                if let Some(timeout) = group_timeout
                     && let Some(g_loc) = model.nodes_by_path.get(group_path)
                     && let Some(g_node) = doc_lookups[g_loc.file_idx].node_by_range(&g_loc.range)
                 {
                     replace_ecuc_param_value(
                         g_node,
                         "/ComTimeout",
-                        &timeout_s,
+                        &format_seconds(timeout),
                         g_loc.file_idx,
                         patches,
                     );
@@ -1385,7 +1399,7 @@ fn patch_modified_signal(
 
     // 5. EchoApplication port (standalone or signal-group record port), VARIABLE-ACCESS, and SR mapping.
     if let Some(group_path) = existing.com_signal_group_path.as_deref() {
-        if (has_field("initialValue") || should_patch_group_timeout)
+        if (has_field("initialValue") || group_timeout.is_some())
             && let Some(group) = frame
                 .signal_groups
                 .iter()
@@ -1406,10 +1420,10 @@ fn patch_modified_signal(
             {
                 replace_leaf_text(val_node, &incoming.initial_value, loc.file_idx, patches);
             }
-            if should_patch_group_timeout
+            if let Some(timeout) = group_timeout
                 && let Some(n) = node.descendants().find(|n| n.has_tag_name("ALIVE-TIMEOUT"))
             {
-                let timeout_s = format_seconds(incoming.timeout_ms);
+                let timeout_s = format_seconds(timeout);
                 replace_leaf_text(n, &timeout_s, loc.file_idx, patches);
             }
         }

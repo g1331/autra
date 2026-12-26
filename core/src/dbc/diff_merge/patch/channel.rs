@@ -276,6 +276,7 @@ impl CanIfHandleCompaction<'_, '_> {
             })
             .collect();
         high_containers.sort_by_key(|(_, id, is_other)| (*is_other, *id));
+        let mut remapped = BTreeMap::new();
         for ((path, old_id, _), new_id) in high_containers.into_iter().zip(free_slots.drain(..)) {
             if let Some(loc) = model.nodes_by_path.get(path)
                 && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
@@ -287,6 +288,17 @@ impl CanIfHandleCompaction<'_, '_> {
                     loc.file_idx,
                     patches,
                 );
+                if param_suffix == "/CanIfRxPduId"
+                    && let Some(reference) = crate::dbc::diff_merge::index::direct_ecuc_refs(node)
+                        .into_iter()
+                        .find(|r| {
+                            child_text(*r, "DEFINITION-REF")
+                                .is_some_and(|d| d.ends_with("/CanIfRxPduRef"))
+                        })
+                    && let Some(pdu) = child_text(reference, "VALUE-REF")
+                {
+                    remapped.insert(pdu.to_owned(), u32::from(new_id));
+                }
                 used_handles.remove(&old_id);
                 used_handles.insert(new_id);
                 if let Some(ch) = model.canif_pdu_channel.get(path)
@@ -296,5 +308,60 @@ impl CanIfHandleCompaction<'_, '_> {
                 }
             }
         }
+        if !remapped.is_empty() {
+            crate::dbc::channel_remove::sync_cannm_rx_pdu_ids(
+                doc_lookups.iter().map(|lookup| lookup.doc),
+                removed_paths,
+                &remapped,
+                patches,
+            );
+        }
     }
+}
+
+#[test]
+fn compaction_syncs_cannm_by_pdu_reference() {
+    use crate::dbc::diff_merge::index::inspect_workspace_comm;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/component-pipeline/arxml");
+    let ws = crate::Workspace::open(
+        std::fs::read_dir(root)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect(),
+    )
+    .unwrap();
+    let mut model = inspect_workspace_comm(&ws).unwrap();
+    model.files.push(("nm.arxml".into(),r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>NmRx</SHORT-NAME><DEFINITION-REF>/CanNm/CanNmRxPdu</DEFINITION-REF>
+    <PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF>/CanNmRxPduId</DEFINITION-REF><VALUE>1</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>
+    <REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF>/CanNmRxPduRef</DEFINITION-REF><VALUE-REF>/Configuration/EcuC/Config/Pdus/DiagRequestPdu</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#.into()));
+    let docs: Vec<_> = model
+        .files
+        .iter()
+        .map(|(_, xml)| roxmltree::Document::parse(xml).unwrap())
+        .collect();
+    let lookups: Vec<_> = docs.iter().map(DocLookup::new).collect();
+    let mut patches = BTreeMap::new();
+    let mut used = BTreeSet::from([1]);
+    CanIfHandleCompaction {
+        model: &model,
+        doc_lookups: &lookups,
+        target_channel_name: "Host",
+        removed_paths: &BTreeSet::new(),
+        renumbered_other_channels: BTreeSet::new(),
+    }
+    .compact(
+        &model.canif_rx_containers,
+        &mut used,
+        "/CanIfRxPduId",
+        &mut patches,
+    );
+    assert_eq!(used, BTreeSet::from([0]));
+    let idx = docs.len() - 1;
+    let updated = patches
+        .remove(&idx)
+        .unwrap_or_default()
+        .apply_to(&model.files[idx].1)
+        .unwrap();
+    assert!(updated.contains("<VALUE>0</VALUE>"));
 }
