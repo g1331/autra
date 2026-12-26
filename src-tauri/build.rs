@@ -1,5 +1,7 @@
 fn main() {
-    println!("cargo:rerun-if-changed=../ui/dist");
+    if std::path::Path::new("../ui/dist").exists() {
+        println!("cargo:rerun-if-changed=../ui/dist");
+    }
     let mut attributes = tauri_build::Attributes::new();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")

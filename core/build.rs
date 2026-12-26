@@ -7,6 +7,13 @@ mod message_catalog;
 #[path = "build_support/software_version.rs"]
 mod software_version;
 
+fn write_if_changed(path: PathBuf, contents: String) -> std::io::Result<()> {
+    if fs::read(&path).is_ok_and(|old| old == contents.as_bytes()) {
+        return Ok(());
+    }
+    fs::write(path, contents)
+}
+
 fn main() {
     let core = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let root = core.parent().expect("workspace root");
@@ -56,7 +63,7 @@ fn build_official_resources(root: &Path, out: &Path) {
             ));
         }
     }
-    fs::write(out.join("official_resources.rs"), constants).expect("official constants");
+    write_if_changed(out.join("official_resources.rs"), constants).expect("official constants");
 }
 
 fn build_message_templates(core: &Path, out: &Path) {
@@ -73,5 +80,5 @@ fn build_message_templates(core: &Path, out: &Path) {
         generated.push_str(&format!("({key:?}, {template:?}),\n"));
     }
     generated.push_str("];\n");
-    fs::write(out.join("message_templates.rs"), generated).expect("write message templates");
+    write_if_changed(out.join("message_templates.rs"), generated).expect("write message templates");
 }

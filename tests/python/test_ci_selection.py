@@ -42,6 +42,34 @@ class CiSelectionTests(unittest.TestCase):
             self.assertNotIn("native-cargo-", jobs[shard])
             self.assertIn("ccache -z", jobs[shard])
 
+    def test_core_and_native_cargo_caches_restore_broadly_and_save_only_on_master_push(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))["jobs"]
+        for job, prefix in (
+            ("rust-core", "core-cargo-linux-"),
+            ("core-windows", "core-cargo-windows-"),
+            ("native-build-linux", "native-cargo-linux-"),
+            ("native-build-windows", "native-cargo-windows-"),
+        ):
+            with self.subTest(job=job):
+                steps = jobs[job]["steps"]
+                restore, save = [s for s in steps if s.get("uses", "").startswith("actions/cache")]
+                self.assertRegex(restore["uses"], r"^actions/cache/restore@[0-9a-f]{40}$")
+                self.assertEqual(restore["id"], "cargo-cache")
+                self.assertNotIn("if", restore)
+                tier = prefix + "${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-"
+                self.assertEqual(restore["with"]["key"], tier + "${{ github.sha }}")
+                self.assertEqual(restore["with"]["restore-keys"].splitlines(), [tier, prefix])
+                self.assertEqual(restore["with"]["path"].splitlines(), ["~/.cargo/registry", "~/.cargo/git", "target"])
+                self.assertIs(save, steps[-1])
+                self.assertEqual(save["uses"], restore["uses"].replace("/restore@", "/save@"))
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], "${{ steps.cargo-cache.outputs.cache-primary-key }}")
+                self.assertEqual(
+                    save["if"],
+                    "github.event_name == 'push' && github.ref == 'refs/heads/master' && "
+                    "steps.cargo-cache.outputs.cache-hit != 'true'",
+                )
+
     def test_git_diff_rows_decodes_modifications_and_renames(self):
         raw = b"M\x00core/src/lib.rs\x00R100\x00old.py\x00new.py\x00A\x00docs/a.md\x00D\x00x.c\x00"
         self.assertEqual(

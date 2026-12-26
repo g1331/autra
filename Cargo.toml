@@ -6,12 +6,18 @@ resolver = "3"
 mod_module_files = "warn"
 
 # Omit DWARF debug info for third-party dependencies in dev/test profiles to reduce compile
-# time, peak memory, and target/cache size while keeping full debug info for workspace crates.
+# time, peak memory, and target/cache size while keeping workspace backtraces readable.
 [profile.dev.package."*"]
 debug = 0
 
 # Test binaries spend their time in parsing, validation and generation; unoptimized they
 # take minutes per suite. Debug assertions and overflow checks stay enabled.
+[profile.test]
+debug = "line-tables-only"
+
+[profile.test.package.autosar-config-assets]
+debug = 0
+
 [profile.test.package.autosar-config-core]
 opt-level = 1
 
