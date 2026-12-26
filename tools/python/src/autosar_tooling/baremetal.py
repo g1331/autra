@@ -65,6 +65,8 @@ REQUIRED_PROBE_CHECKS: tuple[str, ...] = (
     "OS_SHUTDOWN_HALT",
 )
 
+OSEKNM_CHECKS = ("OSEKNM_INIT", "OSEKNM_ALIVE", "OSEKNM_RING", "OSEKNM_PREPARE", "OSEKNM_SLEEP")
+
 FORBIDDEN_HOST_BASENAMES: frozenset[str] = frozenset({
     # POSIX host headers
     "pthread.h",
@@ -664,9 +666,10 @@ def _parse_kv_pairs(tokens: Sequence[str]) -> dict[str, str]:
 
 
 def parse_probe_output(
-    stdout: str, exit_code: int, *, timed_out: bool = False
+    stdout: str, exit_code: int, *, timed_out: bool = False, oseknm: bool = False
 ) -> ProbeEvaluation:
     """Parse structured QEMU UART0 probe output and enforce all required assertions."""
+    required_checks = OSEKNM_CHECKS if oseknm else REQUIRED_PROBE_CHECKS
     saw_begin = False
     saw_summary = False
     summary_passed = False
@@ -685,6 +688,8 @@ def parse_probe_output(
         parts = line.split()
         tag = parts[0]
         if tag == "PROBE_BEGIN":
+            if oseknm and (saw_begin or parts != ["PROBE_BEGIN", "target=oseknm"]):
+                errors.append(f"unexpected OsekNm start marker: {line}")
             saw_begin = True
         elif tag == "PROBE_FAULT":
             faults.append(line)
@@ -694,12 +699,18 @@ def parse_probe_output(
             if status not in {"PASS", "FAIL"}:
                 errors.append(f"malformed CHECK status for {name}: {status!r}")
                 continue
+            if oseknm and (not saw_begin or saw_summary):
+                errors.append(f"OsekNm check outside probe: {line}")
+            if name in checks:
+                errors.append(f"duplicate probe check '{name}'")
             checks[name] = ProbeCheck(
                 name=name,
                 passed=(status == "PASS"),
                 metrics=_parse_kv_pairs(parts[3:]),
             )
         elif tag == "PROBE_SUMMARY" and len(parts) >= 2:
+            if oseknm and saw_summary:
+                errors.append("duplicate OsekNm summary")
             saw_summary = True
             summary_passed = parts[1] == "PASS"
             summary_metrics = _parse_kv_pairs(parts[2:])
@@ -716,7 +727,9 @@ def parse_probe_output(
     for fault in faults:
         errors.append(f"hardware/runtime fault observed: {fault}")
 
-    for required in REQUIRED_PROBE_CHECKS:
+    if oseknm and tuple(checks) != OSEKNM_CHECKS:
+        errors.append(f"unexpected OsekNm check sequence: {list(checks)}")
+    for required in required_checks:
         item = checks.get(required)
         if item is None:
             errors.append(f"missing required probe check '{required}'")
@@ -765,7 +778,7 @@ def parse_probe_output(
             )
 
     if saw_summary:
-        expected_passed = str(len(REQUIRED_PROBE_CHECKS))
+        expected_passed = str(len(required_checks))
         if summary_metrics.get("failed") != "0":
             errors.append(f"PROBE_SUMMARY failed count != 0 ({summary_metrics.get('failed')!r})")
         if summary_metrics.get("passed") != expected_passed:
@@ -791,6 +804,7 @@ def run_qemu_probe(
     cpu: str = "cortex-m4",
     timeout_seconds: float = DEFAULT_QEMU_TIMEOUT_SECONDS,
     qemu_binary: str | None = None,
+    oseknm: bool = False,
 ) -> ProbeEvaluation:
     """Execute the bare-metal Cortex-M ELF in QEMU and validate all hardware assertions."""
     qemu = qemu_binary or shutil.which("qemu-system-arm")
@@ -823,14 +837,14 @@ def run_qemu_probe(
         combined = completed.stdout
         if completed.stderr.strip():
             combined = f"{combined}\n{completed.stderr}" if combined else completed.stderr
-        return parse_probe_output(combined, completed.returncode, timed_out=False)
+        return parse_probe_output(combined, completed.returncode, timed_out=False, oseknm=oseknm)
     except subprocess.TimeoutExpired as error:
         stdout_text = (
             error.stdout.decode("utf-8", errors="replace")
             if isinstance(error.stdout, bytes)
             else (error.stdout or "")
         )
-        return parse_probe_output(stdout_text, -1, timed_out=True)
+        return parse_probe_output(stdout_text, -1, timed_out=True, oseknm=oseknm)
 
 
 def render_summary_markdown(
@@ -843,9 +857,11 @@ def render_summary_markdown(
     fpu: str | None = None,
     float_abi: str = "soft",
     profile: str | None = None,
+    oseknm: bool = False,
 ) -> str:
     """Render a concise GitHub Step Summary Markdown table for budget and QEMU results."""
-    target_parts = [cpu]
+    required_checks = OSEKNM_CHECKS if oseknm else REQUIRED_PROBE_CHECKS
+    target_parts = ["OsekNm" if oseknm else "StandardEcu", cpu]
     if fpu:
         target_parts.append(fpu)
     if float_abi != "soft":
@@ -862,8 +878,8 @@ def render_summary_markdown(
     ]
     if probe is not None:
         lines.append(
-            f"- **QEMU hardware preemption gate**: {'PASS' if probe.passed else 'FAIL'} "
-            f"(exit={probe.exit_code}, checks={sum(1 for c in probe.checks.values() if c.passed)}/{len(REQUIRED_PROBE_CHECKS)})"
+            f"- **QEMU {'OsekNm protocol' if oseknm else 'hardware preemption'} gate**: {'PASS' if probe.passed else 'FAIL'} "
+            f"(exit={probe.exit_code}, checks={sum(1 for c in probe.checks.values() if c.passed)}/{len(required_checks)})"
         )
     lines.extend([
         "",
@@ -908,12 +924,12 @@ def render_summary_markdown(
     if probe is not None:
         lines.extend([
             "",
-            "### QEMU Hardware Preemption & Stack Boundary Checks",
+            "### QEMU Generated OsekNm" if oseknm else "### QEMU Hardware Preemption & Stack Boundary Checks",
             "",
             "| Check | Status | Telemetry |",
             "| --- | --- | --- |",
         ])
-        for name in REQUIRED_PROBE_CHECKS:
+        for name in required_checks:
             item = probe.checks.get(name)
             if item is None:
                 lines.append(f"| `{name}` | MISSING | — |")
@@ -926,6 +942,8 @@ def render_summary_markdown(
     lines.extend([
         "",
         (
+            "> **Scope boundary**: Generated OsekNm with a simulated CAN driver. No physical bus or MCU."
+            if oseknm else
             "> **Scope boundary**: Validates ARMv7-M ABI, zero POSIX/Win32 header leakage, static Flash/RAM budgets, "
             "NVIC/BASEPRI preemption, unified PRIMASK nested SchM (Task/Cat1/Cat2), SWS_Os_00425 ShutdownOS halt, "
             "and MSP/PSP stack boundaries under QEMU. Physical MCU boards, hardware CAN error frames/Bus-Off, on-chip "
@@ -960,7 +978,7 @@ def collect_target_source_paths(gendata_dir: Path | None) -> list[Path]:
         paths.extend(
             p
             for p in (gendata_dir / "generated").rglob("*")
-            if p.is_file() and p.suffix in {".c", ".h"}
+            if p.is_file() and p.suffix in {".c", ".h", ".inc"}
         )
     return sorted(set(paths))
 
@@ -1031,6 +1049,7 @@ def run_baremetal_gate(
     timeout_seconds: float = DEFAULT_QEMU_TIMEOUT_SECONDS,
     report_json: Path | None = None,
     summary_md: Path | None = None,
+    oseknm: bool = False,
 ) -> int:
     """Configure, cross-compile, audit host headers, gate Flash/RAM budgets, and run QEMU."""
     if float_abi not in ALLOWED_FLOAT_ABIS:
@@ -1072,6 +1091,7 @@ def run_baremetal_gate(
         f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
         f"-DAUTRA_ARM_CPU={cpu}",
         f"-DAUTRA_ARM_FLOAT_ABI={float_abi}",
+        f"-DAUTRA_OSEKNM_PROBE={int(oseknm)}",
         f"-DAUTRA_GENDATA_DIR={gendata_dir.resolve()}",
     ]
     if fpu:
@@ -1115,11 +1135,13 @@ def run_baremetal_gate(
             machine=machine,
             cpu=cpu,
             timeout_seconds=timeout_seconds,
+            oseknm=oseknm,
         )
 
     passed = (not all_leaks) and budget.passed and (probe is None or probe.passed)
     report: dict[str, object] = {
         "schema": REPORT_SCHEMA,
+        "scenario": "OsekNm" if oseknm else "StandardEcu",
         "cpu": cpu,
         "fpu": fpu,
         "floatAbi": float_abi,
@@ -1144,6 +1166,7 @@ def run_baremetal_gate(
         fpu=fpu,
         float_abi=float_abi,
         profile=profile,
+        oseknm=oseknm,
     )
     print(summary)
     if summary_md is not None:
@@ -1185,6 +1208,7 @@ def main(argv: list[str] | None = None) -> int:
     run_cmd.add_argument("--float-abi", default=None, choices=ALLOWED_FLOAT_ABIS)
     run_cmd.add_argument("--machine", default=None)
     run_cmd.add_argument("--linker-script", type=Path, default=None)
+    run_cmd.add_argument("--oseknm", action="store_true", help="Use the generated OsekNm protocol probe")
     run_cmd.add_argument("--no-qemu", action="store_true", help="Cross-compile and budget only")
     run_cmd.add_argument("--timeout", type=float, default=DEFAULT_QEMU_TIMEOUT_SECONDS)
     run_cmd.add_argument("--report-json", type=Path)
@@ -1240,6 +1264,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout_seconds=args.timeout,
             report_json=args.report_json,
             summary_md=summary_target,
+            oseknm=args.oseknm,
         )
     return 1
 

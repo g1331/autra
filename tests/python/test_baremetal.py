@@ -270,6 +270,30 @@ class BaremetalToolingTests(unittest.TestCase):
         self.assertFalse(cap_fail.passed)
         self.assertTrue(any("exceeds target capacity" in v for v in cap_fail.violations))
 
+    def test_generated_oseknm_requires_ordered_successful_checks(self):
+        output = """PROBE_BEGIN target=oseknm
+CHECK OSEKNM_INIT PASS
+CHECK OSEKNM_ALIVE PASS
+CHECK OSEKNM_RING PASS
+CHECK OSEKNM_PREPARE PASS
+CHECK OSEKNM_SLEEP PASS
+PROBE_SUMMARY PASS passed=5 failed=0
+"""
+        self.assertTrue(parse_probe_output(output, 0, oseknm=True).passed)
+        for corrupted in (
+            output.replace("CHECK OSEKNM_RING PASS", ""),
+            output.replace("OSEKNM_SLEEP PASS", "OSEKNM_SLEEP FAIL"),
+            output.replace("OSEKNM_ALIVE", "OSEKNM_INIT"),
+            output.replace("passed=5", "passed=4"),
+            output.replace("target=oseknm", "target=other"),
+            output.replace("PROBE_SUMMARY PASS", "PROBE_SUMMARY FAIL\nPROBE_SUMMARY PASS"),
+            PASSING_PROBE_OUTPUT,
+        ):
+            with self.subTest(corrupted=corrupted):
+                result = parse_probe_output(corrupted, 0, oseknm=True)
+                self.assertFalse(result.passed)
+                self.assertTrue(result.errors)
+
     def test_probe_output_parser_pass_and_failure_modes(self):
         ok = parse_probe_output(PASSING_PROBE_OUTPUT, exit_code=0)
         self.assertTrue(ok.passed, ok.errors)

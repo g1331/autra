@@ -494,8 +494,9 @@ jobs:
           restore-keys: |
             baremetal-cargo-linux-
             core-cargo-linux-
-      - name: Export standard-ecu Config-Only GenData
+      - name: Export StandardEcu and OsekNm Config-Only GenData
         env:
+          AUTOSAR_BAREMETAL_OSEKNM_DIR: ${{ runner.temp }}/oseknm-gendata
           AUTOSAR_BAREMETAL_GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
         run: >-
           cargo test --locked -p autosar-config-core --test it --
@@ -536,6 +537,17 @@ jobs:
           --build-dir "$BUILD_DIR"
           --profile s32k144
           --report-json "$REPORT_JSON"
+      - name: Generated OsekNm budgets and Cortex-M4 QEMU protocol
+        env:
+          GENDATA_DIR: ${{ runner.temp }}/oseknm-gendata
+          OUT: ${{ runner.temp }}
+        run: |
+          uv run --locked python -m autosar_tooling baremetal run --oseknm --gendata-dir "$GENDATA_DIR" \
+            --build-dir "$OUT/oseknm-m4" --cpu cortex-m4 --machine mps2-an386 --report-json "$OUT/oseknm-m4.json"
+          uv run --locked python -m autosar_tooling baremetal run --oseknm --gendata-dir "$GENDATA_DIR" \
+            --build-dir "$OUT/oseknm-m7" --cpu cortex-m7 --machine mps2-an500 --no-qemu --report-json "$OUT/oseknm-m7.json"
+          uv run --locked python -m autosar_tooling baremetal run --oseknm --gendata-dir "$GENDATA_DIR" \
+            --build-dir "$OUT/oseknm-s32k144" --profile s32k144 --no-qemu --report-json "$OUT/oseknm-s32k144.json"
 
   required:
     name: CI required

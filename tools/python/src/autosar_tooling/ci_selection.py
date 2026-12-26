@@ -51,6 +51,7 @@ BAREMETAL_FILES = {
     "core-assets/Cargo.toml",
     "core/src/prepared.rs",
     "core/tests/it/delivery_modes.rs",
+    "core/tests/support/nm.rs",
     ".github/workflows/checks.yml",
     "tools/python/src/autosar_tooling/baremetal.py",
     "tools/python/src/autosar_tooling/ci_selection.py",
