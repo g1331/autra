@@ -17,7 +17,6 @@ interface Dependencies {
 export function createSettingsActions(session: WorkbenchSession, dependencies: Dependencies) {
   const { invalidateOperation } = dependencies;
   const { call, patchState, running, epoch, stateRef } = session;
-  const { stages } = session.state;
   const setNotice = session.field('notice');
   const setSettingsNotice = session.field('settingsNotice');
   const setBusy = session.field('busy');
@@ -170,7 +169,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
         testbenchRejection: null,
         notice: null,
         stages: {
-          ...stages,
+          ...stateRef.current.stages,
           generate: stageDefaults.generate,
           build: stageDefaults.build,
           virtual: stageDefaults.virtual,

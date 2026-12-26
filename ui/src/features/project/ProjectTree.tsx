@@ -144,7 +144,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     };
   }, [treePhase]);
   const scroller = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<string | null>(null);
+  const pendingFocus = useRef<{ key: string; remainingRenders: number } | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [viewport, setViewport] = useState({
     top: 0,
@@ -478,27 +478,42 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       top: nextTop,
       height: tree.clientHeight || prev.height,
     }));
-    pendingFocus.current = targetRow.node.key;
+    pendingFocus.current = { key: targetRow.node.key, remainingRenders: 1 };
     if (targetRow.node.type === 'object') {
       void actions.current.selectObject(targetRow.node.object.objectId, false);
     }
   }
   function focusRow(position: number) {
     const row = model.rows[position];
-    if (!row) return;
-    pendingFocus.current = row.node.key;
+    if (!row || !scroller.current) return;
+    pendingFocus.current = { key: row.node.key, remainingRenders: 1 };
     revealRow(position);
   }
   useLayoutEffect(() => {
-    const key = pendingFocus.current;
-    if (!key) return;
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    if (c.treeMode !== 'objects' || !c.treeVisible) {
+      pendingFocus.current = null;
+      return;
+    }
+    const targetPosition = model.rowIndexByKey.get(pending.key);
+    if (targetPosition === undefined) {
+      pendingFocus.current = null;
+      return;
+    }
     const row = [
       ...(scroller.current?.querySelectorAll<HTMLElement>('[data-tree-key]') ?? []),
-    ].find((row) => row.dataset.treeKey === key);
+    ].find((entry) => entry.dataset.treeKey === pending.key);
     if (row) {
       pendingFocus.current = null;
       row.focus();
+      return;
     }
+    if (!scroller.current || mounted.includes(targetPosition) || pending.remainingRenders <= 0) {
+      pendingFocus.current = null;
+      return;
+    }
+    pendingFocus.current = { key: pending.key, remainingRenders: pending.remainingRenders - 1 };
   });
   const revealPosition = effectiveObjectRevealId
     ? (model.rowIndexByKey.get(effectiveObjectRevealId) ?? -1)

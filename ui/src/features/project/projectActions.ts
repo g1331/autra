@@ -24,6 +24,7 @@ import { isProjectManifestPath, type DroppedOpenRequest } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
+import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
 import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner';
 import type { DocumentTab } from './projectTypes';
@@ -71,6 +72,46 @@ export function buildProjectDirectoryFromParent(parentDir: string, name: string)
       .replace(/^\.+|\.+$/g, '') || DEFAULT_NEW_PROJECT_NAME;
   const sep = trimmedParent.includes('\\') && !trimmedParent.includes('/') ? '\\' : '/';
   return `${trimmedParent}${sep}${leaf}`;
+}
+
+function pruneSelectionForProjection(prevState: WorkbenchState, nextProjection: ProjectProjection) {
+  const objectIds = new Set((nextProjection.objects ?? []).map((object) => object.objectId));
+  const fieldIds = new Set((nextProjection.fields ?? []).map((item) => item.fieldId));
+  const sourceIds = new Set((nextProjection.sources ?? []).map((item) => item.sourceId));
+  const activeObjectId =
+    prevState.activeObjectId && objectIds.has(prevState.activeObjectId)
+      ? prevState.activeObjectId
+      : null;
+  const activeFieldId =
+    prevState.activeFieldId && fieldIds.has(prevState.activeFieldId)
+      ? prevState.activeFieldId
+      : null;
+  const activeSourceId =
+    prevState.activeSourceId && sourceIds.has(prevState.activeSourceId)
+      ? prevState.activeSourceId
+      : null;
+  const objectSelection = prevState.objectSelection.filter((id) => objectIds.has(id));
+  if (activeObjectId && !objectSelection.includes(activeObjectId)) {
+    objectSelection.push(activeObjectId);
+  }
+  const filteredTabs = prevState.tabs.filter(
+    (tab) => tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId)),
+  );
+  const nextTabs = filteredTabs.length ? filteredTabs : [{ kind: 'architecture' as const }];
+  const activeStillOpen = nextTabs.some(
+    (tab) =>
+      tab.kind === prevState.activeDocument.kind &&
+      tab.sourceId === prevState.activeDocument.sourceId,
+  );
+  const nextActiveDocument = activeStillOpen ? prevState.activeDocument : nextTabs[0];
+  return {
+    activeObjectId,
+    activeFieldId,
+    activeSourceId,
+    objectSelection,
+    tabs: nextTabs,
+    activeDocument: nextActiveDocument,
+  };
 }
 
 export function createProjectActions(session: WorkbenchSession, dependencies: Dependencies) {
@@ -728,10 +769,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         appliedWorkspace = outcome.workspace;
         appliedProjection = outcome.projection;
         invalidateAfterEdit();
+        const pruned = pruneSelectionForProjection(stateRef.current, outcome.projection);
         patchState({
           workspace: outcome.workspace,
           projection: outcome.projection,
           memberProjectPath: outcome.projection.projectPath,
+          ...pruned,
           integrationSavePending: false,
           savePreview: null,
           generationPreview: null,
@@ -1155,48 +1198,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       invalidateAfterEdit();
 
       const nextProjection = outcome.projection;
-      const objectIds = new Set(nextProjection.objects.map((object) => object.objectId));
-      const fieldIds = new Set(nextProjection.fields.map((item) => item.fieldId));
-      const sourceIds = new Set(nextProjection.sources.map((item) => item.sourceId));
-      const prevState = stateRef.current;
-      const activeObjectId =
-        prevState.activeObjectId && objectIds.has(prevState.activeObjectId)
-          ? prevState.activeObjectId
-          : null;
-      const activeFieldId =
-        prevState.activeFieldId && fieldIds.has(prevState.activeFieldId)
-          ? prevState.activeFieldId
-          : null;
-      const activeSourceId =
-        prevState.activeSourceId && sourceIds.has(prevState.activeSourceId)
-          ? prevState.activeSourceId
-          : null;
-      const objectSelection = prevState.objectSelection.filter((id) => objectIds.has(id));
-      if (activeObjectId && !objectSelection.includes(activeObjectId)) {
-        objectSelection.push(activeObjectId);
-      }
-      const filteredTabs = prevState.tabs.filter(
-        (tab) =>
-          tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId)),
-      );
-      const nextTabs = filteredTabs.length ? filteredTabs : [{ kind: 'architecture' as const }];
-      const activeStillOpen = nextTabs.some(
-        (tab) =>
-          tab.kind === prevState.activeDocument.kind &&
-          tab.sourceId === prevState.activeDocument.sourceId,
-      );
-      const nextActiveDocument = activeStillOpen ? prevState.activeDocument : nextTabs[0];
+      const pruned = pruneSelectionForProjection(stateRef.current, nextProjection);
 
       patchState({
         workspace: outcome.workspace,
         projection: nextProjection,
         memberProjectPath: nextProjection.projectPath,
-        activeObjectId,
-        activeFieldId,
-        activeSourceId,
-        objectSelection,
-        tabs: nextTabs,
-        activeDocument: nextActiveDocument,
+        ...pruned,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -1221,10 +1229,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         integrationPreview: null,
       });
 
+      const nextActiveDocument = pruned.activeDocument;
       if (
         nextActiveDocument.kind === 'source' &&
         nextActiveDocument.sourceId &&
-        sourceIds.has(nextActiveDocument.sourceId)
+        nextProjection.sources.some((src) => src.sourceId === nextActiveDocument.sourceId)
       ) {
         try {
           const sourceText = await call('read_project_source', {
@@ -1323,6 +1332,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const queuedLdfPath = !reopened ? stateRef.current.pendingLdfPath : null;
     setIntegrationUnapplied(false);
     invalidateOperation();
+    if (session.ldfPreviewSeq) session.ldfPreviewSeq.current += 1;
+    if (session.ldfPickerSeq) session.ldfPickerSeq.current += 1;
     setIntegrationProcessing(false);
     const initialActiveDocument: DocumentTab = options?.initialDocument ?? {
       kind: keepIntegration ? 'integration' : keepConfiguration ? 'configuration' : 'architecture',
@@ -1363,6 +1374,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       applicationRecoveryFiles: [],
       objectSelection: [],
       activeObjectId: null,
+      activeFieldId: null,
       activeSourceId: null,
       sourceText: null,
       changes: [],
@@ -1372,7 +1384,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       commFocus: null,
       diagFocus: null,
       schedFocus: null,
+      systemIoFocus: null,
       pendingLdfPath: null,
+      ldfImportOpen: false,
+      ldfImportRequest: emptyLdfImportRequest(),
+      ldfImportPreview: null,
+      ldfImportPreviewKey: '',
+      ldfImportDiffPath: '',
+      ldfImportReloadNeeded: false,
       navigationHistory: pushNavigationHistory(emptyNavigationHistory(), {
         document: initialActiveDocument,
         activeObjectId: null,
@@ -1383,6 +1402,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       preflight: null,
       memberProjectPath: null,
       integrationSavePending: false,
+      dbcEncoding: 'auto',
       dbcExportPreview: null,
       dbcProjectPreview: null,
       dbcDeltaOpen: false,
@@ -1391,6 +1411,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcDeltaTargetChannel: '',
       dbcDeltaPath: '',
       dbcDeltaEcuNode: '',
+      dbcDeltaEncoding: 'auto',
       dbcDeltaPreview: null,
       dbcDeltaPreviewInputs: null,
       dbcDeltaDiffPath: '',
@@ -1400,6 +1421,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       dbcAddFdMode: 'auto',
       dbcAddNominalBitrate: '',
       dbcAddDataBitrate: '',
+      dbcAddEncoding: 'auto',
       dbcAddPreview: null,
       dbcAddPreviewInputs: null,
       dbcAddPreviewRequest: null,
@@ -1445,6 +1467,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       try {
         await call('close_project');
         invalidateOperation();
+        if (session.ldfPreviewSeq) session.ldfPreviewSeq.current += 1;
+        if (session.ldfPickerSeq) session.ldfPickerSeq.current += 1;
       } catch (error) {
         setNotice({ tone: 'error', text: errorText(error) });
         return;
@@ -1498,6 +1522,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         applicationWarnings: [],
         applicationRecoveryFiles: [],
         activeObjectId: null,
+        activeFieldId: null,
         objectSelection: [],
         changes: [],
         sourceText: null,
@@ -1505,10 +1530,18 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         commFocus: null,
         diagFocus: null,
         schedFocus: null,
+        systemIoFocus: null,
+        ldfImportOpen: false,
+        ldfImportRequest: emptyLdfImportRequest(),
+        ldfImportPreview: null,
+        ldfImportPreviewKey: '',
+        ldfImportDiffPath: '',
+        ldfImportReloadNeeded: false,
         navigationHistory: emptyNavigationHistory(),
         dbcChannels: [],
         dbcPathText: '',
         dbcEcuNode: '',
+        dbcEncoding: 'auto',
         dbcInspection: null,
         dbcProjectPreview: null,
         dbcExportPreview: null,
@@ -1519,6 +1552,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcDeltaTargetChannel: '',
         dbcDeltaPath: '',
         dbcDeltaEcuNode: '',
+        dbcDeltaEncoding: 'auto',
         dbcDeltaPreview: null,
         dbcDeltaPreviewInputs: null,
         dbcDeltaDiffPath: '',
@@ -1528,6 +1562,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         dbcAddFdMode: 'auto',
         dbcAddNominalBitrate: '',
         dbcAddDataBitrate: '',
+        dbcAddEncoding: 'auto',
         dbcAddPreview: null,
         dbcAddPreviewInputs: null,
         dbcAddPreviewRequest: null,

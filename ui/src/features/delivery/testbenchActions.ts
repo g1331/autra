@@ -792,13 +792,21 @@ export function useSyncTestbenchStatus(
   useEffect(() => {
     syncExistingSnapshot();
   }, [workspace, fingerprint, dirty]);
+  const syncOnFocusOrVisible = useEffectEvent(() => {
+    if (document.visibilityState === 'hidden') return;
+    if (!session.stateRef.current.busy) {
+      void refreshTestbenchStatus();
+    }
+  });
+  const pollBridgeStatus = useEffectEvent(() => {
+    if (!session.stateRef.current.busy) {
+      void refreshTestbenchStatus();
+    }
+  });
   useEffect(() => {
     if (!native || !workspace || activeDocument.kind !== 'testbench') return;
     const onFocusOrVisible = () => {
-      if (document.visibilityState === 'hidden') return;
-      if (!session.stateRef.current.busy) {
-        void refreshTestbenchStatus();
-      }
+      syncOnFocusOrVisible();
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
@@ -806,14 +814,12 @@ export function useSyncTestbenchStatus(
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, [workspace, activeDocument.kind, refreshTestbenchStatus, session.stateRef]);
+  }, [workspace, activeDocument.kind]);
   useEffect(() => {
     if (!native || !workspace || activeDocument.kind !== 'testbench' || !bridgeRunning) return;
     const timer = window.setInterval(() => {
-      if (!session.stateRef.current.busy) {
-        void refreshTestbenchStatus();
-      }
+      pollBridgeStatus();
     }, 600);
     return () => window.clearInterval(timer);
-  }, [workspace, activeDocument.kind, bridgeRunning, refreshTestbenchStatus, session.stateRef]);
+  }, [workspace, activeDocument.kind, bridgeRunning]);
 }
