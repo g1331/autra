@@ -1432,6 +1432,330 @@ describe('Defect 11: LinChannelPane.tsx delayDrafts handles onBlur and cleans up
       expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
     },
   );
+
+  function renderInteractiveLinPane() {
+    let channel = makeEditableLinChannel();
+    const recordedActions = [];
+    const pendingIpcs = [];
+    let busy = null;
+    let running = false;
+    let focusRequestId = 1;
+    let subTab = 'schedules';
+    let framePath = null;
+    let schedulePath = channel.schedules[0].path;
+    let view;
+
+    const makeCurrentController = () => ({ ...controller, busy });
+
+    const rerenderPane = () => {
+      view.rerender(
+        createElement(
+          TooltipProvider,
+          null,
+          createElement(LinChannelPane, {
+            controller: makeCurrentController(),
+            channel,
+            initialSubTab: subTab,
+            initialFramePath: framePath,
+            initialSchedulePath: schedulePath,
+            focusRequestId,
+          }),
+        ),
+      );
+    };
+
+    const applyActionToChannel = (req) => {
+      const nextSchedules = channel.schedules.map((sch) => {
+        if (sch.path !== req.scheduleTablePath) return sch;
+        let entries = sch.entries.map((entry) => ({ ...entry }));
+        if (req.action.kind === 'setSlotDelay') {
+          entries = entries.map((entry) =>
+            entry.path === req.action.entry_path
+              ? {
+                  ...entry,
+                  delayMs: req.action.delay_ms,
+                  delaySecondsRaw: String(req.action.delay_ms / 1000),
+                  effectiveDelayMs: req.action.delay_ms,
+                }
+              : entry,
+          );
+        } else if (req.action.kind === 'deleteSlot') {
+          entries = entries
+            .filter((entry) => entry.path !== req.action.entry_path)
+            .map((entry, idx) => ({ ...entry, displayOrder: idx, entryIndex: idx }));
+        } else if (req.action.kind === 'moveSlot') {
+          const fromIdx = entries.findIndex((entry) => entry.path === req.action.entry_path);
+          if (fromIdx >= 0) {
+            const [moved] = entries.splice(fromIdx, 1);
+            entries.splice(req.action.target_position, 0, moved);
+            entries = entries.map((entry, idx) => ({
+              ...entry,
+              displayOrder: idx,
+              entryIndex: idx,
+            }));
+          }
+        }
+        return { ...sch, entries };
+      });
+      channel = { ...channel, schedules: nextSchedules };
+    };
+
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection: mockProjection(),
+      busy: null,
+      applyLinScheduleEdit: vi.fn(async (req) => {
+        if (running) return null;
+        running = true;
+        busy = message('activity.applyLinScheduleEdit');
+        recordedActions.push(req.action);
+        rerenderPane();
+        const gate = deferred();
+        pendingIpcs.push({ req, gate });
+        try {
+          await gate.promise;
+          applyActionToChannel(req);
+          const focusEntryPath =
+            req.action.kind === 'setSlotDelay' || req.action.kind === 'moveSlot'
+              ? req.action.entry_path
+              : (channel.schedules[0].entries[0]?.path ?? null);
+          return {
+            channelPath: req.channelPath,
+            scheduleTablePath: req.scheduleTablePath,
+            focusEntryPath,
+          };
+        } finally {
+          running = false;
+          busy = null;
+          rerenderPane();
+        }
+      }),
+    });
+
+    view = render(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(LinChannelPane, {
+          controller: makeCurrentController(),
+          channel,
+          initialSubTab: subTab,
+          initialFramePath: framePath,
+          initialSchedulePath: schedulePath,
+          focusRequestId,
+        }),
+      ),
+    );
+
+    const resolveNextIpc = async () => {
+      const next = pendingIpcs.shift();
+      expect(next).toBeTruthy();
+      await act(async () => {
+        next.gate.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    };
+
+    const navigateToFrames = () => {
+      subTab = 'frames';
+      framePath = channel.frames[0].path;
+      schedulePath = null;
+      focusRequestId += 1;
+      rerenderPane();
+    };
+
+    return {
+      view,
+      controller,
+      recordedActions,
+      pendingIpcs,
+      getChannel: () => channel,
+      resolveNextIpc,
+      navigateToFrames,
+    };
+  }
+
+  test('same-slot Delete supersedes pending delay edit across focus -> change -> pointerDown/mouseDown -> blur -> click without wasted setSlotDelay', async () => {
+    const harness = renderInteractiveLinPane();
+    const { view, recordedActions, getChannel, resolveNextIpc, navigateToFrames } = harness;
+    const delay1 = view.getByTestId('lin-slot-delay-input-1');
+    const delete1 = view.getByTestId('lin-slot-delete-1');
+
+    fireEvent.focus(delay1);
+    fireEvent.change(delay1, { target: { value: '25' } });
+    fireEvent.pointerDown(delete1);
+    fireEvent.mouseDown(delete1);
+    fireEvent.blur(delay1, { relatedTarget: delete1 });
+
+    // Button must NOT be removed/disabled by a blur-triggered busy state before click runs
+    expect(view.getByTestId('lin-slot-delete-1')).toBeTruthy();
+    expect(recordedActions).toEqual([]);
+
+    fireEvent.click(view.getByTestId('lin-slot-delete-1'));
+    expect(recordedActions).toEqual([
+      {
+        kind: 'deleteSlot',
+        entry_path: '/Config/LinIf/LinBody/SchedA/Entry_1',
+      },
+    ]);
+
+    await resolveNextIpc();
+    expect(getChannel().schedules[0].entries.map((e) => e.shortName)).toEqual(['Entry_0']);
+
+    navigateToFrames();
+    expect(view.queryByTestId('lin-schedule-guard-notice')).toBeNull();
+    expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+  });
+
+  test('Move Up after delay edit serializes setSlotDelay then moveSlot across deferred preview IPC without swallowing click', async () => {
+    const harness = renderInteractiveLinPane();
+    const { view, recordedActions, getChannel, resolveNextIpc, navigateToFrames } = harness;
+    const delay1 = view.getByTestId('lin-slot-delay-input-1');
+    const up1 = view.getByTestId('lin-slot-up-1');
+
+    fireEvent.focus(delay1);
+    fireEvent.change(delay1, { target: { value: '25' } });
+    fireEvent.pointerDown(up1);
+    fireEvent.mouseDown(up1);
+    fireEvent.blur(delay1, { relatedTarget: up1 });
+
+    // Move button stays mounted & clickable while blur defers IPC until click
+    expect(view.getByTestId('lin-slot-up-1')).toBeTruthy();
+    fireEvent.click(view.getByTestId('lin-slot-up-1'));
+
+    expect(recordedActions).toEqual([
+      {
+        kind: 'setSlotDelay',
+        entry_path: '/Config/LinIf/LinBody/SchedA/Entry_1',
+        delay_ms: 25,
+      },
+    ]);
+
+    await resolveNextIpc();
+    expect(recordedActions).toEqual([
+      {
+        kind: 'setSlotDelay',
+        entry_path: '/Config/LinIf/LinBody/SchedA/Entry_1',
+        delay_ms: 25,
+      },
+      {
+        kind: 'moveSlot',
+        entry_path: '/Config/LinIf/LinBody/SchedA/Entry_1',
+        target_position: 0,
+      },
+    ]);
+
+    await resolveNextIpc();
+    expect(
+      getChannel().schedules[0].entries.map((e) => ({ name: e.shortName, delayMs: e.delayMs })),
+    ).toEqual([
+      { name: 'Entry_1', delayMs: 25 },
+      { name: 'Entry_0', delayMs: 10 },
+    ]);
+
+    navigateToFrames();
+    expect(view.queryByTestId('lin-schedule-guard-notice')).toBeNull();
+    expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+  });
+
+  test('Delete on another slot serializes setSlotDelay then deleteSlot across deferred preview IPC', async () => {
+    const harness = renderInteractiveLinPane();
+    const { view, recordedActions, getChannel, resolveNextIpc, navigateToFrames } = harness;
+    const delay0 = view.getByTestId('lin-slot-delay-input-0');
+    const delete1 = view.getByTestId('lin-slot-delete-1');
+
+    fireEvent.focus(delay0);
+    fireEvent.change(delay0, { target: { value: '25' } });
+    fireEvent.pointerDown(delete1);
+    fireEvent.mouseDown(delete1);
+    fireEvent.blur(delay0, { relatedTarget: delete1 });
+    expect(view.getByTestId('lin-slot-delete-1')).toBeTruthy();
+    fireEvent.click(view.getByTestId('lin-slot-delete-1'));
+
+    await resolveNextIpc();
+    await resolveNextIpc();
+    expect(recordedActions.map((a) => a.kind)).toEqual(['setSlotDelay', 'deleteSlot']);
+    expect(
+      getChannel().schedules[0].entries.map((e) => ({ name: e.shortName, delayMs: e.delayMs })),
+    ).toEqual([{ name: 'Entry_0', delayMs: 25 }]);
+
+    navigateToFrames();
+    expect(view.queryByTestId('lin-schedule-guard-notice')).toBeNull();
+    expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+  });
+
+  test.each(['escape', 'invalid', 'equivalent'])(
+    '%s before Move Up executes only moveSlot with zero setSlotDelay IPC and keeps navigation unblocked',
+    async (scenario) => {
+      const harness = renderInteractiveLinPane();
+      const { view, recordedActions, resolveNextIpc, navigateToFrames } = harness;
+      const delay1 = view.getByTestId('lin-slot-delay-input-1');
+      const up1 = view.getByTestId('lin-slot-up-1');
+
+      fireEvent.focus(delay1);
+      if (scenario === 'escape') {
+        fireEvent.change(delay1, { target: { value: '25' } });
+        fireEvent.keyDown(delay1, { key: 'Escape' });
+        expect(delay1.value).toBe('20');
+      } else if (scenario === 'invalid') {
+        fireEvent.change(delay1, { target: { value: '300' } });
+      } else {
+        fireEvent.change(delay1, { target: { value: '20' } });
+      }
+
+      fireEvent.pointerDown(up1);
+      fireEvent.mouseDown(up1);
+      fireEvent.blur(delay1, { relatedTarget: up1 });
+      fireEvent.click(view.getByTestId('lin-slot-up-1'));
+
+      expect(recordedActions).toEqual([
+        {
+          kind: 'moveSlot',
+          entry_path: '/Config/LinIf/LinBody/SchedA/Entry_1',
+          target_position: 0,
+        },
+      ]);
+      await resolveNextIpc();
+
+      navigateToFrames();
+      expect(view.queryByTestId('lin-schedule-guard-notice')).toBeNull();
+      expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+    },
+  );
+
+  test('cancelling a Move Up pointer press by dragging off still flushes deferred delay commit and unblocks navigation', async () => {
+    vi.useFakeTimers();
+    const harness = renderInteractiveLinPane();
+    const { view, recordedActions, getChannel, resolveNextIpc, navigateToFrames } = harness;
+    const delay1 = view.getByTestId('lin-slot-delay-input-1');
+    const up1 = view.getByTestId('lin-slot-up-1');
+
+    fireEvent.focus(delay1);
+    fireEvent.change(delay1, { target: { value: '25' } });
+    fireEvent.pointerDown(up1);
+    fireEvent.blur(delay1, { relatedTarget: up1 });
+
+    // User releases pointer elsewhere without firing click on Move Up
+    fireEvent(window, new MouseEvent('pointerup', { bubbles: true }));
+    await act(async () => {
+      vi.advanceTimersByTime(0);
+    });
+
+    expect(recordedActions).toEqual([
+      {
+        kind: 'setSlotDelay',
+        entry_path: '/Config/LinIf/LinBody/SchedA/Entry_1',
+        delay_ms: 25,
+      },
+    ]);
+    await resolveNextIpc();
+    expect(getChannel().schedules[0].entries[1].delayMs).toBe(25);
+
+    navigateToFrames();
+    expect(view.queryByTestId('lin-schedule-guard-notice')).toBeNull();
+    expect(view.getByTestId('lin-frames-tab')).toBeTruthy();
+  });
 });
 
 describe('Defect 12: SchedulingTasksPanel.tsx period inputs support clearing single-digit values, typing new values, and reverting on blur/Escape', () => {
@@ -1597,6 +1921,299 @@ describe('Defect 12: SchedulingTasksPanel.tsx period inputs support clearing sin
       );
     },
   );
+
+  test('fallback table isolates transient drafts per row when two tasks share a fieldId and retires draft on blur/discard/undo', () => {
+    const sharedField = makePeriodField();
+    let changes = [];
+    let periodMsA = 5;
+    let periodMsB = 5;
+    const stageChange = vi.fn((change) => {
+      changes = [change];
+      const nextMs = Number(change.value.value.lexeme);
+      periodMsA = nextMs;
+      periodMsB = nextMs;
+    });
+    const discardChanges = vi.fn(() => {
+      changes = [];
+      periodMsA = 5;
+      periodMsB = 5;
+    });
+
+    const buildViewElement = () => {
+      const sched = {
+        osObjectId: 'obj-os',
+        tickMs: 1,
+        windowMs: 100,
+        tasks: [
+          {
+            id: 'task-a',
+            objectId: 'obj-task-a',
+            name: 'Task_A',
+            priority: 10,
+            periodMs: periodMsA,
+            periodUnit: 'ms',
+            periodField: sharedField,
+            isApplicationPeriodic: true,
+            scheduleType: 'FULL',
+            runnables: ['Run_A'],
+            staged: changes.length > 0,
+          },
+          {
+            id: 'task-b',
+            objectId: 'obj-task-b',
+            name: 'Task_B',
+            priority: 20,
+            periodMs: periodMsB,
+            periodUnit: 'ms',
+            periodField: sharedField,
+            isApplicationPeriodic: true,
+            scheduleType: 'FULL',
+            runnables: ['Run_B'],
+            staged: changes.length > 0,
+          },
+        ],
+      };
+      const controller = withCommands(
+        mockController({
+          workspace: mockWorkspace(),
+          projection: mockProjection({ fields: [sharedField] }),
+          changes,
+          busy: null,
+          actionReason: () => '',
+          stageChange,
+          discardChanges,
+          setActiveFieldId: vi.fn(),
+        }),
+      );
+      return createElement(
+        TooltipProvider,
+        null,
+        createElement(SchedulingTasksPanel, {
+          controller,
+          sched,
+          assembly: makeAssemblyModel(false),
+          timelineMode: false,
+          onChangeTimelineMode: vi.fn(),
+          mobileRailOpen: false,
+          onCloseMobileRail: vi.fn(),
+          selectedBucket: null,
+          onSelectBucket: vi.fn(),
+          instanceFilter: null,
+          highlightedEventPath: null,
+          highlightedEventInstance: null,
+          onSelectEvent: vi.fn(),
+          onClearInstanceFilter: vi.fn(),
+          onInspectPort: vi.fn(),
+        }),
+      );
+    };
+
+    const view = render(buildViewElement());
+    const inputA = view.getByLabelText(/Task_A/i);
+    const inputB = view.getByLabelText(/Task_B/i);
+    expect(inputA.value).toBe('5');
+    expect(inputB.value).toBe('5');
+
+    // Typing empty in Task_A must NEVER bleed into sibling Task_B sharing the same fieldId
+    fireEvent.focus(inputA);
+    fireEvent.change(inputA, { target: { value: '' } });
+    expect(inputA.value).toBe('');
+    expect(inputB.value).toBe('5');
+
+    // Stage '25' on Task_A (even before props update, Task_B must stay '5')
+    fireEvent.change(inputA, { target: { value: '25' } });
+    expect(inputA.value).toBe('25');
+    expect(inputB.value).toBe('5');
+
+    // Blur retires transient draft cleanly; when authoritative model stays 5 or discards back to 5,
+    // BOTH rows display '5' with zero stale draft survival or resurrection!
+    fireEvent.blur(inputA);
+    view.rerender(buildViewElement());
+    expect(inputA.value).toBe('25');
+    expect(inputB.value).toBe('25');
+
+    // External discard returns authoritative values to 5 -> BOTH inputs immediately return to '5'
+    changes = [];
+    periodMsA = 5;
+    periodMsB = 5;
+    view.rerender(buildViewElement());
+    expect(inputA.value).toBe('5');
+    expect(inputB.value).toBe('5');
+
+    // Also test ECUC fallback where Task_A & Task_B share fieldId but alarm periodMs stays 5
+    // after blur + external discard: neither input retains stale '25'
+    stageChange.mockImplementationOnce((change) => {
+      changes = [change];
+    });
+    fireEvent.focus(inputA);
+    fireEvent.change(inputA, { target: { value: '25' } });
+    expect(inputA.value).toBe('25');
+    expect(inputB.value).toBe('5');
+    fireEvent.blur(inputA);
+    changes = [];
+    view.rerender(buildViewElement());
+    expect(inputA.value).toBe('5');
+    expect(inputB.value).toBe('5');
+  });
+
+  test('assembly detail bar retires period draft on blur, external discard, task switch, and undo/redo', () => {
+    const sharedField = makePeriodField();
+    let changes = [];
+    let periodMsA = 5;
+    let periodMsB = 10;
+    let selectedBucket = '/Config/Os/Task_A';
+    const stageChange = vi.fn((change) => {
+      changes = [change];
+      const nextMs = Number(change.value.value.lexeme);
+      if (selectedBucket === '/Config/Os/Task_A') periodMsA = nextMs;
+      else periodMsB = nextMs;
+    });
+
+    const buildViewElement = () => {
+      const sched = {
+        osObjectId: 'obj-os',
+        tickMs: 1,
+        windowMs: 100,
+        tasks: [
+          {
+            id: 'task-a',
+            objectId: 'obj-task-a',
+            name: 'Task_A',
+            priority: 10,
+            periodMs: periodMsA,
+            periodUnit: 'ms',
+            periodField: sharedField,
+            isApplicationPeriodic: true,
+            scheduleType: 'FULL',
+            runnables: ['Run_A'],
+            staged: changes.length > 0,
+          },
+          {
+            id: 'task-b',
+            objectId: 'obj-task-b',
+            name: 'Task_B',
+            priority: 20,
+            periodMs: periodMsB,
+            periodUnit: 'ms',
+            periodField: sharedField,
+            isApplicationPeriodic: true,
+            scheduleType: 'FULL',
+            runnables: ['Run_B'],
+            staged: changes.length > 0,
+          },
+        ],
+      };
+      const assembly = {
+        available: true,
+        selectedComposition: '/App/Top',
+        readOnlyReason: null,
+        tasks: [
+          {
+            shortName: 'Task_A',
+            objectId: 'obj-task-a',
+            task: {
+              path: '/Config/Os/Task_A',
+              priority: 10,
+              extended: false,
+              reservedPositions: [],
+              osEvents: [],
+            },
+            boundEvents: [],
+          },
+          {
+            shortName: 'Task_B',
+            objectId: 'obj-task-b',
+            task: {
+              path: '/Config/Os/Task_B',
+              priority: 20,
+              extended: false,
+              reservedPositions: [],
+              osEvents: [],
+            },
+            boundEvents: [],
+          },
+        ],
+        allEvents: [],
+        unboundEvents: [],
+        directlyInvokedEvents: [],
+        unknownEvents: [],
+        timingSources: [],
+        ownerTask: null,
+        objectIdByPath: new Map(),
+      };
+      const controller = withCommands(
+        mockController({
+          workspace: mockWorkspace(),
+          projection: mockProjection({ fields: [sharedField] }),
+          changes,
+          busy: null,
+          actionReason: () => '',
+          stageChange,
+          discardChanges: vi.fn(),
+          setActiveFieldId: vi.fn(),
+        }),
+      );
+      return createElement(
+        TooltipProvider,
+        null,
+        createElement(SchedulingTasksPanel, {
+          controller,
+          sched,
+          assembly,
+          timelineMode: false,
+          onChangeTimelineMode: vi.fn(),
+          mobileRailOpen: false,
+          onCloseMobileRail: vi.fn(),
+          selectedBucket,
+          onSelectBucket: (next) => {
+            selectedBucket = next;
+          },
+          instanceFilter: null,
+          highlightedEventPath: null,
+          highlightedEventInstance: null,
+          onSelectEvent: vi.fn(),
+          onClearInstanceFilter: vi.fn(),
+          onInspectPort: vi.fn(),
+        }),
+      );
+    };
+
+    const view = render(buildViewElement());
+    const inputA = () => view.getByLabelText(/Task_A/i);
+    expect(inputA().value).toBe('5');
+
+    // Edit Task_A 5 -> 25, blur, then externally discard/undo back to 5
+    fireEvent.focus(inputA());
+    fireEvent.change(inputA(), { target: { value: '25' } });
+    view.rerender(buildViewElement());
+    expect(inputA().value).toBe('25');
+    fireEvent.blur(inputA());
+    changes = [];
+    periodMsA = 5;
+    view.rerender(buildViewElement());
+    expect(inputA().value).toBe('5');
+
+    // Redo to 25 and Undo back to 5 while focused without blur -> always follows authoritative value
+    fireEvent.focus(inputA());
+    fireEvent.change(inputA(), { target: { value: '25' } });
+    view.rerender(buildViewElement());
+    expect(inputA().value).toBe('25');
+    changes = [];
+    periodMsA = 5;
+    view.rerender(buildViewElement());
+    expect(inputA().value).toBe('5');
+
+    // Empty transient draft on Task_A must not bleed to Task_B on task switch or resurrect on return
+    fireEvent.focus(inputA());
+    fireEvent.change(inputA(), { target: { value: '' } });
+    expect(inputA().value).toBe('');
+    selectedBucket = '/Config/Os/Task_B';
+    view.rerender(buildViewElement());
+    expect(view.getByLabelText(/Task_B/i).value).toBe('10');
+    selectedBucket = '/Config/Os/Task_A';
+    view.rerender(buildViewElement());
+    expect(inputA().value).toBe('5');
+  });
 });
 
 describe('Defect 13: TaskEventDialogs.tsx EventBindingDialog strictly validates positionText with /^\\d+$/ and blocks IPC on invalid input', () => {

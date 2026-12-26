@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, MapPin, Plus, Search, Trash2 } from 'lucide-react';
 import { useLocale } from '../../i18n';
@@ -35,6 +35,17 @@ export function isEquivalentDelaySeconds(delaySecondsRaw: string | null, inputMs
   if (!Number.isFinite(parsedSec)) return false;
   return Math.abs(parsedSec * 1000 - inputMs) < 1e-6;
 }
+
+type DeferredBlurIntent =
+  | { kind: 'deleteSlot'; entryPath: string }
+  | { kind: 'moveSlot'; entryPath: string }
+  | { kind: 'addSlot' };
+
+type DeferredDelayCommit = {
+  scheduleTablePath: string;
+  entry: LinScheduleEntryProjection;
+  delayMs: number;
+};
 
 export function LinChannelPane({
   controller: c,
@@ -111,6 +122,15 @@ export function LinChannelPane({
         channel.schedules[0] ??
         null);
   const activeSchedulePath = activeSchedule?.path ?? '';
+  const activeSchedulePathRef = useRef(activeSchedulePath);
+  useLayoutEffect(() => {
+    activeSchedulePathRef.current = activeSchedulePath;
+  }, [activeSchedulePath]);
+  const deferredBlurIntentRef = useRef<DeferredBlurIntent | null>(null);
+  const deferredBlurCommitRef = useRef<DeferredDelayCommit | null>(null);
+  const deferredCleanupRef = useRef<(() => void) | null>(null);
+  const flushAbortedRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(true);
   const [trackedSchedulePath, setTrackedSchedulePath] = useState<string>(activeSchedulePath);
   const activeEntryPaths = useMemo(
     () => new Set((activeSchedule?.entries ?? []).map((entry) => entry.path)),
@@ -261,13 +281,34 @@ export function LinChannelPane({
   const activeFrame: LinFrameProjection | null =
     filteredFrames.find((f) => f.path === selectedFramePath) ?? filteredFrames[0] ?? null;
 
+  const cancelDeferredFallback = useCallback(() => {
+    deferredCleanupRef.current?.();
+    deferredCleanupRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelDeferredFallback();
+      deferredBlurIntentRef.current = null;
+      deferredBlurCommitRef.current = null;
+    };
+  }, [cancelDeferredFallback]);
+
   const clearAllDelayDrafts = () => {
+    cancelDeferredFallback();
+    deferredBlurIntentRef.current = null;
+    deferredBlurCommitRef.current = null;
     setDelayDrafts((prev) => (Object.keys(prev).length ? {} : prev));
     setDelayErrors((prev) => (Object.keys(prev).length ? {} : prev));
     setDelayEquivNotes((prev) => (Object.keys(prev).length ? {} : prev));
   };
 
   const clearEntryDelayDraft = (entryPath: string) => {
+    if (deferredBlurCommitRef.current?.entry.path === entryPath) {
+      deferredBlurCommitRef.current = null;
+    }
     setDelayDrafts((prev) => {
       if (!(entryPath in prev)) return prev;
       const next = { ...prev };
@@ -307,16 +348,21 @@ export function LinChannelPane({
 
   const runScheduleEdit = async (action: LinScheduleEditAction) => {
     if (!activeSchedule || !canEditSchedule) return;
+    const scheduleTablePath = activeSchedule.path;
     if (action.kind === 'deleteSlot' || action.kind === 'moveSlot') {
       clearAllDelayDrafts();
     }
     try {
       const outcome = await c.applyLinScheduleEdit({
         channelPath: channel.linIfChannelPath,
-        scheduleTablePath: activeSchedule.path,
+        scheduleTablePath,
         action,
       });
-      if (outcome?.focusEntryPath) {
+      if (
+        mountedRef.current &&
+        outcome?.focusEntryPath &&
+        activeSchedulePathRef.current === scheduleTablePath
+      ) {
         setSelectedEntryPath(outcome.focusEntryPath);
       }
     } catch {
@@ -361,6 +407,121 @@ export function LinChannelPane({
     });
   };
 
+  const flushAbortedDeferredBlur = () => {
+    if (!mountedRef.current) return;
+    const pending = deferredBlurCommitRef.current;
+    deferredBlurIntentRef.current = null;
+    deferredBlurCommitRef.current = null;
+    if (!pending) return;
+    if (!canEditSchedule || activeSchedule?.path !== pending.scheduleTablePath) {
+      clearEntryDelayDraft(pending.entry.path);
+      return;
+    }
+    commitSlotDelay(pending.entry, String(pending.delayMs));
+  };
+  useLayoutEffect(() => {
+    flushAbortedRef.current = flushAbortedDeferredBlur;
+  });
+
+  const armDeferredBlurIntent = (intent: DeferredBlurIntent) => {
+    cancelDeferredFallback();
+    deferredBlurIntentRef.current = intent;
+    let timerId: number | null = null;
+    const onPointerEnd = () => {
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('mouseup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+      // Run after any synchronous click handler; if the user dragged off and cancelled the click,
+      // flush the deferred blur commit so no delay draft is stranded.
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        deferredCleanupRef.current = null;
+        if (deferredBlurIntentRef.current === intent) {
+          flushAbortedRef.current?.();
+        }
+      }, 0);
+    };
+    window.addEventListener('pointerup', onPointerEnd, true);
+    window.addEventListener('mouseup', onPointerEnd, true);
+    window.addEventListener('pointercancel', onPointerEnd, true);
+    deferredCleanupRef.current = () => {
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('mouseup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+  };
+
+  const runStructuralScheduleEdit = async (action: LinScheduleEditAction) => {
+    cancelDeferredFallback();
+    const pendingCommit = deferredBlurCommitRef.current;
+    deferredBlurIntentRef.current = null;
+    deferredBlurCommitRef.current = null;
+
+    if (!activeSchedule || !canEditSchedule) {
+      clearAllDelayDrafts();
+      return;
+    }
+
+    const scheduleTablePath = activeSchedule.path;
+    const supersedesPending =
+      pendingCommit !== null &&
+      action.kind === 'deleteSlot' &&
+      action.entry_path === pendingCommit.entry.path;
+
+    clearAllDelayDrafts();
+
+    let nextAction = action;
+    if (
+      pendingCommit &&
+      !supersedesPending &&
+      pendingCommit.scheduleTablePath === scheduleTablePath
+    ) {
+      try {
+        const delayOutcome = await c.applyLinScheduleEdit({
+          channelPath: channel.linIfChannelPath,
+          scheduleTablePath,
+          action: {
+            kind: 'setSlotDelay',
+            entry_path: pendingCommit.entry.path,
+            delay_ms: pendingCommit.delayMs,
+          },
+        });
+        if (!mountedRef.current || activeSchedulePathRef.current !== scheduleTablePath) return;
+        if (
+          delayOutcome?.focusEntryPath &&
+          (nextAction.kind === 'moveSlot' || nextAction.kind === 'deleteSlot') &&
+          nextAction.entry_path === pendingCommit.entry.path
+        ) {
+          nextAction = { ...nextAction, entry_path: delayOutcome.focusEntryPath };
+        }
+      } catch {
+        // Notice already surfaced by controller; do not proceed with structural edit on failed save.
+        return;
+      }
+    }
+
+    try {
+      const outcome = await c.applyLinScheduleEdit({
+        channelPath: channel.linIfChannelPath,
+        scheduleTablePath,
+        action: nextAction,
+      });
+      if (
+        mountedRef.current &&
+        outcome?.focusEntryPath &&
+        activeSchedulePathRef.current === scheduleTablePath
+      ) {
+        setSelectedEntryPath(outcome.focusEntryPath);
+      }
+    } catch {
+      // Notice already surfaced by controller.
+    }
+  };
+
   const handleDelayBlur = (entry: LinScheduleEntryProjection) => () => {
     const raw = delayDrafts[entry.path];
     if (raw === undefined) return;
@@ -368,8 +529,35 @@ export function LinChannelPane({
       clearEntryDelayDraft(entry.path);
       return;
     }
-    if (parseIntegerDelayMs(raw) === null) {
+    const parsed = parseIntegerDelayMs(raw);
+    if (parsed === null) {
       clearEntryDelayDraft(entry.path);
+      return;
+    }
+    if (entry.delayMs === parsed || isEquivalentDelaySeconds(entry.delaySecondsRaw, parsed)) {
+      setDelayErrors((prev) => {
+        if (!(entry.path in prev)) return prev;
+        const next = { ...prev };
+        delete next[entry.path];
+        return next;
+      });
+      setDelayEquivNotes((prev) => ({ ...prev, [entry.path]: true }));
+      setDelayDrafts((prev) => {
+        if (!(entry.path in prev)) return prev;
+        const next = { ...prev };
+        delete next[entry.path];
+        return next;
+      });
+      return;
+    }
+    if (deferredBlurIntentRef.current && activeSchedule) {
+      // Defer blur-triggered IPC until the pressed structural button's click runs so `busy`
+      // never disables/unmounts the button or swallows the intended Delete / Move / Add click.
+      deferredBlurCommitRef.current = {
+        scheduleTablePath: activeSchedule.path,
+        entry,
+        delayMs: parsed,
+      };
       return;
     }
     commitSlotDelay(entry, raw);
@@ -403,7 +591,7 @@ export function LinChannelPane({
       return;
     }
     setNewSlotDelayError(null);
-    void runScheduleEdit({
+    void runStructuralScheduleEdit({
       kind: 'addSlot',
       frame_path: framePath,
       delay_ms: parsed,
@@ -948,6 +1136,8 @@ export function LinChannelPane({
                     <button
                       type="button"
                       className="primary-button"
+                      onPointerDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
+                      onMouseDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
                       onClick={() => handleAddSlot(null)}
                       data-testid="lin-add-slot-btn"
                     >
@@ -957,6 +1147,8 @@ export function LinChannelPane({
                     {activeEntry ? (
                       <button
                         type="button"
+                        onPointerDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
+                        onMouseDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
                         onClick={() => handleAddSlot(activeEntry.path)}
                         data-testid="lin-insert-before-btn"
                       >
@@ -1114,9 +1306,21 @@ export function LinChannelPane({
                                   disabled={isFirst}
                                   aria-label={t('editor.comm.lin.moveUp')}
                                   data-testid={`lin-slot-up-${idx}`}
+                                  onPointerDown={() =>
+                                    armDeferredBlurIntent({
+                                      kind: 'moveSlot',
+                                      entryPath: entry.path,
+                                    })
+                                  }
+                                  onMouseDown={() =>
+                                    armDeferredBlurIntent({
+                                      kind: 'moveSlot',
+                                      entryPath: entry.path,
+                                    })
+                                  }
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void runScheduleEdit({
+                                    void runStructuralScheduleEdit({
                                       kind: 'moveSlot',
                                       entry_path: entry.path,
                                       target_position: idx - 1,
@@ -1131,9 +1335,21 @@ export function LinChannelPane({
                                   disabled={isLast}
                                   aria-label={t('editor.comm.lin.moveDown')}
                                   data-testid={`lin-slot-down-${idx}`}
+                                  onPointerDown={() =>
+                                    armDeferredBlurIntent({
+                                      kind: 'moveSlot',
+                                      entryPath: entry.path,
+                                    })
+                                  }
+                                  onMouseDown={() =>
+                                    armDeferredBlurIntent({
+                                      kind: 'moveSlot',
+                                      entryPath: entry.path,
+                                    })
+                                  }
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void runScheduleEdit({
+                                    void runStructuralScheduleEdit({
                                       kind: 'moveSlot',
                                       entry_path: entry.path,
                                       target_position: idx + 1,
@@ -1148,9 +1364,21 @@ export function LinChannelPane({
                                   disabled={isSole}
                                   aria-label={t('editor.comm.lin.deleteSlot')}
                                   data-testid={`lin-slot-delete-${idx}`}
+                                  onPointerDown={() =>
+                                    armDeferredBlurIntent({
+                                      kind: 'deleteSlot',
+                                      entryPath: entry.path,
+                                    })
+                                  }
+                                  onMouseDown={() =>
+                                    armDeferredBlurIntent({
+                                      kind: 'deleteSlot',
+                                      entryPath: entry.path,
+                                    })
+                                  }
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    void runScheduleEdit({
+                                    void runStructuralScheduleEdit({
                                       kind: 'deleteSlot',
                                       entry_path: entry.path,
                                     });

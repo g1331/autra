@@ -53,9 +53,14 @@ type ActiveBindDialogState = {
   pendingCreatedTaskPath: string | null;
 };
 
-type PeriodDraftEntry = {
-  baseMs: number | null;
+type ActivePeriodDraft = {
+  controlKey: string;
+  fieldId: string;
   text: string;
+  observedPeriodMs: number | null;
+  observedStagedLexeme: string | null;
+  pendingStagedMs: number | null;
+  pendingStagedLexeme: string | null;
 };
 
 function parsePositivePeriodMs(raw: string, periodUnit: 's' | 'ms'): number | null {
@@ -172,7 +177,7 @@ export function SchedulingTasksPanel({
   const [bindDialog, setBindDialog] = useState<ActiveBindDialogState | null>(null);
   const [unbindTarget, setUnbindTarget] = useState<InstanceEvent | null>(null);
   const [reorderingKey, setReorderingKey] = useState<string | null>(null);
-  const [periodDrafts, setPeriodDrafts] = useState<Record<string, PeriodDraftEntry>>({});
+  const [activePeriodDraft, setActivePeriodDraft] = useState<ActivePeriodDraft | null>(null);
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
@@ -453,74 +458,156 @@ export function SchedulingTasksPanel({
     highlightedEventInstance,
   ]);
 
-  const clearPeriodDraft = (fieldId: string) => {
-    setPeriodDrafts((prev) => {
-      if (!(fieldId in prev)) return prev;
-      const next = { ...prev };
-      delete next[fieldId];
-      return next;
-    });
+  const stagedFieldLexeme = (fieldId: string): string | null => {
+    const staged = findStagedChange(c.changes, fieldId);
+    if (staged?.op === 'set-value' && staged.value.state === 'explicit') {
+      return staged.value.value.lexeme;
+    }
+    return null;
   };
 
-  const displayPeriodValue = (fieldId: string, periodMs: number | null): string => {
-    const draft = periodDrafts[fieldId];
-    if (draft && draft.baseMs === periodMs) {
-      return draft.text;
+  const fallbackPeriodControlKey = (taskId: string, fieldId: string) =>
+    `fallback:${taskId}:${fieldId}`;
+  const detailPeriodControlKey = (taskPath: string, fieldId: string) =>
+    `detail:${taskPath}:${fieldId}`;
+
+  const periodContextKey = `${assembly.available ? 'detail' : 'fallback'}:${activeBucket}`;
+  const [trackedPeriodContext, setTrackedPeriodContext] = useState<string>(periodContextKey);
+
+  // Reconcile transient period draft against context switches and external authoritative updates
+  // (e.g. external discard, undo/redo, or projection refresh) so non-editing or reverted inputs
+  // never display stale text or bleed across rows sharing a fallback fieldId.
+  let effectiveActiveDraft = activePeriodDraft;
+  if (periodContextKey !== trackedPeriodContext) {
+    setTrackedPeriodContext(periodContextKey);
+    if (activePeriodDraft !== null) {
+      setActivePeriodDraft(null);
+      effectiveActiveDraft = null;
+    }
+  } else if (activePeriodDraft !== null) {
+    let authoritativePeriodMs: number | null | undefined;
+    if (!assembly.available) {
+      const matched = sched.tasks.find(
+        (task) =>
+          task.periodField &&
+          fallbackPeriodControlKey(task.id, task.periodField.fieldId) ===
+            activePeriodDraft.controlKey,
+      );
+      authoritativePeriodMs = matched ? matched.periodMs : undefined;
+    } else if (
+      activeTaskGroup &&
+      activeTaskEntry?.matchedSched?.periodField &&
+      detailPeriodControlKey(
+        activeTaskGroup.task.path,
+        activeTaskEntry.matchedSched.periodField.fieldId,
+      ) === activePeriodDraft.controlKey
+    ) {
+      authoritativePeriodMs = activeTaskEntry.matchedSched.periodMs;
+    }
+
+    if (authoritativePeriodMs === undefined) {
+      setActivePeriodDraft(null);
+      effectiveActiveDraft = null;
+    } else {
+      const currentStagedLexeme = stagedFieldLexeme(activePeriodDraft.fieldId);
+      const authoritativeChanged =
+        authoritativePeriodMs !== activePeriodDraft.observedPeriodMs ||
+        currentStagedLexeme !== activePeriodDraft.observedStagedLexeme;
+      if (authoritativeChanged) {
+        const matchesOwnStagedWrite =
+          (activePeriodDraft.pendingStagedLexeme !== null &&
+            currentStagedLexeme === activePeriodDraft.pendingStagedLexeme) ||
+          (activePeriodDraft.pendingStagedMs !== null &&
+            authoritativePeriodMs === activePeriodDraft.pendingStagedMs);
+        if (matchesOwnStagedWrite) {
+          const synced: ActivePeriodDraft = {
+            ...activePeriodDraft,
+            observedPeriodMs: authoritativePeriodMs,
+            observedStagedLexeme: currentStagedLexeme,
+            pendingStagedMs: null,
+            pendingStagedLexeme: null,
+          };
+          setActivePeriodDraft(synced);
+          effectiveActiveDraft = synced;
+        } else {
+          setActivePeriodDraft(null);
+          effectiveActiveDraft = null;
+        }
+      }
+    }
+  }
+
+  const displayPeriodValue = (controlKey: string, periodMs: number | null): string => {
+    if (effectiveActiveDraft && effectiveActiveDraft.controlKey === controlKey) {
+      return effectiveActiveDraft.text;
     }
     return periodMs !== null ? String(periodMs) : '';
   };
 
+  const handlePeriodFocus = (controlKey: string, fieldId: string) => {
+    c.setActiveFieldId(fieldId);
+    setActivePeriodDraft((prev) => (prev && prev.controlKey !== controlKey ? null : prev));
+  };
+
   const handlePeriodChange = (
+    controlKey: string,
     periodField: NonNullable<ScheduledTaskRow['periodField']>,
     periodMs: number | null,
     periodUnit: ScheduledTaskRow['periodUnit'],
     nextRaw: string,
   ) => {
     if (c.busy) return;
-    setPeriodDrafts((prev) => ({
-      ...prev,
-      [periodField.fieldId]: { baseMs: periodMs, text: nextRaw },
-    }));
     const ms = parsePositivePeriodMs(nextRaw, periodUnit);
-    if (ms === null) return;
-    const lexeme = periodUnit === 's' ? (ms / 1000).toFixed(3) : String(Math.round(ms));
+    const lexeme =
+      ms !== null ? (periodUnit === 's' ? (ms / 1000).toFixed(3) : String(Math.round(ms))) : null;
+    const expectedMs =
+      ms !== null
+        ? periodUnit === 's'
+          ? Math.round(Number(lexeme) * 1000)
+          : Math.round(ms)
+        : null;
+    setActivePeriodDraft({
+      controlKey,
+      fieldId: periodField.fieldId,
+      text: nextRaw,
+      observedPeriodMs: periodMs,
+      observedStagedLexeme: stagedFieldLexeme(periodField.fieldId),
+      pendingStagedMs: expectedMs,
+      pendingStagedLexeme: lexeme,
+    });
+    if (lexeme === null) return;
     stageFieldLexeme(c, periodField, lexeme);
   };
 
-  const handlePeriodBlur = (
-    fieldId: string,
-    periodMs: number | null,
-    periodUnit: ScheduledTaskRow['periodUnit'],
-  ) => {
-    const draft = periodDrafts[fieldId];
-    if (!draft) return;
-    const parsed = parsePositivePeriodMs(draft.text, periodUnit);
-    if (parsed === null || draft.baseMs !== periodMs || parsed === periodMs) {
-      clearPeriodDraft(fieldId);
-    }
+  const handlePeriodBlur = (controlKey: string) => {
+    setActivePeriodDraft((prev) => (prev?.controlKey === controlKey ? null : prev));
   };
 
   const handlePeriodKeyDown =
-    (fieldId: string, periodUnit: ScheduledTaskRow['periodUnit']) =>
+    (controlKey: string, fieldId: string, periodUnit: ScheduledTaskRow['periodUnit']) =>
     (event: KeyboardEvent<HTMLInputElement>) => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === 'Escape') {
-        const hasDraft = fieldId in periodDrafts;
+        const hasDraft = effectiveActiveDraft?.controlKey === controlKey;
         const staged = findStagedChange(c.changes, fieldId);
         if (!hasDraft && !staged) return;
         event.preventDefault();
         event.stopPropagation();
-        clearPeriodDraft(fieldId);
+        setActivePeriodDraft((prev) => (prev?.controlKey === controlKey ? null : prev));
         if (staged) c.discardChanges(fieldId);
         return;
       }
       if (event.key === 'Enter') {
-        const draft = periodDrafts[fieldId];
-        if (draft && parsePositivePeriodMs(draft.text, periodUnit) === null) return;
+        if (
+          effectiveActiveDraft?.controlKey === controlKey &&
+          parsePositivePeriodMs(effectiveActiveDraft.text, periodUnit) === null
+        ) {
+          return;
+        }
         const staged = findStagedChange(c.changes, fieldId);
         if (!staged) return;
         event.preventDefault();
-        clearPeriodDraft(fieldId);
+        setActivePeriodDraft((prev) => (prev?.controlKey === controlKey ? null : prev));
         void c.applyField(fieldId);
       }
     };
@@ -861,39 +948,48 @@ export function SchedulingTasksPanel({
                                 </td>
                                 <td onClick={(event) => event.stopPropagation()}>
                                   {canEditPeriod && task.periodField ? (
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      max={60000}
-                                      className="cell-input cell-num"
-                                      aria-label={`${task.name} ${t('editor.sched.periodMs')}`}
-                                      data-field-id={task.periodField.fieldId}
-                                      value={displayPeriodValue(
+                                    (() => {
+                                      const periodControlKey = fallbackPeriodControlKey(
+                                        task.id,
                                         task.periodField.fieldId,
-                                        task.periodMs,
-                                      )}
-                                      readOnly={Boolean(c.busy)}
-                                      onFocus={() => c.setActiveFieldId(task.periodField!.fieldId)}
-                                      onBlur={() =>
-                                        handlePeriodBlur(
-                                          task.periodField!.fieldId,
-                                          task.periodMs,
-                                          task.periodUnit,
-                                        )
-                                      }
-                                      onKeyDown={handlePeriodKeyDown(
-                                        task.periodField.fieldId,
-                                        task.periodUnit,
-                                      )}
-                                      onChange={(event) =>
-                                        handlePeriodChange(
-                                          task.periodField!,
-                                          task.periodMs,
-                                          task.periodUnit,
-                                          event.target.value,
-                                        )
-                                      }
-                                    />
+                                      );
+                                      return (
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          max={60000}
+                                          className="cell-input cell-num"
+                                          aria-label={`${task.name} ${t('editor.sched.periodMs')}`}
+                                          data-field-id={task.periodField.fieldId}
+                                          value={displayPeriodValue(
+                                            periodControlKey,
+                                            task.periodMs,
+                                          )}
+                                          readOnly={Boolean(c.busy)}
+                                          onFocus={() =>
+                                            handlePeriodFocus(
+                                              periodControlKey,
+                                              task.periodField!.fieldId,
+                                            )
+                                          }
+                                          onBlur={() => handlePeriodBlur(periodControlKey)}
+                                          onKeyDown={handlePeriodKeyDown(
+                                            periodControlKey,
+                                            task.periodField.fieldId,
+                                            task.periodUnit,
+                                          )}
+                                          onChange={(event) =>
+                                            handlePeriodChange(
+                                              periodControlKey,
+                                              task.periodField!,
+                                              task.periodMs,
+                                              task.periodUnit,
+                                              event.target.value,
+                                            )
+                                          }
+                                        />
+                                      );
+                                    })()
                                   ) : (
                                     <span
                                       className="mono secondary"
@@ -1296,46 +1392,53 @@ export function SchedulingTasksPanel({
                 </div>
 
                 <div className="sched-detail-bar-actions">
-                  {canEditTaskPeriod && activeTaskEntry?.matchedSched?.periodField ? (
-                    <label className="sched-inline-period">
-                      <span className="secondary">{t('editor.sched.periodMs')}</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={60000}
-                        className="cell-input cell-num"
-                        aria-label={`${activeTaskGroup!.shortName} ${t('editor.sched.periodMs')}`}
-                        data-field-id={activeTaskEntry.matchedSched.periodField.fieldId}
-                        value={displayPeriodValue(
+                  {canEditTaskPeriod && activeTaskEntry?.matchedSched?.periodField
+                    ? (() => {
+                        const periodControlKey = detailPeriodControlKey(
+                          activeTaskGroup!.task.path,
                           activeTaskEntry.matchedSched.periodField.fieldId,
-                          activeTaskEntry.matchedSched.periodMs,
-                        )}
-                        readOnly={Boolean(c.busy)}
-                        onFocus={() =>
-                          c.setActiveFieldId(activeTaskEntry.matchedSched!.periodField!.fieldId)
-                        }
-                        onBlur={() =>
-                          handlePeriodBlur(
-                            activeTaskEntry.matchedSched!.periodField!.fieldId,
-                            activeTaskEntry.matchedSched!.periodMs,
-                            activeTaskEntry.matchedSched!.periodUnit,
-                          )
-                        }
-                        onKeyDown={handlePeriodKeyDown(
-                          activeTaskEntry.matchedSched.periodField.fieldId,
-                          activeTaskEntry.matchedSched.periodUnit,
-                        )}
-                        onChange={(event) =>
-                          handlePeriodChange(
-                            activeTaskEntry.matchedSched!.periodField!,
-                            activeTaskEntry.matchedSched!.periodMs,
-                            activeTaskEntry.matchedSched!.periodUnit,
-                            event.target.value,
-                          )
-                        }
-                      />
-                    </label>
-                  ) : null}
+                        );
+                        return (
+                          <label className="sched-inline-period">
+                            <span className="secondary">{t('editor.sched.periodMs')}</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={60000}
+                              className="cell-input cell-num"
+                              aria-label={`${activeTaskGroup!.shortName} ${t('editor.sched.periodMs')}`}
+                              data-field-id={activeTaskEntry.matchedSched.periodField.fieldId}
+                              value={displayPeriodValue(
+                                periodControlKey,
+                                activeTaskEntry.matchedSched.periodMs,
+                              )}
+                              readOnly={Boolean(c.busy)}
+                              onFocus={() =>
+                                handlePeriodFocus(
+                                  periodControlKey,
+                                  activeTaskEntry.matchedSched!.periodField!.fieldId,
+                                )
+                              }
+                              onBlur={() => handlePeriodBlur(periodControlKey)}
+                              onKeyDown={handlePeriodKeyDown(
+                                periodControlKey,
+                                activeTaskEntry.matchedSched.periodField.fieldId,
+                                activeTaskEntry.matchedSched.periodUnit,
+                              )}
+                              onChange={(event) =>
+                                handlePeriodChange(
+                                  periodControlKey,
+                                  activeTaskEntry.matchedSched!.periodField!,
+                                  activeTaskEntry.matchedSched!.periodMs,
+                                  activeTaskEntry.matchedSched!.periodUnit,
+                                  event.target.value,
+                                )
+                              }
+                            />
+                          </label>
+                        );
+                      })()
+                    : null}
 
                   {activeTaskGroup?.objectId ? (
                     <button
