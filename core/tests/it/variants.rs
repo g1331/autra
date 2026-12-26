@@ -1034,6 +1034,19 @@ fn an_unselected_member_does_not_block_saving_the_active_variant() {
     assert!(before.contains("<SHORT-NAME>Duplicated</SHORT-NAME>"));
     fs::write(&inactive, &before).unwrap();
     let mut workspace = open(&path);
+    let validation = |ws: &Workspace| {
+        ws.project_projection(&ws.input_fingerprint().unwrap())
+            .unwrap()
+            .validation
+            .into_iter()
+            .map(|s| s.status)
+            .collect::<Vec<_>>()
+    };
+    let active = validation(&workspace);
+    workspace
+        .select_project_variants(selection("reduced"))
+        .unwrap();
+    assert_ne!(validation(&workspace), active);
     workspace
         .select_project_variants(selection("complete"))
         .unwrap();

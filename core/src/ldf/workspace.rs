@@ -488,7 +488,7 @@ fn clone_comm_main_function_in_bsw(
 ) -> Option<String> {
     let template_symbol = format!("ComM_MainFunction_{template_short}");
     let new_symbol = format!("ComM_MainFunction_{new_short}");
-    if !xml.contains(&template_symbol) || xml.contains(&new_symbol) {
+    if !xml.contains(&template_symbol) {
         return None;
     }
     let doc = roxmltree::Document::parse(xml).ok()?;
@@ -498,13 +498,25 @@ fn clone_comm_main_function_in_bsw(
             .children()
             .find(|c| c.has_tag_name("SHORT-NAME"))
             .and_then(|c| c.text());
+        // A co-located RTE mapping has the same short name as the BSW entry.
+        if node.has_tag_name("ECUC-CONTAINER-VALUE") {
+            continue;
+        }
+        if node.has_tag_name("BSW-MODULE-ENTRY") && short == Some(new_symbol.as_str()) {
+            return None;
+        }
         let is_entry_ref = node.has_tag_name("BSW-MODULE-ENTRY-REF-CONDITIONAL")
             && node
                 .children()
                 .find(|c| c.has_tag_name("BSW-MODULE-ENTRY-REF"))
                 .and_then(|c| c.text())
                 .is_some_and(|r| r.ends_with(&format!("/{template_symbol}")));
-        if short.is_some_and(|s| s.starts_with(&template_symbol)) || is_entry_ref {
+        if short.is_some_and(|s| {
+            s == template_symbol
+                || s.strip_prefix(&template_symbol)
+                    .is_some_and(|tail| tail.starts_with('_'))
+        }) || is_entry_ref
+        {
             edits.push((
                 node.range().end,
                 format!(
@@ -1224,7 +1236,7 @@ fn compute_workspace_import(
             .map(|o| o.short_name.as_str())
             .collect();
         for frame in &parsed.frames {
-            let fname = sanitize_short_name(&frame.name, "LinFrame");
+            let fname = super::import::sanitize_short_name(&frame.name, "LinFrame");
             let pdu_name = format!("Pdu_{effective_channel_name}_{fname}");
             if existing_pdus.contains(pdu_name.as_str()) {
                 blockers.push(LdfImportBlocker {
@@ -1356,24 +1368,23 @@ fn compute_workspace_import(
         {
             ecuc_xml = updated;
         }
-        if let Some(tmpl_short) = template_comm_short {
-            if let Some(updated) =
+        if let Some(tmpl_short) = template_comm_short
+            && let Some(updated) =
                 clone_comm_main_function_in_rte(&ecuc_xml, tmpl_short, &effective_channel_name)
-            {
-                ecuc_xml = updated;
-            }
-            for (bsw_idx, (_, text)) in source_files.iter().enumerate() {
-                if bsw_idx == comm_src_idx {
-                    continue;
-                }
-                if let Some(updated_bsw) =
-                    clone_comm_main_function_in_bsw(text, tmpl_short, &effective_channel_name)
+        {
+            ecuc_xml = updated;
+        }
+        replacements.insert(comm_src_idx, ecuc_xml);
+        if let Some(tmpl_short) = template_comm_short {
+            for (idx, (_, original)) in source_files.iter().enumerate() {
+                let current = replacements.get(&idx).unwrap_or(original);
+                if let Some(updated) =
+                    clone_comm_main_function_in_bsw(current, tmpl_short, &effective_channel_name)
                 {
-                    replacements.insert(bsw_idx, updated_bsw);
+                    replacements.insert(idx, updated);
                 }
             }
         }
-        replacements.insert(comm_src_idx, ecuc_xml);
     }
 
     let addition = NewWorkspaceSource {

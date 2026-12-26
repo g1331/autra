@@ -1518,7 +1518,8 @@ impl Candidate {
                 "backend.arxml.changes.ambiguous_instance_path_cannot_rename"
             ));
         }
-        self.ensure_known_reference_impact(&owner.view.path)?;
+        self.workspace
+            .ensure_known_reference_impact(&owner.view.path)?;
         if !owner.view.writable || owner.view.short_name != expected || !valid_name(short_name) {
             return Err(crate::product_message!(
                 "backend.arxml.changes.rename_invalid_read_only_or_stale",
@@ -2064,7 +2065,8 @@ impl Candidate {
                 "backend.arxml.changes.ambiguous_instance_path_cannot_remove"
             ));
         }
-        self.ensure_known_reference_impact(&owner.view.path)?;
+        self.workspace
+            .ensure_known_reference_impact(&owner.view.path)?;
         if !owner.view.writable || owner.view.short_name != expected {
             return Err(crate::product_message!(
                 "backend.arxml.changes.remove_read_only_or_stale",
@@ -2158,13 +2160,14 @@ impl Candidate {
         self.selection = owner.view.parent_id;
         Ok(())
     }
+}
 
-    fn ensure_known_reference_impact(
+impl Workspace {
+    pub(super) fn ensure_known_reference_impact(
         &self,
         path: &str,
     ) -> Result<(), crate::message::LocalizedText> {
         if self
-            .workspace
             .snapshot
             .opaque_values
             .iter()
@@ -2174,7 +2177,7 @@ impl Candidate {
                 "backend.arxml.changes.opaque_extension_reference_impact_unknown"
             ));
         }
-        for field in &self.workspace.snapshot.fields {
+        for field in &self.snapshot.fields {
             if field.view.definition.kind.is_some() || field.view.reference.is_some() {
                 continue;
             }

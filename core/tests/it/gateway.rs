@@ -352,6 +352,13 @@ fn com_gw_mapping_authoring_fanout_undo_redo_reopen_and_generation_refusal() {
     assert_eq!(after.com_mappings.len(), 1);
     assert!(!after.com_mappings[0].generation_supported);
     assert_eq!(after.com_mappings[0].destinations.len(), 1);
+    assert!(
+        ws.preview_gateway_change(&GatewayChange::DeleteComGw(ComGwDeleteRequest {
+            mapping_path: map_path.clone(),
+            destination_path: Some(format!("{map_path}/Missing"))
+        }))
+        .is_err()
+    );
 
     // 1A contract: ECU generation plan must explicitly refuse with COM_GW_UNSUPPORTED!
     let report = ws.inspect_integration();
@@ -430,4 +437,23 @@ fn single_channel_project_marks_gateway_authoring_readonly() {
     assert!(!proj.can_author_com_gw);
     assert!(proj.pdur_author_blocked_reason.is_some());
     assert!(proj.com_gw_author_blocked_reason.is_some());
+}
+
+#[test]
+fn gateway_delete_blocks_opaque_field() {
+    let dir = Scratch::new();
+    let files = write_sources(&dir.0, &gateway_ring_sources(3, 3));
+    let ws = Workspace::open(files.clone()).unwrap();
+    let path = ws.gateway_projection().unwrap().pdur_routes[0].path.clone();
+    super::diagnostic_changes::add_opaque_parameter(&dir.0.join("ecuc.arxml"), &path);
+    let ws = Workspace::open(files).unwrap();
+    let err = ws
+        .preview_gateway_change(&GatewayChange::DeletePduR { path })
+        .err()
+        .unwrap();
+    assert!(
+        serde_json::to_string(&err)
+            .unwrap()
+            .contains("opaque_field_reference_impact_unknown")
+    );
 }

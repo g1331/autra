@@ -104,12 +104,6 @@ struct ComPduInfo {
     signal_group_refs: Vec<String>,
 }
 
-#[derive(Default)]
-struct CanControllerBaud {
-    nominal_bps: Option<u32>,
-    fd_bps: Option<u32>,
-}
-
 struct FrameTriggeringInfo {
     frame_ref: String,
     frame_port_refs: Vec<String>,
@@ -120,7 +114,7 @@ struct FrameTriggeringInfo {
 
 struct ClusterInfo {
     short_name: String,
-    nominal_bitrate: u32,
+    path: String,
     meta: BTreeMap<String, String>,
     triggerings: Vec<FrameTriggeringInfo>,
 }
@@ -185,6 +179,17 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
     for doc in &parsed_docs {
         index.collect(doc.root_element(), "");
     }
+    let raw = super::diff_merge::index::index_documents(&documents, &parsed_docs);
+    let rates: BTreeMap<_, _> = super::diff_merge::index::resolve_index(raw, documents)
+        .clusters
+        .into_iter()
+        .map(|cluster| {
+            (
+                cluster.path,
+                (cluster.nominal_bitrate, cluster.data_bitrate),
+            )
+        })
+        .collect();
     let ExportIndex {
         mut ecu_name,
         ecu_node_override,
@@ -200,7 +205,6 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
         com_signal_groups,
         com_signal_to_pdu,
         com_signal_group_to_pdu,
-        can_controllers,
     } = index;
 
     if ecu_name.is_empty() {
@@ -211,7 +215,7 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
     let mut exported_channels = Vec::new();
     let mut used_file_names = BTreeSet::new();
 
-    for (cluster_idx, cluster) in clusters.into_iter().enumerate() {
+    for cluster in clusters {
         let channel_name = cluster
             .meta
             .get("channelName")
@@ -674,23 +678,11 @@ pub fn export_workspace_dbc(workspace: &Workspace) -> Result<DbcExportBundle, Lo
                 .then_with(|| a.name.cmp(&b.name))
         });
 
-        let ctrl_baud = can_controllers.get(cluster_idx);
-        let nominal_bitrate = if cluster.nominal_bitrate > 0 {
-            cluster.nominal_bitrate
-        } else {
-            ctrl_baud
-                .and_then(|c| c.nominal_bps)
-                .unwrap_or(DEFAULT_NOMINAL_BITRATE)
-        };
-        let data_bitrate = if fd_enabled {
-            Some(
-                ctrl_baud
-                    .and_then(|c| c.fd_bps)
-                    .unwrap_or(DEFAULT_FD_DATA_BITRATE),
-            )
-        } else {
-            None
-        };
+        let (nominal_bitrate, fd_rate) = rates
+            .get(&cluster.path)
+            .copied()
+            .unwrap_or((DEFAULT_NOMINAL_BITRATE, None));
+        let data_bitrate = fd_enabled.then_some(fd_rate.unwrap_or(DEFAULT_FD_DATA_BITRATE));
 
         let contents = render_dbc_text(
             &nodes,
@@ -797,7 +789,6 @@ struct ExportIndex {
     com_signal_groups: BTreeMap<String, ComSignalGroupInfo>,
     com_signal_to_pdu: BTreeMap<String, (Option<bool>, Option<u32>)>,
     com_signal_group_to_pdu: BTreeMap<String, (Option<bool>, Option<u32>)>,
-    can_controllers: Vec<CanControllerBaud>,
 }
 
 impl ExportIndex {
@@ -982,12 +973,6 @@ impl ExportIndex {
                 );
             }
             "CAN-CLUSTER" => {
-                let nominal_bitrate = node
-                    .descendants()
-                    .find(|n| n.has_tag_name("BAUDRATE"))
-                    .and_then(|n| n.text())
-                    .and_then(|v| v.trim().parse::<u32>().ok())
-                    .unwrap_or(DEFAULT_NOMINAL_BITRATE);
                 let mut triggerings = Vec::new();
                 for trig in node
                     .descendants()
@@ -1016,7 +1001,7 @@ impl ExportIndex {
                 }
                 self.clusters.push(ClusterInfo {
                     short_name: short_name.unwrap_or("CanCluster").to_owned(),
-                    nominal_bitrate,
+                    path: current_path.clone(),
                     meta: extract_dbc_admin_data(node),
                     triggerings,
                 });
@@ -1087,8 +1072,6 @@ impl ExportIndex {
                                 (pdu_info.direction_send, pdu_info.tx_period_ms),
                             );
                         }
-                    } else if def_ref.ends_with("/Can/CanConfigSet/CanController") {
-                        self.can_controllers.push(parse_can_controller_baud(node));
                     }
                 }
             }
@@ -1227,36 +1210,6 @@ fn parse_com_ipdu(node: Node<'_, '_>) -> ComPduInfo {
     }
 
     info
-}
-
-fn parse_can_controller_baud(node: Node<'_, '_>) -> CanControllerBaud {
-    let mut baud = CanControllerBaud::default();
-    for desc in node
-        .descendants()
-        .filter(|n| n.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE"))
-    {
-        let Some(def) = child_text(desc, "DEFINITION-REF") else {
-            continue;
-        };
-        let Some(val) = child_text(desc, "VALUE") else {
-            continue;
-        };
-        if def.ends_with("/CanControllerBaudRate") {
-            if let Ok(kbps) = val.parse::<f64>()
-                && kbps.is_finite()
-                && kbps > 0.0
-            {
-                baud.nominal_bps = Some((kbps * 1000.0).round() as u32);
-            }
-        } else if def.ends_with("/CanControllerFdBaudRate")
-            && let Ok(kbps) = val.parse::<f64>()
-            && kbps.is_finite()
-            && kbps > 0.0
-        {
-            baud.fd_bps = Some((kbps * 1000.0).round() as u32);
-        }
-    }
-    baud
 }
 
 fn direct_ecuc_params<'a>(node: Node<'a, 'a>) -> Vec<Node<'a, 'a>> {

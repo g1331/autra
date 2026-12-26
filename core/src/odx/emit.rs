@@ -149,6 +149,13 @@ struct EnvDataSpec {
     params: Vec<ParamSpec>,
 }
 
+struct DidSignalDop {
+    name: String,
+    offset: u16,
+    byte_length: u32,
+    dop_id: String,
+}
+
 struct Emitter {
     ids: IdRegistry,
     units: Vec<UnitEntry>,
@@ -170,7 +177,7 @@ struct Emitter {
     dtc_list_field_id: Option<String>,
     env_data_desc_id: Option<String>,
     env_datas: Vec<EnvDataSpec>,
-    did_first_dop_by_id: BTreeMap<u16, String>,
+    did_signal_dops: BTreeMap<u16, Vec<DidSignalDop>>,
     shared_neg_resp_id: String,
     dop_uint8_id: String,
     dop_uint16_id: String,
@@ -210,7 +217,7 @@ impl Emitter {
             dtc_list_field_id: None,
             env_data_desc_id: None,
             env_datas: Vec::new(),
-            did_first_dop_by_id: BTreeMap::new(),
+            did_signal_dops: BTreeMap::new(),
             shared_neg_resp_id,
             dop_uint8_id,
             dop_uint16_id,
@@ -501,7 +508,7 @@ impl Emitter {
         id
     }
 
-    fn add_did_signal_dop(&mut self, did: &OdxDid, sig: &OdxDidSignal) -> String {
+    fn add_did_signal_dop(&mut self, did: &OdxDid, sig: &OdxDidSignal) -> (String, u32) {
         let stem = format!("DID_{:04X}_{}", did.id, sig.short_name);
         let id = self.ids.alloc("DOP", &stem);
         let short_name = sanitize_short_name(&stem);
@@ -531,7 +538,7 @@ impl Emitter {
             phys_min: sig.phys_min.clone(),
             phys_max: sig.phys_max.clone(),
         });
-        id
+        (id, bit_length.div_ceil(8))
     }
 
     fn build_all(&mut self, model: &OdxModel) {
@@ -723,10 +730,16 @@ impl Emitter {
             let mut signal_dops: Vec<(&OdxDidSignal, String)> =
                 Vec::with_capacity(did.signals.len());
             for sig in &did.signals {
-                let dop_id = self.add_did_signal_dop(did, sig);
-                self.did_first_dop_by_id
+                let (dop_id, byte_length) = self.add_did_signal_dop(did, sig);
+                self.did_signal_dops
                     .entry(did.id)
-                    .or_insert_with(|| dop_id.clone());
+                    .or_default()
+                    .push(DidSignalDop {
+                        name: sig.short_name.clone(),
+                        offset: sig.byte_offset,
+                        byte_length,
+                        dop_id: dop_id.clone(),
+                    });
                 signal_dops.push((sig, dop_id));
             }
             let total_bytes: u32 = did
@@ -1424,32 +1437,49 @@ impl Emitter {
                     let mut used_names = BTreeSet::new();
                     let mut cursor = 0u32;
                     for ff_did in &dtc.freeze_frame_dids {
-                        let dop_id =
-                            if let Some(existing) = self.did_first_dop_by_id.get(&ff_did.did) {
-                                existing.clone()
-                            } else {
-                                let new_id = self.add_bytefield_dop(
-                                    &format!("FF_DID_{:04X}_{}", ff_did.did, ff_did.short_name),
-                                    format!(
-                                        "FreezeFrame DID 0x{:04X} {} ({} B)",
-                                        ff_did.did, ff_did.short_name, ff_did.byte_length
-                                    ),
-                                    ff_did.byte_length,
-                                );
-                                self.did_first_dop_by_id.insert(ff_did.did, new_id.clone());
-                                new_id
-                            };
-                        let pname = unique_param_name(
-                            &format!("DID_{:04X}_{}", ff_did.did, ff_did.short_name),
-                            &mut used_names,
-                        );
-                        params.push(ParamSpec {
-                            short_name: pname,
-                            long_name: Some(format!("0x{:04X} {}", ff_did.did, ff_did.short_name)),
-                            byte_position: Some(cursor),
-                            kind: ParamKind::Value { dop_id },
-                        });
-                        cursor = cursor.saturating_add(u32::from(ff_did.byte_length));
+                        if !self.did_signal_dops.contains_key(&ff_did.did) {
+                            let dop_id = self.add_bytefield_dop(
+                                &format!("FF_DID_{:04X}_{}", ff_did.did, ff_did.short_name),
+                                format!(
+                                    "FreezeFrame DID 0x{:04X} {} ({} B)",
+                                    ff_did.did, ff_did.short_name, ff_did.byte_length
+                                ),
+                                ff_did.byte_length,
+                            );
+                            self.did_signal_dops.insert(
+                                ff_did.did,
+                                vec![DidSignalDop {
+                                    name: ff_did.short_name.clone(),
+                                    offset: 0,
+                                    byte_length: u32::from(ff_did.byte_length.max(1)),
+                                    dop_id,
+                                }],
+                            );
+                        }
+                        let signals = &self.did_signal_dops[&ff_did.did];
+                        let mut span = u32::from(ff_did.byte_length);
+                        for signal in signals {
+                            span = span.max(u32::from(signal.offset) + signal.byte_length);
+                            let mut name = ff_did.short_name.clone();
+                            if signals.len() > 1 {
+                                name.push('_');
+                                name.push_str(&signal.name);
+                            }
+                            params.push(ParamSpec {
+                                short_name: unique_param_name(
+                                    &format!("DID_{:04X}_{name}", ff_did.did),
+                                    &mut used_names,
+                                ),
+                                long_name: Some(format!("0x{:04X} {name}", ff_did.did)),
+                                byte_position: Some(
+                                    cursor.saturating_add(u32::from(signal.offset)),
+                                ),
+                                kind: ParamKind::Value {
+                                    dop_id: signal.dop_id.clone(),
+                                },
+                            });
+                        }
+                        cursor = cursor.saturating_add(span);
                     }
                     let env_stem = format!("FreezeFrame_{:06X}_{}", dtc.dtc_code, dtc.event_name);
                     let env_id = self.ids.alloc("ENVD", &env_stem);
@@ -3408,4 +3438,96 @@ fn esc_attr(raw: &str) -> String {
         }
     }
     out
+}
+
+#[test]
+fn freeze_frame_signals_reuse_all_dops_at_did_offsets() {
+    check_freeze_frame_positions(3, "3");
+    check_freeze_frame_positions(6, "6");
+}
+
+#[test]
+fn freeze_frame_short_dem_length_does_not_overlap_next_did() {
+    check_freeze_frame_positions(1, "3");
+}
+
+#[cfg(test)]
+fn check_freeze_frame_positions(declared: u16, next: &str) {
+    use super::extract::{OdxDem, OdxFreezeFrameDid};
+    let signal = |name: &str, byte_offset| OdxDidSignal {
+        short_name: name.into(),
+        byte_offset,
+        byte_length: 1,
+        bit_length: 8,
+        data_type: "UINT8".into(),
+        endianness: "LITTLE_ENDIAN".into(),
+        compu: OdxCompuMethod::identical(),
+        unit: None,
+        phys_min: None,
+        phys_max: None,
+    };
+    let model = OdxModel {
+        dids: vec![OdxDid {
+            id: 123,
+            short_name: "Pair".into(),
+            built_in: false,
+            readable: true,
+            writable: false,
+            read_sessions: vec![],
+            read_security: vec![],
+            write_sessions: vec![],
+            write_security: vec![],
+            signals: vec![signal("First", 0), signal("Second", 2)],
+        }],
+        dem: Some(OdxDem {
+            status_availability_mask: 255,
+            max_primary_entries: None,
+            aging_requires_tested_cycle: false,
+            aging_requires_not_failed_cycle: false,
+            dtcs: vec![OdxDtc {
+                event_id: 1,
+                event_name: "Fault".into(),
+                dtc_code: 1234,
+                priority: None,
+                confirmation_threshold: 1,
+                storage_strategy: String::new(),
+                operation_cycle_id: None,
+                operation_cycle_name: None,
+                aging_threshold: None,
+                aging_cycle_name: None,
+                freeze_frame_records: vec![1],
+                freeze_frame_dids: vec![
+                    OdxFreezeFrameDid {
+                        did: 123,
+                        short_name: "Pair".into(),
+                        byte_length: declared,
+                    },
+                    OdxFreezeFrameDid {
+                        did: 124,
+                        short_name: "Raw".into(),
+                        byte_length: 1,
+                    },
+                ],
+            }],
+        }),
+        ..Default::default()
+    };
+    let (xml, _) = emit_odx_d(&model);
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let env = doc
+        .descendants()
+        .find(|n| n.has_tag_name("ENV-DATA"))
+        .unwrap();
+    let positions: Vec<_> = env
+        .descendants()
+        .filter(|n| n.has_tag_name("BYTE-POSITION"))
+        .filter_map(|n| n.text())
+        .collect();
+    assert_eq!(positions, ["0", "2", next]);
+    let refs: BTreeSet<_> = env
+        .descendants()
+        .filter(|n| n.has_tag_name("DOP-REF"))
+        .filter_map(|n| n.attribute("ID-REF"))
+        .collect();
+    assert_eq!(refs.len(), 3);
 }

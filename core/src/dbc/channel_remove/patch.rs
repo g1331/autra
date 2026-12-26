@@ -164,7 +164,12 @@ pub(super) fn build_replacements(
             &mut patches_by_file,
         );
         if !remapped_rx_pdus.is_empty() {
-            sync_cannm_rx_pdu_ids(docs, removed_paths, &remapped_rx_pdus, &mut patches_by_file);
+            sync_cannm_rx_pdu_ids(
+                docs.iter(),
+                removed_paths,
+                &remapped_rx_pdus,
+                &mut patches_by_file,
+            );
         }
     }
 
@@ -228,7 +233,7 @@ fn compact_dense_driver_ids(
     param_def: &str,
     coupled_ref_def: Option<&str>,
     patches_by_file: &mut BTreeMap<usize, FilePatchSet>,
-) -> BTreeMap<String, u32> {
+) -> BTreeMap<String, (u32, u32)> {
     let mut surviving: Vec<(u32, usize, Range<usize>, Option<String>)> = Vec::new();
     for (file_idx, doc) in docs.iter().enumerate() {
         for container in doc.descendants().filter(|n| {
@@ -283,26 +288,52 @@ fn compact_dense_driver_ids(
                 .or_default()
                 .replace_range(range, format!("<VALUE>{expected_u32}</VALUE>"));
             if let Some(target) = coupled_target {
-                remapped.insert(target, expected_u32);
+                remapped.insert(target, (current_id, expected_u32));
             }
         }
     }
     remapped
 }
 
-fn sync_cannm_rx_pdu_ids(
-    docs: &[Document<'_>],
+pub(in crate::dbc) fn sync_cannm_rx_pdu_ids<'a, 'doc: 'a>(
+    docs: impl Iterator<Item = &'a Document<'doc>>,
     removed_paths: &BTreeSet<String>,
-    remapped_rx_pdus: &BTreeMap<String, u32>,
+    remapped_rx_pdus: &BTreeMap<String, (u32, u32)>,
     patches_by_file: &mut BTreeMap<usize, FilePatchSet>,
 ) {
-    for (file_idx, doc) in docs.iter().enumerate() {
+    // CanNm owns a separate upper-layer namespace. Reserve every surviving ID,
+    // even when its PDU is unrelated to this CanIf compaction.
+    let mut occupied = BTreeSet::new();
+    let mut target_counts = BTreeMap::new();
+    let mut moves = BTreeMap::new();
+    for (file_idx, doc) in docs.enumerate() {
         for container in doc.descendants().filter(|n| {
             n.has_tag_name("ECUC-CONTAINER-VALUE") && definition_short(*n) == Some("CanNmRxPdu")
         }) {
             let path = named_path(container);
             if removed_paths.contains(&path) {
                 continue;
+            }
+            let Some(value_node) = container
+                .children()
+                .find(|c| c.has_tag_name("PARAMETER-VALUES"))
+                .into_iter()
+                .flat_map(|pv| pv.children())
+                .find(|p| definition_short(*p) == Some("CanNmRxPduId"))
+                .and_then(|p| p.children().find(|c| c.has_tag_name("VALUE")))
+            else {
+                continue;
+            };
+            let Some(current) = value_node
+                .text()
+                .map(str::trim)
+                .and_then(crate::definitions::unsigned_integer)
+            else {
+                continue;
+            };
+            if !occupied.insert(current) {
+                // A pre-existing duplicate has no unambiguous owner.
+                return;
             }
             let Some(pdu_ref) = container
                 .children()
@@ -316,22 +347,86 @@ fn sync_cannm_rx_pdu_ids(
             else {
                 continue;
             };
-            let Some(&new_id) = remapped_rx_pdus.get(pdu_ref) else {
-                continue;
-            };
-            if let Some(value_node) = container
-                .children()
-                .find(|c| c.has_tag_name("PARAMETER-VALUES"))
-                .into_iter()
-                .flat_map(|pv| pv.children())
-                .find(|p| definition_short(*p) == Some("CanNmRxPduId"))
-                .and_then(|p| p.children().find(|c| c.has_tag_name("VALUE")))
+            if let Some(&(old, new)) = remapped_rx_pdus.get(pdu_ref)
+                && current == old
+                && new < old
             {
-                patches_by_file
-                    .entry(file_idx)
-                    .or_default()
-                    .replace_range(value_node.range(), format!("<VALUE>{new_id}</VALUE>"));
+                *target_counts.entry(new).or_insert(0usize) += 1;
+                moves.insert(old, (new, file_idx, value_node.range()));
             }
+        }
+    }
+
+    // Both compactors move downwards. In ascending old-ID order, every lower
+    // slot has its final owner, including a move blocked earlier in a chain.
+    for (old, (new, file_idx, range)) in moves {
+        if target_counts[&new] == 1 && occupied.insert(new) {
+            occupied.remove(&old);
+            patches_by_file
+                .entry(file_idx)
+                .or_default()
+                .replace_range(range, format!("<VALUE>{new}</VALUE>"));
+        }
+    }
+}
+
+#[test]
+fn channel_removal_preserves_occupied_nm_ids_through_chained_moves() {
+    fn container(kind: &str, name: &str, id: u32, pdu: &str) -> String {
+        let field = kind.trim_end_matches("Cfg");
+        format!(
+            r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF>/{kind}</DEFINITION-REF>
+        <PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF>/{field}Id</DEFINITION-REF><VALUE>{id}</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>
+        <REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF>/{field}Ref</DEFINITION-REF><VALUE-REF>/Pdus/{pdu}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#
+        )
+    }
+    let driver = format!(
+        "<Root>{}{}{}</Root>",
+        container("CanIfRxPduCfg", "One", 1, "A"),
+        container("CanIfRxPduCfg", "Two", 2, "B"),
+        container("CanIfRxPduCfg", "Three", 3, "C")
+    );
+    let nm = format!(
+        "<Root>{}{}</Root>",
+        container("CanNmRxPdu", "B", 2, "B"),
+        container("CanNmRxPdu", "A", 1, "A")
+    );
+    let other = container("CanNmRxPdu", "Independent", 0, "C");
+    let docs = [&driver, &nm, &other].map(|xml| Document::parse(xml).unwrap());
+    let mut conflicting = BTreeMap::new();
+    sync_cannm_rx_pdu_ids(
+        docs.iter(),
+        &BTreeSet::from(["/Independent".into()]),
+        &BTreeMap::from([("/Pdus/A".into(), (1, 0)), ("/Pdus/B".into(), (2, 0))]),
+        &mut conflicting,
+    );
+    assert!(conflicting.is_empty());
+
+    for blocked in [true, false] {
+        let removed = if blocked {
+            BTreeSet::new()
+        } else {
+            BTreeSet::from(["/Independent".to_owned()])
+        };
+        let mut patches = BTreeMap::new();
+        let moves = compact_dense_driver_ids(
+            &docs,
+            &removed,
+            "CanIfRxPduCfg",
+            "CanIfRxPduId",
+            Some("CanIfRxPduRef"),
+            &mut patches,
+        );
+        sync_cannm_rx_pdu_ids(docs.iter(), &removed, &moves, &mut patches);
+        if blocked {
+            assert!(!patches.contains_key(&1) && !patches.contains_key(&2));
+        } else {
+            let updated = patches.remove(&1).unwrap().apply_to(&nm).unwrap();
+            assert_eq!(
+                updated,
+                nm.replace("<VALUE>1</VALUE>", "<VALUE>0</VALUE>")
+                    .replace("<VALUE>2</VALUE>", "<VALUE>1</VALUE>")
+            );
         }
     }
 }

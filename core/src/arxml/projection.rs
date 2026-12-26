@@ -1001,7 +1001,9 @@ impl Workspace {
             }
             scope.diagnostics = retained;
             if scope.scope == ValidationScope::Definition {
-                scope.status = if scope
+                scope.status = if snapshot.rule_fault.is_some() {
+                    ValidationStatus::NotRun
+                } else if scope
                     .diagnostics
                     .iter()
                     .any(|issue| matches!(issue.severity, Severity::Error))

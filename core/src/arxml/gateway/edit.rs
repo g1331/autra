@@ -668,22 +668,22 @@ pub(super) fn plan_change(
             let mut removed: BTreeSet<String> = BTreeSet::new();
             let deleted_path;
 
-            if let Some(ref dest_path) = req.destination_path
+            let destination = req
+                .destination_path
+                .as_ref()
+                .map(|path| {
+                    dest_nodes
+                        .iter()
+                        .copied()
+                        .find(|node| path_of(*node) == *path)
+                        .ok_or_else(|| invalid("destinationPath"))
+                })
+                .transpose()?;
+            if let Some(node) = destination
                 && dest_nodes.len() > 1
             {
-                let (dest_file, dest_node) = index.get(dest_path).ok_or_else(|| {
-                    crate::product_message!(
-                        "backend.gateway.dangling_reference",
-                        "path" => dest_path.clone()
-                    )
-                })?;
-                if def_tail(dest_node) != "ComGwDestination"
-                    || !dest_path.starts_with(&format!("{}/", req.mapping_path))
-                {
-                    return Err(invalid("destinationPath"));
-                }
-                push_removal(dest_file, dest_node, &mut patches, &mut removed);
-                deleted_path = dest_path.clone();
+                push_removal(map_file, node, &mut patches, &mut removed);
+                deleted_path = path_of(node);
             } else {
                 push_removal(map_file, map_node, &mut patches, &mut removed);
                 deleted_path = req.mapping_path.clone();

@@ -434,6 +434,10 @@ impl Workspace {
         let current = super::project::render_manifest(&manifest)?;
         project.current = current;
         project.manifest = manifest;
+        if let Err(error) = self.refresh() {
+            *self = before;
+            return Err(error);
+        }
         self.revision += 1;
         self.record_history_step(&before, crate::product_message!("backend.operation.edit"));
         Ok(())

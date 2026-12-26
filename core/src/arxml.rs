@@ -430,7 +430,7 @@ impl Workspace {
                     && n.tag_name().name().ends_with("-REF")
                     && n.tag_name().name() != "DEFINITION-REF"
             }) {
-                if let Some(reference) = node.text()
+                if let Some(reference) = node.text().map(str::trim)
                     && reference.starts_with('/')
                     && !paths.contains(reference)
                     && !reference.starts_with("/AUTOSAR/EcucDefs/")
@@ -954,5 +954,91 @@ fn collect_unresolved_in_node(
 
     for child in node.children().filter(|c| c.is_element()) {
         collect_unresolved_in_node(child, file_idx, &current_path, paths, unresolved);
+    }
+}
+
+#[cfg(test)]
+mod regression_tests {
+    use super::*;
+    use crate::project_model::{ValidationScope, ValidationStatus, ValueState};
+
+    fn pipeline() -> Workspace {
+        let root =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/component-pipeline/arxml");
+        Workspace::open(
+            std::fs::read_dir(root)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .collect(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn multiline_reference_is_checked() {
+        let mut ws = pipeline();
+        let file = ws
+            .files
+            .iter_mut()
+            .find(|f| f.text.contains("RxValuePdu</VALUE-REF>"))
+            .unwrap();
+        file.text = file
+            .text
+            .replacen("RxValuePdu</VALUE-REF>", "Missing</VALUE-REF>", 1);
+        file.text = file.text.replace(
+            ">/Configuration/EcuC/Config/Pdus/Missing</VALUE-REF>",
+            ">\n /Configuration/EcuC/Config/Pdus/Missing \n</VALUE-REF>",
+        );
+        assert!(
+            ws.validate()
+                .unwrap()
+                .issues
+                .iter()
+                .any(|i| i.code == "UNRESOLVED_REF")
+        );
+    }
+
+    #[test]
+    fn definition_does_not_pass_after_rule_fault() {
+        let mut ws = pipeline();
+        ws.files.clear();
+        ws.refresh().unwrap();
+        assert!(ws.snapshot.rule_fault.is_some());
+        assert_eq!(
+            ws.snapshot
+                .validation
+                .iter()
+                .find(|s| s.scope == ValidationScope::Definition)
+                .unwrap()
+                .status,
+            ValidationStatus::NotRun
+        );
+    }
+
+    #[test]
+    fn equivalent_spelling_keeps_field_identity_in_sparse_group() {
+        let ws = pipeline();
+        let mut group = ws
+            .linked_groups()
+            .into_iter()
+            .find(|g| g.kind.starts_with("application-") && g.fields.len() > 1)
+            .unwrap();
+        group.fields.remove(0);
+        let (id, _) = &group.fields[0];
+        let f = &ws.snapshot.fields[ws.snapshot.field_by_id[id]];
+        let mut value = f.view.current.clone();
+        let ValueState::Explicit { value: v } = &mut value else {
+            panic!()
+        };
+        v.lexeme.insert(0, '0');
+        let edits = ws.linked_fields(&group, id, &value).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(
+            edits[0].object,
+            ws.snapshot.objects[ws.snapshot.object_by_id[&f.view.object_id]]
+                .view
+                .path
+        );
+        assert!(f.view.definition.definition_id.ends_with(&edits[0].field));
     }
 }

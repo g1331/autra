@@ -63,10 +63,13 @@ impl<'a> Edit<'a> {
         self.paths.get(path).copied().ok_or_else(|| invalid(path))
     }
     pub fn check(&self, parent: N, s: &str) -> Result<String> {
+        self.check_path(&path_of(parent), s)
+    }
+    pub fn check_path(&self, parent: &str, s: &str) -> Result<String> {
         if !valid_name(s) {
             return Err(invalid(s));
         }
-        let p = format!("{}/{s}", path_of(parent));
+        let p = format!("{parent}/{s}");
         if self.paths.contains_key(&p) {
             return Err(duplicate(p));
         }

@@ -277,3 +277,99 @@ fn shared_services_keep_other_rows_when_a_subfunction_is_removed() {
     }
     verify(&mut w);
 }
+
+#[test]
+fn first_security_row_checks_container_and_row_separately() {
+    for name in ["LevelOne", "Security"] {
+        let dir = Scratch::new();
+        let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+        w.apply_diagnostic_change(
+            &change(json!({"did":{"name":"LevelOne","id":"49152","length":1}})),
+            None,
+        )
+        .unwrap();
+        w.save().unwrap();
+        let path = dir.0.join("ecuc.arxml");
+        let mut xml = std::fs::read_to_string(&path).unwrap();
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let root = doc
+            .descendants()
+            .find(|n| {
+                n.has_tag_name("DEFINITION-REF") && n.text().unwrap().ends_with("/DcmDspSecurity")
+            })
+            .unwrap()
+            .parent()
+            .unwrap()
+            .range();
+        xml.replace_range(root, "");
+        xml = xml.replace(
+            "<SHORT-NAME>LevelOne</SHORT-NAME>",
+            &format!("<SHORT-NAME>{name}</SHORT-NAME>"),
+        );
+        std::fs::write(path, xml).unwrap();
+        let w = Workspace::open(
+            w.view()
+                .files
+                .iter()
+                .map(|f| f.path.clone().into())
+                .collect(),
+        )
+        .unwrap();
+        let row = change(json!({"security":{"name":"LevelOne"}}));
+        assert_eq!(
+            w.preview_diagnostic_change(&row).is_ok(),
+            name != "Security"
+        );
+    }
+}
+
+pub(super) fn add_opaque_parameter(file: &std::path::Path, path: &str) {
+    let xml = std::fs::read_to_string(file).unwrap();
+    let field = format!(
+        r#"<ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Vendor/Text</DEFINITION-REF><VALUE>{path}</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#
+    );
+    assert!(xml.contains("<PARAMETER-VALUES>"));
+    std::fs::write(
+        file,
+        xml.replacen(
+            "<PARAMETER-VALUES>",
+            &format!("<PARAMETER-VALUES>{field}"),
+            1,
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn diagnostic_delete_blocks_opaque_field() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let path = w
+        .apply_diagnostic_change(
+            &change(json!({"did":{"name":"Engine","id":"49152","length":1}})),
+            None,
+        )
+        .unwrap();
+    w.save().unwrap();
+    let files: Vec<_> = w
+        .view()
+        .files
+        .iter()
+        .map(|f| std::path::PathBuf::from(&f.path))
+        .collect();
+    add_opaque_parameter(
+        files.iter().find(|f| f.ends_with("ecuc.arxml")).unwrap(),
+        &path,
+    );
+    let ws = Workspace::open(files).unwrap();
+    let err = ws
+        .preview_diagnostic_change(&DiagnosticChange::Delete(path))
+        .err()
+        .unwrap();
+    assert!(
+        serde_json::to_string(&err)
+            .unwrap()
+            .contains("opaque_field_reference_impact_unknown"),
+        "{err:?}"
+    );
+}

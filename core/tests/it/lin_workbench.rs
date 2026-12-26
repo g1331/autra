@@ -377,3 +377,116 @@ fn lin_schedule_edit_supports_same_frame_multi_slot_bounds_and_equivalent_no_dir
     assert_eq!(after_del.entries.len(), normal.entries.len());
     assert_eq!(after_del.entries[0].frame_ref, first_entry.frame_ref);
 }
+
+#[test]
+fn ldf_collision_uses_emitted_frame_name() {
+    let scratch = Scratch::new();
+    let (ws, dir) = open_standard_ecu_workspace(&scratch);
+    let path = dir.join("ecuc.arxml");
+    let xml = fs::read_to_string(&path).unwrap();
+    let xml = xml.replace(
+        "<SHORT-NAME>RxValuePdu</SHORT-NAME>",
+        "<SHORT-NAME>Pdu_Body__BodyCmdFrame</SHORT-NAME>",
+    );
+    assert!(xml.contains("Pdu_Body__BodyCmdFrame"));
+    fs::write(path, xml).unwrap();
+    let ws = Workspace::open(
+        ws.view()
+            .files
+            .iter()
+            .map(|f| f.path.clone().into())
+            .collect(),
+    )
+    .unwrap();
+    for (name, collision) in [("_BodyCmdFrame", true), ("BodyCmdFrame", false)] {
+        let mut req = default_ldf_request(write_ldf(
+            &scratch,
+            "body.ldf",
+            &SAMPLE_LIN22_LDF.replace("BodyCmdFrame", name),
+        ));
+        req.channel_name = Some("Body".into());
+        let preview = preview_ldf_workspace_import(&ws, &req).unwrap();
+        assert_eq!(
+            preview
+                .blockers
+                .iter()
+                .any(|b| b.code == "LDF_DUPLICATE_PDU_NAME"),
+            collision
+        );
+    }
+}
+
+#[test]
+fn ldf_combined_bsw_and_ecuc_preserve_both_edits() {
+    check_bsw_merge(false);
+}
+
+#[test]
+fn ldf_combined_bsw_and_pdu_collection_preserves_additions() {
+    check_bsw_merge(true);
+}
+
+fn check_bsw_merge(split: bool) {
+    let scratch = Scratch::new();
+    let (ws, dir) = open_standard_ecu_workspace(&scratch);
+    let path = dir.join("ecuc.arxml");
+    let bsw = fs::read_to_string(dir.join("bsw.arxml")).unwrap();
+    let mut paths: Vec<PathBuf> = ws
+        .view()
+        .files
+        .iter()
+        .map(|f| f.path.clone().into())
+        .collect();
+    let mut xml = fs::read_to_string(&path).unwrap();
+    if split {
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let module = doc
+            .descendants()
+            .find(|n| {
+                n.has_tag_name("ECUC-MODULE-CONFIGURATION-VALUES")
+                    && n.children()
+                        .any(|c| c.has_tag_name("SHORT-NAME") && c.text() == Some("EcuC"))
+            })
+            .unwrap();
+        let range = module.range();
+        let package = format!(
+            "<AR-PACKAGE><SHORT-NAME>Network</SHORT-NAME><ELEMENTS>{}</ELEMENTS></AR-PACKAGE>",
+            &xml[range.clone()]
+        );
+        xml.replace_range(range, "");
+        fs::write(
+            dir.join("bsw.arxml"),
+            bsw.replacen("<AR-PACKAGES>", &format!("<AR-PACKAGES>{package}"), 1),
+        )
+        .unwrap();
+        xml = xml.replace("/Configuration/EcuC/", "/Network/EcuC/");
+    } else {
+        let packages = bsw
+            .split_once("<AR-PACKAGES>")
+            .unwrap()
+            .1
+            .rsplit_once("</AR-PACKAGES>")
+            .unwrap()
+            .0;
+        xml = xml.replacen("<AR-PACKAGES>", &format!("<AR-PACKAGES>{packages}"), 1);
+        paths.retain(|p| !p.ends_with("bsw.arxml"));
+    }
+    fs::write(path, xml).unwrap();
+    let ws = Workspace::open(paths).unwrap();
+    let mut req = default_ldf_request(write_ldf(&scratch, "body.ldf", SAMPLE_LIN22_LDF));
+    req.channel_name = Some("Body".into());
+    let preview = preview_ldf_workspace_import(&ws, &req).unwrap();
+    let xml = preview
+        .files
+        .iter()
+        .find(|f| {
+            f.path
+                .ends_with(if split { "bsw.arxml" } else { "ecuc.arxml" })
+        })
+        .unwrap()
+        .after
+        .as_ref()
+        .unwrap();
+    assert!(xml.contains("<SHORT-NAME>Pdu_Body_BodyCmdFrame</SHORT-NAME>"));
+    assert!(xml.contains("<SHORT-NAME>ComM_MainFunction_Body_Entity</SHORT-NAME>"));
+}

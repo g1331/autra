@@ -1829,20 +1829,51 @@ struct ForwardEdge {
     to: BusFrameKey,
     route_path: String,
     is_signal_level: bool,
-    from_bits: Option<(u16, u16)>,
-    to_bits: Option<(u16, u16)>,
+    from_bits: Option<SignalBits>,
+    to_bits: Option<SignalBits>,
 }
 
-fn bits_overlap(a: Option<(u16, u16)>, b: Option<(u16, u16)>) -> bool {
-    match (a, b) {
-        (Some((as_, al)), Some((bs, bl))) => {
-            let ae = as_.saturating_add(al);
-            let be = bs.saturating_add(bl);
-            as_ < be && bs < ae
-        }
-        // Whole-frame passthrough covers all bits
-        _ => true,
+#[derive(Clone, Copy, Debug)]
+struct SignalBits {
+    start: u32,
+    length: u32,
+    mask: u32,
+}
+
+impl SignalBits {
+    fn of(signal: &GatewaySignalEndpoint) -> Option<Self> {
+        // Reversing the low three bits makes Motorola positions consecutive.
+        let mask = if signal.endianness.as_deref() == Some("BIG_ENDIAN") {
+            7
+        } else {
+            0
+        };
+        Some(Self {
+            start: u32::from(signal.start_bit?) ^ mask,
+            length: u32::from(signal.bit_length?),
+            mask,
+        })
     }
+}
+
+fn bits_overlap(a: Option<SignalBits>, b: Option<SignalBits>) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return true;
+    };
+    let left = a.start..a.start + a.length;
+    let right = b.start..b.start + b.length;
+    if a.mask == b.mask {
+        return !left.is_empty()
+            && !right.is_empty()
+            && left.start < right.end
+            && right.start < left.end;
+    }
+    let (mut shorter, longer) = if left.len() <= right.len() {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    shorter.any(|bit| longer.contains(&(bit ^ 7)))
 }
 
 pub(super) fn detect_cycles_with_extra(
@@ -1913,8 +1944,8 @@ pub(super) fn detect_cycles_with_extra(
                 },
                 route_path: mapping_path.to_owned(),
                 is_signal_level: true,
-                from_bits: src.start_bit.zip(src.bit_length),
-                to_bits: dst.start_bit.zip(dst.bit_length),
+                from_bits: SignalBits::of(src),
+                to_bits: SignalBits::of(dst),
             });
         }
     };
@@ -2024,4 +2055,37 @@ pub(super) fn detect_cycles(
     com_mappings: &[ComGwMappingProjection],
 ) -> Vec<GatewayCycleFinding> {
     detect_cycles_with_extra(pdur_routes, com_mappings, None, None)
+}
+
+#[test]
+fn motorola_cycle_uses_physical_bits() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/component-pipeline/arxml");
+    let ws = Workspace::open(
+        std::fs::read_dir(root)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect(),
+    )
+    .unwrap();
+    let mut src = ws.gateway_projection().unwrap().com_signals.remove(0);
+    src.channel_name = Some("Can".into());
+    src.channel_id = Some("Can".into());
+    src.can_id = Some(123);
+    src.start_bit = Some(12);
+    src.bit_length = Some(8);
+    src.endianness = Some("BIG_ENDIAN".into());
+    let mut dst = src.clone();
+    dst.endianness = Some("LITTLE_ENDIAN".into());
+    for (start, len, expected) in [
+        (16, 4, GatewayIssueSeverity::Warning),
+        (21, 3, GatewayIssueSeverity::Error),
+    ] {
+        dst.start_bit = Some(start);
+        dst.bit_length = Some(len);
+        assert_eq!(
+            detect_cycles_with_extra(&[], &[], None, Some((&src, &[&dst], "loop")))[0].severity,
+            expected
+        );
+    }
 }

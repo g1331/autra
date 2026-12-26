@@ -717,39 +717,41 @@ impl Workspace {
                 value: addressing.into(),
             });
         }
-        let index = group
-            .fields
-            .iter()
-            .position(|(id, _)| id == field_id)
-            .ok_or_else(invalid)?;
-        if edits.is_empty() {
-            // Equivalent numeric input only changes this cell's spelling.
-            let all = editor::fields_including_unchanged(&plan, &edit, true).map_err(|issues| {
-                crate::message::LocalizedText::messages(
-                    issues.into_iter().map(|issue| issue.message),
-                )
-            })?;
-            let mut source = all.into_iter().nth(index).ok_or_else(invalid)?;
-            source.value = value.lexeme.clone();
-            edits.push(source);
-        } else {
-            let owner = &self.snapshot.objects[self.snapshot.object_by_id[&field.view.object_id]]
-                .view
-                .path;
-            let edited = edits
-                .iter_mut()
-                .find(|edit| {
-                    edit.object == *owner
-                        && if edit.parameter {
-                            field.view.definition.definition_id.rsplit('/').next()
-                                == Some(edit.field.as_str())
-                        } else {
-                            edit.field == field.element
-                        }
-                })
-                .ok_or_else(invalid)?;
-            edited.value = value.lexeme.clone();
+        if !group.fields.iter().any(|(id, _)| id == field_id) {
+            return Err(invalid());
         }
+        let owner = &self.snapshot.objects[self.snapshot.object_by_id[&field.view.object_id]]
+            .view
+            .path;
+        let matches_field = |edit: &editor::FieldEdit| {
+            edit.object == *owner
+                && if edit.parameter {
+                    field.view.definition.definition_id.rsplit('/').next()
+                        == Some(edit.field.as_str())
+                } else {
+                    edit.field == field.element
+                }
+        };
+        let edited = if edits.is_empty() {
+            // Optional source fields may be absent from the linked group.
+            let source = editor::fields_including_unchanged(&plan, &edit, true)
+                .map_err(|issues| {
+                    crate::message::LocalizedText::messages(
+                        issues.into_iter().map(|issue| issue.message),
+                    )
+                })?
+                .into_iter()
+                .find(matches_field)
+                .ok_or_else(invalid)?;
+            edits.push(source);
+            &mut edits[0]
+        } else {
+            edits
+                .iter_mut()
+                .find(|e| matches_field(e))
+                .ok_or_else(invalid)?
+        };
+        edited.value = value.lexeme.clone();
         Ok(edits)
     }
 }

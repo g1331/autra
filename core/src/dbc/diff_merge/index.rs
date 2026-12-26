@@ -121,9 +121,9 @@ pub(in crate::dbc) struct ExistingCluster {
     pub(in crate::dbc) path: String,
     pub(in crate::dbc) physical_channel_path: String,
     pub(in crate::dbc) connector_path: Option<String>,
-    pub(super) nominal_bitrate: u32,
+    pub(in crate::dbc) nominal_bitrate: u32,
     pub(super) fd_enabled: bool,
-    pub(super) data_bitrate: Option<u32>,
+    pub(in crate::dbc) data_bitrate: Option<u32>,
     pub(super) default_baudrate_config_path: Option<String>,
     pub(in crate::dbc) frames: Vec<ExistingFrame>,
     pub(in crate::dbc) diagnostic_frames: Vec<(String, u32, bool)>,
@@ -317,6 +317,14 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         parsed_docs.push(doc);
     }
 
+    let index = index_documents(&files, &parsed_docs);
+    Ok(resolve_index(index, files))
+}
+
+pub(in crate::dbc) fn index_documents(
+    files: &[(String, String)],
+    parsed_docs: &[Document<'_>],
+) -> RawWorkspaceIndex {
     let mut index = RawWorkspaceIndex::default();
     for (file_idx, doc) in parsed_docs.iter().enumerate() {
         let file_name = Path::new(&files[file_idx].0)
@@ -326,6 +334,13 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         let mut stack: Vec<(String, Range<usize>, String, Option<String>)> = Vec::new();
         index.collect(doc.root_element(), file_idx, &file_name, "", &mut stack);
     }
+    index
+}
+
+pub(in crate::dbc) fn resolve_index(
+    index: RawWorkspaceIndex,
+    files: Vec<(String, String)>,
+) -> WorkspaceCommModel {
     let RawWorkspaceIndex {
         mut ecu_name,
         ecu_node_override,
@@ -950,6 +965,7 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         let ctrl_fd = ctrl_entry.is_some_and(|c| c.fd_enabled);
         let nominal_bitrate = raw_cluster
             .nominal_bitrate
+            .filter(|rate| *rate > 0)
             .or_else(|| ctrl_entry.and_then(|c| c.nominal_bps))
             .unwrap_or(DEFAULT_NOMINAL_BITRATE);
         let data_bitrate = ctrl_entry.and_then(|c| c.fd_data_bps);
@@ -993,7 +1009,7 @@ pub(in crate::dbc) fn inspect_workspace_comm(
     }
     let default_ecu_node = ecu_node_override.unwrap_or_else(|| ecu_name.clone());
 
-    Ok(WorkspaceCommModel {
+    WorkspaceCommModel {
         files,
         ecu_name,
         default_ecu_node,
@@ -1022,11 +1038,11 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         types_package_loc,
         type_mapping_set_loc,
         existing_types,
-    })
+    }
 }
 
 #[derive(Default)]
-struct RawWorkspaceIndex {
+pub(in crate::dbc) struct RawWorkspaceIndex {
     ecu_name: String,
     ecu_node_override: Option<String>,
     tx_period_ms: Option<u32>,
