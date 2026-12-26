@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { AlertTriangle, CircleCheck, Cpu, Download, FolderTree } from 'lucide-react';
+import { AlertTriangle, CircleCheck, Code2, Cpu, Download, FolderTree } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { DiagFocusTab } from '../../app/shellState';
 import { BatchBar } from '../editing/ObjectEditor';
 import { SelectField } from '../../shared/ui/SelectField';
+import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
-import { formatDecIdentifier } from './bitLayout';
+import { formatDecIdentifier, parseNonNegativeInt } from './bitLayout';
 import {
   buildDiagnosticsModel,
   effectiveFieldReference,
@@ -15,6 +16,7 @@ import {
   stageFieldLexeme,
   stageFieldReference,
 } from './model';
+import type { DiagnosticDidView } from './model/diagnosticDids';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import type {
   DiagnosticAuthoringKind,
@@ -24,6 +26,21 @@ import { DiagAddButton, DiagEmptyCta, DiagRowActions } from './DiagnosticsAuthor
 import { DiagnosticsCreateDialog } from './DiagnosticsCreateDialog';
 import { DiagnosticsDeleteDialog } from './DiagnosticsDeleteDialog';
 import { DemFaultPanel, NvmStoragePanel } from './DiagnosticsStoragePanels';
+
+function joinProjectPath(root: string, relative: string): string {
+  const sep = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+  const trimmedRoot = root.replace(/[\\/]+$/, '');
+  const trimmedRel = relative.replace(/^[\\/]+/, '').replace(/[\\/]+/g, sep);
+  return trimmedRel ? `${trimmedRoot}${sep}${trimmedRel}` : trimmedRoot;
+}
+
+function parseDidNumeric(did: DiagnosticDidView): number | null {
+  const fromRaw = parseNonNegativeInt(did.rawIdentifier);
+  if (fromRaw !== null && fromRaw <= 0xffff) return fromRaw;
+  const fromHex = parseNonNegativeInt(did.hexDisplay);
+  if (fromHex !== null && fromHex <= 0xffff) return fromHex;
+  return null;
+}
 
 export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
@@ -36,6 +53,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
     () => c.diagFocus?.nvmBlockId ?? null,
   );
   const [highlightDidId, setHighlightDidId] = useState<string | null>(
+    () => c.diagFocus?.didId ?? null,
+  );
+  const [selectedDidId, setSelectedDidId] = useState<string | null>(
     () => c.diagFocus?.didId ?? null,
   );
   const [highlightDemEventId, setHighlightDemEventId] = useState<string | null>(
@@ -64,6 +84,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
       setHighlightBlockId(c.diagFocus.highlightBlockId ?? null);
       setHighlightNvmObjectId(c.diagFocus.nvmBlockId ?? null);
       setHighlightDidId(c.diagFocus.didId ?? null);
+      if (c.diagFocus.didId) setSelectedDidId(c.diagFocus.didId);
       setHighlightDemEventId(c.diagFocus.demEventId ?? null);
       setHighlightRoutineId(c.diagFocus.routineId ?? null);
       setHighlightSecurityRowId(c.diagFocus.securityRowId ?? null);
@@ -85,6 +106,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
       if (hit) {
         setActiveTab('did');
         setHighlightDidId(hit.id);
+        setSelectedDidId(hit.id);
         setHighlightRoutineId(null);
         setHighlightSecurityRowId(null);
         setHighlightDemEventId(null);
@@ -186,6 +208,106 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
       : undefined
     : undefined;
   const effectiveBufferBytes = diag.bufferBytes ?? 64;
+  const selectedDid = useMemo(() => {
+    if (!diag.dids.length) return null;
+    if (selectedDidId) {
+      const explicit = diag.dids.find((item) => item.id === selectedDidId);
+      if (explicit) return explicit;
+    }
+    return diag.dids[0]!;
+  }, [diag.dids, selectedDidId]);
+
+  const appNotInitialized = Boolean(c.workspace && c.workspace.applicationInitialized === false);
+  const hasNativeAccess = Boolean(c.native);
+  const projectRoot = c.capabilities?.projectPaths?.projectRoot ?? null;
+  const resolveCallbackSourceId = (did: DiagnosticDidView): string | null => {
+    if (did.callbackResolutionStatus !== 'resolved' || !did.callbackSourcePath) return null;
+    if (!c.projection?.sources?.length) return null;
+    const normalized = did.callbackSourcePath.replace(/\\/g, '/').toLowerCase();
+    const matched = c.projection.sources.find((src) => {
+      const candidate = src.path.replace(/\\/g, '/').toLowerCase();
+      return candidate === normalized || candidate.endsWith(`/${normalized}`);
+    });
+    return matched?.sourceId ?? null;
+  };
+  const selectedDidCallbackResolved = Boolean(
+    selectedDid &&
+    selectedDid.callbackResolutionStatus === 'resolved' &&
+    selectedDid.callbackSourcePath,
+  );
+  const selectedDidCallbackSourceId = selectedDid ? resolveCallbackSourceId(selectedDid) : null;
+  const selectedDidCallbackAbsPath =
+    selectedDid && selectedDidCallbackResolved && projectRoot && selectedDid.callbackSourcePath
+      ? joinProjectPath(projectRoot, selectedDid.callbackSourcePath)
+      : null;
+  const canImplementCallback = Boolean(
+    selectedDid &&
+    !c.busy &&
+    hasNativeAccess &&
+    (appNotInitialized
+      ? typeof c.previewApplicationInitialization === 'function'
+      : selectedDidCallbackResolved &&
+        Boolean(
+          (selectedDidCallbackSourceId && typeof c.readSource === 'function') ||
+          (selectedDidCallbackAbsPath && typeof c.openInFileManager === 'function'),
+        )),
+  );
+  const implementCallbackTitle = !selectedDid
+    ? undefined
+    : appNotInitialized
+      ? !hasNativeAccess || typeof c.previewApplicationInitialization !== 'function'
+        ? t('editor.diag.implementCallbackUnavailable')
+        : t('editor.diag.implementCallbackInitTitle')
+      : selectedDid.callbackResolutionStatus === 'ambiguous'
+        ? t('editor.diag.implementCallbackAmbiguousTitle')
+        : !selectedDidCallbackResolved
+          ? t('editor.diag.implementCallbackUnresolvedTitle')
+          : !canImplementCallback
+            ? t('editor.diag.implementCallbackUnavailable')
+            : t('editor.diag.implementCallbackOpenTitle', {
+                path: selectedDid.callbackSourcePath!,
+              });
+
+  const handleImplementCallback = (did: DiagnosticDidView) => {
+    if (!hasNativeAccess || c.busy) return;
+    if (appNotInitialized) {
+      void c.previewApplicationInitialization?.();
+      return;
+    }
+    if (did.callbackResolutionStatus !== 'resolved' || !did.callbackSourcePath) return;
+    const sourceId = resolveCallbackSourceId(did);
+    if (sourceId && typeof c.readSource === 'function') {
+      void c.readSource(sourceId);
+      return;
+    }
+    if (projectRoot && typeof c.openInFileManager === 'function') {
+      const targetPath = joinProjectPath(projectRoot, did.callbackSourcePath);
+      void c.openInFileManager(targetPath);
+    }
+  };
+
+  const activeBuildVersion =
+    c.testbenchSnapshot?.sessionId ??
+    c.testbenchBuildFingerprint ??
+    ((c.testbenchBuildGeneration ?? 0) > 0 ? `build-${c.testbenchBuildGeneration}` : null);
+
+  const handleReadDidInTestbench = (did: DiagnosticDidView) => {
+    if (!did.readable) return;
+    const parsedNum = parseDidNumeric(did);
+    if (typeof c.focusTestbench === 'function') {
+      c.focusTestbench({
+        udsTab: 'did',
+        monitorTab: 'uds',
+        didHex: did.hexDisplay,
+        didNumeric: parsedNum,
+        didName: did.name,
+        expectedByteLength: did.totalBytes,
+        buildVersion: activeBuildVersion,
+      });
+    } else {
+      c.openDocument({ kind: 'testbench' });
+    }
+  };
 
   const handleFieldKeyDown = (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => {
     const staged = findStagedChange(c.changes, fieldId);
@@ -531,14 +653,20 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                           : t('editor.diag.securityNoLock');
 
                         const isHighlighted = highlightDidId !== null && did.id === highlightDidId;
+                        const isSelected = selectedDid?.id === did.id;
                         return (
                           <tr
                             key={did.id}
                             data-did-row={did.id}
                             data-highlighted={isHighlighted ? 'true' : undefined}
+                            data-selected={isSelected ? 'true' : undefined}
+                            aria-selected={isSelected}
+                            onClick={() => setSelectedDidId(did.id)}
                             className={
                               [
+                                'diag-selectable-row',
                                 did.staged ? 'row-modified' : '',
+                                isSelected ? 'diag-row-selected' : '',
                                 isHighlighted ? 'diag-row-highlight' : '',
                               ]
                                 .filter(Boolean)
@@ -719,7 +847,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 <span className="secondary">—</span>
                               )}
                             </td>
-                            <td className="cell-nowrap">
+                            <td
+                              className="cell-nowrap"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <DiagRowActions
                                 onLocate={
                                   did.objectId
@@ -759,6 +890,128 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   </tbody>
                 </table>
               </div>
+
+              {selectedDid ? (
+                <section
+                  className="diag-did-detail-card"
+                  aria-label={t('editor.diag.didDetailTitle')}
+                  data-testid="diag-did-detail-panel"
+                  data-did-hex={selectedDid.hexDisplay}
+                >
+                  <div className="diag-did-detail-info">
+                    <div className="diag-did-detail-top">
+                      <span className="mono cell-strong" data-testid="diag-did-detail-hex">
+                        {selectedDid.hexDisplay}
+                      </span>
+                      <strong
+                        className="mono diag-did-detail-name"
+                        title={selectedDid.name}
+                        data-testid="diag-did-detail-name"
+                      >
+                        {selectedDid.name}
+                      </strong>
+                      {selectedDid.totalBytes !== null ? (
+                        <span className="role-tag mono" data-testid="diag-did-detail-len">
+                          {selectedDid.totalBytes} B
+                        </span>
+                      ) : null}
+                      <span className={`role-tag${selectedDid.writable ? ' role-gold' : ''}`}>
+                        {selectedDid.readable && selectedDid.writable
+                          ? t('editor.diag.accessReadWrite')
+                          : selectedDid.writable
+                            ? t('editor.diag.accessWriteOnly')
+                            : t('editor.diag.accessReadOnly')}
+                      </span>
+                    </div>
+                    <div className="diag-did-detail-sub">
+                      <span className="diag-did-detail-label">
+                        {t('editor.diag.didCallbackLabel')}
+                      </span>
+                      <span
+                        className="mono diag-did-detail-callback"
+                        data-testid="diag-did-detail-callback"
+                        data-resolution={selectedDid.callbackResolutionStatus}
+                        title={
+                          [
+                            selectedDid.readCallbackSymbol,
+                            selectedDid.writeCallbackSymbol,
+                            selectedDid.callbackSourcePath,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || undefined
+                        }
+                      >
+                        {appNotInitialized
+                          ? t('editor.diag.didCallbackUnassigned')
+                          : selectedDid.callbackResolutionStatus === 'ambiguous'
+                            ? [
+                                selectedDid.readCallbackSymbol,
+                                selectedDid.writeCallbackSymbol,
+                                t('editor.diag.didCallbackAmbiguous'),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : selectedDid.callbackResolutionStatus === 'unresolved'
+                              ? [
+                                  selectedDid.readCallbackSymbol,
+                                  selectedDid.writeCallbackSymbol,
+                                  t('editor.diag.didCallbackNoSymbol'),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : [
+                                  selectedDid.readCallbackSymbol,
+                                  selectedDid.writeCallbackSymbol,
+                                  selectedDid.callbackSourcePath,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || t('editor.diag.didCallbackNoSymbol')}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="diag-did-detail-actions">
+                    <DisabledTooltip
+                      disabled={!canImplementCallback}
+                      reason={implementCallbackTitle}
+                    >
+                      <button
+                        type="button"
+                        disabled={!canImplementCallback}
+                        title={implementCallbackTitle}
+                        onClick={() => handleImplementCallback(selectedDid)}
+                        data-testid="diag-did-implement-callback"
+                      >
+                        <Code2 size={iconSize.inline} aria-hidden="true" />
+                        <span>{t('editor.diag.implementCallback')}</span>
+                      </button>
+                    </DisabledTooltip>
+                    <DisabledTooltip
+                      disabled={!selectedDid.readable}
+                      reason={
+                        selectedDid.readable ? undefined : t('editor.diag.readInTestbenchWriteOnly')
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={!selectedDid.readable}
+                        title={
+                          selectedDid.readable
+                            ? t('editor.diag.readInTestbenchTitle', {
+                                did: selectedDid.hexDisplay,
+                              })
+                            : t('editor.diag.readInTestbenchWriteOnly')
+                        }
+                        onClick={() => handleReadDidInTestbench(selectedDid)}
+                        data-testid="diag-did-read-testbench"
+                      >
+                        <Cpu size={iconSize.inline} aria-hidden="true" />
+                        <span>{t('editor.diag.readInTestbench')}</span>
+                      </button>
+                    </DisabledTooltip>
+                  </div>
+                </section>
+              ) : null}
             </div>
           ) : null}
 
@@ -947,7 +1200,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                             <td className="mono secondary col-sec-port" title={row.callbackSummary}>
                               <span className="cell-ellipsis">{row.callbackSummary}</span>
                             </td>
-                            <td className="cell-nowrap">
+                            <td
+                              className="cell-nowrap"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <DiagRowActions
                                 onLocate={() => void c.selectObject(row.objectId)}
                                 onDelete={() =>
@@ -1108,7 +1364,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 />
                               ) : null}
                             </td>
-                            <td className="cell-nowrap">
+                            <td
+                              className="cell-nowrap"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <DiagRowActions
                                 onLocate={() => void c.selectObject(rtn.objectId)}
                                 onDelete={() =>

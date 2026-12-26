@@ -178,12 +178,38 @@ start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_U
                 for argument in &symbol.arguments {
                     if argument.direction != "OUT" {
                         source.push_str(&format!("    (void){};\n", argument.name));
-                    } else if argument.native_type == "uint32 *" {
+                    } else if argument.native_type.ends_with('*') {
                         source.push_str(&format!("    *{} = 0u;\n", argument.name));
                     } else {
-                        // The checked contract supports only fixed uint8[4] OUT arrays.
-                        for index in 0..4 {
-                            source.push_str(&format!("    {}[{index}] = 0u;\n", argument.name));
+                        let is_did_read = argument.native_type.starts_with("Dcm_DataElement_")
+                            || symbol
+                                .consumers
+                                .iter()
+                                .any(|consumer| consumer.contains("DataServices_"));
+                        let length = composition
+                            .types
+                            .iter()
+                            .find(|ty| ty.symbol == argument.native_type)
+                            .and_then(|ty| ty.array_length)
+                            .unwrap_or(4);
+                        if is_did_read {
+                            source.push_str(
+                                "    /* Example zero-fill placeholder: replace with actual DID response bytes and return E_OK. */\n",
+                            );
+                        } else {
+                            source.push_str(
+                                "    /* Example zero-fill placeholder: replace with actual output bytes and return E_OK. */\n",
+                            );
+                        }
+                        if length <= 8 {
+                            for index in 0..length {
+                                source.push_str(&format!("    {}[{index}] = 0u;\n", argument.name));
+                            }
+                        } else {
+                            source.push_str(&format!(
+                                "    for (uint32 index = 0u; index < {length}u; ++index)\n    {{\n        {}[index] = 0u;\n    }}\n",
+                                argument.name
+                            ));
                         }
                     }
                 }
@@ -1242,5 +1268,98 @@ mod ownership_tests {
         )
         .unwrap();
         assert_eq!(application_slots_from_sources(&unrelated).unwrap(), slots);
+    }
+
+    #[test]
+    fn newly_generated_did_callback_template_has_clean_placeholder_annotation() {
+        use crate::Workspace;
+        use crate::arxml::diagnostics::{DiagnosticChange, DidRequest};
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "autra-did-placeholder-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let mut workspace = Workspace::create(&dir, "DidPlaceholderEcu").unwrap();
+        workspace
+            .apply_diagnostic_change(
+                &DiagnosticChange::Did(DidRequest {
+                    id: "0xF195".into(),
+                    name: "CustomBuildId".into(),
+                    length: Some(4),
+                    writable: Some(false),
+                    read_sessions: None,
+                    write_sessions: None,
+                    write_security: None,
+                    data_ref: None,
+                    byte_offset: None,
+                    use_port: None,
+                    read_callback: Some("ReadCustomBuildId".into()),
+                    write_callback: None,
+                    nvm_block: None,
+                }),
+                None,
+            )
+            .unwrap();
+        workspace
+            .apply_diagnostic_change(
+                &DiagnosticChange::Did(DidRequest {
+                    id: "0xF196".into(),
+                    name: "LongSerialNumber".into(),
+                    length: Some(10),
+                    writable: Some(false),
+                    read_sessions: None,
+                    write_sessions: None,
+                    write_security: None,
+                    data_ref: None,
+                    byte_offset: None,
+                    use_port: None,
+                    read_callback: Some("ReadLongSerialNumber".into()),
+                    write_callback: None,
+                    nvm_block: None,
+                }),
+                None,
+            )
+            .unwrap();
+        workspace.save().unwrap();
+
+        let plan = workspace.saved_integration_plan().unwrap();
+        let seeds = plan.application_seed_files().unwrap();
+        assert_eq!(seeds.len(), 1);
+        let source = std::str::from_utf8(&seeds[0].1).unwrap();
+        assert!(source.is_ascii(), "generated C template must be pure ASCII");
+
+        let short_pos = source.find("ReadCustomBuildId").unwrap();
+        let short_open = source[short_pos..].find('{').unwrap() + short_pos;
+        let short_close = source[short_open..].find('}').unwrap() + short_open;
+        let short_body = &source[short_open..=short_close];
+        assert!(
+            short_body.contains(
+                "/* Example zero-fill placeholder: replace with actual DID response bytes and return E_OK. */"
+            ),
+            "missing placeholder annotation in 4-byte DID callback:\n{short_body}"
+        );
+        assert!(short_body.contains("Data[0] = 0u;"));
+        assert!(short_body.contains("Data[3] = 0u;"));
+        assert!(short_body.contains("return E_OK;"));
+
+        let long_pos = source.find("ReadLongSerialNumber").unwrap();
+        let long_open = source[long_pos..].find('{').unwrap() + long_pos;
+        let long_end = source[long_open..].find("return E_OK;").unwrap() + long_open;
+        let long_body = &source[long_open..=long_end];
+        assert!(
+            long_body.contains(
+                "/* Example zero-fill placeholder: replace with actual DID response bytes and return E_OK. */"
+            ),
+            "missing placeholder annotation in 10-byte DID callback:\n{long_body}"
+        );
+        assert!(long_body.contains("for (uint32 index = 0u; index < 10u; ++index)"));
+        assert!(long_body.contains("Data[index] = 0u;"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

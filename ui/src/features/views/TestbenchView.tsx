@@ -62,6 +62,7 @@ import { TestbenchBridgeReplayPanel } from './TestbenchBridgeReplayPanel';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
 import { TestbenchLinStimulus, type LinPrefillRequest } from './TestbenchLinStimulus';
+import type { TestbenchDidTargetContext } from '../delivery/state';
 
 type MonitorTab = 'traces' | 'signals' | 'uds' | 'logs';
 type StimulusMode = 'configured' | 'raw';
@@ -503,13 +504,55 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [rawFd, setRawFd] = useState<'classic' | 'fd'>('classic');
   const [rawCanIdText, setRawCanIdText] = useState<string>('0x320');
   const [rawPayloadText, setRawPayloadText] = useState<string>('78 56 34 12');
-  const [udsConsoleTab, setUdsConsoleTab] = useState<UdsConsoleTab>('session');
+  const [udsConsoleTab, setUdsConsoleTab] = useState<UdsConsoleTab>(
+    () => c.testbenchFocus?.udsTab ?? (c.testbenchSelectedDid ? 'did' : 'session'),
+  );
   const [nvResetConfirmOpen, setNvResetConfirmOpen] = useState<boolean>(false);
-  const [monitorTab, setMonitorTab] = useState<MonitorTab>('traces');
+  const [monitorTab, setMonitorTab] = useState<MonitorTab>(
+    () => c.testbenchFocus?.monitorTab ?? 'traces',
+  );
+  const [appliedTestbenchFocus, setAppliedTestbenchFocus] = useState(c.testbenchFocus ?? null);
+  const [localDidTarget, setLocalDidTarget] = useState<TestbenchDidTargetContext | null>(() =>
+    c.testbenchFocus?.didHex
+      ? {
+          didHex: c.testbenchFocus.didHex,
+          didNumeric: c.testbenchFocus.didNumeric ?? null,
+          didName: c.testbenchFocus.didName ?? null,
+          expectedByteLength: c.testbenchFocus.expectedByteLength ?? null,
+          buildVersion: c.testbenchFocus.buildVersion ?? null,
+        }
+      : (c.testbenchSelectedDid ?? null),
+  );
   const [traceFilter, setTraceFilter] = useState<string>('ALL');
   const [selectedStimulusBus, setSelectedStimulusBus] = useState<string>('');
   const [linPrefill, setLinPrefill] = useState<LinPrefillRequest | null>(null);
   const [expandedLinTraceIds, setExpandedLinTraceIds] = useState<Record<number, boolean>>({});
+
+  if ((c.testbenchFocus ?? null) !== appliedTestbenchFocus) {
+    const incoming = c.testbenchFocus ?? null;
+    setAppliedTestbenchFocus(incoming);
+    if (incoming) {
+      if (incoming.udsTab) setUdsConsoleTab(incoming.udsTab);
+      if (incoming.monitorTab) setMonitorTab(incoming.monitorTab);
+      if (incoming.didHex) {
+        setLocalDidTarget({
+          didHex: incoming.didHex,
+          didNumeric: incoming.didNumeric ?? null,
+          didName: incoming.didName ?? null,
+          expectedByteLength: incoming.expectedByteLength ?? null,
+          buildVersion: incoming.buildVersion ?? null,
+        });
+      }
+    }
+  }
+
+  const incomingTestbenchFocus = c.testbenchFocus ?? null;
+  const clearTestbenchFocus = c.setTestbenchFocus;
+  useEffect(() => {
+    if (incomingTestbenchFocus && typeof clearTestbenchFocus === 'function') {
+      clearTestbenchFocus(null);
+    }
+  }, [incomingTestbenchFocus, clearTestbenchFocus]);
 
   const { native, doctorReport, doctorChecking, runToolchainDoctor } = c;
   const autoCheckedRef = useRef(false);
@@ -1009,6 +1052,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     : snapshot?.lastUds
       ? [snapshot.lastUds]
       : [];
+  const historicalUdsHistory = c.testbenchHistoricalUdsHistory ?? [];
+  const effectiveDidTarget = localDidTarget ?? c.testbenchSelectedDid ?? null;
+  const activeBuildVersion =
+    snapshot?.sessionId ?? c.testbenchBuildFingerprint ?? effectiveDidTarget?.buildVersion ?? null;
 
   const filterChoices = useMemo(() => {
     const base = [{ id: 'ALL', label: t('editor.testbench.filterAll') }];
@@ -2368,6 +2415,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             diag={diag}
             snapshot={snapshot}
             udsHistory={udsHistory}
+            historicalUdsHistory={historicalUdsHistory}
+            buildGeneration={c.testbenchBuildGeneration ?? 0}
+            buildVersion={activeBuildVersion}
+            selectedDidTarget={effectiveDidTarget}
+            onSelectDid={(next) => {
+              setLocalDidTarget(next);
+              c.setTestbenchSelectedDid?.(next);
+            }}
             canInteract={canInteract}
             activeTab={udsConsoleTab}
             onTabChange={setUdsConsoleTab}
@@ -2865,6 +2920,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 <TestbenchUdsMonitor
                   diag={diag}
                   udsHistory={udsHistory}
+                  historicalUdsHistory={historicalUdsHistory}
+                  buildGeneration={c.testbenchBuildGeneration ?? 0}
+                  selectedDidTarget={effectiveDidTarget}
                   bufferBytes={diag?.bufferBytes ?? 64}
                   canInteract={canInteract}
                   onSendUds={handleSendUds}

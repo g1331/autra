@@ -1410,10 +1410,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       canChannelRemovalDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
+      testbenchBuildGeneration: 0,
+      testbenchBuildFingerprint: null,
       testbenchError: null,
       testbenchRejection: null,
       testbenchUdsHistory: [],
+      testbenchHistoricalUdsHistory: [],
+      testbenchSelectedDid: null,
       testbenchClearedBeforeId: 0,
+      testbenchFocus: null,
     });
     setStages({ ...stageDefaults, save: importedSaveStage(view) });
     setGenerated(null);
@@ -1456,10 +1461,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         virtualResult: null,
         testbenchSnapshot: null,
         testbenchBuildLog: '',
+        testbenchBuildGeneration: 0,
+        testbenchBuildFingerprint: null,
         testbenchError: null,
         testbenchRejection: null,
         testbenchUdsHistory: [],
+        testbenchHistoricalUdsHistory: [],
+        testbenchSelectedDid: null,
         testbenchClearedBeforeId: 0,
+        testbenchFocus: null,
         stages: { ...stageDefaults },
         operationIssues: [],
         integrationInspection: null,
@@ -1866,6 +1876,45 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  let testbenchFocusSeq = 0;
+
+  function focusTestbench(focus: import('../../app/shellState').TestbenchFocusRequest) {
+    const current = stateRef.current;
+    const tab: DocumentTab = { kind: 'testbench' };
+    const stampedFocus = {
+      ...focus,
+      requestId: focus.requestId ?? (testbenchFocusSeq += 1),
+    };
+    patchState({
+      testbenchFocus: stampedFocus,
+      ...(stampedFocus.didHex
+        ? {
+            testbenchSelectedDid: {
+              didHex: stampedFocus.didHex,
+              didNumeric: stampedFocus.didNumeric ?? null,
+              didName: stampedFocus.didName ?? null,
+              expectedByteLength: stampedFocus.expectedByteLength ?? null,
+              buildVersion: stampedFocus.buildVersion ?? null,
+            },
+          }
+        : {}),
+      tabs: current.tabs.some((other) => sameTab(other, tab))
+        ? current.tabs
+        : [...current.tabs, tab],
+      activeDocument: tab,
+      ...(current.workspace
+        ? {
+            navigationHistory: pushNavigationHistory(current.navigationHistory, {
+              document: tab,
+              activeObjectId: current.activeObjectId,
+              commFocus: null,
+              diagFocus: null,
+            }),
+          }
+        : {}),
+    });
+  }
+
   function focusScheduling(focus: SchedFocusRequest) {
     const current = stateRef.current;
     const tab: DocumentTab = { kind: 'scheduling' };
@@ -2216,8 +2265,22 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     openDocument({ kind: 'configuration' });
   }
 
-  async function readSource(sourceId: string, options?: { recordHistory?: boolean }) {
-    if (!native || running.current) return;
+  async function readSource(
+    sourceId: string,
+    options?: { recordHistory?: boolean },
+  ): Promise<boolean> {
+    if (!native) {
+      if (options?.recordHistory !== false) {
+        setNotice({
+          tone: 'error',
+          text: composedMessage('workflow.error.readSource', {
+            error: message('editor.diag.nativeFileAccessUnavailable'),
+          }),
+        });
+      }
+      return false;
+    }
+    if (running.current) return false;
     const generation = epoch.current;
     running.current = true;
     setBusy(message('activity.readSource'));
@@ -2232,14 +2295,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         current.activeDocument.sourceId !== sourceId ||
         current.activeSourceId !== sourceId
       )
-        return;
+        return false;
       patchState({ sourceText: contents });
+      return true;
     } catch (error) {
       if (generation === epoch.current)
         setNotice({
           tone: 'error',
           text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
         });
+      return false;
     } finally {
       if (generation === epoch.current) {
         running.current = false;
@@ -2298,10 +2363,21 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
   }
 
-  async function openInFileManager(path: string) {
-    if (!native || !path.trim()) return;
+  async function openInFileManager(path: string): Promise<boolean> {
+    if (!native) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', {
+          label: message('activity.openInFileManager'),
+          error: message('editor.diag.nativeFileAccessUnavailable'),
+        }),
+      });
+      return false;
+    }
+    if (!path.trim()) return false;
     try {
       await invoke('open_in_file_manager', { path });
+      return true;
     } catch (error) {
       setNotice({
         tone: 'error',
@@ -2311,6 +2387,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         }),
         detail: errorText(error),
       });
+      return false;
     }
   }
 
@@ -2600,6 +2677,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     closeAllDocuments,
     focusCommunication,
     focusDiagnostics,
+    focusTestbench,
     focusScheduling,
     focusSystemIo,
     cycleDocumentTab,

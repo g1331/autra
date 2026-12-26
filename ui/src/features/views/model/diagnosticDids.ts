@@ -30,6 +30,8 @@ export type DiagnosticDidSignalBinding = {
   byteLength: number | null;
 };
 
+export type DiagnosticDidCallbackStatus = 'resolved' | 'ambiguous' | 'unresolved';
+
 export type DiagnosticDidView = {
   id: string;
   objectId: string | null;
@@ -51,7 +53,123 @@ export type DiagnosticDidView = {
   totalBits: number | null;
   exceedsBuffer: boolean;
   staged: boolean;
+  readCallbackSymbol: string | null;
+  writeCallbackSymbol: string | null;
+  callbackSourcePath: string | null;
+  callbackResolutionStatus: DiagnosticDidCallbackStatus;
 };
+
+type PlanSymbol = PlanDescription['symbols'][number];
+
+function consumerMatchesExactServiceSegment(consumer: string, serviceSegment: string): boolean {
+  const trimmed = consumer.trim();
+  if (!trimmed) return false;
+  const segments = trimmed.split(/[\\/:]+/).filter(Boolean);
+  return segments.includes(serviceSegment);
+}
+
+function resolveDidCallbacks(
+  dataNames: readonly string[],
+  ecucReadFnc: string | null,
+  ecucWriteFnc: string | null,
+  symbols: readonly PlanSymbol[],
+): {
+  readCallbackSymbol: string | null;
+  writeCallbackSymbol: string | null;
+  callbackSourcePath: string | null;
+  callbackResolutionStatus: DiagnosticDidCallbackStatus;
+} {
+  const appSymbols = symbols.filter((sym) => sym.definitionOwner.startsWith('application/'));
+  const explicitRead = ecucReadFnc?.trim() || null;
+  const explicitWrite = ecucWriteFnc?.trim() || null;
+
+  // Priority 1: Exact match on explicit ECUC callback symbol names (readCallback / writeCallback).
+  if (explicitRead || explicitWrite) {
+    const explicitMatches = appSymbols.filter(
+      (sym) => sym.symbol === explicitRead || sym.symbol === explicitWrite,
+    );
+    const explicitOwners = Array.from(new Set(explicitMatches.map((sym) => sym.definitionOwner)));
+    if (explicitOwners.length === 1) {
+      return {
+        readCallbackSymbol: explicitRead,
+        writeCallbackSymbol: explicitWrite,
+        callbackSourcePath: explicitOwners[0]!,
+        callbackResolutionStatus: 'resolved',
+      };
+    }
+    if (explicitOwners.length > 1) {
+      return {
+        readCallbackSymbol: explicitRead,
+        writeCallbackSymbol: explicitWrite,
+        callbackSourcePath: null,
+        callbackResolutionStatus: 'ambiguous',
+      };
+    }
+    return {
+      readCallbackSymbol: explicitRead,
+      writeCallbackSymbol: explicitWrite,
+      callbackSourcePath: null,
+      callbackResolutionStatus: 'unresolved',
+    };
+  }
+
+  // Priority 2: Exact delimiter-bounded full service/port path segment or exact argument type match.
+  let readCallbackSymbol: string | null = null;
+  let writeCallbackSymbol: string | null = null;
+  const matchedOwners = new Set<string>();
+
+  for (const dataName of dataNames) {
+    if (!dataName || dataName === '—') continue;
+    const serviceSegment = `DataServices_${dataName}`;
+    const typeCandidates = new Set([
+      `Dcm_DataElement_${dataName}Type`,
+      `Dcm_DataElement_${dataName}_ArrayType`,
+      `Dcm_DataArrayTypeUint8_${dataName}Type`,
+    ]);
+    for (const sym of appSymbols) {
+      const matchesConsumer = sym.consumers.some((consumer) =>
+        consumerMatchesExactServiceSegment(consumer, serviceSegment),
+      );
+      const matchedArg = sym.arguments.find((arg) =>
+        typeCandidates.has(arg.nativeType.replace(/^const\s+/, '').trim()),
+      );
+      if (!matchesConsumer && !matchedArg) continue;
+      const isWrite =
+        matchedArg?.direction === 'IN' ||
+        sym.arguments.some((arg) => arg.nativeType.includes('NegativeResponseCode'));
+      if (isWrite) {
+        writeCallbackSymbol ??= sym.symbol;
+      } else {
+        readCallbackSymbol ??= sym.symbol;
+      }
+      matchedOwners.add(sym.definitionOwner);
+    }
+  }
+
+  if (matchedOwners.size === 1) {
+    return {
+      readCallbackSymbol,
+      writeCallbackSymbol,
+      callbackSourcePath: Array.from(matchedOwners)[0]!,
+      callbackResolutionStatus: 'resolved',
+    };
+  }
+  if (matchedOwners.size > 1) {
+    return {
+      readCallbackSymbol,
+      writeCallbackSymbol,
+      callbackSourcePath: null,
+      callbackResolutionStatus: 'ambiguous',
+    };
+  }
+
+  return {
+    readCallbackSymbol,
+    writeCallbackSymbol,
+    callbackSourcePath: null,
+    callbackResolutionStatus: 'unresolved',
+  };
+}
 
 export function buildDiagnosticDids(
   projection: ProjectProjection,
@@ -64,6 +182,7 @@ export function buildDiagnosticDids(
     sessionShortById: ReadonlyMap<string, string>;
     securityLabelById: ReadonlyMap<string, string>;
   },
+  symbols: readonly PlanSymbol[] = [],
 ): DiagnosticDidView[] {
   const { sessionLabelById, sessionShortById, securityLabelById } = sessionLabels;
 
@@ -223,6 +342,28 @@ export function buildDiagnosticDids(
           Boolean(b.dataRefField && findStagedChange(changes, b.dataRefField.fieldId)),
       );
 
+    let ecucReadFnc: string | null = null;
+    let ecucWriteFnc: string | null = null;
+    for (const binding of bindings) {
+      if (!binding.targetObjectId) continue;
+      ecucReadFnc ??=
+        effectiveFieldLexeme(
+          getField(lookup, binding.targetObjectId, 'DcmDspDataReadFnc'),
+          changes,
+        ) || null;
+      ecucWriteFnc ??=
+        effectiveFieldLexeme(
+          getField(lookup, binding.targetObjectId, 'DcmDspDataWriteFnc'),
+          changes,
+        ) || null;
+    }
+    const resolvedCallbacks = resolveDidCallbacks(
+      bindings.map((binding) => binding.targetName),
+      ecucReadFnc,
+      ecucWriteFnc,
+      symbols,
+    );
+
     dids.push({
       id: obj.objectId,
       objectId: obj.objectId,
@@ -246,11 +387,17 @@ export function buildDiagnosticDids(
       totalBits,
       exceedsBuffer,
       staged,
+      readCallbackSymbol: resolvedCallbacks.readCallbackSymbol,
+      writeCallbackSymbol: resolvedCallbacks.writeCallbackSymbol,
+      callbackSourcePath: resolvedCallbacks.callbackSourcePath,
+      callbackResolutionStatus: resolvedCallbacks.callbackResolutionStatus,
     });
   }
 
   // Fallback if integration description reports a DID not found in ECUC DcmDspDid
   if (!dids.length && diag) {
+    const fallbackDataName = diag.data.split('/').at(-1) ?? diag.data;
+    const fallbackCallbacks = resolveDidCallbacks([fallbackDataName], null, null, symbols);
     dids.push({
       id: diag.didObject,
       objectId: lookup.objectByPath.get(diag.didObject)?.objectId ?? null,
@@ -282,7 +429,7 @@ export function buildDiagnosticDids(
           byteOffsetField: null,
           dataRefField: null,
           dataRefCandidates: [],
-          targetName: diag.data.split('/').at(-1) ?? diag.data,
+          targetName: fallbackDataName,
           targetObjectId: lookup.objectByPath.get(diag.data)?.objectId ?? null,
           bitLength: null,
           byteLength: null,
@@ -292,6 +439,10 @@ export function buildDiagnosticDids(
       totalBits: null,
       exceedsBuffer: false,
       staged: false,
+      readCallbackSymbol: fallbackCallbacks.readCallbackSymbol,
+      writeCallbackSymbol: fallbackCallbacks.writeCallbackSymbol,
+      callbackSourcePath: fallbackCallbacks.callbackSourcePath,
+      callbackResolutionStatus: fallbackCallbacks.callbackResolutionStatus,
     });
   }
 

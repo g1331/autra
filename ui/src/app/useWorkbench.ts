@@ -400,6 +400,8 @@ function useWorkbenchController() {
     setUnconfiguredModuleHint: field('unconfiguredModuleHint'),
     setCommFocus: field('commFocus'),
     setDiagFocus: field('diagFocus'),
+    setTestbenchFocus: field('testbenchFocus'),
+    setTestbenchSelectedDid: field('testbenchSelectedDid'),
     setSchedFocus: field('schedFocus'),
     setSystemIoFocus: field('systemIoFocus'),
     setActiveFieldId: field('activeFieldId'),
