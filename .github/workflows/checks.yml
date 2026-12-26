@@ -19,6 +19,7 @@ concurrency:
 permissions:
   contents: read
 env:
+  CARGO_INCREMENTAL: "0"
   PYTHONUTF8: '1'
   PYTHONPATH: tools/python/src
 jobs:
@@ -181,6 +182,23 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked python -B -m unittest discover -s tests/python
 
+  python-windows:
+    name: Python tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.core_windows == 'true'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run --locked python -X utf8 -B -m unittest discover -s tests/python
+
   rust-core:
     name: Rust core tests & clippy (Linux)
     needs: changes
@@ -212,6 +230,13 @@ jobs:
       - run: cargo clippy --locked -p autra-cli --all-targets -- -D warnings
       - run: cargo test --locked --manifest-path fuzz/Cargo.toml
       - run: cargo clippy --locked --manifest-path fuzz/Cargo.toml --all-targets -- -D warnings
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: >-
           github.event_name == 'push' &&
@@ -281,20 +306,41 @@ jobs:
       - uses: ./.github/actions/core-build-dependencies
         with:
           linux-packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-cache
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: desktop-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}
-          restore-keys: desktop-cargo-linux-
+          key: desktop-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            desktop-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}-
+            desktop-cargo-linux-
       - run: npm ci --prefix ui
       - run: npm run build --prefix ui
       - run: cargo test --locked --profile dev -p autosar-config-desktop
       - run: npm run ipc:check --prefix ui
       - run: cargo build --locked -p autosar-config-desktop
       - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
   linux-it-export:
     name: Export Linux integration test data
@@ -310,14 +356,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/core-build-dependencies
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-cache
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          key: linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
           restore-keys: |
+            linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}-
             linux-it-export-cargo-linux-
             core-cargo-linux-
       - id: toolchain
@@ -353,6 +401,24 @@ jobs:
           path: ${{ runner.temp }}/gendata.tar
           if-no-files-found: error
           retention-days: 1
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
   c-analysis-linux:
     name: 'C analysis: ${{ matrix.group }} (Linux)'
@@ -482,6 +548,13 @@ jobs:
           path: build/native-harness
           retention-days: 1
           if-no-files-found: error
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: >-
           github.event_name == 'push' &&
@@ -680,7 +753,7 @@ jobs:
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, linux-it-export, c-analysis-linux, native-build-linux, c-native-linux, c-unit, baremetal-probe-linux, native-build-windows, native-windows]
+    needs: [changes, lint, python, python-windows, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, linux-it-export, c-analysis-linux, native-build-linux, c-native-linux, c-unit, baremetal-probe-linux, native-build-windows, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -701,6 +774,7 @@ jobs:
           print(results)
           mapping = {
               'python': 'python',
+              'python-windows': 'core_windows',
               'rust-core': 'core',
               'ui': 'ui',
               'ui-screenshots': 'ui_screenshots',
@@ -764,6 +838,13 @@ jobs:
           path: build/native-harness
           retention-days: 1
           if-no-files-found: error
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: >-
           github.event_name == 'push' &&
@@ -888,7 +969,7 @@ jobs:
         run: uv run --locked python -B -m unittest discover -s tests/python/native -p test_host_boundaries.py
 
   core-windows:
-    name: Core, CLI & Python tests (Windows)
+    name: Core & CLI tests (Windows)
     needs: changes
     if: needs.changes.outputs.core_windows == 'true'
     runs-on: windows-2025-vs2026
@@ -899,9 +980,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/core-build-dependencies
       - uses: ./.github/actions/native-analysis-compiler
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cargo-cache
         with:
@@ -919,7 +997,13 @@ jobs:
       - run: cargo build --locked -p autra-cli
       - run: cargo clippy --locked -p autosar-config-core --all-targets --features ipc-types,native-tests,verification-metrics -- -D warnings
       - run: cargo clippy --locked -p autosar-config-assets -p autra-cli --all-targets -- -D warnings
-      - run: uv run --locked python -X utf8 -B -m unittest discover -s tests/python
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master' &&
+          steps.cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: >-
           github.event_name == 'push' &&
@@ -975,6 +1059,13 @@ jobs:
       - run: cargo test --locked --profile dev -p autosar-config-desktop
       - run: cargo build --locked -p autosar-config-desktop
       - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
+      - name: Remove stale incremental artifacts before caching
+        if: >-
+          github.event_name == 'push' &&
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') &&
+          steps.desktop-cargo-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: rm -rf target/debug/incremental
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: >-
           github.event_name == 'push' &&

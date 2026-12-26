@@ -7,6 +7,12 @@ mod_module_files = "warn"
 
 # Omit DWARF debug info for third-party dependencies in dev/test profiles to reduce compile
 # time, peak memory, and target/cache size while keeping workspace backtraces readable.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package.autosar-config-assets]
+debug = 0
+
 [profile.dev.package."*"]
 debug = 0
 
