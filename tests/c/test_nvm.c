@@ -1148,6 +1148,30 @@ test_multiblock_selection_cancel_validate_firstinit_and_notifications(void)
     TEST_ASSERT_EQUAL_INT(NVM_REQ_BLOCK_SKIPPED, status_of(BLK_IMM_ID));
 }
 
+static void
+test_callback_without_ram(void)
+{
+    NvM_BlockType  block           = rich_cfg.blocks[7];
+    NvM_ConfigType config          = rich_cfg;
+    uint8          dst[SMALL_SIZE] = {0xA5u, 0xA5u, 0xA5u, 0xA5u};
+    block.ram                      = NULL_PTR;
+    config.blocks                  = &block;
+    config.block_count             = 1u;
+    NvM_Init(&config);
+    det_expecting = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, NvM_RestoreBlockDefaults(BLK_NOROM_ID, dst));
+    TEST_ASSERT_EQUAL_UINT8(0x11u, det_last_error);
+    TEST_ASSERT_EQUAL_UINT8(0xA5u, dst[0]);
+    det_expecting = FALSE;
+    NvM_FirstInitAll();
+    pump_nvm(128u);
+    TEST_ASSERT_EQUAL_INT(NVM_REQ_OK, status_of(BLK_NOROM_ID));
+    TEST_ASSERT_EQUAL_UINT(0u, init_cb_count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Read(SLOT_NOROM, 0u, dst, SMALL_SIZE));
+    settle_fee();
+    TEST_ASSERT_EQUAL_INT(MEMIF_BLOCK_INVALID, Fee_GetJobResult());
+}
+
 int
 main(void)
 {
@@ -1160,5 +1184,6 @@ main(void)
     RUN_TEST(test_read_and_write_retries);
     RUN_TEST(test_online_redundant_read_repair_and_dem_failure_path);
     RUN_TEST(test_multiblock_selection_cancel_validate_firstinit_and_notifications);
+    RUN_TEST(test_callback_without_ram);
     return UNITY_END();
 }

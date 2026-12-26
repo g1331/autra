@@ -416,9 +416,16 @@ NvM_BlockReqOf(const NvM_JobType *job)
 }
 
 static NVM_CODE boolean
+NvM_HasInitSource(const NvM_BlockType *block)
+{
+    /* The callback receives only the request kind and initializes permanent RAM. */
+    return (block->init_callback != NULL_PTR) && (block->ram != NULL_PTR);
+}
+
+static NVM_CODE boolean
 NvM_HasDefaults(const NvM_BlockType *block)
 {
-    return ((block->rom != NULL_PTR) && (block->rom_block_num > 0u)) || (block->init_callback != NULL_PTR);
+    return ((block->rom != NULL_PTR) && (block->rom_block_num > 0u)) || NvM_HasInitSource(block);
 }
 
 static NVM_CODE uint16
@@ -517,11 +524,11 @@ NvM_LoadDefaults(const NvM_BlockType *block, uint8 rom_index, void *destination,
         NvM_CopyBytes(destination, (const void *)&block->rom[offset], block->length);
         ok = TRUE;
     }
-    else if (block->init_callback != NULL_PTR)
+    else if (NvM_HasInitSource(block))
     {
         if (block->init_callback(init_req) == E_OK)
         {
-            if ((block->ram != NULL_PTR) && (destination != (void *)block->ram))
+            if (destination != (void *)block->ram)
             {
                 NvM_CopyBytes(destination, (const void *)block->ram, block->length);
             }

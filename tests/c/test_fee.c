@@ -35,6 +35,8 @@ static boolean     fee_held;
 static boolean     memacc_held;
 static boolean     fls_held;
 static boolean     allow_det;
+static boolean     complete_inline;
+static boolean     cancel_in_step;
 static struct
 {
     unsigned dev_count;
@@ -152,6 +154,15 @@ SchM_Exit_MemAcc_MEMACC_STATE(void)
 {
     TEST_ASSERT_TRUE(memacc_held);
     memacc_held = FALSE;
+    if (complete_inline)
+    {
+        /* Run the lower scheduler after admission, before MemAcc_Write returns. */
+        complete_inline = FALSE;
+        MemAcc_MainFunction();
+        Fls_MainFunction();
+        MemAcc_MainFunction();
+        TEST_ASSERT_EQUAL_INT(MEMACC_JOB_IDLE, MemAcc_GetJobStatus(0u));
+    }
 }
 
 void
@@ -168,6 +179,17 @@ SchM_Exit_Fls_FLS_STATE(void)
 {
     TEST_ASSERT_TRUE(fls_held);
     fls_held = FALSE;
+    if (cancel_in_step)
+    {
+        /* Interrupt Fls after begin_step claims the read and before it settles. */
+        cancel_in_step = FALSE;
+        Fee_Cancel();
+        TEST_ASSERT_EQUAL_INT(MEMIF_JOB_CANCELED, Fee_GetJobResult());
+        TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(0u));
+        TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Read(BLOCK_A, 0u, replacement, sizeof(replacement)));
+        Fee_MainFunction();
+        TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
+    }
 }
 
 Std_ReturnType
@@ -244,7 +266,9 @@ setUp(void)
     (void)memset(incoming, 0x69, sizeof(incoming));
     (void)memset(replacement, 0x10, sizeof(replacement));
     (void)memset(&obs, 0, sizeof(obs));
-    allow_det = FALSE;
+    complete_inline = FALSE;
+    cancel_in_step  = FALSE;
+    allow_det       = FALSE;
 }
 
 void
@@ -565,10 +589,79 @@ test_every_rotation_cut(void)
     }
 }
 
+static void
+test_inline_lower_completion(void)
+{
+    initialize();
+    settle();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Write(BLOCK_A, previous));
+    complete_inline = TRUE;
+    Fee_MainFunction();
+    TEST_ASSERT_FALSE(complete_inline);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.end_callbacks);
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
+    settle();
+    TEST_ASSERT_EQUAL_UINT(1u, obs.end_callbacks);
+    expect_read_result(BLOCK_A, previous, 0u, sizeof(previous), MEMIF_JOB_OK);
+}
+
+static void
+test_unissued_notification(void)
+{
+    initialize();
+    settle();
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Write(BLOCK_A, previous));
+    Fee_JobEndNotification();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(0u, obs.end_callbacks);
+    settle();
+    TEST_ASSERT_EQUAL_UINT(1u, obs.end_callbacks);
+}
+
+static void
+test_cancel_queued_during_scan(void)
+{
+    initialize();
+    Fee_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(0u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Write(BLOCK_A, previous));
+    Fee_Cancel();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_CANCELED, Fee_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(1u, obs.err_callbacks);
+    TEST_ASSERT_EQUAL_INT(MEMIF_BUSY_INTERNAL, Fee_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(0u));
+    write_data(BLOCK_A, replacement);
+    expect_read_result(BLOCK_A, replacement, 0u, sizeof(replacement), MEMIF_JOB_OK);
+}
+
+static void
+test_requeue_during_fls_cancel(void)
+{
+    initialize();
+    settle();
+    write_data(BLOCK_A, previous);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Read(BLOCK_A, 0u, incoming, sizeof(incoming)));
+    Fee_MainFunction();
+    MemAcc_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, Fls_GetStatus());
+    cancel_in_step = TRUE;
+    Fls_MainFunction();
+    TEST_ASSERT_FALSE(cancel_in_step);
+    TEST_ASSERT_EACH_EQUAL_UINT8(0x69u, incoming, sizeof(incoming));
+    settle();
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fee_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(1u, obs.err_callbacks);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(previous, replacement, sizeof(previous));
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_inline_lower_completion);
+    RUN_TEST(test_unissued_notification);
+    RUN_TEST(test_cancel_queued_during_scan);
+    RUN_TEST(test_requeue_during_fls_cancel);
     RUN_TEST(test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate);
     RUN_TEST(test_SWS_Fee_00022_read_admission_during_startup_and_idle);
     RUN_TEST(test_SWS_Fee_00089_cancel_and_erase_immediate_and_det_paths);
