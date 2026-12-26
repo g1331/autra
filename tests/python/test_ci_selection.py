@@ -375,7 +375,11 @@ class LinuxExportTests(unittest.TestCase):
         steps = self.producer["steps"]
         caches = [s["with"] for s in steps if s.get("uses", "").startswith("actions/cache@")]
         self.assertEqual(len(caches), 1)
-        self.assertTrue(caches[0]["key"].startswith("core-cargo-linux-"))
+        self.assertEqual(
+            caches[0]["key"],
+            "linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}",
+        )
+        self.assertEqual(caches[0]["restore-keys"].splitlines(), ["linux-it-export-cargo-linux-", "core-cargo-linux-"])
         samples, gendata = self.exports
         self.assertIn("--test it -- 'c_analysis::'", samples["run"])
         (analysis,) = [s for s in self.jobs["c-analysis-linux"]["steps"] if "run-analysis" in s.get("run", "")]

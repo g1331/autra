@@ -302,8 +302,10 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: core-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: core-cargo-linux-
+          key: linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: |
+            linux-it-export-cargo-linux-
+            core-cargo-linux-
       - id: toolchain
         run: rustup show active-toolchain
       - name: Generate C analysis samples
