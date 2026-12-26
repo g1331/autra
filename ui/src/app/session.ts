@@ -1,7 +1,13 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { WorkbenchCall } from '../ipc';
-import type { WorkbenchCapabilities } from '../ipc/types';
+import type { UdsResponseView, WorkbenchCapabilities } from '../ipc/types';
 import type { WorkbenchState } from './state';
+
+export type CapturedUdsEntryMeta = {
+  expectedBytes: number | null;
+  buildGeneration: number;
+  buildFingerprint: string | null;
+};
 
 /** Internal shared state and command boundary; actions never own a second workspace. */
 export interface WorkbenchSession {
@@ -20,6 +26,10 @@ export interface WorkbenchSession {
   draftDoctorSeq?: RefObject<number>;
   draftSmokeSeq?: RefObject<number>;
   externalSdkSeq?: RefObject<number>;
+  commFocusSeq?: RefObject<number>;
+  testbenchFocusSeq?: RefObject<number>;
+  ldfPreviewSeq?: RefObject<number>;
+  liveUdsMeta?: RefObject<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;
   changeConfirmation: RefObject<((applied: boolean) => void) | null>;

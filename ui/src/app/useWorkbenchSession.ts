@@ -6,7 +6,7 @@ import { invoke } from '../ipc';
 import { native } from '../ipc/native';
 import type { CallArgs, Value, WorkbenchCommand } from '../ipc';
 import type { CommandMap } from '../ipc/bindings';
-import type { WorkbenchCapabilities } from '../ipc/types';
+import type { UdsResponseView, WorkbenchCapabilities } from '../ipc/types';
 import type { Stage } from '../features/delivery/stages';
 import { errorText } from '../shared/ui/forms';
 import { useLanguagePreview } from '../features/settings/useLanguagePreview';
@@ -17,7 +17,7 @@ import { isSilentOperationCommand, shouldRecordOperationLog } from './operationL
 import { applyUiZoom } from './uiZoom';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
-import type { WorkbenchSession } from './session';
+import type { CapturedUdsEntryMeta, WorkbenchSession } from './session';
 
 export function useWorkbenchSession(): WorkbenchSession & {
   store: WorkbenchStore;
@@ -62,6 +62,10 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const draftDoctorSeq = useRef(0);
   const draftSmokeSeq = useRef(0);
   const externalSdkSeq = useRef(0);
+  const commFocusSeq = useRef(0);
+  const testbenchFocusSeq = useRef(0);
+  const ldfPreviewSeq = useRef(0);
+  const liveUdsMeta = useRef<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>(null);
 
   const applyCapabilities = useCallback(
     (
@@ -437,6 +441,10 @@ export function useWorkbenchSession(): WorkbenchSession & {
     draftDoctorSeq,
     draftSmokeSeq,
     externalSdkSeq,
+    commFocusSeq,
+    testbenchFocusSeq,
+    ldfPreviewSeq,
+    liveUdsMeta,
     pendingGuard,
     pendingReplacement,
     changeConfirmation,

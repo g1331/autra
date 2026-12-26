@@ -18,6 +18,64 @@ import {
 
 const VALID_SHORT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
+function useAssemblyPreview(
+  previewAssemblyChange: (change: AssemblyChange) => Promise<AssemblyPreview>,
+) {
+  const [preview, setPreview] = useState<AssemblyPreview | null>(null);
+  const [diffOpen, setDiffOpen] = useState(false);
+  const [diffPath, setDiffPath] = useState('');
+  const [previewing, setPreviewing] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const seqRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      seqRef.current += 1;
+    },
+    [],
+  );
+
+  const invalidate = () => {
+    seqRef.current += 1;
+    setPreviewing(false);
+    setPreview(null);
+    setDiffOpen(false);
+    setDiffPath('');
+    setNotice((prev) => (prev?.tone === 'error' ? null : prev));
+  };
+
+  const runPreview = async (req: AssemblyChange) => {
+    const seq = ++seqRef.current;
+    setPreviewing(true);
+    setNotice(null);
+    try {
+      const next = await previewAssemblyChange(req);
+      if (seq !== seqRef.current) return;
+      setPreview(next);
+      setDiffPath(next.files[0]?.path ?? '');
+      setDiffOpen(true);
+    } catch (error) {
+      if (seq !== seqRef.current) return;
+      setPreview(null);
+      setNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      if (seq === seqRef.current) setPreviewing(false);
+    }
+  };
+
+  return {
+    preview,
+    diffOpen,
+    diffPath,
+    setDiffPath,
+    previewing,
+    notice,
+    setNotice,
+    invalidate,
+    runPreview,
+  };
+}
+
 export function AddInstanceDialog({
   controller: c,
   model,
@@ -58,13 +116,18 @@ export function AddInstanceDialog({
       'SwcInst',
     );
   });
-  const [preview, setPreview] = useState<AssemblyPreview | null>(null);
-  const [diffOpen, setDiffOpen] = useState(false);
-  const [diffPath, setDiffPath] = useState('');
-  const [previewing, setPreviewing] = useState(false);
+  const {
+    preview,
+    diffOpen,
+    diffPath,
+    setDiffPath,
+    previewing,
+    notice,
+    setNotice,
+    invalidate,
+    runPreview,
+  } = useAssemblyPreview(c.previewAssemblyChange);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
-  const seqRef = useRef(0);
 
   const selectedType = useMemo(
     () => model.applicationTypes.find((ty) => ty.path === typePath) ?? null,
@@ -80,16 +143,6 @@ export function AddInstanceDialog({
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const generatedPath = composition && trimmedName ? `${composition}/${trimmedName}` : '';
 
-  const invalidate = () => {
-    seqRef.current += 1;
-    if (preview) {
-      setPreview(null);
-      setDiffOpen(false);
-      setDiffPath('');
-    }
-    if (notice?.tone === 'error') setNotice(null);
-  };
-
   const buildRequest = (): AssemblyChange | null => {
     if (!composition || !typePath || !nameValid || multiBlocked) return null;
     return {
@@ -103,25 +156,15 @@ export function AddInstanceDialog({
 
   const canSubmit = Boolean(buildRequest()) && !hasDraftChanges && !model.readOnlyReason;
 
+  const handleClose = () => {
+    invalidate();
+    onClose();
+  };
+
   const handlePreview = async () => {
     const req = buildRequest();
     if (!req) return;
-    const seq = ++seqRef.current;
-    setPreviewing(true);
-    setNotice(null);
-    try {
-      const next = await c.previewAssemblyChange(req);
-      if (seq !== seqRef.current) return;
-      setPreview(next);
-      setDiffPath(next.files[0]?.path ?? '');
-      setDiffOpen(true);
-    } catch (error) {
-      if (seq !== seqRef.current) return;
-      setPreview(null);
-      setNotice({ tone: 'error', text: errorText(error) });
-    } finally {
-      if (seq === seqRef.current) setPreviewing(false);
-    }
+    await runPreview(req);
   };
 
   const handleApply = async () => {
@@ -146,7 +189,7 @@ export function AddInstanceDialog({
     <Dialog
       title={t('editor.sched.assembly.addInstanceTitle')}
       className={`diag-create-dialog${diffOpen && preview ? ' is-diff-open' : ''}`}
-      onClose={onClose}
+      onClose={handleClose}
       notice={notice}
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
@@ -160,7 +203,7 @@ export function AddInstanceDialog({
             <FileDiff size={iconSize.inline} aria-hidden="true" />
             <span>{t('editor.sched.assembly.previewDiff')}</span>
           </button>
-          <button type="button" disabled={submitting} onClick={onClose}>
+          <button type="button" disabled={submitting} onClick={handleClose}>
             {t('action.cancel')}
           </button>
           <button
@@ -299,13 +342,18 @@ export function AddPortDialog({
   const [interfacePath, setInterfacePath] = useState<string>(model.interfaces[0]?.path ?? '');
   const [portName, setPortName] = useState<string>('');
   const [queueLengths, setQueueLengths] = useState<Record<string, string>>({});
-  const [preview, setPreview] = useState<AssemblyPreview | null>(null);
-  const [diffOpen, setDiffOpen] = useState(false);
-  const [diffPath, setDiffPath] = useState('');
-  const [previewing, setPreviewing] = useState(false);
+  const {
+    preview,
+    diffOpen,
+    diffPath,
+    setDiffPath,
+    previewing,
+    notice,
+    setNotice,
+    invalidate,
+    runPreview,
+  } = useAssemblyPreview(c.previewAssemblyChange);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
-  const seqRef = useRef(0);
 
   const selectedType = useMemo(
     () => model.applicationTypes.find((ty) => ty.path === typePath) ?? null,
@@ -321,16 +369,6 @@ export function AddPortDialog({
     if (!selectedInterface || isCs || provided) return [];
     return selectedInterface.members.filter((m) => m.queued);
   }, [selectedInterface, isCs, provided]);
-
-  const invalidate = () => {
-    seqRef.current += 1;
-    if (preview) {
-      setPreview(null);
-      setDiffOpen(false);
-      setDiffPath('');
-    }
-    if (notice?.tone === 'error') setNotice(null);
-  };
 
   const trimmedName = portName.trim();
   const nameValid = VALID_SHORT_NAME_RE.test(trimmedName);
@@ -362,25 +400,15 @@ export function AddPortDialog({
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const canSubmit = Boolean(buildRequest()) && !hasDraftChanges && !model.readOnlyReason;
 
+  const handleClose = () => {
+    invalidate();
+    onClose();
+  };
+
   const handlePreview = async () => {
     const req = buildRequest();
     if (!req) return;
-    const seq = ++seqRef.current;
-    setPreviewing(true);
-    setNotice(null);
-    try {
-      const next = await c.previewAssemblyChange(req);
-      if (seq !== seqRef.current) return;
-      setPreview(next);
-      setDiffPath(next.files[0]?.path ?? '');
-      setDiffOpen(true);
-    } catch (error) {
-      if (seq !== seqRef.current) return;
-      setPreview(null);
-      setNotice({ tone: 'error', text: errorText(error) });
-    } finally {
-      if (seq === seqRef.current) setPreviewing(false);
-    }
+    await runPreview(req);
   };
 
   const handleApply = async () => {
@@ -407,7 +435,7 @@ export function AddPortDialog({
     <Dialog
       title={t('editor.sched.assembly.addPortTitle')}
       className={`diag-create-dialog${diffOpen && preview ? ' is-diff-open' : ''}`}
-      onClose={onClose}
+      onClose={handleClose}
       notice={notice}
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
@@ -421,7 +449,7 @@ export function AddPortDialog({
             <FileDiff size={iconSize.inline} aria-hidden="true" />
             <span>{t('editor.sched.assembly.previewDiff')}</span>
           </button>
-          <button type="button" disabled={submitting} onClick={onClose}>
+          <button type="button" disabled={submitting} onClick={handleClose}>
             {t('action.cancel')}
           </button>
           <button
@@ -704,13 +732,18 @@ export function RenameInstanceDialog({
   const { t } = useLocale();
   const currentShort = shortPathName(instance.path);
   const [name, setName] = useState(currentShort);
-  const [preview, setPreview] = useState<AssemblyPreview | null>(null);
-  const [diffOpen, setDiffOpen] = useState(false);
-  const [diffPath, setDiffPath] = useState('');
-  const [previewing, setPreviewing] = useState(false);
+  const {
+    preview,
+    diffOpen,
+    diffPath,
+    setDiffPath,
+    previewing,
+    notice,
+    setNotice,
+    invalidate,
+    runPreview,
+  } = useAssemblyPreview(c.previewAssemblyChange);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
-  const seqRef = useRef(0);
 
   const trimmed = name.trim();
   const valid =
@@ -723,24 +756,14 @@ export function RenameInstanceDialog({
     },
   };
 
+  const handleClose = () => {
+    invalidate();
+    onClose();
+  };
+
   const handlePreview = async () => {
     if (!valid) return;
-    const seq = ++seqRef.current;
-    setPreviewing(true);
-    setNotice(null);
-    try {
-      const next = await c.previewAssemblyChange(request);
-      if (seq !== seqRef.current) return;
-      setPreview(next);
-      setDiffPath(next.files[0]?.path ?? '');
-      setDiffOpen(true);
-    } catch (error) {
-      if (seq !== seqRef.current) return;
-      setPreview(null);
-      setNotice({ tone: 'error', text: errorText(error) });
-    } finally {
-      if (seq === seqRef.current) setPreviewing(false);
-    }
+    await runPreview(request);
   };
 
   const handleApply = async () => {
@@ -764,7 +787,7 @@ export function RenameInstanceDialog({
     <Dialog
       title={t('editor.sched.assembly.renameInstanceTitle')}
       className={`diag-create-dialog${diffOpen && preview ? ' is-diff-open' : ''}`}
-      onClose={onClose}
+      onClose={handleClose}
       notice={notice}
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
@@ -773,11 +796,12 @@ export function RenameInstanceDialog({
             type="button"
             disabled={!valid || previewing || submitting}
             onClick={() => void handlePreview()}
+            data-testid="rename-instance-preview-btn"
           >
             <FileDiff size={iconSize.inline} aria-hidden="true" />
             <span>{t('editor.sched.assembly.previewDiff')}</span>
           </button>
-          <button type="button" disabled={submitting} onClick={onClose}>
+          <button type="button" disabled={submitting} onClick={handleClose}>
             {t('action.cancel')}
           </button>
           <button
@@ -807,11 +831,8 @@ export function RenameInstanceDialog({
             className="mono"
             value={name}
             onChange={(e) => {
-              seqRef.current += 1;
               setName(e.target.value);
-              setPreview(null);
-              setDiffOpen(false);
-              setNotice(null);
+              invalidate();
             }}
             data-initial-focus=""
           />

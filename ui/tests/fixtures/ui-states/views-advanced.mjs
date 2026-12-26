@@ -1752,6 +1752,7 @@ export function buildDbcDeltaModalData() {
     ecuNode: 'ChassisDomainEcu',
     availableEcuNodes: ['ChassisDomainEcu', 'MotorInverterEcu', 'BatteryBmsEcu'],
     dbcFileName: 'powertrain_canfd_v2_4_release.dbc',
+    detectedEncoding: 'utf8',
     stats: {
       addedMessages: 2,
       modifiedMessages: 3,
@@ -1833,21 +1834,23 @@ export function buildDbcDeltaModalData() {
     ],
     referenceImpacts: [
       {
-        category: 'com-gateway',
-        severity: 'warning',
+        category: 'gatewayRoute',
+        targetName: 'VehicleWheelSpeedFL',
+        targetPath: '/Configuration/Com/Config/VehicleWheelSpeedFL',
+        referencingPath: '/Configuration/Com/ComGwMappings/GwMap_WheelSpeedToTorque',
+        referencingFile: 'config/Com.arxml',
         blocking: false,
-        objectPath: '/Configuration/Com/ComGwMappings/GwMap_WheelSpeedToTorque',
-        message: 'Signal factor updated from 0.1 to 0.0625; review scaling in gateway mapping.',
+        reason: 'Signal factor updated from 0.1 to 0.0625; review scaling in gateway mapping.',
       },
     ],
     conflicts: [],
+    unsupportedItems: [],
     preserved: {
-      diagnosticsPreserved: 12,
-      routingPreserved: 5,
-      swcMappingsPreserved: 18,
+      otherChannels: ['BodyComfortChannel'],
+      preservedModules: ['Dcm', 'Dem', 'Os', 'Rte'],
+      diagnosticFrames: ['UdsPhysReq (0x7DF)', 'UdsPhysResp (0x7E8)'],
     },
     files: makeSavePreview().files,
-    findings: [],
   };
   return { dbcChannels, dbcDeltaPreview };
 }
@@ -2299,7 +2302,7 @@ export function buildAdvancedViewAndModalFixtures() {
         }
         const previewBtn = page
           .locator(
-            '[data-testid="dbc-delta-preview-btn"], [role="dialog"] button:has-text("预览"), [role="dialog"] button:has-text("Preview")',
+            '[data-testid="dbc-delta-compare-btn"], [data-testid="dbc-delta-preview-btn"], [role="dialog"] button:has-text("预览"), [role="dialog"] button:has-text("Preview")',
           )
           .first();
         if (

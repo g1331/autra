@@ -1,0 +1,846 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { useWorkbench } from '../src/app/useWorkbench';
+import { emptyLdfImportRequest } from '../src/features/editing/linActions';
+import { DbcDeltaDialog } from '../src/features/project/DbcDeltaDialog';
+import {
+  AddInstanceDialog,
+  AddPortDialog,
+  RenameInstanceDialog,
+} from '../src/features/views/AssemblyAuthoringDialogs';
+import { CommunicationGatewayPanel } from '../src/features/views/CommunicationGatewayPanel';
+import { buildGatewayViewModel } from '../src/features/views/model/gateway';
+import { previewLanguage, useLocale } from '../src/i18n';
+import { createMockIpcDispatcher } from './fixtures/ui-states/mock-ipc-bridge.mjs';
+import { buildDbcDeltaModalData } from './fixtures/ui-states/views-advanced.mjs';
+import { buildGatewayProjection } from './fixtures/ui-states/views-basic.mjs';
+import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
+
+const native = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+    minimize: vi.fn().mockResolvedValue(undefined),
+    toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    destroy: vi.fn().mockResolvedValue(undefined),
+  }),
+}));
+
+const baseCaps = {
+  ...mockCapabilities(),
+  fingerprint: '1:0',
+  definitionFingerprint: 'defs',
+  hasWorkspace: false,
+  language: 'zh-CN',
+};
+
+function okReply(value, inputFingerprint = '1:0', capabilities = baseCaps) {
+  return { value, inputFingerprint, capabilities };
+}
+
+function makeAssemblyModel() {
+  return {
+    compositions: ['/App/TopComp'],
+    selectedComposition: '/App/TopComp',
+    readOnlyReason: null,
+    applicationTypes: [
+      {
+        path: '/App/SwcTypes/SpeedSensor',
+        instances: ['/App/TopComp/SpeedSensorInst'],
+        supportsMultipleInstantiation: true,
+      },
+      {
+        path: '/App/SwcTypes/BrakeController',
+        instances: [],
+        supportsMultipleInstantiation: false,
+      },
+    ],
+    instances: [
+      {
+        path: '/App/TopComp/SpeedSensorInst',
+        shortName: 'SpeedSensorInst',
+        typePath: '/App/SwcTypes/SpeedSensor',
+      },
+    ],
+    interfaces: [
+      {
+        path: '/App/Interfaces/VehicleSpeedIf',
+        kind: 'SENDER-RECEIVER-INTERFACE',
+        members: [
+          {
+            path: '/App/Interfaces/VehicleSpeedIf/SpeedKmh',
+            dataType: '/App/DataTypes/uint16',
+            queued: false,
+            arguments: [],
+          },
+        ],
+      },
+    ],
+    objectIdByPath: new Map(),
+  };
+}
+
+function DbcDeltaHarness({ controller }) {
+  const locale = useLocale();
+  return React.createElement(DbcDeltaDialog, { controller, locale });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  previewLanguage('zh-CN');
+  native.invoke.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  previewLanguage('system');
+});
+
+describe('Bug 1: testbenchActions persists liveUdsMeta across React re-renders', () => {
+  test('archived UDS expectedBytes and buildGeneration survive React re-renders between read and rebuild', async () => {
+    const openedCaps = { ...baseCaps, hasWorkspace: true, fingerprint: '1:1' };
+    const workspace = mockWorkspace({ integrationCandidate: false });
+    const projection = {
+      workspaceEpoch: 'epoch-1',
+      inputFingerprint: '1:1',
+      definitionFingerprint: 'defs',
+      release: 'R24-11',
+      profile: 'singlecore-ecu-v1',
+      sources: [],
+      objects: [],
+      fields: [],
+      references: [],
+      diagnostics: [],
+      validation: [],
+      issues: [],
+      capabilities: [],
+      extensionDefinitions: [],
+      acceptedExtensionDefinitions: [],
+      dirty: false,
+    };
+
+    const udsResponse = {
+      requestHex: '22 F1 95',
+      responseHex: '62 F1 95 01 02 03 04 05 06 07 08',
+      positive: true,
+      nrc: null,
+      timestampMs: 100,
+    };
+    const snapshotBeforeEdit = {
+      sessionId: 'sess-gen-0',
+      running: true,
+      freshness: 'fresh',
+      staleReason: null,
+      externalChanges: [],
+      traces: [],
+      lastUds: udsResponse,
+      catalog: {
+        diagnostic: {
+          dids: [{ did: 0xf195, name: 'SwVersion', byteLength: 8 }],
+        },
+      },
+    };
+    // Simulate a subsequent status update where catalog DID byteLength changed from 8 -> 16
+    // so fallback lookup against the current snapshot would produce 16 instead of the captured 8.
+    const snapshotAfterCatalogChange = {
+      ...snapshotBeforeEdit,
+      catalog: {
+        diagnostic: {
+          dids: [{ did: 0xf195, name: 'SwVersion', byteLength: 16 }],
+        },
+      },
+    };
+    const rebuiltReport = {
+      snapshot: {
+        ...snapshotAfterCatalogChange,
+        sessionId: 'sess-gen-1',
+        lastUds: null,
+      },
+      log: 'rebuilt ok',
+      planFingerprint: 'plan-gen-1',
+    };
+
+    let currentCaps = baseCaps;
+    let statusCalls = 0;
+    native.invoke.mockImplementation(async (command, args) => {
+      if (command === 'workbench_capabilities') return currentCaps;
+      const fp = args?.fingerprint ?? currentCaps.fingerprint;
+      switch (command) {
+        case 'open_project':
+          currentCaps = openedCaps;
+          return okReply(workspace, fp, currentCaps);
+        case 'project_projection':
+          return okReply(projection, fp, currentCaps);
+        case 'virtual_ecu_send_uds':
+          return okReply(
+            { snapshot: snapshotBeforeEdit, udsResponse, rejection: null },
+            fp,
+            currentCaps,
+          );
+        case 'testbench_status':
+          statusCalls += 1;
+          return okReply(
+            statusCalls === 1 ? snapshotBeforeEdit : snapshotAfterCatalogChange,
+            fp,
+            currentCaps,
+          );
+        case 'build_testbench_ecu':
+          return okReply(rebuiltReport, fp, currentCaps);
+        default:
+          return okReply(null, fp, currentCaps);
+      }
+    });
+
+    let hook;
+    await act(async () => {
+      hook = renderHook(() => useWorkbench());
+    });
+
+    act(() => hook.result.current.setImportPaths(['ecu.arxml']));
+    await act(async () => {
+      await hook.result.current.importProject();
+    });
+
+    // Capture a UDS response when catalog DID 0xF195 is 8 bytes (generation 0, sess-gen-0)
+    await act(async () => {
+      hook.result.current.sendVirtualEcuUds({ requestHex: '22 F1 95' });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(hook.result.current.testbenchUdsHistory).toHaveLength(1);
+
+    // Trigger React re-renders and refresh snapshot to a modified 16-byte catalog
+    act(() => hook.result.current.setProjectName('TriggerRerender'));
+    await act(async () => {
+      await hook.result.current.refreshTestbenchStatus();
+      await hook.result.current.refreshTestbenchStatus();
+    });
+    expect(hook.result.current.testbenchSnapshot.catalog.diagnostic.dids[0].byteLength).toBe(16);
+
+    // Rebuild virtual ECU — archived entry must retain captured expectedBytes=8 & buildGeneration=0
+    await act(async () => {
+      hook.result.current.buildTestbenchEcu();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(hook.result.current.testbenchHistoricalUdsHistory).toHaveLength(1);
+    expect(hook.result.current.testbenchHistoricalUdsHistory[0]).toMatchObject({
+      response: udsResponse,
+      expectedBytes: 8,
+      buildGeneration: 0,
+      buildFingerprint: 'sess-gen-0',
+    });
+  });
+});
+
+describe('Bug 2: linActions persists ldfPreviewSeq across renders and clears busy on close', () => {
+  async function mountWithWorkspace(invokeHandler) {
+    const openedCaps = { ...baseCaps, hasWorkspace: true, fingerprint: '1:1' };
+    const workspace = mockWorkspace({ integrationCandidate: false });
+    const projection = {
+      workspaceEpoch: 'epoch-1',
+      inputFingerprint: '1:1',
+      definitionFingerprint: 'defs',
+      release: 'R24-11',
+      profile: 'singlecore-ecu-v1',
+      sources: [],
+      objects: [],
+      fields: [],
+      references: [],
+      diagnostics: [],
+      validation: [],
+      issues: [],
+      capabilities: [],
+      extensionDefinitions: [],
+      acceptedExtensionDefinitions: [],
+      dirty: false,
+    };
+
+    let currentCaps = baseCaps;
+    native.invoke.mockImplementation(async (command, args) => {
+      if (command === 'workbench_capabilities') return currentCaps;
+      const fp = args?.fingerprint ?? currentCaps.fingerprint;
+      if (command === 'open_project') {
+        currentCaps = openedCaps;
+        return okReply(workspace, fp, currentCaps);
+      }
+      if (command === 'project_projection') {
+        return okReply(projection, fp, currentCaps);
+      }
+      if (invokeHandler) {
+        return invokeHandler(command, args, fp, currentCaps);
+      }
+      return okReply(null, fp, currentCaps);
+    });
+
+    let hook;
+    await act(async () => {
+      hook = renderHook(() => useWorkbench());
+    });
+    act(() => hook.result.current.setImportPaths(['ecu.arxml']));
+    await act(async () => {
+      await hook.result.current.importProject();
+    });
+    return hook.result;
+  }
+
+  test('overlapping previewLdfImport across React re-renders discards late stale response', async () => {
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    let previewCall = 0;
+
+    const result = await mountWithWorkspace((command, _args, fp, caps) => {
+      if (command === 'preview_ldf_import') {
+        previewCall += 1;
+        return previewCall === 1 ? first.promise : second.promise;
+      }
+      return okReply(null, fp, caps);
+    });
+
+    act(() => result.current.openLdfImport());
+
+    let p1;
+    act(() => {
+      p1 = result.current.previewLdfImport({
+        ...emptyLdfImportRequest(),
+        ldfPath: '/tmp/first.ldf',
+      });
+    });
+    expect(result.current.busy).not.toBeNull();
+
+    // Force a React re-render between overlapping previews
+    act(() => result.current.setProjectName('RerenderBetweenLdfPreviews'));
+
+    let p2;
+    act(() => {
+      p2 = result.current.previewLdfImport({
+        ...emptyLdfImportRequest(),
+        ldfPath: '/tmp/second.ldf',
+      });
+    });
+
+    const previewA = {
+      revision: 'rev-a',
+      canApply: true,
+      hasChanges: true,
+      requiresPartialImportConfirmation: false,
+      files: [{ path: 'first.arxml', changed: true, before: null, after: '<A/>' }],
+    };
+    const previewB = {
+      revision: 'rev-b',
+      canApply: true,
+      hasChanges: true,
+      requiresPartialImportConfirmation: false,
+      files: [{ path: 'second.arxml', changed: true, before: null, after: '<B/>' }],
+    };
+
+    // Second preview finishes first
+    await act(async () => {
+      second.resolve(
+        okReply(previewB, '1:1', { ...baseCaps, hasWorkspace: true, fingerprint: '1:1' }),
+      );
+      await p2;
+    });
+    expect(result.current.ldfImportPreview?.revision).toBe('rev-b');
+    expect(result.current.busy).toBeNull();
+
+    // First (stale) preview resolves late — must NOT overwrite rev-b
+    await act(async () => {
+      first.resolve(
+        okReply(previewA, '1:1', { ...baseCaps, hasWorkspace: true, fingerprint: '1:1' }),
+      );
+      await p1;
+    });
+    expect(result.current.ldfImportPreview?.revision).toBe('rev-b');
+    expect(result.current.busy).toBeNull();
+  });
+
+  test('closing LDF import while previewLdfImport is in flight immediately clears busy and ignores late resolve/reject', async () => {
+    const pendingResolve = Promise.withResolvers();
+    const pendingReject = Promise.withResolvers();
+    let previewCall = 0;
+
+    const result = await mountWithWorkspace((command, _args, fp, caps) => {
+      if (command === 'preview_ldf_import') {
+        previewCall += 1;
+        return previewCall === 1 ? pendingResolve.promise : pendingReject.promise;
+      }
+      return okReply(null, fp, caps);
+    });
+
+    // Case 1: close while preview pending -> late resolve
+    act(() => result.current.openLdfImport());
+    let p1;
+    act(() => {
+      p1 = result.current.previewLdfImport({
+        ...emptyLdfImportRequest(),
+        ldfPath: '/tmp/slow.ldf',
+      });
+    });
+    expect(result.current.busy).not.toBeNull();
+
+    act(() => result.current.closeLdfImport());
+    expect(result.current.ldfImportOpen).toBe(false);
+    expect(result.current.busy).toBeNull();
+
+    await act(async () => {
+      pendingResolve.resolve(
+        okReply(
+          {
+            revision: 'stale-rev',
+            canApply: true,
+            hasChanges: true,
+            requiresPartialImportConfirmation: false,
+            files: [{ path: 'stale.arxml', changed: true, before: null, after: '<S/>' }],
+          },
+          '1:1',
+          { ...baseCaps, hasWorkspace: true, fingerprint: '1:1' },
+        ),
+      );
+      await p1;
+    });
+    expect(result.current.ldfImportPreview).toBeNull();
+    expect(result.current.busy).toBeNull();
+
+    // Case 2: close while preview pending -> late reject
+    act(() => result.current.openLdfImport());
+    let p2;
+    act(() => {
+      p2 = result.current.previewLdfImport({
+        ...emptyLdfImportRequest(),
+        ldfPath: '/tmp/fail.ldf',
+      });
+    });
+    expect(result.current.busy).not.toBeNull();
+
+    act(() => result.current.closeLdfImport());
+    expect(result.current.busy).toBeNull();
+
+    await act(async () => {
+      pendingReject.reject(new Error('network abort'));
+      await p2;
+    });
+    expect(result.current.notice).toBeNull();
+    expect(result.current.busy).toBeNull();
+  });
+
+  test('closeLdfImport does not clobber an active applyLdfImport busy state when running.current is true', async () => {
+    const applyDeferred = Promise.withResolvers();
+    const previewPayload = {
+      revision: 'rev-apply',
+      canApply: true,
+      hasChanges: true,
+      requiresPartialImportConfirmation: false,
+      files: [{ path: 'lin_Body.arxml', changed: true, before: null, after: '<L/>' }],
+    };
+    const result = await mountWithWorkspace((command, _args, fp, caps) => {
+      if (command === 'preview_ldf_import') return okReply(previewPayload, fp, caps);
+      if (command === 'apply_ldf_import') return applyDeferred.promise;
+      return okReply(null, fp, caps);
+    });
+
+    act(() => result.current.openLdfImport());
+    await act(async () => {
+      await result.current.previewLdfImport({
+        ...emptyLdfImportRequest(),
+        ldfPath: '/tmp/body.ldf',
+      });
+    });
+
+    let applyPromise;
+    act(() => {
+      applyPromise = result.current.applyLdfImport();
+    });
+    expect(result.current.busy).not.toBeNull();
+
+    // Closing while apply is running must be ignored and keep busy intact
+    act(() => result.current.closeLdfImport());
+    expect(result.current.ldfImportOpen).toBe(true);
+    expect(result.current.busy).not.toBeNull();
+
+    await act(async () => {
+      applyDeferred.reject(new Error('abort'));
+      await applyPromise;
+    });
+    expect(result.current.busy).toBeNull();
+  });
+});
+
+describe('Bug 3: projectActions persists commFocusSeq and testbenchFocusSeq across renders', () => {
+  test('repeated LIN focusCommunication and focusTestbench calls yield strictly increasing requestId across renders', async () => {
+    native.invoke.mockResolvedValueOnce(baseCaps);
+    let hook;
+    await act(async () => {
+      hook = renderHook(() => useWorkbench());
+    });
+
+    const commIds = [];
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        hook.result.current.focusCommunication({
+          linChannelPath: '/LinBody/LinIf/LinBody',
+          linSubTab: 'frames',
+        });
+      });
+      commIds.push(hook.result.current.commFocus?.requestId);
+      act(() => hook.result.current.setProjectName(`CommRender-${i}`));
+    }
+    expect(commIds).toEqual([1, 2, 3]);
+
+    const tbIds = [];
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        hook.result.current.focusTestbench({
+          didHex: 'F195',
+        });
+      });
+      tbIds.push(hook.result.current.testbenchFocus?.requestId);
+      act(() => hook.result.current.setProjectName(`TbRender-${i}`));
+    }
+    expect(tbIds).toEqual([1, 2, 3]);
+  });
+});
+
+describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel across all 3 dialogs', () => {
+  const fakePreview = {
+    revision: 'asm-rev-1',
+    path: '/App/TopComp/NewItem',
+    affected: ['/App/TopComp/Ref1'],
+    removed: [],
+    blockers: [],
+    generationDiagnostics: [],
+    files: [{ path: 'app/TopComp.arxml', changed: true, before: '<A/>', after: '<B/>' }],
+  };
+
+  test('AddInstanceDialog recovers buttons on edit & cancel and ignores stale resolve/reject', async () => {
+    const p1 = Promise.withResolvers();
+    const p2 = Promise.withResolvers();
+    const p3 = Promise.withResolvers();
+    const previewAssemblyChange = vi
+      .fn()
+      .mockReturnValueOnce(p1.promise)
+      .mockReturnValueOnce(p2.promise)
+      .mockReturnValueOnce(p3.promise);
+    const onClose = vi.fn();
+
+    const view = render(
+      React.createElement(AddInstanceDialog, {
+        controller: mockController({ previewAssemblyChange }),
+        model: makeAssemblyModel(),
+        onClose,
+        onApplied: vi.fn(),
+      }),
+    );
+
+    const nameInput = view.baseElement.querySelector('#asm-add-inst-name');
+    const previewBtn = view.getByTestId('add-instance-preview-btn');
+    const applyBtn = view.getByTestId('add-instance-apply-btn');
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    // 1. Edit while pending -> immediate recovery + late resolve ignored
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    expect(applyBtn.disabled).toBe(true);
+
+    fireEvent.change(nameInput, { target: { value: 'SpeedSensorInst_Next' } });
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p1.resolve(fakePreview);
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
+    expect(previewBtn.disabled).toBe(false);
+
+    // 2. Edit while pending -> late reject ignored (no error notice)
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    fireEvent.change(nameInput, { target: { value: 'SpeedSensorInst_Third' } });
+    expect(previewBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p2.reject(new Error('stale preview boom'));
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('[role="alert"]')).toBeNull();
+    expect(previewBtn.disabled).toBe(false);
+
+    // 3. Cancel while pending -> recovers immediately and calls onClose
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: '取消' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p3.resolve(fakePreview);
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
+  });
+
+  test('AddPortDialog recovers buttons on edit & cancel and ignores stale resolve/reject', async () => {
+    const p1 = Promise.withResolvers();
+    const p2 = Promise.withResolvers();
+    const p3 = Promise.withResolvers();
+    const previewAssemblyChange = vi
+      .fn()
+      .mockReturnValueOnce(p1.promise)
+      .mockReturnValueOnce(p2.promise)
+      .mockReturnValueOnce(p3.promise);
+    const onClose = vi.fn();
+
+    const view = render(
+      React.createElement(AddPortDialog, {
+        controller: mockController({ previewAssemblyChange }),
+        model: makeAssemblyModel(),
+        onClose,
+        onApplied: vi.fn(),
+      }),
+    );
+
+    const nameInput = view.baseElement.querySelector('#asm-add-port-name');
+    fireEvent.change(nameInput, { target: { value: 'P_SpeedOut' } });
+    const previewBtn = view.getByTestId('add-port-preview-btn');
+    const applyBtn = view.getByTestId('add-port-apply-btn');
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    // 1. Edit while pending -> immediate recovery + late resolve ignored
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    expect(applyBtn.disabled).toBe(true);
+
+    fireEvent.change(nameInput, { target: { value: 'P_SpeedOut2' } });
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p1.resolve(fakePreview);
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
+
+    // 2. Edit while pending -> late reject ignored
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    fireEvent.change(nameInput, { target: { value: 'P_SpeedOut3' } });
+    expect(previewBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p2.reject(new Error('stale port preview error'));
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('[role="alert"]')).toBeNull();
+
+    // 3. Cancel while pending -> recovers immediately and calls onClose
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: '取消' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p3.resolve(fakePreview);
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
+  });
+
+  test('RenameInstanceDialog recovers buttons on edit & cancel and ignores stale resolve/reject', async () => {
+    const p1 = Promise.withResolvers();
+    const p2 = Promise.withResolvers();
+    const p3 = Promise.withResolvers();
+    const previewAssemblyChange = vi
+      .fn()
+      .mockReturnValueOnce(p1.promise)
+      .mockReturnValueOnce(p2.promise)
+      .mockReturnValueOnce(p3.promise);
+    const onClose = vi.fn();
+
+    const view = render(
+      React.createElement(RenameInstanceDialog, {
+        controller: mockController({ previewAssemblyChange }),
+        instance: {
+          path: '/App/TopComp/SpeedSensorInst',
+          typePath: '/App/SwcTypes/SpeedSensor',
+        },
+        existingNames: new Set(['SpeedSensorInst']),
+        onClose,
+        onApplied: vi.fn(),
+      }),
+    );
+
+    const nameInput = view.baseElement.querySelector('#asm-rename-inst-input');
+    fireEvent.change(nameInput, { target: { value: 'SpeedSensorMain' } });
+    const previewBtn = view.getByTestId('rename-instance-preview-btn');
+    const applyBtn = view.getByTestId('rename-instance-apply-btn');
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    // 1. Edit while pending -> immediate recovery + late resolve ignored
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    expect(applyBtn.disabled).toBe(true);
+
+    fireEvent.change(nameInput, { target: { value: 'SpeedSensorMain2' } });
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p1.resolve(fakePreview);
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
+
+    // 2. Edit while pending -> late reject ignored
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    fireEvent.change(nameInput, { target: { value: 'SpeedSensorMain3' } });
+    expect(previewBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p2.reject(new Error('stale rename preview error'));
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('[role="alert"]')).toBeNull();
+
+    // 3. Cancel while pending -> recovers immediately and calls onClose
+    fireEvent.click(previewBtn);
+    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(view.getByRole('button', { name: '取消' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(previewBtn.disabled).toBe(false);
+    expect(applyBtn.disabled).toBe(false);
+
+    await act(async () => {
+      p3.resolve(fakePreview);
+      await Promise.resolve();
+    });
+    expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
+  });
+});
+
+describe('Bug 5: UI-state fixtures IPC command and GatewayProjection schema', () => {
+  test('mock-ipc-bridge handles preview_dbc_delta_update with a renderable non-null DbcDeltaPreview', async () => {
+    const { dbcChannels, dbcDeltaPreview } = buildDbcDeltaModalData();
+    const dispatch = createMockIpcDispatcher({
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      workspace: mockWorkspace(),
+      dbcChannels,
+      dbcDeltaPreview,
+    });
+
+    const reply = await dispatch('preview_dbc_delta_update', {
+      fingerprint: '1:0',
+      request: {
+        targetChannel: dbcChannels[0].clusterPath,
+        dbcPath: dbcDeltaPreview.dbcPath,
+        ecuNode: dbcDeltaPreview.ecuNode,
+        encoding: null,
+      },
+    });
+
+    expect(reply.value).not.toBeNull();
+    expect(reply.value.revision).toBe(dbcDeltaPreview.revision);
+    expect(reply.value.detectedEncoding).toBeTruthy();
+    expect(Array.isArray(reply.value.unsupportedItems)).toBe(true);
+    expect(Array.isArray(reply.value.preserved.preservedModules)).toBe(true);
+
+    // Verify DbcDeltaDialog renders the returned preview cleanly without throwing
+    const controller = mockController({
+      dbcDeltaOpen: true,
+      dbcDialogMode: 'delta',
+      dbcDeltaChannels: dbcChannels,
+      dbcDeltaTargetChannel: dbcChannels[0].clusterPath,
+      dbcDeltaPath: dbcDeltaPreview.dbcPath,
+      dbcDeltaEcuNode: dbcDeltaPreview.ecuNode,
+      dbcDeltaEncoding: 'auto',
+      dbcDeltaPreview: reply.value,
+      dbcDeltaPreviewInputs: {
+        targetChannel: dbcChannels[0].clusterPath,
+        dbcPath: dbcDeltaPreview.dbcPath,
+        ecuNode: dbcDeltaPreview.ecuNode,
+        encoding: 'auto',
+      },
+    });
+    const view = render(React.createElement(DbcDeltaHarness, { controller }));
+    expect(view.getByTestId('dbc-delta-preview')).toBeTruthy();
+    expect(view.getByTestId('dbc-delta-msg-ChassisTelemetryFdRx')).toBeTruthy();
+  });
+
+  test('buildGatewayProjection conforms to GatewayProjection and renders valid PduR & ComGw routes in CommunicationGatewayPanel', () => {
+    const gwProjection = buildGatewayProjection();
+    const model = buildGatewayViewModel(gwProjection, null, null, null, [], []);
+
+    expect(model.projected).toBe(true);
+    expect(model.pdurCount).toBe(1);
+    expect(model.comMappingCount).toBe(1);
+    expect(model.pdurRoutes[0].sourceEndpoint?.channelId).toBe('BodyComfortChannel');
+    expect(model.pdurRoutes[0].destEndpoint?.channelId).toBe('PowertrainFdChannel');
+    expect(model.comMappings[0].sourceSignal?.signalName).toBe('VehicleWheelSpeedFL');
+    expect(model.comMappings[0].destinations[0].signal?.signalName).toBe('MotorTorqueTargetNm');
+
+    // Render PduR mode
+    const pdurView = render(
+      React.createElement(CommunicationGatewayPanel, {
+        controller: mockController(),
+        model,
+        idRadix: 'hex',
+        gwMode: 'pdur',
+        onChangeGwMode: vi.fn(),
+        sourceChannelFilter: 'ALL',
+        onChangeSourceChannel: vi.fn(),
+        targetChannelFilter: 'ALL',
+        onChangeTargetChannel: vi.fn(),
+        sourcePduFilter: null,
+        onClearSourcePduFilter: vi.fn(),
+        selectedRouteId: model.pdurRoutes[0].path,
+        onSelectRouteId: vi.fn(),
+        onLocateMatrix: vi.fn(),
+        onOpenAddChannel: vi.fn(),
+      }),
+    );
+    const srcCard = pdurView.getByTestId('gw-pdur-source-Gw_BodyToPowertrain');
+    const dstCard = pdurView.getByTestId('gw-pdur-target-Gw_BodyToPowertrain');
+    expect(srcCard.textContent).toContain('BodyStatusClassicRx');
+    expect(srcCard.textContent).toContain('BodyComfortChannel');
+    expect(dstCard.textContent).toContain('PowertrainCommandFdTx');
+    expect(dstCard.textContent).toContain('PowertrainFdChannel');
+    cleanup();
+
+    // Render ComGw mode
+    const comView = render(
+      React.createElement(CommunicationGatewayPanel, {
+        controller: mockController(),
+        model,
+        idRadix: 'hex',
+        gwMode: 'com',
+        onChangeGwMode: vi.fn(),
+        sourceChannelFilter: 'ALL',
+        onChangeSourceChannel: vi.fn(),
+        targetChannelFilter: 'ALL',
+        onChangeTargetChannel: vi.fn(),
+        sourcePduFilter: null,
+        onClearSourcePduFilter: vi.fn(),
+        selectedRouteId: model.comMappings[0].path,
+        onSelectRouteId: vi.fn(),
+        onLocateMatrix: vi.fn(),
+        onOpenAddChannel: vi.fn(),
+      }),
+    );
+    expect(comView.container.textContent).toContain('VehicleWheelSpeedFL');
+    expect(comView.container.textContent).toContain('MotorTorqueTargetNm');
+  });
+});

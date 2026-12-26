@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react';
-import { composedMessage, message, ProductError, translate } from '../../i18n';
+import { composedMessage, isMessage, message, ProductError, translate } from '../../i18n';
 import type {
   IntegrationInspection,
   LdfImportApplyOutcome,
@@ -16,6 +16,7 @@ import { native } from '../../ipc/native';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline } from '../../shared/ui/forms';
 import type { WorkbenchSession } from '../../app/session';
+import type { WorkbenchState } from '../../app/state';
 import type { CommFocusRequest } from '../../app/shellState';
 import { moduleLabel } from '../project/projectGroups';
 import { LIN_ARCH_MODULES } from '../views/model/moduleNavigation';
@@ -34,6 +35,10 @@ interface Dependencies {
   refreshProjection: () => Promise<void>;
   focusCommunication: (focus: CommFocusRequest) => void;
   refreshTestbenchStatus?: () => Promise<void>;
+}
+
+function isLdfPreviewBusy(busy: WorkbenchState['busy']): boolean {
+  return isMessage(busy) && busy.key === 'activity.previewLdfImport';
 }
 
 export function serializeLdfImportRequest(request: LdfWorkspaceImportRequest): string {
@@ -77,7 +82,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
   const { stateRef, running, capabilitiesRef, epoch, call, patchState, field } = session;
   const setBusy = field('busy');
   const setNotice = field('notice');
-  let ldfPreviewSeq = 0;
+  const ldfPreviewSeq = session.ldfPreviewSeq ?? { current: 0 };
 
   async function loadLinProjection(): Promise<LinCommunicationProjection | null> {
     if (!native || !capabilitiesRef.current?.hasWorkspace || !stateRef.current.workspace) {
@@ -112,12 +117,13 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       return;
     }
     rememberDialogOpener();
-    ldfPreviewSeq += 1;
+    ldfPreviewSeq.current += 1;
     const trimmedPath = initialPath?.trim() ?? '';
     const nextRequest: LdfWorkspaceImportRequest = trimmedPath
       ? { ...emptyLdfImportRequest(), ldfPath: trimmedPath }
       : emptyLdfImportRequest();
     patchState({
+      ...(isLdfPreviewBusy(stateRef.current.busy) ? { busy: null } : {}),
       ldfImportOpen: true,
       ldfImportRequest: nextRequest,
       ldfImportPreview: null,
@@ -133,8 +139,9 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
 
   function closeLdfImport() {
     if (running.current) return;
-    ldfPreviewSeq += 1;
+    ldfPreviewSeq.current += 1;
     patchState({
+      ...(isLdfPreviewBusy(stateRef.current.busy) ? { busy: null } : {}),
       ldfImportOpen: false,
       ldfImportPreview: null,
       ldfImportPreviewKey: '',
@@ -161,7 +168,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
     const request = overrideRequest ?? current.ldfImportRequest;
     if (!request.ldfPath.trim()) return null;
 
-    const seq = ++ldfPreviewSeq;
+    const seq = ++ldfPreviewSeq.current;
     const generation = epoch.current;
     const requestKey = serializeLdfImportRequest(request);
     const label = message('activity.previewLdfImport');
@@ -172,7 +179,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
     });
     try {
       const preview = await call('preview_ldf_import', { request });
-      if (generation !== epoch.current || seq !== ldfPreviewSeq) return null;
+      if (generation !== epoch.current || seq !== ldfPreviewSeq.current) return null;
       const firstChanged =
         preview.files.find((file) => file.changed)?.path ?? preview.files[0]?.path ?? '';
       patchState({
@@ -183,7 +190,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       });
       return preview;
     } catch (error) {
-      if (generation !== epoch.current || seq !== ldfPreviewSeq) return null;
+      if (generation !== epoch.current || seq !== ldfPreviewSeq.current) return null;
       const detail = errorText(error);
       setNotice({
         tone: 'error',
@@ -192,7 +199,12 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       });
       return null;
     } finally {
-      if (generation === epoch.current && seq === ldfPreviewSeq) {
+      if (
+        generation === epoch.current &&
+        seq === ldfPreviewSeq.current &&
+        !running.current &&
+        isLdfPreviewBusy(stateRef.current.busy)
+      ) {
         setBusy(null);
       }
     }
@@ -287,86 +299,89 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
 
     const label = message('activity.applyLdfImport');
     const generation = epoch.current;
+    ldfPreviewSeq.current += 1;
     running.current = true;
     patchState({ busy: label, notice: null, ldfImportReloadNeeded: false });
 
     let appliedOutcome: LdfImportApplyOutcome | null = null;
     try {
-      const outcome = await call('apply_ldf_import', {
-        request,
-        revision: preview.revision,
-      });
-      if (generation !== epoch.current) return null;
-      appliedOutcome = outcome;
+      try {
+        const outcome = await call('apply_ldf_import', {
+          request,
+          revision: preview.revision,
+        });
+        if (generation !== epoch.current) return null;
+        appliedOutcome = outcome;
 
-      invalidateAfterEdit();
-      patchState({
-        workspace: outcome.workspace,
-        projection: outcome.projection,
-        memberProjectPath: outcome.projection.projectPath,
-        linProjection: outcome.linProjection,
-        integrationSavePending: false,
-        savePreview: null,
-        generationPreview: null,
-        changePreview: null,
-        preparedChangeSet: null,
-        applicationPreview: null,
-        sourceText: null,
-        integrationInspection: null,
-        integrationIssues: [],
-        integrationPreview: null,
-      });
-    } catch (error) {
-      if (generation !== epoch.current) return null;
-      const detail = errorText(error);
-      setNotice({
-        tone: 'error',
-        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
-        detail,
-      });
-      return null;
-    }
+        invalidateAfterEdit();
+        patchState({
+          workspace: outcome.workspace,
+          projection: outcome.projection,
+          memberProjectPath: outcome.projection.projectPath,
+          linProjection: outcome.linProjection,
+          integrationSavePending: false,
+          savePreview: null,
+          generationPreview: null,
+          changePreview: null,
+          preparedChangeSet: null,
+          applicationPreview: null,
+          sourceText: null,
+          integrationInspection: null,
+          integrationIssues: [],
+          integrationPreview: null,
+        });
+      } catch (error) {
+        if (generation !== epoch.current) return null;
+        const detail = errorText(error);
+        setNotice({
+          tone: 'error',
+          text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+          detail,
+        });
+        return null;
+      }
 
-    try {
-      if (appliedOutcome.workspace.integrationCandidate) {
-        try {
-          const report = await call('inspect_integration');
-          if (generation === epoch.current) acceptIntegration(report);
-        } catch {
-          // Non-blocking: validation diagnostics remain visible in Problems.
+      try {
+        if (appliedOutcome.workspace.integrationCandidate) {
+          try {
+            const report = await call('inspect_integration');
+            if (generation === epoch.current) acceptIntegration(report);
+          } catch {
+            // Non-blocking: validation diagnostics remain visible in Problems.
+          }
         }
+        if (refreshTestbenchStatus) {
+          await refreshTestbenchStatus();
+        }
+        if (generation !== epoch.current) return null;
+        patchState({
+          ldfImportOpen: false,
+          ldfImportPreview: null,
+          ldfImportPreviewKey: '',
+          ldfImportDiffPath: '',
+          ldfImportReloadNeeded: false,
+        });
+        focusCommunication({
+          linChannelPath: appliedOutcome.stats.linIfChannelPath,
+          linSubTab: 'frames',
+        });
+        setNotice({
+          tone: 'success',
+          text: message('workflow.ldf.appliedSuccess', {
+            channel: appliedOutcome.stats.channelName,
+            files: appliedOutcome.stats.changedFiles.length,
+          }),
+        });
+        return appliedOutcome;
+      } catch (error) {
+        if (generation !== epoch.current) return null;
+        patchState({ ldfImportReloadNeeded: true });
+        setNotice({
+          tone: 'warning',
+          text: composedMessage('workflow.ldf.appliedReloadNeeded', { error: errorText(error) }),
+        });
+        return appliedOutcome;
       }
-      if (refreshTestbenchStatus) {
-        await refreshTestbenchStatus();
-      }
-      if (generation !== epoch.current) return null;
-      patchState({
-        ldfImportOpen: false,
-        ldfImportPreview: null,
-        ldfImportPreviewKey: '',
-        ldfImportDiffPath: '',
-        ldfImportReloadNeeded: false,
-      });
-      focusCommunication({
-        linChannelPath: appliedOutcome.stats.linIfChannelPath,
-        linSubTab: 'frames',
-      });
-      setNotice({
-        tone: 'success',
-        text: message('workflow.ldf.appliedSuccess', {
-          channel: appliedOutcome.stats.channelName,
-          files: appliedOutcome.stats.changedFiles.length,
-        }),
-      });
-      return appliedOutcome;
-    } catch (error) {
-      if (generation !== epoch.current) return null;
-      patchState({ ldfImportReloadNeeded: true });
-      setNotice({
-        tone: 'warning',
-        text: composedMessage('workflow.ldf.appliedReloadNeeded', { error: errorText(error) }),
-      });
-      return appliedOutcome;
     } finally {
       if (generation === epoch.current) {
         running.current = false;
