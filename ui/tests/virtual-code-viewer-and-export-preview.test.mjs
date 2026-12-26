@@ -354,12 +354,27 @@ test('the color guard rejects raw colors at the end of either stylesheet', () =>
   expect(() => assertViewerColors(vcvCss, genCss + rule)).toThrow();
 });
 
-test('C dereference statements remain code alongside block comment lines', () => {
-  for (const line of ['*out = 0;', '*p++ = *q++;', '*(uint32_t *)reg = val;', '  * out = 1;']) {
-    const tokens = tokenizeCodeLine(line, 'c');
-    expect(tokens.map((token) => token.text).join('')).toBe(line);
-    expect(tokens.some((token) => token.kind === 'comment')).toBe(false);
-  }
-  for (const line of ['/* start', ' * doc comment', ' */'])
-    expect(tokenizeCodeLine(line, 'c').some((token) => token.kind === 'comment')).toBe(true);
+test.each([
+  '*out = 0;',
+  '*p++ = *q++;',
+  '*(uint32_t *)reg = val;',
+  '  * out = 1;',
+  '  * ctx->slots[i] |= mask;',
+  '  * ptr++;',
+])('C dereference statements remain code: %s', (line) => {
+  const tokens = tokenizeCodeLine(line, 'c');
+  expect(tokens.map((token) => token.text).join('')).toBe(line);
+  expect(tokens.some((token) => token.kind === 'comment')).toBe(false);
+});
+
+test.each([
+  '/* start',
+  ' * doc comment',
+  ' */',
+  ' * ============================================================================',
+  ' * ============================================================================ */',
+  ' * @details CANIF_STATE protects controller modes; retries = 3. */',
+  ' * Preconditions: SchM initialized; stopped RTE returns RTE_E_COM_STOPPED.',
+])('C block comments preserve the entire line: %s', (line) => {
+  expect(tokenizeCodeLine(line, 'c')).toEqual([{ kind: 'comment', text: line }]);
 });
