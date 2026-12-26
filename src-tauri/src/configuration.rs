@@ -293,47 +293,55 @@ pub(crate) async fn save_as_project_previewed(
     preview: ProjectCreationPreview,
 ) -> Result<Reply<WorkspaceView>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        let operation = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.operation.save_as_previewed_project"),
-            OperationKind::Edit,
-        )?;
-        operation.commit(|session| {
-            let workspace = operation
-                .snapshot
-                .workspace()?
-                .save_as_project_previewed(&preview)?;
-            let view = workspace.view();
-            let manifest = workspace
-                .project_manifest_path()
-                .map(display_path_string)
-                .unwrap_or_else(|| {
-                    display_path_string(&Path::new(&preview.directory).join(
-                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
-                    ))
-                });
-            let project_dir = Path::new(&preview.directory);
-            session.invalidate()?;
-            state.restore_project_delivery_mode_locked(session, &workspace);
-            session.workspace = Some(Arc::new(workspace));
-            state.record_dialog_directory_locked(
-                session,
-                DialogDirectoryKind::Project,
-                project_dir.parent().unwrap_or(project_dir),
-            );
-            state.record_recent_locked(
-                session,
-                StoredRecentProject {
-                    name: view.name.clone(),
-                    path: manifest,
-                    kind: RecentProjectKind::Manifest,
-                    paths: Vec::new(),
-                },
-            );
-            Ok(view)
-        })
+        run_save_as_project_previewed(&state, &fingerprint, preview)
     })
     .await
+}
+
+pub(crate) fn run_save_as_project_previewed(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    preview: ProjectCreationPreview,
+) -> Result<Reply<WorkspaceView>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.save_as_previewed_project"),
+        OperationKind::Edit,
+    )?;
+    operation.commit_workspace_switch(|session| {
+        let workspace = operation
+            .snapshot
+            .workspace()?
+            .save_as_project_previewed(&preview)?;
+        let view = workspace.view();
+        let manifest = workspace
+            .project_manifest_path()
+            .map(display_path_string)
+            .unwrap_or_else(|| {
+                display_path_string(&Path::new(&preview.directory).join(
+                    autosar_config_core::arxml::autra_manifest_file_name(&view.name),
+                ))
+            });
+        let project_dir = Path::new(&preview.directory);
+        session.invalidate()?;
+        state.restore_project_delivery_mode_locked(session, &workspace);
+        session.workspace = Some(Arc::new(workspace));
+        state.record_dialog_directory_locked(
+            session,
+            DialogDirectoryKind::Project,
+            project_dir.parent().unwrap_or(project_dir),
+        );
+        state.record_recent_locked(
+            session,
+            StoredRecentProject {
+                name: view.name.clone(),
+                path: manifest,
+                kind: RecentProjectKind::Manifest,
+                paths: Vec::new(),
+            },
+        );
+        Ok(view)
+    })
 }
 
 #[tauri::command]
@@ -429,4 +437,105 @@ pub(crate) async fn initialize_application_previewed(
         operation.initialize_application(workspace, &preview)
     })
     .await
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn save_as_clears_testbench_only_on_commit() {
+    use crate::workbench::TestbenchArtifact;
+    use autosar_config_core::integration::testbench::{
+        TestbenchCatalog, TestbenchFreshness, TestbenchSessionState, VirtualEcuSession,
+        reserve_testbench_work_directory,
+    };
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    let root = reserve_testbench_work_directory().unwrap();
+    let state = AppState::new(root.join("settings.json")).unwrap();
+    let project = root.join("original");
+    fs::create_dir(&project).unwrap();
+    let workspace = Workspace::create_demo_ecu(&project).unwrap();
+    let preview = workspace
+        .preview_save_as_project(&root.join("copy"))
+        .unwrap();
+    let mut catalog =
+        TestbenchCatalog::from_plan(workspace.saved_integration_plan().unwrap().description());
+    catalog.protocol_version = "HostBatchV2".into();
+    let open = state
+        .begin(
+            &state.capabilities().unwrap().fingerprint,
+            "open".into(),
+            OperationKind::Open,
+        )
+        .unwrap();
+    open.commit(|session| {
+        session.workspace = Some(Arc::new(workspace));
+        Ok(())
+    })
+    .unwrap();
+
+    let build = root.join("build");
+    let nv = root.join("nv");
+    fs::create_dir(&build).unwrap();
+    fs::create_dir(&nv).unwrap();
+    let binary = build.join("mock-ecu");
+    let script = br#"#!/bin/sh
+echo "READY HostBatchV2"
+while read -r cmd rest; do
+    case "$cmd" in PROTOCOL) echo "PROTOCOL_OK HostBatchV2";; esac
+done
+"#;
+    fs::write(&binary, script).unwrap();
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    let ecu = VirtualEcuSession::start(
+        binary.clone(),
+        build.clone(),
+        build.clone(),
+        "original".into(),
+        catalog.clone(),
+        None,
+    )
+    .unwrap();
+    let mut stopped = ecu.snapshot(TestbenchFreshness::Fresh, None);
+    stopped.state = TestbenchSessionState::Stopped;
+    let ecu = Arc::new(parking_lot::Mutex::new(ecu));
+    let caps = state.capabilities().unwrap();
+    {
+        let mut runtime = state.testbench_lock();
+        runtime.session = Some(ecu.clone());
+        runtime.nv_store_dir = Some(nv.clone());
+        runtime.last_stopped = Some(stopped);
+        runtime.artifact = Some(TestbenchArtifact {
+            binary_path: binary,
+            source_directory: build.clone(),
+            build_directory: build.clone(),
+            plan_fingerprint: "original".into(),
+            target: caps.target,
+            catalog,
+            managed_root: Some(build.clone()),
+        });
+    }
+    let mut stale = preview.clone();
+    stale.name.push_str("Changed");
+    assert!(run_save_as_project_previewed(&state, &caps.fingerprint, stale).is_err());
+    {
+        let runtime = state.testbench_lock();
+        assert!(Arc::ptr_eq(runtime.session.as_ref().unwrap(), &ecu));
+        assert!(ecu.lock().is_alive());
+        assert!(runtime.artifact.is_some() && runtime.last_stopped.is_some());
+        assert_eq!(runtime.nv_store_dir.as_ref(), Some(&nv));
+        assert!(build.exists() && nv.exists());
+    }
+    run_save_as_project_previewed(&state, &state.capabilities().unwrap().fingerprint, preview)
+        .unwrap();
+    {
+        let runtime = state.testbench_lock();
+        assert!(runtime.session.is_none() && runtime.artifact.is_none());
+        assert!(runtime.last_stopped.is_none() && runtime.nv_store_dir.is_none());
+        assert!(!build.exists() && !nv.exists());
+    }
+    assert_eq!(
+        ecu.lock().snapshot(TestbenchFreshness::Fresh, None).state,
+        TestbenchSessionState::Stopped
+    );
+    fs::remove_dir_all(root).unwrap();
 }

@@ -63,6 +63,25 @@ impl Operation {
         action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
     ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
         let _gate = self.state.operation.lock();
+        self.commit_locked(action)
+    }
+
+    pub fn commit_workspace_switch<T>(
+        &self,
+        action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
+        let _gate = self.state.operation.lock();
+        let reply = self.commit_locked(action)?;
+        // Retain the operation gate, but release the session before stopping
+        // the previous ECU and removing its managed directories.
+        self.state.clear_testbench();
+        Ok(reply)
+    }
+
+    fn commit_locked<T>(
+        &self,
+        action: impl FnOnce(&mut Session) -> Result<T, autosar_config_core::LocalizedText>,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
         let mut session = self.state.session.lock();
         self.state.check(&session, &self.snapshot.fingerprint)?;
         if !session
