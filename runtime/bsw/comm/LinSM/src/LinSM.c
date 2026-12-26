@@ -372,7 +372,7 @@ LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode)
         }
         else if (mode == COMM_FULL_COMMUNICATION)
         {
-            if (linsm_states[slot].mode == LINSM_FULL_COM)
+            if ((linsm_states[slot].mode == LINSM_FULL_COM) && (linsm_states[slot].pending != LINSM_PENDING_SLEEP))
             {
                 status = E_OK;
             }
@@ -387,7 +387,7 @@ LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode)
         }
         else if (mode == COMM_NO_COMMUNICATION)
         {
-            if (linsm_states[slot].mode == LINSM_NO_COM)
+            if ((linsm_states[slot].mode == LINSM_NO_COM) && (linsm_states[slot].pending != LINSM_PENDING_WAKEUP))
             {
                 status = E_OK;
             }
@@ -547,6 +547,10 @@ LinSM_WakeupConfirmation(NetworkHandleType network, boolean success)
         {
             det_error = LINSM_E_NONEXISTENT_NETWORK;
         }
+        else if (linsm_states[slot].pending == LINSM_PENDING_SLEEP)
+        {
+            /* A newer request superseded this confirmation. */
+        }
         else
         {
             linsm_states[slot].pending     = LINSM_PENDING_NONE;
@@ -592,6 +596,10 @@ LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success)
         if (slot >= LINSM_MAX_CHANNELS)
         {
             det_error = LINSM_E_NONEXISTENT_NETWORK;
+        }
+        else if (linsm_states[slot].pending == LINSM_PENDING_WAKEUP)
+        {
+            /* A newer request superseded this confirmation. */
         }
         else
         {

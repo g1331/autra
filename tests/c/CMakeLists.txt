@@ -270,6 +270,14 @@ target_link_libraries(test_fee PRIVATE bsw_reference unity)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
 add_test(NAME fee COMMAND test_fee WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee")
 
+# The polling fallback must not hide a lost inline completion.
+add_executable(test_fee_notification test_fee.c "${bsw}/mem/Fee/src/Fee.c")
+target_compile_definitions(test_fee_notification PRIVATE FEE_POLLING_MODE=STD_OFF)
+target_link_libraries(test_fee_notification PRIVATE bsw_reference unity)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee_notification")
+add_test(NAME fee_notification COMMAND test_fee_notification
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fee_notification")
+
 add_executable(test_nvm test_nvm.c)
 target_link_libraries(test_nvm PRIVATE bsw_reference unity)
 add_test(NAME nvm COMMAND test_nvm)
@@ -281,6 +289,11 @@ add_test(NAME diagnostics COMMAND test_diagnostics)
 add_executable(test_dem_writes test_dem_writes.c)
 target_link_libraries(test_dem_writes PRIVATE bsw_reference unity)
 add_test(NAME dem_writes COMMAND test_dem_writes)
+
+add_executable(test_pdur test_pdur.c "${bsw}/comm/PduR/src/PduR.c")
+target_compile_definitions(test_pdur PRIVATE ECU_CDD_TX_ENABLED=STD_ON)
+target_link_libraries(test_pdur PRIVATE bsw_reference unity)
+add_test(NAME pdur COMMAND test_pdur)
 
 add_executable(test_routing test_routing.c)
 target_link_libraries(test_routing PRIVATE bsw_reference unity)
