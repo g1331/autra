@@ -53,15 +53,8 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   const { call, stateRef, field, state, patchState, running, epoch } = session;
   const fallbackExternalSdkSeq = { current: 0 };
   const externalSdkSeq = session.externalSdkSeq ?? fallbackExternalSdkSeq;
-  const {
-    savePreview,
-    stages,
-    generationPreview,
-    generationKind,
-    generated,
-    buildDirectory,
-    built,
-  } = session.state;
+  const { savePreview, generationPreview, generationKind, generated, buildDirectory, built } =
+    session.state;
   const setSavePreview = session.field('savePreview');
   const setPreviewPath = session.field('previewPath');
   const setNotice = session.field('notice');
@@ -305,7 +298,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       built: null,
       virtualResult: null,
       stages: {
-        ...stages,
+        ...stateRef.current.stages,
         generate: stageDefaults.generate,
         build: stageDefaults.build,
         virtual: stageDefaults.virtual,
@@ -326,7 +319,11 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       buildDirectory: path,
       built: null,
       virtualResult: null,
-      stages: { ...stages, build: stageDefaults.build, virtual: stageDefaults.virtual },
+      stages: {
+        ...stateRef.current.stages,
+        build: stageDefaults.build,
+        virtual: stageDefaults.virtual,
+      },
     });
     if (persist) {
       void persistProjectPaths({
@@ -447,7 +444,10 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     const seq = ++externalSdkSeq.current;
     void run(
       { kind: 'externalSdk', label: message('activity.verifyExternalSdkBuild') },
-      () => call('verify_external_sdk_build', { sdkDirectory }),
+      () => {
+        patchState({ externalSdkBuild: null });
+        return call('verify_external_sdk_build', { sdkDirectory });
+      },
       (report) => {
         if (seq !== externalSdkSeq.current) return;
         patchState({
@@ -642,7 +642,8 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   }
 
   function buildEcu() {
-    if (!generated || stages.generate.state !== 'done' || !buildDirectory.trim()) return;
+    if (!generated || stateRef.current.stages.generate.state !== 'done' || !buildDirectory.trim())
+      return;
     void run(
       { kind: 'action', label: message('activity.build') },
       () => {
@@ -665,7 +666,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   }
 
   function verifyEcu() {
-    if (!generated || !built || stages.build.state !== 'done') return;
+    if (!generated || !built || stateRef.current.stages.build.state !== 'done') return;
     void run(
       { kind: 'action', label: message('activity.verifyHost') },
       () => {

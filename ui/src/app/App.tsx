@@ -747,7 +747,8 @@ export default function App() {
       return;
     }
     const dialogOpen = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
-    const modal = c.settingsOpen || previewOpen || palette || help || dialogOpen;
+    const modal =
+      c.settingsOpen || previewOpen || palette || help || Boolean(quickOpenLinPicker) || dialogOpen;
     const isEditableTarget = (target: EventTarget | null) =>
       target instanceof Element &&
       (Boolean(target.closest(editableFields)) ||
@@ -939,7 +940,9 @@ export default function App() {
     if (event.button !== 3 && event.button !== 4) return;
     event.preventDefault();
     if (event.type !== 'mouseup') return;
-    const modal = c.settingsOpen || previewOpen || palette || help;
+    const dialogOpen = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+    const modal =
+      c.settingsOpen || previewOpen || palette || help || Boolean(quickOpenLinPicker) || dialogOpen;
     if (modal || !c.workspace) return;
     if (event.button === 3) void c.navigateBack();
     else void c.navigateForward();
