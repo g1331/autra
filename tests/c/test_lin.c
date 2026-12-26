@@ -4,6 +4,7 @@
 #include "SchM_Lin.h"
 #include "unity.h"
 
+static uint8                last_det_api;
 static uint32               area_depth           = 0u;
 static uint32               det_count            = 0u;
 static uint8                last_det_error       = 0u;
@@ -33,7 +34,7 @@ Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)ModuleId;
     (void)InstanceId;
-    (void)ApiId;
+    last_det_api = ApiId;
     TEST_ASSERT_EQUAL_UINT32(0u, area_depth);
     ++det_count;
     last_det_error = ErrorId;
@@ -319,10 +320,36 @@ test_channel_and_pointer_errors(void)
     TEST_ASSERT_EQUAL_UINT32(12u, det_count);
 }
 
+static void
+expect_det(uint32 count, uint8 api, uint8 error)
+{
+    TEST_ASSERT_EQUAL_UINT32(count, det_count);
+    TEST_ASSERT_EQUAL_UINT8(api, last_det_api);
+    TEST_ASSERT_EQUAL_UINT8(error, last_det_error);
+}
+
+static void
+test_preinit_det(void)
+{
+    uint8      *data  = NULL_PTR;
+    Lin_PduType frame = {0};
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_SendFrame(0u, &frame));
+    expect_det(1u, 0x04u, LIN_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_GoToSleep(0u));
+    expect_det(2u, 0x06u, LIN_E_UNINIT);
+    TEST_ASSERT_EQUAL_INT(LIN_NOT_OK, Lin_GetStatus(0u, &data));
+    expect_det(3u, 0x08u, LIN_E_UNINIT);
+    Lin_Init(NULL_PTR);
+    expect_det(4u, 0x00u, LIN_E_INVALID_POINTER);
+    Lin_GetVersionInfo(NULL_PTR);
+    expect_det(5u, 0x01u, LIN_E_PARAM_POINTER);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_preinit_det);
     RUN_TEST(test_pid_and_checksum_vectors);
     RUN_TEST(test_tx_rx_checksum_and_sleep_wakeup);
     RUN_TEST(test_same_slot_event_observer_and_id_range_guard);

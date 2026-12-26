@@ -3,6 +3,7 @@
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,11 +13,35 @@ import unittest
 from pathlib import Path
 
 import yaml
+from autosar_tooling import ROOT
 from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
 
 class CiSelectionTests(unittest.TestCase):
+    def test_native_producers_follow_shard_selection_and_are_required(self):
+        workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
+        jobs = dict(re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", workflow, re.MULTILINE | re.DOTALL))
+        required = jobs["required"]
+        needs = re.search(r"needs: \[(.*?)\]", required).group(1).split(", ")
+        for platform, shard, key in (
+            ("linux", "c-native-linux", "c_native"),
+            ("windows", "native-windows", "c_native_windows"),
+        ):
+            producer = f"native-build-{platform}"
+            for job in (producer, shard):
+                self.assertIn(f"if: needs.changes.outputs.{key} == 'true'", jobs[job])
+                self.assertIn(job, needs)
+                self.assertIn(f"'{job}': '{key}'", required)
+            self.assertIn(f"needs: [changes, {producer}]", jobs[shard])
+            self.assertIn(f"native-cargo-{platform}-", jobs[producer])
+            self.assertIn("build-harness build/native-harness", jobs[producer])
+            self.assertIn("steps.upload.outputs.artifact-id", jobs[producer])
+            self.assertIn(f"needs.{producer}.outputs.artifact-id", jobs[shard])
+            self.assertIn("--prebuilt-manifest build/native-harness/manifest.json", jobs[shard])
+            self.assertNotIn("native-cargo-", jobs[shard])
+            self.assertIn("ccache -z", jobs[shard])
+
     def test_git_diff_rows_decodes_modifications_and_renames(self):
         raw = b"M\x00core/src/lib.rs\x00R100\x00old.py\x00new.py\x00A\x00docs/a.md\x00D\x00x.c\x00"
         self.assertEqual(
@@ -476,6 +501,64 @@ class LinuxExportTests(unittest.TestCase):
                 for name in [*files, files[0].split("/")[0] + "/.hidden"]:
                     self.assertEqual((out / name).read_bytes(), b"fixture")
                     self.assertEqual((out / name).stat().st_mode & 0o777, 0o660)
+
+
+class WindowsDesktopCacheTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/checks.yml"
+        cls.steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["desktop-windows"]["steps"]
+
+    def test_restore_and_final_save_share_cargo_cache(self):
+        restore, save = [s for s in self.steps if s.get("uses", "").startswith("actions/cache")]
+        self.assertRegex(restore["uses"], r"^actions/cache/restore@[0-9a-f]{40}$")
+        self.assertEqual(restore["id"], "desktop-cargo-cache")
+        self.assertEqual(restore["with"]["path"].splitlines(), ["~/.cargo/registry", "~/.cargo/git", "target"])
+        self.assertEqual(
+            restore["with"]["key"],
+            "desktop-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}",
+        )
+        self.assertEqual(
+            restore["with"]["restore-keys"].splitlines(),
+            ["desktop-cargo-windows-", "core-cargo-windows-", "native-cargo-windows-"],
+        )
+        self.assertEqual(save["uses"], restore["uses"].replace("/restore@", "/save@"))
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        self.assertEqual(save["with"]["key"], "${{ steps.desktop-cargo-cache.outputs.cache-primary-key }}")
+        self.assertIs(save, self.steps[-1])
+        checks = self.steps[self.steps.index(restore) + 1 : -1]
+        for prefix in (
+            "just fmt", "git diff", "just ipc-check", "npm run build",
+            "cargo test", "cargo build", "cargo clippy",
+        ):
+            with self.subTest(command=prefix):
+                check, = [s for s in checks if s.get("run", "").startswith(prefix)]
+                self.assertNotIn("if", check)
+                self.assertNotIn("continue-on-error", check)
+
+    def test_save_requires_default_branch_push_and_primary_miss(self):
+        # Match only these comparisons, preserving the implicit success() guard.
+        gate = re.fullmatch(
+            r"github\.event_name == '([^']+)' && "
+            r"\(github\.ref == '([^']+)' \|\| github\.ref == '([^']+)'\) && "
+            r"steps\.desktop-cargo-cache\.outputs\.cache-hit != '([^']+)'",
+            self.steps[-1]["if"],
+        )
+        self.assertIsNotNone(gate)
+        required_event, first, second, exact_hit = gate.groups()
+        master = "refs/heads/master"
+        for event, ref, hit, expected in (
+            ("push", master, "", True),
+            ("push", "refs/heads/main", "false", True),
+            ("push", master, "true", False),
+            ("push", "refs/heads/topic", "", False),
+            ("workflow_dispatch", master, "", False),
+            ("pull_request", master, "", False),  # Isolate the event check regardless of fork status.
+            ("pull_request", "refs/pull/1/merge", "", False),
+        ):
+            with self.subTest(event=event, ref=ref, hit=hit):
+                allowed = event == required_event and ref in (first, second) and hit != exact_hit
+                self.assertEqual(allowed, expected)
 
 
 if __name__ == "__main__":

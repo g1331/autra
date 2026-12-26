@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -122,14 +124,128 @@ def windows_shard_commands(shard: str) -> list[tuple[str, list[str]]]:
     return plan
 
 
-def _run_shard_plan(shard: str, plan: list[tuple[str, list[str]]]) -> int:
-    """Execute every Cargo command in `plan` without hiding later suites."""
+CORE = ROOT / "core"
+HARNESS_TARGETS = {
+    "lib": ("autosar_config_core", ["lib"]),
+    "native": ("native", ["test"]),
+}
+
+
+def _checkout_sha() -> str:
+    return (
+        os.environ.get("GITHUB_SHA")
+        or subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ).strip()
+    )
+
+
+def _executables(stream: str, package_id: str) -> dict[str, Path]:
+    found = {}
+    for line in stream.splitlines():
+        item = json.loads(line)
+        if (
+            item["reason"] != "compiler-artifact"
+            or item["package_id"] != package_id
+            or item["profile"]["test"] is not True
+            or not item["executable"]
+        ):
+            continue
+        target = item["target"]
+        for suite, identity in HARNESS_TARGETS.items():
+            if (target["name"], target["kind"]) == identity:
+                if suite in found:
+                    raise ValueError(f"Duplicate Cargo test executable for {suite}")
+                found[suite] = Path(item["executable"])
+    if found.keys() != HARNESS_TARGETS.keys():
+        raise ValueError(
+            f"Expected lib and native Cargo test executables, got {list(found)}"
+        )
+    return found
+
+
+def _binary_names() -> dict[str, str]:
+    suffix = ".exe" if sys.platform == "win32" else ""
+    return {suite: suite + suffix for suite in HARNESS_TARGETS}
+
+
+def build_harness(output: Path) -> None:
+    package_id = subprocess.check_output(
+        ["cargo", "pkgid", "--locked", "-p", "autosar-config-core"], cwd=ROOT, text=True
+    ).strip()
+    stream = subprocess.check_output(
+        [
+            *_native_cargo_base(),
+            "--lib",
+            "--test",
+            "native",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+        ],
+        cwd=ROOT,
+        encoding="utf-8",
+    )
+    binaries = _executables(stream, package_id)
+    output.mkdir(parents=True)
+    names = _binary_names()
+    for suite, executable in binaries.items():
+        shutil.copy(executable, output / names[suite])
+    manifest = {
+        "sha": _checkout_sha(),
+        "platform": sys.platform,
+        "CARGO_MANIFEST_DIR": str(CORE),
+        "executables": names,
+    }
+    (output / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
+
+
+def _prebuilt_plan(
+    manifest: Path, plan: list[tuple[str, list[str]]]
+) -> list[tuple[str, list[str]]]:
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    names = _binary_names()
+    for key, expected in (
+        ("sha", _checkout_sha()),
+        ("platform", sys.platform),
+        ("CARGO_MANIFEST_DIR", str(CORE)),
+        ("executables", names),
+    ):
+        if data.get(key) != expected:
+            raise ValueError(f"Native manifest {key} mismatch: expected {expected!r}")
+    paths = {}
+    for suite, name in names.items():
+        path = manifest.absolute().parent / name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"Missing or invalid native test binary: {path}")
+        if sys.platform == "linux":
+            path.chmod(path.stat().st_mode | 0o100)
+        paths[suite] = str(path)
+
+    # Cargo consumes everything up to the separator. Preserve libtest argv verbatim.
+    commands = []
+    for label, command in plan:
+        if label != "build":
+            args = command[command.index("--") + 1 :] if "--" in command else []
+            commands.append((label, [paths[label.partition(":")[0]], *args]))
+    return commands
+
+
+def _run_shard_plan(
+    shard: str, plan: list[tuple[str, list[str]]], manifest: Path | None = None
+) -> int:
+    """Execute every suite even when an earlier test suite fails."""
+    cwd, env = ROOT, None
+    if manifest is not None:
+        plan = _prebuilt_plan(manifest, plan)
+        cwd, env = CORE, {**os.environ, "CARGO_MANIFEST_DIR": str(CORE)}
     exit_code = 0
     started_all = time.monotonic()
     for label, command in plan:
         print(f"=== [{shard}] {label}: {' '.join(command)} ===", flush=True)
         started = time.monotonic()
-        result = subprocess.run(command, cwd=ROOT, check=False)
+        result = subprocess.run(command, cwd=cwd, env=env, check=False)
         elapsed = time.monotonic() - started
         print(
             f"=== [{shard}] {label} finished in {elapsed:.1f}s (exit={result.returncode}) ===",
@@ -145,14 +261,14 @@ def _run_shard_plan(shard: str, plan: list[tuple[str, list[str]]]) -> int:
     return exit_code
 
 
-def run_linux_shard(shard: str) -> int:
-    """Execute every Cargo command assigned to Linux `shard`."""
-    return _run_shard_plan(shard, linux_shard_commands(shard))
+def run_linux_shard(shard: str, manifest: Path | None = None) -> int:
+    """Execute every test suite assigned to Linux `shard`."""
+    return _run_shard_plan(shard, linux_shard_commands(shard), manifest)
 
 
-def run_windows_shard(shard: str) -> int:
-    """Execute every Cargo command assigned to Windows `shard`."""
-    return _run_shard_plan(shard, windows_shard_commands(shard))
+def run_windows_shard(shard: str, manifest: Path | None = None) -> int:
+    """Execute every test suite assigned to Windows `shard`."""
+    return _run_shard_plan(shard, windows_shard_commands(shard), manifest)
 
 
 def analysis_checks(
@@ -336,14 +452,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    shard_cmd = sub.add_parser("run-shard", help="Run one Linux native Cargo test shard")
+    shard_cmd = sub.add_parser(
+        "run-shard", help="Run one Linux native test shard"
+    )
     shard_cmd.add_argument("shard", choices=LINUX_SHARDS)
 
     win_shard_cmd = sub.add_parser(
         "run-windows-shard",
-        help="Run one Windows native Cargo test shard",
+        help="Run one Windows native test shard",
     )
     win_shard_cmd.add_argument("shard", choices=WINDOWS_SHARDS)
+
+    for command in (shard_cmd, win_shard_cmd):
+        command.add_argument("--prebuilt-manifest", type=Path)
+    build_cmd = sub.add_parser(
+        "build-harness", help="Package native Rust test executables"
+    )
+    build_cmd.add_argument("output", type=Path)
 
     analysis_cmd = sub.add_parser("run-analysis", help="Run all 7 C analysis checks")
     analysis_cmd.add_argument(
@@ -353,10 +478,13 @@ def main(argv: list[str] | None = None) -> int:
     analysis_cmd.add_argument("--sarif", default="build/cppcheck.sarif")
 
     args = parser.parse_args(argv)
+    if args.command == "build-harness":
+        build_harness(args.output)
+        return 0
     if args.command == "run-shard":
-        return run_linux_shard(args.shard)
+        return run_linux_shard(args.shard, args.prebuilt_manifest)
     if args.command == "run-windows-shard":
-        return run_windows_shard(args.shard)
+        return run_windows_shard(args.shard, args.prebuilt_manifest)
     return run_c_analysis(args.samples_dir, args.sarif)
 
 
