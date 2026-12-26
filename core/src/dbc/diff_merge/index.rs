@@ -914,6 +914,27 @@ pub(in crate::dbc) fn inspect_workspace_comm(
         if tx_buffer_ref.is_none() {
             tx_buffer_ref = diag_tx_buffer_ref;
         }
+        // Clearing a generated channel removes the PDU links, but its connector
+        // and CanIf handles keep the shared suffix assigned by the DBC importer.
+        if hrh_ref.is_none()
+            && tx_buffer_ref.is_none()
+            && raw_cluster.meta.contains_key("sourceId")
+            && let Some(suffix) = raw_cluster
+                .connector_path
+                .as_deref()
+                .and_then(|p| p.rsplit('/').next())
+                .and_then(|name| name.strip_prefix("CanConnector"))
+                .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        {
+            let rx = format!("/Configuration/CanIf/Config/Handles/Receive{suffix}");
+            let tx = format!("/Configuration/CanIf/Config/TransmitBuffer{suffix}");
+            if let Some(controller) = resolve_controller_from_canif(Some(&rx), None)
+                && resolve_controller_from_canif(None, Some(&tx)).as_ref() == Some(&controller)
+            {
+                hrh_ref = Some(rx);
+                tx_buffer_ref = Some(tx);
+            }
+        }
         let can_controller_path = resolved_ctrl_path
             .or_else(|| resolve_controller_from_canif(hrh_ref.as_deref(), tx_buffer_ref.as_deref()))
             .or_else(|| {

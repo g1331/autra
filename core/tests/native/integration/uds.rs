@@ -685,3 +685,84 @@ fn communication_control_bus_and_programming_restart() {
         assert!(!record.exists());
     }
 }
+
+#[test]
+fn lin_advance_expires_security_cooldown_and_s3() {
+    use crate::support::lin_stack::{SAMPLE_LIN22_LDF, with_lin_stack};
+    use autosar_config_core::integration::testbench::{
+        TestbenchCatalog, TestbenchFreshness, VirtualEcuLinClearSlaveResponseRequest,
+        VirtualEcuSession, VirtualEcuUdsRequest,
+    };
+    let scratch = Scratch::new();
+    let plan = build(&with_lin_stack(
+        crate::support::uds::sources(),
+        SAMPLE_LIN22_LDF,
+    ))
+    .unwrap();
+    let binary = build_host_batch(&scratch.0, &plan);
+    let catalog = TestbenchCatalog::from_plan(plan.description());
+    let ch = catalog.lin_channels[0].clone();
+    let mut session = VirtualEcuSession::start(
+        binary,
+        scratch.0.join("project"),
+        scratch.0.join("build"),
+        "lin-uds".into(),
+        catalog,
+        None,
+    )
+    .unwrap();
+    let mut send = |request: &str| {
+        session
+            .send_uds(
+                &VirtualEcuUdsRequest {
+                    request_hex: request.into(),
+                    label: None,
+                },
+                TestbenchFreshness::Fresh,
+                None,
+            )
+            .unwrap()
+    };
+    assert_eq!(send("10 03").snapshot.active_session, 3);
+    for nrc in [0x35, 0x36] {
+        assert_eq!(send("27 01").uds_response.unwrap().response_sid, Some(0x67));
+        assert_eq!(
+            send("27 02 00 00 00 00").uds_response.unwrap().nrc_code,
+            Some(nrc)
+        );
+    }
+    let before = session.current_epoch_ms();
+    let locked = session.snapshot(TestbenchFreshness::Fresh, None);
+    assert_eq!(locked.security_delay_remaining_ms, 200);
+    assert_eq!(locked.s3_remaining_ms, Some(5000));
+    let mut advance = |ms| {
+        session
+            .lin_clear_slave_response(
+                &VirtualEcuLinClearSlaveResponseRequest {
+                    channel_key: ch.channel_key.clone(),
+                    lin_channel_id: ch.lin_channel_id,
+                    frame_id: 0x11,
+                    advance_ms: Some(ms),
+                },
+                TestbenchFreshness::Fresh,
+                None,
+            )
+            .unwrap()
+    };
+    let first = advance(100);
+    assert_eq!(first.snapshot.security_delay_remaining_ms, 100);
+    assert_eq!(first.snapshot.s3_remaining_ms, Some(4900));
+    let last = advance(4900);
+    assert_eq!(session.current_epoch_ms(), before + 5000);
+    assert_eq!(last.snapshot.active_session, 1);
+    assert_eq!(last.snapshot.security_delay_remaining_ms, 0);
+    assert_eq!(last.snapshot.security_attempt_count, 0);
+    assert_eq!(
+        last.new_traces
+            .iter()
+            .filter(|t| t.payload_hex.contains("S3 TIMEOUT"))
+            .count(),
+        1
+    );
+    session.stop().unwrap();
+}

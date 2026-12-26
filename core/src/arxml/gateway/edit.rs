@@ -26,23 +26,7 @@ fn push_removal(
             removed.insert(path_of(desc));
         }
     }
-    let (range, value) = if let Some(group) = node.parent_element().filter(|g| {
-        g.has_tag_name("SUB-CONTAINERS") && g.children().filter(Node::is_element).count() == 1
-    }) {
-        let input = node.document().input_text();
-        let kept: String = group
-            .children()
-            .filter(|c| *c != node)
-            .map(|c| &input[c.range()])
-            .collect();
-        (group.range(), kept)
-    } else {
-        (node.range(), String::new())
-    };
-    patches
-        .entry(file_idx)
-        .or_default()
-        .push(Patch { range, value });
+    crate::arxml::persistence::remove_container(node, patches.entry(file_idx).or_default());
 }
 
 fn collect_blockers(docs: &[Document<'_>], removed: &BTreeSet<String>) -> Vec<String> {
@@ -716,4 +700,25 @@ pub(super) fn plan_change(
             })
         }
     }
+}
+
+#[test]
+fn remove_all_siblings_preserves_wrapper_comment() {
+    let mut xml = concat!(
+        "<SUB-CONTAINERS xmlns='http://autosar.org/schema/r4.0'>",
+        "<ECUC-CONTAINER-VALUE><SHORT-NAME>A</SHORT-NAME></ECUC-CONTAINER-VALUE>",
+        "<!--keep-->",
+        "<ECUC-CONTAINER-VALUE><SHORT-NAME>B</SHORT-NAME></ECUC-CONTAINER-VALUE>",
+        "<ECUC-CONTAINER-VALUE><SHORT-NAME>C</SHORT-NAME></ECUC-CONTAINER-VALUE>",
+        "</SUB-CONTAINERS>",
+    )
+    .to_owned();
+    let doc = Document::parse(&xml).unwrap();
+    let mut patches = BTreeMap::new();
+    let mut removed = BTreeSet::new();
+    for node in doc.root_element().children().filter(Node::is_element) {
+        push_removal(0, node, &mut patches, &mut removed);
+    }
+    crate::arxml::persistence::apply_patches(&mut xml, patches.get_mut(&0).unwrap()).unwrap();
+    assert_eq!(xml, "<!--keep-->");
 }

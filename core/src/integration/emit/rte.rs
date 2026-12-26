@@ -1345,7 +1345,11 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
                     reception.symbolic_name()
                 ));
             }
+            let isolate_receivers = config_only && matching_networks.len() > 1;
             for (network, receiver) in matching_networks {
+                if isolate_receivers {
+                    source.push_str("        {\n");
+                }
                 let name = &states[&network.endpoint];
                 if !config_only {
                     source.push_str(&format!(
@@ -1427,7 +1431,9 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 "#
                     ));
                 }
-                if !config_only {
+                if isolate_receivers {
+                    source.push_str("        }\n");
+                } else if !config_only {
                     source.push_str("    }\n");
                 }
             }

@@ -567,6 +567,16 @@ impl VirtualBusBridgeHandle {
         let worker = thread::Builder::new()
             .name("autra-vbus-bridge".into())
             .spawn(move || {
+                // stop() can join this worker while its caller owns the session.
+                // Never wait indefinitely for that lock or hold the status lock while waiting.
+                let acquire_session = || loop {
+                    if worker_stop.load(Ordering::Acquire) {
+                        return None;
+                    }
+                    if let Some(guard) = session.try_lock_for(Duration::from_millis(5)) {
+                        return Some(guard);
+                    }
+                };
                 let mut last_tick = Instant::now();
                 while !worker_stop.load(Ordering::Acquire) {
                     let now = Instant::now();
@@ -579,8 +589,12 @@ impl VirtualBusBridgeHandle {
                     last_tick = now;
 
                     let (cur_epoch, rx_total, tx_total, dropped_total) = {
+                        let Some(guard) = acquire_session() else {
+                            break;
+                        };
+                        let ep = guard.current_epoch_ms();
+                        drop(guard);
                         let st = worker_status.lock();
-                        let ep = session.lock().current_epoch_ms();
                         (ep, st.rx_frames, st.tx_frames, st.dropped_frames)
                     };
 
@@ -613,17 +627,22 @@ impl VirtualBusBridgeHandle {
 
                     // Execute any pending controller mode requests first.
                     for (ch, mode) in mode_commands {
-                        let mut guard = session.lock();
-                        if let Err(err) =
-                            guard.set_channel_mode(ch, mode, TestbenchFreshness::Fresh, None)
-                        {
+                        let Some(mut guard) = acquire_session() else {
+                            break;
+                        };
+                        let result =
+                            guard.set_channel_mode(ch, mode, TestbenchFreshness::Fresh, None);
+                        drop(guard);
+                        if let Err(err) = result {
                             worker_status.lock().last_error = Some(err.to_string());
                         }
                     }
 
                     // Advance the real ECU logical clock and inject inbound bus frames.
                     let tick_result = {
-                        let mut guard = session.lock();
+                        let Some(mut guard) = acquire_session() else {
+                            break;
+                        };
                         guard.drive_bridge_tick(step_ms, &inbound_frames)
                     };
 

@@ -522,7 +522,15 @@ fn cmake_lists(
                     .map(|path| format!("${{CMAKE_SOURCE_DIR}}/kernel/{path}")),
             ),
     );
-    let flags = compiler_flags.join(" ");
+    let (definitions, options): (Vec<_>, Vec<_>) = compiler_flags
+        .iter()
+        .copied()
+        .partition(|flag| flag.starts_with("-D"));
+    let flags = options.join(" ");
+    let definitions = definitions
+        .into_iter()
+        .map(|flag| format!("add_compile_definitions({})\n", &flag[2..]))
+        .collect::<String>();
     let libraries = spec.link_libraries.join(" ");
     let reserved_dirs = crate::generator::output::OWNED_DIRECTORIES.join(" ");
     let app_tests_block = if with_app_tests {
@@ -607,7 +615,7 @@ endforeach()
 project(autra_ecu LANGUAGES C)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(AUTRA_FLAGS {flags})
+{definitions}set(AUTRA_FLAGS {flags})
 set(AUTRA_LINK_LIBRARIES {libraries})
 set(AUTRA_EXTRA_INCLUDES "" CACHE STRING "Optional extra include directories")
 set(AUTRA_CONTROL_SOURCE "" CACHE FILEPATH "Optional native control C source overriding ecu_probe")

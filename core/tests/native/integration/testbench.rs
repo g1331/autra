@@ -79,12 +79,13 @@ fn virtual_ecu_session_roundtrips_can_signals_uds_and_clean_stop() {
                 signal_values,
                 typed_signal_values: BTreeMap::new(),
                 raw_payload_hex: None,
-                advance_ms: None,
+                advance_ms: Some(1200),
             },
             TestbenchFreshness::Fresh,
             None,
         )
         .expect("send CAN stimulus");
+    assert_eq!(session.current_epoch_ms(), 1200, "{:?}", can_turn.rejection);
     assert!(can_turn.rejection.is_none(), "{:?}", can_turn.rejection);
     assert!(
         can_turn.new_traces.iter().any(|tr| {
@@ -577,6 +578,48 @@ fn virtual_ecu_session_host_batch_v3_active_nm_and_bus_off_lifecycle() {
         0x08,
         "expected ConfirmedDTC (0x08) preserved across NV restart, got 0x{status_after:02X}"
     );
+    let before = restarted.current_epoch_ms();
+    let nm = restarted
+        .inject_nm_frame(
+            &VirtualEcuNmFrameRequest {
+                channel_id: 0,
+                source_node_id: 9,
+                repeat_msg_request: true,
+                user_data_hex: None,
+                advance_ms: Some(1200),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .unwrap();
+    assert!(nm.rejection.is_none(), "{:?}", nm.rejection);
+    assert_eq!(restarted.current_epoch_ms(), before + 1200);
+    let off = restarted
+        .inject_bus_off(
+            &VirtualEcuBusOffRequest {
+                channel_id: 0,
+                mode: TestbenchNmBusOffMode::LatchOn,
+                advance_ms: Some(1200),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .unwrap();
+    assert!(off.rejection.is_none(), "{:?}", off.rejection);
+    assert_eq!(restarted.current_epoch_ms(), before + 2400);
+    let release = restarted
+        .set_comm_request(
+            &VirtualEcuComMRequest {
+                channel_id: 0,
+                requested: false,
+                advance_ms: Some(1200),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .unwrap();
+    assert!(release.rejection.is_none(), "{:?}", release.rejection);
+    assert_eq!(restarted.current_epoch_ms(), before + 3600);
     restarted.stop().expect("stop restarted session");
 }
 

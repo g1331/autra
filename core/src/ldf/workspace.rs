@@ -380,23 +380,30 @@ fn splice_container_into_subcontainers(
 }
 
 fn enable_bswm_linsm(xml: &str) -> String {
-    let needle = "/AUTOSAR/EcucDefs/BswM/BswMGeneral/BswMLinSMEnabled</DEFINITION-REF>";
-    if let Some(pos) = xml.find(needle) {
-        let rest = &xml[pos..];
-        if let Some(val_start) = rest.find("<VALUE>")
-            && let Some(val_end) = rest[val_start..].find("</VALUE>")
+    let Ok(doc) = roxmltree::Document::parse(xml) else {
+        return xml.to_owned();
+    };
+    let Some(param) = doc.descendants().find(|n| {
+        n.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
+            && n.children().any(|c| {
+                c.has_tag_name("DEFINITION-REF")
+                    && c.text().map(str::trim)
+                        == Some("/AUTOSAR/EcucDefs/BswM/BswMGeneral/BswMLinSMEnabled")
+            })
+    }) else {
+        return xml.to_owned();
+    };
+    let mut updated = xml.to_owned();
+    if let Some(value) = param.children().find(|c| c.has_tag_name("VALUE")) {
+        if let Some(text) = value.children().find(|c| c.is_text())
+            && matches!(text.text().map(str::trim), Some("false" | "0"))
         {
-            let current = &rest[val_start + "<VALUE>".len()..val_start + val_end];
-            if current.trim() == "false" || current.trim() == "0" {
-                let mut updated = xml.to_owned();
-                let abs_start = pos + val_start + "<VALUE>".len();
-                let abs_end = pos + val_start + val_end;
-                updated.replace_range(abs_start..abs_end, "true");
-                return updated;
-            }
+            updated.replace_range(text.range(), "true");
         }
+    } else if let Some(end) = xml[param.range()].rfind("</") {
+        updated.insert_str(param.range().start + end, "<VALUE>true</VALUE>");
     }
-    xml.to_owned()
+    updated
 }
 
 fn clone_comm_main_function_in_rte(
@@ -1627,4 +1634,23 @@ fn apply_computed(
             schedule_table_count: computed.preview.stats.will_write_schedule_count,
         },
     ))
+}
+
+#[test]
+fn missing_linsm_value_leaves_neighbor_untouched() {
+    let xml = concat!(
+        "<PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE>",
+        "<DEFINITION-REF>/AUTOSAR/EcucDefs/BswM/BswMGeneral/BswMLinSMEnabled</DEFINITION-REF>",
+        "</ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE>",
+        "<DEFINITION-REF>Other</DEFINITION-REF><VALUE>false</VALUE>",
+        "</ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>",
+    );
+    assert_eq!(
+        enable_bswm_linsm(xml),
+        xml.replacen(
+            "</DEFINITION-REF>",
+            "</DEFINITION-REF><VALUE>true</VALUE>",
+            1
+        )
+    );
 }

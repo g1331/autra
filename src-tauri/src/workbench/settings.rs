@@ -101,6 +101,24 @@ pub(crate) struct ProjectPreference {
     pub with_app_tests: Option<bool>,
 }
 
+impl ProjectPreference {
+    fn is_empty(&self) -> bool {
+        matches!(
+            self,
+            Self {
+                project_key: _,
+                ecu_output_directory: None,
+                build_directory: None,
+                dbc_export_directory: None,
+                external_sdk_directory: None,
+                last_build_target: None,
+                delivery_mode: None,
+                with_app_tests: None,
+            }
+        )
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(specta::Type))]
@@ -341,13 +359,7 @@ pub(super) fn upsert_project_preference(
             }
         };
     update(&mut entry);
-    if entry.ecu_output_directory.is_none()
-        && entry.build_directory.is_none()
-        && entry.dbc_export_directory.is_none()
-        && entry.last_build_target.is_none()
-        && entry.delivery_mode.is_none()
-        && entry.with_app_tests.is_none()
-    {
+    if entry.is_empty() {
         return;
     }
     list.insert(0, entry);
@@ -643,5 +655,26 @@ mod tests {
         assert!(parsed.auto_reopen_last_project);
         assert!(parsed.project_preferences.is_empty());
         assert_eq!(parsed.dialog_directories, DialogDirectories::default());
+    }
+
+    #[test]
+    fn sdk_only_preference_survives_insert_and_clearing_other_fields() {
+        for with_build in [false, true] {
+            let mut list = vec![];
+            upsert_project_preference(&mut list, "p".into(), |p| {
+                p.external_sdk_directory = Some("sdk".into());
+                p.build_directory = with_build.then(|| "build".into());
+            });
+            if with_build {
+                upsert_project_preference(&mut list, "p".into(), |p| p.build_directory = None);
+            }
+            assert_eq!(
+                list.first()
+                    .and_then(|p| p.external_sdk_directory.as_deref()),
+                Some("sdk")
+            );
+            upsert_project_preference(&mut list, "p".into(), |p| p.external_sdk_directory = None);
+            assert!(list.is_empty());
+        }
     }
 }

@@ -117,34 +117,34 @@ class SystemThread(ctypes.Structure):
     # SYSTEM_THREAD_INFORMATION, winternl.h. WaitReason is valid in state 5.
     _fields_ = [
         ("times", ctypes.c_int64 * 3),
-        ("wait_time", w.DWORD),
+        ("wait_time", ctypes.c_uint32),
         ("start", w.LPVOID),
         ("pid", ctypes.c_size_t),
         ("tid", ctypes.c_size_t),
-        ("priority", w.LONG),
-        ("base_priority", w.LONG),
-        ("switches", w.DWORD),
-        ("state", w.DWORD),
-        ("reason", w.DWORD),
+        ("priority", ctypes.c_int32),
+        ("base_priority", ctypes.c_int32),
+        ("switches", ctypes.c_uint32),
+        ("state", ctypes.c_uint32),
+        ("reason", ctypes.c_uint32),
     ]
 
 
 class SystemProcess(ctypes.Structure):
     # SYSTEM_PROCESS_INFORMATION through the fixed-size header (winternl.h).
     _fields_ = [
-        ("next", w.DWORD),
-        ("threads", w.DWORD),
+        ("next", ctypes.c_uint32),
+        ("threads", ctypes.c_uint32),
         ("reserved1", ctypes.c_byte * 24),
         ("created", ctypes.c_int64),
         ("times", ctypes.c_int64 * 2),
         ("name_length", w.USHORT),
         ("name_maximum", w.USHORT),
-        ("name", w.LPWSTR),
-        ("priority", w.LONG),
+        ("name", w.LPVOID),
+        ("priority", ctypes.c_int32),
         ("pid", ctypes.c_size_t),
         ("parent", ctypes.c_size_t),
-        ("handles", w.DWORD),
-        ("session", w.DWORD),
+        ("handles", ctypes.c_uint32),
+        ("session", ctypes.c_uint32),
         ("reserved3", ctypes.c_size_t),
         ("sizes", ctypes.c_size_t * 12),
         ("reserved7", ctypes.c_int64 * 6),
@@ -190,8 +190,8 @@ def system_processes() -> dict[int, dict]:
         result[info.pid] = {
             "created_100ns": info.created,
             "parent_pid": info.parent,
-            "image": ctypes.wstring_at(info.name, info.name_length // 2)
-            if info.name_length
+            "image": ctypes.string_at(info.name, info.name_length).decode("utf-16-le")
+            if info.name_length and info.name
             else None,
             "threads": threads,
         }
@@ -521,7 +521,7 @@ class WindowsJob:
                 self.assigned = True
             finally:
                 kernel.CloseHandle(process)
-            self.evidence.observe("assigned", self.pid, job)
+            self._observe("assigned")
             _resume(self.child.pid)
         except BaseException:
             self.close()
@@ -531,6 +531,14 @@ class WindowsJob:
     def pid(self) -> int:
         assert self.child is not None
         return self.child.pid
+
+    def _observe(self, phase: str) -> None:
+        try:
+            self.evidence.observe(phase, self.pid, self.job)
+        except Exception as error:  # noqa: BLE001 - No diagnostic failure may prevent Job cleanup.
+            self.evidence.records.append(
+                {"phase": phase, "observation_error": str(error)}
+            )
 
     def _active(self) -> int:
         record = Accounting()
@@ -582,7 +590,7 @@ class WindowsJob:
         # The active count can lag a reaped cooperative exit briefly.
         grace = min(deadline_ns, time.monotonic_ns() + GRACE_NS)
         hosts.update(console_hosts(self.job))
-        self.evidence.observe("root_exited", self.pid, self.job)
+        self._observe("root_exited")
         while self._active() and time.monotonic_ns() < grace:
             hosts |= console_hosts(self.job)
             time.sleep(0.01)
@@ -619,7 +627,7 @@ class WindowsJob:
             if self.child is not None and not self.assigned:
                 self.child.kill()
             if self.child is not None and self.assigned:
-                self.evidence.observe("before_stop", self.pid, self.job)
+                self._observe("before_stop")
             _check(kernel.TerminateJobObject(self.job, 1), "Terminate private job")
             end = time.monotonic() + 5
             while self._active():
@@ -630,9 +638,11 @@ class WindowsJob:
                 time.sleep(0.01)
             if self.child is not None:
                 self.child.wait(timeout=5)
-                self.evidence.observe("stopped", self.pid, self.job)
+                self._observe("stopped")
             cleanup_completed = True
         finally:
-            if not cleanup_completed:
-                self.evidence.finish("cleanup_unconfirmed", self.poll(), False)
-            kernel.CloseHandle(self.job)
+            try:
+                if not cleanup_completed:
+                    self.evidence.finish("cleanup_unconfirmed", self.poll(), False)
+            finally:
+                kernel.CloseHandle(self.job)

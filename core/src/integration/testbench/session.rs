@@ -1524,49 +1524,53 @@ impl VirtualEcuSession {
         (0, 0)
     }
 
+    /// Account for the command batch, then settle the clock without replaying
+    /// the command. Stop at the first rejection, keeping every committed trace.
+    fn finish_advance(
+        &mut self,
+        mut previous: u64,
+        mut remaining: u64,
+        mut rejection: Option<String>,
+        traces: &mut Vec<TestbenchTraceEntry>,
+    ) -> Result<Option<String>, LocalizedText> {
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        loop {
+            if let Some(timeout) =
+                self.advance_diagnostic_timers(self.current_epoch.saturating_sub(previous), true)
+            {
+                traces.push(timeout);
+            }
+            if remaining == 0 || rejection.is_some() {
+                return Ok(rejection);
+            }
+            let slice = remaining.min(SAFE_REPLAY_SPAN_MS);
+            previous = self.current_epoch;
+            let batch = self.execute_batch(previous.saturating_add(slice), &[])?;
+            traces.extend(self.record_output_records(&batch.outs, diag_rsp));
+            traces.extend(self.apply_nm_states(&batch.nm_states));
+            traces.extend(batch.lin_traces);
+            rejection = format_rejection(batch.receipt.as_ref(), batch.reject.as_ref());
+            remaining -= slice;
+        }
+    }
+
     pub fn step(
         &mut self,
         advance_ms: u32,
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
-        let prev_epoch = self.current_epoch;
-        let mut remaining = u64::from(advance_ms.max(1));
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
         let mut new_traces = Vec::new();
-        let mut rejection = None;
-
-        // Automatically slice advances > SAFE_REPLAY_SPAN_MS (500 ms) into safe HostBatch rounds
-        // so long steps (e.g. +2000 ms) never exceed ECU_BATCH_MAX_SPAN (1000 ms).
-        while remaining > 0 {
-            let slice = remaining.min(SAFE_REPLAY_SPAN_MS);
-            let next_epoch = self.current_epoch.saturating_add(slice);
-            let BatchExecutionResult {
-                outs,
-                nm_states,
-                lin_traces,
-                receipt,
-                reject,
-            } = self.execute_batch(next_epoch, &[])?;
-            new_traces.extend(self.record_output_records(&outs, diag_rsp));
-            new_traces.extend(self.apply_nm_states(&nm_states));
-            new_traces.extend(lin_traces);
-            if let Some(rej) = format_rejection(receipt.as_ref(), reject.as_ref()) {
-                rejection = Some(rej);
-                break;
-            }
-            remaining = remaining.saturating_sub(slice);
-        }
-
-        if let Some(s3_trace) =
-            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
-        {
-            new_traces.push(s3_trace);
-        }
+        let rejection = self.finish_advance(
+            self.current_epoch,
+            u64::from(advance_ms.max(1)),
+            None,
+            &mut new_traces,
+        )?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
@@ -2115,7 +2119,9 @@ impl VirtualEcuSession {
                 .max(1),
         );
         // Align to next periodic boundary so periodic runnables immediately emit echo/response frames.
-        let next_epoch = ((self.current_epoch / step) + 1) * step;
+        let advance = step - self.current_epoch % step;
+        let first = advance.min(SAFE_REPLAY_SPAN_MS);
+        let next_epoch = self.current_epoch.saturating_add(first);
 
         let is_muted = target_frame
             .as_ref()
@@ -2131,8 +2137,10 @@ impl VirtualEcuSession {
                 outs,
                 nm_states,
                 lin_traces,
-                ..
+                receipt,
+                reject,
             } = self.execute_batch(next_epoch, &[])?;
+            let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
             new_traces.push(self.push_trace(TestbenchTraceEntry {
                 id: 0,
                 epoch_ms: self.current_epoch,
@@ -2159,16 +2167,13 @@ impl VirtualEcuSession {
             new_traces.extend(self.record_output_records(&outs, diag_rsp));
             new_traces.extend(self.apply_nm_states(&nm_states));
             new_traces.extend(lin_traces);
-            if let Some(s3_trace) =
-                self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
-            {
-                new_traces.push(s3_trace);
-            }
+            let rejection =
+                self.finish_advance(prev_epoch, advance - first, rejection, &mut new_traces)?;
             return Ok(TestbenchTurnResult {
                 snapshot: self.snapshot(freshness, stale_reason),
                 new_traces,
                 uds_response: None,
-                rejection: None,
+                rejection,
             });
         }
 
@@ -2264,11 +2269,8 @@ impl VirtualEcuSession {
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
-        if let Some(s3_trace) =
-            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
-        {
-            new_traces.push(s3_trace);
-        }
+        let rejection =
+            self.finish_advance(prev_epoch, advance - first, rejection, &mut new_traces)?;
 
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
@@ -2793,22 +2795,7 @@ impl VirtualEcuSession {
             }
             None => 0,
         };
-        if extra_ticks > 0 && rejection.is_none() {
-            let settle_epoch = self.current_epoch.saturating_add(extra_ticks);
-            let BatchExecutionResult {
-                outs: settle_outs,
-                nm_states: settle_nm,
-                ..
-            } = self.execute_batch(settle_epoch, &[])?;
-            new_traces.extend(self.record_output_records(&settle_outs, diag_rsp));
-            new_traces.extend(self.apply_nm_states(&settle_nm));
-        }
-
-        if let Some(s3_trace) =
-            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
-        {
-            new_traces.push(s3_trace);
-        }
+        let rejection = self.finish_advance(prev_epoch, extra_ticks, rejection, &mut new_traces)?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
@@ -2950,22 +2937,7 @@ impl VirtualEcuSession {
             }
             None => 0,
         };
-        if extra_ticks > 0 && rejection.is_none() {
-            let settle_epoch = self.current_epoch.saturating_add(extra_ticks);
-            let BatchExecutionResult {
-                outs: settle_outs,
-                nm_states: settle_nm,
-                ..
-            } = self.execute_batch(settle_epoch, &[])?;
-            new_traces.extend(self.record_output_records(&settle_outs, diag_rsp));
-            new_traces.extend(self.apply_nm_states(&settle_nm));
-        }
-
-        if let Some(s3_trace) =
-            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
-        {
-            new_traces.push(s3_trace);
-        }
+        let rejection = self.finish_advance(prev_epoch, extra_ticks, rejection, &mut new_traces)?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
@@ -3061,31 +3033,43 @@ impl VirtualEcuSession {
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
 
-        if let Some(ms) = request.advance_ms
-            && ms > 1
-            && rejection.is_none()
-        {
-            let settle_epoch = self.current_epoch.saturating_add(u64::from(ms - 1));
-            let BatchExecutionResult {
-                outs: settle_outs,
-                nm_states: settle_nm,
-                ..
-            } = self.execute_batch(settle_epoch, &[])?;
-            new_traces.extend(self.record_output_records(&settle_outs, diag_rsp));
-            new_traces.extend(self.apply_nm_states(&settle_nm));
-        }
-
-        if let Some(s3_trace) =
-            self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true)
-        {
-            new_traces.push(s3_trace);
-        }
+        let extra_ticks = u64::from(request.advance_ms.unwrap_or(0).saturating_sub(1));
+        let rejection = self.finish_advance(prev_epoch, extra_ticks, rejection, &mut new_traces)?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
             uds_response: None,
             rejection,
         })
+    }
+
+    fn lin_command(
+        &mut self,
+        cmd: String,
+        advance_ms: Option<u32>,
+    ) -> Result<(Vec<TestbenchTraceEntry>, Option<String>), LocalizedText> {
+        let previous = self.current_epoch;
+        let advance = u64::from(advance_ms.unwrap_or(0));
+        let first = advance.min(SAFE_REPLAY_SPAN_MS);
+        let BatchExecutionResult {
+            outs,
+            nm_states,
+            lin_traces,
+            receipt,
+            reject,
+        } = self.execute_batch(previous.saturating_add(first), &[cmd])?;
+        let diag_rsp = self
+            .catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let mut new_traces = self.record_output_records(&outs, diag_rsp);
+        new_traces.extend(self.apply_nm_states(&nm_states));
+        new_traces.extend(lin_traces);
+        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let rejection =
+            self.finish_advance(previous, advance - first, rejection, &mut new_traces)?;
+        Ok((new_traces, rejection))
     }
 
     pub fn lin_set_slave_response(
@@ -3143,24 +3127,7 @@ impl VirtualEcuSession {
             bytes.len(),
             hex_lower
         );
-        let advance = u64::from(request.advance_ms.unwrap_or(0));
-        let target_epoch = self.current_epoch.saturating_add(advance);
-        let BatchExecutionResult {
-            outs,
-            nm_states,
-            lin_traces,
-            receipt,
-            reject,
-        } = self.execute_batch(target_epoch, &[cmd])?;
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let mut new_traces = self.record_output_records(&outs, diag_rsp);
-        new_traces.extend(self.apply_nm_states(&nm_states));
-        new_traces.extend(lin_traces);
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
         if rejection.is_none() {
             let staged = TestbenchLinStagedResponse {
                 lin_channel_id: ch.lin_channel_id,
@@ -3209,24 +3176,7 @@ impl VirtualEcuSession {
             .cloned()
             .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
         let cmd = format!("LIN_CLEAR {} {}", ch.lin_channel_id, request.frame_id);
-        let advance = u64::from(request.advance_ms.unwrap_or(0));
-        let target_epoch = self.current_epoch.saturating_add(advance);
-        let BatchExecutionResult {
-            outs,
-            nm_states,
-            lin_traces,
-            receipt,
-            reject,
-        } = self.execute_batch(target_epoch, &[cmd])?;
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let mut new_traces = self.record_output_records(&outs, diag_rsp);
-        new_traces.extend(self.apply_nm_states(&nm_states));
-        new_traces.extend(lin_traces);
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
         if rejection.is_none() {
             self.lin_staged_responses
                 .remove(&(ch.lin_channel_id, request.frame_id));
@@ -3267,24 +3217,7 @@ impl VirtualEcuSession {
             ));
         }
         let cmd = format!("LIN_WAKEUP {}", ch.lin_channel_id);
-        let advance = u64::from(request.advance_ms.unwrap_or(0));
-        let target_epoch = self.current_epoch.saturating_add(advance);
-        let BatchExecutionResult {
-            outs,
-            nm_states,
-            lin_traces,
-            receipt,
-            reject,
-        } = self.execute_batch(target_epoch, &[cmd])?;
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let mut new_traces = self.record_output_records(&outs, diag_rsp);
-        new_traces.extend(self.apply_nm_states(&nm_states));
-        new_traces.extend(lin_traces);
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
@@ -3328,24 +3261,7 @@ impl VirtualEcuSession {
             "LIN_SCHED {} {}",
             ch.comm_channel_id, request.schedule_handle
         );
-        let advance = u64::from(request.advance_ms.unwrap_or(0));
-        let target_epoch = self.current_epoch.saturating_add(advance);
-        let BatchExecutionResult {
-            outs,
-            nm_states,
-            lin_traces,
-            receipt,
-            reject,
-        } = self.execute_batch(target_epoch, &[cmd])?;
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let mut new_traces = self.record_output_records(&outs, diag_rsp);
-        new_traces.extend(self.apply_nm_states(&nm_states));
-        new_traces.extend(lin_traces);
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
@@ -3377,24 +3293,7 @@ impl VirtualEcuSession {
             .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
         let mode_token = if request.full_com { "FULL" } else { "NO" };
         let cmd = format!("LIN_MODE {} {mode_token}", ch.comm_channel_id);
-        let advance = u64::from(request.advance_ms.unwrap_or(0));
-        let target_epoch = self.current_epoch.saturating_add(advance);
-        let BatchExecutionResult {
-            outs,
-            nm_states,
-            lin_traces,
-            receipt,
-            reject,
-        } = self.execute_batch(target_epoch, &[cmd])?;
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
-        let mut new_traces = self.record_output_records(&outs, diag_rsp);
-        new_traces.extend(self.apply_nm_states(&nm_states));
-        new_traces.extend(lin_traces);
-        let rejection = format_rejection(receipt.as_ref(), reject.as_ref());
+        let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
         Ok(TestbenchTurnResult {
             snapshot: self.snapshot(freshness, stale_reason),
             new_traces,
