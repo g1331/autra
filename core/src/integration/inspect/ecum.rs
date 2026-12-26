@@ -453,19 +453,20 @@ fn inspect_default_target(
         Some("EcuMShutdownTargetSleep") => EcuMShutdownTarget::Sleep,
         _ => return Err(reject(graph, target_node, "ECUM_CONFIGURATION")),
     };
-    let sleep_ref = value(graph, target_node, "EcuMDefaultSleepModeRef", true)
-        .ok_or_else(|| reject(graph, target_node, "ECUM_CONFIGURATION"))?;
-    let Some(&sleep_id) = sleep_map.get(sleep_ref) else {
-        return Err(reject(graph, target_node, "ECUM_CONFIGURATION"));
-    };
-    let reset_ref = value(graph, target_node, "EcuMDefaultResetModeRef", true)
-        .ok_or_else(|| reject(graph, target_node, "ECUM_CONFIGURATION"))?;
-    let Some(&reset_id) = reset_map.get(reset_ref) else {
-        return Err(reject(graph, target_node, "ECUM_CONFIGURATION"));
-    };
+    let invalid = || reject(graph, target_node, "ECUM_CONFIGURATION");
+    let resolve =
+        |name: &str, modes: &BTreeMap<&str, u16>| match values(graph, target_node, name, true)
+            .as_slice()
+        {
+            [] => Ok(None),
+            [path] => modes.get(path).copied().map(Some).ok_or_else(invalid),
+            _ => Err(invalid()),
+        };
+    let sleep = resolve("EcuMDefaultSleepModeRef", sleep_map)?;
+    let reset = resolve("EcuMDefaultResetModeRef", reset_map)?;
     let mode_id = match target {
-        EcuMShutdownTarget::Sleep => sleep_id,
-        EcuMShutdownTarget::Reset => reset_id,
+        EcuMShutdownTarget::Sleep => sleep.ok_or_else(invalid)?,
+        EcuMShutdownTarget::Reset => reset.ok_or_else(invalid)?,
         EcuMShutdownTarget::Off => 0,
     };
     Ok((target, mode_id))

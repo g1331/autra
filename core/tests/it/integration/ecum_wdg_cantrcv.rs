@@ -4,7 +4,7 @@ use crate::support::ecum_wdg_cantrcv::{
     cantrcv_module_xml, ecum_module_xml, full_stack_variant, wdg_module_xml, wdgif_module_xml,
     wdgm_module_xml,
 };
-use crate::support::mainline::build;
+use crate::support::mainline::{build, change, live_pipeline_workspace, normal_validation};
 use crate::support::os_variants::{
     RES_SCHEDULER, counter_variant, file, insert_ecuc_module, insert_os, project,
 };
@@ -268,5 +268,110 @@ fn ecum_wdg_cantrcv_rejection_boundaries() {
             ),
         );
         assert_code(&s, "REFERENCE_UNRESOLVED");
+    }
+}
+
+fn shutdown_sources(
+    target: &str,
+    flex: bool,
+    sleep_ref: bool,
+    reset_ref: bool,
+) -> Vec<InputSource> {
+    let mut xml = ecum_module_xml(false, false, false, 5).replace("EcuMShutdownTargetOff", target);
+    xml = xml.replace(
+        "EcuMSleepModeId</DEFINITION-REF><VALUE>0",
+        "EcuMSleepModeId</DEFINITION-REF><VALUE>7",
+    );
+    if !flex {
+        let start = xml.find("<SHORT-NAME>Flex</SHORT-NAME>").unwrap();
+        let start = xml[..start].rfind("<ECUC-CONTAINER-VALUE>").unwrap();
+        let end = xml.rfind("      </SUB-CONTAINERS>").unwrap();
+        xml.replace_range(start..end, "");
+    }
+    let xml = xml
+        .lines()
+        .filter(|line| {
+            (sleep_ref || !line.contains("/EcuMDefaultSleepModeRef"))
+                && (reset_ref || !line.contains("/EcuMDefaultResetModeRef"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("<REFERENCE-VALUES>\n              </REFERENCE-VALUES>", "");
+    let mut sources = counter_variant(false, 65535);
+    crate::support::mainline::parameter(
+        &mut sources,
+        "OperatingSystem",
+        "OsUseResScheduler",
+        "true",
+    );
+    insert_os(&mut sources, RES_SCHEDULER);
+    insert_ecuc_module(&mut sources, &xml);
+    sources
+}
+
+#[test]
+fn ecum_shutdown_generates_without_unused_references() {
+    for (target, literal, sleep, reset, mode) in [
+        ("EcuMShutdownTargetOff", "OFF", false, false, 0),
+        ("EcuMShutdownTargetSleep", "SLEEP", true, false, 7),
+        ("EcuMShutdownTargetReset", "RESET", false, true, 256),
+    ] {
+        let sources = shutdown_sources(target, reset, sleep, reset);
+        let scratch = Scratch::new();
+        let validation = normal_validation(&sources);
+        assert!(
+            validation.status == autosar_config_core::project_model::ValidationStatus::Passed,
+            "{:?}",
+            validation.diagnostics
+        );
+        let workspace = live_pipeline_workspace(&scratch.0.join("inputs"), &sources);
+        let plan = workspace.integration_plan().unwrap();
+        let config = plan.description().ecum.as_ref().unwrap();
+        assert_eq!(config.reset_modes.is_empty(), !reset);
+        assert_eq!(config.default_shutdown_mode, mode);
+        let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
+        assert!(
+            file(&files, "generated/src/EcuM_PBcfg.c")
+                .contains(&format!("ECUM_SHUTDOWN_TARGET_{literal}"))
+        );
+    }
+}
+
+#[test]
+fn ecum_shutdown_requires_the_selected_mode_reference() {
+    for (target, sleep, reset) in [
+        ("EcuMShutdownTargetReset", true, false),
+        ("EcuMShutdownTargetSleep", false, true),
+    ] {
+        let sources = shutdown_sources(target, true, sleep, reset);
+        let errors = build(&sources).err().unwrap();
+        assert!(
+            errors.iter().any(|d| d.code == "ECUM_CONFIGURATION"
+                && d.object
+                    .as_deref()
+                    .is_some_and(|o| o.ends_with("/DefaultTarget"))),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
+fn ecum_shutdown_rejects_dangling_inactive_modes() {
+    for mode in ["Flex/Reset0", "Common/Sleep0"] {
+        let mut sources = shutdown_sources("EcuMShutdownTargetOff", true, true, true);
+        change(
+            &mut sources,
+            "ecuc.arxml",
+            &format!("/{mode}</VALUE-REF>"),
+            "/Missing</VALUE-REF>",
+        );
+        let errors = build(&sources).err().unwrap();
+        assert!(
+            errors.iter().any(|d| d.code == "REFERENCE_UNRESOLVED"
+                && d.object
+                    .as_deref()
+                    .is_some_and(|o| o.contains("/DefaultTarget"))),
+            "{errors:?}"
+        );
     }
 }
