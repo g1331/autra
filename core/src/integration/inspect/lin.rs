@@ -501,11 +501,16 @@ fn pdu_length_for(graph: &Graph, pdu_path: &str) -> Option<u8> {
         .filter(|&len| (1..=8).contains(&len))
 }
 
-fn inspect_lin_if(
-    graph: &Graph,
+// Keep the explicit NULL_SCHEDULE for reference validation, even though
+// LinIf implements handle zero implicitly and emits no table for it.
+type ScheduleTables<'a> = BTreeMap<u8, BTreeMap<u8, &'a str>>;
+
+fn inspect_lin_if<'a>(
+    graph: &'a Graph,
     lin: Option<&LinContract>,
     lin_trcv: Option<&LinTrcvContract>,
     comm_lin_channels: &BTreeMap<String, u8>,
+    tables: &mut ScheduleTables<'a>,
 ) -> Result<Option<LinIfContract>, Vec<PlanDiagnostic>> {
     let Some(module) = single_module(graph, "LinIf", "LINIF_INSTANCE_CAPACITY")? else {
         return Ok(None);
@@ -794,14 +799,17 @@ fn inspect_lin_if(
         let mut sched_nodes =
             direct_containers(graph, ch_node, "SUB-CONTAINERS", "LinIfScheduleTable");
         sched_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
-        let mut seen_handles = BTreeSet::new();
+        let channel_tables = tables.entry(comm_channel_handle).or_default();
         let mut schedules = Vec::new();
         for snode in sched_nodes {
             let handle = value(graph, snode, "LinIfScheduleTableIndex", false)
                 .and_then(crate::definitions::unsigned_integer)
                 .and_then(|v| u8::try_from(v).ok())
                 .ok_or_else(|| reject(graph, snode, "LINIF_CONFIGURATION"))?;
-            if !seen_handles.insert(handle) {
+            if channel_tables
+                .insert(handle, &graph.elements[snode].object)
+                .is_some()
+            {
                 return Err(reject(graph, snode, "LINIF_SCHEDULE_INDEX_DUPLICATE"));
             }
             let run_once = match value(graph, snode, "LinIfRunMode", false) {
@@ -889,7 +897,7 @@ fn inspect_lin_if(
 
 fn inspect_lin_sm(
     graph: &Graph,
-    lin_if: Option<&LinIfContract>,
+    tables: &ScheduleTables<'_>,
     comm_lin_channels: &BTreeMap<String, u8>,
 ) -> Result<Option<LinSMContract>, Vec<PlanDiagnostic>> {
     let Some(module) = single_module(graph, "LinSM", "LINSM_INSTANCE_CAPACITY")? else {
@@ -940,13 +948,6 @@ fn inspect_lin_sm(
         "LINSM_CONFIGURATION",
     )?;
 
-    let lin_if_schedules: BTreeMap<&str, u8> = lin_if
-        .into_iter()
-        .flat_map(|c| c.channels.iter())
-        .flat_map(|ch| ch.schedules.iter())
-        .map(|s| (s.path.as_str(), s.handle))
-        .collect();
-
     let mut ch_nodes = direct_containers(graph, cfg_set, "SUB-CONTAINERS", "LinSMChannel");
     ch_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
     if ch_nodes.is_empty() {
@@ -987,32 +988,31 @@ fn inspect_lin_sm(
         let mut sch_nodes = direct_containers(graph, node, "SUB-CONTAINERS", "LinSMSchedule");
         sch_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
         let mut schedules = Vec::with_capacity(sch_nodes.len());
-        let mut max_schedule_index = 0u8;
+        let channel_tables = tables.get(&comm_channel_handle);
+        let max_schedule_index = channel_tables
+            .and_then(|t| t.keys().next_back())
+            .copied()
+            .unwrap_or(0);
+        let mut seen_indices = BTreeSet::new();
         for snode in sch_nodes {
             let index = value(graph, snode, "LinSMScheduleIndex", false)
                 .and_then(crate::definitions::unsigned_integer)
                 .and_then(|v| u8::try_from(v).ok())
                 .ok_or_else(|| reject(graph, snode, "LINSM_CONFIGURATION"))?;
+            if !seen_indices.insert(index) {
+                return Err(reject(graph, snode, "LINSM_SCHEDULE_INDEX_DUPLICATE"));
+            }
             let target = value(graph, snode, "LinSMScheduleIndexRef", true)
                 .ok_or_else(|| reject(graph, snode, "LINSM_SCHEDULE_REF"))?;
-            if index != 0 && !lin_if_schedules.contains_key(target) {
+            // ECUC_LinSM_00001: LinSM forwards the numerical index to LinIf.
+            if channel_tables.and_then(|t| t.get(&index)).copied() != Some(target) {
                 return Err(reject(graph, snode, "LINSM_SCHEDULE_REF"));
             }
-            max_schedule_index = max_schedule_index.max(index);
             schedules.push(LinSMScheduleContract {
                 path: graph.elements[snode].object.clone(),
                 index,
                 schedule_table_path: target.to_owned(),
             });
-        }
-        if let Some(ch_if) = lin_if.and_then(|c| {
-            c.channels
-                .iter()
-                .find(|ch| ch.comm_channel_handle == comm_channel_handle)
-        }) {
-            for sched in &ch_if.schedules {
-                max_schedule_index = max_schedule_index.max(sched.handle);
-            }
         }
         channels.push(LinSMChannelContract {
             path: graph.elements[node].object.clone(),
@@ -1062,8 +1062,15 @@ pub(in crate::integration) fn inspect(
 
     let lin = inspect_lin(graph, &wakeup_sources)?;
     let lin_trcv = inspect_lin_trcv(graph, &wakeup_sources)?;
-    let lin_if = inspect_lin_if(graph, lin.as_ref(), lin_trcv.as_ref(), &comm_lin_channels)?;
-    let lin_sm = inspect_lin_sm(graph, lin_if.as_ref(), &comm_lin_channels)?;
+    let mut tables = ScheduleTables::new();
+    let lin_if = inspect_lin_if(
+        graph,
+        lin.as_ref(),
+        lin_trcv.as_ref(),
+        &comm_lin_channels,
+        &mut tables,
+    )?;
+    let lin_sm = inspect_lin_sm(graph, &tables, &comm_lin_channels)?;
 
     Ok(LinStackContract {
         lin,
