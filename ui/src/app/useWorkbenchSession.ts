@@ -65,6 +65,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const commFocusSeq = useRef(0);
   const testbenchFocusSeq = useRef(0);
   const ldfPreviewSeq = useRef(0);
+  const ldfPickerSeq = useRef(0);
   const liveUdsMeta = useRef<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>(null);
 
   const applyCapabilities = useCallback(
@@ -444,6 +445,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     commFocusSeq,
     testbenchFocusSeq,
     ldfPreviewSeq,
+    ldfPickerSeq,
     liveUdsMeta,
     pendingGuard,
     pendingReplacement,

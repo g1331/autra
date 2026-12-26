@@ -19,8 +19,9 @@ import { buildDbcDeltaModalData } from './fixtures/ui-states/views-advanced.mjs'
 import { buildGatewayProjection } from './fixtures/ui-states/views-basic.mjs';
 import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
 
-const native = vi.hoisted(() => ({ invoke: vi.fn() }));
+const native = vi.hoisted(() => ({ invoke: vi.fn(), openDialog: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: native.openDialog, save: vi.fn() }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     setTitle: vi.fn().mockResolvedValue(undefined),
@@ -101,6 +102,7 @@ beforeEach(() => {
   localStorage.clear();
   previewLanguage('zh-CN');
   native.invoke.mockReset();
+  native.openDialog.mockReset();
 });
 
 afterEach(() => {
@@ -735,6 +737,193 @@ describe('Bug 2: linActions persists ldfPreviewSeq across renders and clears bus
     );
     expect(partialCheckbox.disabled).toBe(false);
     expect(channelInput.disabled).toBe(false);
+  });
+
+  test.each([
+    { settle: 'fulfill', timing: 'during' },
+    { settle: 'reject', timing: 'during' },
+    { settle: 'reject', timing: 'after' },
+    { settle: 'fulfill', timing: 'after' },
+  ])(
+    'deferred chooseLdfFile picker that $settle(s) $timing applyLdfImport is completely discarded',
+    async ({ settle, timing }) => {
+      const pickerDeferred = Promise.withResolvers();
+      const applyDeferred = Promise.withResolvers();
+      let previewCalls = 0;
+
+      const previewPayload = {
+        revision: 'rev-a',
+        canApply: true,
+        hasChanges: true,
+        requiresPartialImportConfirmation: true,
+        files: [{ path: 'lin_A.arxml', changed: true, before: null, after: '<A/>' }],
+      };
+      const applyOutcome = {
+        workspace: mockWorkspace({ dirty: true, integrationCandidate: false }),
+        projection: {
+          workspaceEpoch: 'epoch-1',
+          inputFingerprint: '1:2',
+          definitionFingerprint: 'defs',
+          release: 'R24-11',
+          profile: 'singlecore-ecu-v1',
+          sources: [],
+          objects: [],
+          fields: [],
+          references: [],
+          diagnostics: [],
+          validation: [],
+          issues: [],
+          capabilities: [],
+          extensionDefinitions: [],
+          acceptedExtensionDefinitions: [],
+          dirty: true,
+        },
+        linProjection: { workspaceRevision: 2, channels: [] },
+        stats: {
+          channelName: 'LinA',
+          linIfChannelPath: '/LinA/LinIf/LinA',
+          changedFiles: ['lin_A.arxml'],
+          frameCount: 2,
+          scheduleTableCount: 1,
+        },
+        historyDepth: 1,
+      };
+
+      const result = await mountWithWorkspace((command, _args, fp, caps) => {
+        if (command === 'preview_ldf_import') {
+          previewCalls += 1;
+          return okReply(previewPayload, fp, caps);
+        }
+        if (command === 'apply_ldf_import') {
+          return applyDeferred.promise;
+        }
+        return okReply(null, fp, caps);
+      });
+
+      act(() => result.current.openLdfImport());
+      const confirmedReq = {
+        ...emptyLdfImportRequest(),
+        ldfPath: '/tmp/a.ldf',
+        allowPartialImport: true,
+      };
+      await act(async () => {
+        await result.current.previewLdfImport(confirmedReq);
+      });
+      expect(previewCalls).toBe(1);
+
+      // Launch chooseLdfFile with a suspended picker promise
+      native.openDialog.mockReturnValueOnce(pickerDeferred.promise);
+      let pickerPromise;
+      act(() => {
+        pickerPromise = result.current.chooseLdfFile();
+      });
+
+      // Start applyLdfImport before picker settles
+      let applyPromise;
+      act(() => {
+        applyPromise = result.current.applyLdfImport();
+      });
+      expect(result.current.busy).toEqual(message('activity.applyLdfImport'));
+
+      const settlePicker = async () => {
+        if (settle === 'fulfill') {
+          pickerDeferred.resolve('/tmp/b.ldf');
+        } else {
+          pickerDeferred.reject(new Error('picker crashed'));
+        }
+        await pickerPromise;
+      };
+
+      const finishApply = async () => {
+        applyDeferred.resolve(
+          okReply(applyOutcome, '1:1', { ...baseCaps, hasWorkspace: true, fingerprint: '1:2' }),
+        );
+        await applyPromise;
+      };
+
+      if (timing === 'during') {
+        await act(async () => {
+          await settlePicker();
+        });
+        // Apply must remain busy, no error notice, no second preview, request untouched
+        expect(result.current.busy).toEqual(message('activity.applyLdfImport'));
+        expect(result.current.notice).toBeNull();
+        expect(result.current.ldfImportRequest.ldfPath).toBe('/tmp/a.ldf');
+        expect(previewCalls).toBe(1);
+
+        await act(async () => {
+          await finishApply();
+        });
+      } else {
+        await act(async () => {
+          await finishApply();
+        });
+        expect(result.current.busy).toBeNull();
+        expect(result.current.ldfImportOpen).toBe(false);
+        expect(result.current.notice?.tone).toBe('success');
+
+        await act(async () => {
+          await settlePicker();
+        });
+      }
+
+      // Final invariants for all 4 completion paths
+      expect(result.current.busy).toBeNull();
+      expect(result.current.ldfImportOpen).toBe(false);
+      expect(result.current.notice?.tone).toBe('success');
+      expect(result.current.ldfImportRequest.ldfPath).toBe('/tmp/a.ldf');
+      expect(previewCalls).toBe(1);
+    },
+  );
+
+  test('overlapping chooseLdfFile calls discard an earlier picker when a newer picker cancels', async () => {
+    const picker1 = Promise.withResolvers();
+    const picker2 = Promise.withResolvers();
+    let previewCalls = 0;
+
+    const result = await mountWithWorkspace((command, _args, fp, caps) => {
+      if (command === 'preview_ldf_import') {
+        previewCalls += 1;
+        return okReply(
+          {
+            revision: 'rev-overlap',
+            canApply: true,
+            hasChanges: true,
+            requiresPartialImportConfirmation: false,
+            files: [{ path: 'lin.arxml', changed: true, before: null, after: '<L/>' }],
+          },
+          fp,
+          caps,
+        );
+      }
+      return okReply(null, fp, caps);
+    });
+
+    act(() => result.current.openLdfImport());
+    act(() => result.current.updateLdfImportRequest({ ldfPath: '/tmp/initial.ldf' }));
+
+    native.openDialog.mockReturnValueOnce(picker1.promise).mockReturnValueOnce(picker2.promise);
+    let p1;
+    let p2;
+    act(() => {
+      p1 = result.current.chooseLdfFile();
+      p2 = result.current.chooseLdfFile();
+    });
+
+    // Newer picker is cancelled (returns null) -> preserves initial.ldf
+    await act(async () => {
+      picker2.resolve(null);
+      await p2;
+    });
+    expect(result.current.ldfImportRequest.ldfPath).toBe('/tmp/initial.ldf');
+
+    // Older picker resolves late with a stale file -> must be ignored
+    await act(async () => {
+      picker1.resolve('/tmp/stale.ldf');
+      await p1;
+    });
+    expect(result.current.ldfImportRequest.ldfPath).toBe('/tmp/initial.ldf');
+    expect(previewCalls).toBe(0);
   });
 });
 

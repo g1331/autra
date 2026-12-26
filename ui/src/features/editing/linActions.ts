@@ -83,6 +83,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
   const setBusy = field('busy');
   const setNotice = field('notice');
   const ldfPreviewSeq = session.ldfPreviewSeq ?? { current: 0 };
+  const ldfPickerSeq = session.ldfPickerSeq ?? { current: 0 };
 
   async function loadLinProjection(): Promise<LinCommunicationProjection | null> {
     if (!native || !capabilitiesRef.current?.hasWorkspace || !stateRef.current.workspace) {
@@ -224,6 +225,16 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
 
   async function chooseLdfFile() {
     if (!native || stateRef.current.busy || running.current) return;
+    const generation = epoch.current;
+    const seq = ldfPreviewSeq.current;
+    const pickerSeq = ++ldfPickerSeq.current;
+    const isStale = () =>
+      generation !== epoch.current ||
+      seq !== ldfPreviewSeq.current ||
+      pickerSeq !== ldfPickerSeq.current ||
+      running.current ||
+      !stateRef.current.ldfImportOpen ||
+      !stateRef.current.workspace;
     try {
       const defaultPath = session.capabilitiesRef.current?.dialogDirectories?.dbc ?? undefined;
       const picked = await openNativeDialog(
@@ -235,7 +246,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
         },
         Boolean(session.capabilitiesRef.current?.verificationMode),
       );
-      if (running.current) return;
+      if (isStale()) return;
       if (typeof picked !== 'string' || !picked.trim()) {
         // Cancel preserves previous path, options, and preview state.
         return;
@@ -251,6 +262,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       });
       await previewLdfImport(nextRequest);
     } catch (error) {
+      if (isStale()) return;
       setNotice({
         tone: 'error',
         text: composedMessage('workflow.ldf.errorChooseFile', { error: errorText(error) }),
