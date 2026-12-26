@@ -120,6 +120,34 @@ pub struct AssemblyTask {
     pub extended: bool,
     pub os_events: Vec<String>,
     pub reserved_positions: Vec<u32>,
+    pub priority: Option<u32>,
+    pub is_owner: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum EventBindingMode {
+    MustBind,
+    DirectlyInvoked,
+    NeedsConfirmation,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct CompatibleTimingSource {
+    pub source: String,
+    pub os_event: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct CompatibleTaskOption {
+    pub task: String,
+    pub os_events: Vec<String>,
+    pub timing_sources: Vec<CompatibleTimingSource>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
@@ -140,6 +168,12 @@ pub struct InstanceEvent {
     pub os_event: Option<String>,
     pub position: Option<u32>,
     pub timing_source: Option<String>,
+    pub binding_mode: EventBindingMode,
+    pub compatible_tasks: Vec<String>,
+    pub compatible_task_options: Vec<CompatibleTaskOption>,
+    pub can_create_compatible_task: bool,
+    pub can_configure_in_os: bool,
+    pub compatibility_reason: Option<LocalizedText>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
@@ -239,6 +273,10 @@ pub enum AssemblyChange {
     Unbind {
         instance: String,
         event: String,
+    },
+    AddTask {
+        name: String,
+        priority: u32,
     },
 }
 

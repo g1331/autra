@@ -1125,7 +1125,7 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
     );
     expect(tbView.container.querySelectorAll('select')).toHaveLength(0);
 
-    // Check added NM CSS sections contain zero hardcoded hex colors
+    // Check added NM CSS sections contain zero hardcoded hex colors (anchored on real selectors)
     const commCss = fs.readFileSync(
       path.join(__dirname, '../src/features/views/CommunicationView.css'),
       'utf8',
@@ -1134,10 +1134,24 @@ describe('#774 PR-5 Network Management Workbench & HostBatchV3 Testbench (12 Cou
       path.join(__dirname, '../src/features/views/TestbenchView.css'),
       'utf8',
     );
-    const commNmCss = commCss.slice(commCss.indexOf('comm-subtabs'));
-    const tbNmCss = tbCss.slice(tbCss.indexOf('tb-nm-console'));
-    expect(commNmCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
-    expect(tbNmCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    const assertNoRawHexInSection = (css, marker, expectedSelector) => {
+      const idx = css.indexOf(marker);
+      expect(idx, `expected CSS marker "${marker}" to exist`).toBeGreaterThanOrEqual(0);
+      const section = css.slice(idx);
+      expect(section.length).toBeGreaterThanOrEqual(50);
+      expect(section).toContain(expectedSelector);
+      expect(section).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    };
+    assertNoRawHexInSection(commCss, '.comm-nm-panel', '.comm-nm');
+    assertNoRawHexInSection(tbCss, '.tb-nm-stepper', '.tb-nm');
+    expect(() =>
+      assertNoRawHexInSection(
+        '.comm-nm-panel { color: #ff0000; background: var(--surface); padding: 8px; }',
+        '.comm-nm-panel',
+        '.comm-nm',
+      ),
+    ).toThrow();
+    expect(() => assertNoRawHexInSection(commCss, 'nonexistent-marker', '.comm-nm')).toThrow();
 
     // Verify model builds cleanly for dual-channel NM without throwing
     const commModel = buildCommunicationModel(projection, null, [], new Map(), new Map());

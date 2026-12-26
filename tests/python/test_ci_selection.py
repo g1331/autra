@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -394,6 +395,64 @@ class ExtendedFuzzTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, passed, result.stderr)
                 if not passed:
                     self.assertIn("Extended checks did not pass", result.stderr)
+
+
+class WindowsDesktopCacheTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/checks.yml"
+        cls.steps = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["desktop-windows"]["steps"]
+
+    def test_restore_and_final_save_share_cargo_cache(self):
+        restore, save = [s for s in self.steps if s.get("uses", "").startswith("actions/cache")]
+        self.assertRegex(restore["uses"], r"^actions/cache/restore@[0-9a-f]{40}$")
+        self.assertEqual(restore["id"], "desktop-cargo-cache")
+        self.assertEqual(restore["with"]["path"].splitlines(), ["~/.cargo/registry", "~/.cargo/git", "target"])
+        self.assertEqual(
+            restore["with"]["key"],
+            "desktop-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', 'src-tauri/Cargo.toml') }}",
+        )
+        self.assertEqual(
+            restore["with"]["restore-keys"].splitlines(),
+            ["desktop-cargo-windows-", "core-cargo-windows-", "native-cargo-windows-"],
+        )
+        self.assertEqual(save["uses"], restore["uses"].replace("/restore@", "/save@"))
+        self.assertEqual(save["with"]["path"], restore["with"]["path"])
+        self.assertEqual(save["with"]["key"], "${{ steps.desktop-cargo-cache.outputs.cache-primary-key }}")
+        self.assertIs(save, self.steps[-1])
+        checks = self.steps[self.steps.index(restore) + 1 : -1]
+        for prefix in (
+            "just fmt", "git diff", "just ipc-check", "npm run build",
+            "cargo test", "cargo build", "cargo clippy",
+        ):
+            with self.subTest(command=prefix):
+                check, = [s for s in checks if s.get("run", "").startswith(prefix)]
+                self.assertNotIn("if", check)
+                self.assertNotIn("continue-on-error", check)
+
+    def test_save_requires_default_branch_push_and_primary_miss(self):
+        # Match only these comparisons, preserving the implicit success() guard.
+        gate = re.fullmatch(
+            r"github\.event_name == '([^']+)' && "
+            r"\(github\.ref == '([^']+)' \|\| github\.ref == '([^']+)'\) && "
+            r"steps\.desktop-cargo-cache\.outputs\.cache-hit != '([^']+)'",
+            self.steps[-1]["if"],
+        )
+        self.assertIsNotNone(gate)
+        required_event, first, second, exact_hit = gate.groups()
+        master = "refs/heads/master"
+        for event, ref, hit, expected in (
+            ("push", master, "", True),
+            ("push", "refs/heads/main", "false", True),
+            ("push", master, "true", False),
+            ("push", "refs/heads/topic", "", False),
+            ("workflow_dispatch", master, "", False),
+            ("pull_request", master, "", False),  # Isolate the event check regardless of fork status.
+            ("pull_request", "refs/pull/1/merge", "", False),
+        ):
+            with self.subTest(event=event, ref=ref, hit=hit):
+                allowed = event == required_event and ref in (first, second) and hit != exact_hit
+                self.assertEqual(allowed, expected)
 
 
 if __name__ == "__main__":

@@ -368,6 +368,48 @@ test_empty_group_rejected_and_disabled_det_stays_silent(void)
     Adc_DeInit();
 }
 
+static void
+check_circular(uint16 size, uint16 rounds)
+{
+    Adc_GroupConfigType group  = test_groups[1];
+    Adc_ConfigType      cfg    = test_config;
+    Adc_ValueGroupType  buf[3] = {0u, 0u, 0u};
+    Adc_ValueGroupType  sample = 0u;
+    group.stream_num_samples   = size;
+    group.notification         = on_group_done;
+    cfg.groups                 = &group;
+    cfg.group_count            = 1u;
+    Adc_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, Adc_SetupResultBuffer(1u, buf));
+    Adc_EnableGroupNotification(1u);
+    Adc_StartGroupConversion(1u);
+    for (uint16 i = 1u; i <= rounds; ++i)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Adc_HostSetChannelValue(2u, i));
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Adc_HostCompleteGroupConversion(1u));
+        TEST_ASSERT_EQUAL_UINT8(((i % size) == 0u) ? ADC_STREAM_COMPLETED : ADC_COMPLETED, Adc_GetGroupStatus(1u));
+        const unsigned notifications = (unsigned)i / size;
+        TEST_ASSERT_EQUAL_UINT(notifications, obs.notif_count);
+        TEST_ASSERT_EQUAL_UINT16(i, buf[(i - 1u) % size]);
+        TEST_ASSERT_EQUAL_UINT8(E_OK, Adc_ReadGroup(1u, &sample));
+        TEST_ASSERT_EQUAL_UINT16(i, sample);
+    }
+    Adc_StopGroupConversion(1u);
+    Adc_DeInit();
+}
+
+static void
+test_circular_single_sample(void)
+{
+    check_circular(1u, 4u);
+}
+
+static void
+test_circular_three_samples(void)
+{
+    check_circular(3u, 7u);
+}
+
 int
 main(void)
 {
@@ -379,5 +421,7 @@ main(void)
     RUN_TEST(test_notifications_do_not_replay_or_survive_stop);
     RUN_TEST(test_linear_stream_layout_read_and_restart);
     RUN_TEST(test_empty_group_rejected_and_disabled_det_stays_silent);
+    RUN_TEST(test_circular_three_samples);
+    RUN_TEST(test_circular_single_sample);
     return UNITY_END();
 }

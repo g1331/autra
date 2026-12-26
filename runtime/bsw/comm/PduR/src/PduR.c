@@ -276,58 +276,6 @@ PduR_Cancel(const PduR_CancelRouteType *routes, uint16 count, PduIdType id)
 }
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"
-
-#if defined(ECU_LINIF_ENABLED) && (ECU_LINIF_ENABLED == STD_ON)
-#define PDUR_START_SEC_CODE
-#include "PduR_MemMap.h"
-PDUR_CODE void
-PduR_LinIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
-{
-    PduR_CanIfRxIndication(RxPduId, PduInfoPtr);
-}
-
-PDUR_CODE void
-PduR_LinIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result)
-{
-    const PduR_PBConfigType *config = PduR_Configuration();
-    if (config != NULL_PTR)
-    {
-        uint16 i;
-        for (i = 0u; i < config->transmit_count; ++i)
-        {
-            const PduR_TxRouteType *route = &config->transmit[i];
-            if ((route->lower_module == PDUR_LO_LINIF) && (route->lower == TxPduId))
-            {
-                route->confirmation(route->upper, result);
-                break;
-            }
-        }
-    }
-}
-
-PDUR_CODE Std_ReturnType
-PduR_LinIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr)
-{
-    const PduR_PBConfigType *config = PduR_Configuration();
-    Std_ReturnType           result = E_NOT_OK;
-    if ((config != NULL_PTR) && (PduInfoPtr != NULL_PTR))
-    {
-        uint16 i;
-        for (i = 0u; i < config->transmit_count; ++i)
-        {
-            const PduR_TxRouteType *route = &config->transmit[i];
-            if ((route->lower_module == PDUR_LO_LINIF) && (route->lower == TxPduId) && (route->trigger != NULL_PTR))
-            {
-                result = route->trigger(route->upper, PduInfoPtr);
-                break;
-            }
-        }
-    }
-    return result;
-}
-#define PDUR_STOP_SEC_CODE
-#include "PduR_MemMap.h"
-#endif
 #endif
 #endif
 
