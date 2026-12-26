@@ -1567,6 +1567,21 @@ class TestEntrypointPlacementTests(unittest.TestCase):
             self.assertTrue(any("final top-level statement" in e for e in errors), errors)
             self.assertTrue(any("LateTests" in e for e in errors), errors)
 
+            trailing_reg = Path(temporary) / "test_bad_registration.py"
+            trailing_reg.write_text(
+                "import unittest\n\n"
+                "class DynamicTests(unittest.TestCase):\n"
+                "    pass\n\n"
+                "if __name__ == '__main__':\n"
+                "    unittest.main()\n\n"
+                "for _name in ('a', 'b'):\n"
+                "    setattr(DynamicTests, f'test_{_name}', lambda self: None)\n",
+                encoding="utf-8",
+            )
+            reg_errors = _misplaced_unittest_main_errors(trailing_reg)
+            self.assertEqual(len(reg_errors), 1, reg_errors)
+            self.assertTrue(any("final top-level statement" in e for e in reg_errors), reg_errors)
+
 
 if __name__ == "__main__":
     unittest.main()

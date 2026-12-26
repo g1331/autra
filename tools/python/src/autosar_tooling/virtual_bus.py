@@ -16,6 +16,8 @@ from types import TracebackType
 from typing import Any, Self
 
 PROTOCOL_ID = "autra-vbus-v1"
+_monotonic = time.monotonic
+_sleep = time.sleep
 
 
 @dataclass
@@ -260,10 +262,15 @@ class AutraTcpBus:
         def pad8(raw: bytes) -> bytes:
             return raw + bytes([padding]) * max(0, 8 - len(raw))
 
+        reserved_st_min_fallback = False
+
         def wait_for_fc() -> tuple[int, float]:
-            fc_deadline = time.monotonic() + timeout
+            nonlocal reserved_st_min_fallback
+            # Explicit fixed per-grant deadline: WAIT (0x31) frames do not extend
+            # waiting indefinitely beyond the caller-supplied timeout.
+            fc_deadline = _monotonic() + timeout
             while True:
-                remaining = fc_deadline - time.monotonic()
+                remaining = fc_deadline - _monotonic()
                 if remaining <= 0:
                     raise TimeoutError("Timed out waiting for ISO-TP Flow Control (CTS) frame")
                 frame = self.recv(timeout=remaining)
@@ -280,13 +287,16 @@ class AutraTcpBus:
                     block_size = frame.data[1]
                     st_min_raw = frame.data[2]
                     if st_min_raw <= 0x7F:
-                        st_min_s = st_min_raw / 1000.0
+                        decoded_st_min_s = st_min_raw / 1000.0
                     elif 0xF1 <= st_min_raw <= 0xF9:
-                        st_min_s = (st_min_raw - 0xF0) / 10000.0
+                        decoded_st_min_s = (st_min_raw - 0xF0) / 10000.0
                     else:
-                        # ISO 15765-2 Table 18: reserved STmin values default to maximum (127 ms).
-                        st_min_s = 0.127
-                    return block_size, st_min_s
+                        # ISO 15765-2:2016 Table 20 / §9.6.5.5: reserved STmin values
+                        # force the 127 ms maximum fallback for the remainder of the message.
+                        reserved_st_min_fallback = True
+                        decoded_st_min_s = 0.127
+                    effective_st_min_s = 0.127 if reserved_st_min_fallback else decoded_st_min_s
+                    return block_size, effective_st_min_s
                 if flow_status == 0x1:
                     # FlowStatus WAIT (0x31): keep waiting for a subsequent Flow Control frame.
                     continue
@@ -309,12 +319,16 @@ class AutraTcpBus:
             offset = 6
             seq = 1
             sent_in_block = 0
+            last_cf_sent_at: float | None = None
             while offset < total:
-                if st_min_s > 0 and sent_in_block > 0:
-                    time.sleep(st_min_s)
+                if last_cf_sent_at is not None and st_min_s > 0.0:
+                    remaining = st_min_s - (_monotonic() - last_cf_sent_at)
+                    if remaining > 0.0:
+                        _sleep(remaining)
                 chunk = payload[offset : offset + 7]
                 cf = pad8(bytes([0x20 | (seq & 0x0F)]) + chunk)
                 self.send(CanMessage(arbitration_id=req_id, data=cf, is_extended_id=extended))
+                last_cf_sent_at = _monotonic()
                 offset += len(chunk)
                 seq = (seq + 1) & 0x0F
                 sent_in_block += 1
@@ -323,11 +337,11 @@ class AutraTcpBus:
                     sent_in_block = 0
 
         # Receive Single Frame or First Frame + send Flow Control CTS + collect Consecutive Frames.
-        deadline = time.monotonic() + timeout
+        deadline = _monotonic() + timeout
         expected_len: int | None = None
         reassembled = bytearray()
-        while time.monotonic() < deadline:
-            frame = self.recv(timeout=max(0.01, deadline - time.monotonic()))
+        while _monotonic() < deadline:
+            frame = self.recv(timeout=max(0.01, deadline - _monotonic()))
             if frame is None or frame.arbitration_id != rsp_id or not frame.data:
                 continue
             pci_type = frame.data[0] & 0xF0

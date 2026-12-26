@@ -14,7 +14,9 @@ import threading
 import time
 import unittest
 from typing import Any
+from unittest.mock import patch
 
+from autosar_tooling import virtual_bus
 from autosar_tooling.virtual_bus import PROTOCOL_ID, AutraTcpBus, CanMessage
 
 
@@ -408,6 +410,142 @@ class VirtualBusBridgeTests(unittest.TestCase):
             assert second is not None
             self.assertEqual(second.data, b"\x01\x02\x03\x04")
         self.assertEqual(self.server.total_connections, 2)
+
+
+class _SimulatedClockBus(AutraTcpBus):
+    """In-memory AutraTcpBus double driven by a deterministic simulated monotonic clock."""
+
+    def __init__(self, rx_script: list[tuple[float, CanMessage]]) -> None:
+        self.channel = 0
+        self.now = 0.0
+        self.sleep_calls: list[float] = []
+        self.tx_log: list[tuple[float, CanMessage]] = []
+        self._rx_script = list(rx_script)
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleep_calls.append(seconds)
+        self.now += seconds
+
+    def send(self, msg: Any, timeout: float | None = None) -> None:
+        _ = timeout
+        self.tx_log.append((self.now, msg))
+
+    def recv(self, timeout: float | None = 1.0) -> CanMessage | None:
+        _ = timeout
+        if not self._rx_script:
+            return None
+        advance_s, frame = self._rx_script.pop(0)
+        self.now += advance_s
+        return frame
+
+
+class IsotpTimingTests(unittest.TestCase):
+    def _run_exchange(
+        self,
+        bus: _SimulatedClockBus,
+        payload: bytes,
+        *,
+        timeout: float = 3.0,
+    ) -> tuple[bytes, list[tuple[float, CanMessage]]]:
+        start_idx = len(bus.tx_log)
+        with (
+            patch.object(virtual_bus, "_monotonic", side_effect=bus.monotonic),
+            patch.object(virtual_bus, "_sleep", side_effect=bus.sleep),
+        ):
+            rsp = bus.send_uds_isotp(0x700, 0x708, payload, timeout=timeout)
+        sent = bus.tx_log[start_idx:]
+        cfs = [(ts, msg) for ts, msg in sent if msg.data and (msg.data[0] & 0xF0) == 0x20]
+        return rsp, cfs
+
+    def test_cross_block_stmin_waits_remaining_time_on_fast_cts_grant(self) -> None:
+        # 20 B = FF(6) + CF1(7) + CF2(7); BS=1, STmin=0x14 (20 ms).
+        # CTS2 arrives 1 ms after CF1 -> CF2 must wait the remaining 19 ms and transmit at 20 ms.
+        payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(17))
+        bus = _SimulatedClockBus(
+            rx_script=[
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.001, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+            ]
+        )
+        rsp, cfs = self._run_exchange(bus, payload)
+        self.assertEqual(rsp, bytes([0x6E, 0xF1, 0x90]))
+        self.assertEqual(len(cfs), 2)
+        self.assertAlmostEqual(cfs[0][0], 0.0, places=6)
+        self.assertAlmostEqual(cfs[1][0], 0.020, places=6)
+        self.assertEqual(len(bus.sleep_calls), 1)
+        self.assertAlmostEqual(bus.sleep_calls[0], 0.019, places=6)
+
+    def test_cross_block_stmin_does_not_sleep_when_slow_cts_already_elapsed_stmin(self) -> None:
+        # BS=1, STmin=0x14 (20 ms); CTS2 arrives 25 ms after CF1 -> CF2 sends immediately at 25 ms.
+        payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(17))
+        bus = _SimulatedClockBus(
+            rx_script=[
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.025, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+            ]
+        )
+        rsp, cfs = self._run_exchange(bus, payload)
+        self.assertEqual(rsp, bytes([0x6E, 0xF1, 0x90]))
+        self.assertEqual(len(cfs), 2)
+        self.assertAlmostEqual(cfs[0][0], 0.0, places=6)
+        self.assertAlmostEqual(cfs[1][0], 0.025, places=6)
+        self.assertEqual(bus.sleep_calls, [])
+
+    def test_reserved_stmin_fallback_is_sticky_within_message_and_resets_next_message(self) -> None:
+        # 34 B = FF(6) + CF1(7) + CF2(7) + CF3(7) + CF4(7); 2 blocks of BS=2.
+        # CTS1 carries reserved STmin=0x80 (-> 127 ms); CTS2 carries 0x00, which MUST stay at 127 ms.
+        payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(31))
+        self.assertEqual(len(payload), 34)
+        bus = _SimulatedClockBus(
+            rx_script=[
+                # First segmented message: reserved 0x80 then 0x00
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x80, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+                # Second fresh segmented message: 0x00 then 0x00 -> no sticky fallback
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+            ]
+        )
+        rsp1, cfs1 = self._run_exchange(bus, payload)
+        self.assertEqual(rsp1, bytes([0x6E, 0xF1, 0x90]))
+        self.assertEqual(len(cfs1), 4)
+        self.assertAlmostEqual(cfs1[1][0] - cfs1[0][0], 0.127, places=6)
+        self.assertAlmostEqual(cfs1[2][0] - cfs1[1][0], 0.127, places=6)
+        self.assertAlmostEqual(cfs1[3][0] - cfs1[2][0], 0.127, places=6)
+
+        sleeps_before_second = len(bus.sleep_calls)
+        rsp2, cfs2 = self._run_exchange(bus, payload)
+        self.assertEqual(rsp2, bytes([0x6E, 0xF1, 0x90]))
+        self.assertEqual(len(cfs2), 4)
+        self.assertEqual(len(bus.sleep_calls), sleeps_before_second)
+        self.assertAlmostEqual(cfs2[3][0] - cfs2[0][0], 0.0, places=6)
+
+    def test_valid_stmin_updates_on_subsequent_cts_when_fallback_not_active(self) -> None:
+        # 34 B = 4 CFs, BS=2: CTS1 STmin=0x0A (10 ms) -> CTS2 STmin=0x00 (0 ms).
+        payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(31))
+        bus = _SimulatedClockBus(
+            rx_script=[
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x0A, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
+                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+            ]
+        )
+        rsp, cfs = self._run_exchange(bus, payload)
+        self.assertEqual(rsp, bytes([0x6E, 0xF1, 0x90]))
+        self.assertEqual(len(cfs), 4)
+        self.assertAlmostEqual(cfs[0][0], 0.0, places=6)
+        self.assertAlmostEqual(cfs[1][0], 0.010, places=6)
+        self.assertAlmostEqual(cfs[2][0], 0.010, places=6)
+        self.assertAlmostEqual(cfs[3][0], 0.010, places=6)
+        self.assertEqual(len(bus.sleep_calls), 1)
+        self.assertAlmostEqual(bus.sleep_calls[0], 0.010, places=6)
 
 
 if __name__ == "__main__":
