@@ -103,8 +103,48 @@ export function LinChannelPane({
   const [newSlotDelayText, setNewSlotDelayText] = useState<string>('10');
   const [newSlotDelayError, setNewSlotDelayError] = useState<string | null>(null);
 
+  const activeSchedule: LinScheduleTableProjection | null =
+    scheduleChoiceRequired || staleSchedulePath
+      ? (channel.schedules.find((s) => s.path === selectedSchedulePath) ?? null)
+      : (channel.schedules.find((s) => s.path === selectedSchedulePath) ??
+        channel.schedules.find((s) => !s.isNullSchedule) ??
+        channel.schedules[0] ??
+        null);
+  const activeSchedulePath = activeSchedule?.path ?? '';
+  const [trackedSchedulePath, setTrackedSchedulePath] = useState<string>(activeSchedulePath);
+  const activeEntryPaths = useMemo(
+    () => new Set((activeSchedule?.entries ?? []).map((entry) => entry.path)),
+    [activeSchedule],
+  );
+
+  // Clear local delay drafts when the active schedule switches, or prune orphaned entry keys
+  // after slot deletion / reorder / projection refresh.
+  if (activeSchedulePath !== trackedSchedulePath) {
+    setTrackedSchedulePath(activeSchedulePath);
+    if (Object.keys(delayDrafts).length) setDelayDrafts({});
+    if (Object.keys(delayErrors).length) setDelayErrors({});
+    if (Object.keys(delayEquivNotes).length) setDelayEquivNotes({});
+  } else if (
+    Object.keys(delayDrafts).some((path) => !activeEntryPaths.has(path)) ||
+    Object.keys(delayErrors).some((path) => !activeEntryPaths.has(path)) ||
+    Object.keys(delayEquivNotes).some((path) => !activeEntryPaths.has(path))
+  ) {
+    setDelayDrafts((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([path]) => activeEntryPaths.has(path))),
+    );
+    setDelayErrors((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([path]) => activeEntryPaths.has(path))),
+    );
+    setDelayEquivNotes((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([path]) => activeEntryPaths.has(path))),
+    );
+  }
+
   const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
-  const hasLocalDrafts = Object.keys(delayDrafts).length > 0;
+  const hasLocalDrafts =
+    subTab === 'schedules' &&
+    activeSchedulePath === trackedSchedulePath &&
+    Object.keys(delayDrafts).some((path) => activeEntryPaths.has(path));
 
   // Respond to repeated focus requests on the same mounted LIN channel (e.g., frames -> schedules, frame A -> B, table A -> B).
   if (focusKey !== appliedFocusKey) {
@@ -221,13 +261,32 @@ export function LinChannelPane({
   const activeFrame: LinFrameProjection | null =
     filteredFrames.find((f) => f.path === selectedFramePath) ?? filteredFrames[0] ?? null;
 
-  const activeSchedule: LinScheduleTableProjection | null =
-    scheduleChoiceRequired || staleSchedulePath
-      ? (channel.schedules.find((s) => s.path === selectedSchedulePath) ?? null)
-      : (channel.schedules.find((s) => s.path === selectedSchedulePath) ??
-        channel.schedules.find((s) => !s.isNullSchedule) ??
-        channel.schedules[0] ??
-        null);
+  const clearAllDelayDrafts = () => {
+    setDelayDrafts((prev) => (Object.keys(prev).length ? {} : prev));
+    setDelayErrors((prev) => (Object.keys(prev).length ? {} : prev));
+    setDelayEquivNotes((prev) => (Object.keys(prev).length ? {} : prev));
+  };
+
+  const clearEntryDelayDraft = (entryPath: string) => {
+    setDelayDrafts((prev) => {
+      if (!(entryPath in prev)) return prev;
+      const next = { ...prev };
+      delete next[entryPath];
+      return next;
+    });
+    setDelayErrors((prev) => {
+      if (!(entryPath in prev)) return prev;
+      const next = { ...prev };
+      delete next[entryPath];
+      return next;
+    });
+    setDelayEquivNotes((prev) => {
+      if (!(entryPath in prev)) return prev;
+      const next = { ...prev };
+      delete next[entryPath];
+      return next;
+    });
+  };
 
   const filteredPickerSchedules = useMemo(() => {
     const q = schedulePickerQuery.trim().toLocaleLowerCase();
@@ -248,6 +307,9 @@ export function LinChannelPane({
 
   const runScheduleEdit = async (action: LinScheduleEditAction) => {
     if (!activeSchedule || !canEditSchedule) return;
+    if (action.kind === 'deleteSlot' || action.kind === 'moveSlot') {
+      clearAllDelayDrafts();
+    }
     try {
       const outcome = await c.applyLinScheduleEdit({
         channelPath: channel.linIfChannelPath,
@@ -299,23 +361,27 @@ export function LinChannelPane({
     });
   };
 
+  const handleDelayBlur = (entry: LinScheduleEntryProjection) => () => {
+    const raw = delayDrafts[entry.path];
+    if (raw === undefined) return;
+    if (!canEditSchedule || !entry.editable) {
+      clearEntryDelayDraft(entry.path);
+      return;
+    }
+    if (parseIntegerDelayMs(raw) === null) {
+      clearEntryDelayDraft(entry.path);
+      return;
+    }
+    commitSlotDelay(entry, raw);
+  };
+
   const handleDelayKeyDown =
     (entry: LinScheduleEntryProjection) => (event: KeyboardEvent<HTMLInputElement>) => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        setDelayDrafts((prev) => {
-          const next = { ...prev };
-          delete next[entry.path];
-          return next;
-        });
-        setDelayErrors((prev) => {
-          const next = { ...prev };
-          delete next[entry.path];
-          return next;
-        });
-        setDelayEquivNotes((prev) => ({ ...prev, [entry.path]: false }));
+        clearEntryDelayDraft(entry.path);
         return;
       }
       if (event.key === 'Enter') {
@@ -693,6 +759,7 @@ export function LinChannelPane({
                         className="arch-instance-picker-item"
                         data-lin-schedule-path={sch.path}
                         onClick={() => {
+                          clearAllDelayDrafts();
                           setSelectedSchedulePath(sch.path);
                           setSelectedEntryPath(null);
                           setScheduleChoiceRequired(false);
@@ -736,6 +803,7 @@ export function LinChannelPane({
                     ariaLabel={t('editor.comm.lin.scheduleSelectLabel')}
                     value={activeSchedule.path}
                     onValueChange={(nextPath) => {
+                      clearAllDelayDrafts();
                       setSelectedSchedulePath(nextPath);
                       setSelectedEntryPath(null);
                     }}
@@ -989,6 +1057,7 @@ export function LinChannelPane({
                                         [entry.path]: false,
                                       }));
                                     }}
+                                    onBlur={handleDelayBlur(entry)}
                                     onKeyDown={handleDelayKeyDown(entry)}
                                     data-testid={`lin-slot-delay-input-${idx}`}
                                   />

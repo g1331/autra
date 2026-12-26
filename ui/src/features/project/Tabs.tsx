@@ -211,7 +211,7 @@ export function Tabs<K extends string>({
     });
   }
 
-  function finishDrag(commit: boolean) {
+  function finishDrag(commit: boolean, { suppressClick = true } = {}) {
     const session = dragRef.current;
     if (!session) return;
     dragRef.current = null;
@@ -226,13 +226,19 @@ export function Tabs<K extends string>({
     const fromIndex = session.originIndex;
     const toIndex = session.targetIndex;
 
-    if (wasActive) {
+    if (wasActive && suppressClick) {
       suppressClickRef.current = true;
       if (suppressTimerRef.current !== null) window.clearTimeout(suppressTimerRef.current);
       suppressTimerRef.current = window.setTimeout(() => {
         suppressClickRef.current = false;
         suppressTimerRef.current = null;
       }, 0);
+    } else if (!suppressClick) {
+      suppressClickRef.current = false;
+      if (suppressTimerRef.current !== null) {
+        window.clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
     }
 
     setDragVisual(null);
@@ -284,6 +290,13 @@ export function Tabs<K extends string>({
     if (!onReorder || orientation !== 'horizontal' || items.length <= 1) return;
     if (event.button !== 0 || !event.isPrimary) return;
     if ((event.target as Element | null)?.closest('.tab-close')) return;
+
+    if (dragRef.current) {
+      finishDrag(false, { suppressClick: false });
+    } else if (cleanupListenersRef.current) {
+      cleanupListenersRef.current();
+      cleanupListenersRef.current = null;
+    }
 
     const scrollContainer = findHorizontalScroller(tablistRef.current);
     const containerLeft = scrollContainer?.getBoundingClientRect().left ?? 0;

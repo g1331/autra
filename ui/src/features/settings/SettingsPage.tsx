@@ -189,7 +189,12 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
     setHighlightedTool(field);
     const input = document.getElementById(`settings-tool-${field}`);
     if (input instanceof HTMLInputElement) {
-      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (typeof input.scrollIntoView === 'function') {
+        const reducedMotion =
+          document.documentElement.dataset.reducedMotion === 'true' ||
+          Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+        input.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+      }
       input.focus();
       input.select();
     }
