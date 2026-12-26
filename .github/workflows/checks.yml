@@ -357,9 +357,42 @@ jobs:
           --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
           --sarif build/cppcheck.sarif
 
+  native-build-linux:
+    name: Build native Rust tests (Linux)
+    needs: changes
+    if: needs.changes.outputs.c_native == 'true'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: native-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: native-cargo-linux-
+      - run: uv run --locked python -m autosar_tooling.ci_native build-harness build/native-harness
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}-linux
+          path: build/native-harness
+          retention-days: 1
+          if-no-files-found: error
+
   c-native-linux:
     name: Native C (Linux, ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, native-build-linux]
     if: needs.changes.outputs.c_native == 'true'
     strategy:
       fail-fast: false
@@ -380,14 +413,11 @@ jobs:
         with:
           linux-packages: ${{ matrix.shard == 'protocol' && 'ccache gdb' || 'ccache' }}
       - uses: ./.github/actions/native-analysis-compiler
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: native-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: native-cargo-linux-
+          artifact-ids: ${{ needs.native-build-linux.outputs.artifact-id }}
+          merge-multiple: true
+          path: build/native-harness
       - name: Cache ccache objects
         if: matrix.shard != 'contracts'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -430,7 +460,7 @@ jobs:
       - name: Run native Rust shard (${{ matrix.shard }})
         env:
           SHARD: ${{ matrix.shard }}
-        run: uv run --locked python -m autosar_tooling.ci_native run-shard "$SHARD"
+        run: uv run --locked python -m autosar_tooling.ci_native run-shard "$SHARD" --prebuilt-manifest build/native-harness/manifest.json
       - name: Report ccache statistics
         if: always() && matrix.shard != 'contracts'
         run: ccache -s
@@ -551,7 +581,7 @@ jobs:
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, c-analysis-linux, c-native-linux, c-unit, baremetal-probe-linux, native-windows]
+    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, c-analysis-linux, native-build-linux, c-native-linux, c-unit, baremetal-probe-linux, native-build-windows, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -579,9 +609,11 @@ jobs:
               'core-windows': 'core_windows',
               'desktop-windows': 'desktop_windows',
               'c-analysis-linux': 'c_native',
+              'native-build-linux': 'c_native',
               'c-native-linux': 'c_native',
               'c-unit': 'c_unit',
               'baremetal-probe-linux': 'baremetal',
+              'native-build-windows': 'c_native_windows',
               'native-windows': 'c_native_windows',
           }
           failed = {}
@@ -595,9 +627,42 @@ jobs:
           if failed:
               sys.exit('Required checks did not pass: ' + str(failed))
 
+  native-build-windows:
+    name: Build native Rust tests (Windows)
+    needs: changes
+    if: needs.changes.outputs.c_native_windows == 'true'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: native-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: native-cargo-windows-
+      - run: uv run --locked python -m autosar_tooling.ci_native build-harness build/native-harness
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}-windows
+          path: build/native-harness
+          retention-days: 1
+          if-no-files-found: error
+
   native-windows:
     name: Native C (Windows, ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, native-build-windows]
     if: needs.changes.outputs.c_native_windows == 'true'
     strategy:
       fail-fast: false
@@ -618,14 +683,11 @@ jobs:
       - run: uv sync --locked
       - uses: ./.github/actions/core-build-dependencies
       - uses: ./.github/actions/native-analysis-compiler
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: native-cargo-windows-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: native-cargo-windows-
+          artifact-ids: ${{ needs.native-build-windows.outputs.artifact-id }}
+          merge-multiple: true
+          path: build/native-harness
       - name: Cache ccache objects
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -669,7 +731,7 @@ jobs:
         shell: pwsh
         env:
           SHARD: ${{ matrix.shard }}
-        run: uv run --locked python -X utf8 -m autosar_tooling.ci_native run-windows-shard $env:SHARD
+        run: uv run --locked python -X utf8 -m autosar_tooling.ci_native run-windows-shard $env:SHARD --prebuilt-manifest build/native-harness/manifest.json
       - name: Report ccache statistics
         if: always()
         run: ccache -s
