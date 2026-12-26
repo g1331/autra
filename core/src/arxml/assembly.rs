@@ -211,8 +211,10 @@ impl Workspace {
                 ));
             }
             let after = documents(&candidate)?;
-            let events = project::events(&XmlIndex::build(&after), &p.instances);
-            preview.after = events
+            let after_index = XmlIndex::build(&after);
+            let after_projection = project::build(&candidate, &after_index);
+            preview.after = after_projection
+                .events
                 .into_iter()
                 .filter(|e| {
                     e.task

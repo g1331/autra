@@ -874,11 +874,11 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     expect(taskBSeq.textContent).toContain('OperationInvokedEvent');
     expect(taskBSeq.textContent).toContain('P_CalibSrv');
 
-    // Unbound and Mapping Unknown are strictly separated in master rail
+    // Unbound (Must bind) and Needs confirmation are strictly separated in master rail
     fireEvent.click(view.getByTestId('task-rail-unbound'));
     expect(view.getByTestId('sched-unbound-events').textContent).toContain('Right');
     fireEvent.click(view.getByTestId('task-rail-unknown'));
-    expect(view.getByTestId('sched-unknown-events').textContent).toContain('映射未知');
+    expect(view.getByTestId('sched-unknown-events').textContent).toContain('需确认');
   });
 
   test('Model helpers enforce reserved BSW slots and atomic replacement eligibility', () => {
@@ -1470,9 +1470,15 @@ describe('Multi-instance authoring and task mapping', () => {
       click('task-rail-unbound');
       click('sched-seq-row-' + instance + '-' + name);
       click('event-bind-' + instance + '-' + name);
+      const isServerEvent = event.kind === 'OPERATION-INVOKED-EVENT';
       if (event.kind === 'TIMING-EVENT')
         select('sched-bind-timing-source', projection.timingSources[1]);
-      select('sched-bind-os-event', '/Configuration/Os/Ev_Rx');
+      if (!isServerEvent) {
+        select('sched-bind-os-event', '/Configuration/Os/Ev_Rx');
+      } else {
+        // Owner task Task_A (with BSW reserved slots) is excluded for OPERATION-INVOKED-EVENT.
+        expect(document.getElementById('sched-bind-task')?.textContent).toContain('Task_B');
+      }
       change(document.getElementById('sched-bind-position-input'), '3');
       click('event-bind-preview-diff-btn');
       await waitFor(() => expect(byId('event-bind-apply-btn').disabled).toBe(false));
@@ -1483,8 +1489,8 @@ describe('Multi-instance authoring and task mapping', () => {
           bind: {
             instance: event.instance,
             event: event.event,
-            task: taskA,
-            osEvent: '/Configuration/Os/Ev_Rx',
+            task: isServerEvent ? taskB : taskA,
+            osEvent: isServerEvent ? null : '/Configuration/Os/Ev_Rx',
             position: 3,
             timingSource: index === 0 ? projection.timingSources[1] : null,
           },
@@ -1621,5 +1627,499 @@ describe('Multi-instance authoring and task mapping', () => {
       'BSW reserved: 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30',
     );
     expect(hintEn.getAttribute('title')).toBeNull();
+  });
+
+  test('Directly invoked DID 0xF195 & ComMService callbacks are excluded from pending counts and cannot submit Task_Ecu, while Must-bind events remain bindable', async () => {
+    const TASK_ECU = '/Configuration/Os/Task_Ecu';
+    const INST_ECHO = `${COMP}/EchoApplicationInstance`;
+    const INST_COMM = `${COMP}/ComMService`;
+    const INST_DCM = `${COMP}/DcmService`;
+    const INST_SENSOR = `${COMP}/UnmappedSensor`;
+
+    const projection = {
+      revision: 'rev-1136-1',
+      readOnlyReason: null,
+      compositions: [COMP],
+      instances: [
+        {
+          composition: COMP,
+          path: INST_ECHO,
+          file: 'composition.arxml',
+          typePath: '/Application/EchoApplication',
+        },
+        {
+          composition: COMP,
+          path: INST_COMM,
+          file: 'composition.arxml',
+          typePath: '/Services/ComMService',
+        },
+        {
+          composition: COMP,
+          path: INST_DCM,
+          file: 'composition.arxml',
+          typePath: '/Services/DcmService',
+        },
+        {
+          composition: COMP,
+          path: INST_SENSOR,
+          file: 'composition.arxml',
+          typePath: '/Application/UnmappedSensor',
+        },
+      ],
+      types: [
+        {
+          path: '/Application/EchoApplication',
+          file: 'application.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_ECHO],
+        },
+        {
+          path: '/Application/UnmappedSensor',
+          file: 'application.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_SENSOR],
+        },
+        {
+          path: '/Services/ComMService',
+          file: 'services.arxml',
+          kind: 'SERVICE-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_COMM],
+        },
+        {
+          path: '/Services/DcmService',
+          file: 'services.arxml',
+          kind: 'SERVICE-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_DCM],
+        },
+        {
+          path: COMP,
+          file: 'composition.arxml',
+          kind: 'COMPOSITION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: null,
+          instances: [],
+        },
+      ],
+      interfaces: [
+        {
+          path: '/Types/DataServices_SoftwareVersion',
+          kind: 'CLIENT-SERVER-INTERFACE',
+          members: [
+            {
+              path: '/Types/DataServices_SoftwareVersion/ReadData',
+              dataType: null,
+              queued: false,
+              arguments: [],
+              errors: [],
+            },
+          ],
+        },
+        {
+          path: '/Types/ComM_UserRequest',
+          kind: 'CLIENT-SERVER-INTERFACE',
+          members: [
+            {
+              path: '/Types/ComM_UserRequest/GetCurrentComMode',
+              dataType: null,
+              queued: false,
+              arguments: [],
+              errors: [],
+            },
+          ],
+        },
+      ],
+      ports: [
+        {
+          endpoint: {
+            context: INST_ECHO,
+            port: '/Application/EchoApplication/DataServices_SoftwareVersion',
+          },
+          composition: COMP,
+          direction: 'P',
+          interface: '/Types/DataServices_SoftwareVersion',
+          specs: [],
+          connections: [`${COMP}/DcmSwVer`],
+          readOnlyReason: null,
+        },
+        {
+          endpoint: {
+            context: INST_DCM,
+            port: '/Services/DcmService/DataServices_SoftwareVersion',
+          },
+          composition: COMP,
+          direction: 'R',
+          interface: '/Types/DataServices_SoftwareVersion',
+          specs: [],
+          connections: [`${COMP}/DcmSwVer`],
+          readOnlyReason: null,
+        },
+      ],
+      connectors: [
+        {
+          interface: '/Types/DataServices_SoftwareVersion',
+          interfaceKind: 'CLIENT-SERVER-INTERFACE',
+          path: `${COMP}/DcmSwVer`,
+          composition: COMP,
+          delegation: false,
+          from: {
+            context: INST_DCM,
+            port: '/Services/DcmService/DataServices_SoftwareVersion',
+          },
+          to: {
+            context: INST_ECHO,
+            port: '/Application/EchoApplication/DataServices_SoftwareVersion',
+          },
+        },
+      ],
+      tasks: [
+        {
+          path: TASK_ECU,
+          extended: true,
+          osEvents: ['/Configuration/Os/Ev_App', '/Configuration/Os/Ev_Work'],
+          reservedPositions: [0, 1, 2],
+          priority: 1,
+          isOwner: true,
+        },
+      ],
+      events: [
+        {
+          instance: INST_ECHO,
+          event: '/Application/EchoApplication/Behavior/Periodic20ms',
+          kind: 'TIMING-EVENT',
+          runnable: '/Application/EchoApplication/Behavior/DiagStep',
+          periodSeconds: '0.02',
+          sourcePort: null,
+          member: null,
+          owner: '/Configuration/Rte/EchoApplicationInstance',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [TASK_ECU],
+          canCreateCompatibleTask: true,
+          compatibilityReason: null,
+        },
+        {
+          instance: INST_ECHO,
+          event:
+            '/Application/EchoApplication/Behavior/InvokeDataServices_SoftwareVersion_ReadData',
+          kind: 'OPERATION-INVOKED-EVENT',
+          runnable:
+            '/Application/EchoApplication/Behavior/ServerDataServices_SoftwareVersion_ReadData',
+          periodSeconds: null,
+          sourcePort: '/Application/EchoApplication/DataServices_SoftwareVersion',
+          member: '/Types/DataServices_SoftwareVersion/ReadData',
+          owner: '/Configuration/Rte/EchoApplicationInstance',
+          mapping:
+            '/Configuration/Rte/EchoApplicationInstance/InvokeDataServices_SoftwareVersion_ReadData',
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'directlyInvoked',
+          compatibleTasks: [],
+          canCreateCompatibleTask: false,
+          compatibilityReason: {
+            key: 'backend.assembly.event.directly_invoked_no_task',
+            params: {},
+          },
+        },
+        {
+          instance: INST_COMM,
+          event: '/Services/ComMService/Behavior/InvokeGetCurrentComMode',
+          kind: 'OPERATION-INVOKED-EVENT',
+          runnable: '/Services/ComMService/Behavior/GetCurrentComMode',
+          periodSeconds: null,
+          sourcePort: '/Services/ComMService/UR_ComMUser',
+          member: '/Types/ComM_UserRequest/GetCurrentComMode',
+          owner: '/Configuration/Rte/ComMService',
+          mapping: '/Configuration/Rte/ComMService/GetCurrentComMode',
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'directlyInvoked',
+          compatibleTasks: [],
+          canCreateCompatibleTask: false,
+          compatibilityReason: {
+            key: 'backend.assembly.event.directly_invoked_no_task',
+            params: {},
+          },
+        },
+        {
+          instance: INST_SENSOR,
+          event: '/Application/UnmappedSensor/Behavior/Periodic50ms',
+          kind: 'TIMING-EVENT',
+          runnable: '/Application/UnmappedSensor/Behavior/SampleSensor',
+          periodSeconds: '0.05',
+          sourcePort: null,
+          member: null,
+          owner: null,
+          mapping: null,
+          state: 'unknown',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'needsConfirmation',
+          compatibleTasks: [],
+          canCreateCompatibleTask: false,
+          compatibilityReason: null,
+        },
+      ],
+      timingSources: ['/Configuration/Os/Alarm_App'],
+      generationDiagnostics: [],
+    };
+
+    // 1. Model stats exclude the 2 directly invoked callbacks from pendingCount (only 1 mustBind + 1 needsConfirmation = 2)
+    const model = buildAssemblyViewModel(projection, mockProjection(), COMP);
+    expect(model.unboundEvents).toHaveLength(1);
+    expect(model.directlyInvokedEvents).toHaveLength(2);
+    expect(model.unknownEvents).toHaveLength(1);
+    expect(model.stats.pendingCount).toBe(2);
+    expect(model.stats.directlyInvokedEventCount).toBe(2);
+
+    // 2. Render Port Assembly Overview: pending pill shows 2 (not 4), directly invoked pill shows 2
+    const applyAssemblyChange = vi.fn().mockResolvedValue({
+      result: { path: '/Configuration/Rte/EchoApplicationInstance/Periodic20ms' },
+    });
+    const view = render(
+      React.createElement(SchedulingView, {
+        controller: mockController({
+          workspace: mockWorkspace({ integrationCandidate: true }),
+          capabilities: mockCapabilities({ hasWorkspace: true }),
+          projection: mockProjection(),
+          assemblyProjection: projection,
+          schedFocus: { tab: 'assembly' },
+          applyAssemblyChange,
+        }),
+      }),
+    );
+    expect(view.getByTestId('asm-stats-pills').textContent).toContain('2 待处理');
+    expect(view.getByTestId('asm-stat-directly-invoked').textContent).toContain('2 直接调用');
+
+    // 3. Switch to Tasks & Events: 3 distinct buckets in rail
+    fireEvent.click(view.getByTestId('sched-tab-tasks'));
+    expect(view.getByTestId('task-rail-unbound').textContent).toContain('必须绑定');
+    expect(view.getByTestId('task-rail-unbound').textContent).toContain('1');
+    expect(view.getByTestId('task-rail-unknown').textContent).toContain('需确认');
+    expect(view.getByTestId('task-rail-unknown').textContent).toContain('1');
+    expect(view.getByTestId('task-rail-directly-invoked').textContent).toContain('直接调用');
+    expect(view.getByTestId('task-rail-directly-invoked').textContent).toContain('2');
+
+    // 4. Directly invoked bucket shows SoftwareVersion & ComMService.GetCurrentComMode without any Bind CTA
+    fireEvent.click(view.getByTestId('task-rail-directly-invoked'));
+    expect(view.getByTestId('sched-directly-invoked-events').textContent).toContain(
+      'ServerDataServices_SoftwareVersion_ReadData',
+    );
+    expect(view.getByTestId('sched-directly-invoked-events').textContent).toContain(
+      'GetCurrentComMode',
+    );
+    expect(
+      view.queryByTestId(
+        'event-bind-EchoApplicationInstance-InvokeDataServices_SoftwareVersion_ReadData',
+      ),
+    ).toBeNull();
+    expect(view.queryByTestId('event-bind-ComMService-InvokeGetCurrentComMode')).toBeNull();
+    expect(view.getByTestId('sched-directly-invoked-note')).toBeTruthy();
+
+    // 5. Must-bind event Periodic20ms remains bindable end-to-end onto Task_Ecu
+    fireEvent.click(view.getByTestId('task-rail-unbound'));
+    fireEvent.click(view.getByTestId('event-bind-EchoApplicationInstance-Periodic20ms'));
+    expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(false);
+    fireEvent.click(view.getByTestId('event-bind-apply-btn'));
+    await waitFor(() =>
+      expect(applyAssemblyChange).toHaveBeenCalledWith(
+        {
+          bind: expect.objectContaining({
+            instance: INST_ECHO,
+            event: '/Application/EchoApplication/Behavior/Periodic20ms',
+            task: TASK_ECU,
+          }),
+        },
+        expect.anything(),
+      ),
+    );
+  });
+
+  test('EventBindingDialog shows constraint and guided create-dedicated-task flow when zero compatible tasks exist, then returns to originating event', async () => {
+    const TASK_ECU = '/Configuration/Os/Task_Ecu';
+    const INST_CALIB = `${COMP}/CalibServerInstance`;
+    const EV_CALIB = '/Application/CalibServer/Behavior/InvokeCalibrate';
+
+    let currentProjection = {
+      revision: 'rev-1136-2',
+      readOnlyReason: null,
+      compositions: [COMP],
+      instances: [
+        {
+          composition: COMP,
+          path: INST_CALIB,
+          file: 'composition.arxml',
+          typePath: '/Application/CalibServer',
+        },
+      ],
+      types: [
+        {
+          path: '/Application/CalibServer',
+          file: 'application.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_CALIB],
+        },
+        {
+          path: COMP,
+          file: 'composition.arxml',
+          kind: 'COMPOSITION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: null,
+          instances: [],
+        },
+      ],
+      interfaces: [],
+      ports: [],
+      connectors: [],
+      tasks: [
+        {
+          path: TASK_ECU,
+          extended: true,
+          osEvents: ['/Configuration/Os/Ev_App'],
+          reservedPositions: [0, 1],
+          priority: 2,
+          isOwner: true,
+        },
+      ],
+      events: [
+        {
+          instance: INST_CALIB,
+          event: EV_CALIB,
+          kind: 'OPERATION-INVOKED-EVENT',
+          runnable: '/Application/CalibServer/Behavior/Calibrate',
+          periodSeconds: null,
+          sourcePort: '/Application/CalibServer/CalibService',
+          member: '/Types/CalibServiceIf/Calibrate',
+          owner: '/Configuration/Rte/CalibServerInstance',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [],
+          canCreateCompatibleTask: true,
+          compatibilityReason: {
+            key: 'backend.assembly.event.server_task_required',
+            params: { ownerTask: 'Task_Ecu', ownerPriority: '2' },
+          },
+        },
+      ],
+      timingSources: [],
+      generationDiagnostics: [],
+    };
+
+    const applyAssemblyChange = vi.fn().mockImplementation(async (req) => {
+      if (req.addTask) {
+        const createdPath = `/Configuration/Os/${req.addTask.name}`;
+        currentProjection = {
+          ...currentProjection,
+          revision: 'rev-1136-3',
+          tasks: [
+            ...currentProjection.tasks,
+            {
+              path: createdPath,
+              extended: false,
+              osEvents: [],
+              reservedPositions: [],
+              priority: req.addTask.priority,
+              isOwner: false,
+            },
+          ],
+          events: currentProjection.events.map((ev) => ({
+            ...ev,
+            compatibleTasks: [createdPath],
+            compatibilityReason: null,
+          })),
+        };
+        return { result: { path: createdPath } };
+      }
+      return { result: { path: '/Configuration/Rte/CalibServerInstance/InvokeCalibrate' } };
+    });
+
+    const makeCtrl = () =>
+      mockController({
+        workspace: mockWorkspace({ integrationCandidate: true }),
+        capabilities: mockCapabilities({ hasWorkspace: true }),
+        projection: mockProjection(),
+        assemblyProjection: currentProjection,
+        schedFocus: { tab: 'tasks' },
+        applyAssemblyChange,
+      });
+
+    const view = render(React.createElement(SchedulingView, { controller: makeCtrl() }));
+    fireEvent.click(view.getByTestId('task-rail-unbound'));
+    fireEvent.click(view.getByTestId('event-bind-CalibServerInstance-InvokeCalibrate'));
+
+    // Zero compatible tasks: Task_Ecu is NOT shown, Confirm Bind is disabled, constraint + guided CTA shown
+    expect(view.getByTestId('event-bind-no-compatible-task').textContent).toContain('Task_Ecu');
+    expect(document.getElementById('sched-bind-task')).toBeNull();
+    expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+
+    // Open inline guided Create Dedicated Compatible Task form
+    fireEvent.click(view.getByTestId('event-bind-create-task-toggle'));
+    const nameInput = view.getByTestId('event-bind-new-task-name');
+    const prioInput = view.getByTestId('event-bind-new-task-priority');
+    expect(nameInput.value).toBe('Task_Calibrate');
+    expect(prioInput.value).toBe('3'); // ownerPriority (2) + 1
+
+    // Priority <= ownerPriority is rejected by validation
+    fireEvent.change(prioInput, { target: { value: '2' } });
+    expect(view.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+
+    // Valid priority creates the task and returns seamlessly to InvokeCalibrate
+    fireEvent.change(prioInput, { target: { value: '5' } });
+    expect(view.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+    fireEvent.click(view.getByTestId('event-bind-create-task-confirm'));
+
+    await waitFor(() =>
+      expect(applyAssemblyChange).toHaveBeenCalledWith(
+        { addTask: { name: 'Task_Calibrate', priority: 5 } },
+        expect.anything(),
+      ),
+    );
+
+    // Re-render with updated projection (simulating workbench state refresh)
+    view.rerender(React.createElement(SchedulingView, { controller: makeCtrl() }));
+
+    // Originating event stays focused, new compatible task is auto-selected, Task_Ecu stays excluded, and Confirm Bind is now ready!
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServerInstance.Calibrate',
+    );
+    expect(document.getElementById('sched-bind-task')?.textContent).toContain('Task_Calibrate');
+    expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(false);
+
+    fireEvent.click(view.getByTestId('event-bind-apply-btn'));
+    await waitFor(() =>
+      expect(applyAssemblyChange).toHaveBeenCalledWith(
+        {
+          bind: expect.objectContaining({
+            instance: INST_CALIB,
+            event: EV_CALIB,
+            task: '/Configuration/Os/Task_Calibrate',
+            osEvent: null,
+            position: 0,
+            timingSource: null,
+          }),
+        },
+        expect.anything(),
+      ),
+    );
   });
 });

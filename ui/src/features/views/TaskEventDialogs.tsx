@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, FileDiff } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ExternalLink, FileDiff, Plus } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { AssemblyChange, AssemblyPreview, EventBinding, InstanceEvent } from '../../ipc/types';
@@ -9,12 +9,17 @@ import { errorText, type Notice } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
+  eventCanCreateCompatibleTask,
+  eventIsBindable,
   eventKindLabelKey,
   firstFreeSlotFrom,
   formatPeriodSeconds,
   formatReservedPositions,
   nextAvailableTaskPosition,
+  resolveCompatibleTasks,
+  resolveEventBindingMode,
   shortPathName,
+  suggestUniqueShortName,
   type AssemblyViewModel,
 } from './model/assembly';
 
@@ -24,6 +29,8 @@ export type EventBindDialogMode =
 function eventIdentityKey(ev: Pick<InstanceEvent, 'instance' | 'event'>): string {
   return `${ev.instance}::${ev.event}`;
 }
+
+const VALID_SHORT_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function formatEventTriggerSummary(
   ev: InstanceEvent,
@@ -55,21 +62,30 @@ export function EventBindingDialog({
   mode,
   controller: c,
   model,
+  osModuleObjectId = null,
   onClose,
   onApplied,
 }: {
   mode: EventBindDialogMode;
   controller: Workbench;
   model: AssemblyViewModel;
+  osModuleObjectId?: string | null;
   onClose: () => void;
   onApplied: (targetTaskPath: string, event: InstanceEvent) => void;
 }) {
   const { t, text } = useLocale();
   const isMove = mode.kind === 'move';
-  const editableEvents = useMemo(
-    () => model.allEvents.filter((ev) => ev.state !== 'unknown'),
-    [model.allEvents],
-  );
+  const editableEvents = useMemo(() => {
+    const list = model.allEvents.filter((ev) => eventIsBindable(ev, model.tasks));
+    if (!isMove && mode.initialEvent) {
+      const initKey = eventIdentityKey(mode.initialEvent);
+      if (!list.some((ev) => eventIdentityKey(ev) === initKey)) {
+        return [mode.initialEvent, ...list];
+      }
+    }
+    return list;
+  }, [model.allEvents, model.tasks, isMove, mode]);
+
   const initialEvent: InstanceEvent | null = isMove
     ? mode.event
     : (mode.initialEvent ?? model.unboundEvents[0] ?? editableEvents[0] ?? null);
@@ -85,17 +101,47 @@ export function EventBindingDialog({
     [isMove, mode, editableEvents, selectedEventKey],
   );
 
-  const initialTaskPath = useMemo(() => {
-    if (selectedEvent?.task && model.tasks.some((tk) => tk.task.path === selectedEvent.task)) {
+  const compatibleTasks = useMemo(
+    () => resolveCompatibleTasks(selectedEvent, model.tasks),
+    [selectedEvent, model.tasks],
+  );
+  const selectedMode = selectedEvent ? resolveEventBindingMode(selectedEvent) : null;
+  const canCreateTask = eventCanCreateCompatibleTask(selectedEvent);
+
+  const [pendingCreatedTaskPath, setPendingCreatedTaskPath] = useState<string | null>(null);
+
+  const preferredTaskPath = useMemo(() => {
+    if (
+      pendingCreatedTaskPath &&
+      compatibleTasks.some((tk) => tk.task.path === pendingCreatedTaskPath)
+    ) {
+      return pendingCreatedTaskPath;
+    }
+    if (selectedEvent?.task && compatibleTasks.some((tk) => tk.task.path === selectedEvent.task)) {
       return selectedEvent.task;
     }
-    return model.tasks[0]?.task.path ?? '';
-  }, [selectedEvent, model.tasks]);
+    return compatibleTasks[0]?.task.path ?? '';
+  }, [pendingCreatedTaskPath, selectedEvent, compatibleTasks]);
 
-  const [targetTaskPath, setTargetTaskPath] = useState<string>(initialTaskPath);
+  const [targetTaskPath, setTargetTaskPath] = useState<string>(preferredTaskPath);
+
+  // Keep targetTaskPath strictly within compatibleTasks (and auto-select newly created tasks).
+  const effectiveTargetTaskPath = useMemo(() => {
+    if (
+      pendingCreatedTaskPath &&
+      compatibleTasks.some((tk) => tk.task.path === pendingCreatedTaskPath)
+    ) {
+      return pendingCreatedTaskPath;
+    }
+    if (targetTaskPath && compatibleTasks.some((tk) => tk.task.path === targetTaskPath)) {
+      return targetTaskPath;
+    }
+    return preferredTaskPath;
+  }, [pendingCreatedTaskPath, targetTaskPath, compatibleTasks, preferredTaskPath]);
+
   const targetTaskGroup = useMemo(
-    () => model.tasks.find((tk) => tk.task.path === targetTaskPath) ?? null,
-    [model.tasks, targetTaskPath],
+    () => compatibleTasks.find((tk) => tk.task.path === effectiveTargetTaskPath) ?? null,
+    [compatibleTasks, effectiveTargetTaskPath],
   );
   const reservedSlots = useMemo(
     () => formatReservedPositions(targetTaskGroup?.task.reservedPositions ?? []),
@@ -103,7 +149,7 @@ export function EventBindingDialog({
   );
 
   const [osEventPath, setOsEventPath] = useState<string>(() => {
-    const initialGroup = model.tasks.find((tk) => tk.task.path === initialTaskPath);
+    const initialGroup = compatibleTasks.find((tk) => tk.task.path === preferredTaskPath);
     if (!initialGroup?.task.extended) return '';
     if (selectedEvent?.osEvent && initialGroup.task.osEvents.includes(selectedEvent.osEvent)) {
       return selectedEvent.osEvent;
@@ -123,15 +169,37 @@ export function EventBindingDialog({
   const [positionText, setPositionText] = useState<string>(() => {
     if (
       selectedEvent &&
-      selectedEvent.task === initialTaskPath &&
+      selectedEvent.task === preferredTaskPath &&
       selectedEvent.position !== null
     ) {
       return String(selectedEvent.position);
     }
-    const group = model.tasks.find((tk) => tk.task.path === initialTaskPath);
+    const group = compatibleTasks.find((tk) => tk.task.path === preferredTaskPath);
     if (!group) return '0';
     return String(nextAvailableTaskPosition(group.task, group.boundEvents));
   });
+
+  // Inline guided dedicated-task creation state
+  const existingTaskNames = useMemo(
+    () => new Set(model.tasks.map((tk) => tk.shortName)),
+    [model.tasks],
+  );
+  const ownerPriority = model.ownerTask?.task.priority ?? null;
+  const minNewTaskPriority =
+    selectedEvent?.kind === 'OPERATION-INVOKED-EVENT' && ownerPriority !== null
+      ? Math.min(30, ownerPriority + 1)
+      : 1;
+  const suggestedTaskName = useMemo(() => {
+    const stem = selectedEvent
+      ? `Task_${shortPathName(selectedEvent.runnable) || 'Dedicated'}`
+      : 'Task_Dedicated';
+    return suggestUniqueShortName(stem, existingTaskNames, 'Task_Dedicated');
+  }, [selectedEvent, existingTaskNames]);
+
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
+  const [newTaskName, setNewTaskName] = useState('');
+  const [newTaskPriorityText, setNewTaskPriorityText] = useState('');
+  const [creatingTask, setCreatingTask] = useState(false);
 
   const [preview, setPreview] = useState<AssemblyPreview | null>(null);
   const [diffOpen, setDiffOpen] = useState(false);
@@ -155,6 +223,8 @@ export function EventBindingDialog({
 
   const handleSelectEvent = (nextKey: string) => {
     setSelectedEventKey(nextKey);
+    setPendingCreatedTaskPath(null);
+    setCreateTaskOpen(false);
     invalidatePreview();
     const ev = editableEvents.find((item) => eventIdentityKey(item) === nextKey) ?? null;
     if (!ev) return;
@@ -167,17 +237,26 @@ export function EventBindingDialog({
     } else {
       setTimingSourcePath('');
     }
-    if (ev.task && model.tasks.some((tk) => tk.task.path === ev.task)) {
-      handleSelectTask(ev.task, ev);
-    }
+    const nextCompat = resolveCompatibleTasks(ev, model.tasks);
+    const nextTask =
+      ev.task && nextCompat.some((tk) => tk.task.path === ev.task)
+        ? ev.task
+        : (nextCompat[0]?.task.path ?? '');
+    handleSelectTask(nextTask, ev, nextCompat);
   };
 
-  const handleSelectTask = (nextTaskPath: string, eventOverride?: InstanceEvent | null) => {
+  const handleSelectTask = (
+    nextTaskPath: string,
+    eventOverride?: InstanceEvent | null,
+    compatOverride?: typeof compatibleTasks,
+  ) => {
     const activeEvent = eventOverride ?? selectedEvent;
+    const activeCompat = compatOverride ?? compatibleTasks;
     const prevOsEvent = osEventPath;
+    setPendingCreatedTaskPath(null);
     setTargetTaskPath(nextTaskPath);
     invalidatePreview();
-    const nextGroup = model.tasks.find((tk) => tk.task.path === nextTaskPath) ?? null;
+    const nextGroup = activeCompat.find((tk) => tk.task.path === nextTaskPath) ?? null;
     if (!nextGroup) {
       setOsEventPath('');
       setOsEventClearedReason(null);
@@ -195,7 +274,7 @@ export function EventBindingDialog({
     } else if (prevOsEvent && nextGroup.task.osEvents.includes(prevOsEvent)) {
       setOsEventClearedReason(null);
     } else {
-      setOsEventPath('');
+      setOsEventPath(nextGroup.task.osEvents[0] ?? '');
       if (prevOsEvent) {
         setOsEventClearedReason(
           t('editor.sched.events.osEventClearedExtended', { task: nextGroup.shortName }),
@@ -220,17 +299,23 @@ export function EventBindingDialog({
 
   const needsTimingSource = selectedEvent?.kind === 'TIMING-EVENT';
   const needsOsEvent = Boolean(targetTaskGroup?.task.extended);
+  const resolvedOsEventPath = needsOsEvent
+    ? targetTaskGroup && targetTaskGroup.task.osEvents.includes(osEventPath)
+      ? osEventPath
+      : ''
+    : '';
 
   const buildRequest = (): { request: AssemblyChange; binding: EventBinding } | null => {
     if (!selectedEvent || !targetTaskGroup) return null;
+    if (compatibleTasks.length === 0) return null;
     if (!positionValid) return null;
-    if (needsOsEvent && !osEventPath) return null;
+    if (needsOsEvent && !resolvedOsEventPath) return null;
     if (needsTimingSource && !timingSourcePath) return null;
     const binding: EventBinding = {
       instance: selectedEvent.instance,
       event: selectedEvent.event,
       task: targetTaskGroup.task.path,
-      osEvent: needsOsEvent ? osEventPath : null,
+      osEvent: needsOsEvent ? resolvedOsEventPath : null,
       position: parsedPosition,
       timingSource: needsTimingSource ? timingSourcePath : null,
     };
@@ -239,6 +324,97 @@ export function EventBindingDialog({
 
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const formReady = Boolean(buildRequest()) && !hasDraftChanges && !model.readOnlyReason;
+
+  // Guided new task validation
+  const trimmedNewTaskName = newTaskName.trim();
+  const newTaskNameValid =
+    VALID_SHORT_NAME.test(trimmedNewTaskName) && !existingTaskNames.has(trimmedNewTaskName);
+  const parsedNewTaskPriority = Number.parseInt(newTaskPriorityText.trim(), 10);
+  const newTaskPriorityValid =
+    Number.isInteger(parsedNewTaskPriority) &&
+    parsedNewTaskPriority >= minNewTaskPriority &&
+    parsedNewTaskPriority <= 30;
+  const createTaskReady =
+    newTaskNameValid && newTaskPriorityValid && !hasDraftChanges && !model.readOnlyReason;
+
+  const openCreateTaskPanel = () => {
+    setNewTaskName(suggestedTaskName);
+    setNewTaskPriorityText(String(minNewTaskPriority));
+    setCreateTaskOpen(true);
+    invalidatePreview();
+  };
+
+  const handlePreviewCreateTask = async () => {
+    if (!createTaskReady) return;
+    const seq = ++seqRef.current;
+    setPreviewing(true);
+    setNotice(null);
+    try {
+      const next = await c.previewAssemblyChange({
+        addTask: { name: trimmedNewTaskName, priority: parsedNewTaskPriority },
+      });
+      if (seq !== seqRef.current) return;
+      setPreview(next);
+      setDiffPath(next.files[0]?.path ?? '');
+      setDiffOpen(true);
+    } catch (error) {
+      if (seq !== seqRef.current) return;
+      setPreview(null);
+      setNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      if (seq === seqRef.current) setPreviewing(false);
+    }
+  };
+
+  const handleConfirmCreateTask = async () => {
+    if (!createTaskReady) return;
+    setCreatingTask(true);
+    setNotice(null);
+    try {
+      const outcome = await c.applyAssemblyChange(
+        {
+          addTask: { name: trimmedNewTaskName, priority: parsedNewTaskPriority },
+        },
+        {
+          revision: null,
+          label: trimmedNewTaskName,
+        },
+      );
+      if (outcome) {
+        const createdPath = outcome.result.path;
+        setPendingCreatedTaskPath(createdPath);
+        setTargetTaskPath(createdPath);
+        setOsEventPath('');
+        setOsEventClearedReason(null);
+        setPositionText('0');
+        setCreateTaskOpen(false);
+        setPreview(null);
+        setDiffOpen(false);
+      }
+    } catch (error) {
+      setNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      setCreatingTask(false);
+    }
+  };
+
+  const handleOpenOsTree = () => {
+    if (selectedEvent && typeof c.focusScheduling === 'function') {
+      c.focusScheduling({
+        tab: 'tasks',
+        composition: model.selectedComposition ?? undefined,
+        instancePath: selectedEvent.instance,
+        eventPath: selectedEvent.event,
+        taskPath: selectedEvent.task ?? undefined,
+      });
+    }
+    onClose();
+    if (osModuleObjectId) {
+      void c.selectObject(osModuleObjectId);
+    } else {
+      c.openDocument({ kind: 'configuration' });
+    }
+  };
 
   const positionPresets = useMemo(() => {
     if (!targetTaskGroup) return [];
@@ -344,8 +520,15 @@ export function EventBindingDialog({
   }, [preview]);
 
   const isCrossTask = Boolean(
-    selectedEvent?.task && targetTaskPath && selectedEvent.task !== targetTaskPath,
+    selectedEvent?.task &&
+    effectiveTargetTaskPath &&
+    selectedEvent.task !== effectiveTargetTaskPath,
   );
+  const noCompatibleTaskMessage = selectedEvent?.compatibilityReason
+    ? text(selectedEvent.compatibilityReason)
+    : selectedMode === 'directlyInvoked' && !canCreateTask
+      ? t('editor.sched.events.directlyInvokedBlockedHint')
+      : t('editor.sched.events.noCompatibleTasksHint');
 
   return (
     <Dialog
@@ -355,12 +538,12 @@ export function EventBindingDialog({
       className={`diag-create-dialog${diffOpen && preview ? ' is-diff-open' : ''}`}
       onClose={onClose}
       notice={notice}
-      busy={submitting ? t('activity.applyAssemblyChange') : null}
+      busy={submitting || creatingTask ? t('activity.applyAssemblyChange') : null}
       footer={
         <>
           <button
             type="button"
-            disabled={!formReady || previewing || submitting}
+            disabled={!formReady || previewing || submitting || creatingTask}
             onClick={() => void runPreview(true)}
             data-testid="event-bind-preview-diff-btn"
           >
@@ -371,13 +554,13 @@ export function EventBindingDialog({
                 : t('editor.sched.assembly.previewDiff')}
             </span>
           </button>
-          <button type="button" disabled={submitting} onClick={onClose}>
+          <button type="button" disabled={submitting || creatingTask} onClick={onClose}>
             {t('action.cancel')}
           </button>
           <button
             type="button"
             className="primary-button"
-            disabled={!formReady || submitting || previewing}
+            disabled={!formReady || submitting || previewing || creatingTask}
             onClick={() => void handleApply()}
             data-testid="event-bind-apply-btn"
           >
@@ -428,205 +611,343 @@ export function EventBindingDialog({
             </div>
           ) : null}
 
-          <div className="diag-form-grid">
-            <div className="diag-field">
-              <label className="diag-field-label" htmlFor="sched-bind-task">
-                <span>{t('editor.sched.events.targetTaskLabel')}</span>
-                {targetTaskGroup ? (
-                  <span className="diag-field-hint">
-                    {targetTaskGroup.task.extended
-                      ? t('editor.sched.events.taskExtended')
-                      : t('editor.sched.events.taskBasic')}
-                  </span>
-                ) : null}
-              </label>
-              <SelectField
-                id="sched-bind-task"
-                name="sched-bind-task"
-                value={targetTaskPath}
-                options={model.tasks.map((tk) => ({
-                  value: tk.task.path,
-                  label: `${tk.shortName} (${tk.task.extended ? t('editor.sched.events.taskExtended') : t('editor.sched.events.taskBasic')} · ${tk.boundEvents.length})`,
-                }))}
-                onValueChange={(next) => handleSelectTask(next)}
-                placeholder={t('editor.common.select')}
-              />
-            </div>
-
-            <div className="diag-field">
-              <label className="diag-field-label" htmlFor="sched-bind-os-event">
-                <span>{t('editor.sched.events.osEventLabel')}</span>
-                <span className="diag-field-hint">
-                  {needsOsEvent
-                    ? t('editor.sched.events.required')
-                    : t('editor.sched.events.notApplicable')}
-                </span>
-              </label>
-              <SelectField
-                id="sched-bind-os-event"
-                name="sched-bind-os-event"
-                value={osEventPath}
-                disabled={!needsOsEvent}
-                options={(targetTaskGroup?.task.osEvents ?? []).map((evPath) => ({
-                  value: evPath,
-                  label: shortPathName(evPath),
-                }))}
-                onValueChange={(next) => {
-                  setOsEventPath(next);
-                  setOsEventClearedReason(null);
-                  invalidatePreview();
-                }}
-                placeholder={
-                  needsOsEvent
-                    ? t('editor.sched.events.selectOsEventPlaceholder')
-                    : t('editor.sched.events.notApplicable')
-                }
-              />
-              {osEventClearedReason ? (
-                <span className="cell-hint-warn" data-testid="os-event-cleared-reason">
-                  {osEventClearedReason}
-                </span>
-              ) : null}
-            </div>
-          </div>
-
-          {needsTimingSource ? (
-            <div className="diag-field">
-              <label className="diag-field-label" htmlFor="sched-bind-timing-source">
-                <span>{t('editor.sched.events.timingSourceLabel')}</span>
-                <span className="diag-field-hint">{t('editor.sched.events.noImplicitAlarm')}</span>
-              </label>
-              <SelectField
-                id="sched-bind-timing-source"
-                name="sched-bind-timing-source"
-                value={timingSourcePath}
-                options={model.timingSources.map((src) => ({
-                  value: src,
-                  label: `${shortPathName(src)} (${src})`,
-                }))}
-                onValueChange={(next) => {
-                  setTimingSourcePath(next);
-                  invalidatePreview();
-                }}
-                placeholder={t('editor.common.select')}
-              />
-            </div>
-          ) : null}
-
-          <div className="diag-form-grid">
-            <div className="diag-field">
-              <label className="diag-field-label" htmlFor="sched-bind-position-preset">
-                <span>{t('editor.sched.events.insertPresetLabel')}</span>
-              </label>
-              <SelectField
-                id="sched-bind-position-preset"
-                name="sched-bind-position-preset"
-                value={
-                  positionPresets.some((opt) => opt.value === positionText) ? positionText : ''
-                }
-                options={positionPresets}
-                onValueChange={(next) => {
-                  setPositionText(next);
-                  invalidatePreview();
-                }}
-                placeholder={t('editor.sched.events.customPositionPlaceholder')}
-              />
-            </div>
-
-            <div className="diag-field">
-              <label className="diag-field-label" htmlFor="sched-bind-position-input">
-                <span>{t('editor.sched.events.positionLabel')}</span>
-              </label>
-              <input
-                id="sched-bind-position-input"
-                type="text"
-                inputMode="numeric"
-                className={`mono${positionValid ? '' : ' is-invalid'}`}
-                aria-describedby={
-                  reservedSlots.sorted.length > 0 ? 'sched-bind-reserved-slots' : undefined
-                }
-                value={positionText}
-                onChange={(e) => {
-                  setPositionText(e.target.value);
-                  invalidatePreview();
-                }}
-              />
-              {reservedSlots.sorted.length > 0 ? (
-                <span
-                  id="sched-bind-reserved-slots"
-                  className="diag-field-subhint mono"
-                  data-testid="event-bind-reserved-slots"
-                  title={
-                    reservedSlots.compressed
-                      ? t('editor.sched.events.reservedSlots', { slots: reservedSlots.full })
-                      : undefined
-                  }
-                >
-                  {t('editor.sched.events.reservedSlots', { slots: reservedSlots.compact })}
-                </span>
-              ) : null}
-              {!positionValid ? (
-                <span className="cell-hint-err">{t('editor.sched.events.positionInvalid')}</span>
-              ) : null}
-            </div>
-          </div>
-
-          {isCrossTask && !preview ? (
-            <div className="asm-inline-banner is-info">
-              <span>{t('editor.sched.events.crossTaskHint')}</span>
-              <button
-                type="button"
-                className="ghost-button gw-mini-btn"
-                disabled={!formReady || previewing}
-                onClick={() => void runPreview(false)}
-                data-testid="event-bind-preview-seq-btn"
+          {selectedEvent && compatibleTasks.length === 0 ? (
+            <>
+              <div
+                className={`asm-inline-banner${canCreateTask ? ' is-warning' : ''}`}
+                data-testid="event-bind-no-compatible-task"
               >
-                {t('editor.sched.events.previewSequences')}
-              </button>
-            </div>
-          ) : null}
-
-          {affectedTaskSequences.length > 0 ? (
-            <div className="asm-seq-compare" data-testid="event-bind-sequence-compare">
-              <div className="asm-seq-compare-title">
-                {t('editor.sched.events.sequenceCompareHeading')}
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{noCompatibleTaskMessage}</span>
+                {canCreateTask ? (
+                  <div className="asm-inline-banner-actions">
+                    <button
+                      type="button"
+                      className="primary-button gw-mini-btn"
+                      disabled={hasDraftChanges || Boolean(model.readOnlyReason) || creatingTask}
+                      onClick={openCreateTaskPanel}
+                      data-testid="event-bind-create-task-toggle"
+                    >
+                      <Plus size={12} aria-hidden="true" />
+                      <span>{t('editor.sched.events.createCompatibleTaskCta')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button gw-mini-btn"
+                      onClick={handleOpenOsTree}
+                      data-testid="event-bind-open-os-tree"
+                    >
+                      <ExternalLink size={12} aria-hidden="true" />
+                      <span>{t('editor.sched.events.openOsTreeLink')}</span>
+                    </button>
+                  </div>
+                ) : null}
               </div>
-              {affectedTaskSequences.map((item) => (
-                <div key={item.taskPath} className="asm-seq-task-row">
-                  <div className="asm-seq-task-name mono">{item.taskName}</div>
-                  <div className="asm-seq-sides">
-                    <div className="asm-seq-list">
-                      <span className="asm-seq-tag">{t('editor.sched.events.seqBefore')}</span>
-                      <span className="mono">
-                        {item.before.length
-                          ? item.before
-                              .map(
-                                (e) =>
-                                  `#${e.position ?? '?'} ${shortPathName(e.instance)}.${shortPathName(e.runnable)}`,
-                              )
-                              .join(' → ')
-                          : '—'}
-                      </span>
+
+              {createTaskOpen && canCreateTask ? (
+                <div className="asm-create-task-panel" data-testid="event-bind-create-task-panel">
+                  <div className="asm-create-task-head">
+                    <strong>{t('editor.sched.events.createTaskHeading')}</strong>
+                  </div>
+                  <p className="asm-create-task-desc">
+                    {t('editor.sched.events.createTaskSummary')}
+                  </p>
+                  <div className="diag-form-grid">
+                    <div className="diag-field">
+                      <label className="diag-field-label" htmlFor="sched-new-task-name">
+                        <span>{t('editor.sched.events.createTaskNameLabel')}</span>
+                      </label>
+                      <input
+                        id="sched-new-task-name"
+                        type="text"
+                        className={`mono${newTaskNameValid ? '' : ' is-invalid'}`}
+                        value={newTaskName}
+                        onChange={(e) => {
+                          setNewTaskName(e.target.value);
+                          invalidatePreview();
+                        }}
+                        data-testid="event-bind-new-task-name"
+                      />
+                      {!newTaskNameValid ? (
+                        <span className="cell-hint-err">
+                          {t('editor.sched.events.createTaskNameInvalid')}
+                        </span>
+                      ) : null}
                     </div>
-                    <ArrowRight size={13} aria-hidden="true" className="asm-seq-arrow" />
-                    <div className="asm-seq-list is-after">
-                      <span className="asm-seq-tag">{t('editor.sched.events.seqAfter')}</span>
-                      <span className="mono">
-                        {item.after.length
-                          ? item.after
-                              .map(
-                                (e) =>
-                                  `#${e.position ?? '?'} ${shortPathName(e.instance)}.${shortPathName(e.runnable)}`,
-                              )
-                              .join(' → ')
-                          : '—'}
-                      </span>
+
+                    <div className="diag-field">
+                      <label className="diag-field-label" htmlFor="sched-new-task-priority">
+                        <span>{t('editor.sched.events.createTaskPriorityLabel')}</span>
+                        <span className="diag-field-hint">
+                          {selectedEvent.kind === 'OPERATION-INVOKED-EVENT' &&
+                          ownerPriority !== null
+                            ? t('editor.sched.events.createTaskPriorityMinHint', {
+                                min: ownerPriority,
+                              })
+                            : t('editor.sched.events.createTaskPriorityRangeHint')}
+                        </span>
+                      </label>
+                      <input
+                        id="sched-new-task-priority"
+                        type="text"
+                        inputMode="numeric"
+                        className={`mono${newTaskPriorityValid ? '' : ' is-invalid'}`}
+                        value={newTaskPriorityText}
+                        onChange={(e) => {
+                          setNewTaskPriorityText(e.target.value);
+                          invalidatePreview();
+                        }}
+                        data-testid="event-bind-new-task-priority"
+                      />
+                      {!newTaskPriorityValid ? (
+                        <span className="cell-hint-err">
+                          {t('editor.sched.events.createTaskPriorityInvalid', {
+                            min: minNewTaskPriority,
+                          })}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
+                  <div className="asm-create-task-actions">
+                    <button
+                      type="button"
+                      disabled={!createTaskReady || previewing || creatingTask}
+                      onClick={() => void handlePreviewCreateTask()}
+                      data-testid="event-bind-create-task-preview"
+                    >
+                      <FileDiff size={12} aria-hidden="true" />
+                      <span>{t('editor.sched.assembly.previewDiff')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={creatingTask}
+                      onClick={() => {
+                        setCreateTaskOpen(false);
+                        invalidatePreview();
+                      }}
+                    >
+                      {t('action.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={!createTaskReady || creatingTask || previewing}
+                      onClick={() => void handleConfirmCreateTask()}
+                      data-testid="event-bind-create-task-confirm"
+                    >
+                      {t('editor.sched.events.createTaskConfirm')}
+                    </button>
+                  </div>
                 </div>
-              ))}
-            </div>
-          ) : null}
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div className="diag-form-grid">
+                <div className="diag-field">
+                  <label className="diag-field-label" htmlFor="sched-bind-task">
+                    <span>{t('editor.sched.events.targetTaskLabel')}</span>
+                    {targetTaskGroup ? (
+                      <span className="diag-field-hint">
+                        {targetTaskGroup.task.extended
+                          ? t('editor.sched.events.taskExtended')
+                          : t('editor.sched.events.taskBasic')}
+                      </span>
+                    ) : null}
+                  </label>
+                  <SelectField
+                    id="sched-bind-task"
+                    name="sched-bind-task"
+                    value={effectiveTargetTaskPath}
+                    options={compatibleTasks.map((tk) => ({
+                      value: tk.task.path,
+                      label: `${tk.shortName} (${tk.task.extended ? t('editor.sched.events.taskExtended') : t('editor.sched.events.taskBasic')} · ${tk.boundEvents.length})`,
+                    }))}
+                    onValueChange={(next) => handleSelectTask(next)}
+                    placeholder={t('editor.common.select')}
+                  />
+                </div>
+
+                <div className="diag-field">
+                  <label className="diag-field-label" htmlFor="sched-bind-os-event">
+                    <span>{t('editor.sched.events.osEventLabel')}</span>
+                    <span className="diag-field-hint">
+                      {needsOsEvent
+                        ? t('editor.sched.events.required')
+                        : t('editor.sched.events.notApplicable')}
+                    </span>
+                  </label>
+                  <SelectField
+                    id="sched-bind-os-event"
+                    name="sched-bind-os-event"
+                    value={resolvedOsEventPath}
+                    disabled={!needsOsEvent}
+                    options={(targetTaskGroup?.task.osEvents ?? []).map((evPath) => ({
+                      value: evPath,
+                      label: shortPathName(evPath),
+                    }))}
+                    onValueChange={(next) => {
+                      setOsEventPath(next);
+                      setOsEventClearedReason(null);
+                      invalidatePreview();
+                    }}
+                    placeholder={
+                      needsOsEvent
+                        ? t('editor.sched.events.selectOsEventPlaceholder')
+                        : t('editor.sched.events.notApplicable')
+                    }
+                  />
+                  {osEventClearedReason ? (
+                    <span className="cell-hint-warn" data-testid="os-event-cleared-reason">
+                      {osEventClearedReason}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              {needsTimingSource ? (
+                <div className="diag-field">
+                  <label className="diag-field-label" htmlFor="sched-bind-timing-source">
+                    <span>{t('editor.sched.events.timingSourceLabel')}</span>
+                    <span className="diag-field-hint">
+                      {t('editor.sched.events.noImplicitAlarm')}
+                    </span>
+                  </label>
+                  <SelectField
+                    id="sched-bind-timing-source"
+                    name="sched-bind-timing-source"
+                    value={timingSourcePath}
+                    options={model.timingSources.map((src) => ({
+                      value: src,
+                      label: `${shortPathName(src)} (${src})`,
+                    }))}
+                    onValueChange={(next) => {
+                      setTimingSourcePath(next);
+                      invalidatePreview();
+                    }}
+                    placeholder={t('editor.common.select')}
+                  />
+                </div>
+              ) : null}
+
+              <div className="diag-form-grid">
+                <div className="diag-field">
+                  <label className="diag-field-label" htmlFor="sched-bind-position-preset">
+                    <span>{t('editor.sched.events.insertPresetLabel')}</span>
+                  </label>
+                  <SelectField
+                    id="sched-bind-position-preset"
+                    name="sched-bind-position-preset"
+                    value={
+                      positionPresets.some((opt) => opt.value === positionText) ? positionText : ''
+                    }
+                    options={positionPresets}
+                    onValueChange={(next) => {
+                      setPositionText(next);
+                      invalidatePreview();
+                    }}
+                    placeholder={t('editor.sched.events.customPositionPlaceholder')}
+                  />
+                </div>
+
+                <div className="diag-field">
+                  <label className="diag-field-label" htmlFor="sched-bind-position-input">
+                    <span>{t('editor.sched.events.positionLabel')}</span>
+                  </label>
+                  <input
+                    id="sched-bind-position-input"
+                    type="text"
+                    inputMode="numeric"
+                    className={`mono${positionValid ? '' : ' is-invalid'}`}
+                    aria-describedby={
+                      reservedSlots.sorted.length > 0 ? 'sched-bind-reserved-slots' : undefined
+                    }
+                    value={positionText}
+                    onChange={(e) => {
+                      setPositionText(e.target.value);
+                      invalidatePreview();
+                    }}
+                  />
+                  {reservedSlots.sorted.length > 0 ? (
+                    <span
+                      id="sched-bind-reserved-slots"
+                      className="diag-field-subhint mono"
+                      data-testid="event-bind-reserved-slots"
+                      title={
+                        reservedSlots.compressed
+                          ? t('editor.sched.events.reservedSlots', { slots: reservedSlots.full })
+                          : undefined
+                      }
+                    >
+                      {t('editor.sched.events.reservedSlots', { slots: reservedSlots.compact })}
+                    </span>
+                  ) : null}
+                  {!positionValid ? (
+                    <span className="cell-hint-err">
+                      {t('editor.sched.events.positionInvalid')}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              {isCrossTask && !preview ? (
+                <div className="asm-inline-banner is-info">
+                  <span>{t('editor.sched.events.crossTaskHint')}</span>
+                  <button
+                    type="button"
+                    className="ghost-button gw-mini-btn"
+                    disabled={!formReady || previewing}
+                    onClick={() => void runPreview(false)}
+                    data-testid="event-bind-preview-seq-btn"
+                  >
+                    {t('editor.sched.events.previewSequences')}
+                  </button>
+                </div>
+              ) : null}
+
+              {affectedTaskSequences.length > 0 ? (
+                <div className="asm-seq-compare" data-testid="event-bind-sequence-compare">
+                  <div className="asm-seq-compare-title">
+                    {t('editor.sched.events.sequenceCompareHeading')}
+                  </div>
+                  {affectedTaskSequences.map((item) => (
+                    <div key={item.taskPath} className="asm-seq-task-row">
+                      <div className="asm-seq-task-name mono">{item.taskName}</div>
+                      <div className="asm-seq-sides">
+                        <div className="asm-seq-list">
+                          <span className="asm-seq-tag">{t('editor.sched.events.seqBefore')}</span>
+                          <span className="mono">
+                            {item.before.length
+                              ? item.before
+                                  .map(
+                                    (e) =>
+                                      `#${e.position ?? '?'} ${shortPathName(e.instance)}.${shortPathName(e.runnable)}`,
+                                  )
+                                  .join(' → ')
+                              : '—'}
+                          </span>
+                        </div>
+                        <ArrowRight size={13} aria-hidden="true" className="asm-seq-arrow" />
+                        <div className="asm-seq-list is-after">
+                          <span className="asm-seq-tag">{t('editor.sched.events.seqAfter')}</span>
+                          <span className="mono">
+                            {item.after.length
+                              ? item.after
+                                  .map(
+                                    (e) =>
+                                      `#${e.position ?? '?'} ${shortPathName(e.instance)}.${shortPathName(e.runnable)}`,
+                                  )
+                                  .join(' → ')
+                              : '—'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          )}
 
           {preview && preview.generationDiagnostics.length > 0 ? (
             <div className="asm-inline-banner is-warning">

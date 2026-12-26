@@ -589,6 +589,7 @@ export type AssemblyChange =
       };
     } & {
       addPort?: never;
+      addTask?: never;
       bind?: never;
       connect?: never;
       deleteInstance?: never;
@@ -604,6 +605,7 @@ export type AssemblyChange =
     } & {
       addInstance?: never;
       addPort?: never;
+      addTask?: never;
       bind?: never;
       connect?: never;
       deleteInstance?: never;
@@ -617,6 +619,7 @@ export type AssemblyChange =
     } & {
       addInstance?: never;
       addPort?: never;
+      addTask?: never;
       bind?: never;
       connect?: never;
       disconnect?: never;
@@ -625,6 +628,7 @@ export type AssemblyChange =
     })
   | ({ addPort: PortAddition } & {
       addInstance?: never;
+      addTask?: never;
       bind?: never;
       connect?: never;
       deleteInstance?: never;
@@ -635,6 +639,7 @@ export type AssemblyChange =
   | ({ connect: SwcConnectionEdit } & {
       addInstance?: never;
       addPort?: never;
+      addTask?: never;
       bind?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -648,6 +653,7 @@ export type AssemblyChange =
     } & {
       addInstance?: never;
       addPort?: never;
+      addTask?: never;
       bind?: never;
       connect?: never;
       deleteInstance?: never;
@@ -657,6 +663,7 @@ export type AssemblyChange =
   | ({ bind: EventBinding } & {
       addInstance?: never;
       addPort?: never;
+      addTask?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -671,11 +678,27 @@ export type AssemblyChange =
     } & {
       addInstance?: never;
       addPort?: never;
+      addTask?: never;
       bind?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
       renameInstance?: never;
+    })
+  | ({
+      addTask: {
+        name: string;
+        priority: number;
+      };
+    } & {
+      addInstance?: never;
+      addPort?: never;
+      bind?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
     });
 
 export type AssemblyPreview = {
@@ -710,6 +733,8 @@ export type AssemblyTask = {
   extended: boolean;
   osEvents: string[];
   reservedPositions: number[];
+  priority: number | null;
+  isOwner: boolean;
 };
 
 export type Autostart = {
@@ -1954,6 +1979,8 @@ export type EventBinding = {
   timingSource: string | null;
 };
 
+export type EventBindingMode = 'mustBind' | 'directlyInvoked' | 'needsConfirmation';
+
 /**  External executable paths are resolved from explicit configuration, environment overrides, or `PATH`. */
 export type ExecutionSettings = {
   compiler: string;
@@ -2403,6 +2430,10 @@ export type InstanceEvent = {
   osEvent: string | null;
   position: number | null;
   timingSource: string | null;
+  bindingMode: EventBindingMode;
+  compatibleTasks: string[];
+  canCreateCompatibleTask: boolean;
+  compatibilityReason: LocalizedText | null;
 };
 
 export type IntegrationEdit = {

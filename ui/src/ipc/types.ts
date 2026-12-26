@@ -97,6 +97,7 @@ export type {
   ConnectionQuery,
   ConnectionStatus,
   EventBinding,
+  EventBindingMode,
   InstanceEvent,
   InterfaceMember,
   OperationArgument,

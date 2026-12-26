@@ -259,8 +259,11 @@ pub(super) fn build(ws: &Workspace, index: &XmlIndex) -> AssemblyProjection {
                 .map(|i| i.kind.clone());
         }
     }
-    p.tasks = tasks(index);
+    let owner_path = owner_task_path(index);
+    let task_infos = task_infos(index, owner_path.as_deref());
+    p.tasks = task_infos.iter().map(|info| info.task.clone()).collect();
     p.events = events(index, &p.instances);
+    classify_events(index, &mut p, &task_infos, owner_path.as_deref());
     for tag in ["OsAlarm", "OsScheduleTableExpiryPoint"] {
         p.timing_sources
             .extend(index.containers(tag).iter().map(|&(_, n)| path_of(n)));
@@ -268,7 +271,58 @@ pub(super) fn build(ws: &Workspace, index: &XmlIndex) -> AssemblyProjection {
     p
 }
 
-fn tasks(index: &XmlIndex) -> Vec<AssemblyTask> {
+struct TaskInfo {
+    task: AssemblyTask,
+    nonpreemptive: bool,
+    has_internal_resource: bool,
+    modes_valid_for_binding: bool,
+    has_timing_triggers: bool,
+}
+
+fn owner_task_path(index: &XmlIndex) -> Option<String> {
+    if let Some(path) = index
+        .containers("RteBswEventToTaskMapping")
+        .iter()
+        .find_map(|&(_, m)| ref_value(m, "RteBswMappedToTaskRef"))
+    {
+        return Some(path.to_owned());
+    }
+    let os_tasks = index.containers("OsTask");
+    if os_tasks.len() == 1 {
+        Some(path_of(os_tasks[0].1))
+    } else {
+        None
+    }
+}
+
+fn task_infos(index: &XmlIndex, owner_path: Option<&str>) -> Vec<TaskInfo> {
+    let app_mode_count = index.containers("OsAppMode").len();
+    let internal_resources: BTreeSet<String> = index
+        .containers("OsResource")
+        .iter()
+        .filter(|&&(_, r)| param_value(r, "OsResourceProperty") == Some("INTERNAL"))
+        .map(|&(_, r)| path_of(r))
+        .collect();
+    let mut timing_triggered_tasks = BTreeSet::new();
+    for (container, field) in [
+        ("OsAlarmActivateTask", "OsAlarmActivateTaskRef"),
+        ("OsAlarmSetEvent", "OsAlarmSetEventTaskRef"),
+        (
+            "OsScheduleTableTaskActivation",
+            "OsScheduleTableActivateTaskRef",
+        ),
+        (
+            "OsScheduleTableEventSetting",
+            "OsScheduleTableSetEventTaskRef",
+        ),
+    ] {
+        for &(_, n) in index.containers(container) {
+            if let Some(target) = ref_value(n, field) {
+                timing_triggered_tasks.insert(target.to_owned());
+            }
+        }
+    }
+
     index
         .containers("OsTask")
         .iter()
@@ -278,6 +332,25 @@ fn tasks(index: &XmlIndex) -> Vec<AssemblyTask> {
                 .into_iter()
                 .map(str::to_owned)
                 .collect();
+            let extended = !os_events.is_empty();
+            let priority =
+                param_value(n, "OsTaskPriority").and_then(crate::definitions::unsigned_integer);
+            let nonpreemptive = param_value(n, "OsTaskSchedule") == Some("NON");
+            let has_internal_resource = ref_values(n, "OsTaskResourceRef")
+                .into_iter()
+                .any(|r| internal_resources.contains(r));
+            let autostart_modes: BTreeSet<&str> = n
+                .descendants()
+                .filter(|c| {
+                    c.has_tag_name("ECUC-CONTAINER-VALUE") && def_tail(*c) == "OsTaskAutostart"
+                })
+                .flat_map(|c| ref_values(c, "OsTaskAppModeRef"))
+                .collect();
+            let modes_valid_for_binding = if extended {
+                app_mode_count == 0 || autostart_modes.len() == app_mode_count
+            } else {
+                autostart_modes.is_empty()
+            };
             let reserved_positions = index
                 .containers("RteBswEventToTaskMapping")
                 .iter()
@@ -287,14 +360,431 @@ fn tasks(index: &XmlIndex) -> Vec<AssemblyTask> {
                         .and_then(crate::definitions::unsigned_integer)
                 })
                 .collect();
-            AssemblyTask {
-                path,
-                extended: !os_events.is_empty(),
-                os_events,
-                reserved_positions,
+            let has_timing_triggers = timing_triggered_tasks.contains(&path);
+            let is_owner = owner_path == Some(path.as_str());
+            TaskInfo {
+                task: AssemblyTask {
+                    path,
+                    extended,
+                    os_events,
+                    reserved_positions,
+                    priority,
+                    is_owner,
+                },
+                nonpreemptive,
+                has_internal_resource,
+                modes_valid_for_binding,
+                has_timing_triggers,
             }
         })
         .collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ServerEligibility {
+    Eligible,
+    OwnerBlocked,
+    NotSupported,
+}
+
+fn short_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn port_is_queued(p: &AssemblyProjection, instance: &str, port_path: &str) -> bool {
+    p.ports
+        .iter()
+        .find(|port| port.endpoint.context == instance && port.endpoint.port == port_path)
+        .is_some_and(|port| {
+            port.specs.iter().any(|s| s.queue_length.is_some())
+                || p.interfaces
+                    .iter()
+                    .find(|i| i.path == port.interface)
+                    .is_some_and(|i| i.members.iter().any(|m| m.queued))
+        })
+}
+
+fn runnable_remote_incompatible(
+    index: &XmlIndex,
+    p: &AssemblyProjection,
+    instance: &str,
+    runnable_path: &str,
+) -> bool {
+    let Some((_, runnable)) = index.get(runnable_path) else {
+        return false;
+    };
+    if runnable
+        .descendants()
+        .any(|n| n.has_tag_name("SYNCHRONOUS-SERVER-CALL-POINT"))
+    {
+        return true;
+    }
+    for group in runnable.children().filter(|c| {
+        matches!(
+            c.tag_name().name(),
+            "DATA-READ-ACCESSS"
+                | "DATA-WRITE-ACCESSS"
+                | "DATA-SEND-POINTS"
+                | "DATA-RECEIVE-POINT-BY-ARGUMENTS"
+                | "DATA-RECEIVE-POINT-BY-VALUES"
+        )
+    }) {
+        for port_ref in group
+            .descendants()
+            .filter(|n| n.has_tag_name("PORT-PROTOTYPE-REF"))
+            .filter_map(|n| n.text().map(str::trim))
+        {
+            if !port_is_queued(p, instance, port_ref) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn server_requester_routes(p: &AssemblyProjection, provider: &PortEndpoint) -> Vec<PortEndpoint> {
+    let mut visited = BTreeSet::new();
+    let mut stack = vec![provider.clone()];
+    let mut requesters = Vec::new();
+    while let Some(cur) = stack.pop() {
+        let key = (cur.context.clone(), cur.port.clone());
+        if !visited.insert(key) {
+            continue;
+        }
+        for conn in &p.connectors {
+            if conn.delegation {
+                if conn.to == cur {
+                    stack.push(conn.from.clone());
+                }
+            } else if conn.to == cur {
+                // Follow any delegation chains on the requester side down to the leaf SWC instance.
+                let mut req_stack = vec![conn.from.clone()];
+                let mut req_seen = BTreeSet::new();
+                while let Some(req) = req_stack.pop() {
+                    if !req_seen.insert((req.context.clone(), req.port.clone())) {
+                        continue;
+                    }
+                    let delegated: Vec<_> = p
+                        .connectors
+                        .iter()
+                        .filter(|d| d.delegation && d.from == req)
+                        .map(|d| d.to.clone())
+                        .collect();
+                    if delegated.is_empty() {
+                        requesters.push(req);
+                    } else {
+                        req_stack.extend(delegated);
+                    }
+                }
+            }
+        }
+    }
+    requesters
+}
+
+fn classify_events(
+    index: &XmlIndex,
+    p: &mut AssemblyProjection,
+    task_infos: &[TaskInfo],
+    owner_path: Option<&str>,
+) {
+    let bsw_mapped_runnables: BTreeSet<String> = index
+        .by_tag("SWC-BSW-RUNNABLE-MAPPING")
+        .iter()
+        .filter_map(|&(_, n)| child_text(n, "SWC-RUNNABLE-REF"))
+        .collect();
+    let type_kind_by_instance: BTreeMap<&str, &str> = p
+        .instances
+        .iter()
+        .filter_map(|inst| {
+            p.types
+                .iter()
+                .find(|t| t.path == inst.type_path)
+                .map(|t| (inst.path.as_str(), t.kind.as_str()))
+        })
+        .collect();
+    let type_path_by_instance: BTreeMap<&str, &str> = p
+        .instances
+        .iter()
+        .map(|inst| (inst.path.as_str(), inst.type_path.as_str()))
+        .collect();
+
+    let mut bound_non_server_by_task: BTreeSet<String> = BTreeSet::new();
+    let mut bound_servers_by_task: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let mut bound_owner_timing_runnables: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut event_count_by_instance_runnable: BTreeMap<(String, String), usize> = BTreeMap::new();
+
+    for ev in &p.events {
+        *event_count_by_instance_runnable
+            .entry((ev.instance.clone(), ev.runnable.clone()))
+            .or_insert(0) += 1;
+        if ev.state == BindingState::Bound
+            && let Some(task) = &ev.task
+        {
+            if ev.kind == "OPERATION-INVOKED-EVENT" {
+                bound_servers_by_task
+                    .entry(task.clone())
+                    .or_default()
+                    .push((ev.instance.clone(), ev.event.clone()));
+            } else {
+                bound_non_server_by_task.insert(task.clone());
+                if ev.kind == "TIMING-EVENT"
+                    && owner_path == Some(task.as_str())
+                    && type_kind_by_instance.get(ev.instance.as_str()).copied() == Some(APPLICATION)
+                {
+                    bound_owner_timing_runnables.insert((ev.instance.clone(), ev.runnable.clone()));
+                }
+            }
+        }
+    }
+
+    let owner_info = owner_path.and_then(|op| task_infos.iter().find(|t| t.task.path == op));
+    let owner_short = owner_path.map(short_name).unwrap_or("OsTask");
+    let owner_priority = owner_info.and_then(|o| o.task.priority);
+
+    let ctx = ClassificationContext {
+        index,
+        projection: p,
+        owner_info,
+        bsw_mapped_runnables: &bsw_mapped_runnables,
+        type_kind_by_instance: &type_kind_by_instance,
+        type_path_by_instance: &type_path_by_instance,
+        bound_owner_timing_runnables: &bound_owner_timing_runnables,
+        event_count_by_instance_runnable: &event_count_by_instance_runnable,
+    };
+
+    let events_snapshot = p.events.clone();
+    let mut updated = Vec::with_capacity(events_snapshot.len());
+
+    for mut ev in events_snapshot {
+        if ev.state == BindingState::Unknown {
+            ev.binding_mode = EventBindingMode::NeedsConfirmation;
+            ev.compatible_tasks = Vec::new();
+            ev.can_create_compatible_task = false;
+            ev.compatibility_reason = Some(crate::product_message!(
+                "backend.assembly.unknown",
+                "path" => &ev.instance
+            ));
+            updated.push(ev);
+            continue;
+        }
+
+        let remote_incompatible =
+            runnable_remote_incompatible(index, p, &ev.instance, &ev.runnable);
+
+        match ev.kind.as_str() {
+            "OPERATION-INVOKED-EVENT" => {
+                let eligibility = server_eligibility(&ctx, &ev, remote_incompatible);
+                ev.binding_mode = if ev.state == BindingState::Bound {
+                    EventBindingMode::MustBind
+                } else if ev.mapping.is_some() {
+                    EventBindingMode::DirectlyInvoked
+                } else if eligibility == ServerEligibility::Eligible {
+                    EventBindingMode::MustBind
+                } else {
+                    EventBindingMode::NeedsConfirmation
+                };
+                match eligibility {
+                    ServerEligibility::NotSupported => {
+                        ev.compatible_tasks = Vec::new();
+                        ev.can_create_compatible_task = false;
+                        ev.compatibility_reason = Some(crate::product_message!(
+                            "backend.assembly.event.directly_invoked_no_task"
+                        ));
+                    }
+                    ServerEligibility::OwnerBlocked => {
+                        ev.compatible_tasks = Vec::new();
+                        ev.can_create_compatible_task = false;
+                        ev.compatibility_reason = Some(crate::product_message!(
+                            "backend.assembly.event.server_owner_blocked",
+                            "ownerTask" => owner_short
+                        ));
+                    }
+                    ServerEligibility::Eligible => {
+                        ev.compatible_tasks = task_infos
+                            .iter()
+                            .filter(|t| {
+                                !t.task.is_owner
+                                    && t.modes_valid_for_binding
+                                    && t.task.priority.is_some_and(|prio| {
+                                        owner_priority.is_some_and(|op| prio > op)
+                                    })
+                                    && t.task.reserved_positions.is_empty()
+                                    && !t.has_timing_triggers
+                                    && !bound_non_server_by_task.contains(&t.task.path)
+                                    && bound_servers_by_task.get(&t.task.path).is_none_or(|list| {
+                                        list.iter()
+                                            .all(|(inst, e)| inst == &ev.instance && e == &ev.event)
+                                    })
+                            })
+                            .map(|t| t.task.path.clone())
+                            .collect();
+                        ev.can_create_compatible_task =
+                            owner_priority.is_some_and(|op| op < 30) && task_infos.len() < 16;
+                        ev.compatibility_reason = if ev.compatible_tasks.is_empty() {
+                            Some(crate::product_message!(
+                                "backend.assembly.event.server_task_required",
+                                "ownerTask" => owner_short,
+                                "ownerPriority" => owner_priority.unwrap_or(1).to_string()
+                            ))
+                        } else {
+                            None
+                        };
+                    }
+                }
+            }
+            "TIMING-EVENT" => {
+                ev.binding_mode = EventBindingMode::MustBind;
+                ev.compatible_tasks = task_infos
+                    .iter()
+                    .filter(|t| {
+                        t.modes_valid_for_binding
+                            && bound_servers_by_task
+                                .get(&t.task.path)
+                                .is_none_or(Vec::is_empty)
+                            && (!remote_incompatible || owner_path.is_none() || t.task.is_owner)
+                    })
+                    .map(|t| t.task.path.clone())
+                    .collect();
+                ev.can_create_compatible_task =
+                    (!remote_incompatible || owner_path.is_none()) && task_infos.len() < 16;
+                ev.compatibility_reason = if ev.compatible_tasks.is_empty() {
+                    Some(crate::product_message!(
+                        "backend.assembly.event.no_compatible_task_timing"
+                    ))
+                } else {
+                    None
+                };
+            }
+            "DATA-RECEIVED-EVENT" => {
+                ev.binding_mode = EventBindingMode::MustBind;
+                let is_queued = ev
+                    .source_port
+                    .as_deref()
+                    .is_some_and(|port| port_is_queued(p, &ev.instance, port));
+                let owner_only = !is_queued || remote_incompatible;
+                ev.compatible_tasks = task_infos
+                    .iter()
+                    .filter(|t| {
+                        t.modes_valid_for_binding
+                            && bound_servers_by_task
+                                .get(&t.task.path)
+                                .is_none_or(Vec::is_empty)
+                            && (!owner_only || owner_path.is_none() || t.task.is_owner)
+                    })
+                    .map(|t| t.task.path.clone())
+                    .collect();
+                ev.can_create_compatible_task =
+                    (!owner_only || owner_path.is_none()) && task_infos.len() < 16;
+                ev.compatibility_reason = if ev.compatible_tasks.is_empty() {
+                    Some(crate::product_message!(
+                        "backend.assembly.event.no_compatible_task_data"
+                    ))
+                } else {
+                    None
+                };
+            }
+            _ => {
+                ev.binding_mode = EventBindingMode::NeedsConfirmation;
+                ev.compatible_tasks = Vec::new();
+                ev.can_create_compatible_task = false;
+                ev.compatibility_reason = Some(crate::product_message!(
+                    "backend.assembly.unknown",
+                    "path" => &ev.instance
+                ));
+            }
+        }
+        updated.push(ev);
+    }
+    p.events = updated;
+}
+
+struct ClassificationContext<'a> {
+    index: &'a XmlIndex<'a>,
+    projection: &'a AssemblyProjection,
+    owner_info: Option<&'a TaskInfo>,
+    bsw_mapped_runnables: &'a BTreeSet<String>,
+    type_kind_by_instance: &'a BTreeMap<&'a str, &'a str>,
+    type_path_by_instance: &'a BTreeMap<&'a str, &'a str>,
+    bound_owner_timing_runnables: &'a BTreeSet<(String, String)>,
+    event_count_by_instance_runnable: &'a BTreeMap<(String, String), usize>,
+}
+
+fn server_eligibility(
+    ctx: &ClassificationContext<'_>,
+    ev: &InstanceEvent,
+    remote_incompatible: bool,
+) -> ServerEligibility {
+    let Some(owner) = ctx.owner_info else {
+        return ServerEligibility::NotSupported;
+    };
+    if ctx.type_kind_by_instance.get(ev.instance.as_str()).copied() != Some(APPLICATION)
+        || ctx.bsw_mapped_runnables.contains(&ev.runnable)
+        || remote_incompatible
+        || ctx
+            .event_count_by_instance_runnable
+            .get(&(ev.instance.clone(), ev.runnable.clone()))
+            .copied()
+            .unwrap_or(0)
+            != 1
+    {
+        return ServerEligibility::NotSupported;
+    }
+    let (Some(port), Some(member)) = (ev.source_port.as_deref(), ev.member.as_deref()) else {
+        return ServerEligibility::NotSupported;
+    };
+    let routes = server_requester_routes(
+        ctx.projection,
+        &PortEndpoint {
+            context: ev.instance.clone(),
+            port: port.to_owned(),
+        },
+    );
+    if routes.len() != 1 {
+        return ServerEligibility::NotSupported;
+    }
+    let requester = &routes[0];
+    if ctx
+        .type_kind_by_instance
+        .get(requester.context.as_str())
+        .copied()
+        != Some(APPLICATION)
+    {
+        return ServerEligibility::NotSupported;
+    }
+    let Some(client_type_path) = ctx.type_path_by_instance.get(requester.context.as_str()) else {
+        return ServerEligibility::NotSupported;
+    };
+    let Some((_, client_type)) = ctx.index.get(client_type_path) else {
+        return ServerEligibility::NotSupported;
+    };
+    let callers: Vec<String> = client_type
+        .descendants()
+        .filter(|n| n.has_tag_name("RUNNABLE-ENTITY"))
+        .filter(|runnable| {
+            runnable
+                .descendants()
+                .filter(|c| c.has_tag_name("SYNCHRONOUS-SERVER-CALL-POINT"))
+                .any(|call| {
+                    descendant(call, "CONTEXT-R-PORT-REF").as_deref()
+                        == Some(requester.port.as_str())
+                        && descendant(call, "TARGET-REQUIRED-OPERATION-REF").as_deref()
+                            == Some(member)
+                })
+        })
+        .map(path_of)
+        .collect();
+    if callers.len() != 1
+        || !ctx
+            .bound_owner_timing_runnables
+            .contains(&(requester.context.clone(), callers[0].clone()))
+    {
+        return ServerEligibility::NotSupported;
+    }
+    if owner.nonpreemptive || owner.has_internal_resource {
+        return ServerEligibility::OwnerBlocked;
+    }
+    ServerEligibility::Eligible
 }
 
 fn boolean(raw: &str) -> Option<bool> {
@@ -407,6 +897,10 @@ pub(super) fn events(index: &XmlIndex, instances: &[SwcInstance]) -> Vec<Instanc
                 os_event,
                 position,
                 timing_source,
+                binding_mode: EventBindingMode::NeedsConfirmation,
+                compatible_tasks: Vec::new(),
+                can_create_compatible_task: false,
+                compatibility_reason: None,
             });
         }
     }

@@ -534,3 +534,185 @@ fn port_creation_preserves_unrelated_extension_and_rejects_another_interface_pat
         p.ports
     );
 }
+
+#[test]
+fn directly_invoked_did_and_comm_callbacks_are_separated_and_reject_owner_task() {
+    use autosar_config_core::arxml::diagnostics::DiagnosticChange;
+
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let did: DiagnosticChange = serde_json::from_value(serde_json::json!({
+        "did": {
+            "name": "SoftwareVersion",
+            "id": "0xF195",
+            "length": 8,
+            "writable": false
+        }
+    }))
+    .unwrap();
+    w.apply_diagnostic_change(&did, None).unwrap();
+
+    let p = w.assembly_projection().unwrap();
+    assert!(
+        p.generation_diagnostics.is_empty(),
+        "{:?}",
+        p.generation_diagnostics
+    );
+
+    let owner_task = p.tasks.iter().find(|t| t.is_owner).unwrap();
+    assert_eq!(owner_task.path, "/Configuration/Os/Task_Ecu");
+
+    // Read-only DID 0xF195 (SoftwareVersion) is directly invoked and cannot bind to Task_Ecu.
+    let sw_ver = p
+        .events
+        .iter()
+        .find(|e| {
+            e.event
+                .ends_with("/InvokeDataServices_SoftwareVersionData_ReadData")
+        })
+        .expect("SoftwareVersion DID event");
+    assert_eq!(sw_ver.binding_mode, EventBindingMode::DirectlyInvoked);
+    assert!(sw_ver.compatible_tasks.is_empty());
+    assert!(!sw_ver.can_create_compatible_task);
+    assert!(sw_ver.compatibility_reason.is_some());
+
+    // ComMService.GetCurrentComMode is directly invoked and cannot bind to Task_Ecu.
+    let comm_mode = p
+        .events
+        .iter()
+        .find(|e| e.event == "/Services/ComMService/Behavior/InvokeGetCurrentComMode")
+        .expect("ComMService.GetCurrentComMode event");
+    assert_eq!(comm_mode.binding_mode, EventBindingMode::DirectlyInvoked);
+    assert!(comm_mode.compatible_tasks.is_empty());
+    assert!(!comm_mode.can_create_compatible_task);
+    assert!(comm_mode.compatibility_reason.is_some());
+
+    // Normal periodic timing event remains MustBind and compatible with Task_Ecu.
+    let periodic = p
+        .events
+        .iter()
+        .find(|e| e.event.ends_with("/Periodic10ms"))
+        .expect("Periodic10ms timing event");
+    assert_eq!(periodic.binding_mode, EventBindingMode::MustBind);
+    assert!(periodic.compatible_tasks.contains(&owner_task.path));
+
+    // Submitting Task_Ecu for directly invoked callbacks is still rejected with SERVER_TASK_MAPPING.
+    for ev in [sw_ver, comm_mode] {
+        let err = w
+            .apply_assembly_change(
+                &AssemblyChange::Bind(EventBinding {
+                    instance: ev.instance.clone(),
+                    event: ev.event.clone(),
+                    task: owner_task.path.clone(),
+                    os_event: owner_task.os_events.first().cloned(),
+                    position: 99,
+                    timing_source: None,
+                }),
+                None,
+            )
+            .unwrap_err();
+        assert!(
+            format!("{err}").contains("SERVER_TASK_MAPPING"),
+            "expected SERVER_TASK_MAPPING for {}, got: {err}",
+            ev.event
+        );
+    }
+}
+
+#[test]
+fn server_event_filters_out_owner_task_and_supports_dedicated_task_creation() {
+    let dir = Scratch::new();
+    let (mut w, _) = open(&dir, rte_tasks::sources(true));
+    let initial = w.assembly_projection().unwrap();
+    let invoke = initial
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap()
+        .clone();
+
+    // Unbind InvokeTransform and verify Task_Ecu and Receiver are filtered out, while Server remains compatible.
+    apply(
+        &mut w,
+        AssemblyChange::Unbind {
+            instance: invoke.instance.clone(),
+            event: invoke.event.clone(),
+        },
+    );
+    let after_unbind = w.assembly_projection().unwrap();
+    let unbound_invoke = after_unbind
+        .events
+        .iter()
+        .find(|e| e.event == invoke.event)
+        .unwrap();
+    assert_eq!(
+        unbound_invoke.binding_mode,
+        EventBindingMode::DirectlyInvoked
+    );
+    assert!(
+        !unbound_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Task_Ecu".to_string())
+    );
+    assert!(
+        !unbound_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Receiver".to_string())
+    );
+    assert!(
+        unbound_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Server".to_string())
+    );
+    assert!(unbound_invoke.can_create_compatible_task);
+
+    // Create a brand new dedicated higher-priority task via AssemblyChange::AddTask and bind InvokeTransform to it.
+    let created = apply(
+        &mut w,
+        AssemblyChange::AddTask {
+            name: "DedicatedServer".into(),
+            priority: 9,
+        },
+    );
+    assert_eq!(created.path, "/Configuration/Os/DedicatedServer");
+
+    let with_new_task = w.assembly_projection().unwrap();
+    let refresh_invoke = with_new_task
+        .events
+        .iter()
+        .find(|e| e.event == invoke.event)
+        .unwrap();
+    assert!(
+        refresh_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/DedicatedServer".to_string())
+    );
+
+    let bound = apply(
+        &mut w,
+        AssemblyChange::Bind(EventBinding {
+            instance: invoke.instance.clone(),
+            event: invoke.event.clone(),
+            task: created.path.clone(),
+            os_event: None,
+            position: 0,
+            timing_source: None,
+        }),
+    );
+    assert!(
+        bound.generation_diagnostics.is_empty(),
+        "{:?}",
+        bound.generation_diagnostics
+    );
+
+    // Undo bind + undo AddTask cleanly restores previous task set.
+    w.undo().unwrap();
+    w.undo().unwrap();
+    assert!(
+        !w.assembly_projection()
+            .unwrap()
+            .tasks
+            .iter()
+            .any(|t| t.path == "/Configuration/Os/DedicatedServer")
+    );
+}

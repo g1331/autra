@@ -230,4 +230,40 @@ impl Edit<'_, '_> {
 <PARAMETER-VALUES>{}{}</PARAMETER-VALUES><REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">{DEF}/RteEventRef</DEFINITION-REF><VALUE-REF DEST="{}">{event}</VALUE-REF></ECUC-REFERENCE-VALUE>{fields}</REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#,parameter(FLAG,"true"),parameter(POSITION,&b.position.to_string()),e.kind))
         }
     }
+
+    pub(super) fn add_task(&mut self, name: &str, priority: u32) -> Result<()> {
+        if !(1..=30).contains(&priority) || self.p.tasks.len() >= 16 {
+            return Err(crate::product_message!(
+                "backend.assembly.task_limit",
+                "path" => name
+            ));
+        }
+        let os_module = self
+            .index
+            .by_tag("ECUC-MODULE-CONFIGURATION-VALUES")
+            .iter()
+            .find(|&&(_, n)| definition(n).as_deref() == Some("/AUTOSAR/EcucDefs/Os"))
+            .map(|&(_, n)| path_of(n))
+            .ok_or_else(|| invalid("/AUTOSAR/EcucDefs/Os"))?;
+        let path = format!("{os_module}/{name}");
+        if !valid_name(name) || self.index.get(&path).is_some() {
+            return Err(invalid(&path));
+        }
+        let code_loc_ref = self
+            .index
+            .containers("OsTask")
+            .iter()
+            .find_map(|&(_, n)| ref_value(n, "OsMemoryMappingCodeLocationRef"))
+            .map(|target| {
+                format!(
+                    r#"<REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Os/OsTask/OsMemoryMappingCodeLocationRef</DEFINITION-REF><VALUE-REF DEST="SW-ADDR-METHOD">{target}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES>"#
+                )
+            })
+            .unwrap_or_default();
+        self.preview.path = path;
+        let xml = format!(
+            r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Os/OsTask</DEFINITION-REF><PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Os/OsTask/OsTaskActivation</DEFINITION-REF><VALUE>1</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Os/OsTask/OsTaskPriority</DEFINITION-REF><VALUE>{priority}</VALUE></ECUC-NUMERICAL-PARAM-VALUE><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Os/OsTask/OsTaskSchedule</DEFINITION-REF><VALUE>FULL</VALUE></ECUC-TEXTUAL-PARAM-VALUE></PARAMETER-VALUES>{code_loc_ref}</ECUC-CONTAINER-VALUE>"#
+        );
+        self.insert(&os_module, "CONTAINERS/ECUC-CONTAINER-VALUE", &xml)
+    }
 }
