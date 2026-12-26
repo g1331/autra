@@ -282,21 +282,18 @@ jobs:
       - run: cargo build --locked -p autosar-config-desktop
       - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
 
-  c-analysis-linux:
-    name: 'C analysis: Clang, clang-tidy & MISRA (Linux)'
+  c-analysis-samples-linux:
+    name: C analysis samples (Linux)
     needs: changes
     if: needs.changes.outputs.c_native == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    outputs:
+      archive: ${{ steps.pack.outputs.archive }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-      - run: uv sync --locked
-      - uses: ./.github/actions/native-analysis-compiler
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -307,6 +304,75 @@ jobs:
           restore-keys: |
             analysis-cargo-linux-
             core-cargo-linux-
+      - name: Generate C analysis samples
+        env:
+          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+        run: cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
+      - name: Pack samples including hidden files and executable modes
+        id: pack
+        run: |
+          tar -cf build/c-analysis-samples.tar -C build c-analysis-samples
+          echo "archive=c-analysis-samples-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pack.outputs.archive }}
+          path: build/c-analysis-samples.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  c-analysis-runtime-linux:
+    name: 'C analysis: runtime quality (Linux)'
+    needs: [changes, c-analysis-samples-linux]
+    if: needs.changes.outputs.c_native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+    env:
+      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: ./.github/actions/native-analysis-compiler
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.c-analysis-samples-linux.outputs.archive }}
+          path: build
+      - run: tar -xf build/c-analysis-samples.tar -C build
+      - name: Runtime quality and clang-tidy
+        run: >-
+          uv run --locked python -m autosar_tooling.ci_native run-analysis
+          --group runtime --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
+
+  c-analysis-misra-linux:
+    name: 'C analysis: Clang, MISRA and delivery (Linux)'
+    needs: [changes, c-analysis-samples-linux]
+    if: needs.changes.outputs.c_native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+    env:
+      AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: ./.github/actions/native-analysis-compiler
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.c-analysis-samples-linux.outputs.archive }}
+          path: build
+      - run: tar -xf build/c-analysis-samples.tar -C build
       - name: Select native contract tools
         shell: python
         run: | # zizmor: ignore[github-env]
@@ -344,18 +410,20 @@ jobs:
           mkdir -p build/c-analysis-tools
           cp build/cppcheck-build/bin/cppcheck build/c-analysis-tools/cppcheck
           cp -r build/cppcheck-source/addons build/cppcheck-source/cfg build/c-analysis-tools/
-      - name: Generate C analysis samples
+      - name: Generated C formatting, Clang build, MISRA Cppcheck and CMake parity
         env:
-          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-        run: cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
-      - name: Generated C formatting, Clang build, clang-tidy, MISRA Cppcheck and CMake parity
-        env:
-          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
           CPPCHECK: ${{ github.workspace }}/build/c-analysis-tools/cppcheck
         run: >-
           uv run --locked python -m autosar_tooling.ci_native run-analysis
-          --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
+          --group clang-misra --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
           --sarif build/cppcheck.sarif
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: cppcheck-sarif-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/cppcheck.sarif
+          if-no-files-found: error
+          retention-days: 1
 
   c-native-linux:
     name: Native C (Linux, ${{ matrix.shard }})
@@ -551,7 +619,7 @@ jobs:
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, c-analysis-linux, c-native-linux, c-unit, baremetal-probe-linux, native-windows]
+    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, c-analysis-samples-linux, c-analysis-runtime-linux, c-analysis-misra-linux, c-native-linux, c-unit, baremetal-probe-linux, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -578,7 +646,9 @@ jobs:
               'desktop-linux': 'desktop',
               'core-windows': 'core_windows',
               'desktop-windows': 'desktop_windows',
-              'c-analysis-linux': 'c_native',
+              'c-analysis-samples-linux': 'c_native',
+              'c-analysis-runtime-linux': 'c_native',
+              'c-analysis-misra-linux': 'c_native',
               'c-native-linux': 'c_native',
               'c-unit': 'c_unit',
               'baremetal-probe-linux': 'baremetal',

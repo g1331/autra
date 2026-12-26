@@ -22,3 +22,8 @@ uv run --locked python -m autosar_tooling c-check --samples-dir /tmp/c-samples -
 uv run --locked python -m autosar_tooling c-check --samples-dir /tmp/c-samples --list-deviations
 uv run --locked python -m autosar_tooling.ci_native run-analysis --samples-dir /tmp/c-samples --sarif /tmp/misra.sarif
 ```
+
+`run-analysis` 默认按原顺序执行全部 7 项检查（`--group all`）。CI 由 `c-analysis-samples-linux` 导出一次样本，两个作业各自解包，组内串行执行。复查单组时可在上述命令后追加对应参数。
+
+- `c-analysis-runtime-linux` 使用 `--group runtime`，只运行 `quality:runtime`。
+- `c-analysis-misra-linux` 使用 `--group clang-misra`，运行其余 6 项并上传 SARIF。仅当本次 Cppcheck 成功时，后续 `test_c_analysis` 才跳过重复的全样本检查，仍执行变异测试。

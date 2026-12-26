@@ -1,7 +1,13 @@
 """Unit tests for changed-input classification in autosar_tooling.ci_selection."""
 
+import json
+import os
+import subprocess
+import sys
 import unittest
 
+import yaml
+from autosar_tooling import ROOT
 from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
@@ -273,6 +279,58 @@ class CiSelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])
                 self.assertFalse(selected["c_native"])
+
+    def test_parallel_analysis_jobs_share_one_export_and_require_both_groups(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))["jobs"]
+        producer = "c-analysis-samples-linux"
+        groups = {"c-analysis-runtime-linux": "runtime", "c-analysis-misra-linux": "clang-misra"}
+        required = jobs["required"]
+        self.assertEqual(required["if"], "${{ always() }}")
+        for name in (producer, *groups):
+            self.assertEqual(jobs[name]["if"], "needs.changes.outputs.c_native == 'true'")
+            self.assertIn(name, required["needs"])
+        export = jobs[producer]
+        self.assertEqual(str(export).count("c_analysis::"), 1)
+        self.assertNotIn("cppcheck", str(export).lower())
+        self.assertNotIn("sarif", str(export).lower())
+        upload = next(step for step in export["steps"] if "upload-artifact@" in step.get("uses", ""))
+        self.assertEqual(upload["with"]["name"], export["outputs"]["archive"])
+        self.assertEqual(upload["with"]["retention-days"], 1)
+        for name, group in groups.items():
+            job = jobs[name]
+            self.assertEqual(job["needs"], ["changes", producer])
+            self.assertIs(job["strategy"]["fail-fast"], False)
+            self.assertNotIn("cargo test", str(job))
+            download = next(step for step in job["steps"] if "download-artifact@" in step.get("uses", ""))
+            self.assertEqual(download["with"]["name"], "${{ needs.c-analysis-samples-linux.outputs.archive }}")
+            commands = [step["run"] for step in job["steps"] if "run-analysis" in step.get("run", "")]
+            self.assertEqual(len(commands), 1)
+            self.assertIn(f"--group {group} ", commands[0])
+            self.assertEqual("cppcheck" in str(job).lower(), group == "clang-misra")
+            self.assertEqual("sarif" in str(job).lower(), group == "clang-misra")
+            reports = [step["with"]["path"] for step in job["steps"] if "upload-artifact@" in step.get("uses", "")]
+            self.assertEqual(reports, ["build/cppcheck.sarif"] if group == "clang-misra" else [])
+
+    def test_required_rejects_failed_cancelled_or_skipped_selected_analysis(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))["jobs"]
+        required = jobs["required"]
+        results = {name: {"result": "success"} for name in required["needs"]}
+        for name in ("c-analysis-samples-linux", "c-analysis-runtime-linux", "c-analysis-misra-linux"):
+            for selected, result in (("true", "failure"), ("true", "cancelled"), ("true", "skipped"), ("false", "skipped")):
+                with self.subTest(job=name, selected=selected, result=result):
+                    results["changes"]["outputs"] = {"c_native": selected}
+                    results[name]["result"] = result
+                    gate = subprocess.run(
+                        [sys.executable, "-c", required["steps"][0]["run"]],
+                        env={**os.environ, "RESULTS": json.dumps(results), "DRAFT": "false"},
+                        capture_output=True, text=True, check=False,
+                    )
+                    if selected == "true":
+                        self.assertNotEqual(gate.returncode, 0)
+                        self.assertIn(f"'{name}': '{result}'", gate.stderr)
+                    else:
+                        self.assertEqual(gate.returncode, 0, gate.stderr)
+                    results[name]["result"] = "success"
 
     def test_lockfile_change_enables_dependency_checks(self):
         selected = select_changes([{"filename": "uv.lock", "status": "modified"}])

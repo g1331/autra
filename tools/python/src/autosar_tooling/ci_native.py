@@ -159,8 +159,10 @@ def analysis_checks(
     samples_dir: str,
     sarif_path: str,
     python: str | None = None,
+    *,
+    group: str = "all",
 ) -> list[tuple[str, list[str]]]:
-    """Return the 7 C analysis checks in deterministic order.
+    """Select from the 7 C analysis checks in deterministic order.
 
     Every heavy check (clang-tidy, cppcheck, clang, cmake/ninja) already saturates
     all runner vCPUs internally; running them sequentially avoids CPU/cache
@@ -168,7 +170,7 @@ def analysis_checks(
     and eliminates concurrent filesystem contention on generated sample trees.
     """
     interpreter = python or sys.executable
-    return [
+    checks = [
         (
             "test_generated_format",
             [
@@ -266,22 +268,33 @@ def analysis_checks(
             ],
         ),
     ]
+    if group == "all":
+        return checks
+    if group == "runtime":
+        return [check for check in checks if check[0] == "quality:runtime"]
+    if group == "clang-misra":
+        return [check for check in checks if check[0] != "quality:runtime"]
+    raise ValueError(f"Unknown C analysis group: {group}")
 
 
-def run_c_analysis(samples_dir: str, sarif_path: str) -> int:
-    """Run all 7 C analysis checks with grouped logs and a per-check timing summary."""
-    resolved_samples = str(Path(samples_dir).resolve())
+def run_c_analysis(samples_dir: str, sarif_path: str, group: str = "all") -> int:
+    """Run one ordered group with grouped logs and a per-check timing summary."""
+    samples = Path(samples_dir).resolve()
+    if not samples.is_dir():
+        print(f"Missing C analysis samples directory: {samples}", file=sys.stderr)
+        return 1
+    resolved_samples = str(samples)
     env = {**os.environ, "AUTOSAR_C_ANALYSIS_SAMPLES": resolved_samples}
     env.pop("AUTOSAR_C_CHECK_ALREADY_RUN", None)
-    checks = analysis_checks(resolved_samples, sarif_path)
+    checks = analysis_checks(resolved_samples, sarif_path, group=group)
     summary: list[tuple[str, int, float]] = []
     started_all = time.monotonic()
-    c_check_ran = False
+    c_check_passed = False
 
     for name, command in checks:
         check_env = (
             {**env, "AUTOSAR_C_CHECK_ALREADY_RUN": "1"}
-            if name == "test_c_analysis" and c_check_ran
+            if name == "test_c_analysis" and c_check_passed
             else env
         )
         started = time.monotonic()
@@ -297,7 +310,7 @@ def run_c_analysis(samples_dir: str, sarif_path: str) -> int:
             check=False,
         )
         if name == "c-check:misra":
-            c_check_ran = True
+            c_check_passed = completed.returncode == 0
         elapsed = time.monotonic() - started
         summary.append((name, completed.returncode, elapsed))
         if completed.returncode == 0:
@@ -345,7 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     win_shard_cmd.add_argument("shard", choices=WINDOWS_SHARDS)
 
-    analysis_cmd = sub.add_parser("run-analysis", help="Run all 7 C analysis checks")
+    analysis_cmd = sub.add_parser("run-analysis", help="Run C analysis checks")
+    analysis_cmd.add_argument("--group", choices=("all", "runtime", "clang-misra"), default="all")
     analysis_cmd.add_argument(
         "--samples-dir",
         default=os.environ.get("AUTOSAR_C_ANALYSIS_SAMPLES", "build/c-analysis-samples"),
@@ -357,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_linux_shard(args.shard)
     if args.command == "run-windows-shard":
         return run_windows_shard(args.shard)
-    return run_c_analysis(args.samples_dir, args.sarif)
+    return run_c_analysis(args.samples_dir, args.sarif, args.group)
 
 
 if __name__ == "__main__":

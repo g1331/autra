@@ -24,4 +24,4 @@
 
 ## CI 门禁
 
-按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，PR 运行按路径并行的 Linux 作业与窄触发 `native-windows` 冒烟（汇总为 `CI required`），`c-analysis-linux` 对 CMake 编译数据库执行 Clang `-Werror`、`clang-tidy` 与单树 Cppcheck MISRA 0 告警；`master` push 跑完整跨平台原生与桌面 E2E；Nightly 运行覆盖率、Fuzz 与官方对照。
+按 [ADR 0034](../adr/0034-engineering-simplification-and-fast-ci.md)，PR 运行按路径并行的 Linux 作业与窄触发 `native-windows` 冒烟（汇总为 `CI required`），C 分析（一次导出、两组并行）对 CMake 编译数据库执行 Clang `-Werror`、`clang-tidy` 与单树 Cppcheck MISRA 0 告警；`master` push 跑完整跨平台原生与桌面 E2E；Nightly 运行覆盖率、Fuzz 与官方对照。
