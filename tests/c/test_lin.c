@@ -324,7 +324,7 @@ test_channel_and_pointer_errors(void)
 static void
 expect_det(uint32 count, uint8 api, uint8 error)
 {
-    if ((LIN_DEV_ERROR_DETECT == STD_OFF) && (error == LIN_E_UNINIT))
+    if (LIN_DEV_ERROR_DETECT == STD_OFF)
     {
         TEST_ASSERT_EQUAL_UINT32(0u, det_count);
         return;
@@ -354,11 +354,10 @@ test_preinit_det(void)
     expect_det(6u, 0x0Bu, LIN_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_CheckWakeup(0u));
     expect_det(7u, 0x0Au, LIN_E_UNINIT);
-    const uint32 before_init = det_count;
     Lin_Init(NULL_PTR);
-    expect_det(before_init + 1u, 0x00u, LIN_E_INVALID_POINTER);
+    expect_det(8u, 0x00u, LIN_E_INVALID_POINTER);
     Lin_GetVersionInfo(NULL_PTR);
-    expect_det(before_init + 2u, 0x01u, LIN_E_PARAM_POINTER);
+    expect_det(9u, 0x01u, LIN_E_PARAM_POINTER);
 }
 
 int

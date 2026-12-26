@@ -32,6 +32,11 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(LIN_AR_RELEASE_MAJOR_VERSION) || !defined(LIN_AR_RELEASE_MINOR_VERSION)
+#error "Lin.c -> Lin_Cfg.h: missing AUTOSAR release"
+#elif (LIN_AR_RELEASE_MAJOR_VERSION != 4U) || (LIN_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Lin.c -> Lin_Cfg.h: incompatible AUTOSAR release"
+#endif
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "Lin.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
@@ -460,7 +465,7 @@ Lin_ComputeChecksum(Lin_FramePidType Pid, const uint8 *Data, Lin_FrameDlType Len
 LIN_CODE void
 Lin_Init(const Lin_ConfigType *Config)
 {
-    boolean det_enabled = TRUE;
+    boolean det_enabled = (LIN_DEV_ERROR_DETECT == STD_ON);
     uint8   det_error   = LIN_ERROR_NONE;
 
     if (lin_valid_config(Config) == FALSE)
@@ -489,7 +494,7 @@ Lin_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
-        boolean det_enabled = TRUE;
+        boolean det_enabled = (LIN_DEV_ERROR_DETECT == STD_ON);
         SchM_Enter_Lin_LIN_STATE();
         if (lin_config != NULL_PTR)
         {

@@ -32,6 +32,11 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(LINIF_AR_RELEASE_MAJOR_VERSION) || !defined(LINIF_AR_RELEASE_MINOR_VERSION)
+#error "LinIf.c -> LinIf_Cfg.h: missing AUTOSAR release"
+#elif (LINIF_AR_RELEASE_MAJOR_VERSION != 4U) || (LINIF_AR_RELEASE_MINOR_VERSION != 10U)
+#error "LinIf.c -> LinIf_Cfg.h: incompatible AUTOSAR release"
+#endif
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "LinIf.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
@@ -713,7 +718,7 @@ linif_execute_slot_action(
 LINIF_CODE void
 LinIf_Init(const LinIf_ConfigType *ConfigPtr)
 {
-    boolean det_enabled = FALSE;
+    boolean det_enabled = (LINIF_DEV_ERROR_DETECT == STD_ON);
     uint8   det_error   = LINIF_ERROR_NONE;
 
     if (linif_valid_config(ConfigPtr) == FALSE)
@@ -766,7 +771,7 @@ LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
-        boolean det_enabled = FALSE;
+        boolean det_enabled = (LINIF_DEV_ERROR_DETECT == STD_ON);
         SchM_Enter_LinIf_LINIF_STATE();
         if (linif_config != NULL_PTR)
         {

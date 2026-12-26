@@ -32,6 +32,11 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(LINSM_AR_RELEASE_MAJOR_VERSION) || !defined(LINSM_AR_RELEASE_MINOR_VERSION)
+#error "LinSM.c -> LinSM_Cfg.h: missing AUTOSAR release"
+#elif (LINSM_AR_RELEASE_MAJOR_VERSION != 4U) || (LINSM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "LinSM.c -> LinSM_Cfg.h: incompatible AUTOSAR release"
+#endif
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "LinSM.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
@@ -232,7 +237,7 @@ linsm_tick_channel_locked(uint8 slot, LinSM_TimeoutActionType *action)
 LINSM_CODE void
 LinSM_Init(const LinSM_ConfigType *ConfigPtr)
 {
-    boolean det_enabled = FALSE;
+    boolean det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8   det_error   = LINSM_ERROR_NONE;
 
     if (linsm_valid_config(ConfigPtr) == FALSE)
@@ -266,7 +271,7 @@ LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
-        boolean det_enabled = FALSE;
+        boolean det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
         SchM_Enter_LinSM_LINSM_STATE();
         if (linsm_config != NULL_PTR)
         {

@@ -191,7 +191,7 @@ LINSM_CODE Std_ReturnType LinSM_ScheduleRequest(NetworkHandleType network, LinIf
 
 /** Read a snapshot of a configured LIN network's LinSM state.
  * @param[in] network Configured LIN network handle.
- * @param[out] state Receives the mode on E_OK or COMM_NO_COMMUNICATION before initialization if non-NULL.
+ * @param[out] state Caller-owned destination written on E_OK.
  * @return E_OK on success, or E_NOT_OK on uninit, unknown network, or NULL pointer.
  * Preconditions: Module initialized and state is non-NULL.
  * Context: Diagnostic or observer outside LinSM exclusive areas.

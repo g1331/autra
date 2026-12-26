@@ -593,7 +593,7 @@ test_tx_slot_boundary_and_invalid_mappings(void)
 }
 
 static void
-expect_uninit(uint32 count, uint8 api)
+expect_det(uint32 count, uint8 api, uint8 error)
 {
     if (LINIF_DEV_ERROR_DETECT == STD_OFF)
     {
@@ -602,7 +602,7 @@ expect_uninit(uint32 count, uint8 api)
     }
     TEST_ASSERT_EQUAL_UINT32(count, det_count);
     TEST_ASSERT_EQUAL_UINT8(api, last_det_api);
-    TEST_ASSERT_EQUAL_UINT8(LINIF_E_UNINIT, last_det_error);
+    TEST_ASSERT_EQUAL_UINT8(error, last_det_error);
 }
 
 static void
@@ -612,21 +612,25 @@ test_preinit_det(void)
     LinTrcv_TrcvWakeupReasonType reason;
     PduInfoType                  info = {0};
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_ScheduleRequest(0u, 1u));
-    expect_uninit(1u, 0x05u);
+    expect_det(1u, 0x05u, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_GotoSleep(0u));
-    expect_uninit(2u, 0x06u);
+    expect_det(2u, 0x06u, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_Wakeup(0u));
-    expect_uninit(3u, 0x07u);
+    expect_det(3u, 0x07u, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_SetTrcvMode(0u, LINTRCV_TRCV_MODE_NORMAL));
-    expect_uninit(4u, 0x08u);
+    expect_det(4u, 0x08u, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_GetTrcvMode(0u, &mode));
-    expect_uninit(5u, 0x09u);
+    expect_det(5u, 0x09u, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_GetTrcvWakeupReason(0u, &reason));
-    expect_uninit(6u, 0x0Au);
+    expect_det(6u, 0x0Au, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_SetTrcvWakeupMode(0u, LINTRCV_WUMODE_ENABLE));
-    expect_uninit(7u, 0x0Bu);
+    expect_det(7u, 0x0Bu, LINIF_E_UNINIT);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_Transmit(0u, &info));
-    expect_uninit(8u, 0x49u);
+    expect_det(8u, 0x49u, LINIF_E_UNINIT);
+    LinIf_Init(NULL_PTR);
+    expect_det(9u, 0x01u, LINIF_E_INIT_FAILED);
+    LinIf_GetVersionInfo(NULL_PTR);
+    expect_det(10u, 0x03u, LINIF_E_PARAM_POINTER);
 }
 
 /* Verifies: SWS_LinIf_00393, 00397, 00444, 00485 */
