@@ -3,7 +3,13 @@ import { chooseSelectOption } from './support/select.mjs';
 import React from 'react';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+const tauriMock = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: tauriMock.invoke }));
+
 import { previewLanguage } from '../src/i18n';
+import { createAssemblyActions } from '../src/features/editing/assemblyActions';
+import { createBatchEditing } from '../src/features/editing/batchEditing';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { SchedulingView } from '../src/features/views/SchedulingView';
 import {
@@ -2382,10 +2388,12 @@ describe('Multi-instance authoring and task mapping', () => {
     };
 
     let resolvePendingPreview;
+    let rejectPendingPreview;
     const previewAssemblyChange = vi.fn().mockImplementation(
       () =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           resolvePendingPreview = resolve;
+          rejectPendingPreview = reject;
         }),
     );
     const applyCalls = [];
@@ -2430,12 +2438,19 @@ describe('Multi-instance authoring and task mapping', () => {
     expect(prioInput.value).toBe('31');
     expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
 
-    // Strict decimal validation rejects "5.9", "5x", "3e1", "4294967296" (Finding 7)
-    for (const badPrio of ['5.9', '5x', '5xyz', '3e1', '4294967296', '30']) {
+    // Strict decimal validation rejects valid-prefix malformed inputs ("31.9", "31x", "31e1")
+    // as well as out-of-range values with zero preview/apply IPC calls (Finding 7)
+    for (const badPrio of ['31.9', '31x', '31e1', '5.9', '5x', '5xyz', '3e1', '4294967296', '30']) {
       fireEvent.change(prioInput, { target: { value: badPrio } });
-      expect(viewDelay.getByTestId('event-bind-create-task-preview').disabled).toBe(true);
-      expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+      const prevBtn = viewDelay.getByTestId('event-bind-create-task-preview');
+      const confBtn = viewDelay.getByTestId('event-bind-create-task-confirm');
+      expect(prevBtn.disabled).toBe(true);
+      expect(confBtn.disabled).toBe(true);
+      fireEvent.click(prevBtn);
+      fireEvent.click(confBtn);
     }
+    expect(previewAssemblyChange).toHaveBeenCalledTimes(0);
+    expect(applyCalls).toHaveLength(0);
     fireEvent.change(prioInput, { target: { value: '31' } });
     expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
 
@@ -2447,13 +2462,12 @@ describe('Multi-instance authoring and task mapping', () => {
     expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
     fireEvent.change(nameInput, { target: { value: 'Task_Calib31' } });
 
-    // Start async preview, then cancel & reopen while in-flight -> controls must immediately re-enable (Finding 7)
+    // 7a. Cancel while async preview is in flight + late resolve -> controls immediately re-enable
     fireEvent.click(viewDelay.getByTestId('event-bind-create-task-preview'));
     expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
     fireEvent.click(viewDelay.getByTestId('event-bind-create-task-cancel'));
     fireEvent.click(viewDelay.getByTestId('event-bind-create-task-toggle'));
     expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
-    // Late settlement of stale preview does not corrupt state
     await act(async () => {
       resolvePendingPreview?.({
         revision: 'stale',
@@ -2467,6 +2481,80 @@ describe('Multi-instance authoring and task mapping', () => {
         generationDiagnostics: [],
       });
     });
+
+    // 7b. Cancel while async preview is in flight + late REJECTION -> controls stay enabled, no stale error
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-name'), {
+      target: { value: 'Task_Calib31' },
+    });
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-priority'), {
+      target: { value: '31' },
+    });
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-preview'));
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-cancel'));
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-toggle'));
+    expect(viewDelay.getByTestId('event-bind-create-task-preview').disabled).toBe(false);
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+    await act(async () => {
+      rejectPendingPreview?.(new Error('stale preview failure'));
+    });
+    expect(viewDelay.getByTestId('event-bind-create-task-preview').disabled).toBe(false);
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+    expect(document.body.textContent).not.toContain('stale preview failure');
+
+    // 7c. Editing priority while preview is in flight clears previewing immediately & ignores stale resolve
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-name'), {
+      target: { value: 'Task_Calib31' },
+    });
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-priority'), {
+      target: { value: '31' },
+    });
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-preview'));
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-priority'), {
+      target: { value: '32' },
+    });
+    expect(viewDelay.getByTestId('event-bind-create-task-preview').disabled).toBe(false);
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+    await act(async () => {
+      resolvePendingPreview?.({
+        revision: 'stale-prio',
+        path: '/Configuration/Os/Task_Calib31',
+        affected: [],
+        removed: [],
+        blockers: [],
+        before: [],
+        after: [],
+        files: [{ path: 'ecuc.arxml', before: 'a', after: 'b' }],
+        generationDiagnostics: [],
+      });
+    });
+    expect(document.querySelector('.diag-create-dialog.is-diff-open')).toBeNull();
+
+    // 7d. Switching events while preview is in flight clears previewing immediately & ignores stale resolve
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-preview'));
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+    chooseSelectOption(document.getElementById('sched-bind-event'), `${INST_PROC}::${EV_TIMING}`);
+    expect(viewDelay.getByTestId('event-bind-preview-diff-btn').disabled).toBe(false);
+    expect(viewDelay.getByTestId('event-bind-apply-btn').disabled).toBe(false);
+    await act(async () => {
+      resolvePendingPreview?.({
+        revision: 'stale-switch',
+        path: '/Configuration/Os/Task_Calib31',
+        affected: [],
+        removed: [],
+        blockers: [],
+        before: [],
+        after: [],
+        files: [{ path: 'ecuc.arxml', before: 'a', after: 'b' }],
+        generationDiagnostics: [],
+      });
+    });
+    expect(document.querySelector('.diag-create-dialog.is-diff-open')).toBeNull();
+
+    // Switch back to Server Event B for AddTask + null-projection check
+    chooseSelectOption(document.getElementById('sched-bind-event'), `${INST_CALIB}::${EV_SERVER}`);
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-toggle'));
 
     // Submit AddTask, then simulate assemblyProjection = null intermediate refresh render!
     fireEvent.change(viewDelay.getByTestId('event-bind-new-task-name'), {
@@ -2652,5 +2740,640 @@ describe('Multi-instance authoring and task mapping', () => {
     expect(viewCap.getByTestId('event-bind-apply-btn').disabled).toBe(true);
     fireEvent.click(viewCap.getByTestId('event-bind-open-os-tree'));
     expect(openDocumentCap).toHaveBeenCalledWith({ kind: 'configuration' });
+    cleanup();
+
+    // --- 4. Explicit directlyInvoked C/S event at BOTH ceilings (u32::MAX priority & 16-task capacity) ---
+    // Must keep passive copy non-contradictory, keep pending count at 0, open guidance dialog with
+    // creation & bind disabled, and select the Os module tree object when clicking the Os link.
+    const osModuleObj = {
+      objectId: 'obj-os-module',
+      parentId: null,
+      sourceId: 'src-ecuc',
+      path: '/Configuration/Os',
+      shortName: 'Os',
+      kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+      definitionId: '/AUTOSAR/EcucDefs/Os',
+      writable: true,
+      reason: null,
+    };
+    for (const ceilingCase of [
+      {
+        reason: {
+          key: 'backend.assembly.event.server_priority_ceiling',
+          params: { ownerTask: 'Task_Ecu', ownerPriority: '4294967295' },
+        },
+        expectedText: '4294967295',
+      },
+      {
+        reason: {
+          key: 'backend.assembly.event.task_capacity_ceiling',
+          params: { limit: '16' },
+        },
+        expectedText: '16',
+      },
+    ]) {
+      const selectObject = vi.fn();
+      const focusScheduling = vi.fn();
+      const directCeilingProj = {
+        ...baseProj,
+        events: [
+          {
+            instance: INST_PROC,
+            event: '/Application/Process/Behavior/InvokeOptionalDirect',
+            kind: 'OPERATION-INVOKED-EVENT',
+            runnable: '/Application/Process/Behavior/OptionalDirectSrv',
+            periodSeconds: null,
+            sourcePort: '/Application/Process/OptPort',
+            member: '/Types/OptIf/Run',
+            owner: '/Configuration/Rte/Process',
+            mapping: '/Configuration/Rte/Process/InvokeOptionalDirect',
+            state: 'unbound',
+            task: null,
+            osEvent: null,
+            position: null,
+            timingSource: null,
+            bindingMode: 'directlyInvoked',
+            compatibleTasks: [],
+            compatibleTaskOptions: [],
+            canCreateCompatibleTask: false,
+            canConfigureInOs: true,
+            compatibilityReason: ceilingCase.reason,
+          },
+        ],
+      };
+      const viewDirectCeil = render(
+        React.createElement(SchedulingView, {
+          controller: mockController({
+            workspace: mockWorkspace({ integrationCandidate: true }),
+            capabilities: mockCapabilities({ hasWorkspace: true }),
+            projection: mockProjection({ objects: [osModuleObj] }),
+            assemblyProjection: directCeilingProj,
+            schedFocus: { tab: 'tasks' },
+            selectObject,
+            focusScheduling,
+          }),
+        }),
+      );
+
+      // Pending must-bind count stays 0; directly-invoked note remains non-contradictory
+      expect(
+        viewDirectCeil.getByTestId('task-rail-unbound').querySelector('.sched-rail-badge')
+          ?.textContent,
+      ).toBe('0');
+      fireEvent.click(viewDirectCeil.getByTestId('task-rail-directly-invoked'));
+      const noteText = viewDirectCeil.getByTestId('sched-directly-invoked-note').textContent;
+      expect(noteText).toContain('无需绑定任务');
+      expect(noteText).not.toContain('需分配给');
+
+      // Row action opens guidance dialog showing exact ceiling reason & Os link; create & bind stay disabled
+      fireEvent.click(viewDirectCeil.getByTestId('event-bind-Process-InvokeOptionalDirect'));
+      expect(viewDirectCeil.getByTestId('event-bind-no-compatible-task').textContent).toContain(
+        ceilingCase.expectedText,
+      );
+      expect(viewDirectCeil.queryByTestId('event-bind-create-task-toggle')).toBeNull();
+      expect(viewDirectCeil.getByTestId('event-bind-preview-diff-btn').disabled).toBe(true);
+      expect(viewDirectCeil.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+
+      const osTreeLink = viewDirectCeil.getByTestId('event-bind-open-os-tree');
+      expect(osTreeLink).toBeTruthy();
+      fireEvent.click(osTreeLink);
+      expect(focusScheduling).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tab: 'tasks',
+          instancePath: INST_PROC,
+          eventPath: '/Application/Process/Behavior/InvokeOptionalDirect',
+        }),
+      );
+      expect(selectObject).toHaveBeenCalledWith('obj-os-module');
+      cleanup();
+    }
+  });
+
+  test('Real createAssemblyActions delayed IPC ordering preserves Event B across null-projection refresh for Bind, Move, and Undo/Redo', async () => {
+    const INST_PROC = `${COMP}/Process`;
+    const INST_CALIB = `${COMP}/CalibServer`;
+    const TASK_ECU = '/Configuration/Os/Task_Ecu';
+    const TASK_31 = '/Configuration/Os/Task_Calib31';
+    const TASK_32 = '/Configuration/Os/Task_Calib32';
+    const EV_A = '/Application/Process/Behavior/StepAEvent';
+    const EV_B = '/Application/Calib/Behavior/InvokeCalibrate';
+
+    const makeProjSnapshot = ({ tasks, serverTask, serverPos }) => ({
+      revision: `rev-${tasks.length}-${serverTask ?? 'none'}-${serverPos ?? 'x'}`,
+      readOnlyReason: null,
+      compositions: [COMP],
+      instances: [
+        { composition: COMP, path: INST_PROC, file: 'c.arxml', typePath: '/Application/Process' },
+        { composition: COMP, path: INST_CALIB, file: 'c.arxml', typePath: '/Application/Calib' },
+      ],
+      types: [
+        {
+          path: '/Application/Process',
+          file: 'a.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_PROC],
+        },
+        {
+          path: '/Application/Calib',
+          file: 'a.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_CALIB],
+        },
+        {
+          path: COMP,
+          file: 'c.arxml',
+          kind: 'COMPOSITION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: null,
+          instances: [],
+        },
+      ],
+      interfaces: [],
+      ports: [],
+      connectors: [],
+      tasks: tasks.map((t) => ({ ...t })),
+      events: [
+        {
+          instance: INST_PROC,
+          event: EV_A,
+          kind: 'TIMING-EVENT',
+          runnable: '/Application/Process/Behavior/StepA',
+          periodSeconds: '0.01',
+          sourcePort: null,
+          member: null,
+          owner: '/Configuration/Rte/Process',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [TASK_ECU],
+          compatibleTaskOptions: [
+            {
+              task: TASK_ECU,
+              osEvents: ['/Configuration/Os/Ev_App'],
+              timingSources: [
+                { source: '/Configuration/Os/Alarm_App', osEvent: '/Configuration/Os/Ev_App' },
+              ],
+            },
+          ],
+          canCreateCompatibleTask: false,
+          canConfigureInOs: true,
+          compatibilityReason: null,
+        },
+        {
+          instance: INST_CALIB,
+          event: EV_B,
+          kind: 'OPERATION-INVOKED-EVENT',
+          runnable: '/Application/Calib/Behavior/Calibrate',
+          periodSeconds: null,
+          sourcePort: '/Application/Calib/CalibService',
+          member: '/Types/CalibServiceIf/Calibrate',
+          owner: '/Configuration/Rte/CalibServer',
+          mapping: serverTask ? '/Configuration/Rte/CalibServer/InvokeCalibrate' : null,
+          state: serverTask ? 'bound' : 'unbound',
+          task: serverTask,
+          osEvent: null,
+          position: serverPos,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: tasks.filter((t) => !t.isOwner).map((t) => t.path),
+          compatibleTaskOptions: tasks
+            .filter((t) => !t.isOwner)
+            .map((t) => ({ task: t.path, osEvents: [], timingSources: [] })),
+          canCreateCompatibleTask: true,
+          canConfigureInOs: true,
+          compatibilityReason: tasks.some((t) => !t.isOwner)
+            ? null
+            : {
+                key: 'backend.assembly.event.server_task_required',
+                params: { ownerTask: 'Task_Ecu', ownerPriority: '30' },
+              },
+        },
+      ],
+      timingSources: ['/Configuration/Os/Alarm_App'],
+      generationDiagnostics: [],
+    });
+
+    // Live simulated workspace state with real Undo/Redo stack and controllable deferred IPC promises
+    let current = {
+      tasks: [
+        {
+          path: TASK_ECU,
+          extended: true,
+          osEvents: ['/Configuration/Os/Ev_App'],
+          reservedPositions: [0, 1],
+          priority: 30,
+          isOwner: true,
+        },
+      ],
+      serverTask: null,
+      serverPos: null,
+      rev: 0,
+    };
+    const undoStack = [];
+    const redoStack = [];
+    const recordedApplyRequests = [];
+    let deferNextRefresh = false;
+    let resolveProjectRefresh = null;
+    let resolveAssemblyRefresh = null;
+
+    const cloneModel = (m) => ({
+      tasks: m.tasks.map((t) => ({ ...t })),
+      serverTask: m.serverTask,
+      serverPos: m.serverPos,
+      rev: m.rev,
+    });
+
+    const currentCaps = () =>
+      mockCapabilities({
+        fingerprint: `1:${current.rev}`,
+        hasWorkspace: true,
+        canUndo: undoStack.length > 0,
+        canRedo: redoStack.length > 0,
+      });
+
+    const currentProjectProj = () =>
+      mockProjection({
+        inputFingerprint: `1:${current.rev}`,
+        dirty: undoStack.length > 0,
+      });
+
+    let harnessApi = null;
+
+    function RealActionsHarness() {
+      const baseCtrl = React.useMemo(
+        () =>
+          mockController({
+            workspace: mockWorkspace({ integrationCandidate: true }),
+            capabilities: currentCaps(),
+            projection: currentProjectProj(),
+            assemblyProjection: makeProjSnapshot(current),
+            schedFocus: { tab: 'tasks' },
+          }),
+        [],
+      );
+      const [state, setState] = React.useState(baseCtrl);
+      const stateRef = React.useRef(state);
+      const capabilitiesRef = React.useRef(state.capabilities);
+      const epochRef = React.useRef(1);
+      const runningRef = React.useRef(false);
+      const pendingGuardRef = React.useRef(null);
+      const pendingReplacementRef = React.useRef(null);
+      const changeConfirmationRef = React.useRef(null);
+      const catalogDecisionRef = React.useRef(null);
+
+      const patchState = React.useCallback((patch) => {
+        const next = { ...stateRef.current, ...patch };
+        stateRef.current = next;
+        if ('capabilities' in patch) {
+          capabilitiesRef.current = patch.capabilities ?? null;
+        }
+        setState(next);
+      }, []);
+
+      const field = React.useCallback(
+        (key) => (value) => {
+          const resolved = typeof value === 'function' ? value(stateRef.current[key]) : value;
+          patchState({ [key]: resolved });
+        },
+        [patchState],
+      );
+
+      const call = React.useCallback(async (cmd, args) => {
+        if (cmd === 'apply_assembly_change') {
+          const req = args.request;
+          recordedApplyRequests.push(req);
+          undoStack.push(cloneModel(current));
+          redoStack.length = 0;
+          current = cloneModel(current);
+          current.rev += 1;
+          let path = '';
+          if ('addTask' in req) {
+            path = `/Configuration/Os/${req.addTask.name}`;
+            current.tasks.push({
+              path,
+              extended: false,
+              osEvents: [],
+              reservedPositions: [],
+              priority: req.addTask.priority,
+              isOwner: false,
+            });
+          } else if ('bind' in req) {
+            path = '/Configuration/Rte/CalibServer/InvokeCalibrate';
+            current.serverTask = req.bind.task;
+            current.serverPos = req.bind.position;
+          }
+          capabilitiesRef.current = currentCaps();
+          return {
+            path,
+            workspace: mockWorkspace({ integrationCandidate: true, dirty: true }),
+          };
+        }
+        if (cmd === 'project_projection') {
+          if (deferNextRefresh) {
+            return new Promise((resolve) => {
+              resolveProjectRefresh = () => resolve(currentProjectProj());
+            });
+          }
+          return currentProjectProj();
+        }
+        if (cmd === 'assembly_projection') {
+          if (deferNextRefresh) {
+            return new Promise((resolve) => {
+              resolveAssemblyRefresh = () => resolve(makeProjSnapshot(current));
+            });
+          }
+          return makeProjSnapshot(current);
+        }
+        if (cmd === 'inspect_integration') {
+          return { issues: [], description: null };
+        }
+        if (cmd === 'undo_workspace') {
+          redoStack.push(cloneModel(current));
+          current = undoStack.pop();
+          const caps = currentCaps();
+          capabilitiesRef.current = caps;
+          return {
+            label: { key: 'backend.operation.apply_configuration_change', params: {} },
+            workspace: mockWorkspace({
+              integrationCandidate: true,
+              dirty: undoStack.length > 0,
+            }),
+            projection: currentProjectProj(),
+            capabilities: caps,
+          };
+        }
+        if (cmd === 'redo_workspace') {
+          undoStack.push(cloneModel(current));
+          current = redoStack.pop();
+          const caps = currentCaps();
+          capabilitiesRef.current = caps;
+          return {
+            label: { key: 'backend.operation.apply_configuration_change', params: {} },
+            workspace: mockWorkspace({
+              integrationCandidate: true,
+              dirty: undoStack.length > 0,
+            }),
+            projection: currentProjectProj(),
+            capabilities: caps,
+          };
+        }
+        if (cmd === 'workbench_capabilities') {
+          return currentCaps();
+        }
+        throw new Error(`Unexpected IPC command: ${cmd}`);
+      }, []);
+
+      const session = React.useMemo(
+        () => ({
+          state,
+          stateRef,
+          capabilitiesRef,
+          epoch: epochRef,
+          running: runningRef,
+          pendingGuard: pendingGuardRef,
+          pendingReplacement: pendingReplacementRef,
+          changeConfirmation: changeConfirmationRef,
+          catalogDecision: catalogDecisionRef,
+          field,
+          patchState,
+          call,
+        }),
+        [state, field, patchState, call],
+      );
+
+      const assemblyActions = React.useMemo(
+        () =>
+          createAssemblyActions(session, {
+            invalidateAfterEdit: () => {},
+            acceptIntegration: () => {},
+          }),
+        [session],
+      );
+
+      const batchActions = React.useMemo(
+        () =>
+          createBatchEditing(session, {
+            invalidateAfterEdit: () => {},
+            markStage: () => {},
+            acceptIntegration: () => {},
+          }),
+        [session],
+      );
+
+      harnessApi = {
+        getState: () => stateRef.current,
+        patchState,
+        loadAssemblyProjection: assemblyActions.loadAssemblyProjection,
+        undo: async () => {
+          const ok = await batchActions.undoWorkspace();
+          await assemblyActions.loadAssemblyProjection();
+          return ok;
+        },
+        redo: async () => {
+          const ok = await batchActions.redoWorkspace();
+          await assemblyActions.loadAssemblyProjection();
+          return ok;
+        },
+      };
+
+      const controller = React.useMemo(
+        () => ({
+          ...state,
+          applyAssemblyChange: assemblyActions.applyAssemblyChange,
+          previewAssemblyChange: assemblyActions.previewAssemblyChange,
+          loadAssemblyProjection: assemblyActions.loadAssemblyProjection,
+          undoWorkspace: batchActions.undoWorkspace,
+          redoWorkspace: batchActions.redoWorkspace,
+        }),
+        [state, assemblyActions, batchActions],
+      );
+
+      return React.createElement(SchedulingView, { controller });
+    }
+
+    const view = render(React.createElement(RealActionsHarness));
+
+    // 1. Open generic Bind (starts on Event A), switch to Event B, create Task_Calib31 with REAL deferred IPC!
+    fireEvent.click(view.getByTestId('sched-bind-event-btn'));
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain('Process.StepA');
+    chooseSelectOption(document.getElementById('sched-bind-event'), `${INST_CALIB}::${EV_B}`);
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    fireEvent.click(view.getByTestId('event-bind-create-task-toggle'));
+    fireEvent.change(view.getByTestId('event-bind-new-task-name'), {
+      target: { value: 'Task_Calib31' },
+    });
+    fireEvent.change(view.getByTestId('event-bind-new-task-priority'), {
+      target: { value: '31' },
+    });
+
+    deferNextRefresh = true;
+    fireEvent.click(view.getByTestId('event-bind-create-task-confirm'));
+
+    // Real assemblyActions.applyAssemblyChange clears assemblyProjection to null BEFORE project_projection resolves!
+    await waitFor(() => expect(resolveProjectRefresh).toBeTypeOf('function'));
+    expect(harnessApi.getState().assemblyProjection).toBeNull();
+    expect(view.getByTestId('event-bind-dialog-body')).toBeTruthy();
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    expect(view.getByTestId('event-bind-refreshing')).toBeTruthy();
+    expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+
+    // Resolve project_projection -> assemblyProjection is STILL null until assembly_projection resolves!
+    await act(async () => {
+      const fn = resolveProjectRefresh;
+      resolveProjectRefresh = null;
+      fn();
+    });
+    await waitFor(() => expect(resolveAssemblyRefresh).toBeTypeOf('function'));
+    expect(harnessApi.getState().assemblyProjection).toBeNull();
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+
+    // Resolve assembly_projection -> dialog stays on Event B, selects Task_Calib31, enables Bind!
+    await act(async () => {
+      const fn = resolveAssemblyRefresh;
+      resolveAssemblyRefresh = null;
+      fn();
+    });
+    await waitFor(() => expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(false));
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    expect(document.getElementById('sched-bind-task')?.textContent).toContain('Task_Calib31');
+
+    // Submit Bind via real applyAssemblyChange -> must target Event B on Task_Calib31!
+    deferNextRefresh = false;
+    fireEvent.click(view.getByTestId('event-bind-apply-btn'));
+    await waitFor(() => expect(recordedApplyRequests).toHaveLength(2));
+    expect(recordedApplyRequests[0]).toEqual({ addTask: { name: 'Task_Calib31', priority: 31 } });
+    expect(recordedApplyRequests[1]).toEqual({
+      bind: expect.objectContaining({
+        instance: INST_CALIB,
+        event: EV_B,
+        task: TASK_31,
+        osEvent: null,
+        position: 0,
+        timingSource: null,
+      }),
+    });
+    await waitFor(() =>
+      expect(
+        harnessApi.getState().assemblyProjection?.events.find((e) => e.event === EV_B)?.task,
+      ).toBe(TASK_31),
+    );
+
+    // 2. Repeat for Move mode across null-projection refresh -> re-resolves Event B with updated task options!
+    fireEvent.click(view.getByTestId('event-move-to-CalibServer-InvokeCalibrate'));
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+
+    // Simulate null-projection refresh while Move dialog is open, then refreshed projection adds Task_Calib32!
+    await act(async () => {
+      harnessApi.patchState({ assemblyProjection: null });
+    });
+    expect(view.getByTestId('event-bind-dialog-body')).toBeTruthy();
+    expect(view.getByTestId('event-bind-refreshing')).toBeTruthy();
+    expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+
+    current.tasks.push({
+      path: TASK_32,
+      extended: false,
+      osEvents: [],
+      reservedPositions: [],
+      priority: 32,
+      isOwner: false,
+    });
+    await act(async () => {
+      await harnessApi.loadAssemblyProjection();
+    });
+    await waitFor(() => expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(false));
+    chooseSelectOption(document.getElementById('sched-bind-task'), TASK_32);
+
+    deferNextRefresh = true;
+    fireEvent.click(view.getByTestId('event-bind-apply-btn'));
+    await waitFor(() => expect(resolveProjectRefresh).toBeTypeOf('function'));
+    expect(harnessApi.getState().assemblyProjection).toBeNull();
+    await act(async () => {
+      const fn = resolveProjectRefresh;
+      resolveProjectRefresh = null;
+      fn();
+    });
+    await waitFor(() => expect(resolveAssemblyRefresh).toBeTypeOf('function'));
+    await act(async () => {
+      const fn = resolveAssemblyRefresh;
+      resolveAssemblyRefresh = null;
+      fn();
+    });
+    await waitFor(() => expect(recordedApplyRequests).toHaveLength(3));
+    expect(recordedApplyRequests[2]).toEqual({
+      bind: expect.objectContaining({
+        instance: INST_CALIB,
+        event: EV_B,
+        task: TASK_32,
+        osEvent: null,
+        position: 0,
+        timingSource: null,
+      }),
+    });
+    await waitFor(() =>
+      expect(
+        harnessApi.getState().assemblyProjection?.events.find((e) => e.event === EV_B)?.task,
+      ).toBe(TASK_32),
+    );
+
+    // 3. Undo & Redo across Move, Bind, and AddTask!
+    deferNextRefresh = false;
+    await act(async () => {
+      expect(await harnessApi.undo()).toBe(true);
+    });
+    expect(
+      harnessApi.getState().assemblyProjection?.events.find((e) => e.event === EV_B)?.task,
+    ).toBe(TASK_31);
+
+    await act(async () => {
+      expect(await harnessApi.undo()).toBe(true);
+    });
+    expect(
+      harnessApi.getState().assemblyProjection?.events.find((e) => e.event === EV_B)?.state,
+    ).toBe('unbound');
+
+    await act(async () => {
+      expect(await harnessApi.undo()).toBe(true);
+    });
+    expect(harnessApi.getState().assemblyProjection?.tasks.some((t) => t.path === TASK_31)).toBe(
+      false,
+    );
+
+    await act(async () => {
+      expect(await harnessApi.redo()).toBe(true);
+    });
+    expect(harnessApi.getState().assemblyProjection?.tasks.some((t) => t.path === TASK_31)).toBe(
+      true,
+    );
+
+    await act(async () => {
+      expect(await harnessApi.redo()).toBe(true);
+    });
+    expect(
+      harnessApi.getState().assemblyProjection?.events.find((e) => e.event === EV_B)?.task,
+    ).toBe(TASK_31);
+
+    await act(async () => {
+      expect(await harnessApi.redo()).toBe(true);
+    });
+    expect(
+      harnessApi.getState().assemblyProjection?.events.find((e) => e.event === EV_B)?.task,
+    ).toBe(TASK_32);
   });
 });

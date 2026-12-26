@@ -1488,7 +1488,7 @@ export function SchedulingTasksPanel({
                         data-testid="sched-directly-invoked-note"
                       >
                         <span>
-                          {selectedEventCanBindOrCreate
+                          {selectedEventCanOpenBindDialog
                             ? t('editor.sched.events.directlyInvokedOptionalServerNote')
                             : t('editor.sched.events.directlyInvokedDetailNote')}
                         </span>
@@ -1540,7 +1540,7 @@ export function SchedulingTasksPanel({
                         </button>
                       </DisabledTooltip>
                     ) : isDirectlyInvokedView ? (
-                      selectedEventCanBindOrCreate ? (
+                      selectedEventCanOpenBindDialog ? (
                         <DisabledTooltip
                           disabled={assemblyWriteBlocked}
                           reason={assemblyWriteBlockedReason}
