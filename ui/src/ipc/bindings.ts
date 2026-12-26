@@ -1005,6 +1005,17 @@ export type CommunicationRuntimeContract = {
   partition: PartitionRuntimeContract;
 };
 
+export type CompatibleTaskOption = {
+  task: string;
+  osEvents: string[];
+  timingSources: CompatibleTimingSource[];
+};
+
+export type CompatibleTimingSource = {
+  source: string;
+  osEvent: string | null;
+};
+
 export type Component = {
   component: string;
   instance: string;
@@ -2432,7 +2443,9 @@ export type InstanceEvent = {
   timingSource: string | null;
   bindingMode: EventBindingMode;
   compatibleTasks: string[];
+  compatibleTaskOptions: CompatibleTaskOption[];
   canCreateCompatibleTask: boolean;
+  canConfigureInOs: boolean;
   compatibilityReason: LocalizedText | null;
 };
 

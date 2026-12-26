@@ -2,6 +2,7 @@ import type {
   AssemblyCandidate,
   AssemblyProjection,
   AssemblyTask,
+  CompatibleTaskOption,
   ConnectionQuery,
   EventBindingMode,
   InstanceEvent,
@@ -175,12 +176,17 @@ export function resolveCompatibleTasks(
     | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
         bindingMode?: EventBindingMode;
         compatibleTasks?: readonly string[];
+        compatibleTaskOptions?: readonly CompatibleTaskOption[];
         canCreateCompatibleTask?: boolean;
       })
     | null,
   tasks: readonly TaskScheduleGroup[],
 ): TaskScheduleGroup[] {
   if (!ev) return [];
+  if (Array.isArray(ev.compatibleTaskOptions)) {
+    const allowed = new Set(ev.compatibleTaskOptions.map((opt) => opt.task));
+    return tasks.filter((tk) => allowed.has(tk.task.path));
+  }
   if (Array.isArray(ev.compatibleTasks)) {
     const allowed = new Set(ev.compatibleTasks);
     return tasks.filter((tk) => allowed.has(tk.task.path));
@@ -192,6 +198,52 @@ export function resolveCompatibleTasks(
     return tasks.filter((tk) => !tk.task.isOwner && tk.task.reservedPositions.length === 0);
   }
   return [...tasks];
+}
+
+export function resolveCompatibleOsEvents(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        compatibleTaskOptions?: readonly CompatibleTaskOption[];
+      })
+    | null,
+  taskGroup: TaskScheduleGroup | null,
+): string[] {
+  if (!taskGroup || !taskGroup.task.extended) return [];
+  if (ev && Array.isArray(ev.compatibleTaskOptions)) {
+    const opt = ev.compatibleTaskOptions.find((item) => item.task === taskGroup.task.path);
+    return opt ? [...opt.osEvents] : [];
+  }
+  return [...taskGroup.task.osEvents];
+}
+
+export function resolveCompatibleTimingSources(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        compatibleTaskOptions?: readonly CompatibleTaskOption[];
+      })
+    | null,
+  taskGroup: TaskScheduleGroup | null,
+  selectedOsEvent: string,
+  allTimingSources: readonly string[],
+): string[] {
+  if (!ev || ev.kind !== 'TIMING-EVENT' || !taskGroup) return [];
+  if (Array.isArray(ev.compatibleTaskOptions)) {
+    const opt = ev.compatibleTaskOptions.find((item) => item.task === taskGroup.task.path);
+    if (!opt) return [];
+    const seen = new Set<string>();
+    const sources: string[] = [];
+    for (const trig of opt.timingSources) {
+      const matchesBit = taskGroup.task.extended
+        ? Boolean(selectedOsEvent) && trig.osEvent === selectedOsEvent
+        : trig.osEvent === null;
+      if (matchesBit && !seen.has(trig.source)) {
+        seen.add(trig.source);
+        sources.push(trig.source);
+      }
+    }
+    return sources;
+  }
+  return [...allTimingSources];
 }
 
 export function eventCanCreateCompatibleTask(
@@ -210,11 +262,30 @@ export function eventCanCreateCompatibleTask(
   return true;
 }
 
+export function eventCanConfigureInOs(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        bindingMode?: EventBindingMode;
+        canCreateCompatibleTask?: boolean;
+        canConfigureInOs?: boolean;
+      })
+    | null,
+): boolean {
+  if (!ev) return false;
+  if (typeof ev.canConfigureInOs === 'boolean') return ev.canConfigureInOs;
+  const mode = resolveEventBindingMode(ev);
+  if (mode === 'mustBind') return true;
+  if (mode === 'directlyInvoked') return ev.canCreateCompatibleTask === true;
+  return false;
+}
+
 export function eventIsBindable(
   ev: Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
     bindingMode?: EventBindingMode;
     compatibleTasks?: readonly string[];
+    compatibleTaskOptions?: readonly CompatibleTaskOption[];
     canCreateCompatibleTask?: boolean;
+    canConfigureInOs?: boolean;
   },
   tasks: readonly TaskScheduleGroup[],
 ): boolean {

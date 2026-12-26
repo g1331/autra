@@ -1560,6 +1560,9 @@ export const editorResources: {
     'editor.sched.events.directlyInvokedBadge': '无需绑定任务',
     'editor.sched.events.directlyInvokedDetailNote':
       '该回调由生成的 Rte.c 在调用方上下文中直接同步调用，无需映射到 OS 任务。',
+    'editor.sched.events.directlyInvokedOptionalServerNote':
+      '当前由生成的 Rte.c 在调用方上下文中直接同步调用，无需绑定任务；如需隔离执行上下文，也可分配给高优先级专用服务端任务。',
+    'editor.sched.events.refreshingProjection': '正在刷新装配与调度视图…',
     'editor.sched.events.assignServerTaskAction': '分配专用服务端任务',
     'editor.sched.events.noCompatibleTasksHint':
       '当前没有与该事件兼容的 OS 任务，请先创建满足约束的专用任务。',
@@ -1571,11 +1574,13 @@ export const editorResources: {
       '将创建基础抢占式任务（OsTaskSchedule=FULL，OsTaskActivation=1，无自启动），创建后自动返回当前事件。',
     'editor.sched.events.createTaskNameLabel': '新任务短名（OsTask）',
     'editor.sched.events.createTaskNameInvalid':
-      '请输入合法且未重名的 AUTOSAR 短名（英文字母开头，仅含字母、数字或下划线）。',
+      '请输入合法且未重名的 AUTOSAR 短名（英文字母开头，仅含字母、数字或下划线，长度不超过 128 字符）。',
     'editor.sched.events.createTaskPriorityLabel': '任务优先级（OsTaskPriority）',
-    'editor.sched.events.createTaskPriorityMinHint': '需高于主任务优先级 {{min}}（上限 30）',
-    'editor.sched.events.createTaskPriorityRangeHint': '范围 1–30',
-    'editor.sched.events.createTaskPriorityInvalid': '请输入 {{min}}–30 之间的整数优先级。',
+    'editor.sched.events.createTaskPriorityMinHint':
+      '需高于主任务优先级 {{min}}（上限 4294967295）',
+    'editor.sched.events.createTaskPriorityRangeHint': '范围 1–4294967295',
+    'editor.sched.events.createTaskPriorityInvalid':
+      '请输入 {{min}}–4294967295 之间的十进制整数优先级。',
     'editor.sched.events.createTaskConfirm': '创建任务并返回绑定',
     'editor.sched.events.openOsTreeLink': '前往 Os 模块树',
     'editor.sched.events.unknownBadge': '{{count}} 项需确认',
@@ -3732,6 +3737,9 @@ export const editorResources: {
     'editor.sched.events.directlyInvokedBadge': 'No task required',
     'editor.sched.events.directlyInvokedDetailNote':
       'Invoked synchronously by generated Rte.c in the caller context; no OS task binding is needed.',
+    'editor.sched.events.directlyInvokedOptionalServerNote':
+      'Currently invoked synchronously by generated Rte.c in the caller context; no task binding is required. You may optionally assign it to a dedicated higher-priority server task.',
+    'editor.sched.events.refreshingProjection': 'Refreshing scheduling view…',
     'editor.sched.events.assignServerTaskAction': 'Assign dedicated server task',
     'editor.sched.events.noCompatibleTasksHint':
       'No existing OS task is compatible with this event. Create a dedicated compatible task first.',
@@ -3743,13 +3751,13 @@ export const editorResources: {
       'Creates a Basic preemptive OsTask (OsTaskSchedule=FULL, OsTaskActivation=1, no autostart) and returns to this event.',
     'editor.sched.events.createTaskNameLabel': 'New task short name (OsTask)',
     'editor.sched.events.createTaskNameInvalid':
-      'Enter a unique valid AUTOSAR short name (starts with a letter, alphanumeric/underscore).',
+      'Enter a unique valid AUTOSAR short name (starts with a letter, alphanumeric/underscore, max 128 characters).',
     'editor.sched.events.createTaskPriorityLabel': 'Task priority (OsTaskPriority)',
     'editor.sched.events.createTaskPriorityMinHint':
-      'Must exceed owner task priority {{min}} (max 30)',
-    'editor.sched.events.createTaskPriorityRangeHint': 'Range 1–30',
+      'Must exceed owner task priority {{min}} (max 4294967295)',
+    'editor.sched.events.createTaskPriorityRangeHint': 'Range 1–4294967295',
     'editor.sched.events.createTaskPriorityInvalid':
-      'Enter an integer priority between {{min}} and 30.',
+      'Enter a decimal integer priority between {{min}} and 4294967295.',
     'editor.sched.events.createTaskConfirm': 'Create task & return',
     'editor.sched.events.openOsTreeLink': 'Open Os module tree',
     'editor.sched.events.unknownBadge': '{{count}} to confirm',

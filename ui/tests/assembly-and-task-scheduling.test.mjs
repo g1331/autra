@@ -2122,4 +2122,535 @@ describe('Multi-instance authoring and task mapping', () => {
       ),
     );
   });
+
+  test('Round-1 review regressions: per-task OS event & timing trigger filtering, null-projection refresh preservation, ceilings + Os link, non-contradictory direct copy, strict validation & preview busy reset', async () => {
+    const TASK_ECU = '/Configuration/Os/Task_Ecu';
+    const TASK_RECV = '/Configuration/Os/Receiver';
+    const TASK_SPARE = '/Configuration/Os/Spare';
+    const INST_PROC = `${COMP}/Process`;
+    const INST_CALIB = `${COMP}/CalibServer`;
+    const EV_TIMING = '/Application/Process/Behavior/PulseEvent';
+    const EV_DATA = '/Application/Process/Behavior/Consume';
+    const EV_SERVER = '/Application/CalibServer/Behavior/InvokeCalibrate';
+
+    // --- 1. Per-task compatible OS event bits & timing sources filtering (Findings 2 & 4) ---
+    const filterProj = {
+      revision: 'rev-r1-1',
+      readOnlyReason: null,
+      compositions: [COMP],
+      instances: [
+        {
+          composition: COMP,
+          path: INST_PROC,
+          file: 'comp.arxml',
+          typePath: '/Application/Process',
+        },
+      ],
+      types: [
+        {
+          path: '/Application/Process',
+          file: 'app.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_PROC],
+        },
+        {
+          path: COMP,
+          file: 'comp.arxml',
+          kind: 'COMPOSITION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: null,
+          instances: [],
+        },
+      ],
+      interfaces: [],
+      ports: [],
+      connectors: [],
+      tasks: [
+        {
+          path: TASK_RECV,
+          extended: true,
+          osEvents: ['/Configuration/Os/Ev_Pulse', '/Configuration/Os/Ev_Data'],
+          reservedPositions: [],
+          priority: 5,
+          isOwner: false,
+        },
+        {
+          path: TASK_SPARE,
+          extended: false,
+          osEvents: [],
+          reservedPositions: [],
+          priority: 7,
+          isOwner: false,
+        },
+      ],
+      events: [
+        {
+          instance: INST_PROC,
+          event: EV_DATA,
+          kind: 'DATA-RECEIVED-EVENT',
+          runnable: '/Application/Process/Behavior/ConsumeValue',
+          periodSeconds: null,
+          sourcePort: '/Application/Process/Value',
+          member: '/Types/QueueInterface/Value',
+          owner: '/Configuration/Rte/Process',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [TASK_RECV],
+          compatibleTaskOptions: [
+            { task: TASK_RECV, osEvents: ['/Configuration/Os/Ev_Data'], timingSources: [] },
+          ],
+          canCreateCompatibleTask: true,
+          canConfigureInOs: true,
+          compatibilityReason: null,
+        },
+        {
+          instance: INST_PROC,
+          event: EV_TIMING,
+          kind: 'TIMING-EVENT',
+          runnable: '/Application/Process/Behavior/PrepareValue',
+          periodSeconds: '0.01',
+          sourcePort: null,
+          member: null,
+          owner: '/Configuration/Rte/Process',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [TASK_RECV],
+          compatibleTaskOptions: [
+            {
+              task: TASK_RECV,
+              osEvents: ['/Configuration/Os/Ev_Pulse'],
+              timingSources: [
+                { source: '/Configuration/Os/Alarm_Pulse', osEvent: '/Configuration/Os/Ev_Pulse' },
+              ],
+            },
+          ],
+          canCreateCompatibleTask: false,
+          canConfigureInOs: true,
+          compatibilityReason: null,
+        },
+      ],
+      timingSources: ['/Configuration/Os/Alarm_Pulse', '/Configuration/Os/Alarm_App'],
+      generationDiagnostics: [],
+    };
+
+    const viewFilter = render(
+      React.createElement(SchedulingView, {
+        controller: mockController({
+          workspace: mockWorkspace({ integrationCandidate: true }),
+          capabilities: mockCapabilities({ hasWorkspace: true }),
+          projection: mockProjection(),
+          assemblyProjection: filterProj,
+          schedFocus: { tab: 'tasks' },
+        }),
+      }),
+    );
+    fireEvent.click(viewFilter.getByTestId('task-rail-unbound'));
+    fireEvent.click(viewFilter.getByTestId('event-bind-Process-Consume'));
+    // Ev_Data is auto-selected; Ev_Pulse (occupied by PulseEvent) is excluded from OS Event dropdown.
+    expect(document.getElementById('sched-bind-os-event')?.textContent).toContain('Ev_Data');
+    expect(document.getElementById('sched-bind-os-event')?.textContent).not.toContain('Ev_Pulse');
+    fireEvent.click(within(document.body).getByRole('button', { name: '取消' }));
+
+    // Timing event PulseEvent excludes Spare (no matching alarm) and filters timing source to Alarm_Pulse only.
+    fireEvent.click(viewFilter.getByTestId('sched-seq-row-Process-PulseEvent'));
+    fireEvent.click(viewFilter.getByTestId('event-bind-Process-PulseEvent'));
+    expect(document.getElementById('sched-bind-task')?.textContent).toContain('Receiver');
+    expect(document.getElementById('sched-bind-task')?.textContent).not.toContain('Spare');
+    expect(document.getElementById('sched-bind-timing-source')?.textContent).toContain(
+      'Alarm_Pulse',
+    );
+    expect(document.getElementById('sched-bind-timing-source')?.textContent).not.toContain(
+      'Alarm_App',
+    );
+    cleanup();
+
+    // --- 2. Preserve selected event B & created task across assemblyProjection = null refresh (Finding 3) ---
+    // ---    + strict full-string priority / 128-byte short-name / preview busy reset (Finding 7) ---
+    const baseProj = {
+      revision: 'rev-r1-2',
+      readOnlyReason: null,
+      compositions: [COMP],
+      instances: [
+        { composition: COMP, path: INST_PROC, file: 'c.arxml', typePath: '/Application/Process' },
+        { composition: COMP, path: INST_CALIB, file: 'c.arxml', typePath: '/Application/Calib' },
+      ],
+      types: [
+        {
+          path: '/Application/Process',
+          file: 'a.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_PROC],
+        },
+        {
+          path: '/Application/Calib',
+          file: 'a.arxml',
+          kind: 'APPLICATION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: false,
+          instances: [INST_CALIB],
+        },
+        {
+          path: COMP,
+          file: 'c.arxml',
+          kind: 'COMPOSITION-SW-COMPONENT-TYPE',
+          supportsMultipleInstantiation: null,
+          instances: [],
+        },
+      ],
+      interfaces: [],
+      ports: [],
+      connectors: [],
+      tasks: [
+        {
+          path: TASK_ECU,
+          extended: true,
+          osEvents: ['/Configuration/Os/Ev_App'],
+          reservedPositions: [0, 1],
+          priority: 30,
+          isOwner: true,
+        },
+      ],
+      events: [
+        {
+          instance: INST_PROC,
+          event: EV_TIMING,
+          kind: 'TIMING-EVENT',
+          runnable: '/Application/Process/Behavior/StepA',
+          periodSeconds: '0.01',
+          sourcePort: null,
+          member: null,
+          owner: '/Configuration/Rte/Process',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [TASK_ECU],
+          compatibleTaskOptions: [
+            {
+              task: TASK_ECU,
+              osEvents: ['/Configuration/Os/Ev_App'],
+              timingSources: [
+                { source: '/Configuration/Os/Alarm_App', osEvent: '/Configuration/Os/Ev_App' },
+              ],
+            },
+          ],
+          canCreateCompatibleTask: false,
+          canConfigureInOs: true,
+          compatibilityReason: null,
+        },
+        {
+          instance: INST_CALIB,
+          event: EV_SERVER,
+          kind: 'OPERATION-INVOKED-EVENT',
+          runnable: '/Application/Calib/Behavior/Calibrate',
+          periodSeconds: null,
+          sourcePort: '/Application/Calib/CalibService',
+          member: '/Types/CalibServiceIf/Calibrate',
+          owner: '/Configuration/Rte/CalibServer',
+          mapping: null,
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'mustBind',
+          compatibleTasks: [],
+          compatibleTaskOptions: [],
+          canCreateCompatibleTask: true,
+          canConfigureInOs: true,
+          compatibilityReason: {
+            key: 'backend.assembly.event.server_task_required',
+            params: { ownerTask: 'Task_Ecu', ownerPriority: '30' },
+          },
+        },
+      ],
+      timingSources: ['/Configuration/Os/Alarm_App'],
+      generationDiagnostics: [],
+    };
+
+    let resolvePendingPreview;
+    const previewAssemblyChange = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePendingPreview = resolve;
+        }),
+    );
+    const applyCalls = [];
+    const applyAssemblyChange = vi.fn().mockImplementation(async (req) => {
+      applyCalls.push(req);
+      if (req.addTask) {
+        return { result: { path: `/Configuration/Os/${req.addTask.name}` } };
+      }
+      return { result: { path: '/Configuration/Rte/CalibServer/InvokeCalibrate' } };
+    });
+
+    const makeDelayedCtrl = (asmProj) =>
+      mockController({
+        workspace: mockWorkspace({ integrationCandidate: true }),
+        capabilities: mockCapabilities({ hasWorkspace: true }),
+        projection: mockProjection(),
+        assemblyProjection: asmProj,
+        schedFocus: { tab: 'tasks' },
+        previewAssemblyChange,
+        applyAssemblyChange,
+      });
+
+    // Open generic Bind (no initialEvent -> starts on Event A StepA)
+    const viewDelay = render(
+      React.createElement(SchedulingView, { controller: makeDelayedCtrl(baseProj) }),
+    );
+    fireEvent.click(viewDelay.getByTestId('sched-bind-event-btn'));
+    expect(viewDelay.getByTestId('event-bind-source-summary').textContent).toContain(
+      'Process.StepA',
+    );
+
+    // Switch event selector to zero-candidate Server Event B (CalibServer.Calibrate)
+    chooseSelectOption(document.getElementById('sched-bind-event'), `${INST_CALIB}::${EV_SERVER}`);
+    expect(viewDelay.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-toggle'));
+
+    // Priority 30 -> 31 is pre-filled and allowed (Finding 5)!
+    const prioInput = viewDelay.getByTestId('event-bind-new-task-priority');
+    const nameInput = viewDelay.getByTestId('event-bind-new-task-name');
+    expect(prioInput.value).toBe('31');
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+
+    // Strict decimal validation rejects "5.9", "5x", "3e1", "4294967296" (Finding 7)
+    for (const badPrio of ['5.9', '5x', '5xyz', '3e1', '4294967296', '30']) {
+      fireEvent.change(prioInput, { target: { value: badPrio } });
+      expect(viewDelay.getByTestId('event-bind-create-task-preview').disabled).toBe(true);
+      expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+    }
+    fireEvent.change(prioInput, { target: { value: '31' } });
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+
+    // 129-byte short name rejected inline; 128-byte accepted (Finding 7)
+    fireEvent.change(nameInput, { target: { value: 'A'.repeat(129) } });
+    expect(viewDelay.getByTestId('event-bind-create-task-preview').disabled).toBe(true);
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+    fireEvent.change(nameInput, { target: { value: 'A'.repeat(128) } });
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+    fireEvent.change(nameInput, { target: { value: 'Task_Calib31' } });
+
+    // Start async preview, then cancel & reopen while in-flight -> controls must immediately re-enable (Finding 7)
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-preview'));
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(true);
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-cancel'));
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-toggle'));
+    expect(viewDelay.getByTestId('event-bind-create-task-confirm').disabled).toBe(false);
+    // Late settlement of stale preview does not corrupt state
+    await act(async () => {
+      resolvePendingPreview?.({
+        revision: 'stale',
+        path: '/Configuration/Os/Task_Calib31',
+        affected: [],
+        removed: [],
+        blockers: [],
+        before: [],
+        after: [],
+        files: [],
+        generationDiagnostics: [],
+      });
+    });
+
+    // Submit AddTask, then simulate assemblyProjection = null intermediate refresh render!
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-name'), {
+      target: { value: 'Task_Calib31' },
+    });
+    fireEvent.change(viewDelay.getByTestId('event-bind-new-task-priority'), {
+      target: { value: '31' },
+    });
+    fireEvent.click(viewDelay.getByTestId('event-bind-create-task-confirm'));
+    await waitFor(() => expect(applyCalls).toHaveLength(1));
+    expect(applyCalls[0]).toEqual({ addTask: { name: 'Task_Calib31', priority: 31 } });
+
+    // Intermediate assemblyProjection = null render must keep dialog mounted on Event B and disable Bind!
+    viewDelay.rerender(React.createElement(SchedulingView, { controller: makeDelayedCtrl(null) }));
+    expect(viewDelay.getByTestId('event-bind-dialog-body')).toBeTruthy();
+    expect(viewDelay.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    expect(viewDelay.getByTestId('event-bind-refreshing')).toBeTruthy();
+    expect(viewDelay.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+
+    // Refreshed projection arrives with Task_Calib31 -> still targets Event B, auto-selects Task_Calib31!
+    const refreshedProj = {
+      ...baseProj,
+      revision: 'rev-r1-3',
+      tasks: [
+        ...baseProj.tasks,
+        {
+          path: '/Configuration/Os/Task_Calib31',
+          extended: false,
+          osEvents: [],
+          reservedPositions: [],
+          priority: 31,
+          isOwner: false,
+        },
+      ],
+      events: baseProj.events.map((ev) =>
+        ev.event === EV_SERVER
+          ? {
+              ...ev,
+              compatibleTasks: ['/Configuration/Os/Task_Calib31'],
+              compatibleTaskOptions: [
+                { task: '/Configuration/Os/Task_Calib31', osEvents: [], timingSources: [] },
+              ],
+              compatibilityReason: null,
+            }
+          : ev,
+      ),
+    };
+    viewDelay.rerender(
+      React.createElement(SchedulingView, { controller: makeDelayedCtrl(refreshedProj) }),
+    );
+    expect(viewDelay.getByTestId('event-bind-source-summary').textContent).toContain(
+      'CalibServer.Calibrate',
+    );
+    expect(document.getElementById('sched-bind-task')?.textContent).toContain('Task_Calib31');
+    expect(viewDelay.getByTestId('event-bind-apply-btn').disabled).toBe(false);
+
+    fireEvent.click(viewDelay.getByTestId('event-bind-apply-btn'));
+    await waitFor(() => expect(applyCalls).toHaveLength(2));
+    expect(applyCalls[1]).toEqual({
+      bind: expect.objectContaining({
+        instance: INST_CALIB,
+        event: EV_SERVER,
+        task: '/Configuration/Os/Task_Calib31',
+        osEvent: null,
+        position: 0,
+        timingSource: null,
+      }),
+    });
+    cleanup();
+
+    // --- 3. True priority & 16-task ceilings preserve "Open Os module tree" link (Finding 5) ---
+    // ---    + Non-contradictory copy on directly-invoked optional app C/S event (Finding 6) ---
+    const openDocument = vi.fn();
+    const ceilingAndDirectProj = {
+      ...baseProj,
+      events: [
+        {
+          ...baseProj.events[1],
+          bindingMode: 'mustBind',
+          canCreateCompatibleTask: false,
+          canConfigureInOs: true,
+          compatibilityReason: {
+            key: 'backend.assembly.event.server_priority_ceiling',
+            params: { ownerTask: 'Task_Ecu', ownerPriority: '4294967295' },
+          },
+        },
+        {
+          instance: INST_PROC,
+          event: '/Application/Process/Behavior/InvokeOptionalDirect',
+          kind: 'OPERATION-INVOKED-EVENT',
+          runnable: '/Application/Process/Behavior/OptionalDirectSrv',
+          periodSeconds: null,
+          sourcePort: '/Application/Process/OptPort',
+          member: '/Types/OptIf/Run',
+          owner: '/Configuration/Rte/Process',
+          mapping: '/Configuration/Rte/Process/InvokeOptionalDirect',
+          state: 'unbound',
+          task: null,
+          osEvent: null,
+          position: null,
+          timingSource: null,
+          bindingMode: 'directlyInvoked',
+          compatibleTasks: [],
+          compatibleTaskOptions: [],
+          canCreateCompatibleTask: true,
+          canConfigureInOs: true,
+          compatibilityReason: {
+            key: 'backend.assembly.event.server_task_required',
+            params: { ownerTask: 'Task_Ecu', ownerPriority: '30' },
+          },
+        },
+      ],
+    };
+
+    const viewCeil = render(
+      React.createElement(SchedulingView, {
+        controller: mockController({
+          workspace: mockWorkspace({ integrationCandidate: true }),
+          capabilities: mockCapabilities({ hasWorkspace: true }),
+          projection: mockProjection(),
+          assemblyProjection: ceilingAndDirectProj,
+          schedFocus: { tab: 'tasks' },
+          openDocument,
+        }),
+      }),
+    );
+
+    // Finding 6: Directly-invoked optional app C/S event shows non-contradictory copy, pending count excludes it
+    fireEvent.click(viewCeil.getByTestId('task-rail-directly-invoked'));
+    const directNote = viewCeil.getByTestId('sched-directly-invoked-note').textContent;
+    expect(directNote).toContain('无需绑定任务');
+    expect(directNote).not.toContain('需分配给');
+
+    // Finding 5: Priority ceiling keeps Open Os module tree link visible while hiding inline Create & disabling Bind
+    fireEvent.click(viewCeil.getByTestId('task-rail-unbound'));
+    fireEvent.click(viewCeil.getByTestId('event-bind-CalibServer-InvokeCalibrate'));
+    expect(viewCeil.getByTestId('event-bind-no-compatible-task').textContent).toContain(
+      '4294967295',
+    );
+    expect(viewCeil.queryByTestId('event-bind-create-task-toggle')).toBeNull();
+    expect(viewCeil.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+    const openOsBtn = viewCeil.getByTestId('event-bind-open-os-tree');
+    expect(openOsBtn).toBeTruthy();
+    fireEvent.click(openOsBtn);
+    expect(openDocument).toHaveBeenCalledWith({ kind: 'configuration' });
+    cleanup();
+
+    // Finding 5 (continued): 16-task capacity ceiling displays capacity message & preserves Os link
+    const openDocumentCap = vi.fn();
+    const capacityProj = {
+      ...baseProj,
+      events: [
+        {
+          ...baseProj.events[1],
+          bindingMode: 'mustBind',
+          canCreateCompatibleTask: false,
+          canConfigureInOs: true,
+          compatibilityReason: {
+            key: 'backend.assembly.event.task_capacity_ceiling',
+            params: { limit: '16' },
+          },
+        },
+      ],
+    };
+    const viewCap = render(
+      React.createElement(SchedulingView, {
+        controller: mockController({
+          workspace: mockWorkspace({ integrationCandidate: true }),
+          capabilities: mockCapabilities({ hasWorkspace: true }),
+          projection: mockProjection(),
+          assemblyProjection: capacityProj,
+          schedFocus: { tab: 'tasks' },
+          openDocument: openDocumentCap,
+        }),
+      }),
+    );
+    fireEvent.click(viewCap.getByTestId('task-rail-unbound'));
+    fireEvent.click(viewCap.getByTestId('event-bind-CalibServer-InvokeCalibrate'));
+    expect(viewCap.getByTestId('event-bind-no-compatible-task').textContent).toContain('16');
+    expect(viewCap.queryByTestId('event-bind-create-task-toggle')).toBeNull();
+    expect(viewCap.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+    fireEvent.click(viewCap.getByTestId('event-bind-open-os-tree'));
+    expect(openDocumentCap).toHaveBeenCalledWith({ kind: 'configuration' });
+  });
 });

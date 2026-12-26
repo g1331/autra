@@ -94,6 +94,8 @@ export type {
   AssemblyProjection,
   AssemblyTask,
   BindingState,
+  CompatibleTaskOption,
+  CompatibleTimingSource,
   ConnectionQuery,
   ConnectionStatus,
   EventBinding,

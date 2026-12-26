@@ -271,12 +271,35 @@ pub(super) fn build(ws: &Workspace, index: &XmlIndex) -> AssemblyProjection {
     p
 }
 
+const MAX_OS_TASKS: usize = 16;
+
 struct TaskInfo {
     task: AssemblyTask,
     nonpreemptive: bool,
     has_internal_resource: bool,
     modes_valid_for_binding: bool,
     has_timing_triggers: bool,
+}
+
+#[derive(Clone, Debug)]
+struct TimingTriggerInfo {
+    source: String,
+    task: String,
+    os_event: Option<String>,
+    period_ms: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SlotOwner {
+    Timing {
+        trigger: Option<String>,
+        period_ms: Option<u32>,
+    },
+    Data {
+        instance: String,
+        port: String,
+        member: String,
+    },
 }
 
 fn owner_task_path(index: &XmlIndex) -> Option<String> {
@@ -293,6 +316,168 @@ fn owner_task_path(index: &XmlIndex) -> Option<String> {
     } else {
         None
     }
+}
+
+fn collect_timing_triggers(
+    index: &XmlIndex,
+) -> (Vec<TimingTriggerInfo>, BTreeSet<(String, String)>) {
+    let default_mode = index
+        .containers("OsAppMode")
+        .iter()
+        .find(|&&(_, n)| child_text(n, "SHORT-NAME").as_deref() == Some("OSDEFAULTAPPMODE"))
+        .map(|&(_, n)| path_of(n));
+    let mut triggers = Vec::new();
+    let mut occupied_slots = BTreeSet::new();
+
+    for &(_, alarm) in index.containers("OsAlarm") {
+        let source = path_of(alarm);
+        let autostarts: Vec<_> = alarm
+            .descendants()
+            .filter(|c| {
+                c.has_tag_name("ECUC-CONTAINER-VALUE") && def_tail(*c) == "OsAlarmAutostart"
+            })
+            .collect();
+        let valid_autostart = if autostarts.len() == 1 {
+            let a = autostarts[0];
+            let mode_ok = default_mode
+                .as_deref()
+                .is_none_or(|m| ref_values(a, "OsAlarmAppModeRef").contains(&m));
+            if mode_ok {
+                let t = param_value(a, "OsAlarmAlarmTime")
+                    .and_then(crate::definitions::unsigned_integer);
+                let c = param_value(a, "OsAlarmCycleTime")
+                    .and_then(crate::definitions::unsigned_integer);
+                t.filter(|&v| v > 0 && Some(v) == c)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        for act in alarm
+            .descendants()
+            .filter(|c| c.has_tag_name("ECUC-CONTAINER-VALUE"))
+        {
+            let tail = def_tail(act);
+            if tail == "OsAlarmActivateTask"
+                && let Some(task) = ref_value(act, "OsAlarmActivateTaskRef")
+            {
+                occupied_slots.insert((task.to_owned(), String::new()));
+                triggers.push(TimingTriggerInfo {
+                    source: source.clone(),
+                    task: task.to_owned(),
+                    os_event: None,
+                    period_ms: valid_autostart,
+                });
+            } else if tail == "OsAlarmSetEvent"
+                && let (Some(task), Some(ev)) = (
+                    ref_value(act, "OsAlarmSetEventTaskRef"),
+                    ref_value(act, "OsAlarmSetEventRef"),
+                )
+            {
+                occupied_slots.insert((task.to_owned(), ev.to_owned()));
+                triggers.push(TimingTriggerInfo {
+                    source: source.clone(),
+                    task: task.to_owned(),
+                    os_event: Some(ev.to_owned()),
+                    period_ms: valid_autostart,
+                });
+            }
+        }
+    }
+
+    for &(_, point) in index.containers("OsScheduleTableExpiryPoint") {
+        let source = path_of(point);
+        let table = point
+            .ancestors()
+            .find(|a| a.has_tag_name("ECUC-CONTAINER-VALUE") && def_tail(*a) == "OsScheduleTable");
+        let valid_period = table.and_then(|tbl| {
+            let repeating = matches!(
+                param_value(tbl, "OsScheduleTableRepeating"),
+                Some("true" | "1")
+            );
+            let duration = param_value(tbl, "OsScheduleTableDuration")
+                .and_then(crate::definitions::unsigned_integer)?;
+            let offset = param_value(point, "OsScheduleTblExpPointOffset")
+                .and_then(crate::definitions::unsigned_integer)?;
+            let autostarts: Vec<_> = tbl
+                .descendants()
+                .filter(|c| {
+                    c.has_tag_name("ECUC-CONTAINER-VALUE")
+                        && def_tail(*c) == "OsScheduleTableAutostart"
+                })
+                .collect();
+            if !repeating || autostarts.len() != 1 || offset >= duration {
+                return None;
+            }
+            let a = autostarts[0];
+            let mode_ok = default_mode
+                .as_deref()
+                .is_none_or(|m| ref_values(a, "OsScheduleTableAppModeRef").contains(&m));
+            let start = param_value(a, "OsScheduleTableStartValue")
+                .and_then(crate::definitions::unsigned_integer)?;
+            (mode_ok && start > 0 && start.checked_add(offset) == Some(duration))
+                .then_some(duration)
+        });
+
+        for act in point
+            .descendants()
+            .filter(|c| c.has_tag_name("ECUC-CONTAINER-VALUE"))
+        {
+            let tail = def_tail(act);
+            if tail == "OsScheduleTableTaskActivation"
+                && let Some(task) = ref_value(act, "OsScheduleTableActivateTaskRef")
+            {
+                occupied_slots.insert((task.to_owned(), String::new()));
+                triggers.push(TimingTriggerInfo {
+                    source: source.clone(),
+                    task: task.to_owned(),
+                    os_event: None,
+                    period_ms: valid_period,
+                });
+            } else if tail == "OsScheduleTableEventSetting"
+                && let (Some(task), Some(ev)) = (
+                    ref_value(act, "OsScheduleTableSetEventTaskRef"),
+                    ref_value(act, "OsScheduleTableSetEventRef"),
+                )
+            {
+                occupied_slots.insert((task.to_owned(), ev.to_owned()));
+                triggers.push(TimingTriggerInfo {
+                    source: source.clone(),
+                    task: task.to_owned(),
+                    os_event: Some(ev.to_owned()),
+                    period_ms: valid_period,
+                });
+            }
+        }
+    }
+
+    (triggers, occupied_slots)
+}
+
+fn collect_bsw_slot_owners(index: &XmlIndex) -> BTreeMap<(String, String), Vec<SlotOwner>> {
+    let mut owners: BTreeMap<(String, String), Vec<SlotOwner>> = BTreeMap::new();
+    for &(_, m) in index.containers("RteBswEventToTaskMapping") {
+        let Some(task) = ref_value(m, "RteBswMappedToTaskRef") else {
+            continue;
+        };
+        let bit = ref_value(m, "RteBswUsedOsEventRef")
+            .unwrap_or_default()
+            .to_owned();
+        let trigger = ref_value(m, "RteBswUsedOsAlarmRef")
+            .or_else(|| ref_value(m, "RteBswUsedOsSchTblExpiryPointRef"))
+            .map(str::to_owned);
+        let period_ms = ref_value(m, "RteBswEventRef")
+            .and_then(|path| index.get(path))
+            .and_then(|(_, ev)| child_text(ev, "PERIOD"))
+            .and_then(|raw| crate::integration::milliseconds(&raw));
+        owners
+            .entry((task.to_owned(), bit))
+            .or_default()
+            .push(SlotOwner::Timing { trigger, period_ms });
+    }
+    owners
 }
 
 fn task_infos(index: &XmlIndex, owner_path: Option<&str>) -> Vec<TaskInfo> {
@@ -541,6 +726,8 @@ fn classify_events(
     let owner_info = owner_path.and_then(|op| task_infos.iter().find(|t| t.task.path == op));
     let owner_short = owner_path.map(short_name).unwrap_or("OsTask");
     let owner_priority = owner_info.and_then(|o| o.task.priority);
+    let (timing_triggers, timing_trigger_slots) = collect_timing_triggers(index);
+    let bsw_slot_owners = collect_bsw_slot_owners(index);
 
     let ctx = ClassificationContext {
         index,
@@ -560,7 +747,9 @@ fn classify_events(
         if ev.state == BindingState::Unknown {
             ev.binding_mode = EventBindingMode::NeedsConfirmation;
             ev.compatible_tasks = Vec::new();
+            ev.compatible_task_options = Vec::new();
             ev.can_create_compatible_task = false;
+            ev.can_configure_in_os = false;
             ev.compatibility_reason = Some(crate::product_message!(
                 "backend.assembly.unknown",
                 "path" => &ev.instance
@@ -571,6 +760,65 @@ fn classify_events(
 
         let remote_incompatible =
             runnable_remote_incompatible(index, p, &ev.instance, &ev.runnable);
+
+        // Compute slot ownership & runnable-to-task pinning excluding the edited event itself.
+        let mut slot_owners = bsw_slot_owners.clone();
+        let mut pinned_task: Option<String> = None;
+        for other in &p.events {
+            if other.instance == ev.instance && other.event == ev.event {
+                continue;
+            }
+            if other.state != BindingState::Bound {
+                continue;
+            }
+            let Some(other_task) = &other.task else {
+                continue;
+            };
+            if other.kind != "OPERATION-INVOKED-EVENT" {
+                if other.instance == ev.instance && other.runnable == ev.runnable {
+                    pinned_task = Some(other_task.clone());
+                }
+                let bit = other.os_event.clone().unwrap_or_default();
+                let owner_entry = if other.kind == "DATA-RECEIVED-EVENT" {
+                    SlotOwner::Data {
+                        instance: other.instance.clone(),
+                        port: other.source_port.clone().unwrap_or_default(),
+                        member: other.member.clone().unwrap_or_default(),
+                    }
+                } else {
+                    SlotOwner::Timing {
+                        trigger: other.timing_source.clone(),
+                        period_ms: other
+                            .period_seconds
+                            .as_deref()
+                            .and_then(crate::integration::milliseconds),
+                    }
+                };
+                slot_owners
+                    .entry((other_task.clone(), bit))
+                    .or_default()
+                    .push(owner_entry);
+            }
+        }
+        let owner_used_bits: BTreeSet<&str> = owner_path
+            .map(|op| {
+                slot_owners
+                    .keys()
+                    .filter(|(task, bit)| task == op && !bit.is_empty())
+                    .map(|(_, bit)| bit.as_str())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let owner_bit_budget_allows = |t: &TaskInfo, bit: &str| -> bool {
+            if !t.task.is_owner || !t.task.extended {
+                return true;
+            }
+            if owner_used_bits.contains(bit) {
+                return true;
+            }
+            // Reserve at least one unused OsEvent bit on the ECU owner task for input_event.
+            owner_used_bits.len() + 1 < t.task.os_events.len()
+        };
 
         match ev.kind.as_str() {
             "OPERATION-INVOKED-EVENT" => {
@@ -587,21 +835,25 @@ fn classify_events(
                 match eligibility {
                     ServerEligibility::NotSupported => {
                         ev.compatible_tasks = Vec::new();
+                        ev.compatible_task_options = Vec::new();
                         ev.can_create_compatible_task = false;
+                        ev.can_configure_in_os = false;
                         ev.compatibility_reason = Some(crate::product_message!(
                             "backend.assembly.event.directly_invoked_no_task"
                         ));
                     }
                     ServerEligibility::OwnerBlocked => {
                         ev.compatible_tasks = Vec::new();
+                        ev.compatible_task_options = Vec::new();
                         ev.can_create_compatible_task = false;
+                        ev.can_configure_in_os = true;
                         ev.compatibility_reason = Some(crate::product_message!(
                             "backend.assembly.event.server_owner_blocked",
                             "ownerTask" => owner_short
                         ));
                     }
                     ServerEligibility::Eligible => {
-                        ev.compatible_tasks = task_infos
+                        let options: Vec<CompatibleTaskOption> = task_infos
                             .iter()
                             .filter(|t| {
                                 !t.task.is_owner
@@ -617,16 +869,43 @@ fn classify_events(
                                             .all(|(inst, e)| inst == &ev.instance && e == &ev.event)
                                     })
                             })
-                            .map(|t| t.task.path.clone())
+                            .map(|t| CompatibleTaskOption {
+                                task: t.task.path.clone(),
+                                os_events: if t.task.extended {
+                                    t.task.os_events.clone()
+                                } else {
+                                    Vec::new()
+                                },
+                                timing_sources: Vec::new(),
+                            })
                             .collect();
+                        let at_task_capacity = task_infos.len() >= MAX_OS_TASKS;
+                        let at_priority_ceiling = owner_priority == Some(u32::MAX);
+                        let next_priority = owner_priority.and_then(|op| op.checked_add(1));
+                        ev.compatible_tasks = options.iter().map(|o| o.task.clone()).collect();
+                        ev.compatible_task_options = options;
                         ev.can_create_compatible_task =
-                            owner_priority.is_some_and(|op| op < 30) && task_infos.len() < 16;
+                            next_priority.is_some() && !at_task_capacity;
+                        ev.can_configure_in_os = true;
                         ev.compatibility_reason = if ev.compatible_tasks.is_empty() {
-                            Some(crate::product_message!(
-                                "backend.assembly.event.server_task_required",
-                                "ownerTask" => owner_short,
-                                "ownerPriority" => owner_priority.unwrap_or(1).to_string()
-                            ))
+                            if at_task_capacity {
+                                Some(crate::product_message!(
+                                    "backend.assembly.event.task_capacity_ceiling",
+                                    "limit" => MAX_OS_TASKS.to_string()
+                                ))
+                            } else if at_priority_ceiling {
+                                Some(crate::product_message!(
+                                    "backend.assembly.event.server_priority_ceiling",
+                                    "ownerTask" => owner_short,
+                                    "ownerPriority" => u32::MAX.to_string()
+                                ))
+                            } else {
+                                Some(crate::product_message!(
+                                    "backend.assembly.event.server_task_required",
+                                    "ownerTask" => owner_short,
+                                    "ownerPriority" => owner_priority.unwrap_or(1).to_string()
+                                ))
+                            }
                         } else {
                             None
                         };
@@ -635,19 +914,99 @@ fn classify_events(
             }
             "TIMING-EVENT" => {
                 ev.binding_mode = EventBindingMode::MustBind;
-                ev.compatible_tasks = task_infos
-                    .iter()
-                    .filter(|t| {
-                        t.modes_valid_for_binding
-                            && bound_servers_by_task
-                                .get(&t.task.path)
-                                .is_none_or(Vec::is_empty)
-                            && (!remote_incompatible || owner_path.is_none() || t.task.is_owner)
-                    })
-                    .map(|t| t.task.path.clone())
-                    .collect();
-                ev.can_create_compatible_task =
-                    (!remote_incompatible || owner_path.is_none()) && task_infos.len() < 16;
+                let ev_period_ms = ev
+                    .period_seconds
+                    .as_deref()
+                    .and_then(crate::integration::milliseconds);
+                let mut options = Vec::new();
+                for t in task_infos {
+                    if !t.modes_valid_for_binding
+                        || bound_servers_by_task
+                            .get(&t.task.path)
+                            .is_some_and(|list| !list.is_empty())
+                        || pinned_task
+                            .as_deref()
+                            .is_some_and(|pt| pt != t.task.path.as_str())
+                        || (remote_incompatible && owner_path.is_some() && !t.task.is_owner)
+                    {
+                        continue;
+                    }
+                    let mut matching_sources = Vec::new();
+                    let mut legal_bits = Vec::new();
+                    for trig in &timing_triggers {
+                        if trig.task != t.task.path {
+                            continue;
+                        }
+                        if ev_period_ms.is_some() && trig.period_ms != ev_period_ms {
+                            continue;
+                        }
+                        if t.task.extended {
+                            let Some(bit) = trig.os_event.as_deref() else {
+                                continue;
+                            };
+                            if !t.task.os_events.iter().any(|b| b == bit) {
+                                continue;
+                            }
+                            if !owner_bit_budget_allows(t, bit) {
+                                continue;
+                            }
+                            let existing = slot_owners.get(&(t.task.path.clone(), bit.to_owned()));
+                            let slot_ok = existing.is_none_or(|list| {
+                                list.iter().all(|o| {
+                                    matches!(
+                                        o,
+                                        SlotOwner::Timing { period_ms, .. }
+                                            if *period_ms == ev_period_ms
+                                    )
+                                })
+                            });
+                            if !slot_ok {
+                                continue;
+                            }
+                            if !legal_bits.iter().any(|b| b == bit) {
+                                legal_bits.push(bit.to_owned());
+                            }
+                            matching_sources.push(CompatibleTimingSource {
+                                source: trig.source.clone(),
+                                os_event: Some(bit.to_owned()),
+                            });
+                        } else {
+                            if trig.os_event.is_some() {
+                                continue;
+                            }
+                            let existing = slot_owners.get(&(t.task.path.clone(), String::new()));
+                            let slot_ok = existing.is_none_or(|list| {
+                                list.iter().all(|o| {
+                                    matches!(
+                                        o,
+                                        SlotOwner::Timing { trigger, period_ms }
+                                            if trigger.as_deref() == Some(trig.source.as_str())
+                                                && *period_ms == ev_period_ms
+                                    )
+                                })
+                            });
+                            if !slot_ok {
+                                continue;
+                            }
+                            matching_sources.push(CompatibleTimingSource {
+                                source: trig.source.clone(),
+                                os_event: None,
+                            });
+                        }
+                    }
+                    if !matching_sources.is_empty() {
+                        options.push(CompatibleTaskOption {
+                            task: t.task.path.clone(),
+                            os_events: legal_bits,
+                            timing_sources: matching_sources,
+                        });
+                    }
+                }
+                ev.compatible_tasks = options.iter().map(|o| o.task.clone()).collect();
+                ev.compatible_task_options = options;
+                // Creating a bare OsTask without a matching OsAlarm/OsScheduleTable cannot satisfy schedule.rs.
+                ev.can_create_compatible_task = false;
+                ev.can_configure_in_os = true;
                 ev.compatibility_reason = if ev.compatible_tasks.is_empty() {
                     Some(crate::product_message!(
                         "backend.assembly.event.no_compatible_task_timing"
@@ -663,23 +1022,83 @@ fn classify_events(
                     .as_deref()
                     .is_some_and(|port| port_is_queued(p, &ev.instance, port));
                 let owner_only = !is_queued || remote_incompatible;
-                ev.compatible_tasks = task_infos
-                    .iter()
-                    .filter(|t| {
-                        t.modes_valid_for_binding
-                            && bound_servers_by_task
-                                .get(&t.task.path)
-                                .is_none_or(Vec::is_empty)
-                            && (!owner_only || owner_path.is_none() || t.task.is_owner)
-                    })
-                    .map(|t| t.task.path.clone())
-                    .collect();
-                ev.can_create_compatible_task =
-                    (!owner_only || owner_path.is_none()) && task_infos.len() < 16;
+                let my_data = SlotOwner::Data {
+                    instance: ev.instance.clone(),
+                    port: ev.source_port.clone().unwrap_or_default(),
+                    member: ev.member.clone().unwrap_or_default(),
+                };
+                let mut options = Vec::new();
+                for t in task_infos {
+                    if !t.modes_valid_for_binding
+                        || bound_servers_by_task
+                            .get(&t.task.path)
+                            .is_some_and(|list| !list.is_empty())
+                        || pinned_task
+                            .as_deref()
+                            .is_some_and(|pt| pt != t.task.path.as_str())
+                        || (owner_only && owner_path.is_some() && !t.task.is_owner)
+                    {
+                        continue;
+                    }
+                    if t.task.extended {
+                        let mut legal_bits = Vec::new();
+                        for bit in &t.task.os_events {
+                            let key = (t.task.path.clone(), bit.clone());
+                            if timing_trigger_slots.contains(&key) {
+                                continue;
+                            }
+                            if !owner_bit_budget_allows(t, bit) {
+                                continue;
+                            }
+                            let slot_ok = slot_owners
+                                .get(&key)
+                                .is_none_or(|list| list.iter().all(|o| *o == my_data));
+                            if slot_ok {
+                                legal_bits.push(bit.clone());
+                            }
+                        }
+                        if !legal_bits.is_empty() {
+                            options.push(CompatibleTaskOption {
+                                task: t.task.path.clone(),
+                                os_events: legal_bits,
+                                timing_sources: Vec::new(),
+                            });
+                        }
+                    } else {
+                        let key = (t.task.path.clone(), String::new());
+                        if timing_trigger_slots.contains(&key) {
+                            continue;
+                        }
+                        let slot_ok = slot_owners
+                            .get(&key)
+                            .is_none_or(|list| list.iter().all(|o| *o == my_data));
+                        if slot_ok {
+                            options.push(CompatibleTaskOption {
+                                task: t.task.path.clone(),
+                                os_events: Vec::new(),
+                                timing_sources: Vec::new(),
+                            });
+                        }
+                    }
+                }
+                let at_task_capacity = task_infos.len() >= MAX_OS_TASKS;
+                ev.compatible_tasks = options.iter().map(|o| o.task.clone()).collect();
+                ev.compatible_task_options = options;
+                ev.can_create_compatible_task = (!owner_only || owner_path.is_none())
+                    && pinned_task.is_none()
+                    && !at_task_capacity;
+                ev.can_configure_in_os = true;
                 ev.compatibility_reason = if ev.compatible_tasks.is_empty() {
-                    Some(crate::product_message!(
-                        "backend.assembly.event.no_compatible_task_data"
-                    ))
+                    if at_task_capacity && !owner_only && pinned_task.is_none() {
+                        Some(crate::product_message!(
+                            "backend.assembly.event.task_capacity_ceiling",
+                            "limit" => MAX_OS_TASKS.to_string()
+                        ))
+                    } else {
+                        Some(crate::product_message!(
+                            "backend.assembly.event.no_compatible_task_data"
+                        ))
+                    }
                 } else {
                     None
                 };
@@ -687,7 +1106,9 @@ fn classify_events(
             _ => {
                 ev.binding_mode = EventBindingMode::NeedsConfirmation;
                 ev.compatible_tasks = Vec::new();
+                ev.compatible_task_options = Vec::new();
                 ev.can_create_compatible_task = false;
+                ev.can_configure_in_os = false;
                 ev.compatibility_reason = Some(crate::product_message!(
                     "backend.assembly.unknown",
                     "path" => &ev.instance
@@ -758,22 +1179,23 @@ fn server_eligibility(
     let Some((_, client_type)) = ctx.index.get(client_type_path) else {
         return ServerEligibility::NotSupported;
     };
-    let callers: Vec<String> = client_type
+    let mut callers = Vec::new();
+    for runnable in client_type
         .descendants()
         .filter(|n| n.has_tag_name("RUNNABLE-ENTITY"))
-        .filter(|runnable| {
-            runnable
-                .descendants()
-                .filter(|c| c.has_tag_name("SYNCHRONOUS-SERVER-CALL-POINT"))
-                .any(|call| {
-                    descendant(call, "CONTEXT-R-PORT-REF").as_deref()
-                        == Some(requester.port.as_str())
-                        && descendant(call, "TARGET-REQUIRED-OPERATION-REF").as_deref()
-                            == Some(member)
-                })
-        })
-        .map(path_of)
-        .collect();
+    {
+        let runnable_path = path_of(runnable);
+        for call in runnable
+            .descendants()
+            .filter(|c| c.has_tag_name("SYNCHRONOUS-SERVER-CALL-POINT"))
+        {
+            if descendant(call, "CONTEXT-R-PORT-REF").as_deref() == Some(requester.port.as_str())
+                && descendant(call, "TARGET-REQUIRED-OPERATION-REF").as_deref() == Some(member)
+            {
+                callers.push(runnable_path.clone());
+            }
+        }
+    }
     if callers.len() != 1
         || !ctx
             .bound_owner_timing_runnables
@@ -899,7 +1321,9 @@ pub(super) fn events(index: &XmlIndex, instances: &[SwcInstance]) -> Vec<Instanc
                 timing_source,
                 binding_mode: EventBindingMode::NeedsConfirmation,
                 compatible_tasks: Vec::new(),
+                compatible_task_options: Vec::new(),
                 can_create_compatible_task: false,
+                can_configure_in_os: false,
                 compatibility_reason: None,
             });
         }

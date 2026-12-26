@@ -136,6 +136,23 @@ pub enum EventBindingMode {
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct CompatibleTimingSource {
+    pub source: String,
+    pub os_event: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct CompatibleTaskOption {
+    pub task: String,
+    pub os_events: Vec<String>,
+    pub timing_sources: Vec<CompatibleTimingSource>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct InstanceEvent {
     pub instance: String,
     pub event: String,
@@ -153,7 +170,9 @@ pub struct InstanceEvent {
     pub timing_source: Option<String>,
     pub binding_mode: EventBindingMode,
     pub compatible_tasks: Vec<String>,
+    pub compatible_task_options: Vec<CompatibleTaskOption>,
     pub can_create_compatible_task: bool,
+    pub can_configure_in_os: bool,
     pub compatibility_reason: Option<LocalizedText>,
 }
 

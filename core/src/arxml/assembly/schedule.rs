@@ -232,7 +232,7 @@ impl Edit<'_, '_> {
     }
 
     pub(super) fn add_task(&mut self, name: &str, priority: u32) -> Result<()> {
-        if !(1..=30).contains(&priority) || self.p.tasks.len() >= 16 {
+        if priority == 0 || self.p.tasks.len() >= 16 {
             return Err(crate::product_message!(
                 "backend.assembly.task_limit",
                 "path" => name
