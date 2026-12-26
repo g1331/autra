@@ -382,12 +382,14 @@ class LinuxExportTests(unittest.TestCase):
         self.assertEqual(caches[0]["restore-keys"].splitlines(), ["linux-it-export-cargo-linux-", "core-cargo-linux-"])
         samples, gendata = self.exports
         self.assertIn("--test it -- 'c_analysis::'", samples["run"])
-        (analysis,) = [s for s in self.jobs["c-analysis-linux"]["steps"] if "run-analysis" in s.get("run", "")]
-        self.assertEqual(
-            samples["env"]["AUTOSAR_C_ANALYSIS_SAMPLES"],
-            analysis["env"]["AUTOSAR_C_ANALYSIS_SAMPLES"],
-        )
-        self.assertIn('--samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"', analysis["run"])
+        analyses = [s for s in self.jobs["c-analysis-linux"]["steps"] if "run-analysis" in s.get("run", "")]
+        self.assertEqual(len(analyses), 2)
+        for analysis in analyses:
+            self.assertEqual(
+                samples["env"]["AUTOSAR_C_ANALYSIS_SAMPLES"],
+                analysis["env"]["AUTOSAR_C_ANALYSIS_SAMPLES"],
+            )
+            self.assertIn('--samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"', analysis["run"])
         self.assertIn(
             "--test it -- delivery_modes::baremetal_config_only_export --exact",
             gendata["run"],
@@ -505,6 +507,53 @@ class LinuxExportTests(unittest.TestCase):
                 for name in [*files, files[0].split("/")[0] + "/.hidden"]:
                     self.assertEqual((out / name).read_bytes(), b"fixture")
                     self.assertEqual((out / name).stat().st_mode & 0o777, 0o660)
+
+
+class CAnalysisSplitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))["jobs"]
+
+    def test_both_groups_verify_the_shared_archive_before_analysis(self):
+        self.assertNotIn("c-analysis-samples-linux", self.jobs)
+        job = self.jobs["c-analysis-linux"]
+        groups = ["runtime", "clang-misra"]
+        self.assertEqual(job["strategy"], {"fail-fast": False, "matrix": {"group": groups}})
+        steps = job["steps"]
+        (download,) = [s for s in steps if "download-artifact@" in s.get("uses", "")]
+        (verify,) = [s for s in steps if "manifest.sha" in s.get("run", "")]
+        self.assertNotIn("if", download)
+        self.assertNotIn("if", verify)
+        self.assertLess(steps.index(download), steps.index(verify))
+        analyses = [s for s in steps if "run-analysis" in s.get("run", "")]
+        self.assertEqual(len(analyses), len(groups))
+        for group, step in zip(groups, analyses, strict=True):
+            self.assertLess(steps.index(verify), steps.index(step))
+            self.assertEqual(step["if"], f"matrix.group == '{group}'")
+            self.assertIn(f"--group {group} ", step["run"])
+        for step in steps:
+            if "cppcheck" in str(step).lower() or "sarif" in str(step).lower():
+                self.assertEqual(step["if"].split(" && ")[0], "matrix.group == 'clang-misra'")
+        self.assertIn("--sarif build/cppcheck.sarif", analyses[1]["run"])
+        (report,) = [s for s in steps if "upload-artifact@" in s.get("uses", "")]
+        self.assertEqual(report["with"]["path"], "build/cppcheck.sarif")
+
+    def test_required_rejects_failed_cancelled_or_skipped_selected_matrix(self):
+        required = self.jobs["required"]
+        self.assertEqual(required["if"], "${{ always() }}")
+        self.assertIn("c-analysis-linux", required["needs"])
+        results = {name: {"result": "success"} for name in required["needs"]}
+        results["changes"]["outputs"] = {"c_native": "true", "baremetal": "false"}
+        for result in ("failure", "cancelled", "skipped"):
+            with self.subTest(result=result):
+                results["c-analysis-linux"]["result"] = result
+                gate = subprocess.run(
+                    [sys.executable, "-c", required["steps"][0]["run"]],
+                    env={**os.environ, "RESULTS": json.dumps(results), "DRAFT": "false"},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertNotEqual(gate.returncode, 0)
+                self.assertIn(f"'c-analysis-linux': '{result}'", gate.stderr)
 
 
 class ExtendedFuzzTests(unittest.TestCase):

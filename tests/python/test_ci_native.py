@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -390,6 +390,8 @@ class CiNativeTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertIn("--no-run", seen[0])
 
+
+class CAnalysisSplitTests(unittest.TestCase):
     def test_analysis_checks_include_all_seven_checks_without_duplicates(self):
         checks = ci_native.analysis_checks("/tmp/samples", "build/cppcheck.sarif", python=sys.executable)
         names = [name for name, _ in checks]
@@ -407,6 +409,53 @@ class CiNativeTests(unittest.TestCase):
         ):
             self.assertTrue(any(expected in line for line in joined), expected)
 
+    def test_analysis_groups_partition_the_ordered_commands(self):
+        def checks(group):
+            return ci_native.analysis_checks("samples", "report.sarif", group=group)
+
+        full = checks("all")
+        self.assertEqual(full, ci_native.analysis_checks("samples", "report.sarif"))
+        self.assertEqual([name for name, _ in full], [
+            "test_generated_format", "test_clang_build", "quality:runtime", "c-check:misra",
+            "test_c_analysis", "test_cmake_build", "test_offline_delivery",
+        ])
+        runtime, other = checks("runtime"), checks("clang-misra")
+        self.assertEqual(runtime, [full[2]])
+        self.assertEqual(other, full[:2] + full[3:])
+        self.assertCountEqual(runtime + other, full)
+        self.assertTrue(set(dict(runtime)).isdisjoint(dict(other)))
+
+    def test_analysis_rejects_unknown_group_and_missing_samples_before_launch(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ci_native.subprocess, "run") as run:
+            with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as failure:
+                ci_native.main(["run-analysis", "--group", "unknown"])
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("unknown", errors.getvalue())
+            missing = str(Path(tmp) / "missing")
+            with redirect_stderr(io.StringIO()) as errors:
+                self.assertEqual(ci_native.main(["run-analysis", "--samples-dir", missing]), 1)
+            self.assertIn("Missing C analysis samples directory", errors.getvalue())
+            run.assert_not_called()
+
+    @mock.patch.dict(os.environ, {"AUTOSAR_C_CHECK_ALREADY_RUN": "1"})
+    def test_clang_misra_only_reuses_a_successful_local_check(self):
+        for code in (0, 17):
+            def fake_run(cmd, code=code, **kwargs):
+                return subprocess.CompletedProcess(cmd, code if "c-check" in cmd else 0, stdout="")
+
+            with self.subTest(code=code), redirect_stdout(io.StringIO()), mock.patch.object(
+                ci_native.subprocess, "run", side_effect=fake_run
+            ) as run:
+                rc = ci_native.main(["run-analysis", "--group", "clang-misra", "--samples-dir", str(ROOT)])
+                self.assertEqual(rc, code)
+                calls = run.call_args_list
+                expected = ci_native.analysis_checks(str(ROOT), "build/cppcheck.sarif", group="clang-misra")
+                self.assertEqual([call.args[0] for call in calls], [cmd for _, cmd in expected])
+                self.assertEqual(
+                    [call.kwargs["env"].get("AUTOSAR_C_CHECK_ALREADY_RUN") for call in calls],
+                    [None, None, None, "1" if code == 0 else None, None, None],
+                )
+
     def test_run_c_analysis_runs_all_checks_and_propagates_failure(self):
         def fake_run(cmd, **_kwargs):
             failing = "test_clang_build.py" in cmd
@@ -418,7 +467,7 @@ class CiNativeTests(unittest.TestCase):
 
         buf = io.StringIO()
         with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
-            rc = ci_native.run_c_analysis("build/c-analysis-samples", "build/cppcheck.sarif")
+            rc = ci_native.run_c_analysis(str(ROOT), "build/cppcheck.sarif")
 
         output = buf.getvalue()
         self.assertEqual(rc, 1)
@@ -437,7 +486,7 @@ class CiNativeTests(unittest.TestCase):
 
         buf = io.StringIO()
         with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
-            rc = ci_native.run_c_analysis("build/c-analysis-samples", "build/cppcheck.sarif")
+            rc = ci_native.run_c_analysis(str(ROOT), "build/cppcheck.sarif")
 
         self.assertEqual(rc, 0)
         self.assertEqual(len(seen_env), 7)

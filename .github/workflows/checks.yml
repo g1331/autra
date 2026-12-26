@@ -341,11 +341,15 @@ jobs:
           retention-days: 1
 
   c-analysis-linux:
-    name: 'C analysis: Clang, clang-tidy & MISRA (Linux)'
+    name: 'C analysis: ${{ matrix.group }} (Linux)'
     needs: [changes, linux-it-export]
     if: needs.changes.outputs.c_native == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [runtime, clang-misra]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -370,13 +374,14 @@ jobs:
                   output.write(variable + '=' + str(Path(shutil.which(name)).absolute()) + '\n')
               output.write('AUTOSAR_PYTHON=' + str(Path(python).absolute()) + '\n')
       - name: Cache pinned open Cppcheck 2.21.0
+        if: matrix.group == 'clang-misra'
         id: cppcheck-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/c-analysis-tools
           key: cppcheck-linux-2.21.0-e73bf44c3e49686b7495fab352d03a6c6075516b
       - name: Checkout Cppcheck 2.21.0 source on cache miss
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
+        if: matrix.group == 'clang-misra' && steps.cppcheck-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -384,7 +389,7 @@ jobs:
           ref: e73bf44c3e49686b7495fab352d03a6c6075516b
           path: build/cppcheck-source
       - name: Build pinned open Cppcheck 2.21.0 on cache miss
-        if: steps.cppcheck-cache.outputs.cache-hit != 'true'
+        if: matrix.group == 'clang-misra' && steps.cppcheck-cache.outputs.cache-hit != 'true'
         run: |
           uv run --locked cmake -S build/cppcheck-source -B build/cppcheck-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DUSE_MATCHCOMPILER=OFF -DBUILD_GUI=OFF -DBUILD_TESTING=OFF
@@ -404,14 +409,29 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/build"
           tar -xpf "$archive" -C "$GITHUB_WORKSPACE/build" c-analysis-samples
           stat "$GITHUB_WORKSPACE/build/c-analysis-samples/standard-ecu/generated/include/E2E_MemMap.h"
-      - name: Generated C formatting, Clang build, clang-tidy, MISRA Cppcheck and CMake parity
+      - name: Runtime quality and clang-tidy
+        if: matrix.group == 'runtime'
+        env:
+          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+        run: >-
+          uv run --locked python -m autosar_tooling.ci_native run-analysis
+          --group runtime --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
+      - name: Generated C formatting, Clang build, MISRA Cppcheck and CMake parity
+        if: matrix.group == 'clang-misra'
         env:
           AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
           CPPCHECK: ${{ github.workspace }}/build/c-analysis-tools/cppcheck
         run: >-
           uv run --locked python -m autosar_tooling.ci_native run-analysis
-          --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
+          --group clang-misra --samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"
           --sarif build/cppcheck.sarif
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.group == 'clang-misra' && (success() || failure())
+        with:
+          name: cppcheck-sarif-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/cppcheck.sarif
+          if-no-files-found: error
+          retention-days: 1
 
   native-build-linux:
     name: Build native Rust tests (Linux)
