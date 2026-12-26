@@ -69,8 +69,8 @@
 - **验证入口与裸机验证边界**：
   - 纯 C 状态机与边界单测见 `tests/c/test_oseknm.c` 与 `tests/c/test_nm.c`；配置校验与拒绝用例见 `core/tests/it/integration/nm.rs`；三节点逻辑环、休眠协商、Bus-Off 恢复与 `CanNm + OsekNm` 双栈共存主机 SIL 见 `core/tests/native/integration/nm.rs`。
   - 生成代码（`OsekNm_PBcfg.c`、`OsekNm_Cfg.h`、`CanIf_PBcfg.c`）受严格 C99 / MISRA / `clang-tidy` / `Cppcheck` 静态检查，并在外部 R4.4 / R21-11 Config-Only 集成构建与三节点主机 SIL 中验证。
-  - **Cortex-M 裸机交叉编译与预算范围**：`runtime/bsw/comm/OsekNm/src/OsekNm.c` 已纳入 `arm-none-eabi-gcc -Os`（`-std=c99 -Wall -Wextra -Werror`）交叉编译，并由 `tests/baremetal/cortex-m/budget.json` 与 `tests/baremetal/cortex-m/budget_s32k144.json` 在 Cortex-M4（`mps2-an386`）、Cortex-M7 与 S32K144 三个目标画像下强制校核模块级 Flash/RAM 预算与零主机头文件依赖。
-  - **尚未覆盖的目标机／QEMU 执行边界**：当前 `tests/baremetal/cortex-m/` 中的 Cortex-M4 QEMU 抢占与 `SchM` 探针镜像运行的是 `StandardEcu` 探针工程（Cortex-M7 与 S32K144 以 `--no-qemu` 仅执行交叉编译与预算门禁），尚未接入启用 `OsekNm` 生成配置的专用目标机 QEMU 运行镜像或实板验证。
+  - **裸机生成配置与预算**。设置 `AUTOSAR_BAREMETAL_OSEKNM_DIR` 后，`delivery_modes::baremetal_config_only_export` 从单通道 ECUC 计划导出 Config-Only 的 `OsekNm`、`Nm`、`CanSM`、`CanIf` 和 `LSduR` 的 `*_PBcfg.c` 及配套头文件。探针另从同一计划的完整 `Ecu_RuntimeConfig.c` 取出 `ComM` 映射段。CI 的 `baremetal run --oseknm` 用 `arm-none-eabi-gcc -std=c99 -Os -Wall -Wextra -Werror` 在 Cortex-M4、Cortex-M7 和 S32K144（M4F 硬浮点）上编译、链接，沿用每个目标的主机头文件检查、模块和镜像 Flash/RAM 预算。
+  - **Cortex-M4 行为验证**。QEMU `mps2-an386` 分别运行原有 `StandardEcu` 抢占探针和 `OsekNm` 镜像。后者使用同步 CAN 测试驱动，检查初始化、网络请求与 `Nm_NetworkMode`、本机 `0x401` 的 8 字节 Alive、对端 `0x402` 经 `CanIf` 和 `LSduR` 传递的 `CAN_ID_32` 元数据、发往节点 2 的 Ring，以及释放后 Sleep.Ind / Sleep.Ack、`Nm_PrepareBusSleepMode` 和等待 15 个主函数周期后的 `Nm_BusSleepMode`。M7 和 S32K144 仅编译、链接和检查预算。实板 CAN 总线、收发器和物理休眠功耗不在验证范围内。
 
 ## MISRA 源码记录
 

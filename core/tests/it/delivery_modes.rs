@@ -580,7 +580,7 @@ fn project_delivery_defaults_mode_is_backward_compatible() {
     assert_eq!(standalone.mode, Some(DeliveryMode::StandaloneVirtualEcu));
 }
 
-/// Export a fresh `standard-ecu` Config-Only (`GenData`) delivery for bare-metal
+/// Export StandardEcu and optionally OsekNm Config-Only deliveries for bare-metal
 /// Cortex-M cross-compilation and static memory budget checks.
 ///
 /// Writes to `AUTOSAR_BAREMETAL_GENDATA_DIR` when set (used by CI and local bare-metal
@@ -610,6 +610,55 @@ fn baremetal_config_only_export() {
     .unwrap();
     assert_config_only_tree_is_pure(&output);
     assert!(output.join("autra_gendata.cmake").is_file());
+
+    if let Some(path) = std::env::var_os("AUTOSAR_BAREMETAL_OSEKNM_DIR") {
+        let output = std::path::PathBuf::from(path);
+        assert!(
+            !output.exists(),
+            "refusing to overwrite {}",
+            output.display()
+        );
+        let sources = crate::support::nm::osek_nm_sources(&Default::default());
+        let plan = crate::support::mainline::build(&sources).unwrap();
+        prepare_ecu_project_for_mode(
+            &plan,
+            BuildTarget::LinuxX64ControlledV1,
+            DeliveryMode::ConfigOnly,
+            false,
+        )
+        .unwrap()
+        .generate(&output)
+        .unwrap();
+        assert_config_only_tree_is_pure(&output);
+        assert!(output.join("generated/src/OsekNm_PBcfg.c").is_file());
+
+        // ComM is private to the ECU lifecycle. Keep its complete mapped sections from
+        // the same plan, without bringing the host lifecycle into the target image.
+        let files = crate::support::mainline::prepared_pipeline_files(&plan);
+        let (_, bytes) = files
+            .iter()
+            .find(|(path, _)| path == "generated/src/Ecu_RuntimeConfig.c")
+            .unwrap();
+        let ecu = std::str::from_utf8(bytes).unwrap();
+        let mut sections = String::new();
+        for (start, _) in ecu.match_indices("#define RTE_ComM_START_SEC_") {
+            let section = &ecu[start..];
+            let stop = section.find("#define RTE_ComM_STOP_SEC_").unwrap();
+            let footer = "#include \"Rte_MemMap.h\"\n";
+            let end = stop + section[stop..].find(footer).unwrap() + footer.len();
+            sections.push_str(&section[..end]);
+        }
+        assert!(sections.contains("comm_config"));
+        // Config-Only has no private ComM data section in its Rte_MemMap.h.
+        let probe = output.join("generated/probe");
+        fs::create_dir(&probe).unwrap();
+        let (_, mapping) = files
+            .iter()
+            .find(|(path, _)| path == "generated/include/Rte_MemMap.h")
+            .unwrap();
+        fs::write(probe.join("Rte_MemMap.h"), mapping).unwrap();
+        fs::write(probe.join("ComM_Probe.inc"), sections).unwrap();
+    }
 }
 
 #[test]

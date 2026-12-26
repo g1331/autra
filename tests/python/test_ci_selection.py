@@ -99,6 +99,7 @@ class CiSelectionTests(unittest.TestCase):
             "runtime/bsw/comm/Com/src/Com.c",
             "core/src/prepared.rs",
             "core/tests/it/delivery_modes.rs",
+            "core/tests/support/nm.rs",
             ".github/workflows/checks.yml",
         ):
             with self.subTest(path=path):

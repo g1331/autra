@@ -9,6 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 get_filename_component(AUTRA_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(AUTRA_GENDATA_DIR "" CACHE PATH "Optional exported Config-Only GenData directory")
 
+option(AUTRA_OSEKNM_PROBE "Run the generated OsekNm protocol probe" OFF)
+
 set(bsw_root "${AUTRA_REPO_ROOT}/runtime/bsw")
 set(mcal_root "${AUTRA_REPO_ROOT}/runtime/mcal")
 set(common_include "${AUTRA_REPO_ROOT}/runtime/common/include")
@@ -95,12 +97,39 @@ include("${cortex_m_port_dir}/autra_target_cortex_m.cmake")
 target_compile_options(autra_target_cortex_m PRIVATE -Os)
 
 # 4. Runnable bare-metal Cortex-M4/M7 QEMU preemption, SchM & ShutdownOS halt probe ELF + map.
+set(probe_main src/probe_main.c)
+if(AUTRA_OSEKNM_PROBE)
+    set(probe_main src/oseknm_probe.c src/oseknm_stubs.c)
+    set(generated_include ${AUTRA_GENDATA_INCLUDE_DIRS}
+        ${AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS}
+        ${AUTRA_GENDATA_PLATFORM_FALLBACK_INCLUDE_DIRS}
+        ${AUTRA_GENDATA_OS_FALLBACK_INCLUDE_DIRS})
+    if(NOT EXISTS "${AUTRA_GENDATA_DIR}/generated/include/OsekNm_Cfg.h")
+        message(FATAL_ERROR "OsekNm probe requires OsekNm Config-Only GenData")
+    endif()
+    # Source includes precede the fixture defaults in the full budget archive.
+    foreach(module IN ITEMS CanIf LSduR CanSM ComM Nm OsekNm)
+        set_property(SOURCE "${bsw_root}/comm/${module}/src/${module}.c"
+            PROPERTY INCLUDE_DIRECTORIES "${generated_include}")
+    endforeach()
+    target_include_directories(autra_target_cortex_m BEFORE PRIVATE "${generated_include}")
+    target_compile_options(autra_gendata PRIVATE -Werror)
+endif()
 add_executable(autra_baremetal_probe.elf
     src/startup.c
     src/cortex_m_port.c
     src/baremetal_stubs.c
-    src/probe_main.c
+    ${probe_main}
 )
+if(AUTRA_OSEKNM_PROBE)
+    target_include_directories(autra_baremetal_probe.elf BEFORE PRIVATE
+        ${generated_include} "${AUTRA_GENDATA_DIR}/generated/probe" "${bsw_root}/comm/ComM/src")
+    # Observe OsekNm callbacks and forward each one to the real Nm implementation.
+    set_property(SOURCE "${bsw_root}/comm/OsekNm/src/OsekNm.c" APPEND PROPERTY COMPILE_DEFINITIONS
+        Nm_NetworkMode=Probe_NetworkMode
+        Nm_PrepareBusSleepMode=Probe_PrepareBusSleepMode
+        Nm_BusSleepMode=Probe_BusSleepMode)
+endif()
 target_include_directories(autra_baremetal_probe.elf PRIVATE
     "${cortex_m_include}"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -124,6 +153,10 @@ set_source_files_properties(src/baremetal_stubs.c PROPERTIES
 set(probe_link_libs autra_bsw_mcal_stack)
 if(TARGET autra_gendata_archive)
     list(APPEND probe_link_libs autra_gendata_archive)
+    if(AUTRA_OSEKNM_PROBE)
+        # Generated callback tables reference additional BSW entry points.
+        list(APPEND probe_link_libs autra_bsw_mcal_stack)
+    endif()
 endif()
 list(APPEND probe_link_libs autra_target_cortex_m gcc)
 target_link_libraries(autra_baremetal_probe.elf PRIVATE ${probe_link_libs})
