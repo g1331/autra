@@ -120,6 +120,9 @@ export type CommOsekNmRxFilterIssue =
 
 export type CommBusNmKind = 'CanNm' | 'OsekNm' | 'None';
 
+export type CommNmBindingStatus =
+  'bound_cannm' | 'bound_oseknm' | 'unbound' | 'missing' | 'conflict';
+
 export type CommCanNmRxEndpoint = {
   id: string;
   raw: string;
@@ -163,7 +166,9 @@ export type CommCanNmChannelView = {
 export type CommOsekNmChannelView = {
   objectId: string;
   name: string;
-  maxCanId: number;
+  txMaxCanId: number;
+  rxMaxCanId: number;
+  frameTypeMismatch: boolean;
   baseIdRaw: string;
   baseIdValue: number | null;
   baseIdDisplay: string;
@@ -260,9 +265,11 @@ export type CommNmChannelView = {
   channelName: string;
   busType: 'COMM_BUS_TYPE_CAN' | 'COMM_BUS_TYPE_CDD' | 'UNKNOWN';
   busNmType: CommBusNmKind;
+  nmBindingStatus: CommNmBindingStatus;
   nmVariant: 'FULL' | 'PASSIVE' | 'NONE';
   nmChannelObjectId: string | null;
   nmBusTypeObjectId: string | null;
+  nmStandardBusTypeRaw: string | null;
   nmGenericPrefixRaw: string | null;
   nmGenericShutdownRaw: string | null;
   nmGenericShutdownMs: number | null;
@@ -512,6 +519,8 @@ function computeNetworkManagementModel(
     {
       nmChannelObjectId: string;
       nmBusTypeObjectId: string | null;
+      hasAnyBusTypeConfig: boolean;
+      hasMultipleBusTypeConfigs: boolean;
       standardBusType: string | null;
       genericPrefix: string | null;
       genericShutdownRaw: string | null;
@@ -523,23 +532,31 @@ function computeNetworkManagementModel(
     if (shortDefName(nmCh.definitionId) !== 'NmChannelConfig') continue;
     const comMTargetId = lookup.referencesByObject.get(nmCh.objectId)?.get('NmComMChannelRef')?.[0];
     if (!comMTargetId) continue;
-    const stdCfg = findDescendantByDef(
+    const stdCfgs = collectDescendantsByDef(
       lookup.childrenByParent,
       nmCh.objectId,
       'NmStandardBusNmConfig',
     );
-    const genCfg = findDescendantByDef(
+    const genCfgs = collectDescendantsByDef(
       lookup.childrenByParent,
       nmCh.objectId,
       'NmGenericBusNmConfig',
     );
+    const stdCfg = stdCfgs[0] ?? null;
+    const genCfg = genCfgs[0] ?? null;
+    const hasAnyBusTypeConfig = stdCfgs.length > 0 || genCfgs.length > 0;
+    const hasMultipleBusTypeConfigs = stdCfgs.length + genCfgs.length > 1;
     const standardBusType = stdCfg
-      ? effectiveFieldLexeme(getField(lookup, stdCfg.objectId, 'NmStandardBusType'), changes) ||
-        null
+      ? effectiveFieldLexeme(
+          getField(lookup, stdCfg.objectId, 'NmStandardBusType'),
+          changes,
+        ).trim() || null
       : null;
     const genericPrefix = genCfg
-      ? effectiveFieldLexeme(getField(lookup, genCfg.objectId, 'NmGenericBusNmPrefix'), changes) ||
-        null
+      ? effectiveFieldLexeme(
+          getField(lookup, genCfg.objectId, 'NmGenericBusNmPrefix'),
+          changes,
+        ).trim() || null
       : null;
     const genericShutdownField = genCfg
       ? getField(lookup, genCfg.objectId, 'NmGenericBusNmShutdownTime')
@@ -550,6 +567,8 @@ function computeNetworkManagementModel(
     nmBindingByComMId.set(comMTargetId, {
       nmChannelObjectId: nmCh.objectId,
       nmBusTypeObjectId: genCfg?.objectId ?? stdCfg?.objectId ?? null,
+      hasAnyBusTypeConfig,
+      hasMultipleBusTypeConfigs,
       standardBusType,
       genericPrefix,
       genericShutdownRaw,
@@ -865,6 +884,7 @@ function computeNetworkManagementModel(
     let txCanIdRaw = '';
     let txCanIdField: FieldDescriptor | null = null;
     let txExtended = false;
+    let hasTxCanIf = false;
     let txPduIdRaw = '';
     let rxPduIdRaw = '';
     let rxCanIfObjectId: string | null = null;
@@ -889,6 +909,7 @@ function computeNetworkManagementModel(
         const globalPduId = lookup.referencesByObject.get(kid.objectId)?.get('OsekNmTxPduRef')?.[0];
         const canIfTx = globalPduId ? canIfTxByGlobalPdu.get(globalPduId) : undefined;
         if (canIfTx) {
+          hasTxCanIf = true;
           txCanIdField = getField(lookup, canIfTx.objectId, 'CanIfTxPduCanId');
           txCanIdRaw = effectiveFieldLexeme(txCanIdField, changes);
           const idTypeLex = effectiveFieldLexeme(
@@ -977,13 +998,17 @@ function computeNetworkManagementModel(
       }
     }
 
-    const isExtended = hasRxCanIf ? rxExtended : txExtended;
-    const maxCanId = isExtended ? 0x1fffffff : 0x7ff;
-    const hexWidth = isExtended ? 8 : 3;
+    const txMaxCanId = txExtended ? 0x1fffffff : 0x7ff;
+    const rxMaxCanId = rxExtended ? 0x1fffffff : 0x7ff;
+    const frameTypeMismatch =
+      !osekGlobalPassiveMode && hasRxCanIf && hasTxCanIf && rxExtended !== txExtended;
+    const baseMaxCanId = hasRxCanIf ? rxMaxCanId : txMaxCanId;
+    const baseHexWidth = (hasRxCanIf ? rxExtended : txExtended) ? 8 : 3;
+    const txHexWidth = txExtended ? 8 : 3;
     const baseIdValue = parseSignedIntLexeme(baseIdRaw);
     const baseIdOutOfRange =
       baseIdRaw.trim().length > 0 &&
-      (baseIdValue === null || baseIdValue < 0 || baseIdValue > maxCanId);
+      (baseIdValue === null || baseIdValue < 0 || baseIdValue > baseMaxCanId);
     const nodeIdValue = parseSignedIntLexeme(nodeIdRaw);
     const nodeIdOutOfRange =
       nodeIdRaw.trim().length > 0 && (nodeIdValue === null || nodeIdValue < 0 || nodeIdValue > 255);
@@ -991,7 +1016,9 @@ function computeNetworkManagementModel(
       baseIdValue !== null && baseIdValue >= 0 && nodeIdValue !== null && !nodeIdOutOfRange
         ? baseIdValue + nodeIdValue
         : null;
-    const txCanIdOutOfRange = computedTxCanId !== null && computedTxCanId > maxCanId;
+    const effectiveTxMaxCanId = hasTxCanIf ? txMaxCanId : rxMaxCanId;
+    const txCanIdOutOfRange =
+      !osekGlobalPassiveMode && computedTxCanId !== null && computedTxCanId > effectiveTxMaxCanId;
     const txCanIdValue = parseSignedIntLexeme(txCanIdRaw);
     const txCanIdMismatch =
       !osekGlobalPassiveMode &&
@@ -1010,7 +1037,7 @@ function computeNetworkManagementModel(
         rxFilterUpper === null ||
         rxFilterLower < 0 ||
         rxFilterUpper < rxFilterLower ||
-        rxFilterUpper > maxCanId
+        rxFilterUpper > rxMaxCanId
       ) {
         rxFilterIssue = 'range_bounds';
       } else if (baseIdValue !== null && rxFilterLower !== baseIdValue) {
@@ -1025,10 +1052,10 @@ function computeNetworkManagementModel(
         }
       }
     } else if (rxFilterKind === 'mask') {
-      if (rxFilterMask === null || rxFilterMask <= 0 || rxFilterMask > maxCanId) {
+      if (rxFilterMask === null || rxFilterMask <= 0 || rxFilterMask > rxMaxCanId) {
         rxFilterIssue = 'mask_invalid';
       } else {
-        const wildcard = ~rxFilterMask & maxCanId;
+        const wildcard = ~rxFilterMask & rxMaxCanId;
         rxFilterMaxOffset = wildcard;
         if ((wildcard & (wildcard + 1)) !== 0 || wildcard > 255) {
           rxFilterIssue = 'mask_invalid';
@@ -1038,7 +1065,7 @@ function computeNetworkManagementModel(
             (baseIdValue & wildcard) !== 0)
         ) {
           rxFilterIssue = 'base_mismatch';
-        } else if (baseIdValue !== null && maxCanId - baseIdValue < wildcard) {
+        } else if (baseIdValue !== null && rxMaxCanId - baseIdValue < wildcard) {
           rxFilterIssue = 'range_bounds';
         } else if (nodeIdValue !== null && !nodeIdOutOfRange && nodeIdValue > wildcard) {
           rxFilterIssue = 'node_offset_exceeded';
@@ -1060,9 +1087,13 @@ function computeNetworkManagementModel(
     const tErrorMs = parseSecondsToMs(tErrorRaw);
     const tWaitBusSleepMs = parseSecondsToMs(tWaitBusSleepRaw);
     const nmBinding = comMTargetId ? nmBindingByComMId.get(comMTargetId) : undefined;
-    const genericShutdownRaw = nmBinding?.genericShutdownRaw ?? '';
-    const genericShutdownMs = nmBinding?.genericShutdownMs ?? null;
-    const genericShutdownField = nmBinding?.genericShutdownField ?? null;
+    const isBoundOsekNm =
+      Boolean(nmBinding) &&
+      !nmBinding!.hasMultipleBusTypeConfigs &&
+      nmBinding!.genericPrefix === 'OsekNm';
+    const genericShutdownRaw = isBoundOsekNm ? (nmBinding?.genericShutdownRaw ?? '') : '';
+    const genericShutdownMs = isBoundOsekNm ? (nmBinding?.genericShutdownMs ?? null) : null;
+    const genericShutdownField = isBoundOsekNm ? (nmBinding?.genericShutdownField ?? null) : null;
     const shutdownMismatch =
       tWaitBusSleepMs !== null &&
       genericShutdownMs !== null &&
@@ -1094,12 +1125,14 @@ function computeNetworkManagementModel(
     const view: CommOsekNmChannelView = {
       objectId: osekObj.objectId,
       name: osekObj.shortName,
-      maxCanId,
+      txMaxCanId,
+      rxMaxCanId,
+      frameTypeMismatch,
       baseIdRaw,
       baseIdValue,
       baseIdDisplay:
         baseIdValue !== null && baseIdValue >= 0
-          ? formatHexIdentifier(String(baseIdValue), hexWidth)
+          ? formatHexIdentifier(String(baseIdValue), baseHexWidth)
           : baseIdRaw || '—',
       baseIdField,
       baseIdOutOfRange,
@@ -1113,13 +1146,13 @@ function computeNetworkManagementModel(
       nodeIdOutOfRange,
       computedTxCanId,
       computedTxCanIdDisplay:
-        computedTxCanId !== null ? formatHexIdentifier(String(computedTxCanId), hexWidth) : '—',
+        computedTxCanId !== null ? formatHexIdentifier(String(computedTxCanId), txHexWidth) : '—',
       txCanIdOutOfRange,
       txCanIdRaw,
       txCanIdValue,
-      txCanIdDisplay: txCanIdRaw ? formatHexIdentifier(txCanIdRaw, hexWidth) : '—',
+      txCanIdDisplay: txCanIdRaw ? formatHexIdentifier(txCanIdRaw, txHexWidth) : '—',
       txCanIdField,
-      txExtended: isExtended,
+      txExtended,
       txCanIdMismatch,
       txPduIdRaw,
       rxPduIdRaw,
@@ -1205,17 +1238,37 @@ function computeNetworkManagementModel(
     const canSm = matchedComMId ? (canSmByComMId.get(matchedComMId) ?? null) : null;
     const canNm = matchedComMId ? (canNmByComMId.get(matchedComMId) ?? null) : null;
     const osekNm = matchedComMId ? (osekNmByComMId.get(matchedComMId) ?? null) : null;
-    const busNmType: CommBusNmKind =
-      osekNm || nmBinding?.genericPrefix === 'OsekNm'
-        ? 'OsekNm'
-        : canNm || nmBinding?.standardBusType === 'NM_BUSNM_CANNM'
-          ? 'CanNm'
-          : 'None';
+    let busNmType: CommBusNmKind = 'None';
+    let nmBindingInvalid = false;
+    if (nmBinding?.hasAnyBusTypeConfig) {
+      if (nmBinding.hasMultipleBusTypeConfigs) {
+        nmBindingInvalid = true;
+      } else if (nmBinding.standardBusType === 'NM_BUSNM_CANNM') {
+        busNmType = 'CanNm';
+      } else if (nmBinding.genericPrefix === 'OsekNm') {
+        busNmType = 'OsekNm';
+      } else {
+        nmBindingInvalid = true;
+      }
+    }
+    let nmBindingStatus: CommNmBindingStatus;
+    if (nmBindingInvalid) {
+      nmBindingStatus = 'conflict';
+    } else if (busNmType === 'OsekNm') {
+      nmBindingStatus = canNm ? 'conflict' : 'bound_oseknm';
+    } else if (busNmType === 'CanNm') {
+      nmBindingStatus = osekNm ? 'conflict' : 'bound_cannm';
+    } else if (osekNm || canNm) {
+      nmBindingStatus = 'missing';
+    } else {
+      nmBindingStatus = 'unbound';
+    }
     const entry: CommNmChannelView = {
       channelId: commCh.id,
       channelName: commCh.name,
       busType: comMInfo?.busType ?? (canSm ? 'COMM_BUS_TYPE_CAN' : 'UNKNOWN'),
       busNmType,
+      nmBindingStatus,
       nmVariant:
         comMInfo?.nmVariant ??
         (osekNm
@@ -1229,6 +1282,7 @@ function computeNetworkManagementModel(
             : 'NONE'),
       nmChannelObjectId: nmBinding?.nmChannelObjectId ?? null,
       nmBusTypeObjectId: nmBinding?.nmBusTypeObjectId ?? null,
+      nmStandardBusTypeRaw: nmBinding?.standardBusType ?? null,
       nmGenericPrefixRaw: nmBinding?.genericPrefix ?? null,
       nmGenericShutdownRaw: nmBinding?.genericShutdownRaw ?? null,
       nmGenericShutdownMs: nmBinding?.genericShutdownMs ?? null,

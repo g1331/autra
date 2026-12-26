@@ -34,13 +34,14 @@ export function CommunicationNmPanel({
   const osekNm = channel?.osekNm ?? null;
   const canSm = channel?.canSm ?? null;
   const passiveMode = nm.globalPassiveMode;
-  const boundProtocol = channel?.busNmType ?? (osekNm ? 'OsekNm' : canNm ? 'CanNm' : 'None');
+  const boundProtocol = channel?.busNmType ?? 'None';
+  const bindingStatus = channel?.nmBindingStatus ?? 'unbound';
 
   const busTypeText =
     channel?.busType === 'COMM_BUS_TYPE_CAN'
-      ? boundProtocol === 'OsekNm'
+      ? bindingStatus === 'bound_oseknm'
         ? 'CAN (CanSM + OsekNm)'
-        : boundProtocol === 'CanNm'
+        : bindingStatus === 'bound_cannm'
           ? 'CAN (CanSM + CanNm)'
           : 'CAN (CanSM)'
       : channel?.busType === 'COMM_BUS_TYPE_CDD'
@@ -97,22 +98,62 @@ export function CommunicationNmPanel({
   };
 
   const boundProtocolLabel =
-    boundProtocol === 'OsekNm'
+    bindingStatus === 'bound_oseknm'
       ? t('editor.comm.nm.boundProtocolOsekNm')
-      : boundProtocol === 'CanNm'
+      : bindingStatus === 'bound_cannm'
         ? t('editor.comm.nm.boundProtocolCanNm')
-        : t('editor.comm.nm.boundProtocolNone');
+        : bindingStatus === 'conflict'
+          ? t('editor.comm.nm.boundProtocolConflict')
+          : bindingStatus === 'missing'
+            ? t('editor.comm.nm.boundProtocolMissing')
+            : t('editor.comm.nm.boundProtocolNone');
+  const boundProtocolBadgeClass =
+    bindingStatus === 'bound_oseknm' || bindingStatus === 'bound_cannm'
+      ? 'role-tag comm-nm-protocol-badge role-blue'
+      : bindingStatus === 'conflict'
+        ? 'role-tag comm-nm-protocol-badge is-error'
+        : bindingStatus === 'missing'
+          ? 'role-tag comm-nm-protocol-badge is-warning'
+          : 'role-tag comm-nm-protocol-badge';
   const nmBindingTargetId =
     channel?.nmBusTypeObjectId ??
     channel?.nmChannelObjectId ??
     channel?.comMChannelObjectId ??
     nm.comMObjectId;
   const busNmSectionTitle =
-    boundProtocol === 'OsekNm'
+    bindingStatus === 'bound_oseknm'
       ? t('editor.comm.nm.osekNmTitle')
-      : boundProtocol === 'CanNm'
+      : bindingStatus === 'bound_cannm'
         ? t('editor.comm.nm.canNmTitle')
         : t('editor.comm.nm.busNmUnboundTitle');
+
+  const bindingWarningText = (() => {
+    if (bindingStatus === 'conflict') {
+      if (channel?.nmGenericPrefixRaw && channel.nmGenericPrefixRaw !== 'OsekNm') {
+        return t('editor.comm.nm.nmBindingConflictPrefixWarning', {
+          prefix: channel.nmGenericPrefixRaw,
+        });
+      }
+      if (channel?.nmStandardBusTypeRaw && channel.nmStandardBusTypeRaw !== 'NM_BUSNM_CANNM') {
+        return t('editor.comm.nm.nmBindingConflictStandardWarning', {
+          busType: channel.nmStandardBusTypeRaw,
+        });
+      }
+      return t('editor.comm.nm.nmBindingConflictWarning');
+    }
+    if (bindingStatus === 'missing') {
+      const presentConfigs = [
+        osekNm ? 'OsekNmChannelConfig' : null,
+        canNm ? 'CanNmChannelConfig' : null,
+      ]
+        .filter(Boolean)
+        .join(' / ');
+      return t('editor.comm.nm.nmBindingMissingWarning', {
+        config: presentConfigs || 'BusNm',
+      });
+    }
+    return '';
+  })();
 
   const formatMaxCanId = (maxCanId: number) =>
     `0x${maxCanId
@@ -121,7 +162,7 @@ export function CommunicationNmPanel({
       .padStart(maxCanId > 0x7ff ? 8 : 3, '0')}`;
 
   const renderOsekRxFilterWarningText = (view: NonNullable<typeof osekNm>) => {
-    const maxHex = formatMaxCanId(view.maxCanId);
+    const maxHex = formatMaxCanId(view.rxMaxCanId);
     switch (view.rxFilterIssue) {
       case 'missing':
         return t('editor.comm.nm.osekRxFilterMissingWarning');
@@ -226,15 +267,16 @@ export function CommunicationNmPanel({
             <h2 className="comm-nm-section-title">{busNmSectionTitle}</h2>
             <div className="comm-nm-section-head-actions">
               <span
-                className={`role-tag comm-nm-protocol-badge${boundProtocol === 'None' ? '' : ' role-blue'}`}
+                className={boundProtocolBadgeClass}
                 data-testid="comm-nm-bound-protocol"
                 data-protocol={boundProtocol}
+                data-binding-status={bindingStatus}
               >
                 {boundProtocolLabel}
               </span>
-              {boundProtocol === 'OsekNm' && osekNm ? (
+              {bindingStatus === 'bound_oseknm' && osekNm ? (
                 <span className="role-tag mono">OsekNmChannelConfig</span>
-              ) : boundProtocol === 'CanNm' && canNm ? (
+              ) : bindingStatus === 'bound_cannm' && canNm ? (
                 <span className="role-tag mono">CanNmChannelConfig</span>
               ) : null}
               <button
@@ -248,7 +290,29 @@ export function CommunicationNmPanel({
             </div>
           </div>
 
-          {boundProtocol === 'OsekNm' ? (
+          {bindingStatus === 'conflict' || bindingStatus === 'missing' ? (
+            <div className="comm-nm-section-body">
+              <div
+                className={`comm-nm-warning${bindingStatus === 'conflict' ? ' is-error' : ''}`}
+                role="alert"
+                data-testid="comm-nm-binding-warning"
+                data-binding-status={bindingStatus}
+              >
+                <div className="comm-nm-warning-body">
+                  <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                  <span>{bindingWarningText}</span>
+                </div>
+                <button
+                  type="button"
+                  className="ghost-button comm-nm-sync-btn"
+                  data-testid="comm-nm-binding-warning-jump"
+                  onClick={() => jumpToEcucObject(nmBindingTargetId)}
+                >
+                  {t('editor.comm.nm.inspectNmBinding')}
+                </button>
+              </div>
+            </div>
+          ) : boundProtocol === 'OsekNm' ? (
             osekNm ? (
               <div className="comm-nm-section-body" data-testid="comm-oseknm-editor">
                 <div className="eng-table-wrap">
@@ -268,7 +332,9 @@ export function CommunicationNmPanel({
                                 osekNm.baseIdField,
                                 c.changes,
                                 'hex',
-                                osekNm.txExtended ? 8 : 3,
+                                (osekNm.rxCanIfObjectId ? osekNm.rxExtended : osekNm.txExtended)
+                                  ? 8
+                                  : 3,
                               )}
                               readOnly={Boolean(c.busy)}
                               onFocus={() => c.setActiveFieldId(osekNm.baseIdField!.fieldId)}
@@ -279,7 +345,9 @@ export function CommunicationNmPanel({
                                   c,
                                   osekNm.baseIdField!,
                                   event.target.value,
-                                  osekNm.txExtended ? 8 : 3,
+                                  (osekNm.rxCanIfObjectId ? osekNm.rxExtended : osekNm.txExtended)
+                                    ? 8
+                                    : 3,
                                   'dec',
                                 )
                               }
@@ -655,6 +723,24 @@ export function CommunicationNmPanel({
                   </div>
                 ) : null}
 
+                {osekNm.frameTypeMismatch ? (
+                  <div
+                    className="comm-nm-warning is-error"
+                    role="alert"
+                    data-testid="comm-oseknm-frametype-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>
+                        {t('editor.comm.nm.osekFrameTypeMismatchWarning', {
+                          rxBits: osekNm.rxExtended ? 29 : 11,
+                          txBits: osekNm.txExtended ? 29 : 11,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
+
                 {osekNm.baseIdOutOfRange || osekNm.txCanIdOutOfRange ? (
                   <div
                     className="comm-nm-warning is-error"
@@ -666,11 +752,15 @@ export function CommunicationNmPanel({
                       <span>
                         {t('editor.comm.nm.osekTxIdOutOfRangeWarning', {
                           txId:
-                            osekNm.computedTxCanIdDisplay !== '—'
+                            osekNm.txCanIdOutOfRange && osekNm.computedTxCanIdDisplay !== '—'
                               ? osekNm.computedTxCanIdDisplay
                               : osekNm.baseIdDisplay,
-                          maxId: formatMaxCanId(osekNm.maxCanId),
-                          bits: osekNm.txExtended ? 29 : 11,
+                          maxId: formatMaxCanId(
+                            osekNm.txCanIdOutOfRange ? osekNm.txMaxCanId : osekNm.rxMaxCanId,
+                          ),
+                          bits: (osekNm.txCanIdOutOfRange ? osekNm.txExtended : osekNm.rxExtended)
+                            ? 29
+                            : 11,
                         })}
                       </span>
                     </div>
@@ -703,13 +793,15 @@ export function CommunicationNmPanel({
                           osekNm.txCanIdOutOfRange ||
                           osekNm.baseIdOutOfRange ||
                           osekNm.nodeIdOutOfRange ||
+                          osekNm.frameTypeMismatch ||
                           Boolean(c.busy)
                         }
                         onClick={() => {
                           if (
                             osekNm.txCanIdOutOfRange ||
                             osekNm.baseIdOutOfRange ||
-                            osekNm.nodeIdOutOfRange
+                            osekNm.nodeIdOutOfRange ||
+                            osekNm.frameTypeMismatch
                           ) {
                             return;
                           }

@@ -103,11 +103,15 @@ function buildOsekNmDualProjection({
   nodeId = '1',
   baseId = '1024',
   txCanId = '1025',
+  rxIdType = 'STANDARD_CAN',
+  txIdType = 'STANDARD_CAN',
   rxRangeLower = '1024',
   rxRangeUpper = '1279',
   rxFilterMode = 'range',
   rxMaskCanId = '1024',
   rxMaskValue = '1792',
+  nmGenericPrefix = 'OsekNm',
+  includeNmGenericBusCfg = true,
   includeCanId32Meta = false,
   canIfMetaDataSupport = false,
   tTyp = '0.08',
@@ -298,13 +302,17 @@ function buildOsekNmDualProjection({
       'NmCh1',
       '/AUTOSAR/EcucDefs/Nm/NmChannelConfig',
     ),
-    makeObj(
-      'nm-ch-1-gen',
-      'nm-ch-1',
-      '/Config/Nm/NmCh1/Gen',
-      'Gen',
-      '/AUTOSAR/EcucDefs/Nm/NmChannelConfig/NmBusType/NmGenericBusNmConfig',
-    ),
+    ...(includeNmGenericBusCfg
+      ? [
+          makeObj(
+            'nm-ch-1-gen',
+            'nm-ch-1',
+            '/Config/Nm/NmCh1/Gen',
+            'Gen',
+            '/AUTOSAR/EcucDefs/Nm/NmChannelConfig/NmBusType/NmGenericBusNmConfig',
+          ),
+        ]
+      : []),
     makeObj('mod-cannm', null, '/Config/CanNm', 'CanNm', '/AUTOSAR/EcucDefs/CanNm', true),
     makeObj(
       'cannm-global',
@@ -441,8 +449,24 @@ function buildOsekNmDualProjection({
     makeField('f-cansm0-l1', 'cansm-0', 'CanSMBorTimeL1', 'float', '0.1'),
     makeField('f-cansm1-l1', 'cansm-1', 'CanSMBorTimeL1', 'float', '0.1'),
     makeField('f-nm0-std', 'nm-ch-0-std', 'NmStandardBusType', 'enumeration', 'NM_BUSNM_CANNM'),
-    makeField('f-nm1-prefix', 'nm-ch-1-gen', 'NmGenericBusNmPrefix', 'string', 'OsekNm'),
-    makeField('f-nm1-shut', 'nm-ch-1-gen', 'NmGenericBusNmShutdownTime', 'float', genericShutdown),
+    ...(includeNmGenericBusCfg
+      ? [
+          makeField(
+            'f-nm1-prefix',
+            'nm-ch-1-gen',
+            'NmGenericBusNmPrefix',
+            'string',
+            nmGenericPrefix,
+          ),
+          makeField(
+            'f-nm1-shut',
+            'nm-ch-1-gen',
+            'NmGenericBusNmShutdownTime',
+            'float',
+            genericShutdown,
+          ),
+        ]
+      : []),
     makeField('f-cannm-passive', 'cannm-global', 'CanNmPassiveModeEnabled', 'boolean', 'false'),
     makeField('f-cannm0-node', 'cannm-ch-0', 'CanNmNodeId', 'integer', '16'),
     makeField(
@@ -506,7 +530,7 @@ function buildOsekNmDualProjection({
       'canif-osek-rx',
       'CanIfRxPduCanIdType',
       'enumeration',
-      'STANDARD_CAN',
+      rxIdType,
     ),
     ...(rxFilterMode === 'range'
       ? [
@@ -549,7 +573,7 @@ function buildOsekNmDualProjection({
       'canif-osek-tx',
       'CanIfTxPduCanIdType',
       'enumeration',
-      'STANDARD_CAN',
+      txIdType,
     ),
   ];
 
@@ -936,5 +960,189 @@ describe('#1077: OsekNm workbench model & CommunicationNmPanel', () => {
     expect(txCtrl.stageChange).toHaveBeenCalledWith(
       expect.objectContaining({ changeId: 'f-canif-osek-tx-id' }),
     );
+  });
+
+  test('separates Rx and Tx CAN frame-type bounds: flags mismatch, disables Tx sync on overflow or mismatch, and allows dual-Extended 0x1FFFFFFF boundary', () => {
+    previewLanguage('zh-CN');
+
+    // (a) Extended Rx (0x701..0x800) + Standard Tx (0x702), BaseId=0x701, NodeId=255
+    const extRxStdTxProj = buildOsekNmDualProjection({
+      rxIdType: 'EXTENDED_CAN',
+      txIdType: 'STANDARD_CAN',
+      baseId: String(0x701),
+      nodeId: '255',
+      txCanId: String(0x702),
+      rxRangeLower: String(0x701),
+      rxRangeUpper: String(0x800),
+    });
+    const commA = buildCommunicationModel(extRxStdTxProj, null, [], new Map(), {});
+    const diagA = buildDiagnosticsModel(extRxStdTxProj, null, []);
+    const nmA = buildNetworkManagementModel(extRxStdTxProj, null, [], commA, diagA);
+    const osekA = nmA.byChannelId.CanCh1.osekNm;
+    expect(osekA.rxExtended).toBe(true);
+    expect(osekA.txExtended).toBe(false);
+    expect(osekA.rxMaxCanId).toBe(0x1fffffff);
+    expect(osekA.txMaxCanId).toBe(0x7ff);
+    expect(osekA.txCanIdOutOfRange).toBe(true);
+    expect(osekA.frameTypeMismatch).toBe(true);
+    expect(osekA.rxFilterIssue).toBe('none');
+
+    const ctrlA = mockController({
+      workspace: mockWorkspace(),
+      projection: extRxStdTxProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      stageChange: vi.fn(),
+    });
+    const viewA = render(React.createElement(CommunicationView, { controller: ctrlA }));
+    expect(viewA.getByTestId('comm-oseknm-txid-range-warning').textContent).toContain('0x7FF');
+    expect(viewA.getByTestId('comm-oseknm-frametype-warning')).toBeTruthy();
+    const syncBtnA = viewA.getByTestId('comm-oseknm-sync-txid-btn');
+    expect(syncBtnA.disabled).toBe(true);
+    fireEvent.click(syncBtnA);
+    expect(ctrlA.stageChange).not.toHaveBeenCalled();
+    cleanup();
+
+    // (b) Standard Rx (0x400..0x4FF) + Extended Tx (0x402), BaseId=0x400, NodeId=1
+    const stdRxExtTxProj = buildOsekNmDualProjection({
+      rxIdType: 'STANDARD_CAN',
+      txIdType: 'EXTENDED_CAN',
+      baseId: String(0x400),
+      nodeId: '1',
+      txCanId: String(0x402),
+      rxRangeLower: String(0x400),
+      rxRangeUpper: String(0x4ff),
+    });
+    const commB = buildCommunicationModel(stdRxExtTxProj, null, [], new Map(), {});
+    const diagB = buildDiagnosticsModel(stdRxExtTxProj, null, []);
+    const nmB = buildNetworkManagementModel(stdRxExtTxProj, null, [], commB, diagB);
+    const osekB = nmB.byChannelId.CanCh1.osekNm;
+    expect(osekB.rxExtended).toBe(false);
+    expect(osekB.txExtended).toBe(true);
+    expect(osekB.rxMaxCanId).toBe(0x7ff);
+    expect(osekB.txMaxCanId).toBe(0x1fffffff);
+    expect(osekB.txCanIdOutOfRange).toBe(false);
+    expect(osekB.frameTypeMismatch).toBe(true);
+
+    const ctrlB = mockController({
+      workspace: mockWorkspace(),
+      projection: stdRxExtTxProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      stageChange: vi.fn(),
+    });
+    const viewB = render(React.createElement(CommunicationView, { controller: ctrlB }));
+    expect(viewB.getByTestId('comm-oseknm-frametype-warning')).toBeTruthy();
+    const syncBtnB = viewB.getByTestId('comm-oseknm-sync-txid-btn');
+    expect(syncBtnB.disabled).toBe(true);
+    fireEvent.click(syncBtnB);
+    expect(ctrlB.stageChange).not.toHaveBeenCalled();
+    cleanup();
+
+    // (c) Dual-Extended valid boundary (0x1FFFFFFF) allowed
+    const dualExtProj = buildOsekNmDualProjection({
+      rxIdType: 'EXTENDED_CAN',
+      txIdType: 'EXTENDED_CAN',
+      baseId: String(0x1fffff00),
+      nodeId: '255',
+      txCanId: String(0x1fffff00),
+      rxRangeLower: String(0x1fffff00),
+      rxRangeUpper: String(0x1fffffff),
+    });
+    const commC = buildCommunicationModel(dualExtProj, null, [], new Map(), {});
+    const diagC = buildDiagnosticsModel(dualExtProj, null, []);
+    const nmC = buildNetworkManagementModel(dualExtProj, null, [], commC, diagC);
+    const osekC = nmC.byChannelId.CanCh1.osekNm;
+    expect(osekC.rxExtended).toBe(true);
+    expect(osekC.txExtended).toBe(true);
+    expect(osekC.rxMaxCanId).toBe(0x1fffffff);
+    expect(osekC.txMaxCanId).toBe(0x1fffffff);
+    expect(osekC.frameTypeMismatch).toBe(false);
+    expect(osekC.baseIdOutOfRange).toBe(false);
+    expect(osekC.txCanIdOutOfRange).toBe(false);
+    expect(osekC.computedTxCanId).toBe(0x1fffffff);
+    expect(osekC.rxFilterIssue).toBe('none');
+
+    const ctrlC = mockController({
+      workspace: mockWorkspace(),
+      projection: dualExtProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      stageChange: vi.fn(),
+    });
+    const viewC = render(React.createElement(CommunicationView, { controller: ctrlC }));
+    expect(viewC.queryByTestId('comm-oseknm-frametype-warning')).toBeNull();
+    expect(viewC.queryByTestId('comm-oseknm-txid-range-warning')).toBeNull();
+    const syncBtnC = viewC.getByTestId('comm-oseknm-sync-txid-btn');
+    expect(syncBtnC.disabled).toBe(false);
+    fireEvent.click(syncBtnC);
+    expect(ctrlC.stageChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changeId: 'f-canif-osek-tx-id',
+        value: { state: 'explicit', value: { kind: 'integer', lexeme: String(0x1fffffff) } },
+      }),
+    );
+  });
+
+  test('derives bound protocol badge strictly from NmBusType: never reports bound OsekNm when prefix is Other or NmGenericBusNmConfig is missing', () => {
+    previewLanguage('zh-CN');
+
+    // (a) OsekNmChannelConfig present + NmGenericBusNmPrefix = "Other"
+    const otherPrefixProj = buildOsekNmDualProjection({ nmGenericPrefix: 'Other' });
+    const commA = buildCommunicationModel(otherPrefixProj, null, [], new Map(), {});
+    const diagA = buildDiagnosticsModel(otherPrefixProj, null, []);
+    const nmA = buildNetworkManagementModel(otherPrefixProj, null, [], commA, diagA);
+    expect(nmA.byChannelId.CanCh1.busNmType).toBe('None');
+    expect(nmA.byChannelId.CanCh1.nmBindingStatus).toBe('conflict');
+    expect(nmA.byChannelId.CanCh1.osekNm).not.toBeNull();
+
+    const ctrlA = mockController({
+      workspace: mockWorkspace(),
+      projection: otherPrefixProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      selectObject: vi.fn(),
+    });
+    const viewA = render(React.createElement(CommunicationView, { controller: ctrlA }));
+    const badgeA = viewA.getByTestId('comm-nm-bound-protocol');
+    expect(badgeA.getAttribute('data-protocol')).toBe('None');
+    expect(badgeA.getAttribute('data-binding-status')).toBe('conflict');
+    expect(badgeA.textContent).not.toContain('OsekNm');
+    expect(badgeA.textContent).toContain('冲突');
+    const warnA = viewA.getByTestId('comm-nm-binding-warning');
+    expect(warnA.getAttribute('data-binding-status')).toBe('conflict');
+    expect(warnA.textContent).toContain('Other');
+    expect(viewA.queryByTestId('comm-oseknm-editor')).toBeNull();
+    fireEvent.click(viewA.getByTestId('comm-nm-binding-jump'));
+    expect(ctrlA.selectObject).toHaveBeenCalledWith('nm-ch-1-gen');
+    fireEvent.click(viewA.getByTestId('comm-nm-binding-warning-jump'));
+    expect(ctrlA.selectObject).toHaveBeenCalledWith('nm-ch-1-gen');
+    cleanup();
+
+    // (b) OsekNmChannelConfig present + NmGenericBusNmConfig removed
+    const missingBindProj = buildOsekNmDualProjection({ includeNmGenericBusCfg: false });
+    const commB = buildCommunicationModel(missingBindProj, null, [], new Map(), {});
+    const diagB = buildDiagnosticsModel(missingBindProj, null, []);
+    const nmB = buildNetworkManagementModel(missingBindProj, null, [], commB, diagB);
+    expect(nmB.byChannelId.CanCh1.busNmType).toBe('None');
+    expect(nmB.byChannelId.CanCh1.nmBindingStatus).toBe('missing');
+    expect(nmB.byChannelId.CanCh1.osekNm).not.toBeNull();
+
+    const ctrlB = mockController({
+      workspace: mockWorkspace(),
+      projection: missingBindProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      selectObject: vi.fn(),
+    });
+    const viewB = render(React.createElement(CommunicationView, { controller: ctrlB }));
+    const badgeB = viewB.getByTestId('comm-nm-bound-protocol');
+    expect(badgeB.getAttribute('data-protocol')).toBe('None');
+    expect(badgeB.getAttribute('data-binding-status')).toBe('missing');
+    expect(badgeB.textContent).not.toContain('OsekNm');
+    expect(badgeB.textContent).toContain('缺少');
+    const warnB = viewB.getByTestId('comm-nm-binding-warning');
+    expect(warnB.getAttribute('data-binding-status')).toBe('missing');
+    expect(warnB.textContent).toContain('OsekNmChannelConfig');
+    expect(viewB.queryByTestId('comm-oseknm-editor')).toBeNull();
+    fireEvent.click(viewB.getByTestId('comm-nm-binding-jump'));
+    expect(ctrlB.selectObject).toHaveBeenCalledWith('nm-ch-1');
+    fireEvent.click(viewB.getByTestId('comm-nm-binding-warning-jump'));
+    expect(ctrlB.selectObject).toHaveBeenCalledWith('nm-ch-1');
   });
 });

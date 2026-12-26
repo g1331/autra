@@ -84,6 +84,7 @@ export {
   parseSecondsToMs,
   buildNetworkManagementModel,
   type CommBusNmKind,
+  type CommNmBindingStatus,
   type CommCanNmRxEndpoint,
   type CommCanNmChannelView,
   type CommOsekNmRxFilterIssue,

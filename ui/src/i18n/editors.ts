@@ -543,8 +543,18 @@ export const editorResources: {
     'editor.comm.nm.busNmUnboundTitle': '通道网络管理协议 (BusNm)',
     'editor.comm.nm.boundProtocolCanNm': '已绑定协议：CanNm (AUTOSAR)',
     'editor.comm.nm.boundProtocolOsekNm': '已绑定协议：OsekNm (OSEK 2.5.3)',
+    'editor.comm.nm.boundProtocolConflict': 'Nm 绑定冲突 / 未识别',
+    'editor.comm.nm.boundProtocolMissing': '缺少 Nm 协议绑定',
     'editor.comm.nm.boundProtocolNone': '未绑定网络管理协议',
     'editor.comm.nm.inspectNmBinding': '查看 Nm 绑定',
+    'editor.comm.nm.nmBindingConflictPrefixWarning':
+      'Nm 绑定冲突：NmGenericBusNmPrefix 为 "{{prefix}}"（仅支持 "OsekNm"），请前往标准模块树修正 NmChannelConfig/NmBusType 绑定。',
+    'editor.comm.nm.nmBindingConflictStandardWarning':
+      'Nm 绑定冲突：NmStandardBusType 为 "{{busType}}"（仅支持 NM_BUSNM_CANNM），请前往标准模块树修正 NmChannelConfig/NmBusType 绑定。',
+    'editor.comm.nm.nmBindingConflictWarning':
+      'Nm 绑定冲突：NmChannelConfig/NmBusType 与当前通道配置不一致或包含冲突选项，请前往标准模块树修正 Nm 绑定。',
+    'editor.comm.nm.nmBindingMissingWarning':
+      '缺少 Nm 协议绑定：检测到 {{config}}，但 NmChannelConfig 尚未绑定对应的 NmBusType；请前往标准模块树补齐 Nm 绑定。',
     'editor.comm.nm.busNmUnconfigured':
       '当前通道尚未在 NmChannelConfig 中绑定 CanNm 或 OsekNm 网络管理协议；如需启用网络管理，请在标准模块树配置 Nm / ComM 与对应 BusNm 模块。',
     'editor.comm.nm.osekBaseIdLabel': '基准 CAN ID (OsekNmBaseId)',
@@ -574,6 +584,8 @@ export const editorResources: {
       '时序校验失败：须满足 0 < T_Typ ({{tTypMs}} ms) < T_Max ({{tMaxMs}} ms)，且 T_Error 与 T_WaitBusSleep 均大于 0。',
     'editor.comm.nm.osekNodeIdWarning':
       '节点 ID 越界：OsekNmNodeId 须位于 0..255（0x00..0xFF）之间。',
+    'editor.comm.nm.osekFrameTypeMismatchWarning':
+      'Rx / Tx CAN 帧类型不一致：接收 PDU 为 {{rxBits}} 位帧，发送 PDU 为 {{txBits}} 位帧；请在标准模块树统一 CanIfRxPduCanIdType 与 CanIfTxPduCanIdType，已禁止同步 Tx CAN ID。',
     'editor.comm.nm.osekTxIdOutOfRangeWarning':
       '发送 CAN ID 超出帧上限：{{txId}} 超过 {{bits}} 位帧最大值 {{maxId}}，已禁止同步至 CanIfTxPduCanId。',
     'editor.comm.nm.osekShutdownMismatchWarning':
@@ -2584,8 +2596,18 @@ export const editorResources: {
     'editor.comm.nm.busNmUnboundTitle': 'Channel Network Management (BusNm)',
     'editor.comm.nm.boundProtocolCanNm': 'Bound Protocol: CanNm (AUTOSAR)',
     'editor.comm.nm.boundProtocolOsekNm': 'Bound Protocol: OsekNm (OSEK 2.5.3)',
+    'editor.comm.nm.boundProtocolConflict': 'Nm Binding Conflict / Unrecognized',
+    'editor.comm.nm.boundProtocolMissing': 'Missing Nm Binding',
     'editor.comm.nm.boundProtocolNone': 'No BusNm Protocol Bound',
     'editor.comm.nm.inspectNmBinding': 'Inspect Nm Binding',
+    'editor.comm.nm.nmBindingConflictPrefixWarning':
+      'Nm binding conflict: NmGenericBusNmPrefix is "{{prefix}}" (only "OsekNm" is supported). Fix NmChannelConfig/NmBusType in the ECUC tree.',
+    'editor.comm.nm.nmBindingConflictStandardWarning':
+      'Nm binding conflict: NmStandardBusType is "{{busType}}" (only NM_BUSNM_CANNM is supported). Fix NmChannelConfig/NmBusType in the ECUC tree.',
+    'editor.comm.nm.nmBindingConflictWarning':
+      'Nm binding conflict: NmChannelConfig/NmBusType is unrecognized or conflicts with this channel configuration. Fix the Nm binding in the ECUC tree.',
+    'editor.comm.nm.nmBindingMissingWarning':
+      'Missing Nm binding: {{config}} is present, but NmChannelConfig has no matching NmBusType binding. Add the Nm binding in the ECUC tree.',
     'editor.comm.nm.busNmUnconfigured':
       'No CanNm or OsekNm protocol is bound in NmChannelConfig for this channel. Configure Nm / ComM and the target BusNm module in the ECUC tree.',
     'editor.comm.nm.osekBaseIdLabel': 'Base CAN ID (OsekNmBaseId)',
@@ -2615,6 +2637,8 @@ export const editorResources: {
       'Invalid timing: require 0 < T_Typ ({{tTypMs}} ms) < T_Max ({{tMaxMs}} ms), with T_Error and T_WaitBusSleep > 0.',
     'editor.comm.nm.osekNodeIdWarning':
       'Node ID out of range: OsekNmNodeId must be between 0 and 255 (0x00..0xFF).',
+    'editor.comm.nm.osekFrameTypeMismatchWarning':
+      'Rx / Tx CAN frame-type mismatch: Rx PDU uses {{rxBits}}-bit IDs while Tx PDU uses {{txBits}}-bit IDs. Align CanIfRxPduCanIdType and CanIfTxPduCanIdType in the ECUC tree; syncing Tx CAN ID is disabled.',
     'editor.comm.nm.osekTxIdOutOfRangeWarning':
       'Tx CAN ID out of frame range: {{txId}} exceeds the {{bits}}-bit maximum {{maxId}}; syncing to CanIfTxPduCanId is disabled.',
     'editor.comm.nm.osekShutdownMismatchWarning':

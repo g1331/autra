@@ -1192,6 +1192,16 @@
 .comm-nm-protocol-badge {
   white-space: nowrap;
 }
+.comm-nm-protocol-badge.is-warning {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.comm-nm-protocol-badge.is-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+}
 .comm-nm-section-title {
   margin: 0;
   font-size: 13px;
