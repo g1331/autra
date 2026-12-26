@@ -263,6 +263,7 @@ pub(in crate::integration) fn inspect_composition(
         pwm.as_ref(),
     )?;
     let lin = super::lin::inspect(graph, ecum.as_ref())?;
+    configuration::reject_unsupported_modules(graph)?;
     let mut schedule =
         schedule::inspect_events(graph, &bindings, &periodic, &servers, gpt.as_ref())?;
     let watchdog = super::watchdog::inspect(graph, &schedule.timing.counters)?;

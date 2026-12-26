@@ -348,6 +348,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       },
       {
         projection: c.projection,
+        inspection: c.integrationInspection,
         linProjection: c.linProjection,
         linProjectionStatus: c.linProjectionStatus,
         firstCanChannelId: comm.channels[0]?.id,
@@ -433,7 +434,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
 
   const renderModuleCard = (
     modId: string,
-    options?: { metricOverride?: string; wide?: boolean },
+    options?: { metricOverride?: string; wide?: boolean; companionTag?: string },
   ) => {
     const mod = arch.modules[modId];
     if (!mod || !isModVisible(modId)) return null;
@@ -446,15 +447,16 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       mod.planned ? 'planned' : '',
       isUnconfigured ? 'is-unconfigured' : '',
       options?.wide ? 'wide-bar' : '',
+      options?.companionTag ? 'is-companion' : '',
       hoverClass(modId),
     ]
       .filter(Boolean)
       .join(' ');
 
     const accessibleTitle = isUnconfigured
-      ? `${mod.label} · ${statusFallbackMetric(mod)}`
+      ? `${mod.label}${options?.companionTag ? ` (${options.companionTag})` : ''} · ${statusFallbackMetric(mod)}`
       : metric
-        ? `${mod.label} · ${metric}`
+        ? `${mod.label}${options?.companionTag ? ` (${options.companionTag})` : ''} · ${metric}`
         : mod.label;
 
     const button = (
@@ -464,6 +466,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         data-mod={modId}
         data-present={mod.present ? 'true' : 'false'}
         data-config-state={mod.configState}
+        data-companion={options?.companionTag ? 'true' : undefined}
         data-role={mod.planned || isUnconfigured ? undefined : mod.role}
         title={accessibleTitle}
         onMouseEnter={canHover ? () => setHoveredMod(modId) : undefined}
@@ -496,7 +499,14 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               <span className="mod-name" title={mod.label}>
                 {mod.label}
               </span>
-              {renderStatus(mod)}
+              <div className="mod-head-right">
+                {options?.companionTag ? (
+                  <span className="companion-tag mono" title={options.companionTag}>
+                    {options.companionTag}
+                  </span>
+                ) : null}
+                {renderStatus(mod)}
+              </div>
             </div>
             <div className="mod-metric mono" title={metric}>
               {metric}
@@ -663,12 +673,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   const systemIds = ['Os', 'EcuM', 'BswM', 'Det', 'Dem', 'FiM', 'Xcp', 'WdgM', 'WdgIf'] as const;
   const memoryIds = ['NvM', 'MemIf', 'Fee', 'MemAcc', 'Crc'] as const;
   const commCommonIds = ['Com', 'E2E', 'Dcm', 'PduR', 'LSduR', 'ComM', 'Nm'] as const;
-  const commCanTopIds = ['CanSM', 'CanNm', 'CanTp'] as const;
-  const commCanBottomIds = ['CanIf', 'CanTrcv'] as const;
+  const commCanIds = ['CanSM', 'CanNm', 'OsekNm', 'CanTp', 'CanIf', 'CanTrcv'] as const;
   const commLinIds = ['LinSM', 'LinIf', 'LinTrcv'] as const;
   const mcalIds = ['Wdg', 'Gpt', 'Fls', 'Can', 'Lin', 'Dio', 'Adc', 'Pwm'] as const;
   const showCommCommon = hasVisibleMod(commCommonIds);
-  const showCommCan = hasVisibleMod(commCanTopIds) || hasVisibleMod(commCanBottomIds);
+  const showCommCan = hasVisibleMod(commCanIds);
   const showCommLin = hasVisibleMod(commLinIds);
   const showMcal = hasVisibleMod(mcalIds);
 
@@ -1090,7 +1099,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   metricOverride: arch.modules.EcuM.present
                     ? arch.modules.Dem.present ||
                       arch.modules.NvM.present ||
-                      arch.modules.CanNm.present
+                      arch.modules.CanNm.present ||
+                      arch.modules.OsekNm.present
                       ? t('editor.arch.ecumMetricGoDown')
                       : t('editor.arch.ecumMetric')
                     : t('editor.arch.notConfigured'),
@@ -1249,43 +1259,46 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               {showCommCan ? (
                 <>
                   <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
-                  {hasVisibleMod(commCanTopIds) ? (
-                    <div className="comm-subrow cols-3-can">
-                      {renderModuleCard('CanSM', {
-                        metricOverride: nm.hasCanSm
-                          ? t('editor.arch.cansmMetricFull', {
-                              count: nm.canSmCount || comm.channels.length || 1,
-                            })
-                          : arch.modules.CanSM.present
-                            ? t('editor.arch.cansmMetricCdd')
-                            : t('editor.arch.notConfigured'),
-                      })}
-                      {renderModuleCard('CanNm', {
-                        metricOverride: arch.modules.CanNm.present
-                          ? t('editor.arch.cannmMetric', {
-                              count: nm.canNmCount || 1,
-                              variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
-                            })
+                  <div className="comm-subrow cols-3-can">
+                    {renderModuleCard('CanSM', {
+                      metricOverride: nm.hasCanSm
+                        ? t('editor.arch.cansmMetricFull', {
+                            count: nm.canSmCount || comm.channels.length || 1,
+                          })
+                        : arch.modules.CanSM.present
+                          ? t('editor.arch.cansmMetricCdd')
                           : t('editor.arch.notConfigured'),
-                      })}
-                      {renderModuleCard('CanTp')}
-                    </div>
-                  ) : null}
-                  {hasVisibleMod(commCanBottomIds) ? (
-                    <div className="comm-subrow cols-2">
-                      {renderModuleCard('CanIf', {
-                        metricOverride: t('editor.arch.canifMetric', {
-                          channels: Math.max(1, arch.summary.channels),
-                          count: arch.summary.frames,
-                        }),
-                      })}
-                      {renderModuleCard('CanTrcv', {
-                        metricOverride: arch.modules.CanTrcv.present
-                          ? t('editor.arch.cantrcvMetric')
-                          : t('editor.arch.notConfigured'),
-                      })}
-                    </div>
-                  ) : null}
+                    })}
+                    {renderModuleCard('CanNm', {
+                      metricOverride: arch.modules.CanNm.present
+                        ? t('editor.arch.cannmMetric', {
+                            count: nm.canNmCount || 1,
+                            variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
+                          })
+                        : t('editor.arch.notConfigured'),
+                    })}
+                    {renderModuleCard('OsekNm', {
+                      companionTag: t('editor.arch.oseknmTag'),
+                      metricOverride: arch.modules.OsekNm.present
+                        ? t('editor.arch.oseknmMetric', {
+                            count: nm.osekNmCount,
+                            variant: nm.osekGlobalPassiveMode ? 'PASSIVE' : 'FULL',
+                          })
+                        : t('editor.arch.notConfigured'),
+                    })}
+                    {renderModuleCard('CanTp')}
+                    {renderModuleCard('CanIf', {
+                      metricOverride: t('editor.arch.canifMetric', {
+                        channels: Math.max(1, arch.summary.channels),
+                        count: arch.summary.frames,
+                      }),
+                    })}
+                    {renderModuleCard('CanTrcv', {
+                      metricOverride: arch.modules.CanTrcv.present
+                        ? t('editor.arch.cantrcvMetric')
+                        : t('editor.arch.notConfigured'),
+                    })}
+                  </div>
                 </>
               ) : null}
 

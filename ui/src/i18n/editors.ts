@@ -236,6 +236,8 @@ export const editorResources: {
     'editor.arch.cansmMetricFull': '{{count}} 通道 · L1/L2 BOR',
     'editor.arch.commMetric': '{{count}} 通道 · {{bus}}',
     'editor.arch.cannmMetric': '{{count}} 通道 · {{variant}}',
+    'editor.arch.oseknmMetric': '{{count}} 通道 · {{variant}}',
+    'editor.arch.oseknmTag': 'OSEK 2.5.3',
     'editor.arch.nmMetric': '网络管理接口',
     'editor.arch.crcMetric': '持久化校验',
     'editor.arch.pdurMetric_one': '{{count}} 路由 · {{gateways}} 跨通道网关',
@@ -354,6 +356,8 @@ export const editorResources: {
     'editor.arch.flow.Nm': '网络管理接口：ComM ↔ Nm ↔ CanNm ↔ CanIf ↔ Can',
     'editor.arch.flow.CanNm':
       'CAN 网络管理直连：CanNm ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 CanNm ↔ Nm ↔ ComM',
+    'editor.arch.flow.OsekNm':
+      'OSEK Direct NM 2.5.3 伴随链路：OsekNm ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host · 控制链路 OsekNm ↔ Nm ↔ ComM',
     'editor.arch.flow.CanIf':
       'CAN 接口抽象层：PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.CanTrcv': 'CAN 收发器抽象：CanIf ↔ CanTrcv ↔ Virtual Host 总线',
@@ -535,6 +539,82 @@ export const editorResources: {
     'editor.comm.nm.shutdownWithNv': '已接通 (Dem + NvM)',
     'editor.comm.nm.shutdownNoNv': '仅软件休眠（未配置 Dem / NvM 持久化）',
     'editor.comm.nm.canNmTitle': 'CanNm 节点、报文与休眠时序',
+    'editor.comm.nm.osekNmTitle': 'OsekNm 逻辑环寻址与休眠时序',
+    'editor.comm.nm.busNmUnboundTitle': '通道网络管理协议 (BusNm)',
+    'editor.comm.nm.boundProtocolCanNm': '已绑定协议：CanNm (AUTOSAR)',
+    'editor.comm.nm.boundProtocolOsekNm': '已绑定协议：OsekNm (OSEK 2.5.3)',
+    'editor.comm.nm.boundProtocolConflict': 'Nm 绑定冲突 / 未识别',
+    'editor.comm.nm.boundProtocolMissing': '缺少 Nm 协议绑定',
+    'editor.comm.nm.boundProtocolNone': '未绑定网络管理协议',
+    'editor.comm.nm.inspectNmBinding': '查看 Nm 绑定',
+    'editor.comm.nm.nmBindingConflictPrefixWarning':
+      'Nm 绑定冲突：NmGenericBusNmPrefix 为 "{{prefix}}"（仅支持 "OsekNm"），请前往标准模块树修正 NmChannelConfig/NmBusType 绑定。',
+    'editor.comm.nm.nmBindingConflictStandardWarning':
+      'Nm 绑定冲突：NmStandardBusType 为 "{{busType}}"（仅支持 NM_BUSNM_CANNM），请前往标准模块树修正 NmChannelConfig/NmBusType 绑定。',
+    'editor.comm.nm.nmBindingConflictWarning':
+      'Nm 绑定冲突：NmChannelConfig/NmBusType 与当前通道配置不一致或包含冲突选项，请前往标准模块树修正 Nm 绑定。',
+    'editor.comm.nm.nmBindingMissingWarning':
+      '缺少 Nm 协议绑定：检测到 {{config}}，但 NmChannelConfig 尚未绑定对应的 NmBusType；请前往标准模块树补齐 Nm 绑定。',
+    'editor.comm.nm.busNmUnconfigured':
+      '当前通道尚未在 NmChannelConfig 中绑定 CanNm 或 OsekNm 网络管理协议；如需启用网络管理，请在标准模块树配置 Nm / ComM 与对应 BusNm 模块。',
+    'editor.comm.nm.osekBaseIdLabel': '基准 CAN ID (OsekNmBaseId)',
+    'editor.comm.nm.osekNodeIdLabel': '本机节点 ID (OsekNmNodeId)',
+    'editor.comm.nm.osekTxCanIdLabel': '计算发送 CAN ID (BaseId + NodeId)',
+    'editor.comm.nm.osekRxFilterLabel': '接收过滤与元数据 (CanIf)',
+    'editor.comm.nm.osekRxFilterRange': '范围过滤',
+    'editor.comm.nm.osekRxFilterMask': '掩码过滤',
+    'editor.comm.nm.osekMetaDataVerified': 'CAN_ID_32 已配置',
+    'editor.comm.nm.osekMetaDataRequired': '要求 CAN_ID_32',
+    'editor.comm.nm.osekGlobalPassiveLabel': '全局被动模式 (OsekNmGlobalConfig)',
+    'editor.comm.nm.osekPassiveModeNote':
+      '由 {{count}} 个 OsekNm 通道共享。切换主动/被动模式须在标准模块树中同步匹配 ComM (ComMNmVariant)、Nm (NmPassiveModeEnabled) 与 OsekNmTxPdu。',
+    'editor.comm.nm.osekUserDataLabel': '用户数据开关 (OsekNmUserDataEnabled)',
+    'editor.comm.nm.osekUserDataToggle': '启用 6 字节用户数据',
+    'editor.comm.nm.osekTypTimeLabel': '令牌保持时间 T_Typ (OsekNmTypTime)',
+    'editor.comm.nm.osekMaxTimeLabel': '环看门狗 T_Max (OsekNmMaxTime)',
+    'editor.comm.nm.osekErrorTimeLabel': 'LimpHome 重试 T_Error (OsekNmErrorTime)',
+    'editor.comm.nm.osekWaitBusSleepLabel': '休眠静默 T_WaitBusSleep (OsekNmWaitBusSleepTime)',
+    'editor.comm.nm.osekLimitsLabel': 'LimpHome 阈值与用户数据初值',
+    'editor.comm.nm.osekRxLimitLabel': '接收错误阈值 (OsekNmRxLimit)',
+    'editor.comm.nm.osekTxLimitLabel': '发送错误阈值 (OsekNmTxLimit)',
+    'editor.comm.nm.osekUserDataInitLabel': '用户数据填充字节 (OsekNmUserDataInitValue)',
+    'editor.comm.nm.osekSummary':
+      '逻辑环时序：T_Typ {{tTypMs}} ms · T_Max {{tMaxMs}} ms · T_Error {{tErrorMs}} ms · T_WaitBusSleep {{tWaitMs}} ms · RX/TX 阈值 {{rxLimit}}/{{txLimit}}',
+    'editor.comm.nm.osekTimingWarning':
+      '时序校验失败：须满足 0 < T_Typ ({{tTypMs}} ms) < T_Max ({{tMaxMs}} ms)，且 T_Error 与 T_WaitBusSleep 均大于 0。',
+    'editor.comm.nm.osekNodeIdWarning':
+      '节点 ID 越界：OsekNmNodeId 须位于 0..255（0x00..0xFF）之间。',
+    'editor.comm.nm.osekFrameTypeMismatchWarning':
+      'Rx / Tx CAN 帧类型不一致：接收 PDU 为 {{rxBits}} 位帧，发送 PDU 为 {{txBits}} 位帧；请在标准模块树统一 CanIfRxPduCanIdType 与 CanIfTxPduCanIdType，已禁止同步 Tx CAN ID。',
+    'editor.comm.nm.osekTxIdOutOfRangeWarning':
+      '发送 CAN ID 超出帧上限：{{txId}} 超过 {{bits}} 位帧最大值 {{maxId}}，已禁止同步至 CanIfTxPduCanId。',
+    'editor.comm.nm.osekShutdownMismatchWarning':
+      '休眠时长未同步：NmGenericBusNmShutdownTime ({{shutdownMs}} ms) 与 OsekNmWaitBusSleepTime ({{waitMs}} ms) 不一致。',
+    'editor.comm.nm.osekSyncShutdownBtn': '同步 ShutdownTime',
+    'editor.comm.nm.osekTxIdMismatchWarning':
+      '发送 CAN ID 不一致：CanIfTxPduCanId ({{actual}}) 与 BaseId + NodeId ({{expected}}) 不匹配。',
+    'editor.comm.nm.osekSyncTxIdBtn': '同步 Tx CAN ID',
+    'editor.comm.nm.osekRxFilterMissingWarning':
+      '缺少 CanIf 接收范围或掩码过滤：OsekNm 接收 PDU 须配置 CanIfRxPduCanIdRange 或对齐连续低位通配 CanIfRxPduCanIdMask。',
+    'editor.comm.nm.osekRxFilterBoundsWarning':
+      'CanIf 接收过滤越界或无效：当前过滤 {{filter}} 超出帧 ID 上限 {{maxId}} 或同时设置了固定 CanIfRxPduCanId。',
+    'editor.comm.nm.osekRxFilterBaseMismatchWarning':
+      'CanIf 接收过滤基准不匹配：OsekNmBaseId ({{baseId}}) 与当前接收过滤 ({{filter}}) 不对齐，请在 ECUC 树中同步更新 CanIf Rx 过滤与 HRH 范围。',
+    'editor.comm.nm.osekRxFilterSpanWarning':
+      'CanIf 接收过滤跨度超限：当前过滤 {{filter}} 偏移跨度 {{maxOffset}} 超过 OSEK NM 节点上限 255。',
+    'editor.comm.nm.osekRxFilterOffsetWarning':
+      '本机节点 ID 超出接收过滤范围：NodeId ({{nodeId}}) 大于当前过滤 {{filter}} 允许的最大偏移 {{maxOffset}}。',
+    'editor.comm.nm.osekRxFilterMaskInvalidWarning':
+      'CanIf 接收掩码无效：{{filter}} 的通配位须为连续低位且不超过 255。',
+    'editor.comm.nm.osekInspectRxFilterBtn': '定位 CanIf Rx 过滤',
+    'editor.comm.nm.osekLimitsWarning':
+      'LimpHome 错误阈值越界：OsekNmRxLimit 与 OsekNmTxLimit 均须位于 1..255 之间。',
+    'editor.comm.nm.osekUserDataInitWarning':
+      '用户数据填充字节越界：OsekNmUserDataInitValue 须位于 0..255（0x00..0xFF）之间。',
+    'editor.comm.nm.osekComControlWarning':
+      'OsekNmComControlEnabled 当前为启用状态；UDS 0x28 暂不支持 OsekNm 通道，检验阶段将拒绝此配置。',
+    'editor.comm.nm.osekNmUnconfigured':
+      '当前通道已绑定 OsekNm，但尚未配置对应的 OsekNmChannelConfig；请在标准模块树补齐 OsekNm 通道配置。',
     'editor.comm.nm.nodeIdLabel': '节点 ID (CanNmNodeId)',
     'editor.comm.nm.txCanIdLabel': 'NM 发送 CAN ID',
     'editor.comm.nm.rxCanIdLabel': 'NM 接收 CAN ID',
@@ -2226,6 +2306,8 @@ export const editorResources: {
     'editor.arch.cansmMetricFull': '{{count}} ch · L1/L2 BOR',
     'editor.arch.commMetric': '{{count}} ch · {{bus}}',
     'editor.arch.cannmMetric': '{{count}} ch · {{variant}}',
+    'editor.arch.oseknmMetric': '{{count}} ch · {{variant}}',
+    'editor.arch.oseknmTag': 'OSEK 2.5.3',
     'editor.arch.nmMetric': 'NM interface',
     'editor.arch.crcMetric': 'Persistence checksum',
     'editor.arch.pdurMetric_one': '{{count}} route · {{gateways}} GW',
@@ -2358,6 +2440,8 @@ export const editorResources: {
     'editor.arch.flow.Nm': 'Network management interface: ComM ↔ Nm ↔ CanNm ↔ CanIf ↔ Can',
     'editor.arch.flow.CanNm':
       'CAN NM direct path: CanNm ↔ CanIf ↔ Can ↔ Virtual Host · control CanNm ↔ Nm ↔ ComM',
+    'editor.arch.flow.OsekNm':
+      'OSEK Direct NM 2.5.3 companion path: OsekNm ↔ LSduR ↔ CanIf ↔ Can ↔ Virtual Host · control OsekNm ↔ Nm ↔ ComM',
     'editor.arch.flow.CanIf':
       'CAN interface: PduR / CanTp / LSduR / CanNm / CanSM ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.CanTrcv': 'CAN transceiver abstraction: CanIf ↔ CanTrcv ↔ Virtual Host bus',
@@ -2547,6 +2631,82 @@ export const editorResources: {
     'editor.comm.nm.shutdownWithNv': 'Connected (Dem + NvM)',
     'editor.comm.nm.shutdownNoNv': 'Software sleep only (no Dem / NvM persistence)',
     'editor.comm.nm.canNmTitle': 'CanNm Node, Frame & Sleep Timing',
+    'editor.comm.nm.osekNmTitle': 'OsekNm Logical-Ring Addressing & Timing',
+    'editor.comm.nm.busNmUnboundTitle': 'Channel Network Management (BusNm)',
+    'editor.comm.nm.boundProtocolCanNm': 'Bound Protocol: CanNm (AUTOSAR)',
+    'editor.comm.nm.boundProtocolOsekNm': 'Bound Protocol: OsekNm (OSEK 2.5.3)',
+    'editor.comm.nm.boundProtocolConflict': 'Nm Binding Conflict / Unrecognized',
+    'editor.comm.nm.boundProtocolMissing': 'Missing Nm Binding',
+    'editor.comm.nm.boundProtocolNone': 'No BusNm Protocol Bound',
+    'editor.comm.nm.inspectNmBinding': 'Inspect Nm Binding',
+    'editor.comm.nm.nmBindingConflictPrefixWarning':
+      'Nm binding conflict: NmGenericBusNmPrefix is "{{prefix}}" (only "OsekNm" is supported). Fix NmChannelConfig/NmBusType in the ECUC tree.',
+    'editor.comm.nm.nmBindingConflictStandardWarning':
+      'Nm binding conflict: NmStandardBusType is "{{busType}}" (only NM_BUSNM_CANNM is supported). Fix NmChannelConfig/NmBusType in the ECUC tree.',
+    'editor.comm.nm.nmBindingConflictWarning':
+      'Nm binding conflict: NmChannelConfig/NmBusType is unrecognized or conflicts with this channel configuration. Fix the Nm binding in the ECUC tree.',
+    'editor.comm.nm.nmBindingMissingWarning':
+      'Missing Nm binding: {{config}} is present, but NmChannelConfig has no matching NmBusType binding. Add the Nm binding in the ECUC tree.',
+    'editor.comm.nm.busNmUnconfigured':
+      'No CanNm or OsekNm protocol is bound in NmChannelConfig for this channel. Configure Nm / ComM and the target BusNm module in the ECUC tree.',
+    'editor.comm.nm.osekBaseIdLabel': 'Base CAN ID (OsekNmBaseId)',
+    'editor.comm.nm.osekNodeIdLabel': 'Local Node ID (OsekNmNodeId)',
+    'editor.comm.nm.osekTxCanIdLabel': 'Computed Tx CAN ID (BaseId + NodeId)',
+    'editor.comm.nm.osekRxFilterLabel': 'Rx Filter & Metadata (CanIf)',
+    'editor.comm.nm.osekRxFilterRange': 'Range filter',
+    'editor.comm.nm.osekRxFilterMask': 'Mask filter',
+    'editor.comm.nm.osekMetaDataVerified': 'CAN_ID_32 Verified',
+    'editor.comm.nm.osekMetaDataRequired': 'Requires CAN_ID_32',
+    'editor.comm.nm.osekGlobalPassiveLabel': 'Global Passive Mode (OsekNmGlobalConfig)',
+    'editor.comm.nm.osekPassiveModeNote':
+      'Shared across {{count}} OsekNm channel(s). Switching Active/Passive mode requires matching ComM (ComMNmVariant), Nm (NmPassiveModeEnabled), and OsekNmTxPdu updates in the ECUC tree.',
+    'editor.comm.nm.osekUserDataLabel': 'User Data (OsekNmUserDataEnabled)',
+    'editor.comm.nm.osekUserDataToggle': '6-byte user data',
+    'editor.comm.nm.osekTypTimeLabel': 'Token Hold T_Typ (OsekNmTypTime)',
+    'editor.comm.nm.osekMaxTimeLabel': 'Ring Watchdog T_Max (OsekNmMaxTime)',
+    'editor.comm.nm.osekErrorTimeLabel': 'LimpHome Retry T_Error (OsekNmErrorTime)',
+    'editor.comm.nm.osekWaitBusSleepLabel': 'Wait Bus-Sleep T_WaitBusSleep',
+    'editor.comm.nm.osekLimitsLabel': 'LimpHome Limits & User Data Fill',
+    'editor.comm.nm.osekRxLimitLabel': 'Rx Error Limit (OsekNmRxLimit)',
+    'editor.comm.nm.osekTxLimitLabel': 'Tx Error Limit (OsekNmTxLimit)',
+    'editor.comm.nm.osekUserDataInitLabel': 'User Data Fill Byte (OsekNmUserDataInitValue)',
+    'editor.comm.nm.osekSummary':
+      'Ring timing: T_Typ {{tTypMs}} ms · T_Max {{tMaxMs}} ms · T_Error {{tErrorMs}} ms · T_WaitBusSleep {{tWaitMs}} ms · RX/TX limits {{rxLimit}}/{{txLimit}}',
+    'editor.comm.nm.osekTimingWarning':
+      'Invalid timing: require 0 < T_Typ ({{tTypMs}} ms) < T_Max ({{tMaxMs}} ms), with T_Error and T_WaitBusSleep > 0.',
+    'editor.comm.nm.osekNodeIdWarning':
+      'Node ID out of range: OsekNmNodeId must be between 0 and 255 (0x00..0xFF).',
+    'editor.comm.nm.osekFrameTypeMismatchWarning':
+      'Rx / Tx CAN frame-type mismatch: Rx PDU uses {{rxBits}}-bit IDs while Tx PDU uses {{txBits}}-bit IDs. Align CanIfRxPduCanIdType and CanIfTxPduCanIdType in the ECUC tree; syncing Tx CAN ID is disabled.',
+    'editor.comm.nm.osekTxIdOutOfRangeWarning':
+      'Tx CAN ID out of frame range: {{txId}} exceeds the {{bits}}-bit maximum {{maxId}}; syncing to CanIfTxPduCanId is disabled.',
+    'editor.comm.nm.osekShutdownMismatchWarning':
+      'Shutdown time mismatch: NmGenericBusNmShutdownTime ({{shutdownMs}} ms) differs from OsekNmWaitBusSleepTime ({{waitMs}} ms).',
+    'editor.comm.nm.osekSyncShutdownBtn': 'Sync ShutdownTime',
+    'editor.comm.nm.osekTxIdMismatchWarning':
+      'Tx CAN ID mismatch: CanIfTxPduCanId ({{actual}}) does not match BaseId + NodeId ({{expected}}).',
+    'editor.comm.nm.osekSyncTxIdBtn': 'Sync Tx CAN ID',
+    'editor.comm.nm.osekRxFilterMissingWarning':
+      'Missing CanIf Rx filter: OsekNm Rx PDU requires CanIfRxPduCanIdRange or an aligned contiguous wildcard CanIfRxPduCanIdMask.',
+    'editor.comm.nm.osekRxFilterBoundsWarning':
+      'Invalid CanIf Rx filter bounds: {{filter}} exceeds the frame maximum {{maxId}} or conflicts with an explicit CanIfRxPduCanId.',
+    'editor.comm.nm.osekRxFilterBaseMismatchWarning':
+      'CanIf Rx filter mismatch: OsekNmBaseId ({{baseId}}) is not aligned with Rx filter {{filter}}. Update CanIf Rx filter and HRH range in the ECUC tree.',
+    'editor.comm.nm.osekRxFilterSpanWarning':
+      'CanIf Rx filter span exceeded: {{filter}} covers offset {{maxOffset}}, exceeding the OSEK NM 255-node limit.',
+    'editor.comm.nm.osekRxFilterOffsetWarning':
+      'Node ID outside Rx filter range: NodeId ({{nodeId}}) exceeds max offset {{maxOffset}} of filter {{filter}}.',
+    'editor.comm.nm.osekRxFilterMaskInvalidWarning':
+      'Invalid CanIf Rx mask: {{filter}} must use a contiguous low-bit wildcard ≤ 255.',
+    'editor.comm.nm.osekInspectRxFilterBtn': 'Inspect CanIf Rx Filter',
+    'editor.comm.nm.osekLimitsWarning':
+      'LimpHome limit out of range: OsekNmRxLimit and OsekNmTxLimit must each be between 1 and 255.',
+    'editor.comm.nm.osekUserDataInitWarning':
+      'User data fill byte out of range: OsekNmUserDataInitValue must be between 0 and 255 (0x00..0xFF).',
+    'editor.comm.nm.osekComControlWarning':
+      'OsekNmComControlEnabled is enabled; UDS 0x28 is not supported on OsekNm channels and validation will reject this setting.',
+    'editor.comm.nm.osekNmUnconfigured':
+      'This channel is bound to OsekNm, but no matching OsekNmChannelConfig exists yet. Add the OsekNm channel configuration in the ECUC tree.',
     'editor.comm.nm.nodeIdLabel': 'Node ID (CanNmNodeId)',
     'editor.comm.nm.txCanIdLabel': 'NM Tx CAN ID',
     'editor.comm.nm.rxCanIdLabel': 'NM Rx CAN ID',

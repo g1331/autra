@@ -357,6 +357,13 @@ function buildNmProjection({
         'NmChannelConfig_0',
         '/AUTOSAR/EcucDefs/Nm/NmChannelConfig',
       ),
+      makeObj(
+        'nm-ch-0-std',
+        'nm-ch-0',
+        '/Config/Nm/NmChannelConfig_0/NmStandardBusNmConfig',
+        'NmStandardBusNmConfig',
+        '/AUTOSAR/EcucDefs/Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig',
+      ),
       makeObj('mod-cannm', null, '/Config/CanNm', 'CanNm', '/AUTOSAR/EcucDefs/CanNm', true),
       makeObj(
         'cannm-global',
@@ -396,6 +403,13 @@ function buildNmProjection({
         'ComMNmVariant',
         'enumeration',
         passiveMode ? 'PASSIVE' : 'FULL',
+      ),
+      makeField(
+        'f-nm0-std-bus',
+        'nm-ch-0-std',
+        'NmStandardBusType',
+        'enumeration',
+        'NM_BUSNM_CANNM',
       ),
       makeField(
         'f-nm0-passive',

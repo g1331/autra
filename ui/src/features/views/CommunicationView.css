@@ -1132,6 +1132,8 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  container-type: inline-size;
+  container-name: comm-nm;
 }
 .comm-nm-grid {
   display: grid;
@@ -1144,6 +1146,24 @@
     grid-template-columns: 1fr;
   }
 }
+@container comm-nm (max-width: 820px) {
+  .comm-nm-grid {
+    grid-template-columns: 1fr;
+  }
+  .comm-nm-panel .kv-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.comm-nm-panel .kv-strip {
+  margin-bottom: 0;
+}
+.comm-nm-panel .kv-readonly-val {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
 .comm-nm-section {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1155,16 +1175,39 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.comm-nm-section-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.comm-nm-protocol-badge {
+  white-space: nowrap;
+}
+.comm-nm-protocol-badge.is-warning {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.comm-nm-protocol-badge.is-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
 }
 .comm-nm-section-title {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
+  min-width: 0;
 }
 .comm-nm-section-body {
   padding: 12px;
@@ -1178,7 +1221,7 @@
 }
 .comm-nm-table th[scope='row'] {
   position: static;
-  width: 48%;
+  width: 44%;
   font-weight: 400;
   font-size: 12px;
   color: var(--secondary);
@@ -1190,6 +1233,13 @@
   padding: 6px 10px;
   vertical-align: middle;
 }
+.comm-nm-table .cell-inline-pair {
+  flex-wrap: wrap;
+}
+.comm-nm-table .cell-inline-pair > .secondary,
+.comm-nm-table .cell-inline-pair > .muted {
+  white-space: nowrap;
+}
 .comm-nm-table tbody tr {
   cursor: default;
 }
@@ -1199,6 +1249,88 @@
 .comm-nm-sec-input {
   width: 72px;
   text-align: left;
+}
+.comm-nm-limit-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.comm-nm-limit-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.comm-nm-limit-input {
+  width: 56px;
+  text-align: left;
+}
+.comm-nm-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.comm-nm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.comm-nm-toggle input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.comm-nm-toggle.is-disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.comm-nm-computed-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.comm-nm-computed-id.is-error {
+  color: var(--error);
+  font-weight: 600;
+}
+.comm-nm-rx-filter-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.comm-nm-meta-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--secondary);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.comm-nm-meta-tag.is-verified {
+  border-color: color-mix(in srgb, var(--success) 38%, var(--line));
+  color: var(--success);
+}
+.comm-nm-sync-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .comm-nm-passive-cell {
   display: flex;
@@ -1231,7 +1363,8 @@
 .comm-nm-warning {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: 5px;
   border: 1px solid var(--warning);
@@ -1240,6 +1373,18 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.comm-nm-warning.is-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+}
+.comm-nm-warning-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.comm-nm-warning-body > svg,
 .comm-nm-warning > svg {
   flex-shrink: 0;
   margin-top: 2px;
