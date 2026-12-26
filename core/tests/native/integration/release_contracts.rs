@@ -3,7 +3,15 @@ use super::*;
 use std::path::Path;
 
 // Each label owns its input and logs, so checks with distinct labels can run concurrently.
-fn compile(root: &Path, original: &Path, source: &str, label: &str, accepted: bool, error: &str) {
+fn compile(
+    owner: &autosar_config_core::execution::ProcessOwner,
+    root: &Path,
+    original: &Path,
+    source: &str,
+    label: &str,
+    accepted: bool,
+    error: &str,
+) {
     let input = root.join(format!("{label}.c"));
     std::fs::write(&input, source).unwrap();
     let mut command = tooling::c_compiler();
@@ -29,7 +37,8 @@ fn compile(root: &Path, original: &Path, source: &str, label: &str, accepted: bo
         .arg("-I")
         .arg(original.parent().unwrap())
         .arg(&input);
-    let output = tooling::run_public_command(
+    let output = tooling::run_public_command_with_owner(
+        owner,
         &mut command,
         root,
         label,
@@ -455,24 +464,14 @@ fn direct_external_headers_refuse_only_missing_or_wrong_major_minor() {
             String::new(),
         ));
     }
-    // About 800 independent syntax checks; serially they dominate the native suite on Windows.
-    // Half the cores: libtest runs other compiling and time-bounded tests beside this one.
-    let pending = std::sync::Mutex::new(checks.iter());
-    let workers = std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).max(1));
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    // Release the queue before compiling.
-                    let next = pending.lock().unwrap().next();
-                    let Some((original, source, label, accepted, diagnostic)) = next else {
-                        break;
-                    };
-                    compile(&scratch.0, original, source, label, *accepted, diagnostic);
-                }
-            });
-        }
-    });
+    tooling::parallel_checks(
+        &checks,
+        |owner, _, (original, source, label, accepted, diagnostic)| {
+            compile(
+                owner, &scratch.0, original, source, label, *accepted, diagnostic,
+            );
+        },
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -528,6 +527,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
     for files in [&ecu[..], contract.files()] {
         let scratch = Scratch::new();
         install(files, &scratch.0);
+        let mut checks = Vec::new();
         for (path, _) in files {
             if !path.ends_with(".h") || path.ends_with("_MemMap.h") {
                 continue;
@@ -611,14 +611,7 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                 )
             });
             let source = format!("{source}{identity}int release_consumer;\n");
-            compile(
-                &scratch.0,
-                &scratch.0.join(path),
-                &source,
-                "first-include-owner-release",
-                true,
-                "",
-            );
+            checks.push((scratch.0.join(path), source, "first-include-owner"));
         }
         // Identity guards must leave every START/STOP transition live on every inclusion.
         for (path, _) in files.iter().filter(|(path, _)| path.ends_with("_MemMap.h")) {
@@ -663,27 +656,40 @@ fn public_headers_publish_their_owner_release_in_ecu_and_contract_deliveries() {
                 source.push_str(&format!("#define {scope}_START_SEC_CODE\n#include \"{path}\"\n#ifdef {scope}_START_SEC_CODE\n#error Unconsumed start\n#endif\n#define {scope}_STOP_SEC_CODE\n#include \"{path}\"\n#ifdef {scope}_STOP_SEC_CODE\n#error Unconsumed stop\n#endif\n"));
             }
             source.push_str("#if MEMMAP_AR_RELEASE_MAJOR_VERSION != 4U || MEMMAP_AR_RELEASE_MINOR_VERSION != 10U || MEMMAP_AR_RELEASE_REVISION_VERSION != 0U\n#error Wrong MemMap release\n#endif\n#if MEMMAP_SW_MAJOR_VERSION != 0U || MEMMAP_SW_MINOR_VERSION != 5U || MEMMAP_SW_PATCH_VERSION != 0U\n#error Wrong MemMap software version\n#endif\nint mapped_consumer;\n");
+            checks.push((scratch.0.join(path), source, "memmap"));
+        }
+        tooling::parallel_checks(&checks, |owner, index, (path, source, label)| {
             compile(
+                owner,
                 &scratch.0,
-                &scratch.0.join(path),
-                &source,
-                "repeated-memory-mapping-identity",
+                path,
+                source,
+                &format!("{label}-{index}"),
                 true,
                 "",
             );
-        }
+        });
     }
 }
 
 #[test]
 fn comm_source_checks_its_own_header_release_independently() {
+    let supervisor = autosar_config_core::execution::ProcessOwner::new().unwrap();
     // Independent source/header release values; software is checked separately below.
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
     let path = scratch.0.join("bsw/comm/ComM/src/ComM.c");
     let original = std::fs::read_to_string(&path).unwrap();
-    compile(&scratch.0, &path, &original, "comm-control", true, "");
+    compile(
+        &supervisor,
+        &scratch.0,
+        &path,
+        &original,
+        "comm-control",
+        true,
+        "",
+    );
     let position = original.find("/* SWS_ComM_00418:").unwrap();
     for (part, current, next) in [("MAJOR", 4, 5), ("MINOR", 10, 11), ("REVISION", 0, 1)] {
         let name = format!("COMM_AR_RELEASE_{part}_VERSION");
@@ -695,6 +701,7 @@ fn comm_source_checks_its_own_header_release_independently() {
             };
             let source = format!("{}{change}{}", &original[..position], &original[position..]);
             compile(
+                &supervisor,
                 &scratch.0,
                 &path,
                 &source,
@@ -718,6 +725,7 @@ fn comm_source_checks_its_own_header_release_independently() {
                 );
                 let source = source.replace(line, &format!("#define {macro_name} {next}U"));
                 compile(
+                    &supervisor,
                     &scratch.0,
                     &path,
                     &source,
@@ -732,6 +740,7 @@ fn comm_source_checks_its_own_header_release_independently() {
 
 #[test]
 fn excluded_consumers_do_not_acquire_external_release_obligations() {
+    let supervisor = autosar_config_core::execution::ProcessOwner::new().unwrap();
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
@@ -789,6 +798,7 @@ fn excluded_consumers_do_not_acquire_external_release_obligations() {
             std::fs::read_to_string(scratch.0.join(consumer)).unwrap()
         };
         compile(
+            &supervisor,
             &scratch.0,
             &scratch.0.join(consumer),
             &source,
@@ -802,6 +812,7 @@ fn excluded_consumers_do_not_acquire_external_release_obligations() {
 
 #[test]
 fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades() {
+    let supervisor = autosar_config_core::execution::ProcessOwner::new().unwrap();
     // Verifies: SWS_ComM_00418.
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
@@ -809,6 +820,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
     let path = scratch.0.join("bsw/comm/ComM/src/ComM.c");
     let original = std::fs::read_to_string(&path).unwrap();
     compile(
+        &supervisor,
         &scratch.0,
         &path,
         &original,
@@ -827,6 +839,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
             };
             let source = format!("{}{change}{}", &original[..position], &original[position..]);
             compile(
+                &supervisor,
                 &scratch.0,
                 &path,
                 &source,
@@ -850,6 +863,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
                 );
                 let synchronized = source.replace(line, &format!("#define {macro_name} {next}U"));
                 compile(
+                    &supervisor,
                     &scratch.0,
                     &path,
                     &synchronized,
@@ -877,6 +891,7 @@ fn comm_source_checks_each_software_component_and_accepts_synchronized_upgrades(
         .collect::<Vec<_>>()
         .join("\n");
     compile(
+        &supervisor,
         &scratch.0,
         &path,
         &synchronized,
@@ -999,6 +1014,7 @@ int main(void) {{
 
 #[test]
 fn shared_software_owner_propagates_independent_component_upgrades() {
+    let supervisor = autosar_config_core::execution::ProcessOwner::new().unwrap();
     let files = prepared_pipeline_files(&build(&inputs()).unwrap());
     let scratch = Scratch::new();
     install(&files, &scratch.0);
@@ -1059,6 +1075,7 @@ fn shared_software_owner_propagates_independent_component_upgrades() {
         }
         consumer.push_str("int software_consumer;\n");
         compile(
+            &supervisor,
             &scratch.0,
             &owner,
             &consumer,

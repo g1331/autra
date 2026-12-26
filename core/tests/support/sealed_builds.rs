@@ -94,6 +94,25 @@ pub(crate) fn host_batch_with_sanitizer(
     });
     fs::create_dir_all(output).unwrap();
     let binary = tooling::native_binary(output, "ecu_host_batch");
+    // Consumers may overwrite their copy, so they must never share a hard-linked inode.
+    // On Linux only the writer child opens the executable for writing. Concurrent forks
+    // in the test harness cannot inherit that descriptor and cause ETXTBSY at exec.
+    #[cfg(target_os = "linux")]
+    {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut writer = Command::new("tee")
+            .arg("--")
+            .arg(&binary)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let written = writer.stdin.take().unwrap().write_all(&image.bytes);
+        assert!(writer.wait().unwrap().success());
+        written.unwrap();
+    }
+    #[cfg(not(target_os = "linux"))]
     fs::write(&binary, &image.bytes).unwrap();
     fs::set_permissions(&binary, image.permissions.clone()).unwrap();
     binary

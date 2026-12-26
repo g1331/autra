@@ -277,7 +277,24 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
 
     let clang = which_tool("clang");
     let cmake = tooling::cmake_executable();
-    let has_uv = which_tool("uv").is_some();
+    let owner = autosar_config_core::execution::ProcessOwner::new().unwrap();
+    let tools = which_tool("uv").map(|uv| {
+        // Resolve the locked wheel's native binary once, bypassing its Python shim per TU.
+        let result = tooling::run_public_command_with_owner(
+            &owner,
+            Command::new(uv).current_dir(&root).args([
+                "run", "--locked", "python", "-X", "utf8", "-c",
+                "import sys, clang_tidy; print(sys.executable); print(clang_tidy.get_executable('clang-tidy'))",
+            ]),
+            &scratch.0,
+            "analysis-tools",
+            Duration::from_secs(240),
+        );
+        assert!(result.status.success(), "{result:?}");
+        let stdout = std::str::from_utf8(&result.stdout).unwrap();
+        let mut paths = stdout.lines().map(PathBuf::from);
+        (paths.next().unwrap(), paths.next().unwrap())
+    });
     let has_cppcheck = which_tool("cppcheck").is_some();
 
     for (name, plan) in profiles {
@@ -302,7 +319,8 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
         if let Some(clang_bin) = &clang {
             configure.arg(format!("-DCMAKE_C_COMPILER={}", clang_bin.display()));
         }
-        let configured = tooling::run_public_command(
+        let configured = tooling::run_public_command_with_owner(
+            &owner,
             &mut configure,
             &scratch.0,
             &format!("cmake-cfg-{name}"),
@@ -317,8 +335,13 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
         assert!(build.join("compile_commands.json").is_file(), "{name}");
 
         let mut build_cmd = Command::new(&cmake);
-        build_cmd.arg("--build").arg(&build);
-        let built = tooling::run_public_command(
+        build_cmd
+            .arg("--build")
+            .arg(&build)
+            .arg("--parallel")
+            .arg(tooling::compiler_workers().to_string());
+        let built = tooling::run_public_command_with_owner(
+            &owner,
             &mut build_cmd,
             &scratch.0,
             &format!("cmake-build-{name}"),
@@ -337,7 +360,7 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             let manifest: serde_json::Value =
                 serde_json::from_slice(&fs::read(pkg.join(GENDATA_MANIFEST_PATH)).unwrap())
                     .unwrap();
-            let header_entries = manifest["headers"]
+            let header_entries: Vec<_> = manifest["headers"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -347,14 +370,13 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                         .unwrap()
                         .iter(),
                 )
-                .chain(manifest["osFallbackHeaders"].as_array().unwrap().iter());
-            for h in header_entries {
-                let rel = h.as_str().unwrap();
-                if rel.ends_with("_MemMap.h") {
-                    continue;
-                }
+                .chain(manifest["osFallbackHeaders"].as_array().unwrap().iter())
+                .map(|h| h.as_str().unwrap())
+                .filter(|rel| !rel.ends_with("_MemMap.h"))
+                .collect();
+            tooling::parallel_checks(&header_entries, |owner, index, rel| {
                 let file_name = rel.rsplit('/').next().unwrap();
-                let header_check = scratch.0.join(format!("hdr-{name}-{file_name}.c"));
+                let header_check = scratch.0.join(format!("hdr-{name}-{index}-{file_name}.c"));
                 fs::write(
                     &header_check,
                     format!(
@@ -382,10 +404,11 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                     syntax.arg("-I").arg(inc);
                 }
                 syntax.arg(&header_check);
-                let checked = tooling::run_public_command(
+                let checked = tooling::run_public_command_with_owner(
+                    owner,
                     &mut syntax,
                     &scratch.0,
-                    &format!("clang-hdr-{name}-{file_name}"),
+                    &format!("clang-hdr-{name}-{index}-{file_name}"),
                     Duration::from_secs(30),
                 );
                 assert!(
@@ -393,13 +416,13 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                     "{name} header {file_name} syntax check failed:\n{}",
                     String::from_utf8_lossy(&checked.stderr),
                 );
-            }
+            });
         }
 
         // 3. Run clang-tidy (pinned via uv) on every config-only C translation unit with the
         //    project's `.clang-tidy` config and generated-code scope (`CLANG_TIDY_RUNTIME_ONLY`
         //    excludes `readability-identifier-naming` on generated AUTOSAR symbols) -> 0 diagnostics.
-        if has_uv {
+        if let Some((_, clang_tidy)) = &tools {
             let manifest: serde_json::Value =
                 serde_json::from_slice(&fs::read(pkg.join(GENDATA_MANIFEST_PATH)).unwrap())
                     .unwrap();
@@ -409,36 +432,38 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                 .iter()
                 .map(|v| pkg.join(v.as_str().unwrap()))
                 .collect();
-            let mut tidy = Command::new("uv");
-            tidy.current_dir(&root)
-                .args(["run", "--locked", "clang-tidy"])
-                .arg(format!("-p={}", build.display()))
-                .arg(format!(
-                    "--config-file={}",
-                    root.join(".clang-tidy").display()
-                ))
-                .arg("--checks=-readability-identifier-naming")
-                .arg("--quiet")
-                .arg("--warnings-as-errors=*");
-            for src in &sources {
+            tooling::parallel_checks(&sources, |owner, index, src| {
+                let mut tidy = Command::new(clang_tidy);
+                tidy.current_dir(&root)
+                    .arg(format!("-p={}", build.display()))
+                    .arg(format!(
+                        "--config-file={}",
+                        root.join(".clang-tidy").display()
+                    ))
+                    .arg("--checks=-readability-identifier-naming")
+                    .arg("--quiet")
+                    .arg("--warnings-as-errors=*");
                 tidy.arg(src);
-            }
-            let tidied = tooling::run_public_command(
-                &mut tidy,
-                &scratch.0,
-                &format!("clang-tidy-{name}"),
-                Duration::from_secs(240),
-            );
-            assert!(
-                tidied.status.success(),
-                "{name} clang-tidy reported diagnostics:\nstdout:\n{}\nstderr:\n{}",
-                String::from_utf8_lossy(&tidied.stdout),
-                String::from_utf8_lossy(&tidied.stderr),
-            );
+                let tidied = tooling::run_public_command_with_owner(
+                    owner,
+                    &mut tidy,
+                    &scratch.0,
+                    &format!("clang-tidy-{name}-{index}"),
+                    Duration::from_secs(240),
+                );
+                assert!(
+                    tidied.status.success(),
+                    "{name} {src:?} clang-tidy reported diagnostics:\nstdout:\n{}\nstderr:\n{}",
+                    String::from_utf8_lossy(&tidied.stdout),
+                    String::from_utf8_lossy(&tidied.stderr),
+                );
+            });
         }
 
         // 4. Run Cppcheck MISRA via project's autosar_tooling.c_check on config-only compile_commands.json -> 0 diagnostics.
-        if has_uv && has_cppcheck {
+        if let Some((python, _)) = &tools
+            && has_cppcheck
+        {
             let script = format!(
                 "from pathlib import Path; from autosar_tooling.c_check import analyze_project; \
                  findings = analyze_project(Path({:?}), jobs=2, compile_commands=Path({:?})); \
@@ -447,11 +472,10 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                 pkg.display().to_string(),
                 build.join("compile_commands.json").display().to_string(),
             );
-            let mut misra = Command::new("uv");
-            misra
-                .current_dir(&root)
-                .args(["run", "--locked", "python", "-c", &script]);
-            let checked = tooling::run_public_command(
+            let mut misra = Command::new(python);
+            misra.current_dir(&root).args(["-c", &script]);
+            let checked = tooling::run_public_command_with_owner(
+                &owner,
                 &mut misra,
                 &scratch.0,
                 &format!("cppcheck-misra-{name}"),

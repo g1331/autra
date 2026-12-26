@@ -614,12 +614,13 @@ pub(super) fn run(binary: &Path, directory: &Path, script: &[u8]) -> String {
     fs::create_dir_all(directory).unwrap();
     let script = [b"PROTOCOL HostBatchV2\n".as_slice(), script].concat();
     fs::write(directory.join("stdin"), &script).unwrap();
-    let mut child = Command::new(binary)
-        .stdin(Stdio::piped())
-        .stdout(fs::File::create(directory.join("stdout")).unwrap())
-        .stderr(fs::File::create(directory.join("stderr")).unwrap())
-        .spawn()
-        .unwrap();
+    let mut child = super::tooling::spawn_command_retry_busy(
+        Command::new(binary)
+            .stdin(Stdio::piped())
+            .stdout(fs::File::create(directory.join("stdout")).unwrap())
+            .stderr(fs::File::create(directory.join("stderr")).unwrap()),
+    )
+    .unwrap();
     #[cfg(target_os = "linux")]
     let mut _scheduling = scheduling::Scheduling::start(
         child.id(),
@@ -833,12 +834,19 @@ fn check_s3(binary: &Path, directory: &Path, oracle: &Value, case: &Value) {
     // Session confirmation at tick 1 shifts the immutable S3 timeline by one tick.
     let s3 = oracle["settings"]["s3_ms"].as_u64().unwrap();
     let mut text = script(&[(1, &[(REQUEST, "0210030000000000")])]);
+    // Keep the same input epochs while bounding the work under each batch watchdog.
     let mut last = 1;
+    let mut advance = |last: &mut u64, target: u64| {
+        while *last < target {
+            *last = (*last + 100).min(target);
+            text.push_str(&format!("BEGIN {last}\nCOMMIT\n"));
+        }
+    };
     for at in case["input_epochs"].as_array().unwrap() {
-        last = at.as_u64().unwrap() + 1;
-        text.push_str(&format!("BEGIN {last}\nCOMMIT\n"));
+        advance(&mut last, at.as_u64().unwrap() + 1);
     }
     let query = (1 + s3).max(last + 1);
+    advance(&mut last, query - 1);
     text.push_str(&script(&[(query, &[(REQUEST, "0322F18600000000")])]));
     let output = run(binary, directory, text.as_bytes());
     assert_eq!(
@@ -1283,12 +1291,13 @@ fn single_component_meets_independent_protocol_and_timing_vectors() {
 }
 
 fn live_output(binary: &Path) {
-    let mut child = Command::new(binary)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
+    let mut child = super::tooling::spawn_command_retry_busy(
+        Command::new(binary)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null()),
+    )
+    .unwrap();
     let mut input = child.stdin.take().unwrap();
     let stream = child.stdout.take().unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -1514,12 +1523,13 @@ fn single_component_host_batch_commits_refuses_and_closes_on_faults() {
         let directory = built.scratch.0.join("faults").join(mode);
         fs::create_dir_all(&directory).unwrap();
         let started = std::time::Instant::now();
-        let mut child = Command::new(super::tooling::native_binary(&fault_build, "ecu_probe"))
-            .arg(mode)
-            .stdout(fs::File::create(directory.join("stdout")).unwrap())
-            .stderr(fs::File::create(directory.join("stderr")).unwrap())
-            .spawn()
-            .unwrap();
+        let mut child = super::tooling::spawn_command_retry_busy(
+            Command::new(super::tooling::native_binary(&fault_build, "ecu_probe"))
+                .arg(mode)
+                .stdout(fs::File::create(directory.join("stdout")).unwrap())
+                .stderr(fs::File::create(directory.join("stderr")).unwrap()),
+        )
+        .unwrap();
         while child.try_wait().unwrap().is_none() {
             if started.elapsed() > Duration::from_secs(8) {
                 child.kill().unwrap();
