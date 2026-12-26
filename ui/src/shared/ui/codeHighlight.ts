@@ -318,7 +318,9 @@ function tokenizeXmlLine(line: string): SyntaxToken[] {
 function tokenizeCLine(line: string): SyntaxToken[] {
   const tokens: SyntaxToken[] = [];
   const trimmed = line.trimStart();
-  if (trimmed.startsWith('*') || trimmed.startsWith('*/')) {
+  // Virtual rows are tokenized independently. Keep conventional doc lines,
+  // but leave dereferences (including spaced assignments) to the C scanner.
+  if (/^\*(?:\/|$|\s+[^;=]*$)/.test(trimmed)) {
     return [{ kind: 'comment', text: line }];
   }
   if (trimmed.startsWith('#')) {

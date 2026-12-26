@@ -185,9 +185,15 @@ test('App.tsx and PreviewDialogs.tsx lazy-load heavy domain views and modals ins
   expect(appSource).toContain('document-view-fallback');
   expect(appSource).toContain('modal-loading-shield');
 
-  expect(previewSource).not.toMatch(
-    /^import\s+(?!type\\b)[^;]*['"]\.\.\/features\/project\/DbcDeltaDialog['"]/m,
+  const staticDialogImport =
+    /^import\s+(?!type\b)[^;]*['"]\.\.\/features\/project\/DbcDeltaDialog['"]/m;
+  expect("import type { Foo } from '../features/project/DbcDeltaDialog'").not.toMatch(
+    staticDialogImport,
   );
+  expect("import { DbcDeltaDialog } from '../features/project/DbcDeltaDialog'").toMatch(
+    staticDialogImport,
+  );
+  expect(previewSource).not.toMatch(staticDialogImport);
   expect(previewSource).toMatch(/import\(['"]\.\.\/features\/project\/DbcDeltaDialog['"]\)/);
   expect(previewSource).toContain('modal-loading-shield');
 });

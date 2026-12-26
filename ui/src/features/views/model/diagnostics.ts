@@ -487,9 +487,12 @@ function computeDiagnosticsModel(
     const attemptEnabledLex = effectiveFieldLexeme(
       getField(lookup, obj.objectId, 'DcmDspSecurityAttemptCounterEnabled'),
       changes,
-    ).toLowerCase();
-    const attemptCounterEnabled =
-      attemptEnabledLex !== 'false' && attemptEnabledLex !== '0' ? true : Boolean(maxAttemptsField);
+    )
+      .trim()
+      .toLowerCase();
+    const attemptCounterEnabled = attemptEnabledLex
+      ? attemptEnabledLex === 'true' || attemptEnabledLex === '1'
+      : Boolean(maxAttemptsField);
     const delayField = getField(lookup, obj.objectId, 'DcmDspSecurityDelayTime');
     const bootDelayField = getField(lookup, obj.objectId, 'DcmDspSecurityDelayTimeOnBoot');
     const usePort =

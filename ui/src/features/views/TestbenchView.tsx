@@ -292,6 +292,11 @@ function isTypedSignalValue(value: SignalOverrideValue): value is TestbenchSigna
   return typeof value === 'object' && value !== null && 'kind' in value && 'value' in value;
 }
 
+function scalarBitWidth(kind: TestbenchSignalKind, bitLength: number): number {
+  if (kind === 'float32') return 32;
+  return Math.max(1, Math.min(kind === 'integer' ? 64 : 32, bitLength));
+}
+
 export function signalByteIndices(frame: TestbenchFrame, sig: TestbenchSignal): number[] {
   const wireLen = roundUpWireLength(
     frame.fd || frame.dlc > 8,
@@ -307,7 +312,7 @@ export function signalByteIndices(frame: TestbenchFrame, sig: TestbenchSignal): 
     }
     return indices;
   }
-  const width = kind === 'float32' ? 32 : Math.max(1, Math.min(32, sig.bitLength));
+  const width = scalarBitWidth(kind, sig.bitLength);
   const indices = new Set<number>();
   for (let ordinal = 0; ordinal < width; ordinal++) {
     const pduBit = comBitPos(sig.startBit, sig.bigEndian, ordinal);
@@ -423,7 +428,7 @@ export function computeEncodedPayload(
           flag = rawOverride !== 0;
         }
       }
-      const width = Math.max(1, Math.min(32, sig.bitLength));
+      const width = scalarBitWidth(kind, sig.bitLength);
       packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, flag ? 1n : 0n);
       continue;
     }
@@ -443,7 +448,7 @@ export function computeEncodedPayload(
         }
       }
     }
-    const width = Math.max(1, Math.min(64, sig.bitLength));
+    const width = scalarBitWidth(kind, sig.bitLength);
     const mask = width === 64 ? 0xffffffffffffffffn : (1n << BigInt(width)) - 1n;
     const encoded = BigInt.asUintN(64, BigInt(intVal)) & mask;
     packScalarBits(bytes, frame.frameOffset, sig.startBit, width, sig.bigEndian, encoded);
@@ -876,7 +881,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const rawChannelNoFdWarning = Boolean(
     rawFd === 'fd' && selectedRawChannel && !selectedRawChannel.fdEnabled,
   );
-  const canSendRaw = canInteract && parsedRawCanId !== null && !rawPayloadError;
+  const canSendRaw =
+    canInteract && selectedRawChannel !== null && parsedRawCanId !== null && !rawPayloadError;
 
   const handleCopyEncodedPreview = () => {
     if (!encodedPayload.bytes.length) return;
@@ -961,9 +967,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   };
 
   const handleSendRawFrame = () => {
-    if (!canSendRaw || parsedRawCanId === null || !parsedRawPayload.ok) return;
+    if (!selectedRawChannel || !canSendRaw || parsedRawCanId === null || !parsedRawPayload.ok)
+      return;
     c.sendVirtualEcuCan({
-      channelId: Number(rawChannelId) || 0,
+      channelId: selectedRawChannel.controllerId,
       canId: parsedRawCanId,
       extended: rawFormat === 'extended',
       fd: rawFd === 'fd',
@@ -2247,7 +2254,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         <SelectField
                           className="tb-compact-select"
                           ariaLabel={t('editor.testbench.rawChannel')}
-                          value={rawChannelId}
+                          value={String(selectedRawChannel?.controllerId ?? 0)}
                           onValueChange={setRawChannelId}
                           options={(channels.length
                             ? channels

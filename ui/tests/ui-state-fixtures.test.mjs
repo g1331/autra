@@ -18,7 +18,7 @@ import {
 } from './ui-review/diff-and-collage.mjs';
 import { generateReportHtml } from './ui-review/report-html.mjs';
 import { auditDomHardAssertions } from './ui-review/assertions.mjs';
-import { validateReviewDirectories } from './ui-review/runner.mjs';
+import { resolveReviewAsset, validateReviewDirectories } from './ui-review/runner.mjs';
 
 const tempDirs = [];
 
@@ -370,4 +370,25 @@ describe('Review runner directory safety validation (#1128)', () => {
     expect(validated.outDir).toBe(path.join(fs.realpathSync(fakeTmpRoot), 'current-run'));
     expect(validated.baseDir).toBe(fs.realpathSync(baseDir));
   });
+});
+
+test('review assets cannot resolve into a sibling sharing the build prefix', () => {
+  const root = makeTempDir();
+  const build = path.join(root, 'dir');
+  fs.mkdirSync(build);
+  fs.mkdirSync(path.join(root, 'dir-other'));
+  fs.writeFileSync(path.join(root, 'dir-other', 'asset.js'), 'sibling');
+  fs.writeFileSync(path.join(build, 'asset.js'), 'local');
+  expect(resolveReviewAsset(build, '/asset.js?v=1')).toBe(path.join(build, 'asset.js'));
+  expect(resolveReviewAsset(build, '/../dir-other/asset.js')).toBe(path.join(build, 'index.html'));
+});
+
+test('double-dot prefixes are ordinary child names in review directories', () => {
+  const tmpRoot = makeTempDir();
+  const repoRoot = path.join(tmpRoot, 'repo');
+  const outDir = path.join(tmpRoot, '..autra-review');
+  expect(validateReviewDirectories({ tmpRoot, repoRoot, outDir }).outDir).toBe(outDir);
+  expect(() =>
+    validateReviewDirectories({ tmpRoot, repoRoot, outDir: path.join(repoRoot, '..evil') }),
+  ).toThrow(/git working tree/i);
 });

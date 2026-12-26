@@ -407,7 +407,8 @@ function computeArchitectureModel(
 
   for (const ref of projection?.references ?? []) {
     const targetObj = ref.targetId ? lookup.objectById.get(ref.targetId) : undefined;
-    recordRef(ref.objectId, targetObj, shortDefName(ref.fieldId ?? ''));
+    const field = lookup.byFieldId.get(ref.fieldId);
+    recordRef(ref.objectId, targetObj, shortDefName(field?.definitionId ?? ref.fieldId ?? ''));
   }
   for (const field of projection?.fields ?? []) {
     if (field.reference?.state !== 'explicit') continue;

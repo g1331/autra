@@ -7,7 +7,8 @@ import { CODE_LINE_HEIGHT, VirtualCodeViewer } from '../src/shared/ui/VirtualCod
 import { detectCodeLanguage, tokenizeCodeLine } from '../src/shared/ui/codeHighlight';
 import { computeFileDiff } from '../src/features/delivery/diffEngine';
 import { GenerationPreviewViewer } from '../src/features/delivery/GenerationPreviewViewer';
-import { workbenchStyles } from './support/workbench-styles.mjs';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 afterEach(() => {
   cleanup();
@@ -322,19 +323,43 @@ test('computeFileDiff and GenerationPreviewViewer degrade gracefully when size o
   expect(view.getByTestId('virtual-code-viewer')).toBeTruthy();
 });
 
-test('GenerationPreviewViewer and VirtualCodeViewer CSS prevent broken extensions and use zero hardcoded hex colors', () => {
-  const css = workbenchStyles();
-  const fileNameRule = css.match(/\.gen-file-name\s*\{[^}]*\}/)?.[0] ?? '';
+const vcvCss = readFileSync(
+  resolve(import.meta.dirname, '../src/shared/ui/VirtualCodeViewer.css'),
+  'utf8',
+);
+const genCss = readFileSync(
+  resolve(import.meta.dirname, '../src/features/delivery/GenerationPreviewViewer.css'),
+  'utf8',
+);
+
+function assertViewerColors(viewer, preview) {
+  const vcvStart = viewer.indexOf('/* Lightweight fixed-row-height virtual scroll code viewer');
+  const genStart = preview.indexOf('/* Export Handoff / Generation Preview Viewer');
+  expect(vcvStart).toBeGreaterThan(-1);
+  expect(genStart).toBeGreaterThan(-1);
+  for (const css of [viewer, preview]) expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+}
+
+test('viewer styles prevent broken extensions and use zero hardcoded hex colors', () => {
+  const fileNameRule = genCss.match(/\.gen-file-name\s*\{[^}]*\}/)?.[0] ?? '';
   expect(fileNameRule).toContain('white-space: nowrap');
   expect(fileNameRule).toContain('text-overflow: ellipsis');
   expect(fileNameRule).toContain('word-break: normal');
+  assertViewerColors(vcvCss, genCss);
+});
 
-  const vcvStart = css.indexOf('/* Lightweight fixed-row-height virtual scroll code viewer');
-  const vcvEnd = css.indexOf('/* Export Handoff / Generation Preview Viewer');
-  const genStart = vcvEnd;
-  expect(vcvStart).toBeGreaterThan(-1);
-  expect(genStart).toBeGreaterThan(-1);
-  // Check both new CSS sections contain zero hardcoded hex values
-  const vcvCss = css.slice(vcvStart, vcvStart + 4200);
-  expect(vcvCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+test('the color guard rejects raw colors at the end of either stylesheet', () => {
+  const rule = '.test { color: #abc; }';
+  expect(() => assertViewerColors(vcvCss + rule, genCss)).toThrow();
+  expect(() => assertViewerColors(vcvCss, genCss + rule)).toThrow();
+});
+
+test('C dereference statements remain code alongside block comment lines', () => {
+  for (const line of ['*out = 0;', '*p++ = *q++;', '*(uint32_t *)reg = val;', '  * out = 1;']) {
+    const tokens = tokenizeCodeLine(line, 'c');
+    expect(tokens.map((token) => token.text).join('')).toBe(line);
+    expect(tokens.some((token) => token.kind === 'comment')).toBe(false);
+  }
+  for (const line of ['/* start', ' * doc comment', ' */'])
+    expect(tokenizeCodeLine(line, 'c').some((token) => token.kind === 'comment')).toBe(true);
 });

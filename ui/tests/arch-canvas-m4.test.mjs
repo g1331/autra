@@ -1992,3 +1992,65 @@ describe('#1077: OsekNm companion card (38/123 R24-11 invariance, scope visibili
     expect(dualController.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });
 });
+
+test.each([true, false])(
+  'CanIf connects every highlighted module with LSduR=%s',
+  (lsdurPresent) => {
+    const { nodes, edges } = buildArchitecturePaths([], {
+      canPresent: true,
+      canSmPresent: true,
+      canNmPresent: true,
+      osekNmPresent: true,
+      canTrcvPresent: true,
+      lsdurPresent,
+    }).CanIf;
+    expect(edges).toContainEqual(['OsekNm', lsdurPresent ? 'LSduR' : 'CanIf']);
+    expect(edges).toContainEqual(['CanSM', 'CanIf']);
+    const reached = new Set(['CanIf']);
+    for (const node of reached) {
+      for (const [a, b] of edges) {
+        if (a === node) reached.add(b);
+        if (b === node) reached.add(a);
+      }
+    }
+    expect(reached).toEqual(new Set(nodes));
+  },
+);
+
+test('opaque reference ids use the field definition for LIN wakeup edges', () => {
+  const ecu = makeModuleObject('EcuM');
+  const sources = ['Lin', 'LinTrcv'].map((name) => makeModuleObject(name));
+  const fields = sources.map((src, i) => ({
+    ...makeRefField(
+      'opaque-' + i,
+      src.objectId,
+      src.shortName + 'WakeupSourceRef',
+      ecu.objectId,
+      ecu.path,
+    ),
+    reference: null,
+  }));
+  const projection = mockProjection({
+    objects: [ecu, ...sources],
+    fields,
+    references: fields.map(({ objectId, fieldId }) => ({
+      objectId,
+      fieldId,
+      targetId: ecu.objectId,
+    })),
+  });
+  const marks = new Map();
+  const comm = buildCommunicationModel(projection, null, [], marks, {});
+  const diag = buildDiagnosticsModel(projection, null, []);
+  const sched = buildSchedulingModel(projection, null, [], comm, diag);
+  const arch = buildArchitectureModel(
+    projection,
+    groupedObjectTree(projection.objects),
+    marks,
+    null,
+    comm,
+    diag,
+    sched,
+  );
+  for (const src of sources) expect(arch.paths.EcuM.edges).toContainEqual([src.shortName, 'EcuM']);
+});

@@ -15,7 +15,10 @@ import { CommunicationGatewayPanel } from '../src/features/views/CommunicationGa
 import { buildGatewayViewModel } from '../src/features/views/model/gateway';
 import { message, previewLanguage, useLocale } from '../src/i18n';
 import { createMockIpcDispatcher } from './fixtures/ui-states/mock-ipc-bridge.mjs';
-import { buildDbcDeltaModalData } from './fixtures/ui-states/views-advanced.mjs';
+import {
+  buildDbcDeltaModalData,
+  buildDiagnosticsHandlers,
+} from './fixtures/ui-states/views-advanced.mjs';
 import { buildGatewayProjection } from './fixtures/ui-states/views-basic.mjs';
 import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
 
@@ -1297,5 +1300,36 @@ describe('Bug 5: UI-state fixtures IPC command and GatewayProjection schema', ()
     );
     expect(comView.container.textContent).toContain('VehicleWheelSpeedFL');
     expect(comView.container.textContent).toContain('MotorTorqueTargetNm');
+  });
+});
+
+test('empty gateway IPC supplies authoring flags and generation notice', async () => {
+  const dispatch = createMockIpcDispatcher({ capabilities: mockCapabilities() });
+  const { value } = await dispatch('gateway_projection', { fingerprint: '1:0' });
+  expect(value).toMatchObject({ canAuthorPdur: true, comGwGenerationNotice: '' });
+  expect(value).not.toHaveProperty('canAuthorPduR');
+});
+
+test('diagnostic IPC returns defaults and a preview for the requested DID', async () => {
+  const dispatch = createMockIpcDispatcher({
+    capabilities: mockCapabilities(),
+    handlers: buildDiagnosticsHandlers(),
+  });
+  const args = { fingerprint: '1:0', request: { did: { name: 'TestDid' } } };
+  const defaults = await dispatch('diagnostic_defaults', { fingerprint: '1:0' });
+  expect(defaults.value).toEqual({
+    did: 0xf195,
+    securityLevel: 2,
+    eventId: 3,
+    blockId: 5,
+    bufferBytes: 256,
+    datasetSelectionBits: 1,
+  });
+  const preview = await dispatch('preview_diagnostic_change', args);
+  expect(preview.value).toMatchObject({
+    path: '/Configuration/Dcm/Dids/TestDid',
+    removed: [],
+    references: [],
+    files: [{ changed: true, after: expect.stringContaining('TestDid') }],
   });
 });

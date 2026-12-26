@@ -1135,3 +1135,27 @@ describe('Issue #920 — DiagnosticsView Guided Create, Diff Preview & Safe Dele
     expect(disabledBtn.getAttribute('title')).toContain('ODX-D');
   });
 });
+
+test.each([
+  ['false', true, false],
+  ['0', true, false],
+  ['true', false, true],
+  ['1', false, true],
+  [undefined, true, true],
+  [undefined, false, false],
+  ['', true, true],
+  ['', false, false],
+])('attempt counter %s with attempt limit %s resolves to %s', (enabled, limit, expected) => {
+  const projection = makeAuthoringProjection();
+  if (enabled !== undefined)
+    projection.fields.push(
+      makeField('enabled', 'o-sec-l1', 'DcmDspSecurityAttemptCounterEnabled', 'boolean', enabled),
+    );
+  if (limit)
+    projection.fields.push(
+      makeField('limit', 'o-sec-l1', 'DcmDspSecurityNumAttDelay', 'integer', 3),
+    );
+  expect(buildDiagnosticsModel(projection, null, []).securityRows[0].attemptCounterEnabled).toBe(
+    expected,
+  );
+});

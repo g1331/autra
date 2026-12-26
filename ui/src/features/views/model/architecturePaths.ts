@@ -739,7 +739,8 @@ export function buildArchitecturePaths(
                   ]
                 : [['PduR', 'CanIf'] as [string, string], ['CanTp', 'CanIf'] as [string, string]]),
               ...(canNmPresent ? [['CanNm', 'CanIf'] as [string, string]] : []),
-              ...(osekNmPresent && !lsdurPresent ? [['OsekNm', 'CanIf'] as [string, string]] : []),
+              ...(canSmPresent ? [['CanSM', 'CanIf'] as [string, string]] : []),
+              ...osekNmBusEdges,
               ...(canTrcvPresent ? [['CanIf', 'CanTrcv'] as [string, string]] : []),
               ['CanIf', 'Can'],
               ['Can', 'VHOST'],

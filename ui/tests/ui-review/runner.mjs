@@ -133,6 +133,20 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
 };
 
+export function resolveReviewAsset(tmpBuildDir, url) {
+  const reqPath = (url || '/').split('?')[0];
+  const cleanRel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  let targetPath = path.resolve(tmpBuildDir, cleanRel);
+  if (
+    !isSameOrInside(targetPath, tmpBuildDir) ||
+    !fs.existsSync(targetPath) ||
+    fs.statSync(targetPath).isDirectory()
+  ) {
+    targetPath = path.join(tmpBuildDir, 'index.html');
+  }
+  return targetPath;
+}
+
 /**
  * Builds the UI bundle once into an OS-temp directory (never touching git) and serves
  * it over a lightweight loopback HTTP server so 59 Chromium captures + 3 E2E tasks
@@ -160,16 +174,7 @@ async function buildAndServeUi(port, tmpBuildDir) {
   });
 
   const server = http.createServer((req, res) => {
-    const reqPath = (req.url || '/').split('?')[0];
-    const cleanRel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-    let targetPath = path.resolve(tmpBuildDir, cleanRel);
-    if (
-      !targetPath.startsWith(tmpBuildDir) ||
-      !fs.existsSync(targetPath) ||
-      fs.statSync(targetPath).isDirectory()
-    ) {
-      targetPath = path.join(tmpBuildDir, 'index.html');
-    }
+    const targetPath = resolveReviewAsset(tmpBuildDir, req.url);
     const ext = path.extname(targetPath).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
@@ -354,7 +359,7 @@ function resolvePathThroughExistingAncestor(targetPath) {
 
 function isSameOrInside(candidate, container) {
   const rel = path.relative(container, candidate);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
 }
 
 /**

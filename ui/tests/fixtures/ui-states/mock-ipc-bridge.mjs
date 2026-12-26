@@ -372,11 +372,12 @@ export function createMockIpcDispatcher(sessionConfig) {
             comMappings: [],
             otherRoutes: [],
             cycles: [],
-            canAuthorPduR: true,
+            canAuthorPdur: true,
             pdurAuthorBlockedReason: null,
             canAuthorComGw: true,
             comGwAuthorBlockedReason: null,
             comGwGenerationSupported: true,
+            comGwGenerationNotice: '',
           },
         );
 

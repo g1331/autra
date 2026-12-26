@@ -605,7 +605,7 @@ export const editorResources: {
     'editor.comm.nm.osekRxFilterOffsetWarning':
       '本机节点 ID 超出接收过滤范围：NodeId ({{nodeId}}) 大于当前过滤 {{filter}} 允许的最大偏移 {{maxOffset}}。',
     'editor.comm.nm.osekRxFilterMaskInvalidWarning':
-      'CanIf 接收掩码无效：{{filter}} 的通配位须为连续低位且不超过 255。',
+      'CanIf 接收过滤 {{filter}} 无效。请填写帧格式允许的接收 CAN ID，并确保掩码的通配位为连续低位且不超过 255。',
     'editor.comm.nm.osekInspectRxFilterBtn': '定位 CanIf Rx 过滤',
     'editor.comm.nm.osekLimitsWarning':
       'LimpHome 错误阈值越界：OsekNmRxLimit 与 OsekNmTxLimit 均须位于 1..255 之间。',
@@ -2729,7 +2729,7 @@ export const editorResources: {
     'editor.comm.nm.osekRxFilterOffsetWarning':
       'Node ID outside Rx filter range: NodeId ({{nodeId}}) exceeds max offset {{maxOffset}} of filter {{filter}}.',
     'editor.comm.nm.osekRxFilterMaskInvalidWarning':
-      'Invalid CanIf Rx mask: {{filter}} must use a contiguous low-bit wildcard ≤ 255.',
+      'Invalid CanIf Rx filter {{filter}}. Enter a CAN ID within the frame format limit and use a contiguous low-bit mask wildcard ≤ 255.',
     'editor.comm.nm.osekInspectRxFilterBtn': 'Inspect CanIf Rx Filter',
     'editor.comm.nm.osekLimitsWarning':
       'LimpHome limit out of range: OsekNmRxLimit and OsekNmTxLimit must each be between 1 and 255.',
