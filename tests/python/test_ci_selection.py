@@ -5,11 +5,35 @@ import unittest
 from pathlib import Path
 
 import yaml
+from autosar_tooling import ROOT
 from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
 
 class CiSelectionTests(unittest.TestCase):
+    def test_native_producers_follow_shard_selection_and_are_required(self):
+        workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
+        jobs = dict(re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)", workflow, re.MULTILINE | re.DOTALL))
+        required = jobs["required"]
+        needs = re.search(r"needs: \[(.*?)\]", required).group(1).split(", ")
+        for platform, shard, key in (
+            ("linux", "c-native-linux", "c_native"),
+            ("windows", "native-windows", "c_native_windows"),
+        ):
+            producer = f"native-build-{platform}"
+            for job in (producer, shard):
+                self.assertIn(f"if: needs.changes.outputs.{key} == 'true'", jobs[job])
+                self.assertIn(job, needs)
+                self.assertIn(f"'{job}': '{key}'", required)
+            self.assertIn(f"needs: [changes, {producer}]", jobs[shard])
+            self.assertIn(f"native-cargo-{platform}-", jobs[producer])
+            self.assertIn("build-harness build/native-harness", jobs[producer])
+            self.assertIn("steps.upload.outputs.artifact-id", jobs[producer])
+            self.assertIn(f"needs.{producer}.outputs.artifact-id", jobs[shard])
+            self.assertIn("--prebuilt-manifest build/native-harness/manifest.json", jobs[shard])
+            self.assertNotIn("native-cargo-", jobs[shard])
+            self.assertIn("ccache -z", jobs[shard])
+
     def test_git_diff_rows_decodes_modifications_and_renames(self):
         raw = b"M\x00core/src/lib.rs\x00R100\x00old.py\x00new.py\x00A\x00docs/a.md\x00D\x00x.c\x00"
         self.assertEqual(
