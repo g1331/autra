@@ -13,6 +13,7 @@ import {
   buildDiagnosticsModel,
   buildSchedulingModel,
   endpointKey,
+  resolveEventBindingMode,
   shortPathName,
 } from './model';
 import type { SwcPortMappingRow } from './model';
@@ -20,7 +21,16 @@ import { SchedulingTasksPanel } from './SchedulingTasksPanel';
 import { PortAssemblyPanel } from './PortAssemblyPanel';
 
 export const UNBOUND_BUCKET_ID = '__unbound__';
+export const DIRECTLY_INVOKED_BUCKET_ID = '__directly_invoked__';
 export const UNKNOWN_BUCKET_ID = '__unknown__';
+
+function bucketForEvent(ev: InstanceEvent): string {
+  if (ev.state === 'bound' && ev.task) return ev.task;
+  const mode = resolveEventBindingMode(ev);
+  if (mode === 'directlyInvoked') return DIRECTLY_INVOKED_BUCKET_ID;
+  if (mode === 'mustBind' && ev.state === 'unbound') return UNBOUND_BUCKET_ID;
+  return UNKNOWN_BUCKET_ID;
+}
 
 export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
@@ -122,13 +132,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
               (!focus.instancePath || ev.instance === focus.instancePath),
           );
           if (matchedEv) {
-            setSelectedTaskBucket(
-              matchedEv.state === 'bound' && matchedEv.task
-                ? matchedEv.task
-                : matchedEv.state === 'unbound'
-                  ? UNBOUND_BUCKET_ID
-                  : UNKNOWN_BUCKET_ID,
-            );
+            setSelectedTaskBucket(bucketForEvent(matchedEv));
           }
         }
         setHighlightedEventPath(focus.eventPath ?? null);
@@ -259,12 +263,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   };
 
   const handleJumpToRunnableFromAssembly = (ev: InstanceEvent) => {
-    const targetBucket =
-      ev.state === 'bound' && ev.task
-        ? ev.task
-        : ev.state === 'unbound'
-          ? UNBOUND_BUCKET_ID
-          : UNKNOWN_BUCKET_ID;
+    const targetBucket = bucketForEvent(ev);
     setSelectedTaskBucket(targetBucket);
     setTaskInstanceFilter(null);
     setHighlightedEventPath(ev.event);

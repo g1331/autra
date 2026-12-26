@@ -2,7 +2,9 @@ import type {
   AssemblyCandidate,
   AssemblyProjection,
   AssemblyTask,
+  CompatibleTaskOption,
   ConnectionQuery,
+  EventBindingMode,
   InstanceEvent,
   PlanDiagnostic,
   PortEndpoint,
@@ -137,7 +139,9 @@ export type AssemblyViewModel = {
   applicationTypes: SwcType[];
   interfaces: PortInterface[];
   tasks: TaskScheduleGroup[];
+  ownerTask: TaskScheduleGroup | null;
   unboundEvents: InstanceEvent[];
+  directlyInvokedEvents: InstanceEvent[];
   unknownEvents: InstanceEvent[];
   allEvents: InstanceEvent[];
   timingSources: string[];
@@ -148,10 +152,148 @@ export type AssemblyViewModel = {
     connectorCount: number;
     pendingCount: number;
     unboundEventCount: number;
+    directlyInvokedEventCount: number;
     unknownEventCount: number;
     boundaryPortCount: number;
   };
 };
+
+export function resolveEventBindingMode(
+  ev: Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+    bindingMode?: EventBindingMode;
+  },
+): EventBindingMode {
+  if (ev.bindingMode) return ev.bindingMode;
+  if (ev.state === 'unknown') return 'needsConfirmation';
+  if (ev.state === 'unbound' && ev.kind === 'OPERATION-INVOKED-EVENT' && Boolean(ev.mapping)) {
+    return 'directlyInvoked';
+  }
+  return 'mustBind';
+}
+
+export function resolveCompatibleTasks(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        bindingMode?: EventBindingMode;
+        compatibleTasks?: readonly string[];
+        compatibleTaskOptions?: readonly CompatibleTaskOption[];
+        canCreateCompatibleTask?: boolean;
+      })
+    | null,
+  tasks: readonly TaskScheduleGroup[],
+): TaskScheduleGroup[] {
+  if (!ev) return [];
+  if (Array.isArray(ev.compatibleTaskOptions)) {
+    const allowed = new Set(ev.compatibleTaskOptions.map((opt) => opt.task));
+    return tasks.filter((tk) => allowed.has(tk.task.path));
+  }
+  if (Array.isArray(ev.compatibleTasks)) {
+    const allowed = new Set(ev.compatibleTasks);
+    return tasks.filter((tk) => allowed.has(tk.task.path));
+  }
+  const mode = resolveEventBindingMode(ev);
+  if (mode === 'needsConfirmation') return [];
+  if (ev.kind === 'OPERATION-INVOKED-EVENT') {
+    if (mode === 'directlyInvoked' && ev.canCreateCompatibleTask === false) return [];
+    return tasks.filter((tk) => !tk.task.isOwner && tk.task.reservedPositions.length === 0);
+  }
+  return [...tasks];
+}
+
+export function resolveCompatibleOsEvents(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        compatibleTaskOptions?: readonly CompatibleTaskOption[];
+      })
+    | null,
+  taskGroup: TaskScheduleGroup | null,
+): string[] {
+  if (!taskGroup || !taskGroup.task.extended) return [];
+  if (ev && Array.isArray(ev.compatibleTaskOptions)) {
+    const opt = ev.compatibleTaskOptions.find((item) => item.task === taskGroup.task.path);
+    return opt ? [...opt.osEvents] : [];
+  }
+  return [...taskGroup.task.osEvents];
+}
+
+export function resolveCompatibleTimingSources(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        compatibleTaskOptions?: readonly CompatibleTaskOption[];
+      })
+    | null,
+  taskGroup: TaskScheduleGroup | null,
+  selectedOsEvent: string,
+  allTimingSources: readonly string[],
+): string[] {
+  if (!ev || ev.kind !== 'TIMING-EVENT' || !taskGroup) return [];
+  if (Array.isArray(ev.compatibleTaskOptions)) {
+    const opt = ev.compatibleTaskOptions.find((item) => item.task === taskGroup.task.path);
+    if (!opt) return [];
+    const seen = new Set<string>();
+    const sources: string[] = [];
+    for (const trig of opt.timingSources) {
+      const matchesBit = taskGroup.task.extended
+        ? Boolean(selectedOsEvent) && trig.osEvent === selectedOsEvent
+        : trig.osEvent === null;
+      if (matchesBit && !seen.has(trig.source)) {
+        seen.add(trig.source);
+        sources.push(trig.source);
+      }
+    }
+    return sources;
+  }
+  return [...allTimingSources];
+}
+
+export function eventCanCreateCompatibleTask(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        bindingMode?: EventBindingMode;
+        canCreateCompatibleTask?: boolean;
+      })
+    | null,
+): boolean {
+  if (!ev) return false;
+  if (typeof ev.canCreateCompatibleTask === 'boolean') return ev.canCreateCompatibleTask;
+  const mode = resolveEventBindingMode(ev);
+  if (mode === 'needsConfirmation') return false;
+  if (mode === 'directlyInvoked') return false;
+  return true;
+}
+
+export function eventCanConfigureInOs(
+  ev:
+    | (Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+        bindingMode?: EventBindingMode;
+        canCreateCompatibleTask?: boolean;
+        canConfigureInOs?: boolean;
+      })
+    | null,
+): boolean {
+  if (!ev) return false;
+  if (typeof ev.canConfigureInOs === 'boolean') return ev.canConfigureInOs;
+  const mode = resolveEventBindingMode(ev);
+  if (mode === 'mustBind') return true;
+  if (mode === 'directlyInvoked') return ev.canCreateCompatibleTask === true;
+  return false;
+}
+
+export function eventIsBindable(
+  ev: Pick<InstanceEvent, 'state' | 'kind' | 'mapping'> & {
+    bindingMode?: EventBindingMode;
+    compatibleTasks?: readonly string[];
+    compatibleTaskOptions?: readonly CompatibleTaskOption[];
+    canCreateCompatibleTask?: boolean;
+    canConfigureInOs?: boolean;
+  },
+  tasks: readonly TaskScheduleGroup[],
+): boolean {
+  const mode = resolveEventBindingMode(ev);
+  if (mode === 'needsConfirmation') return false;
+  if (mode === 'mustBind') return true;
+  return resolveCompatibleTasks(ev, tasks).length > 0 || eventCanCreateCompatibleTask(ev);
+}
 
 function classifyInterfaceKind(kind: string | null | undefined): InterfaceKindShort {
   if (kind === 'SENDER-RECEIVER-INTERFACE') return 'SR';
@@ -189,7 +331,9 @@ export function buildAssemblyViewModel(
       applicationTypes: [],
       interfaces: [],
       tasks: [],
+      ownerTask: null,
       unboundEvents: [],
+      directlyInvokedEvents: [],
       unknownEvents: [],
       allEvents: [],
       timingSources: [],
@@ -200,6 +344,7 @@ export function buildAssemblyViewModel(
         connectorCount: 0,
         pendingCount: 0,
         unboundEventCount: 0,
+        directlyInvokedEventCount: 0,
         unknownEventCount: 0,
         boundaryPortCount: 0,
       },
@@ -353,6 +498,7 @@ export function buildAssemblyViewModel(
 
   const boundByTask = new Map<string, InstanceEvent[]>();
   const unboundEvents: InstanceEvent[] = [];
+  const directlyInvokedEvents: InstanceEvent[] = [];
   const unknownEvents: InstanceEvent[] = [];
 
   for (const ev of assembly.events) {
@@ -360,10 +506,15 @@ export function buildAssemblyViewModel(
       let list = boundByTask.get(ev.task);
       if (!list) boundByTask.set(ev.task, (list = []));
       list.push(ev);
-    } else if (ev.state === 'unbound') {
-      unboundEvents.push(ev);
     } else {
-      unknownEvents.push(ev);
+      const mode = resolveEventBindingMode(ev);
+      if (mode === 'directlyInvoked') {
+        directlyInvokedEvents.push(ev);
+      } else if (mode === 'mustBind' && ev.state === 'unbound') {
+        unboundEvents.push(ev);
+      } else {
+        unknownEvents.push(ev);
+      }
     }
   }
 
@@ -385,7 +536,13 @@ export function buildAssemblyViewModel(
     }))
     .sort((a, b) => a.task.path.localeCompare(b.task.path));
 
+  const ownerTask =
+    tasks.find((tk) => tk.task.isOwner) ??
+    tasks.find((tk) => tk.task.reservedPositions.length > 0) ??
+    (tasks.length === 1 ? tasks[0] : null);
+
   const unconnectedPorts = internalPorts.filter((p) => p.connectionCount === 0).length;
+  // Directly invoked callbacks are executed synchronously by generated Rte.c and are never pending.
   const pendingCount =
     unconnectedPorts +
     unboundEvents.length +
@@ -409,7 +566,9 @@ export function buildAssemblyViewModel(
       .sort((a, b) => a.path.localeCompare(b.path)),
     interfaces: [...assembly.interfaces].sort((a, b) => a.path.localeCompare(b.path)),
     tasks,
+    ownerTask,
     unboundEvents,
+    directlyInvokedEvents,
     unknownEvents,
     allEvents: assembly.events,
     timingSources: [...assembly.timingSources].sort((a, b) => a.localeCompare(b)),
@@ -420,6 +579,7 @@ export function buildAssemblyViewModel(
       connectorCount: connectors.length,
       pendingCount,
       unboundEventCount: unboundEvents.length,
+      directlyInvokedEventCount: directlyInvokedEvents.length,
       unknownEventCount: unknownEvents.length,
       boundaryPortCount: boundaryPorts.length,
     },
