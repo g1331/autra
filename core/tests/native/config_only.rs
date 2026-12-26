@@ -87,6 +87,7 @@ fn pure_bsw_include_dirs(root: &Path, external_sdk_dir: &Path) -> Vec<PathBuf> {
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 OS_MEMMAP StatusType SetEvent(TaskType TaskID, EventMaskType Mask);
+OS_MEMMAP void ShutdownOS(StatusType Error);
 OS_MEMMAP void SuspendAllInterrupts(void);
 OS_MEMMAP void ResumeAllInterrupts(void);
 OS_MEMMAP StatusType GetCounterValue(CounterType CounterID, TickRefType Value);
@@ -3764,5 +3765,134 @@ endif()
             ],
             &format!("oseknm-config-only-r4{minor}-build"),
         );
+    }
+}
+
+fn strict_config_sources(
+    plan: &autosar_config_core::integration::ValidatedIntegrationPlan,
+    files: &[&str],
+) -> Vec<String> {
+    let scratch = Scratch::new();
+    let pkg = scratch.0.join("cfg");
+    prepare_ecu_project_for_mode(
+        plan,
+        tooling::native_target(),
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&pkg)
+    .unwrap();
+    let mut cc = tooling::c_compiler();
+    cc.args([
+        "-std=c99",
+        "-pedantic",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fsyntax-only",
+    ]);
+    for sub in ["include", "mcal/include", "platform/include", "os/include"] {
+        cc.arg("-I").arg(pkg.join("generated").join(sub));
+    }
+    for dir in pure_bsw_include_dirs(&repo_root(), &scratch.0.join("external-os")) {
+        cc.arg("-I").arg(dir);
+    }
+    let sources = files
+        .iter()
+        .map(|file| {
+            let path = pkg.join("generated/src").join(file);
+            cc.arg(&path);
+            fs::read_to_string(path).unwrap()
+        })
+        .collect();
+    let output =
+        tooling::run_public_command(&mut cc, &scratch.0, "strict", Duration::from_secs(60));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    sources
+}
+
+#[test]
+fn config_only_queued_and_group_fanout_compile() {
+    use super::mainline::{build, named, queued_component_sources, xml_edit};
+    for mut sources in [
+        queued_component_sources(false),
+        crate::support::com_phase_two::grouped_receiver_sources(false),
+    ] {
+        for (file, tag, name) in [
+            ("ingress.arxml", "R-PORT-PROTOTYPE", "RxValue"),
+            ("ingress.arxml", "VARIABLE-ACCESS", "RRxValue"),
+        ] {
+            xml_edit(
+                &mut sources,
+                file,
+                |n| named(n, tag, name),
+                |xml| format!("{xml}{}", xml.replace("RxValue", "RxCopy")),
+            );
+        }
+        xml_edit(
+            &mut sources,
+            "extract.arxml",
+            |n| {
+                matches!(
+                    n.tag_name().name(),
+                    "SENDER-RECEIVER-TO-SIGNAL-MAPPING" | "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"
+                ) && n
+                    .descendants()
+                    .any(|c| c.text() == Some("/Application/Ingress/RxValue"))
+            },
+            |xml| {
+                format!(
+                    "{xml}{}",
+                    xml.replace("/Ingress/RxValue", "/Ingress/RxCopy")
+                )
+            },
+        );
+        let plan = build(&sources).unwrap();
+        let rte = strict_config_sources(&plan, &["Rte.c"]);
+        assert!(rte[0].contains("RxCopy"));
+    }
+}
+
+#[test]
+fn config_only_receive_only_routing_compiles() {
+    use super::mainline::{build, sources_without_application_did};
+    use autosar_config_core::integration::InputSource;
+    let mut sources = sources_without_application_did(false);
+    for source in &mut sources {
+        let mut text = std::str::from_utf8(source.bytes()).unwrap().to_owned();
+        let doc = roxmltree::Document::parse(&text).unwrap();
+        let mut ranges = Vec::new();
+        for n in doc.descendants().filter(|n| n.is_element()) {
+            if ranges
+                .last()
+                .is_some_and(|r: &std::ops::Range<usize>| r.contains(&n.range().start))
+            {
+                continue;
+            }
+            if n.children().any(|c| {
+                c.has_tag_name("SHORT-NAME")
+                    && c.text()
+                        .is_some_and(|t| t.starts_with("TxValue") || t == "PTxValue")
+            }) || (n.has_tag_name("SENDER-RECEIVER-TO-SIGNAL-MAPPING")
+                && n.descendants()
+                    .any(|c| c.text() == Some("/Application/Ingress/TxValue")))
+            {
+                ranges.push(n.range());
+            }
+        }
+        for range in ranges.into_iter().rev() {
+            text.replace_range(range, "");
+        }
+        *source = InputSource::new(source.logical_path(), text.into_bytes()).unwrap();
+    }
+    let plan = build(&sources).unwrap();
+    let files = strict_config_sources(&plan, &["CanIf_PBcfg.c", "LSduR_PBcfg.c", "PduR_PBcfg.c"]);
+    for (source, name) in files.iter().zip(["can_tx", "ls_tx", "pd_tx"]) {
+        assert!(!source.contains(&format!("{name}[]")));
     }
 }

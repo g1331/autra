@@ -460,10 +460,6 @@ class DependencyTests(unittest.TestCase):
                 os_suites.check_time(Path("unused.exe"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @unittest.skipUnless(os_suites.HOST_TARGET, "native OS suites run on Windows or Linux")
 class NativeSuiteTests(unittest.TestCase):
     """One test per suite in ``os_suites.SUITES``, named ``test_<suite>``."""
@@ -482,3 +478,7 @@ for _suite in os_suites.SUITES[_shard::_shards]:
         "test_" + _suite.replace("-", "_"),
         lambda self, suite=_suite: self.run_suite(suite),
     )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2576,7 +2576,21 @@ for raw in sys.stdin:
         assert!(r2.contains("\"can_id\":1800"), "r2={r2}");
     }
 
-    let final_status = bridge.stop();
+    // The bridge must remain observable and stoppable while a caller owns the session.
+    let guard = session.lock();
+    let (send, recv) = std::sync::mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(2));
+            assert!(bridge.status().running);
+        }
+        send.send(bridge.stop()).ok();
+    });
+    let stopped = recv.recv_timeout(Duration::from_secs(2));
+    drop(guard);
+    worker.join().unwrap();
+    let final_status = stopped.unwrap();
+
     assert!(!final_status.running);
     assert!(final_status.rx_frames >= 3);
     assert!(final_status.tx_frames >= 3);

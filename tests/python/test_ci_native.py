@@ -39,6 +39,92 @@ def _matches_libtest(test_name: str, filters: list[str], skips: list[str]) -> bo
     return included and not excluded
 
 
+class PrebuiltTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(mock.patch.dict(os.environ, GITHUB_SHA="a" * 40))
+        self.manifest = self.directory / "manifest.json"
+        self.names = ci_native._binary_names()
+        for name in self.names.values():
+            (self.directory / name).touch()
+        self.data = {
+            "sha": "a" * 40,
+            "platform": sys.platform,
+            "CARGO_MANIFEST_DIR": str(ROOT / "core"),
+            "executables": self.names,
+        }
+        self.manifest.write_text(json.dumps(self.data), encoding="utf-8")
+
+    def test_exact_cargo_targets_only_and_no_ambiguity(self):
+        lib = {
+            "reason": "compiler-artifact", "package_id": "core",
+            "target": {"name": "autosar_config_core", "kind": ["lib"]},
+            "profile": {"test": True}, "executable": "lib-path",
+        }
+        native = dict(lib, target={"name": "native", "kind": ["test"]}, executable="native-path")
+
+        def parse(*rows):
+            return ci_native._executables("\n".join(map(json.dumps, rows)), "core")
+
+        self.assertEqual(parse(
+            {"reason": "build-finished"}, dict(lib, package_id="other"),
+            dict(native, profile={"test": False}), dict(native, executable=None),
+            dict(native, target={"name": "native", "kind": ["bin"]}),
+            dict(native, target={"name": "other", "kind": ["test"]}), lib, native,
+        ), {"lib": Path("lib-path"), "native": Path("native-path")})
+        for rows in ((lib,), (native,), (lib, native, lib), (lib, native, native)):
+            with self.assertRaises(ValueError):
+                parse(*rows)
+
+    def test_all_prebuilt_matrices_preserve_libtest_arguments_and_lib_owner(self):
+        for shards, planner, owner in (
+            (ci_native.LINUX_SHARDS, ci_native.linux_shard_commands, "projects"),
+            (ci_native.WINDOWS_PR_SHARDS, ci_native.windows_shard_commands, "integration-generated"),
+            (ci_native.WINDOWS_PUSH_SHARDS, ci_native.windows_shard_commands, "integration-generated"),
+        ):
+            owners = []
+            for shard in shards:
+                cargo = planner(shard)
+                direct = ci_native._prebuilt_plan(self.manifest, cargo)
+                expected = []
+                for label, cmd in cargo:
+                    if "--no-run" in cmd:
+                        continue
+                    suite = "lib" if "--lib" in cmd else "native"
+                    args = cmd[cmd.index("--") + 1:] if "--" in cmd else []
+                    expected.append((label, [str(self.directory / self.names[suite]), *args]))
+                self.assertEqual(direct, expected, shard)
+                owners.extend(shard for label, _ in direct if label == "lib")
+            self.assertEqual(owners, [owner])
+
+    def test_mismatch_or_missing_binary_stops_before_any_test(self):
+        with mock.patch.object(subprocess, "run") as run:
+            for key in self.data:
+                invalid = {**self.data, key: "wrong"}
+                self.manifest.write_text(json.dumps(invalid), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, key):
+                    ci_native.run_linux_shard("projects", self.manifest)
+            self.manifest.write_text(json.dumps(self.data), encoding="utf-8")
+            (self.directory / self.names["native"]).unlink()
+            with self.assertRaisesRegex(ValueError, "Missing"):
+                ci_native.run_linux_shard("projects", self.manifest)
+            run.assert_not_called()
+
+    def test_prebuilt_lib_failure_still_runs_native_in_core(self):
+        with mock.patch.object(subprocess, "run", side_effect=[
+            subprocess.CompletedProcess([], 101), subprocess.CompletedProcess([], 0),
+        ]) as run, redirect_stdout(io.StringIO()):
+            rc = ci_native.main(["run-shard", "projects", "--prebuilt-manifest", str(self.manifest)])
+        self.assertEqual(rc, 101)
+        self.assertEqual([Path(call.args[0][0]).name for call in run.call_args_list],
+                         [self.names["lib"], self.names["native"]])
+        for call in run.call_args_list:
+            self.assertEqual(call.kwargs["cwd"], ROOT / "core")
+            self.assertEqual(call.kwargs["env"]["CARGO_MANIFEST_DIR"], str(ROOT / "core"))
+            if sys.platform == "linux":
+                self.assertTrue(os.access(call.args[0][0], os.X_OK))
+
+
 class CiNativeTests(unittest.TestCase):
     def test_linux_shards_partition_native_and_lib_suites_exactly_once(self):
         lib_shards = [
@@ -304,6 +390,8 @@ class CiNativeTests(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertIn("--no-run", seen[0])
 
+
+class CAnalysisSplitTests(unittest.TestCase):
     def test_analysis_checks_include_all_seven_checks_without_duplicates(self):
         checks = ci_native.analysis_checks("/tmp/samples", "build/cppcheck.sarif", python=sys.executable)
         names = [name for name, _ in checks]

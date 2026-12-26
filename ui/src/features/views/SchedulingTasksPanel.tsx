@@ -24,9 +24,14 @@ import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { errorText } from '../../shared/ui/forms';
 import {
   adjacentReorderPosition,
+  eventCanConfigureInOs,
+  eventCanCreateCompatibleTask,
+  eventIsBindable,
   eventKindLabelKey,
   findStagedChange,
   formatPeriodSeconds,
+  resolveCompatibleTasks,
+  resolveEventBindingMode,
   shortPathName,
   stageFieldLexeme,
   type AssemblyViewModel,
@@ -39,7 +44,14 @@ import {
   EventUnbindDialog,
   type EventBindDialogMode,
 } from './TaskEventDialogs';
-import { UNBOUND_BUCKET_ID, UNKNOWN_BUCKET_ID } from './SchedulingView';
+import { DIRECTLY_INVOKED_BUCKET_ID, UNBOUND_BUCKET_ID, UNKNOWN_BUCKET_ID } from './SchedulingView';
+
+type ActiveBindDialogState = {
+  mode: EventBindDialogMode;
+  selectedEventKey: string | null;
+  fallbackEvent: InstanceEvent | null;
+  pendingCreatedTaskPath: string | null;
+};
 
 function eventIdentityKey(ev: Pick<InstanceEvent, 'instance' | 'event'>): string {
   return `${ev.instance}::${ev.event}`;
@@ -137,7 +149,7 @@ export function SchedulingTasksPanel({
   const seqListRef = useRef<HTMLDivElement | null>(null);
   const [searchText, setSearchText] = useState('');
   const [selectedEventKey, setSelectedEventKey] = useState<string | null>(null);
-  const [bindDialog, setBindDialog] = useState<EventBindDialogMode | null>(null);
+  const [bindDialog, setBindDialog] = useState<ActiveBindDialogState | null>(null);
   const [unbindTarget, setUnbindTarget] = useState<InstanceEvent | null>(null);
   const [reorderingKey, setReorderingKey] = useState<string | null>(null);
 
@@ -154,16 +166,34 @@ export function SchedulingTasksPanel({
         : assembly.readOnlyReason
           ? text(assembly.readOnlyReason)
           : null;
+  const bindableEvents = useMemo(
+    () => assembly.allEvents.filter((e) => eventIsBindable(e, assembly.tasks)),
+    [assembly.allEvents, assembly.tasks],
+  );
+  const openBindDialog = (mode: EventBindDialogMode) => {
+    const initial =
+      mode.kind === 'move'
+        ? mode.event
+        : (mode.initialEvent ?? assembly.unboundEvents[0] ?? bindableEvents[0] ?? null);
+    setBindDialog({
+      mode,
+      selectedEventKey: initial ? eventIdentityKey(initial) : null,
+      fallbackEvent: initial,
+      pendingCreatedTaskPath: null,
+    });
+  };
   const bindActionDisabled =
     assemblyWriteBlocked ||
-    assembly.tasks.length === 0 ||
-    assembly.allEvents.filter((e) => e.state !== 'unknown').length === 0;
+    (assembly.tasks.length === 0 &&
+      !bindableEvents.some((e) => eventCanCreateCompatibleTask(e) || eventCanConfigureInOs(e))) ||
+    bindableEvents.length === 0;
   const bindActionDisabledReason =
     assemblyWriteBlockedReason ??
-    (assembly.tasks.length === 0
-      ? t('editor.sched.events.noTasksDisabled')
-      : assembly.allEvents.filter((e) => e.state !== 'unknown').length === 0
-        ? t('editor.sched.events.noEventsDisabled')
+    (bindableEvents.length === 0
+      ? t('editor.sched.events.noEventsDisabled')
+      : assembly.tasks.length === 0 &&
+          !bindableEvents.some((e) => eventCanCreateCompatibleTask(e) || eventCanConfigureInOs(e))
+        ? t('editor.sched.events.noTasksDisabled')
         : null);
 
   // Extract explicit OsTaskPriority fields from projection so each task shows accurate priority.
@@ -212,6 +242,12 @@ export function SchedulingTasksPanel({
     [assembly.unboundEvents, query, instanceFilter],
   );
 
+  const filteredDirectlyInvoked = useMemo(
+    () => assembly.directlyInvokedEvents.filter(matchesEventFilter),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assembly.directlyInvokedEvents, query, instanceFilter],
+  );
+
   const filteredUnknown = useMemo(
     () => assembly.unknownEvents.filter(matchesEventFilter),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,6 +281,11 @@ export function SchedulingTasksPanel({
     !query ||
     t('editor.sched.master.unboundLabel').toLowerCase().includes(query) ||
     filteredUnbound.length > 0;
+  const showDirectlyInvokedInRail =
+    assembly.directlyInvokedEvents.length > 0 &&
+    (!query ||
+      t('editor.sched.master.directlyInvokedLabel').toLowerCase().includes(query) ||
+      filteredDirectlyInvoked.length > 0);
   const showUnknownInRail =
     assembly.unknownEvents.length > 0 &&
     (!query ||
@@ -262,7 +303,9 @@ export function SchedulingTasksPanel({
           : null) ?? assembly.allEvents.find((ev) => ev.event === highlightedEventPath);
       if (hit) {
         if (hit.state === 'bound' && hit.task) return hit.task;
-        if (hit.state === 'unbound') return UNBOUND_BUCKET_ID;
+        const mode = resolveEventBindingMode(hit);
+        if (mode === 'directlyInvoked') return DIRECTLY_INVOKED_BUCKET_ID;
+        if (mode === 'mustBind' && hit.state === 'unbound') return UNBOUND_BUCKET_ID;
         return UNKNOWN_BUCKET_ID;
       }
     }
@@ -272,6 +315,7 @@ export function SchedulingTasksPanel({
       );
       if (taskWithInst) return taskWithInst.task.path;
       if (filteredUnbound.length > 0) return UNBOUND_BUCKET_ID;
+      if (filteredDirectlyInvoked.length > 0) return DIRECTLY_INVOKED_BUCKET_ID;
       if (filteredUnknown.length > 0) return UNKNOWN_BUCKET_ID;
     }
     if (assembly.tasks.length === 0) return UNBOUND_BUCKET_ID;
@@ -290,11 +334,16 @@ export function SchedulingTasksPanel({
     highlightedEventInstance,
     instanceFilter,
     filteredUnbound.length,
+    filteredDirectlyInvoked.length,
     filteredUnknown.length,
   ]);
 
   const activeBucket = useMemo(() => {
-    if (selectedBucket === UNBOUND_BUCKET_ID || selectedBucket === UNKNOWN_BUCKET_ID) {
+    if (
+      selectedBucket === UNBOUND_BUCKET_ID ||
+      selectedBucket === DIRECTLY_INVOKED_BUCKET_ID ||
+      selectedBucket === UNKNOWN_BUCKET_ID
+    ) {
       return selectedBucket;
     }
     if (selectedBucket && assembly.tasks.some((g) => g.task.path === selectedBucket)) {
@@ -311,11 +360,20 @@ export function SchedulingTasksPanel({
 
   const displayedEvents: InstanceEvent[] = useMemo(() => {
     if (activeBucket === UNBOUND_BUCKET_ID) return filteredUnbound;
+    if (activeBucket === DIRECTLY_INVOKED_BUCKET_ID) return filteredDirectlyInvoked;
     if (activeBucket === UNKNOWN_BUCKET_ID) return filteredUnknown;
     if (!activeTaskGroup) return [];
     return activeTaskGroup.boundEvents.filter(matchesEventFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeBucket, activeTaskGroup, filteredUnbound, filteredUnknown, query, instanceFilter]);
+  }, [
+    activeBucket,
+    activeTaskGroup,
+    filteredUnbound,
+    filteredDirectlyInvoked,
+    filteredUnknown,
+    query,
+    instanceFilter,
+  ]);
 
   // Resolve currently selected event inside the active list
   const selectedEvent: InstanceEvent | null = useMemo(() => {
@@ -617,130 +675,198 @@ export function SchedulingTasksPanel({
     );
   };
 
+  const dialogs = (
+    <>
+      {bindDialog ? (
+        <EventBindingDialog
+          mode={bindDialog.mode}
+          controller={c}
+          model={assembly}
+          osModuleObjectId={sched.osObjectId}
+          initialSelectedEventKey={bindDialog.selectedEventKey}
+          fallbackEvent={bindDialog.fallbackEvent}
+          pendingCreatedTaskPath={bindDialog.pendingCreatedTaskPath}
+          onSelectedEventChange={(nextKey, nextEv) =>
+            setBindDialog((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    selectedEventKey: nextKey,
+                    fallbackEvent: nextEv ?? prev.fallbackEvent,
+                    pendingCreatedTaskPath: null,
+                  }
+                : null,
+            )
+          }
+          onTaskCreated={(createdPath) =>
+            setBindDialog((prev) =>
+              prev ? { ...prev, pendingCreatedTaskPath: createdPath } : null,
+            )
+          }
+          onClearPendingCreatedTask={() =>
+            setBindDialog((prev) => (prev ? { ...prev, pendingCreatedTaskPath: null } : null))
+          }
+          onClose={() => setBindDialog(null)}
+          onApplied={(taskPath, appliedEvent) => {
+            setBindDialog(null);
+            onSelectBucket(taskPath);
+            setSelectedEventKey(eventIdentityKey(appliedEvent));
+            onSelectEvent({ instance: appliedEvent.instance, event: appliedEvent.event });
+          }}
+        />
+      ) : null}
+
+      {unbindTarget ? (
+        <EventUnbindDialog
+          event={unbindTarget}
+          controller={c}
+          onClose={() => setUnbindTarget(null)}
+          onApplied={() => setUnbindTarget(null)}
+        />
+      ) : null}
+    </>
+  );
+
   // Fallback when assemblyProjection is not loaded (e.g., pure ECUC / integration inspection view)
   if (!assembly.available) {
     return (
-      <div className="sched-fallback-shell" data-testid="sched-tasks-panel">
-        <div className="sched-md-inner">
-          {timelineMode ? (
-            renderTimelineView()
-          ) : (
-            <>
-              <div className="sched-detail-bar">
-                <div className="sched-detail-bar-copy">
-                  <h2 className="sched-detail-title">{t('editor.sched.tasksHeading')}</h2>
-                  <p className="sched-detail-subtitle">{t('editor.sched.subtitle')}</p>
+      <>
+        <div className="sched-fallback-shell" data-testid="sched-tasks-panel">
+          <div className="sched-md-inner">
+            {timelineMode ? (
+              renderTimelineView()
+            ) : (
+              <>
+                <div className="sched-detail-bar">
+                  <div className="sched-detail-bar-copy">
+                    <h2 className="sched-detail-title">{t('editor.sched.tasksHeading')}</h2>
+                    <p className="sched-detail-subtitle">{t('editor.sched.subtitle')}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="eng-table-wrap sched-table-gap">
-                <table className="eng-table">
-                  <thead>
-                    <tr>
-                      <th scope="col" className="col-sched-task">
-                        {t('editor.sched.taskName')}
-                      </th>
-                      <th scope="col" className="col-sched-period">
-                        {t('editor.sched.periodMs')}
-                      </th>
-                      <th scope="col" className="col-sched-prio">
-                        {t('editor.sched.priorityReadonly')}
-                      </th>
-                      <th scope="col" className="col-sched-type">
-                        {t('editor.sched.scheduleType')}
-                      </th>
-                      <th scope="col">{t('editor.sched.runnables')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sched.tasks.length ? (
-                      sched.tasks.map((task) => {
-                        const canEditPeriod = Boolean(
-                          task.isApplicationPeriodic && task.periodField?.writable && !editBlocked,
-                        );
-                        return (
-                          <Fragment key={task.id}>
-                            <tr
-                              data-task-row={task.id}
-                              className={task.staged ? 'row-modified' : undefined}
-                            >
-                              <td className="mono cell-strong" title={task.name}>
-                                <span className="cell-ellipsis">{task.name}</span>
-                              </td>
-                              <td onClick={(event) => event.stopPropagation()}>
-                                {canEditPeriod && task.periodField ? (
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={60000}
-                                    className="cell-input cell-num"
-                                    aria-label={`${task.name} ${t('editor.sched.periodMs')}`}
-                                    data-field-id={task.periodField.fieldId}
-                                    value={task.periodMs ?? ''}
-                                    readOnly={Boolean(c.busy)}
-                                    onFocus={() => c.setActiveFieldId(task.periodField!.fieldId)}
-                                    onKeyDown={handleFieldKeyDown(task.periodField.fieldId)}
-                                    onChange={(event) => {
-                                      const ms = Number.parseFloat(event.target.value);
-                                      if (!Number.isFinite(ms) || ms <= 0) return;
-                                      const lexeme =
-                                        task.periodUnit === 's'
-                                          ? (ms / 1000).toFixed(3)
-                                          : String(Math.round(ms));
-                                      stageFieldLexeme(c, task.periodField!, lexeme);
-                                    }}
-                                  />
-                                ) : (
-                                  <span
-                                    className="mono secondary"
-                                    title={t('editor.sched.fixedPeriodHint')}
-                                  >
-                                    {task.periodMs
-                                      ? t('editor.sched.fixedPeriodMs', { periodMs: task.periodMs })
-                                      : t('editor.sched.eventDriven')}
-                                  </span>
-                                )}
-                              </td>
-                              <td
-                                className="mono secondary"
-                                title={t('editor.sched.priorityReadonlyHint')}
-                              >
-                                {task.priority ?? '—'}
-                              </td>
-                              <td className="cell-nowrap">
-                                <span className="role-tag role-teal">{task.scheduleType}</span>
-                              </td>
-                              <td className="mono secondary" title={task.runnables.join(', ')}>
-                                {task.runnables.length ? task.runnables.join(', ') : '—'}
-                              </td>
-                            </tr>
-                          </Fragment>
-                        );
-                      })
-                    ) : (
+                <div className="eng-table-wrap sched-table-gap">
+                  <table className="eng-table">
+                    <thead>
                       <tr>
-                        <td colSpan={5} className="empty-table-cell">
-                          {t('editor.sched.noTasks')}
-                        </td>
+                        <th scope="col" className="col-sched-task">
+                          {t('editor.sched.taskName')}
+                        </th>
+                        <th scope="col" className="col-sched-period">
+                          {t('editor.sched.periodMs')}
+                        </th>
+                        <th scope="col" className="col-sched-prio">
+                          {t('editor.sched.priorityReadonly')}
+                        </th>
+                        <th scope="col" className="col-sched-type">
+                          {t('editor.sched.scheduleType')}
+                        </th>
+                        <th scope="col">{t('editor.sched.runnables')}</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-          <div className="scope-notice sched-boundary-footer" data-testid="sched-boundary-notice">
-            <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
-            <span>{t('editor.sched.boundaryText')}</span>
+                    </thead>
+                    <tbody>
+                      {sched.tasks.length ? (
+                        sched.tasks.map((task) => {
+                          const canEditPeriod = Boolean(
+                            task.isApplicationPeriodic &&
+                            task.periodField?.writable &&
+                            !editBlocked,
+                          );
+                          return (
+                            <Fragment key={task.id}>
+                              <tr
+                                data-task-row={task.id}
+                                className={task.staged ? 'row-modified' : undefined}
+                              >
+                                <td className="mono cell-strong" title={task.name}>
+                                  <span className="cell-ellipsis">{task.name}</span>
+                                </td>
+                                <td onClick={(event) => event.stopPropagation()}>
+                                  {canEditPeriod && task.periodField ? (
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={60000}
+                                      className="cell-input cell-num"
+                                      aria-label={`${task.name} ${t('editor.sched.periodMs')}`}
+                                      data-field-id={task.periodField.fieldId}
+                                      value={task.periodMs ?? ''}
+                                      readOnly={Boolean(c.busy)}
+                                      onFocus={() => c.setActiveFieldId(task.periodField!.fieldId)}
+                                      onKeyDown={handleFieldKeyDown(task.periodField.fieldId)}
+                                      onChange={(event) => {
+                                        const ms = Number.parseFloat(event.target.value);
+                                        if (!Number.isFinite(ms) || ms <= 0) return;
+                                        const lexeme =
+                                          task.periodUnit === 's'
+                                            ? (ms / 1000).toFixed(3)
+                                            : String(Math.round(ms));
+                                        stageFieldLexeme(c, task.periodField!, lexeme);
+                                      }}
+                                    />
+                                  ) : (
+                                    <span
+                                      className="mono secondary"
+                                      title={t('editor.sched.fixedPeriodHint')}
+                                    >
+                                      {task.periodMs
+                                        ? t('editor.sched.fixedPeriodMs', {
+                                            periodMs: task.periodMs,
+                                          })
+                                        : t('editor.sched.eventDriven')}
+                                    </span>
+                                  )}
+                                </td>
+                                <td
+                                  className="mono secondary"
+                                  title={t('editor.sched.priorityReadonlyHint')}
+                                >
+                                  {task.priority ?? '—'}
+                                </td>
+                                <td className="cell-nowrap">
+                                  <span className="role-tag role-teal">{task.scheduleType}</span>
+                                </td>
+                                <td className="mono secondary" title={task.runnables.join(', ')}>
+                                  {task.runnables.length ? task.runnables.join(', ') : '—'}
+                                </td>
+                              </tr>
+                            </Fragment>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="empty-table-cell">
+                            {t('editor.sched.noTasks')}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            <div className="scope-notice sched-boundary-footer" data-testid="sched-boundary-notice">
+              <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
+              <span>{t('editor.sched.boundaryText')}</span>
+            </div>
           </div>
         </div>
-      </div>
+        {dialogs}
+      </>
     );
   }
 
   // Reorder button availability for currently selected bound event
   const isTaskView = activeTaskGroup !== null;
   const isUnboundView = activeBucket === UNBOUND_BUCKET_ID;
+  const isDirectlyInvokedView = activeBucket === DIRECTLY_INVOKED_BUCKET_ID;
   const isUnknownView = activeBucket === UNKNOWN_BUCKET_ID;
+  const selectedEventCompatibleTasks = resolveCompatibleTasks(selectedEvent, assembly.tasks);
+  const selectedEventCanBindOrCreate = Boolean(
+    selectedEvent &&
+    (selectedEventCompatibleTasks.length > 0 || eventCanCreateCompatibleTask(selectedEvent)),
+  );
+  const selectedEventCanOpenBindDialog = Boolean(
+    selectedEvent && (selectedEventCanBindOrCreate || eventCanConfigureInOs(selectedEvent)),
+  );
 
   const isFirstSelected = selectedFullIndex <= 0;
   const isLastSelected =
@@ -791,7 +917,9 @@ export function SchedulingTasksPanel({
     ? activeTaskGroup.shortName
     : isUnboundView
       ? t('editor.sched.master.unboundLabel')
-      : t('editor.sched.master.unknownLabel');
+      : isDirectlyInvokedView
+        ? t('editor.sched.master.directlyInvokedLabel')
+        : t('editor.sched.master.unknownLabel');
 
   const detailSubtitle = activeTaskGroup
     ? [
@@ -810,9 +938,15 @@ export function SchedulingTasksPanel({
         .join('  /  ')
     : isUnboundView
       ? t('editor.sched.master.unboundDesc')
-      : t('editor.sched.master.unknownDesc');
+      : isDirectlyInvokedView
+        ? t('editor.sched.master.directlyInvokedDesc')
+        : t('editor.sched.master.unknownDesc');
 
-  const railHasAnyItem = visibleRailTasks.length > 0 || showUnboundInRail || showUnknownInRail;
+  const railHasAnyItem =
+    visibleRailTasks.length > 0 ||
+    showUnboundInRail ||
+    showUnknownInRail ||
+    showDirectlyInvokedInRail;
 
   return (
     <div className="sched-md-shell" data-testid="sched-tasks-panel">
@@ -946,6 +1080,35 @@ export function SchedulingTasksPanel({
             </>
           ) : null}
 
+          {showDirectlyInvokedInRail ? (
+            <>
+              <div className="sched-rail-section">{t('editor.sched.master.directSection')}</div>
+              <button
+                type="button"
+                data-rail-item="true"
+                data-testid="task-rail-directly-invoked"
+                aria-current={!timelineMode && isDirectlyInvokedView ? 'true' : undefined}
+                className={`sched-rail-item${!timelineMode && isDirectlyInvokedView ? ' is-active' : ''}`}
+                onKeyDown={handleRailKeyDown}
+                onClick={() => {
+                  setSelectedEventKey(null);
+                  onSelectEvent(null);
+                  onSelectBucket(DIRECTLY_INVOKED_BUCKET_ID);
+                }}
+              >
+                <span className="sched-rail-icon is-teal">
+                  <Zap size={14} aria-hidden="true" />
+                </span>
+                <span className="sched-rail-copy">
+                  <strong className="cell-ellipsis">
+                    {t('editor.sched.master.directlyInvokedLabel')}
+                  </strong>
+                </span>
+                <span className="sched-rail-badge mono">{filteredDirectlyInvoked.length}</span>
+              </button>
+            </>
+          ) : null}
+
           {!railHasAnyItem ? (
             <div className="sched-empty-state">{t('editor.sched.master.noMatches')}</div>
           ) : null}
@@ -1014,7 +1177,9 @@ export function SchedulingTasksPanel({
                   ? `task-seq-${activeTaskGroup.shortName}`
                   : isUnboundView
                     ? 'sched-unbound-events'
-                    : 'sched-unknown-events'
+                    : isDirectlyInvokedView
+                      ? 'sched-directly-invoked-events'
+                      : 'sched-unknown-events'
               }
             >
               {/* Task / Bucket Header Bar */}
@@ -1024,6 +1189,11 @@ export function SchedulingTasksPanel({
                     <h2 className="sched-detail-title mono" title={activeTaskGroup?.task.path}>
                       {detailTitle}
                     </h2>
+                    {isDirectlyInvokedView ? (
+                      <span className="role-tag role-teal">
+                        {t('editor.sched.events.directlyInvokedBadge')}
+                      </span>
+                    ) : null}
                     {isUnknownView ? (
                       <span className="role-tag role-gold">
                         {t('editor.sched.events.unknownBadge', { count: filteredUnknown.length })}
@@ -1075,7 +1245,7 @@ export function SchedulingTasksPanel({
                     </button>
                   ) : null}
 
-                  {!isUnknownView ? (
+                  {!isUnknownView && !isDirectlyInvokedView ? (
                     <DisabledTooltip
                       disabled={bindActionDisabled}
                       reason={bindActionDisabledReason}
@@ -1085,7 +1255,7 @@ export function SchedulingTasksPanel({
                         className="primary-button gw-primary-cta"
                         disabled={bindActionDisabled}
                         onClick={() =>
-                          setBindDialog({
+                          openBindDialog({
                             kind: 'bind',
                             initialEvent: isUnboundView ? selectedEvent : null,
                           })
@@ -1187,7 +1357,7 @@ export function SchedulingTasksPanel({
                         }
                         onClick={() => {
                           if (selectedEvent) {
-                            setBindDialog({ kind: 'move', event: selectedEvent });
+                            openBindDialog({ kind: 'move', event: selectedEvent });
                           }
                         }}
                       >
@@ -1271,7 +1441,9 @@ export function SchedulingTasksPanel({
                         : t('editor.sched.events.noBoundEventsInTask')
                       : isUnboundView
                         ? t('editor.sched.events.noUnboundEvents')
-                        : t('editor.sched.seq.noEvents')}
+                        : isDirectlyInvokedView
+                          ? t('editor.sched.events.noDirectlyInvokedEvents')
+                          : t('editor.sched.seq.noEvents')}
                   </div>
                 )}
               </div>
@@ -1293,6 +1465,11 @@ export function SchedulingTasksPanel({
                           {shortPathName(selectedEvent.osEvent)}
                         </span>
                       ) : null}
+                      {isDirectlyInvokedView ? (
+                        <span className="gw-pill neutral">
+                          {t('editor.sched.events.directlyInvokedBadge')}
+                        </span>
+                      ) : null}
                       {isUnknownView ? (
                         <span className="gw-pill warn">
                           {t('editor.sched.events.mappingUnknown')}
@@ -1305,6 +1482,18 @@ export function SchedulingTasksPanel({
                         {renderTriggerDetailText(selectedEvent)}
                       </span>
                     </div>
+                    {isDirectlyInvokedView ? (
+                      <div
+                        className="sched-event-detail-sub"
+                        data-testid="sched-directly-invoked-note"
+                      >
+                        <span>
+                          {selectedEventCanOpenBindDialog
+                            ? t('editor.sched.events.directlyInvokedOptionalServerNote')
+                            : t('editor.sched.events.directlyInvokedDetailNote')}
+                        </span>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="sched-event-detail-actions">
@@ -1327,27 +1516,49 @@ export function SchedulingTasksPanel({
 
                     {isUnboundView ? (
                       <DisabledTooltip
-                        disabled={assemblyWriteBlocked || assembly.tasks.length === 0}
+                        disabled={assemblyWriteBlocked || !selectedEventCanOpenBindDialog}
                         reason={
                           assemblyWriteBlockedReason ??
-                          (assembly.tasks.length === 0
-                            ? t('editor.sched.events.noTasksDisabled')
+                          (!selectedEventCanOpenBindDialog
+                            ? selectedEvent.compatibilityReason
+                              ? text(selectedEvent.compatibilityReason)
+                              : t('editor.sched.events.noTasksDisabled')
                             : null)
                         }
                       >
                         <button
                           type="button"
                           className="primary-button"
-                          disabled={assemblyWriteBlocked || assembly.tasks.length === 0}
+                          disabled={assemblyWriteBlocked || !selectedEventCanOpenBindDialog}
                           data-testid={`event-bind-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`}
                           onClick={() =>
-                            setBindDialog({ kind: 'bind', initialEvent: selectedEvent })
+                            openBindDialog({ kind: 'bind', initialEvent: selectedEvent })
                           }
                         >
                           <Link2 size={13} aria-hidden="true" />
                           <span>{t('editor.sched.events.bindRowAction')}</span>
                         </button>
                       </DisabledTooltip>
+                    ) : isDirectlyInvokedView ? (
+                      selectedEventCanOpenBindDialog ? (
+                        <DisabledTooltip
+                          disabled={assemblyWriteBlocked}
+                          reason={assemblyWriteBlockedReason}
+                        >
+                          <button
+                            type="button"
+                            className="ghost-button"
+                            disabled={assemblyWriteBlocked}
+                            data-testid={`event-bind-${shortPathName(selectedEvent.instance)}-${shortPathName(selectedEvent.event)}`}
+                            onClick={() =>
+                              openBindDialog({ kind: 'bind', initialEvent: selectedEvent })
+                            }
+                          >
+                            <Link2 size={13} aria-hidden="true" />
+                            <span>{t('editor.sched.events.assignServerTaskAction')}</span>
+                          </button>
+                        </DisabledTooltip>
+                      ) : null
                     ) : isTaskView ? (
                       <DisabledTooltip
                         disabled={assemblyWriteBlocked}
@@ -1397,29 +1608,7 @@ export function SchedulingTasksPanel({
         </div>
       </div>
 
-      {bindDialog ? (
-        <EventBindingDialog
-          mode={bindDialog}
-          controller={c}
-          model={assembly}
-          onClose={() => setBindDialog(null)}
-          onApplied={(taskPath, appliedEvent) => {
-            setBindDialog(null);
-            onSelectBucket(taskPath);
-            setSelectedEventKey(eventIdentityKey(appliedEvent));
-            onSelectEvent({ instance: appliedEvent.instance, event: appliedEvent.event });
-          }}
-        />
-      ) : null}
-
-      {unbindTarget ? (
-        <EventUnbindDialog
-          event={unbindTarget}
-          controller={c}
-          onClose={() => setUnbindTarget(null)}
-          onApplied={() => setUnbindTarget(null)}
-        />
-      ) : null}
+      {dialogs}
     </div>
   );
 }

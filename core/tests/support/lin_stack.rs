@@ -84,7 +84,10 @@ pub(crate) fn full_lin_stack_variant() -> Vec<InputSource> {
 }
 
 pub(crate) fn lin_stack_from_ldf(ldf: &str) -> Vec<InputSource> {
-    let mut sources = counter_variant(false, 65535);
+    with_lin_stack(counter_variant(false, 65535), ldf)
+}
+
+pub(crate) fn with_lin_stack(mut sources: Vec<InputSource>, ldf: &str) -> Vec<InputSource> {
     let comm_lin_channel_xml = r#"
 <ECUC-CONTAINER-VALUE>
   <SHORT-NAME>LinBody</SHORT-NAME>

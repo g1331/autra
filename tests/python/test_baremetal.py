@@ -195,6 +195,32 @@ class BaremetalToolingTests(unittest.TestCase):
             self.assertEqual(leaks[1].header, "Os_Host.h")
             self.assertEqual(leaks[1].line, 3)
 
+    def test_static_source_scanner_scans_inc_files_for_host_header_leaks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            generated = root / "generated"
+            generated.mkdir()
+            clean_inc = generated / "Clean_Cfg.inc"
+            clean_inc.write_text('/* #include <pthread.h> */\n#include <stdint.h>\n', encoding="utf-8")
+            dirty_inc = generated / "Dirty_Cfg.inc"
+            dirty_inc.write_text(
+                '#include <stdint.h>\n#include <pthread.h>\n#include "Os_HostLinux.h"\n',
+                encoding="utf-8",
+            )
+
+            collected = collect_target_source_paths(gendata_dir=root)
+            self.assertIn(clean_inc, collected)
+            self.assertIn(dirty_inc, collected)
+
+            leaks = scan_source_includes([clean_inc, dirty_inc], root=root)
+            self.assertEqual(len(leaks), 2)
+            self.assertEqual(leaks[0].source, "generated/Dirty_Cfg.inc")
+            self.assertEqual(leaks[0].header, "pthread.h")
+            self.assertEqual(leaks[0].line, 2)
+            self.assertEqual(leaks[1].source, "generated/Dirty_Cfg.inc")
+            self.assertEqual(leaks[1].header, "Os_HostLinux.h")
+            self.assertEqual(leaks[1].line, 3)
+
     def test_size_sysv_and_module_aggregation(self):
         objects = parse_size_sysv(SAMPLE_ARCHIVE_SIZE)
         self.assertEqual(set(objects), {"CanIf.c.obj", "Crc.c.obj", "Crc_CalculateCRC32.c.obj"})

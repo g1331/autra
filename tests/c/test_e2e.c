@@ -503,10 +503,53 @@ test_monitor(void)
     config.WindowSizeValid = 0u;
     TEST_ASSERT_EQUAL_UINT8(E2E_E_INPUTERR_WRONG, E2E_SMCheckInit(&state, &config));
 }
+static void
+check_boundary(uint8 size)
+{
+    uint8                  window[2] = {0u, 0u};
+    const E2E_SMConfigType cfg       = {2u, 1u, 0u, 1u, 0u, 1u, 0u, size, 2u, TRUE, TRUE};
+    E2E_SMCheckStateType   state     = {.ProfileStatusWindow = window};
+    TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheckInit(&state, &cfg));
+    if (size == 2u)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheck(E2E_P_NONEWDATA, &cfg, &state));
+        TEST_ASSERT_EQUAL_INT(E2E_SM_NODATA, state.SMState);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheck(E2E_P_OK, &cfg, &state));
+    /* PRS_E2E_00466 increments before PRS_E2E_00345 Fig. 6.132 checks the deadline. */
+    TEST_ASSERT_EQUAL_INT(E2E_SM_INVALID, state.SMState);
+    if (size == 2u)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheckInit(&state, &cfg));
+        TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheck(E2E_P_OK, &cfg, &state));
+        TEST_ASSERT_EQUAL_INT(E2E_SM_INIT, state.SMState);
+    }
+    TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheckInit(&state, &cfg));
+    for (uint8 i = 0u; i < size; ++i)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_SMCheck((i == 0u) ? E2E_P_NONEWDATA : E2E_P_ERROR, &cfg, &state));
+    }
+    TEST_ASSERT_EQUAL_INT(E2E_SM_INVALID, state.SMState);
+}
+
+static void
+test_extended_first_frame(void)
+{
+    check_boundary(1u);
+}
+
+static void
+test_extended_last_frame(void)
+{
+    check_boundary(2u);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_extended_first_frame);
+    RUN_TEST(test_extended_last_frame);
     RUN_TEST(test_version);
     RUN_TEST(test_p01);
     RUN_TEST(test_p02);

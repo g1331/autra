@@ -820,10 +820,33 @@ pn_repeat_cancels_remote_sleep_and_restarts_the_burst(void)
     TEST_ASSERT_EQUAL_UINT(count + 2u, sent);
 }
 
+static void
+test_pni_clear_before_and_after_confirmation(void)
+{
+    CanNm_ChannelConfigType selected   = channel;
+    selected.pn_length                 = 1u;
+    selected.keep_awake                = FALSE;
+    const CanNm_ConfigType config      = {&selected, 1u, &rx, 1u, FALSE};
+    uint8                  bytes[]     = {0x51u, 0u, 0u, 2u};
+    PduInfoType            pdu         = {bytes, NULL_PTR, LENGTH};
+    uint8                  pnc_bytes[] = {0x52u, 0x40u, 0u, 1u};
+    PduInfoType            pnc         = {pnc_bytes, NULL_PTR, LENGTH};
+    CanNm_Init(&config);
+    LSduR_CanIfRxIndication(17u, &pdu);
+    /* SWS_CanNm_00411 applies without the PNC vector callback required by 00503. */
+    expect_notice(NONE);
+    LSduR_CanIfRxIndication(17u, &pnc);
+    expect_notice(START);
+    CanNm_ConfirmPnAvailability(NETWORK);
+    LSduR_CanIfRxIndication(17u, &pdu);
+    expect_notice(NONE);
+}
+
 int
 main(void)
 {
     (void)UNITY_BEGIN();
+    RUN_TEST(test_pni_clear_before_and_after_confirmation);
     RUN_TEST(rejected_services_preserve_state_and_report_the_service);
     RUN_TEST(repeat_timeouts_ready_request_and_immediate_restart);
     RUN_TEST(pn_repeat_cancels_remote_sleep_and_restarts_the_burst);

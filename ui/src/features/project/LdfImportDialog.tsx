@@ -18,7 +18,7 @@ import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
-import { serializeLdfImportRequest } from '../editing/linActions';
+import { isLdfPreviewBusy, serializeLdfImportRequest } from '../editing/linActions';
 
 type LdfTab = 'summary' | 'diff' | 'source';
 
@@ -89,6 +89,7 @@ export function LdfImportDialog({
     preview?.requiresPartialImportConfirmation && !request.allowPartialImport,
   );
   const changedFiles = preview?.files.filter((file) => file.changed) ?? [];
+  const commitBusy = Boolean(c.busy) && !isLdfPreviewBusy(c.busy);
   const canConfirm = Boolean(
     !c.busy &&
     !c.ldfImportReloadNeeded &&
@@ -271,6 +272,7 @@ export function LdfImportDialog({
               id="ldf-channel-name"
               type="text"
               className="mono"
+              disabled={commitBusy}
               value={request.channelName ?? ''}
               placeholder={preview?.candidates.suggestedChannelName || 'LinChannel'}
               onChange={(e) =>
@@ -286,6 +288,7 @@ export function LdfImportDialog({
               id="ldf-package-name"
               type="text"
               className="mono"
+              disabled={commitBusy}
               value={request.packageName ?? ''}
               placeholder={preview?.candidates.suggestedPackageName || 'LinConfig'}
               onChange={(e) =>
@@ -303,6 +306,7 @@ export function LdfImportDialog({
               min={0}
               max={65535}
               className="mono"
+              disabled={commitBusy}
               value={request.linChannelId ?? ''}
               placeholder={
                 preview
@@ -323,6 +327,7 @@ export function LdfImportDialog({
             <span className="ldf-field-label">{t('workflow.ldf.commChannelPath')}</span>
             <SelectField
               ariaLabel={t('workflow.ldf.commChannelPath')}
+              disabled={commitBusy}
               value={request.commChannelRef ?? ''}
               onValueChange={(value) => c.updateLdfImportRequest({ commChannelRef: value || null })}
               options={[
@@ -338,6 +343,7 @@ export function LdfImportDialog({
             <span className="ldf-field-label">{t('workflow.ldf.mcuClockHz')}</span>
             <SelectField
               ariaLabel={t('workflow.ldf.mcuClockHz')}
+              disabled={commitBusy}
               value={request.mcuClockRef ?? ''}
               onValueChange={(value) => c.updateLdfImportRequest({ mcuClockRef: value || null })}
               options={[
@@ -353,6 +359,7 @@ export function LdfImportDialog({
             <span className="ldf-field-label">{t('workflow.ldf.ecucPduCollectionPath')}</span>
             <SelectField
               ariaLabel={t('workflow.ldf.ecucPduCollectionPath')}
+              disabled={commitBusy}
               value={request.ecucPduCollectionPath ?? ''}
               onValueChange={(value) =>
                 c.updateLdfImportRequest({ ecucPduCollectionPath: value || null })
@@ -370,6 +377,7 @@ export function LdfImportDialog({
             <label className="ldf-checkbox-row" style={{ marginTop: 18 }}>
               <input
                 type="checkbox"
+                disabled={commitBusy}
                 checked={Boolean(request.includeTrcv)}
                 onChange={(e) => c.updateLdfImportRequest({ includeTrcv: e.target.checked })}
               />
@@ -385,6 +393,7 @@ export function LdfImportDialog({
                 min={0}
                 max={65535}
                 className="mono"
+                disabled={commitBusy}
                 value={request.trcvChannelId ?? ''}
                 placeholder={String(preview?.candidates.suggestedTrcvChannelId ?? 0)}
                 onChange={(e) => {
@@ -660,6 +669,7 @@ export function LdfImportDialog({
                     <label className="ldf-checkbox-row" data-testid="ldf-partial-import-checkbox">
                       <input
                         type="checkbox"
+                        disabled={commitBusy}
                         checked={Boolean(request.allowPartialImport)}
                         onChange={(e) => {
                           const next = {

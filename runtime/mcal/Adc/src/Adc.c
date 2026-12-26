@@ -580,14 +580,8 @@ Adc_CompleteVirtualGroupConversion(Adc_GroupType Group)
                 }
                 adc_groups[slot].latest_sample_index  = write_idx;
                 adc_groups[slot].has_completed_sample = TRUE;
-                if (adc_groups[slot].samples_completed < cfg->stream_num_samples)
-                {
-                    adc_groups[slot].samples_completed = (uint16)((uint32)adc_groups[slot].samples_completed + 1u);
-                }
-                else
-                {
-                    adc_groups[slot].samples_completed = (uint16)(((uint32)write_idx + 1u) % stride);
-                }
+                /* Wrap the write index only. The last slot represents a full round even for a single sample. */
+                adc_groups[slot].samples_completed = (uint16)((uint32)write_idx + 1u);
                 if ((adc_groups[slot].samples_completed >= cfg->stream_num_samples) || (st == ADC_STREAM_COMPLETED))
                 {
                     adc_groups[slot].status = ADC_STREAM_COMPLETED;

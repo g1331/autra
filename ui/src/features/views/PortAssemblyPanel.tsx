@@ -21,6 +21,7 @@ import {
   Search,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
@@ -40,6 +41,7 @@ import { errorText } from '../../shared/ui/forms';
 import {
   endpointKey,
   findReplaceableConnector,
+  resolveEventBindingMode,
   shortPathName,
   suggestUniqueShortName,
   type AssemblyConnectorView,
@@ -1116,6 +1118,17 @@ export function PortAssemblyPanel({
                 <span className={`gw-pill ${model.stats.pendingCount > 0 ? 'warn' : 'ok'}`}>
                   {t('editor.sched.assembly.statPending', { count: model.stats.pendingCount })}
                 </span>
+                {model.stats.directlyInvokedEventCount > 0 ? (
+                  <span
+                    className="gw-pill neutral"
+                    data-testid="asm-stat-directly-invoked"
+                    title={t('editor.sched.master.directlyInvokedDesc')}
+                  >
+                    {t('editor.sched.assembly.statDirectlyInvoked', {
+                      count: model.stats.directlyInvokedEventCount,
+                    })}
+                  </span>
+                ) : null}
               </div>
             </div>
 
@@ -1774,12 +1787,15 @@ export function PortAssemblyPanel({
                     <div className="asm-related-chips">
                       {relatedEvents.map((ev) => {
                         const runnableShort = shortPathName(ev.runnable) || shortPathName(ev.event);
+                        const mode = resolveEventBindingMode(ev);
                         const bucketLabel =
                           ev.state === 'bound' && ev.task
                             ? shortPathName(ev.task)
-                            : ev.state === 'unbound'
-                              ? t('editor.sched.master.unboundLabel')
-                              : t('editor.sched.master.unknownLabel');
+                            : mode === 'directlyInvoked'
+                              ? t('editor.sched.master.directlyInvokedLabel')
+                              : mode === 'mustBind' && ev.state === 'unbound'
+                                ? t('editor.sched.master.unboundLabel')
+                                : t('editor.sched.master.unknownLabel');
                         return (
                           <button
                             key={`${ev.instance}::${ev.event}`}
@@ -1790,7 +1806,9 @@ export function PortAssemblyPanel({
                           >
                             {ev.state === 'bound' ? (
                               <Clock size={13} aria-hidden="true" />
-                            ) : ev.state === 'unbound' ? (
+                            ) : mode === 'directlyInvoked' ? (
+                              <Zap size={13} aria-hidden="true" />
+                            ) : mode === 'mustBind' && ev.state === 'unbound' ? (
                               <ListChecks size={13} aria-hidden="true" />
                             ) : (
                               <AlertTriangle size={13} aria-hidden="true" />
