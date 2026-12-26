@@ -1249,7 +1249,7 @@ test('Ctrl+P Quick Open jumps directly to a LIN frame in LinChannelPane, handles
       view.getByTestId('lin-frame-row-MirrorControlFrame').classList.contains('is-selected'),
     ).toBe(true),
   );
-}, 15_000);
+});
 
 function waitForDialog() {
   return waitFor(() => {
@@ -1311,7 +1311,7 @@ test('Ctrl+P Quick Open jumps to CAN signal with commFocus and ECUC object with 
   // Alt+Left returns back to Architecture
   fireEvent.keyDown(document.body, { key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
   await waitFor(() => expect(view.getByTestId('architecture-canvas')).toBeTruthy());
-}, 15_000);
+});
 
 test('Ctrl+P Quick Open opens source files with Alt+Left history and toggles command mode via > / Ctrl+K / Ctrl+P', async () => {
   const { view } = await openMockApp();
@@ -1350,7 +1350,7 @@ test('Ctrl+P Quick Open opens source files with Alt+Left history and toggles com
   // Switch to commands via Ctrl+K while palette is open
   fireEvent.keyDown(cmdInput, { key: 'k', code: 'KeyK', ctrlKey: true });
   expect(cmdPalette.dataset.paletteMode).toBe('commands');
-}, 15_000);
+});
 
 test('Ctrl+P Quick Open jumps to diagnostic DID, DTC/Dem event, 0x31 routine, and 0x27 security level with row highlight and Escape stability', async () => {
   const { view } = await openMockApp();
@@ -1430,7 +1430,7 @@ test('Ctrl+P Quick Open jumps to diagnostic DID, DTC/Dem event, 0x31 routine, an
         ?.getAttribute('data-highlighted'),
     ).toBe('true'),
   );
-}, 15_000);
+});
 
 test('Repeated Quick Open selection re-scrolls the highlighted diagnostic row and Alt+Left restores default did tab from unfocused diagnostics history', async () => {
   const { view } = await openMockApp();
@@ -1490,7 +1490,7 @@ test('Repeated Quick Open selection re-scrolls the highlighted diagnostic row an
       return clone.textContent.trim() === target || node.getAttribute('aria-label') === target;
     }) ?? null;
   expect(findTreeButton(treeAside, 'EcucValues.arxml')).toBeTruthy();
-}, 15_000);
+});
 
 test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work via physical code and respect inputs/modals', async () => {
   const { view } = await openMockApp();
@@ -1598,7 +1598,7 @@ test('Desktop shortcuts Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+,, Ctrl+N work vi
     expect.arrayContaining(['Ctrl+N', 'Ctrl+O', 'Ctrl+S', 'Ctrl+Shift+S', 'Ctrl+W', 'Ctrl+,']),
   );
   fireEvent.keyDown(fileMenu, { key: 'Escape' });
-}, 10_000);
+});
 
 test('Ctrl+S directly saves with toast and no modal; Ctrl+Shift+S opens Git Diff preview modal; clean save shows no-changes toast', async () => {
   const { view } = await openMockApp({ integrationCandidate: true, dirtyInitial: true });
@@ -1635,7 +1635,7 @@ test('Ctrl+S directly saves with toast and no modal; Ctrl+Shift+S opens Git Diff
     expect(infoToast.textContent).toContain(translate('workflow.save.noChanges'));
   });
   expect(native.invoke.mock.calls.filter(([cmd]) => cmd === 'save_integration')).toHaveLength(1);
-}, 10_000);
+});
 
 test('directSaveProject commits non-integration projects with returned revision and preserves save stage when clean', async () => {
   const stateRef = {

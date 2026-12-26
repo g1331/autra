@@ -247,8 +247,8 @@ async function openWorkbench(language) {
     return reply(null);
   });
   const view = render(React.createElement(App));
-  await waitFor(() => expect(view.getByRole('button', { name: translate('action.importArxml') })));
-  return view;
+  const importButton = await view.findByRole('button', { name: translate('action.importArxml') });
+  return { view, importButton };
 }
 
 beforeAll(async () => {
@@ -286,9 +286,9 @@ function expectLabelsMatchNames(container, where) {
 }
 
 async function importWorkbench(language) {
-  const view = await openWorkbench(language);
+  const { view, importButton } = await openWorkbench(language);
   expectLabelsMatchNames(view.container, 'new project');
-  fireEvent.click(view.getByRole('button', { name: translate('action.importArxml') }));
+  fireEvent.click(importButton);
   expectLabelsMatchNames(view.container, 'import');
   await act(async () => {
     fireEvent.click(view.getByRole('button', { name: translate('action.chooseArxml') }));
@@ -381,7 +381,6 @@ test.each(languages)(
     fireEvent.keyDown(palette, { key: 'Escape' });
     await waitFor(() => expect(palette.isConnected).toBe(false));
   },
-  10_000,
 );
 
 test.each(languages)(
@@ -455,5 +454,4 @@ test.each(languages)(
     for (const key of ['shell.delivery.output', 'shell.delivery.buildDirectory'])
       expect(view.getByRole('textbox', { name: translate(key) })).toBeTruthy();
   },
-  10_000,
 );
