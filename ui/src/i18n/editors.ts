@@ -687,7 +687,6 @@ export const editorResources: {
     'editor.comm.scaleReadonlyHint':
       '物理缩放系数、偏移与单位仅只读展示；工作台与交互测试台按原始整型值收发，导出 DBC 时完整保留换算元数据。',
     'editor.comm.frameCommentLabel': '报文说明',
-    'editor.comm.signalCommentLabel': '信号说明',
     'editor.comm.valueTableLabel': '枚举值',
     'editor.comm.valueTableCount': '{{count}} 枚举值',
     'editor.comm.commentExpand': '展开',
@@ -1310,7 +1309,6 @@ export const editorResources: {
     'editor.testbench.didRequestLabel': '请求',
     'editor.testbench.didResponseLabel': '响应',
     'editor.testbench.didPayloadLabel': '数据载荷',
-    'editor.testbench.didPayloadLengthLabel': '载荷长度',
     'editor.testbench.didBuildContext': '构建 #{{gen}}',
     'editor.testbench.didPendingRebuildHint':
       '当前已锁定 {{did}}（预期 {{len}}），该 DID 尚未包含在当前构建中，请先重新生成并构建虚拟 ECU。',
@@ -1922,7 +1920,6 @@ export const editorResources: {
     'editor.dbc.ecuNode': '本 ECU 节点',
     'editor.dbc.selectEcuNode': '请选择本 ECU 节点',
     'editor.dbc.encoding': '文件编码',
-    'editor.dbc.encodingDetected': '已识别：{{encoding}}',
     'editor.dbc.commentsPreviewHeading': '报文与信号注释预览',
     'editor.dbc.summary':
       '{{channels}} 路通道 · {{rxMessages}} Rx / {{txMessages}} Tx 报文 · {{rxSignals}} Rx / {{txSignals}} Tx 信号 · 发送周期 {{periodMs}} ms',
@@ -2813,7 +2810,6 @@ export const editorResources: {
     'editor.comm.scaleReadonlyHint':
       'Scale, offset, and unit are read-only metadata; workbench and testbench transmit raw integer values while DBC export preserves physical scaling.',
     'editor.comm.frameCommentLabel': 'Frame comment',
-    'editor.comm.signalCommentLabel': 'Signal comment',
     'editor.comm.valueTableLabel': 'Values',
     'editor.comm.valueTableCount': '{{count}} values',
     'editor.comm.commentExpand': 'Expand',
@@ -3475,7 +3471,6 @@ export const editorResources: {
     'editor.testbench.didRequestLabel': 'Request',
     'editor.testbench.didResponseLabel': 'Response',
     'editor.testbench.didPayloadLabel': 'Payload',
-    'editor.testbench.didPayloadLengthLabel': 'Payload length',
     'editor.testbench.didBuildContext': 'Build #{{gen}}',
     'editor.testbench.didPendingRebuildHint':
       'Locked to {{did}} (expected {{len}}). This DID is not in the current build yet; rebuild the virtual ECU first.',
@@ -4125,7 +4120,6 @@ export const editorResources: {
     'editor.dbc.ecuNode': 'Local ECU node',
     'editor.dbc.selectEcuNode': 'Select local ECU node',
     'editor.dbc.encoding': 'File encoding',
-    'editor.dbc.encodingDetected': 'Detected: {{encoding}}',
     'editor.dbc.commentsPreviewHeading': 'Message & signal comment preview',
     'editor.dbc.summary':
       '{{channels}} channel(s) · {{rxMessages}} Rx / {{txMessages}} Tx messages · {{rxSignals}} Rx / {{txSignals}} Tx signals · Tx period {{periodMs}} ms',
