@@ -314,36 +314,41 @@ class ExtendedFuzzTests(unittest.TestCase):
         targets = fuzz["strategy"]["matrix"]["target"]
         self.assertCountEqual(targets, ["project_import", "definition_extension", "cantp_receive", "dcm_request"])
         self.assertEqual(build["runs-on"], fuzz["runs-on"])
-        self.assertEqual(build["env"]["FUZZ_TARGET_TRIPLE"], fuzz["env"]["FUZZ_TARGET_TRIPLE"])
-        self.assertEqual(build["steps"][:4], fuzz["steps"][:4])
+        self.assertEqual(build["env"]["FUZZ_TARGET_TRIPLE"], "x86_64-unknown-linux-gnu")
+        self.assertEqual(build["steps"][0], fuzz["steps"][0])
+        self.assertEqual(build["steps"][2]["working-directory"], "fuzz")
+        self.assertEqual(build["steps"][2]["run"], "rustup toolchain install")
         self.assertEqual(build["steps"][3]["with"]["tool"], "cargo-fuzz@0.13.2")
-        compile_step, package, upload = build["steps"][4:]
-        self.assertEqual(compile_step["working-directory"], "fuzz")
-        self.assertIn(f"targets=({' '.join(targets)})", compile_step["run"])
-        self.assertIn('for target in "${targets[@]}"', compile_step["run"])
-        self.assertIn('cargo fuzz build --target "$FUZZ_TARGET_TRIPLE" "$target"', compile_step["run"])
-        self.assertIn('"$GITHUB_SHA" "${targets[@]}" > ../build/fuzz-build/manifest', compile_step["run"])
-        self.assertIn("tar --format=posix -cf build/fuzz-build/build.tar fuzz/target", package["run"])
+        package, upload = build["steps"][4:]
+        self.assertEqual(package["working-directory"], "fuzz")
+        self.assertIn(f"targets=({' '.join(targets)})", package["run"])
+        self.assertIn('for target in "${targets[@]}"', package["run"])
+        self.assertIn('cargo fuzz build --target "$FUZZ_TARGET_TRIPLE" "$target"', package["run"])
+        self.assertIn('"$GITHUB_SHA" "${targets[@]}" > ../build/fuzz-build/manifest', package["run"])
+        self.assertIn('tar -cf ../build/fuzz-build/build.tar -C "target/$FUZZ_TARGET_TRIPLE/release" "${targets[@]}"', package["run"])
         self.assertIn("artifact=fuzz-build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT", package["run"])
         self.assertTrue(upload["uses"].startswith("actions/upload-artifact@"))
         self.assertEqual(upload["with"]["retention-days"], 1)
         self.assertEqual(upload["with"]["path"], "build/fuzz-build")
         self.assertEqual(upload["with"]["name"], "${{ steps.package.outputs.artifact }}")
         self.assertEqual(build["outputs"]["artifact"], upload["with"]["name"])
-        download, verify = fuzz["steps"][4:6]
+        download, verify = fuzz["steps"][1:3]
+        for step in fuzz["steps"]:
+            self.assertNotRegex(step.get("run", ""), r"\b(?:cargo|rustup)\s")
+            self.assertNotIn(".cargo", step.get("with", {}).get("path", ""))
         self.assertTrue(download["uses"].startswith("actions/download-artifact@"))
         self.assertEqual(download["with"]["name"], "${{ needs.fuzz-build.outputs.artifact }}")
         self.assertEqual(download["with"]["path"], upload["with"]["path"])
         self.assertIn('[[ "${manifest[0]}" == "$GITHUB_SHA" ]] ||', verify["run"])
         self.assertIn('grep -Fxq -- "$TARGET" ||', verify["run"])
-        self.assertIn("tar -xf build/fuzz-build/build.tar", verify["run"])
-        self.assertIn('test -x "fuzz/target/$FUZZ_TARGET_TRIPLE/release/$TARGET" ||', verify["run"])
+        self.assertIn('tar -xf build/fuzz-build/build.tar -C build/fuzz-build "$TARGET"', verify["run"])
+        self.assertIn('test -x "build/fuzz-build/$TARGET" ||', verify["run"])
 
     def test_isolated_fuzz_budget_and_corpus(self):
         fuzz = self.jobs["fuzz"]
         self.assertEqual(fuzz["env"]["TARGET"], "${{ matrix.target }}")
         self.assertEqual(fuzz["env"]["FUZZ_SECONDS"], "900")
-        restore, run, crash, minimize, save = fuzz["steps"][6:]
+        restore, run, crash, minimize, save = fuzz["steps"][3:]
         for step, operation in ((restore, "restore"), (save, "save")):
             self.assertTrue(step["uses"].startswith(f"actions/cache/{operation}@"))
             self.assertEqual(step["with"]["path"], "build/fuzz-corpus")
@@ -351,15 +356,21 @@ class ExtendedFuzzTests(unittest.TestCase):
         self.assertEqual(restore["with"]["restore-keys"], "fuzz-corpus-${{ matrix.target }}-")
         self.assertIn('inputs=("corpus/$TARGET")', run["run"])
         self.assertIn('inputs+=("regressions/$TARGET")', run["run"])
-        self.assertIn('cargo fuzz run --target "$FUZZ_TARGET_TRIPLE" "$TARGET" "../build/fuzz-corpus/$TARGET" "${inputs[@]}"', run["run"])
-        self.assertIn('-max_total_time="$FUZZ_SECONDS" -timeout=60 -rss_limit_mb=4096', run["run"])
+        self.assertIn('mkdir -p "../build/fuzz-corpus/$TARGET" "artifacts/$TARGET"', run["run"])
+        for step in (run, minimize):
+            self.assertEqual(step["working-directory"], "fuzz")
+            self.assertIn('export ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}detect_odr_violation=0"', step["run"])
+            self.assertNotIn("UBSAN_OPTIONS", step["run"])
+            self.assertIn('"../build/fuzz-build/$TARGET" -artifact_prefix="$PWD/artifacts/$TARGET/"', step["run"])
+        self.assertIn('-max_total_time="$FUZZ_SECONDS" -timeout=60 -rss_limit_mb=4096 -print_final_stats=1', run["run"])
+        self.assertIn('"../build/fuzz-corpus/$TARGET" "${inputs[@]}"', run["run"])
         self.assertTrue(crash["uses"].startswith("actions/upload-artifact@"))
         self.assertEqual(crash["if"], "failure()")
         self.assertEqual(crash["with"]["path"], "fuzz/artifacts/${{ matrix.target }}")
         self.assertEqual(minimize["if"], "github.event_name == 'schedule' || github.ref == 'refs/heads/master'")
         self.assertEqual(save["if"], minimize["if"])
-        self.assertIn('cargo fuzz run --target "$FUZZ_TARGET_TRIPLE" "$TARGET"', minimize["run"])
-        self.assertIn("-set_cover_merge=1", minimize["run"])
+        self.assertIn('-set_cover_merge=1 "../build/fuzz-min/$TARGET" "../build/fuzz-corpus/$TARGET"', minimize["run"])
+        self.assertIn('mv "../build/fuzz-min/$TARGET" "../build/fuzz-corpus/$TARGET"', minimize["run"])
 
     def test_extended_result_requires_both_fuzz_jobs_when_selected(self):
         gate = self.jobs["result"]
