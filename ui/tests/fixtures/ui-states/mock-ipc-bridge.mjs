@@ -431,7 +431,7 @@ export function createMockIpcDispatcher(sessionConfig) {
       case 'list_dbc_channels':
         return reply(inputFp, state.dbcChannels);
 
-      case 'preview_dbc_delta':
+      case 'preview_dbc_delta_update':
         return reply(inputFp, state.dbcDeltaPreview);
 
       case 'probe_external_sdk':
