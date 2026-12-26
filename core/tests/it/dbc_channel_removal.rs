@@ -1318,3 +1318,114 @@ fn removing_lower_index_channel_warns_on_hand_authored_frame_and_compacts_driver
         );
     }
 }
+
+#[test]
+fn delta_removal_preserves_independent_cannm_ids_and_plan() {
+    let scratch = Scratch::new();
+    let sources = support::nm::sources(2, 2, false, false);
+    let mut workspace = open_workspace(
+        &scratch,
+        "nm-before",
+        sources
+            .iter()
+            .map(|s| (s.logical_path().to_owned(), s.bytes().to_vec())),
+    );
+    workspace.integration_plan().unwrap();
+    let req = DbcChannelAdditionRequest {
+        ecu_node: Some("Ecu".into()),
+        ..add_request("AppCan")
+    };
+    let bus = input("AppCan", BUS_A);
+    let add = workspace
+        .preview_dbc_channel_addition_text(&req, &bus)
+        .unwrap();
+    assert!(add.can_apply, "{:?}", add.findings);
+    workspace
+        .apply_dbc_channel_addition_text(&req, &bus, &add.revision)
+        .unwrap();
+
+    let mut files = workspace_files(&workspace);
+    let xml = files.get_mut("ecuc.arxml").unwrap();
+    let doc = Document::parse(xml).unwrap();
+    fn ids<'a>(doc: &'a Document<'a>, field: &str) -> Vec<roxmltree::Node<'a, 'a>> {
+        doc.descendants()
+            .filter(|n| {
+                n.has_tag_name("DEFINITION-REF") && n.text().is_some_and(|s| s.ends_with(field))
+            })
+            .map(|n| {
+                n.parent()
+                    .unwrap()
+                    .children()
+                    .find(|v| v.has_tag_name("VALUE"))
+                    .unwrap()
+            })
+            .collect::<Vec<_>>()
+    }
+    let handles = ids(&doc, "/CanIfRxPduId");
+    let last = handles.len() - 1;
+    // Put the DBC receive handle at zero, and move RxNm1 into the highest slot.
+    let mut edits = Vec::new();
+    for value in &handles {
+        let old = value.text().unwrap().parse::<usize>().unwrap();
+        let new = if old == last {
+            0
+        } else if old == 0 {
+            last - 1
+        } else if old == last - 1 {
+            last
+        } else {
+            continue;
+        };
+        edits.push((value.range(), new));
+    }
+    let nm = ids(&doc, "/CanNmRxPduId");
+    assert_eq!(nm.len(), 2);
+    for (id, value) in nm.iter().enumerate() {
+        edits.push((value.range(), id));
+    }
+    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
+    for (range, id) in edits {
+        xml.replace_range(range, &format!("<VALUE>{id}</VALUE>"));
+    }
+    let mut workspace = open_workspace(
+        &scratch,
+        "nm-remap",
+        files
+            .into_iter()
+            .map(|(path, xml)| (path, xml.into_bytes())),
+    );
+    workspace.integration_plan().unwrap();
+    let tx_only = input(
+        "AppCan",
+        &BUS_A.replace(
+            "BO_ 256 SpeedMsg: 8 Sensor\n SG_ SpeedKph : 0|16@1+ (1,0) [0|65535] \"\" Ecu\n",
+            "",
+        ),
+    );
+    let delta = workspace
+        .preview_dbc_delta_update_text("AppCan", &tx_only, Some("Ecu"))
+        .unwrap();
+    assert!(delta.can_apply, "{:?}", delta.conflicts);
+    workspace
+        .apply_dbc_delta_update_text("AppCan", &tx_only, Some("Ecu"), &delta.revision)
+        .unwrap();
+    let after = workspace_files(&workspace);
+    let doc = Document::parse(&after["ecuc.arxml"]).unwrap();
+    let remaining = ids(&doc, "/CanIfRxPduId");
+    assert_eq!(remaining.len(), last);
+    let moved = remaining.iter().find(|v| v.text() == Some("0")).unwrap();
+    assert!(
+        moved
+            .ancestors()
+            .find(|n| n.has_tag_name("ECUC-CONTAINER-VALUE"))
+            .unwrap()
+            .children()
+            .any(|c| c.has_tag_name("SHORT-NAME") && c.text() == Some("RxNm1"))
+    );
+    let nm_ids = ids(&doc, "/CanNmRxPduId")
+        .into_iter()
+        .map(|n| n.text().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(nm_ids, ["0", "1"]);
+    workspace.integration_plan().unwrap();
+}

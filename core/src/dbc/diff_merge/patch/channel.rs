@@ -297,7 +297,7 @@ impl CanIfHandleCompaction<'_, '_> {
                         })
                     && let Some(pdu) = child_text(reference, "VALUE-REF")
                 {
-                    remapped.insert(pdu.to_owned(), u32::from(new_id));
+                    remapped.insert(pdu.to_owned(), (u32::from(old_id), u32::from(new_id)));
                 }
                 used_handles.remove(&old_id);
                 used_handles.insert(new_id);
@@ -321,33 +321,60 @@ impl CanIfHandleCompaction<'_, '_> {
 
 #[test]
 fn compaction_syncs_cannm_by_pdu_reference() {
-    use crate::dbc::diff_merge::index::inspect_workspace_comm;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/component-pipeline/arxml");
-    let ws = crate::Workspace::open(
-        std::fs::read_dir(root)
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .collect(),
-    )
-    .unwrap();
-    let mut model = inspect_workspace_comm(&ws).unwrap();
-    model.files.push(("nm.arxml".into(),r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>NmRx</SHORT-NAME><DEFINITION-REF>/CanNm/CanNmRxPdu</DEFINITION-REF>
-    <PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF>/CanNmRxPduId</DEFINITION-REF><VALUE>1</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>
-    <REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF>/CanNmRxPduRef</DEFINITION-REF><VALUE-REF>/Configuration/EcuC/Config/Pdus/DiagRequestPdu</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#.into()));
-    let docs: Vec<_> = model
-        .files
+    check_rx_compaction([1, 2], [1, 0]);
+}
+
+#[test]
+fn compaction_preserves_decoupled_cannm_ids() {
+    check_rx_compaction([0, 1], [0, 1]);
+    check_rx_compaction([0, 2], [0, 2]);
+}
+
+#[cfg(test)]
+fn check_rx_compaction(before: [u16; 2], expected: [u16; 2]) {
+    use crate::dbc::diff_merge::index::{index_documents, resolve_index};
+    fn rx(kind: &str, name: &str, id: u16, pdu: &str) -> String {
+        let (def, field) = if kind == "CanIf" {
+            ("CanIf/CanIfInitCfg/CanIfRxPduCfg", "CanIfRxPdu")
+        } else {
+            ("CanNm/CanNmRxPdu", "CanNmRxPdu")
+        };
+        format!(
+            r#"<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF>/{def}</DEFINITION-REF>
+        <PARAMETER-VALUES><ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF>/{field}Id</DEFINITION-REF><VALUE>{id}</VALUE></ECUC-NUMERICAL-PARAM-VALUE></PARAMETER-VALUES>
+        <REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF>/{field}Ref</DEFINITION-REF><VALUE-REF>/Pdus/{pdu}</VALUE-REF></ECUC-REFERENCE-VALUE></REFERENCE-VALUES></ECUC-CONTAINER-VALUE>"#
+        )
+    }
+    let canif = format!(
+        "<Root>{}{}{}</Root>",
+        rx("CanIf", "AppRx", 0, "App"),
+        rx("CanIf", "NmRx0", 1, "Nm0"),
+        rx("CanIf", "NmRx1", 2, "Nm1")
+    );
+    let nm = |ids: [u16; 2]| {
+        format!(
+            "<Root>{}{}</Root>",
+            rx("CanNm", "Ch0", ids[0], "Nm0"),
+            rx("CanNm", "Ch1", ids[1], "Nm1")
+        )
+    };
+    let files = vec![
+        ("canif.arxml".into(), canif),
+        ("nm.arxml".into(), nm(before)),
+    ];
+    let docs: Vec<_> = files
         .iter()
         .map(|(_, xml)| roxmltree::Document::parse(xml).unwrap())
         .collect();
+    let model = resolve_index(index_documents(&files, &docs), files.clone());
     let lookups: Vec<_> = docs.iter().map(DocLookup::new).collect();
     let mut patches = BTreeMap::new();
-    let mut used = BTreeSet::from([1]);
+    let mut used = BTreeSet::from([1, 2]);
     CanIfHandleCompaction {
         model: &model,
         doc_lookups: &lookups,
         target_channel_name: "Host",
-        removed_paths: &BTreeSet::new(),
+        removed_paths: &BTreeSet::from(["/AppRx".into()]),
         renumbered_other_channels: BTreeSet::new(),
     }
     .compact(
@@ -356,12 +383,11 @@ fn compaction_syncs_cannm_by_pdu_reference() {
         "/CanIfRxPduId",
         &mut patches,
     );
-    assert_eq!(used, BTreeSet::from([0]));
-    let idx = docs.len() - 1;
+    assert_eq!(used, BTreeSet::from([0, 1]));
     let updated = patches
-        .remove(&idx)
+        .remove(&1)
         .unwrap_or_default()
-        .apply_to(&model.files[idx].1)
+        .apply_to(&files[1].1)
         .unwrap();
-    assert!(updated.contains("<VALUE>0</VALUE>"));
+    assert_eq!(updated, nm(expected));
 }

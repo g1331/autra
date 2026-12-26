@@ -2612,6 +2612,33 @@ SIG_VALTYPE_ 321 CmdAngle : 1;
         2
     );
 
+    let extract = saved
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("extract.arxml"))
+        .unwrap()
+        .after
+        .as_deref()
+        .unwrap();
+    let doc = roxmltree::Document::parse(extract).unwrap();
+    for name in ["AxleSpeedSignalPort", "AxleTempSignalPort"] {
+        let port = doc
+            .descendants()
+            .find(|n| {
+                n.has_tag_name("I-SIGNAL-PORT")
+                    && n.children()
+                        .any(|c| c.has_tag_name("SHORT-NAME") && c.text() == Some(name))
+            })
+            .unwrap();
+        assert_eq!(
+            port.children()
+                .find(|n| n.has_tag_name("TIMEOUT"))
+                .unwrap()
+                .text(),
+            Some("0.08"),
+            "{name}"
+        );
+    }
     // Structural SIG_GROUP_ change via diff-merge: include StatusFlag into AxleGroup.
     let regrouped_dbc = in_place_dbc.replace(
         "SIG_GROUP_ 320 AxleGroup 1 : AxleSpeed AxleTemp;",

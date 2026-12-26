@@ -152,6 +152,7 @@ struct EnvDataSpec {
 struct DidSignalDop {
     name: String,
     offset: u16,
+    byte_length: u32,
     dop_id: String,
 }
 
@@ -507,7 +508,7 @@ impl Emitter {
         id
     }
 
-    fn add_did_signal_dop(&mut self, did: &OdxDid, sig: &OdxDidSignal) -> String {
+    fn add_did_signal_dop(&mut self, did: &OdxDid, sig: &OdxDidSignal) -> (String, u32) {
         let stem = format!("DID_{:04X}_{}", did.id, sig.short_name);
         let id = self.ids.alloc("DOP", &stem);
         let short_name = sanitize_short_name(&stem);
@@ -537,7 +538,7 @@ impl Emitter {
             phys_min: sig.phys_min.clone(),
             phys_max: sig.phys_max.clone(),
         });
-        id
+        (id, bit_length.div_ceil(8))
     }
 
     fn build_all(&mut self, model: &OdxModel) {
@@ -729,13 +730,14 @@ impl Emitter {
             let mut signal_dops: Vec<(&OdxDidSignal, String)> =
                 Vec::with_capacity(did.signals.len());
             for sig in &did.signals {
-                let dop_id = self.add_did_signal_dop(did, sig);
+                let (dop_id, byte_length) = self.add_did_signal_dop(did, sig);
                 self.did_signal_dops
                     .entry(did.id)
                     .or_default()
                     .push(DidSignalDop {
                         name: sig.short_name.clone(),
                         offset: sig.byte_offset,
+                        byte_length,
                         dop_id: dop_id.clone(),
                     });
                 signal_dops.push((sig, dop_id));
@@ -1449,12 +1451,15 @@ impl Emitter {
                                 vec![DidSignalDop {
                                     name: ff_did.short_name.clone(),
                                     offset: 0,
+                                    byte_length: u32::from(ff_did.byte_length.max(1)),
                                     dop_id,
                                 }],
                             );
                         }
                         let signals = &self.did_signal_dops[&ff_did.did];
+                        let mut span = u32::from(ff_did.byte_length);
                         for signal in signals {
+                            span = span.max(u32::from(signal.offset) + signal.byte_length);
                             let mut name = ff_did.short_name.clone();
                             if signals.len() > 1 {
                                 name.push('_');
@@ -1474,7 +1479,7 @@ impl Emitter {
                                 },
                             });
                         }
-                        cursor = cursor.saturating_add(u32::from(ff_did.byte_length));
+                        cursor = cursor.saturating_add(span);
                     }
                     let env_stem = format!("FreezeFrame_{:06X}_{}", dtc.dtc_code, dtc.event_name);
                     let env_id = self.ids.alloc("ENVD", &env_stem);
@@ -3437,6 +3442,17 @@ fn esc_attr(raw: &str) -> String {
 
 #[test]
 fn freeze_frame_signals_reuse_all_dops_at_did_offsets() {
+    check_freeze_frame_positions(3, "3");
+    check_freeze_frame_positions(6, "6");
+}
+
+#[test]
+fn freeze_frame_short_dem_length_does_not_overlap_next_did() {
+    check_freeze_frame_positions(1, "3");
+}
+
+#[cfg(test)]
+fn check_freeze_frame_positions(declared: u16, next: &str) {
     use super::extract::{OdxDem, OdxFreezeFrameDid};
     let signal = |name: &str, byte_offset| OdxDidSignal {
         short_name: name.into(),
@@ -3484,7 +3500,7 @@ fn freeze_frame_signals_reuse_all_dops_at_did_offsets() {
                     OdxFreezeFrameDid {
                         did: 123,
                         short_name: "Pair".into(),
-                        byte_length: 3,
+                        byte_length: declared,
                     },
                     OdxFreezeFrameDid {
                         did: 124,
@@ -3507,7 +3523,7 @@ fn freeze_frame_signals_reuse_all_dops_at_did_offsets() {
         .filter(|n| n.has_tag_name("BYTE-POSITION"))
         .filter_map(|n| n.text())
         .collect();
-    assert_eq!(positions, ["0", "2", "3"]);
+    assert_eq!(positions, ["0", "2", next]);
     let refs: BTreeSet<_> = env
         .descendants()
         .filter(|n| n.has_tag_name("DOP-REF"))
