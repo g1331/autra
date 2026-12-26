@@ -342,13 +342,16 @@ def check_depfile_host_leaks(deps: dict[str, list[str]]) -> list[HeaderLeak]:
     return leaks
 
 
+TARGET_SOURCE_SUFFIXES = frozenset({".c", ".h", ".inc"})
+
+
 def scan_source_includes(
     paths: Sequence[Path], *, root: Path = ROOT
 ) -> list[HeaderLeak]:
-    """Static `#include` scan over C/H files for forbidden POSIX/Win32/host headers."""
+    """Static `#include` scan over C/H/INC files for forbidden POSIX/Win32/host headers."""
     leaks: list[HeaderLeak] = []
     for path in sorted(paths, key=lambda item: item.as_posix()):
-        if not path.is_file() or path.suffix not in {".c", ".h"}:
+        if not path.is_file() or path.suffix not in TARGET_SOURCE_SUFFIXES:
             continue
         try:
             rel = path.resolve().relative_to(root.resolve()).as_posix()
@@ -973,12 +976,12 @@ def collect_target_source_paths(gendata_dir: Path | None) -> list[Path]:
         DEFAULT_BAREMETAL_DIR,
     ):
         if base.is_dir():
-            paths.extend(p for p in base.rglob("*") if p.is_file() and p.suffix in {".c", ".h"})
+            paths.extend(p for p in base.rglob("*") if p.is_file() and p.suffix in TARGET_SOURCE_SUFFIXES)
     if gendata_dir is not None and (gendata_dir / "generated").is_dir():
         paths.extend(
             p
             for p in (gendata_dir / "generated").rglob("*")
-            if p.is_file() and p.suffix in {".c", ".h", ".inc"}
+            if p.is_file() and p.suffix in TARGET_SOURCE_SUFFIXES
         )
     return sorted(set(paths))
 
