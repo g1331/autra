@@ -1223,3 +1223,14 @@ describe('Gateway authoring from the communication matrix', () => {
     expect(body.getByTestId('gw-other-routes-table').textContent).toContain('ComSpeedRx');
   });
 });
+
+test('fallback gateway preserves standard and extended hex CAN identifiers', () => {
+  const frames = ['0x123', '0x18FEF100', '123bad'].map((canIdRaw, i) => ({
+    id: String(i),
+    canIdRaw,
+    idType: i === 1 ? '29-bit' : '11-bit',
+    signals: [],
+  }));
+  const model = buildGatewayViewModel(null, null, null, [], frames);
+  expect(model.pdurEndpoints.map((pdu) => pdu.canId)).toEqual([0x123, 0x18fef100, null]);
+});

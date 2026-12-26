@@ -702,21 +702,20 @@ export function buildDiagnosticsHandlers() {
     diagnostic_defaults: ({ inputFp, reply }) =>
       reply(inputFp, {
         did: 0xf195,
-        routine: 0x0201,
         securityLevel: 2,
-        demEventId: 3,
-        dtcValue: 0x120003,
-        nvmBlockId: 5,
-        nvmBaseNumber: 8,
+        eventId: 3,
+        blockId: 5,
+        bufferBytes: 256,
+        datasetSelectionBits: 1,
       }),
     preview_diagnostic_change: ({ args, inputFp, reply }) => {
       const req = args.request || {};
       const name = req.did?.name || req.createDid?.name || 'DID_F195_SwVersion';
       return reply(inputFp, {
         revision: 'diag-preview-1',
-        canApply: true,
-        summary: `Create ${name}`,
-        issues: [],
+        path: `/Configuration/Dcm/Dids/${name}`,
+        removed: [],
+        references: [],
         files: [
           {
             path: 'ecuc_dcm.arxml',

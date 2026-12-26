@@ -315,10 +315,18 @@ function tokenizeXmlLine(line: string): SyntaxToken[] {
   return tokens;
 }
 
+const SPACED_C_DEREF_STATEMENT =
+  /^\*\s+(?:\*|\(|[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\[[^\]]*\])*)\s*(?:[+\-*/%&|^]?=|<<=|>>=|\+\+|--).*;\s*$/;
+
 function tokenizeCLine(line: string): SyntaxToken[] {
   const tokens: SyntaxToken[] = [];
   const trimmed = line.trimStart();
-  if (trimmed.startsWith('*') || trimmed.startsWith('*/')) {
+  // Virtual rows have no preceding comment state. Treat star-prefixed prose
+  // and banners as comments unless the line looks like a dereference statement.
+  if (
+    /^\*(?:\/|$)/.test(trimmed) ||
+    (/^\*\s+/.test(trimmed) && !SPACED_C_DEREF_STATEMENT.test(trimmed))
+  ) {
     return [{ kind: 'comment', text: line }];
   }
   if (trimmed.startsWith('#')) {

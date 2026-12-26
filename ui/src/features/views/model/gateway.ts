@@ -15,7 +15,7 @@ import type {
   PduRGatewayRouteProjection,
   ProjectProjection,
 } from '../../../ipc/types';
-import { formatHexIdentifier } from '../bitLayout';
+import { formatHexIdentifier, parseNonNegativeInt } from '../bitLayout';
 import type { CommFrameView } from './communication';
 import type { CommChannelInfo } from './canChannels';
 import {
@@ -832,8 +832,7 @@ export function buildGatewayViewModel(
   for (const frame of frames) {
     const ch = chSummaries.find((c) => c.id === frame.channelId);
     const dir: GatewayDirection = frame.direction === 'RX' ? 'rx' : 'tx';
-    const canIdNum = Number.parseInt(frame.canIdRaw, 10);
-    const canId = Number.isFinite(canIdNum) ? canIdNum : null;
+    const canId = parseNonNegativeInt(frame.canIdRaw);
     const idFormat: GatewayIdFormat = frame.idType === '29-bit' ? 'extended' : 'standard';
     const obj = frame.objectId ? lookup.objectById.get(frame.objectId) : null;
     const canIfPath = obj?.path ?? frame.id;

@@ -1146,3 +1146,15 @@ describe('#1077: OsekNm workbench model & CommunicationNmPanel', () => {
     expect(ctrlB.selectObject).toHaveBeenCalledWith('nm-ch-1');
   });
 });
+
+test.each(['', '-1'])('OsekNm rejects a mask with invalid receive ID "%s"', (rxMaskCanId) => {
+  const projection = buildOsekNmDualProjection({
+    rxFilterMode: 'mask',
+    rxMaskCanId,
+    rxMaskValue: '0x700',
+  });
+  const comm = buildCommunicationModel(projection, null, [], new Map(), {});
+  const diag = buildDiagnosticsModel(projection, null, []);
+  const nm = buildNetworkManagementModel(projection, null, [], comm, diag);
+  expect(nm.byChannelId.CanCh1.osekNm.rxFilterIssue).toBe('mask_invalid');
+});

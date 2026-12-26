@@ -1052,7 +1052,14 @@ function computeNetworkManagementModel(
         }
       }
     } else if (rxFilterKind === 'mask') {
-      if (rxFilterMask === null || rxFilterMask <= 0 || rxFilterMask > rxMaxCanId) {
+      if (
+        rxFilterLower === null ||
+        rxFilterLower < 0 ||
+        rxFilterLower > rxMaxCanId ||
+        rxFilterMask === null ||
+        rxFilterMask <= 0 ||
+        rxFilterMask > rxMaxCanId
+      ) {
         rxFilterIssue = 'mask_invalid';
       } else {
         const wildcard = ~rxFilterMask & rxMaxCanId;
@@ -1061,8 +1068,7 @@ function computeNetworkManagementModel(
           rxFilterIssue = 'mask_invalid';
         } else if (
           baseIdValue !== null &&
-          ((rxFilterLower !== null && rxFilterLower !== baseIdValue) ||
-            (baseIdValue & wildcard) !== 0)
+          (rxFilterLower !== baseIdValue || (baseIdValue & wildcard) !== 0)
         ) {
           rxFilterIssue = 'base_mismatch';
         } else if (baseIdValue !== null && rxMaxCanId - baseIdValue < wildcard) {

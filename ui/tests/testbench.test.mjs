@@ -2009,3 +2009,40 @@ describe('Virtual ECU Testbench', () => {
     },
   );
 });
+
+test('wide integer byte highlights follow Intel and Motorola bit positions', () => {
+  const frame = { fd: true, dlc: 12, frameOffset: 1, pduLength: 10 };
+  for (const bigEndian of [false, true]) {
+    for (const bitLength of [40, 64]) {
+      const sig = { nativeType: 'uint64', bigEndian, startBit: bigEndian ? 6 : 1, bitLength };
+      expect(signalByteIndices(frame, sig)).toEqual(
+        Array.from({ length: bitLength / 8 + 1 }, (_, i) => i + 1),
+      );
+    }
+  }
+});
+
+test('raw CAN shows and sends the resolved controller after catalog changes', () => {
+  const makeController = (channels) =>
+    mockController({
+      workspace: mockWorkspace({ dirty: false }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      testbenchSnapshot: runningSnapshot({ catalog: { ...sampleCatalog, channels } }),
+    });
+  const view = render(
+    React.createElement(TestbenchView, { controller: makeController(sampleCatalog.channels) }),
+  );
+  fireEvent.click(view.getByRole('tab', { name: /自定义原始帧|Custom raw frame/ }));
+  const controller = makeController([
+    { ...sampleCatalog.channels[0], controllerId: 7, name: 'CAN7' },
+  ]);
+  view.rerender(React.createElement(TestbenchView, { controller }));
+  fireEvent.click(view.getByTestId('tb-send-raw-btn'));
+  expect(controller.sendVirtualEcuCan).toHaveBeenCalledWith(
+    expect.objectContaining({ channelId: 7 }),
+  );
+  expect(view.getByRole('combobox', { name: /目标通道|Channel/ }).textContent).toContain('CAN7');
+  view.rerender(React.createElement(TestbenchView, { controller: makeController([]) }));
+  expect(view.getByTestId('tb-send-raw-btn').disabled).toBe(true);
+});
