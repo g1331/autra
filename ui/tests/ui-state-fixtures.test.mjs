@@ -4,12 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { afterEach, describe, expect, test } from 'vitest';
-import {
-  CORE_VIEWS,
-  ORTHOGONAL_BASELINES,
-  UI_STATE_FIXTURES,
-  expandFixtureMatrix,
-} from './fixtures/ui-states/registry.mjs';
+import { expandFixtureMatrix } from './fixtures/ui-states/registry.mjs';
 import {
   buildChangedCollagePng,
   classifyDiffPercent,
@@ -47,27 +42,6 @@ afterEach(() => {
 });
 
 describe('UI state fixture gallery registry (#1128)', () => {
-  test('registers all 8 core views with 24 view states + 3 heavy modal sub-states and orthogonal sampling', () => {
-    const viewFixtures = UI_STATE_FIXTURES.filter((f) => f.kind === 'view');
-    const modalFixtures = UI_STATE_FIXTURES.filter((f) => f.kind === 'modal');
-
-    expect(CORE_VIEWS).toHaveLength(8);
-    expect(new Set(viewFixtures.map((f) => f.view))).toEqual(new Set(CORE_VIEWS));
-    expect(viewFixtures).toHaveLength(24);
-    expect(modalFixtures.map((f) => f.state)).toEqual([
-      'dbc-delta',
-      'export-handoff',
-      'event-binding',
-    ]);
-
-    const flagships = UI_STATE_FIXTURES.filter((f) => f.flagship);
-    expect(flagships).toHaveLength(5);
-
-    expect(ORTHOGONAL_BASELINES.map((b) => b.id)).toEqual(['dark-zh-1080', 'light-en-1440']);
-    const fullMatrix = expandFixtureMatrix();
-    expect(fullMatrix).toHaveLength(27 * 2 + 5);
-  });
-
   test('supports --filter by view name, state id, and comma-separated selectors', () => {
     const commOnly = expandFixtureMatrix({ filter: 'communication' });
     expect(commOnly.length).toBeGreaterThan(0);

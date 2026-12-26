@@ -121,7 +121,9 @@ fn ldf_import_auto_creates_comm_channel_commits_atomically_and_undoes_in_one_ste
     // Apply with bad revision must fail without mutating workspace
     let bad_err = apply_ldf_workspace_import(&mut ws, &req, "wrong-revision")
         .expect_err("stale revision must fail");
-    assert!(!format!("{bad_err:?}").is_empty());
+    assert!(
+        matches!(bad_err, autosar_config_core::LocalizedText::Message(message) if message.key == "backend.ldf.preview_stale")
+    );
     assert_eq!(ws.view().files.len(), initial_files);
     assert!(!ws.view().dirty);
 
@@ -168,15 +170,13 @@ fn ldf_import_auto_creates_comm_channel_commits_atomically_and_undoes_in_one_ste
     assert_eq!(reopened_proj.channels[0].frames.len(), ch.frames.len());
 
     // Single-step global Undo removes newly added files and reverts modified files
-    let undone = ws.undo().expect("undo LDF import");
-    assert!(!format!("{undone:?}").is_empty());
+    ws.undo().expect("undo LDF import");
     assert_eq!(ws.view().files.len(), initial_files);
     let after_undo_proj = project_lin_communication(&ws, None).expect("proj after undo");
     assert!(after_undo_proj.channels.is_empty());
 
     // Single-step Redo restores the full LIN stack
-    let redone = ws.redo().expect("redo LDF import");
-    assert!(!format!("{redone:?}").is_empty());
+    ws.redo().expect("redo LDF import");
     let after_redo_proj = project_lin_communication(&ws, None).expect("proj after redo");
     assert_eq!(after_redo_proj.channels.len(), 1);
 }
@@ -298,7 +298,9 @@ fn lin_schedule_edit_supports_same_frame_multi_slot_bounds_and_equivalent_no_dir
         },
     )
     .expect_err("NULL_SCHEDULE must be read-only");
-    assert!(!format!("{null_err:?}").is_empty());
+    assert!(
+        matches!(null_err, autosar_config_core::LocalizedText::Message(message) if message.key == "backend.lin.projection.readonly_null_schedule")
+    );
 
     // Equivalent delay (10 ms already configured as 0.01s) produces no changes and does NOT dirty workspace
     let first_entry = &normal.entries[0];
@@ -328,7 +330,9 @@ fn lin_schedule_edit_supports_same_frame_multi_slot_bounds_and_equivalent_no_dir
             },
         )
         .expect_err("delay outside 1..=255 must fail");
-        assert!(!format!("{err:?}").is_empty());
+        assert!(
+            matches!(err, autosar_config_core::LocalizedText::Message(message) if message.key == "backend.lin.schedule.invalid_delay_range")
+        );
     }
 
     // Add duplicate frame slot (same frame in 2 slots) and delete only the added slot independently

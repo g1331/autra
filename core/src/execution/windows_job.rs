@@ -262,8 +262,8 @@ impl ProcessTree {
         }
         Ok(tree)
     }
-    pub(super) fn job(&self) -> Arc<OwnedHandle> {
-        Arc::clone(&self.job)
+    pub(super) fn job(&self) -> std::sync::Weak<OwnedHandle> {
+        Arc::downgrade(&self.job)
     }
     pub(super) fn record_start(&mut self, stderr: &std::path::Path) {
         self.evidence = Some(evidence::Evidence::new(evidence::result_path(stderr)));

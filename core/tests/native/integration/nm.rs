@@ -616,13 +616,14 @@ impl InteractiveEcu {
         use std::io::{BufRead, Write};
         use std::process::{Command, Stdio};
         fs::create_dir_all(workdir).unwrap();
-        let mut child = Command::new(binary)
-            .current_dir(workdir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        let mut child = super::tooling::spawn_command_retry_busy(
+            Command::new(binary)
+                .current_dir(workdir)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null()),
+        )
+        .unwrap();
         let mut stdin = child.stdin.take().unwrap();
         let mut stdout = std::io::BufReader::new(child.stdout.take().unwrap());
         stdin.write_all(b"PROTOCOL HostBatchV3\n").unwrap();

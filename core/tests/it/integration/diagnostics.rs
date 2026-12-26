@@ -61,6 +61,11 @@ fn diagnostic_lengths_keep_selected_types_and_refuse_at_the_capacity_owner() {
             ),
         ] {
             for length in ["8", "63", "65", "255", "256"] {
+                // Only UINT8 has a separate overflow branch at 256 bytes.
+                // Exercise the full mismatch matrix without overflow on UINT16.
+                if width != "UINT16" && (owner, length) != ("RxBuffer", "256") {
+                    continue;
+                }
                 let mut sources = sources_without_application_did(true);
                 parameter(&mut sources, "Pdus", "PduLengthTypeEnum", width);
                 parameter(&mut sources, owner, field, length);

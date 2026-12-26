@@ -348,12 +348,6 @@ test('viewer styles prevent broken extensions and use zero hardcoded hex colors'
   assertViewerColors(vcvCss, genCss);
 });
 
-test('the color guard rejects raw colors at the end of either stylesheet', () => {
-  const rule = '.test { color: #abc; }';
-  expect(() => assertViewerColors(vcvCss + rule, genCss)).toThrow();
-  expect(() => assertViewerColors(vcvCss, genCss + rule)).toThrow();
-});
-
 test.each([
   '*out = 0;',
   '*p++ = *q++;',

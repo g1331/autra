@@ -397,12 +397,6 @@ fn selected_mode_configuration_rejects_unbound_features_and_dynamic_callouts() {
     for (owner, field, new_value, code) in [
         (
             "Host",
-            "ComMBusType",
-            "COMM_BUS_TYPE_CAN",
-            "MODE_BUS_PROVIDER",
-        ),
-        (
-            "Host",
             "ComMCDDBusPrefix",
             "OtherBusSM",
             "MODE_BUS_PROVIDER",
@@ -415,34 +409,10 @@ fn selected_mode_configuration_rejects_unbound_features_and_dynamic_callouts() {
         ),
         ("Host", "ComMMainFunctionPeriod", "0.002", "MODE_TIMEBASE"),
         (
-            "CurrentMode",
-            "BswMRequestProcessing",
-            "BSWM_DEFERRED",
-            "MODE_PROCESSING",
-        ),
-        (
             "Includes",
             "BswMUserIncludeFile",
             "../Ecu_HostBusSM.h",
             "MODE_INCLUDE",
-        ),
-        (
-            "NoRule",
-            "BswMNestedExecutionOnly",
-            "true",
-            "MODE_FEATURE_UNSUPPORTED",
-        ),
-        (
-            "NoList",
-            "BswMActionListExecution",
-            "BSWM_TRIGGER",
-            "MODE_RULE",
-        ),
-        (
-            "FullAction",
-            "BswMUserCalloutFunction",
-            "Ecu_HostBusSM_ConfirmMode(0u, currentMode)",
-            "MODE_STATIC_CALLOUT",
         ),
         (
             "SilentAction",

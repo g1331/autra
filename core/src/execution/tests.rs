@@ -404,6 +404,29 @@ fn tool_completion_reclaims_members_preserves_exit_and_keeps_sibling_alive() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn reused_owner_releases_jobs_after_completion_and_drop() {
+    let owner = ProcessOwner::new().unwrap();
+    let fixture = Fixture::new();
+    let spawn = || {
+        owner
+            .spawn(fixture.spec("normal", Duration::from_secs(8)), None)
+            .unwrap()
+    };
+    let mut completed = spawn();
+    assert!(completed.wait().unwrap().success());
+    assert!(owner.jobs.lock()[0].upgrade().is_none());
+    assert!(!completed.is_running().unwrap());
+    assert!(completed.wait().is_err());
+
+    let next = spawn();
+    assert_eq!(owner.jobs.lock().len(), 1);
+    assert!(owner.jobs.lock()[0].upgrade().is_some());
+    drop(next);
+    assert!(owner.jobs.lock()[0].upgrade().is_none());
+}
+
 #[test]
 fn root_cancel_closes_its_scopes_and_rejects_launch_without_touching_other_owner() {
     let owner = ProcessOwner::new().unwrap();

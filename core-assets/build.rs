@@ -187,6 +187,13 @@ fn add_unity(root: &Path) -> BTreeMap<String, String> {
     files
 }
 
+fn write_if_changed(path: PathBuf, contents: String) -> std::io::Result<()> {
+    if fs::read(&path).is_ok_and(|old| old == contents.as_bytes()) {
+        return Ok(());
+    }
+    fs::write(path, contents)
+}
+
 fn main() {
     let crate_dir =
         PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
@@ -241,5 +248,5 @@ fn main() {
         .expect("write embedded unity asset row");
     }
     output.push_str("];\n");
-    fs::write(out.join("asset_index.rs"), output).expect("write embedded asset index");
+    write_if_changed(out.join("asset_index.rs"), output).expect("write embedded asset index");
 }

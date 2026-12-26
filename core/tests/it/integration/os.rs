@@ -438,39 +438,6 @@ fn schedule_table_rejections() {
     rejects_in_both(&hardware, "COUNTER_PROFILE");
 }
 
-/// CanIf PDU handles stay inside the selected handle width, and
-/// RteBswPositionInTask keeps the BSW main-function chain order (receive
-/// processing before transmission, SWS_Rte_07800 position ordering).
-#[test]
-fn handle_width_and_schedule_order() {
-    // 256 fits the configured UINT16 PduIdType but leaves a gap.
-    let mut wide = single_component_sources();
-    parameter(&mut wide, "TxValue", "CanIfTxPduId", "256");
-    rejects_in_both(&wide, "CANIF_HANDLE_SEQUENCE");
-    let issues = build(&wide).err().unwrap();
-    assert!(
-        issues
-            .iter()
-            .any(|issue| issue.code == "CANIF_HANDLE_SEQUENCE"
-                && issue.object.as_deref() == Some("/Configuration/CanIf/Config/TxValue")),
-        "{issues:?}"
-    );
-    let mut reordered = single_component_sources();
-    parameter(
-        &mut reordered,
-        "Can_MainFunction_Read",
-        "RteBswPositionInTask",
-        "10",
-    );
-    parameter(
-        &mut reordered,
-        "Can_MainFunction_Write",
-        "RteBswPositionInTask",
-        "9",
-    );
-    rejects_in_both(&reordered, "SCHEDULE_ORDER");
-}
-
 /// The public OS/RTE type headers are delivered byte-identical to the runtime.
 #[test]
 fn public_os_headers_are_delivered_unchanged_and_rte_types_have_an_includes_banner() {

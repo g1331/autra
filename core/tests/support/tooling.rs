@@ -1,3 +1,4 @@
+use autosar_config_core::execution::ProcessOwner;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -50,7 +51,19 @@ pub(crate) fn execution_settings() -> autosar_config_core::target::ExecutionSett
 /// the GCC sanitizers of the Linux sanitizer lane (`thread`, or
 /// `address,undefined`); each report then ends the program with an error.
 pub(crate) fn c_compiler() -> Command {
-    let mut command = Command::new(execution_settings().compiler);
+    let compiler = execution_settings().compiler;
+    let launcher = std::env::var("CMAKE_C_COMPILER_LAUNCHER").unwrap_or_default();
+    let mut parts = launcher
+        .split(';')
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let mut command = if let Some(program) = parts.next() {
+        let mut command = Command::new(program);
+        command.args(parts).arg(compiler);
+        command
+    } else {
+        Command::new(compiler)
+    };
     if let Some(kinds) = std::env::var_os("AUTOSAR_SANITIZE").filter(|kinds| !kinds.is_empty()) {
         let mut sanitize = std::ffi::OsString::from("-fsanitize=");
         sanitize.push(kinds);
@@ -148,7 +161,19 @@ pub(crate) fn cmake_executable() -> PathBuf {
 #[cfg(windows)]
 pub(crate) fn build_with_default_msvc(project: &Path) -> PathBuf {
     let cmake = cmake_executable();
-    for args in [&["-B", "build"][..], &["--build", "build"]] {
+    for args in [
+        &["-B", "build"][..],
+        &[
+            "--build",
+            "build",
+            "--config",
+            "Debug",
+            "--parallel",
+            "--target",
+            "ecu_host_batch",
+            "ecu_probe",
+        ],
+    ] {
         let result = Command::new(&cmake)
             .args(args)
             .current_dir(project)
@@ -345,7 +370,23 @@ pub(crate) fn run_public_command(
     name: &str,
     watchdog: Duration,
 ) -> Output {
-    use autosar_config_core::execution::{ProcessOwner, ProcessSpec, ProcessStatus};
+    run_public_command_with_owner(
+        &ProcessOwner::new().unwrap(),
+        command,
+        directory,
+        name,
+        watchdog,
+    )
+}
+
+pub(crate) fn run_public_command_with_owner(
+    owner: &ProcessOwner,
+    command: &mut Command,
+    directory: &Path,
+    name: &str,
+    watchdog: Duration,
+) -> Output {
+    use autosar_config_core::execution::{ProcessSpec, ProcessStatus};
     let program = match command.get_program().to_str() {
         Some("gcc") => execution_settings().compiler,
         Some("objdump") => execution_settings().objdump,
@@ -400,7 +441,6 @@ pub(crate) fn run_public_command(
         logs,
     )
     .unwrap();
-    let owner = ProcessOwner::new().unwrap();
     let result = owner.spawn(spec, None).unwrap().wait().unwrap();
     let stdout = fs::read(&result.stdout).unwrap();
     let stderr = fs::read(&result.stderr).unwrap();
@@ -436,4 +476,45 @@ pub(crate) fn run_public_command(
         stdout,
         stderr,
     }
+}
+
+/// Leave room for libtest peers that also compile or run timed native tests.
+pub(crate) fn compiler_workers() -> usize {
+    std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).clamp(1, 3))
+}
+
+/// Each worker owns its supervisor until all its commands have completed, including on unwind.
+pub(crate) fn parallel_checks<T: Sync>(
+    checks: &[T],
+    check: impl Fn(&ProcessOwner, usize, &T) + Sync,
+) {
+    let pending = std::sync::Mutex::new(checks.iter().enumerate());
+    std::thread::scope(|scope| {
+        for _ in 0..compiler_workers().min(checks.len()) {
+            scope.spawn(|| {
+                let owner = ProcessOwner::new().unwrap();
+                loop {
+                    let next = pending.lock().unwrap().next();
+                    let Some((index, item)) = next else { break };
+                    check(&owner, index, item);
+                }
+            });
+        }
+    });
+}
+
+/// A concurrent fork may briefly retain a writer until exec closes inherited descriptors.
+/// Retry only refused execs, never a child that has started.
+pub(crate) fn spawn_command_retry_busy(
+    command: &mut Command,
+) -> std::io::Result<std::process::Child> {
+    for delay in 2..=20 {
+        match command.spawn() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            result => return result,
+        }
+    }
+    command.spawn()
 }

@@ -18,6 +18,16 @@ from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
 
+def run_required_gate(required, needs):
+    return subprocess.run(
+        [sys.executable, "-c", required["steps"][0]["run"]],
+        env={**os.environ, "RESULTS": json.dumps(needs), "DRAFT": "false"},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
 class CiSelectionTests(unittest.TestCase):
     def test_native_producers_follow_shard_selection_and_are_required(self):
         workflow = (ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8")
@@ -41,6 +51,85 @@ class CiSelectionTests(unittest.TestCase):
             self.assertIn("--prebuilt-manifest build/native-harness/manifest.json", jobs[shard])
             self.assertNotIn("native-cargo-", jobs[shard])
             self.assertIn("ccache -z", jobs[shard])
+
+    def test_cargo_caches_restore_broadly_and_save_only_on_master_push(self):
+        workflow = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))
+        self.assertEqual(workflow["env"]["CARGO_INCREMENTAL"], "0")
+        jobs = workflow["jobs"]
+        for job, prefix in (
+            ("rust-core", "core-cargo-linux-"),
+            ("core-windows", "core-cargo-windows-"),
+            ("native-build-linux", "native-cargo-linux-"),
+            ("native-build-windows", "native-cargo-windows-"),
+            ("desktop-linux", "desktop-cargo-linux-"),
+            ("linux-it-export", "linux-it-export-cargo-linux-"),
+        ):
+            with self.subTest(job=job):
+                steps = jobs[job]["steps"]
+                restore, save = [s for s in steps if s.get("uses", "").startswith("actions/cache")]
+                self.assertEqual(restore["uses"], "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9")
+                self.assertEqual(restore["id"], "cargo-cache")
+                self.assertNotIn("if", restore)
+                inputs = "'rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml'"
+                if job == "desktop-linux":
+                    inputs += ", 'src-tauri/Cargo.toml'"
+                tier = prefix + "${{ hashFiles(" + inputs + ") }}-"
+                self.assertEqual(restore["with"]["key"], tier + "${{ github.sha }}")
+                fallbacks = [tier, prefix]
+                if job == "linux-it-export":
+                    fallbacks.append("core-cargo-linux-")
+                self.assertEqual(restore["with"]["restore-keys"].splitlines(), fallbacks)
+                self.assertEqual(restore["with"]["path"].splitlines(), ["~/.cargo/registry", "~/.cargo/git", "target"])
+                self.assertIs(save, steps[-1])
+                self.assertEqual(save["uses"], restore["uses"].replace("/restore@", "/save@"))
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], "${{ steps.cargo-cache.outputs.cache-primary-key }}")
+                self.assertEqual(
+                    save["if"],
+                    "github.event_name == 'push' && github.ref == 'refs/heads/master' && "
+                    "steps.cargo-cache.outputs.cache-hit != 'true'",
+                )
+
+    def test_every_cargo_save_removes_restored_incremental_state(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))["jobs"]
+        for job, config in jobs.items():
+            steps = config.get("steps", [])
+            for index, step in enumerate(steps):
+                if not step.get("uses", "").startswith("actions/cache/save@"):
+                    continue
+                if "target" not in step["with"]["path"].splitlines():
+                    continue
+                with self.subTest(job=job):
+                    cleanup = steps[index - 1]
+                    self.assertEqual(cleanup["if"], step["if"])
+                    self.assertEqual(cleanup["shell"], "bash")
+                    self.assertEqual(cleanup["run"], "rm -rf target/debug/incremental")
+                    self.assertNotIn("continue-on-error", cleanup)
+
+    def test_windows_python_runs_in_parallel_and_remains_required(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/checks.yml").read_text(encoding="utf-8"))["jobs"]
+        python = jobs["python-windows"]
+        core = jobs["core-windows"]
+        required = jobs["required"]
+        self.assertEqual(python["needs"], "changes")
+        self.assertEqual(core["needs"], "changes")
+        self.assertEqual(python["runs-on"], "windows-2025-vs2026")
+        self.assertEqual(python["if"], "needs.changes.outputs.core_windows == 'true'")
+        self.assertEqual(core["if"], python["if"])
+        self.assertNotIn("unittest discover", str(core["steps"]))
+        self.assertNotIn("setup-uv", str(core["steps"]))
+        self.assertIn("setup-uv", str(python["steps"]))
+        command = "uv run --locked python -X utf8 -B -m unittest discover -s tests/python"
+        self.assertIn({"run": command}, python["steps"])
+        self.assertIn("python-windows", required["needs"])
+        for flag, result in itertools.product(("true", "false"), ("success", "skipped", "failure", "cancelled")):
+            with self.subTest(core_windows=flag, result=result):
+                needs = {job: {"result": "success"} for job in required["needs"]}
+                needs["changes"]["outputs"] = {"core_windows": flag}
+                needs["python-windows"]["result"] = result
+                gate = run_required_gate(required, needs)
+                expected = result == "success" or (result == "skipped" and flag == "false")
+                self.assertEqual(gate.returncode == 0, expected, gate.stderr)
 
     def test_git_diff_rows_decodes_modifications_and_renames(self):
         raw = b"M\x00core/src/lib.rs\x00R100\x00old.py\x00new.py\x00A\x00docs/a.md\x00D\x00x.c\x00"
@@ -357,29 +446,12 @@ class LinuxExportTests(unittest.TestCase):
             for result in ("success", "skipped", "failure", "cancelled"):
                 with self.subTest(**flags, result=result):
                     needs["linux-it-export"]["result"] = result
-                    gate = subprocess.run(
-                        [sys.executable, "-c", required["steps"][0]["run"]],
-                        env={
-                            **os.environ,
-                            "RESULTS": json.dumps(needs),
-                            "DRAFT": "false",
-                        },
-                        check=False,
-                        capture_output=True,
-                        text=True,
-                    )
+                    gate = run_required_gate(required, needs)
                     expected = result == "success" or (result == "skipped" and not selected)
                     self.assertEqual(gate.returncode == 0, expected, gate.stderr)
 
     def test_export_and_consumer_contracts(self):
         steps = self.producer["steps"]
-        caches = [s["with"] for s in steps if s.get("uses", "").startswith("actions/cache@")]
-        self.assertEqual(len(caches), 1)
-        self.assertEqual(
-            caches[0]["key"],
-            "linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}",
-        )
-        self.assertEqual(caches[0]["restore-keys"].splitlines(), ["linux-it-export-cargo-linux-", "core-cargo-linux-"])
         samples, gendata = self.exports
         self.assertIn("--test it -- 'c_analysis::'", samples["run"])
         analyses = [s for s in self.jobs["c-analysis-linux"]["steps"] if "run-analysis" in s.get("run", "")]
