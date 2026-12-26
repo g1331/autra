@@ -2004,3 +2004,45 @@ fn cli_import_ldf_supports_windows_1252_and_utf8_bom_preview_and_write() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_import_ldf_rejects_conflicting_destinations() {
+    let dir = temp_dir("ldf-destinations");
+    let (manifest, _) = create_dbc_project(&dir.join("proj"), "CliLdfEcu", false);
+    let input = dir.join("bus.ldf");
+    fs::write(&input, build_ldf_bytes(b"", b"On", b"Off", b"rpm", b"ms")).unwrap();
+    let out = dir.join("standalone");
+    let result = Command::new(autra_bin())
+        .arg("import-ldf")
+        .arg(input)
+        .arg("--project")
+        .arg(manifest)
+        .arg("--out")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.contains("--project") && error.contains("--out"));
+    assert!(!out.exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn cli_import_ldf_rejects_unwritable_directory_as_io_error() {
+    let dir = temp_dir("ldf-io");
+    let input = dir.join("bus.ldf");
+    fs::write(&input, build_ldf_bytes(b"", b"On", b"Off", b"rpm", b"ms")).unwrap();
+    let result = Command::new(autra_bin())
+        .arg("import-ldf")
+        .arg(&input)
+        .arg("--out")
+        .arg(&input)
+        .arg("--json")
+        .output()
+        .unwrap();
+    let error: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(error["code"], "LDF_IO_ERROR");
+    assert_eq!(result.status.code(), Some(3));
+    fs::remove_dir_all(dir).unwrap();
+}

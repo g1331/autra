@@ -822,10 +822,13 @@ fn parse_import_ldf(args: &[String]) -> Result<Command, String> {
     }
 
     let ldf = ldf.ok_or_else(|| {
-        "missing required <file.ldf> path (usage: autra import-ldf <file.ldf> [--project <path>] [--check] [--write] [--out <dir>] [--json])".to_owned()
+        "missing required <file.ldf> path (usage: autra import-ldf <file.ldf> [--project <path> | --out <dir>] [--check | --write] [--json])".to_owned()
     })?;
     if check && write {
         return Err("conflicting options: '--check' and '--write' cannot be combined".to_owned());
+    }
+    if project.is_some() && out.is_some() {
+        return Err("options '--project' and '--out' are mutually exclusive".to_owned());
     }
     if write && project.is_none() && out.is_none() {
         return Err(
@@ -932,11 +935,11 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                3  Failed to load project or probe SDK directory\n"
         }
         Some("import-ldf") => {
-            "Usage: autra import-ldf <file.ldf> [--project <path>] [--check] [--write] [--out <dir>] [--json]\n\n\
+            "Usage: autra import-ldf <file.ldf> [--project <path> | --out <dir>] [--check | --write] [--json]\n\n\
              Parse a LIN 2.1 / 2.2 LDF file and preview or write standard AUTOSAR R24-11 LIN ECUC ARXML.\n\n\
              Options:\n  \
                -p, --project <path>  Existing Autra project (.autra, directory, or .arxml) to merge against\n  \
-               -o, --out <dir>       Output directory for generated LIN ECUC ARXML\n  \
+               -o, --out <dir>       Standalone output directory (exclusive with --project)\n  \
                --check               Parse, validate, and preview diff without writing files\n  \
                --write               Write generated LIN ECUC ARXML into --project or --out\n  \
                --json                Emit structured JSON summary, diagnostics, and file diffs\n  \
