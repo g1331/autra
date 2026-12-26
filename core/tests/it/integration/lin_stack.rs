@@ -445,3 +445,167 @@ fn lin_stack_explicit_mrf_handle_shares_the_normal_tx_namespace() {
     let frames = &plan.description().lin.lin_if.as_ref().unwrap().channels[0].frames;
     assert_eq!(frames.iter().find(|f| f.pid == 0x3c).unwrap().tx_pdu_id, 9);
 }
+
+// Clone the LIN channel and its ComM task mapping. Give global symbols
+// distinct names and handles, while preserving channel-local table indices.
+fn two_lin_channels() -> Vec<InputSource> {
+    let mut sources = full_lin_stack_variant();
+    for source in &mut sources {
+        let path = source.logical_path();
+        if !matches!(path, "ecuc.arxml" | "lin_ecuc.arxml" | "bsw.arxml") {
+            continue;
+        }
+        let mut xml = String::from_utf8(source.bytes().to_vec()).unwrap();
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let mut edits = Vec::new();
+        for node in doc.descendants().filter(|n| n.is_element()) {
+            let name = node
+                .children()
+                .find(|c| c.has_tag_name("SHORT-NAME"))
+                .and_then(|c| c.text())
+                .unwrap_or_default();
+            let chunk = &xml[node.range()];
+            if name.contains("LinBody")
+                || (node.has_tag_name("BSW-MODULE-ENTRY-REF-CONDITIONAL")
+                    && chunk.contains("ComM_MainFunction_LinBody"))
+            {
+                let mut copy = chunk
+                    .replace("LinBody", "LinDoor")
+                    .replace(">LinIfTxPdu<", ">DoorTxPdu<")
+                    .replace("NormalTable", "DoorNormal")
+                    .replace("DiagTable", "DoorDiag")
+                    .replace("NULL_SCHEDULE", "DoorNull");
+                for id in [
+                    "LinChannelId",
+                    "LinTrcvChannelId",
+                    "LinIfTxPduId",
+                    "ComMChannelId",
+                    "RteBswPositionInTask",
+                ] {
+                    if let Some((_, after)) = copy.split_once(&format!("/{id}</DEFINITION-REF>")) {
+                        let start = copy.len() - after.len()
+                            + after.find("<VALUE>").unwrap()
+                            + "<VALUE>".len();
+                        let end = start + copy[start..].find('<').unwrap();
+                        let next = copy[start..end].parse::<u32>().unwrap() + 1;
+                        copy.replace_range(start..end, &next.to_string());
+                    }
+                }
+                edits.push((node.range().end..node.range().end, copy));
+            }
+            if node.has_tag_name("DEFINITION-REF")
+                && node.text().is_some_and(|v| {
+                    v.ends_with("/RteBswPositionInTask") || v.ends_with("/RtePositionInTask")
+                })
+            {
+                let value = node
+                    .parent()
+                    .unwrap()
+                    .children()
+                    .find(|n| n.has_tag_name("VALUE"))
+                    .unwrap();
+                let pos = value.text().unwrap().parse::<usize>().unwrap();
+                if pos > 1 {
+                    edits.push((value.range(), format!("<VALUE>{}</VALUE>", pos + 1)));
+                }
+            }
+        }
+        edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
+        for (range, replacement) in edits {
+            xml.replace_range(range, &replacement);
+        }
+        *source = InputSource::new(path, xml.into_bytes()).unwrap();
+    }
+    sources
+}
+
+#[test]
+fn linsm_schedule_allows_channel_local_index_reuse() {
+    let plan = build(&two_lin_channels()).unwrap();
+    let channels = &plan.description().lin.lin_sm.as_ref().unwrap().channels;
+    assert_eq!(channels.len(), 2);
+    for channel in channels {
+        assert!(channel.schedules.iter().any(|s| s.index == 1));
+    }
+}
+
+#[test]
+fn linsm_schedule_rejects_foreign_and_mismatched_tables() {
+    for target in ["LinDoor/DoorNormal", "LinBody/DiagTable"] {
+        let mut sources = two_lin_channels();
+        crate::support::mainline::change(
+            &mut sources,
+            "lin_ecuc.arxml",
+            "LinBody/NormalTable</VALUE-REF>",
+            &format!("{target}</VALUE-REF>"),
+        );
+        let errors = build(&sources).err().expect("wrong schedule table");
+        assert!(
+            errors.iter().any(|d| d.code == "LINSM_SCHEDULE_REF"
+                && d.object
+                    .as_deref()
+                    .is_some_and(|o| o.ends_with("/LinBody/LinSMSchedule_NormalTable"))),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
+fn linsm_schedule_rejects_duplicate_local_indices() {
+    let mut sources = two_lin_channels();
+    crate::support::mainline::change(
+        &mut sources,
+        "lin_ecuc.arxml",
+        "LinSMScheduleIndex</DEFINITION-REF>\n                  <VALUE>2",
+        "LinSMScheduleIndex</DEFINITION-REF>\n                  <VALUE>1",
+    );
+    crate::support::mainline::change(
+        &mut sources,
+        "lin_ecuc.arxml",
+        "LinBody/DiagTable</VALUE-REF>",
+        "LinBody/NormalTable</VALUE-REF>",
+    );
+    let errors = build(&sources).err().expect("duplicate local index");
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.code == "LINSM_SCHEDULE_INDEX_DUPLICATE"
+                && d.object
+                    .as_deref()
+                    .is_some_and(|o| o.ends_with("/LinBody/LinSMSchedule_NormalTable"))),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn linsm_schedule_zero_still_requires_the_local_null_table() {
+    use crate::support::mainline::change;
+    let mut sources = two_lin_channels();
+    change(
+        &mut sources,
+        "lin_ecuc.arxml",
+        "LinSMScheduleIndex</DEFINITION-REF>\n                  <VALUE>1",
+        "LinSMScheduleIndex</DEFINITION-REF>\n                  <VALUE>0",
+    );
+    change(
+        &mut sources,
+        "lin_ecuc.arxml",
+        "LinBody/NormalTable</VALUE-REF>",
+        "LinBody/NULL_SCHEDULE</VALUE-REF>",
+    );
+    build(&sources).unwrap();
+    change(
+        &mut sources,
+        "lin_ecuc.arxml",
+        "LinBody/NULL_SCHEDULE</VALUE-REF>",
+        "LinDoor/DoorNull</VALUE-REF>",
+    );
+    let errors = build(&sources).err().expect("foreign null table");
+    assert!(
+        errors.iter().any(|d| d.code == "LINSM_SCHEDULE_REF"
+            && d.object
+                .as_deref()
+                .is_some_and(|o| o.ends_with("/LinBody/LinSMSchedule_NormalTable"))),
+        "{errors:?}"
+    );
+}

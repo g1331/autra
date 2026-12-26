@@ -7,6 +7,10 @@
 - **运行时状态机**（`runtime/bsw/sys/EcuM/`）：纯 C99、零宿主机头，提供 `EcuM_GetVersionInfo`、`EcuM_Init`、`EcuM_StartupTwo`、`EcuM_RequestRUN`、`EcuM_ReleaseRUN`、`EcuM_RequestPOST_RUN`、`EcuM_ReleasePOST_RUN`、`EcuM_SelectShutdownTarget`、`EcuM_GetShutdownTarget`、`EcuM_GoDownHaltPoll`、`EcuM_Shutdown`、`EcuM_SetWakeupEvent`、`EcuM_ValidateWakeupEvent`、`EcuM_GetPendingWakeupEvents`、`EcuM_GetValidatedWakeupEvents`、`EcuM_GetExpiredWakeupEvents`、`EcuM_ClearWakeupEvent`、`EcuM_GetState`、`EcuM_MainFunction`；按 [ADR 0018](../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md) 在 `ECUM_STATE` 独占区外执行 `Det`、阶段钩子与 `ComM_EcuM_WakeUpIndication`。
 - **ECUC 与代码生成**：支持 `EcuMGeneral`、`EcuMFlexGeneral`、`EcuMConfiguration`（`EcuMCommonConfiguration`、`EcuMDefaultShutdownTarget`、`EcuMSleepMode`、`EcuMWakeupSource`、`EcuMFlexConfiguration`、`EcuMFlexUserConfig`、`EcuMGoDownAllowedUsers`、`EcuMResetMode`、`EcuMShutdownCause`）；支持 `standalone-virtual-ecu` 与 `config-only` 双模式交付 `EcuM_Cfg.h`、`EcuM_PBcfg.c` 与 `SchM_EcuM.h`。无 `EcuM` 配置的既有工程保持原 `Ecu_Target`／持久化行为不变。
 
+### 默认关机模式的产品兼容范围
+
+R24-11 §10.1 的 `EcuMFlexConfiguration` 为 `0..1`。`ECUC_EcuM_00205` 和 `ECUC_EcuM_00106` 对两个默认模式引用都列出多重性 `1`，同时说明可忽略非当前目标的参数。Autra 允许省略未使用的引用，这比表中多重性宽松。选择 Reset 时必须引用本配置的复位模式，选择 Sleep 时必须引用本配置的休眠模式，Off 可省略两者。已填写的引用始终校验。缺少当前目标所需引用时，目标生成检查拒绝该配置。
+
 ## 拒绝与未覆盖范围
 
 - **闹钟、复位环路与可编程中断**：`EcuMAlarmClockPresent=true`、`EcuMResetLoopDetection=true`、`EcuMSetProgrammableInterrupts=true` 以 `TARGET_PARAMETER_UNSUPPORTED` 拒绝；多核分区引用（`EcuMPartitionRef`、`EcuMFlexEcucPartitionRef`）、`EcuMComMPNCRef`、`EcuMAlarmClock`、`EcuMSetClockAllowedUsers` 与 `EcuMDriverInitList*` 未列入内置定义，按 `DEFINITION_UNKNOWN` 拒绝。

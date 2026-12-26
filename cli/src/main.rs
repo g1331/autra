@@ -1105,20 +1105,12 @@ fn run_import_ldf(
             }
         };
         if should_write {
-            if let Some(dir) = out {
-                apply_ldf_import_to_directory(&source, &options, dir)
-            } else {
-                apply_ldf_import_to_workspace(&workspace, &source, options)
-            }
+            apply_ldf_import_to_workspace(&workspace, &source, options)
         } else {
             preview_ldf_import_into_workspace(&workspace, &source, options)
         }
-    } else if should_write {
-        if let Some(dir) = out {
-            apply_ldf_import_to_directory(&source, &options, dir)
-        } else {
-            preview_ldf_import(&source, &options)
-        }
+    } else if let Some(dir) = out.filter(|_| should_write) {
+        apply_ldf_import_to_directory(&source, &options, dir)
     } else {
         preview_ldf_import(&source, &options)
     };
@@ -1139,7 +1131,11 @@ fn run_import_ldf(
                     diag.message
                 );
             }
-            return ExitCode::from(EXIT_VALIDATION_ERRORS);
+            return ExitCode::from(if diag.code == "LDF_IO_ERROR" {
+                EXIT_RUNTIME_ERROR
+            } else {
+                EXIT_VALIDATION_ERRORS
+            });
         }
     };
 

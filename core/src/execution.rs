@@ -14,6 +14,29 @@ mod unix;
 #[cfg(windows)]
 mod windows_job;
 
+#[cfg(any(windows, test))]
+fn evidence_name(path: &std::path::Path) -> String {
+    let label = path
+        .parent()
+        .and_then(std::path::Path::file_name)
+        .unwrap_or_else(|| std::ffi::OsStr::new("job"));
+    format!(
+        "rust-{}-{}.jsonl",
+        std::process::id(),
+        label.to_string_lossy()
+    )
+}
+
+#[test]
+fn evidence_name_handles_unnamed_parents() {
+    for path in ["windows-job.jsonl", "/windows-job.jsonl"] {
+        assert_eq!(
+            evidence_name(std::path::Path::new(path)),
+            format!("rust-{}-job.jsonl", std::process::id())
+        );
+    }
+}
+
 #[cfg(windows)]
 pub(crate) use windows_job::ProcessTree;
 

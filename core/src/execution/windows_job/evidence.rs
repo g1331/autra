@@ -158,16 +158,7 @@ impl Evidence {
             std::fs::write(&self.path, &data)?;
             if let Some(directory) = std::env::var_os("AUTOSAR_JOB_EVIDENCE_DIRECTORY") {
                 std::fs::create_dir_all(&directory)?;
-                let name = format!(
-                    "rust-{}-{}.jsonl",
-                    std::process::id(),
-                    self.path
-                        .parent()
-                        .unwrap()
-                        .file_name()
-                        .unwrap()
-                        .to_string_lossy()
-                );
+                let name = crate::execution::evidence_name(&self.path);
                 std::fs::write(Path::new(&directory).join(name), data)?;
             }
             Ok(())

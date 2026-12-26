@@ -1894,6 +1894,8 @@ impl VirtualEcuSession {
         let BatchExecutionResult {
             outs,
             nm_states,
+            // Bridge ticks return CAN frames only. apply_lin_frames has
+            // already published the LIN entries to the session trace.
             lin_traces: _,
             receipt,
             reject,
@@ -2324,7 +2326,7 @@ impl VirtualEcuSession {
         let BatchExecutionResult {
             outs,
             nm_states: first_nm_states,
-            lin_traces: _,
+            lin_traces,
             receipt,
             reject,
         } = self.execute_batch(first_epoch, &[first_rx])?;
@@ -2364,6 +2366,7 @@ impl VirtualEcuSession {
         );
         collected_outs.extend(outs);
         new_traces.extend(self.apply_nm_states(&first_nm_states));
+        new_traces.extend(lin_traces);
 
         // If multi-frame request, wait for FlowControl CTS then send Consecutive Frames.
         if rejection.is_none() && isotp_frames.len() > 1 {
@@ -2381,11 +2384,12 @@ impl VirtualEcuSession {
                 let BatchExecutionResult {
                     outs: cf_outs,
                     nm_states: cf_nm_states,
-                    lin_traces: _,
+                    lin_traces,
                     receipt: cf_receipt,
                     reject: cf_reject,
                 } = self.execute_batch(cf_epoch, &[cf_rx])?;
                 new_traces.extend(self.apply_nm_states(&cf_nm_states));
+                new_traces.extend(lin_traces);
                 if let Some(rej) = describe_uds_rejection(
                     &diag,
                     &self.channel_modes,
@@ -2538,11 +2542,12 @@ impl VirtualEcuSession {
             let BatchExecutionResult {
                 outs: step_outs,
                 nm_states: step_nm_states,
-                lin_traces: _,
+                lin_traces,
                 receipt: step_receipt,
                 reject: step_reject,
             } = self.execute_batch(next_epoch, &cmds)?;
             new_traces.extend(self.apply_nm_states(&step_nm_states));
+            new_traces.extend(lin_traces);
             if let Some(rej) = describe_uds_rejection(
                 &diag,
                 &self.channel_modes,

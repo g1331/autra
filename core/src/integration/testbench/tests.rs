@@ -668,6 +668,7 @@ for raw in sys.stdin:
             pending_can.append(bytes.fromhex(parts[6]))
     elif line == "COMMIT":
         batch += 1
+        print(f"LIN_FRAME epoch={epoch} sequence={batch} channel=0 comm=1 id=1 pid=193 cs=0 drc=0 length=1 status=1 wire=1 valid=1 sleep=0 checksum=60 has_slot=1 schedule=1 entry=0 data=02", flush=True)
         out_frames = []
         for frame in pending_can:
             if not frame:
@@ -689,6 +690,8 @@ for raw in sys.stdin:
                 elif req == bytes([0x14, 0xFF, 0xFF, 0xFF]):
                     out_frames.append(bytes([0x03, 0x7F, 0x14, 0x78, 0x55, 0x55, 0x55, 0x55]))
                     pending_clear_steps = 1
+            elif pci == 0x21:
+                out_frames.append(bytes.fromhex("03 6E F1 90 55 55 55 55"))
         if not pending_can and pending_clear_steps > 0:
             pending_clear_steps -= 1
             if pending_clear_steps == 0:
@@ -856,6 +859,16 @@ for raw in sys.stdin:
             None,
         )
         .unwrap();
+    let lin_sequences: Vec<_> = res_clear
+        .new_traces
+        .iter()
+        .filter_map(|t| t.lin.as_ref().map(|l| l.sequence))
+        .collect();
+    assert_eq!(
+        lin_sequences,
+        [3, 4],
+        "initial UDS and response-pending batches"
+    );
     let uds_clear = res_clear.uds_response.expect("clear response");
     assert_eq!(uds_clear.status, UdsResponseStatus::Positive);
     assert_eq!(uds_clear.response_sid, Some(0x54));
@@ -924,6 +937,24 @@ for raw in sys.stdin:
             .any(|t| t.kind == TestbenchTraceKind::System && t.summary.contains("S3")),
         "expected S3 timeout system trace"
     );
+
+    let segmented = session
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: "2E F1 90 01 02 03 04 05".into(),
+                label: None,
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .unwrap();
+    let frames: Vec<_> = segmented
+        .new_traces
+        .iter()
+        .filter_map(|t| t.lin.as_ref().map(|l| l.sequence))
+        .collect();
+    assert_eq!(frames.len(), 2, "first and consecutive request frames");
+    assert_eq!(frames[1], frames[0] + 1);
 
     let _ = session.stop();
     let _ = std::fs::remove_dir_all(&temp);
@@ -1301,6 +1332,7 @@ while IFS= read -r line; do
       if [ "$epoch" -ge 50 ]; then
         state=1
       fi
+      echo "LIN_FRAME epoch=$epoch sequence=$batch channel=0 comm=1 id=1 pid=193 cs=0 drc=0 length=1 status=1 wire=1 valid=1 sleep=0 checksum=60 has_slot=1 schedule=1 entry=0 data=02"
       echo "NM_STATE epoch=$epoch batch=$batch channel=0 controller=0 comm_state=0 comm_mode=0 cansm=0 cannm=$state bor_count=0"
       echo "COMMIT_OK epoch=$epoch batch=$batch"
       ;;
@@ -1401,12 +1433,18 @@ exit 0
                 source_node_id: 0x09,
                 repeat_msg_request: true,
                 user_data_hex: None,
-                advance_ms: None,
+                advance_ms: Some(5),
             },
             TestbenchFreshness::Fresh,
             None,
         )
         .expect("inject extended NM Rx");
+    let lin_sequences: Vec<_> = ext_turn
+        .new_traces
+        .iter()
+        .filter_map(|t| t.lin.as_ref().map(|l| l.sequence))
+        .collect();
+    assert_eq!(lin_sequences, [2, 3], "NM command and settle batches");
     let ext_trace = ext_turn
         .new_traces
         .iter()
@@ -2379,6 +2417,12 @@ for raw in sys.stdin:
         pass
     elif cmd == "COMMIT":
         batch += 1
+        from pathlib import Path
+        reject = Path(__file__).with_name("reject-muted")
+        if reject.exists() and not pending_rx:
+            reject.unlink()
+            print(f"COMMIT_ERROR epoch={epoch} batch={batch} status=8", flush=True)
+            continue
         for rx in pending_rx:
             ch = int(rx[1])
             fmt = rx[2]
@@ -2493,6 +2537,33 @@ for raw in sys.stdin:
         assert_eq!(obs.muted_rx_frames, vec!["/CanIf/RxVeh".to_owned()]);
         assert!(obs.rx_timeouts[0].muted);
         assert!(obs.rx_timeouts[0].timed_out);
+        std::fs::write(temp.join("reject-muted"), b"").unwrap();
+        let rejected = guard
+            .send_can(
+                &super::VirtualEcuCanRequest {
+                    channel_id: 0,
+                    can_id: 0x120,
+                    extended: false,
+                    fd: false,
+                    frame_id: Some("/CanIf/RxVeh".into()),
+                    signal_values: Default::default(),
+                    typed_signal_values: Default::default(),
+                    raw_payload_hex: Some("00000000".into()),
+                    advance_ms: Some(1),
+                },
+                TestbenchFreshness::Fresh,
+                None,
+            )
+            .unwrap();
+        assert!(
+            rejected
+                .rejection
+                .as_deref()
+                .is_some_and(|r| r.contains("COMMIT_ERROR")),
+            "{:?}",
+            rejected.rejection
+        );
+        assert!(!rejected.new_traces.iter().any(|t| t.direction == "Rx"));
         // Unmute before bridge loopback test.
         guard
             .set_rx_frame_muted(

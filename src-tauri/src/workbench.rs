@@ -183,13 +183,16 @@ pub(super) struct Session {
 }
 
 impl Session {
+    fn next_revision(&self) -> Result<u64, autosar_config_core::LocalizedText> {
+        self.revision
+            .checked_add(1)
+            .ok_or(autosar_config_core::product_message!(
+                "backend.workbench.revision_exhausted"
+            ))
+    }
+
     pub fn invalidate(&mut self) -> Result<(), autosar_config_core::LocalizedText> {
-        self.revision =
-            self.revision
-                .checked_add(1)
-                .ok_or(autosar_config_core::product_message!(
-                    "backend.workbench.revision_exhausted"
-                ))?;
+        self.revision = self.next_revision()?;
         Ok(())
     }
 }
