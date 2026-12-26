@@ -1,10 +1,14 @@
 """Unit tests for changed-input classification in autosar_tooling.ci_selection."""
 
+import itertools
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -320,6 +324,187 @@ class CiSelectionTests(unittest.TestCase):
             pull_request=False,
         )
         self.assertTrue(all(selected.values()))
+
+
+class LinuxExportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/checks.yml"
+        cls.jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
+        cls.producer = cls.jobs["linux-it-export"]
+        cls.exports = [s for s in cls.producer["steps"] if "cargo test" in s.get("run", "")]
+
+    def test_selection_and_required_results(self):
+        required = self.jobs["required"]
+        self.assertIn("linux-it-export", required["needs"])
+        self.assertEqual(self.producer["needs"], "changes")
+        self.assertEqual(
+            self.producer["if"],
+            "needs.changes.outputs.c_native == 'true' || needs.changes.outputs.baremetal == 'true'",
+        )
+        for native, baremetal in itertools.product(("true", "false"), repeat=2):
+            flags = {"c_native": native, "baremetal": baremetal}
+            selected = "true" in flags.values()
+            needs = {job: {"result": "success"} for job in required["needs"]}
+            needs["changes"]["outputs"] = flags
+            for job, flag in (
+                ("c-analysis-linux", native),
+                ("c-native-linux", native),
+                ("baremetal-probe-linux", baremetal),
+            ):
+                if flag == "false":
+                    needs[job]["result"] = "skipped"
+            for result in ("success", "skipped", "failure", "cancelled"):
+                with self.subTest(**flags, result=result):
+                    needs["linux-it-export"]["result"] = result
+                    gate = subprocess.run(
+                        [sys.executable, "-c", required["steps"][0]["run"]],
+                        env={
+                            **os.environ,
+                            "RESULTS": json.dumps(needs),
+                            "DRAFT": "false",
+                        },
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    expected = result == "success" or (result == "skipped" and not selected)
+                    self.assertEqual(gate.returncode == 0, expected, gate.stderr)
+
+    def test_export_and_consumer_contracts(self):
+        steps = self.producer["steps"]
+        caches = [s["with"] for s in steps if s.get("uses", "").startswith("actions/cache@")]
+        self.assertEqual(len(caches), 1)
+        self.assertEqual(
+            caches[0]["key"],
+            "linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}",
+        )
+        self.assertEqual(caches[0]["restore-keys"].splitlines(), ["linux-it-export-cargo-linux-", "core-cargo-linux-"])
+        samples, gendata = self.exports
+        self.assertIn("--test it -- 'c_analysis::'", samples["run"])
+        (analysis,) = [s for s in self.jobs["c-analysis-linux"]["steps"] if "run-analysis" in s.get("run", "")]
+        self.assertEqual(
+            samples["env"]["AUTOSAR_C_ANALYSIS_SAMPLES"],
+            analysis["env"]["AUTOSAR_C_ANALYSIS_SAMPLES"],
+        )
+        self.assertIn('--samples-dir "$AUTOSAR_C_ANALYSIS_SAMPLES"', analysis["run"])
+        self.assertIn(
+            "--test it -- delivery_modes::baremetal_config_only_export --exact",
+            gendata["run"],
+        )
+        self.assertEqual(
+            gendata["env"],
+            {
+                "AUTOSAR_BAREMETAL_GENDATA_DIR": "${{ runner.temp }}/baremetal-gendata",
+                "AUTOSAR_BAREMETAL_OSEKNM_DIR": "${{ runner.temp }}/oseknm-gendata",
+            },
+        )
+        self.assertEqual(
+            gendata["if"].split(" && ")[:2],
+            ["!cancelled()", "steps.toolchain.outcome == 'success'"],
+        )
+        suffix = self.producer["outputs"]["suffix"]
+        self.assertEqual(suffix, "${{ github.run_id }}-${{ github.run_attempt }}")
+        for job, key, export in (
+            ("c-analysis-linux", "c_native", samples),
+            ("baremetal-probe-linux", "baremetal", gendata),
+        ):
+            consumer = self.jobs[job]
+            self.assertEqual(consumer["needs"], ["changes", "linux-it-export"])
+            self.assertEqual(consumer["if"], f"needs.changes.outputs.{key} == 'true'")
+            self.assertEqual(export["if"].split(" && ")[-1], consumer["if"])
+            self.assertNotRegex(str(consumer["steps"]), r"cargo test|cargo-linux|\.cargo/|rustup")
+            upload = steps[steps.index(export) + 1]
+            self.assertEqual(upload["if"], consumer["if"])
+            self.assertEqual(upload["with"]["retention-days"], 1)
+            (download,) = [s["with"] for s in consumer["steps"] if "download-artifact@" in s.get("uses", "")]
+            self.assertEqual(
+                download["name"].replace("${{ needs.linux-it-export.outputs.suffix }}", suffix),
+                upload["with"]["name"],
+            )
+        probes = self.jobs["baremetal-probe-linux"]["steps"]
+        for tree, option in (("baremetal", ""), ("oseknm", " --oseknm")):
+            commands = "\n".join(
+                s["run"]
+                for s in probes
+                if s.get("env", {}).get("GENDATA_DIR") == "${{ runner.temp }}/" + tree + "-gendata"
+            )
+            self.assertEqual(commands.count(f'baremetal run{option} --gendata-dir "$GENDATA_DIR"'), 3)
+            for target in ("--cpu cortex-m4", "--cpu cortex-m7", "--profile s32k144"):
+                self.assertEqual(commands.count(target), 1)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux workflow uses GNU tar and Bash")
+    def test_archive_round_trip_and_rejections(self):
+        for export, job, files in (
+            (
+                self.exports[0],
+                "c-analysis-linux",
+                ["c-analysis-samples/standard-ecu/generated/include/E2E_MemMap.h"],
+            ),
+            (
+                self.exports[1],
+                "baremetal-probe-linux",
+                [
+                    "baremetal-gendata/autra_gendata.cmake",
+                    "oseknm-gendata/generated/src/OsekNm_PBcfg.c",
+                ],
+            ),
+        ):
+            with self.subTest(job=job), tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / "source"
+                destination = Path(tmp) / "destination"
+                root = source / "build" if job == "c-analysis-linux" else source
+                for name in [
+                    *files,
+                    files[0].split("/")[0] + "/.hidden",
+                    "target/debug/it",
+                ]:
+                    path = root / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"fixture")
+                    path.chmod(0o660)
+                env = {
+                    **os.environ,
+                    "RUNNER_TEMP": str(source),
+                    "GITHUB_WORKSPACE": str(source),
+                    "GITHUB_SHA": "abc",
+                }
+                bash = ["bash", "-eo", "pipefail", "-c"]
+                # Exercise the actual packaging script with pre-generated fixtures.
+                subprocess.run(
+                    [*bash, "cargo() { return 0; }\n" + export["run"]],
+                    env=env,
+                    check=True,
+                )
+                (archive,) = source.glob("*.tar")
+                with tarfile.open(archive) as bundle:
+                    self.assertEqual(
+                        {n.split("/")[0] for n in bundle.getnames()},
+                        {"manifest.sha", *(n.split("/")[0] for n in files)},
+                    )
+                (unpack,) = [s["run"] for s in self.jobs[job]["steps"] if "tar -xpf" in s.get("run", "")]
+                for index, case in enumerate(("wrong-sha", "manifest.sha", *files, "success")):
+                    dest = destination / str(index)
+                    env.update(RUNNER_TEMP=str(dest), GITHUB_WORKSPACE=str(dest))
+                    (dest / "export").mkdir(parents=True)
+                    downloaded = shutil.copy(archive, dest / "export")
+                    if case in ("manifest.sha", *files):
+                        subprocess.run(["tar", "--delete", "-f", downloaded, case], check=True)
+                    env["GITHUB_SHA"] = "def" if case == "wrong-sha" else "abc"
+                    result = subprocess.run(
+                        [*bash, unpack],
+                        env=env,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(result.returncode == 0, case == "success", (case, result.stderr))
+                    out = dest / "build" if job == "c-analysis-linux" else dest
+                    if case in ("wrong-sha", "manifest.sha"):
+                        self.assertFalse((out / files[0]).exists())
+                for name in [*files, files[0].split("/")[0] + "/.hidden"]:
+                    self.assertEqual((out / name).read_bytes(), b"fixture")
+                    self.assertEqual((out / name).stat().st_mode & 0o777, 0o660)
 
 
 class ExtendedFuzzTests(unittest.TestCase):

@@ -282,9 +282,67 @@ jobs:
       - run: cargo build --locked -p autosar-config-desktop
       - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
 
+  linux-it-export:
+    name: Export Linux integration test data
+    needs: changes
+    if: needs.changes.outputs.c_native == 'true' || needs.changes.outputs.baremetal == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # A consumer-only rerun needs the original producer's attempt.
+    outputs:
+      suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/core-build-dependencies
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: linux-it-export-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
+          restore-keys: |
+            linux-it-export-cargo-linux-
+            core-cargo-linux-
+      - id: toolchain
+        run: rustup show active-toolchain
+      - name: Generate C analysis samples
+        if: needs.changes.outputs.c_native == 'true'
+        env:
+          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
+        run: |
+          cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/manifest.sha"
+          tar -cf "$RUNNER_TEMP/samples.tar" -C "$RUNNER_TEMP" manifest.sha -C "$GITHUB_WORKSPACE/build" c-analysis-samples
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.c_native == 'true'
+        with:
+          name: samples-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/samples.tar
+          if-no-files-found: error
+          retention-days: 1
+      - name: Export StandardEcu and OsekNm Config-Only GenData
+        if: "!cancelled() && steps.toolchain.outcome == 'success' && needs.changes.outputs.baremetal == 'true'"
+        env:
+          AUTOSAR_BAREMETAL_OSEKNM_DIR: ${{ runner.temp }}/oseknm-gendata
+          AUTOSAR_BAREMETAL_GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
+        run: |
+          cargo test --locked -p autosar-config-core --test it -- delivery_modes::baremetal_config_only_export --exact
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/manifest.sha"
+          tar -cf "$RUNNER_TEMP/gendata.tar" -C "$RUNNER_TEMP" manifest.sha baremetal-gendata oseknm-gendata
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.baremetal == 'true'
+        with:
+          name: gendata-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gendata.tar
+          if-no-files-found: error
+          retention-days: 1
+
   c-analysis-linux:
     name: 'C analysis: Clang, clang-tidy & MISRA (Linux)'
-    needs: changes
+    needs: [changes, linux-it-export]
     if: needs.changes.outputs.c_native == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -297,16 +355,6 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - uses: ./.github/actions/native-analysis-compiler
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: analysis-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: |
-            analysis-cargo-linux-
-            core-cargo-linux-
       - name: Select native contract tools
         shell: python
         run: | # zizmor: ignore[github-env]
@@ -344,10 +392,18 @@ jobs:
           mkdir -p build/c-analysis-tools
           cp build/cppcheck-build/bin/cppcheck build/c-analysis-tools/cppcheck
           cp -r build/cppcheck-source/addons build/cppcheck-source/cfg build/c-analysis-tools/
-      - name: Generate C analysis samples
-        env:
-          AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
-        run: cargo test --locked -p autosar-config-core --test it -- 'c_analysis::'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: samples-${{ needs.linux-it-export.outputs.suffix }}
+          path: ${{ runner.temp }}/export
+      - name: Verify and extract samples
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/export/samples.tar"
+          tar -xOf "$archive" manifest.sha | diff -u <(printf '%s\n' "$GITHUB_SHA") -
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          tar -xpf "$archive" -C "$GITHUB_WORKSPACE/build" c-analysis-samples
+          stat "$GITHUB_WORKSPACE/build/c-analysis-samples/standard-ecu/generated/include/E2E_MemMap.h"
       - name: Generated C formatting, Clang build, clang-tidy, MISRA Cppcheck and CMake parity
         env:
           AUTOSAR_C_ANALYSIS_SAMPLES: ${{ github.workspace }}/build/c-analysis-samples
@@ -499,7 +555,7 @@ jobs:
 
   baremetal-probe-linux:
     name: Bare-metal Cortex-M budget & QEMU preemption (Linux)
-    needs: changes
+    needs: [changes, linux-it-export]
     if: needs.changes.outputs.baremetal == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -514,23 +570,18 @@ jobs:
       - uses: ./.github/actions/core-build-dependencies
         with:
           linux-packages: gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm ninja-build
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: baremetal-cargo-linux-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml') }}
-          restore-keys: |
-            baremetal-cargo-linux-
-            core-cargo-linux-
-      - name: Export StandardEcu and OsekNm Config-Only GenData
-        env:
-          AUTOSAR_BAREMETAL_OSEKNM_DIR: ${{ runner.temp }}/oseknm-gendata
-          AUTOSAR_BAREMETAL_GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
-        run: >-
-          cargo test --locked -p autosar-config-core --test it --
-          delivery_modes::baremetal_config_only_export --exact
+          name: gendata-${{ needs.linux-it-export.outputs.suffix }}
+          path: ${{ runner.temp }}/export
+      - name: Verify and extract gendata
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/export/gendata.tar"
+          tar -xOf "$archive" manifest.sha | diff -u <(printf '%s\n' "$GITHUB_SHA") -
+          tar -xpf "$archive" -C "$RUNNER_TEMP" baremetal-gendata oseknm-gendata
+          stat "$RUNNER_TEMP/baremetal-gendata/autra_gendata.cmake"
+          stat "$RUNNER_TEMP/oseknm-gendata/generated/src/OsekNm_PBcfg.c"
       - name: Cortex-M4 cross-compile, Flash/RAM budget & QEMU preemption gate
         env:
           GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
@@ -581,7 +632,7 @@ jobs:
 
   required:
     name: CI required
-    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, c-analysis-linux, native-build-linux, c-native-linux, c-unit, baremetal-probe-linux, native-build-windows, native-windows]
+    needs: [changes, lint, python, rust-core, ui, ui-screenshots, desktop-linux, core-windows, desktop-windows, linux-it-export, c-analysis-linux, native-build-linux, c-native-linux, c-unit, baremetal-probe-linux, native-build-windows, native-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -620,6 +671,9 @@ jobs:
           for name, result in results.items():
               if result == 'success':
                   continue
+              if name == 'linux-it-export' and result == 'skipped':
+                  if selected.get('c_native') == selected.get('baremetal') == 'false':
+                      continue
               key = mapping.get(name)
               if key and selected.get(key) == 'false' and result == 'skipped':
                   continue
