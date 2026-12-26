@@ -1,7 +1,13 @@
 """Unit tests for changed-input classification in autosar_tooling.ci_selection."""
 
+import json
+import os
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 
+import yaml
 from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
@@ -289,6 +295,105 @@ class CiSelectionTests(unittest.TestCase):
             pull_request=False,
         )
         self.assertTrue(all(selected.values()))
+
+
+class ExtendedFuzzTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/extended.yml"
+        cls.jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
+
+    def test_shared_build_and_restore(self):
+        build = self.jobs["fuzz-build"]
+        fuzz = self.jobs["fuzz"]
+        self.assertEqual(build["needs"], "changes")
+        self.assertEqual(build["if"], "needs.changes.outputs.fuzz == 'true'")
+        self.assertEqual(fuzz["needs"], ["fuzz-build"])
+        self.assertFalse(fuzz["strategy"]["fail-fast"])
+        targets = fuzz["strategy"]["matrix"]["target"]
+        self.assertCountEqual(targets, ["project_import", "definition_extension", "cantp_receive", "dcm_request"])
+        self.assertEqual(build["runs-on"], fuzz["runs-on"])
+        self.assertEqual(build["env"]["FUZZ_TARGET_TRIPLE"], fuzz["env"]["FUZZ_TARGET_TRIPLE"])
+        self.assertEqual(build["steps"][:4], fuzz["steps"][:4])
+        self.assertEqual(build["steps"][3]["with"]["tool"], "cargo-fuzz@0.13.2")
+        compile_step, package, upload = build["steps"][4:]
+        self.assertEqual(compile_step["working-directory"], "fuzz")
+        self.assertIn(f"targets=({' '.join(targets)})", compile_step["run"])
+        self.assertIn('for target in "${targets[@]}"', compile_step["run"])
+        self.assertIn('cargo fuzz build --target "$FUZZ_TARGET_TRIPLE" "$target"', compile_step["run"])
+        self.assertIn('"$GITHUB_SHA" "${targets[@]}" > ../build/fuzz-build/manifest', compile_step["run"])
+        self.assertIn("tar --format=posix -cf build/fuzz-build/build.tar fuzz/target", package["run"])
+        self.assertIn("artifact=fuzz-build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT", package["run"])
+        self.assertTrue(upload["uses"].startswith("actions/upload-artifact@"))
+        self.assertEqual(upload["with"]["retention-days"], 1)
+        self.assertEqual(upload["with"]["path"], "build/fuzz-build")
+        self.assertEqual(upload["with"]["name"], "${{ steps.package.outputs.artifact }}")
+        self.assertEqual(build["outputs"]["artifact"], upload["with"]["name"])
+        download, verify = fuzz["steps"][4:6]
+        self.assertTrue(download["uses"].startswith("actions/download-artifact@"))
+        self.assertEqual(download["with"]["name"], "${{ needs.fuzz-build.outputs.artifact }}")
+        self.assertEqual(download["with"]["path"], upload["with"]["path"])
+        self.assertIn('[[ "${manifest[0]}" == "$GITHUB_SHA" ]] ||', verify["run"])
+        self.assertIn('grep -Fxq -- "$TARGET" ||', verify["run"])
+        self.assertIn("tar -xf build/fuzz-build/build.tar", verify["run"])
+        self.assertIn('test -x "fuzz/target/$FUZZ_TARGET_TRIPLE/release/$TARGET" ||', verify["run"])
+
+    def test_isolated_fuzz_budget_and_corpus(self):
+        fuzz = self.jobs["fuzz"]
+        self.assertEqual(fuzz["env"]["TARGET"], "${{ matrix.target }}")
+        self.assertEqual(fuzz["env"]["FUZZ_SECONDS"], "900")
+        restore, run, crash, minimize, save = fuzz["steps"][6:]
+        for step, operation in ((restore, "restore"), (save, "save")):
+            self.assertTrue(step["uses"].startswith(f"actions/cache/{operation}@"))
+            self.assertEqual(step["with"]["path"], "build/fuzz-corpus")
+            self.assertEqual(step["with"]["key"], "fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}")
+        self.assertEqual(restore["with"]["restore-keys"], "fuzz-corpus-${{ matrix.target }}-")
+        self.assertIn('inputs=("corpus/$TARGET")', run["run"])
+        self.assertIn('inputs+=("regressions/$TARGET")', run["run"])
+        self.assertIn('cargo fuzz run --target "$FUZZ_TARGET_TRIPLE" "$TARGET" "../build/fuzz-corpus/$TARGET" "${inputs[@]}"', run["run"])
+        self.assertIn('-max_total_time="$FUZZ_SECONDS" -timeout=60 -rss_limit_mb=4096', run["run"])
+        self.assertTrue(crash["uses"].startswith("actions/upload-artifact@"))
+        self.assertEqual(crash["if"], "failure()")
+        self.assertEqual(crash["with"]["path"], "fuzz/artifacts/${{ matrix.target }}")
+        self.assertEqual(minimize["if"], "github.event_name == 'schedule' || github.ref == 'refs/heads/master'")
+        self.assertEqual(save["if"], minimize["if"])
+        self.assertIn('cargo fuzz run --target "$FUZZ_TARGET_TRIPLE" "$TARGET"', minimize["run"])
+        self.assertIn("-set_cover_merge=1", minimize["run"])
+
+    def test_extended_result_requires_both_fuzz_jobs_when_selected(self):
+        gate = self.jobs["result"]
+        self.assertEqual(gate["if"], "${{ always() }}")
+        self.assertTrue({"fuzz-build", "fuzz"}.issubset(gate["needs"]))
+        step = gate["steps"][0]
+        self.assertEqual(step["env"]["RESULTS"], "${{ toJSON(needs) }}")
+        for selected, build, fuzz, passed in (
+            ("false", "skipped", "skipped", True),
+            ("true", "success", "success", True),
+            ("true", "failure", "skipped", False),
+            ("true", "failure", "success", False),
+            ("true", "cancelled", "success", False),
+            ("true", "cancelled", "skipped", False),
+            ("true", "skipped", "skipped", False),
+            ("true", "success", "failure", False),
+            ("true", "success", "skipped", False),
+            ("false", "failure", "skipped", False),
+        ):
+            with self.subTest(selected=selected, build=build, fuzz=fuzz):
+                needs = {
+                    "changes": {"result": "success", "outputs": {"fuzz": selected}},
+                    "fuzz-build": {"result": build},
+                    "fuzz": {"result": fuzz},
+                }
+                result = subprocess.run(
+                    [sys.executable, "-c", step["run"]],
+                    env={**os.environ, "RESULTS": json.dumps(needs)},
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode == 0, passed, result.stderr)
+                if not passed:
+                    self.assertIn("Extended checks did not pass", result.stderr)
 
 
 if __name__ == "__main__":

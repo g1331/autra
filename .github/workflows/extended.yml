@@ -195,9 +195,54 @@ jobs:
     needs: changes
     if: needs.changes.outputs.official == 'true'
     uses: ./.github/workflows/acceptance.yml
-  fuzz:
+  fuzz-build:
     needs: changes
     if: needs.changes.outputs.fuzz == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # A rerun of only failed matrix jobs needs the original producer's attempt.
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
+    env:
+      # The prebuilt cargo-fuzz defaults to the musl triple it was built for; ASan needs the glibc target.
+      FUZZ_TARGET_TRIPLE: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: ./.github/actions/core-build-dependencies
+      - name: Pinned nightly toolchain
+        working-directory: fuzz
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-fuzz@0.13.2
+      - name: Build all instrumented targets
+        working-directory: fuzz
+        run: |
+          targets=(project_import definition_extension cantp_receive dcm_request)
+          for target in "${targets[@]}"; do
+            cargo fuzz build --target "$FUZZ_TARGET_TRIPLE" "$target"
+          done
+          mkdir -p ../build/fuzz-build
+          printf '%s\n' "$GITHUB_SHA" "${targets[@]}" > ../build/fuzz-build/manifest
+      - name: Preserve Cargo fingerprints and the original mtimes of local build inputs
+        id: package
+        run: |
+          git diff --exit-code HEAD
+          tar --format=posix -cf build/fuzz-build/build.tar fuzz/target \
+            fuzz/{Cargo.toml,Cargo.lock,build.rs,c,src,fuzz_targets} \
+            core core-assets runtime third_party/{freertos,unity}
+          echo "artifact=fuzz-build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: build/fuzz-build
+          if-no-files-found: error
+          retention-days: 1
+  fuzz:
+    needs: [fuzz-build]
     strategy:
       fail-fast: false
       matrix:
@@ -223,6 +268,18 @@ jobs:
       - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-fuzz@0.13.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.fuzz-build.outputs.artifact }}
+          path: build/fuzz-build
+      - name: Verify and restore the instrumented build
+        run: |
+          mapfile -t manifest < build/fuzz-build/manifest
+          [[ "${manifest[0]}" == "$GITHUB_SHA" ]] || { echo "Fuzz build SHA mismatch"; exit 1; }
+          printf '%s\n' "${manifest[@]:1}" | grep -Fxq -- "$TARGET" || { echo "Missing target $TARGET"; exit 1; }
+          tar -xf build/fuzz-build/build.tar
+          git diff --exit-code HEAD
+          test -x "fuzz/target/$FUZZ_TARGET_TRIPLE/release/$TARGET" || { echo "Missing executable $TARGET"; exit 1; }
       # The corpus grown by earlier master runs; committed seeds and reproducers stay read-only.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -258,7 +315,7 @@ jobs:
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
   result:
     name: Extended checks result
-    needs: [changes, python, ui, desktop, official, receiver, fuzz]
+    needs: [changes, python, ui, desktop, official, receiver, fuzz-build, fuzz]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -272,6 +329,7 @@ jobs:
           needs = json.loads(os.environ['RESULTS'])
           results = {name: need['result'] for name, need in needs.items()}
           selected = needs['changes']['outputs'] if results['changes'] == 'success' else {}
+          selected['fuzz-build'] = selected.get('fuzz')
           print(results)
           failed = {
               name: result for name, result in results.items()
