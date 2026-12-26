@@ -23,6 +23,7 @@
  * ============================================================================ */
 
 #include "LinSM_Cbk.h"
+#include "LinSM_Cfg.h"
 #include "Det.h"
 #include "SchM_LinSM.h"
 
@@ -31,6 +32,11 @@
  * ============================================================================ */
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(LINSM_AR_RELEASE_MAJOR_VERSION) || !defined(LINSM_AR_RELEASE_MINOR_VERSION)
+#error "LinSM.c -> LinSM_Cfg.h: missing AUTOSAR release"
+#elif (LINSM_AR_RELEASE_MAJOR_VERSION != 4U) || (LINSM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "LinSM.c -> LinSM_Cfg.h: incompatible AUTOSAR release"
+#endif
 #if !defined(DET_AR_RELEASE_MAJOR_VERSION) || !defined(DET_AR_RELEASE_MINOR_VERSION)
 #error "LinSM.c -> Det.h: missing AUTOSAR release"
 #elif (DET_AR_RELEASE_MAJOR_VERSION != 4U) || (DET_AR_RELEASE_MINOR_VERSION != 10U)
@@ -48,7 +54,7 @@
 
 #define LINSM_INSTANCE_ID           0u
 #define LINSM_VENDOR_ID             0u
-#define LINSM_ERROR_NONE            0u
+#define LINSM_ERROR_NONE            0xFFu /**< LINSM_E_UNINIT uses zero. */
 #define LINSM_INIT_ID               0x01u
 #define LINSM_GET_VERSION_INFO_ID   0x02u
 #define LINSM_SCHEDULE_REQUEST_ID   0x10u
@@ -231,7 +237,7 @@ linsm_tick_channel_locked(uint8 slot, LinSM_TimeoutActionType *action)
 LINSM_CODE void
 LinSM_Init(const LinSM_ConfigType *ConfigPtr)
 {
-    boolean det_enabled = FALSE;
+    boolean det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8   det_error   = LINSM_ERROR_NONE;
 
     if (linsm_valid_config(ConfigPtr) == FALSE)
@@ -265,7 +271,7 @@ LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
-        boolean det_enabled = FALSE;
+        boolean det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
         SchM_Enter_LinSM_LINSM_STATE();
         if (linsm_config != NULL_PTR)
         {
@@ -348,7 +354,7 @@ LINSM_CODE Std_ReturnType
 LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode)
 {
     Std_ReturnType        status      = E_NOT_OK;
-    boolean               det_enabled = FALSE;
+    boolean               det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8                 det_error   = LINSM_ERROR_NONE;
     LinSM_PendingKindType issue       = LINSM_PENDING_NONE;
     uint8                 slot        = LINSM_MAX_CHANNELS;
@@ -434,12 +440,16 @@ LINSM_CODE Std_ReturnType
 LinSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *mode)
 {
     Std_ReturnType status      = E_NOT_OK;
-    boolean        det_enabled = FALSE;
+    boolean        det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8          det_error   = LINSM_ERROR_NONE;
 
     SchM_Enter_LinSM_LINSM_STATE();
     if (linsm_config == NULL_PTR)
     {
+        if (mode != NULL_PTR)
+        {
+            *mode = COMM_NO_COMMUNICATION;
+        }
         det_error = LINSM_E_UNINIT;
     }
     else
@@ -470,7 +480,7 @@ LINSM_CODE Std_ReturnType
 LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule)
 {
     Std_ReturnType status      = E_NOT_OK;
-    boolean        det_enabled = FALSE;
+    boolean        det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8          det_error   = LINSM_ERROR_NONE;
     boolean        issue       = FALSE;
     uint8          slot        = LINSM_MAX_CHANNELS;
@@ -494,8 +504,9 @@ LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule)
             det_error = LINSM_E_PARAMETER;
         }
         else if (
-            (linsm_states[slot].pending == LINSM_PENDING_SCHEDULE) &&
-            (linsm_config->overwrite_pending_schedule == FALSE))
+            (linsm_states[slot].pending != LINSM_PENDING_NONE) &&
+            ((linsm_states[slot].pending != LINSM_PENDING_SCHEDULE) ||
+             (linsm_config->overwrite_pending_schedule == FALSE)))
         {
             status = E_NOT_OK;
         }
@@ -528,7 +539,7 @@ LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule)
 LINSM_CODE void
 LinSM_WakeupConfirmation(NetworkHandleType network, boolean success)
 {
-    boolean                       det_enabled = FALSE;
+    boolean                       det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8                         det_error   = LINSM_ERROR_NONE;
     boolean                       notify      = FALSE;
     LinSM_ComMModeIndicationType  comm_cb     = NULL_PTR;
@@ -576,7 +587,7 @@ LinSM_WakeupConfirmation(NetworkHandleType network, boolean success)
 LINSM_CODE void
 LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success)
 {
-    boolean                          det_enabled = FALSE;
+    boolean                          det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8                            det_error   = LINSM_ERROR_NONE;
     boolean                          notify      = FALSE;
     LinSM_ComMModeIndicationType     comm_cb     = NULL_PTR;
@@ -629,7 +640,7 @@ LinSM_GotoSleepConfirmation(NetworkHandleType network, boolean success)
 LINSM_CODE void
 LinSM_ScheduleRequestConfirmation(NetworkHandleType network, LinIf_SchHandleType ScheduleTableIdx)
 {
-    boolean                          det_enabled = FALSE;
+    boolean                          det_enabled = (LINSM_DEV_ERROR_DETECT == STD_ON);
     uint8                            det_error   = LINSM_ERROR_NONE;
     boolean                          notify      = FALSE;
     LinSM_BswMScheduleIndicationType sched_cb    = NULL_PTR;

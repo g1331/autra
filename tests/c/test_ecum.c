@@ -337,6 +337,41 @@ test_wakeup_validation_timeout_and_clear(void)
     TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetValidatedWakeupEvents() & TEST_WK_CAN_INSTANT);
 }
 
+static void
+test_standard_source_validation(void)
+{
+    static const EcuM_WakeupSourceConfigType timed[] = {{ECUM_WKSOURCE_POWER, 3u, TRUE, TRUE, 4u}};
+    EcuM_ConfigType                          cfg     = test_config;
+    cfg.wakeup_sources                               = timed;
+    cfg.wakeup_source_count                          = 1u;
+    obs.pb_config                                    = &cfg;
+    EcuM_Init();
+    EcuM_StartupTwo();
+    EcuM_SetWakeupEvent(ECUM_WKSOURCE_POWER);
+    TEST_ASSERT_EQUAL_UINT32(ECUM_WKSOURCE_POWER, EcuM_GetPendingWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetValidatedWakeupEvents() & ECUM_WKSOURCE_POWER);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.comm_wake_hits);
+    EcuM_ValidateWakeupEvent(ECUM_WKSOURCE_POWER);
+    TEST_ASSERT_EQUAL_UINT(1u, obs.comm_wake_hits);
+}
+
+static void
+test_immediate_during_validation(void)
+{
+    EcuM_StateType state;
+    EcuM_Init();
+    EcuM_StartupTwo();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GoDownHaltPoll(0u));
+    EcuM_SetWakeupEvent(TEST_WK_CAN_TIMED);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_WAKEUP, state);
+    EcuM_SetWakeupEvent(TEST_WK_CAN_INSTANT);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_RUN, state);
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetPendingWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT(1u, obs.comm_wake_hits);
+}
+
 int
 main(void)
 {
@@ -346,5 +381,7 @@ main(void)
     RUN_TEST(test_version_info_and_init_validation);
     RUN_TEST(test_full_lifecycle_startup_run_postrun_sleep_shutdown);
     RUN_TEST(test_wakeup_validation_timeout_and_clear);
+    RUN_TEST(test_standard_source_validation);
+    RUN_TEST(test_immediate_during_validation);
     return UNITY_END();
 }

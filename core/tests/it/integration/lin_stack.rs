@@ -232,6 +232,20 @@ fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
             "missing config-only artifact {path}"
         );
     }
+    for files in [&standalone_files, &config_only] {
+        for (module, switch) in [
+            ("Lin", "LIN_DEV_ERROR_DETECT"),
+            ("LinIf", "LINIF_DEV_ERROR_DETECT"),
+            ("LinSM", "LINSM_DEV_ERROR_DETECT"),
+        ] {
+            let path = format!("generated/include/{module}_Cfg.h");
+            let header = super::collapse_c_ws(file(files, &path));
+            assert!(
+                header.contains(&format!("#define {switch} STD_ON")),
+                "{path}"
+            );
+        }
+    }
     for (path, bytes) in &config_only {
         if path.ends_with(".c") || path.ends_with(".h") {
             let text = String::from_utf8_lossy(bytes);

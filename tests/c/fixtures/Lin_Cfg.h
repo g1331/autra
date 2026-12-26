@@ -4,6 +4,10 @@
 
 #include "Lin.h"
 
+#ifndef LIN_DEV_ERROR_DETECT
+#define LIN_DEV_ERROR_DETECT STD_ON
+#endif
+
 extern const Lin_ConfigType Lin_Config;
 
 #endif

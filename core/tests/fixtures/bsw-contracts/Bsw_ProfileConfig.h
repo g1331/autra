@@ -3,7 +3,9 @@
 #define BSW_PROFILE_CONFIG_H
 #define CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_OFF
 #define ECU_CANSM_ENABLED               STD_OFF
-#define ECU_CANNM_ENABLED               STD_OFF
+#ifndef ECU_CANNM_ENABLED
+#define ECU_CANNM_ENABLED STD_OFF
+#endif
 #define ECU_OSEKNM_ENABLED              STD_OFF
 #define COMM_USER_CAPACITY              6u
 #define COMM_CHANNEL_CAPACITY           6u

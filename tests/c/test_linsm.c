@@ -4,6 +4,7 @@
 #include "Lin.h"
 #include "LinIf.h"
 #include "LinSM.h"
+#include "LinSM_Cfg.h"
 #include "LinSM_Cbk.h"
 #include "SchM_BswM.h"
 #include "SchM_Lin.h"
@@ -120,11 +121,13 @@ Nm_EnableCommunication(NetworkHandleType network)
     return E_OK;
 }
 
+static uint8 last_det_api;
+
 Std_ReturnType
 Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     (void)InstanceId;
-    (void)ApiId;
+    last_det_api = ApiId;
     TEST_ASSERT_EQUAL_UINT16(LINSM_MODULE_ID, ModuleId);
     last_det_error = ErrorId;
     ++det_count;
@@ -172,7 +175,7 @@ tearDown(void)
 /* Verifies: SWS_LinSM_00027, 00033, 00049, 00079, 00180, 00181, 00192 */
 /* Verifies: SWS_LinSM_00193, 00206, 10211 */
 static void
-test_linsm_full_com_schedule_sleep_and_timeout(void)
+check_full_com_schedule_sleep_and_timeout(boolean overwrite)
 {
     const NetworkHandleType bswm_channels[1] = {0u};
     const BswM_ConfigType   bswm_cfg         = {bswm_channels, 1u, NULL_PTR, NULL_PTR};
@@ -209,7 +212,7 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
 
     const LinSM_ChannelConfigType linsm_ch[1] = {{0u, 2u, FALSE, 1u}};
     const LinSM_ConfigType        linsm_cfg =
-        {linsm_ch, 1u, 1u, TRUE, TRUE, &on_comm_ind, &BswM_LinSM_CurrentState, &BswM_LinSM_CurrentSchedule};
+        {linsm_ch, 1u, 1u, overwrite, TRUE, &on_comm_ind, &BswM_LinSM_CurrentState, &BswM_LinSM_CurrentSchedule};
     LinSM_Init(&linsm_cfg);
 
     ComM_ModeType cur = COMM_FULL_COMMUNICATION;
@@ -230,7 +233,16 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
     TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, bswm_state);
 
     /* Schedule request confirmed to BswM. */
-    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_ScheduleRequest(0u, 1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_ScheduleRequest(0u, overwrite ? LINIF_NULL_SCHEDULE : 1u));
+    if (overwrite)
+    {
+        TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_ScheduleRequest(0u, 1u));
+    }
+    else
+    {
+        /* SWS_LinSM_00163: preserve the first pending request through confirmation. */
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, LINIF_NULL_SCHEDULE));
+    }
     LinSM_ChannelDiagStateType diag_st;
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &diag_st));
     TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, diag_st.mode);
@@ -251,6 +263,7 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
 
     /* Timeout test: request NO_COM without ticking LinIf -> retry then timeout -> NO_COM. */
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, COMM_NO_COMMUNICATION));
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, 1u));
     LinSM_MainFunction();
     LinSM_MainFunction(); /* Retry 1 */
     TEST_ASSERT_EQUAL_UINT32(0u, runtime_errors);
@@ -265,6 +278,18 @@ test_linsm_full_com_schedule_sleep_and_timeout(void)
     TEST_ASSERT_EQUAL_UINT8(LINSM_NO_COM, bswm_state);
     TEST_ASSERT_EQUAL_UINT8(E_OK, BswM_GetLinSMSchedule(0u, &bswm_sched));
     TEST_ASSERT_EQUAL_UINT8(LINIF_NULL_SCHEDULE, bswm_sched);
+}
+
+static void
+test_linsm_full_com_schedule_sleep_and_timeout(void)
+{
+    check_full_com_schedule_sleep_and_timeout(TRUE);
+}
+
+static void
+test_reject_pending_schedule_overwrite(void)
+{
+    check_full_com_schedule_sleep_and_timeout(FALSE);
 }
 
 /* Verifies: SWS_LinSM_00019, 00021, 00025, 00114, 00115, 00123, 00124 */
@@ -386,6 +411,14 @@ check_reversal(ComM_ModeType target)
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, target));
     if (target == COMM_FULL_COMMUNICATION)
     {
+        LinSM_ChannelDiagStateType state;
+        TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &state));
+        TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, state.mode);
+        TEST_ASSERT_TRUE(state.wakeup_pending);
+        TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, LINIF_NULL_SCHEDULE));
+        TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetChannelState(0u, &state));
+        TEST_ASSERT_TRUE(state.wakeup_pending);
+        TEST_ASSERT_FALSE(state.schedule_pending);
         LinSM_GotoSleepConfirmation(0u, TRUE);
     }
     else
@@ -417,13 +450,52 @@ test_reverse_pending_sleep(void)
     check_reversal(COMM_FULL_COMMUNICATION);
 }
 
+static void
+expect_det(uint32 count, uint8 api, uint8 error)
+{
+    if (LINSM_DEV_ERROR_DETECT == STD_OFF)
+    {
+        TEST_ASSERT_EQUAL_UINT32(0u, det_count);
+        return;
+    }
+    TEST_ASSERT_EQUAL_UINT32(count, det_count);
+    TEST_ASSERT_EQUAL_UINT8(api, last_det_api);
+    TEST_ASSERT_EQUAL_UINT8(error, last_det_error);
+}
+
+/* Verifies: SWS_LinSM_00116, 00125, 00128, 00131, 00134, 00137, 00182 */
+static void
+test_preinit_det(void)
+{
+    ComM_ModeType mode = COMM_FULL_COMMUNICATION;
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_ScheduleRequest(0u, 1u));
+    expect_det(1u, 0x10u, LINSM_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_GetCurrentComMode(0u, &mode));
+    expect_det(2u, 0x11u, LINSM_E_UNINIT);
+    TEST_ASSERT_EQUAL_UINT8(COMM_NO_COMMUNICATION, mode);
+    TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinSM_RequestComMode(0u, COMM_FULL_COMMUNICATION));
+    expect_det(3u, 0x12u, LINSM_E_UNINIT);
+    LinSM_ScheduleRequestConfirmation(0u, 1u);
+    expect_det(4u, 0x20u, LINSM_E_UNINIT);
+    LinSM_WakeupConfirmation(0u, TRUE);
+    expect_det(5u, 0x21u, LINSM_E_UNINIT);
+    LinSM_GotoSleepConfirmation(0u, TRUE);
+    expect_det(6u, 0x22u, LINSM_E_UNINIT);
+    LinSM_Init(NULL_PTR);
+    expect_det(7u, 0x01u, LINSM_E_INIT_FAILED);
+    LinSM_GetVersionInfo(NULL_PTR);
+    expect_det(8u, 0x02u, LINSM_E_PARAM_POINTER);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_preinit_det);
     RUN_TEST(test_reverse_pending_wakeup);
     RUN_TEST(test_reverse_pending_sleep);
     RUN_TEST(test_linsm_full_com_schedule_sleep_and_timeout);
+    RUN_TEST(test_reject_pending_schedule_overwrite);
     RUN_TEST(test_independent_networks_and_reinitialization);
     RUN_TEST(test_independent_wakeup_timers);
     return UNITY_END();

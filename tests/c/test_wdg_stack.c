@@ -578,6 +578,94 @@ test_wdgm_mode_switch_and_deactivated_se(void)
     TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_DEACTIVATED, local);
 }
 
+/* SWS_WdgM_00204, 00206. */
+static void
+test_max_alive_tolerance(void)
+{
+    static const WdgM_LocalStatusParamType local[] = {{0u, 255u}, {1u, 0u}};
+    static WdgM_ModeConfigType             mode;
+    static WdgM_ConfigType                 cfg;
+    mode                     = wdgm_modes[0];
+    mode.local_status_params = local;
+    cfg                      = wdgm_cfg;
+    cfg.modes                = &mode;
+    cfg.mode_count           = 1u;
+    WdgM_Init(&cfg);
+    for (uint16 i = 0u; i < 510u; ++i)
+    {
+        WdgM_MainFunction();
+    }
+    assert_global_status(WDGM_GLOBAL_STATUS_FAILED);
+    WdgM_MainFunction();
+    WdgM_MainFunction();
+    assert_global_status(WDGM_GLOBAL_STATUS_EXPIRED);
+}
+
+static Std_ReturnType
+switch_during_start(WdgM_CounterIdType counter, WdgM_TickType *value)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_SetMode(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_SetMode(0u));
+    return mock_get_counter(counter, value);
+}
+
+static void
+test_mode_change_during_start(void)
+{
+    static WdgM_ConfigType cfg;
+    cfg                   = wdgm_cfg;
+    cfg.get_counter_value = &switch_during_start;
+    WdgM_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 1u));
+    obs.counter_ticks = 21u;
+    WdgM_MainFunction();
+    assert_global_status(WDGM_GLOBAL_STATUS_OK);
+}
+
+static Std_ReturnType
+switch_during_timeout(WdgM_CounterIdType counter, WdgM_TickType *value, WdgM_TickType *elapsed)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_SetMode(1u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_SetMode(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 1u));
+    return mock_get_elapsed(counter, value, elapsed);
+}
+
+static void
+test_mode_change_during_timeout(void)
+{
+    static WdgM_ConfigType cfg;
+    cfg                   = wdgm_cfg;
+    cfg.get_elapsed_value = &switch_during_timeout;
+    WdgM_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 1u));
+    obs.counter_ticks = 21u;
+    WdgM_MainFunction();
+    assert_global_status(WDGM_GLOBAL_STATUS_OK);
+}
+
+static Std_ReturnType
+restart_during_stop(WdgM_CounterIdType counter, WdgM_TickType *value, WdgM_TickType *elapsed)
+{
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 1u));
+    return mock_get_elapsed(counter, value, elapsed);
+}
+
+static void
+test_stop_does_not_expire_restarted_deadline(void)
+{
+    static WdgM_ConfigType cfg;
+    WdgM_LocalStatusType   local;
+    cfg                   = wdgm_cfg;
+    cfg.get_elapsed_value = &restart_during_stop;
+    WdgM_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 1u));
+    obs.counter_ticks = 21u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_CheckpointReached(0u, 2u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, WdgM_GetLocalStatus(0u, &local));
+    TEST_ASSERT_EQUAL_UINT8(WDGM_LOCAL_STATUS_OK, local);
+}
+
 int
 main(void)
 {
@@ -592,5 +680,9 @@ main(void)
     RUN_TEST(test_wdgm_alive_healing_expiry_and_stop_feeding);
     RUN_TEST(test_wdgm_deadline_logical_and_perform_reset);
     RUN_TEST(test_wdgm_mode_switch_and_deactivated_se);
+    RUN_TEST(test_max_alive_tolerance);
+    RUN_TEST(test_mode_change_during_start);
+    RUN_TEST(test_mode_change_during_timeout);
+    RUN_TEST(test_stop_does_not_expire_restarted_deadline);
     return UNITY_END();
 }

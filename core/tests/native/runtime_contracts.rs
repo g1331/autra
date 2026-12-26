@@ -558,7 +558,17 @@ fn comm_bus_requests_and_mode_publications_stay_ordered_while_another_waits_outs
 #[test]
 fn comm_aggregates_user_modes_and_keeps_channel_requests_and_timers_separate() {
     let scratch = Scratch::new();
-    let executable = strict_consumer(&scratch.0, "ComM", "comm_multichannel.c", &[]);
+    let headers = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/c/fixtures");
+    let executable = strict_consumer(
+        &scratch.0,
+        "ComM",
+        "comm_multichannel.c",
+        &[
+            "-DECU_CANNM_ENABLED=STD_ON",
+            "-idirafter",
+            headers.to_str().unwrap(),
+        ],
+    );
     let output = Command::new(executable).output().unwrap();
     assert!(output.status.success(), "{output:?}");
 }

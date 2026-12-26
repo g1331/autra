@@ -497,6 +497,8 @@ static COMM_CODE void
 ComM_ResetChannel(ComM_ChannelStateType *state)
 {
     state->state             = COMM_NO_COM_NO_PENDING_REQUEST;
+    state->era               = 0u;
+    state->eira              = 0u;
     state->allowed           = FALSE;
     state->diagnostic        = FALSE;
     state->wakeup            = FALSE;
