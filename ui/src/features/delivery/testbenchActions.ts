@@ -19,7 +19,7 @@ import type {
   VirtualEcuUdsRequest,
 } from '../../ipc/types';
 import { isExternalSourceChangedError, type RunOperation } from '../../app/operationRunner';
-import type { WorkbenchSession } from '../../app/session';
+import type { CapturedUdsEntryMeta, WorkbenchSession } from '../../app/session';
 import { projectNeedsSave } from '../project/state';
 import { errorText } from '../../shared/ui/forms';
 import { native } from '../../ipc/native';
@@ -28,12 +28,6 @@ import { parseSingleDidReadRequest } from './state';
 interface Dependencies {
   run: RunOperation;
 }
-
-type CapturedUdsEntryMeta = {
-  expectedBytes: number | null;
-  buildGeneration: number;
-  buildFingerprint: string | null;
-};
 
 function resolveCatalogExpectedBytes(
   response: UdsResponseView,
@@ -48,7 +42,16 @@ function resolveCatalogExpectedBytes(
 export function createTestbenchActions(session: WorkbenchSession, dependencies: Dependencies) {
   const { run } = dependencies;
   const { call, stateRef, patchState } = session;
-  const liveUdsMeta = new WeakMap<UdsResponseView, CapturedUdsEntryMeta>();
+  const liveUdsMetaRef = session.liveUdsMeta ?? {
+    current: new WeakMap<UdsResponseView, CapturedUdsEntryMeta>(),
+  };
+
+  function getLiveUdsMeta(): WeakMap<UdsResponseView, CapturedUdsEntryMeta> {
+    if (!liveUdsMetaRef.current) {
+      liveUdsMetaRef.current = new WeakMap<UdsResponseView, CapturedUdsEntryMeta>();
+    }
+    return liveUdsMetaRef.current;
+  }
 
   async function refreshTestbenchStatus() {
     if (!native || !stateRef.current.workspace || !session.capabilitiesRef.current?.hasWorkspace)
@@ -119,7 +122,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         const prevFingerprint =
           current.testbenchBuildFingerprint ?? current.testbenchSnapshot?.sessionId ?? null;
         const archivedFromPrev = prevLiveHistory.map((response) => {
-          const captured = liveUdsMeta.get(response);
+          const captured = getLiveUdsMeta().get(response);
           return {
             response,
             expectedBytes:
@@ -376,7 +379,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
       (result) => {
         const current = stateRef.current;
         if (result.udsResponse) {
-          liveUdsMeta.set(result.udsResponse, {
+          getLiveUdsMeta().set(result.udsResponse, {
             expectedBytes: resolveCatalogExpectedBytes(
               result.udsResponse,
               result.snapshot ?? current.testbenchSnapshot,
@@ -548,7 +551,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
       (result) => {
         const current = stateRef.current;
         if (result.udsResponse) {
-          liveUdsMeta.set(result.udsResponse, {
+          getLiveUdsMeta().set(result.udsResponse, {
             expectedBytes: resolveCatalogExpectedBytes(
               result.udsResponse,
               result.snapshot ?? current.testbenchSnapshot,

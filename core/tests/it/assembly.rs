@@ -534,3 +534,498 @@ fn port_creation_preserves_unrelated_extension_and_rejects_another_interface_pat
         p.ports
     );
 }
+
+#[test]
+fn directly_invoked_did_and_comm_callbacks_are_separated_and_reject_owner_task() {
+    use autosar_config_core::arxml::diagnostics::DiagnosticChange;
+
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let did: DiagnosticChange = serde_json::from_value(serde_json::json!({
+        "did": {
+            "name": "SoftwareVersion",
+            "id": "0xF195",
+            "length": 8,
+            "writable": false
+        }
+    }))
+    .unwrap();
+    w.apply_diagnostic_change(&did, None).unwrap();
+
+    let p = w.assembly_projection().unwrap();
+    assert!(
+        p.generation_diagnostics.is_empty(),
+        "{:?}",
+        p.generation_diagnostics
+    );
+
+    let owner_task = p.tasks.iter().find(|t| t.is_owner).unwrap();
+    assert_eq!(owner_task.path, "/Configuration/Os/Task_Ecu");
+
+    // Read-only DID 0xF195 (SoftwareVersion) is directly invoked and cannot bind to Task_Ecu.
+    let sw_ver = p
+        .events
+        .iter()
+        .find(|e| {
+            e.event
+                .ends_with("/InvokeDataServices_SoftwareVersionData_ReadData")
+        })
+        .expect("SoftwareVersion DID event");
+    assert_eq!(sw_ver.binding_mode, EventBindingMode::DirectlyInvoked);
+    assert!(sw_ver.compatible_tasks.is_empty());
+    assert!(!sw_ver.can_create_compatible_task);
+    assert!(sw_ver.compatibility_reason.is_some());
+
+    // ComMService.GetCurrentComMode is directly invoked and cannot bind to Task_Ecu.
+    let comm_mode = p
+        .events
+        .iter()
+        .find(|e| e.event == "/Services/ComMService/Behavior/InvokeGetCurrentComMode")
+        .expect("ComMService.GetCurrentComMode event");
+    assert_eq!(comm_mode.binding_mode, EventBindingMode::DirectlyInvoked);
+    assert!(comm_mode.compatible_tasks.is_empty());
+    assert!(!comm_mode.can_create_compatible_task);
+    assert!(comm_mode.compatibility_reason.is_some());
+
+    // Normal periodic timing event remains MustBind and compatible with Task_Ecu.
+    let periodic = p
+        .events
+        .iter()
+        .find(|e| e.event.ends_with("/Periodic10ms"))
+        .expect("Periodic10ms timing event");
+    assert_eq!(periodic.binding_mode, EventBindingMode::MustBind);
+    assert!(periodic.compatible_tasks.contains(&owner_task.path));
+
+    // Submitting Task_Ecu for directly invoked callbacks is still rejected with SERVER_TASK_MAPPING.
+    for ev in [sw_ver, comm_mode] {
+        let err = w
+            .apply_assembly_change(
+                &AssemblyChange::Bind(EventBinding {
+                    instance: ev.instance.clone(),
+                    event: ev.event.clone(),
+                    task: owner_task.path.clone(),
+                    os_event: owner_task.os_events.first().cloned(),
+                    position: 99,
+                    timing_source: None,
+                }),
+                None,
+            )
+            .unwrap_err();
+        assert!(
+            format!("{err}").contains("SERVER_TASK_MAPPING"),
+            "expected SERVER_TASK_MAPPING for {}, got: {err}",
+            ev.event
+        );
+    }
+}
+
+#[test]
+fn server_event_filters_out_owner_task_and_supports_dedicated_task_creation() {
+    let dir = Scratch::new();
+    let (mut w, _) = open(&dir, rte_tasks::sources(true));
+    let initial = w.assembly_projection().unwrap();
+    let invoke = initial
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap()
+        .clone();
+
+    // Unbind InvokeTransform and verify Task_Ecu and Receiver are filtered out, while Server remains compatible.
+    apply(
+        &mut w,
+        AssemblyChange::Unbind {
+            instance: invoke.instance.clone(),
+            event: invoke.event.clone(),
+        },
+    );
+    let after_unbind = w.assembly_projection().unwrap();
+    let unbound_invoke = after_unbind
+        .events
+        .iter()
+        .find(|e| e.event == invoke.event)
+        .unwrap();
+    assert_eq!(
+        unbound_invoke.binding_mode,
+        EventBindingMode::DirectlyInvoked
+    );
+    assert!(
+        !unbound_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Task_Ecu".to_string())
+    );
+    assert!(
+        !unbound_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Receiver".to_string())
+    );
+    assert!(
+        unbound_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Server".to_string())
+    );
+    assert!(unbound_invoke.can_create_compatible_task);
+
+    // Create a brand new dedicated higher-priority task via AssemblyChange::AddTask and bind InvokeTransform to it.
+    let created = apply(
+        &mut w,
+        AssemblyChange::AddTask {
+            name: "DedicatedServer".into(),
+            priority: 9,
+        },
+    );
+    assert_eq!(created.path, "/Configuration/Os/DedicatedServer");
+
+    let with_new_task = w.assembly_projection().unwrap();
+    let refresh_invoke = with_new_task
+        .events
+        .iter()
+        .find(|e| e.event == invoke.event)
+        .unwrap();
+    assert!(
+        refresh_invoke
+            .compatible_tasks
+            .contains(&"/Configuration/Os/DedicatedServer".to_string())
+    );
+
+    let bound = apply(
+        &mut w,
+        AssemblyChange::Bind(EventBinding {
+            instance: invoke.instance.clone(),
+            event: invoke.event.clone(),
+            task: created.path.clone(),
+            os_event: None,
+            position: 0,
+            timing_source: None,
+        }),
+    );
+    assert!(
+        bound.generation_diagnostics.is_empty(),
+        "{:?}",
+        bound.generation_diagnostics
+    );
+
+    // Undo bind + undo AddTask cleanly restores previous task set.
+    w.undo().unwrap();
+    w.undo().unwrap();
+    assert!(
+        !w.assembly_projection()
+            .unwrap()
+            .tasks
+            .iter()
+            .any(|t| t.path == "/Configuration/Os/DedicatedServer")
+    );
+}
+
+#[test]
+fn duplicate_call_point_in_single_runnable_disables_server_task_binding() {
+    // Baseline: single call point allows dedicated server task binding & creation.
+    let dir_ok = Scratch::new();
+    let (w_ok, _) = open(&dir_ok, rte_tasks::sources(true));
+    let invoke_ok = w_ok
+        .assembly_projection()
+        .unwrap()
+        .events
+        .into_iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap();
+    assert!(
+        invoke_ok
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Server".to_string())
+    );
+    assert!(invoke_ok.can_create_compatible_task);
+
+    // Duplicate SYNCHRONOUS-SERVER-CALL-POINT inside the same client runnable -> rejected.
+    let dir_dup = Scratch::new();
+    let mut dup_sources = rte_tasks::sources(true);
+    super::xml_edit(
+        &mut dup_sources,
+        "observe.arxml",
+        |n| n.has_tag_name("SYNCHRONOUS-SERVER-CALL-POINT"),
+        |xml| {
+            let second = xml.replace(
+                "<SHORT-NAME>CallTransform</SHORT-NAME>",
+                "<SHORT-NAME>CallTransformAgain</SHORT-NAME>",
+            );
+            format!("{xml}{second}")
+        },
+    );
+    let (w_dup, _) = open(&dir_dup, dup_sources);
+    let p_dup = w_dup.assembly_projection().unwrap();
+    assert!(
+        p_dup
+            .generation_diagnostics
+            .iter()
+            .any(|d| d.code == "SERVER_TASK_MAPPING"),
+        "expected dispatch.rs to reject duplicate call points with SERVER_TASK_MAPPING: {:?}",
+        p_dup.generation_diagnostics
+    );
+    let invoke_dup = p_dup
+        .events
+        .into_iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap();
+    assert!(
+        invoke_dup.compatible_tasks.is_empty(),
+        "expected no compatible server tasks for 2 call points in 1 runnable, got {:?}",
+        invoke_dup.compatible_tasks
+    );
+    assert!(!invoke_dup.can_create_compatible_task);
+}
+
+#[test]
+fn data_received_and_timing_filter_activation_sources_event_bits_shared_runnables_and_triggers() {
+    // 1. Basic task Pulse running PulseEvent via Alarm_Pulse must not be offered for Consume.
+    let dir_basic = Scratch::new();
+    let (w_basic, _) = open(&dir_basic, rte_tasks::sources(false));
+    let p_basic = w_basic.assembly_projection().unwrap();
+    let consume_basic = p_basic
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/Consume")
+        .unwrap();
+    assert!(
+        !consume_basic
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Pulse".to_string()),
+        "Basic task Pulse with Alarm_Pulse must be excluded from Consume: {:?}",
+        consume_basic.compatible_tasks
+    );
+
+    // 2. Extended task Receiver: Ev_Pulse (owned by PulseEvent/Alarm_Pulse) must be excluded for Consume.
+    // 3. Shared runnable PrepareValue (Prepare + PulseEvent): moving Prepare must stay pinned to Receiver.
+    // 4. Free Basic task Spare without matching Alarm/ScheduleTable must be excluded from PulseEvent.
+    let dir_ext = Scratch::new();
+    let mut sources = rte_tasks::sources(true);
+    insert_os(
+        &mut sources,
+        &task("Spare", "7", "1", "FULL", None, &[], &[]),
+    );
+    let (w_ext, _) = open(&dir_ext, sources);
+    let p_ext = w_ext.assembly_projection().unwrap();
+
+    let consume_ext = p_ext
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/Consume")
+        .unwrap();
+    let receiver_opt = consume_ext
+        .compatible_task_options
+        .iter()
+        .find(|o| o.task == "/Configuration/Os/Receiver")
+        .expect("Receiver must be compatible for Consume");
+    assert!(
+        !receiver_opt
+            .os_events
+            .contains(&"/Configuration/Os/Ev_Pulse".to_string()),
+        "Ev_Pulse owned by PulseEvent must be excluded for Consume: {:?}",
+        receiver_opt.os_events
+    );
+    assert!(
+        receiver_opt
+            .os_events
+            .contains(&"/Configuration/Os/Ev_Data".to_string())
+    );
+
+    let prepare_ext = p_ext
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/Prepare")
+        .unwrap();
+    assert_eq!(
+        prepare_ext.compatible_tasks,
+        vec!["/Configuration/Os/Receiver".to_string()],
+        "Prepare shares runnable PrepareValue with PulseEvent on Receiver and must not split"
+    );
+
+    let pulse_ext = p_ext
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/PulseEvent")
+        .unwrap();
+    assert!(
+        !pulse_ext
+            .compatible_tasks
+            .contains(&"/Configuration/Os/Spare".to_string()),
+        "Free task Spare without matching Alarm/ScheduleTable must be excluded from PulseEvent: {:?}",
+        pulse_ext.compatible_tasks
+    );
+    let pulse_recv_opt = pulse_ext
+        .compatible_task_options
+        .iter()
+        .find(|o| o.task == "/Configuration/Os/Receiver")
+        .expect("Receiver must be compatible for PulseEvent via Alarm_Pulse");
+    assert!(
+        pulse_recv_opt
+            .timing_sources
+            .iter()
+            .any(|s| s.source == "/Configuration/Os/Alarm_Pulse"
+                && s.os_event.as_deref() == Some("/Configuration/Os/Ev_Pulse"))
+    );
+    assert!(
+        !pulse_recv_opt
+            .timing_sources
+            .iter()
+            .any(|s| s.source == "/Configuration/Os/Alarm_App")
+    );
+}
+
+#[test]
+fn server_task_priority_31_above_30_and_true_priority_and_capacity_ceilings() {
+    // 1. Owner priority 30 -> AddTask with priority 31 succeeds via dense ranking!
+    let dir_30 = Scratch::new();
+    let mut sources_30 = rte_tasks::sources(true);
+    super::xml_edit(
+        &mut sources_30,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "Task_Ecu"),
+        |xml| {
+            xml.replace("<VALUE>1</VALUE>", "<VALUE>30</VALUE>")
+                // Keep OsTaskActivation = 1 intact while setting OsTaskPriority = 30
+                .replacen("<VALUE>30</VALUE>", "<VALUE>1</VALUE>", 1)
+        },
+    );
+    // Remove Server mapping and Server task so InvokeTransform has 0 compatible tasks initially.
+    super::xml_edit(
+        &mut sources_30,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "InvokeTransform"),
+        |_| String::new(),
+    );
+    super::xml_edit(
+        &mut sources_30,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "Server"),
+        |_| String::new(),
+    );
+    let (mut w_30, _) = open(&dir_30, sources_30);
+    let p_30 = w_30.assembly_projection().unwrap();
+    let owner_30 = p_30.tasks.iter().find(|t| t.is_owner).unwrap();
+    assert_eq!(owner_30.priority, Some(30));
+    let invoke_30 = p_30
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap()
+        .clone();
+    assert!(invoke_30.compatible_tasks.is_empty());
+    assert!(invoke_30.can_create_compatible_task);
+    assert!(invoke_30.can_configure_in_os);
+
+    let created_31 = apply(
+        &mut w_30,
+        AssemblyChange::AddTask {
+            name: "Server31".into(),
+            priority: 31,
+        },
+    );
+    assert_eq!(created_31.path, "/Configuration/Os/Server31");
+    let bound_31 = apply(
+        &mut w_30,
+        AssemblyChange::Bind(EventBinding {
+            instance: invoke_30.instance.clone(),
+            event: invoke_30.event.clone(),
+            task: created_31.path.clone(),
+            os_event: None,
+            position: 0,
+            timing_source: None,
+        }),
+    );
+    assert!(
+        bound_31.generation_diagnostics.is_empty(),
+        "{:?}",
+        bound_31.generation_diagnostics
+    );
+
+    // 2. Owner priority u32::MAX -> priority ceiling blocks inline creation, keeps Os navigation enabled.
+    let dir_max = Scratch::new();
+    let mut sources_max = rte_tasks::sources(true);
+    super::xml_edit(
+        &mut sources_max,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "Task_Ecu"),
+        |xml| {
+            xml.replace("<VALUE>1</VALUE>", "<VALUE>4294967295</VALUE>")
+                .replacen("<VALUE>4294967295</VALUE>", "<VALUE>1</VALUE>", 1)
+        },
+    );
+    super::xml_edit(
+        &mut sources_max,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "InvokeTransform"),
+        |_| String::new(),
+    );
+    super::xml_edit(
+        &mut sources_max,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "Server"),
+        |_| String::new(),
+    );
+    let (w_max, _) = open(&dir_max, sources_max);
+    let invoke_max = w_max
+        .assembly_projection()
+        .unwrap()
+        .events
+        .into_iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap();
+    assert!(invoke_max.compatible_tasks.is_empty());
+    assert!(!invoke_max.can_create_compatible_task);
+    assert!(invoke_max.can_configure_in_os);
+    assert!(
+        format!("{:?}", invoke_max.compatibility_reason).contains("server_priority_ceiling"),
+        "{:?}",
+        invoke_max.compatibility_reason
+    );
+
+    // 3. 16-task capacity ceiling -> blocks inline creation, keeps Os navigation enabled.
+    let dir_cap = Scratch::new();
+    let mut sources_cap = rte_tasks::sources(true);
+    super::xml_edit(
+        &mut sources_cap,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "InvokeTransform"),
+        |_| String::new(),
+    );
+    super::xml_edit(
+        &mut sources_cap,
+        "ecuc.arxml",
+        |n| super::named(n, "ECUC-CONTAINER-VALUE", "Server"),
+        |_| String::new(),
+    );
+    // Task_Ecu + Receiver = 2 tasks; add 14 low-priority tasks to reach 16 total with 0 compatible server tasks.
+    for idx in 0..14 {
+        insert_os(
+            &mut sources_cap,
+            &task(&format!("LowTask{idx}"), "1", "1", "FULL", None, &[], &[]),
+        );
+    }
+    let (mut w_cap, _) = open(&dir_cap, sources_cap);
+    let p_cap = w_cap.assembly_projection().unwrap();
+    assert_eq!(p_cap.tasks.len(), 16);
+    let invoke_cap = p_cap
+        .events
+        .iter()
+        .find(|e| e.event == "/Application/Process/Behavior/InvokeTransform")
+        .unwrap();
+    assert!(invoke_cap.compatible_tasks.is_empty());
+    assert!(!invoke_cap.can_create_compatible_task);
+    assert!(invoke_cap.can_configure_in_os);
+    assert!(
+        format!("{:?}", invoke_cap.compatibility_reason).contains("task_capacity_ceiling"),
+        "{:?}",
+        invoke_cap.compatibility_reason
+    );
+    assert!(
+        w_cap
+            .apply_assembly_change(
+                &AssemblyChange::AddTask {
+                    name: "OverflowTask".into(),
+                    priority: 9,
+                },
+                None,
+            )
+            .is_err()
+    );
+}

@@ -30,6 +30,8 @@ impl<'a> XmlIndex<'a> {
                         | "P-PORT-PROTOTYPE"
                         | "R-PORT-PROTOTYPE"
                         | "ECUC-CONTAINER-VALUE"
+                        | "ECUC-MODULE-CONFIGURATION-VALUES"
+                        | "SWC-BSW-RUNNABLE-MAPPING"
                 ) {
                     nodes_by_tag
                         .entry(tag.to_owned())

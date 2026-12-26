@@ -1818,7 +1818,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     await closeTabsByPredicate(() => false);
   }
 
-  let commFocusSeq = 0;
+  const commFocusSeq = session.commFocusSeq ?? { current: 0 };
 
   function focusCommunication(focus: CommFocusRequest) {
     const current = stateRef.current;
@@ -1833,7 +1833,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const stampedFocus: CommFocusRequest = isLinRequest
       ? {
           ...focus,
-          requestId: focus.requestId ?? (commFocusSeq += 1),
+          requestId: focus.requestId ?? (commFocusSeq.current += 1),
         }
       : focus;
     patchState({
@@ -1876,14 +1876,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
-  let testbenchFocusSeq = 0;
+  const testbenchFocusSeq = session.testbenchFocusSeq ?? { current: 0 };
 
   function focusTestbench(focus: import('../../app/shellState').TestbenchFocusRequest) {
     const current = stateRef.current;
     const tab: DocumentTab = { kind: 'testbench' };
     const stampedFocus = {
       ...focus,
-      requestId: focus.requestId ?? (testbenchFocusSeq += 1),
+      requestId: focus.requestId ?? (testbenchFocusSeq.current += 1),
     };
     patchState({
       testbenchFocus: stampedFocus,
@@ -2039,7 +2039,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           entry.commFocus.linFramePath ||
           entry.commFocus.linSchedulePath ||
           entry.commFocus.linSubTab)
-          ? { ...entry.commFocus, requestId: (commFocusSeq += 1) }
+          ? { ...entry.commFocus, requestId: (commFocusSeq.current += 1) }
           : entry.commFocus;
 
       patchState({

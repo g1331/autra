@@ -355,10 +355,74 @@ test_independent_wakeup_timers(void)
     TEST_ASSERT_EQUAL_UINT8(LINSM_FULL_COM, state.mode);
 }
 
+static void
+check_reversal(ComM_ModeType target)
+{
+    static const NetworkHandleType       networks[]    = {0u};
+    static const BswM_ConfigType         bsw           = {networks, 1u, NULL_PTR, NULL_PTR};
+    static const Lin_ChannelConfigType   channel       = {0u, 19200u, TRUE, 0u, NULL_PTR};
+    static const Lin_ConfigType          driver        = {&channel, 1u, TRUE};
+    static const LinIf_ChannelConfigType bus           = {0u, 0u, FALSE, 0u, 0u, 0u, 0u, 0u};
+    static const LinIf_ConfigType        interface_cfg = {
+        .channels            = &bus,
+        .channel_count       = 1u,
+        .wakeup_confirmation = LinSM_WakeupConfirmation,
+        .sleep_confirmation  = LinSM_GotoSleepConfirmation};
+    static const LinSM_ChannelConfigType ch = {0u, 2u, FALSE, 1u};
+    static const LinSM_ConfigType cfg       = {&ch, 1u, 0u, TRUE, TRUE, on_comm_ind, BswM_LinSM_CurrentState, NULL_PTR};
+    ComM_ModeType                 current;
+    LinSM_ModeType                observed;
+    BswM_Init(&bsw);
+    Lin_Init(&driver);
+    LinIf_Init(&interface_cfg);
+    LinSM_Init(&cfg);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, COMM_FULL_COMMUNICATION));
+    if (target == COMM_FULL_COMMUNICATION)
+    {
+        LinIf_MainFunction();
+        TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, COMM_NO_COMMUNICATION));
+    }
+    const uint32 before = comm_ind_count;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, target));
+    if (target == COMM_FULL_COMMUNICATION)
+    {
+        LinSM_GotoSleepConfirmation(0u, TRUE);
+    }
+    else
+    {
+        LinSM_WakeupConfirmation(0u, TRUE);
+    }
+    TEST_ASSERT_EQUAL_UINT32(before, comm_ind_count);
+    LinIf_MainFunction();
+    LinSM_MainFunction();
+    LinSM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, runtime_errors);
+    TEST_ASSERT_EQUAL_UINT32(before + 1u, comm_ind_count);
+    TEST_ASSERT_EQUAL_UINT8(target, last_comm_mode);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_GetCurrentComMode(0u, &current));
+    TEST_ASSERT_EQUAL_UINT8(target, current);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, BswM_GetLinSMState(0u, &observed));
+    TEST_ASSERT_EQUAL_UINT8((target == COMM_FULL_COMMUNICATION) ? LINSM_FULL_COM : LINSM_NO_COM, observed);
+}
+
+static void
+test_reverse_pending_wakeup(void)
+{
+    check_reversal(COMM_NO_COMMUNICATION);
+}
+
+static void
+test_reverse_pending_sleep(void)
+{
+    check_reversal(COMM_FULL_COMMUNICATION);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_reverse_pending_wakeup);
+    RUN_TEST(test_reverse_pending_sleep);
     RUN_TEST(test_linsm_full_com_schedule_sleep_and_timeout);
     RUN_TEST(test_independent_networks_and_reinitialization);
     RUN_TEST(test_independent_wakeup_timers);

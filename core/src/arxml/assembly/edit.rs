@@ -173,6 +173,7 @@ impl<'a> Edit<'a, '_> {
             }
             AssemblyChange::Bind(b) => self.schedule(&b.instance, &b.event, Some(b)),
             AssemblyChange::Unbind { instance, event } => self.schedule(instance, event, None),
+            AssemblyChange::AddTask { name, priority } => self.add_task(name, *priority),
         }
     }
 }

@@ -821,7 +821,8 @@ jobs:
           cache-dependency-path: ui/package-lock.json
       - uses: ./.github/actions/core-build-dependencies
       - uses: ./.github/actions/native-analysis-compiler
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: desktop-cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -846,6 +847,17 @@ jobs:
       - run: cargo test --locked --profile dev -p autosar-config-desktop
       - run: cargo build --locked -p autosar-config-desktop
       - run: cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: >-
+          github.event_name == 'push' &&
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main') &&
+          steps.desktop-cargo-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.desktop-cargo-cache.outputs.cache-primary-key }}
 
   desktop-scenarios:
     needs: changes
