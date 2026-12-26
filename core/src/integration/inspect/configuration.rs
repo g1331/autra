@@ -549,6 +549,26 @@ pub(super) fn crc_runtime_modes(
     Ok(runtime)
 }
 
+pub(super) fn reject_unsupported_modules(graph: &Graph) -> Result<(), Vec<PlanDiagnostic>> {
+    let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
+    if let Some(module) = modules.iter().copied().find(|module| {
+        graph.text(*module, "DEFINITION-REF").is_some_and(|def| {
+            def == "/AUTOSAR/EcucDefs/LSduR"
+                || (def.ends_with("/OsekNm") && def != "/AUTOSAR_Autra/EcucDefs/OsekNm")
+        })
+    }) {
+        return Err(reject(
+            graph,
+            module,
+            "MODULE_UNSUPPORTED",
+            crate::product_message!(
+                "backend.integration.configuration.fixed_target_implementation_contract_required"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 pub(in crate::integration) fn inspect_native(
     graph: &Graph,
     catalog: &crate::definitions::DefinitionCatalog,
@@ -582,21 +602,7 @@ fn inspect_with_catalog(
     allowed.extend(super::persistence::LOWER_PARAMETERS.split_ascii_whitespace());
     allowed_references.extend(super::persistence::LOWER_REFERENCES.split_ascii_whitespace());
     let modules = graph.of_kind("ECUC-MODULE-CONFIGURATION-VALUES");
-    if let Some(module) = modules.iter().copied().find(|module| {
-        graph.text(*module, "DEFINITION-REF").is_some_and(|def| {
-            def == "/AUTOSAR/EcucDefs/LSduR"
-                || (def.ends_with("/OsekNm") && def != "/AUTOSAR_Autra/EcucDefs/OsekNm")
-        })
-    }) {
-        return Err(reject(
-            graph,
-            module,
-            "MODULE_UNSUPPORTED",
-            crate::product_message!(
-                "backend.integration.configuration.fixed_target_implementation_contract_required"
-            ),
-        ));
-    }
+    reject_unsupported_modules(graph)?;
     let context = graph.context()?;
     physical(graph, context)?;
     let mut selected = Vec::new();

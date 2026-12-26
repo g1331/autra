@@ -19,7 +19,11 @@ import {
   type LinProjectionStatus,
   type ModuleConfigState,
 } from './moduleNavigation';
-import { buildNetworkManagementModel } from './networkManagement';
+import {
+  OSEK_NM_DEFINITION_PREFIX,
+  buildNetworkManagementModel,
+  resolveOsekNmTargetChannelId,
+} from './networkManagement';
 import type { NetworkManagementModel } from './networkManagement';
 import type { SchedulingModel } from './scheduling';
 import { indexProjection, sameArrayOrBothEmpty, shortDefName } from './shared';
@@ -235,6 +239,9 @@ function computeArchitectureModel(
   for (const node of modGroup) {
     if (node.type !== 'object') continue;
     const name = moduleLabel(node.object);
+    if (name === 'OsekNm' && node.object.definitionId !== OSEK_NM_DEFINITION_PREFIX) {
+      continue;
+    }
     if (!moduleNodes.has(name)) {
       moduleNodes.set(name, {
         objectId: node.key,
@@ -519,11 +526,11 @@ function computeArchitectureModel(
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
   const canSmPresent = Boolean(canSmFull || (canPresent && plan?.modeRuntime));
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
-  const osekNmPresent = Boolean(info('OsekNm'));
+  const osekNmPresent = nm.osekNmCount > 0;
   const canTrcvPresent = Boolean(info('CanTrcv'));
   const xcpPresent = Boolean(info('Xcp'));
   const crcPresent = Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length);
-  const nmPresent = Boolean(info('Nm') || nm.hasCanNm);
+  const nmPresent = Boolean(info('Nm') || nm.hasCanNm || nm.hasOsekNm);
 
   // M4 honest presence checks: never infer IoHwAb from Dio / Adc / Pwm!
   const wdgMPresent = Boolean(info('WdgM'));
@@ -543,7 +550,9 @@ function computeArchitectureModel(
 
   const ecuMPresent = Boolean(info('EcuM') || plan?.modeRuntime);
   const canNmVariant = nm.globalPassiveMode ? 'PASSIVE' : 'FULL';
-  const ecuMHasGoDown = Boolean(demPresent || nvmPresent || canNmPresent);
+  const osekNmVariant = nm.osekGlobalPassiveMode ? 'PASSIVE' : 'FULL';
+  const osekNmTargetChannel = resolveOsekNmTargetChannelId(projection, inspection, changes, nm);
+  const ecuMHasGoDown = Boolean(demPresent || nvmPresent || canNmPresent || osekNmPresent);
 
   // Real Watchdog / Timer / IO / LIN evidence
   const wdgMToWdgIf = wdgMPresent && wdgIfPresent && hasModuleRef('WdgM', 'WdgIf');
@@ -923,11 +932,12 @@ function computeArchitectureModel(
     OsekNm: makeModule(
       'OsekNm',
       osekNmPresent ? 'blue' : 'neutral',
-      osekNmPresent ? 'OSEK 2.5.3' : '',
+      osekNmPresent ? `${nm.osekNmCount} Ch · ${osekNmVariant}` : '',
       'communication',
       {
         planned: false,
         presentOverride: osekNmPresent,
+        targetChannel: osekNmTargetChannel,
         targetCommSubTab: 'nm',
       },
     ),
@@ -1131,6 +1141,7 @@ function computeArchitectureModel(
       commPresent,
       canSmPresent,
       canNmPresent,
+      osekNmPresent,
       nmPresent: modules.Nm.present,
       canTrcvPresent: modules.CanTrcv.present,
       canPresent,

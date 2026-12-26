@@ -13,6 +13,7 @@ import { ConfigurationDocument } from '../src/features/editing/ContainerView';
 import { buildQuickOpenItems, filterQuickOpenItems } from '../src/app/quickOpen';
 import {
   ARCH_MODULE_META,
+  COMPANION_ARCH_MODULES,
   DELIVERED_ARCH_MODULES,
   ECUC_ROOT_M4_MODULES,
   M4_ARCH_MODULES,
@@ -1624,5 +1625,370 @@ describe('#1112: Xcp ArchitectureCanvas all-modules parity, truthful localized m
       }
       cleanup();
     }
+  });
+});
+
+describe('#1077: OsekNm companion card (38/123 R24-11 invariance, scope visibility, OSEK 2.5.3 tag, and navigation)', () => {
+  test('keeps DELIVERED_ARCH_MODULES strictly at 38 R24-11 modules while exposing OsekNm via COMPANION_ARCH_MODULES', () => {
+    const coverageDelivered = parseCoverageDeliveredBswModules();
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(38);
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(coverageDelivered.length);
+    expect(DELIVERED_ARCH_MODULES).not.toContain('OsekNm');
+    expect(COMPANION_ARCH_MODULES).toEqual(['OsekNm']);
+  });
+
+  test('renders OsekNm companion card with OSEK 2.5.3 tag & truthful unconfigured/configured subtitle, hides unconfigured in configured scope, and navigates cleanly', () => {
+    const baseProjection = mockProjection({
+      objects: [makeModuleObject('Os'), makeModuleObject('Can'), makeModuleObject('CanIf')],
+    });
+
+    for (const lang of ['zh-CN', 'en']) {
+      localStorage.clear();
+      previewLanguage(lang);
+      const controller = mockController({ workspace: mockWorkspace(), projection: baseProjection });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+
+      // Scope toggle counter stays strictly at 38 R24-11 modules
+      expect(view.getByTestId('arch-scope-all').textContent).toContain('38');
+
+      // In arch-scope-all, unconfigured OsekNm renders with OSEK 2.5.3 companion tag and localized notConfigured subtitle
+      fireEvent.click(view.getByTestId('arch-scope-all'));
+      const cardAll = view.container.querySelector('.mod-card[data-mod="OsekNm"]');
+      expect(cardAll, `${lang} OsekNm in all scope`).not.toBeNull();
+      expect(cardAll?.getAttribute('data-present')).toBe('false');
+      expect(cardAll?.getAttribute('data-companion')).toBe('true');
+      expect(cardAll?.querySelector('.companion-tag')?.textContent?.trim()).toBe('OSEK 2.5.3');
+      expect(cardAll?.querySelector('.mod-metric')?.textContent?.trim()).toBe(
+        translate('editor.arch.notConfigured'),
+      );
+
+      // In arch-scope-configured, unconfigured OsekNm is hidden
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      expect(view.container.querySelector('.mod-card[data-mod="OsekNm"]')).toBeNull();
+      cleanup();
+    }
+
+    // Configured OsekNm under /AUTOSAR_Autra/EcucDefs/OsekNm stays visible in configured scope and navigates to NM view
+    const osekRoot = makeModuleObject('OsekNm', {
+      definitionId: '/AUTOSAR_Autra/EcucDefs/OsekNm',
+    });
+    const osekGlobal = makeContainer(
+      'osek-global',
+      osekRoot.objectId,
+      '/Config/OsekNm/OsekNmGlobalConfig',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig',
+    );
+    const osekCh = makeContainer(
+      'osek-ch0',
+      osekGlobal.objectId,
+      '/Config/OsekNm/OsekNmGlobalConfig/OsekNmCh0',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig',
+    );
+    const configuredProjection = mockProjection({
+      objects: [
+        makeModuleObject('Os'),
+        makeModuleObject('Can'),
+        makeModuleObject('CanIf'),
+        makeModuleObject('Nm'),
+        makeModuleObject('ComM'),
+        osekRoot,
+        osekGlobal,
+        osekCh,
+      ],
+    });
+
+    for (const [lang, expectedMetric] of [
+      ['zh-CN', '1 通道 · FULL'],
+      ['en', '1 ch · FULL'],
+    ]) {
+      localStorage.clear();
+      previewLanguage(lang);
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection: configuredProjection,
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      const cardCfg = view.container.querySelector('.mod-card[data-mod="OsekNm"]');
+      expect(cardCfg, `${lang} configured OsekNm`).not.toBeNull();
+      expect(cardCfg?.getAttribute('data-present')).toBe('true');
+      expect(cardCfg?.getAttribute('data-role')).toBe('blue');
+      expect(cardCfg?.querySelector('.companion-tag')?.textContent?.trim()).toBe('OSEK 2.5.3');
+      expect(cardCfg?.querySelector('.mod-metric')?.textContent?.trim()).toBe(expectedMetric);
+
+      fireEvent.click(cardCfg);
+      expect(controller.setCommFocus).toHaveBeenCalledWith(
+        expect.objectContaining({ subTab: 'nm' }),
+      );
+      expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
+      cleanup();
+    }
+  });
+
+  test('treats empty OsekNm root (0 channels) and lookalike namespaces as unconfigured and navigates dual-channel click to BodyComfortChannel', () => {
+    // 1. Empty authentic /AUTOSAR_Autra/EcucDefs/OsekNm root with 0 channels must NOT fabricate "1 通道 · FULL"
+    const emptyRoot = makeModuleObject('OsekNm', {
+      definitionId: '/AUTOSAR_Autra/EcucDefs/OsekNm',
+    });
+    const emptyGlobal = makeContainer(
+      'osek-empty-global',
+      emptyRoot.objectId,
+      '/Config/OsekNm/OsekNmGlobalConfig',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig',
+    );
+    const emptyProjection = mockProjection({
+      objects: [makeModuleObject('Os'), makeModuleObject('Can'), emptyRoot, emptyGlobal],
+    });
+
+    for (const lang of ['zh-CN', 'en']) {
+      localStorage.clear();
+      previewLanguage(lang);
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection: emptyProjection,
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+      fireEvent.click(view.getByTestId('arch-scope-all'));
+      const cardAll = view.container.querySelector('.mod-card[data-mod="OsekNm"]');
+      expect(cardAll?.getAttribute('data-present')).toBe('false');
+      expect(cardAll?.querySelector('.mod-metric')?.textContent?.trim()).toBe(
+        translate('editor.arch.notConfigured'),
+      );
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      expect(view.container.querySelector('.mod-card[data-mod="OsekNm"]')).toBeNull();
+      cleanup();
+    }
+
+    // 2. Lookalike namespaces (/AUTOSAR/EcucDefs/OsekNm, /Custom/EcucDefs/OsekNm) are ignored even with child channels
+    for (const fakePrefix of ['/AUTOSAR/EcucDefs/OsekNm', '/Custom/EcucDefs/OsekNm']) {
+      const fakeRoot = makeModuleObject('OsekNm', { definitionId: fakePrefix });
+      const fakeGlobal = makeContainer(
+        'fake-global',
+        fakeRoot.objectId,
+        '/Config/OsekNm/Global',
+        `${fakePrefix}/OsekNmGlobalConfig`,
+      );
+      const fakeCh = makeContainer(
+        'fake-ch',
+        fakeGlobal.objectId,
+        '/Config/OsekNm/Global/Ch0',
+        `${fakePrefix}/OsekNmGlobalConfig/OsekNmChannelConfig`,
+      );
+      const fakeProjection = mockProjection({
+        objects: [makeModuleObject('Os'), makeModuleObject('Can'), fakeRoot, fakeGlobal, fakeCh],
+      });
+      localStorage.clear();
+      previewLanguage('en');
+      const controller = mockController({
+        workspace: mockWorkspace(),
+        projection: fakeProjection,
+      });
+      const view = render(React.createElement(ArchitectureCanvas, { controller }));
+      fireEvent.click(view.getByTestId('arch-scope-all'));
+      const cardAll = view.container.querySelector('.mod-card[data-mod="OsekNm"]');
+      expect(cardAll?.getAttribute('data-present')).toBe('false');
+      expect(cardAll?.querySelector('.mod-metric')?.textContent?.trim()).toBe(
+        translate('editor.arch.notConfigured'),
+      );
+      fireEvent.click(view.getByTestId('arch-scope-configured'));
+      expect(view.container.querySelector('.mod-card[data-mod="OsekNm"]')).toBeNull();
+      cleanup();
+    }
+
+    // 3. Dual-channel workspace (Ch0 CanNm, Ch1 OsekNm / BodyComfortChannel): clicking OsekNm navigates to BodyComfortChannel
+    const modCan = makeModuleObject('Can');
+    const ctrl0 = makeContainer(
+      'ctrl-0',
+      modCan.objectId,
+      '/Config/Can/PowertrainChannel',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      'PowertrainChannel',
+    );
+    const ctrl1 = makeContainer(
+      'ctrl-1',
+      modCan.objectId,
+      '/Config/Can/BodyComfortChannel',
+      '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      'BodyComfortChannel',
+    );
+    const modCanIf = makeModuleObject('CanIf');
+    const canIfCtrl0 = makeContainer(
+      'canif-c0',
+      modCanIf.objectId,
+      '/Config/CanIf/Ctrl0',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+    );
+    const canIfCtrl1 = makeContainer(
+      'canif-c1',
+      modCanIf.objectId,
+      '/Config/CanIf/Ctrl1',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+    );
+    const modComM = makeModuleObject('ComM');
+    const comm0 = makeContainer(
+      'comm-0',
+      modComM.objectId,
+      '/Config/ComM/ComMCh0',
+      '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel',
+    );
+    const comm1 = makeContainer(
+      'comm-1',
+      modComM.objectId,
+      '/Config/ComM/ComMCh1',
+      '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel',
+    );
+    const modCanSm = makeModuleObject('CanSM');
+    const net0 = makeContainer(
+      'net-0',
+      modCanSm.objectId,
+      '/Config/CanSM/Net0',
+      '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork',
+    );
+    const net0Ctrl = makeContainer(
+      'net-0-ctrl',
+      net0.objectId,
+      '/Config/CanSM/Net0/Ctrl',
+      '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMController',
+    );
+    const net1 = makeContainer(
+      'net-1',
+      modCanSm.objectId,
+      '/Config/CanSM/Net1',
+      '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork',
+    );
+    const net1Ctrl = makeContainer(
+      'net-1-ctrl',
+      net1.objectId,
+      '/Config/CanSM/Net1/Ctrl',
+      '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMController',
+    );
+    const modCanNm = makeModuleObject('CanNm');
+    const canNmGlobal = makeContainer(
+      'cannm-global',
+      modCanNm.objectId,
+      '/Config/CanNm/Global',
+      '/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig',
+    );
+    const canNmCh0 = makeContainer(
+      'cannm-ch0',
+      canNmGlobal.objectId,
+      '/Config/CanNm/Global/Ch0',
+      '/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig/CanNmChannelConfig',
+    );
+    const modOsekNm = makeModuleObject('OsekNm', {
+      definitionId: '/AUTOSAR_Autra/EcucDefs/OsekNm',
+    });
+    const osekGlobal = makeContainer(
+      'osek-global',
+      modOsekNm.objectId,
+      '/Config/OsekNm/Global',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig',
+    );
+    const osekCh1 = makeContainer(
+      'osek-ch1',
+      osekGlobal.objectId,
+      '/Config/OsekNm/Global/Ch1',
+      '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig',
+    );
+    const dualFields = [
+      makeRefField(
+        'r-ci0',
+        'canif-c0',
+        'CanIfCtrlCanCtrlRef',
+        'ctrl-0',
+        '/Config/Can/PowertrainChannel',
+      ),
+      makeRefField(
+        'r-ci1',
+        'canif-c1',
+        'CanIfCtrlCanCtrlRef',
+        'ctrl-1',
+        '/Config/Can/BodyComfortChannel',
+      ),
+      makeRefField(
+        'r-sm0-cm',
+        'net-0',
+        'CanSMComMNetworkHandleRef',
+        'comm-0',
+        '/Config/ComM/ComMCh0',
+      ),
+      makeRefField('r-sm0-c', 'net-0-ctrl', 'CanSMControllerId', 'canif-c0', '/Config/CanIf/Ctrl0'),
+      makeRefField(
+        'r-sm1-cm',
+        'net-1',
+        'CanSMComMNetworkHandleRef',
+        'comm-1',
+        '/Config/ComM/ComMCh1',
+      ),
+      makeRefField('r-sm1-c', 'net-1-ctrl', 'CanSMControllerId', 'canif-c1', '/Config/CanIf/Ctrl1'),
+      makeRefField(
+        'r-cn0',
+        'cannm-ch0',
+        'CanNmComMNetworkHandleRef',
+        'comm-0',
+        '/Config/ComM/ComMCh0',
+      ),
+      makeRefField(
+        'r-on1',
+        'osek-ch1',
+        'OsekNmComMNetworkHandleRef',
+        'comm-1',
+        '/Config/ComM/ComMCh1',
+      ),
+    ];
+    const dualRefs = dualFields.map((f) => ({
+      fieldId: f.fieldId,
+      objectId: f.objectId,
+      targetId: f.reference.target.objectId,
+      rawPath: f.reference.rawPath,
+      state: 'explicit',
+    }));
+    const dualProjection = mockProjection({
+      objects: [
+        makeModuleObject('Os'),
+        modCan,
+        ctrl0,
+        ctrl1,
+        modCanIf,
+        canIfCtrl0,
+        canIfCtrl1,
+        modComM,
+        comm0,
+        comm1,
+        modCanSm,
+        net0,
+        net0Ctrl,
+        net1,
+        net1Ctrl,
+        makeModuleObject('Nm'),
+        modCanNm,
+        canNmGlobal,
+        canNmCh0,
+        modOsekNm,
+        osekGlobal,
+        osekCh1,
+      ],
+      fields: dualFields,
+      references: dualRefs,
+    });
+    localStorage.clear();
+    previewLanguage('zh-CN');
+    const dualController = mockController({
+      workspace: mockWorkspace(),
+      projection: dualProjection,
+    });
+    const dualView = render(
+      React.createElement(ArchitectureCanvas, { controller: dualController }),
+    );
+    fireEvent.click(dualView.getByTestId('arch-scope-configured'));
+    const osekCard = dualView.container.querySelector('.mod-card[data-mod="OsekNm"]');
+    expect(osekCard).not.toBeNull();
+    fireEvent.click(osekCard);
+    expect(dualController.setCommFocus).toHaveBeenCalledWith({
+      channel: 'BodyComfortChannel',
+      subTab: 'nm',
+    });
+    expect(dualController.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });
 });

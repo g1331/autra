@@ -850,7 +850,9 @@ fn inspect_osek_nm(
         flag(graph, global, "OsekNmUserDataEnabled").ok_or_else(|| invalid(graph, global))?;
     let com_control =
         flag(graph, global, "OsekNmComControlEnabled").ok_or_else(|| invalid(graph, global))?;
-    if flag(graph, global, "OsekNmVersionInfoApi") == Some(true) || (passive && com_control) {
+    // UDS 0x28 CommunicationControl is unsupported on OsekNm channels (matching uds.rs),
+    // so reject OsekNmComControlEnabled = true rather than silently accepting a no-op.
+    if flag(graph, global, "OsekNmVersionInfoApi") == Some(true) || com_control {
         return Err(invalid(graph, global));
     }
     let mut remaining: BTreeSet<usize> = bindings.keys().copied().collect();

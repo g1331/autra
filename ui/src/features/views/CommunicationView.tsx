@@ -604,8 +604,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             <span className="stage-title-text">{t('editor.comm.title')}</span>
             <span className="role-tag role-blue">
               {[
-                nm.hasCanNm || nm.hasCanSm
-                  ? 'Com · CanNm · CanSM · PduR · CanIf · Can'
+                nm.hasCanNm || nm.hasOsekNm || nm.hasCanSm
+                  ? [
+                      'Com',
+                      nm.hasCanNm ? 'CanNm' : null,
+                      nm.hasOsekNm ? 'OsekNm' : null,
+                      'CanSM',
+                      'PduR',
+                      'CanIf',
+                      'Can',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
                   : 'Com · PduR · CanIf · Can',
                 linChannels.length > 0 ? 'LinSM · LinIf · Lin' : null,
               ]
@@ -915,13 +925,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 data-testid="comm-subtab-nm"
               >
                 <span>{t('editor.comm.nm.tabNm')}</span>
-                {activeChannelNm?.canNm || activeChannelNm?.canSm ? (
+                {activeChannelNm?.canNm || activeChannelNm?.osekNm || activeChannelNm?.canSm ? (
                   <span className="comm-subtab-badge mono">
-                    {activeChannelNm?.canNm && activeChannelNm?.canSm
-                      ? 'CanNm · CanSM'
-                      : activeChannelNm?.canSm
-                        ? 'CanSM'
-                        : 'CanNm'}
+                    {[
+                      activeChannelNm?.osekNm ? 'OsekNm' : activeChannelNm?.canNm ? 'CanNm' : null,
+                      activeChannelNm?.canSm ? 'CanSM' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 ) : null}
               </button>

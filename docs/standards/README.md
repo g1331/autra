@@ -12,6 +12,7 @@
 | C 语言 | **C99** | MISRA 修订支持 C11／C18 不构成升级编译标准的授权 |
 | 编码规范 | **MISRA C:2012 Third Edition＋AMD1–AMD4＋TC1–TC2** | 200 Rules＋21 Directives＝221 项；既有具体批准见 [C 编码规范](../development/c-coding-standard.md#misra-偏离注释)，有界冲突见 [ADR 0023](../adr/0023-autosar-required-conflict-disposition.md)，适用分层、类别与 GRP 见 [ADR 0025](../adr/0025-misra-layered-scope.md) |
 | OSEK OS | OSEK/VDX OS 2.2.3 | R24-11 SWS_OS §7.1 引用的 OSEK 基础义务须一并纳入。已核对 NXP 托管副本（SHA-256 `2ec77d3c4259797f4d0190f938131b641d415d8e0a85ce40a72e4201a9114746`）；ISO 17356-3 全文与后续勘误未核对 |
+| OSEK Direct NM | OSEK/VDX Direct NM 2.5.3（ISO 17356-5） | 伴随通信模块 `OsekNm`（`/AUTOSAR_Autra/EcucDefs/OsekNm`），经 R24-11 `NmGenericBusNmConfig` 接入 Classical CAN 通道；不计入 R24-11 123 份 SWS 模块清单，范围与显式省略见 [OsekNm](oseknm.md) |
 
 R24-11 中标记为 DRAFT 的条款（例如 LSduR 全文，`SWS_Com_91019／91020`、`SWS_Rte_91123／91127`、`SWS_COMTYPE_91001`、CanIf `91002`）按固定版本原文实现并如实标注，不宣称为成熟标准条款。
 
@@ -87,7 +88,7 @@ uv run --locked python -m autosar_tooling requirements
 | [FiM](fim.md) | 监测状态、汇总事件与功能许可 |
 | [Xcp](xcp.md) | CAN 单通道标定、测量白名单与 A2L |
 | [Dem](dem.md) | 故障监测、DTC 查询与持久化 |
-| [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理 |
+| [ComM](comm/README.md)、[CanSM](cansm.md)、[CanNm](cannm.md)、[OsekNm](oseknm.md)、[Nm](nm.md)、[BswM](bswm/README.md) | 通信与模式管理（含伴随 OSEK Direct NM 2.5.3） |
 | [Det](det.md) | 开发错误跟踪 |
 | [多组件剖面](multi-component-profile.md) | 主线剖面的首批支持配置与拒绝边界 |
 
