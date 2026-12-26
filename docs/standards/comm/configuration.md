@@ -9,7 +9,7 @@
 | 模块与容器结构 | 已核对（内置 ECUC metadata［builtin.rs 的 mode_management］与 mode.rs 的 one()／child()／containers()：ComM、ComMGeneral、ComMConfigSet、配置的 ComMChannel、ComMNetworkManagement、ComMUser、ComMUserPerChannel 的重数与父子关系；modes.rs 的配置接纳测试）：ECUC_ComM_00554、00565、00607、00653、00657、00879、00890 |
 | 用户与通道标识、用户映射 | 已核对（内置 ECUC metadata 与 mode.rs：ComMUserIdentifier 为 0–65534 且互不相同，ComMChannelId 为 uint8，每个 ComMUser 经一个或多个 ComMUserPerChannel 映射到通道，各关系唯一；modes.rs 以 Vehicle 通道、用户 19 等替代值接纳）：ECUC_ComM_00635、00654、00658、SWS_ComM_00995 |
 | 主函数周期与最小 Full 时长 | 已核对（内置 ECUC metadata 与 mode.rs：ComMMainFunctionPeriod 必须等于 OS counter tick［MODE_TIMEBASE，modes.rs 以 0.002 拒绝］，ComMTMinFullComModeDuration 取 1–65000 ms 换算为 minimum_full_ticks）：ECUC_ComM_00556–00557 |
-| 总线与 NM 选择 | 已核对（内置 ECUC metadata 与 mode.rs：ComMBusType 只接纳 COMM_BUS_TYPE_CDD、ComMCDDBusPrefix 只接纳 Ecu_HostBusSM、ComMNmVariant 只接纳 NONE；modes.rs 的 selected_mode_configuration_rejects_unbound_features_and_dynamic_callouts 以 CAN、OtherBusSM、FULL 在源对象处拒绝）：ECUC_ComM_00567–00568、00888 |
+| 总线与 NM 选择 | 已核对（内置 ECUC metadata 与 mode.rs：ComMBusType 只接纳 COMM_BUS_TYPE_CDD、ComMCDDBusPrefix 只接纳 Ecu_HostBusSM、ComMNmVariant 只接纳 NONE；modes.rs 的 mode_features_outside_the_selection_are_refused_at_their_source 以 CAN、selected_mode_configuration_rejects_unbound_features_and_dynamic_callouts 以 OtherBusSM、FULL 在源对象处拒绝）：ECUC_ComM_00567–00568、00888 |
 | ComMEcuGroupClassification | 已核对（内置 ECUC metadata［0–255，默认 3］与 mode.rs 解析为 uint8；唤醒抑制与模式限制均被拒绝，值只被校验、不进入生成输出，也不影响运行行为；modes.rs 以替代值 1 接纳）：ECUC_ComM_00563 |
 | 用户与通道的分区引用 | 不适用（配置：ECUC_ComM_00786）：ECUC_ComM_00786 |
 | 通道分区与跨分区调用 | 不适用（配置：ECUC_ComM_00894）：ECUC_ComM_00894、SWS_ComM_01019 |

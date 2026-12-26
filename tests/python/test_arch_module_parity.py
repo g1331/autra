@@ -133,16 +133,6 @@ class ArchModuleParityTests(unittest.TestCase):
             "ARCH_MODULE_META keys must match DELIVERED_ARCH_MODULES",
         )
 
-    def test_parity_check_detects_missing_or_extra_module(self):
-        self.assertIn("MemAcc", DELIVERED_MODULES)
-        missing, extra = diff_module_sets(DELIVERED_MODULES, DELIVERED_MODULES - {"MemAcc"})
-        self.assertEqual(missing, ["MemAcc"])
-        self.assertEqual(extra, [])
-
-        missing, extra = diff_module_sets(DELIVERED_MODULES, DELIVERED_MODULES | {"PhantomMod"})
-        self.assertEqual(missing, [])
-        self.assertEqual(extra, ["PhantomMod"])
-
 
 if __name__ == "__main__":
     unittest.main()

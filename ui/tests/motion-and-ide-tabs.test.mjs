@@ -381,7 +381,11 @@ test('projectActions activates right neighbor (or left at end) on active tab clo
 });
 
 beforeAll(async () => {
-  await import('../src/features/views/ArchitectureCanvas');
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/features/editing/ContainerView'),
+    import('../src/app/PreviewDialogs'),
+  ]);
 });
 
 test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-rail labels mounted cleanly, and applies inert to collapsed panels', async () => {

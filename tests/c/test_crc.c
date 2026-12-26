@@ -15,13 +15,6 @@ tearDown(void)
 {
 }
 
-static void
-test_SWS_Crc_00018_imports_standard_version_type(void)
-{
-    const Std_VersionInfoType version = {.moduleID = CRC_MODULE_ID};
-    TEST_ASSERT_EQUAL_UINT(201u, version.moduleID);
-}
-
 /* Verifies: SWS_Crc_00030, 00032, 00073, 00042, 00044, 00075, 00002, 00015, 00077,
  * 00003, 00016, 00081, 00014. The first call must ignore the supplied seed.
  */
@@ -193,7 +186,7 @@ crc_empty_continuation_preserves_previous_result(void)
     TEST_ASSERT_EQUAL_HEX16(0xBB3Du, Crc_CalculateCRC16ARC(check_message, 0u, 0xBB3Du, FALSE));
 }
 
-/* Verifies: SWS_Crc_00011, 00021, 00048 */
+/* Verifies: SWS_Crc_00011, 00018, 00021, 00048 */
 static void
 test_crc_version(void)
 {
@@ -216,7 +209,6 @@ int
 main(void)
 {
     (void)UNITY_BEGIN();
-    RUN_TEST(test_SWS_Crc_00018_imports_standard_version_type);
     RUN_TEST(test_SWS_Crc_00031_SWS_Crc_00043_SWS_Crc_00019_SWS_Crc_00020_check_values);
     RUN_TEST(test_SWS_Crc_00074_SWS_Crc_00076_SWS_Crc_00078_SWS_Crc_00082_r24_11_vectors);
     RUN_TEST(test_SWS_Crc_00041_can_resume_at_every_byte_boundary);

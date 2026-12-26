@@ -785,6 +785,7 @@ beforeAll(async () => {
     import('../src/features/views/CommunicationView'),
     import('../src/features/views/DiagnosticsView'),
     import('../src/features/editing/ContainerView'),
+    import('../src/features/settings/SettingsPage'),
     import('../src/app/CommandPalette'),
     import('../src/app/PreviewDialogs'),
   ]);

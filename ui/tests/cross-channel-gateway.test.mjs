@@ -810,7 +810,7 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
     let currentStep = 0; // 0 = v1, 1 = v2
     let revision = 0;
     let undoHappened = false;
-    let saved = false;
+    let savedStep = 0;
     const fp = () => `epoch-gw:${revision}`;
     const caps = () =>
       mockCapabilities({
@@ -829,8 +829,12 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
       const reqFp = args?.fingerprint;
       if (command === 'workbench_capabilities') return caps();
       if (command === 'take_pending_external_open') return null;
+      if (command === 'open_project') {
+        currentStep = savedStep;
+        revision += 1;
+      }
       if (command === 'open_project' || command === 'workspace_view') {
-        return reply(mockWorkspace({ dirty: currentStep > 0 && !saved }), reqFp);
+        return reply(mockWorkspace({ dirty: currentStep !== savedStep }), reqFp);
       }
       if (command === 'project_projection') {
         return reply({ ...projV1, inputFingerprint: fp() }, reqFp);
@@ -867,7 +871,6 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
       if (command === 'apply_gateway_change') {
         currentStep = 1;
         revision += 1;
-        saved = false;
         return reply(
           {
             workspace: mockWorkspace({ dirty: true }),
@@ -902,7 +905,7 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
           reqFp,
         );
       }
-      if (command === 'preview_save_project') {
+      if (command === 'preview_integration_save') {
         return reply(
           {
             revision: 'save-rev-1',
@@ -918,8 +921,8 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
           reqFp,
         );
       }
-      if (command === 'save_project') {
-        saved = true;
+      if (command === 'save_integration') {
+        savedStep = currentStep;
         return reply(
           { workspace: mockWorkspace({ dirty: false }), savedFiles: ['ecuc.arxml'] },
           reqFp,
@@ -990,8 +993,17 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
 
     // 6. Save & reopen preserves 2 routes
     await act(async () => {
+      await result.current.saveDirect();
+    });
+    expect(result.current.workspace.dirty).toBe(false);
+    expect(savedStep).toBe(1);
+    const beforeOpen = revision;
+    act(() => result.current.setImportPaths(['/proj/ecuc.arxml']));
+    await act(async () => {
       result.current.importProject();
     });
+    expect(revision).toBe(beforeOpen + 1);
+    act(() => result.current.openDocument({ kind: 'communication' }));
     await waitFor(() => {
       expect(result.current.gatewayProjection?.pdurRoutes.length).toBe(2);
     });

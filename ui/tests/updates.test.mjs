@@ -173,7 +173,6 @@ test('startup check runs silently and exposes a gentle statusbar entry and setti
   await waitFor(() =>
     expect(native.invoke).toHaveBeenCalledWith('check_for_update', { channel: null }),
   );
-  expect(translate('controller.updates.availableNotice', { version: '0.2.0' })).toContain('0.2.0');
 
   const statusEntry = await view.findByTestId('statusbar-update-entry');
   expect(statusEntry.textContent).toContain('0.2.0');

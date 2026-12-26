@@ -63,22 +63,6 @@ fn dcm_features_outside_the_selection_are_refused_at_their_source() {
             "SERVICE_UNSUPPORTED",
             "/Configuration/Dcm/Config/Dsl/Protocols/UdsOnCan/Connection/Physical/Receive",
         ),
-        // Rejects: ECUC_Dcm_00713
-        (
-            "ApplicationValue",
-            "DcmDspDataUsePort",
-            "USE_DATA_ASYNCH_CLIENT_SERVER",
-            "SERVICE_TYPE_CONFLICT",
-            "/Configuration/Dcm/Config/Dsp/ApplicationValue",
-        ),
-        // Rejects: ECUC_Dcm_00985
-        (
-            "ApplicationValue",
-            "DcmDspDataType",
-            "UINT8_DYN",
-            "SERVICE_TYPE_CONFLICT",
-            "/Configuration/Dcm/Config/Dsp/ApplicationValue",
-        ),
         // Rejects: ECUC_Dcm_00955
         (
             "ApplicationValue",

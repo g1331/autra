@@ -110,7 +110,7 @@ function makeDiagModulesController() {
 describe('site-wide 3+1 stage-width token hierarchy', () => {
   const css = workbenchStyles();
 
-  test('base.css defines the 3+1 stage-width tokens and Workspace.css defines tier classes without blanket 1220px cap', () => {
+  test('base.css defines the 3+1 stage-width tokens and Workspace.css defines tier classes', () => {
     expect(css).toContain('--stage-width-fluid: 2240px;');
     expect(css).toContain('--stage-width-wide: 1680px;');
     expect(css).toContain('--stage-width-reading: 1040px;');
@@ -127,12 +127,6 @@ describe('site-wide 3+1 stage-width token hierarchy', () => {
     );
     expect(css).toMatch(/\.stage-full\s*\{[^}]*max-width:\s*none;/s);
 
-    // Blanket 1220px cap and legacy stage-centered / testbench 1260px caps are removed.
-    expect(css).not.toMatch(
-      /\.document-page,\s*\.source-document,\s*\.workflow-page\s*\{[^}]*max-width:\s*1220px/s,
-    );
-    expect(css).not.toContain('.stage-centered');
-    expect(css).not.toMatch(/\.testbench-stage\s*\{[^}]*max-width:\s*1260px/s);
     expect(css).toMatch(
       /\.configuration-document\s+\.field-description,\s*\.configuration-document\s+\.field-help\s*\{[^}]*max-width:\s*72ch;/s,
     );

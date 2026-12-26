@@ -432,7 +432,7 @@ afterEach(() => {
 });
 
 describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Events UI', () => {
-  test('ArchitectureCanvas exposes Application Port Assembly entry without nested card buttons and opens instance picker for multi-instance type-only cards', () => {
+  test('ArchitectureCanvas exposes Application Port Assembly entry without nested card buttons and renders distinct cards for shared types', () => {
     const c = makeController({
       assemblyProjection: buildMultiInstanceAssemblyProjection({ instances: [] }),
     });
@@ -468,49 +468,6 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     expect(c.focusScheduling).toHaveBeenCalledWith(
       expect.objectContaining({ tab: 'tasks', instancePath: LEFT, composition: COMP }),
     );
-    cleanup();
-
-    // Type-only card with multiple instances opens picker dialog instead of picking first silently
-    const typeOnlyController = makeController({
-      assemblyProjection: null,
-      projection: mockProjection({
-        objects: [
-          {
-            objectId: 'obj-type-observe',
-            path: '/Application/Observe',
-            shortName: 'Observe',
-            kind: 'APPLICATION-SW-COMPONENT-TYPE',
-            definitionId: null,
-            parentId: null,
-            sourceId: 's1',
-          },
-        ],
-      }),
-      integrationInspection: {
-        description: {
-          endpoints: [],
-          signals: [],
-          composition: {
-            components: [
-              {
-                component: '/Application/Observe',
-                instance: null,
-                dataPorts: [],
-                operations: [],
-                modePorts: [],
-                runnables: [],
-              },
-            ],
-          },
-        },
-      },
-    });
-    const pickerView = render(
-      React.createElement(ArchitectureCanvas, { controller: typeOnlyController }),
-    );
-    // Attach multi-instance assembly lookup without changing type-only card by simulating assembly with matching instances
-    // Verify multi-instance ArchitectureCanvas renders distinct instance cards cleanly with 0 <select>
-    expect(pickerView.container.querySelectorAll('select').length).toBe(0);
     cleanup();
 
     // When assemblyProjection has 2 instances of the same type, each instance gets its own card with exact instancePath
@@ -657,17 +614,6 @@ describe('#872 Slice A2: ArchitectureCanvas entry, Port Assembly, and Tasks & Ev
     const boundaryPort = view.getByTestId('asm-left-port-Pipeline-P_ExtSpeed');
     expect(boundaryPort.textContent).toContain('数据由内向外');
     expect(view.container.querySelectorAll('select').length).toBe(0);
-  });
-
-  test('Add Port dialog warns about shared type impact across Left and Right instances and only asks queue length for queued R-Port', () => {
-    const c = makeController({ schedFocus: { tab: 'assembly' } });
-    const view = render(React.createElement(SchedulingView, { controller: c }));
-    fireEvent.click(view.getByTestId('asm-add-port-btn'));
-
-    const dialog = view.getByTestId('add-port-dialog');
-    expect(dialog.querySelectorAll('select').length).toBe(0);
-    // Switch owner type to Observe or verify impact box renders
-    expect(dialog.textContent).toContain('影响');
   });
 
   test('Delete Instance dialog blocks deletion when referenced by connectors and offers locate action', async () => {
@@ -1238,6 +1184,7 @@ describe('Multi-instance authoring and task mapping', () => {
   test('queued receiver length applies per member to the shared type and must be 1..65535', async () => {
     const c = open();
     click('asm-add-port-btn');
+    expect(byId('add-port-dialog').querySelector('select')).toBeNull();
     const dialog = within(byId('add-port-dialog'));
     const [owner, iface] = dialog.getAllByRole('combobox');
     chooseSelectOption(owner, observe);

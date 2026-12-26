@@ -1665,14 +1665,18 @@ mod tests {
         assert!(require_fresh_for_execution(TestbenchFreshness::Fresh, None).is_ok());
         let not_built = require_fresh_for_execution(TestbenchFreshness::NotBuilt, None)
             .expect_err("not_built must fail pre-validation");
-        assert!(not_built.to_string().contains("构建") || !not_built.to_string().is_empty());
+        assert!(
+            matches!(not_built, autosar_config_core::LocalizedText::Message(message) if message.key == "backend.testbench.not_built")
+        );
 
         let stale = require_fresh_for_execution(
             TestbenchFreshness::Stale,
             Some(TestbenchStaleReason::ConfigChanged),
         )
         .expect_err("stale build must fail pre-validation before tearing down session/NV");
-        assert!(stale.to_string().contains("重建") || !stale.to_string().is_empty());
+        assert!(
+            matches!(stale, autosar_config_core::LocalizedText::Message(message) if message.key == "backend.testbench.build_stale")
+        );
     }
 
     #[test]
