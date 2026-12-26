@@ -1,9 +1,7 @@
-import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { stageFieldLexeme, type CommNmChannelView, type NetworkManagementModel } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
@@ -31,24 +29,18 @@ export function CommunicationNmPanel({
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
 }) {
   const { t } = useLocale();
-  const [busSelectionByChannel, setBusSelectionByChannel] = useState<
-    Record<string, 'CanNm' | 'OsekNm'>
-  >({});
-
-  const channelKey = channel?.channelId ?? '__default__';
-  const defaultBusNm: 'CanNm' | 'OsekNm' = channel?.busNmType === 'OsekNm' ? 'OsekNm' : 'CanNm';
-  const selectedBusNm: 'CanNm' | 'OsekNm' = busSelectionByChannel[channelKey] ?? defaultBusNm;
 
   const canNm = channel?.canNm ?? null;
   const osekNm = channel?.osekNm ?? null;
   const canSm = channel?.canSm ?? null;
   const passiveMode = nm.globalPassiveMode;
+  const boundProtocol = channel?.busNmType ?? (osekNm ? 'OsekNm' : canNm ? 'CanNm' : 'None');
 
   const busTypeText =
     channel?.busType === 'COMM_BUS_TYPE_CAN'
-      ? osekNm || channel?.busNmType === 'OsekNm'
+      ? boundProtocol === 'OsekNm'
         ? 'CAN (CanSM + OsekNm)'
-        : canNm
+        : boundProtocol === 'CanNm'
           ? 'CAN (CanSM + CanNm)'
           : 'CAN (CanSM)'
       : channel?.busType === 'COMM_BUS_TYPE_CDD'
@@ -104,10 +96,64 @@ export function CommunicationNmPanel({
     );
   };
 
-  const busNmOptions = [
-    { value: 'CanNm', label: t('editor.comm.nm.busOptionCanNm') },
-    { value: 'OsekNm', label: t('editor.comm.nm.busOptionOsekNm') },
-  ] as const;
+  const boundProtocolLabel =
+    boundProtocol === 'OsekNm'
+      ? t('editor.comm.nm.boundProtocolOsekNm')
+      : boundProtocol === 'CanNm'
+        ? t('editor.comm.nm.boundProtocolCanNm')
+        : t('editor.comm.nm.boundProtocolNone');
+  const nmBindingTargetId =
+    channel?.nmBusTypeObjectId ??
+    channel?.nmChannelObjectId ??
+    channel?.comMChannelObjectId ??
+    nm.comMObjectId;
+  const busNmSectionTitle =
+    boundProtocol === 'OsekNm'
+      ? t('editor.comm.nm.osekNmTitle')
+      : boundProtocol === 'CanNm'
+        ? t('editor.comm.nm.canNmTitle')
+        : t('editor.comm.nm.busNmUnboundTitle');
+
+  const formatMaxCanId = (maxCanId: number) =>
+    `0x${maxCanId
+      .toString(16)
+      .toUpperCase()
+      .padStart(maxCanId > 0x7ff ? 8 : 3, '0')}`;
+
+  const renderOsekRxFilterWarningText = (view: NonNullable<typeof osekNm>) => {
+    const maxHex = formatMaxCanId(view.maxCanId);
+    switch (view.rxFilterIssue) {
+      case 'missing':
+        return t('editor.comm.nm.osekRxFilterMissingWarning');
+      case 'range_bounds':
+        return t('editor.comm.nm.osekRxFilterBoundsWarning', {
+          filter: view.rxFilterDisplay,
+          maxId: maxHex,
+        });
+      case 'base_mismatch':
+        return t('editor.comm.nm.osekRxFilterBaseMismatchWarning', {
+          baseId: view.baseIdDisplay,
+          filter: view.rxFilterDisplay,
+        });
+      case 'span_exceeded':
+        return t('editor.comm.nm.osekRxFilterSpanWarning', {
+          filter: view.rxFilterDisplay,
+          maxOffset: view.rxFilterMaxOffset ?? 0,
+        });
+      case 'node_offset_exceeded':
+        return t('editor.comm.nm.osekRxFilterOffsetWarning', {
+          nodeId: view.nodeIdDisplay,
+          maxOffset: view.rxFilterMaxOffset ?? 0,
+          filter: view.rxFilterDisplay,
+        });
+      case 'mask_invalid':
+        return t('editor.comm.nm.osekRxFilterMaskInvalidWarning', {
+          filter: view.rxFilterDisplay,
+        });
+      default:
+        return '';
+    }
+  };
 
   const sleepTimeoutMs = canNm?.timeoutMs ?? 0;
   const sleepWaitMs = canNm?.waitBusSleepMs ?? 0;
@@ -174,41 +220,35 @@ export function CommunicationNmPanel({
 
       {/* 2-Column Flat Engineering Configuration Grid */}
       <div className="comm-nm-grid">
-        {/* Block 1: Per-Channel BusNm Configuration (CanNm / OsekNm) */}
-        <section
-          className="comm-nm-section"
-          aria-label={
-            selectedBusNm === 'OsekNm'
-              ? t('editor.comm.nm.osekNmTitle')
-              : t('editor.comm.nm.canNmTitle')
-          }
-        >
+        {/* Block 1: Per-Channel Bound BusNm Configuration (CanNm / OsekNm) */}
+        <section className="comm-nm-section" aria-label={busNmSectionTitle}>
           <div className="comm-nm-section-head">
-            <h2 className="comm-nm-section-title">
-              {selectedBusNm === 'OsekNm'
-                ? t('editor.comm.nm.osekNmTitle')
-                : t('editor.comm.nm.canNmTitle')}
-            </h2>
+            <h2 className="comm-nm-section-title">{busNmSectionTitle}</h2>
             <div className="comm-nm-section-head-actions">
-              <SelectField
-                value={selectedBusNm}
-                options={busNmOptions}
-                onValueChange={(next) => {
-                  const chosen = next === 'OsekNm' ? 'OsekNm' : 'CanNm';
-                  setBusSelectionByChannel((prev) => ({ ...prev, [channelKey]: chosen }));
-                }}
-                variant="compact"
-                name="comm-nm-bus-select"
-                className="comm-nm-bus-select"
-                ariaLabel={t('editor.comm.nm.busNmSelectLabel')}
-              />
-              <span className="role-tag mono">
-                {selectedBusNm === 'OsekNm' ? 'OsekNmChannelConfig' : 'CanNmChannelConfig'}
+              <span
+                className={`role-tag comm-nm-protocol-badge${boundProtocol === 'None' ? '' : ' role-blue'}`}
+                data-testid="comm-nm-bound-protocol"
+                data-protocol={boundProtocol}
+              >
+                {boundProtocolLabel}
               </span>
+              {boundProtocol === 'OsekNm' && osekNm ? (
+                <span className="role-tag mono">OsekNmChannelConfig</span>
+              ) : boundProtocol === 'CanNm' && canNm ? (
+                <span className="role-tag mono">CanNmChannelConfig</span>
+              ) : null}
+              <button
+                type="button"
+                className="ghost-button comm-locate-btn"
+                data-testid="comm-nm-binding-jump"
+                onClick={() => jumpToEcucObject(nmBindingTargetId)}
+              >
+                {t('editor.comm.nm.inspectNmBinding')}
+              </button>
             </div>
           </div>
 
-          {selectedBusNm === 'OsekNm' ? (
+          {boundProtocol === 'OsekNm' ? (
             osekNm ? (
               <div className="comm-nm-section-body" data-testid="comm-oseknm-editor">
                 <div className="eng-table-wrap">
@@ -220,8 +260,9 @@ export function CommunicationNmPanel({
                           {osekNm.baseIdField?.writable && !editBlocked ? (
                             <input
                               type="text"
-                              className="cell-input cell-hex"
+                              className={`cell-input cell-hex${osekNm.baseIdOutOfRange ? ' is-error' : ''}`}
                               aria-label={t('editor.comm.nm.osekBaseIdLabel')}
+                              aria-invalid={osekNm.baseIdOutOfRange || undefined}
                               data-field-id={osekNm.baseIdField.fieldId}
                               value={equivDrafts.displayIdentifierValue(
                                 osekNm.baseIdField,
@@ -255,7 +296,7 @@ export function CommunicationNmPanel({
                             {osekNm.nodeIdField?.writable && !editBlocked ? (
                               <input
                                 type="text"
-                                className="cell-input cell-hex"
+                                className={`cell-input cell-hex${osekNm.nodeIdOutOfRange ? ' is-error' : ''}`}
                                 aria-label={t('editor.comm.nm.osekNodeIdLabel')}
                                 aria-invalid={osekNm.nodeIdOutOfRange || undefined}
                                 data-field-id={osekNm.nodeIdField.fieldId}
@@ -295,7 +336,7 @@ export function CommunicationNmPanel({
                             </span>
                           ) : (
                             <div
-                              className="comm-nm-computed-id mono"
+                              className={`comm-nm-computed-id mono${osekNm.txCanIdOutOfRange ? ' is-error' : ''}`}
                               data-testid="comm-oseknm-computed-txid"
                             >
                               <span>{osekNm.computedTxCanIdDisplay}</span>
@@ -311,45 +352,62 @@ export function CommunicationNmPanel({
                       <tr>
                         <th scope="row">{t('editor.comm.nm.osekRxFilterLabel')}</th>
                         <td className="mono secondary">
-                          <span>{osekNm.rxFilterDisplay}</span>
-                          {osekNm.rxFilterKind !== 'none' ? (
-                            <span className="muted">
-                              {' '}
-                              ·{' '}
-                              {osekNm.rxFilterKind === 'range'
-                                ? t('editor.comm.nm.osekRxFilterRange')
-                                : t('editor.comm.nm.osekRxFilterMask')}{' '}
-                              · CAN_ID_32
+                          <div className="comm-nm-rx-filter-cell">
+                            <span>{osekNm.rxFilterDisplay}</span>
+                            {osekNm.rxFilterKind !== 'none' ? (
+                              <span className="muted">
+                                ·{' '}
+                                {osekNm.rxFilterKind === 'range'
+                                  ? t('editor.comm.nm.osekRxFilterRange')
+                                  : t('editor.comm.nm.osekRxFilterMask')}
+                              </span>
+                            ) : null}
+                            <span
+                              className={`comm-nm-meta-tag${osekNm.rxMetaDataVerified ? ' is-verified' : ''}`}
+                              data-testid="comm-oseknm-rx-metadata"
+                              data-verified={osekNm.rxMetaDataVerified ? 'true' : 'false'}
+                            >
+                              {osekNm.rxMetaDataVerified
+                                ? t('editor.comm.nm.osekMetaDataVerified')
+                                : t('editor.comm.nm.osekMetaDataRequired')}
                             </span>
-                          ) : null}
+                          </div>
                         </td>
                       </tr>
                       <tr>
-                        <th scope="row">{t('editor.comm.nm.osekGlobalOptionsLabel')}</th>
+                        <th scope="row">{t('editor.comm.nm.osekGlobalPassiveLabel')}</th>
+                        <td>
+                          <div className="comm-nm-passive-cell">
+                            <div className="comm-nm-passive-head">
+                              <span className="mono" data-testid="comm-oseknm-global-passive-value">
+                                {osekNm.passiveMode
+                                  ? t('editor.comm.nm.passiveModePassive')
+                                  : t('editor.comm.nm.passiveModeActive')}
+                              </span>
+                              <button
+                                type="button"
+                                className="ghost-button comm-locate-btn"
+                                data-testid="comm-oseknm-global-passive-jump"
+                                onClick={() => jumpToEcucObject(nm.osekGlobalConfigObjectId)}
+                              >
+                                {t('editor.comm.nm.passiveAdjustInTree')}
+                              </button>
+                            </div>
+                            <p
+                              className="comm-nm-passive-note"
+                              data-testid="comm-oseknm-global-passive-note"
+                            >
+                              {t('editor.comm.nm.osekPassiveModeNote', {
+                                count: nm.osekNmCount,
+                              })}
+                            </p>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">{t('editor.comm.nm.osekUserDataLabel')}</th>
                         <td>
                           <div className="comm-nm-toggle-row">
-                            <label
-                              className={`comm-nm-toggle${!osekNm.passiveField?.writable || editBlocked ? ' is-disabled' : ''}`}
-                            >
-                              <input
-                                type="checkbox"
-                                data-testid="comm-oseknm-passive-toggle"
-                                checked={osekNm.passiveMode}
-                                disabled={
-                                  !osekNm.passiveField?.writable || editBlocked || Boolean(c.busy)
-                                }
-                                onChange={(event) => {
-                                  if (osekNm.passiveField) {
-                                    stageFieldLexeme(
-                                      c,
-                                      osekNm.passiveField,
-                                      event.target.checked ? 'true' : 'false',
-                                    );
-                                  }
-                                }}
-                              />
-                              <span>{t('editor.comm.nm.osekPassiveToggle')}</span>
-                            </label>
                             <label
                               className={`comm-nm-toggle${!osekNm.userDataField?.writable || editBlocked ? ' is-disabled' : ''}`}
                             >
@@ -434,8 +492,9 @@ export function CommunicationNmPanel({
                               {osekNm.rxLimitField?.writable && !editBlocked ? (
                                 <input
                                   type="text"
-                                  className="cell-input cell-num comm-nm-limit-input"
+                                  className={`cell-input cell-num comm-nm-limit-input${osekNm.rxLimitInvalid ? ' is-error' : ''}`}
                                   aria-label={t('editor.comm.nm.osekRxLimitLabel')}
+                                  aria-invalid={osekNm.rxLimitInvalid || undefined}
                                   data-field-id={osekNm.rxLimitField.fieldId}
                                   value={equivDrafts.displayValue(osekNm.rxLimitField, c.changes)}
                                   readOnly={Boolean(c.busy)}
@@ -455,8 +514,9 @@ export function CommunicationNmPanel({
                               {osekNm.txLimitField?.writable && !editBlocked ? (
                                 <input
                                   type="text"
-                                  className="cell-input cell-num comm-nm-limit-input"
+                                  className={`cell-input cell-num comm-nm-limit-input${osekNm.txLimitInvalid ? ' is-error' : ''}`}
                                   aria-label={t('editor.comm.nm.osekTxLimitLabel')}
+                                  aria-invalid={osekNm.txLimitInvalid || undefined}
                                   data-field-id={osekNm.txLimitField.fieldId}
                                   value={equivDrafts.displayValue(osekNm.txLimitField, c.changes)}
                                   readOnly={Boolean(c.busy)}
@@ -477,8 +537,9 @@ export function CommunicationNmPanel({
                                 {osekNm.userDataInitField?.writable && !editBlocked ? (
                                   <input
                                     type="text"
-                                    className="cell-input cell-hex comm-nm-limit-input"
+                                    className={`cell-input cell-hex comm-nm-limit-input${osekNm.userDataInitInvalid ? ' is-error' : ''}`}
                                     aria-label={t('editor.comm.nm.osekUserDataInitLabel')}
+                                    aria-invalid={osekNm.userDataInitInvalid || undefined}
                                     data-field-id={osekNm.userDataInitField.fieldId}
                                     value={equivDrafts.displayIdentifierValue(
                                       osekNm.userDataInitField,
@@ -594,6 +655,28 @@ export function CommunicationNmPanel({
                   </div>
                 ) : null}
 
+                {osekNm.baseIdOutOfRange || osekNm.txCanIdOutOfRange ? (
+                  <div
+                    className="comm-nm-warning is-error"
+                    role="alert"
+                    data-testid="comm-oseknm-txid-range-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>
+                        {t('editor.comm.nm.osekTxIdOutOfRangeWarning', {
+                          txId:
+                            osekNm.computedTxCanIdDisplay !== '—'
+                              ? osekNm.computedTxCanIdDisplay
+                              : osekNm.baseIdDisplay,
+                          maxId: formatMaxCanId(osekNm.maxCanId),
+                          bits: osekNm.txExtended ? 29 : 11,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
+
                 {osekNm.txCanIdMismatch ? (
                   <div
                     className="comm-nm-warning"
@@ -616,7 +699,20 @@ export function CommunicationNmPanel({
                         type="button"
                         className="ghost-button comm-nm-sync-btn"
                         data-testid="comm-oseknm-sync-txid-btn"
+                        disabled={
+                          osekNm.txCanIdOutOfRange ||
+                          osekNm.baseIdOutOfRange ||
+                          osekNm.nodeIdOutOfRange ||
+                          Boolean(c.busy)
+                        }
                         onClick={() => {
+                          if (
+                            osekNm.txCanIdOutOfRange ||
+                            osekNm.baseIdOutOfRange ||
+                            osekNm.nodeIdOutOfRange
+                          ) {
+                            return;
+                          }
                           if (osekNm.txCanIdField && osekNm.computedTxCanId !== null) {
                             equivDrafts.stageIdentifier(
                               c,
@@ -631,6 +727,58 @@ export function CommunicationNmPanel({
                         {t('editor.comm.nm.osekSyncTxIdBtn')}
                       </button>
                     ) : null}
+                  </div>
+                ) : null}
+
+                {osekNm.rxFilterIssue !== 'none' ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-rxfilter-warning"
+                    data-issue={osekNm.rxFilterIssue}
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>{renderOsekRxFilterWarningText(osekNm)}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ghost-button comm-nm-sync-btn"
+                      data-testid="comm-oseknm-rxfilter-jump"
+                      onClick={() =>
+                        jumpToEcucObject(
+                          osekNm.rxRangeObjectId ?? osekNm.rxCanIfObjectId ?? osekNm.objectId,
+                        )
+                      }
+                    >
+                      {t('editor.comm.nm.osekInspectRxFilterBtn')}
+                    </button>
+                  </div>
+                ) : null}
+
+                {osekNm.rxLimitInvalid || osekNm.txLimitInvalid ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-limits-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>{t('editor.comm.nm.osekLimitsWarning')}</span>
+                    </div>
+                  </div>
+                ) : null}
+
+                {osekNm.userDataInitInvalid ? (
+                  <div
+                    className="comm-nm-warning"
+                    role="status"
+                    data-testid="comm-oseknm-userdata-init-warning"
+                  >
+                    <div className="comm-nm-warning-body">
+                      <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                      <span>{t('editor.comm.nm.osekUserDataInitWarning')}</span>
+                    </div>
                   </div>
                 ) : null}
 
@@ -658,7 +806,10 @@ export function CommunicationNmPanel({
                   className="ghost-button comm-locate-btn"
                   onClick={() =>
                     jumpToEcucObject(
-                      channel?.nmChannelObjectId ?? nm.osekNmObjectId ?? nm.comMObjectId,
+                      channel?.nmBusTypeObjectId ??
+                        channel?.nmChannelObjectId ??
+                        nm.osekNmObjectId ??
+                        nm.comMObjectId,
                     )
                   }
                 >
@@ -666,7 +817,7 @@ export function CommunicationNmPanel({
                 </button>
               </div>
             )
-          ) : canNm ? (
+          ) : boundProtocol === 'CanNm' && canNm ? (
             <div className="comm-nm-section-body">
               <div className="eng-table-wrap">
                 <table className="eng-table comm-nm-table">
@@ -895,11 +1046,23 @@ export function CommunicationNmPanel({
             </div>
           ) : (
             <div className="scope-notice comm-nm-notice" data-testid="comm-nm-unconfigured-notice">
-              <span>{t('editor.comm.nm.canNmUnconfigured')}</span>
+              <span>
+                {boundProtocol === 'CanNm'
+                  ? t('editor.comm.nm.canNmUnconfigured')
+                  : t('editor.comm.nm.busNmUnconfigured')}
+              </span>
               <button
                 type="button"
                 className="ghost-button comm-locate-btn"
-                onClick={() => jumpToEcucObject(nm.canNmObjectId ?? nm.comMObjectId)}
+                onClick={() =>
+                  jumpToEcucObject(
+                    channel?.nmBusTypeObjectId ??
+                      channel?.nmChannelObjectId ??
+                      nm.canNmObjectId ??
+                      nm.osekNmObjectId ??
+                      nm.comMObjectId,
+                  )
+                }
               >
                 {t('editor.comm.nm.viewInEcucTree')}
               </button>

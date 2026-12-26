@@ -19,7 +19,11 @@ import {
   type LinProjectionStatus,
   type ModuleConfigState,
 } from './moduleNavigation';
-import { buildNetworkManagementModel } from './networkManagement';
+import {
+  OSEK_NM_DEFINITION_PREFIX,
+  buildNetworkManagementModel,
+  resolveOsekNmTargetChannelId,
+} from './networkManagement';
 import type { NetworkManagementModel } from './networkManagement';
 import type { SchedulingModel } from './scheduling';
 import { indexProjection, sameArrayOrBothEmpty, shortDefName } from './shared';
@@ -235,6 +239,9 @@ function computeArchitectureModel(
   for (const node of modGroup) {
     if (node.type !== 'object') continue;
     const name = moduleLabel(node.object);
+    if (name === 'OsekNm' && node.object.definitionId !== OSEK_NM_DEFINITION_PREFIX) {
+      continue;
+    }
     if (!moduleNodes.has(name)) {
       moduleNodes.set(name, {
         objectId: node.key,
@@ -519,7 +526,7 @@ function computeArchitectureModel(
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
   const canSmPresent = Boolean(canSmFull || (canPresent && plan?.modeRuntime));
   const canNmPresent = Boolean(info('CanNm') || nm.hasCanNm);
-  const osekNmPresent = Boolean(info('OsekNm') || nm.hasOsekNm);
+  const osekNmPresent = nm.osekNmCount > 0;
   const canTrcvPresent = Boolean(info('CanTrcv'));
   const xcpPresent = Boolean(info('Xcp'));
   const crcPresent = Boolean(info('Crc') || plan?.persistence || diag.nvm.blocks.length);
@@ -544,7 +551,7 @@ function computeArchitectureModel(
   const ecuMPresent = Boolean(info('EcuM') || plan?.modeRuntime);
   const canNmVariant = nm.globalPassiveMode ? 'PASSIVE' : 'FULL';
   const osekNmVariant = nm.osekGlobalPassiveMode ? 'PASSIVE' : 'FULL';
-  const osekNmTargetChannel = nm.channels.find((ch) => Boolean(ch.osekNm))?.channelId;
+  const osekNmTargetChannel = resolveOsekNmTargetChannelId(projection, inspection, changes, nm);
   const ecuMHasGoDown = Boolean(demPresent || nvmPresent || canNmPresent || osekNmPresent);
 
   // Real Watchdog / Timer / IO / LIN evidence
@@ -925,7 +932,7 @@ function computeArchitectureModel(
     OsekNm: makeModule(
       'OsekNm',
       osekNmPresent ? 'blue' : 'neutral',
-      osekNmPresent ? `${nm.osekNmCount || 1} Ch · ${osekNmVariant}` : '',
+      osekNmPresent ? `${nm.osekNmCount} Ch · ${osekNmVariant}` : '',
       'communication',
       {
         planned: false,

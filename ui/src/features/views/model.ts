@@ -77,11 +77,16 @@ export {
   type DiagnosticsModel,
 } from './model/diagnostics';
 export {
+  OSEK_NM_DEFINITION_PREFIX,
+  isAuthenticOsekNmDefinition,
+  hasConfiguredOsekNm,
+  resolveOsekNmTargetChannelId,
   parseSecondsToMs,
   buildNetworkManagementModel,
   type CommBusNmKind,
   type CommCanNmRxEndpoint,
   type CommCanNmChannelView,
+  type CommOsekNmRxFilterIssue,
   type CommOsekNmChannelView,
   type CommCanSmChannelView,
   type CommNmChannelView,

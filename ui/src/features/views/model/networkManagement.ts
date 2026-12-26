@@ -8,6 +8,7 @@ import type {
 import { moduleName } from '../../project/projectGroups';
 import { parseCanIfIdType } from '../../../shared/canIdType';
 import { formatHexIdentifier, parseNonNegativeInt } from '../bitLayout';
+import { collectCanChannels } from './canChannels';
 import type { CommunicationModel } from './communication';
 import type { DiagnosticsModel } from './diagnostics';
 import {
@@ -19,6 +20,103 @@ import {
   sameArrayOrBothEmpty,
   shortDefName,
 } from './shared';
+
+export const OSEK_NM_DEFINITION_PREFIX = '/AUTOSAR_Autra/EcucDefs/OsekNm';
+
+export function isAuthenticOsekNmDefinition(definitionId: string | null | undefined): boolean {
+  return (
+    definitionId === OSEK_NM_DEFINITION_PREFIX ||
+    Boolean(definitionId?.startsWith(`${OSEK_NM_DEFINITION_PREFIX}/`))
+  );
+}
+
+export function hasConfiguredOsekNm(projection: ProjectProjection | null): boolean {
+  if (!projection) return false;
+  return projection.objects.some(
+    (obj) =>
+      shortDefName(obj.definitionId) === 'OsekNmChannelConfig' &&
+      isAuthenticOsekNmDefinition(obj.definitionId),
+  );
+}
+
+export function resolveOsekNmTargetChannelId(
+  projection: ProjectProjection | null,
+  inspection: IntegrationInspection | null = null,
+  changes: readonly ConfigurationChange[] = [],
+  nmOverride?: NetworkManagementModel | null,
+): string | undefined {
+  if (nmOverride) {
+    return nmOverride.channels.find((ch) => Boolean(ch.osekNm))?.channelId;
+  }
+  if (!projection) return undefined;
+  const lookup = indexProjection(projection);
+  const osekCh = projection.objects.find(
+    (obj) =>
+      shortDefName(obj.definitionId) === 'OsekNmChannelConfig' &&
+      isAuthenticOsekNmDefinition(obj.definitionId),
+  );
+  if (!osekCh) return undefined;
+  const comMTargetId = lookup.referencesByObject
+    .get(osekCh.objectId)
+    ?.get('OsekNmComMNetworkHandleRef')?.[0];
+  if (!comMTargetId) return undefined;
+
+  for (const net of projection.objects) {
+    if (shortDefName(net.definitionId) !== 'CanSMManagerNetwork') continue;
+    const refComM = lookup.referencesByObject
+      .get(net.objectId)
+      ?.get('CanSMComMNetworkHandleRef')?.[0];
+    if (refComM !== comMTargetId) continue;
+    const kids = lookup.childrenByParent.get(net.objectId) ?? [];
+    const ctrlKid = kids.find((k) => shortDefName(k.definitionId) === 'CanSMController');
+    const canIfCtrlId = ctrlKid
+      ? lookup.referencesByObject.get(ctrlKid.objectId)?.get('CanSMControllerId')?.[0]
+      : undefined;
+    const canCtrlId = canIfCtrlId
+      ? lookup.referencesByObject.get(canIfCtrlId)?.get('CanIfCtrlCanCtrlRef')?.[0]
+      : undefined;
+    const ctrlShort =
+      (canCtrlId ? lookup.objectById.get(canCtrlId)?.shortName : null) ??
+      (canIfCtrlId ? lookup.objectById.get(canIfCtrlId)?.shortName : null) ??
+      null;
+    if (ctrlShort) return ctrlShort;
+  }
+
+  const plan = inspection?.description ?? null;
+  for (const modeCh of plan?.modeRuntime?.channels ?? []) {
+    const comMObj = lookup.objectByPath.get(modeCh.channel);
+    if (comMObj?.objectId !== comMTargetId) continue;
+    const canIfCtrlObj = lookup.objectByPath.get(modeCh.canIfController);
+    const canCtrlId = canIfCtrlObj
+      ? lookup.referencesByObject.get(canIfCtrlObj.objectId)?.get('CanIfCtrlCanCtrlRef')?.[0]
+      : undefined;
+    const ctrlShort =
+      (canCtrlId ? lookup.objectById.get(canCtrlId)?.shortName : null) ??
+      canIfCtrlObj?.shortName ??
+      null;
+    if (ctrlShort) return ctrlShort;
+  }
+
+  const comMChannels = projection.objects.filter(
+    (obj) => shortDefName(obj.definitionId) === 'ComMChannel',
+  );
+  const comMIdx = comMChannels.findIndex((obj) => obj.objectId === comMTargetId);
+  if (comMIdx >= 0) {
+    const { channelMap } = collectCanChannels(projection, plan, lookup, changes);
+    const ids = [...channelMap.keys()];
+    if (ids[comMIdx]) return ids[comMIdx];
+  }
+  return undefined;
+}
+
+export type CommOsekNmRxFilterIssue =
+  | 'none'
+  | 'missing'
+  | 'range_bounds'
+  | 'base_mismatch'
+  | 'span_exceeded'
+  | 'node_offset_exceeded'
+  | 'mask_invalid';
 
 export type CommBusNmKind = 'CanNm' | 'OsekNm' | 'None';
 
@@ -65,10 +163,12 @@ export type CommCanNmChannelView = {
 export type CommOsekNmChannelView = {
   objectId: string;
   name: string;
+  maxCanId: number;
   baseIdRaw: string;
   baseIdValue: number | null;
   baseIdDisplay: string;
   baseIdField: FieldDescriptor | null;
+  baseIdOutOfRange: boolean;
   nodeIdRaw: string;
   nodeIdValue: number | null;
   nodeIdDisplay: string;
@@ -76,6 +176,7 @@ export type CommOsekNmChannelView = {
   nodeIdOutOfRange: boolean;
   computedTxCanId: number | null;
   computedTxCanIdDisplay: string;
+  txCanIdOutOfRange: boolean;
   txCanIdRaw: string;
   txCanIdValue: number | null;
   txCanIdDisplay: string;
@@ -84,8 +185,16 @@ export type CommOsekNmChannelView = {
   txCanIdMismatch: boolean;
   txPduIdRaw: string;
   rxPduIdRaw: string;
+  rxCanIfObjectId: string | null;
+  rxRangeObjectId: string | null;
   rxFilterKind: 'range' | 'mask' | 'none';
   rxFilterDisplay: string;
+  rxFilterLower: number | null;
+  rxFilterUpper: number | null;
+  rxFilterMask: number | null;
+  rxFilterMaxOffset: number | null;
+  rxFilterIssue: CommOsekNmRxFilterIssue;
+  rxMetaDataVerified: boolean;
   rxExtended: boolean;
   tTypRaw: string;
   tTypMs: number | null;
@@ -106,12 +215,16 @@ export type CommOsekNmChannelView = {
   rxLimitRaw: string;
   rxLimitValue: number | null;
   rxLimitField: FieldDescriptor | null;
+  rxLimitInvalid: boolean;
   txLimitRaw: string;
   txLimitValue: number | null;
   txLimitField: FieldDescriptor | null;
+  txLimitInvalid: boolean;
   userDataInitRaw: string;
+  userDataInitValue: number | null;
   userDataInitDisplay: string;
   userDataInitField: FieldDescriptor | null;
+  userDataInitInvalid: boolean;
   passiveMode: boolean;
   passiveField: FieldDescriptor | null;
   userDataEnabled: boolean;
@@ -149,6 +262,7 @@ export type CommNmChannelView = {
   busNmType: CommBusNmKind;
   nmVariant: 'FULL' | 'PASSIVE' | 'NONE';
   nmChannelObjectId: string | null;
+  nmBusTypeObjectId: string | null;
   nmGenericPrefixRaw: string | null;
   nmGenericShutdownRaw: string | null;
   nmGenericShutdownMs: number | null;
@@ -216,21 +330,30 @@ function parseSignedIntLexeme(raw: string | null | undefined): number | null {
   return null;
 }
 
+function collectDescendantsByDef(
+  childrenByParent: ReadonlyMap<string, ObjectProjection[]>,
+  rootId: string,
+  defName: string,
+): ObjectProjection[] {
+  const result: ObjectProjection[] = [];
+  const queue = [...(childrenByParent.get(rootId) ?? [])];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (shortDefName(current.definitionId) === defName) {
+      result.push(current);
+    }
+    const kids = childrenByParent.get(current.objectId);
+    if (kids?.length) queue.push(...kids);
+  }
+  return result;
+}
+
 function findDescendantByDef(
   childrenByParent: ReadonlyMap<string, ObjectProjection[]>,
   rootId: string,
   defName: string,
 ): ObjectProjection | null {
-  const queue = [...(childrenByParent.get(rootId) ?? [])];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    if (shortDefName(current.definitionId) === defName) {
-      return current;
-    }
-    const kids = childrenByParent.get(current.objectId);
-    if (kids?.length) queue.push(...kids);
-  }
-  return null;
+  return collectDescendantsByDef(childrenByParent, rootId, defName)[0] ?? null;
 }
 
 type NmCacheEntry = {
@@ -318,9 +441,21 @@ function computeNetworkManagementModel(
         (moduleName(obj) === name || obj.shortName === name),
     );
   const canNmModule = findModule('CanNm');
-  const osekNmModule = findModule('OsekNm');
+  const osekNmModule = projection.objects.find(
+    (obj) =>
+      obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES' &&
+      obj.definitionId === OSEK_NM_DEFINITION_PREFIX,
+  );
   const canSmModule = findModule('CanSM');
   const comMModule = findModule('ComM');
+
+  const canIfMetaDataSupport = projection.objects
+    .filter((obj) => shortDefName(obj.definitionId) === 'CanIfPublicCfg')
+    .some((obj) =>
+      parseBoolLexeme(
+        effectiveFieldLexeme(getField(lookup, obj.objectId, 'CanIfMetaDataSupport'), changes),
+      ),
+    );
 
   const canIfTxByGlobalPdu = new Map<string, ObjectProjection>();
   const canIfRxByGlobalPdu = new Map<string, ObjectProjection>();
@@ -347,7 +482,9 @@ function computeNetworkManagementModel(
     : false;
 
   const osekGlobalConfigs = projection.objects.filter(
-    (obj) => shortDefName(obj.definitionId) === 'OsekNmGlobalConfig',
+    (obj) =>
+      shortDefName(obj.definitionId) === 'OsekNmGlobalConfig' &&
+      isAuthenticOsekNmDefinition(obj.definitionId),
   );
   const osekGlobalObjId = osekGlobalConfigs[0]?.objectId ?? null;
   const osekGlobalPassiveField = osekGlobalObjId
@@ -374,6 +511,7 @@ function computeNetworkManagementModel(
     string,
     {
       nmChannelObjectId: string;
+      nmBusTypeObjectId: string | null;
       standardBusType: string | null;
       genericPrefix: string | null;
       genericShutdownRaw: string | null;
@@ -411,6 +549,7 @@ function computeNetworkManagementModel(
       : null;
     nmBindingByComMId.set(comMTargetId, {
       nmChannelObjectId: nmCh.objectId,
+      nmBusTypeObjectId: genCfg?.objectId ?? stdCfg?.objectId ?? null,
       standardBusType,
       genericPrefix,
       genericShutdownRaw,
@@ -683,10 +822,12 @@ function computeNetworkManagementModel(
     if (comMTargetId) canNmByComMId.set(comMTargetId, view);
   }
 
-  // Inspect OsekNm channels (/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig)
+  // Inspect OsekNm channels strictly under /AUTOSAR_Autra/EcucDefs/OsekNm
   const osekNmByComMId = new Map<string, CommOsekNmChannelView>();
   const osekNmChannels = projection.objects.filter(
-    (obj) => shortDefName(obj.definitionId) === 'OsekNmChannelConfig',
+    (obj) =>
+      shortDefName(obj.definitionId) === 'OsekNmChannelConfig' &&
+      isAuthenticOsekNmDefinition(obj.definitionId),
   );
   for (const osekObj of osekNmChannels) {
     const comMTargetId = lookup.referencesByObject
@@ -708,9 +849,17 @@ function computeNetworkManagementModel(
     const tMaxRaw = effectiveFieldLexeme(tMaxField, changes);
     const tErrorRaw = effectiveFieldLexeme(tErrorField, changes);
     const tWaitBusSleepRaw = effectiveFieldLexeme(tWaitBusSleepField, changes);
-    const rxLimitRaw = effectiveFieldLexeme(rxLimitField, changes) || '4';
-    const txLimitRaw = effectiveFieldLexeme(txLimitField, changes) || '8';
-    const userDataInitRaw = effectiveFieldLexeme(userDataInitField, changes) || '255';
+    const rxLimitExplicit = effectiveFieldLexeme(rxLimitField, changes);
+    const rxLimitStaged = Boolean(rxLimitField && findStagedChange(changes, rxLimitField.fieldId));
+    const rxLimitRaw = rxLimitExplicit || (rxLimitStaged ? '' : '4');
+    const txLimitExplicit = effectiveFieldLexeme(txLimitField, changes);
+    const txLimitStaged = Boolean(txLimitField && findStagedChange(changes, txLimitField.fieldId));
+    const txLimitRaw = txLimitExplicit || (txLimitStaged ? '' : '8');
+    const userDataInitExplicit = effectiveFieldLexeme(userDataInitField, changes);
+    const userDataInitStaged = Boolean(
+      userDataInitField && findStagedChange(changes, userDataInitField.fieldId),
+    );
+    const userDataInitRaw = userDataInitExplicit || (userDataInitStaged ? '' : '255');
 
     const kids = lookup.childrenByParent.get(osekObj.objectId) ?? [];
     let txCanIdRaw = '';
@@ -718,9 +867,17 @@ function computeNetworkManagementModel(
     let txExtended = false;
     let txPduIdRaw = '';
     let rxPduIdRaw = '';
+    let rxCanIfObjectId: string | null = null;
+    let rxRangeObjectId: string | null = null;
     let rxFilterKind: 'range' | 'mask' | 'none' = 'none';
     let rxFilterDisplay = '—';
+    let rxFilterLower: number | null = null;
+    let rxFilterUpper: number | null = null;
+    let rxFilterMask: number | null = null;
+    let rxMetaDataVerified = false;
     let rxExtended = false;
+    let hasRxCanIf = false;
+    let rxCanIfHasExplicitCanId = false;
 
     for (const kid of kids) {
       const kidDef = shortDefName(kid.definitionId);
@@ -743,20 +900,53 @@ function computeNetworkManagementModel(
       } else if (kidDef === 'OsekNmRxPdu') {
         rxPduIdRaw = effectiveFieldLexeme(getField(lookup, kid.objectId, 'OsekNmRxPduId'), changes);
         const globalPduId = lookup.referencesByObject.get(kid.objectId)?.get('OsekNmRxPduRef')?.[0];
+        if (globalPduId) {
+          const metaDataTypeId = lookup.referencesByObject
+            .get(globalPduId)
+            ?.get('MetaDataTypeRef')?.[0];
+          if (metaDataTypeId && canIfMetaDataSupport) {
+            const metaItems = collectDescendantsByDef(
+              lookup.childrenByParent,
+              metaDataTypeId,
+              'MetaDataItem',
+            );
+            if (metaItems.length === 1) {
+              const itemType = effectiveFieldLexeme(
+                getField(lookup, metaItems[0]!.objectId, 'MetaDataItemType'),
+                changes,
+              );
+              const itemLen = parseSignedIntLexeme(
+                effectiveFieldLexeme(
+                  getField(lookup, metaItems[0]!.objectId, 'MetaDataItemLength'),
+                  changes,
+                ),
+              );
+              rxMetaDataVerified = itemType === 'CAN_ID_32' && itemLen === 4;
+            }
+          }
+        }
         const canIfRx = globalPduId ? canIfRxByGlobalPdu.get(globalPduId) : undefined;
         if (canIfRx) {
+          hasRxCanIf = true;
+          rxCanIfObjectId = canIfRx.objectId;
           const idTypeLex = effectiveFieldLexeme(
             getField(lookup, canIfRx.objectId, 'CanIfRxPduCanIdType'),
             changes,
           );
           rxExtended = parseCanIfIdType(idTypeLex, true).isExtended;
           const hexWidth = rxExtended ? 8 : 3;
+          const rxIdRaw = effectiveFieldLexeme(
+            getField(lookup, canIfRx.objectId, 'CanIfRxPduCanId'),
+            changes,
+          );
+          rxCanIfHasExplicitCanId = rxIdRaw.trim().length > 0;
           const rangeObj = findDescendantByDef(
             lookup.childrenByParent,
             canIfRx.objectId,
             'CanIfRxPduCanIdRange',
           );
           if (rangeObj) {
+            rxRangeObjectId = rangeObj.objectId;
             const lowerRaw = effectiveFieldLexeme(
               getField(lookup, rangeObj.objectId, 'CanIfRxPduCanIdRangeLowerCanId'),
               changes,
@@ -765,6 +955,8 @@ function computeNetworkManagementModel(
               getField(lookup, rangeObj.objectId, 'CanIfRxPduCanIdRangeUpperCanId'),
               changes,
             );
+            rxFilterLower = parseSignedIntLexeme(lowerRaw);
+            rxFilterUpper = parseSignedIntLexeme(upperRaw);
             if (lowerRaw && upperRaw) {
               rxFilterKind = 'range';
               rxFilterDisplay = `${formatHexIdentifier(lowerRaw, hexWidth)}..${formatHexIdentifier(upperRaw, hexWidth)}`;
@@ -774,10 +966,8 @@ function computeNetworkManagementModel(
               getField(lookup, canIfRx.objectId, 'CanIfRxPduCanIdMask'),
               changes,
             );
-            const rxIdRaw = effectiveFieldLexeme(
-              getField(lookup, canIfRx.objectId, 'CanIfRxPduCanId'),
-              changes,
-            );
+            rxFilterLower = parseSignedIntLexeme(rxIdRaw);
+            rxFilterMask = parseSignedIntLexeme(maskRaw);
             if (maskRaw) {
               rxFilterKind = 'mask';
               rxFilterDisplay = `${rxIdRaw ? formatHexIdentifier(rxIdRaw, hexWidth) : '—'} / ${formatHexIdentifier(maskRaw, hexWidth)}`;
@@ -787,9 +977,13 @@ function computeNetworkManagementModel(
       }
     }
 
-    const isExtended = txExtended || rxExtended;
+    const isExtended = hasRxCanIf ? rxExtended : txExtended;
+    const maxCanId = isExtended ? 0x1fffffff : 0x7ff;
     const hexWidth = isExtended ? 8 : 3;
     const baseIdValue = parseSignedIntLexeme(baseIdRaw);
+    const baseIdOutOfRange =
+      baseIdRaw.trim().length > 0 &&
+      (baseIdValue === null || baseIdValue < 0 || baseIdValue > maxCanId);
     const nodeIdValue = parseSignedIntLexeme(nodeIdRaw);
     const nodeIdOutOfRange =
       nodeIdRaw.trim().length > 0 && (nodeIdValue === null || nodeIdValue < 0 || nodeIdValue > 255);
@@ -797,12 +991,69 @@ function computeNetworkManagementModel(
       baseIdValue !== null && baseIdValue >= 0 && nodeIdValue !== null && !nodeIdOutOfRange
         ? baseIdValue + nodeIdValue
         : null;
+    const txCanIdOutOfRange = computedTxCanId !== null && computedTxCanId > maxCanId;
     const txCanIdValue = parseSignedIntLexeme(txCanIdRaw);
     const txCanIdMismatch =
       !osekGlobalPassiveMode &&
       computedTxCanId !== null &&
       txCanIdValue !== null &&
       computedTxCanId !== txCanIdValue;
+
+    let rxFilterMaxOffset: number | null = null;
+    let rxFilterIssue: CommOsekNmRxFilterIssue = 'none';
+    if (rxFilterKind === 'none') {
+      rxFilterIssue = 'missing';
+    } else if (rxFilterKind === 'range') {
+      if (
+        rxCanIfHasExplicitCanId ||
+        rxFilterLower === null ||
+        rxFilterUpper === null ||
+        rxFilterLower < 0 ||
+        rxFilterUpper < rxFilterLower ||
+        rxFilterUpper > maxCanId
+      ) {
+        rxFilterIssue = 'range_bounds';
+      } else if (baseIdValue !== null && rxFilterLower !== baseIdValue) {
+        rxFilterIssue = 'base_mismatch';
+      } else {
+        const span = rxFilterUpper - rxFilterLower;
+        rxFilterMaxOffset = span;
+        if (span > 255) {
+          rxFilterIssue = 'span_exceeded';
+        } else if (nodeIdValue !== null && !nodeIdOutOfRange && nodeIdValue > span) {
+          rxFilterIssue = 'node_offset_exceeded';
+        }
+      }
+    } else if (rxFilterKind === 'mask') {
+      if (rxFilterMask === null || rxFilterMask <= 0 || rxFilterMask > maxCanId) {
+        rxFilterIssue = 'mask_invalid';
+      } else {
+        const wildcard = ~rxFilterMask & maxCanId;
+        rxFilterMaxOffset = wildcard;
+        if ((wildcard & (wildcard + 1)) !== 0 || wildcard > 255) {
+          rxFilterIssue = 'mask_invalid';
+        } else if (
+          baseIdValue !== null &&
+          ((rxFilterLower !== null && rxFilterLower !== baseIdValue) ||
+            (baseIdValue & wildcard) !== 0)
+        ) {
+          rxFilterIssue = 'base_mismatch';
+        } else if (baseIdValue !== null && maxCanId - baseIdValue < wildcard) {
+          rxFilterIssue = 'range_bounds';
+        } else if (nodeIdValue !== null && !nodeIdOutOfRange && nodeIdValue > wildcard) {
+          rxFilterIssue = 'node_offset_exceeded';
+        }
+      }
+    }
+
+    const rxLimitValue = parseSignedIntLexeme(rxLimitRaw);
+    const rxLimitInvalid = rxLimitValue === null || rxLimitValue < 1 || rxLimitValue > 255;
+    const txLimitValue = parseSignedIntLexeme(txLimitRaw);
+    const txLimitInvalid = txLimitValue === null || txLimitValue < 1 || txLimitValue > 255;
+    const userDataInitValue = parseSignedIntLexeme(userDataInitRaw);
+    const userDataInitInvalid =
+      userDataInitRaw.trim().length > 0 &&
+      (userDataInitValue === null || userDataInitValue < 0 || userDataInitValue > 255);
 
     const tTypMs = parseSecondsToMs(tTypRaw);
     const tMaxMs = parseSecondsToMs(tMaxRaw);
@@ -843,6 +1094,7 @@ function computeNetworkManagementModel(
     const view: CommOsekNmChannelView = {
       objectId: osekObj.objectId,
       name: osekObj.shortName,
+      maxCanId,
       baseIdRaw,
       baseIdValue,
       baseIdDisplay:
@@ -850,6 +1102,7 @@ function computeNetworkManagementModel(
           ? formatHexIdentifier(String(baseIdValue), hexWidth)
           : baseIdRaw || '—',
       baseIdField,
+      baseIdOutOfRange,
       nodeIdRaw,
       nodeIdValue,
       nodeIdDisplay:
@@ -861,6 +1114,7 @@ function computeNetworkManagementModel(
       computedTxCanId,
       computedTxCanIdDisplay:
         computedTxCanId !== null ? formatHexIdentifier(String(computedTxCanId), hexWidth) : '—',
+      txCanIdOutOfRange,
       txCanIdRaw,
       txCanIdValue,
       txCanIdDisplay: txCanIdRaw ? formatHexIdentifier(txCanIdRaw, hexWidth) : '—',
@@ -869,8 +1123,16 @@ function computeNetworkManagementModel(
       txCanIdMismatch,
       txPduIdRaw,
       rxPduIdRaw,
+      rxCanIfObjectId,
+      rxRangeObjectId,
       rxFilterKind,
       rxFilterDisplay,
+      rxFilterLower,
+      rxFilterUpper,
+      rxFilterMask,
+      rxFilterMaxOffset,
+      rxFilterIssue,
+      rxMetaDataVerified,
       rxExtended,
       tTypRaw,
       tTypMs,
@@ -889,14 +1151,21 @@ function computeNetworkManagementModel(
       genericShutdownField,
       shutdownMismatch,
       rxLimitRaw,
-      rxLimitValue: parseNonNegativeInt(rxLimitRaw),
+      rxLimitValue,
       rxLimitField,
+      rxLimitInvalid,
       txLimitRaw,
-      txLimitValue: parseNonNegativeInt(txLimitRaw),
+      txLimitValue,
       txLimitField,
+      txLimitInvalid,
       userDataInitRaw,
-      userDataInitDisplay: userDataInitRaw ? formatHexIdentifier(userDataInitRaw, 2) : '0xFF',
+      userDataInitValue,
+      userDataInitDisplay:
+        userDataInitValue !== null && userDataInitValue >= 0
+          ? formatHexIdentifier(String(userDataInitValue), 2)
+          : userDataInitRaw || '0xFF',
       userDataInitField,
+      userDataInitInvalid,
       passiveMode: osekGlobalPassiveMode,
       passiveField: osekGlobalPassiveField,
       userDataEnabled: osekGlobalUserDataEnabled,
@@ -959,6 +1228,7 @@ function computeNetworkManagementModel(
               : 'FULL'
             : 'NONE'),
       nmChannelObjectId: nmBinding?.nmChannelObjectId ?? null,
+      nmBusTypeObjectId: nmBinding?.nmBusTypeObjectId ?? null,
       nmGenericPrefixRaw: nmBinding?.genericPrefix ?? null,
       nmGenericShutdownRaw: nmBinding?.genericShutdownRaw ?? null,
       nmGenericShutdownMs: nmBinding?.genericShutdownMs ?? null,
@@ -981,7 +1251,7 @@ function computeNetworkManagementModel(
 
   return {
     hasCanNm: Boolean(canNmModule || canNmCount > 0),
-    hasOsekNm: Boolean(osekNmModule || osekNmCount > 0),
+    hasOsekNm: osekNmCount > 0,
     hasCanSm: Boolean(canSmModule || canSmCount > 0),
     hasComM: Boolean(comMModule || comMCount > 0),
     hasPersistence,

@@ -348,6 +348,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       },
       {
         projection: c.projection,
+        inspection: c.integrationInspection,
         linProjection: c.linProjection,
         linProjectionStatus: c.linProjectionStatus,
         firstCanChannelId: comm.channels[0]?.id,
@@ -1280,7 +1281,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       companionTag: t('editor.arch.oseknmTag'),
                       metricOverride: arch.modules.OsekNm.present
                         ? t('editor.arch.oseknmMetric', {
-                            count: nm.osekNmCount || 1,
+                            count: nm.osekNmCount,
                             variant: nm.osekGlobalPassiveMode ? 'PASSIVE' : 'FULL',
                           })
                         : t('editor.arch.notConfigured'),

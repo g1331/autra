@@ -66,7 +66,11 @@
   - UDS `0x28`（`CommunicationControl`）作用于 `OsekNm` 通道：`OsekNmComControlEnabled = true` 在配置检验阶段以 `NM_CONFIGURATION` 显式拒绝（与 `uds.rs` 的 `0x28` 单通道 `CanNm` 边界一致），防止静默接受无效开关。
   - `OsekNmVersionInfoApi = true`（缺少正式注册 AUTOSAR Vendor ID，规划阶段拒绝）。
   - 未在 `Nm.h` 中声明的可选回调 `Nm_StateChangeNotification` 与 `Nm_PduRxIndication`（保持与 `CanNm` 一致的查询接口 `GetState` / `GetPduData` / `GetNodeIdentifier`）。
-- **验证入口**：纯 C 状态机与边界单测见 `tests/c/test_oseknm.c` 与 `tests/c/test_nm.c`；配置校验与拒绝用例见 `core/tests/it/integration/nm.rs`；三节点逻辑环、休眠协商、Bus-Off 恢复与 `CanNm + OsekNm` 双栈共存主机 SIL 见 `core/tests/native/integration/nm.rs`；Cortex-M 裸机编译与 RAM/Flash 预算门禁见 `tests/baremetal/cortex-m/budget*.json`。
+- **验证入口与裸机验证边界**：
+  - 纯 C 状态机与边界单测见 `tests/c/test_oseknm.c` 与 `tests/c/test_nm.c`；配置校验与拒绝用例见 `core/tests/it/integration/nm.rs`；三节点逻辑环、休眠协商、Bus-Off 恢复与 `CanNm + OsekNm` 双栈共存主机 SIL 见 `core/tests/native/integration/nm.rs`。
+  - 生成代码（`OsekNm_PBcfg.c`、`OsekNm_Cfg.h`、`CanIf_PBcfg.c`）受严格 C99 / MISRA / `clang-tidy` / `Cppcheck` 静态检查，并在外部 R4.4 / R21-11 Config-Only 集成构建与三节点主机 SIL 中验证。
+  - **Cortex-M 裸机交叉编译与预算范围**：`runtime/bsw/comm/OsekNm/src/OsekNm.c` 已纳入 `arm-none-eabi-gcc -Os`（`-std=c99 -Wall -Wextra -Werror`）交叉编译，并由 `tests/baremetal/cortex-m/budget.json` 与 `tests/baremetal/cortex-m/budget_s32k144.json` 在 Cortex-M4（`mps2-an386`）、Cortex-M7 与 S32K144 三个目标画像下强制校核模块级 Flash/RAM 预算与零主机头文件依赖。
+  - **尚未覆盖的目标机／QEMU 执行边界**：当前 `tests/baremetal/cortex-m/` 中的 Cortex-M4 QEMU 抢占与 `SchM` 探针镜像运行的是 `StandardEcu` 探针工程（Cortex-M7 与 S32K144 以 `--no-qemu` 仅执行交叉编译与预算门禁），尚未接入启用 `OsekNm` 生成配置的专用目标机 QEMU 运行镜像或实板验证。
 
 ## MISRA 源码记录
 

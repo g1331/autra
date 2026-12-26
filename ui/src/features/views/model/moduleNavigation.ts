@@ -6,6 +6,7 @@ import type {
   UnconfiguredModuleHint,
 } from '../../../app/shellState';
 import type {
+  IntegrationInspection,
   LinChannelProjection,
   LinCommunicationProjection,
   LinScheduleTableProjection,
@@ -14,6 +15,11 @@ import type {
 } from '../../../ipc/types';
 import { moduleLabel } from '../../project/projectGroups';
 import type { DocumentTab } from '../../project/projectTypes';
+import {
+  OSEK_NM_DEFINITION_PREFIX,
+  hasConfiguredOsekNm,
+  resolveOsekNmTargetChannelId,
+} from './networkManagement';
 
 export type LinProjectionStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -448,9 +454,11 @@ export type ModuleNavigationTarget =
 
 export type ModuleNavigationContext = {
   projection: ProjectProjection | null;
+  inspection?: IntegrationInspection | null;
   linProjection: LinCommunicationProjection | null;
   linProjectionStatus?: LinProjectionStatus;
   firstCanChannelId?: string;
+  osekNmTargetChannelId?: string;
 };
 
 export type ModuleNavigationRequest = {
@@ -481,6 +489,10 @@ export function findModuleRootObject(
   if (!projection) return null;
   for (const obj of projection.objects) {
     if (obj.kind !== 'ECUC-MODULE-CONFIGURATION-VALUES') continue;
+    if (moduleId === 'OsekNm') {
+      if (obj.definitionId === OSEK_NM_DEFINITION_PREFIX) return obj;
+      continue;
+    }
     if (moduleLabel(obj) === moduleId) return obj;
   }
   return null;
@@ -533,6 +545,9 @@ export function moduleConfigurationState(
   }
   if (presentFlag !== undefined) {
     return presentFlag ? 'configured' : 'unconfigured';
+  }
+  if (moduleId === 'OsekNm') {
+    return hasConfiguredOsekNm(projection) ? 'configured' : 'unconfigured';
   }
   return findModuleRootObject(projection, moduleId) ? 'configured' : 'unconfigured';
 }
@@ -719,7 +734,14 @@ export function resolveModuleNavigation(
   if (defaultView === 'communication') {
     const channel =
       request.targetChannel ??
-      (moduleId === 'PduR' ? 'GW' : moduleId === 'Can' ? context.firstCanChannelId : undefined);
+      (moduleId === 'PduR'
+        ? 'GW'
+        : moduleId === 'Can'
+          ? context.firstCanChannelId
+          : moduleId === 'OsekNm'
+            ? (context.osekNmTargetChannelId ??
+              resolveOsekNmTargetChannelId(projection, context.inspection ?? null))
+            : undefined);
     const subTab =
       request.targetCommSubTab ??
       (moduleId === 'CanSM' ||

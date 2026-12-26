@@ -638,6 +638,7 @@ export default function App() {
     setPaletteMode(null);
     const navContext = {
       projection: c.projection,
+      inspection: c.integrationInspection,
       linProjection: c.linProjection,
       linProjectionStatus: c.linProjectionStatus,
     };

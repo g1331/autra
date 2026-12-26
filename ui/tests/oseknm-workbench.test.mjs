@@ -8,6 +8,8 @@ import {
   buildCommunicationModel,
   buildDiagnosticsModel,
   buildNetworkManagementModel,
+  executeModuleNavigation,
+  resolveModuleNavigation,
 } from '../src/features/views/model';
 import { mockController, mockProjection, mockWorkspace } from './support/workbench-state.mjs';
 
@@ -96,14 +98,26 @@ function makeRef(fieldId, objectId, defName, rawPath, targetId) {
 }
 
 function buildOsekNmDualProjection({
+  ch0Name = 'CanCh0',
+  ch1Name = 'CanCh1',
   nodeId = '1',
   baseId = '1024',
   txCanId = '1025',
+  rxRangeLower = '1024',
+  rxRangeUpper = '1279',
+  rxFilterMode = 'range',
+  rxMaskCanId = '1024',
+  rxMaskValue = '1792',
+  includeCanId32Meta = false,
+  canIfMetaDataSupport = false,
   tTyp = '0.08',
   tMax = '0.26',
   tError = '1.0',
   tWaitBusSleep = '1.5',
   genericShutdown = '1.5',
+  rxLimit = '4',
+  txLimit = '8',
+  userDataInit = '255',
   passive = false,
   userData = true,
   comControl = false,
@@ -113,18 +127,25 @@ function buildOsekNmDualProjection({
     makeObj(
       'ctrl-0',
       'mod-can',
-      '/Config/Can/CanCh0',
-      'CanCh0',
+      `/Config/Can/${ch0Name}`,
+      ch0Name,
       '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
     ),
     makeObj(
       'ctrl-1',
       'mod-can',
-      '/Config/Can/CanCh1',
-      'CanCh1',
+      `/Config/Can/${ch1Name}`,
+      ch1Name,
       '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
     ),
     makeObj('mod-canif', null, '/Config/CanIf', 'CanIf', '/AUTOSAR/EcucDefs/CanIf', true),
+    makeObj(
+      'canif-pub',
+      'mod-canif',
+      '/Config/CanIf/CanIfPublicCfg',
+      'CanIfPublicCfg',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfPublicCfg',
+    ),
     makeObj(
       'canif-c0',
       'mod-canif',
@@ -161,13 +182,35 @@ function buildOsekNmDualProjection({
       'OsekRx',
       '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
     ),
-    makeObj(
-      'canif-osek-range',
-      'canif-osek-rx',
-      '/Config/CanIf/OsekRx/Range',
-      'Range',
-      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdRange',
-    ),
+    ...(rxFilterMode === 'range'
+      ? [
+          makeObj(
+            'canif-osek-range',
+            'canif-osek-rx',
+            '/Config/CanIf/OsekRx/Range',
+            'Range',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdRange',
+          ),
+        ]
+      : []),
+    ...(includeCanId32Meta
+      ? [
+          makeObj(
+            'meta-type-canid32',
+            'mod-ecuc',
+            '/Config/EcuC/MetaDataType_CAN_ID_32',
+            'MetaDataType_CAN_ID_32',
+            '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/MetaDataType',
+          ),
+          makeObj(
+            'meta-item-canid32',
+            'meta-type-canid32',
+            '/Config/EcuC/MetaDataType_CAN_ID_32/CanId32',
+            'CanId32',
+            '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/MetaDataType/MetaDataItem',
+          ),
+        ]
+      : []),
     makeObj(
       'canif-osek-tx',
       'mod-canif',
@@ -309,8 +352,8 @@ function buildOsekNmDualProjection({
   ];
 
   const fields = [
-    makeRef('r-canif-c0', 'canif-c0', 'CanIfCtrlCanCtrlRef', '/Config/Can/CanCh0', 'ctrl-0'),
-    makeRef('r-canif-c1', 'canif-c1', 'CanIfCtrlCanCtrlRef', '/Config/Can/CanCh1', 'ctrl-1'),
+    makeRef('r-canif-c0', 'canif-c0', 'CanIfCtrlCanCtrlRef', `/Config/Can/${ch0Name}`, 'ctrl-0'),
+    makeRef('r-canif-c1', 'canif-c1', 'CanIfCtrlCanCtrlRef', `/Config/Can/${ch1Name}`, 'ctrl-1'),
     makeRef(
       'r-cansm0-comm',
       'cansm-0',
@@ -429,9 +472,35 @@ function buildOsekNmDualProjection({
     makeField('f-osek-tmax', 'oseknm-ch-1', 'OsekNmMaxTime', 'float', tMax),
     makeField('f-osek-terr', 'oseknm-ch-1', 'OsekNmErrorTime', 'float', tError),
     makeField('f-osek-twbs', 'oseknm-ch-1', 'OsekNmWaitBusSleepTime', 'float', tWaitBusSleep),
-    makeField('f-osek-rxlim', 'oseknm-ch-1', 'OsekNmRxLimit', 'integer', '4'),
-    makeField('f-osek-txlim', 'oseknm-ch-1', 'OsekNmTxLimit', 'integer', '8'),
-    makeField('f-osek-udinit', 'oseknm-ch-1', 'OsekNmUserDataInitValue', 'integer', '255'),
+    makeField('f-osek-rxlim', 'oseknm-ch-1', 'OsekNmRxLimit', 'integer', rxLimit),
+    makeField('f-osek-txlim', 'oseknm-ch-1', 'OsekNmTxLimit', 'integer', txLimit),
+    makeField('f-osek-udinit', 'oseknm-ch-1', 'OsekNmUserDataInitValue', 'integer', userDataInit),
+    makeField(
+      'f-canif-meta-support',
+      'canif-pub',
+      'CanIfMetaDataSupport',
+      'boolean',
+      canIfMetaDataSupport ? 'true' : 'false',
+    ),
+    ...(includeCanId32Meta
+      ? [
+          makeRef(
+            'r-pdu-osek-rx-meta',
+            'pdu-osek-rx',
+            'MetaDataTypeRef',
+            '/Config/EcuC/MetaDataType_CAN_ID_32',
+            'meta-type-canid32',
+          ),
+          makeField(
+            'f-meta-item-type',
+            'meta-item-canid32',
+            'MetaDataItemType',
+            'enumeration',
+            'CAN_ID_32',
+          ),
+          makeField('f-meta-item-len', 'meta-item-canid32', 'MetaDataItemLength', 'integer', '4'),
+        ]
+      : []),
     makeField(
       'f-canif-osek-rx-type',
       'canif-osek-rx',
@@ -439,20 +508,41 @@ function buildOsekNmDualProjection({
       'enumeration',
       'STANDARD_CAN',
     ),
-    makeField(
-      'f-canif-osek-rx-low',
-      'canif-osek-range',
-      'CanIfRxPduCanIdRangeLowerCanId',
-      'integer',
-      '1024',
-    ),
-    makeField(
-      'f-canif-osek-rx-high',
-      'canif-osek-range',
-      'CanIfRxPduCanIdRangeUpperCanId',
-      'integer',
-      '1279',
-    ),
+    ...(rxFilterMode === 'range'
+      ? [
+          makeField(
+            'f-canif-osek-rx-low',
+            'canif-osek-range',
+            'CanIfRxPduCanIdRangeLowerCanId',
+            'integer',
+            rxRangeLower,
+          ),
+          makeField(
+            'f-canif-osek-rx-high',
+            'canif-osek-range',
+            'CanIfRxPduCanIdRangeUpperCanId',
+            'integer',
+            rxRangeUpper,
+          ),
+        ]
+      : rxFilterMode === 'mask'
+        ? [
+            makeField(
+              'f-canif-osek-rx-id',
+              'canif-osek-rx',
+              'CanIfRxPduCanId',
+              'integer',
+              rxMaskCanId,
+            ),
+            makeField(
+              'f-canif-osek-rx-mask',
+              'canif-osek-rx',
+              'CanIfRxPduCanIdMask',
+              'integer',
+              rxMaskValue,
+            ),
+          ]
+        : []),
     makeField('f-canif-osek-tx-id', 'canif-osek-tx', 'CanIfTxPduCanId', 'integer', txCanId),
     makeField(
       'f-canif-osek-tx-type',
@@ -514,7 +604,7 @@ describe('#1077: OsekNm workbench model & CommunicationNmPanel', () => {
     expect(ch1.osekNm.txCanIdMismatch).toBe(false);
   });
 
-  test('renders OsekNm editor with Radix SelectField (zero native <select>), syncs WaitBusSleepTime -> ShutdownTime, and toggles passive/user-data', () => {
+  test('renders honest bound-protocol badge (no fake switcher), read-only passive mode indicator with ECUC jump, editable user-data toggle, and WaitBusSleepTime -> ShutdownTime sync', () => {
     previewLanguage('en');
     const projection = buildOsekNmDualProjection();
     const controller = mockController({
@@ -523,19 +613,29 @@ describe('#1077: OsekNm workbench model & CommunicationNmPanel', () => {
       commFocus: { channel: 'CanCh1', subTab: 'nm' },
       stageChange: vi.fn(),
       discardChanges: vi.fn(),
+      selectObject: vi.fn(),
     });
     const view = render(React.createElement(CommunicationView, { controller }));
 
+    // Zero native <select> AND zero fake BusNm protocol switcher
     expect(view.container.querySelectorAll('select')).toHaveLength(0);
-    const busSelectTrigger = view.container.querySelector(
-      '[data-select-name="comm-nm-bus-select"]',
-    );
-    expect(busSelectTrigger).not.toBeNull();
-    expect(busSelectTrigger.getAttribute('data-select-value')).toBe('OsekNm');
+    expect(view.container.querySelector('[data-select-name="comm-nm-bus-select"]')).toBeNull();
+
+    // Honest read-only bound protocol badge + direct ECUC binding jump
+    const boundBadge = view.getByTestId('comm-nm-bound-protocol');
+    expect(boundBadge.getAttribute('data-protocol')).toBe('OsekNm');
+    expect(boundBadge.textContent).toContain('OsekNm (OSEK 2.5.3)');
+    fireEvent.click(view.getByTestId('comm-nm-binding-jump'));
+    expect(controller.selectObject).toHaveBeenCalledWith('nm-ch-1-gen');
 
     expect(view.getByTestId('comm-oseknm-editor')).toBeTruthy();
     expect(view.getByTestId('comm-oseknm-computed-txid').textContent).toContain('0x401');
     expect(view.getByTestId('comm-oseknm-summary').textContent).toContain('T_Typ 80 ms');
+
+    // Unverified metadata truthfully shows "Requires CAN_ID_32"
+    const metaTag = view.getByTestId('comm-oseknm-rx-metadata');
+    expect(metaTag.getAttribute('data-verified')).toBe('false');
+    expect(metaTag.textContent).toBe('Requires CAN_ID_32');
 
     // Editing OsekNmWaitBusSleepTime stages BOTH OsekNmWaitBusSleepTime and NmGenericBusNmShutdownTime in lockstep
     const waitInput = view.container.querySelector('[data-field-id="f-osek-twbs"]');
@@ -547,15 +647,243 @@ describe('#1077: OsekNm workbench model & CommunicationNmPanel', () => {
       expect.objectContaining({ changeId: 'f-nm1-shut' }),
     );
 
-    // Toggling Passive & UserData stages boolean lexemes
-    fireEvent.click(view.getByTestId('comm-oseknm-passive-toggle'));
-    expect(controller.stageChange).toHaveBeenCalledWith(
+    // Passive mode cannot be toggled via a standalone checkbox; it shows read-only mode + channel count + ECUC jump
+    expect(view.queryByTestId('comm-oseknm-passive-toggle')).toBeNull();
+    expect(view.getByTestId('comm-oseknm-global-passive-value').textContent).toContain('Active');
+    expect(view.getByTestId('comm-oseknm-global-passive-note').textContent).toContain(
+      '1 OsekNm channel',
+    );
+    expect(view.getByTestId('comm-oseknm-global-passive-note').textContent).toContain(
+      'OsekNmTxPdu',
+    );
+    fireEvent.click(view.getByTestId('comm-oseknm-global-passive-jump'));
+    expect(controller.selectObject).toHaveBeenCalledWith('oseknm-global');
+    expect(controller.stageChange).not.toHaveBeenCalledWith(
       expect.objectContaining({ changeId: 'f-osek-passive' }),
     );
+
+    // UserData toggle remains safely standalone & directly editable
     fireEvent.click(view.getByTestId('comm-oseknm-userdata-toggle'));
     expect(controller.stageChange).toHaveBeenCalledWith(
       expect.objectContaining({ changeId: 'f-osek-userdata' }),
     );
+  });
+
+  test('verifies CAN_ID_32 metadata truthfully when MetaDataTypeRef + CanIfMetaDataSupport are present', () => {
+    previewLanguage('zh-CN');
+    const projection = buildOsekNmDualProjection({
+      includeCanId32Meta: true,
+      canIfMetaDataSupport: true,
+    });
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+    });
+    const view = render(React.createElement(CommunicationView, { controller }));
+    const metaTag = view.getByTestId('comm-oseknm-rx-metadata');
+    expect(metaTag.getAttribute('data-verified')).toBe('true');
+    expect(metaTag.textContent).toBe('CAN_ID_32 已配置');
+  });
+
+  test('validates frame-bounded TxCanId (0x701 + 0xFF = 0x800 disables Sync), Rx filter mismatch after Tx sync, Rx offset violation, and RX/TX/UserDataInit limits', () => {
+    previewLanguage('zh-CN');
+
+    // 1. Standard frame overflow: BaseId = 0x701 (1793), NodeId = 0xFF (255) -> TxCanId = 0x800 > 0x7FF
+    const overflowProj = buildOsekNmDualProjection({
+      baseId: String(0x701),
+      nodeId: String(0xff),
+      txCanId: String(0x702),
+    });
+    const overflowCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection: overflowProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      stageChange: vi.fn(),
+    });
+    const overflowView = render(
+      React.createElement(CommunicationView, { controller: overflowCtrl }),
+    );
+    expect(overflowView.getByTestId('comm-oseknm-txid-range-warning')).toBeTruthy();
+    const disabledSyncBtn = overflowView.getByTestId('comm-oseknm-sync-txid-btn');
+    expect(disabledSyncBtn.disabled).toBe(true);
+    fireEvent.click(disabledSyncBtn);
+    expect(overflowCtrl.stageChange).not.toHaveBeenCalledWith(
+      expect.objectContaining({ changeId: 'f-canif-osek-tx-id' }),
+    );
+    cleanup();
+
+    // 2. BaseId shifted 0x400 -> 0x500 with Tx ALREADY synced to 0x501 keeps Rx mismatch warning visible + ECUC jump
+    const rxStaleProj = buildOsekNmDualProjection({
+      baseId: String(0x500),
+      nodeId: '1',
+      txCanId: String(0x501),
+      rxRangeLower: String(0x400),
+      rxRangeUpper: String(0x4ff),
+    });
+    const rxStaleCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection: rxStaleProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      selectObject: vi.fn(),
+    });
+    const rxStaleView = render(React.createElement(CommunicationView, { controller: rxStaleCtrl }));
+    expect(rxStaleView.queryByTestId('comm-oseknm-txid-warning')).toBeNull();
+    const rxWarn = rxStaleView.getByTestId('comm-oseknm-rxfilter-warning');
+    expect(rxWarn.getAttribute('data-issue')).toBe('base_mismatch');
+    fireEvent.click(rxStaleView.getByTestId('comm-oseknm-rxfilter-jump'));
+    expect(rxStaleCtrl.selectObject).toHaveBeenCalledWith('canif-osek-range');
+    cleanup();
+
+    // 3. Narrowed Rx range 0x400..0x40F with NodeId = 16 flags node_offset_exceeded
+    const offsetProj = buildOsekNmDualProjection({
+      baseId: String(0x400),
+      nodeId: '16',
+      txCanId: String(0x410),
+      rxRangeLower: String(0x400),
+      rxRangeUpper: String(0x40f),
+    });
+    const offsetCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection: offsetProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+    });
+    const offsetView = render(React.createElement(CommunicationView, { controller: offsetCtrl }));
+    expect(offsetView.getByTestId('comm-oseknm-rxfilter-warning').getAttribute('data-issue')).toBe(
+      'node_offset_exceeded',
+    );
+    cleanup();
+
+    // 4. RX_LIMIT = 0, TX_LIMIT = 256, UserDataInitValue = 256 show inline warnings
+    for (const [rxLim, txLim, udInit] of [
+      ['0', '8', '255'],
+      ['256', '8', '255'],
+      ['4', '0', '256'],
+    ]) {
+      const limProj = buildOsekNmDualProjection({
+        rxLimit: rxLim,
+        txLimit: txLim,
+        userDataInit: udInit,
+      });
+      const limCtrl = mockController({
+        workspace: mockWorkspace(),
+        projection: limProj,
+        commFocus: { channel: 'CanCh1', subTab: 'nm' },
+      });
+      const limView = render(React.createElement(CommunicationView, { controller: limCtrl }));
+      expect(limView.getByTestId('comm-oseknm-limits-warning')).toBeTruthy();
+      if (udInit === '256') {
+        expect(limView.getByTestId('comm-oseknm-userdata-init-warning')).toBeTruthy();
+      }
+      cleanup();
+    }
+
+    // 5. Rx mask validation: valid aligned mask passes; non-contiguous mask & misaligned baseId flag warnings
+    const validMaskProj = buildOsekNmDualProjection({
+      rxFilterMode: 'mask',
+      baseId: String(0x400),
+      nodeId: '1',
+      txCanId: String(0x401),
+      rxMaskCanId: String(0x400),
+      rxMaskValue: String(0x700),
+    });
+    const validMaskCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection: validMaskProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+    });
+    const validMaskView = render(
+      React.createElement(CommunicationView, { controller: validMaskCtrl }),
+    );
+    expect(validMaskView.queryByTestId('comm-oseknm-rxfilter-warning')).toBeNull();
+    cleanup();
+
+    const badMaskProj = buildOsekNmDualProjection({
+      rxFilterMode: 'mask',
+      baseId: String(0x400),
+      nodeId: '1',
+      txCanId: String(0x401),
+      rxMaskCanId: String(0x400),
+      rxMaskValue: String(0x705),
+    });
+    const badMaskCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection: badMaskProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+    });
+    const badMaskView = render(React.createElement(CommunicationView, { controller: badMaskCtrl }));
+    expect(badMaskView.getByTestId('comm-oseknm-rxfilter-warning').getAttribute('data-issue')).toBe(
+      'mask_invalid',
+    );
+    cleanup();
+
+    const unalignedMaskProj = buildOsekNmDualProjection({
+      rxFilterMode: 'mask',
+      baseId: String(0x410),
+      nodeId: '1',
+      txCanId: String(0x411),
+      rxMaskCanId: String(0x410),
+      rxMaskValue: String(0x700),
+    });
+    const unalignedMaskCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection: unalignedMaskProj,
+      commFocus: { channel: 'CanCh1', subTab: 'nm' },
+    });
+    const unalignedMaskView = render(
+      React.createElement(CommunicationView, { controller: unalignedMaskCtrl }),
+    );
+    expect(
+      unalignedMaskView.getByTestId('comm-oseknm-rxfilter-warning').getAttribute('data-issue'),
+    ).toBe('base_mismatch');
+  });
+
+  test('Ctrl+P Quick Open for OsekNm from Ch0 (CanNm) navigates accurately to Ch1 (BodyComfortChannel / OsekNm)', () => {
+    previewLanguage('en');
+    const projection = buildOsekNmDualProjection({
+      ch0Name: 'PowertrainChannel',
+      ch1Name: 'BodyComfortChannel',
+    });
+
+    // Resolve OsekNm via the shared Quick Open navigation path (moduleId only, no targetChannel)
+    const target = resolveModuleNavigation(
+      { moduleId: 'OsekNm' },
+      { projection, linProjection: null, linProjectionStatus: 'idle' },
+    );
+    expect(target).toEqual({
+      kind: 'focus-communication',
+      focus: { channel: 'BodyComfortChannel', subTab: 'nm' },
+      useFocusAction: false,
+    });
+
+    // Simulate starting on Ch0 (PowertrainChannel / CanNm) and executing Ctrl+P -> OsekNm
+    let activeFocus = { channel: 'PowertrainChannel', subTab: 'nm' };
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection,
+      commFocus: activeFocus,
+      setCommFocus: vi.fn((next) => {
+        activeFocus = next;
+      }),
+      openDocument: vi.fn(),
+    });
+    const view = render(React.createElement(CommunicationView, { controller }));
+    expect(view.getByTestId('comm-nm-bound-protocol').getAttribute('data-protocol')).toBe('CanNm');
+
+    executeModuleNavigation(controller, target, { translate: (k) => k });
+    expect(controller.setCommFocus).toHaveBeenCalledWith({
+      channel: 'BodyComfortChannel',
+      subTab: 'nm',
+    });
+
+    // Rerender CommunicationView with updated commFocus and verify it lands on BodyComfortChannel (OsekNm)
+    view.rerender(
+      React.createElement(CommunicationView, {
+        controller: { ...controller, commFocus: activeFocus },
+      }),
+    );
+    expect(view.getByTestId('comm-nm-bound-protocol').getAttribute('data-protocol')).toBe('OsekNm');
+    expect(view.getByTestId('comm-oseknm-editor')).toBeTruthy();
   });
 
   test('shows inline validation warnings for T_Typ >= T_Max, NodeId out of range, ShutdownTime mismatch, TxCanId mismatch, and ComControlEnabled with one-click sync', () => {
