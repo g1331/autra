@@ -89,6 +89,43 @@ pub(super) fn patch_text(
     Ok(())
 }
 
+/// Keep single and batch removals consistent. Only collapse wrappers emptied
+/// by this edit, retaining comments and whitespace between their children.
+pub(super) fn remove_container(node: Node<'_, '_>, patches: &mut Vec<Patch>) {
+    patches.push(Patch {
+        range: node.range(),
+        value: String::new(),
+    });
+    let Some(group) = node
+        .parent_element()
+        .filter(|n| n.has_tag_name("SUB-CONTAINERS"))
+    else {
+        return;
+    };
+    if !group.children().filter(Node::is_element).all(|child| {
+        patches
+            .iter()
+            .any(|p| p.range == child.range() && p.value.is_empty())
+    }) {
+        return;
+    }
+    let range = group.range();
+    if patches
+        .iter()
+        .any(|p| range.contains(&p.range.start) && !p.value.is_empty())
+    {
+        return;
+    }
+    patches.retain(|p| !range.contains(&p.range.start));
+    let input = node.document().input_text();
+    let value = group
+        .children()
+        .filter(|c| !c.is_element())
+        .map(|c| &input[c.range()])
+        .collect();
+    patches.push(Patch { range, value });
+}
+
 pub(super) fn apply_patches(
     text: &mut String,
     patches: &mut Vec<Patch>,

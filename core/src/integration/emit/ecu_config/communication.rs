@@ -875,7 +875,7 @@ pub(super) fn emit_post_build_modules(
             }
         }
     }
-    for (scope, name, ty, entries) in [
+    let [can_rx, can_tx, ls_rx, ls_tx, pd_rx, pd_tx] = [
         ("CanIf", "can_rx", "CanIf_RxPduConfigType", &routing.receive),
         (
             "CanIf",
@@ -887,7 +887,11 @@ pub(super) fn emit_post_build_modules(
         ("LSduR", "ls_tx", "LSduR_TxRouteType", &routing.ls_tx),
         ("PduR", "pd_rx", "PduR_RxRouteType", &routing.pd_rx),
         ("PduR", "pd_tx", "PduR_TxRouteType", &routing.pd_tx),
-    ] {
+    ]
+    .map(|(scope, name, ty, entries)| {
+        if entries.is_empty() {
+            return "NULL_PTR";
+        }
         let owner = match scope {
             "LSduR" => &mut routing.ls_configuration,
             "PduR" => &mut routing.pd_configuration,
@@ -899,7 +903,8 @@ pub(super) fn emit_post_build_modules(
             &format!("static const {ty} {name}[]"),
             entries,
         );
-    }
+        name
+    });
     let controllers = description
         .configuration
         .iter()
@@ -1137,7 +1142,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         "CanIf",
         "const CanIf_ConfigType CanIf_Config",
         &values(&format!(
-            "can_rx, {}u, can_tx, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
+            "{can_rx}, {}u, {can_tx}, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
             routing.receive.len(),
             routing.transmit.len(),
             controllers.len(),
@@ -1153,7 +1158,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         "LSduR",
         "const LSduR_PBConfigType LSduR_Config",
         &values(&format!(
-            "0u, ls_rx, {}u, ls_tx, {}u",
+            "0u, {ls_rx}, {}u, {ls_tx}, {}u",
             routing.ls_rx.len(),
             routing.ls_tx.len()
         )),
@@ -1173,7 +1178,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         "PduR",
         "const PduR_PBConfigType PduR_Config",
         &values(&format!(
-            "{configuration_id}u, pd_rx, {}u, pd_tx, {}u, {}, {}u",
+            "{configuration_id}u, {pd_rx}, {}u, {pd_tx}, {}u, {}, {}u",
             routing.pd_rx.len(),
             routing.pd_tx.len(),
             if description.has_transport() {

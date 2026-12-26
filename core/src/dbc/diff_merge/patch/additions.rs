@@ -15,8 +15,6 @@ pub(super) struct SignalReferences<'a> {
 
 #[derive(Clone, Copy)]
 pub(super) struct SignalAnchors {
-    pub(super) port_instances_anchor: Option<(usize, usize)>,
-    pub(super) sig_trigs_anchor: Option<(usize, usize)>,
     pub(super) extract_elems_anchor: Option<(usize, usize)>,
     pub(super) data_mappings_anchor: Option<(usize, usize)>,
     pub(super) echo_ports_anchor: Option<(usize, usize)>,
@@ -64,8 +62,10 @@ pub(super) struct PeriodicAccesses {
 pub(super) struct ChannelAdditions<'a> {
     pub(super) references: SignalReferences<'a>,
     pub(super) signal_anchors: SignalAnchors,
-    pub(super) frame_trigs_anchor: Option<(usize, usize)>,
-    pub(super) pdu_trigs_anchor: Option<(usize, usize)>,
+    pub(super) ports: String,
+    pub(super) frame_triggers: String,
+    pub(super) signal_triggers: String,
+    pub(super) pdu_triggers: String,
     pub(super) ecuc_pdus_anchor: Option<(usize, usize)>,
     pub(super) canif_config_anchor: Option<(usize, usize)>,
     pub(super) pdur_routes_anchor: Option<(usize, usize)>,
@@ -98,8 +98,6 @@ impl ChannelAdditions<'_> {
             ..
         } = self.references;
         let SignalAnchors {
-            port_instances_anchor,
-            sig_trigs_anchor,
             extract_elems_anchor,
             data_mappings_anchor,
             echo_ports_anchor,
@@ -107,8 +105,6 @@ impl ChannelAdditions<'_> {
             rte_user_anchor,
         } = self.signal_anchors;
         let Self {
-            frame_trigs_anchor,
-            pdu_trigs_anchor,
             ecuc_pdus_anchor,
             canif_config_anchor,
             pdur_routes_anchor,
@@ -191,14 +187,8 @@ impl ChannelAdditions<'_> {
             rte_user_sigs_xml,
         } = signal_xml;
 
-        if let Some((file_idx, pos)) = port_instances_anchor {
-            patches
-                .entry(file_idx)
-                .or_default()
-                .insert_at(pos, port_xml);
-        }
-        if let Some((file_idx, pos)) = frame_trigs_anchor {
-            let trig_xml = format!(
+        self.ports.push_str(&port_xml);
+        self.frame_triggers.push_str(&format!(
                 r#"                    <CAN-FRAME-TRIGGERING>
                       <SHORT-NAME>{f_short}Trigger</SHORT-NAME>
                       <FRAME-PORT-REFS>
@@ -216,22 +206,9 @@ impl ChannelAdditions<'_> {
                     </CAN-FRAME-TRIGGERING>
 "#,
                 id = msg.can_id,
-            );
-            patches
-                .entry(file_idx)
-                .or_default()
-                .insert_at(pos, trig_xml);
-        }
-        if let Some((file_idx, pos)) = sig_trigs_anchor
-            && !sig_trigs_xml.is_empty()
-        {
-            patches
-                .entry(file_idx)
-                .or_default()
-                .insert_at(pos, sig_trigs_xml);
-        }
-        if let Some((file_idx, pos)) = pdu_trigs_anchor {
-            let pdu_trig_xml = format!(
+        ));
+        self.signal_triggers.push_str(&sig_trigs_xml);
+        self.pdu_triggers.push_str(&format!(
                 r#"                    <PDU-TRIGGERING>
                       <SHORT-NAME>{f_short}PduTrigger</SHORT-NAME>
                       <I-PDU-PORT-REFS>
@@ -242,12 +219,7 @@ impl ChannelAdditions<'_> {
 {pdu_sig_trig_refs}                      </I-SIGNAL-TRIGGERINGS>
                     </PDU-TRIGGERING>
 "#
-            );
-            patches
-                .entry(file_idx)
-                .or_default()
-                .insert_at(pos, pdu_trig_xml);
-        }
+        ));
         if let Some((file_idx, pos)) = extract_elems_anchor {
             let frame_admin = build_frame_admin_data("          ", msg);
             let frame_and_pdu = format!(
@@ -597,8 +569,6 @@ impl ChannelAdditions<'_> {
         patches: &mut BTreeMap<usize, FilePatchSet>,
     ) {
         let SignalAnchors {
-            port_instances_anchor,
-            sig_trigs_anchor,
             extract_elems_anchor,
             data_mappings_anchor,
             echo_ports_anchor,
@@ -630,9 +600,9 @@ impl ChannelAdditions<'_> {
             com_ipdu_sig_refs,
             rte_user_sigs_xml,
         } = signal_xml;
+        self.ports.push_str(&port_xml);
+        self.signal_triggers.push_str(&sig_trigs_xml);
         for (anchor, snippet) in [
-            (port_instances_anchor, port_xml),
-            (sig_trigs_anchor, sig_trigs_xml),
             (pdu_trig_sigs_anchor, pdu_sig_trig_refs),
             (pdu_sig_maps_anchor, pdu_sig_maps),
             (extract_elems_anchor, sig_elems_xml),

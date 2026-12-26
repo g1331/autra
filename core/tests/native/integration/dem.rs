@@ -32,6 +32,14 @@ fn test_sws_dem_01237_survives_restart_only_after_the_configured_storage_trigger
     .unwrap()
     .generate(&project)
     .unwrap();
+    let cmake = fs::read_to_string(project.join("CMakeLists.txt")).unwrap();
+    assert!(
+        cmake
+            .split("if(MSVC)")
+            .next()
+            .unwrap()
+            .contains("add_compile_definitions(AUTRA_HOST_FIM=1)")
+    );
     let build_dir = scratch.0.join("build");
     let output = tooling::run_public_command(
         tooling::ecu_behavior_build_command(&project, &build_dir, "host-batch", None)

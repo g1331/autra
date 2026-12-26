@@ -544,3 +544,65 @@ pub(crate) fn generate_multi(output: &Path, target: BuildTarget, queued: bool, d
         .generate(output)
         .unwrap();
 }
+
+#[test]
+fn shared_server_task_is_rejected_before_emission() {
+    for extended in [true, false] {
+        let mut inputs = sources(extended);
+        for (file, tag) in [
+            ("types.arxml", "CLIENT-SERVER-OPERATION"),
+            ("process.arxml", "SERVER-COM-SPEC"),
+            ("process.arxml", "OPERATION-INVOKED-EVENT"),
+            ("process.arxml", "RUNNABLE-ENTITY"),
+            ("observe.arxml", "CLIENT-COM-SPEC"),
+            ("observe.arxml", "SYNCHRONOUS-SERVER-CALL-POINT"),
+        ] {
+            xml_edit(
+                &mut inputs,
+                file,
+                |n| {
+                    n.has_tag_name(tag)
+                        && n.descendants()
+                            .any(|c| c.text().is_some_and(|t| t.ends_with("Transform")))
+                },
+                |xml| format!("{xml}{}", xml.replace("Transform", "Double")),
+            );
+        }
+        xml_edit(
+            &mut inputs,
+            "ecuc.arxml",
+            |n| {
+                n.has_tag_name("ECUC-CONTAINER-VALUE")
+                    && n.children().any(|c| {
+                        c.text()
+                            .is_some_and(|t| t.ends_with("/RteEventToTaskMapping"))
+                    })
+                    && n.descendants()
+                        .any(|c| c.text().is_some_and(|t| t.ends_with("/InvokeTransform")))
+            },
+            |xml| {
+                format!(
+                    "{xml}{}",
+                    mapping(
+                        "InvokeDouble",
+                        "OPERATION-INVOKED-EVENT",
+                        "Server",
+                        (!extended).then_some("Ev_Data"),
+                        1
+                    )
+                )
+            },
+        );
+
+        let errors = build(&inputs)
+            .err()
+            .expect("each server operation requires a dedicated task");
+        assert!(
+            errors.iter().any(|d| d.code == "SERVER_TASK_MAPPING"
+                && d.object
+                    .as_deref()
+                    .is_some_and(|p| p.contains("/Process/Behavior/Invoke"))),
+            "{errors:?}"
+        );
+    }
+}

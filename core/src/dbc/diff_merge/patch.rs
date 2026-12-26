@@ -47,6 +47,61 @@ impl FilePatchSet {
         self.insertions.entry(pos).or_default().push(snippet);
     }
 
+    /// Decide once per group, after all child removals and additions are known.
+    /// The native grammar requires at least one element in a present group.
+    fn update_group(
+        &mut self,
+        owner: Node<'_, '_>,
+        order: &[&str],
+        contents: String,
+    ) -> Result<(), LocalizedText> {
+        let tag = order[0];
+        let xml = owner.document().input_text();
+        if let Some(group) = owner.children().find(|c| c.has_tag_name(tag)) {
+            if contents.is_empty() {
+                let mut children = group.children().filter(Node::is_element).peekable();
+                if children.peek().is_some()
+                    && children.all(|c| {
+                        self.replacements.iter().any(|(range, value)| {
+                            value.is_empty()
+                                && range.contains(&c.range().start)
+                                && range.end >= c.range().end
+                        })
+                    })
+                {
+                    let range = group.range();
+                    self.replacements.retain(|(r, _)| !range.contains(&r.start));
+                    let kept = group
+                        .children()
+                        .filter(|c| !c.is_element())
+                        .map(|c| &xml[c.range()])
+                        .collect();
+                    self.replace_range(range, kept);
+                }
+            } else if let Some(pos) = closing_tag_insert_pos(xml, group.range(), tag) {
+                self.insert_at(pos, contents);
+            } else {
+                let end = group.range().end;
+                self.replace_range(end - 2..end, format!(">\n{contents}</{tag}>"));
+            }
+        } else if !contents.is_empty() {
+            let pos = owner
+                .children()
+                .find(|c| order[1..].contains(&c.tag_name().name()))
+                .map(|c| c.range().start)
+                .or_else(|| closing_tag_insert_pos(xml, owner.range(), owner.tag_name().name()))
+                .ok_or_else(|| {
+                    crate::product_message!("backend.arxml.changes.container_closing_tag_missing")
+                })?;
+            let indent = element_indent(xml, owner.range().start);
+            self.insert_at(
+                pos,
+                format!("{indent}  <{tag}>\n{contents}{indent}  </{tag}>\n"),
+            );
+        }
+        Ok(())
+    }
+
     pub(in crate::dbc) fn apply_to(self, original: &str) -> Result<String, LocalizedText> {
         let mut combined: Vec<(Range<usize>, String)> = self.replacements;
         for (pos, snippets) in self.insertions {
@@ -280,10 +335,6 @@ pub(super) fn build_surgical_replacements(
         Some((loc.file_idx, pos))
     };
 
-    let port_instances_anchor = find_subtag_insert(connector_loc, "ECU-COMM-PORT-INSTANCES");
-    let frame_trigs_anchor = find_subtag_insert(phys_channel_loc, "FRAME-TRIGGERINGS");
-    let sig_trigs_anchor = find_subtag_insert(phys_channel_loc, "I-SIGNAL-TRIGGERINGS");
-    let pdu_trigs_anchor = find_subtag_insert(phys_channel_loc, "PDU-TRIGGERINGS");
     let extract_elems_anchor = find_subtag_insert(extract_pkg_loc, "ELEMENTS");
     let data_mappings_anchor = data_mappings_loc.and_then(|loc| {
         let xml = &model.files[loc.file_idx].1;
@@ -309,16 +360,16 @@ pub(super) fn build_surgical_replacements(
             root_composition_ref: &model.root_composition_ref,
         },
         signal_anchors: SignalAnchors {
-            port_instances_anchor,
-            sig_trigs_anchor,
             extract_elems_anchor,
             data_mappings_anchor,
             echo_ports_anchor,
             com_config_anchor,
             rte_user_anchor,
         },
-        frame_trigs_anchor,
-        pdu_trigs_anchor,
+        ports: String::new(),
+        frame_triggers: String::new(),
+        signal_triggers: String::new(),
+        pdu_triggers: String::new(),
         ecuc_pdus_anchor,
         canif_config_anchor,
         pdur_routes_anchor,
@@ -330,96 +381,7 @@ pub(super) fn build_surgical_replacements(
         periodic: PeriodicAccesses::default(),
     };
 
-    // Check whether clearing the target channel would leave empty wrapper elements that violate
-    // AUTOSAR XSD `min=1` cardinality (`<I-SIGNAL-TRIGGERINGS>`, `<FRAME-TRIGGERINGS>`, `<PDU-TRIGGERINGS>`).
-    let hand_authored_frames = target_cluster
-        .frames
-        .iter()
-        .filter(|f| !f.has_dbc_provenance)
-        .count();
-    let hand_authored_signals: usize = target_cluster
-        .frames
-        .iter()
-        .filter(|f| !f.has_dbc_provenance)
-        .map(|f| f.signals.len())
-        .sum();
-    let mut final_frames_on_target = target_cluster.diagnostic_frames.len() + hand_authored_frames;
-    let mut final_signals_on_target = hand_authored_signals;
-    for item in plan {
-        match item {
-            FrameMatch::Added(msg) => {
-                final_frames_on_target += 1;
-                final_signals_on_target += msg
-                    .signals
-                    .iter()
-                    .filter(|s| s.supported && s.direction == msg.direction)
-                    .count();
-            }
-            FrameMatch::Matched {
-                incoming, signals, ..
-            } => {
-                final_frames_on_target += 1;
-                final_signals_on_target += signals
-                    .iter()
-                    .filter(|s| !matches!(s, SignalMatch::Removed(_)))
-                    .count()
-                    .max(
-                        incoming
-                            .signals
-                            .iter()
-                            .filter(|s| s.supported && s.direction == incoming.direction)
-                            .count(),
-                    );
-            }
-            FrameMatch::Removed(_) => {}
-        }
-    }
-    let drop_sig_triggers_wrapper = final_signals_on_target == 0;
-    let drop_frame_pdu_triggers_wrapper = final_frames_on_target == 0;
-    let mut skip_remove_paths: BTreeSet<String> = BTreeSet::new();
-    if let Some(loc) = phys_channel_loc
-        && let Some(phys_node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
-    {
-        let xml = &model.files[loc.file_idx].1;
-        if drop_sig_triggers_wrapper
-            && let Some(st_wrap) = phys_node
-                .children()
-                .find(|c| c.has_tag_name("I-SIGNAL-TRIGGERINGS"))
-        {
-            patches_by_file
-                .entry(loc.file_idx)
-                .or_default()
-                .remove_element(xml, st_wrap.range());
-            for frame in &target_cluster.frames {
-                for sig in &frame.signals {
-                    if let Some(p) = &sig.signal_trigger_path {
-                        skip_remove_paths.insert(p.clone());
-                    }
-                }
-            }
-        }
-        if drop_frame_pdu_triggers_wrapper {
-            for tag in ["FRAME-TRIGGERINGS", "PDU-TRIGGERINGS"] {
-                if let Some(wrap) = phys_node.children().find(|c| c.has_tag_name(tag)) {
-                    patches_by_file
-                        .entry(loc.file_idx)
-                        .or_default()
-                        .remove_element(xml, wrap.range());
-                }
-            }
-            for frame in &target_cluster.frames {
-                skip_remove_paths.insert(frame.triggering_path.clone());
-                if let Some(p) = &frame.pdu_triggering_path {
-                    skip_remove_paths.insert(p.clone());
-                }
-            }
-        }
-    }
-
     let remove_by_path = |path: &str, patches: &mut BTreeMap<usize, FilePatchSet>| {
-        if skip_remove_paths.contains(path) {
-            return;
-        }
         if let Some(loc) = model.nodes_by_path.get(path) {
             let xml = &model.files[loc.file_idx].1;
             patches
@@ -685,6 +647,37 @@ pub(super) fn build_surgical_replacements(
             &removed_var_access_paths,
             &mut patches_by_file,
         );
+    }
+
+    // AUTOSAR_00053.xsd PHYSICAL-CHANNEL and COMMUNICATION-CONNECTOR
+    // sequences. Insert in schema order when several groups share an anchor.
+    const CHANNEL: &[&str] = &[
+        "FRAME-TRIGGERINGS",
+        "I-SIGNAL-TRIGGERINGS",
+        "MANAGED-PHYSICAL-CHANNEL-REFS",
+        "PDU-TRIGGERINGS",
+        "VARIATION-POINT",
+    ];
+    const CONNECTOR: &[&str] = &[
+        "ECU-COMM-PORT-INSTANCES",
+        "PNC-FILTER-ARRAY-MASKS",
+        "PNC-GATEWAY-TYPE",
+        "VARIATION-POINT",
+    ];
+    for (owner, order, contents) in [
+        (connector_loc, CONNECTOR, additions.ports),
+        (phys_channel_loc, CHANNEL, additions.frame_triggers),
+        (phys_channel_loc, &CHANNEL[1..], additions.signal_triggers),
+        (phys_channel_loc, &CHANNEL[3..], additions.pdu_triggers),
+    ] {
+        if let Some(loc) = owner
+            && let Some(node) = doc_lookups[loc.file_idx].node_by_range(&loc.range)
+        {
+            patches_by_file
+                .entry(loc.file_idx)
+                .or_default()
+                .update_group(node, order, contents)?;
+        }
     }
 
     // Ensure any newly required scalar types / interfaces exist in types.arxml.

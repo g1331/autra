@@ -2131,6 +2131,48 @@ BO_ 777 UnrelatedMsg: 8 SensorNode
         .unwrap();
     assert!(workspace.validate().unwrap().issues.is_empty());
     assert!(workspace.integration_plan().is_ok());
+    let restored = workspace
+        .preview_dbc_delta_update_text("/Extract/ChassisCan", &ctrl_input, Some("BodyEcu"))
+        .unwrap();
+    assert!(restored.can_apply, "{:?}", restored.conflicts);
+    let extract = restored
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("extract.arxml"))
+        .unwrap()
+        .after
+        .as_deref()
+        .unwrap();
+    let doc = roxmltree::Document::parse(extract).unwrap();
+    let channel = doc
+        .descendants()
+        .find(|n| {
+            n.has_tag_name("CAN-PHYSICAL-CHANNEL") && n.children().any(|c| c.text() == Some("Bus0"))
+        })
+        .unwrap();
+    for tag in [
+        "FRAME-TRIGGERINGS",
+        "I-SIGNAL-TRIGGERINGS",
+        "PDU-TRIGGERINGS",
+    ] {
+        assert!(
+            channel
+                .children()
+                .any(|n| n.has_tag_name(tag) && n.children().any(|c| c.is_element())),
+            "{tag}"
+        );
+    }
+    workspace
+        .apply_dbc_delta_update_text(
+            "/Extract/ChassisCan",
+            &ctrl_input,
+            Some("BodyEcu"),
+            &restored.revision,
+        )
+        .unwrap();
+    assert!(workspace.validate().unwrap().issues.is_empty());
+    workspace.integration_plan().unwrap();
+    workspace.undo().unwrap();
     workspace.undo().unwrap();
 
     // 4. Duplicate CAN-CLUSTER short-names across two AR-PACKAGEs: short name must error as ambiguous,
@@ -3202,4 +3244,76 @@ CM_ SG_ 256 Speed \"Motor speed\";\n";
         Some("Motor status ASCII")
     );
     assert_eq!(be_report.channels[0].messages[0].signals[0].name, "Speed");
+}
+
+#[test]
+fn dbc_delta_restores_all_trigger_groups_on_an_empty_secondary_channel() {
+    let scratch = Scratch::new();
+    let mut ws = create_two_channel_dbc_workspace(&scratch, "RestoreSecondary");
+    for (dbc, cleared) in [
+        (
+            r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway SensorNode
+
+BO_ 777 UnrelatedMsg: 8 SensorNode
+ SG_ OtherSig : 0|8@1+ (1,0) [0|255] "" Gateway
+"#,
+            true,
+        ),
+        (POWERTRAIN_FD_DBC, false),
+    ] {
+        let input = DbcTextInput {
+            channel_name: "PowertrainFd".into(),
+            file_name: "powertrain.dbc".into(),
+            bytes: dbc.as_bytes().to_vec(),
+        };
+        let path = "/Extract/PowertrainFd";
+        let preview = ws
+            .preview_dbc_delta_update_text(path, &input, Some("BodyEcu"))
+            .unwrap();
+        assert!(preview.can_apply, "{:?}", preview.conflicts);
+        let xml = preview
+            .files
+            .iter()
+            .find(|f| f.path.ends_with("extract.arxml"))
+            .unwrap()
+            .after
+            .as_deref()
+            .unwrap();
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let channel = doc
+            .descendants()
+            .find(|n| {
+                n.has_tag_name("CAN-PHYSICAL-CHANNEL")
+                    && n.ancestors()
+                        .any(|a| a.children().any(|c| c.text() == Some("PowertrainFd")))
+            })
+            .unwrap();
+        let tags = channel
+            .children()
+            .map(|c| c.tag_name().name())
+            .filter(|t| t.ends_with("-TRIGGERINGS"))
+            .collect::<Vec<_>>();
+        if cleared {
+            assert!(tags.is_empty());
+        } else {
+            assert_eq!(
+                tags,
+                [
+                    "FRAME-TRIGGERINGS",
+                    "I-SIGNAL-TRIGGERINGS",
+                    "PDU-TRIGGERINGS"
+                ]
+            );
+        }
+        ws.apply_dbc_delta_update_text(path, &input, Some("BodyEcu"), &preview.revision)
+            .unwrap();
+        assert!(ws.validate().unwrap().issues.is_empty());
+        // An idle secondary controller has no mapped PDU until the restore.
+        if !cleared {
+            ws.integration_plan().unwrap();
+        }
+    }
 }
