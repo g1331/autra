@@ -252,9 +252,49 @@ class AutraTcpBus:
         """Perform a Classical CAN ISO-TP (ISO 15765-2) single- or multi-frame UDS exchange."""
         if not payload:
             raise ValueError("UDS payload must not be empty")
+        if len(payload) > 4095:
+            raise ValueError(
+                f"UDS payload exceeds Classical CAN ISO-TP 12-bit First Frame maximum of 4095 bytes (got {len(payload)})"
+            )
 
         def pad8(raw: bytes) -> bytes:
             return raw + bytes([padding]) * max(0, 8 - len(raw))
+
+        def wait_for_fc() -> tuple[int, float]:
+            fc_deadline = time.monotonic() + timeout
+            while True:
+                remaining = fc_deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Timed out waiting for ISO-TP Flow Control (CTS) frame")
+                frame = self.recv(timeout=remaining)
+                if frame is None or frame.arbitration_id != rsp_id or not frame.data:
+                    continue
+                if (frame.data[0] & 0xF0) != 0x30:
+                    continue
+                if len(frame.data) < 3:
+                    raise RuntimeError(
+                        f"Malformed ISO-TP Flow Control frame: expected at least 3 bytes, got {len(frame.data)}"
+                    )
+                flow_status = frame.data[0] & 0x0F
+                if flow_status == 0x0:
+                    block_size = frame.data[1]
+                    st_min_raw = frame.data[2]
+                    if st_min_raw <= 0x7F:
+                        st_min_s = st_min_raw / 1000.0
+                    elif 0xF1 <= st_min_raw <= 0xF9:
+                        st_min_s = (st_min_raw - 0xF0) / 10000.0
+                    else:
+                        # ISO 15765-2 Table 18: reserved STmin values default to maximum (127 ms).
+                        st_min_s = 0.127
+                    return block_size, st_min_s
+                if flow_status == 0x1:
+                    # FlowStatus WAIT (0x31): keep waiting for a subsequent Flow Control frame.
+                    continue
+                if flow_status == 0x2:
+                    raise RuntimeError("ISO-TP Flow Control aborted transfer: receiver reported Overflow (0x32)")
+                raise RuntimeError(
+                    f"ISO-TP Flow Control aborted transfer: invalid/reserved FlowStatus 0x{flow_status:X}"
+                )
 
         # Transmit Single Frame or First Frame + Consecutive Frames after Flow Control CTS.
         if len(payload) <= 7:
@@ -264,26 +304,23 @@ class AutraTcpBus:
             total = len(payload)
             ff = bytes([0x10 | ((total >> 8) & 0x0F), total & 0xFF]) + payload[:6]
             self.send(CanMessage(arbitration_id=req_id, data=ff, is_extended_id=extended))
-            fc_deadline = time.monotonic() + timeout
-            fc_received = False
-            while time.monotonic() < fc_deadline:
-                frame = self.recv(timeout=max(0.01, fc_deadline - time.monotonic()))
-                if frame is None:
-                    continue
-                if frame.arbitration_id == rsp_id and frame.data and (frame.data[0] & 0xF0) == 0x30:
-                    fc_received = True
-                    break
-            if not fc_received:
-                raise TimeoutError("Timed out waiting for ISO-TP Flow Control (CTS) frame")
+            block_size, st_min_s = wait_for_fc()
 
             offset = 6
             seq = 1
+            sent_in_block = 0
             while offset < total:
+                if st_min_s > 0 and sent_in_block > 0:
+                    time.sleep(st_min_s)
                 chunk = payload[offset : offset + 7]
                 cf = pad8(bytes([0x20 | (seq & 0x0F)]) + chunk)
                 self.send(CanMessage(arbitration_id=req_id, data=cf, is_extended_id=extended))
                 offset += len(chunk)
                 seq = (seq + 1) & 0x0F
+                sent_in_block += 1
+                if block_size > 0 and sent_in_block >= block_size and offset < total:
+                    block_size, st_min_s = wait_for_fc()
+                    sent_in_block = 0
 
         # Receive Single Frame or First Frame + send Flow Control CTS + collect Consecutive Frames.
         deadline = time.monotonic() + timeout

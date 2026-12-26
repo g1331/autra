@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
+import time
 import unittest
 from typing import Any
 
@@ -20,7 +21,11 @@ from autosar_tooling.virtual_bus import PROTOCOL_ID, AutraTcpBus, CanMessage
 class _LoopbackBridgeServer:
     """Minimal in-process ``autra-vbus-v1`` loopback server mirroring Rust ``TcpJsonlTransport``."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        fc_sequence: list[tuple[bytes, float]] | None = None,
+    ) -> None:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._sock.bind(("127.0.0.1", 0))
@@ -33,6 +38,12 @@ class _LoopbackBridgeServer:
         self.tx_count = 0
         self.active_clients = 0
         self.total_connections = 0
+        self.received_cf_count = 0
+        self.cfs_received_during_wait = 0
+        self.fc_emitted_count = 0
+        self._fc_sequence = list(fc_sequence) if fc_sequence is not None else [
+            (bytes([0x30, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
+        ]
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
@@ -63,6 +74,54 @@ class _LoopbackBridgeServer:
         isotp_expected: int | None = None
         isotp_buf = bytearray()
         pending_tx_cfs: list[bytes] = []
+        waiting_for_cts_until = 0.0
+        fc_index = 0
+        block_size_limit = 0
+        block_cf_count = 0
+
+        def emit_next_fc_batch() -> None:
+            nonlocal fc_index, waiting_for_cts_until, block_size_limit, block_cf_count
+            while fc_index < len(self._fc_sequence):
+                fc_frame, delay_s = self._fc_sequence[fc_index]
+                fc_index += 1
+                with self._lock:
+                    self.fc_emitted_count += 1
+                self._emit_frame(conn, 0x708, fc_frame)
+                is_wait = len(fc_frame) >= 1 and fc_frame[0] == 0x31
+                if is_wait and delay_s > 0:
+                    waiting_for_cts_until = time.monotonic() + delay_s
+                    # Drain any premature frames sent by a buggy client during WAIT (including buffered ones).
+                    conn.settimeout(0.02)
+                    while not self._stop.is_set():
+                        while (nl_pos := buf.find(b"\n")) != -1:
+                            early_line = bytes(buf[:nl_pos]).decode("utf-8").strip()
+                            del buf[: nl_pos + 1]
+                            if not early_line:
+                                continue
+                            early_msg = json.loads(early_line)
+                            if early_msg.get("type", "frame") == "frame":
+                                early_data = bytes.fromhex(str(early_msg.get("data", "")))
+                                with self._lock:
+                                    self.rx_count += 1
+                                    if early_data and (early_data[0] & 0xF0) == 0x20:
+                                        self.received_cf_count += 1
+                                        self.cfs_received_during_wait += 1
+                        if time.monotonic() >= waiting_for_cts_until:
+                            break
+                        try:
+                            early = conn.recv(4096)
+                        except TimeoutError:
+                            continue
+                        if not early:
+                            return
+                        buf.extend(early)
+                    conn.settimeout(0.2)
+                    waiting_for_cts_until = 0.0
+                    continue
+                if len(fc_frame) >= 2 and fc_frame[0] == 0x30:
+                    block_size_limit = fc_frame[1]
+                    block_cf_count = 0
+                break
         try:
             self._send(
                 conn,
@@ -118,9 +177,12 @@ class _LoopbackBridgeServer:
                             if pci == 0x10:
                                 isotp_expected = ((data[0] & 0x0F) << 8) | data[1]
                                 isotp_buf = bytearray(data[2:])
-                                self._emit_frame(conn, 0x708, bytes([0x30, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))
+                                emit_next_fc_batch()
                             elif pci == 0x20 and isotp_expected is not None:
+                                with self._lock:
+                                    self.received_cf_count += 1
                                 isotp_buf.extend(data[1:])
+                                block_cf_count += 1
                                 if len(isotp_buf) >= isotp_expected:
                                     req = bytes(isotp_buf[:isotp_expected])
                                     isotp_expected = None
@@ -138,6 +200,8 @@ class _LoopbackBridgeServer:
                                         off += len(part)
                                         seq = (seq + 1) & 0x0F
                                     self._emit_frame(conn, 0x708, ff)
+                                elif block_size_limit > 0 and block_cf_count >= block_size_limit:
+                                    emit_next_fc_batch()
                             elif pci == 0x30 and pending_tx_cfs:
                                 for cf in pending_tx_cfs:
                                     self._emit_frame(conn, 0x708, cf)
@@ -246,6 +310,85 @@ class VirtualBusBridgeTests(unittest.TestCase):
             uds_req = bytes([0x2E, 0xF1, 0x90]) + b"AUTRA12345"
             uds_rsp = bus.send_uds_isotp(0x700, 0x708, uds_req, timeout=2.0)
             self.assertEqual(uds_rsp, bytes([0x6E, 0xF1, 0x90]) + b"AUTRA12345")
+
+    def test_isotp_rejects_payload_over_4095_bytes_without_transmitting(self) -> None:
+        with AutraTcpBus(host=self.server.host, port=self.server.port) as bus:
+            oversized = bytes([0x2E]) + bytes(4095)
+            self.assertEqual(len(oversized), 4096)
+            with self.assertRaisesRegex(ValueError, "4095"):
+                bus.send_uds_isotp(0x700, 0x708, oversized, timeout=1.0)
+            bus.ping()
+            self.assertEqual(self.server.rx_count, 0)
+
+    def test_isotp_fc_wait_delays_consecutive_frames_until_cts(self) -> None:
+        wait_server = _LoopbackBridgeServer(
+            fc_sequence=[
+                (bytes([0x31, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.12),
+                (bytes([0x30, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
+            ]
+        )
+        try:
+            with AutraTcpBus(host=wait_server.host, port=wait_server.port) as bus:
+                uds_req = bytes([0x2E, 0xF1, 0x90]) + b"WAIT_THEN_CTS"
+                uds_rsp = bus.send_uds_isotp(0x700, 0x708, uds_req, timeout=2.0)
+                self.assertEqual(uds_rsp, bytes([0x6E, 0xF1, 0x90]) + b"WAIT_THEN_CTS")
+                self.assertEqual(wait_server.cfs_received_during_wait, 0)
+                self.assertEqual(wait_server.fc_emitted_count, 2)
+        finally:
+            wait_server.close()
+
+    def test_isotp_fc_overflow_aborts_without_sending_consecutive_frames(self) -> None:
+        ovflw_server = _LoopbackBridgeServer(
+            fc_sequence=[
+                (bytes([0x32, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
+            ]
+        )
+        try:
+            with AutraTcpBus(host=ovflw_server.host, port=ovflw_server.port) as bus:
+                uds_req = bytes([0x2E, 0xF1, 0x90]) + b"OVERFLOW_PAYLOAD"
+                with self.assertRaisesRegex(RuntimeError, "Overflow|0x32"):
+                    bus.send_uds_isotp(0x700, 0x708, uds_req, timeout=1.0)
+                bus.ping()
+                self.assertEqual(ovflw_server.received_cf_count, 0)
+        finally:
+            ovflw_server.close()
+
+    def test_isotp_fc_reserved_and_truncated_frames_abort_cleanly(self) -> None:
+        for label, fc_bytes in (
+            ("reserved_0x33", bytes([0x33, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55])),
+            ("truncated_2b", bytes([0x30, 0x00])),
+        ):
+            with self.subTest(case=label):
+                bad_server = _LoopbackBridgeServer(fc_sequence=[(fc_bytes, 0.0)])
+                try:
+                    with AutraTcpBus(host=bad_server.host, port=bad_server.port) as bus:
+                        uds_req = bytes([0x2E, 0xF1, 0x90]) + b"BAD_FC_PAYLOAD"
+                        with self.assertRaises(RuntimeError):
+                            bus.send_uds_isotp(0x700, 0x708, uds_req, timeout=1.0)
+                        bus.ping()
+                        self.assertEqual(bad_server.received_cf_count, 0)
+                finally:
+                    bad_server.close()
+
+    def test_isotp_fc_nonzero_block_size_waits_for_next_fc(self) -> None:
+        bs_server = _LoopbackBridgeServer(
+            fc_sequence=[
+                (bytes([0x30, 0x01, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
+                (bytes([0x31, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.08),
+                (bytes([0x30, 0x01, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
+            ]
+        )
+        try:
+            with AutraTcpBus(host=bs_server.host, port=bs_server.port) as bus:
+                # 20 bytes = FF (6B) + CF1 (7B) + CF2 (7B) -> requires 2 CTS grants when BS=1.
+                uds_req = bytes([0x2E, 0xF1, 0x90]) + b"BLOCK_SIZE_1_TEST"
+                self.assertEqual(len(uds_req), 20)
+                uds_rsp = bus.send_uds_isotp(0x700, 0x708, uds_req, timeout=2.0)
+                self.assertEqual(uds_rsp, bytes([0x6E, 0xF1, 0x90]) + b"BLOCK_SIZE_1_TEST")
+                self.assertEqual(bs_server.cfs_received_during_wait, 0)
+                self.assertEqual(bs_server.fc_emitted_count, 3)
+        finally:
+            bs_server.close()
 
     def test_disconnect_and_clean_reconnect(self) -> None:
         bus1 = AutraTcpBus(host=self.server.host, port=self.server.port)

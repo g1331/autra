@@ -1403,10 +1403,6 @@ class QualityTests(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ClangTidyReportTests(unittest.TestCase):
     def test_every_in_scope_finding_fails_and_raw_report_survives_failure(self):
         import os
@@ -1477,3 +1473,100 @@ class DeliveredCatalogTests(unittest.TestCase):
                 self.assertEqual(list(requirements.delivered_errors(root)), ["Demo: missing from SWS_BSWGeneral.json"])
                 (catalogs / "SWS_BSWGeneral.json").write_text('{"modules":["Demo"]}', encoding="utf-8")
                 self.assertEqual(list(requirements.delivered_errors(root)), [])
+
+
+def _misplaced_unittest_main_errors(path: Path) -> list[str]:
+    """Return errors when a Python module places tests or statements after unittest.main()."""
+    import ast
+
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    errors: list[str] = []
+
+    def is_main_guard(node: ast.stmt) -> bool:
+        if not isinstance(node, ast.If) or not isinstance(node.test, ast.Compare):
+            return False
+        if len(node.test.ops) != 1 or not isinstance(node.test.ops[0], ast.Eq):
+            return False
+        if len(node.test.comparators) != 1:
+            return False
+        left, right = node.test.left, node.test.comparators[0]
+        return (
+            isinstance(left, ast.Name)
+            and left.id == "__name__"
+            and isinstance(right, ast.Constant)
+            and right.value == "__main__"
+        ) or (
+            isinstance(right, ast.Name)
+            and right.id == "__name__"
+            and isinstance(left, ast.Constant)
+            and left.value == "__main__"
+        )
+
+    def calls_unittest_main(node: ast.If) -> bool:
+        for sub in ast.walk(node):
+            if not isinstance(sub, ast.Call):
+                continue
+            func = sub.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "main"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "unittest"
+            ):
+                return True
+        return False
+
+    def is_testcase_class(node: ast.stmt) -> bool:
+        if not isinstance(node, ast.ClassDef):
+            return False
+        for base in node.bases:
+            if isinstance(base, ast.Name) and base.id == "TestCase":
+                return True
+            if isinstance(base, ast.Attribute) and base.attr == "TestCase":
+                return True
+        return False
+
+    seen_main_line: int | None = None
+    for idx, stmt in enumerate(tree.body):
+        if is_main_guard(stmt):
+            if seen_main_line is None:
+                seen_main_line = stmt.lineno
+            if calls_unittest_main(stmt) and idx != len(tree.body) - 1:
+                errors.append(
+                    f"{path.as_posix()}:{stmt.lineno}: unittest.main() guard must be the final top-level statement"
+                )
+            continue
+        if seen_main_line is not None and is_testcase_class(stmt):
+            errors.append(
+                f"{path.as_posix()}:{stmt.lineno}: unittest.TestCase subclass '{stmt.name}' defined after __main__ guard at line {seen_main_line}"
+            )
+    return errors
+
+
+class TestEntrypointPlacementTests(unittest.TestCase):
+    def test_no_python_test_module_defines_tests_after_main_guard(self):
+        tests_root = Path(__file__).resolve().parent
+        errors: list[str] = []
+        for path in sorted(tests_root.rglob("*.py")):
+            errors.extend(_misplaced_unittest_main_errors(path))
+        self.assertEqual(errors, [], "\n".join(errors))
+
+    def test_entrypoint_guard_checker_catches_trailing_testcase_and_registration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            bad_file = Path(temporary) / "test_bad.py"
+            bad_file.write_text(
+                "import unittest\n\n"
+                "if __name__ == '__main__':\n"
+                "    unittest.main()\n\n"
+                "class LateTests(unittest.TestCase):\n"
+                "    pass\n",
+                encoding="utf-8",
+            )
+            errors = _misplaced_unittest_main_errors(bad_file)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertTrue(any("final top-level statement" in e for e in errors), errors)
+            self.assertTrue(any("LateTests" in e for e in errors), errors)
+
+
+if __name__ == "__main__":
+    unittest.main()
