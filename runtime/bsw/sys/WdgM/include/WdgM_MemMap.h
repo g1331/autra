@@ -26,7 +26,7 @@
 #error "Nested WdgM memory section"
 #endif
 #define WDGM_MEMMAP_VAR_ACTIVE
-#define WDGM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define WDGM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(WDGM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched WdgM cleared-variable section"
 #endif
 #undef WDGM_MEMMAP_VAR_ACTIVE
-#undef WDGM_VAR_CLEARED
+#undef WDGM_SEC_VAR_CLEARED
 #elif defined(WDGM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define WDGM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define WDGM_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(WDGM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef WDGM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef WDGM_SEC_CONFIG_DATA
 #elif defined(WDGM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGM_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested WdgM memory section"
 #endif
 #define WDGM_MEMMAP_CODE_ACTIVE
-#define WDGM_CODE MEMMAP_CODE(".text")
+#define WDGM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(WDGM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef WDGM_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched WdgM code section"
 #endif
 #undef WDGM_MEMMAP_CODE_ACTIVE
-#undef WDGM_CODE
+#undef WDGM_SEC_CODE
 #else
 #error "WdgM_MemMap requires exactly one supported marker"
 #endif

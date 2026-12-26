@@ -52,7 +52,7 @@
  * same PDU ID. Ownership: This router retains neither descriptor nor payload; destination ownership
  * and completion rules apply.
  */
-PDUR_CODE Std_ReturnType PduR_ComTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE Std_ReturnType PduR_ComTransmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

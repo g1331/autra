@@ -60,11 +60,11 @@ pub(super) fn append_comm_and_bswm_tables(
         config_callbacks(
             config,
             "ComM",
-            &format!("static RTE_ComM_CODE void {callback}(ComM_ModeType mode);\n"),
+            &format!("static RTE_ComM_SEC_CODE void {callback}(ComM_ModeType mode);\n"),
         );
         functions.push_str(&c_layout::section("RTE_ComM", "Rte", "CODE", true));
         functions.push_str(&format!(
-            "static RTE_ComM_CODE void {callback}(ComM_ModeType mode)\n{{\n"
+            "static RTE_ComM_SEC_CODE void {callback}(ComM_ModeType mode)\n{{\n"
         ));
         // ComMMode is ALPHABETIC_ORDER; ComM_ModeType uses the C API's numeric order.
         for (index, declaration) in [
@@ -149,12 +149,12 @@ pub(super) fn append_comm_and_bswm_tables(
         config_callbacks(
             config,
             "Ecu",
-            "static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode);\nstatic RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, ComM_ModeType *mode);\n",
+            "static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode);\nstatic RTE_Ecu_SEC_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, ComM_ModeType *mode);\n",
         );
         functions.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
         if has_cdd && has_can {
             functions.push_str(
-                r#"static RTE_Ecu_CODE boolean Ecu_UsesCdd(NetworkHandleType channel)
+                r#"static RTE_Ecu_SEC_CODE boolean Ecu_UsesCdd(NetworkHandleType channel)
 {
     boolean uses_cdd = FALSE;
     for (uint16 i = 0u; i < bus_config.channel_count; ++i)
@@ -177,7 +177,7 @@ pub(super) fn append_comm_and_bswm_tables(
                 .collect::<Vec<_>>()
                 .join(" || ");
             functions.push_str(&format!(
-                r#"static RTE_Ecu_CODE boolean Ecu_UsesLin(NetworkHandleType channel)
+                r#"static RTE_Ecu_SEC_CODE boolean Ecu_UsesLin(NetworkHandleType channel)
 {{
     return ({cond}) ? TRUE : FALSE;
 }}
@@ -215,11 +215,11 @@ pub(super) fn append_comm_and_bswm_tables(
             _ => "    return CanSM_GetCurrentComMode(channel, mode);",
         };
         functions.push_str(&format!(
-            r#"static RTE_Ecu_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode)
+            r#"static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_RequestBusMode(NetworkHandleType channel, ComM_ModeType mode)
 {{
 {req_body}
 }}
-static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, ComM_ModeType *mode)
+static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, ComM_ModeType *mode)
 {{
 {get_body}
 }}
@@ -299,7 +299,7 @@ static RTE_Ecu_CODE Std_ReturnType Ecu_GetBusMode(NetworkHandleType channel, Com
     let public_functions = &mut source.public_functions;
     for (symbol, scope, body) in main_functions {
         let function =
-            c_layout::short_function(&format!("RTE_{scope}_CODE void {symbol}(void)"), &body);
+            c_layout::short_function(&format!("RTE_{scope}_SEC_CODE void {symbol}(void)"), &body);
         c_layout::begin_section(public_functions, &format!("RTE_{scope}"), "Rte", "CODE");
         public_functions.push_str(&format!(
             r#"{function}
@@ -323,7 +323,7 @@ pub(super) fn append_bswm_action_and_startup(
         .collect();
     if cdd.is_empty() {
         config.push_str(
-            r#"static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)
+            r#"static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StartCommunication(void)
 {
     for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i)
     {
@@ -339,7 +339,7 @@ pub(super) fn append_bswm_action_and_startup(
     if cdd.len() == 1 && mode.network.can_sm.is_empty() {
         // The validated callout text contains the complete preconfigured arguments.
         config.push_str(&format!(
-            r#"static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested)
+            r#"static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested)
 {{
     Std_ReturnType result;
     if (channel != {})
@@ -382,7 +382,7 @@ pub(super) fn append_bswm_action_and_startup(
         // The validator requires the same three confirmation actions for each channel.
         // The controller argument is taken from their validated symbolic binding.
         config.push_str(
-            r#"static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested)
+            r#"static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested)
 {
     Std_ReturnType result = E_OK;
     switch (requested)
@@ -424,7 +424,7 @@ pub(super) fn append_bswm_action_and_startup(
         .into_iter()
         .map(|user| Item::Value(name("ComM", "ComMUser", user)))
         .collect::<Vec<_>>();
-    config.push_str("static RTE_Ecu_CODE Std_ReturnType Ecu_StartCommunication(void)\n{\n");
+    config.push_str("static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StartCommunication(void)\n{\n");
     let startup = c_layout::initializer("const ComM_UserHandleType starter_users[]", "", &users);
     for line in startup.lines() {
         config.push_str(&format!("    {line}\n"));

@@ -57,7 +57,7 @@ typedef struct
 #define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
 
-extern const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECIFIED;
+extern const SchM_ConfigType Ecu_SchMConfig RTE_Rte_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED;
 
 #define RTE_Rte_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
@@ -80,7 +80,7 @@ extern const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECI
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE Std_ReturnType Rte_Start(void);
+RTE_Rte_SEC_CODE Std_ReturnType Rte_Start(void);
 
 /** Stop component execution without permitting another allocation.
  * @return E_OK after stop; RTE_E_LIMIT for an invalid lifecycle context.
@@ -93,7 +93,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Start(void);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE Std_ReturnType Rte_Stop(void);
+RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void);
 
 /** Initialize the selected SchM partition once.
  * @param[in] ConfigPtr Non-NULL configuration with the generated partition handle.
@@ -109,7 +109,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr);
+RTE_Rte_SEC_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr);
 
 /** Enable SchM processing after initialization.
  * @par Return
@@ -123,7 +123,7 @@ RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE void SchM_Start(void);
+RTE_Rte_SEC_CODE void SchM_Start(void);
 
 /** Enable configured timing after SchM start.
  * @par Return
@@ -137,7 +137,7 @@ RTE_Rte_CODE void SchM_Start(void);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE void SchM_StartTiming(void);
+RTE_Rte_SEC_CODE void SchM_StartTiming(void);
 
 /** Retire SchM permanently for this ECU lifetime.
  * @par Return
@@ -151,7 +151,7 @@ RTE_Rte_CODE void SchM_StartTiming(void);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE void SchM_Deinit(void);
+RTE_Rte_SEC_CODE void SchM_Deinit(void);
 
 /** Read whether SchM processing has started.
  * @return TRUE in started or timing state; FALSE otherwise.
@@ -164,7 +164,7 @@ RTE_Rte_CODE void SchM_Deinit(void);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE boolean Ecu_SchMReady(void);
+RTE_Rte_SEC_CODE boolean Ecu_SchMReady(void);
 
 /** Read whether SchM timing has started.
  * @return TRUE only in timing state; FALSE otherwise.
@@ -177,7 +177,7 @@ RTE_Rte_CODE boolean Ecu_SchMReady(void);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Rte_CODE boolean Ecu_SchMTimingActive(void);
+RTE_Rte_SEC_CODE boolean Ecu_SchMTimingActive(void);
 
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"

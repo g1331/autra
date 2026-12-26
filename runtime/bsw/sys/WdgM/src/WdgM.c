@@ -119,27 +119,27 @@ typedef struct
 #define WDGM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "WdgM_MemMap.h"
 /** Active configuration pointer; protected by WDGM_STATE, set by Init, cleared by DeInit. */
-static const WdgM_ConfigType *wdgm_config WDGM_VAR_CLEARED;
+static const WdgM_ConfigType *wdgm_config WDGM_SEC_VAR_CLEARED;
 /** Active mode descriptor; protected by WDGM_STATE, set by Init/SetMode, cleared by DeInit. */
-static const WdgM_ModeConfigType *wdgm_active_mode WDGM_VAR_CLEARED;
+static const WdgM_ModeConfigType *wdgm_active_mode WDGM_SEC_VAR_CLEARED;
 /** Invalidates pending counter reads on every mode reset, including switches back to the same mode. */
-static uint32 wdgm_mode_epoch WDGM_VAR_CLEARED;
+static uint32 wdgm_mode_epoch WDGM_SEC_VAR_CLEARED;
 /** Current global supervision status; protected by WDGM_STATE, reset by Init/DeInit. */
-static WdgM_GlobalStatusType wdgm_global_status WDGM_VAR_CLEARED;
+static WdgM_GlobalStatusType wdgm_global_status WDGM_SEC_VAR_CLEARED;
 /** Count of MainFunction cycles spent in EXPIRED; protected by WDGM_STATE, reset by Init. */
-static uint16 wdgm_expired_cycles WDGM_VAR_CLEARED;
+static uint16 wdgm_expired_cycles WDGM_SEC_VAR_CLEARED;
 /** TRUE once first expired SEID is recorded; protected by WDGM_STATE, reset by Init. */
-static boolean wdgm_first_expired_valid WDGM_VAR_CLEARED;
+static boolean wdgm_first_expired_valid WDGM_SEC_VAR_CLEARED;
 /** Identifier of first SE that reached EXPIRED; protected by WDGM_STATE, reset by Init. */
-static WdgM_SupervisedEntityIdType wdgm_first_expired_seid WDGM_VAR_CLEARED;
+static WdgM_SupervisedEntityIdType wdgm_first_expired_seid WDGM_SEC_VAR_CLEARED;
 /** Per-SE runtime supervision state; protected by WDGM_STATE, reset by Init/DeInit. */
-static WdgM_EntityStateType wdgm_se_states[WDGM_MAX_SUPERVISED_ENTITIES] WDGM_VAR_CLEARED;
+static WdgM_EntityStateType wdgm_se_states[WDGM_MAX_SUPERVISED_ENTITIES] WDGM_SEC_VAR_CLEARED;
 /** Per-rule alive counters for active mode; protected by WDGM_STATE, reset on mode change. */
-static WdgM_AliveStateType wdgm_alive_states[WDGM_MAX_ALIVE_SUPERVISIONS] WDGM_VAR_CLEARED;
+static WdgM_AliveStateType wdgm_alive_states[WDGM_MAX_ALIVE_SUPERVISIONS] WDGM_SEC_VAR_CLEARED;
 /** Per-rule deadline state for active mode; protected by WDGM_STATE, reset on mode change. */
-static WdgM_DeadlineStateType wdgm_deadline_states[WDGM_MAX_DEADLINES] WDGM_VAR_CLEARED;
+static WdgM_DeadlineStateType wdgm_deadline_states[WDGM_MAX_DEADLINES] WDGM_SEC_VAR_CLEARED;
 /** Per-graph logical state for active mode; protected by WDGM_STATE, reset on mode change. */
-static WdgM_LogicalStateType wdgm_logical_states[WDGM_MAX_LOGICAL_GRAPHS] WDGM_VAR_CLEARED;
+static WdgM_LogicalStateType wdgm_logical_states[WDGM_MAX_LOGICAL_GRAPHS] WDGM_SEC_VAR_CLEARED;
 #define WDGM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "WdgM_MemMap.h"
 
@@ -157,7 +157,7 @@ static WdgM_LogicalStateType wdgm_logical_states[WDGM_MAX_LOGICAL_GRAPHS] WDGM_V
 #define WDGM_START_SEC_CODE
 #include "WdgM_MemMap.h"
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != WDGM_ERROR_NONE))
@@ -166,7 +166,7 @@ wdgm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
     }
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_report_runtime(uint8 api_id, uint8 error_id)
 {
     if (error_id != WDGM_ERROR_NONE)
@@ -175,7 +175,7 @@ wdgm_report_runtime(uint8 api_id, uint8 error_id)
     }
 }
 
-static WDGM_CODE uint8
+static WDGM_SEC_CODE uint8
 wdgm_find_se_slot(const WdgM_ConfigType *cfg, WdgM_SupervisedEntityIdType id)
 {
     uint8 slot = WDGM_MAX_SUPERVISED_ENTITIES;
@@ -193,7 +193,7 @@ wdgm_find_se_slot(const WdgM_ConfigType *cfg, WdgM_SupervisedEntityIdType id)
     return slot;
 }
 
-static WDGM_CODE boolean
+static WDGM_SEC_CODE boolean
 wdgm_has_checkpoint(const WdgM_SupervisedEntityConfigType *se, WdgM_CheckpointIdType cp_id)
 {
     boolean found = FALSE;
@@ -211,7 +211,7 @@ wdgm_has_checkpoint(const WdgM_SupervisedEntityConfigType *se, WdgM_CheckpointId
     return found;
 }
 
-static WDGM_CODE const WdgM_ModeConfigType *
+static WDGM_SEC_CODE const WdgM_ModeConfigType *
 wdgm_find_mode(const WdgM_ConfigType *cfg, WdgM_ModeType mode_id)
 {
     const WdgM_ModeConfigType *found = NULL_PTR;
@@ -229,7 +229,7 @@ wdgm_find_mode(const WdgM_ConfigType *cfg, WdgM_ModeType mode_id)
     return found;
 }
 
-static WDGM_CODE boolean
+static WDGM_SEC_CODE boolean
 wdgm_mode_valid(const WdgM_ModeConfigType *mode)
 {
     boolean ok = (mode != NULL_PTR) && (mode->alive_count <= WDGM_MAX_ALIVE_SUPERVISIONS) &&
@@ -261,7 +261,7 @@ wdgm_mode_valid(const WdgM_ModeConfigType *mode)
     return ok;
 }
 
-static WDGM_CODE boolean
+static WDGM_SEC_CODE boolean
 wdgm_valid_config(const WdgM_ConfigType *cfg)
 {
     boolean ok = (cfg != NULL_PTR) && (cfg->entities != NULL_PTR) && (cfg->modes != NULL_PTR) &&
@@ -280,7 +280,7 @@ wdgm_valid_config(const WdgM_ConfigType *cfg)
     return ok;
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_mark_se_expired(uint8 se_slot, WdgM_SupervisedEntityIdType se_id)
 {
     wdgm_se_states[se_slot].local_status = WDGM_LOCAL_STATUS_EXPIRED;
@@ -291,7 +291,7 @@ wdgm_mark_se_expired(uint8 se_slot, WdgM_SupervisedEntityIdType se_id)
     }
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_reset_mode_trackers(void)
 {
     ++wdgm_mode_epoch;
@@ -313,7 +313,7 @@ wdgm_reset_mode_trackers(void)
     }
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_apply_mode_entities(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType *mode)
 {
     for (uint8 i = 0u; i < cfg->entity_count; ++i)
@@ -349,7 +349,7 @@ wdgm_apply_mode_entities(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType *
     }
 }
 
-static WDGM_CODE boolean
+static WDGM_SEC_CODE boolean
 wdgm_mode_has_off_trigger(const WdgM_ModeConfigType *mode)
 {
     boolean has_off = FALSE;
@@ -364,7 +364,7 @@ wdgm_mode_has_off_trigger(const WdgM_ModeConfigType *mode)
     return has_off;
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_eval_logical_checkpoint(
     const WdgM_ModeConfigType  *mode,
     uint8                       se_slot,
@@ -437,7 +437,7 @@ wdgm_eval_logical_checkpoint(
     }
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_eval_alive_rules(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType *mode)
 {
     for (uint8 i = 0u; i < mode->alive_count; ++i)
@@ -502,7 +502,7 @@ wdgm_eval_alive_rules(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType *mod
     }
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_update_global_status(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType *mode)
 {
     if (wdgm_global_status != WDGM_GLOBAL_STATUS_STOPPED)
@@ -555,7 +555,7 @@ wdgm_update_global_status(const WdgM_ConfigType *cfg, const WdgM_ModeConfigType 
     }
 }
 
-static WDGM_CODE Std_ReturnType
+static WDGM_SEC_CODE Std_ReturnType
 wdgm_switch_watchdogs(const WdgM_TriggerWorkType *work, uint8 count)
 {
     Std_ReturnType status = E_OK;
@@ -569,7 +569,7 @@ wdgm_switch_watchdogs(const WdgM_TriggerWorkType *work, uint8 count)
     return status;
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_trigger_watchdogs(const WdgM_TriggerWorkType *work, uint8 count, boolean stopped)
 {
     for (uint8 i = 0u; i < count; ++i)
@@ -590,7 +590,7 @@ wdgm_trigger_watchdogs(const WdgM_TriggerWorkType *work, uint8 count, boolean st
 }
 
 /* WDGM_STATE is held. An OS query may have overlapped a mode change or a new start. */
-static WDGM_CODE boolean
+static WDGM_SEC_CODE boolean
 wdgm_deadline_current(const WdgM_DeadlineWorkType *work, uint32 epoch)
 {
     return (epoch == wdgm_mode_epoch) && (wdgm_active_mode != NULL_PTR) &&
@@ -599,7 +599,7 @@ wdgm_deadline_current(const WdgM_DeadlineWorkType *work, uint32 epoch)
         (wdgm_deadline_states[work->slot].start_tick == work->start_tick);
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_check_deadline_timeouts(void)
 {
     WdgM_DeadlineWorkType      checks[WDGM_MAX_DEADLINES];
@@ -648,7 +648,7 @@ wdgm_check_deadline_timeouts(void)
     }
 }
 
-static WDGM_CODE void
+static WDGM_SEC_CODE void
 wdgm_process_deadlines(
     const WdgM_DeadlineWorkType *dl_work,
     uint8                        dl_count,
@@ -702,7 +702,7 @@ wdgm_process_deadlines(
  *  [07] PUBLIC API
  * ============================================================================ */
 
-WDGM_CODE void
+WDGM_SEC_CODE void
 WdgM_Init(const WdgM_ConfigType *ConfigPtr)
 {
     uint8                      det_error   = WDGM_ERROR_NONE;
@@ -768,7 +768,7 @@ WdgM_Init(const WdgM_ConfigType *ConfigPtr)
     wdgm_report_runtime(WDGM_INIT_ID, rt_error);
 }
 
-WDGM_CODE void
+WDGM_SEC_CODE void
 WdgM_DeInit(void)
 {
     uint8                det_error   = WDGM_ERROR_NONE;
@@ -814,7 +814,7 @@ WdgM_DeInit(void)
     wdgm_report_det(det_enabled, WDGM_DEINIT_ID, det_error);
 }
 
-WDGM_CODE void
+WDGM_SEC_CODE void
 WdgM_GetVersionInfo(Std_VersionInfoType *VersionInfo)
 {
     if (VersionInfo == NULL_PTR)
@@ -838,7 +838,7 @@ WdgM_GetVersionInfo(Std_VersionInfoType *VersionInfo)
     }
 }
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_SetMode(WdgM_ModeType Mode)
 {
     Std_ReturnType       status      = E_NOT_OK;
@@ -900,7 +900,7 @@ WdgM_SetMode(WdgM_ModeType Mode)
     return status;
 }
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_GetMode(WdgM_ModeType *Mode)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -929,7 +929,7 @@ WdgM_GetMode(WdgM_ModeType *Mode)
     return status;
 }
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType CheckpointID)
 {
     Std_ReturnType        status      = E_NOT_OK;
@@ -1001,7 +1001,7 @@ WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType C
     return status;
 }
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_GetLocalStatus(WdgM_SupervisedEntityIdType SEID, WdgM_LocalStatusType *Status)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -1035,7 +1035,7 @@ WdgM_GetLocalStatus(WdgM_SupervisedEntityIdType SEID, WdgM_LocalStatusType *Stat
     return status;
 }
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_GetGlobalStatus(WdgM_GlobalStatusType *Status)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -1060,7 +1060,7 @@ WdgM_GetGlobalStatus(WdgM_GlobalStatusType *Status)
     return status;
 }
 
-WDGM_CODE void
+WDGM_SEC_CODE void
 WdgM_PerformReset(void)
 {
     uint8                det_error   = WDGM_ERROR_NONE;
@@ -1092,7 +1092,7 @@ WdgM_PerformReset(void)
     wdgm_report_det(det_enabled, WDGM_PERFORM_RESET_ID, det_error);
 }
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_GetFirstExpiredSEID(WdgM_SupervisedEntityIdType *SEID)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -1121,7 +1121,7 @@ WdgM_GetFirstExpiredSEID(WdgM_SupervisedEntityIdType *SEID)
     return status;
 }
 
-WDGM_CODE void
+WDGM_SEC_CODE void
 WdgM_MainFunction(void)
 {
     WdgM_TriggerWorkType work[WDGM_MAX_TRIGGERS];

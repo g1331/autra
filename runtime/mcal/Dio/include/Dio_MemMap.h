@@ -26,7 +26,7 @@
 #error "Nested Dio memory section"
 #endif
 #define DIO_MEMMAP_VAR_ACTIVE
-#define DIO_VAR_CLEARED MEMMAP_DATA(".bss")
+#define DIO_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(DIO_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DIO_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched Dio cleared-variable section"
 #endif
 #undef DIO_MEMMAP_VAR_ACTIVE
-#undef DIO_VAR_CLEARED
+#undef DIO_SEC_VAR_CLEARED
 #elif defined(DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define DIO_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define DIO_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef DIO_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef DIO_SEC_CONFIG_DATA
 #elif defined(DIO_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DIO_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested Dio memory section"
 #endif
 #define DIO_MEMMAP_CODE_ACTIVE
-#define DIO_CODE MEMMAP_CODE(".text")
+#define DIO_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(DIO_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef DIO_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched Dio code section"
 #endif
 #undef DIO_MEMMAP_CODE_ACTIVE
-#undef DIO_CODE
+#undef DIO_SEC_CODE
 #else
 #error "Dio_MemMap requires exactly one supported marker"
 #endif

@@ -103,16 +103,16 @@ typedef struct {
 
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
-CAN_CODE void Can_Init(const Can_ConfigType *Config);
-CAN_CODE void Can_DeInit(void);
-CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
-CAN_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
-CAN_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
-CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
-CAN_CODE void Can_MainFunction_Write(void);
-CAN_CODE void Can_MainFunction_Read(void);
-CAN_CODE void Can_MainFunction_BusOff(void);
-CAN_CODE void Can_MainFunction_Mode(void);
+CAN_SEC_CODE void Can_Init(const Can_ConfigType *Config);
+CAN_SEC_CODE void Can_DeInit(void);
+CAN_SEC_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+CAN_SEC_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+CAN_SEC_CODE void Can_MainFunction_Write(void);
+CAN_SEC_CODE void Can_MainFunction_Read(void);
+CAN_SEC_CODE void Can_MainFunction_BusOff(void);
+CAN_SEC_CODE void Can_MainFunction_Mode(void);
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
 #endif
@@ -675,10 +675,29 @@ typedef double float64;
     .unwrap();
 
     fs::write(
+        sdk_root.join("include/Compiler_Cfg.h"),
+        r#"#ifndef COMPILER_CFG_H
+#define COMPILER_CFG_H
+#define DET_CODE 101U
+#define CANIF_CODE 102U
+#define CANIF_VAR_CLEARED 103U
+#define COM_CODE 104U
+#define ECUM_CODE 105U
+#define RTE_CODE 106U
+#define RTE_Rte_CODE 107U
+#define OS_CODE 108U
+#define ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED 109U
+#define EchoApplication_CODE 110U
+#endif
+"#,
+    )
+    .unwrap();
+    fs::write(
         sdk_root.join("include/Compiler.h"),
         format!(
             r#"#ifndef COMPILER_H
 #define COMPILER_H
+#include "Compiler_Cfg.h"
 #define COMPILER_AR_RELEASE_MAJOR_VERSION {ar_major}U
 #define COMPILER_AR_RELEASE_MINOR_VERSION {ar_minor}U
 #define AUTOMATIC
@@ -1251,4 +1270,104 @@ fn probe_and_build_reject_unsupported_and_conflicting_autosar_release_versions()
                 .contains(r#"set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)"#)
         );
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn config_only_memmap_preserves_external_compiler_cfg_after_stop() {
+    use autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode;
+
+    let scratch = Scratch::new();
+    let sdk = scratch.0.join("sdk");
+    populate_conflict_header_external_sdk(&sdk, 4, 10, false);
+    let workspace = standard_named(&scratch.0.join("Project"), "MemoryClassEcu");
+    let output = scratch.0.join("gendata");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &workspace.saved_integration_plan().unwrap(),
+        BuildTarget::LinuxX64ControlledV1,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&output)
+    .unwrap();
+
+    let probe = scratch.0.join("probe.c");
+    fs::write(&probe, r#"#include "Std_Types.h"
+#define DET_START_SEC_CODE
+#include "Det_MemMap.h"
+#define DET_STOP_SEC_CODE
+#include "Det_MemMap.h"
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#define CANIF_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanIf_MemMap.h"
+#define CANIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "CanIf_MemMap.h"
+#define COM_START_SEC_CODE
+#include "Com_MemMap.h"
+#define COM_STOP_SEC_CODE
+#include "Com_MemMap.h"
+#define ECUM_START_SEC_CODE
+#include "EcuM_MemMap.h"
+#define ECUM_STOP_SEC_CODE
+#include "EcuM_MemMap.h"
+#define OS_START_SEC_CODE
+#include "Os_MemMap.h"
+#define OS_STOP_SEC_CODE
+#include "Os_MemMap.h"
+#define ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "EcuM_MemMap.h"
+#define ECUM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#include "EcuM_MemMap.h"
+#define RTE_Rte_START_SEC_CODE
+#include "Rte_MemMap.h"
+#define RTE_Rte_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#define RTE_DcmService_START_SEC_CODE
+#include "Rte_MemMap.h"
+#define RTE_DcmService_STOP_SEC_CODE
+#include "Rte_MemMap.h"
+#define EchoApplication_START_SEC_CODE
+#include "EchoApplication_MemMap.h"
+#define EchoApplication_STOP_SEC_CODE
+#include "EchoApplication_MemMap.h"
+#if EchoApplication_CODE != 110U
+#error "SWC memory class changed after STOP"
+#endif
+#if DET_CODE != 101U || CANIF_CODE != 102U || CANIF_VAR_CLEARED != 103U || COM_CODE != 104U || ECUM_CODE != 105U
+#error "BSW memory class changed after STOP"
+#endif
+#if RTE_CODE != 106U || RTE_Rte_CODE != 107U || OS_CODE != 108U || ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED != 109U
+#error "RTE, OS or configuration memory class changed after STOP"
+#endif
+FUNC(void, CANIF_CODE) External_Function(void);
+extern VAR(unsigned, CANIF_VAR_CLEARED) External_State;
+"#).unwrap();
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("../runtime");
+    let result =
+        std::process::Command::new(ExecutionSettings::from_environment().unwrap().compiler)
+            .args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only"])
+            .arg("-I")
+            .arg(sdk.join("include"))
+            .arg("-I")
+            .arg(output.join("generated/include"))
+            .arg("-I")
+            .arg(runtime.join("common/include"))
+            .arg("-I")
+            .arg(runtime.join("bsw/sys/EcuM/include"))
+            .arg("-I")
+            .arg(runtime.join("bsw/diag/Det/include"))
+            .arg(probe)
+            .arg(runtime.join("bsw/diag/Det/src/Det.c"))
+            .output()
+            .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 }

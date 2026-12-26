@@ -170,7 +170,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Module borrows ConfigPtr until IoHwAb_DeInit.
  */
-IOHWAB_CODE void IoHwAb_Init(const IoHwAb_ConfigType *ConfigPtr);
+IOHWAB_SEC_CODE void IoHwAb_Init(const IoHwAb_ConfigType *ConfigPtr);
 
 /** De-initialize the I/O Hardware Abstraction module and release its configuration pointer.
  * @par Return
@@ -180,7 +180,7 @@ IOHWAB_CODE void IoHwAb_Init(const IoHwAb_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: Releases borrowed configuration pointer.
  */
-IOHWAB_CODE void IoHwAb_DeInit(void);
+IOHWAB_SEC_CODE void IoHwAb_DeInit(void);
 
 /** Return the version information of the IoHwAb module (SWS_BSW_00051).
  * @param[out] VersionInfoPtr Destination structure for module version fields.
@@ -191,7 +191,7 @@ IOHWAB_CODE void IoHwAb_DeInit(void);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns VersionInfoPtr; no pointer is retained.
  */
-IOHWAB_CODE void IoHwAb_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
+IOHWAB_SEC_CODE void IoHwAb_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
 
 /** Read a logical digital signal from its mapped Dio channel, applying active_low polarity.
  * @param[in] SignalId Configured logical digital signal identifier.
@@ -202,7 +202,7 @@ IOHWAB_CODE void IoHwAb_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Level; no pointer is retained.
  */
-IOHWAB_CODE Std_ReturnType IoHwAb_ReadDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType *Level);
+IOHWAB_SEC_CODE Std_ReturnType IoHwAb_ReadDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType *Level);
 
 /** Write a logical digital output signal to its mapped Dio channel, applying active_low polarity.
  * @param[in] SignalId Configured logical digital output signal identifier.
@@ -213,7 +213,7 @@ IOHWAB_CODE Std_ReturnType IoHwAb_ReadDigital(IoHwAb_SignalIdType SignalId, IoHw
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-IOHWAB_CODE Std_ReturnType IoHwAb_WriteDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType Level);
+IOHWAB_SEC_CODE Std_ReturnType IoHwAb_WriteDigital(IoHwAb_SignalIdType SignalId, IoHwAb_LevelType Level);
 
 /** Read the latest analog sample for a logical signal from its mapped Adc group and channel index.
  * @param[in] SignalId Configured logical analog signal identifier.
@@ -224,7 +224,7 @@ IOHWAB_CODE Std_ReturnType IoHwAb_WriteDigital(IoHwAb_SignalIdType SignalId, IoH
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Value; no pointer is retained.
  */
-IOHWAB_CODE Std_ReturnType IoHwAb_ReadAnalog(IoHwAb_SignalIdType SignalId, IoHwAb_AnalogValueType *Value);
+IOHWAB_SEC_CODE Std_ReturnType IoHwAb_ReadAnalog(IoHwAb_SignalIdType SignalId, IoHwAb_AnalogValueType *Value);
 
 /** Update the duty cycle of a logical PWM actuator signal on its mapped Pwm channel.
  * @param[in] SignalId Configured logical PWM signal identifier.
@@ -235,7 +235,7 @@ IOHWAB_CODE Std_ReturnType IoHwAb_ReadAnalog(IoHwAb_SignalIdType SignalId, IoHwA
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-IOHWAB_CODE Std_ReturnType IoHwAb_SetPwmDuty(IoHwAb_SignalIdType SignalId, IoHwAb_DutyCycleType DutyCycle);
+IOHWAB_SEC_CODE Std_ReturnType IoHwAb_SetPwmDuty(IoHwAb_SignalIdType SignalId, IoHwAb_DutyCycleType DutyCycle);
 
 /** Update both period and duty cycle of a logical PWM signal on its mapped Pwm channel.
  * @param[in] SignalId Configured logical PWM signal identifier.
@@ -247,7 +247,7 @@ IOHWAB_CODE Std_ReturnType IoHwAb_SetPwmDuty(IoHwAb_SignalIdType SignalId, IoHwA
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-IOHWAB_CODE Std_ReturnType
+IOHWAB_SEC_CODE Std_ReturnType
 IoHwAb_SetPwmPeriodAndDuty(IoHwAb_SignalIdType SignalId, IoHwAb_PeriodType Period, IoHwAb_DutyCycleType DutyCycle);
 
 /** Force a logical PWM signal output to its configured idle state.
@@ -258,7 +258,7 @@ IoHwAb_SetPwmPeriodAndDuty(IoHwAb_SignalIdType SignalId, IoHwAb_PeriodType Perio
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-IOHWAB_CODE Std_ReturnType IoHwAb_SetPwmOutputToIdle(IoHwAb_SignalIdType SignalId);
+IOHWAB_SEC_CODE Std_ReturnType IoHwAb_SetPwmOutputToIdle(IoHwAb_SignalIdType SignalId);
 
 #define IOHWAB_STOP_SEC_CODE
 #include "IoHwAb_MemMap.h"

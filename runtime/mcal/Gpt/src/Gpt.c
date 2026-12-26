@@ -89,11 +89,11 @@ typedef struct
 #define GPT_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Gpt_MemMap.h"
 /** Active driver configuration pointer; protected by GPT_STATE, set by Init, cleared by DeInit. */
-static const Gpt_ConfigType *gpt_configuration GPT_VAR_CLEARED;
+static const Gpt_ConfigType *gpt_configuration GPT_SEC_VAR_CLEARED;
 /** Driver operating mode; protected by GPT_STATE, reset to GPT_MODE_NORMAL by Init. */
-static Gpt_ModeType gpt_driver_mode GPT_VAR_CLEARED;
+static Gpt_ModeType gpt_driver_mode GPT_SEC_VAR_CLEARED;
 /** Per-slot channel runtime state; protected by GPT_STATE, cleared by Init and DeInit. */
-static Gpt_ChannelRuntimeType gpt_channel_states[GPT_MAX_CHANNELS] GPT_VAR_CLEARED;
+static Gpt_ChannelRuntimeType gpt_channel_states[GPT_MAX_CHANNELS] GPT_SEC_VAR_CLEARED;
 #define GPT_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Gpt_MemMap.h"
 
@@ -111,13 +111,13 @@ static Gpt_ChannelRuntimeType gpt_channel_states[GPT_MAX_CHANNELS] GPT_VAR_CLEAR
 #define GPT_START_SEC_CODE
 #include "Gpt_MemMap.h"
 
-static GPT_CODE boolean
+static GPT_SEC_CODE boolean
 gpt_valid_channel_mode(Gpt_ChannelModeType mode)
 {
     return (mode == GPT_CH_MODE_CONTINUOUS) || (mode == GPT_CH_MODE_ONESHOT);
 }
 
-static GPT_CODE boolean
+static GPT_SEC_CODE boolean
 gpt_valid_config(const Gpt_ConfigType *config)
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
@@ -139,7 +139,7 @@ gpt_valid_config(const Gpt_ConfigType *config)
 }
 
 /* Called under GPT_STATE when gpt_configuration != NULL_PTR. */
-static GPT_CODE uint32
+static GPT_SEC_CODE uint32
 gpt_find_channel_slot(Gpt_ChannelType channel_id)
 {
     uint32 found = GPT_MAX_CHANNELS;
@@ -155,7 +155,7 @@ gpt_find_channel_slot(Gpt_ChannelType channel_id)
 }
 
 /* Called under GPT_STATE. */
-static GPT_CODE void
+static GPT_SEC_CODE void
 gpt_reset_channel_states(void)
 {
     const Gpt_ChannelRuntimeType cleared = {GPT_CH_STATE_INITIALIZED, 0u, 0u, 0u, FALSE};
@@ -165,7 +165,7 @@ gpt_reset_channel_states(void)
     }
 }
 
-static GPT_CODE void
+static GPT_SEC_CODE void
 gpt_report_dev_error(uint8 service_id, uint8 error_code)
 {
     if (error_code != GPT_ERROR_NONE)
@@ -174,7 +174,7 @@ gpt_report_dev_error(uint8 service_id, uint8 error_code)
     }
 }
 
-static GPT_CODE void
+static GPT_SEC_CODE void
 gpt_report_runtime_error(uint8 service_id, uint8 error_code)
 {
     if (error_code != GPT_ERROR_NONE)
@@ -183,7 +183,7 @@ gpt_report_runtime_error(uint8 service_id, uint8 error_code)
     }
 }
 
-static GPT_CODE void
+static GPT_SEC_CODE void
 gpt_set_notification_state(Gpt_ChannelType channel, boolean enabled, uint8 service)
 {
     uint8 error = GPT_ERROR_NONE;
@@ -209,7 +209,7 @@ gpt_set_notification_state(Gpt_ChannelType channel, boolean enabled, uint8 servi
 }
 
 /* Advance one slot by up to remaining ticks; returns optional callback to invoke outside lock. */
-static GPT_CODE Gpt_NotificationType
+static GPT_SEC_CODE Gpt_NotificationType
 gpt_step_channel_slot(uint32 slot, uint64 *remaining_ticks)
 {
     Gpt_NotificationType callback = NULL_PTR;
@@ -256,7 +256,7 @@ gpt_step_channel_slot(uint32 slot, uint64 *remaining_ticks)
     return callback;
 }
 
-static GPT_CODE void
+static GPT_SEC_CODE void
 gpt_advance_slot_ticks(uint32 slot, uint64 ticks)
 {
     uint64 remaining = ticks;
@@ -274,7 +274,7 @@ gpt_advance_slot_ticks(uint32 slot, uint64 ticks)
  *  [07] PUBLIC API
  * ============================================================================ */
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 {
     if (VersionInfoPtr == NULL_PTR)
@@ -291,7 +291,7 @@ Gpt_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
     }
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_Init(const Gpt_ConfigType *ConfigPtr)
 {
     uint8 error = GPT_ERROR_NONE;
@@ -314,7 +314,7 @@ Gpt_Init(const Gpt_ConfigType *ConfigPtr)
     gpt_report_dev_error(GPT_INIT_ID, error);
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_DeInit(void)
 {
     uint8 dev_error     = GPT_ERROR_NONE;
@@ -346,7 +346,7 @@ Gpt_DeInit(void)
     gpt_report_runtime_error(GPT_DEINIT_ID, runtime_error);
 }
 
-GPT_CODE Gpt_ValueType
+GPT_SEC_CODE Gpt_ValueType
 Gpt_GetTimeElapsed(Gpt_ChannelType Channel)
 {
     uint8         error = GPT_ERROR_NONE;
@@ -377,7 +377,7 @@ Gpt_GetTimeElapsed(Gpt_ChannelType Channel)
     return value;
 }
 
-GPT_CODE Gpt_ValueType
+GPT_SEC_CODE Gpt_ValueType
 Gpt_GetTimeRemaining(Gpt_ChannelType Channel)
 {
     uint8         error = GPT_ERROR_NONE;
@@ -410,7 +410,7 @@ Gpt_GetTimeRemaining(Gpt_ChannelType Channel)
     return value;
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value)
 {
     uint8 dev_error     = GPT_ERROR_NONE;
@@ -448,7 +448,7 @@ Gpt_StartTimer(Gpt_ChannelType Channel, Gpt_ValueType Value)
     gpt_report_runtime_error(GPT_START_TIMER_ID, runtime_error);
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_StopTimer(Gpt_ChannelType Channel)
 {
     uint8 error = GPT_ERROR_NONE;
@@ -477,19 +477,19 @@ Gpt_StopTimer(Gpt_ChannelType Channel)
     gpt_report_dev_error(GPT_STOP_TIMER_ID, error);
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_EnableNotification(Gpt_ChannelType Channel)
 {
     gpt_set_notification_state(Channel, TRUE, GPT_ENABLE_NOTIFICATION_ID);
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_DisableNotification(Gpt_ChannelType Channel)
 {
     gpt_set_notification_state(Channel, FALSE, GPT_DISABLE_NOTIFICATION_ID);
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_SetMode(Gpt_ModeType Mode)
 {
     uint8 error = GPT_ERROR_NONE;
@@ -520,7 +520,7 @@ Gpt_SetMode(Gpt_ModeType Mode)
     gpt_report_dev_error(GPT_SET_MODE_ID, error);
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks)
 {
     if (Ticks != 0u)
@@ -539,7 +539,7 @@ Gpt_HostAdvanceTicks(Gpt_ChannelType Channel, Gpt_ValueType Ticks)
     }
 }
 
-GPT_CODE void
+GPT_SEC_CODE void
 Gpt_HostAdvanceNanoseconds(uint64 ElapsedNs)
 {
     if (ElapsedNs != 0u)

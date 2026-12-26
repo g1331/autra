@@ -26,7 +26,7 @@
 #error "Nested LinSM memory section"
 #endif
 #define LINSM_MEMMAP_VAR_ACTIVE
-#define LINSM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define LINSM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(LINSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched LinSM cleared-variable section"
 #endif
 #undef LINSM_MEMMAP_VAR_ACTIVE
-#undef LINSM_VAR_CLEARED
+#undef LINSM_SEC_VAR_CLEARED
 #elif defined(LINSM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINSM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define LINSM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define LINSM_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(LINSM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINSM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef LINSM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef LINSM_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef LINSM_SEC_CONFIG_DATA
 #elif defined(LINSM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINSM_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested LinSM memory section"
 #endif
 #define LINSM_MEMMAP_CODE_ACTIVE
-#define LINSM_CODE MEMMAP_CODE(".text")
+#define LINSM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(LINSM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef LINSM_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched LinSM code section"
 #endif
 #undef LINSM_MEMMAP_CODE_ACTIVE
-#undef LINSM_CODE
+#undef LINSM_SEC_CODE
 #else
 #error "LinSM_MemMap requires exactly one supported marker"
 #endif

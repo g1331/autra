@@ -57,7 +57,7 @@ fn emit_wdg(
         r#"{includes}#include "Wdg.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable Wdg driver configuration. */
-extern const WDG_CONFIG_DATA_PREBUILD_UNSPECIFIED Wdg_ConfigType Wdg_Config;
+extern const WDG_SEC_CONFIG_DATA Wdg_ConfigType Wdg_Config;
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -79,7 +79,7 @@ extern const WDG_CONFIG_DATA_PREBUILD_UNSPECIFIED Wdg_ConfigType Wdg_Config;
     let source = format!(
         r#"/** @file Selected Wdg MCAL configuration set. */
 {includes}#include "Wdg_Cfg.h"
-{versions}{checks}{public_data}{config_start}const WDG_CONFIG_DATA_PREBUILD_UNSPECIFIED Wdg_ConfigType Wdg_Config = {{
+{versions}{checks}{public_data}{config_start}const WDG_SEC_CONFIG_DATA Wdg_ConfigType Wdg_Config = {{
     {default_mode},
     {initial_ms}u,
     {max_ms}u,
@@ -174,7 +174,7 @@ fn emit_wdg_if(
         })
         .collect();
     let devices_table = c_layout::initializer(
-        "static const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_DeviceType wdgif_devices[WDGIF_NUMBER_OF_DEVICES]",
+        "static const WDGIF_SEC_CONFIG_DATA WdgIf_DeviceType wdgif_devices[WDGIF_NUMBER_OF_DEVICES]",
         "",
         &rows,
     );
@@ -184,7 +184,7 @@ fn emit_wdg_if(
 {includes}#include "WdgIf_Cfg.h"
 #include "Wdg.h"
 {versions}{checks}{private_data}{config_start}{devices_table}
-{config_stop}{public_data}{config_start}const WDGIF_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgIf_ConfigType WdgIf_Config = {{
+{config_stop}{public_data}{config_start}const WDGIF_SEC_CONFIG_DATA WdgIf_ConfigType WdgIf_Config = {{
     wdgif_devices,
     WDGIF_NUMBER_OF_DEVICES,
     {det},
@@ -276,7 +276,7 @@ fn emit_wdg_m(
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Value; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value);
+WDGM_SEC_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value);
 
 /** Read elapsed OS counter ticks for WdgM deadline supervision.
  * @param[in] CounterID Configured OS counter identifier.
@@ -288,7 +288,7 @@ WDGM_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, Wd
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Value and ElapsedValue; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_TickType *ElapsedValue);
 {code_stop}"#,
             banner = c_layout::banner("Public Functions & Callbacks"),
@@ -301,7 +301,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
         r#"{includes}#include "WdgM.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable WdgM configuration. */
-extern const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ConfigType WdgM_Config;
+extern const WDGM_SEC_CONFIG_DATA WdgM_ConfigType WdgM_Config;
 {config_stop}{header_funcs}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),
@@ -327,7 +327,7 @@ extern const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ConfigType WdgM_Config;
         extra_includes.push_str("#include \"Os.h\"\n");
         extra_checks.push_str(&c_layout::release_check("WdgM_PBcfg.c", "Os.h", "OS"));
         public_functions.push_str(&format!(
-            r#"{banner}{code_start}WDGM_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value)
+            r#"{banner}{code_start}WDGM_SEC_CODE Std_ReturnType WdgM_OsGetCounterValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value)
 {{
     TickType tick = 0u;
     const StatusType status = GetCounterValue((CounterType)CounterID, &tick);
@@ -338,7 +338,7 @@ extern const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ConfigType WdgM_Config;
     return (status == E_OK) ? E_OK : E_NOT_OK;
 }}
 
-WDGM_CODE Std_ReturnType
+WDGM_SEC_CODE Std_ReturnType
 WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_TickType *ElapsedValue)
 {{
     Std_ReturnType result = E_NOT_OK;
@@ -376,7 +376,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
             .collect();
         private_data.push_str(&c_layout::initializer(
             &format!(
-                "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_CheckpointIdType wdgm_se_{idx}_cps[{}u]",
+                "static const WDGM_SEC_CONFIG_DATA WdgM_CheckpointIdType wdgm_se_{idx}_cps[{}u]",
                 se.checkpoints.len()
             ),
             "",
@@ -391,7 +391,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
     }
     private_data.push_str(&c_layout::initializer(
         &format!(
-            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_SupervisedEntityConfigType wdgm_entities[{}u]",
+            "static const WDGM_SEC_CONFIG_DATA WdgM_SupervisedEntityConfigType wdgm_entities[{}u]",
             config.entities.len()
         ),
         "",
@@ -416,7 +416,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                 .collect();
             private_data.push_str(&c_layout::initializer(
                 &format!(
-                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LocalStatusParamType wdgm_m{midx}_local[{}u]",
+                    "static const WDGM_SEC_CONFIG_DATA WdgM_LocalStatusParamType wdgm_m{midx}_local[{}u]",
                     mode.local_status_params.len()
                 ),
                 "",
@@ -448,7 +448,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                 .collect();
             private_data.push_str(&c_layout::initializer(
                 &format!(
-                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_AliveSupervisionConfigType wdgm_m{midx}_alive[{}u]",
+                    "static const WDGM_SEC_CONFIG_DATA WdgM_AliveSupervisionConfigType wdgm_m{midx}_alive[{}u]",
                     mode.alive_supervisions.len()
                 ),
                 "",
@@ -477,7 +477,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                 .collect();
             private_data.push_str(&c_layout::initializer(
                 &format!(
-                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_DeadlineSupervisionConfigType wdgm_m{midx}_deadlines[{}u]",
+                    "static const WDGM_SEC_CONFIG_DATA WdgM_DeadlineSupervisionConfigType wdgm_m{midx}_deadlines[{}u]",
                     mode.deadlines.len()
                 ),
                 "",
@@ -509,7 +509,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                         .collect();
                     private_data.push_str(&c_layout::initializer(
                         &format!(
-                            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalNodeConfigType wdgm_m{midx}_g{gidx}_nodes[{}u]",
+                            "static const WDGM_SEC_CONFIG_DATA WdgM_LogicalNodeConfigType wdgm_m{midx}_g{gidx}_nodes[{}u]",
                             graph.nodes.len()
                         ),
                         "",
@@ -535,7 +535,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                         .collect();
                     private_data.push_str(&c_layout::initializer(
                         &format!(
-                            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalTransitionConfigType wdgm_m{midx}_g{gidx}_tr[{}u]",
+                            "static const WDGM_SEC_CONFIG_DATA WdgM_LogicalTransitionConfigType wdgm_m{midx}_g{gidx}_tr[{}u]",
                             graph.transitions.len()
                         ),
                         "",
@@ -553,7 +553,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
             }
             private_data.push_str(&c_layout::initializer(
                 &format!(
-                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_LogicalGraphConfigType wdgm_m{midx}_graphs[{}u]",
+                    "static const WDGM_SEC_CONFIG_DATA WdgM_LogicalGraphConfigType wdgm_m{midx}_graphs[{}u]",
                     mode.logical_graphs.len()
                 ),
                 "",
@@ -579,7 +579,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                 .collect();
             private_data.push_str(&c_layout::initializer(
                 &format!(
-                    "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_TriggerConfigType wdgm_m{midx}_triggers[{}u]",
+                    "static const WDGM_SEC_CONFIG_DATA WdgM_TriggerConfigType wdgm_m{midx}_triggers[{}u]",
                     mode.triggers.len()
                 ),
                 "",
@@ -606,7 +606,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
     }
     private_data.push_str(&c_layout::initializer(
         &format!(
-            "static const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ModeConfigType wdgm_modes[{}u]",
+            "static const WDGM_SEC_CONFIG_DATA WdgM_ModeConfigType wdgm_modes[{}u]",
             config.modes.len()
         ),
         "",
@@ -617,7 +617,7 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
     let source = format!(
         r#"/** @file Selected WdgM post-build supervision and trigger configuration. */
 {includes}#include "WdgM_Cfg.h"
-{extra_includes}{versions}{checks}{private_banner}{config_start}{private_data}{config_stop}{public_banner}{config_start}const WDGM_CONFIG_DATA_PREBUILD_UNSPECIFIED WdgM_ConfigType WdgM_Config = {{
+{extra_includes}{versions}{checks}{private_banner}{config_start}{private_data}{config_stop}{public_banner}{config_start}const WDGM_SEC_CONFIG_DATA WdgM_ConfigType WdgM_Config = {{
     {init_mode}u,
     wdgm_entities,
     {entity_count}u,

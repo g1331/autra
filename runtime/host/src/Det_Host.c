@@ -55,7 +55,7 @@
 #include "Det_MemMap.h"
 /* MR12 RULE 8.9 VIOLATION: Explicit TLS mapping requires file-static scope under SWS_MemMap_00023.
  */
-DET_VAR_CLEARED_8 static AUTRA_THREAD_LOCAL boolean
+DET_SEC_VAR_CLEARED_8 static AUTRA_THREAD_LOCAL boolean
     reporting_development; /**< Per-thread recursion boundary; never reset. */
 #define DET_STOP_SEC_VAR_CLEARED_8
 #include "Det_MemMap.h"
@@ -66,7 +66,7 @@ DET_VAR_CLEARED_8 static AUTRA_THREAD_LOCAL boolean
 
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE boolean
+DET_SEC_CODE boolean
 Det_PlatformEnterDevelopmentReport(void)
 {
     boolean entered = FALSE;
@@ -82,7 +82,7 @@ Det_PlatformEnterDevelopmentReport(void)
 #if defined(_WIN32)
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void
+DET_SEC_CODE void
 Det_PlatformHalt(void)
 {
     /* Stop the entire ECU without CRT cleanup, locks or buffered output. */
@@ -95,7 +95,7 @@ Det_PlatformHalt(void)
 #else
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void
+DET_SEC_CODE void
 Det_PlatformHalt(void)
 {
     /* Stop the entire ECU without CRT cleanup, locks or buffered output. */

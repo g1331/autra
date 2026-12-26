@@ -855,7 +855,7 @@ OS_MEMMAP OSServiceIdType Os_ErrorServiceId(void);
  * suppressed. Ownership: ErrorHook accessors borrow the active snapshot until return; no pointer is
  * transferred.
  */
-OS_CODE void ErrorHook(StatusType Error);
+OS_SEC_CODE void ErrorHook(StatusType Error);
 /** Observe a Task after entering RUNNING and before its body resumes (OSEK 13.8.2.2).
  * @par Return
  * None.
@@ -865,7 +865,7 @@ OS_CODE void ErrorHook(StatusType Error);
  * suppressed. Ownership: ErrorHook accessors borrow the active snapshot until return; no pointer is
  * transferred.
  */
-OS_CODE void PreTaskHook(void);
+OS_SEC_CODE void PreTaskHook(void);
 /** Observe a Task before leaving RUNNING (OSEK OS 2.2.3 13.8.2.3).
  * @par Return
  * None.
@@ -875,7 +875,7 @@ OS_CODE void PreTaskHook(void);
  * suppressed. Ownership: ErrorHook accessors borrow the active snapshot until return; no pointer is
  * transferred.
  */
-OS_CODE void PostTaskHook(void);
+OS_SEC_CODE void PostTaskHook(void);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 #endif

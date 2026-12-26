@@ -27,7 +27,7 @@
 #error "Nested PduR memory section"
 #endif
 #define PDUR_MEMMAP_VAR_ACTIVE
-#define PDUR_VAR_CLEARED MEMMAP_DATA(".bss")
+#define PDUR_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef PDUR_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched PduR cleared-variable section"
 #endif
 #undef PDUR_MEMMAP_VAR_ACTIVE
-#undef PDUR_VAR_CLEARED
+#undef PDUR_SEC_VAR_CLEARED
 #elif defined(PDUR_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef PDUR_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested PduR memory section"
 #endif
 #define PDUR_MEMMAP_CODE_ACTIVE
-#define PDUR_CODE MEMMAP_CODE(".text")
+#define PDUR_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(PDUR_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef PDUR_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched PduR code section"
 #endif
 #undef PDUR_MEMMAP_CODE_ACTIVE
-#undef PDUR_CODE
+#undef PDUR_SEC_CODE
 #else
 #error "PduR_MemMap requires exactly one supported marker"
 #endif

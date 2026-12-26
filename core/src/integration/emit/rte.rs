@@ -26,7 +26,7 @@ fn section(source: &mut String, scope: &str, segment: &str, start: bool) {
 /// The head of an RTE function definition in the component's code section.
 fn function(scope: &str, symbol: &str, parameters: &[String]) -> String {
     c_layout::signature(
-        &format!("RTE_{scope}_CODE Std_ReturnType"),
+        &format!("RTE_{scope}_SEC_CODE Std_ReturnType"),
         symbol,
         parameters,
         "",
@@ -447,7 +447,7 @@ pub(in crate::integration) fn files(
 #define RTE_LIFECYCLE_STARTED     1u
 #define RTE_LIFECYCLE_STOPPED     2u
 {private_data}{start_var_cleared_unspecified}/* Owner only; Stop cannot permit a second allocation. */
-static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
+static uint8 rte_lifecycle RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;
 "#,
         private_data = c_layout::banner("Private Data"),
         start_var_cleared_unspecified =
@@ -506,7 +506,7 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
                 };
                 let definition = c_layout::initializer(
                     &format!("static {} {}", receiver.native_type, receiver.name),
-                    &format!("RTE_{scope}_VAR_INIT_UNSPECIFIED"),
+                    &format!("RTE_{scope}_SEC_VAR_INIT_UNSPECIFIED"),
                     &initializers,
                 );
                 source.push_str("/* Owner-only receiver value, initialized from its ComSpec. */\n");
@@ -524,13 +524,13 @@ static uint8 rte_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
                     if receiver.received {
                         source.push_str(&format!(
  r#"/* Owner-only reception status; starts FALSE and publication sets TRUE. */
-static boolean {name}_received RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+static boolean {name}_received RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
 "#));
                     }
                     if receiver.expired {
                         source.push_str(&format!(
                             r#"/* Owner-only timeout status; a successful reception clears it. */
-static boolean {name}_expired RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+static boolean {name}_expired RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
 "#
                         ));
                     }
@@ -551,10 +551,10 @@ static boolean {name}_expired RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
                 let ty = &receiver.native_type;
                 source.push_str(&format!(
                     r#"/* The RTE area protects the FIFO and its overflow indication. */
-static {ty} {name}_fifo[{depth}u] RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
-static uint16 {name}_head RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
-static uint16 {name}_count RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
-static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
+static {ty} {name}_fifo[{depth}u] RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
+static uint16 {name}_head RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
+static uint16 {name}_count RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
+static boolean {name}_lost RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
 "#
                 ));
             }
@@ -582,7 +582,7 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
                     "const Rte_CDS_{scope} Rte_Instance_{}",
                     component.storage_scope()
                 ),
-                &format!("RTE_{scope}_CONST_UNSPECIFIED"),
+                &format!("RTE_{scope}_SEC_CONST_UNSPECIFIED"),
                 &values,
             ));
             source.push('\n');
@@ -638,7 +638,7 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
             .collect::<Vec<_>>()
             .join("\n");
         source.push_str(&format!(
-            r#"{start_code}RTE_Rte_CODE Std_ReturnType Rte_Start(void)
+            r#"{start_code}RTE_Rte_SEC_CODE Std_ReturnType Rte_Start(void)
 {{
     Std_ReturnType status = RTE_E_LIMIT;
     if (rte_lifecycle == RTE_LIFECYCLE_UNALLOCATED)
@@ -648,7 +648,7 @@ static boolean {name}_lost RTE_{scope}_VAR_CLEARED_UNSPECIFIED;
     }}
     return status;
 }}
-RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
+RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
 {{
     if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED)
     {{
@@ -660,7 +660,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
         ));
     } else {
         source.push_str(&format!(
-            r#"{start_code}RTE_Rte_CODE Std_ReturnType Rte_Start(void)
+            r#"{start_code}RTE_Rte_SEC_CODE Std_ReturnType Rte_Start(void)
 {{
 {start_context_guard}    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED)
     {{
@@ -669,7 +669,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
 {start}
     return E_OK;
 }}
-RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
+RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
 {{
 {stop_context_guard}    if (rte_lifecycle != RTE_LIFECYCLE_UNALLOCATED)
     {{
@@ -1278,7 +1278,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     section(&mut source, partition, "CALLOUT_CODE", true);
     if !com.acknowledgements.is_empty() {
         source.push_str(&format!(
-            r#"RTE_{partition}_CALLOUT_CODE void Rte_COMCbkTAck(CbkHandleIdType handle)
+            r#"RTE_{partition}_SEC_CALLOUT_CODE void Rte_COMCbkTAck(CbkHandleIdType handle)
 {{
     Ecu_ComTxAcknowledged(handle);
 }}
@@ -1288,7 +1288,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
     for (callback, timeout) in [("Rte_COMCbk", false), ("Rte_COMCbkRxTOut", true)] {
         if config_only {
             source.push_str(&format!(
-                r#"RTE_{partition}_CALLOUT_CODE void {callback}(CbkHandleIdType handle)
+                r#"RTE_{partition}_SEC_CALLOUT_CODE void {callback}(CbkHandleIdType handle)
 {{
     if (rte_lifecycle == RTE_LIFECYCLE_STARTED)
     {{
@@ -1296,7 +1296,7 @@ RTE_Rte_CODE Std_ReturnType Rte_Stop(void)
             ));
         } else {
             source.push_str(&format!(
-                r#"RTE_{partition}_CALLOUT_CODE void {callback}(CbkHandleIdType handle)
+                r#"RTE_{partition}_SEC_CALLOUT_CODE void {callback}(CbkHandleIdType handle)
 {{
     if (rte_lifecycle != RTE_LIFECYCLE_STARTED)
     {{

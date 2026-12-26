@@ -93,7 +93,7 @@ typedef struct
  * running completes.
  * Ownership: ConfigPtr is retained until the next Init or Deinit.
  */
-BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr);
+BSWM_SEC_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr);
 
 /** Stop arbitration; later indications have no effect (SWS_BswM_00119, SWS_BswM_00120).
  * @par Return
@@ -104,7 +104,7 @@ BSWM_CODE void BswM_Init(const BswM_ConfigType *ConfigPtr);
  * dropped.
  * Ownership: None.
  */
-BSWM_CODE void BswM_Deinit(void);
+BSWM_SEC_CODE void BswM_Deinit(void);
 
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

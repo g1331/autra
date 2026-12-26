@@ -37,7 +37,7 @@
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-RTE_ECUM_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason);
+RTE_ECUM_SEC_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason);
 
 #define RTE_ECUM_STOP_SEC_CODE
 #include "Rte_MemMap.h"

@@ -60,7 +60,7 @@
 #define MEMIF_START_SEC_CODE
 #include "MemIf_MemMap.h"
 
-static MEMIF_CODE const MemIf_DeviceConfigType *
+static MEMIF_SEC_CODE const MemIf_DeviceConfigType *
 memif_find_device(uint16 device_index)
 {
     const MemIf_DeviceConfigType *found = NULL_PTR;
@@ -78,7 +78,7 @@ memif_find_device(uint16 device_index)
     return found;
 }
 
-static MEMIF_CODE void
+static MEMIF_SEC_CODE void
 memif_report_det(uint8 api_id, uint8 error_id)
 {
     if (MemIf_Config.dev_error_detect == TRUE)
@@ -87,7 +87,7 @@ memif_report_det(uint8 api_id, uint8 error_id)
     }
 }
 
-static MEMIF_CODE MemIf_StatusType
+static MEMIF_SEC_CODE MemIf_StatusType
 memif_broadcast_status(void)
 {
     MemIf_StatusType aggregated = MEMIF_IDLE;
@@ -140,7 +140,7 @@ memif_broadcast_status(void)
 #define MEMIF_START_SEC_CODE
 #include "MemIf_MemMap.h"
 
-MEMIF_CODE Std_ReturnType
+MEMIF_SEC_CODE Std_ReturnType
 MemIf_Read(uint16 DeviceIndex, uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length)
 {
     Std_ReturnType                status = E_NOT_OK;
@@ -156,7 +156,7 @@ MemIf_Read(uint16 DeviceIndex, uint16 BlockNumber, uint16 BlockOffset, uint8 *Da
     return status;
 }
 
-MEMIF_CODE Std_ReturnType
+MEMIF_SEC_CODE Std_ReturnType
 MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, const uint8 *DataBufferPtr)
 {
     Std_ReturnType                status = E_NOT_OK;
@@ -172,7 +172,7 @@ MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, const uint8 *DataBufferPtr)
     return status;
 }
 
-MEMIF_CODE void
+MEMIF_SEC_CODE void
 MemIf_Cancel(uint16 DeviceIndex)
 {
     const MemIf_DeviceConfigType *device = memif_find_device(DeviceIndex);
@@ -186,7 +186,7 @@ MemIf_Cancel(uint16 DeviceIndex)
     }
 }
 
-MEMIF_CODE MemIf_StatusType
+MEMIF_SEC_CODE MemIf_StatusType
 MemIf_GetStatus(uint16 DeviceIndex)
 {
     MemIf_StatusType status = MEMIF_UNINIT;
@@ -209,7 +209,7 @@ MemIf_GetStatus(uint16 DeviceIndex)
     return status;
 }
 
-MEMIF_CODE MemIf_JobResultType
+MEMIF_SEC_CODE MemIf_JobResultType
 MemIf_GetJobResult(uint16 DeviceIndex)
 {
     MemIf_JobResultType           result = MEMIF_JOB_FAILED;
@@ -225,7 +225,7 @@ MemIf_GetJobResult(uint16 DeviceIndex)
     return result;
 }
 
-MEMIF_CODE Std_ReturnType
+MEMIF_SEC_CODE Std_ReturnType
 MemIf_InvalidateBlock(uint16 DeviceIndex, uint16 BlockNumber)
 {
     Std_ReturnType                status = E_NOT_OK;
@@ -241,7 +241,7 @@ MemIf_InvalidateBlock(uint16 DeviceIndex, uint16 BlockNumber)
     return status;
 }
 
-MEMIF_CODE Std_ReturnType
+MEMIF_SEC_CODE Std_ReturnType
 MemIf_EraseImmediateBlock(uint16 DeviceIndex, uint16 BlockNumber)
 {
     Std_ReturnType                status = E_NOT_OK;

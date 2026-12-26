@@ -47,7 +47,7 @@ fn config_header(
         true,
     ));
     body.push_str(&format!(
-        "/** Selected immutable module configuration. */\nextern const RTE_{module}_CONFIG_DATA_PREBUILD_UNSPECIFIED {module}_ConfigType {module}_Config;\n",
+        "/** Selected immutable module configuration. */\nextern const RTE_{module}_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED {module}_ConfigType {module}_Config;\n",
     ));
     body.push_str(&c_layout::section(
         &mapping,
@@ -83,7 +83,7 @@ fn sch_m(module: &str, outputs: &mut outputs::EcuOutputs) -> Result<(), Vec<Plan
  * Reentrancy: non-reentrant.
  * Ownership: None.
  */
-{upper}_CODE void {module}_MainFunction(void);
+{upper}_SEC_CODE void {module}_MainFunction(void);
 "#
     ));
     content.push_str(&c_layout::section(&upper, module, "CODE", false));
@@ -101,7 +101,7 @@ fn sch_m(module: &str, outputs: &mut outputs::EcuOutputs) -> Result<(), Vec<Plan
  * Reentrancy: distinct callers serialize.
  * Ownership: caller pairs Enter and Exit.
  */
-RTE_Rte_CODE void SchM_{boundary}_{module}_{upper}_STATE(void);
+RTE_Rte_SEC_CODE void SchM_{boundary}_{module}_{upper}_STATE(void);
 "#
         ));
     }
@@ -215,7 +215,7 @@ fn emit_can_sm(
  * Reentrancy: Reentrant for different networks.
  * Ownership: No pointer retained.
  */
-RTE_CanSM_CALLOUT_CODE void {function}(NetworkHandleType network, uint8 *delayCyclesPtr);
+RTE_CanSM_SEC_CALLOUT_CODE void {function}(NetworkHandleType network, uint8 *delayCyclesPtr);
 {}"#,
             c_layout::banner("Includes"),
             c_layout::banner("Version Checks"),

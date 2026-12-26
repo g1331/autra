@@ -3490,7 +3490,7 @@ fn pdur_mandatory_general_and_configuration_id_are_required_and_generated() {
         .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
         .unwrap();
     assert!(
-        config.contains("PduR_Config RTE_PduR_CONFIG_DATA_PREBUILD_UNSPECIFIED = {\n    7u,\n"),
+        config.contains("PduR_Config RTE_PduR_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = {\n    7u,\n"),
         "{config}"
     );
 }

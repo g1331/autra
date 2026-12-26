@@ -123,7 +123,7 @@ typedef struct
 #define FEE_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Fee_MemMap.h"
 /** Active pre-compile Fee layout provided by Fee_PBcfg.c when generated. */
-extern const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType Fee_Config;
+extern const FEE_SEC_CONFIG_DATA Fee_ConfigType Fee_Config;
 #define FEE_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Fee_MemMap.h"
 
@@ -143,7 +143,7 @@ extern const FEE_CONFIG_DATA_PREBUILD_UNSPECIFIED Fee_ConfigType Fee_Config;
  * Reentrancy: Non-reentrant.
  * Ownership: Borrows the configuration and exclusively uses its workspace.
  */
-FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
+FEE_SEC_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
 
 /** Queue a slice read (SWS_Fee_00087).
  * @param[in] BlockNumber Configured logical block number.
@@ -156,7 +156,7 @@ FEE_CODE void Fee_Init(const Fee_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: The destination remains writable until completion.
  */
-FEE_CODE Std_ReturnType Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
+FEE_SEC_CODE Std_ReturnType Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
 
 /** Queue a full slot write (SWS_Fee_00088).
  * @param[in] BlockNumber Configured logical block number.
@@ -167,7 +167,7 @@ FEE_CODE Std_ReturnType Fee_Read(uint16 BlockNumber, uint16 BlockOffset, uint8 *
  * Reentrancy: Non-reentrant.
  * Ownership: The caller keeps the source stable until completion.
  */
-FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr);
+FEE_SEC_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr);
 
 /** Cancel an ongoing upper-layer Fee job and forward cancellation to MemAcc (SWS_Fee_00089).
  * @par Return
@@ -177,7 +177,7 @@ FEE_CODE Std_ReturnType Fee_Write(uint16 BlockNumber, const uint8 *DataBufferPtr
  * Reentrancy: Non-reentrant.
  * Ownership: Releases caller buffers and notifies nvm_job_error if configured.
  */
-FEE_CODE void Fee_Cancel(void);
+FEE_SEC_CODE void Fee_Cancel(void);
 
 /** Observe initialization and execution state (SWS_Fee_00090).
  * @return MEMIF_UNINIT, MEMIF_BUSY_INTERNAL during startup, MEMIF_IDLE or MEMIF_BUSY.
@@ -186,7 +186,7 @@ FEE_CODE void Fee_Cancel(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE MemIf_StatusType Fee_GetStatus(void);
+FEE_SEC_CODE MemIf_StatusType Fee_GetStatus(void);
 
 /** Observe completion of the last accepted upper-layer job (SWS_Fee_00091).
  * @return The most recent job result; before initialization reports FEE_E_UNINIT.
@@ -195,7 +195,7 @@ FEE_CODE MemIf_StatusType Fee_GetStatus(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE MemIf_JobResultType Fee_GetJobResult(void);
+FEE_SEC_CODE MemIf_JobResultType Fee_GetJobResult(void);
 
 /** Queue logical invalidation (SWS_Fee_00092).
  * @param[in] BlockNumber Configured logical block number.
@@ -205,7 +205,7 @@ FEE_CODE MemIf_JobResultType Fee_GetJobResult(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
+FEE_SEC_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
 
 /** Ensure space is pre-erased for an immediate data block (SWS_Fee_00094).
  * @param[in] BlockNumber Configured immediate logical block number.
@@ -215,7 +215,7 @@ FEE_CODE Std_ReturnType Fee_InvalidateBlock(uint16 BlockNumber);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE Std_ReturnType Fee_EraseImmediateBlock(uint16 BlockNumber);
+FEE_SEC_CODE Std_ReturnType Fee_EraseImmediateBlock(uint16 BlockNumber);
 
 /** Standard R24-11 lower completion callback for Fee (SWS_Fee_00095).
  * @par Return
@@ -225,7 +225,7 @@ FEE_CODE Std_ReturnType Fee_EraseImmediateBlock(uint16 BlockNumber);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE void Fee_JobEndNotification(void);
+FEE_SEC_CODE void Fee_JobEndNotification(void);
 
 /** MemAcc AddressAreaJobEndNotification adapter forwarding results into Fee.
  * @param[in] AddressAreaId Completing MemAcc address area identifier.
@@ -237,7 +237,7 @@ FEE_CODE void Fee_JobEndNotification(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FEE_CODE void Fee_MemAccJobEndNotification(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobResultType JobResult);
+FEE_SEC_CODE void Fee_MemAccJobEndNotification(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobResultType JobResult);
 
 /** Advance startup, a logical block job or bank rotation over MemAcc (SWS_Fee_00097).
  * @par Return
@@ -247,7 +247,7 @@ FEE_CODE void Fee_MemAccJobEndNotification(MemAcc_AddressAreaIdType AddressAreaI
  * Reentrancy: Non-reentrant.
  * Ownership: Retains job buffers until the corresponding MemAcc operation settles.
  */
-FEE_CODE void Fee_MainFunction(void);
+FEE_SEC_CODE void Fee_MainFunction(void);
 
 #define FEE_STOP_SEC_CODE
 #include "Fee_MemMap.h"

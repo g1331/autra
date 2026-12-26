@@ -727,14 +727,14 @@ def check_memory_mapping(directory: Path) -> None:
         ("mismatched-stop", ["OS_START_SEC_CODE", "OS_STOP_SEC_CONST_8"], "stopped without a matching start"),
         ("conflicting", [], "Conflicting OS memory mapping markers"),
         ("unsupported", ["OS_START_SEC_OTHER"], "Unsupported or missing OS memory mapping marker"),
-        ("attribute-override", [], "OS_CODE override is unsupported"),
+        ("attribute-override", [], "OS_SEC_CODE override is unsupported"),
         ("mapping-attribute-override", [], "OS_MEMMAP override is unsupported"),
         ("thread-local-override", [], "OS_THREAD_LOCAL override is unsupported"),
     ]:
         if name == "conflicting":
             text = '#include "Os.h"\n#define OS_START_SEC_CODE\n#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n'
         elif name.endswith("-override"):
-            macro = {"attribute-override": "OS_CODE", "mapping-attribute-override": "OS_MEMMAP",
+            macro = {"attribute-override": "OS_SEC_CODE", "mapping-attribute-override": "OS_MEMMAP",
                      "thread-local-override": "OS_THREAD_LOCAL"}[name]
             text = f'#define {macro}\n#include "Os.h"\n'
         else:

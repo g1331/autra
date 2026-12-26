@@ -28,7 +28,7 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-E2E_CODE void E2E_CheckSequence(
+E2E_SEC_CODE void E2E_CheckSequence(
     E2E_P01CheckStateType *state,
     uint8                  counter,
     boolean                correct,

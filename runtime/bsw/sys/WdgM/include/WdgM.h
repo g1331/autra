@@ -242,7 +242,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: WdgM borrows ConfigPtr and its tables until WdgM_DeInit.
  */
-WDGM_CODE void WdgM_Init(const WdgM_ConfigType *ConfigPtr);
+WDGM_SEC_CODE void WdgM_Init(const WdgM_ConfigType *ConfigPtr);
 
 /** Deinitialize the Watchdog Manager and deactivate supervision (SWS_WdgM_00261).
  * @par Return
@@ -252,7 +252,7 @@ WDGM_CODE void WdgM_Init(const WdgM_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: Releases the borrowed configuration pointer.
  */
-WDGM_CODE void WdgM_DeInit(void);
+WDGM_SEC_CODE void WdgM_DeInit(void);
 
 /** Return the version information of the WdgM module (SWS_WdgM_00153).
  * @param[out] VersionInfo Destination structure for module version fields.
@@ -263,7 +263,7 @@ WDGM_CODE void WdgM_DeInit(void);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns VersionInfo; no pointer is retained.
  */
-WDGM_CODE void WdgM_GetVersionInfo(Std_VersionInfoType *VersionInfo);
+WDGM_SEC_CODE void WdgM_GetVersionInfo(Std_VersionInfoType *VersionInfo);
 
 /** Switch the Watchdog Manager and configured watchdogs to a new mode (SWS_WdgM_00154).
  * @param[in] Mode Configured target WdgM mode identifier.
@@ -273,7 +273,7 @@ WDGM_CODE void WdgM_GetVersionInfo(Std_VersionInfoType *VersionInfo);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_SetMode(WdgM_ModeType Mode);
+WDGM_SEC_CODE Std_ReturnType WdgM_SetMode(WdgM_ModeType Mode);
 
 /** Return the current active Watchdog Manager mode identifier (SWS_WdgM_00168).
  * @param[out] Mode Caller-owned destination written only on E_OK.
@@ -283,7 +283,7 @@ WDGM_CODE Std_ReturnType WdgM_SetMode(WdgM_ModeType Mode);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Mode; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_GetMode(WdgM_ModeType *Mode);
+WDGM_SEC_CODE Std_ReturnType WdgM_GetMode(WdgM_ModeType *Mode);
 
 /** Report that a Supervised Entity reached one of its checkpoints (SWS_WdgM_00263).
  * @param[in] SEID Configured Supervised Entity identifier.
@@ -294,7 +294,8 @@ WDGM_CODE Std_ReturnType WdgM_GetMode(WdgM_ModeType *Mode);
  * Reentrancy: Reentrant for different supervised entities.
  * Ownership: No caller storage is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType CheckpointID);
+WDGM_SEC_CODE Std_ReturnType
+WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID, WdgM_CheckpointIdType CheckpointID);
 
 /** Read the local supervision status of one Supervised Entity (SWS_WdgM_00169).
  * @param[in] SEID Configured Supervised Entity identifier.
@@ -305,7 +306,7 @@ WDGM_CODE Std_ReturnType WdgM_CheckpointReached(WdgM_SupervisedEntityIdType SEID
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Status; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_GetLocalStatus(WdgM_SupervisedEntityIdType SEID, WdgM_LocalStatusType *Status);
+WDGM_SEC_CODE Std_ReturnType WdgM_GetLocalStatus(WdgM_SupervisedEntityIdType SEID, WdgM_LocalStatusType *Status);
 
 /** Read the global supervision status of the Watchdog Manager (SWS_WdgM_00175).
  * @param[out] Status Caller-owned destination written only on E_OK.
@@ -315,7 +316,7 @@ WDGM_CODE Std_ReturnType WdgM_GetLocalStatus(WdgM_SupervisedEntityIdType SEID, W
  * Reentrancy: Reentrant.
  * Ownership: Caller owns Status; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_GetGlobalStatus(WdgM_GlobalStatusType *Status);
+WDGM_SEC_CODE Std_ReturnType WdgM_GetGlobalStatus(WdgM_GlobalStatusType *Status);
 
 /** Instruct all configured watchdogs to stop triggering immediately (SWS_WdgM_00264).
  * @par Return
@@ -325,7 +326,7 @@ WDGM_CODE Std_ReturnType WdgM_GetGlobalStatus(WdgM_GlobalStatusType *Status);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-WDGM_CODE void WdgM_PerformReset(void);
+WDGM_SEC_CODE void WdgM_PerformReset(void);
 
 /** Return the identifier of the first SE that entered EXPIRED status (SWS_WdgM_00346).
  * @param[out] SEID Caller-owned destination written only when an SE has expired.
@@ -335,7 +336,7 @@ WDGM_CODE void WdgM_PerformReset(void);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns SEID; no pointer is retained.
  */
-WDGM_CODE Std_ReturnType WdgM_GetFirstExpiredSEID(WdgM_SupervisedEntityIdType *SEID);
+WDGM_SEC_CODE Std_ReturnType WdgM_GetFirstExpiredSEID(WdgM_SupervisedEntityIdType *SEID);
 
 /** Run one cyclic supervision evaluation and refresh or stop watchdogs (SWS_WdgM_00159).
  * @par Return
@@ -345,7 +346,7 @@ WDGM_CODE Std_ReturnType WdgM_GetFirstExpiredSEID(WdgM_SupervisedEntityIdType *S
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-WDGM_CODE void WdgM_MainFunction(void);
+WDGM_SEC_CODE void WdgM_MainFunction(void);
 
 #define WDGM_STOP_SEC_CODE
 #include "WdgM_MemMap.h"

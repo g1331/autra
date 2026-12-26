@@ -126,7 +126,7 @@ Advisory，类型、内容、地址存活期、唯一初始化及原始诊断保
 
 | 规则 | 精确范围 | 映射及消费／控制 | 原授权 |
 | --- | --- | --- | --- |
-| MISRA C:2012 Rule 8.9 | `generated/src/Ecu_RuntimeConfig.c` 中 `ecu_can_driver` | 标准／用户行 279、组件行 281、无诊断行 266；SWS_MemMap_00003／00018／00023，PDF36–37。CONFIG_DATA_PREBUILD_UNSPECIFIED；Ecu_StackBootstrap → Can_Init。shape=`static const Can_ConfigType ecu_can_driver RTE_Can_CONFIG_DATA_PREBUILD_UNSPECIFIED = {NULL_PTR};`；源行与相邻 MR12 由当前已封存生成字节核查。 | 维护者 编排者 2026-11-17 的[本批有界决定](https://github.com/g1331/autra/issues/514#issuecomment-6937675403)，ADR 0023；独立复核归本批 PR |
+| MISRA C:2012 Rule 8.9 | `generated/src/Ecu_RuntimeConfig.c` 中 `ecu_can_driver` | 标准／用户行 279、组件行 281、无诊断行 266；SWS_MemMap_00003／00018／00023，PDF36–37。CONFIG_DATA_PREBUILD_UNSPECIFIED；Ecu_StackBootstrap → Can_Init。shape=`static const Can_ConfigType ecu_can_driver RTE_Can_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = {NULL_PTR};`；源行与相邻 MR12 由当前已封存生成字节核查。 | 维护者 编排者 2026-11-17 的[本批有界决定](https://github.com/g1331/autra/issues/514#issuecomment-6937675403)，ADR 0023；独立复核归本批 PR |
 
 同次改名的 `ecu_comm_users` 由 `comm_config` 的文件作用域初始化直接引用，继而经
 ComM_Init 保存到模式配置。标识符的实际引用包含函数外初始化，R8.9 的单函数条件

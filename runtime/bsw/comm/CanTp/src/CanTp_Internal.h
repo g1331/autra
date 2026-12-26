@@ -46,7 +46,7 @@
  * TRUE means that epoch's main function is still pending; FALSE ends the receive call.
  * It supplies ordering only, without a clock or a change to standard CanTp callbacks.
  */
-CANTP_CODE void Ecu_CanTpReceptionBeforeMain(boolean pending);
+CANTP_SEC_CODE void Ecu_CanTpReceptionBeforeMain(boolean pending);
 
 #define CANTP_STOP_SEC_CODE
 #include "CanTp_MemMap.h"

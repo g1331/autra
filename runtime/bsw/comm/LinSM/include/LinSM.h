@@ -133,7 +133,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The module borrows ConfigPtr and its channel array.
  */
-LINSM_CODE void LinSM_Init(const LinSM_ConfigType *ConfigPtr);
+LINSM_SEC_CODE void LinSM_Init(const LinSM_ConfigType *ConfigPtr);
 
 /** Return the version information of the LinSM module (SWS_LinSM_00117).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -144,7 +144,7 @@ LINSM_CODE void LinSM_Init(const LinSM_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-LINSM_CODE void LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo);
+LINSM_SEC_CODE void LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Advance confirmation timeout timers and retry timed-out LinIf requests (SWS_LinSM_00156).
  * @par Return
@@ -154,7 +154,7 @@ LINSM_CODE void LinSM_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-LINSM_CODE void LinSM_MainFunction(void);
+LINSM_SEC_CODE void LinSM_MainFunction(void);
 
 /** Request a ComM communication mode transition for a LIN network (SWS_LinSM_00126).
  * @param[in] network Configured LIN network handle.
@@ -165,7 +165,7 @@ LINSM_CODE void LinSM_MainFunction(void);
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE Std_ReturnType LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode);
+LINSM_SEC_CODE Std_ReturnType LinSM_RequestComMode(NetworkHandleType network, ComM_ModeType mode);
 
 /** Query the current ComM communication mode of a LIN network (SWS_LinSM_00122).
  * @param[in] network Configured LIN network handle.
@@ -176,7 +176,7 @@ LINSM_CODE Std_ReturnType LinSM_RequestComMode(NetworkHandleType network, ComM_M
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LINSM_CODE Std_ReturnType LinSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *mode);
+LINSM_SEC_CODE Std_ReturnType LinSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *mode);
 
 /** Request a master schedule table change on a LIN network in FULL_COM (SWS_LinSM_00113).
  * @param[in] network Configured LIN network handle.
@@ -187,7 +187,7 @@ LINSM_CODE Std_ReturnType LinSM_GetCurrentComMode(NetworkHandleType network, Com
  * Reentrancy: Reentrant for different networks.
  * Ownership: None.
  */
-LINSM_CODE Std_ReturnType LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule);
+LINSM_SEC_CODE Std_ReturnType LinSM_ScheduleRequest(NetworkHandleType network, LinIf_SchHandleType schedule);
 
 /** Read a snapshot of a configured LIN network's LinSM state.
  * @param[in] network Configured LIN network handle.
@@ -198,7 +198,7 @@ LINSM_CODE Std_ReturnType LinSM_ScheduleRequest(NetworkHandleType network, LinIf
  * Reentrancy: Reentrant.
  * Ownership: Copies state into caller storage; no pointer is retained.
  */
-LINSM_CODE Std_ReturnType LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state);
+LINSM_SEC_CODE Std_ReturnType LinSM_GetChannelState(NetworkHandleType network, LinSM_ChannelDiagStateType *state);
 
 #define LINSM_STOP_SEC_CODE
 #include "LinSM_MemMap.h"

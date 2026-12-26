@@ -124,7 +124,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The linked Nm_Config has static lifetime.
  */
-NM_CODE void Nm_Init(const Nm_ConfigType *ConfigPtr);
+NM_SEC_CODE void Nm_Init(const Nm_ConfigType *ConfigPtr);
 
 /** Start the configured bus NM without a local request.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -134,7 +134,7 @@ NM_CODE void Nm_Init(const Nm_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_PassiveStartUp(NetworkHandleType NetworkHandle);
+NM_SEC_CODE Std_ReturnType Nm_PassiveStartUp(NetworkHandleType NetworkHandle);
 
 /** Retain active communication on the configured bus NM.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -144,7 +144,7 @@ NM_CODE Std_ReturnType Nm_PassiveStartUp(NetworkHandleType NetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_NetworkRequest(NetworkHandleType NetworkHandle);
+NM_SEC_CODE Std_ReturnType Nm_NetworkRequest(NetworkHandleType NetworkHandle);
 
 /** Release the active request on the configured bus NM.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -154,7 +154,7 @@ NM_CODE Std_ReturnType Nm_NetworkRequest(NetworkHandleType NetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle);
+NM_SEC_CODE Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle);
 
 /** Copy the last accepted NM PDU.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -165,7 +165,7 @@ NM_CODE Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle);
  * Reentrancy: Reentrant.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData);
+NM_SEC_CODE Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData);
 
 /** Read the sender of the last accepted NM PDU.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -176,7 +176,7 @@ NM_CODE Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmP
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
+NM_SEC_CODE Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
 
 /** Read the configured local node identifier.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -187,7 +187,7 @@ NM_CODE Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle, uin
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
+NM_SEC_CODE Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
 
 /** Request Repeat Message transmission on an active channel.
  * @param[in] NetworkHandle Configured ComM channel handle.
@@ -197,7 +197,7 @@ NM_CODE Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle);
+NM_SEC_CODE Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle);
 
 /** Forward received NM activity on a sleeping network to ComM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -208,7 +208,7 @@ NM_CODE Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE void Nm_NetworkStartIndication(NetworkHandleType nmNetworkHandle);
+NM_SEC_CODE void Nm_NetworkStartIndication(NetworkHandleType nmNetworkHandle);
 
 /** Indicate entry to Network Mode to ComM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -219,7 +219,7 @@ NM_CODE void Nm_NetworkStartIndication(NetworkHandleType nmNetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE void Nm_NetworkMode(NetworkHandleType nmNetworkHandle);
+NM_SEC_CODE void Nm_NetworkMode(NetworkHandleType nmNetworkHandle);
 
 /** Indicate entry to Prepare Bus-Sleep Mode to ComM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -230,7 +230,7 @@ NM_CODE void Nm_NetworkMode(NetworkHandleType nmNetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE void Nm_PrepareBusSleepMode(NetworkHandleType nmNetworkHandle);
+NM_SEC_CODE void Nm_PrepareBusSleepMode(NetworkHandleType nmNetworkHandle);
 
 /** Indicate entry to Bus-Sleep Mode to ComM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -241,7 +241,7 @@ NM_CODE void Nm_PrepareBusSleepMode(NetworkHandleType nmNetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle);
+NM_SEC_CODE void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle);
 
 /** Read the state and mode of the configured bus NM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -253,7 +253,8 @@ NM_CODE void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE Std_ReturnType Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
+NM_SEC_CODE Std_ReturnType
+Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
 
 /** Publish an NM transmit confirmation timeout through the ECU runtime tracer.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
@@ -264,7 +265,7 @@ NM_CODE Std_ReturnType Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateTy
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-NM_CODE void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle);
+NM_SEC_CODE void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle);
 
 /** Disable NM transmission for CommunicationControl.
  * @param[in] NetworkHandle Configured NM network.
@@ -274,7 +275,7 @@ NM_CODE void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle);
  * Reentrancy: reentrant for different channels.
  * Ownership: None.
  */
-NM_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHandle);
+NM_SEC_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHandle);
 
 /** Enable NM transmission for CommunicationControl.
  * @param[in] NetworkHandle Configured NM network.
@@ -284,7 +285,7 @@ NM_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHandle);
  * Reentrancy: reentrant for different channels.
  * Ownership: None.
  */
-NM_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle);
+NM_SEC_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle);
 
 /** Record remote silence.
  * @param[in] nmChannelHandle Configured ComM channel.
@@ -295,7 +296,7 @@ NM_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle);
+NM_SEC_CODE void Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle);
 
 /** Clear remote silence.
  * @param[in] nmChannelHandle Configured ComM channel.
@@ -306,7 +307,7 @@ NM_CODE void Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle);
+NM_SEC_CODE void Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle);
 
 /** Record the peer sleep request.
  * @param[in] nmChannelHandle Configured ComM channel.
@@ -317,7 +318,7 @@ NM_CODE void Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandle);
+NM_SEC_CODE void Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandle);
 
 /** Withdraw the peer sleep request.
  * @param[in] nmChannelHandle Configured ComM channel.
@@ -328,7 +329,7 @@ NM_CODE void Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle);
+NM_SEC_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle);
 
 /** Deliver a filtered car wakeup request.
  * @param[in] nmChannelHandle Configured ComM channel.
@@ -339,7 +340,7 @@ NM_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle)
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle);
+NM_SEC_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle);
 
 /** Filter received requests and collect external PNC activity.
  * @param[in] NetworkHandle Configured ComM channel.
@@ -352,7 +353,7 @@ NM_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_PncBitVectorRxIndication(
+NM_SEC_CODE void Nm_PncBitVectorRxIndication(
     NetworkHandleType NetworkHandle,
     const uint8      *PncBitVectorPtr,
     boolean          *RelevantPncRequestDetectedPtr);
@@ -367,7 +368,7 @@ NM_CODE void Nm_PncBitVectorRxIndication(
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 *PncBitVectorPtr);
+NM_SEC_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 *PncBitVectorPtr);
 
 /** Settle the vector associated with a transmission.
  * @param[in] NetworkHandle Configured ComM channel.
@@ -380,7 +381,7 @@ NM_CODE void Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void
+NM_SEC_CODE void
 Nm_PncBitVectorTxConfirmation(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr, Std_ReturnType result);
 
 /** Replace the internal PNC request vector.
@@ -393,7 +394,7 @@ Nm_PncBitVectorTxConfirmation(NetworkHandleType NetworkHandle, const uint8 *PncB
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-NM_CODE void Nm_UpdateIRA(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr);
+NM_SEC_CODE void Nm_UpdateIRA(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr);
 
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"

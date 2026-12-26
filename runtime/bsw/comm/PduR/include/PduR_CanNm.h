@@ -53,7 +53,7 @@
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: None.
  */
-PDUR_CODE void PduR_CanNmTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+PDUR_SEC_CODE void PduR_CanNmTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 /** Ask the upper callback to fill the lower buffer (SWS_PduR_00369).
  * @param[in] TxPduId A configured lower Tx handle.
@@ -66,7 +66,7 @@ PDUR_CODE void PduR_CanNmTxConfirmation(PduIdType TxPduId, Std_ReturnType result
  * for the same PDU ID. Ownership: No pointer is retained; the destination callback defines writes
  * on success or refusal.
  */
-PDUR_CODE Std_ReturnType PduR_CanNmTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE Std_ReturnType PduR_CanNmTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

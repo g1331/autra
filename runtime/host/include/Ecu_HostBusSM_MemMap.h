@@ -27,7 +27,7 @@
 #error "Nested Ecu_HostBusSM memory section"
 #endif
 #define ECU_HOSTBUSSM_MEMMAP_VAR_ACTIVE
-#define ECU_HOSTBUSSM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define ECU_HOSTBUSSM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -35,7 +35,7 @@
 #error "Unmatched Ecu_HostBusSM cleared-variable section"
 #endif
 #undef ECU_HOSTBUSSM_MEMMAP_VAR_ACTIVE
-#undef ECU_HOSTBUSSM_VAR_CLEARED
+#undef ECU_HOSTBUSSM_SEC_VAR_CLEARED
 #elif defined(ECU_HOSTBUSSM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECU_HOSTBUSSM_START_SEC_CODE
@@ -43,7 +43,7 @@
 #error "Nested Ecu_HostBusSM memory section"
 #endif
 #define ECU_HOSTBUSSM_MEMMAP_CODE_ACTIVE
-#define ECU_HOSTBUSSM_CODE MEMMAP_CODE(".text")
+#define ECU_HOSTBUSSM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(ECU_HOSTBUSSM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECU_HOSTBUSSM_STOP_SEC_CODE
@@ -51,7 +51,7 @@
 #error "Unmatched Ecu_HostBusSM code section"
 #endif
 #undef ECU_HOSTBUSSM_MEMMAP_CODE_ACTIVE
-#undef ECU_HOSTBUSSM_CODE
+#undef ECU_HOSTBUSSM_SEC_CODE
 #else
 #error "Ecu_HostBusSM_MemMap requires exactly one supported marker"
 #endif

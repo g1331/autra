@@ -25,7 +25,7 @@
 #error "Nested Crc memory section"
 #endif
 #define CRC_MEMMAP_CODE_ACTIVE
-#define CRC_CODE MEMMAP_CODE(".text")
+#define CRC_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(CRC_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CRC_STOP_SEC_CODE
@@ -33,7 +33,7 @@
 #error "Unmatched Crc code section"
 #endif
 #undef CRC_MEMMAP_CODE_ACTIVE
-#undef CRC_CODE
+#undef CRC_SEC_CODE
 #else
 #error "Crc_MemMap requires exactly one supported marker"
 #endif

@@ -94,7 +94,7 @@ static const EcuM_ConfigType test_config = {
 
 #define ECUM_START_SEC_CODE
 #include "EcuM_MemMap.h"
-ECUM_CODE const EcuM_ConfigType *
+ECUM_SEC_CODE const EcuM_ConfigType *
 EcuM_DeterminePbConfiguration(void)
 {
     return obs.pb_config;

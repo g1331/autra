@@ -49,7 +49,7 @@
 #define WDGIF_START_SEC_CODE
 #include "WdgIf_MemMap.h"
 
-static WDGIF_CODE const WdgIf_DeviceType *
+static WDGIF_SEC_CODE const WdgIf_DeviceType *
 wdgif_find_device(uint8 device_index)
 {
     const WdgIf_DeviceType *found = NULL_PTR;
@@ -67,7 +67,7 @@ wdgif_find_device(uint8 device_index)
     return found;
 }
 
-static WDGIF_CODE void
+static WDGIF_SEC_CODE void
 wdgif_report_det(uint8 api_id, uint8 error_id)
 {
     if (WdgIf_Config.dev_error_detect == TRUE)
@@ -80,7 +80,7 @@ wdgif_report_det(uint8 api_id, uint8 error_id)
  *  [05] PUBLIC API
  * ============================================================================ */
 
-WDGIF_CODE void
+WDGIF_SEC_CODE void
 WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
 {
     if (VersionInfoPtr == NULL_PTR)
@@ -97,7 +97,7 @@ WdgIf_GetVersionInfo(Std_VersionInfoType *VersionInfoPtr)
     }
 }
 
-WDGIF_CODE Std_ReturnType
+WDGIF_SEC_CODE Std_ReturnType
 WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMode)
 {
     Std_ReturnType          status = E_NOT_OK;
@@ -113,7 +113,7 @@ WdgIf_SetMode(uint8 DeviceIndex, WdgIf_ModeType WdgMode)
     return status;
 }
 
-WDGIF_CODE void
+WDGIF_SEC_CODE void
 WdgIf_SetTriggerCondition(uint8 DeviceIndex, uint16 Timeout)
 {
     const WdgIf_DeviceType *device = wdgif_find_device(DeviceIndex);

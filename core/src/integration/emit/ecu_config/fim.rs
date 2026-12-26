@@ -53,10 +53,10 @@ typedef struct
 
 {data}#define FIM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const boolean FiM_Triggered;
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT];
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT];
-extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LINK_COUNT];
+extern FIM_SEC_CONFIG_DATA const boolean FiM_Triggered;
+extern FIM_SEC_CONFIG_DATA const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT];
+extern FIM_SEC_CONFIG_DATA const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT];
+extern FIM_SEC_CONFIG_DATA const FiM_LinkType FiM_Links[FIM_LINK_COUNT];
 #define FIM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
 "#,
@@ -101,17 +101,17 @@ extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LIN
         })
         .collect();
     let events_def = c_layout::initializer(
-        "FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT]",
+        "FIM_SEC_CONFIG_DATA const Dem_EventIdType FiM_Events[FIM_EVENT_COUNT]",
         "",
         &event_items,
     );
     let funcs_def = c_layout::initializer(
-        "FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT]",
+        "FIM_SEC_CONFIG_DATA const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT]",
         "",
         &func_items,
     );
     let links_def = c_layout::initializer(
-        "FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LINK_COUNT]",
+        "FIM_SEC_CONFIG_DATA const FiM_LinkType FiM_Links[FIM_LINK_COUNT]",
         "",
         &link_rows,
     );
@@ -120,7 +120,7 @@ extern FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const FiM_LinkType FiM_Links[FIM_LIN
 
 {data}#define FIM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "FiM_MemMap.h"
-FIM_CONFIG_DATA_PREBUILD_UNSPECIFIED const boolean FiM_Triggered = {triggered};
+FIM_SEC_CONFIG_DATA const boolean FiM_Triggered = {triggered};
 {events_def}
 {funcs_def}
 {links_def}

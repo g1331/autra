@@ -195,7 +195,7 @@ pub(super) fn append_diagnostic_transport_config(
         config_callbacks(
             config,
             "Dcm",
-            "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state);\n",
+            "static RTE_Dcm_SEC_CODE void Ecu_DcmAuthenticationMode(uint8 state);\n",
         );
         config_data(
             config,
@@ -306,14 +306,14 @@ fn append_uds(
                     "Dcm_NegativeResponseCodeType *error".into(),
                 ];
                 let prototype = c_layout::signature(
-                    "static RTE_Dcm_CODE Std_ReturnType",
+                    "static RTE_Dcm_SEC_CODE Std_ReturnType",
                     &adapter,
                     &params,
                     ";",
                     true,
                 );
                 let signature = c_layout::signature(
-                    "static RTE_Dcm_CODE Std_ReturnType",
+                    "static RTE_Dcm_SEC_CODE Std_ReturnType",
                     &adapter,
                     &params,
                     "",
@@ -576,7 +576,7 @@ void {prefix}_TpTxConfirmation(PduIdType id, Std_ReturnType result);
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: Keep bytes available until confirmation or refusal.
  */
-PDUR_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 "#
     ));
     for (direction, enabled) in [
@@ -633,11 +633,11 @@ PDUR_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType TxPduId, const PduInfoT
  * Reentrancy: Reentrant for different PDUs.
  * Ownership: Release the transfer buffer on the final callback.
  */
-PDUR_CODE Std_ReturnType {symbol}(PduIdType {pdu}PduId);
+PDUR_SEC_CODE Std_ReturnType {symbol}(PduIdType {pdu}PduId);
 "#
         ));
         tables.push_str(&format!(
-            "extern const PduR_CancelRouteType {table}[PDUR_CDD_CHANNEL_COUNT] RTE_PduR_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n"
+            "extern const PduR_CancelRouteType {table}[PDUR_CDD_CHANNEL_COUNT] RTE_PduR_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n"
         ));
     }
     functions.push_str(&c_layout::section("PDUR", "PduR", "CODE", false));

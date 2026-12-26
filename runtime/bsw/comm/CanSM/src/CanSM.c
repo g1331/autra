@@ -170,12 +170,12 @@ typedef struct
 
 #define CANSM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h"
-static CANSM_VAR_CLEARED const CanSM_ConfigType *sm_config; /**< Selected at startup. */
-static CANSM_VAR_CLEARED CanSM_StateType
+static CANSM_SEC_VAR_CLEARED const CanSM_ConfigType *sm_config; /**< Selected at startup. */
+static CANSM_SEC_VAR_CLEARED CanSM_StateType
     sm_states[CANSM_NETWORK_CAPACITY]; /**< CANSM_STATE protects all fields; Init resets. */
 /** CANSM_STATE protects controller records and ECU mode. Init clears both. */
-static CANSM_VAR_CLEARED CanSM_ControllerType sm_controllers[CANSM_CONTROLLER_CAPACITY];
-static CANSM_VAR_CLEARED boolean              sm_passive; /**< CANSM_STATE protects ECU passive mode, reset by Init. */
+static CANSM_SEC_VAR_CLEARED CanSM_ControllerType sm_controllers[CANSM_CONTROLLER_CAPACITY];
+static CANSM_SEC_VAR_CLEARED boolean sm_passive; /**< CANSM_STATE protects ECU passive mode, reset by Init. */
 #define CANSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanSM_MemMap.h"
 
@@ -192,7 +192,7 @@ static CANSM_VAR_CLEARED boolean              sm_passive; /**< CANSM_STATE prote
 
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Report(uint8 service, uint8 error)
 {
     if ((CANSM_DEV_ERROR_DETECT == STD_ON) && (error != 0u))
@@ -202,7 +202,7 @@ CanSM_Report(uint8 service, uint8 error)
 }
 
 /* Caller holds CANSM_STATE. Resolve the controller and its owner in one lookup. */
-static CANSM_CODE uint16
+static CANSM_SEC_CODE uint16
 CanSM_Network(uint8 handle, uint16 *controller, uint8 *error)
 {
     uint16 slot = CANSM_NETWORK_CAPACITY;
@@ -247,7 +247,7 @@ CanSM_Network(uint8 handle, uint16 *controller, uint8 *error)
     return slot;
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Event(const CanSM_NetworkType *net, Dem_EventIdType event, Dem_EventStatusType status)
 {
     if ((net->report != NULL_PTR) && (event != 0u))
@@ -260,7 +260,7 @@ CanSM_Event(const CanSM_NetworkType *net, Dem_EventIdType event, Dem_EventStatus
 }
 
 /* Record the request before calling CanIf, which can indicate synchronously. */
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_RequestController(
     const CanSM_ConfigType  *cfg,
     const CanSM_NetworkType *net,
@@ -329,7 +329,7 @@ CanSM_RequestController(
     return reached;
 }
 
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_Controllers(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, Can_ControllerStateType mode)
 {
     boolean done = TRUE;
@@ -343,7 +343,7 @@ CanSM_Controllers(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, Can
     return done;
 }
 
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_Pdu(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanIf_PduModeType mode)
 {
     boolean done = TRUE;
@@ -357,7 +357,7 @@ CanSM_Pdu(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanIf_PduMo
     return done;
 }
 
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_Baud(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, uint16 baud)
 {
     boolean done = TRUE;
@@ -371,7 +371,7 @@ CanSM_Baud(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, uint16 bau
     return done;
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Phase(CanSM_StateType *state, CanSM_PhaseType phase)
 {
     SchM_Enter_CanSM_CANSM_STATE();
@@ -379,7 +379,7 @@ CanSM_Phase(CanSM_StateType *state, CanSM_PhaseType phase)
     SchM_Exit_CanSM_CANSM_STATE();
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Online(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state, boolean recovered)
 {
     SchM_Enter_CanSM_CANSM_STATE();
@@ -413,7 +413,7 @@ CanSM_Online(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_St
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Silent(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state)
 {
     BswM_CanSM_CurrentState(net->network, CANSM_BSWM_SILENT_COMMUNICATION);
@@ -429,7 +429,7 @@ CanSM_Silent(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_St
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Fault(const CanSM_NetworkType *net, CanSM_StateType *state, uint8 faults)
 {
     SchM_Enter_CanSM_CANSM_STATE();
@@ -466,7 +466,7 @@ CanSM_Fault(const CanSM_NetworkType *net, CanSM_StateType *state, uint8 faults)
     SchM_Exit_CanSM_CANSM_STATE();
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Check(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state, uint32 remaining)
 {
     boolean passed = remaining == 0u;
@@ -491,7 +491,7 @@ CanSM_Check(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_Sta
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_No(const CanSM_NetworkType *net, CanSM_StateType *state)
 {
     SchM_Enter_CanSM_CANSM_STATE();
@@ -506,7 +506,7 @@ CanSM_No(const CanSM_NetworkType *net, CanSM_StateType *state)
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Transition(
     const CanSM_ConfigType  *cfg,
     const CanSM_NetworkType *net,
@@ -561,7 +561,7 @@ CanSM_Transition(
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Recover(
     const CanSM_ConfigType  *cfg,
     const CanSM_NetworkType *net,
@@ -612,7 +612,7 @@ CanSM_Recover(
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Restart(
     const CanSM_ConfigType  *cfg,
     const CanSM_NetworkType *net,
@@ -680,7 +680,7 @@ CanSM_Restart(
 }
 
 /* SWS_CanSM_00472–00479, 00483–00486. Only the main function advances the phase. */
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Transceiver(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state)
 {
     const CanSM_TransceiverType *binding = net->transceiver;
@@ -737,7 +737,7 @@ CanSM_Transceiver(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, Can
     }
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_Step(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_StateType *state, const CanSM_StateType *s)
 {
     switch (s->phase)
@@ -789,14 +789,14 @@ CanSM_Step(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_Stat
 }
 
 /* SWS_CanSM_00500, 00600: late faults during shutdown must not reset mode waits. */
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_BusOffActive(CanSM_PhaseType phase)
 {
     return (phase != CANSM_NO) && (phase != CANSM_SHUTDOWN) && (phase != CANSM_SLEEP) && (phase != CANSM_NORMAL) &&
         (phase != CANSM_STANDBY) && (phase != CANSM_PRE_FULL) && (phase != CANSM_WAKE) && (phase != CANSM_START);
 }
 
-static CANSM_CODE void
+static CANSM_SEC_CODE void
 CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot)
 {
     CanSM_StateType         *state = &sm_states[slot];
@@ -833,7 +833,7 @@ CanSM_RunNetwork(const CanSM_ConfigType *cfg, uint16 slot)
 }
 
 /* SWS_CanSM_00399, SWS_CanSM_00400. Require an unambiguous network for each bound transceiver ID. */
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_ValidTransceiver(const CanSM_NetworkType *networks, uint16 index)
 {
     const CanSM_TransceiverType *trcv  = networks[index].transceiver;
@@ -846,7 +846,7 @@ CanSM_ValidTransceiver(const CanSM_NetworkType *networks, uint16 index)
     return valid;
 }
 
-static CANSM_CODE boolean
+static CANSM_SEC_CODE boolean
 CanSM_Valid(const CanSM_ConfigType *cfg)
 {
     boolean valid = (cfg != NULL_PTR) && (cfg->network_count == CANSM_NETWORK_CAPACITY) &&
@@ -877,7 +877,7 @@ CanSM_Valid(const CanSM_ConfigType *cfg)
 
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_Init(const CanSM_ConfigType *ConfigPtr)
 {
     if (!CanSM_Valid(ConfigPtr))
@@ -901,7 +901,7 @@ CanSM_Init(const CanSM_ConfigType *ConfigPtr)
     }
 }
 
-CANSM_CODE Std_ReturnType
+CANSM_SEC_CODE Std_ReturnType
 CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode)
 {
     uint8          error  = 0u;
@@ -924,7 +924,7 @@ CanSM_RequestComMode(NetworkHandleType network, ComM_ModeType comm_mode)
     return result;
 }
 
-CANSM_CODE Std_ReturnType
+CANSM_SEC_CODE Std_ReturnType
 CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr)
 {
     uint8 error = 0u;
@@ -946,7 +946,7 @@ CanSM_GetCurrentComMode(NetworkHandleType network, ComM_ModeType *comm_mode_ptr)
     return (error == 0u) ? E_OK : E_NOT_OK;
 }
 
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode)
 {
     uint8  error = 0u;
@@ -981,7 +981,7 @@ CanSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType Contr
 }
 
 /* SWS_CanSM_00400, 00401, 00417, 00418. Caller holds CANSM_STATE. */
-static CANSM_CODE uint16
+static CANSM_SEC_CODE uint16
 CanSM_TrcvNetwork(uint8 id, uint8 *error)
 {
     uint16 slot = CANSM_NETWORK_CAPACITY;
@@ -1006,7 +1006,7 @@ CanSM_TrcvNetwork(uint8 id, uint8 *error)
     return slot;
 }
 
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode)
 {
     uint8 error;
@@ -1027,7 +1027,7 @@ CanSM_TransceiverModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType Transc
     CanSM_Report(CANSM_SID_TRCV, error);
 }
 
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver)
 {
     /* SWS_CanSM_00416: a non-PN network never issues a wake flag request. */
@@ -1038,7 +1038,7 @@ CanSM_CheckTransceiverWakeFlagIndication(uint8 Transceiver)
     CanSM_Report(CANSM_SID_CHECK_WUF, error);
 }
 
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_ControllerBusOff(uint8 ControllerId)
 {
     uint8  error    = 0u;
@@ -1079,7 +1079,7 @@ CanSM_ControllerBusOff(uint8 ControllerId)
     }
 }
 
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_MainFunction(void)
 {
     SchM_Enter_CanSM_CANSM_STATE();
@@ -1094,7 +1094,7 @@ CanSM_MainFunction(void)
     }
 }
 
-CANSM_CODE Std_ReturnType
+CANSM_SEC_CODE Std_ReturnType
 CanSM_GetBusOffCount(NetworkHandleType network, uint8 *count)
 {
     uint8 error = 0u;
@@ -1115,7 +1115,7 @@ CanSM_GetBusOffCount(NetworkHandleType network, uint8 *count)
     CanSM_Report(CANSM_SID_GET_BOR_COUNT, error);
     return (error == 0u) ? E_OK : E_NOT_OK;
 }
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_DeInit(void)
 {
     uint8 error = 0u;
@@ -1142,7 +1142,7 @@ CanSM_DeInit(void)
     CanSM_Report(CANSM_SID_DEINIT, error);
 }
 
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_TxTimeoutException(NetworkHandleType Channel)
 {
     uint8 error = 0u;
@@ -1162,7 +1162,7 @@ CanSM_TxTimeoutException(NetworkHandleType Channel)
 #if (CANSM_SET_BAUDRATE_API == STD_ON)
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
-CANSM_CODE Std_ReturnType
+CANSM_SEC_CODE Std_ReturnType
 CanSM_SetBaudrate(NetworkHandleType Network, uint16 BaudRateConfigID)
 {
     uint8          error  = 0u;
@@ -1186,7 +1186,7 @@ CanSM_SetBaudrate(NetworkHandleType Network, uint16 BaudRateConfigID)
 #if (CANSM_TX_OFFLINE_ACTIVE_SUPPORT == STD_ON)
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
-CANSM_CODE Std_ReturnType
+CANSM_SEC_CODE Std_ReturnType
 CanSM_SetEcuPassive(boolean CanSM_Passive)
 {
     Std_ReturnType result = E_OK;
@@ -1234,7 +1234,7 @@ CanSM_SetEcuPassive(boolean CanSM_Passive)
 #if (CANSM_PNC_SUPPORT == STD_ON)
 #define CANSM_START_SEC_CODE
 #include "CanSM_MemMap.h"
-CANSM_CODE void
+CANSM_SEC_CODE void
 CanSM_ConfirmCtrlPnAvailability(uint8 ControllerId)
 {
     uint8             error   = 0u;

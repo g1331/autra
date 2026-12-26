@@ -72,7 +72,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-WDG_CODE void Wdg_HostAdvanceMs(uint32 ElapsedMs);
+WDG_SEC_CODE void Wdg_HostAdvanceMs(uint32 ElapsedMs);
 
 /** Read an atomic snapshot of the virtual watchdog state.
  * @param[out] StatePtr Caller-owned storage populated on success.
@@ -82,7 +82,7 @@ WDG_CODE void Wdg_HostAdvanceMs(uint32 ElapsedMs);
  * Reentrancy: Reentrant.
  * Ownership: Copies state into StatePtr; no pointer is retained.
  */
-WDG_CODE Std_ReturnType Wdg_HostGetState(Wdg_HostStateType *StatePtr);
+WDG_SEC_CODE Std_ReturnType Wdg_HostGetState(Wdg_HostStateType *StatePtr);
 
 #define WDG_STOP_SEC_CODE
 #include "Wdg_MemMap.h"

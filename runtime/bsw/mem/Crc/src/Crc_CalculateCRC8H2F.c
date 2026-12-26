@@ -46,7 +46,7 @@
 #if (CRC_8H2F_MODE == CRC_TABLE)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint8
+CRC_SEC_CODE uint8
 Crc_CalculateCRC8H2F(const uint8 *DataPtr, uint32 Length, uint8 StartValue8H2F, boolean IsFirstCall)
 {
     uint32 crc = IsFirstCall ? 0xFFu : ((uint32)StartValue8H2F ^ 0xFFu);
@@ -83,7 +83,7 @@ Crc_CalculateCRC8H2F(const uint8 *DataPtr, uint32 Length, uint8 StartValue8H2F, 
 #elif (CRC_8H2F_MODE == CRC_RUNTIME)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint8
+CRC_SEC_CODE uint8
 Crc_CalculateCRC8H2F(const uint8 *DataPtr, uint32 Length, uint8 StartValue8H2F, boolean IsFirstCall)
 {
     uint32 crc = IsFirstCall ? 0xFFu : ((uint32)StartValue8H2F ^ 0xFFu);

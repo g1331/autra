@@ -105,12 +105,12 @@ pub(super) fn emit(
         ]));
     }
     let channels_table = c_layout::initializer(
-        "static const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ChannelConfigType gpt_channels[GPT_CHANNEL_COUNT]",
+        "static const GPT_SEC_CONFIG_DATA Gpt_ChannelConfigType gpt_channels[GPT_CHANNEL_COUNT]",
         "",
         &rows,
     );
     let gpt_config = c_layout::initializer(
-        "const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ConfigType Gpt_Config",
+        "const GPT_SEC_CONFIG_DATA Gpt_ConfigType Gpt_Config",
         "",
         &[
             c_layout::Item::Value("gpt_channels".into()),
@@ -135,7 +135,7 @@ pub(super) fn emit(
  * Reentrancy: Dependent on bound notification consumer.
  * Ownership: No caller storage is retained.
  */
-GPT_CODE void {symbol}(void);
+GPT_SEC_CODE void {symbol}(void);
 "#
             ));
         }
@@ -146,7 +146,7 @@ GPT_CODE void {symbol}(void);
         r#"{includes}#include "Gpt.h"
 #include "MemMap_Version.h"
 {versions}{checks}{macros}{data}{config_start}/** Selected immutable GPT driver configuration. */
-extern const GPT_CONFIG_DATA_PREBUILD_UNSPECIFIED Gpt_ConfigType Gpt_Config;
+extern const GPT_SEC_CONFIG_DATA Gpt_ConfigType Gpt_Config;
 {config_stop}{functions}"#,
         includes = c_layout::banner("Includes"),
         versions = c_layout::banner("Version Checks"),

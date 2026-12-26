@@ -135,7 +135,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows the configuration, image and optional path.
  */
-FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr);
+FLS_SEC_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr);
 
 /** Queue an erase of one or more whole sectors.
  * @param[in] TargetAddress Aligned sector offset.
@@ -146,7 +146,7 @@ FLS_CODE void Fls_Init(const Fls_ConfigType *ConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller buffer is retained.
  */
-FLS_CODE Std_ReturnType Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType Length);
+FLS_SEC_CODE Std_ReturnType Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType Length);
 
 /** Queue programming without erasing any bytes.
  * @param[in] TargetAddress Aligned page offset.
@@ -158,7 +158,8 @@ FLS_CODE Std_ReturnType Fls_Erase(Fls_AddressType TargetAddress, Fls_LengthType 
  * Reentrancy: Non-reentrant.
  * Ownership: The source stays readable and stable until the job terminates.
  */
-FLS_CODE Std_ReturnType Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length);
+FLS_SEC_CODE Std_ReturnType
+Fls_Write(Fls_AddressType TargetAddress, const uint8 *SourceAddressPtr, Fls_LengthType Length);
 
 /** Queue a copy from flash into caller memory.
  * @param[in] SourceAddress Byte offset.
@@ -170,7 +171,7 @@ FLS_CODE Std_ReturnType Fls_Write(Fls_AddressType TargetAddress, const uint8 *So
  * Reentrancy: Non-reentrant.
  * Ownership: The destination stays writable until the job terminates.
  */
-FLS_CODE Std_ReturnType Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length);
+FLS_SEC_CODE Std_ReturnType Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAddressPtr, Fls_LengthType Length);
 
 /** Queue a comparison against caller memory.
  * @param[in] SourceAddress Byte offset.
@@ -182,7 +183,7 @@ FLS_CODE Std_ReturnType Fls_Read(Fls_AddressType SourceAddress, uint8 *TargetAdd
  * Reentrancy: Non-reentrant.
  * Ownership: The reference stays readable and stable until the job terminates.
  */
-FLS_CODE Std_ReturnType
+FLS_SEC_CODE Std_ReturnType
 Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_LengthType Length);
 
 /** Queue verification of the erased value over a flash interval.
@@ -194,7 +195,7 @@ Fls_Compare(Fls_AddressType SourceAddress, const uint8 *TargetAddressPtr, Fls_Le
  * Reentrancy: Non-reentrant.
  * Ownership: No caller buffer is retained.
  */
-FLS_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length);
+FLS_SEC_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_LengthType Length);
 
 /** Cancel the active job, deferring settlement if a step is in flight.
  * @par Return
@@ -206,7 +207,7 @@ FLS_CODE Std_ReturnType Fls_BlankCheck(Fls_AddressType TargetAddress, Fls_Length
  * returns. Terminal cancellation releases the buffer and invokes the error callback. Committed
  * writes and erases remain visible.
  */
-FLS_CODE void Fls_Cancel(void);
+FLS_SEC_CODE void Fls_Cancel(void);
 
 /** Observe the current module status.
  * @return MEMIF_UNINIT, MEMIF_IDLE or MEMIF_BUSY.
@@ -215,7 +216,7 @@ FLS_CODE void Fls_Cancel(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-FLS_CODE MemIf_StatusType Fls_GetStatus(void);
+FLS_SEC_CODE MemIf_StatusType Fls_GetStatus(void);
 
 /** Observe the result of the last accepted job.
  * @return The current job result, or MEMIF_JOB_FAILED with a DET report before initialization.
@@ -224,7 +225,7 @@ FLS_CODE MemIf_StatusType Fls_GetStatus(void);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-FLS_CODE MemIf_JobResultType Fls_GetJobResult(void);
+FLS_SEC_CODE MemIf_JobResultType Fls_GetJobResult(void);
 
 /** Select the byte budgets used in subsequent jobs.
  * @param[in] Mode Configured slow or fast operation.
@@ -235,7 +236,7 @@ FLS_CODE MemIf_JobResultType Fls_GetJobResult(void);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-FLS_CODE void Fls_SetMode(MemIf_ModeType Mode);
+FLS_SEC_CODE void Fls_SetMode(MemIf_ModeType Mode);
 
 /** Advance an active job by one bounded step.
  * @par Return
@@ -245,7 +246,7 @@ FLS_CODE void Fls_SetMode(MemIf_ModeType Mode);
  * Reentrancy: Non-reentrant.
  * Ownership: Completes and releases the job buffer before invoking the terminal notification.
  */
-FLS_CODE void Fls_MainFunction(void);
+FLS_SEC_CODE void Fls_MainFunction(void);
 
 #define FLS_STOP_SEC_CODE
 #include "Fls_MemMap.h"

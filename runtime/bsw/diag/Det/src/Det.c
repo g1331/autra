@@ -31,8 +31,8 @@
 
 #define DET_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h"
-static const Det_ConfigType *det_configuration DET_VAR_CLEARED; /**< DET_STATE; reset by Init. */
-static boolean det_ready                       DET_VAR_CLEARED; /**< DET_STATE; Init publishes configuration first. */
+static const Det_ConfigType *det_configuration DET_SEC_VAR_CLEARED; /**< DET_STATE; reset by Init. */
+static boolean det_ready DET_SEC_VAR_CLEARED; /**< DET_STATE; Init publishes configuration first. */
 #define DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h"
 
@@ -42,7 +42,7 @@ static boolean det_ready                       DET_VAR_CLEARED; /**< DET_STATE; 
 
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-static DET_CODE boolean
+static DET_SEC_CODE boolean
 Det_ValidConfig(const Det_ConfigType *ConfigPtr)
 {
     boolean valid = TRUE;
@@ -85,7 +85,7 @@ Det_ValidConfig(const Det_ConfigType *ConfigPtr)
 
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
-DET_CODE void
+DET_SEC_CODE void
 Det_Init(const Det_ConfigType *ConfigPtr)
 {
     SchM_Enter_Det_DET_STATE();
@@ -105,13 +105,13 @@ Det_Init(const Det_ConfigType *ConfigPtr)
     SchM_Exit_Det_DET_STATE();
 }
 
-DET_CODE void
+DET_SEC_CODE void
 Det_Start(void)
 {
     /* SWS_Det_00025 permits no action when startup storage is not selected. */
 }
 
-DET_CODE Std_ReturnType
+DET_SEC_CODE Std_ReturnType
 Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     const Det_ConfigType *config = NULL_PTR;
@@ -135,7 +135,7 @@ Det_ReportRuntimeError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 Err
 
 /* MR12 RULE 8.7 VIOLATION: the library export retains its original interface, state owner and error
  * controls. */
-DET_CODE Std_ReturnType
+DET_SEC_CODE Std_ReturnType
 Det_ReportError(uint16 ModuleId, uint8 InstanceId, uint8 ApiId, uint8 ErrorId)
 {
     const Det_ConfigType *config = NULL_PTR;

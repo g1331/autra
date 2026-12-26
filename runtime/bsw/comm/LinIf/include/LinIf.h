@@ -258,7 +258,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The module borrows ConfigPtr and its nested arrays.
  */
-LINIF_CODE void LinIf_Init(const LinIf_ConfigType *ConfigPtr);
+LINIF_SEC_CODE void LinIf_Init(const LinIf_ConfigType *ConfigPtr);
 
 /** Return the version information of the LinIf module (SWS_LinIf_00340).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -269,7 +269,7 @@ LINIF_CODE void LinIf_Init(const LinIf_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-LINIF_CODE void LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo);
+LINIF_SEC_CODE void LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Advance all configured LIN master channels by one main-function tick.
  * @par Return
@@ -279,7 +279,7 @@ LINIF_CODE void LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-LINIF_CODE void LinIf_MainFunction(void);
+LINIF_SEC_CODE void LinIf_MainFunction(void);
 
 /** Advance one addressed LIN master channel by one main-function tick (SWS_LinIf_00384).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -290,7 +290,7 @@ LINIF_CODE void LinIf_MainFunction(void);
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel);
+LINIF_SEC_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel);
 
 /** Request a schedule table transition on an operational LIN channel (SWS_LinIf_00202).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -301,7 +301,7 @@ LINIF_CODE void LinIf_MainFunctionChannel(NetworkHandleType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx);
+LINIF_SEC_CODE Std_ReturnType LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx);
 
 /** Request transition of the addressed LIN channel into sleep state (SWS_LinIf_00204).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -311,7 +311,7 @@ LINIF_CODE Std_ReturnType LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType LinIf_GotoSleep(NetworkHandleType Channel);
+LINIF_SEC_CODE Std_ReturnType LinIf_GotoSleep(NetworkHandleType Channel);
 
 /** Request wakeup of the addressed LIN channel into operational state (SWS_LinIf_00205).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -321,7 +321,7 @@ LINIF_CODE Std_ReturnType LinIf_GotoSleep(NetworkHandleType Channel);
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType LinIf_Wakeup(NetworkHandleType Channel);
+LINIF_SEC_CODE Std_ReturnType LinIf_Wakeup(NetworkHandleType Channel);
 
 /** Stage a transmit payload for a configured TX unconditional or diagnostic MRF (0x3C) PDU
  * (SWS_LinIf_00201).
@@ -333,7 +333,7 @@ LINIF_CODE Std_ReturnType LinIf_Wakeup(NetworkHandleType Channel);
  * Reentrancy: Reentrant for different PDU IDs.
  * Ownership: Payload bytes are copied; no caller pointer is retained.
  */
-LINIF_CODE Std_ReturnType LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
+LINIF_SEC_CODE Std_ReturnType LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr);
 
 /** Forward a transceiver operating mode request to the channel's LinTrcv (SWS_LinIf_00544).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -344,7 +344,7 @@ LINIF_CODE Std_ReturnType LinIf_Transmit(PduIdType TxPduId, const PduInfoType *P
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode);
+LINIF_SEC_CODE Std_ReturnType LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode);
 
 /** Query the current transceiver operating mode of the addressed channel (SWS_LinIf_00545).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -355,7 +355,7 @@ LINIF_CODE Std_ReturnType LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_T
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LINIF_CODE Std_ReturnType LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr);
+LINIF_SEC_CODE Std_ReturnType LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr);
 
 /** Query the transceiver wakeup reason of the addressed channel (SWS_LinIf_00547).
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -366,7 +366,7 @@ LINIF_CODE Std_ReturnType LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_T
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GetTrcvWakeupReason(NetworkHandleType Channel, LinTrcv_TrcvWakeupReasonType *TrcvWuReasonPtr);
 
 /** Configure the transceiver wakeup notification mode of the addressed channel (SWS_LinIf_00550).
@@ -378,7 +378,7 @@ LinIf_GetTrcvWakeupReason(NetworkHandleType Channel, LinTrcv_TrcvWakeupReasonTyp
  * Reentrancy: Reentrant for different channels.
  * Ownership: None.
  */
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType LinTrcvWakeupMode);
 
 /** Query the exact schedule slot currently dispatching on a Lin MCAL channel.
@@ -390,7 +390,7 @@ LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType Li
  * Reentrancy: Reentrant.
  * Ownership: Copies context into ContextPtr; no caller pointer is retained.
  */
-LINIF_CODE Std_ReturnType LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
+LINIF_SEC_CODE Std_ReturnType LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr);
 
 /** Read a snapshot of a configured LinIf channel's schedule runtime state.
  * @param[in] Channel Configured ComM/LinIf network handle.
@@ -401,7 +401,7 @@ LINIF_CODE Std_ReturnType LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_Sl
  * Reentrancy: Reentrant.
  * Ownership: Copies state into StatePtr; no caller pointer is retained.
  */
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GetChannelRuntimeState(NetworkHandleType Channel, LinIf_ChannelRuntimeStateType *StatePtr);
 
 #define LINIF_STOP_SEC_CODE

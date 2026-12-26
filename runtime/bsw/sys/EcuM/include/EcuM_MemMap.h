@@ -26,7 +26,7 @@
 #error "Nested EcuM memory section"
 #endif
 #define ECUM_MEMMAP_VAR_ACTIVE
-#define ECUM_VAR_CLEARED MEMMAP_DATA(".bss")
+#define ECUM_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(ECUM_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched EcuM cleared-variable section"
 #endif
 #undef ECUM_MEMMAP_VAR_ACTIVE
-#undef ECUM_VAR_CLEARED
+#undef ECUM_SEC_VAR_CLEARED
 #elif defined(ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define ECUM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define ECUM_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(ECUM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef ECUM_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef ECUM_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef ECUM_SEC_CONFIG_DATA
 #elif defined(ECUM_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested EcuM memory section"
 #endif
 #define ECUM_MEMMAP_CODE_ACTIVE
-#define ECUM_CODE MEMMAP_CODE(".text")
+#define ECUM_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(ECUM_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ECUM_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched EcuM code section"
 #endif
 #undef ECUM_MEMMAP_CODE_ACTIVE
-#undef ECUM_CODE
+#undef ECUM_SEC_CODE
 #else
 #error "EcuM_MemMap requires exactly one supported marker"
 #endif

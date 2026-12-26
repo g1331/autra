@@ -87,7 +87,7 @@ static boolean det_in_report = FALSE;
 #define DET_START_SEC_CODE
 #include "Det_MemMap.h"
 
-DET_CODE boolean
+DET_SEC_CODE boolean
 Det_PlatformEnterDevelopmentReport(void)
 {
     if (det_in_report == TRUE)
@@ -98,7 +98,7 @@ Det_PlatformEnterDevelopmentReport(void)
     return TRUE;
 }
 
-DET_CODE void
+DET_SEC_CODE void
 Det_PlatformHalt(void)
 {
     CortexM_UartPuts("PROBE_FAULT DET_HALT\n");
@@ -141,22 +141,21 @@ Fls_HostSectorCommit(const Fls_StorageType *storage, uint32 offset, const uint8 
 /* Minimal pre-compile Dio configuration stub for standalone bare-metal probe linkage. */
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
-const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType
-    Dio_Config = {NULL_PTR, 0u, NULL_PTR, 0u, FALSE, FALSE, FALSE};
+const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config = {NULL_PTR, 0u, NULL_PTR, 0u, FALSE, FALSE, FALSE};
 #define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 
 /* Minimal pre-compile MemIf configuration stub for standalone bare-metal probe linkage. */
 #define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
-const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config = {NULL_PTR, 0u, FALSE};
+const MEMIF_SEC_CONFIG_DATA MemIf_ConfigType MemIf_Config = {NULL_PTR, 0u, FALSE};
 #define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 
 /* Minimal pre-compile NvM configuration stub for standalone bare-metal probe linkage. */
 #define NVM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"
-const NVM_CONFIG_DATA_PREBUILD_UNSPECIFIED NvM_ConfigType
+const NVM_SEC_CONFIG_DATA NvM_ConfigType
     NvM_Config = {NULL_PTR, 0u, NULL_PTR, 0u, TRUE, FALSE, NULL_PTR, {NULL_PTR, 0u, 0u, 0u, 0u}};
 #define NVM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "NvM_MemMap.h"

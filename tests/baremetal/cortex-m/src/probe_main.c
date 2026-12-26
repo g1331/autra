@@ -505,7 +505,7 @@ Probe_RunStackBoundaryCheck(void)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 
-OS_CODE void
+OS_SEC_CODE void
 ShutdownHook(StatusType Error)
 {
     shutdown_hook_called = TRUE;

@@ -78,16 +78,16 @@ typedef struct
 
 #define DEM_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_EventConfigType     Dem_Events[DEM_EVENT_COUNT];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint8                   Dem_Cycles[DEM_CYCLE_COUNT];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY];
-extern DEM_CONFIG_DATA_PREBUILD_UNSPECIFIED const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
+extern DEM_SEC_CONFIG_DATA const Dem_EventConfigType     Dem_Events[DEM_EVENT_COUNT];
+extern DEM_SEC_CONFIG_DATA const uint8                   Dem_Cycles[DEM_CYCLE_COUNT];
+extern DEM_SEC_CONFIG_DATA const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY];
+extern DEM_SEC_CONFIG_DATA const uint16                  Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY];
 #define DEM_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dem_MemMap.h"
 
 #define DEM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
-extern DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
+extern DEM_SEC_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
 #define DEM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dem_MemMap.h"
 
@@ -101,7 +101,7 @@ extern DEM_VAR_CLEARED uint8 Dem_NvRam[DEM_IMAGE_SIZE];
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-DEM_CODE Std_ReturnType Dem_CommitNvStore(void);
+DEM_SEC_CODE Std_ReturnType Dem_CommitNvStore(void);
 #define DEM_STOP_SEC_CODE
 #include "Dem_MemMap.h"
 

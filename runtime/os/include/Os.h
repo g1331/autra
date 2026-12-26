@@ -81,9 +81,9 @@
  */
 /* cppcheck-suppress misra-c2012-20.10 ; MR12 RULE 20.10 VIOLATION: configured task or ISR
  * identifiers retain stable body symbols across translation units. */
-#define TASK(identifier)                          \
-    OS_CODE void Os_TaskEntry_##identifier(void); \
-    OS_CODE void Os_TaskEntry_##identifier(void)
+#define TASK(identifier)                              \
+    OS_SEC_CODE void Os_TaskEntry_##identifier(void); \
+    OS_SEC_CODE void Os_TaskEntry_##identifier(void)
 /** Refer to the native body for a configured Task.
  * @param[in] identifier Same configured C identifier used by the entry body macro.
  * @return Function designator for the corresponding native entry.
@@ -107,9 +107,9 @@
  */
 /* cppcheck-suppress misra-c2012-20.10 ; MR12 RULE 20.10 VIOLATION: configured task or ISR
  * identifiers retain stable body symbols across translation units. */
-#define ISR(identifier)                          \
-    OS_CODE void Os_IsrEntry_##identifier(void); \
-    OS_CODE void Os_IsrEntry_##identifier(void)
+#define ISR(identifier)                              \
+    OS_SEC_CODE void Os_IsrEntry_##identifier(void); \
+    OS_SEC_CODE void Os_IsrEntry_##identifier(void)
 /* MR12 RULE 2.5 VIOLATION: the published ISR entry designator retains its configured body binding.
  */
 /** Refer to the native body for a configured ISR.
@@ -133,9 +133,9 @@
  * Ownership: no runtime argument or storage transfer.
  */
 /* cppcheck-suppress misra-c2012-20.7 ; OSEK 13.6.5 macro parameter names a function declarator */
-#define ALARMCALLBACK(identifier)  \
-    OS_CODE void identifier(void); \
-    OS_CODE void identifier(void)
+#define ALARMCALLBACK(identifier)      \
+    OS_SEC_CODE void identifier(void); \
+    OS_SEC_CODE void identifier(void)
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 /** @brief Select the supported virtual-core idle mode.
@@ -1204,7 +1204,7 @@ CancelAlarm(AlarmType AlarmID)
  * areas. Reentrancy: non-reentrant; one startup/shutdown per process. Ownership: scalar arguments
  * are copied; no application storage is retained.
  */
-OS_CODE void StartupHook(void);
+OS_SEC_CODE void StartupHook(void);
 /** Retire application services during irreversible shutdown (OSEK OS 2.2.3 13.8.2.5).
  * @param[in] Error Shutdown reason selected by the accepted close.
  * @par Return
@@ -1214,7 +1214,7 @@ OS_CODE void StartupHook(void);
  * mutex is acquired. Reentrancy: non-reentrant; one startup/shutdown per process. Ownership: scalar
  * arguments are copied; no application storage is retained.
  */
-OS_CODE void ShutdownHook(StatusType Error);
+OS_SEC_CODE void ShutdownHook(StatusType Error);
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"
 #endif

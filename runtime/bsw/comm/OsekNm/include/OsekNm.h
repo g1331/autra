@@ -112,7 +112,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: Retained for the initialized lifetime.
  */
-OSEKNM_CODE void OsekNm_Init(const OsekNm_ConfigType *oseknmConfigPtr);
+OSEKNM_SEC_CODE void OsekNm_Init(const OsekNm_ConfigType *oseknmConfigPtr);
 
 /** Release the configuration when all channels are in NMBusSleep.
  * @par Return
@@ -122,7 +122,7 @@ OSEKNM_CODE void OsekNm_Init(const OsekNm_ConfigType *oseknmConfigPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-OSEKNM_CODE void OsekNm_DeInit(void);
+OSEKNM_SEC_CODE void OsekNm_DeInit(void);
 
 /** Start a sleeping or wait-bus-sleep channel without holding it awake.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -132,7 +132,7 @@ OSEKNM_CODE void OsekNm_DeInit(void);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_PassiveStartUp(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_PassiveStartUp(NetworkHandleType nmChannelHandle);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -149,7 +149,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_PassiveStartUp(NetworkHandleType nmChannelHand
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_NetworkRequest(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_NetworkRequest(NetworkHandleType nmChannelHandle);
 
 /** Release local network demand and allow cooperative sleep.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -159,7 +159,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_NetworkRequest(NetworkHandleType nmChannelHand
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_NetworkRelease(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_NetworkRelease(NetworkHandleType nmChannelHandle);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -176,7 +176,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_NetworkRelease(NetworkHandleType nmChannelHand
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: None.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_DisableCommunication(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_DisableCommunication(NetworkHandleType nmChannelHandle);
 
 /** Re-enable OSEK NM transmission for CommunicationControl.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -186,7 +186,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_DisableCommunication(NetworkHandleType nmChann
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: None.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_EnableCommunication(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_EnableCommunication(NetworkHandleType nmChannelHandle);
 
 /** Apply the NM receive disable policy for CommunicationControl.
  * @param[in] network Configured ComM channel handle.
@@ -198,7 +198,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_EnableCommunication(NetworkHandleType nmChanne
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: None.
  */
-OSEKNM_CODE void OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
+OSEKNM_SEC_CODE void OsekNm_SetRxDisabled(NetworkHandleType network, boolean disabled);
 
 /** Report whether a ComM channel handle is managed by OsekNm without reporting DET.
  * @param[in] nmChannelHandle ComM channel handle to query.
@@ -208,7 +208,7 @@ OSEKNM_CODE void OsekNm_SetRxDisabled(NetworkHandleType network, boolean disable
  * Reentrancy: Reentrant.
  * Ownership: None.
  */
-OSEKNM_CODE boolean OsekNm_HasChannel(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE boolean OsekNm_HasChannel(NetworkHandleType nmChannelHandle);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -227,7 +227,7 @@ OSEKNM_CODE boolean OsekNm_HasChannel(NetworkHandleType nmChannelHandle);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_SetUserData(NetworkHandleType nmChannelHandle, const uint8 *nmUserDataPtr);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -247,7 +247,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_SetUserData(NetworkHandleType nmChannelHandle,
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_GetUserData(NetworkHandleType nmChannelHandle, uint8 *nmUserDataPtr);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -265,7 +265,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_GetUserData(NetworkHandleType nmChannelHandle,
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_GetPduData(NetworkHandleType nmChannelHandle, uint8 *nmPduDataPtr);
 
 /** Read the decoded source node identifier of the last accepted peer NM frame.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -276,7 +276,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_GetPduData(NetworkHandleType nmChannelHandle, 
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_GetNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
 
 /** Read the configured local node identifier.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -287,7 +287,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_GetNodeIdentifier(NetworkHandleType nmChannelH
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE Std_ReturnType OsekNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
+OSEKNM_SEC_CODE Std_ReturnType OsekNm_GetLocalNodeIdentifier(NetworkHandleType nmChannelHandle, uint8 *nmNodeIdPtr);
 
 /** Read the AUTOSAR-mapped state and mode of the channel.
  * @param[in] nmChannelHandle Configured ComM channel handle.
@@ -299,7 +299,7 @@ OSEKNM_CODE Std_ReturnType OsekNm_GetLocalNodeIdentifier(NetworkHandleType nmCha
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE Std_ReturnType
+OSEKNM_SEC_CODE Std_ReturnType
 OsekNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
 
 #define OSEKNM_STOP_SEC_CODE
@@ -318,7 +318,7 @@ OsekNm_GetState(NetworkHandleType nmChannelHandle, Nm_StateType *nmStatePtr, Nm_
  * Reentrancy: Reentrant.
  * Ownership: No caller buffer retained.
  */
-OSEKNM_CODE void OsekNm_GetVersionInfo(Std_VersionInfoType *versioninfo);
+OSEKNM_SEC_CODE void OsekNm_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -337,7 +337,7 @@ OSEKNM_CODE void OsekNm_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-OSEKNM_CODE void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+OSEKNM_SEC_CODE void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -356,7 +356,7 @@ OSEKNM_CODE void OsekNm_RxIndication(PduIdType RxPduId, const PduInfoType *PduIn
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-OSEKNM_CODE void OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+OSEKNM_SEC_CODE void OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"
@@ -374,7 +374,7 @@ OSEKNM_CODE void OsekNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-OSEKNM_CODE void OsekNm_BusOff(NetworkHandleType nmChannelHandle);
+OSEKNM_SEC_CODE void OsekNm_BusOff(NetworkHandleType nmChannelHandle);
 
 #define OSEKNM_STOP_SEC_CODE
 #include "OsekNm_MemMap.h"

@@ -91,7 +91,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: The driver borrows Config and its channel array.
  */
-LIN_CODE void Lin_Init(const Lin_ConfigType *Config);
+LIN_SEC_CODE void Lin_Init(const Lin_ConfigType *Config);
 
 /** Return the version information of the LIN driver module (SWS_Lin_00161).
  * @param[out] versioninfo Destination structure for module version fields.
@@ -102,7 +102,7 @@ LIN_CODE void Lin_Init(const Lin_ConfigType *Config);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns versioninfo; no pointer is retained.
  */
-LIN_CODE void Lin_GetVersionInfo(Std_VersionInfoType *versioninfo);
+LIN_SEC_CODE void Lin_GetVersionInfo(Std_VersionInfoType *versioninfo);
 
 /** Transmit a LIN frame header and optional response on an operational channel (SWS_Lin_00191).
  * @param[in] Channel Configured numeric LIN channel identifier.
@@ -113,7 +113,7 @@ LIN_CODE void Lin_GetVersionInfo(Std_VersionInfoType *versioninfo);
  * Reentrancy: Reentrant for different channels; non-reentrant for the same channel.
  * Ownership: Payload bytes are copied before return; no caller pointer is retained.
  */
-LIN_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoPtr);
+LIN_SEC_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoPtr);
 
 /** Send the LIN go-to-sleep command frame (0x3C) and transition the channel to sleep
  * (SWS_Lin_00166).
@@ -124,7 +124,7 @@ LIN_CODE Std_ReturnType Lin_SendFrame(uint8 Channel, const Lin_PduType *PduInfoP
  * Reentrancy: Reentrant for different channels; non-reentrant for the same channel.
  * Ownership: No caller storage is retained.
  */
-LIN_CODE Std_ReturnType Lin_GoToSleep(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_GoToSleep(uint8 Channel);
 
 /** Transition the addressed LIN channel to sleep state without transmitting a bus frame
  * (SWS_Lin_00167).
@@ -135,7 +135,7 @@ LIN_CODE Std_ReturnType Lin_GoToSleep(uint8 Channel);
  * Reentrancy: Reentrant for different channels; non-reentrant for the same channel.
  * Ownership: No caller storage is retained.
  */
-LIN_CODE Std_ReturnType Lin_GoToSleepInternal(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_GoToSleepInternal(uint8 Channel);
 
 /** Generate a wakeup pulse on a sleeping LIN channel and return to operational state
  * (SWS_Lin_00169).
@@ -146,7 +146,7 @@ LIN_CODE Std_ReturnType Lin_GoToSleepInternal(uint8 Channel);
  * Reentrancy: Reentrant for different channels; non-reentrant for the same channel.
  * Ownership: No caller storage is retained.
  */
-LIN_CODE Std_ReturnType Lin_Wakeup(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_Wakeup(uint8 Channel);
 
 /** Return a sleeping LIN channel to operational state without transmitting a wakeup pulse
  * (SWS_Lin_00256).
@@ -157,7 +157,7 @@ LIN_CODE Std_ReturnType Lin_Wakeup(uint8 Channel);
  * Reentrancy: Reentrant for different channels; non-reentrant for the same channel.
  * Ownership: No caller storage is retained.
  */
-LIN_CODE Std_ReturnType Lin_WakeupInternal(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_WakeupInternal(uint8 Channel);
 
 /** Query the current status of the addressed LIN channel and obtain RX SDU pointer on LIN_RX_OK
  * (SWS_Lin_00168).
@@ -169,7 +169,7 @@ LIN_CODE Std_ReturnType Lin_WakeupInternal(uint8 Channel);
  * Reentrancy: Reentrant for different channels; non-reentrant for the same channel.
  * Ownership: Returned SDU pointer aliases driver channel RX buffer until next Lin_SendFrame.
  */
-LIN_CODE Lin_StatusType Lin_GetStatus(uint8 Channel, uint8 **Lin_SduPtr);
+LIN_SEC_CODE Lin_StatusType Lin_GetStatus(uint8 Channel, uint8 **Lin_SduPtr);
 
 /** Check whether a wakeup event has been latched on the addressed LIN channel (SWS_Lin_00160).
  * @param[in] Channel Configured numeric LIN channel identifier.
@@ -179,7 +179,7 @@ LIN_CODE Lin_StatusType Lin_GetStatus(uint8 Channel, uint8 **Lin_SduPtr);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-LIN_CODE Std_ReturnType Lin_CheckWakeup(uint8 Channel);
+LIN_SEC_CODE Std_ReturnType Lin_CheckWakeup(uint8 Channel);
 
 /** Compute the LIN 2.1/2.2 Protected Identifier (PID) with P0/P1 parity bits from a 6-bit ID.
  * @param[in] FrameId 6-bit LIN frame identifier (0..63; upper bits are masked).
@@ -189,7 +189,7 @@ LIN_CODE Std_ReturnType Lin_CheckWakeup(uint8 Channel);
  * Reentrancy: Reentrant.
  * Ownership: None.
  */
-LIN_CODE Lin_FramePidType Lin_ComputePid(uint8 FrameId);
+LIN_SEC_CODE Lin_FramePidType Lin_ComputePid(uint8 FrameId);
 
 /** Compute the LIN 2.1/2.2 inverted carry-sum checksum (classic or enhanced model).
  * @param[in] Pid Protected identifier included when CsModel is LIN_ENHANCED_CS.
@@ -202,7 +202,7 @@ LIN_CODE Lin_FramePidType Lin_ComputePid(uint8 FrameId);
  * Reentrancy: Reentrant.
  * Ownership: No pointer is retained.
  */
-LIN_CODE uint8
+LIN_SEC_CODE uint8
 Lin_ComputeChecksum(Lin_FramePidType Pid, const uint8 *Data, Lin_FrameDlType Length, Lin_FrameCsModelType CsModel);
 
 #define LIN_STOP_SEC_CODE

@@ -83,7 +83,7 @@
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint8 Crc_CalculateCRC8(const uint8 *DataPtr, uint32 Length, uint8 StartValue8, boolean IsFirstCall);
+CRC_SEC_CODE uint8 Crc_CalculateCRC8(const uint8 *DataPtr, uint32 Length, uint8 StartValue8, boolean IsFirstCall);
 
 /** Calculate CRC8 with polynomial 0x2F.
  * @param[in] DataPtr Read-only buffer of at least Length bytes.
@@ -96,7 +96,7 @@ CRC_CODE uint8 Crc_CalculateCRC8(const uint8 *DataPtr, uint32 Length, uint8 Star
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint8 Crc_CalculateCRC8H2F(const uint8 *DataPtr, uint32 Length, uint8 StartValue8H2F, boolean IsFirstCall);
+CRC_SEC_CODE uint8 Crc_CalculateCRC8H2F(const uint8 *DataPtr, uint32 Length, uint8 StartValue8H2F, boolean IsFirstCall);
 
 /** Calculate CCITT-FALSE CRC16.
  * @param[in] DataPtr Read-only buffer of at least Length bytes.
@@ -109,7 +109,7 @@ CRC_CODE uint8 Crc_CalculateCRC8H2F(const uint8 *DataPtr, uint32 Length, uint8 S
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint16 Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 StartValue16, boolean IsFirstCall);
+CRC_SEC_CODE uint16 Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 StartValue16, boolean IsFirstCall);
 
 /** Calculate IEEE 802.3 CRC32.
  * @param[in] DataPtr Read-only buffer of at least Length bytes.
@@ -122,7 +122,7 @@ CRC_CODE uint16 Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 S
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint32 Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 StartValue32, boolean IsFirstCall);
+CRC_SEC_CODE uint32 Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 StartValue32, boolean IsFirstCall);
 
 /** Calculate CRC-16/ARC.
  * @param[in] Crc_DataPtr Read-only buffer of at least Crc_Length bytes.
@@ -135,7 +135,7 @@ CRC_CODE uint32 Crc_CalculateCRC32(const uint8 *DataPtr, uint32 Length, uint32 S
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint16
+CRC_SEC_CODE uint16
 Crc_CalculateCRC16ARC(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint16 Crc_StartValue16, boolean Crc_IsFirstCall);
 
 /** Calculate CRC32P4.
@@ -149,7 +149,7 @@ Crc_CalculateCRC16ARC(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint16 Crc_St
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint32
+CRC_SEC_CODE uint32
 Crc_CalculateCRC32P4(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint32 Crc_StartValue32, boolean Crc_IsFirstCall);
 
 /** Calculate SAE J1939-76 CRC32P76 (R24-11 draft).
@@ -163,7 +163,7 @@ Crc_CalculateCRC32P4(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint32 Crc_Sta
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint32
+CRC_SEC_CODE uint32
 Crc_CalculateCRC32P76(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint32 Crc_StartValue32, boolean Crc_IsFirstCall);
 
 /** Calculate CRC64.
@@ -177,7 +177,7 @@ Crc_CalculateCRC32P76(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint32 Crc_St
  * Reentrancy: Reentrant.
  * Ownership: No storage is retained.
  */
-CRC_CODE uint64
+CRC_SEC_CODE uint64
 Crc_CalculateCRC64(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint64 Crc_StartValue64, boolean Crc_IsFirstCall);
 
 /** Read the library identity. No BSW service is called for a null pointer.
@@ -189,7 +189,7 @@ Crc_CalculateCRC64(const uint8 *Crc_DataPtr, uint32 Crc_Length, uint64 Crc_Start
  * Reentrancy: Reentrant with separate outputs.
  * Ownership: The caller retains the output.
  */
-CRC_CODE void Crc_GetVersionInfo(Std_VersionInfoType *Versioninfo);
+CRC_SEC_CODE void Crc_GetVersionInfo(Std_VersionInfoType *Versioninfo);
 
 #define CRC_STOP_SEC_CODE
 #include "Crc_MemMap.h"

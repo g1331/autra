@@ -88,7 +88,7 @@ class CStandardTests(unittest.TestCase):
     def test_memory_mapping_comments_follow_c_preprocessing_order(self):
         source = ('/* request */ #define CAN_START_SEC_CODE\n'
                   '/* request */ #include "Can_MemMap.h" /* request\n */\n'
-                  'CAN_CODE void run(void) {}\n')
+                  'CAN_SEC_CODE void run(void) {}\n')
         self.assertEqual(c_standard.memory_mapping_findings("test.c", source),
                          {("memory-mapping", "test.c", "unclosed memory mapping"): 1})
         source += ('/* request */ #define CAN_STOP_SEC_CODE\n'

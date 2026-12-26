@@ -54,7 +54,7 @@
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: The descriptor and payload are forwarded before return; this router retains neither.
  */
-PDUR_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr);
 
 /** Forward a lower result using the configured upper handle (SWS_PduR_00365).
  * A direct gateway has no upper confirmation (SWS_PduR_00640).
@@ -67,7 +67,7 @@ PDUR_CODE void PduR_CanIfRxIndication(PduIdType RxPduId, const PduInfoType *PduI
  * Reentrancy: reentrant for different PDU IDs; not reentrant for the same PDU ID.
  * Ownership: None.
  */
-PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
+PDUR_SEC_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result);
 
 /** Ask the upper callback to fill the lower buffer (SWS_PduR_00369).
  * @param[in] TxPduId A configured lower Tx handle.
@@ -80,7 +80,7 @@ PDUR_CODE void PduR_CanIfTxConfirmation(PduIdType TxPduId, Std_ReturnType result
  * for the same PDU ID. Ownership: No pointer is retained; the destination callback defines writes
  * on success or refusal.
  */
-PDUR_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
+PDUR_SEC_CODE Std_ReturnType PduR_CanIfTriggerTransmit(PduIdType TxPduId, PduInfoType *PduInfoPtr);
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

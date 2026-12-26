@@ -55,7 +55,7 @@
  * indication arbitrates the latest indicated mode (SWS_BswM_00281).
  * Ownership: None.
  */
-BSWM_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMode);
+BSWM_SEC_CODE void BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMode);
 
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

@@ -226,7 +226,7 @@ typedef struct
  * Ownership: The accepted configuration and all referenced tables/callbacks remain valid for the
  * ECU lifetime.
  */
-PDUR_CODE void PduR_Init(const PduR_PBConfigType *ConfigPtr);
+PDUR_SEC_CODE void PduR_Init(const PduR_PBConfigType *ConfigPtr);
 
 /** Read the published configuration identity (SWS_PduR_00341).
  * @return The configured ID, or zero before initialization. Zero may also be a valid configured ID.
@@ -235,7 +235,7 @@ PDUR_CODE void PduR_Init(const PduR_PBConfigType *ConfigPtr);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-PDUR_CODE PduR_PBConfigIdType PduR_GetConfigurationId(void);
+PDUR_SEC_CODE PduR_PBConfigIdType PduR_GetConfigurationId(void);
 
 /** No routing groups are selected, so every request returns without action (SWS_PduR_00615/00647).
  * @param[in] id Any routing-path group ID; no groups are configured.
@@ -246,7 +246,7 @@ PDUR_CODE PduR_PBConfigIdType PduR_GetConfigurationId(void);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-PDUR_CODE void PduR_EnableRouting(PduR_RoutingPathGroupIdType id);
+PDUR_SEC_CODE void PduR_EnableRouting(PduR_RoutingPathGroupIdType id);
 
 /** No routing groups are selected, so every request returns without action (SWS_PduR_00617/00716).
  * @param[in] id Any routing-path group ID; no groups are configured.
@@ -258,7 +258,7 @@ PDUR_CODE void PduR_EnableRouting(PduR_RoutingPathGroupIdType id);
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-PDUR_CODE void PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initialize);
+PDUR_SEC_CODE void PduR_DisableRouting(PduR_RoutingPathGroupIdType id, boolean initialize);
 
 #define PDUR_STOP_SEC_CODE
 #include "PduR_MemMap.h"

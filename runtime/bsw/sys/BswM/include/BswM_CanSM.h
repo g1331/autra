@@ -60,7 +60,7 @@
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-BSWM_CODE void BswM_CanSM_CurrentState(NetworkHandleType Network, CanSM_BswMCurrentStateType CurrentState);
+BSWM_SEC_CODE void BswM_CanSM_CurrentState(NetworkHandleType Network, CanSM_BswMCurrentStateType CurrentState);
 
 /** Read the current CanSM input port value.
  * @param[in] network Configured network handle.
@@ -71,7 +71,7 @@ BSWM_CODE void BswM_CanSM_CurrentState(NetworkHandleType Network, CanSM_BswMCurr
  * Reentrancy: Reentrant for distinct channels.
  * Ownership: No pointer retained.
  */
-BSWM_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *state);
+BSWM_SEC_CODE Std_ReturnType BswM_GetCanSMState(NetworkHandleType network, uint8 *state);
 
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

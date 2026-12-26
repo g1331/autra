@@ -3322,7 +3322,7 @@ void TargetCortexM_WaitForInterrupt(void) {}
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
-OS_CODE void ShutdownHook(StatusType Error)
+OS_SEC_CODE void ShutdownHook(StatusType Error)
 {
     (void)Error;
 }

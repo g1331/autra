@@ -121,7 +121,7 @@ typedef struct
 #define DIO_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 /** Active pre-compile Dio configuration provided by Dio_PBcfg.c or test fixture. */
-extern const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config;
+extern const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config;
 #define DIO_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Dio_MemMap.h"
 
@@ -141,7 +141,7 @@ extern const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config;
  * Reentrancy: Reentrant.
  * Ownership: Caller owns VersionInfo; no pointer is retained.
  */
-DIO_CODE void Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo);
+DIO_SEC_CODE void Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo);
 
 /** Read the logic level of a single DIO channel (SWS_Dio_00133).
  * @param[in] ChannelId Configured numeric DIO channel identifier.
@@ -151,7 +151,7 @@ DIO_CODE void Dio_GetVersionInfo(Std_VersionInfoType *VersionInfo);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId);
+DIO_SEC_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId);
 
 /** Set the logic level of a single DIO channel (SWS_Dio_00134).
  * @param[in] ChannelId Configured numeric DIO channel identifier.
@@ -163,7 +163,7 @@ DIO_CODE Dio_LevelType Dio_ReadChannel(Dio_ChannelType ChannelId);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level);
+DIO_SEC_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level);
 
 /** Flip the logic level of a DIO channel and return the resulting level (SWS_Dio_00190).
  * @param[in] ChannelId Configured numeric DIO channel identifier.
@@ -173,7 +173,7 @@ DIO_CODE void Dio_WriteChannel(Dio_ChannelType ChannelId, Dio_LevelType Level);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId);
+DIO_SEC_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId);
 
 /** Read the combined bit level of all pins in a DIO port (SWS_Dio_00135).
  * @param[in] PortId Configured numeric DIO port identifier.
@@ -183,7 +183,7 @@ DIO_CODE Dio_LevelType Dio_FlipChannel(Dio_ChannelType ChannelId);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId);
+DIO_SEC_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId);
 
 /** Write the combined bit level of all pins in a DIO port (SWS_Dio_00136).
  * @param[in] PortId Configured numeric DIO port identifier.
@@ -195,7 +195,7 @@ DIO_CODE Dio_PortLevelType Dio_ReadPort(Dio_PortType PortId);
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level);
+DIO_SEC_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level);
 
 /** Read the shifted bit subset selected by a DIO channel group (SWS_Dio_00137).
  * @param[in] ChannelGroupIdPtr Pointer to an immutable channel group descriptor.
@@ -205,7 +205,7 @@ DIO_CODE void Dio_WritePort(Dio_PortType PortId, Dio_PortLevelType Level);
  * Reentrancy: Reentrant.
  * Ownership: Caller owns ChannelGroupIdPtr; no pointer is retained.
  */
-DIO_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr);
+DIO_SEC_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr);
 
 /** Write a shifted bit subset selected by a DIO channel group (SWS_Dio_00138).
  * @param[in] ChannelGroupIdPtr Pointer to an immutable channel group descriptor.
@@ -217,7 +217,7 @@ DIO_CODE Dio_PortLevelType Dio_ReadChannelGroup(const Dio_ChannelGroupType *Chan
  * Reentrancy: Reentrant.
  * Ownership: Caller owns ChannelGroupIdPtr; no pointer is retained.
  */
-DIO_CODE void Dio_WriteChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr, Dio_PortLevelType Level);
+DIO_SEC_CODE void Dio_WriteChannelGroup(const Dio_ChannelGroupType *ChannelGroupIdPtr, Dio_PortLevelType Level);
 
 #define DIO_STOP_SEC_CODE
 #include "Dio_MemMap.h"

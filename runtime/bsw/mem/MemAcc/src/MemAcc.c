@@ -143,12 +143,12 @@ typedef struct
 
 #define MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "MemAcc_MemMap.h"
-static const MemAcc_ConfigType *memacc_config MEMACC_VAR_CLEARED;                      /**< NULL_PTR when uninit. */
-static MemAcc_AreaStateType memacc_areas[MEMACC_MAX_ADDRESS_AREAS] MEMACC_VAR_CLEARED; /**< Per-area state under
+static const MemAcc_ConfigType *memacc_config MEMACC_SEC_VAR_CLEARED;                      /**< NULL_PTR when uninit. */
+static MemAcc_AreaStateType memacc_areas[MEMACC_MAX_ADDRESS_AREAS] MEMACC_SEC_VAR_CLEARED; /**< Per-area state under
                                                                                           MEMACC_STATE. */
-static uint16 memacc_active_area MEMACC_VAR_CLEARED; /**< Area index owning lower HW, or MEMACC_NO_AREA. */
-static boolean memacc_hw_issued  MEMACC_VAR_CLEARED; /**< Lower driver currently executing a job. */
-static boolean memacc_running    MEMACC_VAR_CLEARED; /**< Reentrancy guard for MainFunction. */
+static uint16 memacc_active_area MEMACC_SEC_VAR_CLEARED; /**< Area index owning lower HW, or MEMACC_NO_AREA. */
+static boolean memacc_hw_issued  MEMACC_SEC_VAR_CLEARED; /**< Lower driver currently executing a job. */
+static boolean memacc_running    MEMACC_SEC_VAR_CLEARED; /**< Reentrancy guard for MainFunction. */
 #define MEMACC_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 
@@ -166,7 +166,7 @@ static boolean memacc_running    MEMACC_VAR_CLEARED; /**< Reentrancy guard for M
 #if (MEMACC_DEV_ERROR_DETECT == STD_ON)
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_report_det(uint8 api_id, uint8 error_id)
 {
     (void)Det_ReportError(MEMACC_MODULE_ID, MEMACC_INSTANCE_ID, api_id, error_id);
@@ -176,7 +176,7 @@ memacc_report_det(uint8 api_id, uint8 error_id)
 #else
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_report_det(uint8 api_id, uint8 error_id)
 {
     (void)api_id;
@@ -189,7 +189,7 @@ memacc_report_det(uint8 api_id, uint8 error_id)
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
 
-static MEMACC_CODE boolean
+static MEMACC_SEC_CODE boolean
 memacc_valid_sub_area(const MemAcc_SubAddressAreaConfigType *sub)
 {
     return (sub->length != 0u) && (sub->sector_size != 0u) && (sub->write_page_size != 0u) &&
@@ -199,7 +199,7 @@ memacc_valid_sub_area(const MemAcc_SubAddressAreaConfigType *sub)
         ((sub->use_fls_backend == TRUE) || (sub->driver != NULL_PTR));
 }
 
-static MEMACC_CODE boolean
+static MEMACC_SEC_CODE boolean
 memacc_valid_config(const MemAcc_ConfigType *cfg)
 {
     boolean valid = (cfg != NULL_PTR) && (cfg->areas != NULL_PTR) && (cfg->area_count != 0u) &&
@@ -216,7 +216,7 @@ memacc_valid_config(const MemAcc_ConfigType *cfg)
     return valid;
 }
 
-static MEMACC_CODE uint16
+static MEMACC_SEC_CODE uint16
 memacc_find_area(MemAcc_AddressAreaIdType area_id)
 {
     uint16 index = MEMACC_NO_AREA;
@@ -234,7 +234,7 @@ memacc_find_area(MemAcc_AddressAreaIdType area_id)
     return index;
 }
 
-static MEMACC_CODE uint16
+static MEMACC_SEC_CODE uint16
 memacc_find_sub_area(
     const MemAcc_AddressAreaConfigType *area,
     MemAcc_AddressType                  logical_addr,
@@ -257,7 +257,7 @@ memacc_find_sub_area(
     return found;
 }
 
-static MEMACC_CODE boolean
+static MEMACC_SEC_CODE boolean
 memacc_alignment_ok(
     MemAcc_JobType                         job_type,
     const MemAcc_SubAddressAreaConfigType *sub,
@@ -281,7 +281,7 @@ memacc_alignment_ok(
     return ((offset % align) == 0u) && ((length % align) == 0u);
 }
 
-static MEMACC_CODE Std_ReturnType
+static MEMACC_SEC_CODE Std_ReturnType
 memacc_enqueue(
     uint8                    api_id,
     MemAcc_AddressAreaIdType area_id,
@@ -353,7 +353,7 @@ memacc_enqueue(
     return accepted;
 }
 
-static MEMACC_CODE MemAcc_JobResultType
+static MEMACC_SEC_CODE MemAcc_JobResultType
 memacc_map_fls_result(MemIf_JobResultType fls_res)
 {
     MemAcc_JobResultType mapped = MEMACC_FAILED;
@@ -375,7 +375,7 @@ memacc_map_fls_result(MemIf_JobResultType fls_res)
     return mapped;
 }
 
-static MEMACC_CODE MemAcc_JobResultType
+static MEMACC_SEC_CODE MemAcc_JobResultType
 memacc_map_mem_result(MemAcc_MemJobResultType mem_res)
 {
     MemAcc_JobResultType mapped = MEMACC_FAILED;
@@ -400,7 +400,7 @@ memacc_map_mem_result(MemAcc_MemJobResultType mem_res)
     return mapped;
 }
 
-static MEMACC_CODE Std_ReturnType
+static MEMACC_SEC_CODE Std_ReturnType
 memacc_issue_fls(const MemAcc_AreaStateType *st)
 {
     Std_ReturnType rc = E_NOT_OK;
@@ -428,7 +428,7 @@ memacc_issue_fls(const MemAcc_AreaStateType *st)
     return rc;
 }
 
-static MEMACC_CODE Std_ReturnType
+static MEMACC_SEC_CODE Std_ReturnType
 memacc_issue_driver(const MemAcc_SubAddressAreaConfigType *sub, const MemAcc_AreaStateType *st)
 {
     const MemAcc_MemDriverType *drv = sub->driver;
@@ -475,7 +475,7 @@ memacc_issue_driver(const MemAcc_SubAddressAreaConfigType *sub, const MemAcc_Are
     return rc;
 }
 
-static MEMACC_CODE boolean
+static MEMACC_SEC_CODE boolean
 memacc_poll_lower(const MemAcc_SubAddressAreaConfigType *sub, MemAcc_JobResultType *out_result)
 {
     boolean settled = FALSE;
@@ -518,7 +518,7 @@ memacc_poll_lower(const MemAcc_SubAddressAreaConfigType *sub, MemAcc_JobResultTy
     return settled;
 }
 
-static MEMACC_CODE uint16
+static MEMACC_SEC_CODE uint16
 memacc_select_pending_area(void)
 {
     uint16 best      = MEMACC_NO_AREA;
@@ -538,7 +538,7 @@ memacc_select_pending_area(void)
     return best;
 }
 
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_reset_dispatch(MemAcc_DispatchType *disp)
 {
     const MemAcc_AreaStateType empty_state = {
@@ -568,7 +568,7 @@ memacc_reset_dispatch(MemAcc_DispatchType *disp)
     disp->already_issued = FALSE;
 }
 
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_claim_dispatch(MemAcc_DispatchType *disp)
 {
     memacc_reset_dispatch(disp);
@@ -599,7 +599,7 @@ memacc_claim_dispatch(MemAcc_DispatchType *disp)
     SchM_Exit_MemAcc_MEMACC_STATE();
 }
 
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_finish_area(
     uint16                idx,
     MemAcc_JobResultType  outcome,
@@ -636,7 +636,7 @@ memacc_finish_area(
     SchM_Exit_MemAcc_MEMACC_STATE();
 }
 
-static MEMACC_CODE boolean
+static MEMACC_SEC_CODE boolean
 memacc_has_hw_id(MemAcc_HwIdType hw_id)
 {
     boolean found = FALSE;
@@ -655,7 +655,7 @@ memacc_has_hw_id(MemAcc_HwIdType hw_id)
     return found;
 }
 
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_release_running(boolean hw_issued, boolean consume_retry)
 {
     SchM_Enter_MemAcc_MEMACC_STATE();
@@ -678,7 +678,7 @@ memacc_release_running(boolean hw_issued, boolean consume_retry)
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
 
-MEMACC_CODE void
+MEMACC_SEC_CODE void
 MemAcc_Init(const MemAcc_ConfigType *ConfigPtr)
 {
     if (!memacc_valid_config(ConfigPtr))
@@ -719,7 +719,7 @@ MemAcc_Init(const MemAcc_ConfigType *ConfigPtr)
     }
 }
 
-MEMACC_CODE void
+MEMACC_SEC_CODE void
 MemAcc_DeInit(void)
 {
     boolean uninit = FALSE;
@@ -742,7 +742,7 @@ MemAcc_DeInit(void)
     }
 }
 
-static MEMACC_CODE void
+static MEMACC_SEC_CODE void
 memacc_prepare_cancel(MemAcc_AddressAreaIdType area_id, MemAcc_CancelPlanType *plan)
 {
     plan->error       = 0u;
@@ -794,7 +794,7 @@ memacc_prepare_cancel(MemAcc_AddressAreaIdType area_id, MemAcc_CancelPlanType *p
     SchM_Exit_MemAcc_MEMACC_STATE();
 }
 
-MEMACC_CODE void
+MEMACC_SEC_CODE void
 MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId)
 {
     MemAcc_CancelPlanType plan = {0u, MEMACC_NO_AREA, FALSE, NULL_PTR, 0u, NULL_PTR};
@@ -827,7 +827,7 @@ MemAcc_Cancel(MemAcc_AddressAreaIdType AddressAreaId)
     }
 }
 
-MEMACC_CODE MemAcc_JobResultType
+MEMACC_SEC_CODE MemAcc_JobResultType
 MemAcc_GetJobResult(MemAcc_AddressAreaIdType AddressAreaId)
 {
     MemAcc_JobResultType res   = MEMACC_FAILED;
@@ -857,7 +857,7 @@ MemAcc_GetJobResult(MemAcc_AddressAreaIdType AddressAreaId)
     return res;
 }
 
-MEMACC_CODE MemAcc_JobStatusType
+MEMACC_SEC_CODE MemAcc_JobStatusType
 MemAcc_GetJobStatus(MemAcc_AddressAreaIdType AddressAreaId)
 {
     MemAcc_JobStatusType status = MEMACC_JOB_IDLE;
@@ -887,7 +887,7 @@ MemAcc_GetJobStatus(MemAcc_AddressAreaIdType AddressAreaId)
     return status;
 }
 
-MEMACC_CODE MemAcc_LengthType
+MEMACC_SEC_CODE MemAcc_LengthType
 MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType AddressAreaId)
 {
     MemAcc_LengthType processed = 0u;
@@ -917,7 +917,7 @@ MemAcc_GetProcessedLength(MemAcc_AddressAreaIdType AddressAreaId)
     return processed;
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_GetMemoryInfo(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       Address,
@@ -972,7 +972,7 @@ MemAcc_GetMemoryInfo(
     return rc;
 }
 
-MEMACC_CODE void
+MEMACC_SEC_CODE void
 MemAcc_GetJobInfo(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobInfoType *JobInfoPtr)
 {
     uint8 error = 0u;
@@ -1013,7 +1013,7 @@ MemAcc_GetJobInfo(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_JobInfoType *Jo
     }
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_Read(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       SourceAddress,
@@ -1030,7 +1030,7 @@ MemAcc_Read(
         NULL_PTR);
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_Write(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       TargetAddress,
@@ -1047,7 +1047,7 @@ MemAcc_Write(
         SourceDataPtr);
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_Erase(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAddress, MemAcc_LengthType Length)
 {
     return memacc_enqueue(MEMACC_API_ERASE, AddressAreaId, MEMACC_ERASE_JOB, TargetAddress, Length, NULL_PTR, NULL_PTR);
@@ -1059,7 +1059,7 @@ MemAcc_Erase(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAd
 #if (MEMACC_COMPARE_API == STD_ON)
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_Compare(
     MemAcc_AddressAreaIdType AddressAreaId,
     MemAcc_AddressType       SourceAddress,
@@ -1082,7 +1082,7 @@ MemAcc_Compare(
 #define MEMACC_START_SEC_CODE
 #include "MemAcc_MemMap.h"
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_BlankCheck(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType TargetAddress, MemAcc_LengthType Length)
 {
     return memacc_enqueue(
@@ -1095,7 +1095,7 @@ MemAcc_BlankCheck(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Tar
         NULL_PTR);
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_HwSpecificService(
     MemAcc_AddressAreaIdType  AddressAreaId,
     MemAcc_HwIdType           HwId,
@@ -1168,7 +1168,7 @@ MemAcc_HwSpecificService(
     return rc;
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_RequestLock(
     MemAcc_AddressAreaIdType               AddressAreaId,
     MemAcc_AddressType                     Address,
@@ -1222,7 +1222,7 @@ MemAcc_RequestLock(
     return rc;
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_ReleaseLock(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Address, MemAcc_LengthType Length)
 {
     Std_ReturnType rc    = E_NOT_OK;
@@ -1262,7 +1262,7 @@ MemAcc_ReleaseLock(MemAcc_AddressAreaIdType AddressAreaId, MemAcc_AddressType Ad
     return rc;
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId)
 {
     Std_ReturnType rc    = E_NOT_OK;
@@ -1289,7 +1289,7 @@ MemAcc_ActivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId)
     return rc;
 }
 
-MEMACC_CODE Std_ReturnType
+MEMACC_SEC_CODE Std_ReturnType
 MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId)
 {
     Std_ReturnType rc    = E_NOT_OK;
@@ -1320,7 +1320,7 @@ MemAcc_DeactivateMem(MemAcc_AddressType HeaderAddress, MemAcc_HwIdType HwId)
     return rc;
 }
 
-MEMACC_CODE void
+MEMACC_SEC_CODE void
 MemAcc_MainFunction(void)
 {
     MemAcc_DispatchType  disp;

@@ -8,18 +8,21 @@ static uint8 routine_value[2];
 
 #define Ingress_START_SEC_CODE
 #include "Ingress_MemMap.h"
-Ingress_CODE void Ingress_Periodic(void)
+Ingress_SEC_CODE void
+Ingress_Periodic(void)
 {
     static uint32 reported;
-    uint32 command = 0u;
+    uint32        command = 0u;
     (void)Rte_Read_RxValue_Value(&command);
-    if ((command != reported) && (command >= 10u)) {
+    if ((command != reported) && (command >= 10u))
+    {
         (void)Rte_Call_EnableCondition_SetEnableCondition(TRUE);
         (void)Rte_Call_DiagnosticMonitor_SetEventStatus(DEM_EVENT_STATUS_PASSED);
         (void)Rte_Call_OperationCycle_RestartOperationCycle();
         reported = command;
     }
-    if ((command != reported) && (command > 0u)) {
+    if ((command != reported) && (command > 0u))
+    {
         (void)Rte_Call_EnableCondition_SetEnableCondition(TRUE);
         (void)Rte_Call_DiagnosticMonitor_SetEventStatus(DEM_EVENT_STATUS_FAILED);
         (void)Rte_Call_OperationCycle_RestartOperationCycle();
@@ -29,35 +32,37 @@ Ingress_CODE void Ingress_Periodic(void)
     }
 }
 
-Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
+Ingress_SEC_CODE Std_ReturnType
+Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
 {
-    for (uint8 byte = 0u; byte < 4u; ++byte) {
+    for (uint8 byte = 0u; byte < 4u; ++byte)
+    {
         Data[byte] = value[byte];
     }
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType Ingress_WriteData(
-    const Dcm_DataElement_ApplicationValueType Data,
-    Dcm_NegativeResponseCodeType *ErrorCode)
+Ingress_SEC_CODE Std_ReturnType
+Ingress_WriteData(const Dcm_DataElement_ApplicationValueType Data, Dcm_NegativeResponseCodeType *ErrorCode)
 {
     (void)ErrorCode;
-    for (uint8 byte = 0u; byte < 4u; ++byte) {
+    for (uint8 byte = 0u; byte < 4u; ++byte)
+    {
         value[byte] = Data[byte];
     }
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType Ingress_ReadDataSecondary(Dcm_DataElement_SecondaryValueType Data)
+Ingress_SEC_CODE Std_ReturnType
+Ingress_ReadDataSecondary(Dcm_DataElement_SecondaryValueType Data)
 {
     Data[0] = secondary[0];
     Data[1] = secondary[1];
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType Ingress_WriteDataSecondary(
-    const Dcm_DataElement_SecondaryValueType Data,
-    Dcm_NegativeResponseCodeType *ErrorCode)
+Ingress_SEC_CODE Std_ReturnType
+Ingress_WriteDataSecondary(const Dcm_DataElement_SecondaryValueType Data, Dcm_NegativeResponseCodeType *ErrorCode)
 {
     (void)ErrorCode;
     secondary[0] = Data[0];
@@ -65,10 +70,8 @@ Ingress_CODE Std_ReturnType Ingress_WriteDataSecondary(
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType Ingress_GetSeed(
-    Dcm_OpStatusType OpStatus,
-    Dcm_SeedArray_LevelOneType Seed,
-    Dcm_NegativeResponseCodeType *ErrorCode)
+Ingress_SEC_CODE Std_ReturnType
+Ingress_GetSeed(Dcm_OpStatusType OpStatus, Dcm_SeedArray_LevelOneType Seed, Dcm_NegativeResponseCodeType *ErrorCode)
 {
     (void)OpStatus;
     (void)ErrorCode;
@@ -79,10 +82,11 @@ Ingress_CODE Std_ReturnType Ingress_GetSeed(
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType Ingress_CompareKey(
+Ingress_SEC_CODE Std_ReturnType
+Ingress_CompareKey(
     const Dcm_KeyArray_LevelOneType Key,
-    Dcm_OpStatusType OpStatus,
-    Dcm_NegativeResponseCodeType *ErrorCode)
+    Dcm_OpStatusType                OpStatus,
+    Dcm_NegativeResponseCodeType   *ErrorCode)
 {
     (void)OpStatus;
     (void)ErrorCode;
@@ -91,10 +95,11 @@ Ingress_CODE Std_ReturnType Ingress_CompareKey(
         : RTE_E_SecurityAccess_LevelOne_DCM_E_COMPARE_KEY_FAILED;
 }
 
-Ingress_CODE Std_ReturnType Ingress_Start(
+Ingress_SEC_CODE Std_ReturnType
+Ingress_Start(
     const Dcm_StartDataIn_SampleRoutine_BytesType DataIn_Bytes,
-    Dcm_OpStatusType OpStatus,
-    Dcm_NegativeResponseCodeType *ErrorCode)
+    Dcm_OpStatusType                              OpStatus,
+    Dcm_NegativeResponseCodeType                 *ErrorCode)
 {
     (void)OpStatus;
     (void)ErrorCode;
@@ -103,7 +108,7 @@ Ingress_CODE Std_ReturnType Ingress_Start(
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType
+Ingress_SEC_CODE Std_ReturnType
 Ingress_Stop(Dcm_OpStatusType OpStatus, Dcm_NegativeResponseCodeType *ErrorCode)
 {
     (void)OpStatus;
@@ -111,10 +116,11 @@ Ingress_Stop(Dcm_OpStatusType OpStatus, Dcm_NegativeResponseCodeType *ErrorCode)
     return E_OK;
 }
 
-Ingress_CODE Std_ReturnType Ingress_RequestResults(
-    Dcm_OpStatusType OpStatus,
+Ingress_SEC_CODE Std_ReturnType
+Ingress_RequestResults(
+    Dcm_OpStatusType                           OpStatus,
     Dcm_RequestDataOut_SampleRoutine_BytesType DataOut_Bytes,
-    Dcm_NegativeResponseCodeType *ErrorCode)
+    Dcm_NegativeResponseCodeType              *ErrorCode)
 {
     (void)OpStatus;
     (void)ErrorCode;

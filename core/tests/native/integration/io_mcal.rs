@@ -20,7 +20,7 @@ volatile uint32 g_periodic_runs = 0u;
 #define Ingress_START_SEC_CODE
 #include "Ingress_MemMap.h"
 
-Ingress_CODE void Ingress_Periodic(void)
+Ingress_SEC_CODE void Ingress_Periodic(void)
 {
     uint32 value = 0u;
     uint8 phase = g_io_phase;
@@ -64,7 +64,7 @@ Ingress_CODE void Ingress_Periodic(void)
     }
 }
 
-Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
+Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType Data)
 {
     if (Data == NULL_PTR) {
         return E_NOT_OK;

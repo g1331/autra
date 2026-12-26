@@ -19,7 +19,7 @@ OS_MEMMAP void       ResumeOSInterrupts(void);
 OS_MEMMAP StatusType GetCounterValue(CounterType CounterID, TickRefType Value);
 OS_MEMMAP StatusType GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue);
 OS_MEMMAP void       ShutdownOS(StatusType Error);
-OS_CODE void         ShutdownHook(StatusType Error);
+OS_SEC_CODE void     ShutdownHook(StatusType Error);
 
 #define OS_STOP_SEC_CODE
 #include "Os_MemMap.h"

@@ -94,7 +94,7 @@ impl ValidatedIntegrationPlan {
             if reference.is_some() {
                 source.push_str(&format!(
  r#"{start_var_cleared_unspecified}/* Last value committed from the receive port; the DID reports it. */
-static uint32 committed {scope}_VAR_CLEARED_UNSPECIFIED;
+static uint32 committed {scope}_SEC_VAR_CLEARED_UNSPECIFIED;
 {stop_var_cleared_unspecified}"#,
 start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_UNSPECIFIED", true), stop_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_UNSPECIFIED", false)));
             }
@@ -114,7 +114,7 @@ start_var_cleared_unspecified = c_layout::section(&scope, &scope, "VAR_CLEARED_U
                     parameters.push("void".into());
                 }
                 let head = c_layout::signature(
-                    &format!("{scope}_CODE {}", symbol.return_type),
+                    &format!("{scope}_SEC_CODE {}", symbol.return_type),
                     &symbol.symbol,
                     &parameters,
                     "",
@@ -875,7 +875,9 @@ pub(in crate::integration) fn os_configuration(
         .filter_map(|alarm| callback_symbol(&alarm.action))
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .map(|callback| c_layout::signature("OS_CODE void", callback, &["void".into()], ";", false))
+        .map(|callback| {
+            c_layout::signature("OS_SEC_CODE void", callback, &["void".into()], ";", false)
+        })
         .collect::<Vec<_>>();
     let mut category1 = 0u32;
     let mut priority_entries = vec![("[OS_INPUT_INTERRUPT]".to_owned(), "1u".to_owned())];
@@ -884,7 +886,7 @@ pub(in crate::integration) fn os_configuration(
         let symbol = isr.symbol();
         let handle = isr.handle();
         declarations.push(c_layout::signature(
-            "OS_CODE void",
+            "OS_SEC_CODE void",
             &format!("OS_ISR_ENTRY({symbol})"),
             &["void".into()],
             ";",
@@ -931,7 +933,7 @@ pub(in crate::integration) fn os_configuration(
         } else {
             format!("task_name_{}", task.id)
         };
-        declarations.push(format!("OS_CODE void OS_TASK_ENTRY({symbol})(void);"));
+        declarations.push(format!("OS_SEC_CODE void OS_TASK_ENTRY({symbol})(void);"));
         names.push(format!(
             "OS_MEMMAP static const uint8 {name}[] = {};",
             serde_json::Value::from(super::short_name(&task.path))
@@ -1003,7 +1005,7 @@ pub(in crate::integration) fn os_configuration(
                 String::from("\n#define GPT_START_SEC_CODE\n#include \"Gpt_MemMap.h\"\n");
             for (counter_sym, driver) in &gpt_counters {
                 callbacks.push_str(&format!(
-                    "GPT_CODE void {}(void)\n{{\n    if (Os_TargetAdvanceHardwareCounter({counter_sym}) != E_OK)\n    {{\n        ShutdownOS(E_OS_STATE);\n    }}\n}}\n",
+                    "GPT_SEC_CODE void {}(void)\n{{\n    if (Os_TargetAdvanceHardwareCounter({counter_sym}) != E_OK)\n    {{\n        ShutdownOS(E_OS_STATE);\n    }}\n}}\n",
                     driver.notification_symbol
                 ));
             }
@@ -1124,7 +1126,7 @@ mod os_config_tests {
             .template(super::super::outputs::OS, ECU_CONFIG)
             .unwrap();
         let values = [
-            ("TASK_DECLARATIONS", "OS_CODE void entry(void);"),
+            ("TASK_DECLARATIONS", "OS_SEC_CODE void entry(void);"),
             (
                 "TASK_NAMES",
                 "OS_MEMMAP static const uint8 task_name[] = \"Test\";",

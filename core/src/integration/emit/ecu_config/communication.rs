@@ -204,7 +204,7 @@ pub(super) fn init_runtime_config_and_can(
         config_callbacks(
             &mut config.private_data,
             "Ecu",
-            "static RTE_Ecu_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
+            "static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested);\n",
         );
     }
     let mut baudrates = Vec::new();
@@ -868,7 +868,7 @@ pub(super) fn emit_post_build_modules(
                 ));
                 cdd_api.push_str(&c_layout::section("PDUR", "PduR", "CODE", true));
                 cdd_api.push_str(&format!(
-                    "/** Forward a CDD frame to its configured lower PDU (SWS_PduR_00406, 00504).\n * @param[in] id Configured CDD transmit handle.\n * @param[in] info Bytes of the CAN frame.\n * @return E_OK when accepted, otherwise E_NOT_OK.\n * Preconditions: A configured CDD transmit route.\n * Context: Application, outside exclusive areas.\n * Reentrancy: Reentrant for different PDUs.\n * Ownership: The caller owns the bytes until return.\n */\nPDUR_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType id, const PduInfoType *info);\n"
+                    "/** Forward a CDD frame to its configured lower PDU (SWS_PduR_00406, 00504).\n * @param[in] id Configured CDD transmit handle.\n * @param[in] info Bytes of the CAN frame.\n * @return E_OK when accepted, otherwise E_NOT_OK.\n * Preconditions: A configured CDD transmit route.\n * Context: Application, outside exclusive areas.\n * Reentrancy: Reentrant for different PDUs.\n * Ownership: The caller owns the bytes until return.\n */\nPDUR_SEC_CODE Std_ReturnType PduR_{prefix}Transmit(PduIdType id, const PduInfoType *info);\n"
                 ));
                 cdd_api.push_str(&c_layout::section("PDUR", "PduR", "CODE", false));
                 cdd_transmit = true;
@@ -950,11 +950,11 @@ pub(super) fn emit_post_build_modules(
                 config_callbacks(
                     &mut routing.can_if_configuration,
                     "CanIf",
-                    "static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
+                    "static RTE_CanIf_SEC_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
                 );
                 can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", true));
                 can_if_callbacks.push_str(&format!(
-                    "static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)\n{{\n    CanSM_ControllerBusOff(controller);\n{osek_bus_off_dispatch}}}\n"
+                    "static RTE_CanIf_SEC_CODE void CanIf_ConfigControllerBusOff(uint8 controller)\n{{\n    CanSM_ControllerBusOff(controller);\n{osek_bus_off_dispatch}}}\n"
                 ));
                 can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", false));
                 (
@@ -982,11 +982,11 @@ pub(super) fn emit_post_build_modules(
                 config_callbacks(
                     &mut routing.can_if_configuration,
                     "CanIf",
-                    "static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
+                    "static RTE_CanIf_SEC_CODE void CanIf_ConfigControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_CanIf_SEC_CODE void CanIf_ConfigControllerBusOff(uint8 controller);\n",
                 );
                 can_if_callbacks.push_str(&c_layout::section("RTE_CanIf", "Rte", "CODE", true));
                 can_if_callbacks.push_str(&format!(
-                    r#"static RTE_CanIf_CODE boolean CanIf_ConfigUsesCanSM(uint8 controller)
+                    r#"static RTE_CanIf_SEC_CODE boolean CanIf_ConfigUsesCanSM(uint8 controller)
 {{
     boolean uses_cansm = FALSE;
     for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {{
@@ -997,7 +997,7 @@ pub(super) fn emit_post_build_modules(
     }}
     return uses_cansm;
 }}
-static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(
+static RTE_CanIf_SEC_CODE void CanIf_ConfigControllerModeIndication(
     uint8 controller,
     Can_ControllerStateType mode)
 {{
@@ -1005,7 +1005,7 @@ static RTE_CanIf_CODE void CanIf_ConfigControllerModeIndication(
         CanSM_ControllerModeIndication(controller, mode);
     }}
 }}
-static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
+static RTE_CanIf_SEC_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
 {{
     if (CanIf_ConfigUsesCanSM(controller) == TRUE) {{
         CanSM_ControllerBusOff(controller);
@@ -1043,11 +1043,11 @@ static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
             config_callbacks(
                 &mut routing.can_if_configuration,
                 "Ecu",
-                "static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
+                "static RTE_Ecu_SEC_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode);\nstatic RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
             );
             can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
             can_if_callbacks.push_str(&format!(
-                r#"static RTE_Ecu_CODE boolean Ecu_UsesCanSM(uint8 controller)
+                r#"static RTE_Ecu_SEC_CODE boolean Ecu_UsesCanSM(uint8 controller)
 {{
     boolean uses_cansm = FALSE;
     for (uint16 i = 0u; i < (sizeof(cansm_controllers) / sizeof(cansm_controllers[0])); ++i) {{
@@ -1058,7 +1058,7 @@ static RTE_CanIf_CODE void CanIf_ConfigControllerBusOff(uint8 controller)
     }}
     return uses_cansm;
 }}
-static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode)
+static RTE_Ecu_SEC_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_ControllerStateType mode)
 {{
     if (Ecu_UsesCanSM(controller)) {{
         CanSM_ControllerModeIndication(controller, mode);
@@ -1066,7 +1066,7 @@ static RTE_Ecu_CODE void Ecu_ControllerModeIndication(uint8 controller, Can_Cont
         Ecu_HostBusSM_ControllerModeIndication(controller, mode);
     }}
 }}
-static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
+static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller)
 {{
     if (Ecu_UsesCanSM(controller)) {{
         CanSM_ControllerBusOff(controller);
@@ -1081,11 +1081,11 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             config_callbacks(
                 &mut routing.can_if_configuration,
                 "Ecu",
-                "static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
+                "static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller);\n",
             );
             can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", true));
             can_if_callbacks.push_str(&format!(
-                "static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)\n{{\n    CanSM_ControllerBusOff(controller);\n{osek_bus_off_dispatch}}}\n"
+                "static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller)\n{{\n    CanSM_ControllerBusOff(controller);\n{osek_bus_off_dispatch}}}\n"
             ));
             can_if_callbacks.push_str(&c_layout::section("RTE_Ecu", "Rte", "CODE", false));
         }
@@ -1231,7 +1231,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             + &c_layout::release_check(&format!("{module}_Cfg.h"), "Rte_MemMap.h", "MEMMAP");
         c_layout::append_banner(&mut body, "Public Macros", &macros);
         body.push_str(&format!(
-            "{}{}extern const {ty} {module}_Config RTE_{module}_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}",
+            "{}{}extern const {ty} {module}_Config RTE_{module}_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}",
             c_layout::banner("Public Data"),
             c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
             c_layout::section(&format!("RTE_{module}"), "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
@@ -1264,7 +1264,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             + &c_layout::release_check("Com_PBcfg.h", "Com.h", "COM")
             + &c_layout::release_check("Com_PBcfg.h", "Rte_MemMap.h", "MEMMAP");
         com_pbcfg_hdr_body.push_str(&format!(
-            "{}{}extern const Com_ConfigType Com_Config RTE_Com_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}",
+            "{}{}extern const Com_ConfigType Com_Config RTE_Com_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED;\n{}",
             c_layout::banner("Public Data"),
             c_layout::section("RTE_Com", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
             c_layout::section("RTE_Com", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
@@ -1305,7 +1305,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
         config_callbacks(
             &mut com_pbcfg,
             "Com",
-            "static RTE_Com_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result);\n",
+            "static RTE_Com_SEC_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result);\n",
         );
         com_pbcfg.push_str(&routing.com_private_data);
         com_pbcfg.push_str(&c_layout::banner("Public Data"));
@@ -1316,7 +1316,7 @@ static RTE_Ecu_CODE void Ecu_ControllerBusOff(uint8 controller)
             &values(&routing.com_config_values),
         );
         let noop_fn = format!(
-            "{}static RTE_Com_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result)\n{{\n    (void)id;\n    (void)result;\n}}\n{}",
+            "{}static RTE_Com_SEC_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result)\n{{\n    (void)id;\n    (void)result;\n}}\n{}",
             c_layout::section("RTE_Com", "Rte", "CODE", true),
             c_layout::section("RTE_Com", "Rte", "CODE", false),
         );
@@ -1482,7 +1482,7 @@ pub(super) fn emit_host_frame_policy(
         ));
         selected.push_str(&c_layout::initializer(
             "static const Ecu_HostNetworkType host_networks[]",
-            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &rows,
         ));
         selected.push_str(" /**< One observation row per CAN channel and host ComM user. */\n");
@@ -1500,14 +1500,14 @@ pub(super) fn emit_host_frame_policy(
         selected.push_str("/** Fault injection covers every managed controller. */\n");
         selected.push_str(&c_layout::initializer(
             "static const uint8 host_cansm_drivers[]",
-            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &drivers,
         ));
         selected.push('\n');
         if !nm_receive.is_empty() {
             selected.push_str(&c_layout::initializer(
                 "static const Ecu_HostNmWakeType host_nm_wake[]",
-                "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+                "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
                 &nm_receive,
             ));
             selected.push_str(" /**< Only these admitted NM frames may wake a receiver. */\n");
@@ -1532,7 +1532,7 @@ pub(super) fn emit_host_frame_policy(
         start = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
         policy = c_layout::initializer(
             "static const Ecu_HostFramePolicyType frame_policies[]",
-            "RTE_Ecu_CONFIG_DATA_PREBUILD_UNSPECIFIED",
+            "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &frame_policies,
         ),
         stop = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),

@@ -26,7 +26,7 @@
 #error "Nested CanTrcv memory section"
 #endif
 #define CANTRCV_MEMMAP_VAR_ACTIVE
-#define CANTRCV_VAR_CLEARED MEMMAP_DATA(".bss")
+#define CANTRCV_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(CANTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched CanTrcv cleared-variable section"
 #endif
 #undef CANTRCV_MEMMAP_VAR_ACTIVE
-#undef CANTRCV_VAR_CLEARED
+#undef CANTRCV_SEC_VAR_CLEARED
 #elif defined(CANTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define CANTRCV_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define CANTRCV_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(CANTRCV_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef CANTRCV_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef CANTRCV_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef CANTRCV_SEC_CONFIG_DATA
 #elif defined(CANTRCV_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested CanTrcv memory section"
 #endif
 #define CANTRCV_MEMMAP_CODE_ACTIVE
-#define CANTRCV_CODE MEMMAP_CODE(".text")
+#define CANTRCV_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(CANTRCV_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef CANTRCV_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched CanTrcv code section"
 #endif
 #undef CANTRCV_MEMMAP_CODE_ACTIVE
-#undef CANTRCV_CODE
+#undef CANTRCV_SEC_CODE
 #else
 #error "CanTrcv_MemMap requires exactly one supported marker"
 #endif

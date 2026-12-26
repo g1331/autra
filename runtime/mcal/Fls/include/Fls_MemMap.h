@@ -31,7 +31,7 @@
 #endif
 #define FLS_MEMMAP_OPEN
 #define FLS_MEMMAP_CODE_OPEN
-#define FLS_CODE MEMMAP_CODE(".text")
+#define FLS_SEC_CODE MEMMAP_CODE(".text")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FLS_START_SEC_CODE
 #elif defined(FLS_STOP_SEC_CODE)
@@ -40,7 +40,7 @@
 #endif
 #undef FLS_MEMMAP_CODE_OPEN
 #undef FLS_MEMMAP_OPEN
-#undef FLS_CODE
+#undef FLS_SEC_CODE
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FLS_STOP_SEC_CODE
 #elif defined(FLS_START_SEC_VAR_CLEARED_UNSPECIFIED)
@@ -49,7 +49,7 @@
 #endif
 #define FLS_MEMMAP_OPEN
 #define FLS_MEMMAP_VAR_OPEN
-#define FLS_VAR_CLEARED MEMMAP_DATA(".bss")
+#define FLS_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FLS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #elif defined(FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
@@ -58,7 +58,7 @@
 #endif
 #undef FLS_MEMMAP_VAR_OPEN
 #undef FLS_MEMMAP_OPEN
-#undef FLS_VAR_CLEARED
+#undef FLS_SEC_VAR_CLEARED
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #elif defined(FLS_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
@@ -67,7 +67,7 @@
 #endif
 #define FLS_MEMMAP_OPEN
 #define FLS_MEMMAP_CONFIG_OPEN
-#define FLS_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define FLS_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FLS_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #elif defined(FLS_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
@@ -76,7 +76,7 @@
 #endif
 #undef FLS_MEMMAP_CONFIG_OPEN
 #undef FLS_MEMMAP_OPEN
-#undef FLS_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef FLS_SEC_CONFIG_DATA
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef FLS_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #endif

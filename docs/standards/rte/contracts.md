@@ -78,8 +78,8 @@ MISRA 2013主文R8.2（Required，页64–66／PDF72–74）仍要求声明参�
 | 规则 | 实体 | 形状与实际闭包 | 项目授权 |
 | --- | --- | --- | --- |
 | MISRA C:2012 Rule 8.2 | `generated/include/Rte_EchoApplication.h` `EchoApplication_ReadData` | shape=`EchoApplication_CODE Std_ReturnType EchoApplication_ReadData(Dcm_DataElement_ApplicationValueType);` 第 87 行。标准／用户样本经 Dcm、RTE client 调用。 | 维护者 原用户决定 |
-| MISRA C:2012 Rule 8.2 | `generated/include/Rte_Ingress.h` `Ingress_ReadData` | shape=`Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType);` 第 91 行。组件样本有诊断调用，无诊断样本保留声明。 | 维护者 原用户决定 |
-| MISRA C:2012 Rule 8.2 | `generated/include/Rte_Process.h` `Process_Transform` | shape=`Process_CODE void Process_Transform(uint32, uint32 *, uint32 *);` 第 90 行。两个多组件样本均经同步 dispatch，原型断言拒绝补名。 | 维护者 原用户决定 |
+| MISRA C:2012 Rule 8.2 | `generated/include/Rte_Ingress.h` `Ingress_ReadData` | shape=`Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType);` 第 91 行。组件样本有诊断调用，无诊断样本保留声明。 | 维护者 原用户决定 |
+| MISRA C:2012 Rule 8.2 | `generated/include/Rte_Process.h` `Process_Transform` | shape=`Process_SEC_CODE void Process_Transform(uint32, uint32 *, uint32 *);` 第 90 行。两个多组件样本均经同步 dispatch，原型断言拒绝补名。 | 维护者 原用户决定 |
 
 固定BSW General（SHA-256 `4709480090ff9a612d908e8bd46edd502e2e4fa332f7a3bf93801f17cc91872b`）§7.1.1页37的`SWS_BSW_00115`要求在引发违反的源码旁说明；注释说明nameless必要性及顺序契约控制，不是suppression。不具备上述输入条件、改变Argument symbol／BSW mapping、参数类型或调用方式时重新评估；不能将此记录推广到其他无名参数。原始R8.2报告及全部221项其他人工义务保持各自状态。
 

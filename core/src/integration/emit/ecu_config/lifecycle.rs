@@ -42,7 +42,7 @@ fn render_stack_lifecycle_variant(
         "Ecu_StackBootstrap"
     };
     config.push_str(&format!(
-        "RTE_Ecu_CODE Std_ReturnType {entry}(uint8 *reached)\n{{\n"
+        "RTE_Ecu_SEC_CODE Std_ReturnType {entry}(uint8 *reached)\n{{\n"
     ));
     config.push_str(
         r#"    if ((reached == NULL_PTR) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK))
@@ -76,7 +76,7 @@ fn render_stack_lifecycle_variant(
             r#"    SchM_StartTiming();
     return Ecu_SchMTimingActive() ? E_OK : E_NOT_OK;
 }
-RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
+RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
 {
     if ((reached == NULL_PTR) || (*reached != 2u) || (Ecu_TargetCheckLifecycleContext(TRUE) != E_OK) ||
         (Ecu_TargetIsOwner() == 0))
@@ -194,7 +194,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached)
     config.push_str(
         r#"    return Ecu_SchMTimingActive() ? E_OK : E_NOT_OK;
 }
-RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
+RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
 {
     if ((Ecu_TargetIsOwner() == 0) || (Ecu_SchMTimingActive() == FALSE))
     {
@@ -299,7 +299,8 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         .collect::<Vec<_>>();
     activations.sort_by_key(|activation| activation.position);
     if !activations.is_empty() {
-        config.push_str("RTE_Ecu_CODE void Ecu_StackRunDataReceived(EventMaskType events)\n{\n");
+        config
+            .push_str("RTE_Ecu_SEC_CODE void Ecu_StackRunDataReceived(EventMaskType events)\n{\n");
         for activation in activations {
             let event = activation
                 .os_event
@@ -314,7 +315,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
         config.push_str("}\n");
     }
     config.push_str(
-        r#"RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
+        r#"RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason)
 {
     Std_ReturnType status = E_OK;
 "#,
@@ -631,7 +632,7 @@ pub(super) fn append_stack_lifecycle(
     let config = &mut source.public_functions;
     if description.dem.is_some() {
         config.push_str(
-            "#define DEM_START_SEC_CODE\n#include \"Dem_MemMap.h\"\nDEM_CODE Std_ReturnType Dem_CommitNvStore(void)\n{\n    return Fls_HostStoreCommit();\n}\n#define DEM_STOP_SEC_CODE\n#include \"Dem_MemMap.h\"\n",
+            "#define DEM_START_SEC_CODE\n#include \"Dem_MemMap.h\"\nDEM_SEC_CODE Std_ReturnType Dem_CommitNvStore(void)\n{\n    return Fls_HostStoreCommit();\n}\n#define DEM_STOP_SEC_CODE\n#include \"Dem_MemMap.h\"\n",
         );
     }
     for testing in [true, false] {
@@ -679,7 +680,7 @@ fn render_config_only_schm_main(
 #define SCHM_LIFECYCLE_RETIRED     4U
 {private_data}#define RTE_Rte_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
-static uint8 schm_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
+static uint8 schm_lifecycle RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;
 #define RTE_Rte_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Rte_MemMap.h"
 
@@ -691,41 +692,41 @@ static uint8 schm_lifecycle RTE_Rte_VAR_CLEARED_UNSPECIFIED;
 #endif
 {mode_data}{public_data}#define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
-const SchM_ConfigType Ecu_SchMConfig RTE_Rte_CONFIG_DATA_PREBUILD_UNSPECIFIED = {{{partition_id}u}};
+const SchM_ConfigType Ecu_SchMConfig RTE_Rte_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = {{{partition_id}u}};
 #define RTE_Rte_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
 {public_api}#define RTE_Rte_START_SEC_CODE
 #include "Rte_MemMap.h"
-RTE_Rte_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
+RTE_Rte_SEC_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
 {{
     if ((schm_lifecycle == SCHM_LIFECYCLE_UNALLOCATED) && (ConfigPtr != NULL_PTR) &&
         (ConfigPtr->partition == {partition_id}u)) {{
 {init_modes}        schm_lifecycle = SCHM_LIFECYCLE_INITIALIZED;
     }}
 }}
-RTE_Rte_CODE void SchM_Start(void)
+RTE_Rte_SEC_CODE void SchM_Start(void)
 {{
     if (schm_lifecycle == SCHM_LIFECYCLE_INITIALIZED) {{
         schm_lifecycle = SCHM_LIFECYCLE_STARTED;
     }}
 }}
-RTE_Rte_CODE void SchM_StartTiming(void)
+RTE_Rte_SEC_CODE void SchM_StartTiming(void)
 {{
     if (schm_lifecycle == SCHM_LIFECYCLE_STARTED) {{
         schm_lifecycle = SCHM_LIFECYCLE_TIMING;
     }}
 }}
-RTE_Rte_CODE void SchM_Deinit(void)
+RTE_Rte_SEC_CODE void SchM_Deinit(void)
 {{
     if (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED) {{
         schm_lifecycle = SCHM_LIFECYCLE_RETIRED;
     }}
 }}
-RTE_Rte_CODE boolean Ecu_SchMReady(void)
+RTE_Rte_SEC_CODE boolean Ecu_SchMReady(void)
 {{
     return (schm_lifecycle == SCHM_LIFECYCLE_STARTED) || (schm_lifecycle == SCHM_LIFECYCLE_TIMING);
 }}
-RTE_Rte_CODE boolean Ecu_SchMTimingActive(void) {{ return schm_lifecycle == SCHM_LIFECYCLE_TIMING; }}
+RTE_Rte_SEC_CODE boolean Ecu_SchMTimingActive(void) {{ return schm_lifecycle == SCHM_LIFECYCLE_TIMING; }}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 {mode_functions}"#
@@ -843,7 +844,7 @@ cmake --build build
 
     if description.diagnostic_transport.is_some() {
         let function = c_layout::short_function(
-            "static RTE_Dcm_CODE void Ecu_DcmAuthenticationMode(uint8 state)",
+            "static RTE_Dcm_SEC_CODE void Ecu_DcmAuthenticationMode(uint8 state)",
             &format!("(void)SchM_Switch_Dcm_{authentication_group}(state);"),
         );
         config.private_functions.push_str(&format!(

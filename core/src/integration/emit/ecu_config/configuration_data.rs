@@ -63,7 +63,7 @@ fn config_data_with_reason(
 ) {
     let definition = c_layout::initializer(
         declaration,
-        &format!("RTE_{scope}_CONFIG_DATA_PREBUILD_UNSPECIFIED"),
+        &format!("RTE_{scope}_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED"),
         items,
     );
     let stop = c_layout::section(

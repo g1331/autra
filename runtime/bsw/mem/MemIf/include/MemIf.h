@@ -119,7 +119,7 @@ typedef struct
 #define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 /** Active pre-compile routing table provided by MemIf_PBcfg.c or test fixture. */
-extern const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Config;
+extern const MEMIF_SEC_CONFIG_DATA MemIf_ConfigType MemIf_Config;
 #define MEMIF_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
 
@@ -142,7 +142,7 @@ extern const MEMIF_CONFIG_DATA_PREBUILD_UNSPECIFIED MemIf_ConfigType MemIf_Confi
  * Reentrancy: Non-reentrant.
  * Ownership: Caller retains DataBufferPtr until the asynchronous read settles.
  */
-MEMIF_CODE Std_ReturnType
+MEMIF_SEC_CODE Std_ReturnType
 MemIf_Read(uint16 DeviceIndex, uint16 BlockNumber, uint16 BlockOffset, uint8 *DataBufferPtr, uint16 Length);
 
 /** Invoke the Write service of the underlying memory abstraction module (SWS_MemIf_00040).
@@ -155,7 +155,7 @@ MemIf_Read(uint16 DeviceIndex, uint16 BlockNumber, uint16 BlockOffset, uint8 *Da
  * Reentrancy: Non-reentrant.
  * Ownership: Caller keeps DataBufferPtr stable until the asynchronous write settles.
  */
-MEMIF_CODE Std_ReturnType MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, const uint8 *DataBufferPtr);
+MEMIF_SEC_CODE Std_ReturnType MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, const uint8 *DataBufferPtr);
 
 /** Invoke the Cancel service of the underlying memory abstraction module (SWS_MemIf_00041).
  * @param[in] DeviceIndex Configured zero-based memory device index.
@@ -166,7 +166,7 @@ MEMIF_CODE Std_ReturnType MemIf_Write(uint16 DeviceIndex, uint16 BlockNumber, co
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMIF_CODE void MemIf_Cancel(uint16 DeviceIndex);
+MEMIF_SEC_CODE void MemIf_Cancel(uint16 DeviceIndex);
 
 /** Invoke GetStatus of one underlying device or aggregate all devices on broadcast
  * (SWS_MemIf_00042).
@@ -177,7 +177,7 @@ MEMIF_CODE void MemIf_Cancel(uint16 DeviceIndex);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMIF_CODE MemIf_StatusType MemIf_GetStatus(uint16 DeviceIndex);
+MEMIF_SEC_CODE MemIf_StatusType MemIf_GetStatus(uint16 DeviceIndex);
 
 /** Invoke the GetJobResult service of the underlying memory abstraction module (SWS_MemIf_00043).
  * @param[in] DeviceIndex Configured zero-based memory device index.
@@ -187,7 +187,7 @@ MEMIF_CODE MemIf_StatusType MemIf_GetStatus(uint16 DeviceIndex);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMIF_CODE MemIf_JobResultType MemIf_GetJobResult(uint16 DeviceIndex);
+MEMIF_SEC_CODE MemIf_JobResultType MemIf_GetJobResult(uint16 DeviceIndex);
 
 /** Invoke InvalidateBlock on the selected memory abstraction module (SWS_MemIf_00044).
  * @param[in] DeviceIndex Configured zero-based memory device index.
@@ -198,7 +198,7 @@ MEMIF_CODE MemIf_JobResultType MemIf_GetJobResult(uint16 DeviceIndex);
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMIF_CODE Std_ReturnType MemIf_InvalidateBlock(uint16 DeviceIndex, uint16 BlockNumber);
+MEMIF_SEC_CODE Std_ReturnType MemIf_InvalidateBlock(uint16 DeviceIndex, uint16 BlockNumber);
 
 /** Invoke EraseImmediateBlock on the selected memory abstraction module (SWS_MemIf_00046).
  * @param[in] DeviceIndex Configured zero-based memory device index.
@@ -209,7 +209,7 @@ MEMIF_CODE Std_ReturnType MemIf_InvalidateBlock(uint16 DeviceIndex, uint16 Block
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-MEMIF_CODE Std_ReturnType MemIf_EraseImmediateBlock(uint16 DeviceIndex, uint16 BlockNumber);
+MEMIF_SEC_CODE Std_ReturnType MemIf_EraseImmediateBlock(uint16 DeviceIndex, uint16 BlockNumber);
 
 #define MEMIF_STOP_SEC_CODE
 #include "MemIf_MemMap.h"

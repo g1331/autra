@@ -52,7 +52,7 @@
 
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
-static E2E_CODE boolean
+static E2E_SEC_CODE boolean
 E2E_P01Valid(const E2E_P01ConfigType *config)
 {
     const uint16 bits    = config->DataLength;
@@ -76,7 +76,7 @@ E2E_P01Valid(const E2E_P01ConfigType *config)
     return valid;
 }
 
-static E2E_CODE void
+static E2E_SEC_CODE void
 E2E_WriteNibble(uint8 *data, uint16 bit, uint8 value)
 {
     const uint16 index = bit / 8u;
@@ -85,14 +85,14 @@ E2E_WriteNibble(uint8 *data, uint16 bit, uint8 value)
     data[index]        = (uint8)(((uint32)data[index] & ~mask) | ((uint32)value << shift));
 }
 
-static E2E_CODE uint8
+static E2E_SEC_CODE uint8
 E2E_ReadNibble(const uint8 *data, uint16 bit)
 {
     const uint16 shift = bit % 8u;
     return (uint8)(((uint32)data[bit / 8u] >> shift) & 15u);
 }
 
-static E2E_CODE uint8
+static E2E_SEC_CODE uint8
 E2E_P01Crc(const E2E_P01ConfigType *config, const uint8 *data, uint8 counter)
 {
     const uint32 offset = config->CRCOffset / 8u;
@@ -127,7 +127,7 @@ E2E_P01Crc(const E2E_P01ConfigType *config, const uint8 *data, uint8 counter)
     return value ^ 255u;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P01ProtectInit(E2E_P01ProtectStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -142,7 +142,7 @@ E2E_P01ProtectInit(E2E_P01ProtectStateType *state)
     return result;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P01Protect(const E2E_P01ConfigType *config, E2E_P01ProtectStateType *state, uint8 *data)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -167,7 +167,7 @@ E2E_P01Protect(const E2E_P01ConfigType *config, E2E_P01ProtectStateType *state, 
     return result;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P01CheckInit(E2E_P01CheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -185,7 +185,7 @@ E2E_P01CheckInit(E2E_P01CheckStateType *state)
     return result;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_P01Check(const E2E_P01ConfigType *config, E2E_P01CheckStateType *state, const uint8 *data)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -243,7 +243,7 @@ E2E_P01Check(const E2E_P01ConfigType *config, E2E_P01CheckStateType *state, cons
     return result;
 }
 
-E2E_CODE E2E_PCheckStatusType
+E2E_SEC_CODE E2E_PCheckStatusType
 E2E_P01MapStatusToSM(Std_ReturnType result, E2E_P01CheckStatusType status, boolean profileBehavior)
 {
     E2E_PCheckStatusType mapped = E2E_P_ERROR;

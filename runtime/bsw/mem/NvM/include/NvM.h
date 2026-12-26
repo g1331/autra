@@ -196,7 +196,7 @@ typedef struct
  * Reentrancy: Non-reentrant.
  * Ownership: ConfigPtr, if non-NULL, must remain valid while NvM is initialized.
  */
-NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr);
+NVM_SEC_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr);
 
 /** Observe the current or last asynchronous request result of a block or multi-block job.
  * @param[in] BlockId Configured block ID, or 0 for the multi-block result.
@@ -207,7 +207,7 @@ NVM_CODE void NvM_Init(const NvM_ConfigType *ConfigPtr);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: No caller pointer is retained.
  */
-NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr);
+NVM_SEC_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestResultType *RequestResultPtr);
 
 /** Update the valid/changed status of a permanent RAM block (SWS_NvM_00453).
  * @param[in] BlockId Configured block identifier.
@@ -218,7 +218,7 @@ NVM_CODE Std_ReturnType NvM_GetErrorStatus(NvM_BlockIdType BlockId, NvM_RequestR
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: None.
  */
-NVM_CODE Std_ReturnType NvM_SetRamBlockStatus(NvM_BlockIdType BlockId, boolean BlockChanged);
+NVM_SEC_CODE Std_ReturnType NvM_SetRamBlockStatus(NvM_BlockIdType BlockId, boolean BlockChanged);
 
 /** Queue restoration of selected permanent RAM blocks (SWS_NvM_00460).
  * @par Return
@@ -228,7 +228,7 @@ NVM_CODE Std_ReturnType NvM_SetRamBlockStatus(NvM_BlockIdType BlockId, boolean B
  * Reentrancy: Non-reentrant.
  * Ownership: Permanent RAM blocks remain owned by NvM while pending.
  */
-NVM_CODE void NvM_ReadAll(void);
+NVM_SEC_CODE void NvM_ReadAll(void);
 
 /** Queue persistence of selected permanent RAM blocks (SWS_NvM_00461).
  * @par Return
@@ -238,7 +238,7 @@ NVM_CODE void NvM_ReadAll(void);
  * Reentrancy: Non-reentrant.
  * Ownership: Permanent RAM blocks stay stable until completion.
  */
-NVM_CODE void NvM_WriteAll(void);
+NVM_SEC_CODE void NvM_WriteAll(void);
 
 /** Request cancellation of a pending or running NvM_WriteAll job (SWS_NvM_00458).
  * @par Return
@@ -248,7 +248,7 @@ NVM_CODE void NvM_WriteAll(void);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-NVM_CODE void NvM_CancelWriteAll(void);
+NVM_SEC_CODE void NvM_CancelWriteAll(void);
 
 /** Select the active dataset index for a dataset NVRAM block (SWS_NvM_00448).
  * @param[in] BlockId Configured dataset block identifier.
@@ -259,7 +259,7 @@ NVM_CODE void NvM_CancelWriteAll(void);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: None.
  */
-NVM_CODE Std_ReturnType NvM_SetDataIndex(NvM_BlockIdType BlockId, uint8 DataIndex);
+NVM_SEC_CODE Std_ReturnType NvM_SetDataIndex(NvM_BlockIdType BlockId, uint8 DataIndex);
 
 /** Read the currently selected dataset index of a dataset NVRAM block (SWS_NvM_00449).
  * @param[in] BlockId Configured block identifier.
@@ -270,7 +270,7 @@ NVM_CODE Std_ReturnType NvM_SetDataIndex(NvM_BlockIdType BlockId, uint8 DataInde
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: No caller pointer is retained.
  */
-NVM_CODE Std_ReturnType NvM_GetDataIndex(NvM_BlockIdType BlockId, uint8 *DataIndexPtr);
+NVM_SEC_CODE Std_ReturnType NvM_GetDataIndex(NvM_BlockIdType BlockId, uint8 *DataIndexPtr);
 
 /** Queue an asynchronous block read with CRC verification and redundant recovery (SWS_NvM_00454).
  * @param[in] BlockId Configured block identifier.
@@ -281,7 +281,7 @@ NVM_CODE Std_ReturnType NvM_GetDataIndex(NvM_BlockIdType BlockId, uint8 *DataInd
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: Supplied DstPtr must remain writable until completion.
  */
-NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr);
+NVM_SEC_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr);
 
 /** Queue an asynchronous block write with CRC generation and write retries (SWS_NvM_00455).
  * @param[in] BlockId Configured block identifier.
@@ -292,7 +292,7 @@ NVM_CODE Std_ReturnType NvM_ReadBlock(NvM_BlockIdType BlockId, void *DstPtr);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: Supplied SrcPtr must remain stable until completion.
  */
-NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr);
+NVM_SEC_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcPtr);
 
 /** Queue asynchronous restoration of ROM/InitCallback defaults to RAM (SWS_NvM_00456).
  * @param[in] BlockId Configured block identifier.
@@ -303,7 +303,7 @@ NVM_CODE Std_ReturnType NvM_WriteBlock(NvM_BlockIdType BlockId, const void *SrcP
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: Supplied DstPtr must remain writable until completion.
  */
-NVM_CODE Std_ReturnType NvM_RestoreBlockDefaults(NvM_BlockIdType BlockId, void *DstPtr);
+NVM_SEC_CODE Std_ReturnType NvM_RestoreBlockDefaults(NvM_BlockIdType BlockId, void *DstPtr);
 
 /** Queue an asynchronous read directly into the configured permanent RAM block (SWS_NvM_00764).
  * @param[in] BlockId Configured block identifier with permanent RAM.
@@ -313,7 +313,7 @@ NVM_CODE Std_ReturnType NvM_RestoreBlockDefaults(NvM_BlockIdType BlockId, void *
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: Permanent RAM remains owned by NvM while pending.
  */
-NVM_CODE Std_ReturnType NvM_ReadPRAMBlock(NvM_BlockIdType BlockId);
+NVM_SEC_CODE Std_ReturnType NvM_ReadPRAMBlock(NvM_BlockIdType BlockId);
 
 /** Queue an asynchronous write directly from the configured permanent RAM block (SWS_NvM_00793).
  * @param[in] BlockId Configured block identifier with permanent RAM.
@@ -323,7 +323,7 @@ NVM_CODE Std_ReturnType NvM_ReadPRAMBlock(NvM_BlockIdType BlockId);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: Permanent RAM remains stable until completion.
  */
-NVM_CODE Std_ReturnType NvM_WritePRAMBlock(NvM_BlockIdType BlockId);
+NVM_SEC_CODE Std_ReturnType NvM_WritePRAMBlock(NvM_BlockIdType BlockId);
 
 /** Queue asynchronous restoration of defaults into the permanent RAM block (SWS_NvM_00813).
  * @param[in] BlockId Configured block identifier with permanent RAM and defaults.
@@ -333,7 +333,7 @@ NVM_CODE Std_ReturnType NvM_WritePRAMBlock(NvM_BlockIdType BlockId);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: Permanent RAM remains owned by NvM while pending.
  */
-NVM_CODE Std_ReturnType NvM_RestorePRAMBlockDefaults(NvM_BlockIdType BlockId);
+NVM_SEC_CODE Std_ReturnType NvM_RestorePRAMBlockDefaults(NvM_BlockIdType BlockId);
 
 /** Cancel all queued (not yet active) single-block jobs for a block (SWS_NvM_00535).
  * @param[in] BlockId Configured block identifier.
@@ -343,7 +343,7 @@ NVM_CODE Std_ReturnType NvM_RestorePRAMBlockDefaults(NvM_BlockIdType BlockId);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: None.
  */
-NVM_CODE Std_ReturnType NvM_CancelJobs(NvM_BlockIdType BlockId);
+NVM_SEC_CODE Std_ReturnType NvM_CancelJobs(NvM_BlockIdType BlockId);
 
 /** Queue auto-validation of permanent RAM blocks configured for ValidateAll (SWS_NvM_00855).
  * @par Return
@@ -353,7 +353,7 @@ NVM_CODE Std_ReturnType NvM_CancelJobs(NvM_BlockIdType BlockId);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-NVM_CODE void NvM_ValidateAll(void);
+NVM_SEC_CODE void NvM_ValidateAll(void);
 
 /** Enable or disable runtime write protection for a block (SWS_NvM_00450).
  * @param[in] BlockId Configured block identifier.
@@ -364,7 +364,7 @@ NVM_CODE void NvM_ValidateAll(void);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: None.
  */
-NVM_CODE Std_ReturnType NvM_SetBlockProtection(NvM_BlockIdType BlockId, boolean ProtectionEnabled);
+NVM_SEC_CODE Std_ReturnType NvM_SetBlockProtection(NvM_BlockIdType BlockId, boolean ProtectionEnabled);
 
 /** Queue an asynchronous erase of an immediate-priority NV block (SWS_NvM_00457).
  * @param[in] BlockId Configured immediate block identifier (priority == 0).
@@ -374,7 +374,7 @@ NVM_CODE Std_ReturnType NvM_SetBlockProtection(NvM_BlockIdType BlockId, boolean 
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: None.
  */
-NVM_CODE Std_ReturnType NvM_EraseNvBlock(NvM_BlockIdType BlockId);
+NVM_SEC_CODE Std_ReturnType NvM_EraseNvBlock(NvM_BlockIdType BlockId);
 
 /** Queue an asynchronous invalidation of an NV block (SWS_NvM_00459).
  * @param[in] BlockId Configured block identifier.
@@ -384,7 +384,7 @@ NVM_CODE Std_ReturnType NvM_EraseNvBlock(NvM_BlockIdType BlockId);
  * Reentrancy: Reentrant via NVM_STATE.
  * Ownership: None.
  */
-NVM_CODE Std_ReturnType NvM_InvalidateNvBlock(NvM_BlockIdType BlockId);
+NVM_SEC_CODE Std_ReturnType NvM_InvalidateNvBlock(NvM_BlockIdType BlockId);
 
 /** Queue first-time initialization of selected NV blocks with defaults or invalidation
  * (SWS_NvM_91001).
@@ -395,7 +395,7 @@ NVM_CODE Std_ReturnType NvM_InvalidateNvBlock(NvM_BlockIdType BlockId);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-NVM_CODE void NvM_FirstInitAll(void);
+NVM_SEC_CODE void NvM_FirstInitAll(void);
 
 /** Notification callback invoked by the lower layer on job completion (SWS_NvM_00462).
  * @par Return
@@ -405,7 +405,7 @@ NVM_CODE void NvM_FirstInitAll(void);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-NVM_CODE void NvM_JobEndNotification(void);
+NVM_SEC_CODE void NvM_JobEndNotification(void);
 
 /** Notification callback invoked by the lower layer on job error (SWS_NvM_00463).
  * @par Return
@@ -415,7 +415,7 @@ NVM_CODE void NvM_JobEndNotification(void);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-NVM_CODE void NvM_JobErrorNotification(void);
+NVM_SEC_CODE void NvM_JobErrorNotification(void);
 
 /** Advance queued and active NvM requests by one lower-layer step (SWS_NvM_00464).
  * @par Return
@@ -425,7 +425,7 @@ NVM_CODE void NvM_JobErrorNotification(void);
  * Reentrancy: Non-reentrant.
  * Ownership: None.
  */
-NVM_CODE void NvM_MainFunction(void);
+NVM_SEC_CODE void NvM_MainFunction(void);
 
 #define NVM_STOP_SEC_CODE
 #include "NvM_MemMap.h"

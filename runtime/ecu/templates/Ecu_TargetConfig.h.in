@@ -63,7 +63,7 @@ OS_MEMMAP extern const Os_TargetConfigType Ecu_OsConfig;
  *
  * Ownership: No pointer is retained.
  */
-RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);
+RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);
 
 /** Dispatch the configured owner events and flush outgoing frames.
  * @param[in] events Owner event mask; configured work, application and I/O bits select dispatch.
@@ -77,7 +77,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackBootstrap(uint8 *reached);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
+RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
 
 /** Retire supported begun stages, newest first; Det and routing tables have no DeInit.
  * @param[in] reached Last stage begun by Bootstrap, 0..8; zero retires none.
@@ -92,7 +92,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events);
  *
  * Ownership: No pointer is retained.
  */
-RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);
+RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);
 #define RTE_Ecu_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #if (ECU_TARGET_DATA_RECEIVED_ENABLED == STD_ON)
@@ -105,7 +105,7 @@ RTE_Ecu_CODE Std_ReturnType Ecu_StackRetire(uint8 reached, StatusType reason);
  * Preconditions: RTE has started. Context: Owner task outside exclusive areas.
  * Reentrancy: Not reentrant. Ownership: No pointer is retained.
  */
-RTE_Ecu_CODE void Ecu_StackRunDataReceived(EventMaskType events);
+RTE_Ecu_SEC_CODE void Ecu_StackRunDataReceived(EventMaskType events);
 #define RTE_Ecu_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif
@@ -121,7 +121,7 @@ RTE_Ecu_CODE void Ecu_StackRunDataReceived(EventMaskType events);
  * Reentrancy: Non-reentrant.
  * Ownership: No pointer is retained.
  */
-RTE_Ecu_CODE Std_ReturnType Ecu_StackPrepare(uint8 *reached);
+RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackPrepare(uint8 *reached);
 #define RTE_Ecu_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 #endif

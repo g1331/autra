@@ -45,7 +45,7 @@
 #define E2E_START_SEC_CODE
 #include "E2E_MemMap.h"
 
-static E2E_CODE boolean
+static E2E_SEC_CODE boolean
 E2E_ValidWindows(const E2E_SMConfigType *config)
 {
     return (config->WindowSizeInit != 0u) && (config->WindowSizeInvalid != 0u) &&
@@ -54,7 +54,7 @@ E2E_ValidWindows(const E2E_SMConfigType *config)
         (config->MinOkStateInvalid <= config->WindowSizeInvalid);
 }
 
-static E2E_CODE void
+static E2E_SEC_CODE void
 E2E_Clear(E2E_SMCheckStateType *state, uint8 size)
 {
     for (uint8 i = 0u; i < size; i++)
@@ -67,7 +67,7 @@ E2E_Clear(E2E_SMCheckStateType *state, uint8 size)
     state->NoDataInitCount = 0u;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config)
 {
     Std_ReturnType result = E2E_E_OK;
@@ -87,14 +87,14 @@ E2E_SMCheckInit(E2E_SMCheckStateType *state, const E2E_SMConfigType *config)
     return result;
 }
 
-static E2E_CODE uint8
+static E2E_SEC_CODE uint8
 E2E_Window(const E2E_SMConfigType *config, E2E_SMStateType phase)
 {
     return (phase == E2E_SM_INIT) ? config->WindowSizeInit
                                   : ((phase == E2E_SM_INVALID) ? config->WindowSizeInvalid : config->WindowSizeValid);
 }
 
-static E2E_CODE void
+static E2E_SEC_CODE void
 E2E_Add(E2E_PCheckStatusType status, const E2E_SMConfigType *config, E2E_SMCheckStateType *state, uint8 size)
 {
     uint8 index                       = state->WindowTopIndex;
@@ -128,7 +128,7 @@ E2E_Add(E2E_PCheckStatusType status, const E2E_SMConfigType *config, E2E_SMCheck
     }
 }
 
-static E2E_CODE E2E_SMStateType
+static E2E_SEC_CODE E2E_SMStateType
 E2E_Next(E2E_PCheckStatusType status, const E2E_SMConfigType *config, const E2E_SMCheckStateType *state)
 {
     E2E_SMStateType next = state->SMState;
@@ -180,7 +180,7 @@ E2E_Next(E2E_PCheckStatusType status, const E2E_SMConfigType *config, const E2E_
     return next;
 }
 
-E2E_CODE Std_ReturnType
+E2E_SEC_CODE Std_ReturnType
 E2E_SMCheck(E2E_PCheckStatusType status, const E2E_SMConfigType *config, E2E_SMCheckStateType *state)
 {
     Std_ReturnType result = E2E_E_OK;

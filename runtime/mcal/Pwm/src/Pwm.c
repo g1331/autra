@@ -74,9 +74,9 @@ typedef struct
 #define PWM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Pwm_MemMap.h"
 /** Active driver configuration pointer; protected by PWM_STATE, set by Init, cleared by DeInit. */
-static const Pwm_ConfigType *pwm_config PWM_VAR_CLEARED;
+static const Pwm_ConfigType *pwm_config PWM_SEC_VAR_CLEARED;
 /** Per-slot channel runtime state; protected by PWM_STATE, initialized by Init and DeInit. */
-static Pwm_ChannelRuntimeType pwm_channels[PWM_MAX_CHANNELS] PWM_VAR_CLEARED;
+static Pwm_ChannelRuntimeType pwm_channels[PWM_MAX_CHANNELS] PWM_SEC_VAR_CLEARED;
 #define PWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Pwm_MemMap.h"
 
@@ -94,19 +94,19 @@ static Pwm_ChannelRuntimeType pwm_channels[PWM_MAX_CHANNELS] PWM_VAR_CLEARED;
 #define PWM_START_SEC_CODE
 #include "Pwm_MemMap.h"
 
-static PWM_CODE Pwm_OutputStateType
+static PWM_SEC_CODE Pwm_OutputStateType
 pwm_invert(Pwm_OutputStateType state)
 {
     return (state == PWM_HIGH) ? PWM_LOW : PWM_HIGH;
 }
 
-static PWM_CODE uint16
+static PWM_SEC_CODE uint16
 pwm_clamp_duty(uint16 duty)
 {
     return (duty >= PWM_DUTY_MAX) ? PWM_DUTY_MAX : duty;
 }
 
-static PWM_CODE Pwm_OutputStateType
+static PWM_SEC_CODE Pwm_OutputStateType
 pwm_compute_output(const Pwm_ChannelConfigType *cfg, Pwm_PeriodType period, uint16 duty)
 {
     Pwm_OutputStateType output = cfg->idle_state;
@@ -117,13 +117,13 @@ pwm_compute_output(const Pwm_ChannelConfigType *cfg, Pwm_PeriodType period, uint
     return output;
 }
 
-static PWM_CODE boolean
+static PWM_SEC_CODE boolean
 pwm_valid_output(Pwm_OutputStateType state)
 {
     return (state == PWM_LOW) || (state == PWM_HIGH);
 }
 
-static PWM_CODE boolean
+static PWM_SEC_CODE boolean
 pwm_valid_config(const Pwm_ConfigType *config)
 {
     boolean ok = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
@@ -146,7 +146,7 @@ pwm_valid_config(const Pwm_ConfigType *config)
 }
 
 /* Called under PWM_STATE when pwm_config != NULL_PTR. */
-static PWM_CODE uint16
+static PWM_SEC_CODE uint16
 pwm_find_slot(Pwm_ChannelType channel)
 {
     uint16 slot = PWM_MAX_CHANNELS;
@@ -161,7 +161,7 @@ pwm_find_slot(Pwm_ChannelType channel)
     return slot;
 }
 
-static PWM_CODE void
+static PWM_SEC_CODE void
 pwm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != PWM_ERROR_NONE))
@@ -174,7 +174,7 @@ pwm_report_det(boolean enabled, uint8 api_id, uint8 error_id)
  *  [07] PUBLIC API
  * ============================================================================ */
 
-PWM_CODE void
+PWM_SEC_CODE void
 Pwm_Init(const Pwm_ConfigType *ConfigPtr)
 {
     boolean       det_enabled = TRUE;
@@ -211,7 +211,7 @@ Pwm_Init(const Pwm_ConfigType *ConfigPtr)
     pwm_report_det(det_enabled, PWM_SID_INIT, det_error);
 }
 
-PWM_CODE void
+PWM_SEC_CODE void
 Pwm_DeInit(void)
 {
     boolean det_enabled = TRUE;
@@ -237,7 +237,7 @@ Pwm_DeInit(void)
     pwm_report_det(det_enabled, PWM_SID_DEINIT, det_error);
 }
 
-PWM_CODE void
+PWM_SEC_CODE void
 Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     boolean det_enabled = TRUE;
@@ -261,7 +261,7 @@ Pwm_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-PWM_CODE void
+PWM_SEC_CODE void
 Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle)
 {
     boolean det_enabled = TRUE;
@@ -293,7 +293,7 @@ Pwm_SetDutyCycle(Pwm_ChannelType ChannelNumber, uint16 DutyCycle)
     pwm_report_det(det_enabled, PWM_SID_SET_DUTY_CYCLE, det_error);
 }
 
-PWM_CODE void
+PWM_SEC_CODE void
 Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint16 DutyCycle)
 {
     boolean det_enabled = TRUE;
@@ -329,7 +329,7 @@ Pwm_SetPeriodAndDuty(Pwm_ChannelType ChannelNumber, Pwm_PeriodType Period, uint1
     pwm_report_det(det_enabled, PWM_SID_SET_PERIOD_AND_DUTY, det_error);
 }
 
-PWM_CODE void
+PWM_SEC_CODE void
 Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber)
 {
     boolean det_enabled = TRUE;
@@ -357,7 +357,7 @@ Pwm_SetOutputToIdle(Pwm_ChannelType ChannelNumber)
     pwm_report_det(det_enabled, PWM_SID_SET_OUTPUT_TO_IDLE, det_error);
 }
 
-PWM_CODE Pwm_OutputStateType
+PWM_SEC_CODE Pwm_OutputStateType
 Pwm_GetOutputState(Pwm_ChannelType ChannelNumber)
 {
     Pwm_OutputStateType state       = PWM_LOW;
@@ -386,7 +386,7 @@ Pwm_GetOutputState(Pwm_ChannelType ChannelNumber)
     return state;
 }
 
-PWM_CODE Std_ReturnType
+PWM_SEC_CODE Std_ReturnType
 Pwm_GetVirtualChannelState(Pwm_ChannelType ChannelNumber, Pwm_ChannelStateType *StatePtr)
 {
     Std_ReturnType status = E_NOT_OK;

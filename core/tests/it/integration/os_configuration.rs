@@ -1146,7 +1146,9 @@ fn alarm_callbacks_reserve_os_symbols_and_may_share_an_application_body() {
     let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
     let config = file(&files, "generated/src/Ecu_Config.c");
     assert_eq!(
-        config.matches("OS_CODE void TimingCallback(void);").count(),
+        config
+            .matches("OS_SEC_CODE void TimingCallback(void);")
+            .count(),
         1
     );
     assert_eq!(config.matches("&TimingCallback").count(), 2);
@@ -1288,7 +1290,7 @@ fn gpt_os_driver_hardware_counter_binding_and_generation_contracts() {
     assert!(gpt_cfg.contains("#define GPT_CHANNEL_COUNT 2u"));
     assert!(gpt_cfg.contains("#define GptConf_GptChannelConfiguration_GptCh_Os2ms 0u"));
     assert!(gpt_cfg.contains("#define GptConf_GptChannelConfiguration_GptCh_OneShot 1u"));
-    assert!(gpt_cfg.contains("GPT_CODE void Os_GptNotification_GptHwCounter(void);"));
+    assert!(gpt_cfg.contains("GPT_SEC_CODE void Os_GptNotification_GptHwCounter(void);"));
 
     let gpt_pbcfg = file(&standalone_files, "generated/src/Gpt_PBcfg.c");
     assert!(gpt_pbcfg.contains("GptConf_GptChannelConfiguration_GptCh_Os2ms"));

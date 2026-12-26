@@ -38,7 +38,8 @@
  * Reentrancy: non-reentrant.
  * Ownership: caller retains the record.
  */
-DCM_CODE Std_ReturnType Dcm_SetProgConditions(Dcm_OpStatusType OpStatus, const Dcm_ProgConditionsType *ProgConditions);
+DCM_SEC_CODE Std_ReturnType
+Dcm_SetProgConditions(Dcm_OpStatusType OpStatus, const Dcm_ProgConditionsType *ProgConditions);
 
 /** Inspect retained conditions without consuming them.
  * @param[out] ProgConditions Valid only for a warm start.
@@ -48,7 +49,7 @@ DCM_CODE Std_ReturnType Dcm_SetProgConditions(Dcm_OpStatusType OpStatus, const D
  * Reentrancy: non-reentrant.
  * Ownership: caller owns the output.
  */
-DCM_CODE Dcm_EcuStartModeType Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgConditions);
+DCM_SEC_CODE Dcm_EcuStartModeType Dcm_GetProgConditions(Dcm_ProgConditionsType *ProgConditions);
 
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"

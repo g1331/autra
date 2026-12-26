@@ -2071,7 +2071,7 @@ fn host_batch_maps_signed_intel_rx_to_motorola_tx_in_independent_frame_positions
         r#"#include "Rte_Ingress.h"
 #define Ingress_START_SEC_CODE
 #include "Ingress_MemMap.h"
-Ingress_CODE void Ingress_Periodic(void)
+Ingress_SEC_CODE void Ingress_Periodic(void)
 {
     sint16 value = 0;
     if (Rte_Read_RxValue_Value(&value) == E_OK) {
@@ -2080,7 +2080,7 @@ Ingress_CODE void Ingress_Periodic(void)
 }
 
 
-Ingress_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
+Ingress_SEC_CODE Std_ReturnType Ingress_ReadData(Dcm_DataElement_ApplicationValueType data)
 {
     data[0] = 0u;
     data[1] = 0u;

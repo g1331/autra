@@ -55,9 +55,9 @@ typedef struct
  * overtakes it. */
 /** The configuration, or NULL when uninitialized. */
 static const Ecu_HostBusSM_ConfigType *bussm_configuration
-    ECU_HOSTBUSSM_VAR_CLEARED; /**< BUSSM area; Init replaces, DeInit clears borrowed config. */
+    ECU_HOSTBUSSM_SEC_VAR_CLEARED; /**< BUSSM area; Init replaces, DeInit clears borrowed config. */
 /** BUSSM area; configuration-order channel states. */
-static Ecu_HostBusSM_StateType bussm_channels[COMM_CHANNEL_CAPACITY] ECU_HOSTBUSSM_VAR_CLEARED;
+static Ecu_HostBusSM_StateType bussm_channels[COMM_CHANNEL_CAPACITY] ECU_HOSTBUSSM_SEC_VAR_CLEARED;
 #define ECU_HOSTBUSSM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Ecu_HostBusSM_MemMap.h"
 
@@ -67,13 +67,13 @@ static Ecu_HostBusSM_StateType bussm_channels[COMM_CHANNEL_CAPACITY] ECU_HOSTBUS
 
 #define ECU_HOSTBUSSM_START_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"
-static ECU_HOSTBUSSM_CODE void
+static ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_Enter(void)
 {
     Can_HostAreaEnter(CAN_HOST_AREA_BUSSM);
 }
 
-static ECU_HOSTBUSSM_CODE void
+static ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_Exit(void)
 {
     Can_HostAreaExit(CAN_HOST_AREA_BUSSM);
@@ -81,7 +81,7 @@ Ecu_HostBusSM_Exit(void)
 
 /* A completion queues a fresh observation for this channel. A concurrent
  * or reentrant request is processed by the publisher that already owns it. */
-static ECU_HOSTBUSSM_CODE void
+static ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_Publish(Ecu_HostBusSM_StateType *state, NetworkHandleType channel, boolean completed)
 {
     boolean owner = FALSE;
@@ -125,7 +125,7 @@ Ecu_HostBusSM_Publish(Ecu_HostBusSM_StateType *state, NetworkHandleType channel,
 }
 
 /* Caller holds the BusSM area. */
-static ECU_HOSTBUSSM_CODE Ecu_HostBusSM_BindingType
+static ECU_HOSTBUSSM_SEC_CODE Ecu_HostBusSM_BindingType
 Ecu_HostBusSM_Binding(uint8 id, boolean controller)
 {
     Ecu_HostBusSM_BindingType binding = {NULL_PTR, NULL_PTR};
@@ -145,7 +145,7 @@ Ecu_HostBusSM_Binding(uint8 id, boolean controller)
     return binding;
 }
 
-static ECU_HOSTBUSSM_CODE Ecu_HostBusSM_BindingType
+static ECU_HOSTBUSSM_SEC_CODE Ecu_HostBusSM_BindingType
 Ecu_HostBusSM_Channel(NetworkHandleType channel)
 {
     Ecu_HostBusSM_Enter();
@@ -154,7 +154,7 @@ Ecu_HostBusSM_Channel(NetworkHandleType channel)
     return binding;
 }
 
-static ECU_HOSTBUSSM_CODE boolean
+static ECU_HOSTBUSSM_SEC_CODE boolean
 Ecu_HostBusSM_Valid(const Ecu_HostBusSM_ConfigType *config)
 {
     boolean valid = (config != NULL_PTR) && (config->channels != NULL_PTR) && (config->channel_count != 0u) &&
@@ -176,7 +176,7 @@ Ecu_HostBusSM_Valid(const Ecu_HostBusSM_ConfigType *config)
     return valid;
 }
 
-static ECU_HOSTBUSSM_CODE Std_ReturnType
+static ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_Apply(const Ecu_HostBusSM_ChannelConfigType *config, ComM_ModeType ComMode)
 {
     Std_ReturnType          result            = E_NOT_OK;
@@ -211,7 +211,7 @@ Ecu_HostBusSM_Apply(const Ecu_HostBusSM_ChannelConfigType *config, ComM_ModeType
 /* Register a controller transition, then ask CanIf. A refusal restores whether an older
  * transition is pending, unless a newer registration or a completion came meanwhile;
  * the refused mode stays requested, and ComM requests it again. */
-static ECU_HOSTBUSSM_CODE Std_ReturnType
+static ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_Transition(Ecu_HostBusSM_BindingType binding, ComM_ModeType ComMode)
 {
     Std_ReturnType result;
@@ -241,7 +241,7 @@ Ecu_HostBusSM_Transition(Ecu_HostBusSM_BindingType binding, ComM_ModeType ComMod
 
 /* Decide on the actual controller state: apply directions to a controller already in
  * the right state, otherwise start a controller transition. */
-static ECU_HOSTBUSSM_CODE Std_ReturnType
+static ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_Request(Ecu_HostBusSM_BindingType binding, ComM_ModeType ComMode, Can_ControllerStateType controller)
 {
     Std_ReturnType result;
@@ -283,7 +283,7 @@ Ecu_HostBusSM_Request(Ecu_HostBusSM_BindingType binding, ComM_ModeType ComMode, 
 
 #define ECU_HOSTBUSSM_START_SEC_CODE
 #include "Ecu_HostBusSM_MemMap.h"
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_QueueModePublication(NetworkHandleType Channel)
 {
     Ecu_HostBusSM_Enter();
@@ -295,7 +295,7 @@ Ecu_HostBusSM_QueueModePublication(NetworkHandleType Channel)
     Ecu_HostBusSM_Exit();
 }
 
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_PublishPendingMode(void)
 {
     for (uint16 index = 0u; index < COMM_CHANNEL_CAPACITY; ++index)
@@ -315,7 +315,7 @@ Ecu_HostBusSM_PublishPendingMode(void)
     }
 }
 
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_Init(const Ecu_HostBusSM_ConfigType *ConfigPtr)
 {
     if (Ecu_HostBusSM_Valid(ConfigPtr))
@@ -332,7 +332,7 @@ Ecu_HostBusSM_Init(const Ecu_HostBusSM_ConfigType *ConfigPtr)
     }
 }
 
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_DeInit(void)
 {
     Ecu_HostBusSM_Enter();
@@ -346,7 +346,7 @@ Ecu_HostBusSM_DeInit(void)
     Ecu_HostBusSM_Exit();
 }
 
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_GetCurrentComMode(NetworkHandleType Channel, ComM_ModeType *ComMode)
 {
     Std_ReturnType                         result  = E_NOT_OK;
@@ -382,13 +382,13 @@ Ecu_HostBusSM_GetCurrentComMode(NetworkHandleType Channel, ComM_ModeType *ComMod
     return result;
 }
 
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_ApplyMode(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
     return Ecu_HostBusSM_Apply(Ecu_HostBusSM_Channel(Channel).config, ComMode);
 }
 
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_ConfirmMode(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
     ComM_ModeType        actual   = COMM_NO_COMMUNICATION;
@@ -396,7 +396,7 @@ Ecu_HostBusSM_ConfirmMode(NetworkHandleType Channel, ComM_ModeType ComMode)
     return ((observed == E_OK) && (actual == ComMode)) ? E_OK : E_NOT_OK;
 }
 
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_ConfirmControllerMode(NetworkHandleType Channel, uint8 ControllerId, ComM_ModeType ComMode)
 {
     Std_ReturnType                         result = E_NOT_OK;
@@ -408,7 +408,7 @@ Ecu_HostBusSM_ConfirmControllerMode(NetworkHandleType Channel, uint8 ControllerI
     return result;
 }
 
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_HostOffline(uint8 ControllerId)
 {
     Ecu_HostBusSM_Enter();
@@ -426,7 +426,7 @@ Ecu_HostBusSM_HostOffline(uint8 ControllerId)
     return result;
 }
 
-ECU_HOSTBUSSM_CODE Std_ReturnType
+ECU_HOSTBUSSM_SEC_CODE Std_ReturnType
 Ecu_HostBusSM_RequestComMode(NetworkHandleType Channel, ComM_ModeType ComMode)
 {
     Std_ReturnType                         result  = E_NOT_OK;
@@ -447,7 +447,7 @@ Ecu_HostBusSM_RequestComMode(NetworkHandleType Channel, ComM_ModeType ComMode)
     return result;
 }
 
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateType ControllerMode)
 {
     ComM_ModeType requested = COMM_NO_COMMUNICATION;
@@ -481,7 +481,7 @@ Ecu_HostBusSM_ControllerModeIndication(uint8 ControllerId, Can_ControllerStateTy
     }
 }
 
-ECU_HOSTBUSSM_CODE void
+ECU_HOSTBUSSM_SEC_CODE void
 Ecu_HostBusSM_ControllerBusOff(uint8 ControllerId)
 {
     Can_ControllerStateType actual = CAN_CS_UNINIT;

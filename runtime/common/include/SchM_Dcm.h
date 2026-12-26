@@ -71,7 +71,7 @@
  * Reentrancy: not reentrant within one context; concurrent contexts serialize.
  * Ownership: this context holds the area until its matching Exit.
  */
-SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Enter_Dcm_DCM_STATE(void);
+SCHM_DCM_LINKAGE RTE_Rte_SEC_CODE void SchM_Enter_Dcm_DCM_STATE(void);
 
 /** Leave the Dcm state area (SWS_Rte_07253).
  * @par Return
@@ -81,7 +81,7 @@ SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Enter_Dcm_DCM_STATE(void);
  * Reentrancy: not reentrant within one context.
  * Ownership: releases this context's area.
  */
-SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Exit_Dcm_DCM_STATE(void);
+SCHM_DCM_LINKAGE RTE_Rte_SEC_CODE void SchM_Exit_Dcm_DCM_STATE(void);
 
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
@@ -99,7 +99,7 @@ SCHM_DCM_LINKAGE RTE_Rte_CODE void SchM_Exit_Dcm_DCM_STATE(void);
  * Ownership: application callbacks use call-local buffers, never live Rx/Tx
  * storage.
  */
-SCHM_DCM_LINKAGE DCM_CODE void Dcm_MainFunction(void);
+SCHM_DCM_LINKAGE DCM_SEC_CODE void Dcm_MainFunction(void);
 
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"
@@ -115,7 +115,7 @@ SCHM_DCM_LINKAGE DCM_CODE void Dcm_MainFunction(void);
  * Reentrancy: reentrant; the Dcm publisher orders updates.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType
+SCHM_DCM_LINKAGE RTE_SEC_CODE Std_ReturnType
 SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionControl mode);
 
 /** Publish the selected ECU reset preparation or execution mode.
@@ -126,7 +126,7 @@ SchM_Switch_Dcm_DcmDiagnosticSessionControl(Rte_ModeType_DcmDiagnosticSessionCon
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType SchM_Switch_Dcm_DcmEcuReset(Rte_ModeType_DcmEcuReset mode);
+SCHM_DCM_LINKAGE RTE_SEC_CODE Std_ReturnType SchM_Switch_Dcm_DcmEcuReset(Rte_ModeType_DcmEcuReset mode);
 
 /** Read the latest reset mode.
  * @return Reset mode.
@@ -135,7 +135,7 @@ SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType SchM_Switch_Dcm_DcmEcuReset(Rte_ModeTyp
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmEcuReset SchM_Mode_Dcm_DcmEcuReset(void);
+SCHM_DCM_LINKAGE RTE_SEC_CODE Rte_ModeType_DcmEcuReset SchM_Mode_Dcm_DcmEcuReset(void);
 
 /** Publish the selected channel communication mode.
  * @param[in] mode Communication mode.
@@ -145,7 +145,7 @@ SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmEcuReset SchM_Mode_Dcm_DcmEcuReset(voi
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Std_ReturnType
+SCHM_DCM_LINKAGE RTE_SEC_CODE Std_ReturnType
 SchM_Switch_Dcm_DcmCommunicationControl(Rte_ModeType_DcmCommunicationControl mode);
 
 /** Read the latest communication control mode.
@@ -155,7 +155,7 @@ SchM_Switch_Dcm_DcmCommunicationControl(Rte_ModeType_DcmCommunicationControl mod
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmCommunicationControl SchM_Mode_Dcm_DcmCommunicationControl(void);
+SCHM_DCM_LINKAGE RTE_SEC_CODE Rte_ModeType_DcmCommunicationControl SchM_Mode_Dcm_DcmCommunicationControl(void);
 
 /** Read the selected session mode.
  * @return Current mode.
@@ -164,7 +164,7 @@ SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmCommunicationControl SchM_Mode_Dcm_Dcm
  * Reentrancy: reentrant.
  * Ownership: None.
  */
-SCHM_DCM_LINKAGE RTE_CODE Rte_ModeType_DcmDiagnosticSessionControl SchM_Mode_Dcm_DcmDiagnosticSessionControl(void);
+SCHM_DCM_LINKAGE RTE_SEC_CODE Rte_ModeType_DcmDiagnosticSessionControl SchM_Mode_Dcm_DcmDiagnosticSessionControl(void);
 
 #define RTE_Dcm_STOP_SEC_CODE
 #include "Rte_MemMap.h"

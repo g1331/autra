@@ -120,11 +120,11 @@ typedef struct
 #define LINIF_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinIf_MemMap.h"
 /** Active LinIf configuration; protected by LINIF_STATE, set by LinIf_Init. */
-static const LinIf_ConfigType *linif_config LINIF_VAR_CLEARED;
+static const LinIf_ConfigType *linif_config LINIF_SEC_VAR_CLEARED;
 /** Per-channel runtime state; protected by LINIF_STATE, reset by LinIf_Init. */
-static LinIf_ChannelRuntimeType linif_channels[LINIF_MAX_CHANNELS] LINIF_VAR_CLEARED;
+static LinIf_ChannelRuntimeType linif_channels[LINIF_MAX_CHANNELS] LINIF_SEC_VAR_CLEARED;
 /** Per-frame staged TX buffers; protected by LINIF_STATE, reset by LinIf_Init. */
-static LinIf_TxBufferType linif_tx_buffers[LINIF_MAX_TX_BUFFERS] LINIF_VAR_CLEARED;
+static LinIf_TxBufferType linif_tx_buffers[LINIF_MAX_TX_BUFFERS] LINIF_SEC_VAR_CLEARED;
 #define LINIF_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "LinIf_MemMap.h"
 
@@ -142,7 +142,7 @@ static LinIf_TxBufferType linif_tx_buffers[LINIF_MAX_TX_BUFFERS] LINIF_VAR_CLEAR
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_report_det(boolean enabled, uint8 api_id, uint8 error_id)
 {
     if ((enabled == TRUE) && (error_id != LINIF_ERROR_NONE))
@@ -151,7 +151,7 @@ linif_report_det(boolean enabled, uint8 api_id, uint8 error_id)
     }
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_copy_bytes(uint8 *dst, const uint8 *src, uint8 length)
 {
     for (uint8 i = 0u; i < length; ++i)
@@ -160,7 +160,7 @@ linif_copy_bytes(uint8 *dst, const uint8 *src, uint8 length)
     }
 }
 
-static LINIF_CODE uint8
+static LINIF_SEC_CODE uint8
 linif_find_channel(const LinIf_ConfigType *cfg, NetworkHandleType channel)
 {
     uint8 slot = LINIF_MAX_CHANNELS;
@@ -178,7 +178,7 @@ linif_find_channel(const LinIf_ConfigType *cfg, NetworkHandleType channel)
     return slot;
 }
 
-static LINIF_CODE const LinIf_ScheduleTableType *
+static LINIF_SEC_CODE const LinIf_ScheduleTableType *
 linif_find_schedule(const LinIf_ConfigType *cfg, const LinIf_ChannelConfigType *ch, LinIf_SchHandleType handle)
 {
     const LinIf_ScheduleTableType *found = NULL_PTR;
@@ -194,7 +194,7 @@ linif_find_schedule(const LinIf_ConfigType *cfg, const LinIf_ChannelConfigType *
     return found;
 }
 
-static LINIF_CODE boolean
+static LINIF_SEC_CODE boolean
 linif_valid_frames(const LinIf_ConfigType *cfg)
 {
     uint16  tx_indices[LINIF_MAX_TX_BUFFERS] = {0};
@@ -231,7 +231,7 @@ linif_valid_frames(const LinIf_ConfigType *cfg)
     return ok;
 }
 
-static LINIF_CODE boolean
+static LINIF_SEC_CODE boolean
 linif_valid_config(const LinIf_ConfigType *cfg)
 {
     boolean ok = (cfg != NULL_PTR) && (cfg->channels != NULL_PTR) && (cfg->channel_count != 0u) &&
@@ -278,7 +278,7 @@ linif_valid_config(const LinIf_ConfigType *cfg)
     return ok;
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_exec_wakeup(
     uint8                      slot,
     uint8                      lin_channel,
@@ -310,7 +310,7 @@ linif_exec_wakeup(
     }
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_exec_sleep(
     uint8                      slot,
     uint8                      lin_channel,
@@ -341,7 +341,7 @@ linif_exec_sleep(
     }
 }
 
-static LINIF_CODE boolean
+static LINIF_SEC_CODE boolean
 linif_step_sleep_wakeup(uint8 slot)
 {
     boolean                    handled      = FALSE;
@@ -398,7 +398,7 @@ linif_step_sleep_wakeup(uint8 slot)
     return handled;
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_notify_rx_done(
     NetworkHandleType            comm_channel,
     const LinIf_FrameConfigType *frame,
@@ -436,7 +436,7 @@ linif_notify_rx_done(
     }
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_complete_in_flight(uint8 slot)
 {
     boolean               in_flight    = FALSE;
@@ -509,7 +509,7 @@ linif_complete_in_flight(uint8 slot)
     }
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_stage_slot_entry_locked(
     const LinIf_ChannelConfigType *ch,
     LinIf_ChannelRuntimeType      *rt,
@@ -561,7 +561,7 @@ linif_stage_slot_entry_locked(
 
 /* At a slot boundary only NULL can interrupt RUN_ONCE. Chained one-shot tables
  * retain a single return position (SWS_LinIf_00393, 00397, 00444, 00485). */
-static LINIF_CODE const LinIf_ScheduleTableType *
+static LINIF_SEC_CODE const LinIf_ScheduleTableType *
 linif_select_schedule_locked(
     const LinIf_ChannelConfigType *ch,
     LinIf_ChannelRuntimeType      *rt,
@@ -610,7 +610,7 @@ linif_select_schedule_locked(
     return current;
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_prepare_slot_locked(uint8 slot, LinIf_SlotActionType *action)
 {
     const LinIf_ChannelConfigType *ch       = &linif_config->channels[slot];
@@ -638,7 +638,7 @@ linif_prepare_slot_locked(uint8 slot, LinIf_SlotActionType *action)
     }
 }
 
-static LINIF_CODE void
+static LINIF_SEC_CODE void
 linif_execute_slot_action(
     uint8                          slot,
     NetworkHandleType              comm_channel,
@@ -715,7 +715,7 @@ linif_execute_slot_action(
 #define LINIF_START_SEC_CODE
 #include "LinIf_MemMap.h"
 
-LINIF_CODE void
+LINIF_SEC_CODE void
 LinIf_Init(const LinIf_ConfigType *ConfigPtr)
 {
     boolean det_enabled = (LINIF_DEV_ERROR_DETECT == STD_ON);
@@ -766,7 +766,7 @@ LinIf_Init(const LinIf_ConfigType *ConfigPtr)
     linif_report_det(det_enabled, LINIF_INIT_ID, det_error);
 }
 
-LINIF_CODE void
+LINIF_SEC_CODE void
 LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
@@ -790,7 +790,7 @@ LinIf_GetVersionInfo(Std_VersionInfoType *versioninfo)
     }
 }
 
-LINIF_CODE void
+LINIF_SEC_CODE void
 LinIf_MainFunctionChannel(NetworkHandleType Channel)
 {
     uint8                          slot       = LINIF_MAX_CHANNELS;
@@ -823,7 +823,7 @@ LinIf_MainFunctionChannel(NetworkHandleType Channel)
     }
 }
 
-LINIF_CODE void
+LINIF_SEC_CODE void
 LinIf_MainFunction(void)
 {
     NetworkHandleType handles[LINIF_MAX_CHANNELS];
@@ -850,7 +850,7 @@ LinIf_MainFunction(void)
     }
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTableIdx)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -893,7 +893,7 @@ LinIf_ScheduleRequest(NetworkHandleType Channel, LinIf_SchHandleType ScheduleTab
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GotoSleep(NetworkHandleType Channel)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -926,7 +926,7 @@ LinIf_GotoSleep(NetworkHandleType Channel)
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_Wakeup(NetworkHandleType Channel)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -959,7 +959,7 @@ LinIf_Wakeup(NetworkHandleType Channel)
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
 {
     Std_ReturnType status      = E_NOT_OK;
@@ -1016,7 +1016,7 @@ LinIf_Transmit(PduIdType TxPduId, const PduInfoType *PduInfoPtr)
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMode)
 {
     Std_ReturnType status       = E_NOT_OK;
@@ -1062,7 +1062,7 @@ LinIf_SetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType TransceiverMod
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverModePtr)
 {
     Std_ReturnType status       = E_NOT_OK;
@@ -1108,7 +1108,7 @@ LinIf_GetTrcvMode(NetworkHandleType Channel, LinTrcv_TrcvModeType *TransceiverMo
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GetTrcvWakeupReason(NetworkHandleType Channel, LinTrcv_TrcvWakeupReasonType *TrcvWuReasonPtr)
 {
     Std_ReturnType status       = E_NOT_OK;
@@ -1154,7 +1154,7 @@ LinIf_GetTrcvWakeupReason(NetworkHandleType Channel, LinTrcv_TrcvWakeupReasonTyp
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType LinTrcvWakeupMode)
 {
     Std_ReturnType status       = E_NOT_OK;
@@ -1196,7 +1196,7 @@ LinIf_SetTrcvWakeupMode(NetworkHandleType Channel, LinTrcv_TrcvWakeupModeType Li
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr)
 {
     Std_ReturnType status = E_NOT_OK;
@@ -1224,7 +1224,7 @@ LinIf_GetCurrentSlotContext(uint8 LinChannel, LinIf_SlotContextType *ContextPtr)
     return status;
 }
 
-LINIF_CODE Std_ReturnType
+LINIF_SEC_CODE Std_ReturnType
 LinIf_GetChannelRuntimeState(NetworkHandleType Channel, LinIf_ChannelRuntimeStateType *StatePtr)
 {
     Std_ReturnType status = E_NOT_OK;

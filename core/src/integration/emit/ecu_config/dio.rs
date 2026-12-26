@@ -69,7 +69,7 @@ pub(super) fn emit(
             format!("(&Dio_ChannelGroup_{})", grp.identification),
         ));
         group_decls.push_str(&format!(
-            "/** Configured Dio channel group {ident}. */\nextern const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelGroupType Dio_ChannelGroup_{ident};\n",
+            "/** Configured Dio channel group {ident}. */\nextern const DIO_SEC_CONFIG_DATA Dio_ChannelGroupType Dio_ChannelGroup_{ident};\n",
             ident = grp.identification
         ));
     }
@@ -120,7 +120,7 @@ pub(super) fn emit(
         .map(|p| c_layout::Item::Row(vec![symbolic_names::name("Dio", "DioPort", &p.path)]))
         .collect();
     let ports_table = c_layout::initializer(
-        "static const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_PortConfigType dio_ports[DIO_PORT_COUNT]",
+        "static const DIO_SEC_CONFIG_DATA Dio_PortConfigType dio_ports[DIO_PORT_COUNT]",
         "",
         &port_rows,
     );
@@ -143,7 +143,7 @@ pub(super) fn emit(
         ch_array = format!(
             "{}\n",
             c_layout::initializer(
-                "static const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelConfigType dio_channels[DIO_CHANNEL_COUNT]",
+                "static const DIO_SEC_CONFIG_DATA Dio_ChannelConfigType dio_channels[DIO_CHANNEL_COUNT]",
                 "",
                 &rows,
             )
@@ -155,7 +155,7 @@ pub(super) fn emit(
     for grp in &config.channel_groups {
         group_defs.push_str(&c_layout::initializer(
             &format!(
-                "const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ChannelGroupType Dio_ChannelGroup_{}",
+                "const DIO_SEC_CONFIG_DATA Dio_ChannelGroupType Dio_ChannelGroup_{}",
                 grp.identification
             ),
             "",
@@ -172,7 +172,7 @@ pub(super) fn emit(
         r#"/** @file Selected Dio port, channel, and channel-group configuration tables. */
 {includes}#include "Dio_Cfg.h"
 {versions}{checks}{private_data}{config_start}{ports_table}
-{ch_array}{config_stop}{public_data}{config_start}{group_defs}const DIO_CONFIG_DATA_PREBUILD_UNSPECIFIED Dio_ConfigType Dio_Config = {{
+{ch_array}{config_stop}{public_data}{config_start}{group_defs}const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config = {{
     dio_ports,
     DIO_PORT_COUNT,
     {ch_ptr},

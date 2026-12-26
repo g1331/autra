@@ -560,7 +560,7 @@ fn render_mock_rte_source(
             ));
             source.push_str(&c_layout::initializer(
                 &format!("const Rte_CDS_{scope} Rte_Instance_{scope}"),
-                &format!("RTE_{scope}_CONST_UNSPECIFIED"),
+                &format!("RTE_{scope}_SEC_CONST_UNSPECIFIED"),
                 &[c_layout::Item::Value("0u".into())],
             ));
             source.push('\n');
@@ -812,7 +812,7 @@ fn render_mock_rte_source(
             let key = &entry.key;
             let param = c_layout::parameter(&entry.port.parameter_type(), "data");
             let head = c_layout::signature(
-                &format!("RTE_{scope}_CODE Std_ReturnType"),
+                &format!("RTE_{scope}_SEC_CODE Std_ReturnType"),
                 &entry.rte_symbol,
                 &[param],
                 "",
@@ -906,7 +906,7 @@ fn render_mock_rte_source(
                     .collect()
             };
             let head = c_layout::signature(
-                &format!("RTE_{scope}_CODE Std_ReturnType"),
+                &format!("RTE_{scope}_SEC_CODE Std_ReturnType"),
                 &entry.operation.implementation_symbol,
                 &params,
                 "",
@@ -967,7 +967,7 @@ fn render_mock_rte_source(
             let ty = &entry.mode_type;
             if let Some(read_symbol) = &entry.read_symbol {
                 let head = c_layout::signature(
-                    &format!("RTE_{scope}_CODE {ty}"),
+                    &format!("RTE_{scope}_SEC_CODE {ty}"),
                     read_symbol,
                     &["void".to_owned()],
                     "",
@@ -982,7 +982,7 @@ fn render_mock_rte_source(
             }
             if let Some(switch_symbol) = &entry.switch_symbol {
                 let head = c_layout::signature(
-                    &format!("RTE_{scope}_CODE Std_ReturnType"),
+                    &format!("RTE_{scope}_SEC_CODE Std_ReturnType"),
                     switch_symbol,
                     &[format!("{ty} mode")],
                     "",

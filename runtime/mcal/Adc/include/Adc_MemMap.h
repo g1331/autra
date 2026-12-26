@@ -26,7 +26,7 @@
 #error "Nested Adc memory section"
 #endif
 #define ADC_MEMMAP_VAR_ACTIVE
-#define ADC_VAR_CLEARED MEMMAP_DATA(".bss")
+#define ADC_SEC_VAR_CLEARED MEMMAP_DATA(".bss")
 #elif defined(ADC_STOP_SEC_VAR_CLEARED_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ADC_STOP_SEC_VAR_CLEARED_UNSPECIFIED
@@ -34,7 +34,7 @@
 #error "Unmatched Adc cleared-variable section"
 #endif
 #undef ADC_MEMMAP_VAR_ACTIVE
-#undef ADC_VAR_CLEARED
+#undef ADC_SEC_VAR_CLEARED
 #elif defined(ADC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ADC_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -43,7 +43,7 @@
 #endif
 #define ADC_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
-#define ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED MEMMAP_CONST(".data.rel.ro")
+#define ADC_SEC_CONFIG_DATA MEMMAP_CONST(".data.rel.ro")
 #elif defined(ADC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ADC_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -52,7 +52,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(push, ".rdata"))
 #endif
 #undef ADC_MEMMAP_CONFIG_ACTIVE
 MEMMAP_MSVC_PRAGMA(const_seg(pop))
-#undef ADC_CONFIG_DATA_PREBUILD_UNSPECIFIED
+#undef ADC_SEC_CONFIG_DATA
 #elif defined(ADC_START_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ADC_START_SEC_CODE
@@ -60,7 +60,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Nested Adc memory section"
 #endif
 #define ADC_MEMMAP_CODE_ACTIVE
-#define ADC_CODE MEMMAP_CODE(".text")
+#define ADC_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(ADC_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef ADC_STOP_SEC_CODE
@@ -68,7 +68,7 @@ MEMMAP_MSVC_PRAGMA(const_seg(pop))
 #error "Unmatched Adc code section"
 #endif
 #undef ADC_MEMMAP_CODE_ACTIVE
-#undef ADC_CODE
+#undef ADC_SEC_CODE
 #else
 #error "Adc_MemMap requires exactly one supported marker"
 #endif

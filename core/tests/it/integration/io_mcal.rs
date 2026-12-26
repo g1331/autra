@@ -124,7 +124,7 @@ fn io_mcal_and_iohwab_dual_mode_generation_and_rte_contracts() {
     assert!(iohwab_pbcfg.contains("&Dio_ReadChannel"));
     assert!(iohwab_pbcfg.contains("&Adc_ReadGroup"));
     assert!(iohwab_pbcfg.contains("&Pwm_SetDutyCycle"));
-    assert!(iohwab_pbcfg.contains("IOHWAB_CODE void IoHwAb_MainFunction(void)"));
+    assert!(iohwab_pbcfg.contains("IOHWAB_SEC_CODE void IoHwAb_MainFunction(void)"));
     assert!(iohwab_pbcfg.contains("Rte_Write_IoHwAb_SrDigIn_Level"));
     assert!(iohwab_pbcfg.contains("Rte_Read_IoHwAb_SrDigOut_Level"));
     assert!(iohwab_pbcfg.contains("Rte_Write_IoHwAb_SrAnaVolt_Value"));
@@ -456,7 +456,7 @@ fn adc_streaming_settings_and_notification_reach_the_group_table() {
     let scratch = Scratch::new();
     let (_, files) = project(&sources, &scratch.0, BuildTarget::LinuxX64ControlledV1);
     let table = file(&files, "generated/src/Adc_PBcfg.c");
-    assert!(table.contains("extern ADC_CODE void SampleReady(void);"));
+    assert!(table.contains("extern ADC_SEC_CODE void SampleReady(void);"));
     assert!(super::collapse_c_ws(table).contains(concat!(
         "ADC_CONV_MODE_CONTINUOUS, ADC_ACCESS_MODE_STREAMING, ",
         "ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_CIRCULAR, 3u, &SampleReady"

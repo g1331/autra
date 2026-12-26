@@ -83,7 +83,7 @@
  * Reentrancy: non reentrant.
  * Ownership: the configuration must stay valid until Can_DeInit.
  */
-CAN_CODE void Can_Init(const Can_ConfigType *Config);
+CAN_SEC_CODE void Can_Init(const Can_ConfigType *Config);
 
 /** De-initialize the driver and return the controller to UNINIT (SWS_Can_91010).
  * @par Return
@@ -93,7 +93,7 @@ CAN_CODE void Can_Init(const Can_ConfigType *Config);
  * Reentrancy: non reentrant.
  * Ownership: pending transmissions and indications are cancelled.
  */
-CAN_CODE void Can_DeInit(void);
+CAN_SEC_CODE void Can_DeInit(void);
 
 /** Request a software transition of the controller state machine (SWS_Can_00017).
  * @param[in] Controller Driver controller identifier from CanControllerId.
@@ -107,7 +107,7 @@ CAN_CODE void Can_DeInit(void);
  * Reentrancy: non reentrant.
  * Ownership: none.
  */
-CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+CAN_SEC_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
 
 /** Read the controller state (SWS_Can_91015).
  * @param[in] Controller Driver controller identifier from CanControllerId.
@@ -118,7 +118,7 @@ CAN_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerSt
  * Reentrancy: reentrant.
  * Ownership: the output is written only on E_OK.
  */
-CAN_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
 
 /** Read the controller error state (SWS_Can_91008).
  * @param[in] ControllerId Driver controller identifier from CanControllerId.
@@ -130,7 +130,7 @@ CAN_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerSt
  * Reentrancy: reentrant.
  * Ownership: the output is written only on E_OK.
  */
-CAN_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
 
 /** Query the Rx error counter, which the virtual controller does not have (SWS_Can_00511).
  * @param[in] ControllerId Driver controller identifier.
@@ -141,7 +141,7 @@ CAN_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_Erro
  * Reentrancy: reentrant.
  * Ownership: the output is never written.
  */
-CAN_CODE Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId, uint8 *RxErrorCounterPtr);
 
 /** Query the Tx error counter, which the virtual controller does not have (SWS_Can_00516).
  * @param[in] ControllerId Driver controller identifier.
@@ -152,7 +152,7 @@ CAN_CODE Std_ReturnType Can_GetControllerRxErrorCounter(uint8 ControllerId, uint
  * Reentrancy: reentrant.
  * Ownership: the output is never written.
  */
-CAN_CODE Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
+CAN_SEC_CODE Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8 *TxErrorCounterPtr);
 
 /** Count one nested disable of the controller interrupts; the polled controller uses none.
  * @param[in] Controller Driver controller identifier; other values are ignored.
@@ -163,7 +163,7 @@ CAN_CODE Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId, uint
  * Reentrancy: reentrant.
  * Ownership: none.
  */
-CAN_CODE void Can_DisableControllerInterrupts(uint8 Controller);
+CAN_SEC_CODE void Can_DisableControllerInterrupts(uint8 Controller);
 
 /** Undo one counted disable; no action when none is outstanding (SWS_Can_00208).
  * @param[in] Controller Driver controller identifier; other values are ignored.
@@ -174,7 +174,7 @@ CAN_CODE void Can_DisableControllerInterrupts(uint8 Controller);
  * Reentrancy: reentrant.
  * Ownership: none.
  */
-CAN_CODE void Can_EnableControllerInterrupts(uint8 Controller);
+CAN_SEC_CODE void Can_EnableControllerInterrupts(uint8 Controller);
 
 /** Check for a bus wakeup; the selected controller has no wakeup support.
  * @param[in] Controller Driver controller identifier.
@@ -184,7 +184,7 @@ CAN_CODE void Can_EnableControllerInterrupts(uint8 Controller);
  * Reentrancy: non reentrant.
  * Ownership: none.
  */
-CAN_CODE static inline Std_ReturnType
+CAN_SEC_CODE static inline Std_ReturnType
 Can_CheckWakeup(uint8 Controller)
 {
     (void)Controller;
@@ -202,7 +202,7 @@ Can_CheckWakeup(uint8 Controller)
  * Reentrancy: reentrant; a concurrent call for the occupied handle returns CAN_BUSY.
  * Ownership: the SDU is copied before return and not kept.
  */
-CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+CAN_SEC_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
 
 /** Apply a supported baud rate while stopped.
  * @param[in] Controller Driver controller handle.
@@ -213,7 +213,7 @@ CAN_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduIn
  * Reentrancy: Reentrant for distinct instances.
  * Ownership: No pointer retained.
  */
-CAN_CODE Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID);
+CAN_SEC_CODE Std_ReturnType Can_SetBaudrate(uint8 Controller, uint16 BaudRateConfigID);
 
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"

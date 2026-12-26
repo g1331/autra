@@ -25,7 +25,7 @@
 #error "Nested E2E memory section"
 #endif
 #define E2E_MEMMAP_CODE_ACTIVE
-#define E2E_CODE MEMMAP_CODE(".text")
+#define E2E_SEC_CODE MEMMAP_CODE(".text")
 #elif defined(E2E_STOP_SEC_CODE)
 /* MR12 RULE 20.5 VIOLATION: Clear the handled request; check each later mapping pair. */
 #undef E2E_STOP_SEC_CODE
@@ -33,7 +33,7 @@
 #error "Unmatched E2E code section"
 #endif
 #undef E2E_MEMMAP_CODE_ACTIVE
-#undef E2E_CODE
+#undef E2E_SEC_CODE
 #else
 #error "E2E_MemMap requires exactly one supported marker"
 #endif

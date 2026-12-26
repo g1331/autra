@@ -61,8 +61,8 @@ pub(super) fn emit(
     for r in &x.regions {
         let name = &r.symbol;
         let size = r.size;
-        declarations += &format!("extern XCP_VAR_CLEARED uint8 {name}[{size}];\n");
-        storage += &format!("XCP_VAR_CLEARED uint8 {name}[{size}];\n");
+        declarations += &format!("extern XCP_SEC_VAR_CLEARED uint8 {name}[{size}];\n");
+        storage += &format!("XCP_SEC_VAR_CLEARED uint8 {name}[{size}];\n");
         let write = if r.writable {
             name.as_str()
         } else {
@@ -76,12 +76,12 @@ pub(super) fn emit(
         ]));
     }
     let regions_table = c_layout::initializer(
-        "static XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_MemoryRegionType Xcp_Regions[]",
+        "static XCP_SEC_CONFIG_DATA const Xcp_MemoryRegionType Xcp_Regions[]",
         "",
         &regions,
     );
     let xcp_config = c_layout::initializer(
-        "XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_ConfigType Xcp_Config",
+        "XCP_SEC_CONFIG_DATA const Xcp_ConfigType Xcp_Config",
         "",
         &[
             c_layout::Item::Value("Xcp_Regions".into()),
@@ -105,7 +105,7 @@ pub(super) fn emit(
 
 #define XCP_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Xcp_MemMap.h"
-extern XCP_CONFIG_DATA_PREBUILD_UNSPECIFIED const Xcp_ConfigType Xcp_Config;
+extern XCP_SEC_CONFIG_DATA const Xcp_ConfigType Xcp_Config;
 #define XCP_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Xcp_MemMap.h"
 "#

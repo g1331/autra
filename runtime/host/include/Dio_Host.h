@@ -58,7 +58,7 @@
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE Std_ReturnType Dio_HostInjectChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType Level);
+DIO_SEC_CODE Std_ReturnType Dio_HostInjectChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType Level);
 
 /** Read back the current logic level latched on a configured virtual DIO channel.
  * @param[in] ChannelId Configured numeric DIO channel identifier.
@@ -69,7 +69,7 @@ DIO_CODE Std_ReturnType Dio_HostInjectChannelLevel(Dio_ChannelType ChannelId, Di
  * Reentrancy: Reentrant.
  * Ownership: Caller owns LevelPtr; no pointer is retained.
  */
-DIO_CODE Std_ReturnType Dio_HostGetChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType *LevelPtr);
+DIO_SEC_CODE Std_ReturnType Dio_HostGetChannelLevel(Dio_ChannelType ChannelId, Dio_LevelType *LevelPtr);
 
 /** Inject a deterministic bitmask onto a configured virtual DIO port.
  * @param[in] PortId Configured numeric DIO port identifier.
@@ -80,7 +80,7 @@ DIO_CODE Std_ReturnType Dio_HostGetChannelLevel(Dio_ChannelType ChannelId, Dio_L
  * Reentrancy: Reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE Std_ReturnType Dio_HostInjectPortLevel(Dio_PortType PortId, Dio_PortLevelType Level);
+DIO_SEC_CODE Std_ReturnType Dio_HostInjectPortLevel(Dio_PortType PortId, Dio_PortLevelType Level);
 
 /** Read back the current bitmask latched on a configured virtual DIO port.
  * @param[in] PortId Configured numeric DIO port identifier.
@@ -91,7 +91,7 @@ DIO_CODE Std_ReturnType Dio_HostInjectPortLevel(Dio_PortType PortId, Dio_PortLev
  * Reentrancy: Reentrant.
  * Ownership: Caller owns LevelPtr; no pointer is retained.
  */
-DIO_CODE Std_ReturnType Dio_HostGetPortLevel(Dio_PortType PortId, Dio_PortLevelType *LevelPtr);
+DIO_SEC_CODE Std_ReturnType Dio_HostGetPortLevel(Dio_PortType PortId, Dio_PortLevelType *LevelPtr);
 
 /** Clear all virtual DIO port latches back to zero.
  * @par Return
@@ -101,7 +101,7 @@ DIO_CODE Std_ReturnType Dio_HostGetPortLevel(Dio_PortType PortId, Dio_PortLevelT
  * Reentrancy: Non-reentrant.
  * Ownership: No caller storage is retained.
  */
-DIO_CODE void Dio_HostReset(void);
+DIO_SEC_CODE void Dio_HostReset(void);
 
 #define DIO_STOP_SEC_CODE
 #include "Dio_MemMap.h"

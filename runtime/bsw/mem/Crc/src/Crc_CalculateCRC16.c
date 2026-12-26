@@ -46,7 +46,7 @@
 #if (CRC_16_MODE == CRC_TABLE)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint16
+CRC_SEC_CODE uint16
 Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 StartValue16, boolean IsFirstCall)
 {
     uint32 crc = IsFirstCall ? 0xFFFFu : (uint32)StartValue16;
@@ -83,7 +83,7 @@ Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 StartValue16, boo
 #elif (CRC_16_MODE == CRC_RUNTIME)
 #define CRC_START_SEC_CODE
 #include "Crc_MemMap.h"
-CRC_CODE uint16
+CRC_SEC_CODE uint16
 Crc_CalculateCRC16(const uint8 *DataPtr, uint32 Length, uint16 StartValue16, boolean IsFirstCall)
 {
     uint32 crc = IsFirstCall ? 0xFFFFu : (uint32)StartValue16;
