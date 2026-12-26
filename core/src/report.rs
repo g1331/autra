@@ -779,6 +779,17 @@ pub fn export_validation_report_to_file(
             "path" => output_path.display()
         ));
     }
+    // safe_path allows only a missing leaf. Skip missing normal components,
+    // stopping at any ".." or the first existing entry (including broken links).
+    for prefix in output_path.ancestors() {
+        if prefix.file_name().is_some()
+            && fs::symlink_metadata(prefix).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        {
+            continue;
+        }
+        safe_path(prefix, false)?;
+        break;
+    }
     if let Some(parent) = output_path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -855,6 +866,28 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn report_path_rejects_traversal_before_creation() {
+        let dir = temp_dir("traversal");
+        let ws = create_sample_workspace(&dir, "Traversal");
+        let path = dir.join("new/../other/report.html");
+        export_validation_report_to_file(&ws, ReportFormat::Html, &path).unwrap_err();
+        assert!(!dir.join("new").exists() && !dir.join("other").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn report_path_rejects_symlink_before_creation() {
+        let dir = temp_dir("symlink");
+        let ws = create_sample_workspace(&dir, "Symlink");
+        std::os::unix::fs::symlink(&dir, dir.join("link")).unwrap();
+        let path = dir.join("link/new/sub/report.html");
+        export_validation_report_to_file(&ws, ReportFormat::Html, &path).unwrap_err();
+        assert!(!dir.join("new").exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     fn create_sample_workspace(dir: &Path, name: &str) -> Workspace {
@@ -942,7 +975,7 @@ BO_ 512 StatusMsg: 8 BodyEcu
         assert!(!html_text.contains("https://"));
 
         // Export to disk
-        let out_html = dir.join("reports/signoff.html");
+        let out_html = dir.join("reports/nested/signoff.html");
         let outcome = ws
             .export_validation_report(ReportFormat::Html, &out_html)
             .unwrap();
