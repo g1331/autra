@@ -162,7 +162,7 @@ pub struct ProcessOwner {
     #[cfg(windows)]
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     #[cfg(windows)]
-    jobs: parking_lot::Mutex<Vec<std::sync::Arc<std::os::windows::io::OwnedHandle>>>,
+    jobs: parking_lot::Mutex<Vec<std::sync::Weak<std::os::windows::io::OwnedHandle>>>,
 }
 
 impl ProcessOwner {
@@ -258,16 +258,18 @@ impl ProcessOwner {
                     .map_err(|error| error.to_string())?,
             ));
             let tree = ProcessTree::spawn(&mut command, &stderr)?;
+            // Only the process tree owns the handle between spawn and cancellation.
+            // Retire dead registrations here so sequential launches stay bounded.
+            jobs.retain(|job| job.strong_count() != 0);
             jobs.push(tree.job());
             let pid = tree.id();
             Ok(OwnedProcess {
                 spec,
                 backend: Backend::Windows {
-                    tree,
+                    tree: Some(tree),
                     stdout,
                     stderr,
                     pid,
-                    finished: false,
                     cancelled: std::sync::Arc::clone(&self.cancelled),
                 },
             })
@@ -283,7 +285,14 @@ impl ProcessOwner {
         {
             self.cancelled
                 .store(true, std::sync::atomic::Ordering::Release);
-            windows_job::stop_jobs(&self.jobs.lock())
+            // Pin every live Job through termination and the active-member check.
+            let jobs: Vec<_> = self
+                .jobs
+                .lock()
+                .iter()
+                .filter_map(std::sync::Weak::upgrade)
+                .collect();
+            windows_job::stop_jobs(&jobs)
         }
     }
 }
@@ -320,11 +329,10 @@ enum Backend {
     Unix(unix::UnixProcess),
     #[cfg(windows)]
     Windows {
-        tree: ProcessTree,
+        tree: Option<ProcessTree>,
         stdout: PathBuf,
         stderr: PathBuf,
         pid: u32,
-        finished: bool,
         cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     },
 }
@@ -359,10 +367,8 @@ impl OwnedProcess {
             #[cfg(unix)]
             Backend::Unix(process) => process.is_running(),
             #[cfg(windows)]
-            Backend::Windows { tree, finished, .. } => {
-                if *finished {
-                    return Ok(false);
-                }
+            Backend::Windows { tree, .. } => {
+                let Some(tree) = tree else { return Ok(false) };
                 Ok(tree
                     .try_wait()
                     .map_err(|error| error.to_string())?
@@ -376,12 +382,12 @@ impl OwnedProcess {
             #[cfg(unix)]
             Backend::Unix(process) => process.write_stdin(bytes),
             #[cfg(windows)]
-            Backend::Windows { tree, finished, .. } => {
-                if *finished {
+            Backend::Windows { tree, .. } => {
+                let Some(tree) = tree else {
                     return Err(crate::product_message!(
                         "backend.execution.already_completed"
                     ));
-                }
+                };
                 tree.write_stdin(bytes, self.spec.deadline_ns)
             }
         }
@@ -392,7 +398,11 @@ impl OwnedProcess {
             #[cfg(unix)]
             Backend::Unix(process) => process.close_stdin(),
             #[cfg(windows)]
-            Backend::Windows { tree, .. } => tree.close_stdin(),
+            Backend::Windows { tree, .. } => {
+                if let Some(tree) = tree {
+                    tree.close_stdin();
+                }
+            }
         }
     }
     pub fn wait(&mut self) -> Result<ProcessResult, LocalizedText> {
@@ -404,18 +414,17 @@ impl OwnedProcess {
         #[cfg(windows)]
         {
             let Backend::Windows {
-                tree,
+                tree: running,
                 stdout,
                 stderr,
                 pid,
-                finished,
                 cancelled,
             } = &mut self.backend;
-            if *finished {
+            let Some(tree) = running else {
                 return Err(crate::product_message!(
                     "backend.execution.already_completed"
                 ));
-            }
+            };
             let mut hosts = std::collections::BTreeSet::new();
             let status = loop {
                 if let Some(status) = tree
@@ -454,7 +463,6 @@ impl OwnedProcess {
                 }
                 std::thread::sleep(Duration::from_millis(20));
             };
-            *finished = true;
             let result = ProcessResult {
                 scope: format!("windows-job-{pid}"),
                 pid: *pid,
@@ -466,6 +474,7 @@ impl OwnedProcess {
                 descendants_reclaimed: status.2,
             };
             tree.record_result(&result);
+            *running = None;
             Ok(result)
         }
     }
@@ -479,20 +488,18 @@ impl OwnedProcess {
         #[cfg(windows)]
         {
             let Backend::Windows {
-                tree,
+                tree: running,
                 stdout,
                 stderr,
                 pid,
-                finished,
                 ..
             } = &mut self.backend;
-            if *finished {
+            let Some(tree) = running else {
                 return Err(crate::product_message!(
                     "backend.execution.already_completed"
                 ));
-            }
+            };
             tree.stop()?;
-            *finished = true;
             let result = ProcessResult {
                 scope: format!("windows-job-{pid}"),
                 pid: *pid,
@@ -507,6 +514,7 @@ impl OwnedProcess {
                 descendants_reclaimed: false,
             };
             tree.record_result(&result);
+            *running = None;
             Ok(result)
         }
     }

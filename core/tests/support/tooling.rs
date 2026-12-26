@@ -52,14 +52,17 @@ pub(crate) fn execution_settings() -> autosar_config_core::target::ExecutionSett
 /// `address,undefined`); each report then ends the program with an error.
 pub(crate) fn c_compiler() -> Command {
     let compiler = execution_settings().compiler;
-    let mut command = match std::env::var("CMAKE_C_COMPILER_LAUNCHER") {
-        Ok(launcher) if !launcher.is_empty() => {
-            let mut parts = launcher.split(';');
-            let mut command = Command::new(parts.next().unwrap());
-            command.args(parts).arg(compiler);
-            command
-        }
-        _ => Command::new(compiler),
+    let launcher = std::env::var("CMAKE_C_COMPILER_LAUNCHER").unwrap_or_default();
+    let mut parts = launcher
+        .split(';')
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let mut command = if let Some(program) = parts.next() {
+        let mut command = Command::new(program);
+        command.args(parts).arg(compiler);
+        command
+    } else {
+        Command::new(compiler)
     };
     if let Some(kinds) = std::env::var_os("AUTOSAR_SANITIZE").filter(|kinds| !kinds.is_empty()) {
         let mut sanitize = std::ffi::OsString::from("-fsanitize=");
