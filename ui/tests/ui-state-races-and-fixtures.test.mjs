@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { emptyLdfImportRequest } from '../src/features/editing/linActions';
 import { DbcDeltaDialog } from '../src/features/project/DbcDeltaDialog';
+import { LdfImportDialog } from '../src/features/project/LdfImportDialog';
 import {
   AddInstanceDialog,
   AddPortDialog,
@@ -12,7 +13,7 @@ import {
 } from '../src/features/views/AssemblyAuthoringDialogs';
 import { CommunicationGatewayPanel } from '../src/features/views/CommunicationGatewayPanel';
 import { buildGatewayViewModel } from '../src/features/views/model/gateway';
-import { previewLanguage, useLocale } from '../src/i18n';
+import { message, previewLanguage, useLocale } from '../src/i18n';
 import { createMockIpcDispatcher } from './fixtures/ui-states/mock-ipc-bridge.mjs';
 import { buildDbcDeltaModalData } from './fixtures/ui-states/views-advanced.mjs';
 import { buildGatewayProjection } from './fixtures/ui-states/views-basic.mjs';
@@ -89,6 +90,11 @@ function makeAssemblyModel() {
 function DbcDeltaHarness({ controller }) {
   const locale = useLocale();
   return React.createElement(DbcDeltaDialog, { controller, locale });
+}
+
+function LdfDialogHarness({ controller }) {
+  const locale = useLocale();
+  return React.createElement(LdfImportDialog, { controller, locale });
 }
 
 beforeEach(() => {
@@ -471,6 +477,265 @@ describe('Bug 2: linActions persists ldfPreviewSeq across renders and clears bus
     });
     expect(result.current.busy).toBeNull();
   });
+
+  test('editing LDF import inputs while preview is in flight invalidates stale preview on both late resolve and late reject', async () => {
+    const firstResolve = Promise.withResolvers();
+    const secondReject = Promise.withResolvers();
+    let previewCall = 0;
+    let applyCalls = 0;
+
+    const result = await mountWithWorkspace((command, _args, fp, caps) => {
+      if (command === 'preview_ldf_import') {
+        previewCall += 1;
+        return previewCall === 1 ? firstResolve.promise : secondReject.promise;
+      }
+      if (command === 'apply_ldf_import') {
+        applyCalls += 1;
+        return okReply(null, fp, caps);
+      }
+      return okReply(null, fp, caps);
+    });
+
+    act(() => result.current.openLdfImport());
+    act(() =>
+      result.current.updateLdfImportRequest({
+        ldfPath: '/tmp/body.ldf',
+        channelName: 'ChannelA',
+      }),
+    );
+
+    // Case 1: Start preview with ChannelA, edit to ChannelB while in flight, then stale ChannelA resolves late
+    let p1;
+    act(() => {
+      p1 = result.current.previewLdfImport();
+    });
+    expect(result.current.busy).toEqual(message('activity.previewLdfImport'));
+
+    act(() => result.current.updateLdfImportRequest({ channelName: 'ChannelB' }));
+    expect(result.current.ldfImportRequest.channelName).toBe('ChannelB');
+    expect(result.current.busy).toBeNull();
+
+    await act(async () => {
+      firstResolve.resolve(
+        okReply(
+          {
+            revision: 'rev-channel-a',
+            canApply: true,
+            hasChanges: true,
+            requiresPartialImportConfirmation: false,
+            files: [{ path: 'lin_A.arxml', changed: true, before: null, after: '<A/>' }],
+          },
+          '1:1',
+          { ...baseCaps, hasWorkspace: true, fingerprint: '1:1' },
+        ),
+      );
+      await p1;
+    });
+
+    // ChannelB must remain intact, stale ChannelA preview must be dropped, and apply must refuse stale state
+    expect(result.current.ldfImportRequest.channelName).toBe('ChannelB');
+    expect(result.current.ldfImportPreview).toBeNull();
+    expect(result.current.ldfImportPreviewKey).toBe('');
+    expect(result.current.busy).toBeNull();
+    let applied;
+    await act(async () => {
+      applied = await result.current.applyLdfImport();
+    });
+    expect(applied).toBeNull();
+    expect(applyCalls).toBe(0);
+
+    // Case 2: Start preview with ChannelB, edit to ChannelC while in flight, then stale ChannelB rejects late
+    let p2;
+    act(() => {
+      p2 = result.current.previewLdfImport();
+    });
+    expect(result.current.busy).toEqual(message('activity.previewLdfImport'));
+
+    act(() => result.current.updateLdfImportRequest({ channelName: 'ChannelC' }));
+    expect(result.current.ldfImportRequest.channelName).toBe('ChannelC');
+    expect(result.current.busy).toBeNull();
+
+    await act(async () => {
+      secondReject.reject(new Error('stale preview A failed'));
+      await p2;
+    });
+    expect(result.current.ldfImportRequest.channelName).toBe('ChannelC');
+    expect(result.current.notice).toBeNull();
+    expect(result.current.busy).toBeNull();
+  });
+
+  test('editing LDF request or calling previewLdfImport while applyLdfImport is in flight is blocked and preserves apply busy/result', async () => {
+    const applyDeferred = Promise.withResolvers();
+    let previewCalls = 0;
+    const previewPayload = {
+      revision: 'rev-partial',
+      canApply: true,
+      hasChanges: true,
+      requiresPartialImportConfirmation: true,
+      files: [{ path: 'lin_Body.arxml', changed: true, before: null, after: '<L/>' }],
+    };
+    const result = await mountWithWorkspace((command, _args, fp, caps) => {
+      if (command === 'preview_ldf_import') {
+        previewCalls += 1;
+        return okReply(previewPayload, fp, caps);
+      }
+      if (command === 'apply_ldf_import') return applyDeferred.promise;
+      return okReply(null, fp, caps);
+    });
+
+    act(() => result.current.openLdfImport());
+    const confirmedReq = {
+      ...emptyLdfImportRequest(),
+      ldfPath: '/tmp/body.ldf',
+      allowPartialImport: true,
+    };
+    await act(async () => {
+      await result.current.previewLdfImport(confirmedReq);
+    });
+    expect(previewCalls).toBe(1);
+
+    let applyPromise;
+    act(() => {
+      applyPromise = result.current.applyLdfImport();
+    });
+    expect(result.current.busy).toEqual(message('activity.applyLdfImport'));
+
+    // While apply is in flight, attempting to uncheck partial-import confirmation & preview must be ignored
+    act(() => result.current.updateLdfImportRequest({ allowPartialImport: false }));
+    let blockedPreview;
+    await act(async () => {
+      blockedPreview = await result.current.previewLdfImport({
+        ...confirmedReq,
+        allowPartialImport: false,
+      });
+    });
+    expect(blockedPreview).toBeNull();
+    expect(previewCalls).toBe(1);
+    expect(result.current.ldfImportRequest.allowPartialImport).toBe(true);
+    expect(result.current.busy).toEqual(message('activity.applyLdfImport'));
+
+    // Resolving apply succeeds cleanly with success notice and closes dialog
+    await act(async () => {
+      applyDeferred.resolve(
+        okReply(
+          {
+            workspace: mockWorkspace({ dirty: true, integrationCandidate: false }),
+            projection: {
+              workspaceEpoch: 'epoch-1',
+              inputFingerprint: '1:2',
+              definitionFingerprint: 'defs',
+              release: 'R24-11',
+              profile: 'singlecore-ecu-v1',
+              sources: [],
+              objects: [],
+              fields: [],
+              references: [],
+              diagnostics: [],
+              validation: [],
+              issues: [],
+              capabilities: [],
+              extensionDefinitions: [],
+              acceptedExtensionDefinitions: [],
+              dirty: true,
+            },
+            linProjection: { workspaceRevision: 2, channels: [] },
+            stats: {
+              channelName: 'LinBody',
+              linIfChannelPath: '/LinBody/LinIf/LinBody',
+              changedFiles: ['lin_Body.arxml'],
+              frameCount: 2,
+              scheduleTableCount: 1,
+            },
+            historyDepth: 1,
+          },
+          '1:1',
+          { ...baseCaps, hasWorkspace: true, fingerprint: '1:2' },
+        ),
+      );
+      await applyPromise;
+    });
+    expect(result.current.busy).toBeNull();
+    expect(result.current.ldfImportOpen).toBe(false);
+    expect(result.current.notice?.tone).toBe('success');
+  });
+
+  test('LdfImportDialog disables partial-import checkbox and advanced inputs during commit busy, but keeps them editable during preview busy', () => {
+    const partialPreview = {
+      revision: 'rev-ui',
+      ldfFileName: 'body.ldf',
+      sourceText: 'LIN_description_file;',
+      canApply: true,
+      hasChanges: true,
+      requiresPartialImportConfirmation: true,
+      blockers: [],
+      diagnostics: [],
+      unconsumedSections: [{ sectionName: 'Sporadic_frames', line: 5, itemCount: 1 }],
+      quantizationNotes: [],
+      candidates: {
+        suggestedChannelName: 'LinBody',
+        suggestedPackageName: 'LinConfig',
+        suggestedLinChannelId: 0,
+        suggestedTrcvChannelId: 0,
+        commLinChannels: [],
+        mcuClocks: [],
+        ecucPduCollections: [],
+      },
+      stats: {
+        protocolVersion: '2.1',
+        speedBps: 19200,
+        masterNode: 'Master',
+        inFileSlaveCount: 1,
+        inFileSignalCount: 2,
+        inFileFrameCount: 2,
+        inFileScheduleCount: 1,
+        inFileDiagnosticSlotCount: 0,
+        effectiveChannelName: 'LinBody',
+        effectiveLinChannelId: 0,
+        willWriteFrameCount: 2,
+        willWriteScheduleCount: 1,
+        willWriteDiagnosticSlotCount: 0,
+        effectiveTargetFile: 'lin_Body.arxml',
+        commChannelMode: 'existing',
+        effectiveCommChannelRef: '/ComM/LinBody',
+      },
+      files: [{ path: 'lin_Body.arxml', changed: true, before: null, after: '<L/>' }],
+    };
+
+    const baseLdfCtrl = (busy) =>
+      mockController({
+        busy,
+        ldfImportOpen: true,
+        ldfImportRequest: {
+          ...emptyLdfImportRequest(),
+          ldfPath: '/tmp/body.ldf',
+          allowPartialImport: true,
+        },
+        ldfImportPreview: partialPreview,
+        ldfImportPreviewKey: '',
+      });
+
+    // During apply commit busy -> partial-import checkbox & channel input are disabled
+    const view = render(
+      React.createElement(LdfDialogHarness, {
+        controller: baseLdfCtrl(message('activity.applyLdfImport')),
+      }),
+    );
+    const partialCheckbox = within(view.getByTestId('ldf-partial-import-checkbox')).getByRole(
+      'checkbox',
+    );
+    expect(partialCheckbox.disabled).toBe(true);
+    const channelInput = view.baseElement.querySelector('#ldf-channel-name');
+    expect(channelInput.disabled).toBe(true);
+
+    // During preview busy -> user can still edit inputs to invalidate in-flight preview
+    view.rerender(
+      React.createElement(LdfDialogHarness, {
+        controller: baseLdfCtrl(message('activity.previewLdfImport')),
+      }),
+    );
+    expect(partialCheckbox.disabled).toBe(false);
+    expect(channelInput.disabled).toBe(false);
+  });
 });
 
 describe('Bug 3: projectActions persists commFocusSeq and testbenchFocusSeq across renders', () => {
@@ -754,7 +1019,7 @@ describe('Bug 5: UI-state fixtures IPC command and GatewayProjection schema', ()
 
     expect(reply.value).not.toBeNull();
     expect(reply.value.revision).toBe(dbcDeltaPreview.revision);
-    expect(reply.value.detectedEncoding).toBeTruthy();
+    expect(reply.value.detectedEncoding).toBe('utf-8');
     expect(Array.isArray(reply.value.unsupportedItems)).toBe(true);
     expect(Array.isArray(reply.value.preserved.preservedModules)).toBe(true);
 
@@ -777,6 +1042,7 @@ describe('Bug 5: UI-state fixtures IPC command and GatewayProjection schema', ()
     });
     const view = render(React.createElement(DbcDeltaHarness, { controller }));
     expect(view.getByTestId('dbc-delta-preview')).toBeTruthy();
+    expect(view.getByTestId('dbc-delta-detected-encoding').textContent).toBe('UTF-8');
     expect(view.getByTestId('dbc-delta-msg-ChassisTelemetryFdRx')).toBeTruthy();
   });
 

@@ -1752,7 +1752,7 @@ export function buildDbcDeltaModalData() {
     ecuNode: 'ChassisDomainEcu',
     availableEcuNodes: ['ChassisDomainEcu', 'MotorInverterEcu', 'BatteryBmsEcu'],
     dbcFileName: 'powertrain_canfd_v2_4_release.dbc',
-    detectedEncoding: 'utf8',
+    detectedEncoding: 'utf-8',
     stats: {
       addedMessages: 2,
       modifiedMessages: 3,

@@ -37,7 +37,7 @@ interface Dependencies {
   refreshTestbenchStatus?: () => Promise<void>;
 }
 
-function isLdfPreviewBusy(busy: WorkbenchState['busy']): boolean {
+export function isLdfPreviewBusy(busy: WorkbenchState['busy']): boolean {
   return isMessage(busy) && busy.key === 'activity.previewLdfImport';
 }
 
@@ -151,9 +151,16 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
   }
 
   function updateLdfImportRequest(patch: Partial<LdfWorkspaceImportRequest>) {
+    if (running.current) return;
     const current = stateRef.current.ldfImportRequest;
     const next: LdfWorkspaceImportRequest = { ...current, ...patch };
+    const semanticsChanged = serializeLdfImportRequest(next) !== serializeLdfImportRequest(current);
+    const previewBusy = isLdfPreviewBusy(stateRef.current.busy);
+    if (semanticsChanged || previewBusy) {
+      ldfPreviewSeq.current += 1;
+    }
     patchState({
+      ...(previewBusy ? { busy: null } : {}),
       ldfImportRequest: next,
       ldfImportReloadNeeded: false,
     });
@@ -163,6 +170,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
     overrideRequest?: LdfWorkspaceImportRequest,
   ): Promise<LdfWorkspaceImportPreview | null> {
     if (!native) throw new ProductError(message('controller.error.desktopRequired'));
+    if (running.current) return null;
     const current = stateRef.current;
     if (!current.workspace) throw new ProductError(message('shell.reason.noProject'));
     const request = overrideRequest ?? current.ldfImportRequest;
@@ -179,7 +187,9 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
     });
     try {
       const preview = await call('preview_ldf_import', { request });
-      if (generation !== epoch.current || seq !== ldfPreviewSeq.current) return null;
+      if (generation !== epoch.current || seq !== ldfPreviewSeq.current || running.current) {
+        return null;
+      }
       const firstChanged =
         preview.files.find((file) => file.changed)?.path ?? preview.files[0]?.path ?? '';
       patchState({
@@ -190,7 +200,9 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       });
       return preview;
     } catch (error) {
-      if (generation !== epoch.current || seq !== ldfPreviewSeq.current) return null;
+      if (generation !== epoch.current || seq !== ldfPreviewSeq.current || running.current) {
+        return null;
+      }
       const detail = errorText(error);
       setNotice({
         tone: 'error',
@@ -223,6 +235,7 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
         },
         Boolean(session.capabilitiesRef.current?.verificationMode),
       );
+      if (running.current) return;
       if (typeof picked !== 'string' || !picked.trim()) {
         // Cancel preserves previous path, options, and preview state.
         return;
