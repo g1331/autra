@@ -1,11 +1,17 @@
-use crate::model::{GenerationPreview, GenerationPreviewFile, GenerationReport, Issue};
+use crate::model::{
+    GenerationPreview, GenerationPreviewFile, GenerationPreviewFileContent, GenerationReport,
+    Issue, PreviewFileContentStatus,
+};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
+
+const MAX_PREVIEW_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 pub const BUILD_MARKER_FILE: &str = ".autra-build.json";
 const BUILD_MARKER_FORMAT: u32 = 1;
@@ -83,16 +89,12 @@ fn set_file_modified_best_effort(path: &Path, modified: SystemTime) {
     }
 }
 
-fn existing_unchanged_mtime(path: &Path, new_bytes: &[u8]) -> Option<SystemTime> {
-    let meta = fs::symlink_metadata(path).ok()?;
-    if is_reparse_point(&meta) || !meta.file_type().is_file() {
+fn existing_unchanged_mtime(output: &Path, name: &str, new_bytes: &[u8]) -> Option<SystemTime> {
+    let existing = read_existing_prepared_file(output, name).ok()??;
+    if existing.bytes != new_bytes {
         return None;
     }
-    let existing = fs::read(path).ok()?;
-    if existing != new_bytes {
-        return None;
-    }
-    meta.modified().ok()
+    existing.modified
 }
 
 /// Removes older `.autosar-config-backup-*` containers for `output_name`, retaining at most
@@ -308,7 +310,7 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
             crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
         );
     }
-    let delivered_common = common_is_delivered(dir);
+    let delivered_common = common_is_delivered(dir)?;
     let manages_common = emits_clangd || delivered_common;
     for name in owned_layers(manages_common).chain(["app"]) {
         let path = dir.join(name);
@@ -321,6 +323,28 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
             if metadata.is_dir() {
                 check_no_links(&path, dir)?;
             }
+        }
+    }
+    // Validate create-only root `.gitignore` strictly via no-follow metadata;
+    // never descend into a conflicting `.gitignore/` directory.
+    if let Some(metadata) =
+        metadata_if_present(&dir.join(GITIGNORE)).map_err(|error| error.to_string())?
+    {
+        if is_reparse_point(&metadata) {
+            return Err(
+                crate::product_message!("backend.generation.output_link_refused", "path" => GITIGNORE),
+            );
+        }
+        if metadata.file_type().is_dir() {
+            return Err(
+                crate::product_message!("backend.generation.output_changed_type", "path" => GITIGNORE),
+            );
+        }
+        if !metadata.file_type().is_file() {
+            return Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => GITIGNORE
+            ));
         }
     }
     let common = dir.join("common");
@@ -339,24 +363,62 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
 
 /// Older packages could have a user directory named `common`. The emitted
 /// asset map proves that a previous generation owned this layer.
-fn common_is_delivered(dir: &Path) -> bool {
-    fs::read(dir.join(crate::integration::INTEGRATION_PATH))
+///
+/// Opens `meta/integration.json` without following symlinks/reparse points and
+/// enforces a strict byte cap before parsing JSON into memory.
+fn common_is_delivered(dir: &Path) -> Result<bool, crate::LocalizedText> {
+    let segments = ["meta".to_owned(), "integration.json".to_owned()];
+    let Some(file) = open_file_no_follow(dir, &segments, crate::integration::INTEGRATION_PATH)?
+    else {
+        return Ok(false);
+    };
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => crate::integration::INTEGRATION_PATH,
+            "error" => error.to_string()
+        )
+    })?;
+    if meta.len() > MAX_PREVIEW_FILE_BYTES {
+        return Err(crate::product_message!(
+            "backend.generation.metadata_file_too_large",
+            "path" => crate::integration::INTEGRATION_PATH
+        ));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+    file.take(MAX_PREVIEW_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => crate::integration::INTEGRATION_PATH,
+                "error" => error.to_string()
+            )
+        })?;
+    if (bytes.len() as u64) > MAX_PREVIEW_FILE_BYTES {
+        return Err(crate::product_message!(
+            "backend.generation.metadata_file_too_large",
+            "path" => crate::integration::INTEGRATION_PATH
+        ));
+    }
+    Ok(serde_json::from_slice::<serde_json::Value>(&bytes)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .is_some_and(|metadata| {
             metadata["originalBswSources"]["runtime/common/include/Std_Types.h"]
                 == "common/include/Std_Types.h"
-        })
+        }))
 }
 
 /// Publish a create-only file without a window in which it can overwrite
 /// a user file. Record any directories created so rollback can remove them.
+/// Returns `Ok(true)` if newly created, or `Ok(false)` if skipped because an
+/// existing file appeared concurrently (`AlreadyExists`).
 fn install_user_file(
     source: &Path,
     target: &Path,
     created_dirs: &mut Vec<PathBuf>,
     installed: &mut Vec<PathBuf>,
-) -> io::Result<()> {
+) -> io::Result<bool> {
     fn ensure_directory(path: &Path, created: &mut Vec<PathBuf>) -> io::Result<()> {
         match fs::create_dir(path) {
             Ok(()) => created.push(path.to_owned()),
@@ -385,12 +447,29 @@ fn install_user_file(
         .open(target)
     {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
         Err(error) => return Err(error),
     };
     installed.push(target.to_owned());
     io::copy(&mut fs::File::open(source)?, &mut destination)?;
-    Ok(())
+    Ok(true)
+}
+
+fn reconcile_skipped_create_only(
+    written: &mut Vec<String>,
+    preserved: &mut Vec<String>,
+    skipped: &[String],
+) {
+    if skipped.is_empty() {
+        return;
+    }
+    let skipped_set: BTreeSet<&str> = skipped.iter().map(String::as_str).collect();
+    written.retain(|path| !skipped_set.contains(path.as_str()));
+    let mut merged: BTreeSet<String> = preserved.drain(..).collect();
+    for path in skipped {
+        merged.insert(path.clone());
+    }
+    *preserved = merged.into_iter().collect();
 }
 
 fn refresh_owned_layers(
@@ -398,11 +477,12 @@ fn refresh_owned_layers(
     output: &Path,
     backup: &Path,
     names: &[String],
-) -> Result<(), crate::LocalizedText> {
+) -> Result<Vec<String>, crate::LocalizedText> {
     let mut moved = Vec::new();
     let mut installed = Vec::new();
     let mut created_dirs = Vec::new();
-    let manages_common = names.iter().any(|name| name == CLANGD) || common_is_delivered(output);
+    let mut skipped_create_only = Vec::new();
+    let manages_common = names.iter().any(|name| name == CLANGD) || common_is_delivered(output)?;
     let refresh = (|| {
         for name in owned_layers(manages_common) {
             let live = output.join(name);
@@ -422,13 +502,15 @@ fn refresh_owned_layers(
             .filter(|name| is_user_owned(name) || *name == GITIGNORE)
         {
             let source = stage.join(name);
-            if source.is_file() {
-                install_user_file(
+            if source.is_file()
+                && !install_user_file(
                     &source,
                     &output.join(name),
                     &mut created_dirs,
                     &mut installed,
-                )?;
+                )?
+            {
+                skipped_create_only.push(name.clone());
             }
         }
         // Only completed refreshes can be pruned by a later invocation.
@@ -463,7 +545,11 @@ fn refresh_owned_layers(
             crate::product_message!("backend.generation.output_install_failed_backup", "error" => format!("{error}; {}", rollback.join(", ")), "path" => backup.display()),
         );
     }
-    Ok(())
+    Ok(skipped_create_only)
+}
+
+pub fn normalize_output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
+    output_path(output)
 }
 
 pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
@@ -489,6 +575,1004 @@ pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText
     Ok(parent.join(output_name))
 }
 
+// Windows SDK `ntstatus.h` values for relative `NtCreateFile` opens.
+#[cfg(any(windows, test))]
+const NT_STATUS_STOPPED_ON_SYMLINK: i32 = 0x8000_002Du32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_OBJECT_NAME_NOT_FOUND: i32 = 0xC000_0034u32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_OBJECT_PATH_NOT_FOUND: i32 = 0xC000_003Au32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_FILE_IS_A_DIRECTORY: i32 = 0xC000_00BAu32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_NOT_A_DIRECTORY: i32 = 0xC000_0103u32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_REPARSE_POINT_ENCOUNTERED: i32 = 0xC000_050Bu32 as i32;
+
+#[cfg(any(windows, test))]
+fn map_nt_open_status(
+    status: i32,
+    display_rel: &str,
+    reject_directory: bool,
+) -> Result<(), crate::LocalizedText> {
+    match status {
+        NT_STATUS_REPARSE_POINT_ENCOUNTERED | NT_STATUS_STOPPED_ON_SYMLINK => Err(
+            crate::product_message!("backend.generation.output_link_refused", "path" => display_rel),
+        ),
+        NT_STATUS_OBJECT_NAME_NOT_FOUND | NT_STATUS_OBJECT_PATH_NOT_FOUND => Ok(()),
+        NT_STATUS_FILE_IS_A_DIRECTORY | NT_STATUS_NOT_A_DIRECTORY => {
+            if reject_directory {
+                Err(crate::product_message!(
+                    "backend.generation.output_changed_type",
+                    "path" => display_rel
+                ))
+            } else {
+                Ok(())
+            }
+        }
+        _ => Err(crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => display_rel,
+            "error" => format!("NTSTATUS 0x{:08X}", status as u32)
+        )),
+    }
+}
+
+#[cfg(windows)]
+mod win_fs {
+    use sha2::{Digest, Sha256};
+    use std::ffi::c_void;
+    use std::fs;
+    use std::io;
+    use std::mem::{size_of, zeroed};
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::path::Path;
+    use std::ptr::null_mut;
+
+    type Handle = *mut c_void;
+    type Bool = i32;
+    type NtStatus = i32;
+
+    const INVALID_HANDLE_VALUE: Handle = (-1isize) as Handle;
+    const FILE_READ_DATA: u32 = 0x0000_0001;
+    const FILE_LIST_DIRECTORY: u32 = 0x0000_0001;
+    const FILE_READ_ATTRIBUTES: u32 = 0x0000_0080;
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+    const FILE_SHARE_DELETE: u32 = 0x0000_0004;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+    const FILE_TYPE_DISK: u32 = 0x0001;
+
+    // FILE_INFO_BY_HANDLE_CLASS
+    const FILE_BASIC_INFO: u32 = 0;
+    const FILE_ID_INFO: u32 = 18;
+
+    // NT object / NtCreateFile flags
+    const OBJ_CASE_INSENSITIVE: u32 = 0x0000_0040;
+    const OBJ_DONT_REPARSE: u32 = 0x0000_1000;
+    const FILE_OPEN: u32 = 0x0000_0001;
+    const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
+    const FILE_OPEN_REPARSE_POINT_OPT: u32 = 0x0020_0000;
+
+    // Win32 error codes
+    const ERROR_FILE_NOT_FOUND: i32 = 2;
+    const ERROR_PATH_NOT_FOUND: i32 = 3;
+
+    #[repr(C)]
+    struct FileBasicInfo {
+        creation_time: i64,
+        last_access_time: i64,
+        last_write_time: i64,
+        change_time: i64,
+        file_attributes: u32,
+        _padding: u32,
+    }
+
+    #[repr(C)]
+    struct FileIdInfo {
+        volume_serial_number: u64,
+        file_id: [u8; 16],
+    }
+
+    #[repr(C)]
+    struct FileTime {
+        low_date_time: u32,
+        high_date_time: u32,
+    }
+
+    #[repr(C)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: FileTime,
+        last_access_time: FileTime,
+        last_write_time: FileTime,
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+
+    #[repr(C)]
+    struct UnicodeString {
+        length: u16,
+        maximum_length: u16,
+        buffer: *const u16,
+    }
+
+    #[repr(C)]
+    struct ObjectAttributes {
+        length: u32,
+        root_directory: Handle,
+        object_name: *mut UnicodeString,
+        attributes: u32,
+        security_descriptor: *mut c_void,
+        security_quality_of_service: *mut c_void,
+    }
+
+    #[repr(C)]
+    struct IoStatusBlock {
+        status_or_pointer: usize,
+        information: usize,
+    }
+
+    const _: () = assert!(size_of::<FileBasicInfo>() == 40);
+    const _: () = assert!(size_of::<FileIdInfo>() == 24);
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateFileW(
+            file_name: *const u16,
+            desired_access: u32,
+            share_mode: u32,
+            security_attributes: *mut c_void,
+            creation_disposition: u32,
+            flags_and_attributes: u32,
+            template_file: Handle,
+        ) -> Handle;
+
+        fn GetFileInformationByHandleEx(
+            file: Handle,
+            file_information_class: u32,
+            file_information: *mut c_void,
+            buffer_size: u32,
+        ) -> Bool;
+
+        fn GetFileInformationByHandle(
+            file: Handle,
+            file_information: *mut ByHandleFileInformation,
+        ) -> Bool;
+
+        fn GetFileType(file: Handle) -> u32;
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtCreateFile(
+            file_handle: *mut Handle,
+            desired_access: u32,
+            object_attributes: *mut ObjectAttributes,
+            io_status_block: *mut IoStatusBlock,
+            allocation_size: *mut i64,
+            file_attributes: u32,
+            share_access: u32,
+            create_disposition: u32,
+            create_options: u32,
+            ea_buffer: *mut c_void,
+            ea_length: u32,
+        ) -> NtStatus;
+    }
+
+    fn encode_wide_null(path: &Path) -> Vec<u16> {
+        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        wide.push(0);
+        wide
+    }
+
+    fn query_basic_info(
+        handle: &OwnedHandle,
+        display_rel: &str,
+    ) -> Result<FileBasicInfo, crate::LocalizedText> {
+        let mut basic: FileBasicInfo = unsafe { zeroed() };
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FILE_BASIC_INFO,
+                (&raw mut basic).cast::<c_void>(),
+                size_of::<FileBasicInfo>() as u32,
+            )
+        };
+        if ok == 0 {
+            let err = io::Error::last_os_error();
+            return Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => err.to_string()
+            ));
+        }
+        Ok(basic)
+    }
+
+    pub(super) fn hash_handle_identity(
+        digest: &mut Sha256,
+        path: &Path,
+        display_rel: &str,
+    ) -> Result<(), crate::LocalizedText> {
+        let wide = encode_wide_null(path);
+        let raw = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                null_mut(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                null_mut(),
+            )
+        };
+        if raw == INVALID_HANDLE_VALUE || raw.is_null() {
+            let err = io::Error::last_os_error();
+            return Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => err.to_string()
+            ));
+        }
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let basic = query_basic_info(&handle, display_rel)?;
+        if (basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            ));
+        }
+        digest.update([21]);
+        digest.update(basic.file_attributes.to_le_bytes());
+        digest.update(basic.creation_time.to_le_bytes());
+        digest.update(basic.last_write_time.to_le_bytes());
+        digest.update(basic.change_time.to_le_bytes());
+
+        let mut id_info: FileIdInfo = unsafe { zeroed() };
+        let id_ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FILE_ID_INFO,
+                (&raw mut id_info).cast::<c_void>(),
+                size_of::<FileIdInfo>() as u32,
+            )
+        };
+        if id_ok != 0 {
+            digest.update([22]);
+            digest.update(id_info.volume_serial_number.to_le_bytes());
+            digest.update(id_info.file_id);
+            return Ok(());
+        }
+
+        // Fallback for non-NTFS filesystems where `FileIdInfo` is unsupported.
+        let mut legacy: ByHandleFileInformation = unsafe { zeroed() };
+        let legacy_ok =
+            unsafe { GetFileInformationByHandle(handle.as_raw_handle(), &raw mut legacy) };
+        if legacy_ok != 0 {
+            digest.update([23]);
+            digest.update(legacy.volume_serial_number.to_le_bytes());
+            digest.update(legacy.file_index_high.to_le_bytes());
+            digest.update(legacy.file_index_low.to_le_bytes());
+            digest.update(legacy.file_size_high.to_le_bytes());
+            digest.update(legacy.file_size_low.to_le_bytes());
+            return Ok(());
+        }
+        let err = io::Error::last_os_error();
+        Err(crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => display_rel,
+            "error" => err.to_string()
+        ))
+    }
+
+    fn nt_open_relative(
+        parent: &OwnedHandle,
+        segment: &str,
+        desired_access: u32,
+        create_options: u32,
+        display_rel: &str,
+        reject_directory: bool,
+    ) -> Result<Option<OwnedHandle>, crate::LocalizedText> {
+        let utf16: Vec<u16> = segment.encode_utf16().collect();
+        let byte_len = utf16
+            .len()
+            .checked_mul(2)
+            .and_then(|n| u16::try_from(n).ok());
+        let Some(byte_len) = byte_len else {
+            return Err(crate::product_message!(
+                "backend.delivery.portable_path_unsafe",
+                "path" => display_rel
+            ));
+        };
+        let mut name = UnicodeString {
+            length: byte_len,
+            maximum_length: byte_len,
+            buffer: utf16.as_ptr(),
+        };
+        let mut attrs = ObjectAttributes {
+            length: size_of::<ObjectAttributes>() as u32,
+            root_directory: parent.as_raw_handle(),
+            object_name: &raw mut name,
+            attributes: OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE,
+            security_descriptor: null_mut(),
+            security_quality_of_service: null_mut(),
+        };
+        let mut io_status: IoStatusBlock = unsafe { zeroed() };
+        let mut handle: Handle = null_mut();
+        let status = unsafe {
+            NtCreateFile(
+                &raw mut handle,
+                desired_access,
+                &raw mut attrs,
+                &raw mut io_status,
+                null_mut(),
+                0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                FILE_OPEN,
+                create_options,
+                null_mut(),
+                0,
+            )
+        };
+        if status >= 0 {
+            if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+                return Ok(None);
+            }
+            return Ok(Some(unsafe { OwnedHandle::from_raw_handle(handle) }));
+        }
+        super::map_nt_open_status(status, display_rel, reject_directory)?;
+        Ok(None)
+    }
+
+    pub(super) fn open_file_no_follow_mode(
+        root: &Path,
+        segments: &[String],
+        display_rel: &str,
+        reject_directory: bool,
+    ) -> Result<Option<fs::File>, crate::LocalizedText> {
+        if segments.is_empty() {
+            return Ok(None);
+        }
+        let root_wide = encode_wide_null(root);
+        let root_raw = unsafe {
+            CreateFileW(
+                root_wide.as_ptr(),
+                FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                null_mut(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                null_mut(),
+            )
+        };
+        if root_raw == INVALID_HANDLE_VALUE || root_raw.is_null() {
+            let err = io::Error::last_os_error();
+            return match err.raw_os_error() {
+                Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Ok(None),
+                _ => Err(crate::product_message!(
+                    "backend.generation.previous_file_unreadable",
+                    "path" => root.display(),
+                    "error" => err.to_string()
+                )),
+            };
+        }
+        let mut current_dir = unsafe { OwnedHandle::from_raw_handle(root_raw) };
+        let root_basic = query_basic_info(&current_dir, display_rel)?;
+        if (root_basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => root.display()
+            ));
+        }
+        if (root_basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
+            return if reject_directory {
+                Err(crate::product_message!(
+                    "backend.generation.output_changed_type",
+                    "path" => root.display()
+                ))
+            } else {
+                Ok(None)
+            };
+        }
+
+        for segment in &segments[..segments.len() - 1] {
+            let Some(next_dir) = nt_open_relative(
+                &current_dir,
+                segment,
+                FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
+                display_rel,
+                reject_directory,
+            )?
+            else {
+                return Ok(None);
+            };
+            let basic = query_basic_info(&next_dir, display_rel)?;
+            if (basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                return Err(crate::product_message!(
+                    "backend.generation.output_link_refused",
+                    "path" => display_rel
+                ));
+            }
+            if (basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
+                return if reject_directory {
+                    Err(crate::product_message!(
+                        "backend.generation.output_changed_type",
+                        "path" => display_rel
+                    ))
+                } else {
+                    Ok(None)
+                };
+            }
+            current_dir = next_dir;
+        }
+
+        let Some(leaf) = nt_open_relative(
+            &current_dir,
+            &segments[segments.len() - 1],
+            FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
+            display_rel,
+            reject_directory,
+        )?
+        else {
+            return Ok(None);
+        };
+        let leaf_basic = query_basic_info(&leaf, display_rel)?;
+        if (leaf_basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            ));
+        }
+        if (leaf_basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            return if reject_directory {
+                Err(crate::product_message!(
+                    "backend.generation.output_changed_type",
+                    "path" => display_rel
+                ))
+            } else {
+                Ok(None)
+            };
+        }
+        let file_type = unsafe { GetFileType(leaf.as_raw_handle()) };
+        if file_type != FILE_TYPE_DISK {
+            return Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => display_rel
+            ));
+        }
+        Ok(Some(fs::File::from(leaf)))
+    }
+}
+
+/// Hashes normalized relative path plus platform file identity and change
+/// metadata so preview staleness detects replacement or in-place overwrites
+/// (POSIX: `dev`, `ino`, `ctime`, `ctime_nsec`, `mode`; Windows: handle-based
+/// `FileBasicInfo.ChangeTime` + `FileIdInfo` `VolumeSerialNumber` & 128-bit
+/// `FileId`, falling back to `GetFileInformationByHandle` on non-NTFS volumes)
+/// without eagerly reading every removed or preserved file's bytes.
+fn hash_path_metadata(
+    digest: &mut Sha256,
+    path: &Path,
+    rel: &str,
+    meta: &fs::Metadata,
+) -> Result<(), crate::LocalizedText> {
+    digest.update((rel.len() as u64).to_le_bytes());
+    digest.update(rel.as_bytes());
+    let file_kind: u8 = if meta.file_type().is_file() {
+        1
+    } else if meta.file_type().is_dir() {
+        2
+    } else {
+        3
+    };
+    digest.update([file_kind]);
+    digest.update(meta.len().to_le_bytes());
+    if let Ok(modified) = meta.modified() {
+        match modified.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(duration) => {
+                digest.update([1]);
+                digest.update(duration.as_secs().to_le_bytes());
+                digest.update(duration.subsec_nanos().to_le_bytes());
+            }
+            Err(error) => {
+                let duration = error.duration();
+                digest.update([2]);
+                digest.update(duration.as_secs().to_le_bytes());
+                digest.update(duration.subsec_nanos().to_le_bytes());
+            }
+        }
+    } else {
+        digest.update([0]);
+    }
+    #[cfg(unix)]
+    {
+        let _ = path;
+        use std::os::unix::fs::MetadataExt;
+        digest.update([10]);
+        digest.update(meta.dev().to_le_bytes());
+        digest.update(meta.ino().to_le_bytes());
+        digest.update(meta.ctime().to_le_bytes());
+        digest.update(meta.ctime_nsec().to_le_bytes());
+        digest.update(meta.mode().to_le_bytes());
+    }
+    #[cfg(windows)]
+    {
+        win_fs::hash_handle_identity(digest, path, rel)?;
+    }
+    Ok(())
+}
+
+fn collect_tree_entries(
+    dir: &Path,
+    prefix: &str,
+    out: &mut Vec<(PathBuf, String, fs::Metadata)>,
+) -> Result<(), crate::LocalizedText> {
+    for entry in fs::read_dir(dir).map_err(|e| crate::LocalizedText::from(e.to_string()))? {
+        let entry = entry.map_err(|e| crate::LocalizedText::from(e.to_string()))?;
+        let path = entry.path();
+        let child_name = entry
+            .file_name()
+            .to_str()
+            .ok_or_else(|| crate::product_message!("backend.generation.output_name_not_utf8"))?
+            .to_owned();
+        let rel = if prefix.is_empty() {
+            child_name
+        } else {
+            format!("{prefix}/{child_name}")
+        };
+        let metadata =
+            fs::symlink_metadata(&path).map_err(|e| crate::LocalizedText::from(e.to_string()))?;
+        if is_reparse_point(&metadata) {
+            return Err(
+                crate::product_message!("backend.generation.output_link_refused", "path" => rel),
+            );
+        }
+        if metadata.file_type().is_dir() {
+            collect_tree_entries(&path, &rel, out)?;
+        } else if metadata.file_type().is_file() {
+            out.push((path, rel, metadata));
+        } else {
+            return Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => rel
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn collect_layer_files(
+    output: &Path,
+    layer: &str,
+    out: &mut Vec<(PathBuf, String, fs::Metadata)>,
+) -> Result<(), crate::LocalizedText> {
+    let path = output.join(layer);
+    let Some(metadata) = metadata_if_present(&path).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    if is_reparse_point(&metadata) {
+        return Err(
+            crate::product_message!("backend.generation.output_link_refused", "path" => layer),
+        );
+    }
+    if metadata.file_type().is_dir() {
+        collect_tree_entries(&path, layer, out)?;
+    } else if metadata.file_type().is_file() {
+        out.push((path, layer.to_owned(), metadata));
+    } else {
+        return Err(crate::product_message!(
+            "backend.generation.output_special_file_refused",
+            "path" => layer
+        ));
+    }
+    Ok(())
+}
+
+/// Collects a root create-only regular file (such as `.gitignore`) strictly as a
+/// single regular file—never recursing into a conflicting directory or accepting
+/// reparse points or special files.
+fn collect_root_regular_file(
+    output: &Path,
+    name: &str,
+    out: &mut Vec<(PathBuf, String, fs::Metadata)>,
+) -> Result<(), crate::LocalizedText> {
+    let path = output.join(name);
+    let Some(metadata) = metadata_if_present(&path).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    if is_reparse_point(&metadata) {
+        return Err(
+            crate::product_message!("backend.generation.output_link_refused", "path" => name),
+        );
+    }
+    if metadata.file_type().is_dir() {
+        return Err(
+            crate::product_message!("backend.generation.output_changed_type", "path" => name),
+        );
+    }
+    if !metadata.file_type().is_file() {
+        return Err(crate::product_message!(
+            "backend.generation.output_special_file_refused",
+            "path" => name
+        ));
+    }
+    out.push((path, name.to_owned(), metadata));
+    Ok(())
+}
+
+fn validate_preview_relative_path(
+    relative_path: &str,
+) -> Result<Vec<String>, crate::LocalizedText> {
+    if relative_path.is_empty()
+        || relative_path.starts_with('/')
+        || relative_path.ends_with('/')
+        || relative_path.contains('\0')
+    {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+        );
+    }
+    #[cfg(windows)]
+    if relative_path.contains('\\') || relative_path.contains(':') {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+        );
+    }
+    // Split on '/' directly so Unix filenames containing literal '\\' or ':' stay
+    // consistent with `collect_tree_entries`, while Windows rejects them above.
+    let mut segments = Vec::new();
+    for part in relative_path.split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            return Err(
+                crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+            );
+        }
+        segments.push(part.to_owned());
+    }
+    if segments.is_empty() {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+        );
+    }
+    Ok(segments)
+}
+
+#[cfg(unix)]
+fn open_file_no_follow_mode(
+    root: &Path,
+    segments: &[String],
+    display_rel: &str,
+    reject_directory: bool,
+) -> Result<Option<fs::File>, crate::LocalizedText> {
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    if segments.is_empty() {
+        return Ok(None);
+    }
+    let root_cstr = CString::new(root.as_os_str().as_bytes()).map_err(
+        |_| crate::product_message!("backend.delivery.portable_path_unsafe", "path" => display_rel),
+    )?;
+    let root_fd_raw = unsafe {
+        libc::open(
+            root_cstr.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if root_fd_raw < 0 {
+        let err = io::Error::last_os_error();
+        return match err.raw_os_error() {
+            Some(libc::ENOENT) => Ok(None),
+            Some(libc::ENOTDIR) => {
+                if reject_directory {
+                    Err(crate::product_message!(
+                        "backend.generation.output_changed_type",
+                        "path" => root.display()
+                    ))
+                } else {
+                    Ok(None)
+                }
+            }
+            Some(libc::ELOOP) => Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => root.display()
+            )),
+            _ => Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => root.display(),
+                "error" => err.to_string()
+            )),
+        };
+    }
+    let mut current_dir = unsafe { OwnedFd::from_raw_fd(root_fd_raw) };
+    for segment in &segments[..segments.len() - 1] {
+        let seg_cstr = CString::new(segment.as_bytes()).map_err(|_| {
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => display_rel)
+        })?;
+        let next_raw = unsafe {
+            libc::openat(
+                current_dir.as_raw_fd(),
+                seg_cstr.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if next_raw < 0 {
+            let err = io::Error::last_os_error();
+            return match err.raw_os_error() {
+                Some(libc::ENOENT) => Ok(None),
+                Some(libc::ENOTDIR) => {
+                    if reject_directory {
+                        Err(crate::product_message!(
+                            "backend.generation.output_changed_type",
+                            "path" => display_rel
+                        ))
+                    } else {
+                        Ok(None)
+                    }
+                }
+                Some(libc::ELOOP) => Err(crate::product_message!(
+                    "backend.generation.output_link_refused",
+                    "path" => display_rel
+                )),
+                _ => Err(crate::product_message!(
+                    "backend.generation.previous_file_unreadable",
+                    "path" => display_rel,
+                    "error" => err.to_string()
+                )),
+            };
+        }
+        current_dir = unsafe { OwnedFd::from_raw_fd(next_raw) };
+    }
+    let last_cstr = CString::new(segments[segments.len() - 1].as_bytes()).map_err(
+        |_| crate::product_message!("backend.delivery.portable_path_unsafe", "path" => display_rel),
+    )?;
+    let file_raw = unsafe {
+        libc::openat(
+            current_dir.as_raw_fd(),
+            last_cstr.as_ptr(),
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK,
+        )
+    };
+    if file_raw < 0 {
+        let err = io::Error::last_os_error();
+        return match err.raw_os_error() {
+            Some(libc::ENOENT) => Ok(None),
+            Some(libc::ENOTDIR | libc::EISDIR) => {
+                if reject_directory {
+                    Err(crate::product_message!(
+                        "backend.generation.output_changed_type",
+                        "path" => display_rel
+                    ))
+                } else {
+                    Ok(None)
+                }
+            }
+            Some(libc::ELOOP) => Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            )),
+            Some(libc::ENXIO) => Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => display_rel
+            )),
+            _ => Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => err.to_string()
+            )),
+        };
+    }
+    let owned = unsafe { OwnedFd::from_raw_fd(file_raw) };
+    let file = fs::File::from(owned);
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => display_rel,
+            "error" => error.to_string()
+        )
+    })?;
+    if meta.file_type().is_dir() {
+        return if reject_directory {
+            Err(crate::product_message!(
+                "backend.generation.output_changed_type",
+                "path" => display_rel
+            ))
+        } else {
+            Ok(None)
+        };
+    }
+    if !meta.file_type().is_file() {
+        return Err(crate::product_message!(
+            "backend.generation.output_special_file_refused",
+            "path" => display_rel
+        ));
+    }
+    // Clear O_NONBLOCK now that fstat has proven this descriptor is a regular file.
+    unsafe {
+        let flags = libc::fcntl(file.as_raw_fd(), libc::F_GETFL);
+        if flags >= 0 && (flags & libc::O_NONBLOCK) != 0 {
+            let _ = libc::fcntl(file.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK);
+        }
+    }
+    Ok(Some(file))
+}
+
+#[cfg(windows)]
+fn open_file_no_follow_mode(
+    root: &Path,
+    segments: &[String],
+    display_rel: &str,
+    reject_directory: bool,
+) -> Result<Option<fs::File>, crate::LocalizedText> {
+    win_fs::open_file_no_follow_mode(root, segments, display_rel, reject_directory)
+}
+
+fn open_file_no_follow(
+    root: &Path,
+    segments: &[String],
+    display_rel: &str,
+) -> Result<Option<fs::File>, crate::LocalizedText> {
+    open_file_no_follow_mode(root, segments, display_rel, false)
+}
+
+struct ExistingPreparedFile {
+    bytes: Vec<u8>,
+    modified: Option<SystemTime>,
+}
+
+fn read_existing_prepared_file(
+    output: &Path,
+    name: &str,
+) -> Result<Option<ExistingPreparedFile>, crate::LocalizedText> {
+    let segments = validate_preview_relative_path(name)?;
+    let Some(mut file) = open_file_no_follow_mode(output, &segments, name, true)? else {
+        return Ok(None);
+    };
+    let modified = file.metadata().ok().and_then(|meta| meta.modified().ok());
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => output.join(name).display(),
+            "error" => error.to_string()
+        )
+    })?;
+    Ok(Some(ExistingPreparedFile { bytes, modified }))
+}
+
+fn read_opened_preview_file(
+    output: &Path,
+    segments: &[String],
+    normalized: String,
+) -> Result<GenerationPreviewFileContent, crate::LocalizedText> {
+    let Some(file) = open_file_no_follow(output, segments, &normalized)? else {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Missing,
+            byte_size: 0,
+            content: None,
+        });
+    };
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => normalized,
+            "error" => error.to_string()
+        )
+    })?;
+    let byte_size = meta.len();
+    if byte_size > MAX_PREVIEW_FILE_BYTES {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::TooLarge,
+            byte_size,
+            content: None,
+        });
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(byte_size).unwrap_or(0));
+    file.take(MAX_PREVIEW_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => normalized,
+                "error" => error.to_string()
+            )
+        })?;
+    let actual_size = bytes.len() as u64;
+    if actual_size > MAX_PREVIEW_FILE_BYTES {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::TooLarge,
+            byte_size: actual_size,
+            content: None,
+        });
+    }
+    if bytes.contains(&0) {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Binary,
+            byte_size: actual_size,
+            content: None,
+        });
+    }
+    match String::from_utf8(bytes) {
+        Ok(content) => Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Text,
+            byte_size: actual_size,
+            content: Some(content),
+        }),
+        Err(_) => Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Binary,
+            byte_size: actual_size,
+            content: None,
+        }),
+    }
+}
+
+/// On-demand lazy reader for a file already authorized by a verified generation
+/// preview inventory. Avoids rewalking the output tree on every click while
+/// enforcing symlink no-follow on every path component.
+pub fn read_preview_file_from_verified_preview(
+    output: &Path,
+    relative_path: &str,
+) -> Result<GenerationPreviewFileContent, crate::LocalizedText> {
+    let output = output_path(output)?;
+    let segments = validate_preview_relative_path(relative_path)?;
+    let normalized = segments.join("/");
+    read_opened_preview_file(&output, &segments, normalized)
+}
+
+/// On-demand lazy reader for a single removed or preserved file inside a verified
+/// Autra delivery directory. Safely handles binary, oversized, and deleted files.
+pub fn read_preview_file(
+    output: &Path,
+    relative_path: &str,
+) -> Result<GenerationPreviewFileContent, crate::LocalizedText> {
+    let output = output_path(output)?;
+    let segments = validate_preview_relative_path(relative_path)?;
+    let normalized = segments.join("/");
+    let output_meta = metadata_if_present(&output).map_err(|error| error.to_string())?;
+    if output_meta.is_none() {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Missing,
+            byte_size: 0,
+            content: None,
+        });
+    }
+    verify_output_directory(&output, false)?;
+    // Rely strictly on the verified asset map to authorize `common/` and `.clangd`—
+    // never treat a user-created `.clangd` file as proof of `common/` ownership.
+    let manages_common = common_is_delivered(&output)?;
+    let top_layer = segments[0].as_str();
+    let allowed = normalized == GITIGNORE
+        || top_layer == "app"
+        || owned_layers(manages_common).any(|layer| layer == top_layer);
+    if !allowed {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => normalized),
+        );
+    }
+    read_opened_preview_file(&output, &segments, normalized)
+}
+
 fn inspect_prepared(
     files: &[(String, Vec<u8>)],
     output: &Path,
@@ -496,11 +1580,27 @@ fn inspect_prepared(
     guard: Option<&super::delivery::NativeGuard>,
     slots: &[super::delivery::ApplicationSlotDescriptor],
 ) -> Result<GenerationPreview, crate::LocalizedText> {
+    inspect_prepared_with_preserved(files, output, include_changes, guard, slots)
+        .map(|(preview, _)| preview)
+}
+
+fn inspect_prepared_with_preserved(
+    files: &[(String, Vec<u8>)],
+    output: &Path,
+    include_changes: bool,
+    guard: Option<&super::delivery::NativeGuard>,
+    slots: &[super::delivery::ApplicationSlotDescriptor],
+) -> Result<(GenerationPreview, Vec<String>), crate::LocalizedText> {
     if let Some(guard) = guard {
         guard.verify(Some(output))?;
     }
     let output = output_path(output)?;
-    verify_output_directory(&output, files.iter().any(|(name, _)| name == CLANGD))?;
+    let emits_clangd = files.iter().any(|(name, _)| name == CLANGD);
+    verify_output_directory(&output, emits_clangd)?;
+    let output_exists = metadata_if_present(&output)
+        .map_err(|error| error.to_string())?
+        .is_some();
+    let manages_common = emits_clangd || (output_exists && common_is_delivered(&output)?);
     let target_id = files
         .iter()
         .find(|(path, _)| path == "target.json")
@@ -519,34 +1619,96 @@ fn inspect_prepared(
     let app_tests_populated =
         app_tests_already_populated(&output).map_err(|error| error.to_string())?;
     let mut changes = Vec::new();
+    let mut emitted_app_paths = BTreeSet::new();
+    let mut preserved_paths = BTreeSet::new();
     for (name, after) in files {
         let path = output.join(name);
         if name == GITIGNORE
-            && metadata_if_present(&path)
-                .map_err(|error| error.to_string())?
-                .is_some()
+            && let Some(meta) = metadata_if_present(&path).map_err(|error| error.to_string())?
         {
-            continue;
-        }
-        let before = match fs::read(&path) {
-            Ok(bytes) => Some(bytes),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
+            if is_reparse_point(&meta) {
                 return Err(
-                    crate::product_message!("backend.generation.previous_file_unreadable", "path" => path.display(), "error" => error.to_string()),
+                    crate::product_message!("backend.generation.output_link_refused", "path" => name),
                 );
             }
-        };
+            if meta.file_type().is_dir() {
+                return Err(
+                    crate::product_message!("backend.generation.output_changed_type", "path" => name),
+                );
+            }
+            if !meta.file_type().is_file() {
+                return Err(crate::product_message!(
+                    "backend.generation.output_special_file_refused",
+                    "path" => name
+                ));
+            }
+            // Existing create-only `.gitignore` stays untouched on disk and is
+            // accounted for truthfully in the preserved preview inventory.
+            preserved_paths.insert(name.clone());
+            digest.update([2]);
+            hash_path_metadata(&mut digest, &path, name, &meta)?;
+            if include_changes {
+                let (owner, producer_id, snapshot_of) =
+                    super::delivery::ownership::classify_path(name, &target_id, false, slots);
+                changes.push(GenerationPreviewFile {
+                    owner: has_ownership.then(|| owner.as_str().to_owned()),
+                    producer_id: has_ownership.then_some(producer_id),
+                    snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                    path: name.clone(),
+                    status: "preserved".into(),
+                    before: None,
+                    after: None,
+                });
+            }
+            continue;
+        }
+        if is_user_owned(name) {
+            let existing_meta = metadata_if_present(&path).map_err(|error| error.to_string())?;
+            if is_app_test_seed(name) && existing_meta.is_none() && app_tests_populated {
+                continue;
+            }
+            if let Some(meta) = existing_meta {
+                if is_reparse_point(&meta) {
+                    return Err(
+                        crate::product_message!("backend.generation.output_link_refused", "path" => name),
+                    );
+                }
+                if meta.file_type().is_dir() {
+                    return Err(
+                        crate::product_message!("backend.generation.output_changed_type", "path" => name),
+                    );
+                }
+                if !meta.file_type().is_file() {
+                    return Err(crate::product_message!(
+                        "backend.generation.output_special_file_refused",
+                        "path" => name
+                    ));
+                }
+                // Existing files under user-owned `app/` are preserved without eager reads.
+                emitted_app_paths.insert(name.clone());
+                preserved_paths.insert(name.clone());
+                digest.update([2]);
+                hash_path_metadata(&mut digest, &path, name, &meta)?;
+                if include_changes {
+                    let (owner, producer_id, snapshot_of) =
+                        super::delivery::ownership::classify_path(name, &target_id, false, slots);
+                    changes.push(GenerationPreviewFile {
+                        owner: has_ownership.then(|| owner.as_str().to_owned()),
+                        producer_id: has_ownership.then_some(producer_id),
+                        snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                        path: name.clone(),
+                        status: "preserved".into(),
+                        before: None,
+                        after: None,
+                    });
+                }
+                continue;
+            }
+        }
+        let before = read_existing_prepared_file(&output, name)?.map(|file| file.bytes);
         if is_app_test_seed(name) && before.is_none() && app_tests_populated {
             continue;
         }
-        // Existing files under user-owned `app/` are preserved on regeneration.
-        let preserved_user = is_user_owned(name) && before.is_some();
-        let effective_after = if preserved_user {
-            before.as_deref().unwrap_or(after)
-        } else {
-            after.as_slice()
-        };
         digest.update((name.len() as u64).to_le_bytes());
         digest.update(name.as_bytes());
         if let Some(bytes) = &before {
@@ -556,14 +1718,14 @@ fn inspect_prepared(
         } else {
             digest.update([0]);
         }
-        digest.update((effective_after.len() as u64).to_le_bytes());
-        digest.update(effective_after);
+        digest.update((after.len() as u64).to_le_bytes());
+        digest.update(after);
         if !include_changes {
             continue;
         }
         let status = if before.is_none() {
             "new"
-        } else if before.as_deref() == Some(effective_after) {
+        } else if before.as_deref() == Some(after.as_slice()) {
             "unchanged"
         } else {
             "changed"
@@ -585,7 +1747,7 @@ fn inspect_prepared(
             },
             after: if status != "unchanged" {
                 Some(
-                    String::from_utf8(effective_after.to_vec())
+                    String::from_utf8(after.to_vec())
                         .map_err(|_| crate::product_message!("backend.generation.new_file_not_utf8", "path" => name))?,
                 )
             } else {
@@ -593,11 +1755,76 @@ fn inspect_prepared(
             },
         });
     }
-    Ok(GenerationPreview {
-        output_directory: output.display().to_string(),
-        revision: hex::encode(digest.finalize()),
-        files: changes,
-    })
+    if output_exists {
+        let prepared_paths: BTreeSet<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+        let mut removed_entries = Vec::new();
+        for layer in owned_layers(manages_common) {
+            collect_layer_files(&output, layer, &mut removed_entries)?;
+        }
+        removed_entries.retain(|(_, rel, _)| !prepared_paths.contains(rel.as_str()));
+        removed_entries.sort_by(|left, right| left.1.cmp(&right.1));
+
+        let mut preserved_extra_entries = Vec::new();
+        collect_layer_files(&output, "app", &mut preserved_extra_entries)?;
+        if !prepared_paths.contains(GITIGNORE) {
+            collect_root_regular_file(&output, GITIGNORE, &mut preserved_extra_entries)?;
+        }
+        preserved_extra_entries.retain(|(_, rel, _)| !emitted_app_paths.contains(rel.as_str()));
+        preserved_extra_entries.sort_by(|left, right| left.1.cmp(&right.1));
+
+        digest.update(b"\0removed\0");
+        for (path, rel, meta) in &removed_entries {
+            hash_path_metadata(&mut digest, path, rel, meta)?;
+        }
+        digest.update(b"\0preserved\0");
+        for (path, rel, meta) in &preserved_extra_entries {
+            preserved_paths.insert(rel.clone());
+            hash_path_metadata(&mut digest, path, rel, meta)?;
+        }
+
+        if include_changes {
+            let target_label = if target_id.is_empty() {
+                "autosar-target"
+            } else {
+                target_id.as_str()
+            };
+            for (_, rel, _) in removed_entries {
+                let (owner, producer_id, snapshot_of) =
+                    super::delivery::ownership::classify_path(&rel, target_label, false, slots);
+                changes.push(GenerationPreviewFile {
+                    owner: has_ownership.then(|| owner.as_str().to_owned()),
+                    producer_id: has_ownership.then_some(producer_id),
+                    snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                    path: rel,
+                    status: "removed".into(),
+                    before: None,
+                    after: None,
+                });
+            }
+            for (_, rel, _) in preserved_extra_entries {
+                let (owner, producer_id, snapshot_of) =
+                    super::delivery::ownership::classify_path(&rel, &target_id, false, slots);
+                changes.push(GenerationPreviewFile {
+                    owner: has_ownership.then(|| owner.as_str().to_owned()),
+                    producer_id: has_ownership.then_some(producer_id),
+                    snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                    path: rel,
+                    status: "preserved".into(),
+                    before: None,
+                    after: None,
+                });
+            }
+            changes.sort_by(|left, right| left.path.cmp(&right.path));
+        }
+    }
+    Ok((
+        GenerationPreview {
+            output_directory: output.display().to_string(),
+            revision: hex::encode(digest.finalize()),
+            files: changes,
+        },
+        preserved_paths.into_iter().collect(),
+    ))
 }
 
 pub(crate) fn preview_prepared(
@@ -620,6 +1847,8 @@ pub(crate) fn preview_prepared_checked(
 pub struct StagedGeneration {
     files: Vec<(String, Vec<u8>)>,
     names: Vec<String>,
+    written_names: Vec<String>,
+    preserved_files: Vec<String>,
     output: PathBuf,
     stage: Option<PathBuf>,
     revision: String,
@@ -644,7 +1873,9 @@ impl StagedGeneration {
         slots: Vec<super::delivery::ApplicationSlotDescriptor>,
     ) -> Result<Self, crate::LocalizedText> {
         let output = output_path(output)?;
-        let revision = inspect_prepared(&files, &output, false, guard.as_ref(), &slots)?.revision;
+        let (preview, preserved_files) =
+            inspect_prepared_with_preserved(&files, &output, false, guard.as_ref(), &slots)?;
+        let revision = preview.revision;
         if expected_revision.is_some_and(|expected| expected != revision) {
             return Err(crate::product_message!("backend.generation.preview_stale"));
         }
@@ -658,9 +1889,11 @@ impl StagedGeneration {
         fs::create_dir_all(parent)
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
         let stage = reserve_directory(parent, "stage", output_name)?;
-        let staged = Self {
+        let mut staged = Self {
             files,
             names,
+            written_names: Vec::new(),
+            preserved_files,
             output,
             stage: Some(stage.clone()),
             revision,
@@ -685,7 +1918,7 @@ impl StagedGeneration {
                 fs::create_dir_all(parent)
                     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
             }
-            let preserved_mtime = existing_unchanged_mtime(&staged.output.join(name), contents);
+            let preserved_mtime = existing_unchanged_mtime(&staged.output, name, contents);
             fs::write(&target, contents)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
             // Preserve the original mtime for byte-identical files so CMake + Ninja
@@ -693,6 +1926,7 @@ impl StagedGeneration {
             if let Some(mtime) = preserved_mtime {
                 set_file_modified_best_effort(&target, mtime);
             }
+            staged.written_names.push(name.clone());
         }
         Ok(staged)
     }
@@ -748,7 +1982,12 @@ impl StagedGeneration {
                     crate::product_message!("backend.generation.previous_output_backup_failed", "path" => output.display(), "backup" => backup.display(), "error" => error.to_string()),
                 );
             }
-            refresh_owned_layers(stage, output, &backup, &self.names)?;
+            let skipped_create_only = refresh_owned_layers(stage, output, &backup, &self.names)?;
+            reconcile_skipped_create_only(
+                &mut self.written_names,
+                &mut self.preserved_files,
+                &skipped_create_only,
+            );
             prune_stale_generation_backups(parent, output_name, Some(&backup_root));
             Some(backup)
         } else {
@@ -761,7 +2000,8 @@ impl StagedGeneration {
         Ok(GenerationReport {
             output_directory: output.display().to_string(),
             previous_output_directory: backup.map(|path| path.display().to_string()),
-            files: std::mem::take(&mut self.names),
+            files: std::mem::take(&mut self.written_names),
+            preserved_files: std::mem::take(&mut self.preserved_files),
             issues: Vec::<Issue>::new(),
         })
     }
@@ -1197,6 +2437,102 @@ mod localization_tests {
             })
         );
         assert!(output.join("existing.txt").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nt_open_status_maps_reparse_point_encountered_to_link_refused() {
+        use super::{
+            NT_STATUS_FILE_IS_A_DIRECTORY, NT_STATUS_NOT_A_DIRECTORY,
+            NT_STATUS_OBJECT_NAME_NOT_FOUND, NT_STATUS_OBJECT_PATH_NOT_FOUND,
+            NT_STATUS_REPARSE_POINT_ENCOUNTERED, NT_STATUS_STOPPED_ON_SYMLINK, map_nt_open_status,
+        };
+
+        assert_eq!(NT_STATUS_REPARSE_POINT_ENCOUNTERED, 0xC000_050Bu32 as i32);
+        for link_status in [
+            NT_STATUS_REPARSE_POINT_ENCOUNTERED,
+            NT_STATUS_STOPPED_ON_SYMLINK,
+        ] {
+            let err = map_nt_open_status(link_status, "bsw/junc/Det.c", false).unwrap_err();
+            assert_eq!(
+                serde_json::to_value(&err).unwrap()["key"],
+                "backend.generation.output_link_refused"
+            );
+        }
+        // `0xC0000275` is STATUS_NOT_A_REPARSE_POINT and must NOT map to `output_link_refused`.
+        let wrong_code = map_nt_open_status(0xC000_0275u32 as i32, "bsw/Det.c", false).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&wrong_code).unwrap()["key"],
+            "backend.generation.previous_file_unreadable"
+        );
+        assert!(map_nt_open_status(NT_STATUS_OBJECT_NAME_NOT_FOUND, "bsw/x.c", true).is_ok());
+        assert!(map_nt_open_status(NT_STATUS_OBJECT_PATH_NOT_FOUND, "bsw/x.c", true).is_ok());
+        assert!(map_nt_open_status(NT_STATUS_FILE_IS_A_DIRECTORY, "bsw/x.c", false).is_ok());
+        let dir_err =
+            map_nt_open_status(NT_STATUS_FILE_IS_A_DIRECTORY, "bsw/x.c", true).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&dir_err).unwrap()["key"],
+            "backend.generation.output_changed_type"
+        );
+        let not_dir_err =
+            map_nt_open_status(NT_STATUS_NOT_A_DIRECTORY, "bsw/x.c", true).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&not_dir_err).unwrap()["key"],
+            "backend.generation.output_changed_type"
+        );
+    }
+
+    #[test]
+    fn late_create_only_gitignore_skip_moves_entry_from_written_to_preserved_in_report() {
+        use super::{GITIGNORE, reconcile_skipped_create_only, refresh_owned_layers};
+        use std::collections::BTreeSet;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "autsaro-late-create-only-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let stage = root.join("stage");
+        let output = root.join("output");
+        let backup = root.join("backup");
+        std::fs::create_dir_all(stage.join("generated")).unwrap();
+        std::fs::create_dir_all(output.join("generated")).unwrap();
+        std::fs::create_dir_all(&backup).unwrap();
+
+        std::fs::write(stage.join("generated/a.c"), b"/* new a */\n").unwrap();
+        std::fs::write(stage.join(GITIGNORE), b"build/\n").unwrap();
+        std::fs::write(output.join("generated/a.c"), b"/* old a */\n").unwrap();
+        // Simulate another process creating `.gitignore` after inspection/staging but before `create_new`.
+        std::fs::write(output.join(GITIGNORE), b"user-created/\n").unwrap();
+
+        let names = vec!["generated/a.c".to_owned(), GITIGNORE.to_owned()];
+        let mut written = names.clone();
+        let mut preserved = vec!["app/existing.c".to_owned()];
+        let skipped = refresh_owned_layers(&stage, &output, &backup, &names).unwrap();
+        assert_eq!(skipped, vec![GITIGNORE.to_owned()]);
+        reconcile_skipped_create_only(&mut written, &mut preserved, &skipped);
+
+        let report = crate::GenerationReport {
+            output_directory: output.display().to_string(),
+            previous_output_directory: Some(backup.display().to_string()),
+            files: written,
+            preserved_files: preserved,
+            issues: Vec::new(),
+        };
+        assert_eq!(report.files, vec!["generated/a.c".to_owned()]);
+        assert_eq!(
+            report.preserved_files,
+            vec![GITIGNORE.to_owned(), "app/existing.c".to_owned()]
+        );
+        let w: BTreeSet<&str> = report.files.iter().map(String::as_str).collect();
+        let p: BTreeSet<&str> = report.preserved_files.iter().map(String::as_str).collect();
+        assert!(w.is_disjoint(&p));
+        assert_eq!(
+            std::fs::read(output.join(GITIGNORE)).unwrap(),
+            b"user-created/\n"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

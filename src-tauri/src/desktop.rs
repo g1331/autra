@@ -210,6 +210,18 @@ pub(crate) async fn open_in_file_manager(
     }
 }
 
+pub(crate) const CUSTOM_TEST_DOCS_URL: &str = "https://github.com/g1331/autra/blob/master/docs/development/testing/native.md#custom-app-tests";
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn open_custom_test_docs(
+    app: tauri::AppHandle,
+) -> Result<(), autosar_config_core::LocalizedText> {
+    app.opener()
+        .open_url(CUSTOM_TEST_DOCS_URL, None::<&str>)
+        .map_err(|error| error.to_string().into())
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) fn take_pending_external_open(
@@ -294,6 +306,18 @@ mod tests {
         assert_eq!(arxml.paths.len(), 1);
 
         assert!(parse_launch_request(&["autra".into(), "--flag".into()], Some(&temp.0)).is_none());
+    }
+
+    #[test]
+    fn custom_test_docs_url_points_to_existing_native_doc_anchor() {
+        assert!(
+            CUSTOM_TEST_DOCS_URL.ends_with("docs/development/testing/native.md#custom-app-tests")
+        );
+        let doc = include_str!("../../docs/development/testing/native.md");
+        assert!(doc.contains("<a id=\"custom-app-tests\"></a>"));
+        assert!(doc.contains("app/tests/*.c"));
+        assert!(doc.contains("Mock_Rte"));
+        assert!(doc.contains("ctest --test-dir build -R '^app_'"));
     }
 
     #[test]

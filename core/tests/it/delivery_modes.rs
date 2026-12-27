@@ -753,3 +753,1390 @@ fn exported_readme_and_rte_schm_memmap_hygiene_contracts() {
         );
     }
 }
+
+fn sha256_tree(root: &Path) -> std::collections::BTreeMap<String, String> {
+    use sha2::{Digest, Sha256};
+
+    fn walk(dir: &Path, root: &Path, out: &mut std::collections::BTreeMap<String, String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let bytes = fs::read(&path).unwrap();
+                out.insert(rel, hex::encode(Sha256::digest(&bytes)));
+            }
+        }
+    }
+
+    let mut map = std::collections::BTreeMap::new();
+    walk(root, root, &mut map);
+    map
+}
+
+#[test]
+fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() {
+    use autosar_config_core::PreviewFileContentStatus;
+    use autosar_config_core::generator::read_preview_file;
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("Live"), "RoundTrip");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+    let out = scratch.0.join("shared-roundtrip");
+
+    // 1. Generate initial Standalone Virtual ECU and record baseline SHA-256 of managed files.
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    // Plant custom user callbacks in `app/` that must survive every transition untouched.
+    let app_existing_rel = sha256_tree(&out)
+        .into_keys()
+        .find(|p| p.starts_with("app/") && p.ends_with(".c"))
+        .expect("standalone delivery must seed app/*.c");
+    let custom_callback_bytes = b"/* custom user callback preserved across modes */\n";
+    let custom_helper_rel = "app/user_custom_callback.c";
+    let custom_helper_bytes = b"/* extra user helper file */\n";
+    fs::write(out.join(&app_existing_rel), custom_callback_bytes).unwrap();
+    fs::write(out.join(custom_helper_rel), custom_helper_bytes).unwrap();
+
+    let standalone_baseline_hashes = sha256_tree(&out);
+    assert!(
+        standalone_baseline_hashes.len() > 250,
+        "expected full standalone tree (>250 files), got {}",
+        standalone_baseline_hashes.len()
+    );
+
+    // 2. Preview Standalone -> Config-Only: verify Added / Modified / Removed / Preserved.
+    let to_cfg_preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+
+    let added: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "new")
+        .map(|f| f.path.as_str())
+        .collect();
+    let modified: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "changed")
+        .map(|f| f.path.as_str())
+        .collect();
+    let removed: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "removed")
+        .map(|f| f.path.as_str())
+        .collect();
+    let preserved: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "preserved")
+        .map(|f| f.path.as_str())
+        .collect();
+    let unchanged: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "unchanged")
+        .map(|f| f.path.as_str())
+        .collect();
+
+    assert!(
+        removed.len() > 150,
+        "expected >150 removed managed runtime files, got {}",
+        removed.len()
+    );
+    for expected_removed in [
+        "target.json",
+        ".clangd",
+        "LICENSE",
+        "NOTICE",
+        "meta/verification-inputs.json",
+    ] {
+        assert!(
+            removed.contains(expected_removed),
+            "expected {expected_removed} in removed preview list"
+        );
+    }
+    assert!(removed.iter().any(|p| p.starts_with("bsw/")));
+    assert!(removed.iter().any(|p| p.starts_with("os/")));
+    assert!(removed.iter().any(|p| p.starts_with("kernel/")));
+    assert!(removed.iter().any(|p| p.starts_with("integration/")));
+    assert!(removed.iter().any(|p| p.starts_with("common/")));
+
+    // Removed and preserved entries must NEVER eagerly read disk contents during inspect_prepared.
+    for entry in to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "removed" || f.status == "preserved")
+    {
+        assert!(
+            entry.before.is_none() && entry.after.is_none(),
+            "lazy entry {} must not eagerly populate before/after",
+            entry.path
+        );
+        assert!(entry.owner.is_some(), "entry {} missing owner", entry.path);
+    }
+
+    // Preserved user-owned `app/` files must both be surfaced explicitly.
+    assert!(preserved.contains(app_existing_rel.as_str()));
+    assert!(preserved.contains(custom_helper_rel));
+    assert!(added.contains("autra_gendata.cmake"));
+    assert!(added.contains(GENDATA_MANIFEST_PATH));
+    assert!(modified.contains("CMakeLists.txt"));
+    assert!(modified.contains(INTEGRATION_PATH));
+
+    // 3. Cancel no-op: dropping staged generation leaves output directory 100% untouched.
+    let staged_cancel = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &to_cfg_preview.revision)
+    .unwrap();
+    drop(staged_cancel);
+    assert_eq!(sha256_tree(&out), standalone_baseline_hashes);
+
+    // 4. On-demand lazy preview file reader: text, preserved, missing, binary, too-large, and traversal rejection.
+    let target_read = read_preview_file(&out, "target.json").unwrap();
+    assert_eq!(target_read.status, PreviewFileContentStatus::Text);
+    assert!(
+        target_read
+            .content
+            .as_deref()
+            .unwrap()
+            .contains("linux-x64")
+    );
+
+    let preserved_read = read_preview_file(&out, custom_helper_rel).unwrap();
+    assert_eq!(preserved_read.status, PreviewFileContentStatus::Text);
+    assert_eq!(
+        preserved_read.content.as_deref(),
+        Some("/* extra user helper file */\n")
+    );
+
+    let missing_read = read_preview_file(&out, "bsw/does_not_exist.c").unwrap();
+    assert_eq!(missing_read.status, PreviewFileContentStatus::Missing);
+    assert!(missing_read.content.is_none());
+
+    // Traversal and out-of-layer paths must be refused.
+    assert!(read_preview_file(&out, "../outside.c").is_err());
+    assert!(read_preview_file(&out, ".git/HEAD").is_err());
+
+    // 5. Mid-preview mutation of a removed file invalidates preview revision!
+    let binary_probe = out.join("bsw/binary_probe.bin");
+    fs::write(&binary_probe, [0x7fu8, b'E', b'L', b'F', 0x00, 0x01]).unwrap();
+    let binary_read = read_preview_file(&out, "bsw/binary_probe.bin").unwrap();
+    assert_eq!(binary_read.status, PreviewFileContentStatus::Binary);
+    assert!(binary_read.content.is_none());
+
+    let stale_err = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &to_cfg_preview.revision)
+    .err()
+    .expect("mutating a managed layer after preview must fail staleness check");
+    assert_eq!(
+        serde_json::to_value(&stale_err).unwrap()["key"],
+        "backend.generation.preview_stale"
+    );
+
+    // Also test oversized file (> 2 MiB) returns TooLarge without failing.
+    let huge_probe = out.join("bsw/huge_probe.txt");
+    fs::write(&huge_probe, vec![b'A'; 2 * 1024 * 1024 + 64]).unwrap();
+    let huge_read = read_preview_file(&out, "bsw/huge_probe.txt").unwrap();
+    assert_eq!(huge_read.status, PreviewFileContentStatus::TooLarge);
+    assert!(huge_read.content.is_none());
+    fs::remove_file(&binary_probe).unwrap();
+    fs::remove_file(&huge_probe).unwrap();
+
+    // 6. Fresh preview & commit Standalone -> Config-Only, verifying exact 4-way
+    // (Added, Modified, Removed, Preserved) path sets against independent before/after
+    // directory walks WITHOUT subtracting `.gitignore`.
+    let fresh_to_cfg = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    let cfg_added: BTreeSet<String> = fresh_to_cfg
+        .files
+        .iter()
+        .filter(|f| f.status == "new")
+        .map(|f| f.path.clone())
+        .collect();
+    let cfg_modified: BTreeSet<String> = fresh_to_cfg
+        .files
+        .iter()
+        .filter(|f| f.status == "changed")
+        .map(|f| f.path.clone())
+        .collect();
+    let cfg_removed: BTreeSet<String> = fresh_to_cfg
+        .files
+        .iter()
+        .filter(|f| f.status == "removed")
+        .map(|f| f.path.clone())
+        .collect();
+    let cfg_preserved: BTreeSet<String> = fresh_to_cfg
+        .files
+        .iter()
+        .filter(|f| f.status == "preserved")
+        .map(|f| f.path.clone())
+        .collect();
+    let cfg_unchanged: BTreeSet<String> = fresh_to_cfg
+        .files
+        .iter()
+        .filter(|f| f.status == "unchanged")
+        .map(|f| f.path.clone())
+        .collect();
+    assert!(
+        cfg_preserved.contains(".gitignore"),
+        "existing create-only .gitignore must appear in preserved preview inventory"
+    );
+
+    let cfg_report = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate_previewed(&out, &fresh_to_cfg.revision)
+    .unwrap();
+
+    let post_cfg_hashes = sha256_tree(&out);
+    let before_keys: BTreeSet<String> = standalone_baseline_hashes.keys().cloned().collect();
+    let after_keys: BTreeSet<String> = post_cfg_hashes.keys().cloned().collect();
+    let actual_added: BTreeSet<String> = after_keys.difference(&before_keys).cloned().collect();
+    let actual_removed: BTreeSet<String> = before_keys.difference(&after_keys).cloned().collect();
+    let actual_modified: BTreeSet<String> = before_keys
+        .intersection(&after_keys)
+        .filter(|p| standalone_baseline_hashes[*p] != post_cfg_hashes[*p])
+        .cloned()
+        .collect();
+    let actual_untouched: BTreeSet<String> = before_keys
+        .intersection(&after_keys)
+        .filter(|p| standalone_baseline_hashes[*p] == post_cfg_hashes[*p])
+        .cloned()
+        .collect();
+    let expected_cfg_preserved: BTreeSet<String> = before_keys
+        .iter()
+        .filter(|p| p.starts_with("app/") || p.as_str() == ".gitignore")
+        .cloned()
+        .collect();
+    let expected_cfg_unchanged: BTreeSet<String> = actual_untouched
+        .difference(&expected_cfg_preserved)
+        .cloned()
+        .collect();
+    assert_eq!(cfg_added, actual_added, "Config-Only Added paths mismatch");
+    assert_eq!(
+        cfg_modified, actual_modified,
+        "Config-Only Modified paths mismatch"
+    );
+    assert_eq!(
+        cfg_removed, actual_removed,
+        "Config-Only Removed paths mismatch"
+    );
+    assert_eq!(
+        cfg_preserved, expected_cfg_preserved,
+        "Config-Only Preserved paths must match independently derived app/ + .gitignore set"
+    );
+    assert_eq!(
+        cfg_unchanged, expected_cfg_unchanged,
+        "Config-Only Unchanged paths must match non-preserved untouched set separately"
+    );
+    let cfg_written_set: BTreeSet<String> = cfg_report.files.iter().cloned().collect();
+    let cfg_report_preserved_set: BTreeSet<String> =
+        cfg_report.preserved_files.iter().cloned().collect();
+    assert_eq!(
+        cfg_report_preserved_set, expected_cfg_preserved,
+        "GenerationReport.preserved_files must match preserved preview inventory"
+    );
+    assert!(
+        cfg_written_set.is_disjoint(&expected_cfg_preserved),
+        "GenerationReport.files must not overstate skipped preserved files as written"
+    );
+    assert_eq!(
+        after_keys.len(),
+        fresh_to_cfg
+            .files
+            .iter()
+            .filter(|f| f.status != "removed")
+            .count(),
+        "post-commit directory count must match preview without subtracting .gitignore"
+    );
+    assert_eq!(
+        fs::read(out.join(&app_existing_rel)).unwrap(),
+        custom_callback_bytes
+    );
+    assert_eq!(
+        fs::read(out.join(custom_helper_rel)).unwrap(),
+        custom_helper_bytes
+    );
+    assert!(!unchanged.is_empty());
+
+    // 7. Round-trip back: Config-Only -> Standalone with exact 4-way path-set parity!
+    let to_standalone_preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+
+    let return_added: BTreeSet<String> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "new")
+        .map(|f| f.path.clone())
+        .collect();
+    let return_modified: BTreeSet<String> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "changed")
+        .map(|f| f.path.clone())
+        .collect();
+    let return_removed: BTreeSet<String> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "removed")
+        .map(|f| f.path.clone())
+        .collect();
+    let return_preserved: BTreeSet<String> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "preserved")
+        .map(|f| f.path.clone())
+        .collect();
+    let return_unchanged: BTreeSet<String> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "unchanged")
+        .map(|f| f.path.clone())
+        .collect();
+
+    assert!(return_removed.contains("autra_gendata.cmake"));
+    assert!(return_removed.contains(GENDATA_MANIFEST_PATH));
+    assert!(return_added.contains("target.json"));
+    assert!(return_added.contains(".clangd"));
+    assert!(return_added.iter().any(|p| p.starts_with("bsw/")));
+    assert!(return_preserved.contains(&app_existing_rel));
+    assert!(return_preserved.contains(custom_helper_rel));
+    assert!(return_preserved.contains(".gitignore"));
+
+    let return_report = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate_previewed(&out, &to_standalone_preview.revision)
+    .unwrap();
+
+    let post_return_hashes = sha256_tree(&out);
+    let return_after_keys: BTreeSet<String> = post_return_hashes.keys().cloned().collect();
+    let return_actual_added: BTreeSet<String> =
+        return_after_keys.difference(&after_keys).cloned().collect();
+    let return_actual_removed: BTreeSet<String> =
+        after_keys.difference(&return_after_keys).cloned().collect();
+    let return_actual_modified: BTreeSet<String> = after_keys
+        .intersection(&return_after_keys)
+        .filter(|p| post_cfg_hashes[*p] != post_return_hashes[*p])
+        .cloned()
+        .collect();
+    let return_actual_untouched: BTreeSet<String> = after_keys
+        .intersection(&return_after_keys)
+        .filter(|p| post_cfg_hashes[*p] == post_return_hashes[*p])
+        .cloned()
+        .collect();
+    let expected_return_preserved: BTreeSet<String> = after_keys
+        .iter()
+        .filter(|p| p.starts_with("app/") || p.as_str() == ".gitignore")
+        .cloned()
+        .collect();
+    let expected_return_unchanged: BTreeSet<String> = return_actual_untouched
+        .difference(&expected_return_preserved)
+        .cloned()
+        .collect();
+    assert_eq!(return_added, return_actual_added);
+    assert_eq!(return_modified, return_actual_modified);
+    assert_eq!(return_removed, return_actual_removed);
+    assert_eq!(
+        return_preserved, expected_return_preserved,
+        "Return-to-Standalone Preserved paths must match independently derived app/ + .gitignore set"
+    );
+    assert_eq!(
+        return_unchanged, expected_return_unchanged,
+        "Return-to-Standalone Unchanged paths must match non-preserved untouched set separately"
+    );
+    let return_written_set: BTreeSet<String> = return_report.files.iter().cloned().collect();
+    let return_report_preserved_set: BTreeSet<String> =
+        return_report.preserved_files.iter().cloned().collect();
+    assert_eq!(return_report_preserved_set, expected_return_preserved);
+    assert!(
+        return_written_set.is_disjoint(&expected_return_preserved),
+        "Return-to-Standalone GenerationReport.files must not include skipped preserved files"
+    );
+
+    // Every single file (including preserved user callbacks AND all restored managed files)
+    // must match the original Standalone SHA-256 map identically!
+    assert_eq!(post_return_hashes, standalone_baseline_hashes);
+}
+
+#[test]
+fn same_size_restored_mtime_replacement_rejects_stale_preview_before_staging_and_before_commit() {
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("FreshnessProject"), "FreshnessEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+    let out = scratch.0.join("out");
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    let preserved_rel = "app/user_freshness.c";
+    let preserved_path = out.join(preserved_rel);
+    fs::write(&preserved_path, b"/* version AAAA */\n").unwrap();
+    let removed_path = out.join("target.json");
+    assert!(removed_path.is_file());
+
+    // Helper: replace a file with equal-size content AND restored original mtime.
+    let replace_equal_size_same_mtime = |path: &Path, replacement: &[u8]| {
+        let orig_meta = fs::symlink_metadata(path).unwrap();
+        let orig_mtime = orig_meta.modified().unwrap();
+        assert_eq!(orig_meta.len() as usize, replacement.len());
+        let tmp = path.with_extension("swap-tmp");
+        fs::write(&tmp, replacement).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&tmp)
+            .unwrap()
+            .set_modified(orig_mtime)
+            .unwrap();
+        fs::rename(&tmp, path).unwrap();
+    };
+
+    // 1. Equal-size + restored-mtime replacement of a REMOVED file BEFORE staging -> preview_stale.
+    let preview1 = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    let orig_target_bytes = fs::read(&removed_path).unwrap();
+    let mut swapped_target = orig_target_bytes.clone();
+    swapped_target[0] = if swapped_target[0] == b' ' {
+        b'\n'
+    } else {
+        b' '
+    };
+    replace_equal_size_same_mtime(&removed_path, &swapped_target);
+    let baseline_after_swap1 = sha256_tree(&out);
+
+    let err_before_stage = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &preview1.revision)
+    .err()
+    .expect("equal-size + restored-mtime replacement of removed file must fail before staging");
+    assert_eq!(
+        serde_json::to_value(&err_before_stage).unwrap()["key"],
+        "backend.generation.preview_stale"
+    );
+    assert_eq!(sha256_tree(&out), baseline_after_swap1);
+
+    // 2. Equal-size + restored-mtime replacement of a PRESERVED `app/` file BETWEEN staging and commit -> confirmation_stale.
+    fs::write(&removed_path, &orig_target_bytes).unwrap();
+    let preview2 = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    let staged = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &preview2.revision)
+    .unwrap();
+
+    replace_equal_size_same_mtime(&preserved_path, b"/* version BBBB */\n");
+    let baseline_after_swap2 = sha256_tree(&out);
+
+    let err_before_commit = staged
+        .commit()
+        .expect_err("equal-size + restored-mtime replacement between staging and commit must fail");
+    assert_eq!(
+        serde_json::to_value(&err_before_commit).unwrap()["key"],
+        "backend.generation.confirmation_stale"
+    );
+    assert_eq!(sha256_tree(&out), baseline_after_swap2);
+}
+
+#[test]
+fn preview_file_reader_enforces_ownership_bounded_metadata_symlinks_and_platform_paths() {
+    use autosar_config_core::PreviewFileContentStatus;
+    use autosar_config_core::generator::read_preview_file;
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("ReaderSecurity"), "ReaderSecEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+
+    // 1. Config-Only output with legacy user `common/` + user `.clangd`: `.clangd` must NOT
+    // authorize reading user-owned `common/` when `meta/integration.json` does not claim it.
+    let cfg_out = scratch.0.join("cfg-out");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate(&cfg_out)
+    .unwrap();
+    fs::create_dir_all(cfg_out.join("common")).unwrap();
+    fs::write(cfg_out.join("common/user_secret.h"), "/* user common */\n").unwrap();
+    fs::write(cfg_out.join(".clangd"), "CompileFlags:\n").unwrap();
+
+    let err_legacy_common = read_preview_file(&cfg_out, "common/user_secret.h")
+        .expect_err("user .clangd must not grant read access to legacy user common/");
+    assert_eq!(
+        serde_json::to_value(&err_legacy_common).unwrap()["key"],
+        "backend.delivery.portable_path_unsafe"
+    );
+    // Fresh Config-Only does not emit `.gitignore`, so reading it reports Missing cleanly.
+    let cfg_gitignore = read_preview_file(&cfg_out, ".gitignore").unwrap();
+    assert_eq!(cfg_gitignore.status, PreviewFileContentStatus::Missing);
+
+    // 2. Oversized `meta/integration.json` (> 2 MiB) must be rejected cleanly before JSON parsing.
+    let oversized_out = scratch.0.join("oversized-meta");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&oversized_out)
+    .unwrap();
+    fs::write(
+        oversized_out.join(INTEGRATION_PATH),
+        vec![b' '; 2 * 1024 * 1024 + 128],
+    )
+    .unwrap();
+    let err_oversized = read_preview_file(&oversized_out, "target.json")
+        .expect_err("oversized meta/integration.json must be rejected cleanly");
+    assert_eq!(
+        serde_json::to_value(&err_oversized).unwrap()["key"],
+        "backend.generation.metadata_file_too_large"
+    );
+
+    // 3. `.gitignore` emitted by Standalone is readable cleanly, and traversal attempts are rejected.
+    let std_out = scratch.0.join("std-out");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&std_out)
+    .unwrap();
+    let gitignore_read = read_preview_file(&std_out, ".gitignore").unwrap();
+    assert_eq!(gitignore_read.status, PreviewFileContentStatus::Text);
+    for unsafe_path in [
+        "",
+        "/etc/passwd",
+        "../outside.c",
+        "app/../target.json",
+        "bsw/./Det.c",
+        "app/bad\0name.c",
+    ] {
+        assert!(
+            read_preview_file(&std_out, unsafe_path).is_err(),
+            "expected unsafe path {unsafe_path:?} to be rejected"
+        );
+    }
+
+    // 4. Unix-specific checks: static & dangling symlinks rejected, and literal `:` / `\` filenames
+    // accepted consistently across preview enumeration and lazy file reading.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let literal_colon = "app/note:v1.c";
+        let literal_backslash = "app/note\\v2.c";
+        fs::write(std_out.join(literal_colon), "/* colon ok */\n").unwrap();
+        fs::write(std_out.join(literal_backslash), "/* backslash ok */\n").unwrap();
+        let unix_preview = prepare_ecu_project_for_workspace_mode(
+            &workspace,
+            &plan,
+            target,
+            DeliveryMode::ConfigOnly,
+            false,
+        )
+        .unwrap()
+        .preview(&std_out)
+        .unwrap();
+        assert!(
+            unix_preview
+                .files
+                .iter()
+                .any(|f| f.path == literal_colon && f.status == "preserved")
+        );
+        assert!(
+            unix_preview
+                .files
+                .iter()
+                .any(|f| f.path == literal_backslash && f.status == "preserved")
+        );
+        assert_eq!(
+            read_preview_file(&std_out, literal_colon)
+                .unwrap()
+                .content
+                .as_deref(),
+            Some("/* colon ok */\n")
+        );
+        assert_eq!(
+            read_preview_file(&std_out, literal_backslash)
+                .unwrap()
+                .content
+                .as_deref(),
+            Some("/* backslash ok */\n")
+        );
+
+        // Static symlink inside managed layer rejected.
+        let outside = scratch.0.join("outside_secret.txt");
+        fs::write(&outside, "secret").unwrap();
+        let static_link = std_out.join("bsw/static_link.c");
+        symlink(&outside, &static_link).unwrap();
+        let err_static = read_preview_file(&std_out, "bsw/static_link.c")
+            .expect_err("static symlink must be rejected");
+        assert_eq!(
+            serde_json::to_value(&err_static).unwrap()["key"],
+            "backend.generation.output_link_refused"
+        );
+        fs::remove_file(&static_link).unwrap();
+
+        // Dangling symlink inside managed layer rejected.
+        let dangling_link = std_out.join("bsw/dangling_link.c");
+        symlink(scratch.0.join("does_not_exist.txt"), &dangling_link).unwrap();
+        let err_dangling = read_preview_file(&std_out, "bsw/dangling_link.c")
+            .expect_err("dangling symlink must be rejected");
+        assert_eq!(
+            serde_json::to_value(&err_dangling).unwrap()["key"],
+            "backend.generation.output_link_refused"
+        );
+        fs::remove_file(&dangling_link).unwrap();
+
+        // Writerless FIFO under `app/` must NEVER block open() and must be rejected immediately
+        // in both preview inspection and lazy reading.
+        let fifo_path = std_out.join("app/writerless.fifo");
+        let fifo_cstr =
+            std::ffi::CString::new(fifo_path.to_string_lossy().as_bytes().to_vec()).unwrap();
+        let rc = unsafe { libc::mkfifo(fifo_cstr.as_ptr(), 0o600) };
+        assert_eq!(rc, 0, "mkfifo failed: {}", std::io::Error::last_os_error());
+        let err_fifo_read = read_preview_file(&std_out, "app/writerless.fifo")
+            .expect_err("writerless FIFO must fail non-blockingly as unsupported special file");
+        assert_eq!(
+            serde_json::to_value(&err_fifo_read).unwrap()["key"],
+            "backend.generation.output_special_file_refused"
+        );
+        let err_fifo_preview = prepare_ecu_project_for_workspace_mode(
+            &workspace,
+            &plan,
+            target,
+            DeliveryMode::ConfigOnly,
+            false,
+        )
+        .unwrap()
+        .preview(&std_out)
+        .expect_err("preview must reject writerless FIFO under app/");
+        assert_eq!(
+            serde_json::to_value(&err_fifo_preview).unwrap()["key"],
+            "backend.generation.output_special_file_refused"
+        );
+        fs::remove_file(&fifo_path).unwrap();
+    }
+
+    // 5. Conflicting `.gitignore/` directory containing a child file must NEVER be recursed or
+    // authorized in either Standalone or Config-Only mode.
+    let gitignore_dir_out = scratch.0.join("gitignore-dir-conflict");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&gitignore_dir_out)
+    .unwrap();
+    fs::remove_file(gitignore_dir_out.join(".gitignore")).unwrap();
+    fs::create_dir_all(gitignore_dir_out.join(".gitignore")).unwrap();
+    fs::write(gitignore_dir_out.join(".gitignore/secret.txt"), "secret\n").unwrap();
+
+    for mode in [DeliveryMode::StandaloneVirtualEcu, DeliveryMode::ConfigOnly] {
+        let err_dir =
+            prepare_ecu_project_for_workspace_mode(&workspace, &plan, target, mode, false)
+                .unwrap()
+                .preview(&gitignore_dir_out)
+                .expect_err("conflicting .gitignore/ directory must be rejected in every mode");
+        let err_json = serde_json::to_value(&err_dir).unwrap();
+        assert_eq!(err_json["key"], "backend.generation.output_changed_type");
+        assert_eq!(err_json["params"]["path"], ".gitignore");
+    }
+    // Exact-name reader allowlist rejects `.gitignore/*` even on a valid directory where
+    // `.gitignore` is an ordinary regular file.
+    let err_std_child = read_preview_file(&std_out, ".gitignore/secret.txt")
+        .expect_err("descendants under .gitignore/ must never be authorized by reader allowlist");
+    assert_eq!(
+        serde_json::to_value(&err_std_child).unwrap()["key"],
+        "backend.delivery.portable_path_unsafe"
+    );
+
+    // On a corrupted directory where `.gitignore` became a directory, `read_preview_file`
+    // rejects immediately via root `output_changed_type` for both `.gitignore` and children.
+    for rel in [".gitignore/secret.txt", ".gitignore"] {
+        let err_read = read_preview_file(&gitignore_dir_out, rel)
+            .expect_err("conflicting .gitignore/ directory must be rejected by reader");
+        let err_json = serde_json::to_value(&err_read).unwrap();
+        assert_eq!(err_json["key"], "backend.generation.output_changed_type");
+        assert_eq!(err_json["params"]["path"], ".gitignore");
+    }
+
+    // 6. A dangling symlink placed inside a conflicting `.gitignore/` directory must fail
+    // immediately with root `output_changed_type` for `.gitignore` (NEVER descending to emit
+    // `output_link_refused` on `.gitignore/child`).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(
+            scratch.0.join("dangling_gitignore_target"),
+            gitignore_dir_out.join(".gitignore/child"),
+        )
+        .unwrap();
+        for mode in [DeliveryMode::StandaloneVirtualEcu, DeliveryMode::ConfigOnly] {
+            let err_dir =
+                prepare_ecu_project_for_workspace_mode(&workspace, &plan, target, mode, false)
+                    .unwrap()
+                    .preview(&gitignore_dir_out)
+                    .expect_err(
+                        "conflicting .gitignore/ directory with dangling child link must fail on root .gitignore",
+                    );
+            let err_json = serde_json::to_value(&err_dir).unwrap();
+            assert_eq!(err_json["key"], "backend.generation.output_changed_type");
+            assert_eq!(err_json["params"]["path"], ".gitignore");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn prepared_managed_fifo_is_refused_without_blocking_during_preview_and_commit() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn make_fifo(path: &Path) {
+        let cstr = std::ffi::CString::new(path.to_string_lossy().as_bytes().to_vec()).unwrap();
+        let rc = unsafe { libc::mkfifo(cstr.as_ptr(), 0o600) };
+        assert_eq!(rc, 0, "mkfifo failed: {}", std::io::Error::last_os_error());
+    }
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("FifoManaged"), "FifoEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+    let managed_rel = "generated/src/Ecu_Config.c";
+
+    // (a) Already-present writerless FIFO at a prepared managed file during preview.
+    let preview_out = scratch.0.join("preview-out");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&preview_out)
+    .unwrap();
+    let cmake_before = fs::read(preview_out.join("CMakeLists.txt")).unwrap();
+    let fifo_preview = preview_out.join(managed_rel);
+    assert!(
+        fifo_preview.is_file(),
+        "{managed_rel} must exist before swap"
+    );
+    fs::remove_file(&fifo_preview).unwrap();
+    make_fifo(&fifo_preview);
+
+    let prepared_preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap();
+    let preview_out_thread = preview_out.clone();
+    let (tx, rx) = mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        let _ = tx.send(prepared_preview.preview(&preview_out_thread));
+    });
+    let err_preview = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("preview must not block on writerless managed FIFO")
+        .expect_err("writerless FIFO at prepared managed file must be refused during preview");
+    handle.join().unwrap();
+    let err_preview_json = serde_json::to_value(&err_preview).unwrap();
+    assert_eq!(
+        err_preview_json["key"],
+        "backend.generation.output_special_file_refused"
+    );
+    assert_eq!(err_preview_json["params"]["path"], managed_rel);
+    assert_eq!(
+        fs::read(preview_out.join("CMakeLists.txt")).unwrap(),
+        cmake_before
+    );
+    assert!(
+        !fs::symlink_metadata(&fifo_preview)
+            .unwrap()
+            .file_type()
+            .is_file()
+    );
+    fs::remove_file(&fifo_preview).unwrap();
+
+    // (b) Writerless FIFO introduced at a prepared managed file between stage and commit.
+    let commit_out = scratch.0.join("commit-out");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&commit_out)
+    .unwrap();
+    let commit_cmake_before = fs::read(commit_out.join("CMakeLists.txt")).unwrap();
+    let commit_meta_before = fs::read(commit_out.join("meta/integration.json")).unwrap();
+    let preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .preview(&commit_out)
+    .unwrap();
+    let staged = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&commit_out, &preview.revision)
+    .unwrap();
+
+    let fifo_commit = commit_out.join(managed_rel);
+    fs::remove_file(&fifo_commit).unwrap();
+    make_fifo(&fifo_commit);
+
+    let (tx_commit, rx_commit) = mpsc::channel();
+    let commit_handle = std::thread::spawn(move || {
+        let _ = tx_commit.send(staged.commit());
+    });
+    let err_commit = rx_commit
+        .recv_timeout(Duration::from_secs(10))
+        .expect("commit must not block on writerless managed FIFO")
+        .expect_err("writerless FIFO introduced between stage and commit must be refused");
+    commit_handle.join().unwrap();
+    let err_commit_json = serde_json::to_value(&err_commit).unwrap();
+    assert_eq!(
+        err_commit_json["key"],
+        "backend.generation.output_special_file_refused"
+    );
+    assert_eq!(err_commit_json["params"]["path"], managed_rel);
+    assert_eq!(
+        fs::read(commit_out.join("CMakeLists.txt")).unwrap(),
+        commit_cmake_before
+    );
+    assert_eq!(
+        fs::read(commit_out.join("meta/integration.json")).unwrap(),
+        commit_meta_before
+    );
+    assert!(
+        !fs::symlink_metadata(&fifo_commit)
+            .unwrap()
+            .file_type()
+            .is_file()
+    );
+    fs::remove_file(&fifo_commit).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_replace_file_preserving_creation_time_and_restored_mtime_rejects_stale_preview() {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::null_mut;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn ReplaceFileW(
+            replaced_file_name: *const u16,
+            replacement_file_name: *const u16,
+            backup_file_name: *const u16,
+            replace_flags: u32,
+            exclude: *mut c_void,
+            reserved: *mut c_void,
+        ) -> i32;
+    }
+
+    fn wide_null(path: &Path) -> Vec<u16> {
+        path.as_os_str().encode_wide().chain(Some(0)).collect()
+    }
+
+    fn replace_preserving_creation_and_mtime(target: &Path, new_bytes: &[u8]) {
+        let orig_meta = fs::metadata(target).unwrap();
+        let orig_mtime = orig_meta.modified().unwrap();
+        assert_eq!(orig_meta.len() as usize, new_bytes.len());
+        let tmp = target.with_extension("replacement.tmp");
+        fs::write(&tmp, new_bytes).unwrap();
+        let target_w = wide_null(target);
+        let tmp_w = wide_null(&tmp);
+        let ok = unsafe {
+            ReplaceFileW(
+                target_w.as_ptr(),
+                tmp_w.as_ptr(),
+                null_mut(),
+                0,
+                null_mut(),
+                null_mut(),
+            )
+        };
+        assert_ne!(
+            ok,
+            0,
+            "ReplaceFileW failed: {}",
+            std::io::Error::last_os_error()
+        );
+        let f = fs::OpenOptions::new().write(true).open(target).unwrap();
+        f.set_modified(orig_mtime).unwrap();
+    }
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("WinFreshness"), "WinFreshEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::WindowsX64ControlledV1;
+    let out = scratch.0.join("out");
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    let preserved_path = out.join("app/win_keep.c");
+    fs::write(&preserved_path, b"/* version AAAA */\n").unwrap();
+
+    // 1. Pre-staging ReplaceFileW (preserves CreationTime) + restored LastWriteTime -> stale!
+    let preview1 = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    replace_preserving_creation_and_mtime(&preserved_path, b"/* version BBBB */\n");
+    let err1 = match prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &preview1.revision)
+    {
+        Err(err) => err,
+        Ok(_) => {
+            panic!("ReplaceFileW with preserved CreationTime and restored mtime must be stale")
+        }
+    };
+    assert_eq!(
+        serde_json::to_value(&err1).unwrap()["key"],
+        "backend.generation.preview_stale"
+    );
+
+    // 2. Between staging and commit -> confirmation_stale!
+    let preview2 = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    let staged = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &preview2.revision)
+    .unwrap();
+    replace_preserving_creation_and_mtime(&preserved_path, b"/* version CCCC */\n");
+    let err2 = staged
+        .commit()
+        .expect_err("ReplaceFileW between staging and commit must be rejected");
+    assert_eq!(
+        serde_json::to_value(&err2).unwrap()["key"],
+        "backend.generation.confirmation_stale"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_intermediate_directory_junction_is_rejected_by_no_follow_reader() {
+    use autosar_config_core::generator::read_preview_file_from_verified_preview;
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("WinJunction"), "WinJunctionEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::WindowsX64ControlledV1;
+    let out = scratch.0.join("out");
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    // Record a real verified preview inventory containing files under nested managed directories FIRST.
+    let junc_dir = out.join("bsw").join("junc_escape");
+    let sym_dir = out.join("bsw").join("sym_escape");
+    fs::create_dir_all(&junc_dir).unwrap();
+    fs::create_dir_all(&sym_dir).unwrap();
+    fs::write(junc_dir.join("secret.c"), "/* owned original */\n").unwrap();
+    fs::write(sym_dir.join("secret.c"), "/* owned sym original */\n").unwrap();
+
+    let preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|file| file.path == "bsw/junc_escape/secret.c" && file.status == "removed")
+    );
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|file| file.path == "bsw/sym_escape/secret.c" && file.status == "removed")
+    );
+
+    // Swap the verified intermediate directory to a real NTFS junction pointing outside the output tree,
+    // then invoke the cached relative walker directly (bypassing `verify_output_directory`).
+    let outside_dir = scratch.0.join("outside_secret_dir");
+    fs::create_dir_all(&outside_dir).unwrap();
+    fs::write(outside_dir.join("secret.c"), "/* outside secret */\n").unwrap();
+
+    fs::remove_dir_all(&junc_dir).unwrap();
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&junc_dir)
+        .arg(&outside_dir)
+        .status()
+        .unwrap();
+    assert!(status.success(), "mklink /J must succeed on Windows");
+
+    let err = read_preview_file_from_verified_preview(&out, "bsw/junc_escape/secret.c")
+        .expect_err("intermediate directory junction must be refused by verified relative walker");
+    assert_eq!(
+        serde_json::to_value(&err).unwrap()["key"],
+        "backend.generation.output_link_refused"
+    );
+
+    // Also verify directory symlink swap when the host permits `mklink /D`.
+    fs::remove_dir_all(&sym_dir).unwrap();
+    let sym_status = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/D"])
+        .arg(&sym_dir)
+        .arg(&outside_dir)
+        .status();
+    if sym_status.is_ok_and(|s| s.success()) {
+        let sym_err = read_preview_file_from_verified_preview(&out, "bsw/sym_escape/secret.c")
+            .expect_err(
+                "intermediate directory symlink must be refused by verified relative walker",
+            );
+        assert_eq!(
+            serde_json::to_value(&sym_err).unwrap()["key"],
+            "backend.generation.output_link_refused"
+        );
+    }
+}
+
+#[test]
+fn host_verification_applicability_distinguishes_reference_and_custom_topologies() {
+    use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
+    use autosar_config_core::integration::{
+        HostVerificationPrerequisiteCode, host_verification_applicability,
+    };
+
+    let scratch = Scratch::new();
+
+    // 1. Reference single-SWC + 4-byte Rx/Tx + DID project -> applicable = true.
+    let ref_ws = standard_named(&scratch.0.join("RefDemo"), "DemoEcu");
+    let ref_plan = ref_ws.saved_integration_plan().unwrap();
+    let ref_app = host_verification_applicability(&ref_plan);
+    assert!(ref_app.applicable, "reference project must be applicable");
+    assert_eq!(ref_app.prerequisites.len(), 6);
+    assert!(ref_app.prerequisites.iter().all(|item| item.satisfied));
+    let ref_inspection = ref_ws.inspect_integration();
+    assert_eq!(ref_inspection.host_verification.as_ref(), Some(&ref_app));
+
+    // 2. Non-reference custom DBC project (`Body`) -> applicable = false with explicit unmet prerequisites.
+    let dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway
+BO_ 256 BodyDoorStatus: 8 Gateway
+ SG_ DoorLockState : 0|8@1+ (1,0) [0|255] "" BodyEcu
+ SG_ WindowPosPct : 8|8@1+ (1,0) [0|100] "%" BodyEcu
+BO_ 272 BodyLampCmd: 8 BodyEcu
+ SG_ HeadLampOn : 0|1@1+ (1,0) [0|1] "" Gateway
+"#;
+    let dbc_path = scratch.0.join("body.dbc");
+    fs::write(&dbc_path, dbc).unwrap();
+    let body_dir = scratch.0.join("Body");
+    let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: body_dir.to_string_lossy().into_owned(),
+        name: "Body".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "BodyCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+        encoding: None,
+    })
+    .unwrap();
+    let body_ws = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    let body_plan = body_ws.saved_integration_plan().unwrap();
+    let body_app = host_verification_applicability(&body_plan);
+    assert!(
+        !body_app.applicable,
+        "custom Body project must not be applicable"
+    );
+    assert!(body_app.prerequisites.iter().any(|p| {
+        p.code == HostVerificationPrerequisiteCode::SingleFourByteRxSignal && !p.satisfied
+    }));
+    // Body has 1 Tx signal (`HeadLampOn`, 1-bit uint8) -> must report concrete type/width mismatch,
+    // NOT a confusing "found 1"!
+    let tx_prereq = body_app
+        .prerequisites
+        .iter()
+        .find(|p| p.code == HostVerificationPrerequisiteCode::SingleFourByteTxSignal)
+        .unwrap();
+    assert!(!tx_prereq.satisfied);
+    let tx_json = serde_json::to_value(&tx_prereq.message).unwrap();
+    assert_eq!(
+        tx_json["key"],
+        "backend.integration.handoff.prereq_tx_signal_type_mismatch"
+    );
+    assert_eq!(tx_json["params"]["bits"], "1");
+    let body_inspection = body_ws.inspect_integration();
+    assert_eq!(body_inspection.host_verification.as_ref(), Some(&body_app));
+
+    // 2b. Project without Dcm/CanTp diagnostic transport -> must report missing diagnostic
+    // transport (`prereq_diag_transport_missing`), NEVER a self-contradictory "0 extra UDS services"!
+    let no_diag_plan =
+        super::mainline::build(&super::mainline::sources_without_application_did(false)).unwrap();
+    assert!(no_diag_plan.description().diagnostic_transport.is_none());
+    let no_diag_app = host_verification_applicability(&no_diag_plan);
+    assert!(!no_diag_app.applicable);
+    let no_diag_uds = no_diag_app
+        .prerequisites
+        .iter()
+        .find(|p| p.code == HostVerificationPrerequisiteCode::NoAdditionalUdsServices)
+        .unwrap();
+    assert!(!no_diag_uds.satisfied);
+    assert_eq!(
+        serde_json::to_value(&no_diag_uds.message).unwrap()["key"],
+        "backend.integration.handoff.prereq_diag_transport_missing"
+    );
+
+    // 3. Single Rx (big-endian 32-bit) + Single Tx (4-byte little-endian at start bit 8) ->
+    // reports exact endianness and layout mismatch keys (verified in both zh-CN and en).
+    let mismatch_dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: SpecEcu Gateway
+BO_ 300 SpecRxFrame: 4 Gateway
+ SG_ BigEndianVal : 7|32@0+ (1,0) [0|4294967295] "" SpecEcu
+BO_ 301 SpecTxFrame: 8 SpecEcu
+ SG_ OffsetTxVal : 8|32@1+ (1,0) [0|4294967295] "" Gateway
+"#;
+    let mismatch_dbc_path = scratch.0.join("spec_mismatch.dbc");
+    fs::write(&mismatch_dbc_path, mismatch_dbc).unwrap();
+    let spec_preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: scratch
+            .0
+            .join("SpecMismatch")
+            .to_string_lossy()
+            .into_owned(),
+        name: "SpecMismatch".into(),
+        ecu_node: "SpecEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "MainCan".into(),
+            path: mismatch_dbc_path.to_string_lossy().into_owned(),
+        }],
+        encoding: None,
+    })
+    .unwrap();
+    let spec_ws = Workspace::create_dbc_project_previewed(&spec_preview).unwrap();
+    let spec_plan = spec_ws.saved_integration_plan().unwrap();
+    let spec_app = host_verification_applicability(&spec_plan);
+    assert!(!spec_app.applicable);
+    let spec_rx = spec_app
+        .prerequisites
+        .iter()
+        .find(|p| p.code == HostVerificationPrerequisiteCode::SingleFourByteRxSignal)
+        .unwrap();
+    assert!(!spec_rx.satisfied);
+    assert_eq!(
+        serde_json::to_value(&spec_rx.message).unwrap()["key"],
+        "backend.integration.handoff.prereq_rx_signal_endian_mismatch"
+    );
+    let spec_tx = spec_app
+        .prerequisites
+        .iter()
+        .find(|p| p.code == HostVerificationPrerequisiteCode::SingleFourByteTxSignal)
+        .unwrap();
+    assert!(!spec_tx.satisfied);
+    let spec_tx_json = serde_json::to_value(&spec_tx.message).unwrap();
+    assert_eq!(
+        spec_tx_json["key"],
+        "backend.integration.handoff.prereq_tx_signal_layout_mismatch"
+    );
+    assert_eq!(spec_tx_json["params"]["dlc"], "8");
+    assert_eq!(spec_tx_json["params"]["startBit"], "8");
+
+    // Verify localized wording exists in both zh-CN and en without contradicting counts.
+    let catalog: serde_json::Value =
+        serde_json::from_str(include_str!("../../src/messages.json")).unwrap();
+    assert_eq!(
+        catalog["zh-CN"]["backend.integration.handoff.prereq_rx_signal_endian_mismatch"],
+        "Rx 需小端，当前为大端"
+    );
+    assert_eq!(
+        catalog["en"]["backend.integration.handoff.prereq_rx_signal_endian_mismatch"],
+        "Rx signal must be little-endian (found big-endian)"
+    );
+    assert_eq!(
+        catalog["zh-CN"]["backend.integration.handoff.prereq_diag_transport_missing"],
+        "需配置诊断传输（Dcm / CanTp）"
+    );
+    assert_eq!(
+        catalog["en"]["backend.integration.handoff.prereq_diag_transport_missing"],
+        "Requires diagnostic transport (Dcm / CanTp)"
+    );
+}

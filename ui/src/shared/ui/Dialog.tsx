@@ -227,6 +227,7 @@ export function Dialog({
   title,
   children,
   onClose,
+  onEscapeKeyDown,
   footer,
   notice,
   size = 'form',
@@ -238,6 +239,8 @@ export function Dialog({
   title: Text;
   children: ReactNode;
   onClose: () => void;
+  /** Runs inside Radix DismissableLayer before Escape closes the dialog; call `event.preventDefault()` to consume Escape for an inner overlay. */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
   footer?: ReactNode;
   /** Results of actions taken inside the dialog; the page notice is behind the backdrop. */
   notice?: Notice;
@@ -278,6 +281,7 @@ export function Dialog({
               event.preventDefault();
               initial.focus();
             }}
+            onEscapeKeyDown={onEscapeKeyDown}
             onCloseAutoFocus={returnFocus}
             {...(alert
               ? {}

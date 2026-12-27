@@ -207,6 +207,9 @@ export function createMockIpcDispatcher(sessionConfig) {
     generationPreview: sessionConfig.generationPreview
       ? structuredClone(sessionConfig.generationPreview)
       : null,
+    generationPreviewFiles: sessionConfig.generationPreviewFiles
+      ? structuredClone(sessionConfig.generationPreviewFiles)
+      : {},
     savePreview: sessionConfig.savePreview ? structuredClone(sessionConfig.savePreview) : null,
     externalSdkProbe: sessionConfig.externalSdkProbe
       ? structuredClone(sessionConfig.externalSdkProbe)
@@ -584,6 +587,33 @@ export function createMockIpcDispatcher(sessionConfig) {
 
       case 'preview_ecu_project':
         return reply(inputFp, state.generationPreview);
+
+      case 'read_generation_preview_file': {
+        const relPath = String(args.relativePath || '');
+        const entry = state.generationPreviewFiles?.[relPath];
+        if (entry) {
+          return reply(inputFp, entry);
+        }
+        const previewFile = state.generationPreview?.files?.find((f) => f.path === relPath);
+        const content = previewFile?.before ?? previewFile?.after ?? null;
+        if (typeof content === 'string') {
+          return reply(inputFp, {
+            path: relPath,
+            status: 'text',
+            byteSize: content.length,
+            content,
+          });
+        }
+        return reply(inputFp, {
+          path: relPath,
+          status: 'missing',
+          byteSize: 0,
+          content: null,
+        });
+      }
+
+      case 'open_custom_test_docs':
+        return null;
 
       case 'preview_save_project':
       case 'preview_integration_save': {

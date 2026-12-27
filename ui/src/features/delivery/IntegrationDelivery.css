@@ -81,6 +81,115 @@ label.checkbox-field > input[type='checkbox'] {
 .delivery-testbench-cta {
   gap: 6px;
 }
+.host-verify-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.host-verify-section-head > h3 {
+  margin: 0;
+}
+.host-verify-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--secondary);
+}
+.host-verify-applicability-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  max-width: var(--stage-width-form);
+  min-width: 0;
+}
+.host-verify-applicability-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.host-verify-applicability-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text);
+  min-width: 0;
+}
+.host-verify-applicability-title-row > svg {
+  color: var(--secondary);
+  flex: none;
+}
+.host-verify-prereq-summary {
+  font-size: 11.5px;
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.host-verify-prereq-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--well);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.host-verify-prereq-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+  min-width: 0;
+}
+.host-verify-prereq-item > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.host-verify-prereq-item.is-met {
+  color: var(--secondary);
+}
+.host-verify-prereq-item.is-met > svg {
+  color: var(--success);
+}
+.host-verify-prereq-item.is-unmet > svg {
+  color: var(--muted);
+}
+.host-verify-prereq-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.host-verify-applicability-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.host-verify-applicability-actions > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .delivery-mode-strip {
   display: flex;
   flex-direction: column;

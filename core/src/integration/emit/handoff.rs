@@ -6,7 +6,8 @@ use crate::target::{
     BuildTarget, ExecutionSettings, is_executable_file, is_msvc_cl_compiler,
     strip_windows_verbatim_prefix,
 };
-use crate::{BuildReport, RunReport};
+use crate::{BuildReport, RunReport, VerificationOutcome};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -16,6 +17,415 @@ use std::time::Duration;
 
 pub(crate) const MULTI_CONFIG_BUILD_CONFIG: &str = "Debug";
 const MULTI_CONFIG_SUBDIRS: [&str; 4] = ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum HostVerificationPrerequisiteCode {
+    SingleApplicationComponent,
+    SinglePeriodicRunnable,
+    SingleFourByteRxSignal,
+    SingleFourByteTxSignal,
+    SingleFourByteApplicationDid,
+    NoAdditionalUdsServices,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct HostVerificationPrerequisite {
+    pub code: HostVerificationPrerequisiteCode,
+    pub satisfied: bool,
+    pub message: crate::message::LocalizedText,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct HostVerificationApplicability {
+    pub applicable: bool,
+    pub summary: crate::message::LocalizedText,
+    pub prerequisites: Vec<HostVerificationPrerequisite>,
+}
+
+fn is_reference_u32_signal(signal: &super::SignalChannel) -> bool {
+    signal.dlc == 4
+        && signal.pdu_length == 4
+        && signal.frame_offset == 0
+        && signal.start_bit == 0
+        && signal.bit_length == 32
+        && !signal.big_endian
+        && signal.native_type == "uint32"
+}
+
+fn diagnose_reference_signal_mismatch(
+    signal: &super::SignalChannel,
+    is_rx: bool,
+    single_component: Option<&super::composition::Component>,
+) -> crate::message::LocalizedText {
+    let Some(component) = single_component else {
+        return if is_rx {
+            crate::product_message!("backend.integration.handoff.prereq_rx_signal_needs_single_swc")
+        } else {
+            crate::product_message!("backend.integration.handoff.prereq_tx_signal_needs_single_swc")
+        };
+    };
+    let port_bound = component
+        .data_ports
+        .iter()
+        .any(|port| port.read == is_rx && port.path == signal.port);
+    if !port_bound {
+        return if is_rx {
+            crate::product_message!("backend.integration.handoff.prereq_rx_signal_port_mismatch")
+        } else {
+            crate::product_message!("backend.integration.handoff.prereq_tx_signal_port_mismatch")
+        };
+    }
+    if signal.big_endian {
+        return if is_rx {
+            crate::product_message!("backend.integration.handoff.prereq_rx_signal_endian_mismatch")
+        } else {
+            crate::product_message!("backend.integration.handoff.prereq_tx_signal_endian_mismatch")
+        };
+    }
+    if signal.bit_length != 32 || signal.native_type != "uint32" {
+        return if is_rx {
+            crate::product_message!(
+                "backend.integration.handoff.prereq_rx_signal_type_mismatch",
+                "bits" => signal.bit_length,
+                "type" => signal.native_type.as_str()
+            )
+        } else {
+            crate::product_message!(
+                "backend.integration.handoff.prereq_tx_signal_type_mismatch",
+                "bits" => signal.bit_length,
+                "type" => signal.native_type.as_str()
+            )
+        };
+    }
+    if is_rx {
+        crate::product_message!(
+            "backend.integration.handoff.prereq_rx_signal_layout_mismatch",
+            "dlc" => signal.dlc,
+            "startBit" => signal.start_bit
+        )
+    } else {
+        crate::product_message!(
+            "backend.integration.handoff.prereq_tx_signal_layout_mismatch",
+            "dlc" => signal.dlc,
+            "startBit" => signal.start_bit
+        )
+    }
+}
+
+/// Single source of truth for both `reference_shape` and `host_verification_applicability`,
+/// eliminating any release-build drift between applicability reporting and verifier execution.
+fn evaluate_reference_topology(
+    plan: &ValidatedIntegrationPlan,
+) -> (
+    Option<ReferenceShape<'_>>,
+    Vec<HostVerificationPrerequisite>,
+) {
+    let d = plan.description();
+    let slots = plan.application_slot_descriptors().ok();
+    let slot_count = slots.as_ref().map_or(0, Vec::len);
+    let single_component = slots.as_deref().and_then(|entries| match entries {
+        [slot] => d
+            .composition
+            .as_ref()?
+            .components
+            .iter()
+            .find(|component| component.component == slot.component_path),
+        _ => None,
+    });
+
+    let swc_prereq = if let Some(component) = single_component {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleApplicationComponent,
+            satisfied: true,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_single_swc_ok",
+                "component" => component.component
+            ),
+        }
+    } else {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleApplicationComponent,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_single_swc_missing",
+                "count" => slot_count
+            ),
+        }
+    };
+
+    let (periodic_match, periodic_prereq) = if let Some(component) = single_component {
+        let periodic: Vec<(u32, &str)> = component
+            .runnables
+            .iter()
+            .filter_map(|runnable| Some((runnable.period_ms?, runnable.symbol.as_str())))
+            .collect();
+        if let [(period_ms, periodic_symbol)] = periodic.as_slice() {
+            (
+                Some((*period_ms, *periodic_symbol)),
+                HostVerificationPrerequisite {
+                    code: HostVerificationPrerequisiteCode::SinglePeriodicRunnable,
+                    satisfied: true,
+                    message: crate::product_message!(
+                        "backend.integration.handoff.prereq_single_periodic_ok",
+                        "period" => *period_ms
+                    ),
+                },
+            )
+        } else {
+            (
+                None,
+                HostVerificationPrerequisite {
+                    code: HostVerificationPrerequisiteCode::SinglePeriodicRunnable,
+                    satisfied: false,
+                    message: crate::product_message!(
+                        "backend.integration.handoff.prereq_single_periodic_missing",
+                        "count" => periodic.len()
+                    ),
+                },
+            )
+        }
+    } else {
+        (
+            None,
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SinglePeriodicRunnable,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_periodic_needs_single_swc"
+                ),
+            },
+        )
+    };
+
+    let (receive, transmit): (Vec<_>, Vec<_>) = d.signals.iter().partition(|signal| signal.receive);
+    let (rx_match, rx_prereq) = match receive.as_slice() {
+        [rx] => {
+            let read_port = single_component.and_then(|component| {
+                component
+                    .data_ports
+                    .iter()
+                    .find(|port| port.read && port.path == rx.port)
+            });
+            if is_reference_u32_signal(rx)
+                && let Some(port) = read_port
+            {
+                (
+                    Some((*rx, port)),
+                    HostVerificationPrerequisite {
+                        code: HostVerificationPrerequisiteCode::SingleFourByteRxSignal,
+                        satisfied: true,
+                        message: crate::product_message!(
+                            "backend.integration.handoff.prereq_rx_signal_ok",
+                            "port" => rx.port.as_str()
+                        ),
+                    },
+                )
+            } else {
+                (
+                    None,
+                    HostVerificationPrerequisite {
+                        code: HostVerificationPrerequisiteCode::SingleFourByteRxSignal,
+                        satisfied: false,
+                        message: diagnose_reference_signal_mismatch(rx, true, single_component),
+                    },
+                )
+            }
+        }
+        _ => (
+            None,
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SingleFourByteRxSignal,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_rx_signal_missing",
+                    "count" => receive.len()
+                ),
+            },
+        ),
+    };
+
+    let (tx_match, tx_prereq) = match transmit.as_slice() {
+        [tx] => {
+            let write_port = single_component.and_then(|component| {
+                component
+                    .data_ports
+                    .iter()
+                    .find(|port| !port.read && port.path == tx.port)
+            });
+            if is_reference_u32_signal(tx)
+                && let Some(port) = write_port
+            {
+                (
+                    Some((*tx, port)),
+                    HostVerificationPrerequisite {
+                        code: HostVerificationPrerequisiteCode::SingleFourByteTxSignal,
+                        satisfied: true,
+                        message: crate::product_message!(
+                            "backend.integration.handoff.prereq_tx_signal_ok",
+                            "port" => tx.port.as_str()
+                        ),
+                    },
+                )
+            } else {
+                (
+                    None,
+                    HostVerificationPrerequisite {
+                        code: HostVerificationPrerequisiteCode::SingleFourByteTxSignal,
+                        satisfied: false,
+                        message: diagnose_reference_signal_mismatch(tx, false, single_component),
+                    },
+                )
+            }
+        }
+        _ => (
+            None,
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SingleFourByteTxSignal,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_tx_signal_missing",
+                    "count" => transmit.len()
+                ),
+            },
+        ),
+    };
+
+    let read_dids = d
+        .diagnostic_transport
+        .as_ref()
+        .map(|tp| tp.uds.reads.as_slice())
+        .unwrap_or(&[]);
+    let (did_match, did_prereq) = match (&d.diagnostic, read_dids) {
+        (Some(diagnostic), [read]) if read.length == 4 => (
+            Some(diagnostic),
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SingleFourByteApplicationDid,
+                satisfied: true,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_did_ok",
+                    "did" => format!("{:04X}", diagnostic.did)
+                ),
+            },
+        ),
+        (_, [read]) if read.length != 4 => (
+            None,
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SingleFourByteApplicationDid,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_did_length_mismatch",
+                    "bytes" => read.length
+                ),
+            },
+        ),
+        (None, [_]) => (
+            None,
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SingleFourByteApplicationDid,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_did_contract_missing"
+                ),
+            },
+        ),
+        _ => (
+            None,
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SingleFourByteApplicationDid,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_did_missing",
+                    "count" => read_dids.len()
+                ),
+            },
+        ),
+    };
+
+    let extra_uds_services = d
+        .diagnostic_transport
+        .as_ref()
+        .map_or(0, |tp| tp.uds.services.len());
+    let has_transport = d.diagnostic_transport.is_some();
+    let uds_ok = has_transport && extra_uds_services == 0;
+    let uds_prereq = if uds_ok {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
+            satisfied: true,
+            message: crate::product_message!("backend.integration.handoff.prereq_no_extra_uds_ok"),
+        }
+    } else if !has_transport {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_diag_transport_missing"
+            ),
+        }
+    } else {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_no_extra_uds_missing",
+                "count" => extra_uds_services
+            ),
+        }
+    };
+
+    let shape = match (periodic_match, rx_match, tx_match, did_match, uds_ok) {
+        (
+            Some((period_ms, periodic_symbol)),
+            Some((rx, read)),
+            Some((tx, write)),
+            Some(diagnostic),
+            true,
+        ) => Some(ReferenceShape {
+            period_ms,
+            periodic_symbol,
+            rx,
+            tx,
+            diagnostic,
+            read,
+            write,
+        }),
+        _ => None,
+    };
+
+    let prerequisites = vec![
+        swc_prereq,
+        periodic_prereq,
+        rx_prereq,
+        tx_prereq,
+        did_prereq,
+        uds_prereq,
+    ];
+    (shape, prerequisites)
+}
+
+/// Evaluates upfront whether the validated plan matches the reference echo
+/// topology checked by the independent built-in host verifier.
+pub fn host_verification_applicability(
+    plan: &ValidatedIntegrationPlan,
+) -> HostVerificationApplicability {
+    let (shape, prerequisites) = evaluate_reference_topology(plan);
+    let applicable = shape.is_some();
+    let summary = if applicable {
+        crate::product_message!("backend.integration.handoff.applicability_supported")
+    } else {
+        crate::product_message!("backend.integration.handoff.applicability_not_applicable")
+    };
+    HostVerificationApplicability {
+        applicable,
+        summary,
+        prerequisites,
+    }
+}
 
 /// The single reference echo application shape checked by the independent
 /// verifier: one application component with one periodic runnable, exactly one
@@ -33,62 +443,7 @@ pub(in crate::integration) struct ReferenceShape<'a> {
 pub(in crate::integration) fn reference_shape(
     plan: &ValidatedIntegrationPlan,
 ) -> Option<ReferenceShape<'_>> {
-    let d = plan.description();
-    let uds = &d.diagnostic_transport.as_ref()?.uds;
-    if !uds.services.is_empty() || !matches!(uds.reads.as_slice(), [read] if read.length == 4) {
-        return None;
-    }
-    let slots = plan.application_slot_descriptors().ok()?;
-    let [slot] = slots.as_slice() else {
-        return None;
-    };
-    let component = d
-        .composition
-        .as_ref()?
-        .components
-        .iter()
-        .find(|component| component.component == slot.component_path)?;
-    let (receive, transmit): (Vec<_>, Vec<_>) = d.signals.iter().partition(|signal| signal.receive);
-    let (Some(diagnostic), [rx], [tx]) = (&d.diagnostic, receive.as_slice(), transmit.as_slice())
-    else {
-        return None;
-    };
-    let periodic: Vec<_> = component
-        .runnables
-        .iter()
-        .filter_map(|runnable| Some((runnable.period_ms?, runnable.symbol.as_str())))
-        .collect();
-    let [(period_ms, periodic_symbol)] = periodic.as_slice() else {
-        return None;
-    };
-    let read = component
-        .data_ports
-        .iter()
-        .find(|port| port.read && port.path == rx.port)?;
-    let write = component
-        .data_ports
-        .iter()
-        .find(|port| !port.read && port.path == tx.port)?;
-    if [rx, tx].iter().any(|signal| {
-        signal.dlc != 4
-            || signal.pdu_length != 4
-            || signal.frame_offset != 0
-            || signal.start_bit != 0
-            || signal.bit_length != 32
-            || signal.big_endian
-            || signal.native_type != "uint32"
-    }) {
-        return None;
-    }
-    Some(ReferenceShape {
-        period_ms: *period_ms,
-        periodic_symbol,
-        rx,
-        tx,
-        diagnostic,
-        read,
-        write,
-    })
+    evaluate_reference_topology(plan).0
 }
 
 /// Endpoints for the independent reference-behaviour verifier, emitted only
@@ -948,6 +1303,8 @@ pub fn verify_ecu_project(
     fs::remove_dir_all(scratch).map_err(|error| error.to_string())?;
     Ok(RunReport {
         passed: true,
+        outcome: VerificationOutcome::Passed,
+        applicability: None,
         log: log.into(),
         events: vec![crate::product_message!(
             "backend.integration.handoff.host_behavior_checks_passed"

@@ -324,8 +324,28 @@ fn regeneration_changes_only_generated_directories() {
         preview
             .files
             .iter()
-            .any(|change| { change.path == user_rel && change.status == "unchanged" })
+            .any(|change| { change.path == user_rel && change.status == "preserved" })
     );
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|change| change.path == "app/user_custom_helper.c" && change.status == "preserved")
+    );
+    for obsolete in [
+        "generated/descriptions/modules/Os/README.md",
+        "generated/descriptions/MODULES.md",
+        "meta/os-generation-timing.json",
+        "bsw/stale.c",
+    ] {
+        assert!(
+            preview
+                .files
+                .iter()
+                .any(|change| change.path == obsolete && change.status == "removed"),
+            "expected obsolete file {obsolete} to appear as removed in preview"
+        );
+    }
     assert!(preview.files.iter().any(|change| {
         change.path == "generated/src/Ecu_Config.c" && change.status == "changed"
     }));

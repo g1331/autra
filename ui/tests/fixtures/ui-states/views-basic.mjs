@@ -1969,6 +1969,439 @@ export function buildBasicViewFixtures() {
         }
       },
     },
+    {
+      id: 'communication/oseknm-panel',
+      view: 'communication',
+      state: 'oseknm-panel',
+      kind: 'view',
+      title: 'Communication · Dual-BusNm OsekNm Panel on CanCh1',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const objects = [
+          makeModuleObject('Can'),
+          makeObject(
+            'ctrl-0',
+            'mod-can',
+            '/Config/Can/CanCh0',
+            'CanCh0',
+            '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+          ),
+          makeObject(
+            'ctrl-1',
+            'mod-can',
+            '/Config/Can/CanCh1',
+            'CanCh1',
+            '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+          ),
+          makeModuleObject('CanIf'),
+          makeObject(
+            'canif-pub',
+            'mod-canif',
+            '/Config/CanIf/CanIfPublicCfg',
+            'CanIfPublicCfg',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfPublicCfg',
+          ),
+          makeObject(
+            'canif-c0',
+            'mod-canif',
+            '/Config/CanIf/Ctrl0',
+            'Ctrl0',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+          ),
+          makeObject(
+            'canif-c1',
+            'mod-canif',
+            '/Config/CanIf/Ctrl1',
+            'Ctrl1',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+          ),
+          makeModuleObject('EcuC'),
+          makeObject(
+            'pdu-osek-rx',
+            'mod-ecuc',
+            '/Config/EcuC/OsekRxPdu',
+            'OsekRxPdu',
+            '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+          ),
+          makeObject(
+            'pdu-osek-tx',
+            'mod-ecuc',
+            '/Config/EcuC/OsekTxPdu',
+            'OsekTxPdu',
+            '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+          ),
+          makeObject(
+            'canif-osek-rx',
+            'mod-canif',
+            '/Config/CanIf/OsekRx',
+            'OsekRx',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+          ),
+          makeObject(
+            'canif-osek-range',
+            'canif-osek-rx',
+            '/Config/CanIf/OsekRx/Range',
+            'Range',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdRange',
+          ),
+          makeObject(
+            'canif-osek-tx',
+            'mod-canif',
+            '/Config/CanIf/OsekTx',
+            'OsekTx',
+            '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg',
+          ),
+          makeModuleObject('ComM'),
+          makeObject(
+            'comm-0',
+            'mod-comm',
+            '/Config/ComM/ComMCh0',
+            'ComMCh0',
+            '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel',
+          ),
+          makeObject(
+            'comm-0-nm',
+            'comm-0',
+            '/Config/ComM/ComMCh0/Nm',
+            'Nm',
+            '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel/ComMNetworkManagement',
+          ),
+          makeObject(
+            'comm-1',
+            'mod-comm',
+            '/Config/ComM/ComMCh1',
+            'ComMCh1',
+            '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel',
+          ),
+          makeObject(
+            'comm-1-nm',
+            'comm-1',
+            '/Config/ComM/ComMCh1/Nm',
+            'Nm',
+            '/AUTOSAR/EcucDefs/ComM/ComMConfigSet/ComMChannel/ComMNetworkManagement',
+          ),
+          makeModuleObject('CanSM'),
+          makeObject(
+            'cansm-0',
+            'mod-cansm',
+            '/Config/CanSM/Net0',
+            'Net0',
+            '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork',
+          ),
+          makeObject(
+            'cansm-0-ctrl',
+            'cansm-0',
+            '/Config/CanSM/Net0/Ctrl',
+            'Ctrl',
+            '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMController',
+          ),
+          makeObject(
+            'cansm-1',
+            'mod-cansm',
+            '/Config/CanSM/Net1',
+            'Net1',
+            '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork',
+          ),
+          makeObject(
+            'cansm-1-ctrl',
+            'cansm-1',
+            '/Config/CanSM/Net1/Ctrl',
+            'Ctrl',
+            '/AUTOSAR/EcucDefs/CanSM/CanSMConfiguration/CanSMManagerNetwork/CanSMController',
+          ),
+          makeModuleObject('Nm'),
+          makeObject(
+            'nm-ch-0',
+            'mod-nm',
+            '/Config/Nm/NmCh0',
+            'NmCh0',
+            '/AUTOSAR/EcucDefs/Nm/NmChannelConfig',
+          ),
+          makeObject(
+            'nm-ch-0-std',
+            'nm-ch-0',
+            '/Config/Nm/NmCh0/Std',
+            'Std',
+            '/AUTOSAR/EcucDefs/Nm/NmChannelConfig/NmBusType/NmStandardBusNmConfig',
+          ),
+          makeObject(
+            'nm-ch-1',
+            'mod-nm',
+            '/Config/Nm/NmCh1',
+            'NmCh1',
+            '/AUTOSAR/EcucDefs/Nm/NmChannelConfig',
+          ),
+          makeObject(
+            'nm-ch-1-gen',
+            'nm-ch-1',
+            '/Config/Nm/NmCh1/Gen',
+            'Gen',
+            '/AUTOSAR/EcucDefs/Nm/NmChannelConfig/NmBusType/NmGenericBusNmConfig',
+          ),
+          makeModuleObject('CanNm'),
+          makeObject(
+            'cannm-global',
+            'mod-cannm',
+            '/Config/CanNm/Global',
+            'Global',
+            '/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig',
+          ),
+          makeObject(
+            'cannm-ch-0',
+            'cannm-global',
+            '/Config/CanNm/Global/Ch0',
+            'Ch0',
+            '/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig/CanNmChannelConfig',
+          ),
+          makeObject(
+            'mod-oseknm',
+            null,
+            '/Config/OsekNm',
+            'OsekNm',
+            '/AUTOSAR_Autra/EcucDefs/OsekNm',
+            { kind: 'ECUC-MODULE-CONFIGURATION-VALUES' },
+          ),
+          makeObject(
+            'oseknm-global',
+            'mod-oseknm',
+            '/Config/OsekNm/Global',
+            'Global',
+            '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig',
+          ),
+          makeObject(
+            'oseknm-ch-1',
+            'oseknm-global',
+            '/Config/OsekNm/Global/Ch1',
+            'Ch1',
+            '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig',
+          ),
+          makeObject(
+            'oseknm-ch-1-rx',
+            'oseknm-ch-1',
+            '/Config/OsekNm/Global/Ch1/Rx',
+            'Rx',
+            '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmRxPdu',
+          ),
+          makeObject(
+            'oseknm-ch-1-tx',
+            'oseknm-ch-1',
+            '/Config/OsekNm/Global/Ch1/Tx',
+            'Tx',
+            '/AUTOSAR_Autra/EcucDefs/OsekNm/OsekNmGlobalConfig/OsekNmChannelConfig/OsekNmTxPdu',
+          ),
+        ];
+        const fields = [
+          makeRefField(
+            'r-canif-c0',
+            'canif-c0',
+            'CanIfCtrlCanCtrlRef',
+            'ctrl-0',
+            '/Config/Can/CanCh0',
+          ),
+          makeRefField(
+            'r-canif-c1',
+            'canif-c1',
+            'CanIfCtrlCanCtrlRef',
+            'ctrl-1',
+            '/Config/Can/CanCh1',
+          ),
+          makeRefField(
+            'r-cansm0-comm',
+            'cansm-0',
+            'CanSMComMNetworkHandleRef',
+            'comm-0',
+            '/Config/ComM/ComMCh0',
+          ),
+          makeRefField(
+            'r-cansm0-ctrl',
+            'cansm-0-ctrl',
+            'CanSMControllerId',
+            'canif-c0',
+            '/Config/CanIf/Ctrl0',
+          ),
+          makeRefField(
+            'r-cansm1-comm',
+            'cansm-1',
+            'CanSMComMNetworkHandleRef',
+            'comm-1',
+            '/Config/ComM/ComMCh1',
+          ),
+          makeRefField(
+            'r-cansm1-ctrl',
+            'cansm-1-ctrl',
+            'CanSMControllerId',
+            'canif-c1',
+            '/Config/CanIf/Ctrl1',
+          ),
+          makeRefField(
+            'r-nm0-comm',
+            'nm-ch-0',
+            'NmComMChannelRef',
+            'comm-0',
+            '/Config/ComM/ComMCh0',
+          ),
+          makeRefField(
+            'r-nm1-comm',
+            'nm-ch-1',
+            'NmComMChannelRef',
+            'comm-1',
+            '/Config/ComM/ComMCh1',
+          ),
+          makeRefField(
+            'r-cannm0-comm',
+            'cannm-ch-0',
+            'CanNmComMNetworkHandleRef',
+            'comm-0',
+            '/Config/ComM/ComMCh0',
+          ),
+          makeRefField(
+            'r-oseknm1-comm',
+            'oseknm-ch-1',
+            'OsekNmComMNetworkHandleRef',
+            'comm-1',
+            '/Config/ComM/ComMCh1',
+          ),
+          makeRefField(
+            'r-oseknm1-rx',
+            'oseknm-ch-1-rx',
+            'OsekNmRxPduRef',
+            'pdu-osek-rx',
+            '/Config/EcuC/OsekRxPdu',
+          ),
+          makeRefField(
+            'r-oseknm1-tx',
+            'oseknm-ch-1-tx',
+            'OsekNmTxPduRef',
+            'pdu-osek-tx',
+            '/Config/EcuC/OsekTxPdu',
+          ),
+          makeRefField(
+            'r-canif-osek-rx',
+            'canif-osek-rx',
+            'CanIfRxPduRef',
+            'pdu-osek-rx',
+            '/Config/EcuC/OsekRxPdu',
+          ),
+          makeRefField(
+            'r-canif-osek-tx',
+            'canif-osek-tx',
+            'CanIfTxPduRef',
+            'pdu-osek-tx',
+            '/Config/EcuC/OsekTxPdu',
+          ),
+          makeField('f-comm0-bus', 'comm-0', 'ComMBusType', 'enumeration', 'COMM_BUS_TYPE_CAN'),
+          makeField('f-comm0-id', 'comm-0', 'ComMChannelId', 'integer', '0'),
+          makeField('f-comm0-var', 'comm-0-nm', 'ComMNmVariant', 'enumeration', 'FULL'),
+          makeField('f-comm1-bus', 'comm-1', 'ComMBusType', 'enumeration', 'COMM_BUS_TYPE_CAN'),
+          makeField('f-comm1-id', 'comm-1', 'ComMChannelId', 'integer', '1'),
+          makeField('f-comm1-var', 'comm-1-nm', 'ComMNmVariant', 'enumeration', 'FULL'),
+          makeField('f-cansm0-l1', 'cansm-0', 'CanSMBorTimeL1', 'float', '0.1'),
+          makeField('f-cansm1-l1', 'cansm-1', 'CanSMBorTimeL1', 'float', '0.1'),
+          makeField(
+            'f-nm0-std',
+            'nm-ch-0-std',
+            'NmStandardBusType',
+            'enumeration',
+            'NM_BUSNM_CANNM',
+          ),
+          makeField('f-nm1-prefix', 'nm-ch-1-gen', 'NmGenericBusNmPrefix', 'string', 'OsekNm'),
+          makeField('f-nm1-shut', 'nm-ch-1-gen', 'NmGenericBusNmShutdownTime', 'float', '1.5'),
+          makeField(
+            'f-cannm-passive',
+            'cannm-global',
+            'CanNmPassiveModeEnabled',
+            'boolean',
+            'false',
+          ),
+          makeField('f-cannm0-node', 'cannm-ch-0', 'CanNmNodeId', 'integer', '16'),
+          makeField(
+            'f-osek-passive',
+            'oseknm-global',
+            'OsekNmPassiveModeEnabled',
+            'boolean',
+            'false',
+          ),
+          makeField('f-osek-userdata', 'oseknm-global', 'OsekNmUserDataEnabled', 'boolean', 'true'),
+          makeField(
+            'f-osek-comctrl',
+            'oseknm-global',
+            'OsekNmComControlEnabled',
+            'boolean',
+            'false',
+          ),
+          makeField('f-osek-base', 'oseknm-ch-1', 'OsekNmBaseId', 'integer', '1024'),
+          makeField('f-osek-node', 'oseknm-ch-1', 'OsekNmNodeId', 'integer', '1'),
+          makeField('f-osek-ttyp', 'oseknm-ch-1', 'OsekNmTypTime', 'float', '0.08'),
+          makeField('f-osek-tmax', 'oseknm-ch-1', 'OsekNmMaxTime', 'float', '0.26'),
+          makeField('f-osek-terr', 'oseknm-ch-1', 'OsekNmErrorTime', 'float', '1.0'),
+          makeField('f-osek-twbs', 'oseknm-ch-1', 'OsekNmWaitBusSleepTime', 'float', '1.5'),
+          makeField('f-osek-rxlim', 'oseknm-ch-1', 'OsekNmRxLimit', 'integer', '4'),
+          makeField('f-osek-txlim', 'oseknm-ch-1', 'OsekNmTxLimit', 'integer', '8'),
+          makeField('f-osek-udinit', 'oseknm-ch-1', 'OsekNmUserDataInitValue', 'integer', '255'),
+          makeField(
+            'f-canif-meta-support',
+            'canif-pub',
+            'CanIfMetaDataSupport',
+            'boolean',
+            'false',
+          ),
+          makeField(
+            'f-canif-osek-rx-type',
+            'canif-osek-rx',
+            'CanIfRxPduCanIdType',
+            'enumeration',
+            'STANDARD_CAN',
+          ),
+          makeField(
+            'f-canif-osek-rx-low',
+            'canif-osek-range',
+            'CanIfRxPduCanIdRangeLowerCanId',
+            'integer',
+            '1024',
+          ),
+          makeField(
+            'f-canif-osek-rx-high',
+            'canif-osek-range',
+            'CanIfRxPduCanIdRangeUpperCanId',
+            'integer',
+            '1279',
+          ),
+          makeField('f-canif-osek-tx-id', 'canif-osek-tx', 'CanIfTxPduCanId', 'integer', '1025'),
+          makeField(
+            'f-canif-osek-tx-type',
+            'canif-osek-tx',
+            'CanIfTxPduCanIdType',
+            'enumeration',
+            'STANDARD_CAN',
+          ),
+        ];
+        const references = fields
+          .filter((f) => f.reference?.target?.kind === 'existing')
+          .map((f) => ({
+            fieldId: f.fieldId,
+            objectId: f.objectId,
+            targetId: f.reference.target.objectId,
+            rawPath: f.reference.rawPath,
+            state: 'explicit',
+          }));
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DualBusNmEcu' }),
+          projection: makeProjection({ objects, fields, references }),
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(1).click();
+        await page.waitForSelector('[data-testid="comm-channel-tab-CanCh1"]');
+        await page.locator('[data-testid="comm-channel-tab-CanCh1"]').click();
+        await page.waitForSelector('[data-testid="comm-subtab-nm"]');
+        await page.locator('[data-testid="comm-subtab-nm"]').click();
+        await page.waitForSelector('[data-testid="comm-oseknm-editor"]');
+      },
+    },
 
     // ============================================================
     // View 4: SchedulingView (组件与调度) — 4 states
@@ -2095,6 +2528,116 @@ export function buildBasicViewFixtures() {
       navigate: async (page) => {
         await page.locator('.tool-rail .nav-rail-item').nth(3).click();
         await page.waitForSelector('[data-testid="sched-assembly-readonly-notice"]');
+      },
+    },
+    {
+      id: 'scheduling/direct-invocation',
+      view: 'scheduling',
+      state: 'direct-invocation',
+      kind: 'view',
+      title: 'Scheduling · Directly-Invoked C/S Events Filtered Out of Task Bind Queue',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const directAssembly = structuredClone(multiSwcAssembly);
+        directAssembly.events.push(
+          {
+            instance: INST_DIAG,
+            event:
+              '/Application/DiagnosticSwc/Behavior/InvokeDataServices_SoftwareVersion_ReadData',
+            kind: 'OPERATION-INVOKED-EVENT',
+            runnable:
+              '/Application/DiagnosticSwc/Behavior/ServerDataServices_SoftwareVersion_ReadData',
+            periodSeconds: null,
+            sourcePort: '/Application/DiagnosticSwc/DataServices_SoftwareVersion',
+            member: 'ReadData',
+            owner: null,
+            mapping: null,
+            state: 'unbound',
+            task: null,
+            osEvent: null,
+            position: null,
+            timingSource: null,
+            bindingMode: 'directlyInvoked',
+            compatibleTasks: [],
+            canCreateCompatibleTask: false,
+            compatibilityReason: {
+              key: 'backend.assembly.event.directly_invoked_no_task',
+              params: {},
+            },
+          },
+          {
+            instance: INST_CTRL,
+            event: '/Application/ChassisCtrl/Behavior/InvokeGetCurrentComMode',
+            kind: 'OPERATION-INVOKED-EVENT',
+            runnable: '/Application/ChassisCtrl/Behavior/GetCurrentComMode',
+            periodSeconds: null,
+            sourcePort: '/Application/ChassisCtrl/ComM_UserRequest',
+            member: 'GetCurrentComMode',
+            owner: null,
+            mapping: null,
+            state: 'unbound',
+            task: null,
+            osEvent: null,
+            position: null,
+            timingSource: null,
+            bindingMode: 'directlyInvoked',
+            compatibleTasks: [],
+            canCreateCompatibleTask: false,
+            compatibilityReason: {
+              key: 'backend.assembly.event.directly_invoked_no_task',
+              params: {},
+            },
+          },
+        );
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DirectInvocationEcu' }),
+          projection: makeProjection({
+            objects: [
+              makeModuleObject('Os'),
+              makeObject(
+                'obj-task-main',
+                'mod-os',
+                TASK_MAIN,
+                'Task_AppControl_10ms',
+                '/AUTOSAR/EcucDefs/Os/OsTask',
+              ),
+              makeObject(
+                'obj-task-com',
+                'mod-os',
+                TASK_COM,
+                'Task_ComStack_5ms',
+                '/AUTOSAR/EcucDefs/Os/OsTask',
+              ),
+            ],
+          }),
+          assemblyProjection: directAssembly,
+          handlers: buildAssemblyHandlers(),
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(3).click();
+        await page.waitForSelector('[data-testid="sched-tasks-panel"]');
+        const directRail = page.locator('[data-testid="task-rail-directly-invoked"]');
+        if (!(await directRail.isVisible().catch(() => false))) {
+          const toggle = page.locator('[data-testid="sched-mobile-rail-toggle"]');
+          if (await toggle.isVisible().catch(() => false)) {
+            await toggle.click();
+          }
+        }
+        await directRail.waitFor({ state: 'visible', timeout: 8000 });
+        await directRail.click();
+        await page.waitForSelector('[data-testid="sched-directly-invoked-events"]');
+        const toggle = page.locator('[data-testid="sched-mobile-rail-toggle"]');
+        if (
+          (await toggle.isVisible().catch(() => false)) &&
+          (await toggle.getAttribute('aria-expanded')) === 'true'
+        ) {
+          await toggle.click();
+        }
       },
     },
   ];

@@ -99,6 +99,9 @@ pub struct GenerationReport {
     pub output_directory: String,
     pub previous_output_directory: Option<String>,
     pub files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub preserved_files: Vec<String>,
     pub issues: Vec<Issue>,
 }
 
@@ -127,6 +130,26 @@ pub struct GenerationPreview {
     pub files: Vec<GenerationPreviewFile>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum PreviewFileContentStatus {
+    Text,
+    Binary,
+    TooLarge,
+    Missing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct GenerationPreviewFileContent {
+    pub path: String,
+    pub status: PreviewFileContentStatus,
+    pub byte_size: u64,
+    pub content: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -135,11 +158,23 @@ pub struct BuildReport {
     pub log: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum VerificationOutcome {
+    Passed,
+    Failed,
+    NotApplicable,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct RunReport {
     pub passed: bool,
+    pub outcome: VerificationOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applicability: Option<crate::integration::HostVerificationApplicability>,
     pub log: crate::message::LocalizedText,
     pub events: Vec<crate::message::LocalizedText>,
 }

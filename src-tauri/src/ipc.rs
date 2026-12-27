@@ -70,6 +70,18 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("verification_metrics:"));
     assert!(generated.contains("verification_owned_failure:"));
     assert!(generated.contains("open_in_file_manager:"));
+    assert!(generated.contains("open_custom_test_docs:"));
+    assert!(generated.contains("read_generation_preview_file:"));
+    for key in [
+        "GenerationPreviewFileContent",
+        "PreviewFileContentStatus",
+        "HostVerificationApplicability",
+        "HostVerificationPrerequisite",
+        "HostVerificationPrerequisiteCode",
+        "VerificationOutcome",
+    ] {
+        assert!(generated.contains(key), "{key}");
+    }
     assert!(generated.contains("take_pending_external_open:"));
     assert!(generated.contains("configure_auto_reopen_last_project:"));
     assert!(generated.contains("update_project_preferences:"));

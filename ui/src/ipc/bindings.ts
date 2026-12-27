@@ -282,6 +282,7 @@ export const commands = {
     } | null,
   ) => __TAURI_INVOKE<ToolchainSmokeReport>('run_toolchain_smoke', { overrides }),
   openInFileManager: (path: string) => __TAURI_INVOKE<null>('open_in_file_manager', { path }),
+  openCustomTestDocs: () => __TAURI_INVOKE<null>('open_custom_test_docs'),
   takePendingExternalOpen: () =>
     __TAURI_INVOKE<{
       kind: ExternalOpenKind;
@@ -349,6 +350,12 @@ export const commands = {
       outputDirectory,
       handoff,
     }),
+  readGenerationPreviewFile: (fingerprint: string, outputDirectory: string, relativePath: string) =>
+    __TAURI_INVOKE<Reply<GenerationPreviewFileContent>>('read_generation_preview_file', {
+      fingerprint,
+      outputDirectory,
+      relativePath,
+    }),
   generateEcuProject: (
     fingerprint: string,
     outputDirectory: string,
@@ -368,7 +375,7 @@ export const commands = {
       buildDirectory,
     }),
   verifyEcu: (fingerprint: string, outputDirectory: string) =>
-    __TAURI_INVOKE<Reply<RunReport>>('verify_ecu', { fingerprint, outputDirectory }),
+    __TAURI_INVOKE<Reply<RunReport_Serialize>>('verify_ecu', { fingerprint, outputDirectory }),
   preflightEcu: (fingerprint: string, handoff: boolean) =>
     __TAURI_INVOKE<Reply<PreflightReport>>('preflight_ecu', { fingerprint, handoff }),
   probeExternalSdk: (
@@ -2351,6 +2358,13 @@ export type GenerationPreview = GenerationPreview_Serialize | GenerationPreview_
 export type GenerationPreviewFile =
   GenerationPreviewFile_Serialize | GenerationPreviewFile_Deserialize;
 
+export type GenerationPreviewFileContent = {
+  path: string;
+  status: PreviewFileContentStatus;
+  byteSize: number;
+  content: string | null;
+};
+
 export type GenerationPreviewFile_Deserialize = {
   path: string;
   status: string;
@@ -2389,6 +2403,7 @@ export type GenerationReport_Deserialize = {
   outputDirectory: string;
   previousOutputDirectory: string | null;
   files: string[];
+  preservedFiles?: string[];
   issues: Issue_Deserialize[];
 };
 
@@ -2396,6 +2411,7 @@ export type GenerationReport_Serialize = {
   outputDirectory: string;
   previousOutputDirectory: string | null;
   files: string[];
+  preservedFiles?: string[];
   issues: Issue_Serialize[];
 };
 
@@ -2419,6 +2435,26 @@ export type HistoryOutcome_Serialize = {
   projection: ProjectProjection;
   label: LocalizedText;
 };
+
+export type HostVerificationApplicability = {
+  applicable: boolean;
+  summary: LocalizedText;
+  prerequisites: HostVerificationPrerequisite[];
+};
+
+export type HostVerificationPrerequisite = {
+  code: HostVerificationPrerequisiteCode;
+  satisfied: boolean;
+  message: LocalizedText;
+};
+
+export type HostVerificationPrerequisiteCode =
+  | 'single_application_component'
+  | 'single_periodic_runnable'
+  | 'single_four_byte_rx_signal'
+  | 'single_four_byte_tx_signal'
+  | 'single_four_byte_application_did'
+  | 'no_additional_uds_services';
 
 export type InstanceDefinitionOption = {
   parentId: string;
@@ -2474,6 +2510,7 @@ export type IntegrationInspection =
 export type IntegrationInspection_Deserialize = {
   layers: VariantEditor | null;
   connections: ConnectionChoice[];
+  hostVerification: HostVerificationApplicability | null;
   profile: string;
   description: PlanDescription_Deserialize | null;
   diagnostics: PlanDiagnostic[];
@@ -2482,6 +2519,7 @@ export type IntegrationInspection_Deserialize = {
 export type IntegrationInspection_Serialize = {
   layers?: VariantEditor | null;
   connections?: ConnectionChoice[];
+  hostVerification?: HostVerificationApplicability | null;
   profile: string;
   description: PlanDescription_Serialize | null;
   diagnostics: PlanDiagnostic[];
@@ -3227,6 +3265,8 @@ export type PreflightReport = {
 
 export type PreflightStatus = 'not_run' | 'passed' | 'failed';
 
+export type PreviewFileContentStatus = 'text' | 'binary' | 'too_large' | 'missing';
+
 export type ProductMessage = {
   key: string;
   params: { [key in string]: unknown };
@@ -3414,8 +3454,20 @@ export type RuleSetIdentity = {
   sha256: string;
 };
 
-export type RunReport = {
+export type RunReport = RunReport_Serialize | RunReport_Deserialize;
+
+export type RunReport_Deserialize = {
   passed: boolean;
+  outcome: VerificationOutcome;
+  applicability?: HostVerificationApplicability | null;
+  log: LocalizedText;
+  events: LocalizedText[];
+};
+
+export type RunReport_Serialize = {
+  passed: boolean;
+  outcome: VerificationOutcome;
+  applicability?: HostVerificationApplicability | null;
   log: LocalizedText;
   events: LocalizedText[];
 };
@@ -4624,6 +4676,8 @@ export type VariantEditor = {
   differences: VariantDifference[];
 };
 
+export type VerificationOutcome = 'passed' | 'failed' | 'not_applicable';
+
 export type VirtualEcuBridgeStartRequest = {
   transport: TestbenchBridgeTransport;
   endpoint: string;
@@ -5138,6 +5192,10 @@ export type CommandMap = {
     args: { path: Parameters<typeof commands.openInFileManager>[0] };
     result: Awaited<ReturnType<typeof commands.openInFileManager>>;
   };
+  open_custom_test_docs: {
+    args: Record<string, never>;
+    result: Awaited<ReturnType<typeof commands.openCustomTestDocs>>;
+  };
   take_pending_external_open: {
     args: Record<string, never>;
     result: Awaited<ReturnType<typeof commands.takePendingExternalOpen>>;
@@ -5241,6 +5299,14 @@ export type CommandMap = {
       handoff: Parameters<typeof commands.previewEcuProject>[2];
     };
     result: Awaited<ReturnType<typeof commands.previewEcuProject>>;
+  };
+  read_generation_preview_file: {
+    args: {
+      fingerprint: Parameters<typeof commands.readGenerationPreviewFile>[0];
+      outputDirectory: Parameters<typeof commands.readGenerationPreviewFile>[1];
+      relativePath: Parameters<typeof commands.readGenerationPreviewFile>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.readGenerationPreviewFile>>;
   };
   generate_ecu_project: {
     args: {

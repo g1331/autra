@@ -4,7 +4,7 @@ import type { WorkspaceView } from '../../ipc/types';
 
 export type Stage = 'save' | 'validate' | 'generate' | 'build' | 'virtual';
 
-export type StageState = 'pending' | 'running' | 'done' | 'failed' | 'stale';
+export type StageState = 'pending' | 'running' | 'done' | 'failed' | 'stale' | 'not_applicable';
 
 export type StageRecord = { state: StageState; detail: Text };
 

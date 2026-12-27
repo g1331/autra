@@ -2009,6 +2009,7 @@ export function buildAdvancedViewAndModalFixtures() {
     dbcChannels: overrides.dbcChannels || [],
     dbcDeltaPreview: overrides.dbcDeltaPreview || null,
     generationPreview: overrides.generationPreview || makeGenerationPreview(),
+    generationPreviewFiles: overrides.generationPreviewFiles || {},
     savePreview: overrides.savePreview || makeSavePreview(),
     externalSdkProbe: overrides.externalSdkProbe || null,
     pendingExternalOpen: {
@@ -2017,6 +2018,363 @@ export function buildAdvancedViewAndModalFixtures() {
     },
     handlers: overrides.handlers || {},
   });
+
+  const buildBodyHostVerifyNotApplicableInspection = () =>
+    makeIntegrationInspection({
+      hostVerification: {
+        applicable: false,
+        summary: {
+          key: 'backend.integration.handoff.applicability_not_applicable',
+          params: {},
+        },
+        prerequisites: [
+          {
+            code: 'single_application_component',
+            satisfied: true,
+            message: {
+              key: 'backend.integration.handoff.prereq_single_swc_ok',
+              params: { component: 'BodyControlApp' },
+            },
+          },
+          {
+            code: 'single_periodic_runnable',
+            satisfied: true,
+            message: {
+              key: 'backend.integration.handoff.prereq_single_periodic_ok',
+              params: { period: 10 },
+            },
+          },
+          {
+            code: 'single_four_byte_rx_signal',
+            satisfied: false,
+            message: {
+              key: 'backend.integration.handoff.prereq_rx_signal_missing',
+              params: { count: 2 },
+            },
+          },
+          {
+            code: 'single_four_byte_tx_signal',
+            satisfied: false,
+            message: {
+              key: 'backend.integration.handoff.prereq_tx_signal_endian_mismatch',
+              params: {},
+            },
+          },
+          {
+            code: 'single_four_byte_application_did',
+            satisfied: true,
+            message: {
+              key: 'backend.integration.handoff.prereq_did_ok',
+              params: { did: '2201' },
+            },
+          },
+          {
+            code: 'no_additional_uds_services',
+            satisfied: false,
+            message: {
+              key: 'backend.integration.handoff.prereq_no_extra_uds_missing',
+              params: { count: 4 },
+            },
+          },
+        ],
+      },
+    });
+
+  const buildModeSwitchRemovalPreviewFixture = () => {
+    const detSource = [
+      '/* AUTOSAR R24-11 Managed Runtime — Det.c (Standalone Virtual ECU only) */',
+      '#include "Det.h"',
+      '#include "SchM_Det.h"',
+      '',
+      'static uint32 Det_ErrorCount = 0u;',
+      'static uint16 Det_LastModuleId = 0u;',
+      'static uint8 Det_LastErrorId = 0u;',
+      '',
+      'void Det_Init(const Det_ConfigType* ConfigPtr) {',
+      '    (void)ConfigPtr;',
+      '    Det_ErrorCount = 0u;',
+      '    Det_LastModuleId = 0u;',
+      '    Det_LastErrorId = 0u;',
+      '}',
+      '',
+      'Std_ReturnType Det_ReportError(',
+      '    uint16 ModuleId,',
+      '    uint8 InstanceId,',
+      '    uint8 ApiId,',
+      '    uint8 ErrorId',
+      ') {',
+      '    (void)InstanceId;',
+      '    (void)ApiId;',
+      '    SchM_Enter_Det_DET_EXCLUSIVE_AREA_0();',
+      '    Det_LastModuleId = ModuleId;',
+      '    Det_LastErrorId = ErrorId;',
+      '    Det_ErrorCount += 1u;',
+      '    SchM_Exit_Det_DET_EXCLUSIVE_AREA_0();',
+      '    return E_OK;',
+      '}',
+      '',
+    ].join('\n');
+
+    const appBodySource = [
+      '/* User-owned application callback — preserved untouched across delivery modes */',
+      '#include "Rte_BodyControlApp.h"',
+      '',
+      'void BodyControlApp_Main10ms(void) {',
+      '    uint8 doorState = 0u;',
+      '    (void)Rte_Read_BodyControlApp_DoorLockState_Value(&doorState);',
+      '    (void)Rte_Write_BodyControlApp_HeadLampOn_Value(doorState > 0u ? 1u : 0u);',
+      '}',
+      '',
+    ].join('\n');
+
+    const appDiagSource = [
+      '/* User-owned diagnostic DID callback — preserved untouched */',
+      '#include "Rte_BodyControlApp.h"',
+      '',
+      'Std_ReturnType BodyControlApp_Did2201_Read(uint8* data) {',
+      '    data[0] = 0x5Au;',
+      '    data[1] = 0xA5u;',
+      '    return E_OK;',
+      '}',
+      '',
+    ].join('\n');
+
+    const cmakeBefore = [
+      'cmake_minimum_required(VERSION 3.24)',
+      'project(BodyControlEcu C)',
+      'add_executable(autra_virtual_ecu',
+      '  integration/ecu_host_batch.c',
+      '  bsw/diag/Det/src/Det.c',
+      '  generated/src/Com_PBcfg.c',
+      '  generated/src/Dcm_PBcfg.c',
+      '  app/App_BodyControl.c',
+      ')',
+      '',
+    ].join('\n');
+    const cmakeAfter = [
+      'cmake_minimum_required(VERSION 3.24)',
+      'project(BodyControlEcu_GenData C)',
+      'add_library(autra_gendata STATIC',
+      '  generated/src/Com_PBcfg.c',
+      '  generated/src/Dcm_PBcfg.c',
+      '  generated/src/Rte.c',
+      ')',
+      'target_include_directories(autra_gendata PUBLIC generated/include)',
+      '',
+    ].join('\n');
+
+    const files = [
+      // 4 Added (new)
+      {
+        path: 'meta/gendata-manifest.json',
+        owner: 'generated',
+        producerId: 'delivery-manifest',
+        status: 'new',
+        before: null,
+        after:
+          '{\n  "deliveryMode": "config-only",\n  "release": "R24-11",\n  "fileCount": 113\n}\n',
+      },
+      {
+        path: 'generated/include/Com_MemMap.h',
+        owner: 'generated',
+        producerId: 'memmap-emitter',
+        status: 'new',
+        before: null,
+        after: '/* AUTOSAR MemMap — Com */\n#undef COM_START_SEC_CONFIG_DATA_UNSPECIFIED\n',
+      },
+      {
+        path: 'generated/include/Dcm_MemMap.h',
+        owner: 'generated',
+        producerId: 'memmap-emitter',
+        status: 'new',
+        before: null,
+        after: '/* AUTOSAR MemMap — Dcm */\n#undef DCM_START_SEC_CONFIG_DATA_UNSPECIFIED\n',
+      },
+      {
+        path: 'generated/include/Os_MemMap.h',
+        owner: 'generated',
+        producerId: 'memmap-emitter',
+        status: 'new',
+        before: null,
+        after: '/* AUTOSAR MemMap — Os */\n#undef OS_START_SEC_CODE\n',
+      },
+      // 6 Modified (changed)
+      {
+        path: 'CMakeLists.txt',
+        owner: 'generated',
+        producerId: 'cmake-emitter',
+        status: 'changed',
+        before: cmakeBefore,
+        after: cmakeAfter,
+      },
+      {
+        path: 'generated/src/Com_PBcfg.c',
+        owner: 'generated',
+        producerId: 'com-emitter',
+        status: 'changed',
+        before: '/* Standalone Com_PBcfg.c */\n#include "Com.h"\nconst uint16 Com_Mode = 1u;\n',
+        after: '/* Config-Only Com_PBcfg.c */\n#include "Com.h"\nconst uint16 Com_Mode = 2u;\n',
+      },
+      {
+        path: 'generated/src/Dcm_PBcfg.c',
+        owner: 'generated',
+        producerId: 'dcm-emitter',
+        status: 'changed',
+        before: '/* Standalone Dcm_PBcfg.c */\nconst uint16 Dcm_Mode = 1u;\n',
+        after: '/* Config-Only Dcm_PBcfg.c */\nconst uint16 Dcm_Mode = 2u;\n',
+      },
+      {
+        path: 'generated/src/Rte.c',
+        owner: 'generated',
+        producerId: 'rte-emitter',
+        status: 'changed',
+        before: '/* Standalone Rte.c */\n#include "ecu_host_rtos.h"\nvoid Rte_Start(void) {}\n',
+        after: '/* Config-Only Rte.c */\n#include "Os.h"\nvoid Rte_Start(void) {}\n',
+      },
+      {
+        path: 'generated/include/Rte_Type.h',
+        owner: 'generated',
+        producerId: 'rte-emitter',
+        status: 'changed',
+        before: '#define RTE_DELIVERY_STANDALONE 1u\n',
+        after: '#define RTE_DELIVERY_CONFIG_ONLY 1u\n',
+      },
+      {
+        path: 'generated/include/Os_Cfg.h',
+        owner: 'generated',
+        producerId: 'os-emitter',
+        status: 'changed',
+        before: '#define OS_HOST_SIM_ENABLED 1u\n',
+        after: '#define OS_HOST_SIM_ENABLED 0u\n',
+      },
+      // 3 Preserved files: 2 user-owned app/ files + existing create-only .gitignore
+      {
+        path: 'app/App_BodyControl.c',
+        owner: 'user-application',
+        producerId: 'user-application',
+        status: 'preserved',
+        before: null,
+        after: null,
+      },
+      {
+        path: 'app/App_Diagnostics.c',
+        owner: 'user-application',
+        producerId: 'user-application',
+        status: 'preserved',
+        before: null,
+        after: null,
+      },
+      {
+        path: '.gitignore',
+        owner: 'generated',
+        producerId: 'autosar-generator',
+        status: 'preserved',
+        before: null,
+        after: null,
+      },
+    ];
+
+    // 100 Unchanged config files (total resulting managed+preserved = 4+6+100+3 = 113)
+    for (let i = 1; i <= 100; i += 1) {
+      const idx = String(i).padStart(3, '0');
+      const dir =
+        i <= 60
+          ? 'generated/include'
+          : i <= 85
+            ? 'generated/src'
+            : i <= 95
+              ? 'descriptions'
+              : 'templates';
+      const ext = i <= 60 ? 'h' : i <= 85 ? 'c' : i <= 95 ? 'arxml' : 'c';
+      const text = `/* Unchanged config unit ${idx} */\n`;
+      files.push({
+        path: `${dir}/Unit_${idx}.${ext}`,
+        owner: 'generated',
+        producerId: 'gendata-emitter',
+        status: 'unchanged',
+        before: text,
+        after: text,
+      });
+    }
+
+    // 227 Removed managed runtime files across bsw/, os/, kernel/, integration/, mcal/, common/, root
+    const removedEntries = [
+      'bsw/diag/Det/src/Det.c',
+      'bsw/com/Com/src/Com.c',
+      'bsw/com/CanIf/src/CanIf.c',
+      'bsw/diag/Dcm/src/Dcm.c',
+      'bsw/diag/Dem/src/Dem.c',
+      'bsw/services/BswM/src/BswM.c',
+    ];
+    for (let i = 1; i <= 110; i += 1) {
+      removedEntries.push(`bsw/runtime/BswUnit_${String(i).padStart(3, '0')}.c`);
+    }
+    for (let i = 1; i <= 32; i += 1) {
+      removedEntries.push(`os/src/Os_Core_${String(i).padStart(2, '0')}.c`);
+    }
+    for (let i = 1; i <= 36; i += 1) {
+      removedEntries.push(`kernel/FreeRTOS/src/Kernel_${String(i).padStart(2, '0')}.c`);
+    }
+    for (let i = 1; i <= 24; i += 1) {
+      removedEntries.push(`integration/host/HostGlue_${String(i).padStart(2, '0')}.c`);
+    }
+    for (let i = 1; i <= 12; i += 1) {
+      removedEntries.push(`mcal/sim/McalSim_${String(i).padStart(2, '0')}.c`);
+    }
+    for (let i = 1; i <= 5; i += 1) {
+      removedEntries.push(`common/include/Common_${String(i).padStart(2, '0')}.h`);
+    }
+    removedEntries.push('target.json', 'LICENSE');
+
+    for (const relPath of removedEntries) {
+      files.push({
+        path: relPath,
+        owner: relPath === 'target.json' ? 'target' : 'product',
+        producerId: relPath === 'target.json' ? 'linux-x64-controlled-v1' : 'autosar-product',
+        status: 'removed',
+        before: null,
+        after: null,
+      });
+    }
+
+    const generationPreview = {
+      outputDirectory: '/workspace/ecu-projects/demo-body-ecu/out/ecu',
+      revision: 'rev-mode-switch-227',
+      target: 'linux-x64-controlled-v1',
+      deliveryMode: 'config-only',
+      files,
+    };
+
+    const gitignoreSource = 'build/\ncmake-build-*/\n';
+    const generationPreviewFiles = {
+      'bsw/diag/Det/src/Det.c': {
+        path: 'bsw/diag/Det/src/Det.c',
+        status: 'text',
+        byteSize: detSource.length,
+        content: detSource,
+      },
+      'app/App_BodyControl.c': {
+        path: 'app/App_BodyControl.c',
+        status: 'text',
+        byteSize: appBodySource.length,
+        content: appBodySource,
+      },
+      'app/App_Diagnostics.c': {
+        path: 'app/App_Diagnostics.c',
+        status: 'text',
+        byteSize: appDiagSource.length,
+        content: appDiagSource,
+      },
+      '.gitignore': {
+        path: '.gitignore',
+        status: 'text',
+        byteSize: gitignoreSource.length,
+        content: gitignoreSource,
+      },
+    };
+
+    return { generationPreview, generationPreviewFiles };
+  };
 
   const diagProjection = buildDiagnosticsStressProjection();
   const sysIoNormalProjection = buildSystemIoProjection({ stressTreeCount: 0 });
@@ -2105,6 +2463,30 @@ export function buildAdvancedViewAndModalFixtures() {
         await page.waitForSelector('[data-testid="diag-tab-nvm"]');
         await page.locator('[data-testid="diag-tab-nvm"]').click();
         await page.waitForTimeout(60);
+      },
+    },
+    {
+      id: 'diagnostics/did-testbench-link',
+      view: 'diagnostics',
+      state: 'did-testbench-link',
+      kind: 'view',
+      title: 'Diagnostics · DID Detail with Read-in-Testbench CTA',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DiagFullStackEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: runningTbSnapshot,
+          handlers: buildDiagnosticsHandlers(),
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(2).click();
+        await page.waitForSelector('[data-testid="diag-panel-did"]');
+        await page.waitForSelector('[data-testid="diag-did-read-testbench"]');
       },
     },
 
@@ -2448,6 +2830,292 @@ export function buildAdvancedViewAndModalFixtures() {
         });
       },
     },
+    {
+      id: 'delivery/host-verify-not-applicable',
+      view: 'delivery',
+      state: 'host-verify-not-applicable',
+      kind: 'view',
+      title: 'Delivery · Custom Body Project Green Build + Neutral Host Verify Not Applicable',
+      flagship: true,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const bodyInspection = buildBodyHostVerifyNotApplicableInspection();
+        return makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'standalone-virtual-ecu',
+          },
+          workspace: makeWorkspace({ name: 'BodyControlEcu' }),
+          projection: buildCanFdStressScenario({ withOverlap: false }).projection,
+          integrationInspection: bodyInspection,
+          generationPreview: makeGenerationPreview({ deliveryMode: 'standalone-virtual-ecu' }),
+          handlers: {
+            generate_ecu_project: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                outputDirectory: state.capabilities.projectPaths.ecuOutputDirectory,
+                target: state.capabilities.target,
+                deliveryMode: 'standalone-virtual-ecu',
+                files: [
+                  { path: 'CMakeLists.txt', owner: 'generated', status: 'unchanged' },
+                  { path: 'generated/src/Com_PBcfg.c', owner: 'generated', status: 'changed' },
+                ],
+                issues: [],
+              }),
+            build_ecu: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                buildDirectory: state.capabilities.projectPaths.buildDirectory,
+                binaryPath: `${state.capabilities.projectPaths.buildDirectory}/autra_virtual_ecu`,
+                log: 'Configured and built BodyControlEcu virtual ECU binary cleanly (0 warnings).\n',
+              }),
+            verify_ecu: ({ inputFp, reply }) =>
+              reply(inputFp, {
+                outcome: 'not_applicable',
+                passed: false,
+                log: '',
+                applicability: bodyInspection.hostVerification,
+              }),
+          },
+        });
+      },
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+        const previewBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /预览源码|Preview source/i })
+          .first();
+        await previewBtn.click();
+        await page.waitForSelector('[data-testid="gen-preview-confirm"]');
+        await page.locator('[data-testid="gen-preview-confirm"]').click();
+        await page.waitForSelector('[data-testid="generation-preview-viewer"]', {
+          state: 'detached',
+        });
+        const buildBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /构建|Build/i })
+          .first();
+        await buildBtn.click();
+        await page.waitForSelector('[data-testid="delivery-open-testbench"]');
+        await page.waitForSelector('[data-testid="host-verify-not-applicable-card"]');
+        await page.evaluate(() => {
+          const section = document.querySelector('[data-testid="delivery-host-verify-section"]');
+          if (section) section.scrollIntoView({ block: 'center', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/host-verify-passed',
+      view: 'delivery',
+      state: 'host-verify-passed',
+      kind: 'view',
+      title: 'Delivery · Reference DemoEcu Host Verification Passed',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const refInspection = makeIntegrationInspection({
+          hostVerification: {
+            applicable: true,
+            summary: {
+              key: 'backend.integration.handoff.applicability_supported',
+              params: {},
+            },
+            prerequisites: [
+              {
+                code: 'single_application_component',
+                satisfied: true,
+                message: {
+                  key: 'backend.integration.handoff.prereq_single_swc_ok',
+                  params: { component: 'EchoApplication' },
+                },
+              },
+            ],
+          },
+        });
+        return makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'standalone-virtual-ecu',
+          },
+          workspace: makeWorkspace({ name: 'DemoEcu' }),
+          projection: buildCanFdStressScenario({ withOverlap: false }).projection,
+          integrationInspection: refInspection,
+          generationPreview: makeGenerationPreview({ deliveryMode: 'standalone-virtual-ecu' }),
+          handlers: {
+            generate_ecu_project: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                outputDirectory: state.capabilities.projectPaths.ecuOutputDirectory,
+                target: state.capabilities.target,
+                deliveryMode: 'standalone-virtual-ecu',
+                files: [
+                  { path: 'CMakeLists.txt', owner: 'generated', status: 'unchanged' },
+                  { path: 'generated/src/Com_PBcfg.c', owner: 'generated', status: 'changed' },
+                ],
+                issues: [],
+              }),
+            build_ecu: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                buildDirectory: state.capabilities.projectPaths.buildDirectory,
+                binaryPath: `${state.capabilities.projectPaths.buildDirectory}/ecu_host_batch`,
+                log: 'Configured and built DemoEcu virtual ECU binary cleanly (0 warnings).\n',
+              }),
+            verify_ecu: ({ inputFp, reply }) =>
+              reply(inputFp, {
+                outcome: 'passed',
+                passed: true,
+                log: 'protocol=echo PASS\nprotocol=ncr-recovery PASS\nprotocol=malformed PASS\nECU_HANDOFF_VERIFY PASS: CMake + CTest + HostBatchV2 reference echo, N_Cr recovery, and malformed admission passed.\n',
+                events: [],
+                applicability: refInspection.hostVerification,
+              }),
+          },
+        });
+      },
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+        const previewBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /预览源码|Preview source/i })
+          .first();
+        await previewBtn.click();
+        await page.waitForSelector('[data-testid="gen-preview-confirm"]');
+        await page.locator('[data-testid="gen-preview-confirm"]').click();
+        await page.waitForSelector('[data-testid="generation-preview-viewer"]', {
+          state: 'detached',
+        });
+        const buildBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /构建|Build/i })
+          .first();
+        await buildBtn.click();
+        await page.waitForSelector('[data-testid="delivery-open-testbench"]');
+        const verifyBtn = page
+          .locator('[data-testid="delivery-host-verify-section"] button.primary-button')
+          .first();
+        await verifyBtn.click();
+        await page.waitForSelector('.stage-list .stage.done:nth-child(5)');
+        await page.evaluate(() => {
+          const section = document.querySelector('[data-testid="delivery-host-verify-section"]');
+          if (section) section.scrollIntoView({ block: 'center', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/host-verify-failed',
+      view: 'delivery',
+      state: 'host-verify-failed',
+      kind: 'view',
+      title: 'Delivery · Reference DemoEcu Build Green + Host Verification Assertion Failed',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const refInspection = makeIntegrationInspection({
+          hostVerification: {
+            applicable: true,
+            summary: {
+              key: 'backend.integration.handoff.applicability_supported',
+              params: {},
+            },
+            prerequisites: [
+              {
+                code: 'single_application_component',
+                satisfied: true,
+                message: {
+                  key: 'backend.integration.handoff.prereq_single_swc_ok',
+                  params: { component: 'EchoApplication' },
+                },
+              },
+            ],
+          },
+        });
+        return makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'standalone-virtual-ecu',
+          },
+          workspace: makeWorkspace({ name: 'DemoEcu' }),
+          projection: buildCanFdStressScenario({ withOverlap: false }).projection,
+          integrationInspection: refInspection,
+          generationPreview: makeGenerationPreview({ deliveryMode: 'standalone-virtual-ecu' }),
+          handlers: {
+            generate_ecu_project: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                outputDirectory: state.capabilities.projectPaths.ecuOutputDirectory,
+                target: state.capabilities.target,
+                deliveryMode: 'standalone-virtual-ecu',
+                files: [
+                  { path: 'CMakeLists.txt', owner: 'generated', status: 'unchanged' },
+                  { path: 'generated/src/Com_PBcfg.c', owner: 'generated', status: 'changed' },
+                ],
+                issues: [],
+              }),
+            build_ecu: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                buildDirectory: state.capabilities.projectPaths.buildDirectory,
+                binaryPath: `${state.capabilities.projectPaths.buildDirectory}/ecu_host_batch`,
+                log: 'Configured and built DemoEcu virtual ECU binary cleanly (0 warnings).\n',
+              }),
+            verify_ecu: ({ inputFp, reply }) =>
+              reply(inputFp, {
+                outcome: 'failed',
+                passed: false,
+                log: 'Reference echo verification failed:\nexpected tx data=11223344, observed data=deadbeef\n',
+                events: [],
+                applicability: refInspection.hostVerification,
+              }),
+          },
+        });
+      },
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+        const previewBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /预览源码|Preview source/i })
+          .first();
+        await previewBtn.click();
+        await page.waitForSelector('[data-testid="gen-preview-confirm"]');
+        await page.locator('[data-testid="gen-preview-confirm"]').click();
+        await page.waitForSelector('[data-testid="generation-preview-viewer"]', {
+          state: 'detached',
+        });
+        const buildBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /构建|Build/i })
+          .first();
+        await buildBtn.click();
+        await page.waitForSelector('[data-testid="delivery-open-testbench"]');
+        const verifyBtn = page
+          .locator('[data-testid="delivery-host-verify-section"] button.primary-button')
+          .first();
+        await verifyBtn.click();
+        await page.waitForSelector('.stage-list .stage.failed:nth-child(5)');
+        await page.evaluate(() => {
+          const section = document.querySelector('[data-testid="delivery-host-verify-section"]');
+          if (section) section.scrollIntoView({ block: 'center', behavior: 'instant' });
+        });
+      },
+    },
 
     // ============================================================
     // View 8: TestbenchView (虚拟 ECU 测试台) — 2 states
@@ -2660,6 +3328,111 @@ export function buildAdvancedViewAndModalFixtures() {
           .first();
         await previewBtn.click();
         await page.waitForSelector('[data-testid="generation-preview-viewer"]');
+      },
+    },
+    {
+      id: 'modal/mode-switch-removal-preview',
+      view: 'modal',
+      state: 'mode-switch-removal-preview',
+      kind: 'modal',
+      title: 'Modal · Mode-Switch Managed File Removal Preview (~227 Removed + Preserved app/)',
+      flagship: true,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const { generationPreview, generationPreviewFiles } =
+          buildModeSwitchRemovalPreviewFixture();
+        return makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          generationPreview,
+          generationPreviewFiles,
+        });
+      },
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+        const previewBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /预览源码|Preview source/i })
+          .first();
+        await previewBtn.click();
+        await page.waitForSelector('[data-testid="generation-preview-viewer"]');
+        await page.waitForSelector('[data-testid="gen-filter-removed"]');
+        await page.waitForSelector('[data-testid="gen-filter-preserved"]');
+        const detFileBtn = page.locator('button[data-file-path="bsw/diag/Det/src/Det.c"]');
+        await detFileBtn.click();
+        await page.waitForSelector('[data-testid="gen-removed-banner"]');
+        await page.waitForSelector('[data-testid="gen-diff-view"]');
+        for (const folder of ['bsw/com', 'bsw/diag/Dcm', 'bsw/diag/Dem']) {
+          const toggle = page.locator(`button[data-folder-path="${folder}"]`);
+          if (await toggle.isVisible().catch(() => false)) {
+            await toggle.click();
+          }
+        }
+        await page.evaluate(() => {
+          const list = document.querySelector('.gen-file-list');
+          if (list) list.scrollTop = 0;
+        });
+      },
+    },
+    {
+      id: 'modal/mode-switch-stale-missing',
+      view: 'modal',
+      state: 'mode-switch-stale-missing',
+      kind: 'modal',
+      title:
+        'Modal · Mode-Switch Preview Invalidated by Missing File (Confirm Disabled + Re-preview)',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const { generationPreview, generationPreviewFiles } =
+          buildModeSwitchRemovalPreviewFixture();
+        generationPreviewFiles['bsw/diag/Det/src/Det.c'] = {
+          path: 'bsw/diag/Det/src/Det.c',
+          status: 'missing',
+          byteSize: 0,
+          content: null,
+        };
+        return makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          generationPreview,
+          generationPreviewFiles,
+        });
+      },
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="ecu-delivery"]');
+        const previewBtn = page
+          .locator('[data-testid="ecu-delivery"] button.primary-button')
+          .filter({ hasText: /预览源码|Preview source/i })
+          .first();
+        await previewBtn.click();
+        await page.waitForSelector('[data-testid="generation-preview-viewer"]');
+        const detFileBtn = page.locator('button[data-file-path="bsw/diag/Det/src/Det.c"]');
+        await detFileBtn.click();
+        await page.waitForSelector('[data-testid="gen-removed-missing"]');
+        await page.waitForSelector('[data-testid="gen-preview-repreview"]');
       },
     },
     {
