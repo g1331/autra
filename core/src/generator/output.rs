@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Read};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -314,9 +314,9 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
             crate::product_message!("backend.generation.output_inventory_missing", "path" => dir.display()),
         );
     }
-    let delivered_common = common_is_delivered(dir);
+    let delivered_common = common_is_delivered(dir)?;
     let manages_common = emits_clangd || delivered_common;
-    for name in owned_layers(manages_common).chain(["app"]) {
+    for name in owned_layers(manages_common).chain(["app", GITIGNORE]) {
         let path = dir.join(name);
         if let Some(metadata) = metadata_if_present(&path).map_err(|error| error.to_string())? {
             if is_reparse_point(&metadata) {
@@ -345,14 +345,50 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
 
 /// Older packages could have a user directory named `common`. The emitted
 /// asset map proves that a previous generation owned this layer.
-fn common_is_delivered(dir: &Path) -> bool {
-    fs::read(dir.join(crate::integration::INTEGRATION_PATH))
+///
+/// Opens `meta/integration.json` without following symlinks/reparse points and
+/// enforces a strict byte cap before parsing JSON into memory.
+fn common_is_delivered(dir: &Path) -> Result<bool, crate::LocalizedText> {
+    let segments = ["meta".to_owned(), "integration.json".to_owned()];
+    let Some(file) = open_file_no_follow(dir, &segments, crate::integration::INTEGRATION_PATH)?
+    else {
+        return Ok(false);
+    };
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => crate::integration::INTEGRATION_PATH,
+            "error" => error.to_string()
+        )
+    })?;
+    if meta.len() > MAX_PREVIEW_FILE_BYTES {
+        return Err(crate::product_message!(
+            "backend.generation.metadata_file_too_large",
+            "path" => crate::integration::INTEGRATION_PATH
+        ));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+    file.take(MAX_PREVIEW_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => crate::integration::INTEGRATION_PATH,
+                "error" => error.to_string()
+            )
+        })?;
+    if (bytes.len() as u64) > MAX_PREVIEW_FILE_BYTES {
+        return Err(crate::product_message!(
+            "backend.generation.metadata_file_too_large",
+            "path" => crate::integration::INTEGRATION_PATH
+        ));
+    }
+    Ok(serde_json::from_slice::<serde_json::Value>(&bytes)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .is_some_and(|metadata| {
             metadata["originalBswSources"]["runtime/common/include/Std_Types.h"]
                 == "common/include/Std_Types.h"
-        })
+        }))
 }
 
 /// Publish a create-only file without a window in which it can overwrite
@@ -408,7 +444,7 @@ fn refresh_owned_layers(
     let mut moved = Vec::new();
     let mut installed = Vec::new();
     let mut created_dirs = Vec::new();
-    let manages_common = names.iter().any(|name| name == CLANGD) || common_is_delivered(output);
+    let manages_common = names.iter().any(|name| name == CLANGD) || common_is_delivered(output)?;
     let refresh = (|| {
         for name in owned_layers(manages_common) {
             let live = output.join(name);
@@ -472,6 +508,10 @@ fn refresh_owned_layers(
     Ok(())
 }
 
+pub fn normalize_output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
+    output_path(output)
+}
+
 pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
     let output = crate::target::strip_windows_verbatim_prefix(output);
     let output_name = output
@@ -495,6 +535,11 @@ pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText
     Ok(parent.join(output_name))
 }
 
+/// Hashes normalized relative path plus platform file identity and change
+/// metadata so preview staleness detects replacement or in-place overwrites
+/// (including equal-size + restored-mtime replacements on POSIX via `dev`,
+/// `ino`, `ctime`, `ctime_nsec`, `mode`, and creation time + attributes on
+/// Windows) without eagerly reading every removed or preserved file's bytes.
 fn hash_path_metadata(digest: &mut Sha256, rel: &str, meta: &fs::Metadata) {
     digest.update((rel.len() as u64).to_le_bytes());
     digest.update(rel.as_bytes());
@@ -523,6 +568,26 @@ fn hash_path_metadata(digest: &mut Sha256, rel: &str, meta: &fs::Metadata) {
         }
     } else {
         digest.update([0]);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        digest.update([10]);
+        digest.update(meta.dev().to_le_bytes());
+        digest.update(meta.ino().to_le_bytes());
+        digest.update(meta.ctime().to_le_bytes());
+        digest.update(meta.ctime_nsec().to_le_bytes());
+        digest.update(meta.mode().to_le_bytes());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // Stable Rust exposes creation_time, last_write_time, file_attributes, and file_size
+        // without unsafe FFI; volume serial / file index require unstable windows_by_handle.
+        digest.update([20]);
+        digest.update(meta.file_attributes().to_le_bytes());
+        digest.update(meta.creation_time().to_le_bytes());
+        digest.update(meta.last_write_time().to_le_bytes());
     }
 }
 
@@ -588,39 +653,28 @@ fn validate_preview_relative_path(
     if relative_path.is_empty()
         || relative_path.starts_with('/')
         || relative_path.ends_with('/')
-        || relative_path.contains('\\')
-        || relative_path.contains(':')
         || relative_path.contains('\0')
     {
         return Err(
             crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
         );
     }
+    #[cfg(windows)]
+    if relative_path.contains('\\') || relative_path.contains(':') {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+        );
+    }
+    // Split on '/' directly so Unix filenames containing literal '\\' or ':' stay
+    // consistent with `collect_tree_entries`, while Windows rejects them above.
     let mut segments = Vec::new();
-    for component in Path::new(relative_path).components() {
-        match component {
-            Component::Normal(part) => {
-                let Some(part) = part.to_str() else {
-                    return Err(crate::product_message!(
-                        "backend.delivery.portable_path_unsafe",
-                        "path" => relative_path
-                    ));
-                };
-                if part.is_empty() || part == "." || part == ".." {
-                    return Err(crate::product_message!(
-                        "backend.delivery.portable_path_unsafe",
-                        "path" => relative_path
-                    ));
-                }
-                segments.push(part.to_owned());
-            }
-            _ => {
-                return Err(crate::product_message!(
-                    "backend.delivery.portable_path_unsafe",
-                    "path" => relative_path
-                ));
-            }
+    for part in relative_path.split('/') {
+        if part.is_empty() || part == "." || part == ".." {
+            return Err(
+                crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+            );
         }
+        segments.push(part.to_owned());
     }
     if segments.is_empty() {
         return Err(
@@ -628,6 +682,272 @@ fn validate_preview_relative_path(
         );
     }
     Ok(segments)
+}
+
+#[cfg(unix)]
+fn open_file_no_follow(
+    root: &Path,
+    segments: &[String],
+    display_rel: &str,
+) -> Result<Option<fs::File>, crate::LocalizedText> {
+    use std::ffi::CString;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    if segments.is_empty() {
+        return Ok(None);
+    }
+    let root_cstr = CString::new(root.as_os_str().as_bytes()).map_err(
+        |_| crate::product_message!("backend.delivery.portable_path_unsafe", "path" => display_rel),
+    )?;
+    let root_fd_raw = unsafe {
+        libc::open(
+            root_cstr.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if root_fd_raw < 0 {
+        let err = io::Error::last_os_error();
+        return match err.raw_os_error() {
+            Some(libc::ENOENT | libc::ENOTDIR) => Ok(None),
+            Some(libc::ELOOP) => Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => root.display()
+            )),
+            _ => Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => root.display(),
+                "error" => err.to_string()
+            )),
+        };
+    }
+    let mut current_dir = unsafe { OwnedFd::from_raw_fd(root_fd_raw) };
+    for segment in &segments[..segments.len() - 1] {
+        let seg_cstr = CString::new(segment.as_bytes()).map_err(|_| {
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => display_rel)
+        })?;
+        let next_raw = unsafe {
+            libc::openat(
+                current_dir.as_raw_fd(),
+                seg_cstr.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if next_raw < 0 {
+            let err = io::Error::last_os_error();
+            return match err.raw_os_error() {
+                Some(libc::ENOENT | libc::ENOTDIR) => Ok(None),
+                Some(libc::ELOOP) => Err(crate::product_message!(
+                    "backend.generation.output_link_refused",
+                    "path" => display_rel
+                )),
+                _ => Err(crate::product_message!(
+                    "backend.generation.previous_file_unreadable",
+                    "path" => display_rel,
+                    "error" => err.to_string()
+                )),
+            };
+        }
+        current_dir = unsafe { OwnedFd::from_raw_fd(next_raw) };
+    }
+    let last_cstr = CString::new(segments[segments.len() - 1].as_bytes()).map_err(
+        |_| crate::product_message!("backend.delivery.portable_path_unsafe", "path" => display_rel),
+    )?;
+    let file_raw = unsafe {
+        libc::openat(
+            current_dir.as_raw_fd(),
+            last_cstr.as_ptr(),
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if file_raw < 0 {
+        let err = io::Error::last_os_error();
+        return match err.raw_os_error() {
+            Some(libc::ENOENT | libc::ENOTDIR | libc::EISDIR) => Ok(None),
+            Some(libc::ELOOP) => Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            )),
+            _ => Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => err.to_string()
+            )),
+        };
+    }
+    let owned = unsafe { OwnedFd::from_raw_fd(file_raw) };
+    let file = fs::File::from(owned);
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => display_rel,
+            "error" => error.to_string()
+        )
+    })?;
+    if !meta.file_type().is_file() {
+        return Ok(None);
+    }
+    Ok(Some(file))
+}
+
+#[cfg(windows)]
+fn open_file_no_follow(
+    root: &Path,
+    segments: &[String],
+    display_rel: &str,
+) -> Result<Option<fs::File>, crate::LocalizedText> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+    if segments.is_empty() {
+        return Ok(None);
+    }
+    let Some(root_meta) = metadata_if_present(root).map_err(|error| error.to_string())? else {
+        return Ok(None);
+    };
+    if is_reparse_point(&root_meta) {
+        return Err(crate::product_message!(
+            "backend.generation.output_link_refused",
+            "path" => root.display()
+        ));
+    }
+    if !root_meta.file_type().is_dir() {
+        return Ok(None);
+    }
+    let mut current = root.to_path_buf();
+    for segment in &segments[..segments.len() - 1] {
+        current = current.join(segment);
+        let Some(meta) = metadata_if_present(&current).map_err(|error| error.to_string())? else {
+            return Ok(None);
+        };
+        if is_reparse_point(&meta) {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            ));
+        }
+        if !meta.file_type().is_dir() {
+            return Ok(None);
+        }
+    }
+    current = current.join(&segments[segments.len() - 1]);
+    let file = match fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&current)
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => current.display(),
+                "error" => error.to_string()
+            ));
+        }
+    };
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => current.display(),
+            "error" => error.to_string()
+        )
+    })?;
+    if is_reparse_point(&meta) {
+        return Err(crate::product_message!(
+            "backend.generation.output_link_refused",
+            "path" => display_rel
+        ));
+    }
+    if !meta.file_type().is_file() {
+        return Ok(None);
+    }
+    Ok(Some(file))
+}
+
+fn read_opened_preview_file(
+    output: &Path,
+    segments: &[String],
+    normalized: String,
+) -> Result<GenerationPreviewFileContent, crate::LocalizedText> {
+    let Some(file) = open_file_no_follow(output, segments, &normalized)? else {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Missing,
+            byte_size: 0,
+            content: None,
+        });
+    };
+    let meta = file.metadata().map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => normalized,
+            "error" => error.to_string()
+        )
+    })?;
+    let byte_size = meta.len();
+    if byte_size > MAX_PREVIEW_FILE_BYTES {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::TooLarge,
+            byte_size,
+            content: None,
+        });
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(byte_size).unwrap_or(0));
+    file.take(MAX_PREVIEW_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => normalized,
+                "error" => error.to_string()
+            )
+        })?;
+    let actual_size = bytes.len() as u64;
+    if actual_size > MAX_PREVIEW_FILE_BYTES {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::TooLarge,
+            byte_size: actual_size,
+            content: None,
+        });
+    }
+    if bytes.contains(&0) {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Binary,
+            byte_size: actual_size,
+            content: None,
+        });
+    }
+    match String::from_utf8(bytes) {
+        Ok(content) => Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Text,
+            byte_size: actual_size,
+            content: Some(content),
+        }),
+        Err(_) => Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Binary,
+            byte_size: actual_size,
+            content: None,
+        }),
+    }
+}
+
+/// On-demand lazy reader for a file already authorized by a verified generation
+/// preview inventory. Avoids rewalking the output tree on every click while
+/// enforcing symlink no-follow on every path component.
+pub fn read_preview_file_from_verified_preview(
+    output: &Path,
+    relative_path: &str,
+) -> Result<GenerationPreviewFileContent, crate::LocalizedText> {
+    let output = output_path(output)?;
+    let segments = validate_preview_relative_path(relative_path)?;
+    let normalized = segments.join("/");
+    read_opened_preview_file(&output, &segments, normalized)
 }
 
 /// On-demand lazy reader for a single removed or preserved file inside a verified
@@ -649,123 +969,19 @@ pub fn read_preview_file(
         });
     }
     verify_output_directory(&output, false)?;
-    let manages_common = common_is_delivered(&output)
-        || metadata_if_present(&output.join(CLANGD))
-            .map_err(|error| error.to_string())?
-            .is_some();
+    // Rely strictly on the verified asset map to authorize `common/` and `.clangd`—
+    // never treat a user-created `.clangd` file as proof of `common/` ownership.
+    let manages_common = common_is_delivered(&output)?;
     let top_layer = segments[0].as_str();
-    let allowed =
-        top_layer == "app" || owned_layers(manages_common).any(|layer| layer == top_layer);
+    let allowed = normalized == GITIGNORE
+        || top_layer == "app"
+        || owned_layers(manages_common).any(|layer| layer == top_layer);
     if !allowed {
         return Err(
             crate::product_message!("backend.delivery.portable_path_unsafe", "path" => normalized),
         );
     }
-    let mut current = output;
-    for (index, segment) in segments.iter().enumerate() {
-        current = current.join(segment);
-        let Some(meta) = metadata_if_present(&current).map_err(|error| error.to_string())? else {
-            return Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::Missing,
-                byte_size: 0,
-                content: None,
-            });
-        };
-        if is_reparse_point(&meta) {
-            return Err(
-                crate::product_message!("backend.generation.output_link_refused", "path" => normalized),
-            );
-        }
-        let is_last = index + 1 == segments.len();
-        if !is_last {
-            if !meta.file_type().is_dir() {
-                return Ok(GenerationPreviewFileContent {
-                    path: normalized,
-                    status: PreviewFileContentStatus::Missing,
-                    byte_size: 0,
-                    content: None,
-                });
-            }
-            continue;
-        }
-        if !meta.file_type().is_file() {
-            return Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::Missing,
-                byte_size: 0,
-                content: None,
-            });
-        }
-        let byte_size = meta.len();
-        if byte_size > MAX_PREVIEW_FILE_BYTES {
-            return Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::TooLarge,
-                byte_size,
-                content: None,
-            });
-        }
-        let file = match fs::File::open(&current) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(GenerationPreviewFileContent {
-                    path: normalized,
-                    status: PreviewFileContentStatus::Missing,
-                    byte_size: 0,
-                    content: None,
-                });
-            }
-            Err(error) => {
-                return Err(
-                    crate::product_message!("backend.generation.previous_file_unreadable", "path" => current.display(), "error" => error.to_string()),
-                );
-            }
-        };
-        let mut bytes = Vec::with_capacity(usize::try_from(byte_size).unwrap_or(0));
-        file.take(MAX_PREVIEW_FILE_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|error| {
-                crate::product_message!("backend.generation.previous_file_unreadable", "path" => current.display(), "error" => error.to_string())
-            })?;
-        let actual_size = bytes.len() as u64;
-        if actual_size > MAX_PREVIEW_FILE_BYTES {
-            return Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::TooLarge,
-                byte_size: actual_size,
-                content: None,
-            });
-        }
-        if bytes.contains(&0) {
-            return Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::Binary,
-                byte_size: actual_size,
-                content: None,
-            });
-        }
-        return match String::from_utf8(bytes) {
-            Ok(content) => Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::Text,
-                byte_size: actual_size,
-                content: Some(content),
-            }),
-            Err(_) => Ok(GenerationPreviewFileContent {
-                path: normalized,
-                status: PreviewFileContentStatus::Binary,
-                byte_size: actual_size,
-                content: None,
-            }),
-        };
-    }
-    Ok(GenerationPreviewFileContent {
-        path: normalized,
-        status: PreviewFileContentStatus::Missing,
-        byte_size: 0,
-        content: None,
-    })
+    read_opened_preview_file(&output, &segments, normalized)
 }
 
 fn inspect_prepared(
@@ -784,7 +1000,7 @@ fn inspect_prepared(
     let output_exists = metadata_if_present(&output)
         .map_err(|error| error.to_string())?
         .is_some();
-    let manages_common = emits_clangd || (output_exists && common_is_delivered(&output));
+    let manages_common = emits_clangd || (output_exists && common_is_delivered(&output)?);
     let target_id = files
         .iter()
         .find(|(path, _)| path == "target.json")
@@ -807,10 +1023,30 @@ fn inspect_prepared(
     for (name, after) in files {
         let path = output.join(name);
         if name == GITIGNORE
-            && metadata_if_present(&path)
-                .map_err(|error| error.to_string())?
-                .is_some()
+            && let Some(meta) = metadata_if_present(&path).map_err(|error| error.to_string())?
         {
+            if is_reparse_point(&meta) {
+                return Err(
+                    crate::product_message!("backend.generation.output_link_refused", "path" => name),
+                );
+            }
+            // Existing create-only `.gitignore` stays untouched on disk and is
+            // accounted for truthfully in the preserved preview inventory.
+            digest.update([2]);
+            hash_path_metadata(&mut digest, name, &meta);
+            if include_changes {
+                let (owner, producer_id, snapshot_of) =
+                    super::delivery::ownership::classify_path(name, &target_id, false, slots);
+                changes.push(GenerationPreviewFile {
+                    owner: has_ownership.then(|| owner.as_str().to_owned()),
+                    producer_id: has_ownership.then_some(producer_id),
+                    snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                    path: name.clone(),
+                    status: "preserved".into(),
+                    before: None,
+                    after: None,
+                });
+            }
             continue;
         }
         if is_user_owned(name) {
@@ -906,17 +1142,20 @@ fn inspect_prepared(
         removed_entries.retain(|(rel, _)| !prepared_paths.contains(rel.as_str()));
         removed_entries.sort_by(|left, right| left.0.cmp(&right.0));
 
-        let mut preserved_app_entries = Vec::new();
-        collect_layer_files(&output, "app", &mut preserved_app_entries)?;
-        preserved_app_entries.retain(|(rel, _)| !emitted_app_paths.contains(rel.as_str()));
-        preserved_app_entries.sort_by(|left, right| left.0.cmp(&right.0));
+        let mut preserved_extra_entries = Vec::new();
+        collect_layer_files(&output, "app", &mut preserved_extra_entries)?;
+        if !prepared_paths.contains(GITIGNORE) {
+            collect_layer_files(&output, GITIGNORE, &mut preserved_extra_entries)?;
+        }
+        preserved_extra_entries.retain(|(rel, _)| !emitted_app_paths.contains(rel.as_str()));
+        preserved_extra_entries.sort_by(|left, right| left.0.cmp(&right.0));
 
         digest.update(b"\0removed\0");
         for (rel, meta) in &removed_entries {
             hash_path_metadata(&mut digest, rel, meta);
         }
         digest.update(b"\0preserved\0");
-        for (rel, meta) in &preserved_app_entries {
+        for (rel, meta) in &preserved_extra_entries {
             hash_path_metadata(&mut digest, rel, meta);
         }
 
@@ -939,7 +1178,7 @@ fn inspect_prepared(
                     after: None,
                 });
             }
-            for (rel, _) in preserved_app_entries {
+            for (rel, _) in preserved_extra_entries {
                 let (owner, producer_id, snapshot_of) =
                     super::delivery::ownership::classify_path(&rel, &target_id, false, slots);
                 changes.push(GenerationPreviewFile {

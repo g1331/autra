@@ -285,6 +285,51 @@
   font-size: 11.5px;
 }
 
+.gen-file-name.is-middle-ellipsis {
+  display: inline-flex;
+  align-items: baseline;
+  overflow: hidden;
+  text-overflow: clip;
+}
+
+.gen-file-stem {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gen-file-tail {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.gen-file-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
+}
+
+.gen-tech-details {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.gen-tech-details > .disclosure-trigger {
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.gen-tech-details-dl {
+  margin-top: 4px;
+}
+
 .gen-list-dir {
   min-width: 0;
   overflow: hidden;
@@ -503,6 +548,7 @@
 }
 
 .gen-degraded-card {
+  flex: 0 0 auto;
   background: var(--warning-bg);
 }
 
@@ -524,6 +570,18 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--text);
+}
+
+.gen-footer-summary {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.gen-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 @media (max-width: 900px) {

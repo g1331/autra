@@ -12,6 +12,6 @@ pub mod delivery;
 pub(crate) mod output;
 
 pub use output::{
-    BUILD_MARKER_FILE, StagedBuild, StagedGeneration, read_preview_file,
-    remove_dir_all_best_effort, write_build_marker,
+    BUILD_MARKER_FILE, StagedBuild, StagedGeneration, normalize_output_path, read_preview_file,
+    read_preview_file_from_verified_preview, remove_dir_all_best_effort, write_build_marker,
 };

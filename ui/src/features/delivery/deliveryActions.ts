@@ -81,6 +81,9 @@ function enqueuePreferenceMutation<T>(
   return resultPromise;
 }
 
+export const CUSTOM_TEST_DOCS_URL =
+  'https://github.com/g1331/autra/blob/master/docs/development/testing/native.md#custom-app-tests';
+
 export function createDeliveryActions(session: WorkbenchSession, dependencies: Dependencies) {
   const {
     run,
@@ -109,9 +112,6 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   const setOperationIssues = session.field('operationIssues');
   const setGenerationPreview = session.field('generationPreview');
   const setGenerationPreviewPath = session.field('generationPreviewPath');
-
-  const CUSTOM_TEST_DOCS_URL =
-    'https://github.com/g1331/autra/blob/master/docs/development/testing/native.md';
 
   function initialVirtualStage(modeOverride?: DeliveryMode) {
     const mode = modeOverride ?? stateRef.current.deliveryMode;

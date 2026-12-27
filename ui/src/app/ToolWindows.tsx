@@ -362,11 +362,18 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                   recentLogs.map((entry, index) => {
                     const detailText = entry.detail ? text(entry.detail).trim() : '';
                     const entryLabel = `${commandLabel(entry.command)} · ${t(editorStatusKeys[entry.outcome])}`;
+                    const entryToneClass =
+                      entry.outcome === 'failed'
+                        ? ' is-failed'
+                        : entry.outcome === 'not_applicable'
+                          ? ' is-not-applicable'
+                          : '';
                     if (!detailText) {
                       return (
                         <div
                           key={`${entry.command}-${index}`}
-                          className={`tool-log-entry tool-log-plain${entry.outcome === 'failed' ? ' is-failed' : ''}`}
+                          data-log-outcome={entry.outcome}
+                          className={`tool-log-entry tool-log-plain${entryToneClass}`}
                         >
                           <span className="tool-log-summary">
                             <ToolStatusIcon status={entry.outcome} />
@@ -378,7 +385,8 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                     return (
                       <div
                         key={`${entry.command}-${index}`}
-                        className={`tool-log-entry${entry.outcome === 'failed' ? ' is-failed' : ''}`}
+                        data-log-outcome={entry.outcome}
+                        className={`tool-log-entry${entryToneClass}`}
                       >
                         <div className="tool-log-disclosure-row">
                           <Disclosure

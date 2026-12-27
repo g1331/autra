@@ -218,19 +218,32 @@ export function useWorkbenchSession(): WorkbenchSession & {
         },
       });
       const value = typeof reply.value === 'object' && reply.value !== null ? reply.value : null;
+      const isNotApplicable = Boolean(
+        value && 'outcome' in value && value.outcome === 'not_applicable',
+      );
       const detail: Text | null =
-        value && 'log' in value && value.log
-          ? errorText(value.log)
-          : value && 'logs' in value && Array.isArray(value.logs) && value.logs.length > 0
-            ? (value.logs as Text[])
-            : null;
-      const failed = Boolean(
+        isNotApplicable &&
         value &&
-        (('status' in value && value.status === 'failed') ||
+        'applicability' in value &&
+        value.applicability &&
+        typeof value.applicability === 'object' &&
+        'summary' in value.applicability &&
+        value.applicability.summary
+          ? errorText(value.applicability.summary)
+          : value && 'log' in value && value.log
+            ? errorText(value.log)
+            : value && 'logs' in value && Array.isArray(value.logs) && value.logs.length > 0
+              ? (value.logs as Text[])
+              : null;
+      const failed = Boolean(
+        !isNotApplicable &&
+        value &&
+        (('outcome' in value && value.outcome === 'failed') ||
+          ('status' in value && value.status === 'failed') ||
           ('passed' in value && value.passed === false) ||
           ('exitCode' in value && typeof value.exitCode === 'number' && value.exitCode !== 0)),
       );
-      const outcome = failed ? 'failed' : 'done';
+      const outcome = isNotApplicable ? 'not_applicable' : failed ? 'failed' : 'done';
       if (shouldRecordOperationLog(command, outcome)) {
         field('operationLog')((logs) => [...logs, { command, outcome, detail }]);
       }

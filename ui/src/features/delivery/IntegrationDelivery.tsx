@@ -605,14 +605,14 @@ export function IntegrationDelivery({
                 <div className="host-verify-applicability-top">
                   <div className="host-verify-applicability-title-row">
                     <Info size={iconSize.control} aria-hidden="true" />
-                    <strong>{t('shell.delivery.hostVerifyNotApplicableTitle')}</strong>
+                    <strong>
+                      {t('shell.delivery.hostVerifyPrereqHeading', {
+                        met: hostApplicability.prerequisites.filter((item) => item.satisfied)
+                          .length,
+                        total: hostApplicability.prerequisites.length,
+                      })}
+                    </strong>
                   </div>
-                  <span className="host-verify-prereq-summary mono">
-                    {t('shell.delivery.hostVerifyPrereqSummary', {
-                      met: hostApplicability.prerequisites.filter((item) => item.satisfied).length,
-                      total: hostApplicability.prerequisites.length,
-                    })}
-                  </span>
                 </div>
                 <ul className="host-verify-prereq-list" data-testid="host-verify-prerequisites">
                   {hostApplicability.prerequisites.map((item) => (
@@ -632,20 +632,18 @@ export function IntegrationDelivery({
                   ))}
                 </ul>
                 <div className="host-verify-applicability-actions">
-                  <button
-                    type="button"
-                    className={
-                      buildOrVerifySucceeded
-                        ? 'delivery-testbench-cta'
-                        : 'primary-button delivery-testbench-cta'
-                    }
-                    data-testid="host-verify-open-testbench"
-                    onClick={() => controller.openDocument({ kind: 'testbench' })}
-                  >
-                    <Cpu size={iconSize.inline} aria-hidden="true" />
-                    <span>{t('action.openTestbench')}</span>
-                    <ArrowRight size={iconSize.inline} aria-hidden="true" />
-                  </button>
+                  {!buildOrVerifySucceeded ? (
+                    <button
+                      type="button"
+                      className="primary-button delivery-testbench-cta"
+                      data-testid="host-verify-open-testbench"
+                      onClick={() => controller.openDocument({ kind: 'testbench' })}
+                    >
+                      <Cpu size={iconSize.inline} aria-hidden="true" />
+                      <span>{t('action.openTestbench')}</span>
+                      <ArrowRight size={iconSize.inline} aria-hidden="true" />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     data-testid="host-verify-custom-test-docs"

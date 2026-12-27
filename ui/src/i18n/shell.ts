@@ -3,9 +3,10 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.settings.toolMissing':
       '尚未配置执行工具（{{detail, bare}}）：构建与主机验证需要它，配置编辑与源码生成不受影响。',
     'shell.delivery.previewed': '已预览 {{count}} 个文件，尚未写入。',
-    'shell.delivery.generated': '已生成 {{count}} 个文件到 {{directory}}。下一步可构建。',
+    'shell.delivery.generated':
+      '已写入 {{count}} 个生成文件到 {{directory}}（保留既有用户文件）。下一步可构建。',
     'shell.delivery.generatedConfigOnly':
-      '已生成 {{count}} 个纯配置层文件到 {{directory}}，可直接集成至外部工具链。',
+      '已写入 {{count}} 个纯配置层生成文件到 {{directory}}（保留既有用户文件），可直接集成至外部工具链。',
     'shell.delivery.built': '构建完成：{{path}}。下一步可进行主机验证。',
     'shell.delivery.builtCustomProject': '构建完成：{{path}}',
     'shell.delivery.verifyFailed': '主机验证未通过，详见下方日志。',
@@ -210,14 +211,12 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.target': 'ECU 构建目标',
     'shell.delivery.output': '源码输出目录',
     'shell.delivery.metadata': '包含版本化交接元数据',
-    'shell.delivery.withAppTests': '附带应用层单测支架（Mock_Rte + Unity + CTest）',
-    'shell.delivery.withAppTestsHint':
-      '在 generated/test_mocks/ 生成状态型 Mock_Rte 与原版 MIT Unity，并仅首次播种 app/tests/test_app_example.c（后续重生成不覆盖用户测试）。',
+    'shell.delivery.withAppTests': '生成应用单元测试',
+    'shell.delivery.withAppTestsHint': '仅首次生成示例，保留已有测试',
     'shell.delivery.buildDirectory': '构建目录',
     'shell.delivery.buildLog': '构建日志',
     'shell.delivery.behaviorLog': '主机验证日志',
-    'shell.delivery.hostVerifyNotApplicableTitle': '内置主机验证不适用',
-    'shell.delivery.hostVerifyPrereqSummary': '满足 {{met}} / {{total}}',
+    'shell.delivery.hostVerifyPrereqHeading': '适用条件 · 满足 {{met}}/{{total}}',
     'shell.delivery.openCustomTestDocsFailed': '无法打开文档链接：{{detail}}',
     'shell.delivery.externalSdkTitle': '外置芯片 SDK / MCAL 编译接缝',
     'shell.delivery.externalSdkSubtitle':
@@ -657,9 +656,10 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.settings.toolMissing':
       'Execution tools are not configured ({{detail, bare}}). Build and host verification need them; configuration editing and source generation are unaffected.',
     'shell.delivery.previewed': 'Previewed {{count}} files; nothing written yet.',
-    'shell.delivery.generated': 'Generated {{count}} files in {{directory}}. Next, build.',
+    'shell.delivery.generated':
+      'Wrote {{count}} emitted files to {{directory}} (existing user files preserved). Next, build.',
     'shell.delivery.generatedConfigOnly':
-      'Generated {{count}} config-only (GenData) files in {{directory}}, ready for external toolchain integration.',
+      'Wrote {{count}} config-only files to {{directory}} (existing user files preserved), ready for external toolchain integration.',
     'shell.delivery.built': 'Build complete: {{path}}. Next, verify on host.',
     'shell.delivery.builtCustomProject': 'Build complete: {{path}}',
     'shell.delivery.verifyFailed': 'Host verification failed; see the log below.',
@@ -874,14 +874,12 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.target': 'ECU build target',
     'shell.delivery.output': 'Source output directory',
     'shell.delivery.metadata': 'Include versioned handoff metadata',
-    'shell.delivery.withAppTests': 'Include app unit test scaffold (Mock_Rte + Unity + CTest)',
-    'shell.delivery.withAppTestsHint':
-      'Generates stateful Mock_Rte and pinned MIT Unity under generated/test_mocks/, and seeds app/tests/test_app_example.c once without overwriting existing user tests.',
+    'shell.delivery.withAppTests': 'Generate app unit tests',
+    'shell.delivery.withAppTestsHint': 'Creates an example once and keeps existing tests.',
     'shell.delivery.buildDirectory': 'Build directory',
     'shell.delivery.buildLog': 'Build log',
     'shell.delivery.behaviorLog': 'Host verification log',
-    'shell.delivery.hostVerifyNotApplicableTitle': 'Built-in host verification not applicable',
-    'shell.delivery.hostVerifyPrereqSummary': '{{met}} / {{total}} met',
+    'shell.delivery.hostVerifyPrereqHeading': 'Prerequisites · {{met}}/{{total}} met',
     'shell.delivery.openCustomTestDocsFailed': 'Could not open documentation: {{detail}}',
     'shell.delivery.externalSdkTitle': 'External Chip SDK / MCAL Build Seam',
     'shell.delivery.externalSdkSubtitle':

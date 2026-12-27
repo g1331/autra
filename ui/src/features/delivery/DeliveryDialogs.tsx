@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import type { Text, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import type { GenerationPreview } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { CopyText, Dialog, TextSnapshot } from '../../shared/ui/Dialog';
 import { Disclosure } from '../../shared/ui/Primitives';
@@ -249,72 +251,83 @@ export function renderSavePreview(
   return null;
 }
 
-export function renderGenerationPreview(
-  c: Pick<
-    Workbench,
-    | 'buildTarget'
-    | 'busy'
-    | 'cancelOperation'
-    | 'deliveryMode'
-    | 'generateEcu'
-    | 'generationKind'
-    | 'generationPreview'
-    | 'generationPreviewPath'
-    | 'notice'
-    | 'previewEcu'
-    | 'readGenerationPreviewFile'
-    | 'setGenerationPreview'
-    | 'setGenerationPreviewPath'
-  >,
-  locale: ReturnType<typeof useLocale>,
-) {
+type GenerationPreviewController = Pick<
+  Workbench,
+  | 'buildTarget'
+  | 'busy'
+  | 'cancelOperation'
+  | 'deliveryMode'
+  | 'generateEcu'
+  | 'generationKind'
+  | 'generationPreview'
+  | 'generationPreviewPath'
+  | 'notice'
+  | 'previewEcu'
+  | 'readGenerationPreviewFile'
+  | 'setGenerationPreview'
+  | 'setGenerationPreviewPath'
+>;
+
+function GenerationPreviewDialog({
+  c,
+  preview,
+  locale,
+}: {
+  c: GenerationPreviewController;
+  preview: GenerationPreview;
+  locale: ReturnType<typeof useLocale>;
+}) {
   const { t } = locale;
+  const [invalidatedPreview, setInvalidatedPreview] = useState<GenerationPreview | null>(null);
+  const noticeStale =
+    c.notice?.tone === 'error' &&
+    (containsStalePreviewKey(c.notice.text) || containsStalePreviewKey(c.notice.detail));
+  if (noticeStale && invalidatedPreview !== preview) {
+    setInvalidatedPreview(preview);
+  }
+  const previewStale = invalidatedPreview === preview;
   const busy = { busy: c.busy, onCancelBusy: c.cancelOperation };
-  if (c.generationPreview) {
-    const preview = c.generationPreview;
-    const file =
-      preview.files.find((item) => item.path === c.generationPreviewPath) ?? preview.files[0];
-    const close = () => c.setGenerationPreview(null);
-    const outputDir = displayPath(preview.outputDirectory);
-    const configOnly = c.deliveryMode === 'config-only';
-    const counts = summarizeGenerationPreviewFiles(preview.files);
-    const targetName = configOnly ? t('shell.delivery.modeConfigOnly') : targetLabel(c.buildTarget);
-    const previewStale =
-      c.notice?.tone === 'error' &&
-      (containsStalePreviewKey(c.notice.text) || containsStalePreviewKey(c.notice.detail));
-    const hasRemovalsOrPreserved = counts.removed > 0 || counts.preserved > 0;
-    return (
-      <Dialog
-        size="preview"
-        className="preview-split-dialog"
-        {...busy}
-        notice={c.notice}
-        title={
-          c.generationKind === 'handoff'
-            ? t('workflow.generation.handoffTitle')
-            : configOnly
-              ? t('workflow.generation.configOnlyTitle')
-              : t('workflow.generation.title')
-        }
-        onClose={close}
-        footer={
-          <>
-            <span data-testid="gen-preview-footer-summary">
-              {hasRemovalsOrPreserved
-                ? t('workflow.generation.modeSwitchSummary', {
-                    resulting: counts.resulting,
-                    added: counts.added,
-                    modified: counts.modified,
-                    removed: counts.removed,
-                    preserved: counts.preserved,
-                    target: targetName,
-                  })
-                : t('workflow.generation.writeSummary', {
-                    count: preview.files.length,
-                    directory: outputDir,
-                    target: targetName,
-                  })}
-            </span>
+  const file =
+    preview.files.find((item) => item.path === c.generationPreviewPath) ?? preview.files[0];
+  const close = () => c.setGenerationPreview(null);
+  const outputDir = displayPath(preview.outputDirectory);
+  const configOnly = c.deliveryMode === 'config-only';
+  const counts = summarizeGenerationPreviewFiles(preview.files);
+  const targetName = configOnly ? t('shell.delivery.modeConfigOnly') : targetLabel(c.buildTarget);
+  const hasRemovalsOrPreserved = counts.removed > 0 || counts.preserved > 0;
+  return (
+    <Dialog
+      size="preview"
+      className="preview-split-dialog"
+      {...busy}
+      notice={c.notice}
+      title={
+        c.generationKind === 'handoff'
+          ? t('workflow.generation.handoffTitle')
+          : configOnly
+            ? t('workflow.generation.configOnlyTitle')
+            : t('workflow.generation.title')
+      }
+      onClose={close}
+      footer={
+        <>
+          <span className="gen-footer-summary" data-testid="gen-preview-footer-summary">
+            {hasRemovalsOrPreserved
+              ? t('workflow.generation.modeSwitchSummary', {
+                  resulting: counts.resulting,
+                  added: counts.added,
+                  modified: counts.modified,
+                  removed: counts.removed,
+                  preserved: counts.preserved,
+                  target: targetName,
+                })
+              : t('workflow.generation.writeSummary', {
+                  count: preview.files.length,
+                  directory: outputDir,
+                  target: targetName,
+                })}
+          </span>
+          <div className="gen-footer-actions">
             <button type="button" disabled={Boolean(c.busy)} onClick={close}>
               {t('action.cancel')}
             </button>
@@ -342,29 +355,40 @@ export function renderGenerationPreview(
                 ? t('action.confirmExport')
                 : t('action.confirmGenerate')}
             </button>
-          </>
-        }
-      >
-        <div className="preview-banner">
-          <span className="preview-banner-main mono" title={outputDir}>
-            {outputDir}
-          </span>
-          <p className="preview-banner-note">
-            {configOnly
-              ? t('workflow.generation.configOnlyExplanation')
-              : t('workflow.generation.explanation')}
-          </p>
-        </div>
-        <GenerationPreviewViewer
-          files={preview.files}
-          selectedPath={file?.path ?? ''}
-          onSelectPath={c.setGenerationPreviewPath}
-          outputDirectory={preview.outputDirectory}
-          revision={preview.revision}
-          onLoadFileContent={c.readGenerationPreviewFile}
-        />
-      </Dialog>
-    );
+          </div>
+        </>
+      }
+    >
+      <div className="preview-banner">
+        <span className="preview-banner-main mono" title={outputDir}>
+          {outputDir}
+        </span>
+        <p className="preview-banner-note">
+          {configOnly
+            ? t('workflow.generation.configOnlyExplanation')
+            : t('workflow.generation.explanation')}
+        </p>
+      </div>
+      <GenerationPreviewViewer
+        files={preview.files}
+        selectedPath={file?.path ?? ''}
+        onSelectPath={c.setGenerationPreviewPath}
+        outputDirectory={preview.outputDirectory}
+        revision={preview.revision}
+        onLoadFileContent={c.readGenerationPreviewFile}
+        onPreviewInvalidated={() => setInvalidatedPreview(preview)}
+        onRepreview={() => void c.previewEcu()}
+      />
+    </Dialog>
+  );
+}
+
+export function renderGenerationPreview(
+  c: GenerationPreviewController,
+  locale: ReturnType<typeof useLocale>,
+) {
+  if (c.generationPreview) {
+    return <GenerationPreviewDialog c={c} preview={c.generationPreview} locale={locale} />;
   }
   return null;
 }

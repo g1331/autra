@@ -167,12 +167,19 @@ pub(crate) struct HistoryOutcome {
     pub label: autosar_config_core::LocalizedText,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct VerifiedGenerationPreview {
+    pub output_directory: PathBuf,
+    pub readable_paths: std::collections::BTreeSet<String>,
+}
+
 pub(super) struct Session {
     pub workspace: Option<Arc<Workspace>>,
     pub tools: Option<Arc<ExecutionSettings>>,
     pub target: BuildTarget,
     pub delivery_mode: DeliveryMode,
     pub with_app_tests: bool,
+    pub(crate) last_generation_preview: Option<VerifiedGenerationPreview>,
     settings: Settings,
     settings_bytes: Option<Vec<u8>>,
     settings_error: Option<autosar_config_core::LocalizedText>,
@@ -193,6 +200,7 @@ impl Session {
 
     pub fn invalidate(&mut self) -> Result<(), autosar_config_core::LocalizedText> {
         self.revision = self.next_revision()?;
+        self.last_generation_preview = None;
         Ok(())
     }
 }
@@ -311,6 +319,7 @@ impl AppState {
                 target,
                 delivery_mode: DeliveryMode::StandaloneVirtualEcu,
                 with_app_tests: false,
+                last_generation_preview: None,
                 settings,
                 settings_bytes: bytes,
                 settings_error,
@@ -513,6 +522,97 @@ impl AppState {
             .ok_or_else(|| {
                 autosar_config_core::product_message!("backend.workbench.settings_parent_missing")
             })
+    }
+
+    pub fn record_generation_preview(
+        &self,
+        session: &mut Session,
+        preview: &autosar_config_core::GenerationPreview,
+    ) {
+        let readable_paths = preview
+            .files
+            .iter()
+            .filter(|file| file.status == "removed" || file.status == "preserved")
+            .map(|file| file.path.clone())
+            .collect();
+        let normalized_dir = autosar_config_core::generator::normalize_output_path(Path::new(
+            &preview.output_directory,
+        ))
+        .unwrap_or_else(|_| PathBuf::from(&preview.output_directory));
+        session.last_generation_preview = Some(VerifiedGenerationPreview {
+            output_directory: normalized_dir,
+            readable_paths,
+        });
+    }
+
+    pub fn clear_generation_preview(&self, session: &mut Session) {
+        session.last_generation_preview = None;
+    }
+
+    /// Read-only preview file inspection checked against workspace fingerprint
+    /// without reserving the exclusive `active_operation` slot.
+    pub fn read_verified_preview_file<T>(
+        &self,
+        fingerprint: &str,
+        action: impl FnOnce(
+            Option<&VerifiedGenerationPreview>,
+        ) -> Result<T, autosar_config_core::LocalizedText>,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
+        let cached = {
+            let session = self.session.lock();
+            self.check(&session, fingerprint)?;
+            if session.workspace.is_none() {
+                return Err(autosar_config_core::product_message!(
+                    "backend.workbench.workspace_required"
+                ));
+            }
+            session.last_generation_preview.clone()
+        };
+        let value = action(cached.as_ref())?;
+        let session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        Ok(Reply {
+            value,
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    /// Captures a checked read-only delivery snapshot without acquiring native
+    /// execution tools or reserving the exclusive `active_operation` slot.
+    pub fn read_delivery_snapshot(
+        &self,
+        fingerprint: &str,
+    ) -> Result<Snapshot, autosar_config_core::LocalizedText> {
+        let session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        if session.workspace.is_none() {
+            return Err(autosar_config_core::product_message!(
+                "backend.workbench.workspace_required"
+            ));
+        }
+        Ok(Snapshot {
+            workspace: session.workspace.clone(),
+            tools: session.tools.clone(),
+            target: session.target,
+            delivery_mode: session.delivery_mode,
+            with_app_tests: session.with_app_tests,
+            fingerprint: self.fingerprint(&session),
+        })
+    }
+
+    pub fn reply_read_only<T>(
+        &self,
+        fingerprint: &str,
+        value: T,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
+        let session = self.session.lock();
+        self.check(&session, fingerprint)?;
+        Ok(Reply {
+            value,
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
     }
 
     pub fn read_workspace<T>(

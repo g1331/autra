@@ -9,15 +9,17 @@ import {
   FolderTree,
   List,
   LoaderCircle,
+  RefreshCw,
   ShieldCheck,
   Trash2,
   TriangleAlert,
   UnfoldVertical,
 } from 'lucide-react';
-import { useLocale } from '../../i18n';
+import { i18n, useLocale } from '../../i18n';
 import type { GenerationPreview, GenerationPreviewFileContent } from '../../ipc/types';
 import { CollapsiblePanel } from '../../shared/ui/Collapsible';
 import { CopyText } from '../../shared/ui/CopyText';
+import { Disclosure } from '../../shared/ui/Primitives';
 import { VirtualCodeViewer } from '../../shared/ui/VirtualCodeViewer';
 import { errorText } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
@@ -147,15 +149,61 @@ function formatByteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
-function normalizeSlashPath(path: string): string {
-  return path.replace(/\\/g, '/').replace(/^\/+/, '');
+type ScopedLazyCache = {
+  scope: string;
+  entries: Record<string, LazyContentEntry>;
+};
+
+const MAX_LAZY_CACHE_ENTRIES = 64;
+
+function splitPreviewPathSegments(path: string): string[] {
+  const trimmed = path.replace(/^\/+/, '');
+  // Preserve literal backslashes inside Unix filenames when forward slashes are
+  // already present, while normalizing legacy Windows-only relative paths.
+  const normalized =
+    !trimmed.includes('/') && trimmed.includes('\\') ? trimmed.replace(/\\/g, '/') : trimmed;
+  return normalized.split('/').filter(Boolean);
 }
 
 function splitDirAndBase(path: string): { dir: string; base: string } {
-  const normalized = normalizeSlashPath(path);
-  const idx = normalized.lastIndexOf('/');
-  if (idx === -1) return { dir: '', base: normalized };
-  return { dir: normalized.slice(0, idx), base: normalized.slice(idx + 1) };
+  const segments = splitPreviewPathSegments(path);
+  if (segments.length <= 1) return { dir: '', base: segments[0] ?? path };
+  return {
+    dir: segments.slice(0, -1).join('/'),
+    base: segments[segments.length - 1],
+  };
+}
+
+function splitMiddleEllipsisName(name: string): { stem: string; tail: string } | null {
+  if (name.length <= 14) return null;
+  const dotIdx = name.lastIndexOf('.');
+  const extLen = dotIdx > 0 ? name.length - dotIdx : 0;
+  const tailLen = extLen > 0 && extLen <= 6 ? extLen + 4 : 6;
+  if (name.length <= tailLen + 4) return null;
+  return {
+    stem: name.slice(0, name.length - tailLen),
+    tail: name.slice(name.length - tailLen),
+  };
+}
+
+function renderFileName(name: string) {
+  const split = splitMiddleEllipsisName(name);
+  if (!split) {
+    return <span className="gen-file-name mono">{name}</span>;
+  }
+  return (
+    <span className="gen-file-name is-middle-ellipsis mono">
+      <span className="gen-file-stem">{split.stem}</span>
+      <span className="gen-file-tail">{split.tail}</span>
+    </span>
+  );
+}
+
+function originDisplayLabel(owner: string | null | undefined, fallback: string): string {
+  if (!owner) return fallback;
+  const key = `workflow.generation.origin.${owner}`;
+  if (i18n.exists(key)) return i18n.t(key);
+  return ownerLabel(owner);
 }
 
 function buildFileTree(files: readonly GenerationPreviewFile[]): TreeEntryNode[] {
@@ -174,8 +222,7 @@ function buildFileTree(files: readonly GenerationPreviewFile[]): TreeEntryNode[]
   };
 
   for (const file of files) {
-    const normalized = normalizeSlashPath(file.path);
-    const segments = normalized.split('/').filter(Boolean);
+    const segments = splitPreviewPathSegments(file.path);
     if (segments.length === 0) continue;
     let current = root;
     for (let i = 0; i < segments.length - 1; i++) {
@@ -365,6 +412,10 @@ export type GenerationPreviewViewerProps = {
   revision?: string;
   /** On-demand reader for removed / preserved files not eagerly loaded in inspect_prepared. */
   onLoadFileContent?: (path: string) => Promise<GenerationPreviewFileContent>;
+  /** Called when an on-demand read discovers a previewed file has disappeared on disk. */
+  onPreviewInvalidated?: (reason: 'missing', path: string) => void;
+  /** Optional re-preview action surfaced inline when a file is missing on disk. */
+  onRepreview?: () => void;
   /** Optional diff budget override for unit testing degradation behavior. */
   diffOptions?: ComputeDiffOptions;
 };
@@ -376,6 +427,8 @@ export function GenerationPreviewViewer({
   outputDirectory = '',
   revision = '',
   onLoadFileContent,
+  onPreviewInvalidated,
+  onRepreview,
   diffOptions,
 }: GenerationPreviewViewerProps) {
   const { t, text } = useLocale();
@@ -387,13 +440,46 @@ export function GenerationPreviewViewer({
   const [expandedGapsByFile, setExpandedGapsByFile] = useState<Record<string, ReadonlySet<string>>>(
     {},
   );
-  const [lazyCache, setLazyCache] = useState<Record<string, LazyContentEntry>>({});
-  const inFlightKeysRef = useRef<Set<string>>(new Set());
+  const previewScope = `${outputDirectory}\0${revision}`;
+  const [lazyCache, setLazyCache] = useState<ScopedLazyCache>(() => ({
+    scope: previewScope,
+    entries: {},
+  }));
+  const [transientError, setTransientError] = useState<{ key: string; detail: string } | null>(
+    null,
+  );
+  const [retryCounter, setRetryCounter] = useState(0);
+  const activeRequestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const onPreviewInvalidatedRef = useRef(onPreviewInvalidated);
+  const onLoadFileContentRef = useRef(onLoadFileContent);
+  const textRef = useRef(text);
+
+  useEffect(() => {
+    onPreviewInvalidatedRef.current = onPreviewInvalidated;
+    onLoadFileContentRef.current = onLoadFileContent;
+    textRef.current = text;
+  }, [onPreviewInvalidated, onLoadFileContent, text]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const counts = useMemo(() => summarizeGenerationPreviewFiles(files), [files]);
 
+  const effectiveFilter: FileFilter = useMemo(() => {
+    if (fileFilter === 'added' && counts.added === 0) return 'all';
+    if (fileFilter === 'modified' && counts.modified === 0) return 'all';
+    if (fileFilter === 'removed' && counts.removed === 0) return 'all';
+    if (fileFilter === 'preserved' && counts.preserved === 0) return 'all';
+    return fileFilter;
+  }, [fileFilter, counts]);
+
   const filteredFiles = useMemo(() => {
-    switch (fileFilter) {
+    switch (effectiveFilter) {
       case 'changed':
         return files.filter(isGenerationFileChanged);
       case 'added':
@@ -407,7 +493,7 @@ export function GenerationPreviewViewer({
       default:
         return files;
     }
-  }, [files, fileFilter]);
+  }, [files, effectiveFilter]);
 
   const treeEntries = useMemo(() => buildFileTree(filteredFiles), [filteredFiles]);
 
@@ -416,11 +502,22 @@ export function GenerationPreviewViewer({
     [filteredFiles, selectedPath],
   );
   const activeCategory = activeFile ? classifyGenerationFile(activeFile) : null;
-  const activeCacheKey = activeFile ? `${outputDirectory}\0${revision}\0${activeFile.path}` : '';
-  const activeLazyEntry = activeCacheKey ? lazyCache[activeCacheKey] : undefined;
+  const activeCacheKey = activeFile ? `${previewScope}\0${activeFile.path}` : '';
+  const scopedEntries = lazyCache.scope === previewScope ? lazyCache.entries : {};
+  const activeLoadedEntry = activeCacheKey ? scopedEntries[activeCacheKey] : undefined;
+  const activeTransientError =
+    transientError && transientError.key === activeCacheKey ? transientError : null;
+  const activeLazyEntry = useMemo<LazyContentEntry | undefined>(
+    () =>
+      activeLoadedEntry ??
+      (activeTransientError ? { state: 'error', detail: activeTransientError.detail } : undefined),
+    [activeLoadedEntry, activeTransientError],
+  );
+  const activeFilePath = activeFile?.path ?? '';
+  const hasLazyLoader = Boolean(onLoadFileContent);
   const needsLazyLoad = Boolean(
     activeFile &&
-    onLoadFileContent &&
+    hasLazyLoader &&
     (activeCategory === 'removed' || activeCategory === 'preserved') &&
     activeFile.before === null &&
     activeFile.after === null,
@@ -428,27 +525,60 @@ export function GenerationPreviewViewer({
   const isLazyLoading = needsLazyLoad && !activeLazyEntry;
 
   // On-demand single-file load strictly for the currently selected removed or preserved file.
+  // Transient errors are NEVER cached across selections and late responses from superseded
+  // selections are discarded cleanly via request sequence tracking. Callback refs prevent
+  // unrelated parent re-renders (e.g. capabilities updates) from cancelling an in-flight read.
   useEffect(() => {
-    if (!needsLazyLoad || !activeFile || !onLoadFileContent || activeLazyEntry) return;
-    const key = activeCacheKey;
-    if (inFlightKeysRef.current.has(key)) return;
+    const loader = onLoadFileContentRef.current;
+    if (!needsLazyLoad || !activeFilePath || !loader || activeLoadedEntry) return;
+    if (activeTransientError) return;
 
-    const pathToRead = activeFile.path;
-    inFlightKeysRef.current.add(key);
-    void onLoadFileContent(pathToRead).then(
+    const seq = ++activeRequestSeqRef.current;
+    const scope = previewScope;
+    const key = activeCacheKey;
+    const pathToRead = activeFilePath;
+    let cancelled = false;
+
+    void loader(pathToRead).then(
       (result) => {
-        inFlightKeysRef.current.delete(key);
-        setLazyCache((prev) => ({ ...prev, [key]: { state: 'loaded', result } }));
+        if (cancelled || !mountedRef.current || activeRequestSeqRef.current !== seq) return;
+        setTransientError((prev) => (prev?.key === key ? null : prev));
+        setLazyCache((prev) => {
+          const base = prev.scope === scope ? { ...prev.entries } : {};
+          const keys = Object.keys(base);
+          if (keys.length >= MAX_LAZY_CACHE_ENTRIES && !(key in base)) {
+            delete base[keys[0]];
+          }
+          base[key] = { state: 'loaded', result };
+          return { scope, entries: base };
+        });
+        if (result.status === 'missing') {
+          onPreviewInvalidatedRef.current?.('missing', pathToRead);
+        }
       },
       (err) => {
-        inFlightKeysRef.current.delete(key);
-        setLazyCache((prev) => ({
-          ...prev,
-          [key]: { state: 'error', detail: text(errorText(err)) },
-        }));
+        if (cancelled || !mountedRef.current || activeRequestSeqRef.current !== seq) return;
+        setTransientError({ key, detail: textRef.current(errorText(err)) });
       },
     );
-  }, [needsLazyLoad, activeFile, activeCacheKey, activeLazyEntry, onLoadFileContent, text]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    needsLazyLoad,
+    activeFilePath,
+    previewScope,
+    activeCacheKey,
+    activeLoadedEntry,
+    activeTransientError,
+    retryCounter,
+  ]);
+
+  const retryActiveLazyLoad = () => {
+    if (!activeCacheKey) return;
+    setTransientError(null);
+    setRetryCounter((count) => count + 1);
+  };
 
   const effectiveBefore = useMemo(() => {
     if (!activeFile) return null;
@@ -574,12 +704,13 @@ export function GenerationPreviewViewer({
           className="ghost-button gen-file-row"
           style={{ paddingLeft: `${22 + depth * 12}px` }}
           aria-current={selected ? 'true' : undefined}
+          aria-label={`${node.file.path} · ${fileStatusLabel(node.file.status)}`}
           title={node.file.path}
           data-file-path={node.file.path}
           onClick={() => onSelectPath(node.file.path)}
         >
           <FileCode2 size={iconSize.inline} className="gen-file-icon" aria-hidden="true" />
-          <span className="gen-file-name mono">{node.name}</span>
+          {renderFileName(node.name)}
           <span className={`gen-status-pill ${statusToneClass(node.file.status)}`}>
             {fileStatusLabel(node.file.status)}
           </span>
@@ -661,12 +792,83 @@ export function GenerationPreviewViewer({
     }
 
     if (activeCategory === 'preserved') {
+      const preservedBannerKey = activeFile.path.startsWith('app/')
+        ? 'workflow.generation.preservedBanner'
+        : 'workflow.generation.preservedExistingBanner';
+      if (activeLazyEntry?.state === 'error') {
+        return (
+          <div className="gen-source-wrap">
+            <div className="gen-degraded-card" data-testid="gen-lazy-error">
+              <TriangleAlert size={iconSize.control} aria-hidden="true" />
+              <div className="gen-degraded-body">
+                <p>{t('workflow.generation.lazyLoadFailed', { detail: activeLazyEntry.detail })}</p>
+                <button type="button" data-testid="gen-lazy-retry" onClick={retryActiveLazyLoad}>
+                  <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                  {t('action.retryRead')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+      if (activeLazyEntry?.state === 'loaded' && activeLazyEntry.result.status === 'missing') {
+        return (
+          <div className="gen-source-wrap">
+            <div className="gen-degraded-card" role="status" data-testid="gen-preserved-missing">
+              <TriangleAlert size={iconSize.control} aria-hidden="true" />
+              <div className="gen-degraded-body">
+                <p>{t('workflow.generation.removedMissingOnDisk')}</p>
+                {onRepreview ? (
+                  <button type="button" data-testid="gen-missing-repreview" onClick={onRepreview}>
+                    <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                    {t('action.repreviewSource')}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        );
+      }
+      if (activeLazyEntry?.state === 'loaded' && activeLazyEntry.result.status === 'binary') {
+        return (
+          <div className="gen-source-wrap">
+            <div className="gen-status-banner is-preserved" data-testid="gen-preserved-banner">
+              <ShieldCheck size={iconSize.inline} aria-hidden="true" />
+              <span>{t(preservedBannerKey)}</span>
+            </div>
+            <div className="gen-empty-card" data-testid="gen-preserved-binary">
+              <p className="diff-empty">
+                {t('workflow.generation.preservedBinary', {
+                  size: formatByteSize(activeLazyEntry.result.byteSize),
+                })}
+              </p>
+            </div>
+          </div>
+        );
+      }
+      if (activeLazyEntry?.state === 'loaded' && activeLazyEntry.result.status === 'too_large') {
+        return (
+          <div className="gen-source-wrap">
+            <div className="gen-status-banner is-preserved" data-testid="gen-preserved-banner">
+              <ShieldCheck size={iconSize.inline} aria-hidden="true" />
+              <span>{t(preservedBannerKey)}</span>
+            </div>
+            <div className="gen-empty-card" data-testid="gen-preserved-too-large">
+              <p className="diff-empty">
+                {t('workflow.generation.preservedTooLarge', {
+                  size: formatByteSize(activeLazyEntry.result.byteSize),
+                })}
+              </p>
+            </div>
+          </div>
+        );
+      }
       const preservedText = effectiveAfter ?? effectiveBefore;
       return (
         <div className="gen-source-wrap">
           <div className="gen-status-banner is-preserved" data-testid="gen-preserved-banner">
             <ShieldCheck size={iconSize.inline} aria-hidden="true" />
-            <span>{t('workflow.generation.preservedBanner')}</span>
+            <span>{t(preservedBannerKey)}</span>
           </div>
           {preservedText !== null ? (
             <VirtualCodeViewer
@@ -707,14 +909,14 @@ export function GenerationPreviewViewer({
       if (activeLazyEntry?.state === 'error') {
         return (
           <div className="gen-source-wrap">
-            <div className="gen-status-banner is-removed" data-testid="gen-removed-banner">
-              <Trash2 size={iconSize.inline} aria-hidden="true" />
-              <span>{t('workflow.generation.removedBanner')}</span>
-            </div>
             <div className="gen-degraded-card" data-testid="gen-lazy-error">
               <TriangleAlert size={iconSize.control} aria-hidden="true" />
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.lazyLoadFailed', { detail: activeLazyEntry.detail })}</p>
+                <button type="button" data-testid="gen-lazy-retry" onClick={retryActiveLazyLoad}>
+                  <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                  {t('action.retryRead')}
+                </button>
               </div>
             </div>
           </div>
@@ -759,14 +961,16 @@ export function GenerationPreviewViewer({
         if (loaded.status === 'missing') {
           return (
             <div className="gen-source-wrap">
-              <div className="gen-status-banner is-removed" data-testid="gen-removed-banner">
-                <Trash2 size={iconSize.inline} aria-hidden="true" />
-                <span>{t('workflow.generation.removedBanner')}</span>
-              </div>
               <div className="gen-degraded-card" role="status" data-testid="gen-removed-missing">
                 <TriangleAlert size={iconSize.control} aria-hidden="true" />
                 <div className="gen-degraded-body">
                   <p>{t('workflow.generation.removedMissingOnDisk')}</p>
+                  {onRepreview ? (
+                    <button type="button" data-testid="gen-missing-repreview" onClick={onRepreview}>
+                      <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                      {t('action.repreviewSource')}
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -962,7 +1166,7 @@ export function GenerationPreviewViewer({
           <button
             type="button"
             className="gen-filter-chip"
-            aria-pressed={fileFilter === 'all'}
+            aria-pressed={effectiveFilter === 'all'}
             data-testid="gen-filter-all"
             onClick={() => setFileFilter('all')}
           >
@@ -971,7 +1175,7 @@ export function GenerationPreviewViewer({
           <button
             type="button"
             className="gen-filter-chip"
-            aria-pressed={fileFilter === 'changed'}
+            aria-pressed={effectiveFilter === 'changed'}
             data-testid="gen-filter-changed"
             onClick={() => setFileFilter('changed')}
           >
@@ -981,7 +1185,7 @@ export function GenerationPreviewViewer({
             <button
               type="button"
               className="gen-filter-chip is-added"
-              aria-pressed={fileFilter === 'added'}
+              aria-pressed={effectiveFilter === 'added'}
               data-testid="gen-filter-added"
               onClick={() => setFileFilter('added')}
             >
@@ -992,7 +1196,7 @@ export function GenerationPreviewViewer({
             <button
               type="button"
               className="gen-filter-chip is-changed"
-              aria-pressed={fileFilter === 'modified'}
+              aria-pressed={effectiveFilter === 'modified'}
               data-testid="gen-filter-modified"
               onClick={() => setFileFilter('modified')}
             >
@@ -1003,7 +1207,7 @@ export function GenerationPreviewViewer({
             <button
               type="button"
               className="gen-filter-chip is-removed"
-              aria-pressed={fileFilter === 'removed'}
+              aria-pressed={effectiveFilter === 'removed'}
               data-testid="gen-filter-removed"
               onClick={() => setFileFilter('removed')}
             >
@@ -1014,7 +1218,7 @@ export function GenerationPreviewViewer({
             <button
               type="button"
               className="gen-filter-chip is-preserved"
-              aria-pressed={fileFilter === 'preserved'}
+              aria-pressed={effectiveFilter === 'preserved'}
               data-testid="gen-filter-preserved"
               onClick={() => setFileFilter('preserved')}
             >
@@ -1074,6 +1278,7 @@ export function GenerationPreviewViewer({
                     type="button"
                     className="ghost-button gen-list-row"
                     aria-current={selected ? 'true' : undefined}
+                    aria-label={`${item.path} · ${fileStatusLabel(item.status)}`}
                     title={item.path}
                     data-file-path={item.path}
                     onClick={() => onSelectPath(item.path)}
@@ -1084,7 +1289,7 @@ export function GenerationPreviewViewer({
                       aria-hidden="true"
                     />
                     <span className="gen-list-main">
-                      <span className="gen-file-name mono">{base}</span>
+                      {renderFileName(base)}
                       {dir ? <span className="gen-list-dir mono">{dir}</span> : null}
                     </span>
                     <span className={`gen-status-pill ${statusToneClass(item.status)}`}>
@@ -1145,28 +1350,41 @@ export function GenerationPreviewViewer({
                     ) : null}
                   </div>
                 </div>
-                <dl className="preview-file-meta-dl">
-                  <div className="preview-file-meta-item">
-                    <dt>{t('workflow.generation.owner')}</dt>
-                    <dd>
-                      {activeFile.owner
-                        ? ownerLabel(activeFile.owner)
-                        : t('workflow.generation.backendUnavailable')}
-                    </dd>
-                  </div>
-                  <div className="preview-file-meta-item">
-                    <dt>{t('workflow.generation.producer')}</dt>
-                    <dd className="mono">
-                      {activeFile.producerId ?? t('workflow.generation.backendUnavailable')}
-                    </dd>
-                  </div>
-                  {activeFile.snapshotOf ? (
+                <div className="gen-file-meta-row">
+                  <dl className="preview-file-meta-dl">
                     <div className="preview-file-meta-item">
-                      <dt>{t('workflow.generation.snapshotSource')}</dt>
-                      <dd className="mono">{activeFile.snapshotOf}</dd>
+                      <dt>{t('workflow.generation.fileOrigin')}</dt>
+                      <dd data-testid="gen-file-origin">
+                        {originDisplayLabel(
+                          activeFile.owner,
+                          t('workflow.generation.backendUnavailable'),
+                        )}
+                      </dd>
                     </div>
+                  </dl>
+                  {activeFile.producerId || activeFile.snapshotOf ? (
+                    <Disclosure
+                      variant="inline"
+                      className="gen-tech-details"
+                      label={t('workflow.generation.technicalDetails')}
+                    >
+                      <dl className="preview-file-meta-dl gen-tech-details-dl">
+                        {activeFile.producerId ? (
+                          <div className="preview-file-meta-item">
+                            <dt>{t('workflow.generation.producer')}</dt>
+                            <dd className="mono">{activeFile.producerId}</dd>
+                          </div>
+                        ) : null}
+                        {activeFile.snapshotOf ? (
+                          <div className="preview-file-meta-item">
+                            <dt>{t('workflow.generation.snapshotSource')}</dt>
+                            <dd className="mono">{activeFile.snapshotOf}</dd>
+                          </div>
+                        ) : null}
+                      </dl>
+                    </Disclosure>
                   ) : null}
-                </dl>
+                </div>
               </div>
               {renderStageBody()}
             </>

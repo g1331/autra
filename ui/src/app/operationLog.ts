@@ -2,7 +2,7 @@ import type { Text } from '../i18n';
 
 export type OperationLogEntry = {
   command: string;
-  outcome: 'done' | 'failed';
+  outcome: 'done' | 'failed' | 'not_applicable';
   detail: Text | null;
 };
 
@@ -39,7 +39,10 @@ export function isSilentOperationCommand(command: string): boolean {
  * Activity Log filter (F9): record user-initiated side-effect actions and real failures,
  * while suppressing internal read-only queries and background projections.
  */
-export function shouldRecordOperationLog(command: string, outcome: 'done' | 'failed'): boolean {
+export function shouldRecordOperationLog(
+  command: string,
+  outcome: 'done' | 'failed' | 'not_applicable',
+): boolean {
   if (outcome === 'failed') return true;
   return !isSilentOperationCommand(command);
 }

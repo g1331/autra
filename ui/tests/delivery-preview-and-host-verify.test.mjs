@@ -3,8 +3,29 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+
+const nativeMock = vi.hoisted(() => ({
+  invoke: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: nativeMock.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+    destroy: vi.fn().mockResolvedValue(undefined),
+  }),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), confirm: vi.fn() }));
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
 
 import { previewLanguage, message, translate } from '../src/i18n';
 import { renderGenerationPreview } from '../src/features/delivery/DeliveryDialogs';
@@ -14,15 +35,23 @@ import {
   summarizeGenerationPreviewFiles,
 } from '../src/features/delivery/GenerationPreviewViewer';
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
-import { createDeliveryActions } from '../src/features/delivery/deliveryActions';
+import {
+  CUSTOM_TEST_DOCS_URL,
+  createDeliveryActions,
+} from '../src/features/delivery/deliveryActions';
 import { stageDefaults } from '../src/features/delivery/stages';
 import { workbenchCommands, commandById } from '../src/app/commands';
 import { computePipelineStages } from '../src/app/StagePipeline';
+import { ToolWindows } from '../src/app/ToolWindows';
+import { useWorkbenchSession } from '../src/app/useWorkbenchSession';
+import { createOperationRunner } from '../src/app/operationRunner';
+import { createStageActions } from '../src/features/delivery/stageActions';
 import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
 
 afterEach(() => {
   cleanup();
+  nativeMock.invoke.mockReset();
   vi.restoreAllMocks();
   previewLanguage('system');
 });
@@ -307,80 +336,341 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
     expect(onLoadFileContent.mock.calls.length).toBe(callsBeforeCacheHit);
   });
 
-  test('DeliveryDialogs shows truthful resulting count and disables confirm with Re-preview CTA when stale', () => {
+  test('DeliveryDialogs shows truthful resulting count, handles missing/stale invalidation persistently, and recovers on fresh re-preview', async () => {
     previewLanguage('en');
     const previewEcu = vi.fn();
     const generateEcu = vi.fn();
-    const controller = makeDeliveryController({
-      deliveryMode: 'config-only',
-      generationKind: 'project',
-      generationPreview: {
-        outputDirectory: '/workspace/body/out/ecu',
-        revision: 'rev-stale',
-        files: [
-          {
-            path: 'autra_gendata.cmake',
-            status: 'new',
-            owner: 'generated',
-            producerId: 'autosar-generator',
-            snapshotOf: null,
-            before: null,
-            after: 'add_library(autra_gendata OBJECT)\n',
-          },
-          {
-            path: 'bsw/Det.c',
-            status: 'removed',
-            owner: 'product',
-            producerId: 'autosar-product',
-            snapshotOf: null,
-            before: null,
-            after: null,
-          },
-          {
-            path: 'app/BodyController.c',
-            status: 'preserved',
-            owner: 'user-application',
-            producerId: 'user-application',
-            snapshotOf: null,
-            before: null,
-            after: null,
-          },
-        ],
-      },
-      generationPreviewPath: 'autra_gendata.cmake',
-      notice: {
-        tone: 'error',
-        text: message('backend.generation.preview_stale'),
-      },
-      previewEcu,
-      generateEcu,
-      readGenerationPreviewFile: vi.fn(),
+    const readGenerationPreviewFile = vi.fn(async (path) => {
+      if (path === 'bsw/Det.c') {
+        return { path, status: 'missing', byteSize: 0, content: null };
+      }
+      if (path === 'app/BodyController.c') {
+        return { path, status: 'missing', byteSize: 0, content: null };
+      }
+      return { path, status: 'text', byteSize: 10, content: '/* ok */\n' };
     });
 
-    const dialog = renderGenerationPreview(controller, {
+    const initialPreview = {
+      outputDirectory: '/workspace/body/out/ecu',
+      revision: 'rev-1',
+      files: [
+        {
+          path: 'autra_gendata.cmake',
+          status: 'new',
+          owner: 'generated',
+          producerId: 'autosar-generator',
+          snapshotOf: null,
+          before: null,
+          after: 'add_library(autra_gendata OBJECT)\n',
+        },
+        {
+          path: 'bsw/Det.c',
+          status: 'removed',
+          owner: 'product',
+          producerId: 'autosar-product',
+          snapshotOf: null,
+          before: null,
+          after: null,
+        },
+        {
+          path: 'app/BodyController.c',
+          status: 'preserved',
+          owner: 'user-application',
+          producerId: 'user-application',
+          snapshotOf: null,
+          before: null,
+          after: null,
+        },
+      ],
+    };
+
+    const locale = {
       t: (k, p) => translate(k, p),
       text: (v) => (typeof v === 'string' ? v : translate(v.key, v.params)),
-    });
-    const view = render(dialog);
-    expect(view.getByTestId('gen-preview-footer-summary').textContent).toContain(
-      '2 files after commit',
-    );
-    const confirmBtn = view.getByTestId('gen-preview-confirm');
-    expect(confirmBtn.disabled).toBe(true);
-    expect(confirmBtn.getAttribute('title')).toBeTruthy();
+    };
 
-    const repreviewBtn = view.getByTestId('gen-preview-repreview');
-    fireEvent.click(repreviewBtn);
+    const makeDialog = (overrides = {}) =>
+      renderGenerationPreview(
+        makeDeliveryController({
+          deliveryMode: 'config-only',
+          generationKind: 'project',
+          generationPreview: initialPreview,
+          generationPreviewPath: 'bsw/Det.c',
+          notice: null,
+          previewEcu,
+          generateEcu,
+          readGenerationPreviewFile,
+          ...overrides,
+        }),
+        locale,
+      );
+
+    // (a) Removed file returns `missing`: withdraws delete banner, disables Confirm, shows Re-preview CTA
+    const view = render(makeDialog());
+    expect(view.getByTestId('gen-preview-footer-summary').textContent).toContain(
+      '2 files after export (+1 / ~0 / -1 / 1 preserved; others untouched)',
+    );
+    expect(view.getByTestId('gen-file-origin').textContent).toBe('Managed runtime');
+    await waitFor(() => expect(view.getByTestId('gen-removed-missing')).toBeTruthy());
+    expect(view.queryByTestId('gen-removed-banner')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+    expect(view.getByTestId('gen-preview-confirm').getAttribute('title')).toBeTruthy();
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    expect(generateEcu).not.toHaveBeenCalled();
+
+    // (b) Preserved `app/` file returning `missing`: withdraws preserve banner and keeps Confirm disabled
+    view.rerender(makeDialog({ generationPreviewPath: 'app/BodyController.c' }));
+    await waitFor(() => expect(view.getByTestId('gen-preserved-missing')).toBeTruthy());
+    expect(view.queryByTestId('gen-preserved-banner')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+
+    // (c) Stale notice -> failed re-preview clears notice -> Confirm MUST STAY disabled across file switches!
+    view.rerender(
+      makeDialog({
+        generationPreviewPath: 'autra_gendata.cmake',
+        notice: { tone: 'error', text: message('backend.generation.preview_stale') },
+      }),
+    );
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+    fireEvent.click(view.getByTestId('gen-preview-repreview'));
     expect(previewEcu).toHaveBeenCalledTimes(1);
+
+    // Simulate failed re-preview (notice cleared/replaced, same preview object retained)
+    view.rerender(
+      makeDialog({
+        generationPreviewPath: 'autra_gendata.cmake',
+        notice: null,
+      }),
+    );
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+    expect(view.getByTestId('gen-preview-repreview')).toBeTruthy();
+
+    // (d) Fresh re-preview succeeds (new preview object where removed files are gone) -> unlocks Confirm
+    const freshPreview = {
+      outputDirectory: '/workspace/body/out/ecu',
+      revision: 'rev-2',
+      files: [
+        {
+          path: 'autra_gendata.cmake',
+          status: 'new',
+          owner: 'generated',
+          producerId: 'autosar-generator',
+          snapshotOf: null,
+          before: null,
+          after: 'add_library(autra_gendata OBJECT)\n',
+        },
+      ],
+    };
+    view.rerender(
+      makeDialog({
+        generationPreview: freshPreview,
+        generationPreviewPath: 'autra_gendata.cmake',
+        notice: null,
+      }),
+    );
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+    expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
+  });
+
+  test('GenerationPreviewViewer discards late responses on rapid A -> B switching, retries transient errors without permanent caching, preserves middle-ellipsis filename tails, and supports Unix literal paths', async () => {
+    previewLanguage('en');
+    let resolveA;
+    let bAttempts = 0;
+    const onLoadFileContent = vi.fn((path) => {
+      if (path === 'bsw/FileA.c') {
+        return new Promise((resolve) => {
+          resolveA = resolve;
+        });
+      }
+      if (path === 'bsw/FileB.c') {
+        bAttempts += 1;
+        if (bAttempts === 1) {
+          return Promise.reject(new Error('transient io hiccup'));
+        }
+        return Promise.resolve({
+          path,
+          status: 'text',
+          byteSize: 20,
+          content: '/* FileB fresh */\n',
+        });
+      }
+      if (path === 'app/App_DiagnosticsLongName.c') {
+        return Promise.resolve({
+          path,
+          status: 'text',
+          byteSize: 22,
+          content: '/* preserved app */\n',
+        });
+      }
+      return Promise.resolve({
+        path,
+        status: 'text',
+        byteSize: 16,
+        content: '/* unix ok */\n',
+      });
+    });
+
+    const files = [
+      {
+        path: 'bsw/FileA.c',
+        status: 'removed',
+        owner: 'product',
+        producerId: 'autosar-product',
+        snapshotOf: null,
+        before: null,
+        after: null,
+      },
+      {
+        path: 'bsw/FileB.c',
+        status: 'removed',
+        owner: 'product',
+        producerId: 'autosar-product',
+        snapshotOf: null,
+        before: null,
+        after: null,
+      },
+      {
+        path: 'app/App_DiagnosticsLongName.c',
+        status: 'preserved',
+        owner: 'user-application',
+        producerId: 'user-application',
+        snapshotOf: null,
+        before: null,
+        after: null,
+      },
+      {
+        path: 'app/note:v1.c',
+        status: 'preserved',
+        owner: 'user-application',
+        producerId: 'user-application',
+        snapshotOf: null,
+        before: null,
+        after: null,
+      },
+      {
+        path: 'app/note\\v2.c',
+        status: 'preserved',
+        owner: 'user-application',
+        producerId: 'user-application',
+        snapshotOf: null,
+        before: null,
+        after: null,
+      },
+    ];
+
+    const onSelectPath = vi.fn();
+    const view = render(
+      createElement(GenerationPreviewViewer, {
+        files,
+        selectedPath: 'bsw/FileA.c',
+        onSelectPath,
+        outputDirectory: '/workspace/body/out/ecu',
+        revision: 'rev-race',
+        onLoadFileContent,
+      }),
+    );
+
+    // Rapid switch A -> B while A is still in-flight
+    view.rerender(
+      createElement(GenerationPreviewViewer, {
+        files,
+        selectedPath: 'bsw/FileB.c',
+        onSelectPath,
+        outputDirectory: '/workspace/body/out/ecu',
+        revision: 'rev-race',
+        onLoadFileContent,
+      }),
+    );
+
+    // First attempt on B hits transient error -> error card + retry button shown (no delete banner)
+    await waitFor(() => expect(view.getByTestId('gen-lazy-error')).toBeTruthy());
+    expect(view.queryByTestId('gen-removed-banner')).toBeNull();
+
+    // Late A response resolves AFTER switching to B -> must be discarded without corrupting B!
+    await act(async () => {
+      resolveA({ path: 'bsw/FileA.c', status: 'text', byteSize: 18, content: '/* stale A */\n' });
+      await Promise.resolve();
+    });
+    expect(view.getByTestId('gen-lazy-error')).toBeTruthy();
+
+    // Clicking Retry clears transient error and loads B cleanly!
+    fireEvent.click(view.getByTestId('gen-lazy-retry'));
+    // Re-rendering with a fresh onLoadFileContent closure while a lazy read is in flight
+    // (as happens when capabilities update) must NOT cancel the pending read.
+    view.rerender(
+      createElement(GenerationPreviewViewer, {
+        files,
+        selectedPath: 'bsw/FileB.c',
+        onSelectPath,
+        outputDirectory: '/workspace/body/out/ecu',
+        revision: 'rev-race',
+        onLoadFileContent: (path) => onLoadFileContent(path),
+      }),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-diff-view')).toBeTruthy());
+    expect(view.getByTestId('gen-diff-view').textContent).toContain('FileB fresh');
+
+    // Middle-ellipsis preserves distinguishing tail & extension while keeping full path accessible
+    const longAppBtn = view.container.querySelector(
+      'button[data-file-path="app/App_DiagnosticsLongName.c"]',
+    );
+    expect(longAppBtn).toBeTruthy();
+    expect(longAppBtn.getAttribute('title')).toBe('app/App_DiagnosticsLongName.c');
+    expect(longAppBtn.getAttribute('aria-label')).toContain('app/App_DiagnosticsLongName.c');
+    expect(longAppBtn.querySelector('.gen-file-tail')?.textContent).toContain('.c');
+
+    // Unix literal `:` and `\` filenames stay grouped under `app/` cleanly
+    const renderedPaths = Array.from(view.container.querySelectorAll('button[data-file-path]')).map(
+      (el) => el.getAttribute('data-file-path'),
+    );
+    expect(renderedPaths).toContain('app/note:v1.c');
+    expect(renderedPaths).toContain('app/note\\v2.c');
   });
 });
 
 describe('Host Verification applicability & neutral not_applicable stage (#1135)', () => {
-  test('non-reference Body project renders neutral not_applicable stage, preserves green Generate/Build, and navigates to Testbench & custom test docs', () => {
+  test('non-reference Body project renders neutral not_applicable stage, preserves green Generate/Build, avoids duplicate Testbench button, renders specific mismatch copy in zh-CN & en, and links to Testbench & custom test docs', () => {
     previewLanguage('zh-CN');
     const openDocument = vi.fn();
     const openCustomTestDocs = vi.fn();
-    const bodyApplicability = makeBodyApplicability();
+    const bodyApplicability = {
+      applicable: false,
+      summary: message('backend.integration.handoff.applicability_not_applicable'),
+      prerequisites: [
+        {
+          code: 'single_application_component',
+          satisfied: true,
+          message: message('backend.integration.handoff.prereq_single_swc_ok', {
+            component: 'BodyApp',
+          }),
+        },
+        {
+          code: 'single_periodic_runnable',
+          satisfied: true,
+          message: message('backend.integration.handoff.prereq_single_periodic_ok', { period: 10 }),
+        },
+        {
+          code: 'single_four_byte_rx_signal',
+          satisfied: false,
+          message: message('backend.integration.handoff.prereq_rx_signal_missing', { count: 2 }),
+        },
+        {
+          code: 'single_four_byte_tx_signal',
+          satisfied: false,
+          message: message('backend.integration.handoff.prereq_tx_signal_endian_mismatch'),
+        },
+        {
+          code: 'single_four_byte_application_did',
+          satisfied: false,
+          message: message('backend.integration.handoff.prereq_did_length_mismatch', { bytes: 2 }),
+        },
+        {
+          code: 'no_additional_uds_services',
+          satisfied: true,
+          message: message('backend.integration.handoff.prereq_no_extra_uds_ok'),
+        },
+      ],
+    };
 
     const controller = makeDeliveryController({
       deliveryMode: 'standalone-virtual-ecu',
@@ -433,23 +723,183 @@ describe('Host Verification applicability & neutral not_applicable stage (#1135)
     );
 
     expect(view.container.querySelectorAll('select').length).toBe(0);
+    // Crisp same-screen copy for app unit tests
+    expect(view.getByTestId('delivery-app-tests-option').textContent).toContain('生成应用单元测试');
+    expect(view.getByTestId('delivery-app-tests-option').textContent).toContain(
+      '仅首次生成示例，保留已有测试',
+    );
     // Generate & Build stages remain done (green); Host Verify stage is neutral not_applicable (never failed!)
     expect(view.container.querySelectorAll('.stage.failed').length).toBe(0);
     expect(view.container.querySelectorAll('.stage.not_applicable').length).toBe(1);
     expect(view.container.querySelector('.delivery-result-bar.error')).toBeNull();
     expect(view.container.querySelector('.delivery-result-bar.success')).not.toBeNull();
 
-    // Neutral applicability card shows unmet & met prerequisites and actionable CTAs
+    // Neutral applicability card shows specific concrete mismatches & single deduplicated Testbench CTA
     const card = view.getByTestId('host-verify-not-applicable-card');
-    expect(card).toBeTruthy();
+    expect(card.textContent).toContain('适用条件 · 满足 3/6');
+    expect(card.textContent).toContain('Tx 需小端，当前为大端');
+    expect(card.textContent).toContain('可读 DID 需为 4 字节（当前 2 字节）');
     const unmetItems = card.querySelectorAll('[data-satisfied="false"]');
     expect(unmetItems.length).toBe(3);
 
-    fireEvent.click(view.getByTestId('host-verify-open-testbench'));
+    // Since Build bar already shows the Testbench CTA, card must NOT render a duplicate Testbench button
+    expect(view.queryByTestId('host-verify-open-testbench')).toBeNull();
+    fireEvent.click(view.getByTestId('delivery-open-testbench'));
     expect(openDocument).toHaveBeenCalledWith({ kind: 'testbench' });
 
     fireEvent.click(view.getByTestId('host-verify-custom-test-docs'));
     expect(openCustomTestDocs).toHaveBeenCalledTimes(1);
+    expect(CUSTOM_TEST_DOCS_URL).toMatch(
+      /docs\/development\/testing\/native\.md#custom-app-tests$/,
+    );
+
+    // Before Build succeeds, card DOES render the Testbench button and English mismatch copy is concrete
+    previewLanguage('en');
+    const preBuildController = makeDeliveryController({
+      ...controller,
+      built: null,
+      stages: {
+        ...controller.stages,
+        build: { state: 'pending', detail: message('workflow.stage.currentNotBuilt') },
+      },
+    });
+    view.rerender(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(IntegrationDelivery, { controller: preBuildController, active: true }),
+      ),
+    );
+    const enCard = view.getByTestId('host-verify-not-applicable-card');
+    expect(enCard.textContent).toContain('Prerequisites · 3/6 met');
+    expect(enCard.textContent).toContain('Tx signal must be little-endian (found big-endian)');
+    expect(enCard.textContent).toContain('Readable DID must be 4 bytes (found 2 bytes)');
+    fireEvent.click(view.getByTestId('host-verify-open-testbench'));
+    expect(openDocument).toHaveBeenCalledTimes(2);
+  });
+
+  test('useWorkbenchSession records not_applicable verify_ecu reply neutrally in Activity Log without red failure styling', async () => {
+    previewLanguage('zh-CN');
+    const caps = mockCapabilities({ hasWorkspace: true, language: 'zh-CN' });
+    const bodyApplicability = makeBodyApplicability();
+    nativeMock.invoke.mockImplementation(async (cmd) => {
+      if (cmd === 'workbench_capabilities') return caps;
+      if (cmd === 'verify_ecu') {
+        return {
+          inputFingerprint: caps.fingerprint,
+          capabilities: caps,
+          value: {
+            passed: false,
+            outcome: 'not_applicable',
+            applicability: bodyApplicability,
+            log: bodyApplicability.summary,
+            events: [bodyApplicability.summary],
+          },
+        };
+      }
+      return { inputFingerprint: caps.fingerprint, capabilities: caps, value: null };
+    });
+
+    const { result } = renderHook(() => {
+      const session = useWorkbenchSession();
+      const { markStage, invalidateAfterEdit } = createStageActions(session);
+      const run = createOperationRunner(session, async () => {}, markStage);
+      const delivery = createDeliveryActions(session, {
+        run,
+        acceptView: () => {},
+        markStage,
+        continueReplacement: async () => {},
+        unapplied: false,
+        invalidateAfterEdit,
+        applyProject: () => {},
+        guardContext: async (_title, action) => {
+          await action();
+        },
+        replaceProject: async (_title, action) => {
+          await action();
+        },
+        acceptIntegration: () => {},
+      });
+      return { session, delivery };
+    });
+
+    await act(async () => {
+      result.current.session.applyCapabilities(caps);
+      result.current.session.patchState({
+        workspace: mockWorkspace({ name: 'Body', applicationInitialized: true }),
+        generated: {
+          outputDirectory: '/workspace/body/out/ecu',
+          previousOutputDirectory: null,
+          files: ['CMakeLists.txt'],
+          issues: [],
+        },
+        built: {
+          binaryPath: '/workspace/body/out/build/ecu_host_batch',
+          log: '[100%] Built target ecu_host_batch\n',
+        },
+        stages: {
+          save: { state: 'done', detail: message('workflow.stage.projectSaved') },
+          validate: { state: 'done', detail: message('workflow.stage.integrationValidated') },
+          generate: { state: 'done', detail: '/workspace/body/out/ecu' },
+          build: { state: 'done', detail: '/workspace/body/out/build/ecu_host_batch' },
+          virtual: { state: 'pending', detail: message('workflow.stage.buildNotVerified') },
+        },
+      });
+    });
+
+    await act(async () => {
+      result.current.delivery.verifyEcu();
+    });
+
+    await waitFor(() =>
+      expect(result.current.session.state.operationLog.length).toBeGreaterThan(0),
+    );
+    const logEntry = result.current.session.state.operationLog.find(
+      (e) => e.command === 'verify_ecu',
+    );
+    expect(logEntry).toBeTruthy();
+    expect(logEntry.outcome).toBe('not_applicable');
+    // Prior green build status stays completely intact
+    expect(result.current.session.state.stages.build.state).toBe('done');
+    expect(result.current.session.state.stages.virtual.state).toBe('not_applicable');
+
+    // ToolWindows Activity Log renders not_applicable neutrally (never `.is-failed` red!) in both locales
+    previewLanguage('zh-CN');
+    const toolsView = render(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(ToolWindows, {
+          controller: {
+            ...makeDeliveryController(),
+            toolWindow: 'log',
+            operationLog: result.current.session.state.operationLog,
+          },
+        }),
+      ),
+    );
+    const renderedEntry = toolsView.container.querySelector('[data-log-outcome="not_applicable"]');
+    expect(renderedEntry).toBeTruthy();
+    expect(renderedEntry.classList.contains('is-failed')).toBe(false);
+    expect(renderedEntry.textContent).toContain('不适用');
+
+    previewLanguage('en');
+    toolsView.rerender(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(ToolWindows, {
+          controller: {
+            ...makeDeliveryController(),
+            toolWindow: 'log',
+            operationLog: result.current.session.state.operationLog,
+          },
+        }),
+      ),
+    );
+    expect(
+      toolsView.container.querySelector('[data-log-outcome="not_applicable"]')?.textContent,
+    ).toContain('Not applicable');
   });
 
   test('verifyEcu action maps not_applicable, passed, and failed RunReport outcomes accurately', async () => {

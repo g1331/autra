@@ -1,9 +1,11 @@
 use crate::workbench::{
-    AppState, Operation, OperationKind, ProjectPreferencePatch, Reply, TestbenchArtifact,
+    AppState, Operation, OperationKind, ProjectPreferencePatch, Reply, Snapshot, TestbenchArtifact,
     display_path_string,
 };
 use crate::{integration_background, integration_failure};
-use autosar_config_core::generator::{StagedBuild, read_preview_file};
+use autosar_config_core::generator::{
+    StagedBuild, normalize_output_path, read_preview_file_from_verified_preview,
+};
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
     DiagnosticCategory, ExternalMcalArMinor, ExternalSdkBuildReport, ExternalSdkProbeReport,
@@ -59,16 +61,26 @@ pub(crate) fn run_read_generation_preview_file(
     output_directory: &str,
     relative_path: &str,
 ) -> Result<Reply<GenerationPreviewFileContent>, Vec<PlanDiagnostic>> {
-    let operation = state
-        .begin(
-            fingerprint,
-            autosar_config_core::product_message!("backend.operation.read_generation_preview_file"),
-            OperationKind::Read,
-        )
-        .map_err(integration_failure)?;
-    let value = read_preview_file(Path::new(output_directory), relative_path)
-        .map_err(integration_failure)?;
-    operation.commit(|_| Ok(value)).map_err(integration_failure)
+    // Pure read-only path: never reserves `session.active`, avoiding races
+    // with rapid file clicks and Confirm/Generate.
+    state
+        .read_verified_preview_file(fingerprint, |cached| {
+            let requested_output = normalize_output_path(Path::new(output_directory))?;
+            let Some(preview) = cached.filter(|entry| entry.output_directory == requested_output)
+            else {
+                return Err(autosar_config_core::product_message!(
+                    "backend.generation.preview_stale"
+                ));
+            };
+            if !preview.readable_paths.contains(relative_path) {
+                return Err(autosar_config_core::product_message!(
+                    "backend.delivery.portable_path_unsafe",
+                    "path" => relative_path
+                ));
+            }
+            read_preview_file_from_verified_preview(&preview.output_directory, relative_path)
+        })
+        .map_err(integration_failure)
 }
 
 #[tauri::command]
@@ -85,6 +97,33 @@ pub(super) async fn read_generation_preview_file(
     .await
 }
 
+pub(crate) fn run_preview_ecu_project(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    output_directory: &str,
+    handoff: bool,
+) -> Result<Reply<GenerationPreview>, Vec<PlanDiagnostic>> {
+    let operation = state
+        .begin(
+            fingerprint,
+            autosar_config_core::product_message!("backend.operation.preview_ecu"),
+            OperationKind::Read,
+        )
+        .map_err(integration_failure)?;
+    let plan = ecu_plan(&operation)?;
+    let project = prepare_ecu_for_operation(&operation, &plan, handoff)?;
+    let value = project
+        .preview(Path::new(output_directory))
+        .map_err(integration_failure)?;
+    operation
+        .commit(|session| {
+            operation.snapshot.workspace()?.verify_saved_sources()?;
+            state.record_generation_preview(session, &value);
+            Ok(value)
+        })
+        .map_err(integration_failure)
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(super) async fn preview_ecu_project(
@@ -94,24 +133,7 @@ pub(super) async fn preview_ecu_project(
     handoff: bool,
 ) -> Result<Reply<GenerationPreview>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let operation = state
-            .begin(
-                &fingerprint,
-                autosar_config_core::product_message!("backend.operation.preview_ecu"),
-                OperationKind::Read,
-            )
-            .map_err(integration_failure)?;
-        let plan = ecu_plan(&operation)?;
-        let project = prepare_ecu_for_operation(&operation, &plan, handoff)?;
-        let value = project
-            .preview(Path::new(&output_directory))
-            .map_err(integration_failure)?;
-        operation
-            .commit(|_| {
-                operation.snapshot.workspace()?.verify_saved_sources()?;
-                Ok(value)
-            })
-            .map_err(integration_failure)
+        run_preview_ecu_project(&state, &fingerprint, &output_directory, handoff)
     })
     .await
 }
@@ -141,6 +163,7 @@ pub(super) async fn generate_ecu_project(
             .commit(|session| {
                 operation.snapshot.workspace()?.verify_saved_sources()?;
                 let report = staged.commit()?;
+                state.clear_generation_preview(session);
                 state.record_project_paths_locked(
                     session,
                     ProjectPreferencePatch {
@@ -227,11 +250,11 @@ pub(super) fn check_target(
     }
     Ok(())
 }
-pub(super) fn current_ecu(
-    operation: &Operation,
+fn current_ecu_for_snapshot(
+    snapshot: &Snapshot,
     output: &Path,
 ) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
-    check_target(output, operation.snapshot.target).map_err(integration_failure)?;
+    check_target(output, snapshot.target).map_err(integration_failure)?;
     let data: serde_json::Value = serde_json::from_slice(
         &std::fs::read(output.join(INTEGRATION_PATH))
             .map_err(|error| integration_failure(error.to_string()))?,
@@ -242,7 +265,10 @@ pub(super) fn current_ecu(
             "backend.integration.handoff.integration_format_unsupported"
         )));
     }
-    let plan = ecu_plan(operation)?;
+    let plan = snapshot
+        .workspace()
+        .map_err(integration_failure)?
+        .saved_integration_plan()?;
     if data["plan"]
         != serde_json::to_value(plan.description())
             .map_err(|error| integration_failure(error.to_string()))?
@@ -252,6 +278,13 @@ pub(super) fn current_ecu(
         )));
     }
     Ok(plan)
+}
+
+pub(super) fn current_ecu(
+    operation: &Operation,
+    output: &Path,
+) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
+    current_ecu_for_snapshot(&operation.snapshot, output)
 }
 
 /// Rebuilds the delivery and checks the generated build inputs on disk.
@@ -380,16 +413,40 @@ pub(crate) fn run_verify_ecu(
     fingerprint: &str,
     output_directory: &str,
 ) -> Result<Reply<RunReport>, Vec<PlanDiagnostic>> {
-    if state
-        .capabilities()
-        .map_err(integration_failure)?
-        .delivery_mode
-        .is_config_only()
-    {
+    let source = Path::new(output_directory);
+    // 1. Evaluate applicability on a checked read-only snapshot BEFORE requiring
+    //    native target/toolchain availability, while preserving Config-Only and
+    //    source/target identity safeguards.
+    let preflight_snapshot = state
+        .read_delivery_snapshot(fingerprint)
+        .map_err(integration_failure)?;
+    if preflight_snapshot.delivery_mode.is_config_only() {
         return Err(integration_failure(autosar_config_core::product_message!(
             "backend.delivery.config_only_no_host_build"
         )));
     }
+    let preflight_plan = current_ecu_for_snapshot(&preflight_snapshot, source)?;
+    let preflight_applicability = host_verification_applicability(&preflight_plan);
+    if !preflight_applicability.applicable {
+        preflight_snapshot
+            .workspace()
+            .map_err(integration_failure)?
+            .verify_saved_sources()
+            .map_err(integration_failure)?;
+        let summary = preflight_applicability.summary.clone();
+        let report = RunReport {
+            passed: false,
+            outcome: VerificationOutcome::NotApplicable,
+            applicability: Some(preflight_applicability),
+            log: summary.clone(),
+            events: vec![summary],
+        };
+        return state
+            .reply_read_only(fingerprint, report)
+            .map_err(integration_failure);
+    }
+
+    // 2. Only applicable reference topologies acquire native execution tools.
     let operation = state
         .begin(
             fingerprint,
@@ -402,7 +459,6 @@ pub(crate) fn run_verify_ecu(
             "backend.delivery.config_only_no_host_build"
         )));
     }
-    let source = Path::new(output_directory);
     let plan = current_ecu(&operation, source)?;
     let applicability = host_verification_applicability(&plan);
     if !applicability.applicable {
@@ -1339,6 +1395,7 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
         open_op
             .commit(move |session| {
                 session.workspace = Some(Arc::new(workspace));
+                session.delivery_mode = autosar_config_core::DeliveryMode::ConfigOnly;
                 Ok(())
             })
             .unwrap();
@@ -1346,9 +1403,32 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
         let fp = state.capabilities().unwrap().fingerprint;
         let out_str = out_dir.to_string_lossy().into_owned();
 
-        let text_reply = run_read_generation_preview_file(&state, &fp, &out_str, "target.json")
+        // Before previewing, lazy read must refuse unpreviewed output directory cleanly.
+        assert!(run_read_generation_preview_file(&state, &fp, &out_str, "target.json").is_err());
+
+        // Preview Standalone -> Config-Only to establish verified preview ownership inventory.
+        let preview = run_preview_ecu_project(&state, &fp, &out_str, false)
             .unwrap()
             .value;
+        assert!(
+            preview
+                .files
+                .iter()
+                .any(|f| f.path == ".gitignore" && f.status == "preserved")
+        );
+
+        // Concurrency guarantee: lazy reads must succeed even while an exclusive active operation is held.
+        let active_op = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.preview_ecu"),
+                OperationKind::Read,
+            )
+            .unwrap();
+        let text_reply = run_read_generation_preview_file(&state, &fp, &out_str, "target.json")
+            .expect("read_generation_preview_file must never contend with active_operation")
+            .value;
+        drop(active_op);
         assert_eq!(text_reply.status, PreviewFileContentStatus::Text);
         assert!(text_reply.content.as_deref().unwrap().contains("target"));
 
@@ -1362,19 +1442,31 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
             Some("/* user code */\n")
         );
 
+        let gitignore_reply = run_read_generation_preview_file(&state, &fp, &out_str, ".gitignore")
+            .unwrap()
+            .value;
+        assert_eq!(gitignore_reply.status, PreviewFileContentStatus::Text);
+
         let bin_reply = run_read_generation_preview_file(&state, &fp, &out_str, "bsw/probe.bin")
             .unwrap()
             .value;
         assert_eq!(bin_reply.status, PreviewFileContentStatus::Binary);
         assert!(bin_reply.content.is_none());
 
+        // Removing a previously previewed file on disk must surface Missing cleanly.
+        fs::remove_file(out_dir.join("bsw/probe.bin")).unwrap();
         let missing_reply =
-            run_read_generation_preview_file(&state, &fp, &out_str, "bsw/not_found.c")
+            run_read_generation_preview_file(&state, &fp, &out_str, "bsw/probe.bin")
                 .unwrap()
                 .value;
         assert_eq!(missing_reply.status, PreviewFileContentStatus::Missing);
         assert!(missing_reply.content.is_none());
 
+        // Paths outside the verified preview inventory or traversals must be refused.
+        assert!(
+            run_read_generation_preview_file(&state, &fp, &out_str, "bsw/not_in_preview.c")
+                .is_err()
+        );
         assert!(run_read_generation_preview_file(&state, &fp, &out_str, "../escape.c").is_err());
     }
 
@@ -1387,7 +1479,8 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
         let state = AppState::new(dir.0.join("settings.json")).unwrap();
         let target = state.capabilities().unwrap().target;
 
-        // 1. Custom non-reference `Body` project -> `VerificationOutcome::NotApplicable` (never WORKBENCH_CONTEXT).
+        // 1. Custom non-reference `Body` project -> `VerificationOutcome::NotApplicable`
+        // EVEN WHEN native execution tools are missing!
         let dbc = r#"VERSION ""
 NS_ :
 BS_:
@@ -1436,66 +1529,99 @@ BO_ 272 BodyLampCmd: 8 BodyEcu
                 OperationKind::Open,
             )
             .unwrap();
-        open_op
+        let saved_tools = open_op
             .commit(move |session| {
                 session.workspace = Some(Arc::new(body_ws));
+                Ok(session.tools.take())
+            })
+            .unwrap()
+            .value;
+
+        // Unconditional check: Body with tools = None MUST return NotApplicable (never tools_missing).
+        let fp_body = state.capabilities().unwrap().fingerprint;
+        let body_report = run_verify_ecu(&state, &fp_body, &body_out.to_string_lossy())
+            .expect("non-reference Body without native tools must still return NotApplicable")
+            .value;
+        assert!(!body_report.passed);
+        assert_eq!(body_report.outcome, VerificationOutcome::NotApplicable);
+        let app = body_report
+            .applicability
+            .as_ref()
+            .expect("NotApplicable report must include structured applicability");
+        assert!(!app.applicable);
+        assert!(app.prerequisites.iter().any(|p| {
+            p.code == HostVerificationPrerequisiteCode::SingleFourByteRxSignal && !p.satisfied
+        }));
+        assert!(app.prerequisites.iter().any(|p| {
+            p.code == HostVerificationPrerequisiteCode::SingleFourByteTxSignal && !p.satisfied
+        }));
+
+        // 2. Reference `DemoEcu` WITHOUT native tools -> must fail with execution_tools_missing
+        // (NOT NotApplicable!).
+        let ref_creation =
+            Workspace::preview_project_creation(&dir.0.join("DemoEcu"), "DemoEcu", "standard-ecu")
+                .unwrap();
+        let mut ref_ws = Workspace::create_project_previewed(&ref_creation).unwrap();
+        let ref_init = ref_ws.preview_application_initialization().unwrap();
+        ref_ws.initialize_application_previewed(&ref_init).unwrap();
+        let ref_plan = ref_ws.saved_integration_plan().unwrap();
+        let ref_out = dir.0.join("demo-out");
+        autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
+            &ref_ws,
+            &ref_plan,
+            target,
+            autosar_config_core::DeliveryMode::StandaloneVirtualEcu,
+            false,
+        )
+        .unwrap()
+        .generate(&ref_out)
+        .unwrap();
+
+        let fp1 = state.capabilities().unwrap().fingerprint;
+        let open_ref = state
+            .begin(
+                &fp1,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        open_ref
+            .commit(move |session| {
+                session.workspace = Some(Arc::new(ref_ws));
+                session.tools = None;
                 Ok(())
             })
             .unwrap();
 
-        if state.capabilities().unwrap().execution_tools.is_some() && target.is_native() {
-            let fp = state.capabilities().unwrap().fingerprint;
-            let body_report = run_verify_ecu(&state, &fp, &body_out.to_string_lossy())
-                .expect("non-reference project must return NotApplicable Ok, never WORKBENCH_CONTEXT Err")
-                .value;
-            assert!(!body_report.passed);
-            assert_eq!(body_report.outcome, VerificationOutcome::NotApplicable);
-            let app = body_report
-                .applicability
-                .as_ref()
-                .expect("NotApplicable report must include structured applicability");
-            assert!(!app.applicable);
-            assert!(app.prerequisites.iter().any(|p| {
-                p.code == HostVerificationPrerequisiteCode::SingleFourByteRxSignal && !p.satisfied
-            }));
-            assert!(app.prerequisites.iter().any(|p| {
-                p.code == HostVerificationPrerequisiteCode::SingleFourByteTxSignal && !p.satisfied
-            }));
+        if target.is_native() {
+            let fp_no_tools = state.capabilities().unwrap().fingerprint;
+            let missing_tools_err =
+                run_verify_ecu(&state, &fp_no_tools, &ref_out.to_string_lossy())
+                    .err()
+                    .expect("applicable DemoEcu without native tools must report missing tools");
+            let err_json = serde_json::to_string(&missing_tools_err).unwrap();
+            assert!(
+                err_json.contains("backend.workbench.native_tools_required"),
+                "expected native_tools_required, got {err_json}"
+            );
+        }
 
-            // 2. Reference `DemoEcu` -> `Passed`, then broken assertion callback -> `Failed`.
-            let ref_creation = Workspace::preview_project_creation(
-                &dir.0.join("DemoEcu"),
-                "DemoEcu",
-                "standard-ecu",
-            )
-            .unwrap();
-            let mut ref_ws = Workspace::create_project_previewed(&ref_creation).unwrap();
-            let ref_init = ref_ws.preview_application_initialization().unwrap();
-            ref_ws.initialize_application_previewed(&ref_init).unwrap();
-            let ref_plan = ref_ws.saved_integration_plan().unwrap();
-            let ref_out = dir.0.join("demo-out");
-            autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
-                &ref_ws,
-                &ref_plan,
-                target,
-                autosar_config_core::DeliveryMode::StandaloneVirtualEcu,
-                false,
-            )
-            .unwrap()
-            .generate(&ref_out)
-            .unwrap();
-
-            let fp1 = state.capabilities().unwrap().fingerprint;
-            let open_ref = state
+        // 3. Restore native tools -> Reference `DemoEcu` -> `Passed`, then broken assertion -> `Failed`
+        // asserting the specific behavioral failure marker.
+        if let Some(tools) = saved_tools
+            && target.is_native()
+        {
+            let fp_restore = state.capabilities().unwrap().fingerprint;
+            let restore_op = state
                 .begin(
-                    &fp1,
+                    &fp_restore,
                     autosar_config_core::product_message!("backend.operation.open"),
-                    OperationKind::Open,
+                    OperationKind::Read,
                 )
                 .unwrap();
-            open_ref
+            restore_op
                 .commit(move |session| {
-                    session.workspace = Some(Arc::new(ref_ws));
+                    session.tools = Some(tools);
                     Ok(())
                 })
                 .unwrap();
@@ -1535,10 +1661,10 @@ BO_ 272 BodyLampCmd: 8 BodyEcu
                     .as_ref()
                     .is_some_and(|a| a.applicable)
             );
+            let serialized_log = serde_json::to_string(&failed_report.log).unwrap();
             assert!(
-                !serde_json::to_string(&failed_report.log)
-                    .unwrap()
-                    .is_empty()
+                serialized_log.contains("Reference echo verification failed"),
+                "expected specific behavioral assertion failure marker, got {serialized_log}"
             );
         }
     }
