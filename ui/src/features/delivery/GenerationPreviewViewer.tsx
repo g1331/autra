@@ -1,4 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ChevronRight,
   Columns2,
@@ -40,7 +49,7 @@ type FileFilter = 'all' | 'changed' | 'added' | 'modified' | 'removed' | 'preser
 type ContentMode = 'diff' | 'source';
 type DiffLayout = 'unified' | 'split';
 
-type CachedLazyEntry =
+export type CachedLazyEntry =
   { state: 'loaded'; result: GenerationPreviewFileContent } | { state: 'stale' };
 
 type LazyContentEntry = CachedLazyEntry | { state: 'error'; detail: string };
@@ -192,12 +201,34 @@ function formatByteSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
-type ScopedLazyCache = {
+export type ScopedLazyCache = {
   scope: string;
   entries: Record<string, CachedLazyEntry>;
 };
 
-const MAX_LAZY_CACHE_ENTRIES = 64;
+export const MAX_LAZY_CACHE_ENTRIES = 64;
+
+/** Inserts a loaded or stale lazy-read entry while strictly enforcing the
+ * bounded cache capacity across all entry kinds and resetting on scope change. */
+export function insertBoundedLazyCache(
+  prev: ScopedLazyCache,
+  scope: string,
+  key: string,
+  entry: CachedLazyEntry,
+  maxEntries: number = MAX_LAZY_CACHE_ENTRIES,
+): ScopedLazyCache {
+  const base = prev.scope === scope ? { ...prev.entries } : {};
+  if (key in base) {
+    delete base[key];
+  }
+  const keys = Object.keys(base);
+  while (keys.length >= maxEntries && keys.length > 0) {
+    const oldest = keys.shift();
+    if (oldest !== undefined) delete base[oldest];
+  }
+  base[key] = entry;
+  return { scope, entries: base };
+}
 
 function splitPreviewPathSegments(path: string): string[] {
   const trimmed = path.replace(/^\/+/, '');
@@ -241,6 +272,47 @@ function renderFileName(name: string) {
     </span>
   );
 }
+
+const PreviewTreeFileRow = memo(function PreviewTreeFileRow({
+  path,
+  name,
+  status,
+  statusLabel,
+  depth,
+  selected,
+  onFocusPath,
+  onBlurPath,
+  onSelectPath,
+}: {
+  path: string;
+  name: string;
+  status: string;
+  statusLabel: string;
+  depth: number;
+  selected: boolean;
+  onFocusPath: (path: string) => void;
+  onBlurPath: (path: string) => void;
+  onSelectPath: (path: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="ghost-button gen-file-row"
+      style={{ paddingLeft: `${22 + depth * 12}px` }}
+      aria-current={selected ? 'true' : undefined}
+      aria-label={`${path} · ${statusLabel}`}
+      title={path}
+      data-file-path={path}
+      onFocus={() => onFocusPath(path)}
+      onBlur={() => onBlurPath(path)}
+      onClick={() => onSelectPath(path)}
+    >
+      <FileCode2 size={iconSize.inline} className="gen-file-icon" aria-hidden="true" />
+      {renderFileName(name)}
+      <span className={`gen-status-pill ${statusToneClass(status)}`}>{statusLabel}</span>
+    </button>
+  );
+});
 
 function originDisplayLabel(owner: string | null | undefined, fallback: string): string {
   if (!owner) return fallback;
@@ -457,6 +529,9 @@ export type GenerationPreviewViewerProps = {
   previewInstanceKey?: string;
   /** True once this preview has been invalidated by a missing file or stale rejection; withdraws all delete/preserve promises. */
   previewInvalidated?: boolean;
+  /** Optional controlled focused-file path for the explorer keyboard tooltip. */
+  focusedFilePath?: string | null;
+  onFocusedFilePathChange?: (path: string | null) => void;
   /** On-demand reader for removed / preserved files not eagerly loaded in inspect_prepared. */
   onLoadFileContent?: (path: string) => Promise<GenerationPreviewFileContent>;
   /** Called when an on-demand read discovers a previewed file has disappeared on disk or the preview became stale. */
@@ -475,6 +550,8 @@ export function GenerationPreviewViewer({
   revision = '',
   previewInstanceKey = '',
   previewInvalidated = false,
+  focusedFilePath: controlledFocusedFilePath,
+  onFocusedFilePathChange,
   onLoadFileContent,
   onPreviewInvalidated,
   onRepreview,
@@ -489,10 +566,16 @@ export function GenerationPreviewViewer({
   const [expandedGapsByFile, setExpandedGapsByFile] = useState<Record<string, ReadonlySet<string>>>(
     {},
   );
-  const [focusedFilePath, setFocusedFilePath] = useState<string | null>(null);
+  const [uncontrolledFocusedPath, setUncontrolledFocusedPath] = useState<string | null>(null);
+  const isFocusedPathControlled = controlledFocusedFilePath !== undefined;
+  const focusedFilePath = isFocusedPathControlled
+    ? controlledFocusedFilePath
+    : uncontrolledFocusedPath;
   const explorerRef = useRef<HTMLElement | null>(null);
-  const focusedFilePathRef = useRef<string | null>(null);
+  const focusedFilePathRef = useRef<string | null>(focusedFilePath);
+  const onFocusedFilePathChangeRef = useRef(onFocusedFilePathChange);
   const previewScope = `${outputDirectory}\0${revision}\0${previewInstanceKey}`;
+  const activePreviewScopeRef = useRef(previewScope);
   const [lazyCache, setLazyCache] = useState<ScopedLazyCache>(() => ({
     scope: previewScope,
     entries: {},
@@ -505,17 +588,43 @@ export function GenerationPreviewViewer({
   const mountedRef = useRef(true);
   const onPreviewInvalidatedRef = useRef(onPreviewInvalidated);
   const onLoadFileContentRef = useRef(onLoadFileContent);
+  const onSelectPathRef = useRef(onSelectPath);
   const textRef = useRef(text);
+
+  useLayoutEffect(() => {
+    activePreviewScopeRef.current = previewScope;
+    focusedFilePathRef.current = focusedFilePath;
+  }, [previewScope, focusedFilePath]);
 
   useEffect(() => {
     onPreviewInvalidatedRef.current = onPreviewInvalidated;
     onLoadFileContentRef.current = onLoadFileContent;
+    onFocusedFilePathChangeRef.current = onFocusedFilePathChange;
+    onSelectPathRef.current = onSelectPath;
     textRef.current = text;
-  }, [onPreviewInvalidated, onLoadFileContent, text]);
+  }, [onPreviewInvalidated, onLoadFileContent, onFocusedFilePathChange, onSelectPath, text]);
 
-  useEffect(() => {
-    focusedFilePathRef.current = focusedFilePath;
-  }, [focusedFilePath]);
+  const setFocusedFilePath = useCallback(
+    (next: string | null | ((current: string | null) => string | null)) => {
+      const resolved = typeof next === 'function' ? next(focusedFilePathRef.current) : next;
+      focusedFilePathRef.current = resolved;
+      if (!isFocusedPathControlled) {
+        setUncontrolledFocusedPath(resolved);
+      }
+      onFocusedFilePathChangeRef.current?.(resolved);
+    },
+    [isFocusedPathControlled],
+  );
+
+  const handleRowFocus = useCallback(
+    (path: string) => setFocusedFilePath(path),
+    [setFocusedFilePath],
+  );
+  const handleRowBlur = useCallback(
+    (path: string) => setFocusedFilePath((cur) => (cur === path ? null : cur)),
+    [setFocusedFilePath],
+  );
+  const handleRowSelect = useCallback((path: string) => onSelectPathRef.current(path), []);
 
   useEffect(() => {
     const el = explorerRef.current;
@@ -529,7 +638,7 @@ export function GenerationPreviewViewer({
     };
     el.addEventListener('keydown', onKeyDown);
     return () => el.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [setFocusedFilePath]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -611,33 +720,28 @@ export function GenerationPreviewViewer({
 
     void loader(pathToRead).then(
       (result) => {
-        if (cancelled || !mountedRef.current || activeRequestSeqRef.current !== seq) return;
-        setTransientError((prev) => (prev?.key === key ? null : prev));
-        setLazyCache((prev) => {
-          const base = prev.scope === scope ? { ...prev.entries } : {};
-          const keys = Object.keys(base);
-          if (keys.length >= MAX_LAZY_CACHE_ENTRIES && !(key in base)) {
-            delete base[keys[0]];
-          }
-          base[key] = { state: 'loaded', result };
-          return { scope, entries: base };
-        });
+        // Track whole-preview invalidation by preview instance (NOT per-selection
+        // `cancelled`) so switching back to a cached file never swallows `missing`.
+        if (!mountedRef.current || activePreviewScopeRef.current !== scope) return;
         if (result.status === 'missing') {
           onPreviewInvalidatedRef.current?.('missing', pathToRead);
         }
+        if (cancelled || activeRequestSeqRef.current !== seq) return;
+        setTransientError((prev) => (prev?.key === key ? null : prev));
+        setLazyCache((prev) =>
+          insertBoundedLazyCache(prev, scope, key, { state: 'loaded', result }),
+        );
       },
       (err) => {
-        if (cancelled || !mountedRef.current || activeRequestSeqRef.current !== seq) return;
+        if (!mountedRef.current || activePreviewScopeRef.current !== scope) return;
         if (isStalePreviewError(err)) {
-          setTransientError((prev) => (prev?.key === key ? null : prev));
-          setLazyCache((prev) => {
-            const base = prev.scope === scope ? { ...prev.entries } : {};
-            base[key] = { state: 'stale' };
-            return { scope, entries: base };
-          });
           onPreviewInvalidatedRef.current?.('stale', pathToRead);
+          if (cancelled || activeRequestSeqRef.current !== seq) return;
+          setTransientError((prev) => (prev?.key === key ? null : prev));
+          setLazyCache((prev) => insertBoundedLazyCache(prev, scope, key, { state: 'stale' }));
           return;
         }
+        if (cancelled || activeRequestSeqRef.current !== seq) return;
         setTransientError({ key, detail: textRef.current(errorText(err)) });
       },
     );
@@ -778,25 +882,18 @@ export function GenerationPreviewViewer({
 
       const selected = activeFile?.path === node.file.path;
       return (
-        <button
+        <PreviewTreeFileRow
           key={node.file.path}
-          type="button"
-          className="ghost-button gen-file-row"
-          style={{ paddingLeft: `${22 + depth * 12}px` }}
-          aria-current={selected ? 'true' : undefined}
-          aria-label={`${node.file.path} · ${fileStatusLabel(node.file.status)}`}
-          title={node.file.path}
-          data-file-path={node.file.path}
-          onFocus={() => setFocusedFilePath(node.file.path)}
-          onBlur={() => setFocusedFilePath((cur) => (cur === node.file.path ? null : cur))}
-          onClick={() => onSelectPath(node.file.path)}
-        >
-          <FileCode2 size={iconSize.inline} className="gen-file-icon" aria-hidden="true" />
-          {renderFileName(node.name)}
-          <span className={`gen-status-pill ${statusToneClass(node.file.status)}`}>
-            {fileStatusLabel(node.file.status)}
-          </span>
-        </button>
+          path={node.file.path}
+          name={node.name}
+          status={node.file.status}
+          statusLabel={fileStatusLabel(node.file.status)}
+          depth={depth}
+          selected={selected}
+          onFocusPath={handleRowFocus}
+          onBlurPath={handleRowBlur}
+          onSelectPath={handleRowSelect}
+        />
       );
     });
 

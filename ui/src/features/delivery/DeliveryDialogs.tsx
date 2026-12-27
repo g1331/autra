@@ -274,6 +274,10 @@ function GenerationPreviewDialog({
 }) {
   const { t } = locale;
   const [invalidatedPreview, setInvalidatedPreview] = useState<GenerationPreview | null>(null);
+  const [focusedState, setFocusedState] = useState<{
+    preview: GenerationPreview;
+    path: string;
+  } | null>(null);
   const noticeStale =
     c.notice?.tone === 'error' &&
     (isStalePreviewError(c.notice.text) || isStalePreviewError(c.notice.detail));
@@ -281,6 +285,7 @@ function GenerationPreviewDialog({
     setInvalidatedPreview(preview);
   }
   const previewStale = invalidatedPreview === preview;
+  const focusedFilePath = focusedState?.preview === preview ? focusedState.path : null;
   const previewInstanceKey = String(getPreviewInstanceId(preview));
   const busy = { busy: c.busy, onCancelBusy: c.cancelOperation };
   const file =
@@ -304,6 +309,12 @@ function GenerationPreviewDialog({
             ? t('workflow.generation.configOnlyTitle')
             : t('workflow.generation.title')
       }
+      onEscapeKeyDown={(event) => {
+        if (focusedFilePath) {
+          event.preventDefault();
+          setFocusedState(null);
+        }
+      }}
       onClose={close}
       footer={
         <>
@@ -378,6 +389,8 @@ function GenerationPreviewDialog({
         revision={preview.revision}
         previewInstanceKey={previewInstanceKey}
         previewInvalidated={previewStale}
+        focusedFilePath={focusedFilePath}
+        onFocusedFilePathChange={(path) => setFocusedState(path ? { preview, path } : null)}
         onLoadFileContent={c.readGenerationPreviewFile}
         onPreviewInvalidated={() => setInvalidatedPreview(preview)}
       />

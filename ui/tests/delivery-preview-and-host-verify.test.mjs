@@ -31,7 +31,9 @@ import { previewLanguage, message, translate } from '../src/i18n';
 import { renderGenerationPreview } from '../src/features/delivery/DeliveryDialogs';
 import {
   GenerationPreviewViewer,
+  MAX_LAZY_CACHE_ENTRIES,
   classifyGenerationFile,
+  insertBoundedLazyCache,
   summarizeGenerationPreviewFiles,
 } from '../src/features/delivery/GenerationPreviewViewer';
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
@@ -903,6 +905,380 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
     );
     expect(renderedPaths).toContain('app/note:v1.c');
     expect(renderedPaths).toContain('app/note\\v2.c');
+  });
+
+  test('late missing and preview_stale results still invalidate the active preview after switching back to a cached file, while prior preview instances are ignored', async () => {
+    previewLanguage('en');
+    const locale = {
+      t: (key, params) => translate(key, params),
+      text: (value) => (typeof value === 'string' ? value : translate(value.key, value.params)),
+      language: 'en',
+    };
+    const makePreview = () => ({
+      outputDirectory: '/workspace/body/out/ecu',
+      revision: 'rev-delayed-same',
+      files: [
+        {
+          path: 'app/BodyController.c',
+          status: 'preserved',
+          owner: 'user-application',
+          producerId: 'user-application',
+          snapshotOf: null,
+          before: null,
+          after: null,
+        },
+        {
+          path: 'bsw/Det.c',
+          status: 'removed',
+          owner: 'product',
+          producerId: 'autosar-product',
+          snapshotOf: null,
+          before: null,
+          after: null,
+        },
+        {
+          path: 'autra_gendata.cmake',
+          status: 'new',
+          owner: 'generated',
+          producerId: 'autosar-generator',
+          snapshotOf: null,
+          before: null,
+          after: 'add_library(autra_gendata OBJECT)\n',
+        },
+      ],
+    });
+
+    for (const mode of ['missing', 'stale']) {
+      cleanup();
+      let resolveDet;
+      let rejectDet;
+      let detPhase = 'delayed';
+      const generateEcu = vi.fn();
+      const previewEcu = vi.fn();
+      const readGenerationPreviewFile = vi.fn((path) => {
+        if (path === 'app/BodyController.c') {
+          return Promise.resolve({
+            path,
+            status: 'text',
+            byteSize: 22,
+            content: '/* cached body */\n',
+          });
+        }
+        if (path === 'bsw/Det.c' && detPhase === 'delayed') {
+          return new Promise((resolve, reject) => {
+            resolveDet = resolve;
+            rejectDet = reject;
+          });
+        }
+        return Promise.resolve({
+          path,
+          status: 'text',
+          byteSize: 16,
+          content: '/* Det fresh */\n',
+        });
+      });
+
+      const preview1 = makePreview();
+      const makeDialog = (overrides = {}) =>
+        renderGenerationPreview(
+          makeDeliveryController({
+            deliveryMode: 'config-only',
+            generationKind: 'handoff',
+            generationPreview: preview1,
+            generationPreviewPath: 'app/BodyController.c',
+            notice: null,
+            readGenerationPreviewFile,
+            generateEcu,
+            previewEcu,
+            ...overrides,
+          }),
+          locale,
+        );
+
+      // 1. Cache app/BodyController.c on a valid preview.
+      const view = render(makeDialog());
+      await waitFor(() => expect(view.getByTestId('gen-preserved-banner')).toBeTruthy());
+      expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+      // 2. Select bsw/Det.c (in-flight). Confirm remains enabled during healthy loading.
+      view.rerender(makeDialog({ generationPreviewPath: 'bsw/Det.c' }));
+      expect(view.getByTestId('gen-lazy-loading')).toBeTruthy();
+      expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+      // 3. Before Det.c settles, switch back to cached app/BodyController.c.
+      view.rerender(makeDialog({ generationPreviewPath: 'app/BodyController.c' }));
+      expect(view.getByTestId('gen-preserved-banner')).toBeTruthy();
+      expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+      // 4. Delayed Det.c settles with `missing` or structured `preview_stale` (NO extra global notice!).
+      await act(async () => {
+        if (mode === 'missing') {
+          resolveDet({ path: 'bsw/Det.c', status: 'missing', byteSize: 0, content: null });
+        } else {
+          rejectDet([
+            {
+              category: 'input',
+              code: 'INTEGRATION_ERROR',
+              message: { key: 'backend.generation.preview_stale', params: {} },
+            },
+          ]);
+        }
+        await Promise.resolve();
+      });
+
+      // Whole preview MUST immediately invalidate: Confirm disabled, footer outdated, cached app/ withdraws preserve banner.
+      await waitFor(() => expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true));
+      expect(view.queryByTestId('gen-preserved-banner')).toBeNull();
+      expect(view.getByTestId('gen-preview-outdated-banner')).toBeTruthy();
+      expect(view.getByTestId('gen-preview-footer-summary').textContent).toContain(
+        'Preview outdated',
+      );
+      expect(view.getByTestId('gen-preview-footer-summary').textContent).not.toContain(
+        '2 files after export',
+      );
+
+      // 5. Clicking Re-preview fails (retains preview1) -> Confirm stays locked and invokes 0 generateEcu calls.
+      fireEvent.click(view.getByTestId('gen-preview-repreview'));
+      expect(previewEcu).toHaveBeenCalledTimes(1);
+      view.rerender(makeDialog({ generationPreviewPath: 'app/BodyController.c', notice: null }));
+      expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+      fireEvent.click(view.getByTestId('gen-preview-confirm'));
+      expect(generateEcu).not.toHaveBeenCalled();
+
+      // 6. Fresh preview instance (even with identical revision!) unlocks cleanly.
+      detPhase = 'fresh';
+      const preview2 = makePreview();
+      view.rerender(
+        makeDialog({
+          generationPreview: preview2,
+          generationPreviewPath: 'app/BodyController.c',
+          notice: null,
+        }),
+      );
+      await waitFor(() => expect(view.getByTestId('gen-preserved-banner')).toBeTruthy());
+      expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+    }
+
+    // 7. Late missing / preview_stale from a PRIOR preview instance (same revision!) must be ignored.
+    cleanup();
+    let rejectPrior;
+    let firstCall = true;
+    const priorRead = vi.fn((path) => {
+      if (firstCall && path === 'bsw/Det.c') {
+        firstCall = false;
+        return new Promise((_resolve, reject) => {
+          rejectPrior = reject;
+        });
+      }
+      return Promise.resolve({ path, status: 'text', byteSize: 16, content: '/* fresh */\n' });
+    });
+    const priorPreview = makePreview();
+    const nextPreview = makePreview();
+    const view = render(
+      renderGenerationPreview(
+        makeDeliveryController({
+          deliveryMode: 'config-only',
+          generationKind: 'handoff',
+          generationPreview: priorPreview,
+          generationPreviewPath: 'bsw/Det.c',
+          readGenerationPreviewFile: priorRead,
+        }),
+        locale,
+      ),
+    );
+    expect(view.getByTestId('gen-lazy-loading')).toBeTruthy();
+
+    view.rerender(
+      renderGenerationPreview(
+        makeDeliveryController({
+          deliveryMode: 'config-only',
+          generationKind: 'handoff',
+          generationPreview: nextPreview,
+          generationPreviewPath: 'bsw/Det.c',
+          readGenerationPreviewFile: priorRead,
+        }),
+        locale,
+      ),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-diff-view')).toBeTruthy());
+
+    await act(async () => {
+      rejectPrior([
+        {
+          category: 'input',
+          code: 'INTEGRATION_ERROR',
+          message: { key: 'backend.generation.preview_stale', params: {} },
+        },
+      ]);
+      await Promise.resolve();
+    });
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+    expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+  });
+
+  test('inside GenerationPreviewDialog, first Escape dismisses focused-path tooltip without closing dialog and second Escape closes dialog', async () => {
+    previewLanguage('en');
+    const setGenerationPreview = vi.fn();
+    const locale = {
+      t: (key, params) => translate(key, params),
+      text: (value) => (typeof value === 'string' ? value : translate(value.key, value.params)),
+      language: 'en',
+    };
+    const preview = {
+      outputDirectory: '/workspace/body/out/ecu',
+      revision: 'rev-esc',
+      files: [
+        {
+          path: 'app/App_DiagnosticsLongName.c',
+          status: 'preserved',
+          owner: 'user-application',
+          producerId: 'user-application',
+          snapshotOf: null,
+          before: null,
+          after: null,
+        },
+      ],
+    };
+    const readGenerationPreviewFile = vi.fn(async (path) => ({
+      path,
+      status: 'text',
+      byteSize: 18,
+      content: '/* preserved */\n',
+    }));
+
+    const view = render(
+      renderGenerationPreview(
+        makeDeliveryController({
+          deliveryMode: 'config-only',
+          generationKind: 'handoff',
+          generationPreview: preview,
+          generationPreviewPath: 'app/App_DiagnosticsLongName.c',
+          readGenerationPreviewFile,
+          setGenerationPreview,
+        }),
+        locale,
+      ),
+    );
+
+    const longAppBtn = document.querySelector(
+      'button[data-file-path="app/App_DiagnosticsLongName.c"]',
+    );
+    expect(longAppBtn).toBeTruthy();
+    fireEvent.focus(longAppBtn);
+    await waitFor(() =>
+      expect(view.getByTestId('gen-explorer-focus-path').textContent).toBe(
+        'app/App_DiagnosticsLongName.c',
+      ),
+    );
+
+    // First Escape hides the focused-path tooltip while keeping the preview dialog open.
+    fireEvent.keyDown(longAppBtn, { key: 'Escape' });
+    await waitFor(() => expect(view.queryByTestId('gen-explorer-focus-path')).toBeNull());
+    expect(setGenerationPreview).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
+
+    // Second Escape closes the preview dialog cleanly.
+    fireEvent.keyDown(longAppBtn, { key: 'Escape' });
+    await waitFor(() => expect(setGenerationPreview).toHaveBeenCalledWith(null));
+  });
+
+  test('structured stale lazy-read cache stays strictly bounded at 64 entries across >64 stale selections', async () => {
+    // 1. Direct helper cap test across 80 stale entries.
+    let cache = { scope: 's1', entries: {} };
+    for (let i = 0; i < 80; i += 1) {
+      cache = insertBoundedLazyCache(cache, 's1', `s1\0bsw/f_${i}.c`, { state: 'stale' });
+    }
+    expect(Object.keys(cache.entries).length).toBe(MAX_LAZY_CACHE_ENTRIES);
+    expect(cache.entries['s1\0bsw/f_0.c']).toBeUndefined();
+    expect(cache.entries['s1\0bsw/f_15.c']).toBeUndefined();
+    expect(cache.entries['s1\0bsw/f_16.c']).toEqual({ state: 'stale' });
+    expect(cache.entries['s1\0bsw/f_79.c']).toEqual({ state: 'stale' });
+    const resetCache = insertBoundedLazyCache(cache, 's2', 's2\0bsw/f_0.c', { state: 'stale' });
+    expect(Object.keys(resetCache.entries).length).toBe(1);
+
+    // 2. Live component test stepping across 70 stale reads proves oldest entry is evicted after 64.
+    previewLanguage('en');
+    const total = MAX_LAZY_CACHE_ENTRIES + 6;
+    const files = Array.from({ length: total }, (_, idx) => ({
+      path: `bsw/stale_${String(idx).padStart(2, '0')}.c`,
+      status: 'removed',
+      owner: 'product',
+      producerId: 'autosar-product',
+      snapshotOf: null,
+      before: null,
+      after: null,
+    }));
+    const onLoadFileContent = vi.fn(() =>
+      Promise.reject([
+        {
+          category: 'input',
+          code: 'INTEGRATION_ERROR',
+          message: { key: 'backend.generation.preview_stale', params: {} },
+        },
+      ]),
+    );
+    const onSelectPath = vi.fn();
+    const view = render(
+      createElement(GenerationPreviewViewer, {
+        files,
+        selectedPath: files[0].path,
+        onSelectPath,
+        outputDirectory: '/workspace/body/out/ecu',
+        revision: 'rev-cap',
+        previewInstanceKey: '1',
+        onLoadFileContent,
+      }),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-preview-stale-read')).toBeTruthy());
+
+    for (let idx = 1; idx < total; idx += 1) {
+      await act(async () => {
+        view.rerender(
+          createElement(GenerationPreviewViewer, {
+            files,
+            selectedPath: files[idx].path,
+            onSelectPath,
+            outputDirectory: '/workspace/body/out/ecu',
+            revision: 'rev-cap',
+            previewInstanceKey: '1',
+            onLoadFileContent,
+          }),
+        );
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(onLoadFileContent).toHaveBeenCalledTimes(idx + 1);
+    }
+
+    // Re-selecting the newest file (within the 64-entry window) hits the cache without a new IPC read.
+    const callsAfterWalk = onLoadFileContent.mock.calls.length;
+    view.rerender(
+      createElement(GenerationPreviewViewer, {
+        files,
+        selectedPath: files[total - 2].path,
+        onSelectPath,
+        outputDirectory: '/workspace/body/out/ecu',
+        revision: 'rev-cap',
+        previewInstanceKey: '1',
+        onLoadFileContent,
+      }),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-preview-stale-read')).toBeTruthy());
+    expect(onLoadFileContent).toHaveBeenCalledTimes(callsAfterWalk);
+
+    // Re-selecting file 0 (evicted once entries exceeded 64) triggers a fresh read, proving eviction occurred.
+    view.rerender(
+      createElement(GenerationPreviewViewer, {
+        files,
+        selectedPath: files[0].path,
+        onSelectPath,
+        outputDirectory: '/workspace/body/out/ecu',
+        revision: 'rev-cap',
+        previewInstanceKey: '1',
+        onLoadFileContent,
+      }),
+    );
+    await waitFor(() => expect(onLoadFileContent).toHaveBeenCalledTimes(callsAfterWalk + 1));
   });
 });
 

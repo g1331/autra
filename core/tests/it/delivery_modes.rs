@@ -1552,23 +1552,199 @@ fn preview_file_reader_enforces_ownership_bounded_metadata_symlinks_and_platform
                 .unwrap()
                 .preview(&gitignore_dir_out)
                 .expect_err("conflicting .gitignore/ directory must be rejected in every mode");
-        assert_eq!(
-            serde_json::to_value(&err_dir).unwrap()["key"],
-            "backend.generation.output_changed_type"
-        );
+        let err_json = serde_json::to_value(&err_dir).unwrap();
+        assert_eq!(err_json["key"], "backend.generation.output_changed_type");
+        assert_eq!(err_json["params"]["path"], ".gitignore");
     }
-    let err_child = read_preview_file(&gitignore_dir_out, ".gitignore/secret.txt")
-        .expect_err("descendants of conflicting .gitignore/ directory must never be authorized");
+    // Exact-name reader allowlist rejects `.gitignore/*` even on a valid directory where
+    // `.gitignore` is an ordinary regular file.
+    let err_std_child = read_preview_file(&std_out, ".gitignore/secret.txt")
+        .expect_err("descendants under .gitignore/ must never be authorized by reader allowlist");
     assert_eq!(
-        serde_json::to_value(&err_child).unwrap()["key"],
+        serde_json::to_value(&err_std_child).unwrap()["key"],
         "backend.delivery.portable_path_unsafe"
     );
-    assert_eq!(
-        read_preview_file(&gitignore_dir_out, ".gitignore")
-            .unwrap()
-            .status,
-        PreviewFileContentStatus::Missing
+
+    // On a corrupted directory where `.gitignore` became a directory, `read_preview_file`
+    // rejects immediately via root `output_changed_type` for both `.gitignore` and children.
+    for rel in [".gitignore/secret.txt", ".gitignore"] {
+        let err_read = read_preview_file(&gitignore_dir_out, rel)
+            .expect_err("conflicting .gitignore/ directory must be rejected by reader");
+        let err_json = serde_json::to_value(&err_read).unwrap();
+        assert_eq!(err_json["key"], "backend.generation.output_changed_type");
+        assert_eq!(err_json["params"]["path"], ".gitignore");
+    }
+
+    // 6. A dangling symlink placed inside a conflicting `.gitignore/` directory must fail
+    // immediately with root `output_changed_type` for `.gitignore` (NEVER descending to emit
+    // `output_link_refused` on `.gitignore/child`).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        symlink(
+            scratch.0.join("dangling_gitignore_target"),
+            gitignore_dir_out.join(".gitignore/child"),
+        )
+        .unwrap();
+        for mode in [DeliveryMode::StandaloneVirtualEcu, DeliveryMode::ConfigOnly] {
+            let err_dir =
+                prepare_ecu_project_for_workspace_mode(&workspace, &plan, target, mode, false)
+                    .unwrap()
+                    .preview(&gitignore_dir_out)
+                    .expect_err(
+                        "conflicting .gitignore/ directory with dangling child link must fail on root .gitignore",
+                    );
+            let err_json = serde_json::to_value(&err_dir).unwrap();
+            assert_eq!(err_json["key"], "backend.generation.output_changed_type");
+            assert_eq!(err_json["params"]["path"], ".gitignore");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn prepared_managed_fifo_is_refused_without_blocking_during_preview_and_commit() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    fn make_fifo(path: &Path) {
+        let cstr = std::ffi::CString::new(path.to_string_lossy().as_bytes().to_vec()).unwrap();
+        let rc = unsafe { libc::mkfifo(cstr.as_ptr(), 0o600) };
+        assert_eq!(rc, 0, "mkfifo failed: {}", std::io::Error::last_os_error());
+    }
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("FifoManaged"), "FifoEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+    let managed_rel = "generated/src/Ecu_Config.c";
+
+    // (a) Already-present writerless FIFO at a prepared managed file during preview.
+    let preview_out = scratch.0.join("preview-out");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&preview_out)
+    .unwrap();
+    let cmake_before = fs::read(preview_out.join("CMakeLists.txt")).unwrap();
+    let fifo_preview = preview_out.join(managed_rel);
+    assert!(
+        fifo_preview.is_file(),
+        "{managed_rel} must exist before swap"
     );
+    fs::remove_file(&fifo_preview).unwrap();
+    make_fifo(&fifo_preview);
+
+    let prepared_preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap();
+    let preview_out_thread = preview_out.clone();
+    let (tx, rx) = mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        let _ = tx.send(prepared_preview.preview(&preview_out_thread));
+    });
+    let err_preview = rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("preview must not block on writerless managed FIFO")
+        .expect_err("writerless FIFO at prepared managed file must be refused during preview");
+    handle.join().unwrap();
+    let err_preview_json = serde_json::to_value(&err_preview).unwrap();
+    assert_eq!(
+        err_preview_json["key"],
+        "backend.generation.output_special_file_refused"
+    );
+    assert_eq!(err_preview_json["params"]["path"], managed_rel);
+    assert_eq!(
+        fs::read(preview_out.join("CMakeLists.txt")).unwrap(),
+        cmake_before
+    );
+    assert!(
+        !fs::symlink_metadata(&fifo_preview)
+            .unwrap()
+            .file_type()
+            .is_file()
+    );
+    fs::remove_file(&fifo_preview).unwrap();
+
+    // (b) Writerless FIFO introduced at a prepared managed file between stage and commit.
+    let commit_out = scratch.0.join("commit-out");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&commit_out)
+    .unwrap();
+    let commit_cmake_before = fs::read(commit_out.join("CMakeLists.txt")).unwrap();
+    let commit_meta_before = fs::read(commit_out.join("meta/integration.json")).unwrap();
+    let preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .preview(&commit_out)
+    .unwrap();
+    let staged = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&commit_out, &preview.revision)
+    .unwrap();
+
+    let fifo_commit = commit_out.join(managed_rel);
+    fs::remove_file(&fifo_commit).unwrap();
+    make_fifo(&fifo_commit);
+
+    let (tx_commit, rx_commit) = mpsc::channel();
+    let commit_handle = std::thread::spawn(move || {
+        let _ = tx_commit.send(staged.commit());
+    });
+    let err_commit = rx_commit
+        .recv_timeout(Duration::from_secs(10))
+        .expect("commit must not block on writerless managed FIFO")
+        .expect_err("writerless FIFO introduced between stage and commit must be refused");
+    commit_handle.join().unwrap();
+    let err_commit_json = serde_json::to_value(&err_commit).unwrap();
+    assert_eq!(
+        err_commit_json["key"],
+        "backend.generation.output_special_file_refused"
+    );
+    assert_eq!(err_commit_json["params"]["path"], managed_rel);
+    assert_eq!(
+        fs::read(commit_out.join("CMakeLists.txt")).unwrap(),
+        commit_cmake_before
+    );
+    assert_eq!(
+        fs::read(commit_out.join("meta/integration.json")).unwrap(),
+        commit_meta_before
+    );
+    assert!(
+        !fs::symlink_metadata(&fifo_commit)
+            .unwrap()
+            .file_type()
+            .is_file()
+    );
+    fs::remove_file(&fifo_commit).unwrap();
 }
 
 #[cfg(windows)]
@@ -1708,7 +1884,7 @@ fn windows_replace_file_preserving_creation_time_and_restored_mtime_rejects_stal
 #[cfg(windows)]
 #[test]
 fn windows_intermediate_directory_junction_is_rejected_by_no_follow_reader() {
-    use autosar_config_core::generator::read_preview_file;
+    use autosar_config_core::generator::read_preview_file_from_verified_preview;
 
     let scratch = Scratch::new();
     let workspace = standard_named(&scratch.0.join("WinJunction"), "WinJunctionEcu");
@@ -1727,25 +1903,76 @@ fn windows_intermediate_directory_junction_is_rejected_by_no_follow_reader() {
     .generate(&out)
     .unwrap();
 
+    // Record a real verified preview inventory containing files under nested managed directories FIRST.
+    let junc_dir = out.join("bsw").join("junc_escape");
+    let sym_dir = out.join("bsw").join("sym_escape");
+    fs::create_dir_all(&junc_dir).unwrap();
+    fs::create_dir_all(&sym_dir).unwrap();
+    fs::write(junc_dir.join("secret.c"), "/* owned original */\n").unwrap();
+    fs::write(sym_dir.join("secret.c"), "/* owned sym original */\n").unwrap();
+
+    let preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|file| file.path == "bsw/junc_escape/secret.c" && file.status == "removed")
+    );
+    assert!(
+        preview
+            .files
+            .iter()
+            .any(|file| file.path == "bsw/sym_escape/secret.c" && file.status == "removed")
+    );
+
+    // Swap the verified intermediate directory to a real NTFS junction pointing outside the output tree,
+    // then invoke the cached relative walker directly (bypassing `verify_output_directory`).
     let outside_dir = scratch.0.join("outside_secret_dir");
     fs::create_dir_all(&outside_dir).unwrap();
-    fs::write(outside_dir.join("secret.c"), "/* outside */\n").unwrap();
+    fs::write(outside_dir.join("secret.c"), "/* outside secret */\n").unwrap();
 
-    let junction = out.join("bsw").join("junc_escape");
+    fs::remove_dir_all(&junc_dir).unwrap();
     let status = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
-        .arg(&junction)
+        .arg(&junc_dir)
         .arg(&outside_dir)
         .status()
         .unwrap();
     assert!(status.success(), "mklink /J must succeed on Windows");
 
-    let err = read_preview_file(&out, "bsw/junc_escape/secret.c")
-        .expect_err("intermediate directory junction must be refused by OBJ_DONT_REPARSE");
+    let err = read_preview_file_from_verified_preview(&out, "bsw/junc_escape/secret.c")
+        .expect_err("intermediate directory junction must be refused by verified relative walker");
     assert_eq!(
         serde_json::to_value(&err).unwrap()["key"],
         "backend.generation.output_link_refused"
     );
+
+    // Also verify directory symlink swap when the host permits `mklink /D`.
+    fs::remove_dir_all(&sym_dir).unwrap();
+    let sym_status = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/D"])
+        .arg(&sym_dir)
+        .arg(&outside_dir)
+        .status();
+    if sym_status.is_ok_and(|s| s.success()) {
+        let sym_err = read_preview_file_from_verified_preview(&out, "bsw/sym_escape/secret.c")
+            .expect_err(
+                "intermediate directory symlink must be refused by verified relative walker",
+            );
+        assert_eq!(
+            serde_json::to_value(&sym_err).unwrap()["key"],
+            "backend.generation.output_link_refused"
+        );
+    }
 }
 
 #[test]

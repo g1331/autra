@@ -89,16 +89,12 @@ fn set_file_modified_best_effort(path: &Path, modified: SystemTime) {
     }
 }
 
-fn existing_unchanged_mtime(path: &Path, new_bytes: &[u8]) -> Option<SystemTime> {
-    let meta = fs::symlink_metadata(path).ok()?;
-    if is_reparse_point(&meta) || !meta.file_type().is_file() {
+fn existing_unchanged_mtime(output: &Path, name: &str, new_bytes: &[u8]) -> Option<SystemTime> {
+    let existing = read_existing_prepared_file(output, name).ok()??;
+    if existing.bytes != new_bytes {
         return None;
     }
-    let existing = fs::read(path).ok()?;
-    if existing != new_bytes {
-        return None;
-    }
-    meta.modified().ok()
+    existing.modified
 }
 
 /// Removes older `.autosar-config-backup-*` containers for `output_name`, retaining at most
@@ -316,7 +312,7 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
     }
     let delivered_common = common_is_delivered(dir)?;
     let manages_common = emits_clangd || delivered_common;
-    for name in owned_layers(manages_common).chain(["app", GITIGNORE]) {
+    for name in owned_layers(manages_common).chain(["app"]) {
         let path = dir.join(name);
         if let Some(metadata) = metadata_if_present(&path).map_err(|error| error.to_string())? {
             if is_reparse_point(&metadata) {
@@ -327,6 +323,28 @@ fn verify_output_directory(dir: &Path, emits_clangd: bool) -> Result<(), crate::
             if metadata.is_dir() {
                 check_no_links(&path, dir)?;
             }
+        }
+    }
+    // Validate create-only root `.gitignore` strictly via no-follow metadata;
+    // never descend into a conflicting `.gitignore/` directory.
+    if let Some(metadata) =
+        metadata_if_present(&dir.join(GITIGNORE)).map_err(|error| error.to_string())?
+    {
+        if is_reparse_point(&metadata) {
+            return Err(
+                crate::product_message!("backend.generation.output_link_refused", "path" => GITIGNORE),
+            );
+        }
+        if metadata.file_type().is_dir() {
+            return Err(
+                crate::product_message!("backend.generation.output_changed_type", "path" => GITIGNORE),
+            );
+        }
+        if !metadata.file_type().is_file() {
+            return Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => GITIGNORE
+            ));
         }
     }
     let common = dir.join("common");
@@ -393,12 +411,14 @@ fn common_is_delivered(dir: &Path) -> Result<bool, crate::LocalizedText> {
 
 /// Publish a create-only file without a window in which it can overwrite
 /// a user file. Record any directories created so rollback can remove them.
+/// Returns `Ok(true)` if newly created, or `Ok(false)` if skipped because an
+/// existing file appeared concurrently (`AlreadyExists`).
 fn install_user_file(
     source: &Path,
     target: &Path,
     created_dirs: &mut Vec<PathBuf>,
     installed: &mut Vec<PathBuf>,
-) -> io::Result<()> {
+) -> io::Result<bool> {
     fn ensure_directory(path: &Path, created: &mut Vec<PathBuf>) -> io::Result<()> {
         match fs::create_dir(path) {
             Ok(()) => created.push(path.to_owned()),
@@ -427,12 +447,29 @@ fn install_user_file(
         .open(target)
     {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
         Err(error) => return Err(error),
     };
     installed.push(target.to_owned());
     io::copy(&mut fs::File::open(source)?, &mut destination)?;
-    Ok(())
+    Ok(true)
+}
+
+fn reconcile_skipped_create_only(
+    written: &mut Vec<String>,
+    preserved: &mut Vec<String>,
+    skipped: &[String],
+) {
+    if skipped.is_empty() {
+        return;
+    }
+    let skipped_set: BTreeSet<&str> = skipped.iter().map(String::as_str).collect();
+    written.retain(|path| !skipped_set.contains(path.as_str()));
+    let mut merged: BTreeSet<String> = preserved.drain(..).collect();
+    for path in skipped {
+        merged.insert(path.clone());
+    }
+    *preserved = merged.into_iter().collect();
 }
 
 fn refresh_owned_layers(
@@ -440,10 +477,11 @@ fn refresh_owned_layers(
     output: &Path,
     backup: &Path,
     names: &[String],
-) -> Result<(), crate::LocalizedText> {
+) -> Result<Vec<String>, crate::LocalizedText> {
     let mut moved = Vec::new();
     let mut installed = Vec::new();
     let mut created_dirs = Vec::new();
+    let mut skipped_create_only = Vec::new();
     let manages_common = names.iter().any(|name| name == CLANGD) || common_is_delivered(output)?;
     let refresh = (|| {
         for name in owned_layers(manages_common) {
@@ -464,13 +502,15 @@ fn refresh_owned_layers(
             .filter(|name| is_user_owned(name) || *name == GITIGNORE)
         {
             let source = stage.join(name);
-            if source.is_file() {
-                install_user_file(
+            if source.is_file()
+                && !install_user_file(
                     &source,
                     &output.join(name),
                     &mut created_dirs,
                     &mut installed,
-                )?;
+                )?
+            {
+                skipped_create_only.push(name.clone());
             }
         }
         // Only completed refreshes can be pruned by a later invocation.
@@ -505,7 +545,7 @@ fn refresh_owned_layers(
             crate::product_message!("backend.generation.output_install_failed_backup", "error" => format!("{error}; {}", rollback.join(", ")), "path" => backup.display()),
         );
     }
-    Ok(())
+    Ok(skipped_create_only)
 }
 
 pub fn normalize_output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText> {
@@ -533,6 +573,49 @@ pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText
             .join(parent)
     };
     Ok(parent.join(output_name))
+}
+
+// Windows SDK `ntstatus.h` values for relative `NtCreateFile` opens.
+#[cfg(any(windows, test))]
+const NT_STATUS_STOPPED_ON_SYMLINK: i32 = 0x8000_002Du32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_OBJECT_NAME_NOT_FOUND: i32 = 0xC000_0034u32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_OBJECT_PATH_NOT_FOUND: i32 = 0xC000_003Au32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_FILE_IS_A_DIRECTORY: i32 = 0xC000_00BAu32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_NOT_A_DIRECTORY: i32 = 0xC000_0103u32 as i32;
+#[cfg(any(windows, test))]
+const NT_STATUS_REPARSE_POINT_ENCOUNTERED: i32 = 0xC000_050Bu32 as i32;
+
+#[cfg(any(windows, test))]
+fn map_nt_open_status(
+    status: i32,
+    display_rel: &str,
+    reject_directory: bool,
+) -> Result<(), crate::LocalizedText> {
+    match status {
+        NT_STATUS_REPARSE_POINT_ENCOUNTERED | NT_STATUS_STOPPED_ON_SYMLINK => Err(
+            crate::product_message!("backend.generation.output_link_refused", "path" => display_rel),
+        ),
+        NT_STATUS_OBJECT_NAME_NOT_FOUND | NT_STATUS_OBJECT_PATH_NOT_FOUND => Ok(()),
+        NT_STATUS_FILE_IS_A_DIRECTORY | NT_STATUS_NOT_A_DIRECTORY => {
+            if reject_directory {
+                Err(crate::product_message!(
+                    "backend.generation.output_changed_type",
+                    "path" => display_rel
+                ))
+            } else {
+                Ok(())
+            }
+        }
+        _ => Err(crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => display_rel,
+            "error" => format!("NTSTATUS 0x{:08X}", status as u32)
+        )),
+    }
 }
 
 #[cfg(windows)]
@@ -574,18 +657,8 @@ mod win_fs {
     const OBJ_CASE_INSENSITIVE: u32 = 0x0000_0040;
     const OBJ_DONT_REPARSE: u32 = 0x0000_1000;
     const FILE_OPEN: u32 = 0x0000_0001;
-    const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
     const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
-    const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
     const FILE_OPEN_REPARSE_POINT_OPT: u32 = 0x0020_0000;
-
-    // NTSTATUS codes
-    const STATUS_STOPPED_ON_SYMLINK: NtStatus = 0x8000_002Du32 as i32;
-    const STATUS_OBJECT_NAME_NOT_FOUND: NtStatus = 0xC000_0034u32 as i32;
-    const STATUS_OBJECT_PATH_NOT_FOUND: NtStatus = 0xC000_003Au32 as i32;
-    const STATUS_FILE_IS_A_DIRECTORY: NtStatus = 0xC000_00BAu32 as i32;
-    const STATUS_NOT_A_DIRECTORY: NtStatus = 0xC000_0103u32 as i32;
-    const STATUS_REPARSE_POINT_ENCOUNTERED: NtStatus = 0xC000_0275u32 as i32;
 
     // Win32 error codes
     const ERROR_FILE_NOT_FOUND: i32 = 2;
@@ -809,6 +882,7 @@ mod win_fs {
         desired_access: u32,
         create_options: u32,
         display_rel: &str,
+        reject_directory: bool,
     ) -> Result<Option<OwnedHandle>, crate::LocalizedText> {
         let utf16: Vec<u16> = segment.encode_utf16().collect();
         let byte_len = utf16
@@ -857,26 +931,15 @@ mod win_fs {
             }
             return Ok(Some(unsafe { OwnedHandle::from_raw_handle(handle) }));
         }
-        match status {
-            STATUS_REPARSE_POINT_ENCOUNTERED | STATUS_STOPPED_ON_SYMLINK => Err(
-                crate::product_message!("backend.generation.output_link_refused", "path" => display_rel),
-            ),
-            STATUS_OBJECT_NAME_NOT_FOUND
-            | STATUS_OBJECT_PATH_NOT_FOUND
-            | STATUS_FILE_IS_A_DIRECTORY
-            | STATUS_NOT_A_DIRECTORY => Ok(None),
-            _ => Err(crate::product_message!(
-                "backend.generation.previous_file_unreadable",
-                "path" => display_rel,
-                "error" => format!("NTSTATUS 0x{:08X}", status as u32)
-            )),
-        }
+        super::map_nt_open_status(status, display_rel, reject_directory)?;
+        Ok(None)
     }
 
-    pub(super) fn open_file_no_follow(
+    pub(super) fn open_file_no_follow_mode(
         root: &Path,
         segments: &[String],
         display_rel: &str,
+        reject_directory: bool,
     ) -> Result<Option<fs::File>, crate::LocalizedText> {
         if segments.is_empty() {
             return Ok(None);
@@ -913,7 +976,14 @@ mod win_fs {
             ));
         }
         if (root_basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
-            return Ok(None);
+            return if reject_directory {
+                Err(crate::product_message!(
+                    "backend.generation.output_changed_type",
+                    "path" => root.display()
+                ))
+            } else {
+                Ok(None)
+            };
         }
 
         for segment in &segments[..segments.len() - 1] {
@@ -921,8 +991,9 @@ mod win_fs {
                 &current_dir,
                 segment,
                 FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-                FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
+                FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
                 display_rel,
+                reject_directory,
             )?
             else {
                 return Ok(None);
@@ -935,7 +1006,14 @@ mod win_fs {
                 ));
             }
             if (basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
-                return Ok(None);
+                return if reject_directory {
+                    Err(crate::product_message!(
+                        "backend.generation.output_changed_type",
+                        "path" => display_rel
+                    ))
+                } else {
+                    Ok(None)
+                };
             }
             current_dir = next_dir;
         }
@@ -944,8 +1022,9 @@ mod win_fs {
             &current_dir,
             &segments[segments.len() - 1],
             FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-            FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
+            FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
             display_rel,
+            reject_directory,
         )?
         else {
             return Ok(None);
@@ -958,7 +1037,14 @@ mod win_fs {
             ));
         }
         if (leaf_basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
-            return Ok(None);
+            return if reject_directory {
+                Err(crate::product_message!(
+                    "backend.generation.output_changed_type",
+                    "path" => display_rel
+                ))
+            } else {
+                Ok(None)
+            };
         }
         let file_type = unsafe { GetFileType(leaf.as_raw_handle()) };
         if file_type != FILE_TYPE_DISK {
@@ -1165,10 +1251,11 @@ fn validate_preview_relative_path(
 }
 
 #[cfg(unix)]
-fn open_file_no_follow(
+fn open_file_no_follow_mode(
     root: &Path,
     segments: &[String],
     display_rel: &str,
+    reject_directory: bool,
 ) -> Result<Option<fs::File>, crate::LocalizedText> {
     use std::ffi::CString;
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -1189,7 +1276,17 @@ fn open_file_no_follow(
     if root_fd_raw < 0 {
         let err = io::Error::last_os_error();
         return match err.raw_os_error() {
-            Some(libc::ENOENT | libc::ENOTDIR) => Ok(None),
+            Some(libc::ENOENT) => Ok(None),
+            Some(libc::ENOTDIR) => {
+                if reject_directory {
+                    Err(crate::product_message!(
+                        "backend.generation.output_changed_type",
+                        "path" => root.display()
+                    ))
+                } else {
+                    Ok(None)
+                }
+            }
             Some(libc::ELOOP) => Err(crate::product_message!(
                 "backend.generation.output_link_refused",
                 "path" => root.display()
@@ -1216,7 +1313,17 @@ fn open_file_no_follow(
         if next_raw < 0 {
             let err = io::Error::last_os_error();
             return match err.raw_os_error() {
-                Some(libc::ENOENT | libc::ENOTDIR) => Ok(None),
+                Some(libc::ENOENT) => Ok(None),
+                Some(libc::ENOTDIR) => {
+                    if reject_directory {
+                        Err(crate::product_message!(
+                            "backend.generation.output_changed_type",
+                            "path" => display_rel
+                        ))
+                    } else {
+                        Ok(None)
+                    }
+                }
                 Some(libc::ELOOP) => Err(crate::product_message!(
                     "backend.generation.output_link_refused",
                     "path" => display_rel
@@ -1243,7 +1350,17 @@ fn open_file_no_follow(
     if file_raw < 0 {
         let err = io::Error::last_os_error();
         return match err.raw_os_error() {
-            Some(libc::ENOENT | libc::ENOTDIR | libc::EISDIR) => Ok(None),
+            Some(libc::ENOENT) => Ok(None),
+            Some(libc::ENOTDIR | libc::EISDIR) => {
+                if reject_directory {
+                    Err(crate::product_message!(
+                        "backend.generation.output_changed_type",
+                        "path" => display_rel
+                    ))
+                } else {
+                    Ok(None)
+                }
+            }
             Some(libc::ELOOP) => Err(crate::product_message!(
                 "backend.generation.output_link_refused",
                 "path" => display_rel
@@ -1269,7 +1386,14 @@ fn open_file_no_follow(
         )
     })?;
     if meta.file_type().is_dir() {
-        return Ok(None);
+        return if reject_directory {
+            Err(crate::product_message!(
+                "backend.generation.output_changed_type",
+                "path" => display_rel
+            ))
+        } else {
+            Ok(None)
+        };
     }
     if !meta.file_type().is_file() {
         return Err(crate::product_message!(
@@ -1288,12 +1412,46 @@ fn open_file_no_follow(
 }
 
 #[cfg(windows)]
+fn open_file_no_follow_mode(
+    root: &Path,
+    segments: &[String],
+    display_rel: &str,
+    reject_directory: bool,
+) -> Result<Option<fs::File>, crate::LocalizedText> {
+    win_fs::open_file_no_follow_mode(root, segments, display_rel, reject_directory)
+}
+
 fn open_file_no_follow(
     root: &Path,
     segments: &[String],
     display_rel: &str,
 ) -> Result<Option<fs::File>, crate::LocalizedText> {
-    win_fs::open_file_no_follow(root, segments, display_rel)
+    open_file_no_follow_mode(root, segments, display_rel, false)
+}
+
+struct ExistingPreparedFile {
+    bytes: Vec<u8>,
+    modified: Option<SystemTime>,
+}
+
+fn read_existing_prepared_file(
+    output: &Path,
+    name: &str,
+) -> Result<Option<ExistingPreparedFile>, crate::LocalizedText> {
+    let segments = validate_preview_relative_path(name)?;
+    let Some(mut file) = open_file_no_follow_mode(output, &segments, name, true)? else {
+        return Ok(None);
+    };
+    let modified = file.metadata().ok().and_then(|meta| meta.modified().ok());
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(|error| {
+        crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => output.join(name).display(),
+            "error" => error.to_string()
+        )
+    })?;
+    Ok(Some(ExistingPreparedFile { bytes, modified }))
 }
 
 fn read_opened_preview_file(
@@ -1547,15 +1705,7 @@ fn inspect_prepared_with_preserved(
                 continue;
             }
         }
-        let before = match fs::read(&path) {
-            Ok(bytes) => Some(bytes),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(
-                    crate::product_message!("backend.generation.previous_file_unreadable", "path" => path.display(), "error" => error.to_string()),
-                );
-            }
-        };
+        let before = read_existing_prepared_file(&output, name)?.map(|file| file.bytes);
         if is_app_test_seed(name) && before.is_none() && app_tests_populated {
             continue;
         }
@@ -1768,7 +1918,7 @@ impl StagedGeneration {
                 fs::create_dir_all(parent)
                     .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
             }
-            let preserved_mtime = existing_unchanged_mtime(&staged.output.join(name), contents);
+            let preserved_mtime = existing_unchanged_mtime(&staged.output, name, contents);
             fs::write(&target, contents)
                 .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
             // Preserve the original mtime for byte-identical files so CMake + Ninja
@@ -1832,7 +1982,12 @@ impl StagedGeneration {
                     crate::product_message!("backend.generation.previous_output_backup_failed", "path" => output.display(), "backup" => backup.display(), "error" => error.to_string()),
                 );
             }
-            refresh_owned_layers(stage, output, &backup, &self.names)?;
+            let skipped_create_only = refresh_owned_layers(stage, output, &backup, &self.names)?;
+            reconcile_skipped_create_only(
+                &mut self.written_names,
+                &mut self.preserved_files,
+                &skipped_create_only,
+            );
             prune_stale_generation_backups(parent, output_name, Some(&backup_root));
             Some(backup)
         } else {
@@ -2282,6 +2437,102 @@ mod localization_tests {
             })
         );
         assert!(output.join("existing.txt").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn nt_open_status_maps_reparse_point_encountered_to_link_refused() {
+        use super::{
+            NT_STATUS_FILE_IS_A_DIRECTORY, NT_STATUS_NOT_A_DIRECTORY,
+            NT_STATUS_OBJECT_NAME_NOT_FOUND, NT_STATUS_OBJECT_PATH_NOT_FOUND,
+            NT_STATUS_REPARSE_POINT_ENCOUNTERED, NT_STATUS_STOPPED_ON_SYMLINK, map_nt_open_status,
+        };
+
+        assert_eq!(NT_STATUS_REPARSE_POINT_ENCOUNTERED, 0xC000_050Bu32 as i32);
+        for link_status in [
+            NT_STATUS_REPARSE_POINT_ENCOUNTERED,
+            NT_STATUS_STOPPED_ON_SYMLINK,
+        ] {
+            let err = map_nt_open_status(link_status, "bsw/junc/Det.c", false).unwrap_err();
+            assert_eq!(
+                serde_json::to_value(&err).unwrap()["key"],
+                "backend.generation.output_link_refused"
+            );
+        }
+        // `0xC0000275` is STATUS_NOT_A_REPARSE_POINT and must NOT map to `output_link_refused`.
+        let wrong_code = map_nt_open_status(0xC000_0275u32 as i32, "bsw/Det.c", false).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&wrong_code).unwrap()["key"],
+            "backend.generation.previous_file_unreadable"
+        );
+        assert!(map_nt_open_status(NT_STATUS_OBJECT_NAME_NOT_FOUND, "bsw/x.c", true).is_ok());
+        assert!(map_nt_open_status(NT_STATUS_OBJECT_PATH_NOT_FOUND, "bsw/x.c", true).is_ok());
+        assert!(map_nt_open_status(NT_STATUS_FILE_IS_A_DIRECTORY, "bsw/x.c", false).is_ok());
+        let dir_err =
+            map_nt_open_status(NT_STATUS_FILE_IS_A_DIRECTORY, "bsw/x.c", true).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&dir_err).unwrap()["key"],
+            "backend.generation.output_changed_type"
+        );
+        let not_dir_err =
+            map_nt_open_status(NT_STATUS_NOT_A_DIRECTORY, "bsw/x.c", true).unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&not_dir_err).unwrap()["key"],
+            "backend.generation.output_changed_type"
+        );
+    }
+
+    #[test]
+    fn late_create_only_gitignore_skip_moves_entry_from_written_to_preserved_in_report() {
+        use super::{GITIGNORE, reconcile_skipped_create_only, refresh_owned_layers};
+        use std::collections::BTreeSet;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "autsaro-late-create-only-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let stage = root.join("stage");
+        let output = root.join("output");
+        let backup = root.join("backup");
+        std::fs::create_dir_all(stage.join("generated")).unwrap();
+        std::fs::create_dir_all(output.join("generated")).unwrap();
+        std::fs::create_dir_all(&backup).unwrap();
+
+        std::fs::write(stage.join("generated/a.c"), b"/* new a */\n").unwrap();
+        std::fs::write(stage.join(GITIGNORE), b"build/\n").unwrap();
+        std::fs::write(output.join("generated/a.c"), b"/* old a */\n").unwrap();
+        // Simulate another process creating `.gitignore` after inspection/staging but before `create_new`.
+        std::fs::write(output.join(GITIGNORE), b"user-created/\n").unwrap();
+
+        let names = vec!["generated/a.c".to_owned(), GITIGNORE.to_owned()];
+        let mut written = names.clone();
+        let mut preserved = vec!["app/existing.c".to_owned()];
+        let skipped = refresh_owned_layers(&stage, &output, &backup, &names).unwrap();
+        assert_eq!(skipped, vec![GITIGNORE.to_owned()]);
+        reconcile_skipped_create_only(&mut written, &mut preserved, &skipped);
+
+        let report = crate::GenerationReport {
+            output_directory: output.display().to_string(),
+            previous_output_directory: Some(backup.display().to_string()),
+            files: written,
+            preserved_files: preserved,
+            issues: Vec::new(),
+        };
+        assert_eq!(report.files, vec!["generated/a.c".to_owned()]);
+        assert_eq!(
+            report.preserved_files,
+            vec![GITIGNORE.to_owned(), "app/existing.c".to_owned()]
+        );
+        let w: BTreeSet<&str> = report.files.iter().map(String::as_str).collect();
+        let p: BTreeSet<&str> = report.preserved_files.iter().map(String::as_str).collect();
+        assert!(w.is_disjoint(&p));
+        assert_eq!(
+            std::fs::read(output.join(GITIGNORE)).unwrap(),
+            b"user-created/\n"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }
