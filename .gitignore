@@ -35,6 +35,4 @@ cmake-build-*/
 .DS_Store
 Thumbs.db
 
-# Per-machine CodeGraph index; initialize locally with `codegraph init`.
-.codegraph/
 .cortexkit/
