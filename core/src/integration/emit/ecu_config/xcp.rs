@@ -102,9 +102,8 @@ pub(super) fn emit(
     } else {
         "STD_OFF"
     };
-    header += &format!(
-        "#define XCP_DEV_ERROR_DETECT {det} /**< XcpDevErrorDetect: report development errors. */\n"
-    );
+    header +=
+        &format!("#define XCP_DEV_ERROR_DETECT {det} /**< ECUC_Xcp_00003: XcpDevErrorDetect. */\n");
     header += &c_layout::banner("Public Data");
     header += &format!(
         r#"#define XCP_START_SEC_VAR_CLEARED_UNSPECIFIED

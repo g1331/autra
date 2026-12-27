@@ -37,7 +37,7 @@ pub(super) fn emit(
         "STD_OFF"
     };
     macros.push_str(&format!(
-        "#define DEM_DEV_ERROR_DETECT {det} /**< DemDevErrorDetect: report development errors. */\n"
+        "#define DEM_DEV_ERROR_DETECT {det} /**< ECUC_Dem_00648: DemDevErrorDetect. */\n"
     ));
     if let Some(fim) = &config.fim {
         macros.push_str(
