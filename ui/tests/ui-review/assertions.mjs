@@ -167,7 +167,7 @@ export function auditDomHardAssertions(options = {}) {
       '.dialog-footer button, [role="dialog"] footer button, [role="alertdialog"] footer button, .statusbar button, .titlebar button, .toolbar button',
     ),
   );
-  const primaryButtons = [...doc.querySelectorAll('button.primary-button')];
+  const primaryButtons = [...doc.querySelectorAll('button.primary-button, .autra-btn-primary')];
   const checkedViewportButtons = new Set([...strictViewportButtons, ...primaryButtons]);
 
   const findVerticalScrollAncestor = (el) => {

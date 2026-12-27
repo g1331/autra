@@ -1,88 +1,172 @@
 :root {
-  font-family:
+  --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
-  font-size: 13px;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  /* Direction A typography scale (11/14, 12/16, 13/20, 14/20, 20/28, 22/30). */
+  --font-size-xs: 11px;
+  --line-height-xs: 14px;
+  --font-size-sm: 12px;
+  --line-height-sm: 16px;
+  --font-size-md: 13px;
+  --line-height-md: 20px;
+  --font-size-lg: 14px;
+  --line-height-lg: 20px;
+  --font-size-title: 20px;
+  --line-height-title: 28px;
+  --font-size-page: 22px;
+  --line-height-page: 30px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* Direction A geometry & spacing scale (0/4/8 radii; 0/4/8/12/16/20/24/32 spacing). */
+  --radius-none: 0px;
+  --radius-control: 4px;
+  --radius-overlay: 8px;
+  --radius-round: 50%;
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --control-height-sm: 24px;
+  --control-height-md: 28px;
+  --control-height-lg: 32px;
+  --border-width: 1px;
+  --focus-ring-width: 2px;
+
+  font-family: var(--font-sans);
+  font-size: var(--font-size-md);
   /* Bold only for fallback faces without one, such as WenQuanYi Zen Hei on Linux. */
   font-synthesis: weight;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light;
-  --shell: #e4e7ec;
-  --well: #ecedf1;
-  --surface: #eff1f5;
-  --canvas: #ffffff;
-  --card: #f7f8fa;
-  --overlay: #ffffff;
-  --control: #ffffff;
-  --input: #ffffff;
-  --hover: #e2e6ed;
-  --active: #d7dce5;
-  --line: #d8dde6;
-  --border-control: #c5cbd6;
-  --border-strong: #767d8a;
-  --text: #16181d;
-  --secondary: #565d6a;
-  --muted: #707786;
-  --primary: #2762d9;
-  --primary-hover: #1f55c4;
+
+  /* Direction A "Graphite-Coral" — Warm Paper Light Theme */
+  --shell: #e6e3db;
+  --well: #f1eee7;
+  --surface: #f1eee7;
+  --canvas: #fcfbf6;
+  --raised: #eae7de;
+  --card: #eae7de;
+  --overlay: #eae7de;
+  --control: #fcfbf6;
+  --input: #fcfbf6;
+  --hover: #e5e1d7;
+  --active: #dbd6ca;
+  --line: #d3d0c6;
+  --grid: #e9e6dc;
+  --border-control: #6e726b;
+  --border-strong: #6e726b;
+  --text: #222321;
+  --secondary: #535750;
+  --muted: #5c6059;
+  --primary: #ae3821;
+  --primary-hover: #962f1b;
+  --primary-active: #7f2716;
   --primary-text: #ffffff;
-  --selection: #dfe4ec;
-  --selection-text: #16181d;
-  --blue: #2762d9;
-  --teal: #0f766e;
+  --selection: #f8e3d8;
+  --selection-text: #222321;
+  --focus: #5f3ab5;
+  --danger: #a71f48;
+  --danger-hover: #8f193d;
+  --danger-active: #781432;
+  --danger-text: #ffffff;
+
+  /* Direction vs non-direction semantic separation (12% sRGB premixed on canvas). */
   --info-fg: #164ca9;
+  --info-bg: #e0e6ed;
   --data-teal-fg: #005d59;
-  --info-bg: color-mix(in srgb, var(--info-fg) 12%, var(--canvas));
-  --data-teal-bg: color-mix(in srgb, var(--data-teal-fg) 12%, var(--canvas));
-  --direction-rx-fg: var(--info-fg);
-  --direction-tx-fg: var(--data-teal-fg);
-  --direction-rx-bg: color-mix(in srgb, var(--direction-rx-fg) 12%, var(--canvas));
-  --direction-tx-bg: color-mix(in srgb, var(--direction-tx-fg) 12%, var(--canvas));
-  --purple: #6d28d9;
-  --gold: #9a5b13;
-  --success: #1f7f4f;
-  --warning: #b36b12;
-  --error: #c73838;
-  --error-bg: #fdf0f0;
-  --warning-bg: #fdf6e9;
-  --success-bg: #edf7f1;
-  --primary-soft: rgba(39, 98, 217, 0.08);
-  --primary-ring: rgba(39, 98, 217, 0.24);
-  --sig-0-bg: rgba(219, 234, 254, 1);
-  --sig-0-bd: rgba(147, 197, 253, 1);
-  --sig-0-fg: rgba(30, 58, 138, 1);
-  --sig-1-bg: rgba(204, 251, 241, 1);
-  --sig-1-bd: rgba(94, 234, 212, 1);
-  --sig-1-fg: rgba(17, 94, 89, 1);
-  --sig-2-bg: rgba(237, 233, 254, 1);
-  --sig-2-bd: rgba(196, 181, 253, 1);
-  --sig-2-fg: rgba(76, 29, 149, 1);
-  --sig-3-bg: rgba(254, 243, 199, 1);
-  --sig-3-bd: rgba(252, 211, 77, 1);
-  --sig-3-fg: rgba(120, 53, 15, 1);
-  --sig-4-bg: rgba(224, 231, 255, 1);
-  --sig-4-bd: rgba(165, 180, 252, 1);
-  --sig-4-fg: rgba(49, 46, 129, 1);
-  --sig-5-bg: rgba(252, 231, 243, 1);
-  --sig-5-bd: rgba(249, 168, 212, 1);
-  --sig-5-fg: rgba(131, 24, 67, 1);
-  --sig-6-bg: rgba(220, 252, 231, 1);
-  --sig-6-bd: rgba(134, 239, 172, 1);
-  --sig-6-fg: rgba(20, 83, 45, 1);
-  --sig-7-bg: rgba(241, 245, 249, 1);
-  --sig-7-bd: rgba(203, 213, 225, 1);
-  --sig-7-fg: rgba(51, 65, 85, 1);
-  --hatch-err: repeating-linear-gradient(
+  --data-teal-bg: #dee8e3;
+  --direction-rx-fg: #164ca9;
+  --direction-rx-bg: #e0e6ed;
+  --direction-tx-fg: #005d59;
+  --direction-tx-bg: #dee8e3;
+
+  /* Compatibility semantic aliases mapped to Direction A Warm Paper palette. */
+  --blue: #164ca9;
+  --teal: #005d59;
+  --purple: #634397;
+  --gold: #815300;
+  --success: #12633f;
+  --success-bg: #e0e9e0;
+  --warning: #815300;
+  --warning-bg: #ede7d8;
+  --error: #a71f48;
+  --error-bg: #f2e1e1;
+
+  /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
+  --conflict-fg: #a71f48;
+  --conflict-fill: #e7d1d1;
+  --conflict-fill-canvas: #f0dcde;
+
+  /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well).
+     Data boundaries only — never borrow for interactive button accents. */
+  --signal-wheat: #815300;
+  --signal-wheat-fill: #e6dfd0;
+  --signal-wheat-swatch: #cfc0a2;
+  --signal-lavender: #634397;
+  --signal-lavender-fill: #e3dddf;
+  --signal-lavender-swatch: #c6bbcf;
+  --signal-terracotta: #80442b;
+  --signal-terracotta-fill: #e6ddd4;
+  --signal-terracotta-swatch: #cfbbaf;
+  --signal-slate: #48596a;
+  --signal-slate-fill: #e0dfdb;
+  --signal-slate-swatch: #bec1c2;
+
+  /* Compatibility soft primary & overlay shadow tokens. */
+  --primary-soft: #f4e7e0;
+  --primary-ring: rgb(174 56 33 / 0.24);
+  --scrim: rgb(0 0 0 / 0.44);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
+
+  /* Signal slot compatibility aliases bound strictly to the 4-color restricted signal palette. */
+  --sig-0-bg: var(--signal-wheat-fill);
+  --sig-0-bd: var(--signal-wheat-swatch);
+  --sig-0-fg: var(--signal-wheat);
+  --sig-1-bg: var(--signal-lavender-fill);
+  --sig-1-bd: var(--signal-lavender-swatch);
+  --sig-1-fg: var(--signal-lavender);
+  --sig-2-bg: var(--signal-terracotta-fill);
+  --sig-2-bd: var(--signal-terracotta-swatch);
+  --sig-2-fg: var(--signal-terracotta);
+  --sig-3-bg: var(--signal-slate-fill);
+  --sig-3-bd: var(--signal-slate-swatch);
+  --sig-3-fg: var(--signal-slate);
+  --sig-4-bg: var(--signal-wheat-fill);
+  --sig-4-bd: var(--signal-wheat-swatch);
+  --sig-4-fg: var(--signal-wheat);
+  --sig-5-bg: var(--signal-lavender-fill);
+  --sig-5-bd: var(--signal-lavender-swatch);
+  --sig-5-fg: var(--signal-lavender);
+  --sig-6-bg: var(--signal-terracotta-fill);
+  --sig-6-bd: var(--signal-terracotta-swatch);
+  --sig-6-fg: var(--signal-terracotta);
+  --sig-7-bg: var(--signal-slate-fill);
+  --sig-7-bd: var(--signal-slate-swatch);
+  --sig-7-fg: var(--signal-slate);
+
+  --conflict-hatch: repeating-linear-gradient(
     -45deg,
-    rgba(199, 56, 56, 0.16),
-    rgba(199, 56, 56, 0.16) 4px,
-    rgba(199, 56, 56, 0.04) 4px,
-    rgba(199, 56, 56, 0.04) 8px
+    var(--well),
+    var(--well) 4px,
+    var(--conflict-fill) 4px,
+    var(--conflict-fill) 8px
   );
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b616e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --hatch-err: var(--conflict-hatch);
+
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535750' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+
   --tree-width: 244px;
   --stage-width-fluid: 2240px;
   --stage-width-wide: 1680px;
@@ -97,77 +181,99 @@
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
+
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --shell: #121316;
-  --well: #16171b;
-  --surface: #17181c;
-  --canvas: #1f2127;
-  --card: #252830;
-  --overlay: #24272f;
-  --control: #272a32;
-  --input: #141519;
-  --hover: #2a2d36;
-  --active: #323642;
-  --line: #2d3039;
-  --border-control: #3a3e4a;
-  --border-strong: #6e7482;
-  --text: #eceef2;
-  --secondary: #989da8;
-  --muted: #767b87;
-  --primary: #3b74e8;
-  --primary-hover: #4b82f0;
-  --primary-text: #ffffff;
-  --selection: #2c303b;
-  --selection-text: #f2f4f8;
-  --blue: #5c92f7;
-  --teal: #56b8c4;
+
+  /* Direction A "Graphite-Coral" — Graphite Dark Theme */
+  --shell: #151616;
+  --well: #1b1c1c;
+  --surface: #1b1c1c;
+  --canvas: #222323;
+  --raised: #2c2d2d;
+  --card: #2c2d2d;
+  --overlay: #2c2d2d;
+  --control: #2c2d2d;
+  --input: #1b1c1c;
+  --hover: #343636;
+  --active: #3d3f3f;
+  --line: #414443;
+  --grid: #333635;
+  --border-control: #969b98;
+  --border-strong: #969b98;
+  --text: #f5f2ea;
+  --secondary: #b9b9b4;
+  --muted: #a5a8a3;
+  --primary: #ff896e;
+  --primary-hover: #ff9d86;
+  --primary-active: #f27458;
+  --primary-text: #29160e;
+  --selection: #45332e;
+  --selection-text: #f5f2ea;
+  --focus: #ffd684;
+  --danger: #ffadbc;
+  --danger-hover: #ffc0cc;
+  --danger-active: #f594a7;
+  --danger-text: #2e0b16;
+
+  /* Direction vs non-direction semantic separation (12% sRGB premixed on canvas). */
   --info-fg: #8cb6ff;
+  --info-bg: #2f353d;
   --data-teal-fg: #70ddda;
-  --purple: #a78bfa;
-  --gold: #d49a3a;
-  --success: #3ea872;
-  --warning: #d49a3a;
-  --error: #e05d5d;
-  --error-bg: #2c1d1f;
-  --warning-bg: #2b2419;
-  --success-bg: #1a2922;
-  --primary-soft: rgba(59, 116, 232, 0.14);
-  --primary-ring: rgba(59, 116, 232, 0.34);
-  --sig-0-bg: rgba(59, 116, 232, 0.22);
-  --sig-0-bd: rgba(92, 146, 247, 0.5);
-  --sig-0-fg: rgba(191, 219, 254, 1);
-  --sig-1-bg: rgba(20, 148, 140, 0.22);
-  --sig-1-bd: rgba(86, 184, 196, 0.5);
-  --sig-1-fg: rgba(153, 246, 228, 1);
-  --sig-2-bg: rgba(139, 92, 246, 0.22);
-  --sig-2-bd: rgba(167, 139, 250, 0.5);
-  --sig-2-fg: rgba(221, 214, 254, 1);
-  --sig-3-bg: rgba(180, 120, 32, 0.22);
-  --sig-3-bd: rgba(212, 154, 58, 0.5);
-  --sig-3-fg: rgba(253, 230, 138, 1);
-  --sig-4-bg: rgba(99, 102, 241, 0.22);
-  --sig-4-bd: rgba(129, 140, 248, 0.5);
-  --sig-4-fg: rgba(199, 210, 254, 1);
-  --sig-5-bg: rgba(190, 75, 130, 0.22);
-  --sig-5-bd: rgba(244, 114, 182, 0.45);
-  --sig-5-fg: rgba(251, 207, 232, 1);
-  --sig-6-bg: rgba(42, 148, 96, 0.22);
-  --sig-6-bd: rgba(62, 168, 114, 0.48);
-  --sig-6-fg: rgba(187, 247, 208, 1);
-  --sig-7-bg: rgba(114, 119, 130, 0.2);
-  --sig-7-bd: rgba(146, 150, 160, 0.45);
-  --sig-7-fg: rgba(209, 213, 219, 1);
-  --hatch-err: repeating-linear-gradient(
-    -45deg,
-    rgba(224, 93, 93, 0.28),
-    rgba(224, 93, 93, 0.28) 4px,
-    rgba(224, 93, 93, 0.08) 4px,
-    rgba(224, 93, 93, 0.08) 8px
-  );
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239296a0' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --data-teal-bg: #2b3939;
+  --direction-rx-fg: #8cb6ff;
+  --direction-rx-bg: #2f353d;
+  --direction-tx-fg: #70ddda;
+  --direction-tx-bg: #2b3939;
+
+  /* Compatibility semantic aliases mapped to Direction A Graphite Dark palette. */
+  --blue: #8cb6ff;
+  --teal: #70ddda;
+  --purple: #ceb7ff;
+  --gold: #f1ca7e;
+  --success: #96dfaf;
+  --success-bg: #303a34;
+  --warning: #f1ca7e;
+  --warning-bg: #3b372e;
+  --error: #ffadbc;
+  --error-bg: #3d3435;
+
+  /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
+  --conflict-fg: #ffadbc;
+  --conflict-fill: #3b3032;
+  --conflict-fill-canvas: #413638;
+
+  /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well). */
+  --signal-wheat: #f1ca7e;
+  --signal-wheat-fill: #302d26;
+  --signal-wheat-swatch: #5b5039;
+  --signal-lavender: #ceb7ff;
+  --signal-lavender-fill: #2d2c33;
+  --signal-lavender-swatch: #514b60;
+  --signal-terracotta: #edb996;
+  --signal-terracotta-fill: #302c28;
+  --signal-terracotta-swatch: #5a4b41;
+  --signal-slate: #b8c7d5;
+  --signal-slate-fill: #2b2d2f;
+  --signal-slate-swatch: #4a4f54;
+
+  /* Compatibility soft primary & overlay shadow tokens. */
+  --primary-soft: #382d2b;
+  --primary-ring: rgb(255 137 110 / 0.34);
+  --scrim: rgb(0 0 0 / 0.56);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
+
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9b9b4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2329160e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 }
+
+@media (max-width: 1250px) {
+  :root {
+    --tree-width: 220px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion-instant: 0ms;
@@ -303,6 +409,11 @@
     transform: none;
   }
 }
+@keyframes autra-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .view-fade-pane {
   animation: autra-view-fade var(--motion-view) var(--motion-ease-out);
 }
@@ -331,7 +442,7 @@
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border: 2px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-track,
@@ -372,10 +483,10 @@ button {
   min-height: 26px;
   padding: 4px 10px;
   background: var(--control);
-  border: 1px solid var(--border-control);
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 500;
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
   white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
@@ -395,9 +506,9 @@ button:not(:disabled):not([aria-disabled='true']):active {
   border-color: transparent;
 }
 .icon-button {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  min-height: var(--control-height-md);
   padding: 0;
   flex: none;
 }
@@ -428,7 +539,7 @@ select:focus-visible,
 textarea:focus-visible,
 summary:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--focus-ring-width) solid var(--focus);
   outline-offset: 2px;
 }
 /* Clipping containers would cut an outside ring. */
@@ -449,8 +560,8 @@ textarea {
   min-width: 0;
   padding: 5px 8px;
   background: var(--input);
-  border: 1px solid var(--border-control);
-  border-radius: 5px;
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-control);
   caret-color: var(--primary);
 }
 input:not([type='checkbox']):not([type='radio']):not([type='range']),
@@ -489,7 +600,7 @@ input[type='checkbox'] {
   padding: 0;
   margin: 0;
   vertical-align: -3px;
-  border-radius: 3px;
+  border-radius: var(--radius-control);
   background-position: center;
   background-repeat: no-repeat;
   background-size: 12px;
@@ -499,9 +610,9 @@ input[type='checkbox'] {
     border-color var(--motion-control) var(--motion-ease-out);
 }
 input[type='checkbox']:checked {
-  background-color: var(--blue);
+  background-color: var(--primary);
   background-image: var(--check-mark);
-  border-color: var(--blue);
+  border-color: var(--primary);
 }
 input[type='checkbox']:disabled {
   cursor: not-allowed;
@@ -525,56 +636,57 @@ label > textarea {
 }
 small {
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 strong,
 b {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 p {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   line-height: 1.6;
 }
 h1,
 h2,
 h3 {
   margin: 0 0 10px;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 h1 {
-  font-size: 24px;
+  font-size: var(--font-size-page);
   letter-spacing: -0.025em;
 }
 h2 {
-  font-size: 19px;
+  font-size: var(--font-size-title);
   letter-spacing: -0.015em;
 }
 h3 {
-  font-size: 14px;
-  margin-top: 20px;
+  font-size: var(--font-size-lg);
+  margin-top: var(--space-5);
 }
 pre,
 .mono,
 code,
 kbd {
-  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
 }
 pre {
-  margin: 8px 0;
-  padding: 12px;
+  margin: var(--space-2) 0;
+  padding: var(--space-3);
   line-height: 1.6;
   white-space: pre;
   overflow: auto;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 3px;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-none);
   max-height: 460px;
 }
 kbd {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   white-space: nowrap;
 }
 svg {
@@ -585,19 +697,19 @@ svg {
   color: var(--primary-text);
   background: var(--primary);
   border-color: transparent;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .primary-button:not(:disabled):not([aria-disabled='true']):hover {
   background: var(--primary-hover);
 }
 .primary-button:not(:disabled):not([aria-disabled='true']):active {
-  background: var(--primary-hover);
-  filter: brightness(0.94);
+  background: var(--primary-active);
 }
 .primary-button:disabled,
 .primary-button[aria-disabled='true'] {
   background: var(--hover);
   border-color: var(--line);
+  color: var(--muted);
 }
 .table-link {
   background: transparent;
@@ -605,9 +717,9 @@ svg {
   padding: 0;
   text-align: left;
   min-height: 20px;
-  color: var(--blue);
+  color: var(--info-fg);
 }
-/* Calm monochrome selection; rounded navigation tabs stay clean without curved inset bars. */
+/* Calm selection surface; rounded navigation tabs stay clean without curved inset bars. */
 .tree-row[aria-selected='true'],
 .tree-row[aria-selected='true']:hover,
 nav > button[aria-current='true'],
@@ -619,9 +731,9 @@ nav > button[aria-current='true']:not(:disabled):not([aria-disabled='true']):hov
 .settings-layout [role='tab'][aria-selected='true']:hover {
   background: var(--selection);
   color: var(--selection-text);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 tr[aria-current='true'] {
-  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
+  background: var(--selection);
   color: var(--selection-text);
 }
