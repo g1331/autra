@@ -375,3 +375,210 @@ fn ecum_shutdown_rejects_dangling_inactive_modes() {
         );
     }
 }
+
+#[test]
+fn ecum_default_mode_metadata_and_conditional_cardinality() {
+    use autosar_config_core::definitions::DefinitionCatalog;
+    use autosar_config_core::project_model::ValidationStatus;
+
+    const TARGET: &str = "/AUTOSAR/EcucDefs/EcuM/EcuMConfiguration/EcuMCommonConfiguration/EcuMDefaultShutdownTarget";
+    let catalog = DefinitionCatalog::builtin().unwrap();
+    for name in ["EcuMDefaultResetModeRef", "EcuMDefaultSleepModeRef"] {
+        let definition = catalog.get(&format!("{TARGET}/{name}")).unwrap();
+        assert_eq!(definition.lower_multiplicity, 1);
+        assert_eq!(definition.upper_multiplicity, Some(1));
+    }
+
+    // ECUC_EcuM_00205 / ECUC_EcuM_00106: only the selected target needs its mode.
+    for target in [
+        "EcuMShutdownTargetOff",
+        "EcuMShutdownTargetReset",
+        "EcuMShutdownTargetSleep",
+    ] {
+        for (sleep, reset) in [(false, false), (false, true), (true, false), (true, true)] {
+            let sources = shutdown_sources(target, true, sleep, reset);
+            let missing = match target {
+                "EcuMShutdownTargetReset" if !reset => Some("EcuMDefaultResetModeRef"),
+                "EcuMShutdownTargetSleep" if !sleep => Some("EcuMDefaultSleepModeRef"),
+                _ => None,
+            };
+            let validation = normal_validation(&sources);
+            if let Some(name) = missing {
+                assert_eq!(validation.status, ValidationStatus::Failed);
+                let errors: Vec<_> = validation
+                    .diagnostics
+                    .iter()
+                    .filter(|d| d.code == "MULTIPLICITY_LOWER")
+                    .collect();
+                assert_eq!(errors.len(), 1, "{validation:?}");
+                assert_eq!(
+                    errors[0].path.as_deref(),
+                    Some("/Configuration/EcuM/EcuMConfiguration/Common/DefaultTarget")
+                );
+                assert!(
+                    serde_json::to_string(&errors[0].witness)
+                        .unwrap()
+                        .contains(name)
+                );
+            } else {
+                assert_eq!(
+                    validation.status,
+                    ValidationStatus::Passed,
+                    "{validation:?}"
+                );
+                assert!(build(&sources).is_ok());
+            }
+        }
+    }
+}
+
+#[test]
+fn ecum_inactive_default_mode_still_enforces_upper_multiplicity() {
+    let mut sources = shutdown_sources("EcuMShutdownTargetOff", true, true, true);
+    let source = sources
+        .iter()
+        .find(|s| s.logical_path() == "ecuc.arxml")
+        .unwrap();
+    let xml = std::str::from_utf8(source.bytes()).unwrap();
+    let reference = xml
+        .lines()
+        .find(|line| line.contains("/EcuMDefaultResetModeRef"))
+        .unwrap()
+        .to_owned();
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        &reference,
+        &format!("{reference}\n{reference}"),
+    );
+    let validation = normal_validation(&sources);
+    assert!(
+        validation
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "MULTIPLICITY"
+                && d.path.as_deref()
+                    == Some("/Configuration/EcuM/EcuMConfiguration/Common/DefaultTarget")),
+        "{validation:?}"
+    );
+}
+
+#[test]
+fn ecum_layer_deletions_validate_the_resolved_shutdown_target() {
+    use autosar_config_core::arxml::{
+        BaseReference, LayerAction, LayerObject, LayerOperation, LayerTarget, ProjectBase,
+        ProjectLayer, ProjectLayers, base_source_digest,
+    };
+    use autosar_config_core::project_model::{TypedValue, ValueKind};
+    use std::collections::BTreeMap;
+
+    const TARGET: &str = "/AUTOSAR/EcucDefs/EcuM/EcuMConfiguration/EcuMCommonConfiguration/EcuMDefaultShutdownTarget";
+    let operation = |field: &str, action| LayerOperation {
+        target: LayerTarget {
+            object: LayerObject {
+                release: "R24-11".into(),
+                definition_type: TARGET.into(),
+                path: "/Configuration/EcuM/EcuMConfiguration/Common/DefaultTarget".into(),
+                instance_context: Vec::new(),
+            },
+            field: Some(format!("{TARGET}/{field}")),
+        },
+        action,
+    };
+    for (target, reference, accepted) in [
+        ("EcuMShutdownTargetOff", "EcuMDefaultResetModeRef", true),
+        ("EcuMShutdownTargetOff", "EcuMDefaultSleepModeRef", true),
+        ("EcuMShutdownTargetReset", "EcuMDefaultSleepModeRef", true),
+        ("EcuMShutdownTargetSleep", "EcuMDefaultResetModeRef", true),
+        ("EcuMShutdownTargetReset", "EcuMDefaultResetModeRef", false),
+        ("EcuMShutdownTargetSleep", "EcuMDefaultSleepModeRef", false),
+    ] {
+        let sources = shutdown_sources(target, true, true, true);
+        let scratch = Scratch::new();
+        let root = scratch.0.join("inputs");
+        let workspace = live_pipeline_workspace(&root, &sources);
+        let mut manifest = workspace.project_manifest().unwrap().clone();
+        let base = ProjectBase {
+            reference: BaseReference {
+                base_id: "ecum-shutdown".into(),
+                revision: "1".into(),
+                source_sha256: base_source_digest(
+                    sources.iter().map(|s| (s.logical_path(), s.bytes())),
+                ),
+            },
+            release: "R24-11".into(),
+            rules: autosar_config_core::rules::rule_set_identity().unwrap(),
+            extensions: Vec::new(),
+            members: manifest.inputs.iter().map(|i| i.path.clone()).collect(),
+            migrations: Vec::new(),
+        };
+        manifest.layers = Some(ProjectLayers {
+            base_reference: base.reference.clone(),
+            base,
+            project: ProjectLayer::default(),
+            groups: BTreeMap::new(),
+            selection: BTreeMap::new(),
+            conflicts: Vec::new(),
+        });
+        let path = root.join("workbench-project.json");
+        std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+        let mut workspace =
+            autosar_config_core::Workspace::open_project_manifest(&path, &root.join("cache"))
+                .unwrap();
+        let deletion = operation(reference, LayerAction::Delete);
+        let result = workspace.replace_layer_operations(None, vec![deletion.clone()]);
+        if accepted {
+            result.unwrap();
+        } else {
+            let errors = result.unwrap_err();
+            assert!(
+                errors.iter().any(|d| d.code == "ECUM_CONFIGURATION"
+                    && d.object.as_deref()
+                        == Some("/Configuration/EcuM/EcuMConfiguration/Common/DefaultTarget")),
+                "{errors:?}"
+            );
+            assert!(
+                workspace
+                    .project_manifest()
+                    .unwrap()
+                    .layers
+                    .as_ref()
+                    .unwrap()
+                    .project
+                    .operations
+                    .is_empty()
+            );
+        }
+        // A layer may change the target and remove the now-inactive reference together.
+        let next = if reference == "EcuMDefaultResetModeRef" {
+            "EcuMShutdownTargetSleep"
+        } else {
+            "EcuMShutdownTargetReset"
+        };
+        workspace
+            .replace_layer_operations(
+                None,
+                vec![
+                    operation(
+                        "EcuMDefaultShutdownTarget",
+                        LayerAction::Set {
+                            values: vec![TypedValue {
+                                kind: ValueKind::Enumeration,
+                                lexeme: next.into(),
+                            }],
+                            default_origin: None,
+                        },
+                    ),
+                    deletion,
+                ],
+            )
+            .unwrap();
+        assert!(workspace.integration_plan().is_ok());
+        for source in &sources {
+            assert_eq!(
+                std::fs::read(root.join(source.logical_path())).unwrap(),
+                source.bytes()
+            );
+        }
+    }
+}

@@ -23,7 +23,7 @@ mod extension;
 pub(crate) mod standard;
 mod validation;
 
-pub(crate) use validation::integer;
+pub(crate) use validation::{ecum_default_mode_active_target, integer};
 
 use crate::project_model::{
     ConfigurationDiagnostic, DefinitionDescriptor, ExtensionDefinitionIdentity, RuleSetIdentity,

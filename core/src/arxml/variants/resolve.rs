@@ -667,7 +667,15 @@ fn apply_field(
         )
     };
     let replacement = match action {
-        LayerAction::Delete if !first || descriptor.lower_multiplicity == 0 => String::new(),
+        // Resolve the complete layer before checking conditional EcuM presence:
+        // this operation set can also change the shutdown target.
+        LayerAction::Delete
+            if !first
+                || descriptor.lower_multiplicity == 0
+                || crate::definitions::ecum_default_mode_active_target(id).is_some() =>
+        {
+            String::new()
+        }
         LayerAction::Delete => return Err("A required field cannot be deleted.".into()),
         LayerAction::Exclude => {
             return Err("Exclude applies only to a module configuration.".into());

@@ -54,20 +54,18 @@ fn ecu_m(a: &mut Author<'_>) -> Result<(), LocalizedText> {
         "EcuMShutdownTargetOff EcuMShutdownTargetReset EcuMShutdownTargetSleep",
         1,
     )?;
-    // The selected target requires its own mode in inspect_default_target.
-    // The supported profile permits omitting unused references.
     a.reference(
         &target,
         "EcuMDefaultResetModeRef",
         "EcuM/EcuMConfiguration/EcuMFlexConfiguration/EcuMResetMode",
-        0,
+        1,
         Some(1),
     )?;
     a.reference(
         &target,
         "EcuMDefaultSleepModeRef",
         "EcuM/EcuMConfiguration/EcuMCommonConfiguration/EcuMSleepMode",
-        0,
+        1,
         Some(1),
     )?;
 
