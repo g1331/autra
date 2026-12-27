@@ -9,6 +9,11 @@ export type CapturedUdsEntryMeta = {
   buildFingerprint: string | null;
 };
 
+export type PreferencePersistQueue = {
+  tail: Promise<void>;
+  pending: number;
+};
+
 /** Internal shared state and command boundary; actions never own a second workspace. */
 export interface WorkbenchSession {
   state: Readonly<WorkbenchState>;
@@ -26,6 +31,7 @@ export interface WorkbenchSession {
   draftDoctorSeq?: RefObject<number>;
   draftSmokeSeq?: RefObject<number>;
   externalSdkSeq?: RefObject<number>;
+  preferencePersistQueue?: RefObject<PreferencePersistQueue>;
   commFocusSeq?: RefObject<number>;
   testbenchFocusSeq?: RefObject<number>;
   ldfPreviewSeq?: RefObject<number>;

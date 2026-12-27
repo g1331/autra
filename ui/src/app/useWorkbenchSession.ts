@@ -17,7 +17,7 @@ import { isSilentOperationCommand, shouldRecordOperationLog } from './operationL
 import { applyUiZoom } from './uiZoom';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
-import type { CapturedUdsEntryMeta, WorkbenchSession } from './session';
+import type { CapturedUdsEntryMeta, PreferencePersistQueue, WorkbenchSession } from './session';
 
 export function useWorkbenchSession(): WorkbenchSession & {
   store: WorkbenchStore;
@@ -62,6 +62,10 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const draftDoctorSeq = useRef(0);
   const draftSmokeSeq = useRef(0);
   const externalSdkSeq = useRef(0);
+  const preferencePersistQueue = useRef<PreferencePersistQueue>({
+    tail: Promise.resolve(),
+    pending: 0,
+  });
   const commFocusSeq = useRef(0);
   const testbenchFocusSeq = useRef(0);
   const ldfPreviewSeq = useRef(0);
@@ -442,6 +446,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     draftDoctorSeq,
     draftSmokeSeq,
     externalSdkSeq,
+    preferencePersistQueue,
     commFocusSeq,
     testbenchFocusSeq,
     ldfPreviewSeq,

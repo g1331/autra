@@ -211,6 +211,9 @@ export function createMockIpcDispatcher(sessionConfig) {
     externalSdkProbe: sessionConfig.externalSdkProbe
       ? structuredClone(sessionConfig.externalSdkProbe)
       : null,
+    externalSdkBuild: sessionConfig.externalSdkBuild
+      ? structuredClone(sessionConfig.externalSdkBuild)
+      : null,
     pendingExternalOpen: sessionConfig.pendingExternalOpen
       ? structuredClone(sessionConfig.pendingExternalOpen)
       : null,
@@ -255,6 +258,63 @@ export function createMockIpcDispatcher(sessionConfig) {
   });
 
   const customHandlers = sessionConfig.handlers || {};
+
+  const resolveEffectiveExternalSdkProbe = (args = {}) => {
+    const minor = args.externalMcalArMinor ?? null;
+    if (minor !== null && minor !== 4 && minor !== 7 && minor !== 10) {
+      throw [
+        {
+          category: 'tool',
+          code: 'EXTERNAL_SDK_AUTOSAR_RELEASE',
+          file: null,
+          object: null,
+          message: {
+            key: 'backend.external_sdk.autosar_release_invalid',
+            params: { minor },
+          },
+          remedy: {
+            key: 'backend.external_sdk.autosar_release_remedy',
+            params: {},
+          },
+        },
+      ];
+    }
+    if (typeof sessionConfig.resolveExternalSdkProbe === 'function') {
+      return sessionConfig.resolveExternalSdkProbe(args, state);
+    }
+    if (!state.externalSdkProbe) {
+      return null;
+    }
+    const report = structuredClone(state.externalSdkProbe);
+    const missingHeaders = Array.isArray(report.missingRequiredHeaders)
+      ? report.missingRequiredHeaders
+      : [];
+    const releaseBlocked = Boolean(report.autosarReleaseDiagnostic) && minor === null;
+    report.readyForConfigOnlyBuild = missingHeaders.length === 0 && !releaseBlocked;
+
+    const detectedMinor =
+      report.detectedAutosarRelease === '4.4'
+        ? 4
+        : report.detectedAutosarRelease === '4.7'
+          ? 7
+          : report.detectedAutosarRelease === '4.10'
+            ? 10
+            : null;
+    const effectiveMinor = minor ?? detectedMinor;
+    const stripped = String(report.cmakeIntegrationSnippet || '').replace(
+      /^set\(AUTRA_EXTERNAL_MCAL_AR_MINOR\s+"[^"]+"\s+CACHE\s+STRING\s+""\s+FORCE\)\r?\n?/gm,
+      '',
+    );
+    if (effectiveMinor === 4 || effectiveMinor === 7) {
+      const line = `set(AUTRA_EXTERNAL_MCAL_AR_MINOR "${effectiveMinor}" CACHE STRING "" FORCE)\n`;
+      report.cmakeIntegrationSnippet = stripped.includes('include(')
+        ? stripped.replace('include(', `${line}include(`)
+        : `${stripped.replace(/\n*$/, '\n')}${line}`;
+    } else {
+      report.cmakeIntegrationSnippet = stripped;
+    }
+    return report;
+  };
 
   return async function dispatch(cmd, args = {}) {
     const inputFp = args.fingerprint || state.capabilities.fingerprint;
@@ -435,8 +495,79 @@ export function createMockIpcDispatcher(sessionConfig) {
       case 'preview_dbc_delta_update':
         return reply(inputFp, state.dbcDeltaPreview);
 
-      case 'probe_external_sdk':
-        return reply(inputFp, state.externalSdkProbe);
+      case 'probe_external_sdk': {
+        return reply(inputFp, resolveEffectiveExternalSdkProbe(args));
+      }
+
+      case 'verify_external_sdk_build': {
+        const probe = resolveEffectiveExternalSdkProbe(args);
+        if (typeof sessionConfig.resolveExternalSdkBuild === 'function') {
+          return reply(inputFp, sessionConfig.resolveExternalSdkBuild(args, state, probe));
+        }
+        const sdkRoot = probe?.sdkRoot || args.sdkDirectory || '';
+        const boundaryNotice = probe?.boundaryNotice || 'Software seam probe only.';
+        if (!probe) {
+          return reply(inputFp, {
+            passed: false,
+            sdkRoot,
+            stage: 'probe',
+            durationMs: 12,
+            compiledUnits: 0,
+            missingRequiredHeaders: [],
+            summary: 'External SDK probe fixture is not configured.',
+            log: 'External SDK probe blocked Config-Only build verification.\nNo external SDK probe report is available.',
+            boundaryNotice,
+          });
+        }
+        const missing = Array.isArray(probe.missingRequiredHeaders)
+          ? probe.missingRequiredHeaders
+          : [];
+        if (missing.length > 0) {
+          const joined = missing.join(', ');
+          return reply(inputFp, {
+            passed: false,
+            sdkRoot,
+            stage: 'probe',
+            durationMs: 12,
+            compiledUnits: 0,
+            missingRequiredHeaders: missing,
+            summary: `Missing required external SDK header(s): ${joined}`,
+            log: `External SDK probe blocked Config-Only build verification.\nMissing required header(s): ${joined}`,
+            boundaryNotice,
+          });
+        }
+        if (!probe.readyForConfigOnlyBuild) {
+          const detail =
+            probe.autosarReleaseDiagnostic ||
+            'External SDK probe is not ready for Config-Only build verification.';
+          return reply(inputFp, {
+            passed: false,
+            sdkRoot,
+            stage: 'probe',
+            durationMs: 12,
+            compiledUnits: 0,
+            missingRequiredHeaders: [],
+            summary: detail,
+            log: `External SDK probe blocked Config-Only build verification.\n${detail}`,
+            boundaryNotice,
+          });
+        }
+        return reply(
+          inputFp,
+          state.externalSdkBuild || {
+            passed: true,
+            sdkRoot,
+            stage: 'passed',
+            durationMs: 120,
+            compiledUnits: 6,
+            missingRequiredHeaders: [],
+            summary:
+              'Config-Only GenData CMake seam compiled 6 unit(s) cleanly against external SDK headers.',
+            log: 'Build succeeded.',
+            boundaryNotice,
+          },
+        );
+      }
 
       case 'select_delivery_mode': {
         state.capabilities.deliveryMode = args.mode || 'standalone-virtual-ecu';

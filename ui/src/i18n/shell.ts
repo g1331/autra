@@ -217,13 +217,36 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkPathLabel': '本地外置芯片 SDK / MCAL 目录',
     'shell.delivery.externalSdkPathPlaceholder':
       '选择或输入本地芯片 SDK 根目录（如 /opt/vendor/s32k3-sdk）',
+    'shell.delivery.externalSdkReleaseLabel': '外置 MCAL AUTOSAR 版本',
+    'shell.delivery.externalSdkReleaseAuto': '自动探测',
+    'shell.delivery.externalSdkReleaseHelp':
+      '默认从外置 SDK 头文件自动识别版本；遇版本冲突或条件宏包裹时可显式指定。',
     'shell.delivery.externalSdkStatusUnbound': '未绑定',
     'shell.delivery.externalSdkStatusUnprobed': '待探测',
     'shell.delivery.externalSdkStatusUnprobedDetail': '已填路径（未探测）',
     'shell.delivery.externalSdkStatusFailed': '探测失败',
+    'shell.delivery.externalSdkStatusReleaseNeeded': '版本需确认',
+    'shell.delivery.externalSdkStatusReleaseCard': '版本需确认',
     'shell.delivery.externalSdkStatusPassed': '探测通过',
     'shell.delivery.externalSdkStatusPassedDetail': '探测通过 · 必选头就绪（仅目录探测）',
     'shell.delivery.externalSdkStatusProbing': '探测中…',
+    'shell.delivery.externalSdkReleaseAutoTag': 'AUTOSAR {{release}} · 自动探测',
+    'shell.delivery.externalSdkReleaseOverrideTag': 'AUTOSAR {{release}} · 显式覆盖',
+    'shell.delivery.externalSdkReleaseDefaultTag': 'AUTOSAR {{release}} · 默认',
+    'shell.delivery.externalSdkReleaseDiagnosticTitle': '外置 SDK AUTOSAR 版本需确认',
+    'shell.delivery.externalSdkReleaseDiagnosticHint':
+      '请在上方「外置 MCAL AUTOSAR 版本」中选择匹配的明确版本（R4.4 / R21-11 / R24-11）以覆盖自动探测，或先统一外置 SDK 头文件版本宏。',
+    'shell.delivery.externalSdkReleaseOverriddenTitle': '已按 {{release}} 继续，SDK 头文件未修改。',
+    'shell.delivery.externalSdkReleaseOriginalDiagnosticLabel': '原始探测诊断',
+    'shell.delivery.externalSdkProbeReleaseBlocked':
+      '外置 SDK 必选头已就绪，但 AUTOSAR 版本需确认后方可执行编译校验。',
+    'shell.delivery.externalSdkVerifyNeedPath': '请先填写或选择本地外置芯片 SDK 目录',
+    'shell.delivery.externalSdkVerifyBlockedRelease':
+      '当前 AUTOSAR 版本需确认；请在上方选择匹配的明确版本并重新探测后再执行编译校验',
+    'shell.delivery.externalSdkVerifyBlockedMissingHeaders':
+      '当前缺失必选 MCAL / 平台头文件；请补齐外置 SDK 目录并重新探测后再执行编译校验',
+    'shell.delivery.externalSdkVerifyBlockedProbeError':
+      '目录探测失败；请修正外置芯片 SDK 目录并重新探测后再执行编译校验',
     'shell.delivery.externalSdkProbeFailedTitle': '外置芯片 SDK 目录探测失败',
     'shell.delivery.externalSdkProbeFailedPath': '目标路径：{{path}}',
     'shell.delivery.externalSdkUnprobedHint':
@@ -849,14 +872,40 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkPathLabel': 'Local external chip SDK / MCAL directory',
     'shell.delivery.externalSdkPathPlaceholder':
       'Select or enter a local vendor SDK root (e.g. /opt/vendor/s32k3-sdk)',
+    'shell.delivery.externalSdkReleaseLabel': 'External MCAL AUTOSAR release',
+    'shell.delivery.externalSdkReleaseAuto': 'Auto-detect',
+    'shell.delivery.externalSdkReleaseHelp':
+      'Auto-detects from external SDK headers by default; choose an explicit release when headers conflict or wrap macros.',
     'shell.delivery.externalSdkStatusUnbound': 'Unbound',
     'shell.delivery.externalSdkStatusUnprobed': 'Unprobed',
     'shell.delivery.externalSdkStatusUnprobedDetail': 'Path entered (unprobed)',
     'shell.delivery.externalSdkStatusFailed': 'Probe failed',
+    'shell.delivery.externalSdkStatusReleaseNeeded': 'Release confirmation needed',
+    'shell.delivery.externalSdkStatusReleaseCard': 'Confirm release',
     'shell.delivery.externalSdkStatusPassed': 'Probe passed',
     'shell.delivery.externalSdkStatusPassedDetail':
       'Probe passed · Required headers found (probe only)',
     'shell.delivery.externalSdkStatusProbing': 'Probing…',
+    'shell.delivery.externalSdkReleaseAutoTag': 'AUTOSAR {{release}} · Auto-detected',
+    'shell.delivery.externalSdkReleaseOverrideTag': 'AUTOSAR {{release}} · Explicit override',
+    'shell.delivery.externalSdkReleaseDefaultTag': 'AUTOSAR {{release}} · Default',
+    'shell.delivery.externalSdkReleaseDiagnosticTitle':
+      'External SDK AUTOSAR release confirmation needed',
+    'shell.delivery.externalSdkReleaseDiagnosticHint':
+      'Select the matching AUTOSAR release (R4.4, R21-11, or R24-11) in the selector above to override auto-detection, or align the external SDK header version macros.',
+    'shell.delivery.externalSdkReleaseOverriddenTitle':
+      'Continuing with {{release}} override; SDK headers were not modified.',
+    'shell.delivery.externalSdkReleaseOriginalDiagnosticLabel': 'Original probe diagnostic',
+    'shell.delivery.externalSdkProbeReleaseBlocked':
+      'External SDK required headers are present, but the AUTOSAR release requires confirmation before build verification.',
+    'shell.delivery.externalSdkVerifyNeedPath':
+      'Enter or select a local external chip SDK directory first',
+    'shell.delivery.externalSdkVerifyBlockedRelease':
+      'AUTOSAR release confirmation is required; select the matching release above and re-probe before verifying the build',
+    'shell.delivery.externalSdkVerifyBlockedMissingHeaders':
+      'Required MCAL / platform headers are missing; complete the external SDK directory and re-probe before verifying the build',
+    'shell.delivery.externalSdkVerifyBlockedProbeError':
+      'Directory probe failed; fix the external chip SDK directory and re-probe before verifying the build',
     'shell.delivery.externalSdkProbeFailedTitle': 'External chip SDK directory probe failed',
     'shell.delivery.externalSdkProbeFailedPath': 'Target path: {{path}}',
     'shell.delivery.externalSdkUnprobedHint':

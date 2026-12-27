@@ -73,6 +73,7 @@ export type DeliveryState = {
   ecuOutputDirectory: string;
   ecuImportDirectory: string;
   externalSdkDirectory: string;
+  externalMcalArMinor: number | null;
   externalSdkProbe: ExternalSdkProbeReport | null;
   externalSdkProbeError: ExternalSdkProbeFailure | null;
   externalSdkProbing: boolean;
@@ -120,6 +121,7 @@ export function initialDeliveryState(): DeliveryState {
     ecuOutputDirectory: '',
     ecuImportDirectory: '',
     externalSdkDirectory: '',
+    externalMcalArMinor: null,
     externalSdkProbe: null,
     externalSdkProbeError: null,
     externalSdkProbing: false,

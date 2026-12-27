@@ -1,12 +1,12 @@
 /**
  * Central Registry for Autra's Lightweight UI State Fixture Gallery (#1128).
  *
- * - 8 Core Views × 24 View States + 3 Heavy Modal Sub-States = 27 Deterministic States
+ * - 8 Core Views × 27 View States + 3 Heavy Modal Sub-States = 30 Deterministic States
  * - Orthogonal Sampling:
- *     1. dark-zh-1080  (1080×720, Dark, zh-CN) — all 27 states
- *     2. light-en-1440 (1440×900, Light, en)   — all 27 states
+ *     1. dark-zh-1080  (1080×720, Dark, zh-CN) — all 30 states
+ *     2. light-en-1440 (1440×900, Light, en)   — all 30 states
  *     3. dark-zh-1440  (1440×900, Dark, zh-CN) — 5 flagship views
- *   Total full matrix = 27 × 2 + 5 = 59 real Chromium captures.
+ *   Total full matrix = 30 × 2 + 5 = 65 real Chromium captures.
  */
 import { buildBasicViewFixtures } from './views-basic.mjs';
 import { buildAdvancedViewAndModalFixtures } from './views-advanced.mjs';

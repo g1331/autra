@@ -15,13 +15,15 @@ import { distinct, headline } from '../../shared/ui/forms';
 import type { RunOperation } from '../../app/operationRunner';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { native } from '../../ipc/native';
-import type { WorkbenchSession } from '../../app/session';
+import { displayPath } from '../../pathDisplay';
+import type { PreferencePersistQueue, WorkbenchSession } from '../../app/session';
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
 import {
   buildExternalSdkProbeFailure,
   hasRealConfigBlockingDiagnostics,
   isExternalSdkOnlyDiagnostic,
+  normalizeExternalMcalArMinor,
 } from './externalSdkStatus';
 
 interface Dependencies {
@@ -35,6 +37,45 @@ interface Dependencies {
   guardContext: (title: Text, action: () => void | Promise<void>) => Promise<void>;
   replaceProject: (title: Text, action: () => void | Promise<void>) => Promise<void>;
   acceptIntegration: (report: IntegrationInspection) => void;
+}
+
+const fallbackPreferencePersistQueues = new WeakMap<WorkbenchSession, PreferencePersistQueue>();
+
+function getPreferencePersistQueue(session: WorkbenchSession): PreferencePersistQueue {
+  if (session.preferencePersistQueue) {
+    return session.preferencePersistQueue.current;
+  }
+  let queue = fallbackPreferencePersistQueues.get(session);
+  if (!queue) {
+    queue = { tail: Promise.resolve(), pending: 0 };
+    fallbackPreferencePersistQueues.set(session, queue);
+  }
+  return queue;
+}
+
+function enqueuePreferenceMutation<T>(
+  session: WorkbenchSession,
+  task: () => Promise<T>,
+): Promise<T> {
+  const queue = getPreferencePersistQueue(session);
+  const startTask = (): Promise<T> => {
+    try {
+      return task();
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+  const resultPromise = queue.pending === 0 ? startTask() : queue.tail.then(startTask);
+  queue.pending += 1;
+  queue.tail = resultPromise.then(
+    () => {
+      queue.pending -= 1;
+    },
+    () => {
+      queue.pending -= 1;
+    },
+  );
+  return resultPromise;
 }
 
 export function createDeliveryActions(session: WorkbenchSession, dependencies: Dependencies) {
@@ -283,11 +324,21 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
 
   async function persistProjectPaths(patch: ProjectPreferencePatch) {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
-    try {
-      await call('update_project_preferences', { patch });
-    } catch {
-      // Best-effort local preference persistence should never interrupt editing.
-    }
+    const generation = epoch.current;
+    await enqueuePreferenceMutation(session, async () => {
+      if (
+        !native ||
+        generation !== epoch.current ||
+        !session.capabilitiesRef.current?.projectPaths
+      ) {
+        return;
+      }
+      try {
+        await call('update_project_preferences', { patch });
+      } catch {
+        // Best-effort local preference persistence should never interrupt editing.
+      }
+    });
   }
 
   function changeEcuOutput(path: string, persist = false) {
@@ -335,10 +386,32 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     }
   }
 
+  function normalizeSdkDirectoryForComparison(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    const normalized = displayPath(trimmed);
+    const isWindowsDrive = /^[A-Za-z]:[\\/]/.test(normalized);
+    const isWindowsUnc = /^\\\\/.test(normalized) || /^\/\/[^/\\]+[/\\]/.test(normalized);
+    if (isWindowsDrive || isWindowsUnc) {
+      const folded = normalized.replaceAll('\\', '/');
+      if (/^[A-Za-z]:\/+$/.test(folded)) return `${folded.slice(0, 2)}/`;
+      if (/^\/\/+$/.test(folded)) return '//';
+      return folded.replace(/\/+$/, '');
+    }
+    if (/^\/+$/.test(trimmed)) return '/';
+    return trimmed.replace(/\/+$/, '');
+  }
+
   function changeExternalSdkDirectory(path: string, persist = false) {
+    const prevNormalized = normalizeSdkDirectoryForComparison(
+      stateRef.current.externalSdkDirectory,
+    );
+    const nextNormalized = normalizeSdkDirectoryForComparison(path);
+    const directoryChanged = prevNormalized !== nextNormalized;
     externalSdkSeq.current += 1;
     patchState({
       externalSdkDirectory: path,
+      ...(directoryChanged ? { externalMcalArMinor: null } : {}),
       externalSdkProbe: null,
       externalSdkProbeError: null,
       externalSdkProbing: false,
@@ -358,6 +431,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     externalSdkSeq.current += 1;
     patchState({
       externalSdkDirectory: '',
+      externalMcalArMinor: null,
       externalSdkProbe: null,
       externalSdkProbeError: null,
       externalSdkProbing: false,
@@ -371,13 +445,34 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     });
   }
 
-  function probeExternalSdk(overridePath?: string) {
+  function changeExternalMcalArMinor(minor: number | null) {
+    const normalized = normalizeExternalMcalArMinor(minor);
+    if (stateRef.current.externalMcalArMinor === normalized) return;
+    externalSdkSeq.current += 1;
+    patchState({
+      externalMcalArMinor: normalized,
+      externalSdkProbe: null,
+      externalSdkProbeError: null,
+      externalSdkProbing: false,
+      externalSdkBuild: null,
+    });
+    const sdkDirectory = stateRef.current.externalSdkDirectory.trim();
+    if (native && sdkDirectory && !stateRef.current.changes.length) {
+      probeExternalSdk(sdkDirectory, normalized);
+    }
+  }
+
+  function probeExternalSdk(overridePath?: string, overrideArMinor?: number | null) {
     const sdkDirectory = (overridePath ?? stateRef.current.externalSdkDirectory).trim();
     if (!native || !sdkDirectory) return;
     if (stateRef.current.changes.length) {
       setNotice({ tone: 'error', text: message('controller.error.batchDraft') });
       return;
     }
+    const externalMcalArMinor =
+      overrideArMinor !== undefined
+        ? normalizeExternalMcalArMinor(overrideArMinor)
+        : normalizeExternalMcalArMinor(stateRef.current.externalMcalArMinor);
     const seq = ++externalSdkSeq.current;
     const generation = epoch.current;
     patchState({
@@ -388,7 +483,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     });
     void (async () => {
       try {
-        const report = await call('probe_external_sdk', { sdkDirectory });
+        const report = await call('probe_external_sdk', { sdkDirectory, externalMcalArMinor });
         if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
         patchState({
           externalSdkDirectory: report.sdkRoot,
@@ -397,16 +492,32 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           externalSdkProbing: false,
           externalSdkBuild: null,
         });
-        setNotice({
-          tone: report.readyForConfigOnlyBuild ? 'success' : 'warning',
-          text: report.readyForConfigOnlyBuild
-            ? message('shell.delivery.externalSdkProbeReady', {
-                count: report.requiredHeaders.length,
-              })
-            : message('shell.delivery.externalSdkProbeMissing', {
-                headers: report.missingRequiredHeaders.join(', '),
-              }),
-        });
+        if (report.readyForConfigOnlyBuild) {
+          setNotice({
+            tone: 'success',
+            text: message('shell.delivery.externalSdkProbeReady', {
+              count: report.requiredHeaders.length,
+            }),
+          });
+        } else if (report.missingRequiredHeaders.length > 0) {
+          setNotice({
+            tone: 'warning',
+            text: message('shell.delivery.externalSdkProbeMissing', {
+              headers: report.missingRequiredHeaders.join(', '),
+            }),
+          });
+        } else if (report.autosarReleaseDiagnostic) {
+          setNotice({
+            tone: 'warning',
+            text: message('shell.delivery.externalSdkProbeReleaseBlocked'),
+            detail: report.autosarReleaseDiagnostic,
+          });
+        } else {
+          setNotice({
+            tone: 'warning',
+            text: message('shell.delivery.externalSdkStatusFailed'),
+          });
+        }
       } catch (error) {
         if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
         const failure = buildExternalSdkProbeFailure(sdkDirectory, error);
@@ -441,15 +552,17 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   function verifyExternalSdkBuild(overridePath?: string) {
     const sdkDirectory = (overridePath ?? stateRef.current.externalSdkDirectory).trim();
     if (!native || running.current || !sdkDirectory) return;
+    const externalMcalArMinor = normalizeExternalMcalArMinor(stateRef.current.externalMcalArMinor);
     const seq = ++externalSdkSeq.current;
+    const generation = epoch.current;
     void run(
       { kind: 'externalSdk', label: message('activity.verifyExternalSdkBuild') },
       () => {
         patchState({ externalSdkBuild: null });
-        return call('verify_external_sdk_build', { sdkDirectory });
+        return call('verify_external_sdk_build', { sdkDirectory, externalMcalArMinor });
       },
       (report) => {
-        if (seq !== externalSdkSeq.current) return;
+        if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
         patchState({
           externalSdkDirectory: report.sdkRoot,
           externalSdkBuild: report,
@@ -526,9 +639,20 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
 
   function restoreDeliveryDefaults() {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
+    const generation = epoch.current;
     void run(
       { kind: 'action', label: message('activity.restoreProjectPaths') },
-      () => call('reset_project_preferences'),
+      () =>
+        enqueuePreferenceMutation(session, async () => {
+          if (
+            !native ||
+            generation !== epoch.current ||
+            !session.capabilitiesRef.current?.projectPaths
+          ) {
+            return undefined;
+          }
+          return call('reset_project_preferences');
+        }),
       () => {
         externalSdkSeq.current += 1;
         const caps = session.capabilitiesRef.current;
@@ -540,6 +664,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           buildDirectory: paths?.defaultBuildDirectory ?? '',
           dbcExportDirectory: paths?.defaultDbcExportDirectory ?? '',
           externalSdkDirectory: paths?.defaultExternalSdkDirectory ?? '',
+          externalMcalArMinor: null,
           externalSdkProbe: null,
           externalSdkProbeError: null,
           externalSdkProbing: false,
@@ -792,6 +917,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     changeEcuBuildDirectory,
     changeExternalSdkDirectory,
     clearExternalSdkDirectory,
+    changeExternalMcalArMinor,
     probeExternalSdk,
     verifyExternalSdkBuild,
     persistProjectPaths,

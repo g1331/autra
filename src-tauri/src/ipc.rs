@@ -80,6 +80,7 @@ fn ipc_bindings_export_succeeds() {
     for key in [
         "probe_external_sdk:",
         "verify_external_sdk_build:",
+        "externalMcalArMinor",
         "ExternalSdkProbeReport",
         "ExternalSdkBuildReport",
         "ExternalSdkVerifyStage",

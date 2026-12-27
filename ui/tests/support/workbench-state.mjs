@@ -192,6 +192,7 @@ export function mockController(overrides = {}) {
     changeWithAppTests: vi.fn(),
     changeExternalSdkDirectory: vi.fn(),
     clearExternalSdkDirectory: vi.fn(),
+    changeExternalMcalArMinor: vi.fn(),
     probeExternalSdk: vi.fn(),
     verifyExternalSdkBuild: vi.fn(),
     saveDirect: vi.fn(),
