@@ -33,10 +33,43 @@ const runtime = new Set([
 // Any entry added here must be exhausted to exact count 0; unused or exceeded entries fail.
 const deliveryFallbacks = {};
 
-// Migrated & newly authored directories under strict Direction A token discipline.
-// Wave 2/3 append migrated feature directories/files here incrementally.
-const STRICT_CSS_SCOPE = ['shared/ui/'];
-const STRICT_CSS_EXEMPT = new Set(['shared/ui/base.css']);
+// Default-strict CSS anti-drift policy:
+// EVERY stylesheet under ui/src/** (including any newly authored feature/app/shared CSS)
+// is strictly checked EXCEPT base.css (token definitions), styles.css (@import manifest),
+// and this explicit, test-verified pre-Wave-2/3 legacy file list.
+const STRICT_CSS_EXEMPT = new Set(['shared/ui/base.css', 'styles.css']);
+
+export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
+  'app/CommandPalette.css',
+  'app/Problems.css',
+  'app/Responsive.css',
+  'app/Shell.css',
+  'app/Statusbar.css',
+  'app/ToolWindows.css',
+  'app/Workspace.css',
+  'features/delivery/GenerationPreviewViewer.css',
+  'features/delivery/GitDiffViewer.css',
+  'features/delivery/IntegrationDelivery.css',
+  'features/editing/ContainerView.css',
+  'features/editing/ObjectEditor.css',
+  'features/project/CanChannelRemovalDialog.css',
+  'features/project/DbcDeltaDialog.css',
+  'features/project/LdfImportDialog.css',
+  'features/project/ProjectTree.css',
+  'features/project/SourceDocument.css',
+  'features/project/SourceEntry.css',
+  'features/settings/SettingsPage.css',
+  'features/views/ArchitectureCanvas.css',
+  'features/views/AssemblyScheduling.css',
+  'features/views/CommunicationGateway.css',
+  'features/views/CommunicationView.css',
+  'features/views/DiagnosticsAuthoring.css',
+  'features/views/DomainViews.css',
+  'features/views/LinChannelPane.css',
+  'features/views/SystemIoOverviewView.css',
+  'features/views/TestbenchLinStimulus.css',
+  'features/views/TestbenchView.css',
+]);
 
 const RAW_COLOR_FUNCTIONS = new Set([
   'rgb',
@@ -232,19 +265,24 @@ const BORDER_RADIUS_PROPERTIES = new Set([
   'border-top-right-radius',
   'border-bottom-left-radius',
   'border-bottom-right-radius',
+  'border-start-start-radius',
+  'border-start-end-radius',
+  'border-end-start-radius',
+  'border-end-end-radius',
 ]);
 
 // Direction A radii: 0 / 4 / 8 px (plus 50% only for true circles & status dots).
 const ALLOWED_RADIUS_DIMENSIONS = new Set(['0px', '4px', '8px']);
 // Direction A type scale: 11/14, 12/16, 13/20, 14/20, 20/28, 22/30.
 const ALLOWED_FONT_SIZES = new Set(['11px', '12px', '13px', '14px', '20px', '22px']);
+const FONT_SHORTHAND_KEYWORDS = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer']);
 
 const DISABLE_COMMENT_RE =
   /\b(?:stylelint|eslint|css-tokens|token-check|autra-css)-disable(?:-next-line|-line)?\b|@ts-(?:ignore|expect-error|nocheck)\b/i;
 
-function isStrictCssFile(file) {
+export function isStrictCssFile(file, legacyAllowlist = LEGACY_CSS_STRICT_ALLOWLIST) {
   if (STRICT_CSS_EXEMPT.has(file)) return false;
-  return STRICT_CSS_SCOPE.some((prefix) => file === prefix || file.startsWith(prefix));
+  return !legacyAllowlist.has(file);
 }
 
 function hasThemeLiteralNode(valueNode) {
@@ -279,10 +317,14 @@ function extractVarRefs(valueNode) {
   return refs;
 }
 
+function isDarkThemeSelector(sel) {
+  return /\[data-theme=(['"]?)dark\1\]/.test(sel);
+}
+
 export function inspect(css) {
   const declarations = new Set();
   const declarationList = [];
-  const declDeps = new Map();
+  const declDeps = { common: new Map(), light: new Map(), dark: new Map() };
   const references = [];
   const themeDecls = { light: new Map(), dark: new Map() };
   const ast = parse(css, {
@@ -306,6 +348,8 @@ export function inspect(css) {
       selectors.some(
         (sel) => sel === ":root[data-theme='dark']" || sel === ':root[data-theme="dark"]',
       );
+    const allDarkSelectors = selectors.length > 0 && selectors.every(isDarkThemeSelector);
+    const scope = isTopDarkRoot || allDarkSelectors ? 'dark' : isTopLightRoot ? 'light' : 'common';
 
     rule.block.children.forEach((child) => {
       if (child.type !== 'Declaration') return;
@@ -314,8 +358,9 @@ export function inspect(css) {
         const line = child.loc.start.line;
         declarationList.push({ property: child.property, line });
         const refs = extractVarRefs(child.value);
-        if (!declDeps.has(child.property)) declDeps.set(child.property, new Set());
-        for (const ref of refs) declDeps.get(child.property).add(ref.name);
+        const depSet = new Set(refs.map((ref) => ref.name));
+        // Latest declaration in the same scope overrides earlier declarations in the cascade.
+        declDeps[scope].set(child.property, depSet);
 
         if (isTopLightRoot) {
           themeDecls.light.set(child.property, {
@@ -422,15 +467,7 @@ export function checkThemeSymmetry(baseSheet) {
   return errors;
 }
 
-export function findAliasCycles(sheetsMap) {
-  const graph = new Map();
-  for (const sheet of sheetsMap.values()) {
-    for (const [prop, deps] of sheet.declDeps) {
-      if (!graph.has(prop)) graph.set(prop, new Set());
-      for (const dep of deps) graph.get(prop).add(dep);
-    }
-  }
-
+function detectCyclesInGraph(graph) {
   const state = new Map(); // 0/undefined = unvisited, 1 = visiting, 2 = visited
   const stack = [];
   const cycles = new Set();
@@ -461,6 +498,42 @@ export function findAliasCycles(sheetsMap) {
   return [...cycles].sort();
 }
 
+/**
+ * Evaluates custom-property alias cycles separately for the effective Light graph
+ * (common + `:root`) and the effective Dark graph (Light overridden by `:root[data-theme='dark']`),
+ * preventing false positives on mutually exclusive theme aliases while catching dark-only cycles.
+ */
+export function findAliasCycles(sheetsMap) {
+  const lightGraph = new Map();
+  for (const sheet of sheetsMap.values()) {
+    for (const [prop, deps] of sheet.declDeps.common) {
+      lightGraph.set(prop, new Set(deps));
+    }
+    for (const [prop, deps] of sheet.declDeps.light) {
+      lightGraph.set(prop, new Set(deps));
+    }
+  }
+
+  const darkGraph = new Map();
+  for (const [prop, deps] of lightGraph) {
+    darkGraph.set(prop, new Set(deps));
+  }
+  for (const sheet of sheetsMap.values()) {
+    for (const [prop, deps] of sheet.declDeps.dark) {
+      darkGraph.set(prop, new Set(deps));
+    }
+  }
+
+  const results = [];
+  for (const cycle of detectCyclesInGraph(lightGraph)) {
+    results.push(`light: ${cycle}`);
+  }
+  for (const cycle of detectCyclesInGraph(darkGraph)) {
+    results.push(`dark: ${cycle}`);
+  }
+  return results;
+}
+
 export function findProtectedRedefinitions(sheetsMap, protectedTokens) {
   const errors = [];
   for (const [file, sheet] of sheetsMap) {
@@ -474,7 +547,66 @@ export function findProtectedRedefinitions(sheetsMap, protectedTokens) {
   return errors;
 }
 
-export function strictTokenViolations(file, sheet) {
+function buildTokenValueLookup(refBaseSheet) {
+  const map = new Map();
+  if (!refBaseSheet) return map;
+  for (const [token, info] of refBaseSheet.themeDecls.light) {
+    map.set(token, info.rawValue);
+  }
+  return map;
+}
+
+function resolveTokenValue(name, tokenValues, depth = 0) {
+  if (depth > 8 || !tokenValues.has(name)) return null;
+  const raw = tokenValues.get(name).trim();
+  const varMatch = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(raw);
+  if (varMatch) return resolveTokenValue(varMatch[1], tokenValues, depth + 1);
+  return raw;
+}
+
+function validateRadiusAtom(rawValue, file, line, sourceLabel, errors) {
+  const v = rawValue.trim().toLowerCase();
+  if (v === '0' || v === 'inherit' || v === 'initial' || v === 'unset') return;
+  if (/^\d+(?:\.\d+)?[a-z]+$/.test(v)) {
+    if (!ALLOWED_RADIUS_DIMENSIONS.has(v)) {
+      errors.push(
+        `${file}:${line} off-scale border-radius ${sourceLabel} (${v}; allowed: 0, 4px, 8px, 50% or var(--radius-*))`,
+      );
+    }
+    return;
+  }
+  if (/^\d+(?:\.\d+)?%$/.test(v)) {
+    if (v !== '50%') {
+      errors.push(
+        `${file}:${line} off-scale border-radius ${sourceLabel} (${v}; allowed: 0, 4px, 8px, 50% or var(--radius-*))`,
+      );
+    }
+    return;
+  }
+  if (/^\d+(?:\.\d+)?$/.test(v) && Number(v) !== 0) {
+    errors.push(`${file}:${line} invalid border-radius ${sourceLabel}`);
+  }
+}
+
+function validateFontSizeAtom(rawValue, file, line, sourceLabel, errors) {
+  const v = rawValue.trim().toLowerCase();
+  if (v === 'inherit' || v === 'initial' || v === 'unset' || v === '100%' || v === '1em') return;
+  if (/^\d+(?:\.\d+)?[a-z]+$/.test(v)) {
+    if (!ALLOWED_FONT_SIZES.has(v)) {
+      errors.push(
+        `${file}:${line} off-scale font-size ${sourceLabel} (${v}; allowed: 11/12/13/14/20/22px or var(--font-size-*))`,
+      );
+    }
+    return;
+  }
+  if (/^\d+(?:\.\d+)?%$/.test(v)) {
+    errors.push(
+      `${file}:${line} off-scale font-size ${sourceLabel} (${v}; allowed: 11/12/13/14/20/22px or var(--font-size-*))`,
+    );
+  }
+}
+
+export function strictTokenViolations(file, sheet, { tokenValues = baseTokenValues } = {}) {
   const errors = [];
 
   // 1. Reject inline lint/check disable comments.
@@ -515,17 +647,19 @@ export function strictTokenViolations(file, sheet) {
 
       if (BORDER_RADIUS_PROPERTIES.has(prop)) {
         walk(decl.value, (node) => {
-          if (node.type === 'Dimension') {
-            const dim = `${node.value}${node.unit.toLowerCase()}`;
-            if (!ALLOWED_RADIUS_DIMENSIONS.has(dim)) {
-              errors.push(
-                `${file}:${line} off-scale border-radius ${dim} (allowed: 0, 4px, 8px, 50% or var(--radius-*))`,
-              );
+          if (node.type === 'Function' && node.name.toLowerCase() === 'var') {
+            const varName = node.children.first?.name;
+            if (varName) {
+              const resolved = resolveTokenValue(varName, tokenValues);
+              if (resolved !== null) {
+                validateRadiusAtom(resolved, file, line, `var(${varName})`, errors);
+              }
             }
-          } else if (node.type === 'Percentage' && node.value !== '50') {
-            errors.push(
-              `${file}:${line} off-scale border-radius ${node.value}% (allowed: 0, 4px, 8px, 50% or var(--radius-*))`,
-            );
+          } else if (node.type === 'Dimension') {
+            const dim = `${node.value}${node.unit.toLowerCase()}`;
+            validateRadiusAtom(dim, file, line, dim, errors);
+          } else if (node.type === 'Percentage') {
+            validateRadiusAtom(`${node.value}%`, file, line, `${node.value}%`, errors);
           } else if (node.type === 'Number' && Number(node.value) !== 0) {
             errors.push(`${file}:${line} invalid border-radius ${node.value}`);
           }
@@ -534,15 +668,49 @@ export function strictTokenViolations(file, sheet) {
 
       if (prop === 'font-size') {
         walk(decl.value, (node) => {
-          if (node.type === 'Dimension') {
-            const dim = `${node.value}${node.unit.toLowerCase()}`;
-            if (!ALLOWED_FONT_SIZES.has(dim)) {
-              errors.push(
-                `${file}:${line} off-scale font-size ${dim} (allowed: 11/12/13/14/20/22px or var(--font-size-*))`,
-              );
+          if (node.type === 'Function' && node.name.toLowerCase() === 'var') {
+            const varName = node.children.first?.name;
+            if (varName) {
+              const resolved = resolveTokenValue(varName, tokenValues);
+              if (resolved !== null) {
+                validateFontSizeAtom(resolved, file, line, `var(${varName})`, errors);
+              }
             }
+          } else if (node.type === 'Dimension') {
+            const dim = `${node.value}${node.unit.toLowerCase()}`;
+            validateFontSizeAtom(dim, file, line, dim, errors);
+          } else if (node.type === 'Percentage') {
+            validateFontSizeAtom(`${node.value}%`, file, line, `${node.value}%`, errors);
           }
         });
+      }
+
+      if (prop === 'font' && decl.value.type === 'Value') {
+        const rawText = generate(decl.value).trim().toLowerCase();
+        if (!FONT_SHORTHAND_KEYWORDS.has(rawText)) {
+          let afterSlash = false;
+          decl.value.children.forEach((child) => {
+            if (afterSlash) return;
+            if (child.type === 'Operator' && child.value === '/') {
+              afterSlash = true;
+              return;
+            }
+            if (child.type === 'Dimension') {
+              const dim = `${child.value}${child.unit.toLowerCase()}`;
+              validateFontSizeAtom(dim, file, line, `font ${dim}`, errors);
+            } else if (child.type === 'Percentage') {
+              validateFontSizeAtom(`${child.value}%`, file, line, `font ${child.value}%`, errors);
+            } else if (child.type === 'Function' && child.name.toLowerCase() === 'var') {
+              const varName = child.children.first?.name;
+              if (varName) {
+                const resolved = resolveTokenValue(varName, tokenValues);
+                if (resolved !== null && /^\d+(?:\.\d+)?(?:[a-z]+|%)$/i.test(resolved)) {
+                  validateFontSizeAtom(resolved, file, line, `font var(${varName})`, errors);
+                }
+              }
+            }
+          });
+        }
       }
     },
   });
@@ -559,6 +727,7 @@ for (const path of readdirSync(src, { recursive: true })) {
 }
 const baseSheet = sheets.get('shared/ui/base.css');
 const base = baseSheet.declarations;
+const baseTokenValues = buildTokenValueLookup(baseSheet);
 const declared = new Set([...sheets.values()].flatMap((sheet) => [...sheet.declarations]));
 
 describe('CSS AST token & Direction A anti-drift guardrails', () => {
@@ -575,7 +744,7 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(checkThemeSymmetry(baseSheet)).toEqual([]);
   });
 
-  test('detects zero custom property alias cycles across all stylesheets', () => {
+  test('detects zero custom property alias cycles across light and dark effective theme graphs', () => {
     expect(findAliasCycles(sheets)).toEqual([]);
   });
 
@@ -583,8 +752,21 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(findProtectedRedefinitions(sheets, base)).toEqual([]);
   });
 
-  test('enforces strict Direction A token rules on shared/ui/ stylesheets', () => {
-    const strictFiles = [...sheets.keys()].filter(isStrictCssFile).sort();
+  test('legacy CSS allowlist contains only real existing stylesheets and new paths default to strict checking', () => {
+    const missing = [...LEGACY_CSS_STRICT_ALLOWLIST].filter((file) => !sheets.has(file));
+    expect(missing).toEqual([]);
+    const alreadyClean = [...LEGACY_CSS_STRICT_ALLOWLIST].filter(
+      (file) => strictTokenViolations(file, sheets.get(file)).length === 0,
+    );
+    expect(alreadyClean).toEqual([]);
+    // Brand-new feature/app/shared stylesheets automatically fall under strict checking.
+    expect(isStrictCssFile('features/demo/NewFeature.css')).toBe(true);
+    expect(isStrictCssFile('shared/ui/NewPrimitive.css')).toBe(true);
+    expect(isStrictCssFile('app/NewPanel.css')).toBe(true);
+    // Existing pre-Wave-2/3 files in the controlled allowlist are exempted until migrated.
+    expect(isStrictCssFile('features/delivery/IntegrationDelivery.css')).toBe(false);
+
+    const strictFiles = [...sheets.keys()].filter((file) => isStrictCssFile(file)).sort();
     expect(strictFiles).toContain('shared/ui/Button.css');
     expect(strictFiles).toContain('shared/ui/Dialog.css');
     expect(strictFiles).toContain('shared/ui/SelectField.css');
@@ -604,12 +786,29 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(() => inspect('.broken { color: var(--a; }')).toThrow();
   });
 
-  test('positive self-test: accepts direction tokens, Radix vars, and strict Direction A tokens', () => {
-    const css = inspect(
-      '.ok { color: var(--direction-rx-fg); background: var(--canvas); border-radius: var(--radius-control); font-size: var(--font-size-sm); width: var(--radix-select-trigger-width); } .dot { border-radius: 50%; }',
-    );
-    expect(undefinedTokens('shared/ui/Good.css', css)).toEqual([]);
-    expect(strictTokenViolations('shared/ui/Good.css', css)).toEqual([]);
+  test('positive self-test: accepts direction tokens, Radix vars, valid font shorthands, and strict Direction A tokens', () => {
+    const css = inspect(`
+      .ok {
+        color: var(--direction-rx-fg);
+        background: var(--canvas);
+        border-radius: var(--radius-control);
+        border-start-start-radius: var(--radius-overlay);
+        font-size: var(--font-size-sm);
+        width: var(--radix-select-trigger-width);
+      }
+      .shorthand {
+        font: 600 12px/16px var(--font-sans);
+      }
+      .inherited {
+        font: inherit;
+        font-size: 100%;
+      }
+      .dot {
+        border-radius: 50%;
+      }
+    `);
+    expect(undefinedTokens('features/demo/NewGood.css', css)).toEqual([]);
+    expect(strictTokenViolations('features/demo/NewGood.css', css)).toEqual([]);
   });
 
   test('negative self-test: enforces exact exhaustion of fallback allowlists (under-used and over-used)', () => {
@@ -654,7 +853,37 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     ]);
   });
 
-  test('negative self-test: detects direct, 2-node, and 3-node variable alias cycles', () => {
+  test('theme-separated alias cycle check allows mutually exclusive theme swaps and catches dark-only and general cycles', () => {
+    // Valid mutually exclusive theme swap: acyclic in light (--a -> --b -> --text) and acyclic in dark (--b -> --a -> --text).
+    const validSwap = inspect(`
+      :root {
+        --text: #222321;
+        --a: var(--b);
+        --b: var(--text);
+      }
+      :root[data-theme='dark'] {
+        --text: #f5f2ea;
+        --a: var(--text);
+        --b: var(--a);
+      }
+    `);
+    expect(findAliasCycles(new Map([['swap.css', validSwap]]))).toEqual([]);
+
+    // Dark-only cycle: acyclic in light (--a is literal), cyclic in dark (--a -> --b -> --a).
+    const darkOnlyCycle = inspect(`
+      :root {
+        --a: #222321;
+        --b: var(--a);
+      }
+      :root[data-theme='dark'] {
+        --a: var(--b);
+      }
+    `);
+    expect(findAliasCycles(new Map([['dark-cycle.css', darkOnlyCycle]]))).toEqual([
+      'dark: --a -> --b -> --a',
+    ]);
+
+    // Direct, 2-node, and 3-node cycles in default :root.
     const cyclic = inspect(`
       :root {
         --self: var(--self);
@@ -666,7 +895,14 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
       }
     `);
     const cycles = findAliasCycles(new Map([['cyclic.css', cyclic]]));
-    expect(cycles).toEqual(['--a -> --b -> --a', '--self -> --self', '--x -> --y -> --z -> --x']);
+    expect(cycles).toEqual([
+      'light: --a -> --b -> --a',
+      'light: --self -> --self',
+      'light: --x -> --y -> --z -> --x',
+      'dark: --a -> --b -> --a',
+      'dark: --self -> --self',
+      'dark: --x -> --y -> --z -> --x',
+    ]);
   });
 
   test('negative self-test: rejects redefining protected global tokens outside base.css', () => {
@@ -676,7 +912,7 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     );
   });
 
-  test('negative self-test: strict scope rejects raw colors, color-mix(), off-scale radius/font-size, and disable comments', () => {
+  test('negative self-test: strict scope rejects raw colors, color-mix(), off-scale radius/font-size, font shorthand, percentages, logical radii, var() scale misuse, and disable comments', () => {
     const bad = inspect(`
       /* stylelint-disable color-no-hex */
       /* css-tokens-disable-next-line */
@@ -687,10 +923,16 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
         outline-color: crimson;
         fill: color-mix(in srgb, var(--primary) 20%, transparent);
         border-radius: 6px;
+        border-start-start-radius: 6px;
+        border-end-end-radius: var(--space-3);
         font-size: 11.5px;
+        font-size: 125%;
+        font-size: var(--space-4);
+        font: 15px/20px sans-serif;
+        font: 600 var(--space-4)/20px var(--font-sans);
       }
     `);
-    const violations = strictTokenViolations('shared/ui/Bad.css', bad);
+    const violations = strictTokenViolations('features/demo/NewBad.css', bad);
     expect(violations).toEqual([
       expect.stringContaining('forbidden inline lint/check disable comment'),
       expect.stringContaining('forbidden inline lint/check disable comment'),
@@ -700,7 +942,13 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
       expect.stringContaining('raw named color crimson'),
       expect.stringContaining('forbidden color-mix() outside base.css'),
       expect.stringContaining('off-scale border-radius 6px'),
+      expect.stringContaining('off-scale border-radius 6px'),
+      expect.stringContaining('off-scale border-radius var(--space-3) (12px'),
       expect.stringContaining('off-scale font-size 11.5px'),
+      expect.stringContaining('off-scale font-size 125%'),
+      expect.stringContaining('off-scale font-size var(--space-4) (16px'),
+      expect.stringContaining('off-scale font-size font 15px'),
+      expect.stringContaining('off-scale font-size font var(--space-4) (16px'),
     ]);
   });
 });

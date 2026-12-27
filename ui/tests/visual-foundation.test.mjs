@@ -276,6 +276,15 @@ test('base.css locks Direction A typography, tabular monospace without ligatures
   expect(css).toContain('font-variant-ligatures: none;');
 });
 
+test('communication matrix, gateway, and testbench agree on RX blue (--direction-rx-fg) and TX teal (--direction-tx-fg)', () => {
+  expect(css).toMatch(/\.dir-badge\.rx\s*\{[^}]*color:\s*var\(--direction-rx-fg\);/);
+  expect(css).toMatch(/\.dir-badge\.tx\s*\{[^}]*color:\s*var\(--direction-tx-fg\);/);
+  expect(css).toMatch(/\.gw-chip-dir\.rx\s*\{[^}]*color:\s*var\(--direction-rx-fg\);/);
+  expect(css).toMatch(/\.gw-chip-dir\.tx\s*\{[^}]*color:\s*var\(--direction-tx-fg\);/);
+  expect(css).toMatch(/\.tb-dir-rx\s*\{[^}]*color:\s*var\(--direction-rx-fg\);/);
+  expect(css).toMatch(/\.tb-dir-tx\s*\{[^}]*color:\s*var\(--direction-tx-fg\);/);
+});
+
 test('Chinese copy has no ASCII space after full-width punctuation', () => {
   const spaced = Object.entries(resources['zh-CN'].translation).filter(([, value]) =>
     /[，。；：！？、] /.test(String(value)),

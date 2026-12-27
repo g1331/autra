@@ -8,7 +8,7 @@
   min-width: var(--control-height-sm);
   border: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-control);
-  background: var(--control);
+  background-color: var(--control);
   color: var(--text);
   font-family: var(--font-sans);
   font-size: var(--font-size-sm);
@@ -67,69 +67,69 @@
   width: var(--control-height-lg);
 }
 
-.autra-btn-primary {
-  background: var(--primary);
+.autra-btn.autra-btn-primary {
+  background-color: var(--primary);
   color: var(--primary-text);
   border-color: transparent;
   font-weight: var(--font-weight-semibold);
 }
 
-.autra-btn-primary:not(:disabled):not([aria-disabled='true']):hover {
-  background: var(--primary-hover);
+.autra-btn.autra-btn-primary:not(:disabled):not([aria-disabled='true']):hover {
+  background-color: var(--primary-hover);
   border-color: transparent;
 }
 
-.autra-btn-primary:not(:disabled):not([aria-disabled='true']):active {
-  background: var(--primary-active);
+.autra-btn.autra-btn-primary:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--primary-active);
   border-color: transparent;
 }
 
-.autra-btn-secondary {
-  background: var(--control);
+.autra-btn.autra-btn-secondary {
+  background-color: var(--control);
   color: var(--text);
   border-color: var(--border-control);
 }
 
-.autra-btn-secondary:not(:disabled):not([aria-disabled='true']):hover {
-  background: var(--hover);
+.autra-btn.autra-btn-secondary:not(:disabled):not([aria-disabled='true']):hover {
+  background-color: var(--hover);
   border-color: var(--border-strong);
 }
 
-.autra-btn-secondary:not(:disabled):not([aria-disabled='true']):active {
-  background: var(--active);
+.autra-btn.autra-btn-secondary:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--active);
   border-color: var(--border-strong);
 }
 
-.autra-btn-ghost {
-  background: transparent;
+.autra-btn.autra-btn-ghost {
+  background-color: transparent;
   color: var(--text);
   border-color: transparent;
 }
 
-.autra-btn-ghost:not(:disabled):not([aria-disabled='true']):hover {
-  background: var(--hover);
+.autra-btn.autra-btn-ghost:not(:disabled):not([aria-disabled='true']):hover {
+  background-color: var(--hover);
   border-color: transparent;
 }
 
-.autra-btn-ghost:not(:disabled):not([aria-disabled='true']):active {
-  background: var(--active);
+.autra-btn.autra-btn-ghost:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--active);
   border-color: transparent;
 }
 
-.autra-btn-danger {
-  background: var(--danger);
+.autra-btn.autra-btn-danger {
+  background-color: var(--danger);
   color: var(--danger-text);
   border-color: transparent;
   font-weight: var(--font-weight-semibold);
 }
 
-.autra-btn-danger:not(:disabled):not([aria-disabled='true']):hover {
-  background: var(--danger-hover);
+.autra-btn.autra-btn-danger:not(:disabled):not([aria-disabled='true']):hover {
+  background-color: var(--danger-hover);
   border-color: transparent;
 }
 
-.autra-btn-danger:not(:disabled):not([aria-disabled='true']):active {
-  background: var(--danger-active);
+.autra-btn.autra-btn-danger:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--danger-active);
   border-color: transparent;
 }
 
@@ -147,14 +147,46 @@
   opacity: 0.6;
 }
 
-.autra-btn-primary:disabled,
-.autra-btn-danger:disabled {
-  background: var(--hover);
+.autra-btn.autra-btn-primary:disabled,
+.autra-btn.autra-btn-danger:disabled {
+  background-color: var(--hover);
   color: var(--muted);
   border-color: var(--line);
 }
 
-.autra-btn.is-busy {
+/* Beat base.css button[aria-disabled='true'] specificity (0,1,1) so busy and
+   soft-disabled solid buttons preserve paired high-contrast ink & spinner colors. */
+button.autra-btn.autra-btn-primary.is-busy,
+button.autra-btn.autra-btn-primary[aria-disabled='true'] {
+  background-color: var(--primary);
+  color: var(--primary-text);
+  border-color: transparent;
+  opacity: 1;
+}
+
+button.autra-btn.autra-btn-danger.is-busy,
+button.autra-btn.autra-btn-danger[aria-disabled='true'] {
+  background-color: var(--danger);
+  color: var(--danger-text);
+  border-color: transparent;
+  opacity: 1;
+}
+
+button.autra-btn.autra-btn-secondary.is-busy,
+button.autra-btn.autra-btn-secondary[aria-disabled='true'] {
+  background-color: var(--control);
+  color: var(--text);
+  border-color: var(--border-control);
+}
+
+button.autra-btn.autra-btn-ghost.is-busy,
+button.autra-btn.autra-btn-ghost[aria-disabled='true'] {
+  background-color: transparent;
+  color: var(--text);
+  border-color: transparent;
+}
+
+button.autra-btn.is-busy {
   cursor: progress;
   opacity: 1;
 }
@@ -167,8 +199,9 @@
   min-width: 0;
 }
 
+/* Visually hide label while busy without removing it from layout flow or accessibility tree. */
 .autra-btn.is-busy > .autra-btn-content {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .autra-btn-icon {
@@ -193,7 +226,10 @@
   border-right-color: transparent;
   border-radius: var(--radius-round);
   pointer-events: none;
-  animation: autra-spin 0.8s linear infinite;
+  animation-name: autra-spin;
+  animation-duration: var(--motion-spin);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -201,7 +237,7 @@
     transition: none;
   }
   .autra-btn-spinner {
-    animation: none;
+    animation-name: none;
   }
 }
 
@@ -210,5 +246,5 @@
 }
 
 :root[data-reduced-motion='true'] .autra-btn-spinner {
-  animation: none;
+  animation-name: none;
 }

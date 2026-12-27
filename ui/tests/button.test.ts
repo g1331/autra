@@ -1,12 +1,51 @@
 // @vitest-environment jsdom
-import { createRef } from 'react';
-import { createElement } from 'react';
+import { createElement, createRef } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { baseCss, buttonCss } from './support/button-styles.mjs';
 import { Button, TooltipProvider } from '../src/shared/ui';
 import type { ButtonSize, ButtonVariant } from '../src/shared/ui';
 
-afterEach(cleanup);
+function hexLuminance(hex: string): number {
+  const channel = (offset: number) => {
+    const v = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [hexLuminance(a), hexLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function parseThemeTokens(selector: string): Record<string, string> {
+  const start = baseCss.indexOf(`${selector} {`);
+  const block = baseCss.slice(start, baseCss.indexOf('\n}', start));
+  return Object.fromEntries(
+    [...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+  );
+}
+
+function resolveColorVar(value: string, tokens: Record<string, string>): string {
+  const match = /^var\(--([a-z0-9-]+)\)$/.exec(value.trim());
+  if (match && tokens[match[1]]) return tokens[match[1]];
+  return value.trim();
+}
+
+function mountStyles(): HTMLStyleElement {
+  const style = document.createElement('style');
+  style.textContent = `${baseCss}\n${buttonCss}`;
+  document.head.appendChild(style);
+  return style;
+}
+
+afterEach(() => {
+  cleanup();
+  document.head.innerHTML = '';
+  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.reducedMotion;
+});
 
 describe('shared/ui Button primitive', () => {
   test('defaults to type="button", variant="secondary", size="md"', () => {
@@ -54,45 +93,117 @@ describe('shared/ui Button primitive', () => {
     expect(btn.classList.contains('autra-btn-sm')).toBe(true);
   });
 
-  test('busy state keeps content in flow for stable width, sets aria-busy, and blocks activation', () => {
+  test('busy state preserves accessible name, keeps flow content with opacity:0 for stable width, and blocks mouse/Enter/Space activation', () => {
+    mountStyles();
     const onClick = vi.fn();
+    const onKeyDown = vi.fn();
     const view = render(
-      createElement(Button, { variant: 'primary', busy: false, onClick }, 'Generate ECU'),
+      createElement(
+        Button,
+        { variant: 'primary', busy: false, onClick, onKeyDown },
+        'Generate ECU',
+      ),
     );
     const btn = view.getByRole('button', { name: 'Generate ECU' });
-    const contentBefore = btn.querySelector('.autra-btn-content');
-    expect(contentBefore?.textContent).toBe('Generate ECU');
+    const contentBefore = btn.querySelector('.autra-btn-content') as HTMLElement;
+    expect(contentBefore.textContent).toBe('Generate ECU');
     expect(btn.querySelector('.autra-btn-spinner')).toBeNull();
 
     view.rerender(
-      createElement(Button, { variant: 'primary', busy: true, onClick }, 'Generate ECU'),
+      createElement(Button, { variant: 'primary', busy: true, onClick, onKeyDown }, 'Generate ECU'),
     );
-    expect(btn.classList.contains('is-busy')).toBe(true);
-    expect(btn.getAttribute('aria-busy')).toBe('true');
-    expect(btn.getAttribute('aria-disabled')).toBe('true');
-    // Content node stays mounted in DOM so CSS visibility:hidden preserves exact rendered width.
-    const contentBusy = btn.querySelector('.autra-btn-content');
-    expect(contentBusy).toBe(contentBefore);
-    expect(contentBusy?.textContent).toBe('Generate ECU');
-    expect(btn.querySelector('.autra-btn-spinner')).not.toBeNull();
+    // Accessible name must remain intact during busy state (query by original accessible name succeeds).
+    const busyBtn = view.getByRole('button', { name: 'Generate ECU' });
+    expect(busyBtn).toBe(btn);
+    expect(busyBtn.classList.contains('is-busy')).toBe(true);
+    expect(busyBtn.getAttribute('aria-busy')).toBe('true');
+    expect(busyBtn.getAttribute('aria-disabled')).toBe('true');
 
-    // Pointer click and Enter/Space keyboard activation are suppressed while busy.
-    fireEvent.click(btn);
+    const contentBusy = busyBtn.querySelector('.autra-btn-content') as HTMLElement;
+    expect(contentBusy).toBe(contentBefore);
+    expect(contentBusy.getAttribute('aria-hidden')).toBeNull();
+    // Visually hidden via opacity:0 (never visibility:hidden or display:none) so width and a11y name stay stable.
+    const contentStyle = window.getComputedStyle(contentBusy);
+    expect(contentStyle.opacity).toBe('0');
+    expect(contentStyle.visibility).not.toBe('hidden');
+    expect(contentStyle.display).toBe('inline-flex');
+    expect(busyBtn.querySelector('.autra-btn-spinner')).not.toBeNull();
+
+    // Mouse click, Enter, and Space must not trigger onClick or onKeyDown activation while busy.
+    fireEvent.click(busyBtn);
     const enterEvent = new KeyboardEvent('keydown', {
       key: 'Enter',
       bubbles: true,
       cancelable: true,
     });
-    btn.dispatchEvent(enterEvent);
+    busyBtn.dispatchEvent(enterEvent);
     expect(enterEvent.defaultPrevented).toBe(true);
     const spaceEvent = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
-    btn.dispatchEvent(spaceEvent);
+    busyBtn.dispatchEvent(spaceEvent);
     expect(spaceEvent.defaultPrevented).toBe(true);
     expect(onClick).not.toHaveBeenCalled();
+    expect(onKeyDown).not.toHaveBeenCalled();
   });
 
-  test('disabledReason is readable via aria-describedby and a keyboard-focusable tooltip wrapper', () => {
+  test('solid primary and danger buttons keep >= 3:1 spinner/text contrast in busy and aria-disabled states across both themes', () => {
+    mountStyles();
+    const lightTokens = parseThemeTokens(':root');
+    const darkTokens = { ...lightTokens, ...parseThemeTokens(":root[data-theme='dark']") };
+
+    for (const [themeName, tokens] of [
+      ['light', lightTokens],
+      ['dark', darkTokens],
+    ] as const) {
+      if (themeName === 'dark') document.documentElement.dataset.theme = 'dark';
+      else delete document.documentElement.dataset.theme;
+
+      for (const variant of ['primary', 'danger'] as const) {
+        for (const mode of ['busy', 'aria-disabled'] as const) {
+          const view = render(
+            createElement(
+              Button,
+              mode === 'busy' ? { variant, busy: true } : { variant, 'aria-disabled': true },
+              'Confirm action',
+            ),
+          );
+          const btn = view.getByRole('button', { name: 'Confirm action' });
+          const computed = window.getComputedStyle(btn);
+          const bgHex = resolveColorVar(computed.backgroundColor || computed.background, tokens);
+          const fgHex = resolveColorVar(computed.color, tokens);
+          expect(bgHex, `${themeName} ${variant} ${mode} bg`).toMatch(/^#[0-9a-f]{6}$/);
+          expect(fgHex, `${themeName} ${variant} ${mode} fg`).toMatch(/^#[0-9a-f]{6}$/);
+          // Must resolve paired solid foreground (never muted fallback from base.css button[aria-disabled='true']).
+          expect(fgHex).not.toBe(tokens.muted);
+          expect(computed.opacity).toBe('1');
+          const ratio = contrastRatio(fgHex, bgHex);
+          expect(
+            ratio,
+            `${themeName} ${variant} ${mode} spinner/ink contrast (${ratio.toFixed(2)}:1)`,
+          ).toBeGreaterThanOrEqual(3);
+          expect(ratio).toBeGreaterThanOrEqual(4.5);
+          cleanup();
+        }
+      }
+    }
+  });
+
+  test('spinner uses --motion-spin token and disables animation under reduced motion', () => {
+    mountStyles();
+    expect(buttonCss).toContain('var(--motion-spin)');
+    expect(buttonCss).not.toMatch(/animation:\s*autra-spin\s+\d/);
+
+    const view = render(createElement(Button, { variant: 'primary', busy: true }, 'Building'));
+    const spinner = view.container.querySelector('.autra-btn-spinner') as HTMLElement;
+    expect(spinner).not.toBeNull();
+    expect(window.getComputedStyle(spinner).animationName).toBe('autra-spin');
+
+    document.documentElement.dataset.reducedMotion = 'true';
+    expect(window.getComputedStyle(spinner).animationName).toBe('none');
+  });
+
+  test('disabledReason is readable via aria-describedby and a keyboard-focusable tooltip wrapper, and blocks click/Enter/Space', () => {
     const onClick = vi.fn();
+    const onKeyDown = vi.fn();
     const view = render(
       createElement(
         TooltipProvider,
@@ -104,6 +215,7 @@ describe('shared/ui Button primitive', () => {
             disabled: true,
             disabledReason: 'Save pending ARXML changes first',
             onClick,
+            onKeyDown,
           },
           'Build',
         ),
@@ -124,7 +236,10 @@ describe('shared/ui Button primitive', () => {
     expect(document.activeElement).toBe(wrap);
 
     fireEvent.click(btn);
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    fireEvent.keyDown(btn, { key: ' ' });
     expect(onClick).not.toHaveBeenCalled();
+    expect(onKeyDown).not.toHaveBeenCalled();
   });
 
   test('disabledReason is ignored when button is enabled', () => {
@@ -144,40 +259,21 @@ describe('shared/ui Button primitive', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  test('forwards keyboard events and supports explicit type="submit" when enabled', () => {
+  test('forwards keyboard events, supports explicit type="submit", and forwards ref when enabled', () => {
+    const buttonRef = createRef<HTMLButtonElement>();
+    const onClick = vi.fn();
     const onKeyDown = vi.fn();
     const { getByRole } = render(
-      createElement(Button, { type: 'submit', onKeyDown }, 'Save changes'),
+      createElement(Button, { ref: buttonRef, type: 'submit', onClick, onKeyDown }, 'Save changes'),
     );
     const btn = getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
     expect(btn.type).toBe('submit');
-    fireEvent.keyDown(btn, { key: 'Enter' });
-    expect(onKeyDown).toHaveBeenCalledTimes(1);
-  });
-
-  test('forwards ref and supports asChild via Radix Slot', () => {
-    const buttonRef = createRef<HTMLButtonElement>();
-    const onClick = vi.fn();
-    render(createElement(Button, { ref: buttonRef, onClick }, 'Inspect'));
-    expect(buttonRef.current).toBeInstanceOf(HTMLButtonElement);
+    expect(buttonRef.current).toBe(btn);
     buttonRef.current?.focus();
-    expect(document.activeElement).toBe(buttonRef.current);
-    fireEvent.click(buttonRef.current!);
+    expect(document.activeElement).toBe(btn);
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    fireEvent.click(btn);
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
     expect(onClick).toHaveBeenCalledTimes(1);
-    cleanup();
-
-    const { getByRole } = render(
-      createElement(
-        Button,
-        { asChild: true, variant: 'ghost', size: 'lg' },
-        createElement('a', { href: '#docs' }, 'Open guide'),
-      ),
-    );
-    const link = getByRole('link', { name: 'Open guide' });
-    expect(link.tagName).toBe('A');
-    expect(link.getAttribute('type')).toBeNull();
-    expect(link.classList.contains('autra-btn')).toBe(true);
-    expect(link.classList.contains('autra-btn-ghost')).toBe(true);
-    expect(link.classList.contains('autra-btn-lg')).toBe(true);
   });
 });

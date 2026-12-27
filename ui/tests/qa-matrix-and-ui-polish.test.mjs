@@ -1118,9 +1118,75 @@ test('P2-03 & P2-02 & P2-01: DBC long channel rows constrain width, dark 64B emp
   expect(sourceCss).toMatch(/\.dbc-channel-badge-name\s*\{[^}]*text-overflow:\s*ellipsis;/);
 
   const commCss = readFileSync('src/features/views/CommunicationView.css', 'utf8');
-  expect(commCss).toMatch(
-    /:root\[data-theme='dark'\]\s+\.bit-cell\.empty\s*\{[^}]*color:\s*color-mix\(in srgb,\s*var\(--text\)\s*20%,\s*var\(--secondary\)\);/,
+  const baseCss = readFileSync('src/shared/ui/base.css', 'utf8');
+  const darkBlockStart = baseCss.indexOf(":root[data-theme='dark'] {");
+  const darkBlock = baseCss.slice(darkBlockStart, baseCss.indexOf('\n}', darkBlockStart));
+  const darkTokens = Object.fromEntries(
+    [...darkBlock.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [
+      `--${m[1]}`,
+      m[2].toLowerCase(),
+    ]),
   );
+  const parseHex = (hex) => [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+  const relLum = (rgb) => {
+    const ch = rgb.map((v) => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+  const contrastRgb = (a, b) => {
+    const [hi, lo] = [relLum(a), relLum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const resolveDarkColor = (expr) => {
+    const varOnly = /^var\(\s*(--[a-z0-9-]+)\s*\)$/i.exec(expr.trim());
+    if (varOnly && darkTokens[varOnly[1]]) return parseHex(darkTokens[varOnly[1]]);
+    const mix =
+      /^color-mix\(\s*in\s+srgb\s*,\s*var\(\s*(--[a-z0-9-]+)\s*\)\s*(\d+(?:\.\d+)?)%\s*,\s*var\(\s*(--[a-z0-9-]+)\s*\)\s*\)$/i.exec(
+        expr.trim(),
+      );
+    if (mix && darkTokens[mix[1]] && darkTokens[mix[3]]) {
+      const a = parseHex(darkTokens[mix[1]]);
+      const b = parseHex(darkTokens[mix[3]]);
+      const t = Number(mix[2]) / 100;
+      return [a[0] * t + b[0] * (1 - t), a[1] * t + b[1] * (1 - t), a[2] * t + b[2] * (1 - t)];
+    }
+    return null;
+  };
+  const evaluateDarkEmptyBitContrast = (cssText) => {
+    const rule = cssText.match(/:root\[data-theme='dark'\]\s+\.bit-cell\.empty\s*\{([^}]*)\}/)?.[1];
+    if (!rule) return { ok: false, reason: 'missing dark empty bit rule' };
+    const colorExpr = rule.match(/(?:^|;)\s*color:\s*([^;]+)/)?.[1]?.trim();
+    const bgExpr = rule.match(/(?:^|;)\s*background:\s*([^;]+)/)?.[1]?.trim();
+    const borderExpr = rule.match(/(?:^|;)\s*border-color:\s*([^;]+)/)?.[1]?.trim();
+    const fg = colorExpr ? resolveDarkColor(colorExpr) : null;
+    const bg = bgExpr ? resolveDarkColor(bgExpr) : null;
+    const bd = borderExpr ? resolveDarkColor(borderExpr) : null;
+    if (!fg || !bg || !bd) return { ok: false, reason: 'unresolved semantic token' };
+    const textRatio = contrastRgb(fg, bg);
+    const borderRatio = contrastRgb(bd, bg);
+    return {
+      ok: textRatio >= 4.5 && borderRatio >= 3,
+      textRatio,
+      borderRatio,
+    };
+  };
+
+  // Current stylesheet satisfies dark empty bit contrast regardless of color-mix vs premixed token syntax.
+  const actualEmptyBit = evaluateDarkEmptyBitContrast(commCss);
+  expect(actualEmptyBit.ok, JSON.stringify(actualEmptyBit)).toBe(true);
+  // Equivalent premixed semantic token substitution passes; dropping the dark rule fails.
+  const premixedSub = commCss.replace(
+    /:root\[data-theme='dark'\]\s+\.bit-cell\.empty\s*\{[^}]*\}/,
+    ":root[data-theme='dark'] .bit-cell.empty { color: var(--secondary); border-color: var(--border-control); background: var(--surface); }",
+  );
+  expect(evaluateDarkEmptyBitContrast(premixedSub).ok).toBe(true);
+  expect(evaluateDarkEmptyBitContrast('.bit-cell.empty { color: var(--muted); }').ok).toBe(false);
 
   const responsiveCss = readFileSync('src/app/Responsive.css', 'utf8');
   expect(responsiveCss).toMatch(

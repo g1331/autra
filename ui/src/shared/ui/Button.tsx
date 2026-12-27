@@ -1,6 +1,5 @@
 import { forwardRef, useId } from 'react';
 import type { ComponentPropsWithoutRef, KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { Slot } from 'radix-ui';
 import { DisabledTooltip } from './Tooltip';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -14,26 +13,23 @@ export type ButtonProps = Omit<ComponentPropsWithoutRef<'button'>, 'type'> & {
   busy?: boolean;
   /** Accessible explanation surfaced via focusable DisabledTooltip and aria-describedby when disabled. */
   disabledReason?: string | null;
-  /** Render props onto the single child element via Radix Slot instead of wrapping with <button>. */
-  asChild?: boolean;
 };
 
 /**
  * Unified workbench button primitive bound to Direction A semantic tokens.
  * - Defaults `type="button"` to avoid unintended form submission.
- * - Preserves exact width during `busy` by keeping content in layout with `visibility: hidden`.
+ * - Preserves exact width and accessible name during `busy` via `opacity: 0` on flow content.
  * - Surfaces `disabledReason` via both a keyboard-focusable tooltip wrapper and `aria-describedby`.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
     variant = 'secondary',
     size = 'md',
-    type,
+    type = 'button',
     icon,
     busy = false,
     disabled = false,
     disabledReason,
-    asChild = false,
     className,
     children,
     onClick,
@@ -74,40 +70,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (isSoftDisabled && (event.key === 'Enter' || event.key === ' ')) {
+    if ((disabled || isSoftDisabled) && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       return;
     }
     onKeyDown?.(event);
   };
 
-  const control = asChild ? (
-    <Slot.Root
-      ref={ref}
-      className={classes}
-      data-variant={variant}
-      data-size={size}
-      data-busy={busy ? 'true' : undefined}
-      aria-busy={busy || undefined}
-      aria-disabled={disabled || isSoftDisabled ? true : undefined}
-      aria-describedby={describedBy || undefined}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      {...(type !== undefined ? { type } : {})}
-      {...rest}
-    >
-      {icon ? (
-        <span className="autra-btn-icon" aria-hidden="true">
-          {icon}
-        </span>
-      ) : null}
-      <Slot.Slottable>{children}</Slot.Slottable>
-      {busy ? <span className="autra-btn-spinner" aria-hidden="true" /> : null}
-    </Slot.Root>
-  ) : (
+  const control = (
     <button
       ref={ref}
-      type={type ?? 'button'}
+      type={type}
       className={classes}
       disabled={disabled}
       data-variant={variant}
@@ -120,7 +93,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       onKeyDown={handleKeyDown}
       {...rest}
     >
-      <span className="autra-btn-content" aria-hidden={busy || undefined}>
+      <span className="autra-btn-content">
         {icon ? (
           <span className="autra-btn-icon" aria-hidden="true">
             {icon}

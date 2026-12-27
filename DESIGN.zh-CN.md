@@ -217,10 +217,10 @@ components:
 
 ## 共享原语索引与防漂移门禁
 
-- **单一短索引**：[ui/src/shared/ui/INDEX.md](ui/src/shared/ui/INDEX.md)（严格 `< 60` 行）与 [ui/src/shared/ui/index.ts](ui/src/shared/ui/index.ts) 实际 TS 导出同步，由 `tsc` 消费测试校验，不维护独立 JSON 生成器。核心按钮原语 `<Button>` 支持 `primary / secondary / ghost / danger`、`sm / md / lg`、默认 `type="button"`、`icon`、`busy`（保宽无抖动）、`disabledReason`（`aria-describedby` + 可聚焦提示）、`asChild` 与 `ref` 透传。
+- **单一短索引**：[ui/src/shared/ui/INDEX.md](ui/src/shared/ui/INDEX.md)（严格 `< 60` 行）与 [ui/src/shared/ui/index.ts](ui/src/shared/ui/index.ts) 实际 TS 导出同步，由 `tsc` 消费测试校验，不维护独立 JSON 生成器。核心按钮原语 `<Button>` 为纯 `<button>` 实现，支持 `primary / secondary / ghost / danger`、`sm / md / lg`、默认 `type="button"`、`icon`、`busy`（`opacity: 0` 保宽且保留可访问名称、`--motion-spin` 转圈）、`disabledReason`（`aria-describedby` + 可聚焦提示）与 `ref` 透传。
 - **80/20 机械门禁**：
-  1. 单一 CSS AST 门禁（`ui/tests/css-tokens.test.mjs`）：校验全部 `var()` 供给、`:root[data-theme='dark']` 对称子集、变量别名无环、禁止业务层重定义全局 Token，并对新文件及已迁移目录（先含 `ui/src/shared/ui/`）强制拦截裸色、`color-mix()`、越界圆角/字号与 `disable` 注释；
-  2. 单一 ESLint 配置（`ui/eslint.config.mjs`）：全局禁止裸 `<select>`，对新文件与已迁移目录禁止裸 `<button>`、仿按钮 `role="button"`、视觉内联 `style={{...}}`（仅允许静态 `--*` 布局变量）与禁用门禁注释；
+  1. 单一 CSS AST 门禁（`ui/tests/css-tokens.test.mjs`）：校验全部 `var()` 供给、`:root[data-theme='dark']` 对称子集、分主题（浅/深有效图）别名无环、禁止业务层重定义全局 Token；严格规则默认覆盖全部 `ui/src/**/*.css`（含任何新文件，仅受控遗留清单暂豁免旧页），拦截裸色、`color-mix()`、越界圆角（含逻辑圆角与变量解析）、越界字号（含 `font` 简写、百分比与变量解析）及 `disable` 注释；
+  2. 单一 ESLint 配置（`ui/eslint.config.mjs`）：全局覆盖全部 `ui/src/**/*.{ts,tsx}`（含 `src/main.tsx`）禁裸 `<select>`；严格规则默认覆盖全部 `ui/src/**/*.{ts,tsx}`（仅受控遗留清单暂豁免旧页，`Button.tsx` 仅豁免自身 `<button>`），禁止裸 `<button>`、仿按钮 `role="button"`、视觉内联 `style={{...}}`（含静态对象展开、引号键与未登记 CSS 变量，仅允许白名单布局变量）及禁用门禁注释；
   3. 渲染门禁（`npm --prefix ui run ui:review`）：在真实 Chromium 中校验溢出、视口裁剪、按钮重叠、禁用原因、常驻单行文案与核心 E2E 闭环。
 
 ## Motion

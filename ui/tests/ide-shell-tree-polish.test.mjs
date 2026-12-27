@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { readFileSync } from 'node:fs';
+import { generate, parse, walk } from 'css-tree';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
@@ -339,13 +340,61 @@ test('F4: left and right panel resize handles live in the L0 island gutter outsi
   expect(inspectorHandle.nextElementSibling).toBe(drawer);
 });
 
-test('F5 & Hex cleanup: Shell.css uses soft primary pill stepper and zero hardcoded hex colors', () => {
+test('F5 & Hex cleanup: Shell.css distinguishes active primary pill stepper semantically with zero hardcoded hex colors', () => {
   const shellCss = readFileSync('src/app/Shell.css', 'utf8');
   expect(shellCss).not.toMatch(/inset\s+0\s+-1\.5px\s+0\s+var\(--border-strong\)/);
-  expect(shellCss).toMatch(
-    /\.pipe-step\.is-active\s*\{[^}]*color-mix\(in srgb,\s*var\(--primary\)\s*12%,\s*transparent\)/,
-  );
   expect(shellCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+
+  const readRuleProps = (cssText, targetSelector) => {
+    const props = {};
+    const ast = parse(cssText, { parseCustomProperty: true });
+    walk(ast, {
+      visit: 'Rule',
+      enter(rule) {
+        if (!rule.prelude || rule.prelude.type !== 'SelectorList') return;
+        const matched = rule.prelude.children.some(
+          (sel) => generate(sel).replace(/\s+/g, ' ').trim() === targetSelector,
+        );
+        if (!matched) return;
+        rule.block.children.forEach((decl) => {
+          if (decl.type === 'Declaration') {
+            props[decl.property.toLowerCase()] = generate(decl.value).trim();
+          }
+        });
+      },
+    });
+    return props;
+  };
+
+  const evaluateStepperActiveState = (cssText) => {
+    const inactive = readRuleProps(cssText, '.pipe-step');
+    const active = readRuleProps(cssText, '.pipe-step.is-active');
+    const bg = active.background || active['background-color'] || '';
+    const hasSemanticActiveSurface =
+      bg !== '' &&
+      bg !== 'transparent' &&
+      bg !== inactive.background &&
+      /var\(--(?:primary|primary-soft|selection)\b/.test(bg);
+    const hasDistinctText =
+      active.color === 'var(--text)' &&
+      active.color !== inactive.color &&
+      active['font-weight'] === '600';
+    return {
+      ok: hasSemanticActiveSurface && hasDistinctText,
+      inactive,
+      active,
+    };
+  };
+
+  expect(evaluateStepperActiveState(shellCss).ok).toBe(true);
+  // Equivalent premixed semantic token substitution passes; dropping active surface styling fails.
+  const premixedSub = shellCss.replace(
+    /\.pipe-step\.is-active\s*\{[^}]*\}/,
+    '.pipe-step.is-active { background: var(--primary-soft); border-color: var(--primary); color: var(--text); font-weight: 600; }',
+  );
+  expect(evaluateStepperActiveState(premixedSub).ok).toBe(true);
+  const droppedActive = shellCss.replace(/\.pipe-step\.is-active\s*\{[^}]*\}/, '');
+  expect(evaluateStepperActiveState(droppedActive).ok).toBe(false);
 });
 
 test('F7: action button labels strip trailing ellipses while input placeholders keep ellipses, and view buttons include linear icons', () => {

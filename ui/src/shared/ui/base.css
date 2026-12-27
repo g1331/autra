@@ -178,6 +178,7 @@
   --motion-panel: 165ms;
   --motion-reorder: 140ms;
   --motion-view: 95ms;
+  --motion-spin: 800ms;
   --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
@@ -282,6 +283,7 @@
     --motion-panel: 0ms;
     --motion-reorder: 0ms;
     --motion-view: 0ms;
+    --motion-spin: 0ms;
   }
 }
 :root[data-reduced-motion='true'] {
@@ -291,6 +293,7 @@
   --motion-panel: 0ms;
   --motion-reorder: 0ms;
   --motion-view: 0ms;
+  --motion-spin: 0ms;
 }
 /* Restraint zero-overshoot GPU motion keyframes shared across overlays and dialogs. */
 @keyframes autra-overlay-in {
