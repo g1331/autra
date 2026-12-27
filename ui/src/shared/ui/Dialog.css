@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(0 0 0 / 0.44);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -30,8 +30,8 @@
   flex-direction: column;
   background: var(--overlay);
   border: 1px solid var(--border-control);
-  border-radius: 9px;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 0.4);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-dialog);
   overflow: hidden;
 }
 .workbench-dialog[data-state='open'] {
@@ -128,7 +128,7 @@
   padding: 8px 12px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   font-size: 12px;
   flex: none;
   min-width: 0;
@@ -170,7 +170,7 @@
   gap: 2px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   min-height: 0;
   overflow: auto;
@@ -185,7 +185,7 @@
   min-height: 30px;
   padding: 6px 8px;
   text-align: left;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   white-space: normal;
   word-break: break-word;
   font-size: 12px;
@@ -213,7 +213,7 @@
   padding: 7px 10px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   flex: none;
   min-width: 0;
 }
@@ -233,7 +233,7 @@
   align-items: center;
   gap: 4px 12px;
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
 }
 .preview-file-meta-item {
   display: inline-flex;
@@ -266,7 +266,7 @@
 }
 .preview-slots-panel {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   overflow: hidden;
   flex: none;
@@ -293,7 +293,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 3px 10px;
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
   align-items: baseline;
 }
 .preview-slot-dl + .preview-slot-dl {
@@ -339,7 +339,7 @@
   gap: 12px;
   padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   min-width: 0;
 }
@@ -466,7 +466,7 @@
 }
 .change-fingerprint-ids-title {
   margin: 0 0 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
   color: var(--secondary);
 }

@@ -992,11 +992,13 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
-.dir-badge.tx {
-  color: var(--blue);
-}
 .dir-badge.rx {
-  color: var(--teal);
+  background: var(--direction-rx-bg);
+  color: var(--direction-rx-fg);
+}
+.dir-badge.tx {
+  background: var(--direction-tx-bg);
+  color: var(--direction-tx-fg);
 }
 
 .comm-subhead {

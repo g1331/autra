@@ -13,7 +13,7 @@
   background: var(--input);
   color: var(--text);
   border: 1px solid var(--border-control);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
@@ -35,7 +35,7 @@ label > .select-trigger {
   background: var(--input);
 }
 .select-trigger:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: var(--focus-ring-width) solid var(--focus);
   outline-offset: 2px;
 }
 .select-trigger:disabled,
@@ -103,8 +103,8 @@ label > .select-trigger {
   background: var(--overlay);
   color: var(--text);
   border: 1px solid var(--border-control);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
   transform-origin: var(--radix-select-content-transform-origin, top center);
 }
 .select-content[data-side='bottom'] {
@@ -130,9 +130,6 @@ label > .select-trigger {
   animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
   pointer-events: none;
 }
-:root[data-theme='dark'] .select-content {
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.36);
-}
 .select-viewport {
   padding: 4px;
   max-height: 272px;
@@ -145,7 +142,7 @@ label > .select-trigger {
   gap: 10px;
   min-height: 28px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   font-size: 12px;
   color: var(--text);
   cursor: pointer;

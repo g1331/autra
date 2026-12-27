@@ -651,16 +651,17 @@ test('Motion CSS tokens, zero-lag resize guardrails, reduced-motion 0ms fallback
   );
   expect(styles).toMatch(/\.tool-content\s*>\s*div\s*\{[^}]*--panel-tools-max-height/);
 
-  // 5. Unified L0 surround statusbar (no border-top), 4-tier tokens, and seamless tabs with zero blue underlines
+  // 5. Unified L0 surround statusbar (no border-top), Direction A 4-tier tokens, and seamless tabs with zero accent underlines
   const statusbarCss = readFileSync('src/app/Statusbar.css', 'utf8');
   expect(statusbarCss).not.toMatch(/\.statusbar\s*\{[^}]*border-top:/);
-  expect(styles).toMatch(/--shell:\s*#121316;/);
-  expect(styles).toMatch(/--well:\s*#16171b;/);
-  expect(styles).toMatch(/--canvas:\s*#1f2127;/);
-  expect(styles).toMatch(/--card:\s*#252830;/);
-  expect(styles).toMatch(/--shell:\s*#e4e7ec;/);
-  expect(styles).toMatch(/--well:\s*#ecedf1;/);
-  expect(styles).toMatch(/--card:\s*#f7f8fa;/);
+  expect(styles).toMatch(/--shell:\s*#151616;/);
+  expect(styles).toMatch(/--well:\s*#1b1c1c;/);
+  expect(styles).toMatch(/--canvas:\s*#222323;/);
+  expect(styles).toMatch(/--raised:\s*#2c2d2d;/);
+  expect(styles).toMatch(/--shell:\s*#e6e3db;/);
+  expect(styles).toMatch(/--well:\s*#f1eee7;/);
+  expect(styles).toMatch(/--canvas:\s*#fcfbf6;/);
+  expect(styles).toMatch(/--raised:\s*#eae7de;/);
 
   const workspaceCss = readFileSync('src/app/Workspace.css', 'utf8');
   expect(workspaceCss).not.toMatch(/\.document-tabs-shell\s*\{[^}]*border-bottom:/);

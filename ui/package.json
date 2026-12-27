@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
+    "format:check": "prettier --config .prettierrc.json --check src tests eslint.config.mjs",
     "lint": "eslint src tests vite.config.ts vitest.config.ts",
     "tauri": "cd .. && tauri",
     "preview": "vite preview",

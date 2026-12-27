@@ -110,30 +110,60 @@ function cssTokens(selector) {
   const start = css.indexOf(`${selector} {`);
   const block = css.slice(start, css.indexOf('\n}', start));
   return Object.fromEntries(
-    [...block.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]),
+    [...block.matchAll(/--([a-z0-9-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]),
   );
 }
 const themes = { light: cssTokens(':root'), dark: cssTokens(":root[data-theme='dark']") };
 
-test('light and dark stylesheets define a complete, matching colour token palette', () => {
-  const required = [
-    'shell',
-    'surface',
-    'canvas',
-    'overlay',
-    'text',
-    'secondary',
-    'muted',
-    'line',
-    'border-strong',
-    'primary',
-  ];
-  expect(Object.keys(themes.light).length).toBeGreaterThan(20);
+test('light and dark stylesheets lock Direction A Graphite-Coral colour tokens symmetrically', () => {
+  expect(Object.keys(themes.light).length).toBeGreaterThan(40);
   expect(Object.keys(themes.dark).sort()).toEqual(Object.keys(themes.light).sort());
-  for (const name of required) {
-    expect(themes.light[name]).toMatch(/^#[0-9a-f]{6}$/);
-    expect(themes.dark[name]).toMatch(/^#[0-9a-f]{6}$/);
-  }
+
+  expect(themes.dark).toMatchObject({
+    shell: '#151616',
+    well: '#1b1c1c',
+    canvas: '#222323',
+    raised: '#2c2d2d',
+    text: '#f5f2ea',
+    secondary: '#b9b9b4',
+    line: '#414443',
+    'border-strong': '#969b98',
+    primary: '#ff896e',
+    'primary-text': '#29160e',
+    selection: '#45332e',
+    focus: '#ffd684',
+    'direction-rx-fg': '#8cb6ff',
+    'direction-tx-fg': '#70ddda',
+    'conflict-fg': '#ffadbc',
+    success: '#96dfaf',
+    'signal-wheat': '#f1ca7e',
+    'signal-lavender': '#ceb7ff',
+    'signal-terracotta': '#edb996',
+    'signal-slate': '#b8c7d5',
+  });
+
+  expect(themes.light).toMatchObject({
+    shell: '#e6e3db',
+    well: '#f1eee7',
+    canvas: '#fcfbf6',
+    raised: '#eae7de',
+    text: '#222321',
+    secondary: '#535750',
+    line: '#d3d0c6',
+    'border-strong': '#6e726b',
+    primary: '#ae3821',
+    'primary-text': '#ffffff',
+    selection: '#f8e3d8',
+    focus: '#5f3ab5',
+    'direction-rx-fg': '#164ca9',
+    'direction-tx-fg': '#005d59',
+    'conflict-fg': '#a71f48',
+    success: '#12633f',
+    'signal-wheat': '#815300',
+    'signal-lavender': '#634397',
+    'signal-terracotta': '#80442b',
+    'signal-slate': '#48596a',
+  });
 });
 
 function luminance(hex) {
@@ -148,14 +178,111 @@ const contrast = (a, b) => {
   return (high + 0.05) / (low + 0.05);
 };
 
-test('control boundaries reach 3:1 against every background in both themes (WCAG 1.4.11)', () => {
-  for (const [theme, tokens] of Object.entries(themes))
-    for (const background of ['shell', 'surface', 'canvas', 'overlay'])
-      expect([
-        theme,
-        background,
-        contrast(tokens['border-strong'], tokens[background]) >= 3,
-      ]).toEqual([theme, background, true]);
+test('normal text and semantic ink meet WCAG AA (>= 4.5:1) across all surfaces in both themes', () => {
+  const surfaces = ['shell', 'well', 'canvas', 'raised', 'selection'];
+  const inks = [
+    'text',
+    'secondary',
+    'muted',
+    'primary',
+    'info-fg',
+    'data-teal-fg',
+    'direction-rx-fg',
+    'direction-tx-fg',
+    'success',
+    'warning',
+    'error',
+    'conflict-fg',
+    'signal-wheat',
+    'signal-lavender',
+    'signal-terracotta',
+    'signal-slate',
+  ];
+  for (const [theme, tokens] of Object.entries(themes)) {
+    for (const fg of inks) {
+      for (const bg of surfaces) {
+        const ratio = contrast(tokens[fg], tokens[bg]);
+        expect(ratio, `${theme} ${fg} on ${bg} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    }
+    for (const bg of ['primary', 'primary-hover', 'primary-active']) {
+      const ratio = contrast(tokens['primary-text'], tokens[bg]);
+      expect(
+        ratio,
+        `${theme} primary-text on ${bg} (${ratio.toFixed(2)}:1)`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const bg of ['danger', 'danger-hover', 'danger-active']) {
+      const ratio = contrast(tokens['danger-text'], tokens[bg]);
+      expect(ratio, `${theme} danger-text on ${bg} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+    const pairedSemantics = [
+      ['info-fg', 'info-bg'],
+      ['data-teal-fg', 'data-teal-bg'],
+      ['direction-rx-fg', 'direction-rx-bg'],
+      ['direction-tx-fg', 'direction-tx-bg'],
+      ['success', 'success-bg'],
+      ['warning', 'warning-bg'],
+      ['error', 'error-bg'],
+      ['conflict-fg', 'conflict-fill'],
+      ['conflict-fg', 'conflict-fill-canvas'],
+      ['signal-wheat', 'signal-wheat-fill'],
+      ['signal-lavender', 'signal-lavender-fill'],
+      ['signal-terracotta', 'signal-terracotta-fill'],
+      ['signal-slate', 'signal-slate-fill'],
+    ];
+    for (const [fg, bg] of pairedSemantics) {
+      const ratio = contrast(tokens[fg], tokens[bg]);
+      expect(ratio, `${theme} ${fg} on ${bg} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
+test('control boundaries and focus indicators reach 3:1 against every background in both themes (WCAG 1.4.11)', () => {
+  for (const [theme, tokens] of Object.entries(themes)) {
+    for (const background of ['shell', 'well', 'surface', 'canvas', 'raised', 'overlay']) {
+      for (const indicator of ['border-control', 'border-strong', 'focus']) {
+        const ratio = contrast(tokens[indicator], tokens[background]);
+        expect(
+          ratio,
+          `${theme} ${indicator} on ${background} (${ratio.toFixed(2)}:1)`,
+        ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  }
+});
+
+test('base.css locks Direction A typography, tabular monospace without ligatures, and 0/4/8 radii', () => {
+  expect(css).toContain('--font-size-xs: 11px;');
+  expect(css).toContain('--line-height-xs: 14px;');
+  expect(css).toContain('--font-size-sm: 12px;');
+  expect(css).toContain('--line-height-sm: 16px;');
+  expect(css).toContain('--font-size-md: 13px;');
+  expect(css).toContain('--line-height-md: 20px;');
+  expect(css).toContain('--font-size-lg: 14px;');
+  expect(css).toContain('--line-height-lg: 20px;');
+  expect(css).toContain('--font-size-title: 20px;');
+  expect(css).toContain('--line-height-title: 28px;');
+  expect(css).toContain('--font-size-page: 22px;');
+  expect(css).toContain('--line-height-page: 30px;');
+  expect(css).toContain('--radius-none: 0px;');
+  expect(css).toContain('--radius-control: 4px;');
+  expect(css).toContain('--radius-overlay: 8px;');
+  expect(css).toContain('font-variant-numeric: tabular-nums;');
+  expect(css).toContain('font-variant-ligatures: none;');
+});
+
+test('communication matrix, gateway, and testbench agree on RX blue (--direction-rx-fg) and TX teal (--direction-tx-fg)', () => {
+  expect(css).toMatch(/\.dir-badge\.rx\s*\{[^}]*color:\s*var\(--direction-rx-fg\);/);
+  expect(css).toMatch(/\.dir-badge\.tx\s*\{[^}]*color:\s*var\(--direction-tx-fg\);/);
+  expect(css).toMatch(/\.gw-chip-dir\.rx\s*\{[^}]*color:\s*var\(--direction-rx-fg\);/);
+  expect(css).toMatch(/\.gw-chip-dir\.tx\s*\{[^}]*color:\s*var\(--direction-tx-fg\);/);
+  expect(css).toMatch(/\.tb-dir-rx\s*\{[^}]*color:\s*var\(--direction-rx-fg\);/);
+  expect(css).toMatch(/\.tb-dir-tx\s*\{[^}]*color:\s*var\(--direction-tx-fg\);/);
 });
 
 test('Chinese copy has no ASCII space after full-width punctuation', () => {
