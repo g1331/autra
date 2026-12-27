@@ -26,6 +26,8 @@ from autosar_tooling.ci_ui_screenshots import (
     visual_ui_paths,
 )
 
+ATTACHMENT_URL = "https://github.com/user-attachments/assets/bfa5e824-7b8a-44f1-9eaf-f97a95c6b6fc"
+
 
 class VisualUiPathSelectionTests(unittest.TestCase):
     def test_non_ui_changes_pass_without_screenshots(self):
@@ -90,39 +92,47 @@ class VisualUiPathSelectionTests(unittest.TestCase):
 class ExternalScreenshotEvidenceTests(unittest.TestCase):
     VISUAL_FILES = ({"filename": "ui/src/app/App.tsx", "status": "modified"},)
 
-    def test_gist_dual_theme_markdown_table_passes(self):
+    def test_github_attachment_dual_theme_markdown_table_passes(self):
         body = """
 ## 界面前后对比
 
 | 主题 | Before | After |
 | --- | --- | --- |
-| 深色 | ![深色修改前](https://gist.githubusercontent.com/g1331/592d85fc144895d1377580db3b3b8cf3/raw/3c38ed8b/before-zh-dark.png) | ![深色修改后](https://gist.githubusercontent.com/g1331/592d85fc144895d1377580db3b3b8cf3/raw/91c13f75/after-zh-dark.png) |
-| 浅色 | ![浅色修改前](https://gist.githubusercontent.com/g1331/592d85fc144895d1377580db3b3b8cf3/raw/160cbf02/before-zh-light.png) | ![浅色修改后](https://gist.githubusercontent.com/g1331/592d85fc144895d1377580db3b3b8cf3/raw/d3cde241/after-zh-light.png) |
+| 深色 | ![深色修改前](https://github.com/user-attachments/assets/50122f26-1a72-4d77-97d6-79aaace5582a) | ![深色修改后](https://github.com/user-attachments/assets/11fe3c5b-aa9e-4bab-8b58-5ad5500a7c00) |
+| 浅色 | ![浅色修改前](https://github.com/user-attachments/assets/6e00c249-8495-4bef-a327-abecb9dd6e6f) | ![浅色修改后](https://github.com/user-attachments/assets/27cceba0-8976-4fe2-9a0a-4f0017cd3518) |
 """
         result = evaluate_pr_screenshots(self.VISUAL_FILES, body)
         self.assertTrue(result.passed)
         self.assertEqual(result.status, "screenshots_present")
         self.assertEqual(len(result.image_urls), 4)
 
-    def test_html_img_and_reference_markdown_images_pass(self):
-        html_body = '<img width="800" alt="after" src="https://github.com/user-attachments/assets/abc-123" />'
+    def test_github_attachment_html_img_passes(self):
+        html_body = f'<img width="800" alt="after" src="{ATTACHMENT_URL}" />'
         html_result = evaluate_pr_screenshots(["ui/src/styles.css"], html_body)
         self.assertTrue(html_result.passed)
         self.assertEqual(
             html_result.image_urls,
-            ("https://github.com/user-attachments/assets/abc-123",),
+            (ATTACHMENT_URL,),
         )
 
+    def test_other_https_host_reference_markdown_passes(self):
         ref_body = (
             "![After dark][after-dark]\n\n"
-            "[after-dark]: https://gist.githubusercontent.com/example/1234/raw/abcd/after.png\n"
+            "[after-dark]: https://images.example.org/after.png\n"
         )
         ref_result = evaluate_pr_screenshots(["ui/index.html"], ref_body)
         self.assertTrue(ref_result.passed)
         self.assertEqual(
             ref_result.image_urls,
-            ("https://gist.githubusercontent.com/example/1234/raw/abcd/after.png",),
+            ("https://images.example.org/after.png",),
         )
+
+    def test_unresolved_markdown_without_attach_is_rejected(self):
+        body = "| 深色 | ![Before](./before-dark.png) | ![After](./after-dark.png) |"
+        result = evaluate_pr_screenshots(self.VISUAL_FILES, body)
+        self.assertFalse(result.passed)
+        self.assertEqual(result.status, "missing_evidence")
+        self.assertEqual(result.image_urls, ())
 
     def test_missing_local_relative_http_or_commented_images_are_rejected(self):
         rejected_bodies = [
@@ -134,13 +144,13 @@ class ExternalScreenshotEvidenceTests(unittest.TestCase):
             ("file url image", "![after](file:///tmp/after.png)"),
             ("http non-https image", "![after](http://example.com/after.png)"),
             ("localhost https image", "![after](https://localhost/after.png)"),
-            ("plain gist hyperlink without image syntax", "[对比图](https://gist.github.com/example/1234)"),
-            ("placeholder ellipsis url", "![after](https://gist.githubusercontent.com/.../raw/...)"),
-            ("html commented image", "<!-- ![after](https://gist.githubusercontent.com/a/b/raw/c/d.png) -->"),
-            ("inline code image example", "`![after](https://gist.githubusercontent.com/a/b/raw/c/d.png)`"),
+            ("plain attachment hyperlink without image syntax", f"[对比图]({ATTACHMENT_URL})"),
+            ("placeholder ellipsis url", "![after](https://github.com/user-attachments/assets/...)"),
+            ("html commented image", f"<!-- ![after]({ATTACHMENT_URL}) -->"),
+            ("inline code image example", f"`![after]({ATTACHMENT_URL})`"),
             (
                 "fenced code image example",
-                "```markdown\n![after](https://gist.githubusercontent.com/a/b/raw/c/d.png)\n```",
+                f"```markdown\n![after]({ATTACHMENT_URL})\n```",
             ),
         ]
         for label, body in rejected_bodies:
@@ -205,12 +215,13 @@ class ExemptionDeclarationTests(unittest.TestCase):
 
 
 class CliAndMessageTests(unittest.TestCase):
-    def test_failure_message_includes_files_gist_guidance_exemption_and_rerun_hint(self):
+    def test_failure_message_includes_files_attachment_guidance_exemption_and_rerun_hint(self):
         result = evaluate_pr_screenshots(["ui/src/app/App.tsx", "ui/src/styles.css"], "")
         message = format_failure_message(result)
         self.assertIn("ui/src/app/App.tsx", message)
         self.assertIn("ui/src/styles.css", message)
-        self.assertIn("gist.githubusercontent.com", message)
+        self.assertIn("github.com/user-attachments/assets/", message)
+        self.assertIn("gh pr edit --body-file pr.md --attach", message)
         self.assertIn("UI-Screenshot: exempt", message)
         self.assertIn("Re-run failed jobs", message)
         self.assertNotIn("pull_request: edited", message)
@@ -290,7 +301,7 @@ class CliAndMessageTests(unittest.TestCase):
                 patch.object(
                     ci_ui_screenshots,
                     "fetch_live_pr_body",
-                    return_value="![After](https://gist.githubusercontent.com/a/b/raw/c/after.png)",
+                    return_value=f"![After]({ATTACHMENT_URL})",
                 ) as mock_fetch,
                 redirect_stdout(stdout),
             ):
@@ -311,7 +322,7 @@ class CliAndMessageTests(unittest.TestCase):
                 json.dumps({
                     "pull_request": {
                         "number": 945,
-                        "body": "![After](https://gist.githubusercontent.com/a/b/raw/c/after.png)",
+                        "body": f"![After]({ATTACHMENT_URL})",
                     },
                     "repository": {"full_name": "g1331/autra"},
                 }),
@@ -364,7 +375,7 @@ class CliAndMessageTests(unittest.TestCase):
                 json.dumps({
                     "pull_request": {
                         "number": 999,
-                        "body": "![After](https://gist.githubusercontent.com/a/b/raw/c/after.png)",
+                        "body": f"![After]({ATTACHMENT_URL})",
                     }
                 }),
                 encoding="utf-8",
