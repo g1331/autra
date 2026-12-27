@@ -594,9 +594,9 @@
   overflow: hidden;
   font-weight: 400;
   transition:
-    border-color var(--motion-fast, 120ms) ease,
-    background-color var(--motion-fast, 120ms) ease,
-    opacity var(--motion-fast, 120ms) ease;
+    border-color var(--motion-control) ease,
+    background-color var(--motion-control) ease,
+    opacity var(--motion-control) ease;
 }
 :root:not([data-theme='dark']) .bsw-column .mod-card:not(.planned),
 :root:not([data-theme='dark']) .mcal-grid .mod-card:not(.planned) {

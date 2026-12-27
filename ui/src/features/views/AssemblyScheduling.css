@@ -1568,7 +1568,7 @@
 
 /* Purple pill helper matching CommunicationGateway.css */
 .gw-pill.purple {
-  background: var(--purple-bg, var(--surface));
+  background: var(--surface);
   color: var(--purple);
   border-color: color-mix(in srgb, var(--purple) 28%, transparent);
 }

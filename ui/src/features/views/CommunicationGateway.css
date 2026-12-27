@@ -189,12 +189,12 @@
   flex-shrink: 0;
 }
 .gw-chip-dir.rx {
-  background: var(--blue-bg);
-  color: var(--blue);
+  background: var(--direction-rx-bg);
+  color: var(--direction-rx-fg);
 }
 .gw-chip-dir.tx {
-  background: var(--teal-bg);
-  color: var(--teal);
+  background: var(--direction-tx-bg);
+  color: var(--direction-tx-fg);
 }
 
 /* Main Dual-Pane + Center Strategy Bridge Workspace */
@@ -493,12 +493,12 @@
   color: var(--secondary);
 }
 .gw-pill.blue {
-  background: var(--blue-bg);
-  color: var(--blue);
+  background: var(--info-bg);
+  color: var(--info-fg);
 }
 .gw-pill.teal {
-  background: var(--teal-bg);
-  color: var(--teal);
+  background: var(--data-teal-bg);
+  color: var(--data-teal-fg);
 }
 .gw-pill.ok {
   background: var(--success-bg);
